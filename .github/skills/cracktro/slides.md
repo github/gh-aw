@@ -538,7 +538,7 @@ writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAM
 - So who actually presses the button once a proposal is cleared?
 - A separate, scoped job applies only the declared outputs, adding the configured prefix and labels. The agent itself never writes.
 
-### Extend safe outputs {#extend-safe-outputs}
+### Extend writes without handing the agent a token {#extend-safe-outputs}
 
 #### Notes
 
@@ -546,19 +546,29 @@ illustrative
 
 #### Summary
 
-Every agent write is a typed tool: built-in handlers cover common GitHub writes such as issues, pull requests, comments and labels, safe scripts add inline JavaScript run once per call without secrets, and safe jobs add a custom Actions job with its own steps and secrets, all behind threat detection and outside the sandbox.
+Teams can extend what an agent may change without giving it a token: reach climbs on the far side of threat detection, from built-in handlers on gh-aw's scoped token, to safe scripts with per-call logic and no secrets, to safe jobs with their own steps and secrets, while the agent's side stays one typed tool call with zero write credentials.
 
 #### Keywords
 
-extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, GH_AW_AGENT_OUTPUT, create-issue, create-pull-request, add-comment, create-discussion, add-labels, update-issue, push-to-pull-request-branch, chat notification, webhooks, secrets, built-in handlers, show evidence
+extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, typed tool call, GH_AW_AGENT_OUTPUT, create-issue, built-in handlers, scoped token, write credentials, token, secrets, secrets exposure, capability ladder, staircase, job boundary, threat detection, sandbox, chat notification, webhooks, show evidence
 
 #### Captions
 
-- Safe outputs are not a closed list. Here's how teams extend what an agent may change.
-- Built-in handlers cover the common GitHub writes, such as issues, pull requests, comments and labels.
-- And when a team needs something gh-aw does not ship, like a chat notification?
-- A safe script adds a little JavaScript that runs once per call, with no secrets.
-- A safe job is a full Actions job with its own steps and secrets. All three stay typed tools, behind threat detection, outside the sandbox.
+- Teams always want agents to do more. Notify a chat, call a webhook. Does that mean handing the agent a token?
+- Start with the sandbox. The agent holds zero write credentials, and every write is a typed tool call that passes threat detection.
+- One step up, a built-in handler writes with gh-aw's scoped token. Next, a safe script adds your own logic per call, still with no secrets.
+- At the top, a safe job runs your own steps with your secrets, here a chat webhook. And the sandbox still holds zero.
+- Reach grows only on the far side. The agent's side never changes: one typed call, threat detection, zero write credentials.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: contrast
+techniques: custom:capability-staircase, flow-diagram, code-listing
+composition: single
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Model-checked {#model-checked}
 
@@ -2268,7 +2278,7 @@ YAML, IaC, runners, actions, enterprise controls, compile, show evidence
 - What about the controls enterprises already depend on?
 - Those stay in place, and the agent keeps running behind the firewall.
 
-### OpenTelemetry {#opentelemetry}
+### Your traces go to your collector {#opentelemetry}
 
 #### Notes
 
@@ -2276,18 +2286,26 @@ illustrative
 
 #### Summary
 
-Agentic workflows export OpenTelemetry traces to collectors you run, configured per workflow or as an organization default.
+Agentic workflows always record OpenTelemetry spans locally and can export them over OTLP to a collector you run, configured per workflow in frontmatter or once as an organization default; a collector outage never fails a run.
 
 #### Keywords
 
-OTel, OTLP, traces, telemetry, observability, collector, show evidence
+OTel, OTLP, OpenTelemetry, traces, spans, telemetry, observability, collector, otel.jsonl, observability.otlp, frontmatter endpoint, GH_AW_DEFAULT_OTLP_ENDPOINT, GH_AW_DEFAULT_OTLP_HEADERS, organization default, opt out, masked headers, AI credits, alerts, boundary map, show evidence
 
 #### Captions
 
-- On observability, agentic workflows speak OpenTelemetry.
-- They export traces to collectors you run yourself, not to someone else's backend.
-- Is that something teams configure workflow by workflow, then?
-- Either per workflow or as an organization default, whichever fits your team.
+- Every agentic workflow run already records OpenTelemetry spans to a local file. So where can those traces actually go?
+- Add an endpoint in the workflow frontmatter, and its spans stream to the collector you run, with the auth headers masked.
+- Do we have to edit every workflow to switch that on?
+- No. One organization default covers every workflow without its own config. And if your collector goes down, the export fails quietly and the run still succeeds.
+
+#### Visualization
+
+slide-type: diagram
+techniques: flow-diagram, bar-chart
+composition: single
+animation: staged-transition, ambient
+devices: annotation, highlight, direct-labels, reference-line, evidence-drill
 
 ### Distributed tracing {#distributed-tracing}
 
@@ -2488,7 +2506,7 @@ third-party, integrations, Slack, Jira, connectors, services, show evidence
 - Does every workflow get all of that access?
 - No, a workflow imports the connector and selects only the reads and writes it needs.
 
-### Azure Intelligence Connectors {#azure-intelligence-connectors}
+### Entra trades OIDC for Azure tokens {#azure-intelligence-connectors}
 
 #### Notes
 
@@ -2496,18 +2514,29 @@ illustrative
 
 #### Summary
 
-Experimental Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps connectors, plus supported Azure OpenAI and Azure MCP options, each take their own credential route; Microsoft Entra workload identity federation replaces stored Azure secrets where supported.
+Where supported, Microsoft Entra workload identity federation trades a run's GitHub OIDC token for a short-lived Azure token on a trusted host outside the agent, after checking issuer, exact subject and audience, so no Azure secret is stored; Azure OpenAI, Azure AI Gateway models and MCP servers and the Azure Monitor federated reader federate, while experimental Web IQ, Foundry IQ and Azure DevOps and the Azure MCP server use a stored token by default, and a failed exchange fails closed.
 
 #### Keywords
 
-Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, OIDC, azure-oidc, credential broker, connectors, grounding, inference, show evidence
+Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, federated identity credential, token exchange, AzureADTokenExchange, OIDC, id-token write, azure-oidc, no stored secret, client secret, short-lived token, credential broker, connectors, grounding, inference, show evidence
 
 #### Captions
 
-- On Azure: one workflow run can reach seven Azure services through connectors, engines and MCP servers.
-- Inference, grounding, operations data and work items each take their own lane and their own credential.
-- Does every Azure call need a stored secret?
-- No, where supported, Microsoft Entra trades the run's OIDC token for a short-lived access token, outside the agent.
+- Calling Azure from a workflow used to mean storing a long-lived client secret and handing it to the run.
+- Instead, the run asks GitHub for an OIDC token that says exactly which repository and branch it is.
+- So who decides whether that is enough to reach Azure?
+- Microsoft Entra checks the issuer, the exact subject and the audience on a trusted host, then hands back a short-lived token: there is no Azure secret left to steal.
+- Most Azure routes federate today; a few connectors still use a stored token by default, and a failed exchange fails closed.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: contrast, transformation
+techniques: flow-diagram, illustration
+composition: superposed
+animation: staged-transition
+devices: highlight, annotation, direct-labels, evidence-drill
 
 ### Webhook gateway {#webhook-gateway}
 
@@ -2588,7 +2617,7 @@ campaigns, rollout, control repo, fleet, organization
 - And what exactly do those campaigns carry out to repositories?
 - Agentic processes, rolled out consistently instead of set up one repository at a time.
 
-### Dispatcher & worker {#dispatcher-and-worker}
+### One dispatcher, one repo per worker, one mission per prompt {#dispatcher-and-worker}
 
 #### Notes
 
@@ -2596,18 +2625,28 @@ illustrative
 
 #### Summary
 
-Research prototype: a campaign dispatcher and its workers import one shared control component, the dispatcher hands each worker a single target repository, and each prompt keeps only its mission.
+Research prototype: a campaign dispatcher ranks repositories and hands each worker exactly one target repository, while a shared control component supplies admission, credentials, write caps and report format, so each worker prompt shrinks to its mission.
 
 #### Keywords
 
-dispatcher, orchestrator, worker, shared control, imports, dispatch-workflow, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
+dispatcher, orchestrator, worker, fan-out, target_repo, one repo per worker, mission prompt, shared control, control.md, imports, dispatch-workflow, admission, write caps, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
 
 #### Captions
 
-- Inside a campaign now, a look at the dispatcher and its workers.
-- In this research prototype, both import one shared control component.
-- So how does the work actually get split up between them?
-- The dispatcher hands each worker a single target repository, and each prompt keeps only its mission.
+- Inside a campaign now: who decides which repository each agent works on?
+- In this research prototype, the dispatcher ranks the org and sends every worker exactly one repository.
+- And the plumbing, like tokens, write caps and report format?
+- One shared control file handles those, so a worker prompt shrinks to two lines: audit this repo, file one issue.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: transformation
+techniques: flow-diagram, code-listing
+composition: nested
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### AW maintenance {#aw-maintenance}
 

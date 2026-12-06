@@ -1588,22 +1588,65 @@
   .rollout s { text-decoration: none; color: #3d444d; }
   .cg > .xbadge, .xp > .xbadge { top: 24px; }
   .ek > .xbadge { right: 560px; }
-  /* --- gh cao: dispatcher & worker anatomy (reuses an- file, band and callout styles) --- */
-  .dw .an-file { top: 262px; width: 740px; }
-  .dw .an-code { font: 500 20px/28px var(--mono); }
-  .dw .an-ln { height: 28px; }
-  .dw-tag { margin-left: auto; font: 700 14px/1 var(--mono); letter-spacing: .16em; padding: 6px 10px; border-radius: 8px; color: #0d1117; background: var(--c); }
-  .dw .an-call { top: 856px; width: 553px; height: 130px; }
-  .dw .an-call p { font-size: 20px; }
-  .dw-wire { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
-  .dw-wire path { fill: none; stroke: var(--c); stroke-width: 3; stroke-dasharray: 6 8; opacity: 0; transition: opacity .5s; }
-  .dw-wire.on path { opacity: .7; animation: an-flow .8s linear infinite; }
-  .dw-wire circle { fill: var(--c); opacity: 0; transition: opacity .4s; }
-  .dw-wire.on circle { opacity: 1; }
-  .dw-lbl { position: absolute; left: 960px; top: 760px; transform: translate(-50%, -50%) scale(.9); padding: 8px 12px; border-radius: 10px; background: #0d1117; border: 1px solid var(--c);
-    font: 600 16px/1.25 var(--mono); color: var(--c); text-align: center; white-space: nowrap; opacity: 0; transition: opacity .5s, transform .6s cubic-bezier(.3,1.6,.4,1); }
-  .dw-lbl.on { opacity: 1; transform: translate(-50%, -50%); }
-  .dw-lbl small { display: block; font-size: 13px; color: #9198a1; }
+  /* --- gh cao: dispatcher & worker fan-out (one repo per worker inside shared control) --- */
+  .dw .slide-head h2 { font-size: 76px; }
+  .dw .slide-head h2 .line { display: block; }
+  .dw-ill { position: absolute; right: 110px; top: 250px; font: 600 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; border: 1px dashed #656c76; padding: 8px 12px; border-radius: 8px; }
+  .dw-card { position: absolute; box-sizing: border-box; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; }
+  .dw-file { height: 52px; box-sizing: border-box; padding: 0 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #d1d7e0; white-space: nowrap; }
+  .dw-role { margin-left: auto; font: 700 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; padding: 6px 9px; border-radius: 7px; color: #9198a1; border: 1px solid #3d444d; transition: color .5s, background .5s, border-color .5s; }
+  .dw.s2 .dw-role { color: #0d1117; background: #56d4dd; border-color: #56d4dd; }
+  .dw-disp { left: 130px; top: 340px; width: 460px; height: 560px; }
+  .dw-mission { padding: 18px 20px 4px; font-size: 25px; line-height: 1.3; color: #f0f6fc; font-variation-settings: "wght" 600, "wdth" 100; }
+  .dw-mission b { color: #56d4dd; font-weight: inherit; }
+  .dw-hd { margin: 14px 20px 6px; display: flex; justify-content: space-between; font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #656c76; }
+  .dw-row { height: 58px; margin: 0 20px; display: flex; align-items: center; gap: 14px; font: 500 19px/1 var(--mono); color: #d1d7e0; }
+  .dw-row > span { width: 170px; }
+  .dw-bar { flex: 1; height: 14px; border-radius: 7px; background: #21262d; overflow: hidden; }
+  .dw-bar i { display: block; height: 100%; width: var(--w); border-radius: 7px; background: #56d4dd; transform: scaleX(0); transform-origin: left; transition: transform .7s cubic-bezier(.2,.8,.2,1) calc(.25s + var(--k) * .12s); }
+  .dw.active .dw-bar i, .dw.still .dw-bar i { transform: none; }
+  .dw-row em { width: 52px; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .12em; text-transform: uppercase; color: #56d4dd; text-align: center; }
+  .dw-row.skip > span { color: #656c76; text-decoration: line-through; }
+  .dw-row.skip .dw-bar i { background: repeating-linear-gradient(90deg, #656c76 0 6px, transparent 6px 10px); }
+  .dw-row.skip em { color: #9198a1; border: 1px dashed #656c76; border-radius: 6px; padding: 4px 0; }
+  .dw-wk { left: 860px; width: 440px; height: 112px; padding: 0 20px; opacity: .4; transition: opacity .5s, border-color .5s, box-shadow .5s; }
+  .dw-wk.on { opacity: 1; border-color: #56d4dd; box-shadow: 0 0 40px -18px #56d4dd88; }
+  .dw-wk .dw-file { padding: 0; border: 0; height: 50px; }
+  .dw-tgt { display: flex; align-items: center; gap: 12px; font: 500 17px/1 var(--mono); color: #9198a1; }
+  .dw-tgt b { color: #0d1117; background: #56d4dd; padding: 7px 10px; border-radius: 8px; font-weight: 600; opacity: 0; transform: scale(.6); transition: opacity .3s, transform .4s cubic-bezier(.3,1.6,.4,1); }
+  .dw-wk.on .dw-tgt b { opacity: 1; transform: none; }
+  .dw-tgt small { margin-left: auto; font-size: 16px; color: #d1d7e0; }
+  .dw-more { position: absolute; left: 860px; top: 872px; width: 440px; text-align: center; font: 500 16px/1 var(--mono); color: #9198a1; }
+  .dw-svg { position: absolute; inset: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  .dw-w { fill: none; stroke: #56d4dd; stroke-width: 3; stroke-dasharray: 6 8; opacity: 0; transition: opacity .5s; }
+  .dw.s1 .dw-w { opacity: .7; animation: an-flow .8s linear infinite; }
+  .dw-pk { fill: #56d4dd; opacity: 0; transition: opacity .3s; }
+  .dw.s1 .dw-pk { opacity: 1; }
+  .dw-bd { fill: #56d4dd08; stroke: #56d4dd; stroke-width: 2; stroke-dasharray: 10 10; opacity: 0; transition: opacity .7s; }
+  .dw.s2 .dw-bd { opacity: .8; }
+  .dw-lk { fill: none; stroke: #56d4dd; stroke-width: 3; opacity: 0; transition: opacity .5s; }
+  .dw.s3 .dw-lk { opacity: .8; }
+  .dw-ctl { position: absolute; left: 130px; top: 934px; width: 1660px; height: 56px; display: flex; align-items: center; gap: 14px; font: 500 18px/1 var(--mono); color: #d1d7e0; opacity: 0; transform: translateY(12px); transition: opacity .6s .2s, transform .6s .2s; }
+  .dw.s2 .dw-ctl { opacity: 1; transform: none; }
+  .dw-ctl b { color: #56d4dd; font-weight: 600; margin-right: 6px; }
+  .dw-ctl span { padding: 7px 11px; border-radius: 8px; border: 1px solid #56d4dd88; color: #b3f0f5; }
+  .dw-ctl i { margin-left: auto; font-style: normal; color: #9198a1; }
+  .dw-pr { left: 1360px; top: 340px; width: 430px; padding-bottom: 14px; opacity: 0; transform: translateX(24px); transition: opacity .5s, transform .5s; }
+  .dw.s3 .dw-pr { opacity: 1; transform: none; }
+  .dw-pr .dw-file b { margin-left: auto; color: #0d1117; background: #56d4dd; padding: 6px 9px; border-radius: 7px; font-weight: 600; font-size: 15px; }
+  .dw-ph { padding: 14px 20px 6px; font: 700 19px/1.2 var(--mono); color: #79c0ff; }
+  .dw-pl { margin: 0 20px; min-height: 44px; display: flex; align-items: center; gap: 10px; font-size: 20px; line-height: 1.3; color: #d1d7e0; }
+  .dw-pl > span { position: relative; white-space: nowrap; transition: color .4s calc(.6s + var(--k) * .45s); }
+  .dw-pl > span::after { content: ""; position: absolute; left: -2px; right: -2px; top: 54%; height: 2px; background: #9198a1; transform: scaleX(0); transform-origin: left; transition: transform .35s calc(.6s + var(--k) * .45s); }
+  .dw.s3 .dw-pl.cut > span { color: #656c76; }
+  .dw.s3 .dw-pl.cut > span::after { transform: none; }
+  .dw-pl em { margin-left: auto; white-space: nowrap; font: 600 13px/1 var(--mono); font-style: normal; letter-spacing: .06em; color: #b3f0f5; padding: 5px 7px; border-radius: 6px; border: 1px solid #56d4dd88; opacity: 0; transform: translateX(-10px); transition: opacity .3s calc(.75s + var(--k) * .45s), transform .3s calc(.75s + var(--k) * .45s); }
+  .dw.s3 .dw-pl em { opacity: 1; transform: none; }
+  .dw-pm { margin: 12px 20px 4px; font: 600 13px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #656c76; transition: color .4s 2.6s; }
+  .dw.s3 .dw-pm { color: #56d4dd; }
+  .dw-pl.keep { padding-left: 14px; border-left: 4px solid transparent; transition: border-color .4s 2.6s, color .4s 2.6s; }
+  .dw.s3 .dw-pl.keep { border-color: #56d4dd; color: #f0f6fc; }
+  .dw.still * { transition: none !important; }
   /* --- gh cao: hyperscale agentics --- */
   .hyp-scale, .hyp-cv, .hyp-sinks, .hyp-outs { position: absolute; opacity: 0; }
   .active .hyp-scale, .active .hyp-cv, .active .hyp-sinks, .active .hyp-outs { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 160ms + 300ms); }
@@ -2493,42 +2536,48 @@
   .so-note { margin-top: 18px; font-size: 22px; line-height: 1.35; color: #9198a1; }
   .so-note code { font: 600 19px var(--mono); color: #79c0ff; }
 
-  /* --- extend safe outputs: agent calls → built-in handlers, safe scripts, safe jobs --- */
+  /* --- extend safe outputs: flat agent floor, rising capability staircase (built-in → script → job) across the job boundary --- */
   .sx { --lg: #79c0ff; }
-  .slide-head h2.sx-h { font-size: 100px; }
-  .sx-ag { position: absolute; left: 1250px; top: 96px; width: 560px; height: 170px; padding: 20px 24px; border-radius: 18px; border: 2px dashed #4493f8; background: #010409ee; }
-  .active .sx-ag { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both 200ms; }
-  .sx-ag i { display: flex; align-items: center; justify-content: space-between; font: 600 17px/1 var(--mono); letter-spacing: .14em; color: #79c0ff; font-style: normal; }
-  .sx-ag i span { letter-spacing: 0; padding: 7px 12px; border-radius: 99px; border: 1px solid #4493f8; background: #4493f81f; }
-  .sx-term { margin-top: 20px; font: 500 22px/1.3 var(--mono); color: #f0f6fc; white-space: nowrap; overflow: hidden; }
-  .sx-term .p { color: #79c0ff; }
+  .slide-head h2.sx-h { font-size: 84px; line-height: .98; }
+  .sx-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
+  .sx-box { position: absolute; left: 110px; top: 330px; width: 440px; height: 470px; padding: 22px 24px; border-radius: 20px; border: 2px dashed #4493f8; background: #010409ee; }
+  .active .sx-box { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both 150ms; }
+  .sx-box > i { display: flex; align-items: center; justify-content: space-between; font: 600 17px/1 var(--mono); letter-spacing: .14em; color: #79c0ff; font-style: normal; }
+  .sx-box > i span { letter-spacing: 0; padding: 7px 12px; border-radius: 99px; border: 1px solid #4493f8; background: #4493f81f; }
+  .sx-term { margin-top: 22px; height: 52px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; border: 1px solid #30363d; background: #0d1117; font: 500 16px/1 var(--mono); color: #f0f6fc; white-space: nowrap; overflow: hidden; }
+  .sx-term .p { margin-right: 8px; color: #79c0ff; }
   .sx-term .cur::after { content: "▍"; color: #f0f6fc; animation: blink 1s steps(1) infinite; }
-  .sx-ag .sub { margin-top: 12px; font: 500 17px/1 var(--mono); color: #9198a1; }
-  .sx-col { position: absolute; top: 320px; width: 540px; height: 600px; padding: 26px 22px; border-radius: 20px; border: 2px solid #30363d; background: #0d1117e6; transition: border-color .4s, box-shadow .4s; }
-  .active .sx-col { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 300ms + 500ms); }
-  .sx-col.hot { border-color: #4493f8; box-shadow: 0 0 80px -16px #4493f855, inset 0 0 80px -40px #4493f855; }
-  .sx-col > i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; }
-  .sx-col h3 { margin: 14px 0 8px; font-size: 40px; line-height: 1; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .sx-col .sub { font-size: 21px; line-height: 1.3; color: #9198a1; }
-  .sx-list { margin: 18px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-  .sx-list li { display: flex; align-items: center; gap: 12px; height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid #30363d; background: #161b22; font: 500 18px/1 var(--mono); color: #d1d7e0; transition: background .4s, border-color .4s, color .4s; }
-  .sx-list li svg { width: 20px; height: 20px; flex: none; }
-  .sx-code { margin-top: 18px; padding: 12px 14px; border-radius: 12px; border: 1px solid #30363d; background: #010409; font: 500 17px/1.5 var(--mono); color: #d1d7e0; }
-  .sx-code div { white-space: pre; padding: 0 6px; margin: 0 -6px; border-radius: 4px; transition: background .4s, color .4s; }
+  .sx-zero { margin-top: 26px; display: flex; align-items: center; gap: 22px; }
+  .sx-zero b { font: 700 190px/.8 var(--sans); font-variation-settings: "wght" 800, "wdth" 100; color: #79c0ff; text-shadow: 0 0 60px #4493f866; transition: transform .4s, text-shadow .4s; }
+  .sx-zero span { font: 600 25px/1.25 var(--sans); color: #e6edf3; }
+  .sx.p-peak .sx-zero b { transform: scale(1.08); text-shadow: 0 0 90px #4493f8aa; }
+  .sx-box .sub { position: absolute; left: 24px; right: 24px; bottom: 22px; font: 500 19px/1.35 var(--sans); color: #9198a1; }
+  .sx-wall { position: absolute; left: 614px; top: 300px; height: 520px; border-left: 3px dashed #3d444d; }
+  .sx-wall span { position: absolute; left: 0; top: 230px; transform: translateX(-50%); width: 118px; padding: 10px 0; border-radius: 10px; border: 1px solid #3d444d; background: #0d1117; text-align: center; font: 600 15px/1.3 var(--mono); color: #c9d1d9; }
+  .sx-reach { position: absolute; left: 690px; top: 318px; width: 720px; font: 600 26px/1.3 var(--sans); color: #c9d1d9; opacity: .35; transition: opacity .5s; }
+  .sx-reach small { display: block; margin-top: 6px; font: 500 19px/1.35 var(--mono); color: #9198a1; }
+  .sx.p-end .sx-reach, .sx.p-peak .sx-reach { opacity: 1; }
+  .sx-st { position: absolute; bottom: 260px; width: 360px; padding: 20px 20px; border-radius: 18px 18px 0 0; border: 2px dashed #30363d; border-bottom: 0; background: #0d111780; opacity: .32; transition: opacity .5s, border-color .5s, background .5s, box-shadow .5s; }
+  .sx-st.on { opacity: 1; border-style: solid; border-color: #4493f8; background: #0d1117f0; }
+  .sx-st.hot { box-shadow: 0 0 90px -18px #4493f877, inset 0 0 70px -40px #4493f877; }
+  .sx-st > i { font: 600 16px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; }
+  .sx-st h3 { margin: 10px 0 4px; font-size: 36px; line-height: 1; color: #f0f6fc; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
+  .sx-st .sub { font-size: 19px; line-height: 1.3; color: #9198a1; }
+  .sx-cred { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 7px 12px; border-radius: 99px; border: 1px solid #3d444d; font: 600 16px/1 var(--mono); color: #c9d1d9; background: #ffffff0a; }
+  .sx-cred.key { border-color: #db6d28; color: #ffa657; background: #db6d281f; }
+  .sx.p-peak .sx-cred.key { box-shadow: 0 0 30px -4px #db6d28aa; }
+  .sx-code { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid #30363d; background: #010409; font: 500 16px/1.5 var(--mono); color: #d1d7e0; white-space: pre; }
   .sx-code b { font-weight: 600; color: #79c0ff; }
   .sx-code .s { color: #9198a1; }
-  .sx-list li.hl, .sx-code div.hl { background: #4493f826; border-color: #4493f8; color: #f0f6fc; }
-  .sx-tags { position: absolute; left: 22px; right: 22px; bottom: 82px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .sx-tags span { font: 600 15px/1 var(--mono); padding: 7px 11px; border-radius: 99px; border: 1px solid #3d444d; color: #c9d1d9; background: #ffffff0a; }
-  .sx-res { position: absolute; left: 22px; right: 22px; bottom: 22px; height: 44px; display: flex; align-items: center; padding: 0 14px; border-radius: 10px; font: 600 18px/1 var(--mono); color: #0d1117; background: #4493f8; white-space: nowrap; overflow: hidden; opacity: 0; transform: translateY(8px); transition: opacity .4s, transform .4s; }
-  .sx-col.done .sx-res { opacity: 1; transform: none; }
-  .sx-pill { position: absolute; left: 0; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 99px; border: 2px dashed #4493f8; background: #161b22; font: 600 18px/1 var(--mono); color: #f0f6fc; white-space: nowrap; opacity: 0; transition: transform .8s cubic-bezier(.5,0,.2,1), opacity .3s; }
-  .sx-pill.on { opacity: 1; }
-  .sx-pill span { display: none; color: #79c0ff; }
-  .sx-pill.ok { border-style: solid; }
-  .sx-pill.ok span { display: inline; }
-  .sx-evb { position: absolute; right: 22px; top: 18px; }
-  .sx-foot { position: absolute; left: 110px; top: 950px; width: 1700px; font: 500 24px/1.3 var(--sans); color: #9198a1; opacity: .55; transition: opacity .5s, color .5s; }
+  .sx-code em { font-style: normal; color: #ffa657; }
+  .sx-res { position: absolute; left: 20px; right: 20px; bottom: 16px; font: 600 17px/1 var(--mono); color: #79c0ff; opacity: 0; transition: opacity .4s; }
+  .sx-st.on .sx-res { opacity: 1; }
+  .sx-floor { position: absolute; left: 110px; top: 820px; width: 1700px; border-top: 3px solid #4493f8; }
+  .sx-floor > span { position: absolute; left: 0; top: 18px; width: 440px; font: 600 16px/1.35 var(--mono); letter-spacing: .1em; color: #79c0ff; }
+  .sx-pill { position: absolute; top: 22px; width: 360px; display: flex; align-items: center; justify-content: space-between; height: 46px; padding: 0 16px; box-sizing: border-box; border-radius: 99px; border: 2px dashed #4493f8; background: #161b22; font: 600 18px/1 var(--mono); color: #f0f6fc; white-space: nowrap; opacity: 0; transform: translateY(10px); transition: opacity .4s, transform .4s; }
+  .sx-pill span { color: #79c0ff; font-size: 16px; }
+  .sx-pill.on { opacity: 1; transform: none; }
+  .sx-foot { position: absolute; left: 110px; top: 950px; width: 1700px; font: 500 27px/1.3 var(--sans); color: #9198a1; opacity: 0; transition: opacity .6s; }
   .sx-foot b { font-weight: 600; color: #79c0ff; }
   .sx.p-end .sx-foot { opacity: 1; color: #e6edf3; }
 
@@ -3882,60 +3931,49 @@
   .cn-p { padding: 7px 13px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 15px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .4s; }
   .cn-p.on { color: #0d1117; background: var(--pc); border-color: var(--pc); box-shadow: 0 0 26px -4px color-mix(in srgb, var(--pc) 33%, transparent); }
 
-  /* --- Azure Intelligence Connectors (azc-): run architecture + Azure lanes, presenter steps, per-integration panel --- */
-  .azc { --lg: #79c0ff; --o: #79c0ff; --s: #9198a1; --w: #ffa657; --x: #e3b341; }
-  .slide-head h2.azc-h { font-size: 100px; }
-  .azc-sv { position: absolute; left: 110px; top: 272px; width: 1029px; height: 660px; overflow: visible; opacity: 0; }
+  /* --- Azure Intelligence Connectors (azc-): one credential story; stored secret vs Entra OIDC exchange, coverage release --- */
+  .azc { --lg: #79c0ff; --a: #79c0ff; }
+  .slide-head h2.azc-h { font-size: 92px; }
+  .azc-sv { position: absolute; left: 110px; top: 258px; width: 1700px; height: 560px; overflow: visible; opacity: 0; }
   .active .azc-sv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
-  .azc-sv text { fill: #9198a1; font: 500 14px var(--mono); }
-  .azc-sv .t { fill: #f0f6fc; font: 700 22px var(--sans); }
-  .azc-sv .ti { fill: #f0f6fc; font: 600 18px var(--sans); }
-  .azc-sv .k { font: 600 13px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
-  .azc-sv .tag { fill: var(--x); font: 700 12px var(--mono); letter-spacing: .1em; }
-  .azc-sv .fr { fill: #0d111780; stroke: #3d444d; stroke-width: 1.5; }
-  .azc-sv .bx { fill: #161b22; stroke: #79c0ff; stroke-width: 2; }
-  .azc-sv .bx.exp { stroke: var(--x); stroke-dasharray: 9 6; }
-  .azc-sv .bx.in { fill: #0d1117; stroke: #3d444d; }
-  .azc-sv [data-k] { opacity: .28; transition: opacity .4s; }
-  .azc-sv [data-k].on { opacity: 1; }
-  .azc-sv .azc-e[data-k] { opacity: 0; }
-  .azc-sv .azc-e[data-k].on { opacity: 1; }
-  .azc-e { fill: none; stroke-width: 3; stroke-linecap: round; opacity: 0; transition: opacity .4s; }
-  .azc-e.on { opacity: 1; animation: azc-flow 1.1s linear infinite; }
-  .azc-e.o { stroke: var(--o); stroke-dasharray: 16 10; }
-  .azc-e.s { stroke: var(--s); stroke-dasharray: 2 9; }
-  .azc-e.w { stroke: var(--w); stroke-dasharray: 16 10; }
-  @keyframes azc-flow { to { stroke-dashoffset: -26; } }
-  .azc-e.s.on { animation-name: azc-dot; }
-  @keyframes azc-dot { to { stroke-dashoffset: -22; } }
-  .azc-pn { position: absolute; left: 1190px; top: 272px; width: 620px; height: 660px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
-  .active .azc-pn { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .5s; }
-  .azc-tab { display: flex; align-items: center; height: 46px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 600 15px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #79c0ff; white-space: nowrap; }
-  .azc-tab > span { margin-left: auto; color: #9198a1; letter-spacing: .1em; }
-  .azc-pg { padding: 14px 22px 0; }
-  .azc-pg.swap { animation: cn-swap .45s cubic-bezier(.3,1.4,.4,1); }
-  .azc-pg > h3 { margin: 0 0 4px; font: 700 30px/1.15 var(--sans); color: #f0f6fc; }
-  .azc-pg > p { margin: 0 0 10px; font: 500 17px/1.35 var(--sans); color: #c9d1d9; }
-  .azc-c { padding: 8px 0; border-top: 1px solid #21262d; }
-  .azc-c > b { display: flex; align-items: center; gap: 10px; font: 700 21px/1.2 var(--sans); color: #f0f6fc; }
-  .azc-st { padding: 3px 9px; border-radius: 99px; border: 1.5px solid; font: 700 12px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
-  .azc-st.exp { color: var(--x); border-color: var(--x); border-style: dashed; }
-  .azc-st.sup { color: #79c0ff; border-color: #79c0ff; }
-  .azc-st.no { color: #9198a1; border-color: #9198a1; }
-  .azc-c > div { margin-top: 5px; font: 500 16px/1.35 var(--sans); color: #c9d1d9; }
-  .azc-c > div > i { font-style: normal; font: 600 13px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; margin-right: 8px; }
-  .azc-c pre { margin: 7px 0 0; padding: 8px 12px; border-radius: 8px; background: #151b23; border: 1px solid #30363d; font: 500 15px/1.4 var(--mono); color: #e6edf3; white-space: pre; overflow: hidden; }
-  .azc-c pre em { font-style: normal; color: #79c0ff; }
-  .azc-c > small { display: block; margin-top: 6px; font: 500 13px/1.3 var(--mono); color: #9198a1; }
-  .azc-nav { position: absolute; left: 110px; right: 110px; top: 952px; display: flex; align-items: center; gap: 10px; opacity: 0; }
-  .active .azc-nav { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .7s; }
-  .azc-b { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 16px/1 var(--mono); color: #c9d1d9; cursor: pointer; white-space: nowrap; transition: all .3s; }
-  .azc-b i { font-style: normal; color: #9198a1; }
-  .azc-b[aria-pressed="true"] { color: #0d1117; background: #79c0ff; border-color: #79c0ff; }
-  .azc-b[aria-pressed="true"] i { color: #0d1117; }
-  .azc-b:focus-visible { outline: 3px solid #f0f6fc; outline-offset: 3px; }
-  .azc-lg { margin-left: auto; display: flex; align-items: center; gap: 14px; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; }
-  .azc-lg svg { width: 34px; height: 10px; vertical-align: middle; margin-right: 6px; }
+  .azc-sv text { fill: #9198a1; font: 500 17px var(--mono); }
+  .azc-sv .t { fill: #f0f6fc; font: 700 25px var(--sans); }
+  .azc-sv .k { font: 600 15px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
+  .azc-sv .v { fill: #e6edf3; }
+  .azc-sv .bx { fill: #161b22; stroke: #3d444d; stroke-width: 2; }
+  .azc-sv [data-on] { opacity: .26; transition: opacity .5s; }
+  .azc-sv [data-on].on { opacity: 1; }
+  .azc-sv .hot .bx { stroke: var(--a); }
+  .azc-sv .hot .t { fill: #f0f6fc; }
+  .azc-w { fill: none; stroke: var(--a); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .6s ease-out; }
+  .azc-w.on { stroke-dashoffset: 0; }
+  .azc-s { fill: none; stroke: #9198a1; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 2 10; transition: opacity .5s; }
+  .azc-s.on { animation: azc-dot 1.2s linear infinite; }
+  @keyframes azc-dot { to { stroke-dashoffset: -24; } }
+  .azc-ck { opacity: .3; transition: opacity .35s; }
+  .azc-ck.on { opacity: 1; }
+  .azc-ck .m { fill: #9198a1; font: 700 20px var(--mono); }
+  .azc-ck.on .m { fill: var(--a); }
+  .azc-fr { fill: none; stroke: var(--a); stroke-width: 1.5; stroke-dasharray: 8 7; opacity: .22; transition: opacity .5s; }
+  .azc-fr.on { opacity: .8; }
+  .azc-x { opacity: 0; transition: opacity .4s; }
+  .azc-x.on { opacity: 1; }
+  .azc-x line { stroke: #f0f6fc; stroke-width: 4; stroke-linecap: round; }
+  .azc-x rect { fill: #0d1117; stroke: var(--a); stroke-width: 2.5; }
+  .azc-x text { fill: var(--a); font: 800 19px var(--mono); letter-spacing: .16em; }
+  .azc-pk { fill: var(--a); filter: drop-shadow(0 0 8px var(--a)); opacity: 0; }
+  .azc-cov { position: absolute; left: 110px; right: 110px; top: 822px; display: flex; flex-direction: column; gap: 12px; opacity: 0; transform: translateY(14px); transition: opacity .6s, transform .6s; }
+  .azc-cov.on { opacity: 1; transform: none; }
+  .azc-cov > div { display: flex; align-items: center; gap: 12px; }
+  .azc-cov b { width: 300px; flex: none; font: 600 16px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #9198a1; }
+  .azc-cov b.f { color: var(--a); }
+  .azc-c { padding: 8px 14px; border-radius: 99px; border: 2px solid #79c0ff; background: #79c0ff1f; font: 600 18px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .azc-c.st { border: 2px dashed #6e7681; background: none; color: #9198a1; }
+  .azc-cov > i { margin-top: 2px; font: 500 16px/1.3 var(--mono); font-style: normal; color: #9198a1; }
+  @media (prefers-reduced-motion: reduce) {
+    .azc-w, .azc-ck, .azc-x, .azc-cov, .azc-sv [data-on] { transition: none; }
+    .azc-s.on { animation: none; }
+  }
 
   /* --- Imports & reuse: shared components imported by a workflow, merged and hashed into its lock --- */
   .imp { --lg: #d2a8ff; }
@@ -4142,7 +4180,7 @@
   .active .wlc-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
   .wlc.fin .wlc-say { color: #f0f6fc; font-weight: 700; }
 
-  /* --- enterprise operations: OpenTelemetry, governance, infrastructure (shared static visuals from ops-visuals.js) --- */
+  /* --- enterprise operations: governance, infrastructure (shared static visuals from ops-visuals.js) --- */
   .ops { --lg: #79c0ff; }
   .ops-tag { position: absolute; left: 110px; right: 110px; top: 252px; font: 500 28px/1.3 var(--sans); color: #9198a1; opacity: 0; }
   .ops-tag b { color: #f0f6fc; font-weight: 700; }
@@ -4193,6 +4231,35 @@
   .xcap span { padding: 6px 12px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font-size: 16px; color: #c9d1d9; white-space: nowrap; }
   .active .xcap { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1.2s; }
   .dtr, .gap, .otb, .whg, .asb { --lg: #79c0ff; }
+  /* --- OpenTelemetry: runs stream spans to your collector (stepped; data-step 0..3) --- */
+  .otx { --lg: #79c0ff; }
+  .otx .slide-head h2 { font-size: 96px; }
+  .otx .otx-v { opacity: 0; transition: opacity .45s; }
+  .otx .otx-v.on { opacity: 1; }
+  .otx .otx-ok { fill: #79c0ff; font-size: 15px; }
+  .otx .otx-src { font-size: 15px; transition: fill .45s; }
+  .otx .otx-row.live .otx-src { fill: #79c0ff; }
+  .otx .otx-row.live > rect.card { stroke: #4493f8; }
+  .otx .otx-chip { fill: #0d1117; stroke: #3d444d; stroke-width: 1.5; }
+  .otx .otx-chipt { font-size: 15px; }
+  .otx .otx-loc { stroke-width: 2; stroke-dasharray: 4 6; }
+  .otx .otx-way { stroke: #3d444d; stroke-width: 2; stroke-dasharray: 4 8; opacity: .5; transition: stroke .45s, opacity .45s; }
+  .otx .otx-way.live { stroke: #4493f8; stroke-width: 3; stroke-dasharray: none; opacity: 1; }
+  .otx .otx-way.cut { stroke: #ffa657; stroke-width: 2.5; stroke-dasharray: 10 8; opacity: .8; }
+  .otx .otx-wire { font-size: 15px; }
+  .otx .otx-mine { stroke: #4493f8; stroke-dasharray: 12 8; }
+  .otx .otx-colb { fill: color-mix(in srgb, #4493f8 12%, #0d1117); stroke: #4493f8; stroke-width: 2.5; transition: stroke .45s; }
+  .otx[data-step="0"] .otx-col, .otx[data-step="0"] .otx-out { opacity: .35; }
+  .otx[data-step="3"] .otx-colb { stroke: #ffa657; stroke-dasharray: 10 8; fill: #161b22; }
+  .otx[data-step="3"] .otx-col .t { text-decoration: line-through; fill: #9198a1; }
+  .otx .otx-col, .otx .otx-out { transition: opacity .45s; }
+  .otx .otx-down { fill: #ffa657; font: 700 18px var(--mono); }
+  .otx[data-step="2"] .otx-alert { stroke: #ffa657; }
+  .otx .otx-cfg2 { font-size: 16px; }
+  .otx .otx-pk { opacity: 0; }
+  .otx .otx-x { fill: #ffa657; font: 800 30px var(--sans); opacity: 0; transition: opacity .3s; }
+  .otx-say { position: absolute; left: 110px; right: 110px; top: 1004px; margin: 0; font: 600 30px/1.25 var(--sans); color: #f0f6fc; opacity: 0; }
+  .active .otx-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
   .gap .slide-head h2 { font-size: 100px; }
   .xsv .ttl { transform-box: fill-box; transform-origin: left center; }
   .xsv .mrp-c { fill: #e6edf3; font: 500 22px var(--mono); }
@@ -8261,192 +8328,135 @@
     });
   }
 
-  // Extend safe outputs: the agent calls three tools; a built-in handler, an inline safe script and a custom safe job each apply one write
+  // Extend safe outputs: the agent's side stays flat (one typed call, threat detection, no write credentials) while the far side climbs a staircase from built-in handler to safe script to safe job with your secrets
   {
     resetIndex();
-    const CX = [110, 690, 1270];
-    // [octicon, built-in safe output type]: a selection of commonly used built-in types
-    const BUILTIN = [
-      ["issue", "create-issue"],
-      ["pr", "create-pull-request"],
-      ["comment", "add-comment"],
-      ["discussion", "create-discussion"],
-      ["tag", "add-labels"],
-      ["issue", "update-issue"],
-      ["merge", "push-to-pull-request-branch"],
-    ];
-    const SCRIPT = [
-      "safe-outputs:",
-      "  scripts:",
-      "    post-status:",
-      "      description: Log a build status",
-      "      inputs:",
-      "        state: { type: string }",
-      "      script: |",
-      "        core.info(`status ${item.state}`);",
-      "        return { success: true };",
-    ];
-    const JOB = [
-      "safe-outputs:",
-      "  jobs:",
-      "    notify-chat:",
-      "      description: Post to team chat",
-      "      runs-on: ubuntu-latest",
-      "      inputs:",
-      "        message: { type: string }",
-      "      env:",
-      "        HOOK: ${{ secrets.CHAT_HOOK }}",
-      "      steps:",
-      '        - run: notify "$GH_AW_AGENT_OUTPUT"',
+    const SX = [680, 1060, 1440],
+      SH = [300, 420, 540];
+    // [kicker, name, what it can reach, credential chip, key chip?, YAML lines, agent's typed call, result]
+    const STEPS = [
+      ["01 · BUILT IN", "Built-in handler", "GitHub writes gh-aw maintains", "🔒 gh-aw's scoped token", false, ["# safe-outputs", "create-issue: { max: 1 }"], 'create_issue({ title: "Flaky" })', "✓ issue opened"],
+      ["02 · SCRIPT", "Safe script", "Your logic, once per call", "∅ no secrets", false, ["# safe-outputs.scripts", "post-status:", "  script: core.info(…)"], 'post_status({ state: "green" })', "✓ { success: true }"],
+      ["03 · JOB", "Safe job", "Any system, any steps", "🔑 secrets.HOOK", true, ["# safe-outputs.jobs", "notify-chat:", "  env:", "    HOOK: ${{ secrets.HOOK }}", "  steps: [ notify ]"], 'notify_chat({ message: "Fixed" })', "✓ chat notified"],
     ];
     const yl = line => {
-      const m = /^(\s*(?:- )?)([A-Za-z_-]+):(.*)$/.exec(line);
-      return m ? h("div", {}, m[1], h("b", {}, m[2]), ":", m[3]) : h("div", { class: "s" }, line);
+      const m = /^(\s*)([A-Za-z_-]+):(.*)$/.exec(line);
+      if (!m) return h("div", { class: "s" }, line);
+      const rest = m[3].includes("secrets.") ? [" ", h("em", {}, m[3].trim())] : [m[3]];
+      return h("div", {}, m[1], h("b", {}, m[2]), ":", ...rest);
     };
-    const chips = BUILTIN.map(([ico, k]) => h("li", {}, h("span", { class: "sx-ico", "data-ico": ico }), k));
-    const sLines = SCRIPT.map(yl);
-    const jLines = JOB.map(yl);
-    const res = [h("div", { class: "sx-res" }), h("div", { class: "sx-res" }), h("div", { class: "sx-res" })];
-    // Show evidence: a real safe job, placed in the Safe jobs card header (the top-right slot sits on the agent box)
-    const evb = CracktroDeck.evidence({
-      kind: "yaml",
-      title: "A real custom safe job",
-      file: ".github/workflows/daily-choice-test.md",
-      first: 40,
-      lines: ["safe-outputs:", "  staged: true", "  jobs:", "    test_environment:", "      name: test_environment", '      description: "A test job with choice input"', "      runs-on: ubuntu-latest", "      inputs:"],
-      mark: [42, 43, 47],
-      note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
-    });
-    evb.classList.add("sx-evb");
-    const COLS = [
-      ["01 · BUILT IN", "Built-in handlers", "Typed writes gh-aw maintains", h("ul", { class: "sx-list" }, chips), ["no code", "max · target · labels"]],
-      ["02 · SCRIPTS", "Safe scripts", "Inline JavaScript, once per call", h("div", { class: "sx-code" }, sLines), ["in-process", "no secrets"]],
-      ["03 · JOBS", "Safe jobs", "Your own Actions job, with secrets", h("div", { class: "sx-code" }, jLines), ["own runner", "secrets", "any steps"]],
-    ];
-    const cols = COLS.map(([k, t, sub, body, tags], i) =>
+    const stairs = STEPS.map(([k, name, sub, cred, key, code, , result], i) =>
       h(
         "div",
-        { class: "sx-col", "--i": i, style: { left: `${CX[i]}px` } },
+        { class: "sx-st", style: { left: `${SX[i]}px`, height: `${SH[i]}px` } },
         h("i", {}, k),
-        h("h3", {}, t),
+        h("h3", {}, name),
         h("div", { class: "sub" }, sub),
-        body,
-        h(
-          "div",
-          { class: "sx-tags" },
-          tags.map(x => h("span", {}, x))
-        ),
-        res[i],
-        i === 2 ? evb : null
+        h("div", { class: key ? "sx-cred key" : "sx-cred" }, cred),
+        h("div", { class: "sx-code" }, code.map(yl)),
+        h("div", { class: "sx-res" }, result)
       )
     );
-    // [tool call typed by the agent, highlighted rows, result line]
-    const STEPS = [
-      ['create_issue({ title: "Flaky test" })', [chips[0]], "✓ issue #42 opened"],
-      ['post_status({ state: "green" })', sLines.slice(6), "✓ { success: true }"],
-      ['notify_chat({ message: "Fixed" })', jLines.slice(7), "✓ notify-chat job · success"],
-    ];
+    const pills = STEPS.map(([, , , , , , call], i) => h("div", { class: "sx-pill", style: { left: `${SX[i] - 110}px` } }, call.replace(/\(.*$/, "(…)"), h("span", {}, "✓ detection")));
     const typed = h("span", { class: "cur" });
-    const pillName = h("b", {});
-    const pill = h("div", { class: "sx-pill" }, pillName, h("span", {}, "✓ detection"));
     const el = h(
       "section",
       { class: "slide sx" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Built in · scripts · jobs"), h("h2", { class: "sx-h" }, letters("Extend "), letters("safe outputs", "l-grad"))),
-      h("div", { class: "sx-ag" }, h("i", {}, "AGENT · SANDBOXED", h("span", {}, "🔒 read-only")), h("div", { class: "sx-term" }, h("span", { class: "p" }, "› "), typed), h("div", { class: "sub" }, "one typed MCP tool per declared write")),
-      cols,
-      pill,
-      h("div", { class: "sx-foot" }, "One contract for all three: a ", h("b", {}, "typed tool"), " the agent calls, ", h("b", {}, "threat detection"), " on every proposal, and the write applied ", h("b", {}, "outside the sandbox"), ".")
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Safe outputs · extend", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · SYNTHETIC CALLS")),
+        h("h2", { class: "sx-h" }, letters("Extend writes without "), h("br"), letters("handing the agent "), letters("a token", "l-grad"))
+      ),
+      h(
+        "div",
+        { class: "sx-box" },
+        h("i", {}, "AGENT · SANDBOX", h("span", {}, "🔒 read-only")),
+        h("div", { class: "sx-term" }, h("span", { class: "p" }, "›"), typed),
+        h("div", { class: "sx-zero" }, h("b", {}, "0"), h("span", {}, "write credentials", h("br"), "the agent holds")),
+        h("div", { class: "sub" }, "It can only call a typed tool. Every write runs on the far side of the boundary.")
+      ),
+      h("div", { class: "sx-wall" }, h("span", {}, "threat", h("br"), "detection")),
+      h("div", { class: "sx-reach" }, "Reach climbs on the far side ↗", h("small", {}, "GitHub writes → your logic → any system, with secrets")),
+      stairs,
+      h("div", { class: "sx-floor" }, h("span", {}, "AGENT SIDE · FLAT", h("br"), "one typed call per write"), pills),
+      h("div", { class: "sx-foot" }, "Reach grows on the far side; the agent's side never changes: ", h("b", {}, "one typed call"), ", ", h("b", {}, "threat detection"), ", ", h("b", {}, "zero write credentials"), ".")
     );
-    const S0 = 500,
-      DT = 4400,
-      TYPE = 1300,
-      FLY = 1500,
-      OK = 2000,
-      LAND = 2400,
-      END = S0 + STEPS.length * DT,
-      CYC = END + 4200,
-      HOME = [1270, 200];
-    const dest = i => [CX[i] + 120, 296];
-    let t0 = 0,
-      cyc = -1,
-      state = "",
+    // step 0 establishes the sandbox; 1-3 light one stair each (3 is the peak: secrets, still 0 in the sandbox); 4 releases
+    const LAST = 4,
+      DT = 3400,
+      TYPE = 900;
+    let step = 0,
+      tAt = 0,
+      hold = false,
       nTyped = -1,
-      seen = new Set(),
-      iconsDrawn = false;
-    const move = ([x, y], instant) => {
-      if (instant) pill.style.transition = "none";
-      pill.style.transform = `translate(${x}px, ${y}px)`;
-      if (instant) {
-        void pill.offsetWidth;
-        pill.style.transition = "";
-      }
-    };
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+      now = 0;
+    const show = (k, instant) => {
+      step = k;
+      tAt = now;
+      nTyped = instant ? 1e9 : -1;
+      stairs.forEach((s, i) => {
+        s.classList.toggle("on", k > i);
+        s.classList.toggle("hot", k === i + 1 || (k === LAST && i === 2));
+      });
+      pills.forEach((p, i) => p.classList.toggle("on", k > i));
+      el.classList.toggle("p-peak", k === 3);
+      el.classList.toggle("p-end", k === LAST);
+      const call = k >= 1 ? STEPS[Math.min(k, 3) - 1][6] : "";
+      typed.textContent = instant || k === LAST ? call : "";
+      if (!instant && k >= 1 && k <= 3) sfx.pop(3 + k);
+      if (!instant && k === 3) sfx.compile();
+      if (!instant && k === LAST) sfx.review();
     };
     slides.push({
       under: "safe-outputs",
       id: "extend-safe-outputs",
       group: "security",
+      evidence: {
+        kind: "yaml",
+        title: "A real custom safe job",
+        file: ".github/workflows/daily-choice-test.md",
+        first: 40,
+        lines: ["safe-outputs:", "  staged: true", "  jobs:", "    test_environment:", "      name: test_environment", '      description: "A test job with choice input"', "      runs-on: ubuntu-latest", "      inputs:"],
+        mark: [42, 43, 47],
+        note: "A safe job under safe-outputs.jobs becomes a typed tool with its own inputs; its Actions job runs outside the sandbox, here staged as a preview.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-choice-test.md?plain=1#L40-L47",
+      },
       notes:
-        "What: An illustrative run with synthetic calls. The sandboxed agent writes nothing itself; every declared write is a typed MCP tool. Built-in handlers cover common GitHub writes such as create-issue, create-pull-request, add-comment, create-discussion, add-labels, update-issue and push-to-pull-request-branch, configured with options like max, target and labels. safe-outputs.scripts adds inline JavaScript that runs in-process in the consolidated safe-outputs job, once per tool call, without repository secrets. safe-outputs.jobs adds a full Actions job with its own runner, steps and secrets; it runs once per workflow run and reads every call from $GH_AW_AGENT_OUTPUT. safe-outputs.actions, not shown, wraps a public GitHub Action as a tool.\nWhy: Teams can extend what agents may change, such as chat notifications or external systems, without giving the agent a token; extensions keep threat detection and the job boundary.\nWhen: Prefer a built-in type; use a script for light per-call logic without secrets, and a job when the write needs secrets or a custom runner.",
-      enter() {
-        if (!iconsDrawn) {
-          iconsDrawn = true;
-          el.querySelectorAll(".sx-ico").forEach(s => {
-            s.innerHTML = `<svg viewBox="0 0 24 24" fill="#79c0ff">${OCTI[s.dataset.ico].map(d => `<path d="${d}"/>`).join("")}</svg>`;
-          });
-        }
-        t0 = 0;
-        cyc = -1;
+        "What: An illustrative run with synthetic calls. The sandboxed agent holds no write credentials; every declared write is a typed MCP tool call that passes threat detection before anything is applied. On the far side of that boundary, reach climbs in three steps. Built-in handlers such as create-issue, add-comment or add-labels write with gh-aw's scoped GitHub token. safe-outputs.scripts adds inline JavaScript that runs in-process in the consolidated safe-outputs job, once per tool call, without repository secrets. safe-outputs.jobs adds a full Actions job with its own runner, steps and secrets, here a chat webhook; it runs once per workflow run and reads every call from $GH_AW_AGENT_OUTPUT. safe-outputs.actions, not shown, wraps a public GitHub Action as a tool and sits beside jobs.\nWhy: Teams can extend what agents may change, such as chat notifications or external systems, without giving the agent a token. The staircase only grows on the job side; the agent's side stays one typed call, threat detection and zero write credentials.\nWhen: Prefer a built-in type; use a script for light per-call logic without secrets, and a job when the write needs secrets or a custom runner.",
+      enter(dir) {
+        hold = false;
+        show(dir < 0 || CracktroDeck.reducedMotion() ? LAST : 0, true);
+        if (dir >= 0 && !CracktroDeck.reducedMotion()) typed.textContent = "";
+        tAt = 0;
+      },
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        hold = true;
+        show(step - 1, true);
+        return true;
+      },
+      still() {
+        show(LAST, true);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          state = "";
-          nTyped = -1;
-          move(HOME, true);
-        }
-        const k = Math.min(STEPS.length - 1, Math.max(0, Math.floor((u - S0) / DT))),
-          v = u - S0 - k * DT,
-          [call] = STEPS[k];
-        const phase = u < S0 ? "idle" : u >= END ? "end" : v < FLY ? "type" : v < OK ? "fly" : v < LAND ? "ok" : "land";
-        const key = `${k}:${phase}`;
-        if (key !== state) {
-          state = key;
-          el.classList.toggle("p-end", phase === "end");
-          pillName.textContent = call.replace(/\(.*$/, "");
-          pill.classList.toggle("on", phase === "fly" || phase === "ok");
-          pill.classList.toggle("ok", phase === "ok");
-          if (phase === "type") move(HOME, true);
-          if (phase === "fly") move(dest(k));
-          cols.forEach((col, i) => {
-            const landed = phase === "end" ? true : i < k || (i === k && phase === "land");
-            col.classList.toggle("done", landed && u >= S0);
-            col.classList.toggle("hot", i === k && phase === "land");
-            if (landed && u >= S0) res[i].textContent = STEPS[i][2];
-          });
-          STEPS.forEach(([, rs], i) => rs.forEach(r => r.classList.toggle("hl", i === k && phase === "land")));
-        }
-        const n = u < S0 ? 0 : u >= END ? call.length : Math.max(0, Math.min(call.length, Math.floor((v / TYPE) * call.length)));
+        now = t;
+        if (!tAt) tAt = t;
+        const e = t - tAt;
+        if (!hold && step < LAST && e >= DT) return show(step + 1);
+        if (step < 1 || step > 3 || nTyped >= 1e9) return;
+        const call = STEPS[step - 1][6],
+          n = Math.min(call.length, Math.floor((e / TYPE) * call.length));
         if (n !== nTyped) {
-          if (n > nTyped && nTyped >= 0 && phase === "type") sfx.key(0.7);
+          if (n > nTyped && n % 3 === 0) sfx.key(0.7);
           nTyped = n;
           typed.textContent = call.slice(0, n);
         }
-        if (phase === "fly") fire("fly" + k, () => sfx.pop(3 + k));
-        if (phase === "ok") fire("ok" + k, () => sfx.pop(6));
-        if (phase === "land") fire("land" + k, () => (k === 2 ? sfx.compile() : sfx.notify(false)));
-        if (phase === "end") fire("end", () => sfx.review());
       },
       el,
     });
@@ -21876,11 +21886,155 @@
     });
   };
 
-  // Enterprise operations: three static slides whose diagrams come from ops-visuals.js, the same source the
-  // docs landing page renders, so the deck and the site show one picture of observability, governance and infrastructure.
-  for (const s of [
-    {
-      key: "observability",
+  // OpenTelemetry: synthetic runs record spans locally; one frontmatter block, then one organisation default, streams
+  // them over OTLP/HTTP into the collector you run, where credits are charted and alerted on; an outage never fails a run
+  {
+    resetIndex();
+    const BLUE = "#4493f8",
+      ORANGE = "#ffa657",
+      GREY = "#656c76";
+    // [workflow, step it starts exporting (Infinity: never), config source once exporting, AI credits]
+    const RUNS = [
+      ["triage.lock.yml", 1, "frontmatter endpoint", 3.4],
+      ["docs-fixer.lock.yml", 2, "org default", 9.6],
+      ["ci-doctor.lock.yml", 2, "org default", 2.2],
+      ["release-notes.lock.yml", Infinity, "otlp: false · opted out", 0],
+    ];
+    const rowY = i => 150 + i * 106,
+      CX = 940,
+      CY = 300,
+      EDGE = 900;
+    const CONFIG = [
+      ["no observability config", "spans stay in the run, mirrored to otel.jsonl"],
+      ["triage.md · observability.otlp.endpoint", "url and Authorization header from secrets"],
+      ["org GH_AW_DEFAULT_OTLP_ENDPOINT + GH_AW_DEFAULT_OTLP_HEADERS", "every workflow without its own config · otlp: false opts out"],
+      ["collector unreachable", "export error logged · otel.jsonl kept · run conclusion unchanged"],
+    ];
+    const SAY = [
+      "Every run already records spans, but they stay inside the run.",
+      "One frontmatter block sends a workflow's traces to your collector.",
+      "One organization default turns it on for every workflow that hasn't opted out.",
+      "Collector down? The export fails quietly and the run still succeeds.",
+    ];
+    const ALT = [
+      "Illustrative: four workflow runs record spans locally in otel.jsonl; nothing leaves GitHub Actions.",
+      "Illustrative: triage sets an OTLP endpoint in frontmatter, so only its spans cross into your collector, which charts 3.4 AI credits.",
+      "Illustrative: an organization default endpoint streams every workflow except one that opted out; your collector charts credits and alerts on docs-fixer at 9.6, over a threshold of 8.",
+      "Illustrative: your collector is unreachable; spans stop at your boundary, the export error is logged, and every run still shows succeeded.",
+    ];
+    let g = `<text class="k" x="1700" y="14" text-anchor="end">illustrative · synthetic runs and credits</text>`;
+    // GitHub Actions side
+    g += `<rect class="card" x="0" y="40" width="640" height="520" rx="16"/><text class="k" x="28" y="80" style="fill:${BLUE}">github actions · your runs</text>`;
+    RUNS.forEach(([name], i) => {
+      const y = rowY(i);
+      g += `<g class="otx-row" data-i="${i}"><rect class="card" x="20" y="${y - 44}" width="600" height="88" rx="12"/>`;
+      g += `<text class="m" x="44" y="${y - 8}" style="fill:#f0f6fc">${xEsc(name)}</text>`;
+      g += `<text class="otx-ok" x="44" y="${y + 24}">✓ succeeded</text><text class="otx-src" x="200" y="${y + 24}"></text>`;
+      g += `<path class="ln otx-loc" d="M392 ${y} H466"/><rect class="otx-chip" x="466" y="${y - 20}" width="138" height="40" rx="8"/><text class="otx-chipt" x="535" y="${y + 6}" text-anchor="middle">otel.jsonl</text></g>`;
+    });
+    // your boundary: collector, chart and alert
+    g += `<rect class="card otx-mine" x="${EDGE}" y="40" width="800" height="520" rx="16"/><text class="k" x="${EDGE + 28}" y="80" style="fill:${BLUE}">your boundary</text>`;
+    RUNS.forEach((_, i) => {
+      const y = rowY(i);
+      g += `<path class="ln otx-way" data-i="${i}" d="M604 ${y} C760 ${y} 780 ${CY} ${CX} ${CY}"/>`;
+    });
+    g += `<text class="otx-wire" x="${EDGE - 20}" y="580" text-anchor="end">OTLP/HTTP · JSON</text>`;
+    g += `<g class="otx-col"><rect class="otx-colb" x="${CX}" y="${CY - 80}" width="300" height="160" rx="14"/><text class="t" x="${CX + 24}" y="${CY - 30}">your collector</text><text x="${CX + 24}" y="${CY + 2}">OTLP receiver</text>`;
+    g += `<text class="otx-v m" data-f="1" data-t="3" x="${CX + 24}" y="${CY + 50}">headers ••••• masked</text><text class="otx-v otx-down" data-f="3" x="${CX + 24}" y="${CY + 50}">✗ unreachable</text></g>`;
+    g += `<path class="ln otx-out" d="M${CX + 300} ${CY} H1262 V190 H1288"/><path class="ln otx-out" d="M1262 ${CY} V425 H1288"/>`;
+    // AI credits per workflow, in your backend
+    const BX = 1450,
+      PER = 200 / 12,
+      LIM = BX + 8 * PER;
+    g += `<rect class="card" x="1288" y="70" width="392" height="262" rx="14"/><text class="k" x="1312" y="106" style="fill:${BLUE}">ai credits per run</text>`;
+    g += `<g class="otx-v" data-f="2"><path class="ln dash" d="M${LIM} 122 V316" style="stroke:${ORANGE};stroke-width:2"/><text x="${LIM}" y="106" text-anchor="middle" style="fill:${ORANGE};font-size:14px">alert ≥ 8</text></g>`;
+    RUNS.forEach(([name, from, , aic], i) => {
+      const y = 150 + i * 44,
+        short = name.replace(".lock.yml", "");
+      g += `<text x="1312" y="${y + 6}" style="font-size:15px">${xEsc(short)}</text>`;
+      if (from === Infinity) g += `<text class="otx-v" data-f="2" x="${BX}" y="${y + 6}" style="font-size:15px">not exported</text>`;
+      else
+        g += `<g class="otx-v" data-f="${from}"><rect class="otx-bar" x="${BX}" y="${y - 12}" width="${aic * PER}" height="22" rx="4" fill="${aic > 8 ? ORANGE : BLUE}"/><text class="m" x="${BX + aic * PER + 8}" y="${y + 6}" style="font-size:15px">${aic}</text></g>`;
+    });
+    g += `<text class="otx-v" data-t="1" x="${BX}" y="156" style="font-size:15px">no data yet</text>`;
+    g += `<rect class="card otx-alert" x="1288" y="370" width="392" height="110" rx="14"/>`;
+    g += `<text class="otx-v" data-t="2" x="1312" y="432" style="font-size:15px">alerts · none yet</text>`;
+    g += `<g class="otx-v" data-f="2"><text class="m" x="1312" y="414" style="fill:${ORANGE};font-weight:700">▲ alert · docs-fixer</text><text x="1312" y="448">9.6 credits in one run, over 8</text></g>`;
+    // config in force at this step
+    g += `<rect class="card" x="0" y="596" width="1700" height="96" rx="14"/><text class="k" x="28" y="632" style="fill:${BLUE}">config</text>`;
+    g += `<text class="m otx-cfg" x="28" y="670" style="fill:#f0f6fc"></text><text class="otx-cfg2" x="1672" y="670" text-anchor="end"></text>`;
+    const svg = xSvg(g);
+    svg.setAttribute("role", "img");
+    // marks where an outage stops each exporting run's packets: the edge of your boundary
+    const ways = [...svg.querySelectorAll(".otx-way")].map(p => {
+      const i = +p.dataset.i;
+      return { p, i, len: 0, cut: 0, dots: [0, 1, 2].map(() => svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle"))) };
+    });
+    const locs = [...svg.querySelectorAll(".otx-loc")].map((p, i) => ({ p, i, len: 0, dot: svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle")) }));
+    [...ways.flatMap(w => w.dots), ...locs.map(l => l.dot)].forEach(c => {
+      c.setAttribute("r", 8);
+      c.setAttribute("class", "otx-pk");
+    });
+    const xs = RUNS.map((_, i) =>
+      svg.appendChild(
+        Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "text"), {
+          textContent: "✗",
+        })
+      )
+    );
+    xs.forEach(x => {
+      x.setAttribute("class", "otx-x");
+      x.setAttribute("text-anchor", "middle");
+    });
+    const rows = [...svg.querySelectorAll(".otx-row")],
+      vis = [...svg.querySelectorAll(".otx-v")],
+      cfg = svg.querySelector(".otx-cfg"),
+      cfg2 = svg.querySelector(".otx-cfg2"),
+      say = h("p", { class: "otx-say" });
+    let step = 0;
+    const exporting = (i, k) => k >= RUNS[i][1];
+    const set = k => {
+      step = k;
+      el.dataset.step = k;
+      vis.forEach(v => {
+        const f = v.dataset.f === undefined ? 0 : +v.dataset.f,
+          t = v.dataset.t === undefined ? Infinity : +v.dataset.t;
+        v.classList.toggle("on", f <= k && k < t);
+      });
+      rows.forEach((r, i) => {
+        const live = exporting(i, k),
+          out = RUNS[i][1] === Infinity && k >= 2;
+        r.classList.toggle("live", live);
+        r.querySelector(".otx-src").textContent = live ? (k === 3 ? "· export failed · logged" : `· ${RUNS[i][2]}`) : out ? `· ${RUNS[i][2]}` : "· local only";
+      });
+      ways.forEach(w => {
+        const live = exporting(w.i, k);
+        w.p.classList.toggle("live", live && k < 3);
+        w.p.classList.toggle("cut", live && k === 3);
+        xs[w.i].style.opacity = live && k === 3 ? 1 : 0;
+      });
+      cfg.textContent = CONFIG[k][0];
+      cfg2.textContent = CONFIG[k][1];
+      say.textContent = SAY[k];
+      svg.setAttribute("aria-label", ALT[k]);
+      if (CracktroDeck.reducedMotion() || !el.classList.contains("active")) clear();
+    };
+    const clear = () => [...ways.flatMap(w => w.dots), ...locs.map(l => l.dot)].forEach(c => (c.style.opacity = 0));
+    const at = (o, u) => {
+      o.len ||= o.p.getTotalLength();
+      return o.p.getPointAtLength(u * o.len);
+    };
+    const el = h(
+      "section",
+      { class: "slide otx" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Observability · OpenTelemetry"), h("h2", {}, letters("Your traces go to "), letters("your collector", "l-grad"))),
+      svg,
+      say
+    );
+    let t0 = 0;
+    slides.push({
+      id: "opentelemetry",
+      group: "enterprise",
       evidence: {
         kind: "markdown",
         title: "Documented organisation-wide OTLP defaults",
@@ -21901,20 +22055,74 @@
         mark: [103, 107, 110],
         note: "The OpenTelemetry reference: with GH_AW_DEFAULT_OTLP_* set at repository or organisation level, workflows without their own observability.otlp still export telemetry.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110",
+      
       },
-      color: "#4493f8",
-      kicker: "Observability",
-      head: [["OpenTelemetry", "l-grad"]],
-      tag: ["Traces and ", h("b", {}, "AI credit burn"), " stream to your OTLP backend."],
-      facts: [
-        ["Traces", "Job spans, firewall requests and MCP tool calls over OTLP/HTTP."],
-        ["AI credit burn", "Agent spans carry gh-aw.aic; conclusion flags max_ai_credits_exceeded."],
-        ["Secrets", "Collector headers stay in secrets, masked in logs."],
-      ],
-      own: [h("b", {}, "Your collector: "), "chart, alert and cap credits. Export errors never fail runs."],
       notes:
-        "What: An illustrative diagram, span bars and credit chart. Workflows export over OTLP/HTTP (the OpenTelemetry Protocol) to collectors you run, per workflow or as an organisation default, with masked secret headers. Spans carry firewall counts and AI credits; logs are opt-in.\nWhy: You can chart cost per workflow and alert on spikes in your own backend. A default endpoint without headers fails the agent job visibly; collector outages never fail the workflow. Defaults are cooperative, not locked policy.\nWhen: Configure it before you scale past a handful of workflows.",
-    },
+        "What: An illustrative, stepped diagram with synthetic runs and credits. Every run records spans locally (otel.jsonl). An observability.otlp endpoint in one workflow's frontmatter streams its spans over OTLP/HTTP (the OpenTelemetry Protocol) to a collector you run; an organisation default, GH_AW_DEFAULT_OTLP_ENDPOINT plus GH_AW_DEFAULT_OTLP_HEADERS, covers every workflow without its own config, and otlp: false opts out. Header secrets are masked.\nWhy: Agent spans carry AI credits (gh-aw.aic), so your own backend can chart cost per workflow and alert on spikes. A collector outage never fails a run; a default endpoint without headers fails the agent job visibly. Defaults are cooperative, not locked policy.\nWhen: Set the organisation default before you scale past a handful of workflows.",
+      el,
+      enter(dir) {
+        t0 = 0;
+        set(dir < 0 ? 3 : 0);
+      },
+      onNext() {
+        if (step >= 3) return false;
+        set(step + 1);
+        sfx.pop(step);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        set(step - 1);
+        return true;
+      },
+      still() {
+        set(3);
+        clear();
+      },
+      tick(t) {
+        if (CracktroDeck.reducedMotion()) return;
+        if (!t0) t0 = t;
+        const e = t - t0,
+          P = 2100;
+        locs.forEach(l => {
+          const u = ((e + l.i * 530) % 1400) / 1400,
+            pt = at(l, u);
+          l.dot.setAttribute("cx", pt.x);
+          l.dot.setAttribute("cy", pt.y);
+          l.dot.style.opacity = u < 0.85 ? 0.7 : 0;
+          l.dot.style.fill = "#9198a1";
+        });
+        ways.forEach(w => {
+          const live = exporting(w.i, step);
+          if (live && !w.cut) {
+            w.len ||= w.p.getTotalLength();
+            let a = 0;
+            while (a < w.len && w.p.getPointAtLength(a).x < EDGE) a += 4;
+            w.cut = a / w.len;
+            const pt = w.p.getPointAtLength(a);
+            xs[w.i].setAttribute("x", pt.x);
+            xs[w.i].setAttribute("y", pt.y + 10);
+          }
+          w.dots.forEach((c, j) => {
+            if (!live) return (c.style.opacity = 0);
+            let u = ((e + w.i * 370 + (j * P) / 3) % P) / P;
+            const down = step === 3;
+            if (down && u > w.cut) return (c.style.opacity = 0);
+            const pt = at(w, u);
+            c.setAttribute("cx", pt.x);
+            c.setAttribute("cy", pt.y);
+            c.style.fill = down ? ORANGE : BLUE;
+            c.style.opacity = down ? Math.max(0, 1 - (u / w.cut) ** 4) : 1;
+          });
+        });
+      },
+    });
+  }
+  pushTracingSlide();
+
+  // Enterprise operations: static slides whose diagrams come from ops-visuals.js, the same source the docs
+  // landing page renders, so the deck and the site show one picture of governance and infrastructure.
+  for (const s of [
     {
       key: "governance",
       evidence: {
@@ -21985,7 +22193,6 @@
       h("div", { class: "ops-own" }, ...s.own)
     );
     slides.push({ group: "enterprise", evidence: s.evidence, notes: s.notes, el });
-    if (s.key === "observability") pushTracingSlide();
   }
 
   // GitHub App permissions: one App installed on selected repositories mints short-lived, scoped tokens; the agent reads,
@@ -23285,113 +23492,113 @@
     });
   }
 
-  // Dispatcher & worker: the EU CRA campaign's dispatcher and one worker, condensed; both import shared control,
-  // the dispatcher hands one target_repo to each worker, and each prompt keeps only its mission
+  // Dispatcher & worker: in the illustrative EU CRA campaign the dispatcher ranks repos and hands exactly one target_repo
+  // to each worker; shared control.md wraps both, so the worker prompt sheds targeting, tokens, caps and format and keeps only its mission
   {
     resetIndex();
-    const C = { ctl: "#56d4dd", wk: "#b3f0f5", pr: "#d1d7e0" };
-    const tok = (k, text) => h("span", { class: "an-tok", "--c": C[k], style: { color: C[k] } }, text);
-    const yamlLine = l => {
-      if (l === "---") return [h("span", { style: { color: "#656c76" } }, l)];
-      const [code, note] = l.split(/(?<=\S)\s+(?=# )/);
-      const m = code.match(/^(\s*(?:- )?)([\w-]+:)(.*)$/);
-      const kids = m ? [m[1], h("span", { style: { color: m[1] ? "#7ee787" : "#ff7b72" } }, m[2]), h("span", { style: { color: "#a5d6ff" } }, m[3])] : [h("span", { style: { color: /^\s*#/.test(code) ? "#656c76" : "#a5d6ff" } }, code)];
-      if (note) kids.push(h("span", { style: { color: "#656c76" } }, " " + note));
-      return kids;
-    };
-    const heading = text => [h("span", { style: { color: "#79c0ff", fontWeight: 700 } }, text)];
-    const control = role => ["imports:", "  - uses: shared/control.md", "    with:", "      campaign: eu-cra-compliance", `      role: ${role}`];
-    // [file, tag, YAML lines, prompt lines, bands: [kind, first line, last line]]
-    const FILES = [
-      [
-        "eu-cra-compliance.md",
-        "dispatcher",
-        ["---", "on: { schedule: hourly }", ...control("orchestrator"), "safe-outputs:", "  dispatch-workflow:", "    workflows:", "      - eu-cra-compliance-supply-chain-sbom-auditor", "      # + 5 more CRA workers", "    max: 48", "---"],
-        [heading("# EU CRA"), ["Rank org repos by product signals, then"], ["pick useful ", tok("wk", "workers"), " per repo. ", tok("pr", "Never audit.")]],
-        [
-          ["ctl", 3, 7],
-          ["wk", 8, 13],
-          ["pr", 15, 17],
-        ],
-      ],
-      [
-        "eu-cra-compliance-supply-chain-sbom-auditor.md",
-        "worker",
-        ["---", "on: workflow_dispatch  # one target_repo", ...control("worker"), "      worker: supply-chain-sbom-auditor", "safe-outputs:", "  create-issue:", "    max: 1", "---"],
-        [heading("# EU CRA / Supply Chain"), ["Audit ", tok("wk", "target/"), " SBOM and provenance evidence."], ["File one issue. ", tok("pr", "Never claim compliance.")]],
-        [
-          ["wk", 2, 2],
-          ["ctl", 3, 8],
-          ["wk", 9, 11],
-          ["pr", 13, 15],
-        ],
-      ],
+    const REPOS = [
+      ["payments/api", 0.94],
+      ["platform/web", 0.81],
+      ["mobile/app", 0.68],
+      ["data/pipeline", 0.55],
+      ["infra/terraform", 0.2],
+      ["docs/site", 0.1],
     ];
-    const LH = 28,
-      LEFT = [110, 1070],
-      TOP = 262,
-      CODE_TOP = TOP + 56 + 18;
-    const panes = FILES.map(([file, tag, yaml, body, spans], p) => {
-      const lines = [...yaml.map(yamlLine), ...body].map(kids => h("div", { class: "an-ln" }, kids));
-      const bands = spans.map(([k, a, b]) => {
-        const el = h("div", { class: "an-band", "--c": C[k], style: { top: `${18 + (a - 1) * LH}px`, height: `${(b - a + 1) * LH}px` } });
-        return { k, a, b, el };
-      });
-      const el = h(
-        "div",
-        { class: "an-file", style: { left: `${LEFT[p]}px` } },
-        h("div", { class: "file" }, `📄 ${file}`, h("span", { class: "dw-tag", "--c": p ? C.wk : C.ctl }, tag)),
-        h(
-          "div",
-          { class: "an-code" },
-          bands.map(b => b.el),
-          lines
-        )
-      );
-      return { el, lines, bands, toks: [...el.querySelectorAll(".an-tok")] };
-    });
-    const lineY = n => CODE_TOP + (n - 1) * LH + LH / 2;
-    const wire = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    wire.setAttribute("class", "dw-wire");
-    wire.setAttribute("viewBox", "0 0 1920 1080");
-    wire.style.setProperty("--c", C.wk);
-    const y0 = lineY(11),
-      y1 = lineY(2),
-      x0 = LEFT[0] + 740,
-      x1 = LEFT[1];
-    wire.innerHTML = `<path d="M ${x0} ${y0} C ${x0 + 120} ${y0} ${x1 - 120} ${y1} ${x1} ${y1}"/><circle r="9"/>`;
-    const path = wire.querySelector("path"),
-      packet = wire.querySelector("circle");
-    let plen = 0;
-    const lbl = h("div", { class: "dw-lbl", "--c": C.wk }, "target_repo", h("small", {}, "one repo per worker"));
-    const CALLS = [
-      ["ctl", "Import control", "imports:", ["Shared ", h("code", {}, "control.md"), " brings admission, credentials and caps; ", h("code", {}, "role"), " picks the job."]],
-      ["wk", "Workers", "dispatch-workflow", ["The dispatcher ranks repos and dispatches; each worker gets one ", h("code", {}, "target_repo"), "."]],
-      ["pr", "Simple prompt", "markdown body", "Just the mission. Control supplies targets, limits and the report format."],
-    ];
-    const calls = CALLS.map(([k, title, chip, text], i) =>
-      h("div", { class: "an-call", "--c": C[k], style: { left: `${110 + i * 573}px` } }, h("div", { class: "an-num" }, String(i + 1).padStart(2, "0")), h("h3", {}, title, h("code", {}, chip)), h("p", {}, text))
+    const ADMIT = 4,
+      ROW0 = 512,
+      ROW = 58,
+      WK0 = 340,
+      WKH = 112,
+      WKG = 134;
+    const rowY = i => ROW0 + i * ROW + ROW / 2;
+    const wkY = i => WK0 + i * WKG + WKH / 2;
+    const role = r => h("span", { class: "dw-role" }, r);
+    const disp = h(
+      "div",
+      { class: "dw-card dw-disp" },
+      h("div", { class: "dw-file" }, "eu-cra-compliance.md", role("orchestrator")),
+      h("div", { class: "dw-mission" }, "Rank repos by product signals. ", h("b", {}, "Never audit.")),
+      h("div", { class: "dw-hd" }, h("span", {}, "org repos"), h("span", {}, "signal")),
+      REPOS.map(([name, w], k) => h("div", { class: `dw-row${k >= ADMIT ? " skip" : ""}` }, h("span", {}, name), h("div", { class: "dw-bar" }, h("i", { "--w": `${w * 100}%`, "--k": k })), h("em", {}, k >= ADMIT ? "skip" : "→")))
     );
-    const KINDS = ["ctl", "wk", "pr"];
-    const lit = (i, on) => {
-      const k = KINDS[i];
-      for (const pane of panes)
-        for (const b of pane.bands) {
-          if (b.k !== k) continue;
-          b.el.classList.toggle("on", on);
-          for (let n = b.a - 1; n < b.b; n++) pane.lines[n].classList.toggle("on", on);
-        }
-      calls[i].classList.toggle("on", on);
-      if (k === "wk") [wire, lbl].forEach(e => e.classList.toggle("on", on));
+    const workers = REPOS.slice(0, ADMIT).map(([name], i) =>
+      h(
+        "div",
+        { class: "dw-card dw-wk", style: { top: `${WK0 + i * WKG}px` } },
+        h("div", { class: "dw-file" }, "sbom-auditor", role("worker")),
+        h("div", { class: "dw-tgt" }, "target_repo", h("b", {}, name), h("small", {}, "→ 1 issue"))
+      )
+    );
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "dw-svg");
+    svg.setAttribute("viewBox", "0 0 1920 1080");
+    const x0 = 590,
+      x1 = 860;
+    svg.innerHTML =
+      `<rect class="dw-bd" x="100" y="318" width="1720" height="694" rx="24"/>` +
+      workers.map((_, i) => `<path class="dw-w" d="M ${x0} ${rowY(i)} C ${x0 + 130} ${rowY(i)} ${x1 - 130} ${wkY(i)} ${x1} ${wkY(i)}"/>`).join("") +
+      `<path class="dw-lk" d="M 1300 ${wkY(0)} L 1360 ${wkY(0)}"/>` +
+      workers.map(() => `<circle class="dw-pk" r="8" cx="${x0}" cy="0"/>`).join("");
+    const paths = [...svg.querySelectorAll(".dw-w")],
+      packets = [...svg.querySelectorAll(".dw-pk")];
+    const CUT = [
+      ["Find the right repo.", "→ dispatcher"],
+      ["Token and scopes.", "→ control"],
+      ["Stay under caps.", "→ control"],
+      ["Report format.", "→ control"],
+    ];
+    const prompt = h(
+      "div",
+      { class: "dw-card dw-pr" },
+      h("div", { class: "dw-file" }, "worker prompt", h("b", {}, "payments/api")),
+      h("div", { class: "dw-ph" }, "# EU CRA / Supply Chain"),
+      CUT.map(([text, to], k) => h("div", { class: "dw-pl cut", "--k": k }, h("span", {}, text), h("em", {}, to))),
+      h("div", { class: "dw-pm" }, "mission · all that stays"),
+      h("div", { class: "dw-pl keep" }, "Audit the SBOM and provenance evidence."),
+      h("div", { class: "dw-pl keep" }, "File one issue. Never claim compliance.")
+    );
+    const ctl = h(
+      "div",
+      { class: "dw-ctl" },
+      h("b", {}, "imports shared/control.md"),
+      ["admission", "credentials", "write caps", "report format"].map(c => h("span", {}, c)),
+      h("i", {}, "one reviewed file · role picks the job")
+    );
+    const root = h(
+      "section",
+      { class: "slide dw", "--lg": "#56d4dd" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · campaign anatomy · EU CRA"), h("h2", {}, letters("One dispatcher, one repo per worker, "), letters("one mission per prompt", "l-grad"))),
+      h("div", { class: "dw-ill" }, "Illustrative · fictitious repos"),
+      svg,
+      disp,
+      workers,
+      h("div", { class: "dw-more" }, "+5 more CRA workers · dispatch max 48"),
+      prompt,
+      ctl
+    );
+    const LAST = 3,
+      FLY = 0.8,
+      STAGGER = 0.22;
+    let step = 0,
+      ts = 0,
+      landed = 0,
+      plen = [];
+    const show = n => {
+      step = n;
+      ts = 0;
+      for (let k = 1; k <= LAST; k++) root.classList.toggle(`s${k}`, n >= k);
+      if (n !== 1) landed = n > 1 ? ADMIT : 0;
+      workers.forEach((w, i) => w.classList.toggle("on", i < landed));
     };
-    const REVEAL = 0.6,
-      GAP = 1.1,
-      CYCLE = REVEAL + GAP * 3,
-      HOT = 2.6;
-    let t0 = 0,
-      seen = -1,
-      skip = false;
+    const place = (i, p) => {
+      if (!plen[i]) plen[i] = paths[i].getTotalLength();
+      const pt = paths[i].getPointAtLength(p * plen[i]);
+      packets[i].setAttribute("cx", pt.x);
+      packets[i].setAttribute("cy", pt.y);
+    };
     slides.push({
+      id: "dispatcher-and-worker",
       group: "cao",
       evidence: {
         kind: "yaml",
@@ -23400,55 +23607,54 @@
         first: 45,
         lines: ["safe-outputs:", "  github-token: ${{ secrets.GITHUB_TOKEN }}", "  dispatch-workflow:", "    workflows: [code-scanning-fixer-worker]", "    target-ref: ${{ github.event.repository.default_branch }}", "    max: 1"],
         mark: [47, 48, 50],
-        note: "gh-aw's own code scanning dispatcher may dispatch only its listed worker, at most once per run; the cross-repository EU CRA campaign pair on the slide is the illustrative gh cao prototype.",
+        note: "gh-aw's own code scanning dispatcher may dispatch only its listed worker, at most once per run; the cross-repository EU CRA campaign fan-out on the slide is the illustrative gh cao prototype.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
       },
       notes:
-        "What: An illustrative, condensed pair from the EU CRA campaign in gh cao, a research prototype whose interfaces may change. The dispatcher and each worker import the same shared control component with a different role; the dispatcher may only dispatch the listed workers, each worker gets one target repository and files one advisory issue. Only the mission stays in each prompt.\nWhy: Admission, credentials, caps and reporting live in one reviewed file, so campaign authors write short prompts and cannot widen authority.\nWhen: Use this shape when one campaign fans out over many repositories.",
-      enter() {
-        t0 = 0;
-        seen = -1;
-        skip = false;
-        if (!plen) plen = path.getTotalLength();
-        KINDS.forEach((_, i) => lit(i, false));
-        [...calls, ...panes.flatMap(p => [...p.bands.map(b => b.el), ...p.toks])].forEach(e => e.classList.remove("hot"));
+        "What: An illustrative EU CRA campaign from gh cao, a research prototype whose interfaces may change; repo names are fictitious. The dispatcher ranks repositories and admits only the strongest, then dispatches each worker with exactly one target repository. Both files import the same shared control component, so the worker prompt drops targeting, tokens, write caps and report format and keeps only its mission.\nWhy: Admission, credentials, caps and reporting live in one reviewed file, so campaign authors write short prompts and cannot widen authority; one repo per run keeps every issue traceable.\nWhen: Use this shape when one campaign fans out over many repositories. Show evidence opens gh-aw's real dispatcher, which may dispatch only its listed worker.",
+      enter(dir) {
+        root.classList.remove("still");
+        show(dir < 0 ? LAST : 0);
+        packets.forEach((_, i) => place(i, 0));
       },
       onNext() {
-        if (seen >= 2) return false;
-        skip = true;
+        if (step >= LAST) return false;
+        show(step + 1);
+        sfx.pop(step * 2);
         return true;
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        if (skip) ((skip = false), (t0 = Math.min(t0, t - CYCLE * 1000)));
-        const e = (t - t0) / 1000;
-        const n = Math.min(2, Math.floor((e - REVEAL) / GAP));
-        while (seen < n) {
-          seen++;
-          lit(seen, true);
-          sfx.pop(seen * 2);
-        }
-        if (seen >= 1 && plen) {
-          const pt = path.getPointAtLength(((e * 0.7) % 1) * plen);
-          packet.setAttribute("cx", pt.x);
-          packet.setAttribute("cy", pt.y);
-        }
-        const hot = e >= CYCLE ? KINDS[Math.floor((e - CYCLE) / HOT) % 3] : null;
-        calls.forEach((c, i) => c.classList.toggle("hot", hot === KINDS[i]));
-        for (const pane of panes) {
-          pane.bands.forEach(b => b.el.classList.toggle("hot", hot === b.k));
-          pane.toks.forEach(el => el.classList.toggle("hot", el.style.getPropertyValue("--c") === C[hot]));
-        }
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1);
+        return true;
       },
-      el: h(
-        "section",
-        { class: "slide dw", "--lg": "#56d4dd" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · campaign anatomy · EU CRA"), h("h2", {}, letters("Dispatcher & "), letters("worker", "l-grad"))),
-        panes.map(p => p.el),
-        wire,
-        lbl,
-        calls
-      ),
+      // the message step: every worker holds its repo and the prompt is down to its mission
+      still() {
+        root.classList.add("still");
+        show(LAST);
+        packets.forEach((_, i) => place(i, 1));
+      },
+      tick(t) {
+        if (step < 1) return;
+        if (!ts) ts = t;
+        const e = (t - ts) / 1000;
+        if (CracktroDeck.reducedMotion()) {
+          if (landed < ADMIT) ((landed = ADMIT), workers.forEach(w => w.classList.add("on")));
+          packets.forEach((_, i) => place(i, 1));
+          return;
+        }
+        const first = landed < ADMIT;
+        packets.forEach((_, i) => {
+          const p = first ? Math.max(0, Math.min(1, (e - i * STAGGER) / FLY)) : (e * 0.6 + i * 0.25) % 1;
+          place(i, p);
+          if (first && p >= 1 && i === landed) {
+            workers[i].classList.add("on");
+            sfx.pop(i);
+            if (++landed === ADMIT) ts = t;
+          }
+        });
+      },
+      el: root,
     });
   }
 
@@ -24484,294 +24690,112 @@
     });
   }
 
-  // Azure Intelligence Connectors: one illustrative run reaches seven Azure routes (inference, grounding, ops data, work items);
-  // presenter steps light each lane and its credential; Entra workload identity federation exchanges GitHub OIDC outside the agent
+  // Azure Intelligence Connectors: one credential story: a stored AZURE_CLIENT_SECRET route versus Microsoft Entra workload
+  // identity federation, which trades the run's GitHub OIDC token for a short-lived Azure token on a trusted host; then coverage
   {
     resetIndex();
     const NS = "http://www.w3.org/2000/svg";
+    const ARIA = [
+      "Illustrative flow. The stored-secret route: a long-lived AZURE_CLIENT_SECRET is injected into the workflow run, which calls the Azure service with it.",
+      "Illustrative flow. Instead the run, granted id-token: write, gets a GitHub OIDC token whose issuer is GitHub Actions, whose subject names the exact repository and ref, and whose audience is api://AzureADTokenExchange.",
+      "Illustrative flow. On a trusted host outside the agent sandbox, Microsoft Entra ID checks the issuer, the exact subject and the audience, then issues a short-lived Azure token scoped to the service. No Azure secret is stored.",
+      "Illustrative flow. Federated today: Azure OpenAI, Azure AI Gateway models and MCP servers, and the Azure Monitor federated reader. Stored token by default: Web IQ, Foundry IQ, Azure DevOps and the Azure MCP server. A failed exchange fails closed.",
+    ];
     const sv = document.createElementNS(NS, "svg");
     sv.setAttribute("class", "azc-sv");
-    sv.setAttribute("viewBox", "0 0 1060 680");
+    sv.setAttribute("viewBox", "0 0 1700 560");
     sv.setAttribute("role", "img");
-    sv.setAttribute(
-      "aria-label",
-      "Illustrative architecture: a GitHub Actions run with an agent job (agent sandbox, AWF API proxy, MCP gateway, credential broker) and a safe-outputs job, connected to Azure AI Gateway, Azure OpenAI, Microsoft Entra ID, Web IQ, Foundry IQ, Azure Monitor, Azure MCP server and Azure DevOps"
-    );
-    // [x, y, w, h, title, subtitle, status (e experimental, s supported, "" neutral), steps]
-    const node = (x, y, w, hh, t, sub, st, k) =>
-      `<g data-k="${k}"><rect class="bx${st === "e" ? " exp" : ""}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="12"/>` +
-      `<text class="ti" x="${x + 16}" y="${y + 30}">${t}</text><text x="${x + 16}" y="${y + 54}">${sub}</text>` +
-      (st ? `<text class="tag" x="${x + w - 14}" y="${y + 30}" text-anchor="end" ${st === "s" ? 'style="fill:#79c0ff"' : ""}>${st === "e" ? "⚗ EXP" : "✓ SUP"}</text>` : "") +
+    // data-on: first step lit; data-off: step it dims again; data-d: reveal delay (s) when arriving at step 2
+    const card = (x, y, w, hh, title, rows, on, extra = "") =>
+      `<g class="hot" data-on="${on}"${extra}><rect class="bx" x="${x}" y="${y}" width="${w}" height="${hh}" rx="14"/>` +
+      `<text class="t" x="${x + 22}" y="${y + 40}">${title}</text>` +
+      rows.map(([k, v], i) => `<text x="${x + 22}" y="${y + 80 + i * 32}">${k ? `${k}  ` : ""}<tspan class="v">${v}</tspan></text>`).join("") +
       "</g>";
-    const inner = (x, y, t, sub, k) => `<g data-k="${k}"><rect class="bx in" x="${x}" y="${y}" width="260" height="62" rx="10"/><text class="ti" x="${x + 14}" y="${y + 27}">${t}</text><text x="${x + 14}" y="${y + 50}">${sub}</text></g>`;
-    // edges: [class o (OIDC) | s (stored secret) | w (writer), path, steps]
-    const EDGES = [
-      ["o", "M400 192 C350 192 352 95 300 95", "1"],
-      ["o", "M400 204 C350 204 352 235 300 235", "1"],
-      ["o", "M380 612 H300", "1 3 5"],
-      ["o", "M300 500 H318 Q328 500 328 490 V224 Q328 214 338 214 H400", "1 5"],
-      ["o", "M300 530 H330 Q340 530 340 520 V306 Q340 296 350 296 H400", "5"],
-      ["o", "M300 560 H342 Q352 560 352 550 V386 Q352 376 362 376 H400", "3 5"],
-      ["s", "M660 270 C712 270 708 40 760 40", "2"],
-      ["s", "M660 280 C712 280 708 135 760 135", "2"],
-      ["o", "M660 366 C714 366 706 230 760 230", "3 5"],
-      ["s", "M660 290 C710 290 710 325 760 325", "3"],
-      ["s", "M660 300 C716 300 704 505 760 505", "4"],
-      ["w", "M680 528 C720 528 720 550 760 550", "4"],
-    ];
+    const wire = (d, on, delay) => `<path class="azc-w" pathLength="1" d="${d}" data-w="${on}" data-d="${delay}"/>`;
+    const check = (y, label, d) => `<g class="azc-ck" data-ck="${d}"><text class="m" x="764" y="${y}">✓</text><text class="v" x="794" y="${y}">${label}</text></g>`;
     sv.innerHTML =
-      `<rect class="fr" x="360" y="4" width="340" height="672" rx="18"/><text class="k" x="380" y="32" style="fill:#79c0ff">GitHub Actions run</text>` +
-      `<g data-k="1 2 3 4 5"><rect class="fr" x="380" y="48" width="300" height="424" rx="14"/><text class="k" x="396" y="462">agent job · no writer secret</text></g>` +
-      inner(400, 62, "Agent sandbox", "no Azure secret held", "1 2 3 4") +
-      inner(400, 164, "AWF API proxy", "inference · token exchange", "1 5") +
-      inner(400, 250, "MCP gateway", "connector reads · MCP auth", "2 3 4 5") +
-      inner(400, 344, "Credential broker", "socket · federated reader", "3 5") +
-      node(380, 490, 300, 76, "Safe-outputs job", "writes after the agent", "", "4") +
-      node(380, 590, 300, 70, "GitHub OIDC token", "id-token: write · short-lived", "", "1 3 5") +
-      `<text class="k" x="0" y="24" style="fill:#79c0ff">inference</text>` +
-      node(0, 40, 300, 110, "Azure AI Gateway", "Copilot engine · OIDC or key", "e", "1") +
-      node(0, 180, 300, 110, "Azure OpenAI", "Copilot BYOK · Codex", "s", "1") +
-      `<text class="k" x="0" y="434" style="fill:#79c0ff">identity</text>` +
-      node(0, 450, 300, 170, "Microsoft Entra ID", "workload identity federation", "", "1 3 5") +
-      `<g data-k="1 3 5"><text x="16" y="532">trusts GitHub issuer,</text><text x="16" y="556">exact subject, audience</text><text x="16" y="580" style="fill:#79c0ff">→ short-lived access token</text></g>` +
-      node(760, 0, 300, 80, "Web IQ", "web · news · browse", "e", "2") +
-      node(760, 95, 300, 80, "Foundry IQ", "AI Search knowledge base", "e", "2") +
-      node(760, 190, 300, 80, "Azure Monitor", "Logs query · activity count", "e", "3") +
-      node(760, 285, 300, 80, "Azure MCP server", "read-only resource lists", "s", "3") +
-      `<text class="k" x="760" y="444" style="fill:#79c0ff">work items</text>` +
-      node(760, 460, 300, 120, "Azure DevOps", "work items · repos · builds", "e", "4") +
-      `<g data-k="4"><text x="776" y="564" style="fill:#ffa657">write: safe outputs only</text></g>` +
-      EDGES.map(([c, d, k]) => `<path class="azc-e ${c}" data-k="${k}" d="${d}"/>`).join("");
-    const lit = [...sv.querySelectorAll("[data-k]")].map(n => [n, n.dataset.k.split(" ").map(Number)]);
-    const EXP = "Experimental ⚗",
-      SUP = "Supported ✓";
-    // Panel pages; config verified against .github/workflows/connectors/azure-*.md and docs/reference (azure-ai-gateway, azure-openai-byok, auth, connectors)
-    const PAGES = [
-      {
-        n: "Overview",
-        h: "Seven Azure routes, one run",
-        p: "Five experimental connectors plus two supported options. Each lane keeps its own credential; the agent never holds a writer secret.",
-        c: [
-          {
-            b: "Experimental",
-            st: "exp",
-            t: EXP,
-            d: [
-              ["status", "connector declares experimental: true; opt in, may change"],
-              ["here", "AI Gateway, Web IQ, Foundry IQ, Azure Monitor, Azure DevOps"],
-            ],
-          },
-          {
-            b: "Supported",
-            st: "sup",
-            t: SUP,
-            d: [
-              ["status", "documented engine and MCP options, no experimental flag"],
-              ["here", "Azure OpenAI (Copilot BYOK, Codex), Azure MCP server import"],
-            ],
-          },
-          {
-            b: "Planned",
-            st: "no",
-            t: "none listed",
-            d: [
-              ["status", "gh-aw publishes no Azure roadmap, so nothing is shown as planned"],
-              ["not today", "sovereign clouds, Azure DevOps Server, embeddings"],
-            ],
-          },
-        ],
-      },
-      {
-        n: "Inference",
-        h: "Inference: models behind Azure",
-        p: "The AWF API proxy talks to the model endpoint and refreshes tokens outside the agent sandbox.",
-        c: [
-          {
-            b: "Azure AI Gateway",
-            st: "exp",
-            t: EXP,
-            d: [
-              ["purpose", "routes Copilot engine inference through a gateway"],
-              ["auth", "azure-oidc via Entra; -key profiles use AZURE_AI_GATEWAY_KEY"],
-            ],
-            code: "engine:\n  id: copilot\n  inference:\n    <em>connector: azure-ai-gateway</em>\n    profile: responses",
-            ref: "gh-aw reference/azure-ai-gateway · ai.gateway.azure.com docs",
-          },
-          {
-            b: "Azure OpenAI",
-            st: "sup",
-            t: SUP,
-            d: [
-              ["purpose", "Copilot BYOK or Codex on your Azure OpenAI resource"],
-              ["auth", "API key secret, or Entra OIDC via engine.auth"],
-            ],
-            code: "engine:\n  id: codex\n  auth:\n    <em>type: github-oidc</em>\n    provider: azure",
-            ref: "gh-aw reference/azure-openai-byok · reference/auth",
-          },
-        ],
-      },
-      {
-        n: "Grounding",
-        h: "Grounding: web and knowledge",
-        p: "Read-only MCP tools behind the MCP gateway; exact allowlists and response caps bound what reaches the agent.",
-        c: [
-          {
-            b: "Web IQ",
-            st: "exp",
-            t: EXP,
-            d: [
-              ["purpose", "web, news and page browse results"],
-              ["auth", "stored Entra app token AZURE_WEB_IQ_READ_ACCESS_TOKEN; no OIDC"],
-            ],
-            code: "tools:\n  <em>azure-web-iq:</em>\n    search: [web]",
-            ref: "query and URL allowlists · 128 KiB cap · Microsoft Learn: Web IQ",
-          },
-          {
-            b: "Foundry IQ",
-            st: "exp",
-            t: EXP,
-            d: [
-              ["purpose", "agentic retrieval from an Azure AI Search knowledge base"],
-              ["auth", "stored FOUNDRY_IQ_SEARCH_ACCESS_TOKEN, Search Index Data Reader; no OIDC"],
-            ],
-            code: "tools:\n  <em>azure-foundry-iq:</em>\n    knowledge-base: [knowledge_base_retrieve]",
-            ref: "256 KiB cap · Microsoft Learn: agentic retrieval",
-          },
-        ],
-      },
-      {
-        n: "Ops data",
-        h: "Ops data: logs and resources",
-        p: "Fixed, read-only questions about the Azure estate; the federated reader gets its token from the credential broker socket.",
-        c: [
-          {
-            b: "Azure Monitor",
-            st: "exp",
-            t: EXP,
-            d: [
-              ["purpose", "fixed Logs query: AzureActivity event count, last hour"],
-              ["auth", "reader: stored token · federated-reader: azure-oidc via the broker, no fallback"],
-            ],
-            code: "tools:\n  azure-monitor:\n    - <em>get-activity-count-federated</em>",
-            ref: "AWF credential broker, privileged Docker · Microsoft Learn: Logs query API",
-          },
-          {
-            b: "Azure MCP server",
-            st: "sup",
-            t: SUP,
-            d: [
-              ["purpose", "read-only subscription, group and resource lists"],
-              ["auth", "service principal env: AZURE_TENANT_ID, _CLIENT_ID, _CLIENT_SECRET"],
-            ],
-            code: "imports:\n  - <em>shared/mcp/azure.md</em>",
-            ref: "gh-aw guides/mcps",
-          },
-        ],
-      },
-      {
-        n: "Work items",
-        h: "Work items: read now, write later",
-        p: "The agent reads Boards, Repos and Pipelines; a comment or state change runs in the separate safe-outputs job.",
-        c: [
-          {
-            b: "Azure DevOps",
-            st: "exp",
-            t: EXP,
-            d: [
-              ["reads", "remote MCP with delegated Entra token, or REST reader tokens"],
-              ["writes", "AZURE_DEVOPS_WRITE_TOKEN, safe-outputs job only"],
-              ["limits", "Azure DevOps Services only; triggers need the webhook gateway"],
-            ],
-            code: "tools:\n  azure-devops: [get-work-item-description]\nsafe-outputs:\n  staged: true\n  <em>azure-devops-comment-on-work-item:</em>",
-            ref: "gh-aw reference/connectors · Microsoft Learn: Azure DevOps remote MCP, Entra OAuth",
-          },
-        ],
-      },
-      {
-        n: "Credentials",
-        h: "Credentials: federation first",
-        p: "Entra trusts GitHub's OIDC token and returns a short-lived Azure token; the exchange happens outside the agent, with no stored-secret fallback.",
-        c: [
-          {
-            b: "OIDC where supported",
-            st: "sup",
-            t: "OIDC",
-            d: [
-              ["trust", "issuer token.actions.githubusercontent.com, exact subject, audience AzureADTokenExchange"],
-              ["used by", "AI Gateway, Azure OpenAI engine.auth, Monitor federated-reader, gateway MCP servers"],
-              ["grant", "id-token: write only on jobs that need it"],
-            ],
-          },
-          {
-            b: "Stored secrets elsewhere",
-            st: "no",
-            t: "secret",
-            d: [["used by", "Web IQ, Foundry IQ, Monitor reader, Azure DevOps, Azure MCP, key-based gateway profiles"]],
-            code: "gh aw connector azure-ai-gateway setup --phase inference\ngh aw compile --strict --no-emit",
-            ref: "gh-aw reference/connectors: Entra federation",
-          },
-        ],
-      },
-    ];
-    let step = 0;
-    const pg = h("div", { class: "azc-pg" });
-    const tabN = h("span", {});
-    const btns = PAGES.map((p, i) =>
-      h(
-        "button",
-        { class: "azc-b", type: "button", "aria-pressed": "false", "aria-label": `Show step ${i + 1}: ${p.n}`, "aria-keyshortcuts": "Space Backspace", onclick: () => i !== step && (set(i), sfx.step()) },
-        h("i", {}, String(i + 1)),
-        p.n
-      )
+      `<rect class="azc-fr" x="270" y="16" width="1150" height="262" rx="18" data-fr/>` +
+      `<circle class="azc-pk" r="8" cx="220" cy="160"/>` +
+      `<g data-on="2" data-d="0.15"><text class="k" x="292" y="50" style="fill:#79c0ff">trusted host · exchange runs outside the agent sandbox</text></g>` +
+      // run and service span both routes
+      `<g data-on="0"><rect class="bx" x="0" y="70" width="220" height="450" rx="14"/><text class="t" x="110" y="292" text-anchor="middle">Workflow run</text><text x="110" y="322" text-anchor="middle">agent job</text></g>` +
+      `<g data-on="1"><text class="k" x="110" y="128" text-anchor="middle" style="fill:#79c0ff">id-token: write</text></g>` +
+      `<g data-on="0"><rect class="bx" x="1450" y="70" width="250" height="450" rx="14"/><text class="t" x="1575" y="292" text-anchor="middle">Azure service</text><text x="1575" y="322" text-anchor="middle">model · data · tools</text></g>` +
+      // federated route
+      card(300, 75, 380, 170, "GitHub OIDC token", [["iss", "GitHub Actions"], ["sub", "repo:…:ref (exact)"], ["aud", "api://AzureADTokenExchange"]], 1) +
+      `<g class="hot" data-on="2"><rect class="bx" x="740" y="75" width="330" height="170" rx="14"/><text class="t" x="762" y="115">Microsoft Entra ID</text></g>` +
+      check(158, "issuer", 0.4) +
+      check(190, "exact subject", 0.75) +
+      check(222, "audience", 1.1) +
+      card(1120, 75, 270, 170, "Azure token", [["", "short-lived"], ["", "scope …/.default"]], 2, ' data-d="1.6"') +
+      wire("M220 160 H300", 1, 0) +
+      wire("M680 160 H740", 2, 0.1) +
+      wire("M1070 160 H1120", 2, 1.35) +
+      wire("M1390 160 H1450", 2, 1.8) +
+      // stored-secret route
+      `<path class="azc-s" d="M220 440 H300" data-s/><path class="azc-s" d="M680 440 H1450" data-s/>` +
+      `<text class="k" x="1080" y="424" text-anchor="middle" data-s>stored-secret route</text>` +
+      `<g data-on="0" data-off="1"><rect class="bx" x="300" y="365" width="380" height="150" rx="14"/><text class="t" x="322" y="405">Stored client secret</text>` +
+      `<text class="v" x="322" y="445">AZURE_CLIENT_SECRET</text><text x="322" y="477">long-lived · handed to the run</text></g>` +
+      `<g class="azc-x" data-x><line x1="318" y1="380" x2="662" y2="500"/><line x1="318" y1="500" x2="662" y2="380"/>` +
+      `<g transform="rotate(-6 490 440)"><rect x="340" y="416" width="300" height="48" rx="8"/><text x="490" y="447" text-anchor="middle">NO STORED SECRET</text></g></g>`;
+    const $$ = sel => [...sv.querySelectorAll(sel)];
+    const pk = sv.querySelector(".azc-pk");
+    const chip = (t, st) => h("span", { class: st ? "azc-c st" : "azc-c" }, t);
+    const cov = h(
+      "div",
+      { class: "azc-cov", "aria-hidden": "true" },
+      h("div", {}, h("b", { class: "f" }, "Federated"), chip("Azure OpenAI"), chip("AI Gateway models + MCP ⚗"), chip("Monitor federated reader ⚗")),
+      h("div", {}, h("b", {}, "Stored token by default"), chip("Web IQ ⚗", 1), chip("Foundry IQ ⚗", 1), chip("Azure DevOps ⚗", 1), chip("Azure MCP server", 1)),
+      h("i", {}, "⚗ experimental · no fallback: a failed exchange fails closed, never reverts to a stored key · illustrative")
     );
-    const card = c =>
-      h(
-        "div",
-        { class: "azc-c" },
-        h("b", {}, c.b, h("span", { class: `azc-st ${c.st}` }, c.t)),
-        ...c.d.map(([k, v]) => h("div", {}, h("i", {}, k), v)),
-        c.code
-          ? (() => {
-              const pre = h("pre", {});
-              pre.innerHTML = c.code;
-              return pre;
-            })()
-          : null,
-        c.ref ? h("small", {}, "→ " + c.ref) : null
-      );
-    const set = i => {
-      step = i;
-      const P = PAGES[i];
-      for (const [n, ks] of lit) n.classList.toggle("on", n.classList.contains("azc-e") ? ks.includes(i) : i === 0 || ks.includes(i));
-      btns.forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
-      tabN.textContent = `${i + 1} / ${PAGES.length}`;
-      pg.replaceChildren(h("h3", {}, P.h), h("p", {}, P.p), ...P.c.map(card));
-      pg.classList.remove("swap");
-      void pg.offsetWidth;
-      pg.classList.add("swap");
-    };
-    const leg = (cls, label) => {
-      const s = document.createElementNS(NS, "svg");
-      s.setAttribute("viewBox", "0 0 34 10");
-      s.setAttribute("aria-hidden", "true");
-      s.innerHTML = `<path class="azc-e on ${cls}" d="M2 5 H32" style="opacity:1"/>`;
-      return h("span", {}, s, label);
+    let step = 0,
+      t0 = 0;
+    const set = (n, animate) => {
+      step = n;
+      const slow = animate && n === 2 && !CracktroDeck.reducedMotion();
+      const delay = (el, d) => (el.style.transitionDelay = slow ? `${d}s` : "0s");
+      for (const g of $$("[data-on]")) {
+        const on = n >= +g.dataset.on && (g.dataset.off == null || n < +g.dataset.off);
+        delay(g, on ? +(g.dataset.d || (g.dataset.on === "2" ? 0.15 : 0)) : 0);
+        g.classList.toggle("on", on);
+      }
+      for (const w of $$("[data-w]")) {
+        const on = n >= +w.dataset.w;
+        delay(w, on ? +w.dataset.d : 0);
+        w.classList.toggle("on", on);
+      }
+      for (const c of $$("[data-ck]")) {
+        delay(c, n >= 2 ? +c.dataset.ck : 0);
+        c.classList.toggle("on", n >= 2);
+      }
+      for (const s of $$("[data-s]")) {
+        s.classList.toggle("on", n === 0);
+        s.style.opacity = n === 0 ? 1 : 0.26;
+      }
+      const fr = sv.querySelector("[data-fr]");
+      delay(fr, 0.15);
+      fr.classList.toggle("on", n >= 2);
+      const x = sv.querySelector("[data-x]");
+      delay(x, 2.3);
+      x.classList.toggle("on", n >= 2);
+      cov.classList.toggle("on", n >= 3);
+      pk.style.opacity = 0;
+      t0 = 0;
+      sv.setAttribute("aria-label", ARIA[n]);
     };
     const el = h(
       "section",
       { class: "slide azc" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Enterprise · Azure ecosystem · illustrative flow"), h("h2", { class: "azc-h" }, letters("Azure "), letters("Intelligence Connectors", "l-grad"))),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Enterprise · Azure · illustrative flow"), h("h2", { class: "azc-h" }, letters("Entra trades OIDC "), letters("for Azure tokens", "l-grad"))),
       sv,
-      h("div", { class: "azc-pn", "aria-live": "polite" }, h("div", { class: "azc-tab" }, "Integration", tabN), pg),
-      h(
-        "nav",
-        { class: "azc-nav", "aria-label": "Azure Intelligence Connectors steps" },
-        ...btns,
-        h("div", { class: "azc-lg" }, leg("o", "OIDC"), leg("s", "stored secret"), leg("w", "writer"), h("span", { style: { color: "#e3b341" } }, "dashed box ⚗ = experimental"), "· illustrative")
-      )
+      cov,
+      h("p", { "aria-live": "polite", style: { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", margin: "0" } })
     );
+    const live = el.lastChild;
     set(0);
     slides.push({
+      id: "azure-intelligence-connectors",
       group: "enterprise",
       under: "connectors",
       evidence: {
@@ -24794,26 +24818,37 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21",
       },
       notes:
-        "What: An illustrative architecture: one run reaching seven Azure routes. Experimental connectors: Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps; supported options: Azure OpenAI and the Azure MCP server. Step through inference, grounding, ops data, work items and credentials.\nWhy: Each lane keeps its own credential. Where supported, Microsoft Entra trades the run's GitHub OIDC token for a short-lived Azure token outside the agent, with no stored-secret fallback; writes stay in safe outputs.\nWhen: Use when Azure hosts your models, knowledge or work tracking. Caveat: gh-aw publishes no Azure roadmap, so nothing here is planned.",
+        "What: An illustrative flow. Step 1 shows the old way: a long-lived Azure client secret stored in the repository and injected into the run. Steps 2 and 3 show workload identity federation: the run's GitHub OIDC token goes to Microsoft Entra ID, which checks issuer, exact subject and audience and returns a short-lived Azure token. Step 4 shows which Azure connectors federate today and which still use a stored token by default.\nWhy: A stored secret can leak and stays valid until someone rotates it. With federation there is nothing to steal: the exchange runs on a trusted host outside the agent, only the job that needs it gets id-token: write, and a failed exchange fails closed instead of falling back to a stored key.\nWhen: Use when your models, knowledge or work tracking live in Azure. Prefer federated routes; Web IQ, Foundry IQ, Azure DevOps and the Azure MCP server still need a stored token by default. Caveat: ⚗ marks experimental connectors, and gh-aw publishes no Azure roadmap.",
       enter(dir) {
-        set(dir < 0 ? PAGES.length - 1 : 0);
+        set(dir < 0 ? ARIA.length - 1 : 0);
+        live.textContent = "";
+      },
+      tick(t) {
+        if (step < 2 || CracktroDeck.reducedMotion()) return;
+        if (!t0) t0 = t;
+        const e = (t - t0) / 1000 - 2.4;
+        if (e < 0) return;
+        const p = (e % 2.2) / 2.2;
+        pk.setAttribute("cx", 220 + p * 1230);
+        pk.style.opacity = p < 0.08 ? p / 0.08 : p > 0.9 ? (1 - p) / 0.1 : 1;
       },
       onNext() {
-        if (step >= PAGES.length - 1) return false;
-        set(step + 1);
+        if (step >= ARIA.length - 1) return false;
+        set(step + 1, true);
+        live.textContent = ARIA[step];
         sfx.step();
         return true;
       },
       onPrev() {
         if (step <= 0) return false;
         set(step - 1);
+        live.textContent = ARIA[step];
         sfx.step();
         return true;
       },
       el,
     });
   }
-
   // Webhook gateway (experimental, needs a hosted receiver): external and GitHub events reach a deployment-owned receiver
   // that authenticates, matches compiled subscriptions and batches them into a restricted dispatch, verified before the agent runs
   {
