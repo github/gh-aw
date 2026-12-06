@@ -125,11 +125,50 @@ describe("require-new-url-try-catch", () => {
         `function f(require) { const { URL } = require("url"); new URL(x); }`,
         `const { URL } = require("url"); function f(URL) { new URL(x); }`,
         `let { URL } = require("url"); URL = custom; new URL(x);`,
+        `require = () => ({ URL: class {} }); const { URL: NodeURL } = require("url"); new NodeURL(x);`,
+        `/* global require */ require = fake; const { URL } = require("url"); new URL(x);`,
+        `const { URL: NodeURL = fallback } = require("./other"); new NodeURL(x);`,
+        `let { URL: NodeURL = fallback } = require("url"); NodeURL = custom; new NodeURL(x);`,
       ],
       invalid: [
         { code: `const { URL } = require("url"); new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
         { code: `const { URL } = require("node:url"); new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
         { code: `const { URL: NodeURL } = require("url"); new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const { URL: NodeURL = fallback } = require("node:url"); new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const { URL = fallback } = require("url"); new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+  });
+
+  it("recognizes Node URL module member and alias forms", () => {
+    cjsRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [
+        `const url = require("url"); try { new url.URL(x); } catch {}`,
+        `const url = require("./other"); new url.URL(x);`,
+        `let url = require("url"); url = other; new url.URL(x);`,
+        `const url = require("url"); function f(url) { new url.URL(x); }`,
+        `function f(require) { const url = require("url"); new url.URL(x); }`,
+        `require = fake; const url = require("url"); new url.URL(x);`,
+        `require = fake; new (require("url").URL)(x);`,
+        `const URL = require("./other").URL; new URL(x);`,
+        `const url = require("url"); new url[dynamic](x);`,
+        `const a = b, b = a; new a.URL(x);`,
+      ],
+      invalid: [
+        { code: `const url = require("url"); new url.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const url = require("node:url"); new url["URL"](x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `new (require("url").URL)(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const URL = require("url").URL; new URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const url = require("node:url"); const NodeURL = url.URL; new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `const url = require("url"); const { URL: NodeURL } = url; new NodeURL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+      ],
+    });
+    esmRuleTester.run("require-new-url-try-catch", requireNewUrlTryCatchRule, {
+      valid: [`import * as url from "./other"; new url.URL(x);`, `import * as url from "url"; function f(url) { new url.URL(x); }`, `import url from "url"; try { new url.URL(x); } catch {}`],
+      invalid: [
+        { code: `import * as url from "url"; new url.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `import url from "node:url"; new url.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
+        { code: `import { default as url } from "url"; new url.URL(x);`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] },
       ],
     });
   });

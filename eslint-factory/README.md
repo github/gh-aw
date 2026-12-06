@@ -724,6 +724,7 @@ Why: the `URL` constructor throws a `TypeError` when given an invalid or relativ
 - `new URL(...args)` — spread arguments, which may contain invalid values or no arguments.
 - `new globalThis.URL(urlStr)`, `new global.URL(urlStr)`, and `new window.URL(urlStr)` — unshadowed global-object constructors.
 - `new NodeURL(urlStr)` when `NodeURL` is a named `URL` import or destructured `require` binding from `url` or `node:url`.
+- `new url.URL(urlStr)` for Node URL namespace imports or `require` bindings, including direct `require("url").URL` and aliases of that member.
 - `new URL()` — zero arguments (always throws `TypeError` at runtime).
 
 **Out of scope (not flagged):**
