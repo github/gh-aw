@@ -295,7 +295,7 @@ imports:
   - shared/reporting.md
   - shared/otlp.md
 features:
-  system-prompt: lazy
+  system-prompt: eager
   gh-aw-detection: true
 evals:
   - id: review_decision_consistent

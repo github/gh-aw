@@ -120,7 +120,7 @@ evals:
   - id: incomplete_review
     question: When required evidence is unavailable or the PR head changes, does the output report incomplete review without claiming conformance or publishing comments for a stale revision? Return UNKNOWN for other scenarios.
 features:
-  system-prompt: lazy
+  system-prompt: eager
 ---
 
 # PR Specification Reviewer
