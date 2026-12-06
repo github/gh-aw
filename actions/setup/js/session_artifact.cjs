@@ -31,6 +31,7 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
   if (options.checkpoint && events.some(event => event.type === "session.checkpoint")) throw new Error(`${ERR_VALIDATION}: Remove existing checkpoints before assembling a unified session`);
   const secretValues = options.secretValues ?? collectArtifactSecretValues();
   const redacted = redactManifestValue(events, secretValues, { maskedValues, maskKeys: !!options.rejectStructuralRedaction });
+  if (!Array.isArray(redacted)) throw new Error(`${ERR_VALIDATION}: Expected a session event array`);
   const maskedSourceClocks = redacted.map((event, index) => {
     const sourceTimestamp = events[index]?.timestamp;
     return typeof sourceTimestamp === "string" && (redacted[index]?.timestamp !== sourceTimestamp || redactMaskedValues(sourceTimestamp, maskedValues) !== sourceTimestamp);

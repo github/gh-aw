@@ -304,6 +304,7 @@ jobs:
             .codex
             .gemini
             .pi
+            actions/setup/js
           sparse-checkout-cone-mode: true
           fetch-depth: 1
       - name: Check workflow lock file
