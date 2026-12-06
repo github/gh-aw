@@ -1,4 +1,4 @@
-import { AST_NODE_TYPES, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, ASTUtils, ESLintUtils, TSESTree } from "@typescript-eslint/utils";
 import { buildTryCatchSuggestion, SAFE_WRAPPABLE_STATEMENT_TYPES } from "./try-catch-rule-utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
@@ -39,6 +39,50 @@ export const requireNewUrlTryCatchRule = createRule({
         scope = scope.upper;
       }
       return false;
+    }
+
+    function isUrlModule(value: unknown): boolean {
+      return value === "url" || value === "node:url";
+    }
+
+    function isUrlConstructor(callee: TSESTree.NewExpression["callee"]): boolean {
+      if (callee.type === AST_NODE_TYPES.MemberExpression) {
+        return (
+          callee.object.type === AST_NODE_TYPES.Identifier &&
+          ["globalThis", "global", "window"].includes(callee.object.name) &&
+          !hasLocalBinding(callee.object, callee.object.name) &&
+          ((!callee.computed && callee.property.type === AST_NODE_TYPES.Identifier && callee.property.name === "URL") || (callee.computed && callee.property.type === AST_NODE_TYPES.Literal && callee.property.value === "URL"))
+        );
+      }
+      if (callee.type !== AST_NODE_TYPES.Identifier) return false;
+
+      const variable = ASTUtils.findVariable(sourceCode.getScope(callee), callee);
+      if (!variable?.defs.length) return callee.name === "URL";
+      if (variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return false;
+      const def = variable.defs[0];
+      if (def.type === "ImportBinding" && def.node.type === AST_NODE_TYPES.ImportSpecifier && def.parent.type === AST_NODE_TYPES.ImportDeclaration) {
+        const imported = def.node.imported;
+        return isUrlModule(def.parent.source.value) && (imported.type === AST_NODE_TYPES.Identifier ? imported.name === "URL" : imported.value === "URL");
+      }
+      if (def.type !== "Variable" || def.node.id.type !== AST_NODE_TYPES.ObjectPattern) return false;
+      const init = def.node.init;
+      if (
+        init?.type !== AST_NODE_TYPES.CallExpression ||
+        init.callee.type !== AST_NODE_TYPES.Identifier ||
+        init.callee.name !== "require" ||
+        hasLocalBinding(init.callee, "require") ||
+        init.arguments.length !== 1 ||
+        init.arguments[0].type !== AST_NODE_TYPES.Literal ||
+        !isUrlModule(init.arguments[0].value)
+      )
+        return false;
+      return def.node.id.properties.some(
+        property =>
+          property.type === AST_NODE_TYPES.Property &&
+          property.value.type === AST_NODE_TYPES.Identifier &&
+          property.value.name === callee.name &&
+          ((!property.computed && property.key.type === AST_NODE_TYPES.Identifier && property.key.name === "URL") || (property.key.type === AST_NODE_TYPES.Literal && property.key.value === "URL"))
+      );
     }
 
     function isInsideTryBlock(node: TSESTree.Node): boolean {
@@ -134,7 +178,6 @@ export const requireNewUrlTryCatchRule = createRule({
 
     /** Returns true when an argument is a runtime-dynamic expression (not a compile-time constant). */
     function isDynamicArg(arg: TSESTree.CallExpressionArgument): boolean {
-      if (arg.type === "SpreadElement") return false;
       return !isStaticStringExpression(arg);
     }
 
@@ -155,10 +198,7 @@ export const requireNewUrlTryCatchRule = createRule({
 
     return {
       NewExpression(node) {
-        // Only flag `new URL(...)` — the global URL constructor.
-        if (node.callee.type !== AST_NODE_TYPES.Identifier || node.callee.name !== "URL") return;
-        // Skip when URL is shadowed by a local binding (e.g. a parameter or import named URL).
-        if (hasLocalBinding(node, "URL")) return;
+        if (!isUrlConstructor(node.callee)) return;
 
         const firstArg = node.arguments[0];
         const secondArg = node.arguments[1];
