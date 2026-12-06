@@ -186,6 +186,9 @@ function removeState(state) {
   fs.rmSync(state, { recursive: true, force: true, maxRetries: 3 });
 }
 
+// A cold JVM and JDT LS start can exceed the default 5 s request budget.
+const DOCUMENT_TIMEOUT_MS = 25000;
+
 /** Collect symbols for one snapshot document with no access to repository files. */
 async function documentSymbols(/** @type {{path: string, languageId: string, text: string}} */ source, scratch = "/tmp", toolRoot = JAVA_ROOT) {
   const { command, args, cwd, env } = javaCommand(toolRoot, scratch);
@@ -203,6 +206,7 @@ async function documentSymbols(/** @type {{path: string, languageId: string, tex
       languageId: "java",
       text: source.text,
       initializationOptions: { settings: javaSettings() },
+      timeoutMs: DOCUMENT_TIMEOUT_MS,
     });
   } finally {
     removeState(cwd);
