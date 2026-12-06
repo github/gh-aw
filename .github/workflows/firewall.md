@@ -30,6 +30,8 @@ tools:
 
 timeout-minutes: 5
 
+features:
+  system-prompt: lazy
 ---
 
 # Firewall Test Agent

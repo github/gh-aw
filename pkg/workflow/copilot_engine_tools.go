@@ -186,6 +186,12 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 		args = append(args, "--allow-tool", constants.MCPScriptsMCPServerID.String())
 	}
 
+	if workflowData != nil && len(workflowData.lspMCPExtensions) > 0 {
+		for _, tool := range lspMCPTools {
+			args = append(args, "--allow-tool", fmt.Sprintf("%s(%s)", lspMCPServerName, tool))
+		}
+	}
+
 	if isCopilotToolValueEnabled(tools, "web-fetch") && e.UsesWebFetchFallback(workflowData) {
 		args = append(args, "--allow-tool", webFetchMCPServer)
 	}

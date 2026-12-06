@@ -40,9 +40,10 @@ materially different visualizations.
 | "Here is what the data shows" | Measured chart that animates into evidence | `#fuzzy-schedules` `fzs`, `#week-of-daily-runs` `fzw`, `#continuous-web-accessibility` `a11y`, `#how-prs-land` |
 | "The old way vs the new way" | Side-by-side race / strike-out | `#merge-fast-unslop-daily`, `#its-ok-to-noop` `nop`, Trust the process `tp` |
 | "This scales to a fleet" | Dense canvas grid | `#hyperscale-agentics` `hyp`, `#aw-maintenance` `mnt` |
-| "A large reference, toured" | Data-driven catalog with lenses | `#the-grader-catalog` `gcat` |
+| "Grade the process, not just the output" | Drillable unit chart by question | `#the-grader-catalog` `gcat` |
 | "Explore it yourself" | Clickable explorer | `#for-pms` `pm`, `#continuous-web-accessibility`, `#work-queue-modeled` |
-| "Three related facets" | Static figure + fact list series | `#opentelemetry`, `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "Related facets" | Static figure + fact list series | `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "Config scope, step by step" | Boundary map with streaming packets | `#opentelemetry` `otx` |
 | "A turning-point idea" | Concept manifesto | `concept-style.md` |
 | "How to use a tool" | Guide board | `guide-style.md` |
 | "Who uses it" (customer logos) | Brand Grid | `brand-grid.md` |
@@ -107,8 +108,8 @@ const g = gen; setTimeout(() => { if (g !== gen) return; /* stamp the layer */ }
 
 ### Trace across panels
 
-- **Layout:** sources left, a rule card centre (fields: rule, severity, targets, why, fix), diagnostics right, footer cards.
-- **Mechanics:** `focus(k)` fills the rule card and draws one SVG wire (stage-sized `viewBox 0 0 1920 1080` overlay) from the source line through the rule to the diagnostic; restart a CSS animation with `classList.remove(c); void el.offsetWidth; classList.add(c)`.
+- **Layout:** two source files left and right with findings panels below them, a rule card centre; the peak bridges matching findings with one fix label each.
+- **Mechanics:** a stage-sized SVG overlay (`viewBox 0 0 1920 1080`) draws wires from each flagged source line through its rule to its finding; `tick` fires the rules in turn, `onNext` skips to the finished cascade, and `still()` draws the peak.
 - **Why:** static analysis reads as a traceable path from code to fix.
 
 ### Animated dashboard
@@ -139,7 +140,12 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 
 - **Timeline:** `aw.history({ events, width, height, onEvent, onProgress })` (runtime) lays dated events on a horizontally scrolling rail with month and year ticks, alternating cards, a big flipping month date and compressed gaps; wire `enter: d => hist.reset(d)`, `tick`, `onNext: () => hist.next()`, `onPrev`, `onKey: e => hist.key(e)` (A plays, `.` finishes; P, Home and End stay deck keys); `big: true` marks announcements (`#road-to-ga`).
 - **Activity grid:** `aw.activity({ start, counts, caption, unit })` (runtime) draws a GitHub Insights-style contribution card, one square per day in quartile greens with a running total; drive it from the timeline with `onProgress: (u, date) => act.show(date)` so squares fill and the newest glow as the date moves (`#road-to-ga`, measured commits per day).
-- **Crew:** `aw.crew({ groups: [{ name, color, members: [{ login, mascot, role, engine, weight }] }] })` draws grouped bubble clusters with spring physics and pointer repulsion; people resolve through `aw.who`, so the layout's `people` mode decides mascots or GitHub avatars (`#the-crew`).
+- **Crew (teams):** `aw.crew({ groups: [{ name, color, host, hostLabel, cols, members: [{ login, mascot, role, engine, weight, colors }] }], layout, stack, legend })` draws teams as floating bubbles with spring physics and pointer repulsion; people resolve through `aw.who`, so the layout's `people` mode decides mascots or GitHub avatars (starter deck `#feature-crew`).
+  - Clusters (default `layout: "clusters"`): one tinted box per group, name in the group colour and a member count pill; `weight` sizes bubbles. `stack: true` stacks consecutive one-member groups two per column to save width. A group's `cols` sets its bubble columns (default half its members, at most 4); one row (`cols` = member count) frees height for larger cells.
+  - Rows (`layout: "rows"`): one labelled row per group (tag, count, host) with members spread in a gentle zigzag, e.g. an established crew above its newcomers.
+  - Hosts: a group's `host` (an `aw.who` person or engine) shows as a chip under its name, labelled `hostLabel` (default "Hosted by"), for a lead, sponsor or owning org.
+  - Rings: each bubble spins a glowing comet ring in its group colour; a member's `colors` (up to 8) splits it into a multi-hue ring, keyed by `legend: [{ label, color }]` (top right), e.g. which repositories a person contributes to.
+  - Motion: boxes, tags and bubbles pop in staggered when the slide becomes active; reduced motion keeps everything still. Call `reset()` in `enter` and `tick(t)` in `tick`. Long group names ellipsize in narrow boxes.
 - **Rules:** a timeline of measured dates needs a `content-rules.md` Exception and a refresh plan; a crew slide is illustrative unless its sizes are measured.
 
 ### Side-by-side race / strike-out
@@ -154,11 +160,11 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 - **Mechanics:** per-cell state in typed arrays (`Uint8Array(MAX * MAX)`), waves sweep cells per phase, particles report to sinks, counters accumulate.
 - **Why:** fleet scale is felt spatially; the ruler keeps it honest.
 
-### Data-driven catalog with lenses
+### Drillable unit chart by question
 
-- **Layout:** category columns of compact cards; lens buttons (`aria-pressed`) highlight subsets; one card expands to detail.
-- **Mechanics:** data arrays define entries and taxonomy; a `STEPS` table `[lens, openedId]` turns → presses into a guided tour; lens state on `section.dataset.lens` so CSS does the filtering.
-- **Why:** a dense reference stays browsable and still has a narrative.
+- **Layout:** a schematic record strip (the thing being measured) above one cell per measurement (a `<button>`) in a single block, which morphs into one column per question over a shared baseline; direct labels under each column give count, the question in plain words, and what it reads; clicking a cell opens its detail card.
+- **Mechanics:** cells keep identity (`transform: translate()` with a per-cell `--d` delay) so the sort is visible; `section.dataset.step` drives a lit-all peak callout, then a dim-the-rest defaults ring, purely in CSS; counts are computed from the data array, never typed; a Show evidence excerpt pins the scope of the record.
+- **Why:** a large reference becomes one claim about the record (everything here reads it, and how) while every item stays one click away.
 
 ### Clickable explorer
 

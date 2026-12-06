@@ -1,7 +1,9 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +20,7 @@ var orchestratorToolsLog = logger.New("workflow:compiler_orchestrator_tools")
 
 // toolsProcessingResult holds the results of tools and markdown processing
 type toolsProcessingResult struct {
+	lsp                     resolvedWorkflowLSP
 	tools                   map[string]any
 	resolvedMCPServers      map[string]any // fully merged mcp-servers from main workflow and all imports
 	runtimes                map[string]any
@@ -127,6 +130,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 	subAgentModels := parser.ExtractSubAgentModels(result.Markdown)
 
 	return &toolsProcessingResult{
+		lsp:                     config.toolsData.lsp,
 		tools:                   config.toolsData.tools,
 		resolvedMCPServers:      config.toolsData.resolvedMCPServers,
 		runtimes:                config.runtimes,
@@ -159,6 +163,7 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 // markdown include expansion. It carries the effective tools map, fully merged
 // mcp-servers map, include metadata, and derived timeout/tool flags.
 type mergedToolsData struct {
+	lsp                   resolvedWorkflowLSP
 	tools                 map[string]any
 	resolvedMCPServers    map[string]any
 	includedToolFiles     []string
@@ -229,22 +234,47 @@ func (c *Compiler) resolveToolsConfiguration(
 	if err := ValidateToolsSection(topTools); err != nil {
 		return nil, err
 	}
-	includedTools, includedToolFiles, err := parser.ExpandIncludesWithManifest(effectiveMarkdown, markdownDir, true, c.getSharedImportCache())
+	includedTools, includedMCPServers, includedToolFiles, err := parser.ExpandIncludesWithSeparatedToolsAndMCPServers(effectiveMarkdown, markdownDir, c.getSharedImportCache())
 	if err != nil {
 		orchestratorToolsLog.Printf("Failed to expand includes for tools: %v", err)
 		return nil, fmt.Errorf("failed to expand includes for tools: %w", err)
 	}
 	allIncludedTools := strings.Join(nonEmptyStrings(importsResult.MergedTools, includedTools), "\n")
 	mcpServers := extractMCPServersMapFromFrontmatter(result.Frontmatter)
-	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, importsResult.MergedMCPServers)
+	allIncludedMCPServers := strings.Join(nonEmptyStrings(importsResult.MergedMCPServers, includedMCPServers), "\n")
+	resolvedMCPServers, err := c.mergeImportedMCPServers(mcpServers, allIncludedMCPServers)
 	if err != nil {
 		return nil, err
 	}
 	orchestratorToolsLog.Printf("Merging tools and MCP servers")
-	tools, err := c.mergeToolsAndMCPServers(topTools, resolvedMCPServers, allIncludedTools)
+	// Keep the LSP declaration out of the MCP tool map without reserving the
+	// name of a custom MCP server called "lsp".
+	mcpTools := resolvedMCPServers
+	lspMCP, hasLSPMCP := mcpTools["lsp"]
+	if hasLSPMCP {
+		mcpTools = maps.Clone(mcpTools)
+		delete(mcpTools, "lsp")
+	}
+	tools, err := c.mergeToolsAndMCPServers(maps.Clone(topTools), mcpTools, allIncludedTools)
 	if err != nil {
 		orchestratorToolsLog.Printf("Tools merge failed: %v", err)
 		return nil, fmt.Errorf("failed to merge tools: %w", err)
+	}
+	lsp, err := resolveWorkflowLSP(result.Frontmatter, tools)
+	if err != nil {
+		return nil, err
+	}
+	if len(lsp.mcpExtensions) > 0 && hasLSPMCP {
+		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
+	}
+	if len(lsp.mcpExtensions) > 0 {
+		if err := validateLSPMCPRunner(result.Frontmatter["runs-on"], lsp.mcpBackends); err != nil {
+			return nil, err
+		}
+	}
+	delete(tools, "lsp")
+	if hasLSPMCP {
+		tools["lsp"] = lspMCP
 	}
 	if err := validateMCPServerNames(tools); err != nil {
 		return nil, err
@@ -278,6 +308,7 @@ func (c *Compiler) resolveToolsConfiguration(
 		return nil, err
 	}
 	return &mergedToolsData{
+		lsp:                   lsp,
 		tools:                 tools,
 		resolvedMCPServers:    resolvedMCPServers,
 		includedToolFiles:     includedToolFiles,

@@ -351,7 +351,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	var body strings.Builder
 	body.Grow(initialBuilderCapacity)
 	c.generateWorkflowBody(&body, data)
-	bodyContent, err := applyArtifactRetention(body.String(), repoConfig)
+	bodyContent, err := applyArtifactRetention(body.String(), repoConfig, c.structuralSnapshotUploadStep(data))
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -390,7 +390,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			body.Reset()
 			body.Grow(initialBuilderCapacity)
 			c.generateWorkflowBody(&body, data)
-			bodyContent, err = applyArtifactRetention(body.String(), repoConfig)
+			bodyContent, err = applyArtifactRetention(body.String(), repoConfig, c.structuralSnapshotUploadStep(data))
 			if err != nil {
 				return "", nil, nil, err
 			}

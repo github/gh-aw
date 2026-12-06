@@ -74,6 +74,7 @@ tools:
     - default
 tracker-id: daily-doc-updater
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: docs_reviewed

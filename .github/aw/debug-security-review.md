@@ -1,14 +1,18 @@
 ---
-description: Gate dispatch of a modified workflow from a feature branch with one read-only security reviewer.
+description: Gate dispatch of a modified agentic workflow from a feature branch with one read-only security reviewer.
 disable-model-invocation: true
 ---
 
 # Modified-Workflow Branch Dispatch Security Gate
 
-Use only when dispatching a modified workflow from a published feature branch.
-Not for authoring, editing, ordinary review, compilation, local reproduction or
-unmodified default-branch dispatch. PASS grants no dispatch permission; keep
-[debugger](debug-agentic-workflow.md), host, credential and human live gates.
+Use only when dispatching a modified agentic workflow from a published feature
+branch: authored gh-aw Markdown and its generated `.lock.yml`. For agentic
+dispatch, still review reachable imports and code. This gate does not apply to
+ordinary GitHub Actions YAML or standalone scripts; their other applicable
+security and authorization rules still apply. Not for authoring, editing,
+ordinary review, compilation, local reproduction or unmodified default-branch
+dispatch. PASS grants no dispatch permission; keep [debugger](debug-agentic-workflow.md),
+host, credential and human live gates.
 
 ## Dry-Run Dangerous Features
 

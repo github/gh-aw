@@ -111,6 +111,7 @@ evals:
   - id: pr_created_or_noop
     question: Was a pull request created with Go generator fixes for yamllint issues, or was noop used when no issues required changes?
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

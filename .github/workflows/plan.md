@@ -66,6 +66,8 @@ evals:
   - id: issue-actions-completed
     question: Were the planned sub-issues created successfully, with discussion closure handled correctly when required?
 
+features:
+  system-prompt: lazy
 ---
 
 # Planning Assistant

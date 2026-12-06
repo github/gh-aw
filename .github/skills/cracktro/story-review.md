@@ -27,7 +27,7 @@ publication; `honesty` and `grounding` need at least 2. The checker enforces the
 | `visual` | Visual semantics | Every animation and encoding carries information and suits the analytical intent (`data-stories.md`, `visual-language.md`) |
 | `originality` | Originality | Distinct from the rest of the deck and visualization inventories, or a recorded deliberate continuity |
 | `honesty` | Intellectual honesty | Failures, limits, uncertainty and contradicting evidence are on the slide or in its notes |
-| `coherence` | Deck coherence | It advances its band arc and connects to its neighbours |
+| `coherence` | Deck coherence | It advances its band arc and connects to the slides before and after it in its band (never across a band boundary) |
 
 ## Tests
 
@@ -51,8 +51,8 @@ Data slides (the dossier has `visualization`) add two tests, using `visual-langu
   angle or colour)? Flag misleading quantities (truncated bars, radius-scaled areas, dual axes, 3D, a mean
   without spread, an unlabelled illustrative number), missing context (baseline, target, n, period, source),
   and animation without a role (keep context, direct attention or encode data) or without a readable end state.
-- **Diversity**: compare the slide with its neighbours, its tours and the inventory. Is the primary technique
-  repeated next door or dominating the deck or a tour without `continuity:`? Would a materially different
+- **Diversity**: compare the slide with its same-band neighbours, its tours and the inventory. Is the primary technique
+  repeated next door in the band or dominating the deck or a tour without `continuity:`? Would a materially different
   concept from `concepts[]` communicate as well? Prefer accuracy: never request novelty that weakens it.
   Check the slide's Visualization field matches what the captures show and the selected concept's `visual`.
 
@@ -65,8 +65,8 @@ After all slides: read the inventory and `deck.json` in order. Flag repeated met
 layout repeats in a row, a band whose slides could be reordered without loss (no arc), motifs that recur
 without new meaning, and a deck arc that only ever succeeds. Request the smallest change that fixes each.
 
-Then read the visualization inventory at four levels: slide (encoding test), neighbours (repetition pairs and
-runs), tours (distinct primary techniques per tour) and deck (technique and narrative-pattern frequencies,
+Then read the visualization inventory at four levels: slide (encoding test), neighbours within each band (repetition pairs and
+runs; a band header breaks them), tours (distinct primary techniques per tour) and deck (technique and narrative-pattern frequencies,
 composition and animation spread). Flag visual monotony the checker warns about, Visualization fields that
 contradict the slide, and coverage gaps; say how many slides were unclassified, since their techniques are
 unknown. Deliberate repetition with `continuity:` (a shared scale for comparison, a band motif) is not a

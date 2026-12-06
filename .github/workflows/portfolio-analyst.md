@@ -42,6 +42,8 @@ imports:
   - shared/mcp/grafana.md
   - shared/trends.md
   - shared/reporting.md
+features:
+  system-prompt: lazy
 ---
 
 # Workflow Portfolio Analyst

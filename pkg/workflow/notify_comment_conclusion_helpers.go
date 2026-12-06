@@ -113,7 +113,32 @@ func (c *Compiler) buildConclusionSetupSteps(data *WorkflowData) []string {
 		steps = append(steps, buildDetectionArtifactDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.getActionPin)...)
 	}
 	steps = append(steps, buildUsageArtifactInputDownloadSteps(artifactPrefixExprForDownstreamJob(data), c.hasEvalsJob(data), usageExperimentArtifactName(data), c.getActionPin)...)
+	if data.LSPStructuralDiffs {
+		steps = append(steps, c.buildConclusionStructuralDiffDownloadSteps(data)...)
+	}
 	return append(steps, c.buildAzureBrokerEvidenceDownloadSteps(data)...)
+}
+
+func (c *Compiler) buildConclusionStructuralDiffDownloadSteps(data *WorkflowData) []string {
+	condition := fmt.Sprintf("always() && needs.%[1]s.result == 'success' && needs.%[1]s.outputs.produced == 'true'", structuralDiffsJobName)
+	steps := []string{
+		"      - name: Prepare isolated structural diff download\n",
+		"        id: prepare-structural-diff-download\n",
+		fmt.Sprintf("        if: %s\n", condition),
+		"        continue-on-error: true\n",
+		"        shell: bash\n",
+		"        run: |\n",
+		"          set -euo pipefail\n",
+		"          directory=$(mktemp -d \"$RUNNER_TEMP/gh-aw-structural-diffs.XXXXXXXX\")\n",
+		"          printf 'directory=%s\\n' \"$directory\" >> \"$GITHUB_OUTPUT\"\n",
+	}
+	return append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
+		ArtifactName: artifactPrefixExprForDownstreamJob(data) + structuralDiffsArtifactName,
+		DownloadPath: "${{ steps.prepare-structural-diff-download.outputs.directory }}",
+		StepName:     "Download structural diff evidence",
+		StepID:       "download-structural-diffs",
+		IfCondition:  condition + " && steps.prepare-structural-diff-download.outcome == 'success'",
+	}, c.getActionPin)...)
 }
 
 func (c *Compiler) buildAzureBrokerEvidenceDownloadSteps(data *WorkflowData) []string {
@@ -869,6 +894,9 @@ func buildConclusionJobNeeds(data *WorkflowData, mainJobName string, safeOutputJ
 	if IsDetectionJobEnabled(data.SafeOutputs) {
 		needs = append(needs, string(constants.DetectionJobName))
 		notifyCommentLog.Print("Added detection job dependency to conclusion job")
+	}
+	if data.LSPStructuralDiffs {
+		needs = append(needs, structuralDiffsJobName)
 	}
 	return needs
 }

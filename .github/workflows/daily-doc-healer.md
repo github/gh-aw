@@ -80,6 +80,7 @@ tools:
     - default
 tracker-id: daily-doc-healer
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 sandbox:
   agent:

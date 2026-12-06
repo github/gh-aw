@@ -95,6 +95,17 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			expected: []string{enclaveMCPServerName, "custom", constants.MCPScriptsMCPServerID.String(), constants.SafeOutputsMCPServerID.String()},
 		},
 		{
+			name: "LSP MCP is included in explicit CLI proxy selection",
+			data: &WorkflowData{
+				EngineConfig: &EngineConfig{ID: string(constants.CopilotEngine)},
+				ParsedTools:  &Tools{CLIProxy: true},
+				lspMCPExtensions: map[string]string{
+					".ts": "typescript",
+				},
+			},
+			expected: []string{lspMCPServerName},
+		},
+		{
 			name: "other engine without cli proxy keeps infrastructure",
 			data: &WorkflowData{
 				EngineConfig: &EngineConfig{ID: string(constants.ClaudeEngine)}, ParsedTools: &Tools{CLIProxy: false},
@@ -140,6 +151,22 @@ func TestGetMCPCLIExcludeFromAgentConfig(t *testing.T) {
 			assert.Equal(t, tt.expected, getMCPCLIExcludeFromAgentConfig(tt.data))
 		})
 	}
+}
+
+func TestLSPMCPAddsRestrictedBashGrant(t *testing.T) {
+	data := &WorkflowData{
+		EngineConfig:     &EngineConfig{ID: string(constants.CopilotEngine)},
+		ParsedTools:      &Tools{CLIProxy: true},
+		lspMCPExtensions: map[string]string{".ts": "typescript"},
+		Tools: map[string]any{
+			"bash":      []any{"echo"},
+			"cli-proxy": true,
+		},
+	}
+
+	got := withMountedCLIShellCommandsInRestrictedBash(data)
+
+	assert.Equal(t, []any{"echo", "lsp:*"}, got["bash"])
 }
 
 func TestHasBashRestrictedAllowlist(t *testing.T) {

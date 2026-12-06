@@ -66,6 +66,8 @@ steps:
           .write();
 timeout-minutes: 15
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # Smoke Work Queue Monitor

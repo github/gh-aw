@@ -54,6 +54,7 @@ safe-outputs:
     group: true
   noop:
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: fleet_failure_rate_measured

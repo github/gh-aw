@@ -59,6 +59,8 @@ safe-outputs:
 timeout-minutes: 20
 strict: true
 
+features:
+  system-prompt: lazy
 ---
 
 # Scout Deep Research Agent

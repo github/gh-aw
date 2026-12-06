@@ -52,6 +52,8 @@ func TestRunSyftOnImage_ContextCancellation(t *testing.T) {
 }
 
 func TestRunSyftOnImage_JSONParsing(t *testing.T) {
+	t.Parallel()
+
 	// Test that we can parse syft JSON output
 	syftJSON := []byte(`{
 		"artifacts": [
@@ -228,6 +230,8 @@ jobs:
 }
 
 func TestRunSyftOnImage_RejectsUnsafeImageRef(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		imageRef string
@@ -239,6 +243,8 @@ func TestRunSyftOnImage_RejectsUnsafeImageRef(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := runSyftOnImage(context.Background(), tt.imageRef, t.TempDir(), false)
 			if err == nil {
 				t.Fatalf("Expected error for unsafe image reference %q", tt.imageRef)

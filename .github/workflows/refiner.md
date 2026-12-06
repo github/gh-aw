@@ -46,6 +46,8 @@ evals:
     question: Did the agent analyze the pull request for code style alignment, security issues, and test improvements?
   - id: refinement_pr_or_noop
     question: Was a refinement pull request created with improvements, or was a comment or noop used when no changes were needed?
+features:
+  system-prompt: lazy
 ---
 
 # Code Refiner

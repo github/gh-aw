@@ -56,6 +56,8 @@ post-steps:
           copilotInventory: true,
           resolutionRoles: ["main"],
         });
+features:
+  system-prompt: lazy
 ---
 
 # Smoke Test: Claude on GitHub Inference PR Summary

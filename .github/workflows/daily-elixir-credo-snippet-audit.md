@@ -86,6 +86,7 @@ steps:
       MIX_ENV=dev mix deps.compile
       MIX_ENV=dev mix credo --version
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: elixir_snippets_linted

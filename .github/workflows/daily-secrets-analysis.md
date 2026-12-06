@@ -47,6 +47,8 @@ evals:
     question: Did the agent analyze secret usage patterns across compiled lock.yml workflow files?
   - id: report_created
     question: Was a secrets analysis report produced with findings and recommendations?
+features:
+  system-prompt: lazy
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

@@ -112,11 +112,18 @@ type WorkflowData struct {
 	Container                      string // container setting for the main job
 	Services                       string // services setting for the main job
 	Tools                          map[string]any
-	LSP                            map[string]LSPServerConfig // top-level LSP server configuration for Copilot CLI
-	ParsedTools                    *Tools                     // Structured tools configuration (NEW: parsed from Tools map)
-	LedgerConfig                   *LedgerToolConfig          // Standalone Git-backed ledger configuration
-	ExplicitlyDisabledTools        map[string]struct{}        // tool names explicitly set to false before default resolution mutates/removes their map entries
-	BashDisabled                   bool                       // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
+	LSP                            map[string]LSPServerConfig // resolved LSP servers for the Copilot agent
+	LSPAnalysisServers             map[string]LSPServerConfig // trusted built-in servers selected for the isolated analysis job
+	lspPins                        LSPInstallPins
+	LSPStructuralDiffs             bool
+	lspStructuralDiffFiles         *LSPStructuralDiffConfig
+	lspMCPExtensions               map[string]string
+	lspMCPBackends                 []string // sorted built-in read-only LSP MCP backends
+	lspAgentConfigPath             string
+	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
+	LedgerConfig                   *LedgerToolConfig   // Standalone Git-backed ledger configuration
+	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
+	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
 	MarkdownContent                string
 	CompiledPromptMarkdown         []string // Actual compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata       *GHAWMarkdownMetadata

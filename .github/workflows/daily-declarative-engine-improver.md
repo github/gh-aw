@@ -75,6 +75,8 @@ safe-outputs:
 imports:
   - shared/pr-safe-output-defaults.md
   - shared/reporting.md
+features:
+  system-prompt: lazy
 ---
 
 # Daily Declarative Engine Improver

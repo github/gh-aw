@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { ENGINE, ENGINE_DIR, LAYOUT, readLayout, starterDeck, starterIndex, starterSlides, syncMeta, syncPeopleMeta } from "./scaffold.mjs";
+import { ENGINE, ENGINE_DIR, LAYOUT, loaderBody, loaderHead, readLayout, starterDeck, starterIndex, starterSlides, syncMeta, syncPeopleMeta } from "./scaffold.mjs";
 import { loadLayout } from "./build/layout.js";
 import { parseSlides } from "./build/slides.js";
 
@@ -162,6 +162,23 @@ test("scaffold mirrors the layout's engines mode into the deck page", () => {
   assert.match(readFileSync(join(deck, "index.html"), "utf8"), new RegExp(`<meta name="cracktro-engines" content="${engines}">`), "index.html must carry the layout's engines mode");
 });
 
+// The loader must paint before any script runs: inline, ahead of deferred scripts, and identical to the scaffold's.
+test("deck pages paint the first-paint loader before deferred scripts", () => {
+  const starter = starterIndex("My <talk>");
+  const { deck } = loadLayout(ROOT);
+  const page = readFileSync(join(deck, "index.html"), "utf8");
+  for (const html of [starter, page]) {
+    const at = html.indexOf('<div id="cracktro-loader"');
+    assert.ok(at > 0 && html.includes(loaderHead), "loader markup and styles");
+    assert.ok(at < html.indexOf("<script defer src="), "loader comes before the scripts");
+    assert.doesNotMatch(html, /<script src=/, "classic scripts must be deferred so the loader paints first");
+  }
+  assert.ok(starter.includes(loaderBody("My <talk>")));
+  const title = /<p class="ld-title">([^<]*)<\/p>/.exec(page)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const home = /<p class="ld-error">[^<]*<a href="([^"]*)"/.exec(page)?.[1] ?? "";
+  assert.ok(page.includes(loaderBody(title, home)), "index.html loader differs from scaffold.mjs loaderBody; edit both");
+});
+
 // This repository's deck vendors the engine (scaffold.mjs); engine/ is what `gh skill install` ships, so the copies
 // must stay identical. A file absent from the deck may sit in `serve` (gh-aw's Mona Sans: docs/public/fonts/).
 test("engine/ matches the engine vendored in this repository's deck", () => {
@@ -205,7 +222,7 @@ class TestElement {
 
 function loadStarter(reducedMotion = false, testSound = {}) {
   let config;
-  const aw = { agent: () => "", maintainer: () => "" };
+  const aw = { agent: () => "", maintainer: () => "", crew: () => ({ el: new TestElement("div"), reset() {}, tick() {} }) };
   const api = { synth: () => testSound, create: value => (config = value), reducedMotion: () => reducedMotion, aw };
   runInNewContext(starterDeck("Test"), {
     window: { CracktroDeck: api },

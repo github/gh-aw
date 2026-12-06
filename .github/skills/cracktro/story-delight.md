@@ -52,8 +52,9 @@ dossier's `visualization` object and each concept's `visual` block (`storytellin
    chart vs slope chart vs data comic, not one bar chart in three palettes. Colour, styling, font or easing
    changes are not different concepts; the checker counts distinct technique + composition signatures.
 5. **Inventory and neighbours.** Read the visualization inventory (`story/check.mjs --visuals`, `--tours` when
-   tours exist) and the neighbouring slides' Visualization fields; record what you saw in `inventory`
-   ("3 of 41 slides classified; neighbours use heatmap and line-chart"). Unclassified slides prove nothing.
+   tours exist) and the Visualization fields of the other slides in the same band (bands are separate; never
+   neighbours across a band header); record what you saw in `inventory`
+   ("3 of 41 slides classified; band neighbours use heatmap and line-chart"). Unclassified slides prove nothing.
 6. **Evaluate.** Score each concept's `visual.scores` 0–3:
 
    | Key | Question |
@@ -62,7 +63,7 @@ dossier's `visualization` object and each concept's `visual` block (`storytellin
    | `accuracy` | Are scales, baselines, areas and uncertainty honest (`data-stories.md` §5)? |
    | `memorability` | Is there one meaningful, data-tied image the audience will recall? |
    | `accessibility` | Colour-blind safe, labelled, readable at a glance, a static end state? |
-   | `originality` | Does it differ from neighbours, tours and frequent inventory techniques (unless continuity is the point)? |
+   | `originality` | Does it differ from its band neighbours, tours and frequent inventory techniques (unless continuity is the point)? |
    | `performance` | Can the runtime draw it in SVG or canvas at 60 fps with no new dependency (`perf.md`)? |
 
 7. **Select and record.** The selected concept has no 0 and `accuracy` ≥ 2; break ties as the layout's
