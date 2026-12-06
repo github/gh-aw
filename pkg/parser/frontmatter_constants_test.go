@@ -10,6 +10,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestExtractMarkdownBodyPreservesExistingBehavior(t *testing.T) {
+	for _, source := range []string{
+		"  Plain Markdown.\n\n",
+		"# Plain\r\n\r\nMarkdown.\r\n",
+		"---\nmodel: gpt-5\n---\n\nPrompt.\n",
+		"---\r\nmodel: gpt-5\r\n---\r\n\r\nFirst.\r\nSecond.\r\n",
+	} {
+		expected, err := ExtractMarkdownContent(source)
+		require.NoError(t, err)
+		actual, err := ExtractMarkdownBody(source)
+		require.NoError(t, err)
+		require.Equal(t, expected, actual)
+	}
+	body, err := ExtractMarkdownBody("---\nmodel: *imported\n---\nPrompt.\n")
+	require.NoError(t, err)
+	require.Equal(t, "Prompt.", body)
+}
+
 func TestFrontmatterConstants(t *testing.T) {
 	dir := testutil.TempDir(t, "constants-*")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "defaults.md"), []byte(`---

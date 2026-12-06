@@ -319,8 +319,16 @@ func ExtractMarkdownContent(content string) (string, error) {
 // ExtractMarkdownBody strips frontmatter without decoding YAML. Use it when the
 // frontmatter has already been validated in the import compilation stage.
 func ExtractMarkdownBody(content string) (string, error) {
-	_, body, err := extractFrontmatterAndBodyText(content)
-	return strings.TrimSpace(body), err
+	firstNewline, firstLine := splitFirstLine(content)
+	if !isFrontmatterDelimiterLine(firstLine) {
+		return content, nil
+	}
+	searchStart := computeFrontmatterSearchStart(content, firstNewline)
+	_, markdownStart, err := findFrontmatterDelimiters(content, searchStart)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(extractMarkdownAfterFrontmatter(content, markdownStart)), nil
 }
 
 // findH1WorkflowName scans at most the first 64 lines of markdownBody for an H1 header
