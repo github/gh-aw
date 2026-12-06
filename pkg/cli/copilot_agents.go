@@ -446,7 +446,7 @@ func deleteLegacyDispatcherAgents(verbose bool, workflowDirs ...string) error {
 }
 
 func findLegacyDispatcherReference(root *os.Root, workflowDirs []string) (string, error) {
-	dirs := []string{".github/workflows"}
+	dirs := []string{constants.WorkflowsDir}
 	for _, dir := range workflowDirs {
 		candidates := []string{dir}
 		if !filepath.IsAbs(dir) {
