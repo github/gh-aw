@@ -67,7 +67,7 @@ test("#supply-chain-hardening stays within the default budgets in the real deck"
 });
 
 // Runs the real #supply-chain-hardening slide block from deck.js against a recording 2D context. Canvas
-// shadowBlur re-blurs a shape's whole bounding box on every draw; its six blurred ~700px rings kept the
+// shadowBlur re-blurs a shape's whole bounding box on every draw; six blurred ~600px rings kept the
 // main thread over half busy, so steady-state frames must draw no blurred shapes and reuse baked sprites.
 const runSupplyChainSlide = () => {
   const lines = deckSource.split("\n");
@@ -83,6 +83,7 @@ const runSupplyChainSlide = () => {
       save: () => stack.push({ ...state }),
       restore: () => Object.assign(state, stack.pop()),
       createRadialGradient: () => ({ addColorStop() {} }),
+      measureText: text => ({ width: String(text).length * 10 }),
     };
     const ctx = new Proxy(state, {
       get: (_, k) => own[k] || (k in state ? state[k] : (...args) => ops.push({ op: k, blur: state.shadowBlur, args })),
@@ -100,12 +101,13 @@ const runSupplyChainSlide = () => {
     return e;
   };
   const slides = [];
-  new Function("slides", "h", "letters", "resetIndex", "document", lines.slice(start, end).join("\n"))(
+  new Function("slides", "h", "letters", "resetIndex", "document", "font", lines.slice(start, end).join("\n"))(
     slides,
     el,
     () => el("span"),
     () => {},
-    { createElement: tag => el(tag) }
+    { createElement: tag => el(tag) },
+    () => "monospace"
   );
   const [slide] = slides;
   const stage = canvases.find(c => c.attrs.class === "ch-cv");
@@ -121,7 +123,8 @@ const runSupplyChainSlide = () => {
 test("#supply-chain-hardening keeps animating without per-frame shadow blurs", { skip: noSupplyChain }, () => {
   const { slide, canvases, frames } = runSupplyChainSlide();
   slide.enter(1);
-  frames(180); // one full core pulse bakes every glow sprite
+  while (slide.onNext()); // the message step streams workflow files through the gates
+  frames(180); // the first frame bakes every glow sprite
   const baked = canvases.length;
   const ops = frames(300);
   assert.deepEqual(
@@ -133,8 +136,9 @@ test("#supply-chain-hardening keeps animating without per-frame shadow blurs", {
   const count = op => ops.filter(o => o.op === op).length;
   assert.ok(count("drawImage") >= 300, "core glow sprite not drawn every frame");
   assert.ok(count("stroke") >= 300 * 6 * 3, "rotating shells and their glow strokes not drawn every frame");
-  const blocked = ops.filter(o => o.op === "fillText" && o.args[1] === 975 && o.args[2] === 654).map(o => +o.args[0]);
-  assert.ok(blocked.at(-1) > blocked[0], `blocked counter stalled at ${blocked[0]}`);
+  const fileXs = new Set(ops.filter(o => o.op === "drawImage" && o.args[0].width === 44).map(o => o.args[1]));
+  assert.ok(fileXs.size > 50, `workflow files stalled at ${fileXs.size} positions`);
+  assert.ok(ops.some(o => o.op === "fillText" && String(o.args[0]).startsWith("✕")), "no file was refused at a gate");
 });
 
 test("heartbeat reports elapsed time and the current phase until stopped", async () => {

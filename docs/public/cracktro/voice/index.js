@@ -23,7 +23,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "safe-outputs":["ecc3b7a8",30.127],
   "extend-safe-outputs":["40326e93",40.199],
   "need-to-know-enclaves":["d7fd6966",24.243],
-  "supply-chain-hardening":["eb270e5b",22.789],
+  "supply-chain-hardening":["d5157af3",30.143],
   "compiler-normalization":["29400606",26.859],
   "actions-linting":["292d1be1",33.728],
   "model-checked":["34c6500c",24.945],

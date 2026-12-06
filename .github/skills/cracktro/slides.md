@@ -528,26 +528,32 @@ private repos, enclave, data leak, schema, isolation, experimental, show evidenc
 - So they peek at the private material, but only hand back a tightly shaped answer?
 - Exactly, so private data cannot leak into public replies. With the run locked down, what stops the workflow file itself from being unsafe?
 
-### Supply chain hardening {#supply-chain-hardening}
-
-#### Notes
-
-illustrative
+### Six static gates stand between Markdown and a runnable lock {#supply-chain-hardening}
 
 #### Summary
 
-The compiler applies layered static checks, including trigger admission, expression safety, pinned actions, least privilege and secret scans, before any workflow runs.
+Before any workflow runs, gh aw compile passes it through six families of static checks (trigger admission, expression safety, pinned actions, packages and arguments, least privilege, secret and content scans) and its built-in AW linter; a file that fails a check is never compiled into a runnable lock file.
 
 #### Keywords
 
-pinned actions, SHA pinning, static analysis, least privilege, secret scan, expressions
+supply chain, compiler threat detection, CTR rules, static analysis, strict mode, gh aw compile, lock file, trigger admission, fork pull requests, pull_request_target, expression safety, template injection, pinned actions, SHA pinning, package hygiene, least privilege, secret scan, hidden markdown, AW lint, built-in linter, gh aw lint, --no-lint, zizmor, poutine, actionlint
 
 #### Captions
 
-- On to the supply chain: checks that happen before a workflow ever runs.
-- The compiler applies layered static checks, including trigger admission, expression safety and pinned actions.
-- Pinned actions, expression safety. Is there more on that checklist before launch?
-- Yes, least privilege and secret scans too. All of it is checked before any workflow runs.
+- The compiler does. Before anything runs, gh aw compile checks the workflow file itself, gate after gate.
+- First, who may start a run and whether untrusted text can reach a shell. Then pinned actions, safe packages, permissions and secrets, plus the built-in AW linter.
+- And if a file fails just one of those checks?
+- Then no lock file is written, so that version never runs. But checks catch the mistakes we know; how do we know no run order skips a gate?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: hierarchy
+narrative-pattern: accumulation
+techniques: custom:concentric-gates, flow-diagram
+composition: superposed
+animation: progressive-reveal, outcome-loop
+devices: highlight, direct-labels, pictograms
 
 ### Actions Linting {#actions-linting}
 
