@@ -24,6 +24,7 @@ var (
 )
 
 var notYetEnforced = map[string]string{
+	"timeurlparseignorederror":         "new analyzer needs an enforcement-readiness audit of existing time.Parse and url.Parse call sites before CI enables it",
 	"blankassigncomma":                 "existing production violations need remediation before enforcement; nolint suppression already works",
 	"blankassignedcleanuperror":        "existing discarded cleanup errors need remediation before CI enforcement",
 	"bufferresetbeforereuse":           "new correctness analyzer needs an enforcement-readiness audit before native CI enables it",
