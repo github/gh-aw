@@ -34,16 +34,20 @@ function spawnEnv(scratch) {
   };
 }
 
-/** @param {{toolRoot?: string}} [options] */
+/**
+ * @param {{toolRoot?: string}} [options]
+ * @returns {import("./lsp_mcp_common.cjs").LspMcpBackend & {unsupported: string}}
+ */
 function createYamlBackend({ toolRoot = TOOL_ROOT } = {}) {
   const server = `${toolRoot}/yaml-language-server/bin/yaml-language-server`;
   return {
     name: "yaml",
     extensions: EXTENSIONS,
-    capabilities: Object.freeze({ documentSymbols: true, workspaceSymbols: false, references: false }),
+    // The server reports find_symbol and find_references as unsupported and never opens a workspace project.
+    workspaceSymbols: false,
+    references: false,
     unsupported: WORKSPACE_UNSUPPORTED,
-    /** @param {{path: string, languageId: string, text: string}} source @param {string} scratch */
-    documentSymbols(source, scratch) {
+    documentSymbols(source, scratch = "/tmp") {
       return collectLspDocumentSymbols({
         command: process.execPath,
         args: [server, "--stdio"],
@@ -55,7 +59,6 @@ function createYamlBackend({ toolRoot = TOOL_ROOT } = {}) {
         configuration: { ...CONFIGURATION },
       });
     },
-    /** @returns {Promise<never>} */
     async openProject() {
       throw new Error(WORKSPACE_UNSUPPORTED);
     },

@@ -19,7 +19,7 @@ const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14
 var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
 
 // lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
-const lspMCPLanguageList = "typescript, javascript, or go"
+const lspMCPLanguageList = "typescript, javascript, go, markdown, or yaml"
 
 // goplsMCPVersion pins gopls for the read-only MCP backend. It must build with the default Go toolchain.
 const goplsMCPVersion = "0.24.0"
@@ -62,6 +62,23 @@ var lspMCPBackends = map[string]lspMCPBackend{
 		MemoryMB: 512,
 		TmpfsMB:  32,
 		PIDs:     64,
+	},
+	"markdown": {
+		RuntimeFiles: markdownLSPMCPRuntimeFiles,
+		Mounts:       markdownLSPMCPMounts,
+		InstallSteps: markdownLSPMCPInstallSteps,
+		MemoryMB:     lspMCPBackendMemoryMB,
+		TmpfsMB:      32,
+		PIDs:         64,
+	},
+	"yaml": {
+		RuntimeFiles: yamlLSPMCPRuntimeFiles,
+		Mounts:       yamlLSPMCPMounts,
+		InstallSteps: yamlLSPMCPInstallSteps,
+		RuntimeID:    "node",
+		MemoryMB:     lspMCPBackendMemoryMB,
+		TmpfsMB:      32,
+		PIDs:         64,
 	},
 }
 
@@ -148,6 +165,9 @@ func validateLSPMCPWorkflow(data *WorkflowData) error {
 	}
 	if typescriptLSPPinsErr != nil {
 		return fmt.Errorf("load bundled TypeScript LSP pins: %w", typescriptLSPPinsErr)
+	}
+	if yamlLSPPinsErr != nil && slices.Contains(data.lspMCPBackends, "yaml") {
+		return fmt.Errorf("load bundled YAML LSP pins: %w", yamlLSPPinsErr)
 	}
 	hasCurrentCheckout := false
 	for _, checkout := range data.CheckoutConfigs {

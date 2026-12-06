@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const { createMarkdownBackend, findMarkdownAnchor, NO_ROOT_MARKER, NO_SOURCES } = require("./lsp_mcp_markdown.cjs");
 const { createYamlBackend, WORKSPACE_UNSUPPORTED } = require("./lsp_mcp_yaml.cjs");
 const { openLspProject } = require("./lsp_client.cjs");
+const { LspMcpUnavailableError } = require("./lsp_mcp_common.cjs");
 
 const temps = [];
 function tempDir() {
@@ -87,6 +88,7 @@ describe("Markdown LSP MCP backend", () => {
     const backend = createMarkdownBackend({ toolRoot: tempDir() });
     const root = tempDir();
     write(root, { "README.md": "# Title\n" });
+    await expect(backend.openProject(root, tempDir())).rejects.toThrow(LspMcpUnavailableError);
     await expect(backend.openProject(root, tempDir())).rejects.toThrow(NO_ROOT_MARKER);
     const empty = tempDir();
     fs.mkdirSync(path.join(empty, ".git"));
@@ -107,10 +109,11 @@ describe("Markdown LSP MCP backend", () => {
     });
     const root = tempDir();
     write(root, { "README.md": "# Title\n", ".marksman.toml": "" });
-    const { project, anchors } = await createMarkdownBackend({ toolRoot: tools }).openProject(root, tempDir());
+    const backend = createMarkdownBackend({ toolRoot: tools });
+    const { project, anchors } = await backend.openProject(root, tempDir());
     try {
       expect(anchors).toEqual(["README.md"]);
-      expect(await project.analyzed("file:///workspace/README.md", 60000)).toBe(true);
+      expect(await backend.ready(project, "file:///workspace/README.md", 60000)).toBe(true);
       expect((await project.workspaceSymbols("t")).map(symbol => symbol.name)).toEqual(["Title", "H1: Odd"]);
     } finally {
       await project.close();
@@ -121,7 +124,7 @@ describe("Markdown LSP MCP backend", () => {
 describe("YAML LSP MCP backend", () => {
   it("declares workspace symbol search and references unsupported", async () => {
     const backend = createYamlBackend({ toolRoot: tempDir() });
-    expect(backend.capabilities).toEqual({ documentSymbols: true, workspaceSymbols: false, references: false });
+    expect(backend).toMatchObject({ workspaceSymbols: false, references: false });
     await expect(backend.openProject()).rejects.toThrow(WORKSPACE_UNSUPPORTED);
   });
 

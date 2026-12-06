@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { collectLspDocumentSymbols, openLspProject } = require("./lsp_client.cjs");
+const { LspMcpUnavailableError } = require("./lsp_mcp_common.cjs");
 
 // Pinned Marksman binary, provisioned on the runner and mounted read-only.
 const TOOL_ROOT = "/lsp-mcp/markdown";
@@ -67,15 +68,18 @@ function hasRootMarker(workspace) {
   });
 }
 
-/** @param {{toolRoot?: string}} [options] */
+/**
+ * @param {{toolRoot?: string}} [options]
+ * @returns {import("./lsp_mcp_common.cjs").LspMcpBackend}
+ */
 function createMarkdownBackend({ toolRoot = TOOL_ROOT } = {}) {
   const command = `${toolRoot}/marksman`;
   return {
     name: "markdown",
     extensions: EXTENSIONS,
-    capabilities: Object.freeze({ documentSymbols: true, workspaceSymbols: true, references: true }),
-    /** @param {{path: string, languageId: string, text: string}} source @param {string} scratch */
-    documentSymbols(source, scratch) {
+    // Marksman finishes indexing before answering initialize and publishes no diagnostics for clean documents.
+    ready: async project => project.alive(),
+    documentSymbols(source, scratch = "/tmp") {
       return collectLspDocumentSymbols({
         command,
         args: ["server"],
@@ -86,18 +90,15 @@ function createMarkdownBackend({ toolRoot = TOOL_ROOT } = {}) {
         text: source.text,
       });
     },
-    /** @param {string} workspace @param {string} scratch */
-    async openProject(workspace, scratch) {
-      if (!hasRootMarker(workspace)) throw new Error(NO_ROOT_MARKER);
+    async openProject(workspace, scratch = "/tmp") {
+      if (!hasRootMarker(workspace)) throw new LspMcpUnavailableError(NO_ROOT_MARKER);
       const anchor = findMarkdownAnchor(workspace);
-      if (!anchor) throw new Error(NO_SOURCES);
+      if (!anchor) throw new LspMcpUnavailableError(NO_SOURCES);
       const project = await openLspProject({ command, args: ["server"], cwd: scratch, env: spawnEnv(scratch), rootUri: pathToFileURL(workspace).href });
       return {
         anchors: [anchor],
         project: {
           ...project,
-          // Marksman finishes indexing before answering initialize and publishes no diagnostics for clean documents.
-          analyzed: async () => project.alive(),
           /** @param {string} query */
           async workspaceSymbols(query) {
             // Workspace results carry an "H2: " level prefix that document symbols and heading text do not.
