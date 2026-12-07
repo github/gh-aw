@@ -543,6 +543,160 @@ describe("per-scope decay and write-time last_ok guard", () => {
     expect(res.state.scopes[scopeA].incumbent).toBe(modelB);
     expect(res.state.scopes[scopeA].pairs[modelA].tests).toBe(1);
   });
+
+  it("clears a failing challenger only in scopes where it is not incumbent", () => {
+    const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
+    const state = structuredClone(vector.state);
+    state.scopes[scopeB] = {
+      incumbent: modelB,
+      seq: 2,
+      pairs: {
+        [modelB]: {
+          history: [
+            [1, "2026-11-08T00:00:00Z", true, 2, 2, null],
+            [2, "2026-11-09T00:00:00Z", false, 2, 2, null],
+          ],
+          credits: 2,
+          model_credits: 2,
+          bills: 2,
+          tests: 0,
+          seen: "2026-11-09T00:00:00Z",
+          summary: null,
+        },
+      },
+    };
+
+    const edited = applyRun(state, vector.runs, vector.run);
+    expect(edited.state.scopes[scopeA].pairs[modelB]).toMatchObject({
+      history: [],
+      credits: null,
+      model_credits: null,
+      bills: 0,
+      tests: 0,
+      summary: { runs: 0, rate: 0.9, hopeful: 0.999, last_ok: null },
+    });
+    expect(edited.state.scopes[scopeB].pairs[modelB].history).toHaveLength(1);
+    expect(edited.state.scopes[scopeB].pairs[modelB].credits).toBe(2);
+    expect(edited.state.scopes[scopeB].pairs[modelB].summary.last_ok).toBe(true);
+  });
+
+  it.each([
+    ["skipped run", true, false, { outcome: "skip", reason: "infrastructure" }],
+    ["passing serve run", true, false, { outcome: "success" }],
+    ["skipped ordinary pick with no incumbent", false, true, { outcome: "skip", reason: "infrastructure" }],
+    ["passing non-ordinary pick with no incumbent", false, false, { outcome: "success" }],
+  ])("blocks stale promotion receipt into a challenger cleared on workflow edit (%s)", (_label, hasIncumbent, isOrdinary, observation) => {
+    const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
+    const modelI = "github-copilot/model-i@high";
+    const before = hasIncumbent ? modelI : null;
+    const state = structuredClone(vector.state);
+    state.scopes[scopeA].incumbent = before;
+    const edited = applyRun(state, vector.runs, {
+      ...vector.run,
+      observation,
+      pair: modelB,
+      cost: { credits: 2, model_credits: 2, tokens: null },
+      receipt: {
+        ...vector.run.receipt,
+        role: "serve",
+        selected: modelB,
+        ordinary: isOrdinary ? modelB : modelI,
+        incumbent: { before, after: modelB },
+      },
+    });
+
+    expect(edited.state.scopes[scopeA].incumbent).toBe(before);
+    expect(edited.state.scopes[scopeA].pairs[modelB].history).toEqual([]);
+    if (observation.outcome === "success") expect(edited.lines.at(-1)).toMatchObject({ counted: false, note: "untried_promotion" });
+  });
+
+  it.each(["unchanged", "stale serve success", "evicted challenger"])("blocks stale promotion after an earlier edit save (%s)", firstSave => {
+    const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
+    const modelI = vector.run.pair;
+    const promotion = { ...vector.run.receipt, selected: modelB, incumbent: { before: modelI, after: modelB } };
+    const firstRun = firstSave === "stale serve success" ? { ...vector.run, pair: modelB, receipt: promotion } : vector.run;
+    const edited = applyRun(vector.state, vector.runs, firstRun, firstSave === "evicted challenger" ? { bounds: { pairs: 1 } } : {});
+    if (firstSave === "evicted challenger") expect(edited.state.scopes[scopeA].pairs[modelB]).toBeUndefined();
+    const skipped = applyRun(edited.state, [...vector.runs, ...edited.lines], {
+      ...vector.run,
+      run: { id: "45000000011", number: 11, attempt: 1 },
+      observation: { outcome: "skip", reason: "infrastructure" },
+      pair: modelB,
+      receipt: {
+        ...promotion,
+        run: { id: "45000000011", attempt: 1 },
+      },
+    });
+
+    expect(skipped.state.scopes[scopeA].incumbent).toBe(modelI);
+    if (firstSave !== "evicted challenger") expect(skipped.state.scopes[scopeA].pairs[modelB]).toMatchObject({ history: [], tests: 0 });
+  });
+
+  it("checks retained memory (60-day window) and null incumbent when clearing failing challengers on workflow edit", () => {
+    const gen2 = "3b7e9a15";
+    const base = emptyState("pr-sous-chef");
+    base.generation = { hash: gen, since_run: 1 };
+    base.last_run = 4;
+    base.scopes[scopeA] = {
+      incumbent: null,
+      seq: 4,
+      pairs: {
+        // No incumbent: modelA had a win then a recent failure -> cleared on edit.
+        [modelA]: {
+          history: [
+            [1, "2026-11-01T00:00:00Z", true, 5, 5, null],
+            [2, "2026-11-02T00:00:00Z", false, 5, 5, null],
+          ],
+          credits: 5,
+          model_credits: 5,
+          bills: 2,
+          tests: 2,
+          seen: "2026-11-02T00:00:00Z",
+          summary: null,
+        },
+        // Synthetic non-monotonic expired failure (> 60 days before edit) behind a retained win -> retained last_ok is true, win stays.
+        [modelB]: {
+          history: [
+            [3, "2026-11-05T00:00:00Z", true, 8, 8, null],
+            [4, "2026-08-01T00:00:00Z", false, 8, 8, null],
+          ],
+          credits: 8,
+          model_credits: 8,
+          bills: 2,
+          tests: 1,
+          seen: "2026-11-05T00:00:00Z",
+          summary: null,
+        },
+      },
+    };
+
+    const edited = applyRun(base, [], {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000010", number: 10, attempt: 1 },
+      at: "2026-11-10T00:00:00Z",
+      generation: gen2,
+      mode: "observe",
+      scope: scopeA,
+      observation: null,
+      pair: null,
+      cost: null,
+      receipt: null,
+      prepare: null,
+    });
+
+    expect(edited.state.scopes[scopeA].pairs[modelA]).toMatchObject({
+      history: [],
+      credits: null,
+      model_credits: null,
+      bills: 0,
+      tests: 0,
+      summary: { runs: 0, rate: 0.9, hopeful: 0.999, last_ok: null },
+    });
+    expect(edited.state.scopes[scopeA].pairs[modelB].history).toHaveLength(1);
+    expect(edited.state.scopes[scopeA].pairs[modelB].credits).toBe(8);
+    expect(edited.state.scopes[scopeA].pairs[modelB].tests).toBe(0);
+    expect(edited.state.scopes[scopeA].pairs[modelB].summary.last_ok).toBe(true);
+  });
 });
 
 describe("verified reconciliation coverage", () => {

@@ -31,7 +31,7 @@ const DECAY = 0.98;
 const BOUNDS = Object.freeze({ history: MEMORY_RUNS, pairs: 32, scopes: 4, state_bytes: 512 * 1024, runs_lines: 500, runs_bytes: 512 * 1024, unresolved_runs: 200, unexplained_window: UNEXPLAINED_WINDOW });
 
 /** Notes on runs.jsonl lines that did not count, besides the observation's skip reasons. */
-const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure"]);
+const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure", "untried_promotion"]);
 const LIVE_ROLES = new Set(["serve", "test", "ordinary"]);
 
 /**
@@ -179,13 +179,17 @@ function newScope() {
 }
 
 /**
- * The edit rule for a new workflow definition: keep successes and cost estimates, drop failures,
- * and reset test budgets.
+ * The edit rule for a new workflow definition: keep successes and cost estimates for the
+ * incumbent and for challengers whose newest retained counted outcome succeeded, drop
+ * failures, clear win/loss history for any non-incumbent whose newest retained counted
+ * outcome failed so it enters untried, and reset test budgets.
  * @param {ScopeRecord} scope
+ * @param {number} [now]
  */
-function editScope(scope) {
-  for (const pair of Object.values(scope.pairs)) {
-    pair.history = pair.history.filter(entry => entry[2]);
+function editScope(scope, now) {
+  for (const [name, pair] of Object.entries(scope.pairs)) {
+    const retained = typeof now === "number" && Number.isFinite(now) ? memory(pair.history, now) : pair.history;
+    pair.history = name !== scope.incumbent && lastOkOf(retained) === false ? [] : retained.filter(entry => entry[2]);
     pair.tests = 0;
   }
 }
@@ -238,8 +242,8 @@ function recordOutcome(scope, pairName, at, cost, recordedOk) {
 
 /**
  * Apply an incumbent promotion from a bound live selection receipt only when the decision still
- * matches the current incumbent and the proposed incumbent's newest retained counted outcome is
- * not a failure (including the current run's own counted outcome).
+ * matches the current incumbent and the proposed incumbent's newest retained counted outcome
+ * is not a failure (including the current run's own counted outcome).
  * @param {ScopeRecord} scope
  * @param {Record<string, any>} receipt
  * @param {string} at
@@ -474,7 +478,7 @@ function applyRun(input, runs, run, options = {}) {
       preserveReconciliation();
       return finish();
     }
-    for (const scope of Object.values(state.scopes)) editScope(scope);
+    for (const scope of Object.values(state.scopes)) editScope(scope, seconds(at));
     delete state.unexplained_window;
     state.generation = { hash: run.generation, since_run: number };
   }
@@ -615,6 +619,9 @@ function applyRun(input, runs, run, options = {}) {
   const { receipt } = run;
   const pairName = run.pair ?? null;
   const bound = receiptBound(receipt, run);
+  const promotion = live && bound ? receipt?.incumbent : null;
+  const target = promotion?.after != null && promotion.after !== promotion.before ? state.scopes[run.scope]?.pairs[promotion.after] : undefined;
+  const untriedTarget = promotion?.after != null && promotion.after !== promotion.before && (target?.history.length === 0 || (!target && promotion.before !== null));
   /** @type {string | null} */
   let role = null;
   let ownUnexplained = false;
@@ -636,10 +643,12 @@ function applyRun(input, runs, run, options = {}) {
     return finishOwn("no_agent", { role, pair: pairName }, ownUnexplained);
   }
 
-  const applyReceiptPromotion = () => {
+  const applyReceiptPromotion = (ordinaryRecovery = false) => {
     if (!live || !bound || !receipt) return;
-    if (receipt.incumbent.before === receipt.incumbent.after) return;
-    const scope = state.scopes[run.scope] || (receipt.incumbent.after !== null ? ensureScope() : null);
+    const { before, after } = receipt.incumbent;
+    if (before === after) return;
+    if (untriedTarget && !ordinaryRecovery) return;
+    const scope = state.scopes[run.scope] || (after !== null ? ensureScope() : null);
     if (scope) maybePromoteIncumbent(scope, receipt, at);
   };
 
@@ -658,10 +667,16 @@ function applyRun(input, runs, run, options = {}) {
     applyReceiptPromotion();
     return finishOwn("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, false);
   }
-  const scope = ensureScope();
   const recordedOk = observation.outcome === "success" && run.quality !== "NO";
+  const servesTarget = role === "serve" && promotion?.after === pairName;
+  const ordinaryRecovery = recordedOk && servesTarget && receipt?.ordinary === pairName && (promotion?.before === null || !target);
+  // A stale serve is not a gated test and cannot make an untried challenger eligible for promotion.
+  if (untriedTarget && servesTarget && recordedOk && !ordinaryRecovery) {
+    return finishOwn("untried_promotion", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, false);
+  }
+  const scope = ensureScope();
   recordOutcome(scope, pairName, at, cost, recordedOk);
-  applyReceiptPromotion();
+  applyReceiptPromotion(ordinaryRecovery);
   return finishOwn(null, { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null, counted: true }, false);
 }
 

@@ -255,13 +255,13 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   // Deny live exploration on already-reconciled run numbers not explicitly tracked in unresolved_runs
   // (e.g., an out-of-order earlier run reaching prepare after a higher run bootstrapped reconciled_through).
   const alreadyReconciled = run.mode === "live" && !beforeReset && !olderDef && reconciledThrough !== null && run.run.number <= reconciledThrough && !unresolvedSet.has(run.run.number);
+  const nowS = Date.parse(run.at) / 1000;
   if (!beforeReset && gen !== null && run.generation !== gen.hash && run.run.number > gen.since_run) {
-    for (const scope of Object.values(state.scopes)) editScope(scope);
+    for (const scope of Object.values(state.scopes)) editScope(scope, nowS);
     state.unexplained = 0;
     delete state.unexplained_window;
   }
 
-  const nowS = Date.parse(run.at) / 1000;
   const scope = state.scopes[run.scope] || { incumbent: null, seq: 0, pairs: {} };
   const scopeSeq = typeof scope.seq === "number" ? scope.seq : 0;
   const pairEntries = Object.entries(scope.pairs).map(([name, pair]) => {
