@@ -33,6 +33,7 @@ type resolvedWorkflowLSP struct {
 	analysisServers     map[string]LSPServerConfig
 	mcpExtensions       map[string]string
 	mcpBackends         []string
+	mcpCustomServers    map[string]LSPServerConfig
 	structuralDiffs     bool
 	structuralDiffFiles *LSPStructuralDiffConfig
 	agentConfigPath     string
@@ -119,15 +120,16 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 		return resolvedWorkflowLSP{}, err
 	}
 	result.pins = config.Pins
-	if !agentEnabled && len(config.Servers) > 0 {
-		return resolvedWorkflowLSP{}, errors.New("tools.lsp.servers requires agent LSP; use tools.lsp.languages to select trusted built-in servers for structural diffs or read-only MCP")
+	if !agentEnabled && len(config.Servers) > 0 && !config.MCP {
+		return resolvedWorkflowLSP{}, errors.New("tools.lsp.servers with agent: false requires tools.lsp.mcp: true to run custom servers as read-only MCP backends; use tools.lsp.languages to select trusted built-in servers for structural diffs")
 	}
 	if result.structuralDiffs && len(builtins) == 0 {
 		return resolvedWorkflowLSP{}, fmt.Errorf("%s requires at least one language in tools.lsp.languages", diffField)
 	}
 	if config.MCP {
-		if len(builtins) == 0 {
-			return resolvedWorkflowLSP{}, errors.New("tools.lsp.mcp requires at least one language in tools.lsp.languages: " + lspMCPLanguageList)
+		customMCP := !agentEnabled && len(config.Servers) > 0
+		if len(builtins) == 0 && !customMCP {
+			return resolvedWorkflowLSP{}, errors.New("tools.lsp.mcp requires at least one language in tools.lsp.languages (" + lspMCPLanguageList + ") or, with agent: false, a custom server in tools.lsp.servers")
 		}
 		result.mcpExtensions = make(map[string]string)
 		for _, key := range sliceutil.SortedKeys(builtins) {
@@ -136,6 +138,16 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 			}
 			result.mcpBackends = append(result.mcpBackends, key)
 			maps.Copy(result.mcpExtensions, builtins[key].FileExtensions)
+		}
+		if customMCP {
+			custom, err := resolveLSPMCPCustomServers(config.Servers, result.mcpExtensions)
+			if err != nil {
+				return resolvedWorkflowLSP{}, err
+			}
+			result.mcpCustomServers = custom
+			for _, server := range custom {
+				maps.Copy(result.mcpExtensions, server.FileExtensions)
+			}
 		}
 	}
 	if result.structuralDiffs {
@@ -242,4 +254,45 @@ func lookupBuiltInLSPLanguage(language string) (string, lspInstallSpec, bool) {
 		}
 	}
 	return "", lspInstallSpec{}, false
+}
+
+// IsLSPMCPLanguage reports whether a tools.lsp.languages selector has a read-only LSP MCP backend.
+func IsLSPMCPLanguage(language string) bool {
+	key, _, ok := lookupBuiltInLSPLanguage(language)
+	if !ok {
+		return false
+	}
+	_, ok = lspMCPBackends[key]
+	return ok
+}
+
+// LSPMCPLanguagesForServer returns the tools.lsp.languages selectors whose read-only MCP backend
+// covers every file extension of an agent LSP server definition. It returns false when the
+// server is not a built-in with an MCP backend or declares extensions the backend does not cover.
+func LSPMCPLanguagesForServer(key string, fileExtensions map[string]string) ([]string, bool) {
+	spec, ok := lspInstallSpecs[key]
+	if !ok || len(fileExtensions) == 0 {
+		return nil, false
+	}
+	if _, ok := lspMCPBackends[key]; !ok {
+		return nil, false
+	}
+	covered := make(map[string]bool, len(fileExtensions))
+	var languages []string
+	for _, language := range sliceutil.SortedKeys(spec.Languages) {
+		matched := false
+		for extension := range spec.Languages[language] {
+			if _, ok := fileExtensions[extension]; ok {
+				covered[extension] = true
+				matched = true
+			}
+		}
+		if matched {
+			languages = append(languages, language)
+		}
+	}
+	if len(covered) != len(fileExtensions) {
+		return nil, false
+	}
+	return languages, true
 }

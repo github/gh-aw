@@ -146,7 +146,7 @@ func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 		{name: "removed PHP structural selection", config: map[string]any{"languages": []any{"php"}, "structural-diffs": true}, message: `unknown language "php"`},
 		{name: "no languages for analysis", config: map[string]any{"structural-diffs": true}, message: "requires at least one language"},
 		{
-			name: "overrides require agent LSP", message: "tools.lsp.servers requires agent LSP",
+			name: "overrides require agent or MCP LSP", message: "tools.lsp.servers with agent: false requires tools.lsp.mcp",
 			config: map[string]any{
 				"agent": false, "languages": []any{"go"}, "structural-diffs": true,
 				"servers": map[string]any{"go": map[string]any{"command": "./project-lsp", "fileExtensions": map[string]any{".go": "go"}}},

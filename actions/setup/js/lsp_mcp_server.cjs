@@ -43,11 +43,19 @@ const BACKENDS = {
   yaml: () => require("./lsp_mcp_yaml.cjs").backend,
 };
 
-/** @param {string[]} names */
+const CUSTOM_BACKEND_PREFIX = "custom:";
+
+/**
+ * Built-in backend names, plus `custom:<base64url JSON>` author-provided servers that the
+ * compiler validated and mounted read-only (see lsp_mcp_custom.cjs).
+ * @param {string[]} names
+ */
 function loadBackends(names) {
   const selected = names.length ? names : ["typescript"];
-  if (new Set(selected).size !== selected.length || selected.some(name => !Object.hasOwn(BACKENDS, name))) throw new Error("Unknown LSP MCP backend");
-  return selected.map(name => BACKENDS[name]());
+  if (new Set(selected).size !== selected.length || selected.some(name => !name.startsWith(CUSTOM_BACKEND_PREFIX) && !Object.hasOwn(BACKENDS, name))) throw new Error("Unknown LSP MCP backend");
+  const backends = selected.map(name => (name.startsWith(CUSTOM_BACKEND_PREFIX) ? require("./lsp_mcp_custom.cjs").loadCustomBackend(name.slice(CUSTOM_BACKEND_PREFIX.length)) : BACKENDS[name]()));
+  if (new Set(backends.map(backend => backend.name)).size !== backends.length) throw new Error("Unknown LSP MCP backend");
+  return backends;
 }
 
 class ToolError extends Error {}

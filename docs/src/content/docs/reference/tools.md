@@ -189,6 +189,9 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 
 `tools.lsp.languages` selects built-in language servers and installs them automatically. `agent` defaults to `true` and requires the Copilot engine.
 
+> [!WARNING]
+> Native Copilot agent LSP (`agent: true`, `tools.lsp.servers`, and the legacy top-level `lsp` map) is deprecated and emits a compile-time warning. Use the [read-only symbol MCP server](#read-only-symbol-mcp-toolslspmcp) with `mcp: true` and `agent: false` instead. `gh aw fix --write` migrates built-in languages and server entries whose file extensions a built-in MCP backend covers; migrate custom servers manually.
+
 | Language selector | Server | File extensions | Structural diffs |
 |---|---|---|---|
 | `csharp` | Roslyn (isolated consumers only) | `.cs` | Yes |
@@ -225,7 +228,7 @@ Filters apply before either capture reads source. An omitted or empty `includes`
 
 Use case-sensitive Git path globs relative to the primary checkout, with `/` separators and no leading `./`. `*` matches within one path segment; a whole-segment `**` matches recursively. A literal directory path selects its descendants. Negation (`!`), `?`, character classes, brace expansion, and Actions expressions are not supported. Quote patterns that start with `*` in YAML.
 
-Use `tools.lsp.servers` to override server commands, arguments, supported versions, and file extension mappings for agent LSP. Structural analysis and symbol MCP do not use `servers`. In a workflow that uses both, configure any additional agent-only languages under `servers`. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
+Use `tools.lsp.servers` to override server commands, arguments, supported versions, and file extension mappings for agent LSP. Structural analysis does not use `servers`; with `agent: false` and `mcp: true`, symbol MCP uses them as [custom servers](#custom-lsp-mcp-servers). In a workflow that uses both, configure any additional agent-only languages under `servers`. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
 
 Use `tools.lsp.pins` to update the built-in assets below. Omitting a pin keeps the bundled default. Each override requires a literal `version` and an independently verified `sha256` (64 lowercase hexadecimal characters without a `sha256:` prefix). Select the corresponding server in `languages` or enable the corresponding image consumer.
 
@@ -262,7 +265,7 @@ The gateway starts workspace indexing in the agent's MCP session before launchin
 
 IDs remain valid across agent turns served by the same MCP backend session. If the backend reconnects or restarts, or a new run starts, list symbols again; old IDs return an error. `list_symbols` locations refer to a snapshot taken before the agent starts and do not reflect edits made during the run. `find_symbol` and `find_references` read the live checkout, mounted read-only, so they see edits; ranges from `list_symbols` IDs can be stale relative to it.
 
-C#, JavaScript, TypeScript, Go, Java, Markdown, Python, Rust, and YAML are supported; select any combination that your runner supports. Native `servers` overrides are never used by MCP. `list_symbols` indexes individual snapshot files without repository configs. Workspace queries read language configuration and sources from the read-only checkout, without plug-ins or network access, and return only source locations of the selected languages inside the checkout. Go uses a pinned gopls built by the runner's Go toolchain before the agent starts; module dependencies are not downloaded, so symbols from dependencies outside the checkout are not resolved. Markdown uses pinned Marksman: workspace queries need a `.git` directory or `.marksman.toml` at the checkout root, and `find_references` returns links to a heading. YAML uses pinned yaml-language-server with schema fetching and validation disabled; it supports only `list_symbols` and `get_symbol`, and `find_symbol` and `find_references` return a "not supported for yaml files" error. `find_symbol` searches selected backends that support workspace queries and reports any language whose server failed under `unavailable`. The server cannot run commands or edit files. The snapshot contains only tracked source files from the primary checkout and skips hidden paths, dependency folders, links, files over 128 KiB, and content that matches secret screening. It is limited to 2,000 files or 8 MiB, and a backend session can attempt to index at most 32 documents and run at most 128 workspace queries across languages.
+C#, JavaScript, TypeScript, Go, Java, Markdown, Python, Rust, and YAML are supported; select any combination that your runner supports. With agent LSP enabled, `servers` entries are native overrides and are never used by MCP. `list_symbols` indexes individual snapshot files without repository configs. Workspace queries read language configuration and sources from the read-only checkout, without plug-ins or network access, and return only source locations of the selected languages inside the checkout. Go uses a pinned gopls built by the runner's Go toolchain before the agent starts; module dependencies are not downloaded, so symbols from dependencies outside the checkout are not resolved. Markdown uses pinned Marksman: workspace queries need a `.git` directory or `.marksman.toml` at the checkout root, and `find_references` returns links to a heading. YAML uses pinned yaml-language-server with schema fetching and validation disabled; it supports only `list_symbols` and `get_symbol`, and `find_symbol` and `find_references` return a "not supported for yaml files" error. `find_symbol` searches selected backends that support workspace queries and reports any language whose server failed under `unavailable`. The server cannot run commands or edit files. The snapshot contains only tracked source files from the primary checkout and skips hidden paths, dependency folders, links, files over 128 KiB, and content that matches secret screening. It is limited to 2,000 files or 8 MiB, and a backend session can attempt to index at most 32 documents and run at most 128 workspace queries across languages.
 
 For C# MCP workspace queries, Roslyn uses the pinned .NET SDK and a generated project containing up to 5,000 source files. It doesn't load checkout projects, restore packages, or run analyzers or source generators. Package types and generated code are not resolved, and duplicate type names across checkout projects may conflict.
 
@@ -271,6 +274,28 @@ Java uses the pinned JDT LS and private JDK. The MCP backend indexes source root
 Python uses pinned, integrity-verified Pyright with subprocesses disabled. It retains only file metadata between queries and reads edits from the live checkout. A query fails if synchronization exceeds 50,000 directory entries, 2,000 changed files, or 8 MiB of changed source.
 
 Rust uses a SHA-256-pinned rust-analyzer release on Linux x64 runners. It indexes up to eight local crate roots from a fixed inline project and waits for the crate graph to load before serving workspace queries. It does not load Cargo metadata, build scripts, procedural macros, checks, or `rust-analyzer.toml`. Standard-library, dependency, and cross-crate resolution are not available. New Rust files appear in workspace queries only after the MCP server restarts.
+
+#### Custom LSP MCP servers
+
+With `agent: false` and `mcp: true`, each `tools.lsp.servers` entry wraps an additional language server as a read-only MCP backend, with or without `languages`. Install the server in `steps:` under `${RUNNER_TEMP}/gh-aw/lsp-mcp/custom/<name>`; the compiler creates that directory and mounts it read-only at `/lsp-mcp/custom/<name>` in the offline LSP MCP container, which provides Node.js.
+
+```yaml wrap
+steps:
+  - name: Install Vue language server
+    run: npm install --prefix "${RUNNER_TEMP}/gh-aw/lsp-mcp/custom/vue" @vue/language-server
+tools:
+  lsp:
+    agent: false
+    mcp: true
+    servers:
+      vue:
+        command: /lsp-mcp/custom/vue/node_modules/.bin/vue-language-server
+        args: ["--stdio"]
+        fileExtensions:
+          ".vue": vue
+```
+
+`command` is an executable name, resolved from the mount's `bin/` directory and root, or a normalized absolute path under `/lsp-mcp/custom/<name>/`. Names use lowercase letters, digits, `-`, or `_`. Arguments must be single-line strings, and `version` is not allowed. File extensions must be lowercase and cannot overlap built-in or other custom backends. Custom servers provide `list_symbols`, `get_symbol`, `find_symbol`, and `find_references` when the server supports them, with the same snapshot and query limits as built-in backends. They do not run structural diffs.
 
 ## Tool Timeout Configuration
 

@@ -3,14 +3,20 @@ package workflow
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/semverutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 var lspValidationLog = logger.New("workflow:lsp_validation")
+
+const nativeAgentLSPDeprecationMessage = "Native Copilot agent LSP is deprecated and will be removed in a future release. " +
+	"Use the read-only LSP MCP server instead: set tools.lsp.mcp: true and tools.lsp.agent: false. " +
+	"Run 'gh aw fix --write' to migrate automatically."
 
 func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 	if workflowData == nil {
@@ -89,6 +95,9 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 		}
 		return fmt.Errorf("tools.lsp agent support is only available for engine: copilot (found engine: %s); set tools.lsp.agent: false to use structural diffs or read-only MCP without agent LSP", engineID)
 	}
+
+	fmt.Fprintln(os.Stderr, console.FormatWarningMessage(nativeAgentLSPDeprecationMessage))
+	c.IncrementWarningCount()
 
 	lspValidationLog.Printf("validateLSPSupport: LSP validation passed for engine %q", engineID)
 	return nil

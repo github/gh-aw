@@ -6,12 +6,24 @@ description: Language Server Protocol (LSP) configuration reference for GitHub A
 
 > ⚠️ **Experimental.** LSP emits a compile-time warning and may change. Native agent LSP requires `engine: copilot`. Read-only symbol MCP and structural diffs do not require Copilot.
 
+> ⚠️ **Deprecated.** Native Copilot agent LSP (`agent: true`, the default, `tools.lsp.servers`, and the legacy top-level `lsp` map) is deprecated. Use `tools.lsp.mcp: true` with `agent: false`. Run `gh aw fix --write` to migrate; the `lsp-agent-to-mcp` codemod converts built-in servers to `tools.lsp.languages` and skips custom servers, extensions no MCP backend covers, `pins.java`, and `mcp-servers.lsp` conflicts.
+>
+> ```yaml
+> tools:
+>   lsp:
+>     languages: [go, typescript]
+>     mcp: true
+>     agent: false
+> ```
+
 Use `tools.lsp.languages` to select built-in servers without specifying commands, arguments, or extensions:
 
 ```yaml
 tools:
   lsp:
     languages: [python, rust]
+    mcp: true
+    agent: false
 ```
 
 Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
@@ -122,70 +134,82 @@ Example intent phrasing:
 
 ## Examples
 
+All examples use `tools.lsp` with the read-only MCP server, so they do not require `engine: copilot`.
+
 ### TypeScript / JavaScript
 
 ```yaml
-engine:
-  id: copilot
-
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".ts": typescript
-      ".tsx": typescriptreact
-      ".js": javascript
-      ".cjs": javascript
-      ".mjs": javascript
+tools:
+  lsp:
+    languages: [typescript, javascript]
+    mcp: true
+    agent: false
 ```
 
 ### Python
 
 ```yaml
-engine:
-  id: copilot
-
-lsp:
-  python:
-    command: pyright-langserver
-    args: ["--stdio"]
-    fileExtensions:
-      ".py": python
+tools:
+  lsp:
+    languages: [python]
+    mcp: true
+    agent: false
 ```
 
 ### Go
 
 ```yaml
-engine:
-  id: copilot
-
-lsp:
-  go:
-    command: gopls
-    fileExtensions:
-      ".go": go
+tools:
+  lsp:
+    languages: [go]
+    mcp: true
+    agent: false
 ```
 
-### Multiple Languages
+### Multiple Languages with Structural Diffs
 
 ```yaml
-engine:
-  id: copilot
-
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".ts": typescript
-      ".js": javascript
-  python:
-    command: pyright-langserver
-    args: ["--stdio"]
-    fileExtensions:
-      ".py": python
+tools:
+  lsp:
+    languages: [go, python, typescript]
+    mcp: true
+    agent: false
+    structural-diffs: true
 ```
+
+### Custom Server
+
+Wrap a language server without a built-in backend by defining it under `tools.lsp.servers` with `agent: false` and `mcp: true`. Each entry becomes an extra backend of the read-only LSP MCP server and works with any engine.
+
+Install the server in `steps:` under `${RUNNER_TEMP}/gh-aw/lsp-mcp/custom/<name>`. This directory is mounted read-only at `/lsp-mcp/custom/<name>` in an offline container that provides Node.js. Set `command` to an absolute path under that mount, or to an executable name found in its `bin/` directory or root.
+
+```yaml
+steps:
+  - name: Install Vue language server
+    run: npm install --prefix "${RUNNER_TEMP}/gh-aw/lsp-mcp/custom/vue" @vue/language-server
+
+tools:
+  lsp:
+    languages: [typescript]   # optional built-in backends
+    agent: false
+    mcp: true
+    servers:
+      vue:
+        command: /lsp-mcp/custom/vue/node_modules/.bin/vue-language-server
+        args: ["--stdio"]
+        fileExtensions:
+          ".vue": vue
+```
+
+Rules for custom MCP servers:
+
+- Names use lowercase letters, digits, `-`, or `_`.
+- `version` is not allowed; workflow steps install the server.
+- Arguments must be single-line strings.
+- File extensions must be lowercase and must not overlap built-in or other custom backends.
+- Custom servers do not run structural diffs.
+
+With `agent: true` (the default), `tools.lsp.servers` keeps its deprecated meaning as native Copilot agent LSP overrides.
 
 ## Network Requirements
 

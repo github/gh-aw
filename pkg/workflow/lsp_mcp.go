@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/sliceutil"
 )
 
 const lspMCPServerName = "lsp"
@@ -234,6 +235,9 @@ func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {
 	for _, backend := range enabledLSPMCPBackends(data) {
 		steps = append(steps, backend.InstallSteps(data)...)
 	}
+	for _, name := range sliceutil.SortedKeys(data.lspMCPCustomServers) {
+		steps = append(steps, lspMCPCustomBackend(name).InstallSteps(data)...)
+	}
 	return steps
 }
 
@@ -274,10 +278,20 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 		SetupActionDestinationShell + "/error_helpers.cjs:/runtime/error_helpers.cjs:ro",
 		lspMCPSnapshot + ":/snapshot.json:ro",
 	}
+	customBackends, customArgs, err := customLSPMCPBackends(data)
+	if err != nil {
+		return err
+	}
+	backendArgs := append(slices.Clone(data.lspMCPBackends), customArgs...)
+	runtimeFiles := make(map[string]bool)
 	memoryMB, tmpfsMB, pids := 0, 0, 0
-	for i, backend := range enabledLSPMCPBackends(data) {
-		entrypointArgs = append(entrypointArgs, data.lspMCPBackends[i])
+	for i, backend := range append(enabledLSPMCPBackends(data), customBackends...) {
+		entrypointArgs = append(entrypointArgs, backendArgs[i])
 		for _, file := range backend.RuntimeFiles {
+			if runtimeFiles[file] {
+				continue
+			}
+			runtimeFiles[file] = true
 			mounts = append(mounts, SetupActionDestinationShell+"/"+file+":/runtime/"+file+":ro")
 		}
 		for _, mount := range backend.Mounts(data) {

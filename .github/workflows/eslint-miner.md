@@ -25,17 +25,9 @@ network:
     - node
 tools:
   lsp:
+    agent: false
     languages: [javascript, typescript]
     mcp: true
-    servers:
-      typescript:
-        command: typescript-language-server
-        args: ["--stdio"]
-        fileExtensions:
-          ".ts": typescript
-          ".js": javascript
-          ".cjs": javascript
-          ".mjs": javascript
   work-queue:
     require-assignment: true
     worker: true

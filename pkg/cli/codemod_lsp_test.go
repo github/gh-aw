@@ -82,8 +82,6 @@ lsp:
 Inspect the Go code.
 `
 	require.NoError(t, os.WriteFile(file, []byte(content), 0o600))
-	before, err := parser.ExtractFrontmatterFromContent(content)
-	require.NoError(t, err)
 	config := FixConfig{WorkflowIDs: []string{"workflow"}, WorkflowDir: dir, SkipInstructionFileUpdates: true}
 
 	require.NoError(t, RunFix(config))
@@ -98,7 +96,7 @@ Inspect the Go code.
 	after, err := parser.ExtractFrontmatterFromContent(string(updated))
 	require.NoError(t, err)
 	require.NotContains(t, after.Frontmatter, "lsp")
-	require.Equal(t, map[string]any{"lsp": map[string]any{"agent": true, "servers": before.Frontmatter["lsp"]}}, after.Frontmatter["tools"])
+	require.Equal(t, map[string]any{"lsp": map[string]any{"languages": []any{"go"}, "mcp": true, "agent": false}}, after.Frontmatter["tools"])
 	require.Contains(t, string(updated), "---\nInspect the Go code.\n")
 }
 

@@ -138,6 +138,7 @@ func getLaterCodemods() []Codemod {
 		getInferToDisableModelInvocationCodemod(),         // Migrate deprecated 'infer' to 'disable-model-invocation'
 		getRunInstallScriptsToRuntimesNodeCodemod(),       // Move top-level run-install-scripts under runtimes.node
 		getLSPToToolsCodemod(),                            // Move legacy top-level LSP servers under tools.lsp
+		getLSPAgentToMCPCodemod(),                         // Migrate deprecated native Copilot agent LSP to tools.lsp.mcp
 		getMentionsAllowTeamMembersCodemod(),              // Rename allow-team-members to allowed-collaborators in safe-outputs.mentions
 		getEngineCopilotSDKDriverToDriverCodemod(),        // Rename deprecated engine.copilot-sdk-driver to engine.driver
 		getRequestReviewPolicyCodemod(),                   // Normalize legacy request_review protected-file policies

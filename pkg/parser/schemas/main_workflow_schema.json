@@ -5465,7 +5465,7 @@
             },
             "agent": {
               "type": "boolean",
-              "description": "Expose the configured language servers to the agent",
+              "description": "Expose the configured language servers to the agent through native Copilot LSP. Deprecated: set mcp: true and agent: false instead. Run gh aw fix to migrate.",
               "default": true
             },
             "mcp": {
@@ -5520,7 +5520,7 @@
               "additionalProperties": false
             },
             "servers": {
-              "description": "Advanced language server overrides and custom server definitions",
+              "description": "Language server overrides and custom server definitions. With agent LSP (default), these configure native Copilot agent LSP, which is deprecated: use languages with mcp: true instead and run gh aw fix to migrate. With agent: false and mcp: true, each entry runs as a custom read-only LSP MCP backend installed by workflow steps under ${RUNNER_TEMP}/gh-aw/lsp-mcp/custom/<name>.",
               "allOf": [{ "$ref": "#/$defs/lspServers" }]
             }
           },
@@ -6553,7 +6553,7 @@
       "additionalProperties": false
     },
     "lsp": {
-      "description": "Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI. Use tools.lsp.servers instead. Run gh aw fix to migrate.",
+      "description": "Deprecated legacy top-level Language Server Protocol (LSP) configuration for native Copilot agent LSP. Use tools.lsp.languages with tools.lsp.mcp: true and tools.lsp.agent: false instead. Run gh aw fix to migrate.",
       "allOf": [{ "$ref": "#/$defs/lspServers" }]
     },
     "cache": {

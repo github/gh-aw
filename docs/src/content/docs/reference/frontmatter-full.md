@@ -18,6 +18,13 @@ JSON Schema for validating agentic workflow frontmatter configuration
 
 ```yaml wrap
 ---
+# Compile-time literal values. YAML anchors declared here can be referenced by
+# aliases in this workflow and workflows that import it. Constants are resolved
+# before validation and are not emitted as a GitHub Actions field.
+# (optional)
+constants:
+  {}
+
 # Experimental. Declare third-party endpoints, credential secret names, resource
 # grants and capability definitions directly in AW Markdown. Import normally and
 # select capabilities from the main workflow.
@@ -2473,6 +2480,11 @@ env: "example-value"
 # are excluded from fleet-health and prod-main success-rate rollups.
 # (optional)
 features:
+  # Experimental AW system prompt mode: eager (default) or lazy. A whole GitHub
+  # Actions expression can choose the mode at runtime.
+  # (optional)
+  system-prompt: "example-value"
+
   # Mark the workflow as one that is intentionally expected to fail (e.g., guardrail
   # stress-tests). Workflows tagged with features.intentional-failure: true are
   # excluded from fleet-health and prod-main success-rate rollups so they do not
@@ -5335,7 +5347,8 @@ tools:
     languages: []
       # Array of strings
 
-    # Expose the configured language servers to the agent
+    # Expose the configured language servers to the agent through native Copilot LSP.
+    # Deprecated: set mcp: true and agent: false instead. Run gh aw fix to migrate.
     # (optional)
     agent: true
 
@@ -5361,9 +5374,42 @@ tools:
       excludes: []
         # Array of strings
 
-    # Advanced language server overrides and custom server definitions
+    # Literal version and SHA-256 overrides for built-in language-server assets and
+    # the isolated Node image
     # (optional)
-    servers: {}
+    pins:
+      # (optional)
+      image:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      java:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      typescript:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      markdown:
+        version: "example-value"
+
+        sha256:
+          {}
+
+    # Language server overrides and custom server definitions. With agent LSP
+    # (default), these configure native Copilot agent LSP, which is deprecated: use
+    # languages with mcp: true instead and run gh aw fix to migrate. With agent: false
+    # and mcp: true, each entry runs as a custom read-only LSP MCP backend installed
+    # by workflow steps under ${RUNNER_TEMP}/gh-aw/lsp-mcp/custom/<name>.
+    # (optional)
+    servers: null
 
   # Playwright CLI browser automation tool for web scraping, testing, and UI
   # interactions
@@ -6025,10 +6071,11 @@ tools:
   repo-memory: [{"id":"default","branch-name":"memory/default"},{"id":"session","branch-name":"memory/session"}]
     # Array items: object
 
-# Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI.
-# Use tools.lsp.servers instead. Run gh aw fix to migrate.
+# Deprecated legacy top-level Language Server Protocol (LSP) configuration for
+# native Copilot agent LSP. Use tools.lsp.languages with tools.lsp.mcp: true and
+# tools.lsp.agent: false instead. Run gh aw fix to migrate.
 # (optional)
-lsp: {}
+lsp: null
 
 # Cache configuration for workflow (uses actions/cache syntax)
 # (optional)
@@ -10847,6 +10894,223 @@ safe-outputs:
     # credentials.
     # (optional)
     head-github-token: "example-value"
+
+    # Separate credentials used only to publish automated REQUEST_CHANGES reviews for
+    # protected files or detection cautions. Use an identity distinct from the PR
+    # author.
+    # (optional)
+    review:
+      # GitHub token expression for same-job contexts. Accepts a secrets expression
+      # (e.g., `${{ secrets.NAME }}` or `${{ secrets.NAME1 || secrets.NAME2 }}`), a
+      # cross-job output expression (e.g., `${{ needs.auth.outputs.token }}`), or a
+      # same-job step output expression with optional secret fallbacks (e.g., `${{
+      # steps.fetch-token.outputs.my-token || secrets.GITHUB_TOKEN }}`). Pattern
+      # details: secret names and job IDs match `[A-Za-z_][A-Za-z0-9_]*`; same-job step
+      # IDs and output names match `[A-Za-z_][A-Za-z0-9_-]*`.
+      # (optional)
+      github-token: "${{ secrets.GITHUB_TOKEN }}"
+
+      # GitHub App credentials for minting installation access tokens.
+      # (optional)
+      github-app:
+        # Deprecated alias for client-id. GitHub App ID/client ID (e.g., '${{ vars.APP_ID
+        # }}').
+        # (optional)
+        app-id: "example-value"
+
+        # GitHub App client ID (e.g., '${{ vars.APP_ID }}'). Required to mint a GitHub App
+        # token.
+        # (optional)
+        client-id: "example-value"
+
+        # GitHub App private key (e.g., '${{ secrets.APP_PRIVATE_KEY }}'). Required to
+        # mint a GitHub App token.
+        # (optional)
+        private-key: "example-value"
+
+        # If true, skip token minting when client-id/private-key resolve to empty strings
+        # at runtime. Defaults to false.
+        # (optional)
+        ignore-if-missing: true
+
+        # Optional owner of the GitHub App installation (defaults to current repository
+        # owner if not specified)
+        # (optional)
+        owner: "example-value"
+
+        # Optional list of repositories to grant access to (defaults to current repository
+        # if not specified)
+        # (optional)
+        repositories: []
+          # Array of strings
+
+        # Optional extra GitHub App-only permissions to merge into the minted token. Takes
+        # effect for tools.github.github-app and safe-outputs.github-app; ignored in
+        # on.github-app and the top-level github-app fallback. Use to add GitHub App-only
+        # scopes (e.g. members, organization-administration) not expressible via standard
+        # handler declarations.
+        # (optional)
+        permissions:
+          # Permission level for repository administration (read/none; "write" is rejected
+          # by the compiler). GitHub App-only permission for repository administration.
+          # (optional)
+          administration: "read"
+
+          # Permission level for Codespaces (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          codespaces: "read"
+
+          # Permission level for Codespaces lifecycle administration (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          codespaces-lifecycle-admin: "read"
+
+          # Permission level for Codespaces metadata (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          codespaces-metadata: "read"
+
+          # Permission level for user email addresses (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          email-addresses: "read"
+
+          # Permission level for repository environments (read/none; "write" is rejected by
+          # the compiler). GitHub App-only permission.
+          # (optional)
+          environments: "read"
+
+          # Permission level for git signing (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          git-signing: "read"
+
+          # Permission level for organization members (read/none; "write" is rejected by the
+          # compiler). Required for org team membership API calls.
+          # (optional)
+          members: "read"
+
+          # Permission level for organization administration (read/none; "write" is rejected
+          # by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-administration: "read"
+
+          # Permission level for organization announcement banners (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-announcement-banners: "read"
+
+          # Permission level for organization Codespaces (read/none; "write" is rejected by
+          # the compiler). GitHub App-only permission.
+          # (optional)
+          organization-codespaces: "read"
+
+          # Permission level for organization Copilot (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          organization-copilot: "read"
+
+          # Permission level for organization custom org roles (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-custom-org-roles: "read"
+
+          # Permission level for organization custom properties (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-custom-properties: "read"
+
+          # Permission level for organization custom repository roles (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-custom-repository-roles: "read"
+
+          # Permission level for organization events (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          organization-events: "read"
+
+          # Permission level for organization webhooks (read/none; "write" is rejected by
+          # the compiler). GitHub App-only permission.
+          # (optional)
+          organization-hooks: "read"
+
+          # Permission level for organization members management (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-members: "read"
+
+          # Permission level for organization packages (read/none; "write" is rejected by
+          # the compiler). GitHub App-only permission.
+          # (optional)
+          organization-packages: "read"
+
+          # Permission level for organization personal access token requests (read/none;
+          # "write" is rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-personal-access-token-requests: "read"
+
+          # Permission level for organization personal access tokens (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-personal-access-tokens: "read"
+
+          # Permission level for organization plan (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          organization-plan: "read"
+
+          # Permission level for organization self-hosted runners (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-self-hosted-runners: "read"
+
+          # Permission level for organization user blocking (read/none; "write" is rejected
+          # by the compiler). GitHub App-only permission.
+          # (optional)
+          organization-user-blocking: "read"
+
+          # Permission level for repository custom properties (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          repository-custom-properties: "read"
+
+          # Permission level for secret scanning alerts (read/none). Forwarded as
+          # permission-secret-scanning-alerts input for actions/create-github-app-token.
+          # (optional)
+          secret-scanning-alerts: "read"
+
+          # Repository security advisories permission. GitHub App-only; forwarded as
+          # permission-repository-advisories when minting a token.
+          # (optional)
+          repository-advisories: "read"
+
+          # Permission level for repository webhooks (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          repository-hooks: "read"
+
+          # Permission level for single file access (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          single-file: "read"
+
+          # Permission level for team discussions (read/none; "write" is rejected by the
+          # compiler). GitHub App-only permission.
+          # (optional)
+          team-discussions: "read"
+
+          # Permission level for Dependabot vulnerability alerts (read/none; "write" is
+          # rejected by the compiler). Also available as a GITHUB_TOKEN scope. When used
+          # with a GitHub App, forwarded as permission-vulnerability-alerts input.
+          # (optional)
+          vulnerability-alerts: "read"
+
+          # Permission level for GitHub Actions workflow files (read/none; "write" is
+          # rejected by the compiler). GitHub App-only permission.
+          # (optional)
+          workflows: "read"
 
     # Optional GitHub App credentials to mint an ephemeral token for head-repo branch
     # writes at runtime. When configured, the minted token takes precedence over
