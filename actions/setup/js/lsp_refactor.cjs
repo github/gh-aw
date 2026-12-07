@@ -21,21 +21,17 @@ const refactorTool = {
   description: "Apply native semantic rename, move, or extract to live workspace source. Returns not_supported when no safe native operation is available. Positions are zero-based UTF-16.",
   inputSchema: {
     type: "object",
-    oneOf: [
-      {
-        type: "object",
-        properties: { action: { const: "rename" }, path: sourceSchema, position: positionSchema, new_name: { type: "string", minLength: 1, maxLength: 256 } },
-        required: ["action", "path", "position", "new_name"],
-        additionalProperties: false,
-      },
-      { type: "object", properties: { action: { const: "move" }, path: sourceSchema, range: rangeSchema, destination: sourceSchema }, required: ["action", "path", "range", "destination"], additionalProperties: false },
-      {
-        type: "object",
-        properties: { action: { const: "extract" }, path: sourceSchema, range: rangeSchema, kind: { enum: ["function", "method", "variable", "constant"] } },
-        required: ["action", "path", "range", "kind"],
-        additionalProperties: false,
-      },
-    ],
+    properties: {
+      action: { enum: ["rename", "move", "extract"] },
+      path: sourceSchema,
+      position: positionSchema,
+      new_name: { type: "string", minLength: 1, maxLength: 256 },
+      range: rangeSchema,
+      destination: sourceSchema,
+      kind: { enum: ["function", "method", "variable", "constant"] },
+    },
+    required: ["action", "path"],
+    additionalProperties: false,
   },
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 };
@@ -83,11 +79,22 @@ function validateArguments(args) {
   }
 }
 
-/** @param {string} text @param {import("./lsp_client.cjs").Position} point */
-function offsetOf(text, point) {
-  const lines = text.split(/(\r\n|\r|\n)/u);
-  if (!isPosition(point) || point.line * 2 >= lines.length || point.character > lines[point.line * 2].length) throw new RefactorError("Refactor range is outside the document");
-  const offset = lines.slice(0, point.line * 2).join("").length + point.character;
+/** @param {string} text */
+function createLineIndex(text) {
+  const starts = [0];
+  const ends = [];
+  for (const match of text.matchAll(/\r\n|\r|\n/gu)) {
+    ends.push(/** @type {number} */ match.index);
+    starts.push(/** @type {number} */ match.index + match[0].length);
+  }
+  ends.push(text.length);
+  return { starts, ends };
+}
+
+/** @param {string} text @param {import("./lsp_client.cjs").Position} point @param {ReturnType<typeof createLineIndex>} [index] */
+function offsetOf(text, point, index = createLineIndex(text)) {
+  if (!isPosition(point) || point.line >= index.starts.length || point.character > index.ends[point.line] - index.starts[point.line]) throw new RefactorError("Refactor range is outside the document");
+  const offset = index.starts[point.line] + point.character;
   if (offset > 0 && /[\uD800-\uDBFF]/u.test(text[offset - 1]) && /[\uDC00-\uDFFF]/u.test(text[offset] ?? "")) throw new RefactorError("Refactor range splits a UTF-16 character");
   return offset;
 }
@@ -102,27 +109,45 @@ function captureWorkspace(workspace, accepts) {
     bytes = 0;
   while (queue.length) {
     const directory = queue.shift() ?? "";
-    const children = withGuardedDirectory(path.join(workspace, directory), false, dir => fs.readdirSync(dir, { withFileTypes: true }));
+    let children;
+    try {
+      children = withGuardedDirectory(path.join(workspace, directory), false, dir => fs.readdirSync(dir, { withFileTypes: true }));
+    } catch (error) {
+      throw new RefactorError(`Could not enumerate refactor workspace directory ${directory || "."}`, { cause: error });
+    }
     for (const child of children) {
-      if (++entries > 50000) throw new RefactorError("Refactor workspace exceeds its indexing limit");
       const relative = directory ? `${directory}/${child.name}` : child.name;
+      if (++entries > 50000) throw new RefactorError(`Refactor workspace exceeds its 50000-entry indexing limit at ${relative}`);
       if (!isSourcePath(relative)) continue;
       if (child.isDirectory()) queue.push(relative);
       else if (child.isFile() && accepts(relative)) {
         const filename = path.join(workspace, relative);
-        const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readGuardedFile(filename, MAX_FILE_BYTES));
-        if (text.includes("\0")) throw new RefactorError("Refactor source is not UTF-8 text");
+        let text;
+        let stat;
+        try {
+          text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(readGuardedFile(filename, MAX_FILE_BYTES));
+          if (text.includes("\0")) throw new RefactorError("source is not UTF-8 text");
+          stat = fs.lstatSync(filename);
+        } catch (error) {
+          const detail = error instanceof Error ? `: ${error.message}` : "";
+          throw new RefactorError(`Could not capture refactor source ${relative} (maximum ${MAX_FILE_BYTES} bytes per file)${detail}`, { cause: error });
+        }
         bytes += Buffer.byteLength(text);
-        if (files.size >= MAX_FILES || bytes > MAX_BYTES) throw new RefactorError("Refactor workspace exceeds its source limit");
-        files.set(relative, { text, stat: fs.lstatSync(filename) });
+        if (files.size >= MAX_FILES || bytes > MAX_BYTES) throw new RefactorError(`Refactor workspace exceeds its ${MAX_FILES}-file or ${MAX_BYTES}-byte source limit at ${relative}`);
+        files.set(relative, { text, stat });
       }
     }
   }
   return files;
 }
 
-/** @param {string} workspace @param {string} uri @param {(relative: string) => boolean} accepts @param {string[]} protectedFiles */
-function editPath(workspace, uri, accepts, protectedFiles) {
+/** @param {string} relative @param {string[]} protectedFiles @param {string[]} protectedPrefixes */
+function isProtectedPath(relative, protectedFiles, protectedPrefixes) {
+  return protectedFiles.includes(path.basename(relative)) || protectedPrefixes.some(prefix => relative === prefix || relative.startsWith(`${prefix}/`));
+}
+
+/** @param {string} workspace @param {string} uri @param {(relative: string) => boolean} accepts @param {string[]} protectedFiles @param {string[]} protectedPrefixes */
+function editPath(workspace, uri, accepts, protectedFiles, protectedPrefixes) {
   let absolute;
   try {
     absolute = fileURLToPath(uri);
@@ -132,7 +157,7 @@ function editPath(workspace, uri, accepts, protectedFiles) {
   if (pathToFileURL(absolute).href !== uri) throw new RefactorError("Workspace edit requires a canonical file URI");
   const relative = path.relative(workspace, absolute);
   if (!isSourcePath(relative) || path.isAbsolute(relative) || !accepts(relative)) throw new RefactorError("Workspace edit is outside authorized source paths");
-  if (protectedFiles.includes(path.basename(relative))) throw new RefactorError("Workspace edit targets a protected file");
+  if (isProtectedPath(relative, protectedFiles, protectedPrefixes)) throw new RefactorError("Workspace edit targets a protected file");
   return relative;
 }
 
@@ -153,43 +178,54 @@ async function computeEdit(project, backend, uri, args, destination, texts) {
   );
   // Only TypeScript's interactive native move action accepts a caller-selected destination.
   if (args.action === "move" && backend !== "typescript") return null;
-  const selected =
+  const matching =
     args.action === "move"
-      ? candidates.find(action => isRecord(action) && isRecord(action.command) && Array.isArray(action.command.arguments) && isRecord(action.command.arguments[0]) && action.command.arguments[0].action === "Move to file")
-      : (candidates.find(action => isRecord(action) && action.isPreferred === true) ?? candidates[0]);
-  if (!isRecord(selected)) return null;
-  if (backend === "typescript" && isRecord(selected.command) && selected.command.command === "_typescript.applyRefactoring") {
-    const parameters = selected.command.arguments;
-    if (!Array.isArray(parameters) || parameters.length !== 1 || !isRecord(parameters[0])) throw new RefactorError("Invalid native TypeScript refactor action");
-    /** @type {Record<string, unknown>} */
-    const native = { ...parameters[0], file: uri };
-    if (args.action === "move") {
-      if (native.action !== "Move to file") return null;
-      native.interactiveRefactorArguments = { targetFile: destination };
+      ? candidates.filter(action => isRecord(action) && isRecord(action.command) && Array.isArray(action.command.arguments) && isRecord(action.command.arguments[0]) && action.command.arguments[0].action === "Move to file")
+      : candidates;
+  const preferred = matching.find(action => isRecord(action) && action.isPreferred === true);
+  const ordered = preferred ? [preferred, ...matching.filter(action => action !== preferred)] : matching;
+  for (const selected of ordered) {
+    if (!isRecord(selected)) continue;
+    if (backend === "typescript" && isRecord(selected.command) && selected.command.command === "_typescript.applyRefactoring") {
+      const parameters = selected.command.arguments;
+      if (!Array.isArray(parameters) || parameters.length !== 1 || !isRecord(parameters[0])) throw new RefactorError("Invalid native TypeScript refactor action");
+      /** @type {Record<string, unknown>} */
+      const native = { ...parameters[0], file: uri };
+      if (args.action === "move") {
+        if (native.action !== "Move to file") continue;
+        native.interactiveRefactorArguments = { targetFile: destination };
+      }
+      const response = await project.typeScriptRefactorEdits?.(native);
+      if (!isRecord(response) || !isRecord(response.body) || !Array.isArray(response.body.edits)) continue;
+      const documentChanges = [];
+      for (const file of response.body.edits) {
+        if (!isRecord(file) || typeof file.fileName !== "string" || !Array.isArray(file.textChanges)) throw new RefactorError("Invalid native TypeScript edits");
+        const fileUri = pathToFileURL(file.fileName).href;
+        // getEditsForRefactor omits new-file markers for the requested move target.
+        const create = file.isNewFile === true || (args.action === "move" && destination !== undefined && fileUri === pathToFileURL(destination).href && !texts?.has(fileUri));
+        if (create) documentChanges.push({ kind: "create", uri: fileUri });
+        const original = create ? "" : texts?.get(fileUri);
+        if (original === undefined) throw new RefactorError("Native TypeScript edit targets an uncaptured file");
+        const edits = file.textChanges.map(change => {
+          if (!isRecord(change) || !isRecord(change.start) || !isRecord(change.end) || typeof change.newText !== "string") throw new RefactorError("Invalid native TypeScript text edit");
+          const insertion = change.start.line === change.end.line && change.start.offset === change.end.offset;
+          return { range: { start: typeScriptPosition(original, change.start, insertion, create), end: typeScriptPosition(original, change.end, insertion, create) }, newText: change.newText };
+        });
+        documentChanges.push({ textDocument: { uri: fileUri, version: null }, edits });
+      }
+      if (documentChanges.length) return { documentChanges };
+      continue;
     }
-    const response = await project.typeScriptRefactorEdits?.(native);
-    if (!isRecord(response) || !isRecord(response.body) || !Array.isArray(response.body.edits)) return null;
-    const documentChanges = [];
-    for (const file of response.body.edits) {
-      if (!isRecord(file) || typeof file.fileName !== "string" || !Array.isArray(file.textChanges)) throw new RefactorError("Invalid native TypeScript edits");
-      const fileUri = pathToFileURL(file.fileName).href;
-      // getEditsForRefactor omits new-file markers for the requested move target.
-      const create = file.isNewFile === true || (args.action === "move" && destination !== undefined && fileUri === pathToFileURL(destination).href && !texts?.has(fileUri));
-      if (create) documentChanges.push({ kind: "create", uri: fileUri });
-      const original = create ? "" : texts?.get(fileUri);
-      if (original === undefined) throw new RefactorError("Native TypeScript edit targets an uncaptured file");
-      const edits = file.textChanges.map(change => {
-        if (!isRecord(change) || !isRecord(change.start) || !isRecord(change.end) || typeof change.newText !== "string") throw new RefactorError("Invalid native TypeScript text edit");
-        const insertion = change.start.line === change.end.line && change.start.offset === change.end.offset;
-        return { range: { start: typeScriptPosition(original, change.start, insertion, create), end: typeScriptPosition(original, change.end, insertion, create) }, newText: change.newText };
-      });
-      documentChanges.push({ textDocument: { uri: fileUri, version: null }, edits });
+    let resolved;
+    try {
+      resolved = selected.edit ? selected : await project.resolveCodeAction?.(selected);
+    } catch {
+      continue;
     }
-    return { documentChanges };
+    // Commands (including commands accompanying an edit) are never executed.
+    if (isRecord(resolved) && !resolved.disabled && !resolved.command && resolved.edit) return resolved.edit;
   }
-  const resolved = selected.edit ? selected : await project.resolveCodeAction?.(selected);
-  // Commands (including commands accompanying an edit) are never executed.
-  return isRecord(resolved) && !resolved.disabled && !resolved.command ? (resolved.edit ?? null) : null;
+  return null;
 }
 
 /**
@@ -272,9 +308,9 @@ function assertParentsUnchanged(parents) {
  * and rollback finish. Renames replace directory entries, never follow destination links.
  * @param {string} workspace @param {unknown} edit @param {Map<string, FileState>} baseline
  * @param {(relative: string) => boolean} accepts @param {string[]} protectedFiles
- * @param {(uri: string) => number | undefined} versionOf
+ * @param {(uri: string) => number | undefined} versionOf @param {string[]} [protectedPrefixes]
  */
-function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, versionOf) {
+function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, versionOf, protectedPrefixes = []) {
   if (!isRecord(edit) || (edit.changes !== undefined && edit.documentChanges !== undefined)) throw new RefactorError("Invalid workspace edit");
   /** @type {Map<string, {text: string, original?: FileState, create: boolean}>} */
   const plan = new Map();
@@ -286,7 +322,7 @@ function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, 
     if (!isRecord(change)) throw new RefactorError("Invalid workspace document change");
     if (change.kind !== undefined) {
       if (change.kind !== "create" || typeof change.uri !== "string" || change.options !== undefined || change.annotationId !== undefined) throw new RefactorError("Unsupported workspace resource operation");
-      const relative = editPath(workspace, change.uri, accepts, protectedFiles);
+      const relative = editPath(workspace, change.uri, accepts, protectedFiles, protectedPrefixes);
       if (baseline.has(relative) || created.has(relative)) throw new RefactorError("Conflicting workspace creation");
       created.add(relative);
       continue;
@@ -294,13 +330,14 @@ function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, 
     if (!isRecord(change.textDocument) || typeof change.textDocument.uri !== "string" || !Array.isArray(change.edits)) throw new RefactorError("Invalid workspace text document edit");
     const { uri, version } = change.textDocument;
     if (version !== null && (!Number.isSafeInteger(version) || versionOf(uri) !== version)) throw new RefactorError("Stale workspace document version");
-    const relative = editPath(workspace, uri, accepts, protectedFiles);
+    const relative = editPath(workspace, uri, accepts, protectedFiles, protectedPrefixes);
     if (plan.has(relative)) throw new RefactorError("Conflicting workspace document edits");
     const original = baseline.get(relative);
     if (!original && !created.has(relative)) throw new RefactorError("Workspace edit targets an uncaptured file");
     const text = original?.text ?? "";
+    const lineIndex = createLineIndex(text);
     const replacements = change.edits
-      .map(item => {
+      .map((item, order) => {
         if (
           !isRecord(item) ||
           !isRange(item.range) ||
@@ -311,11 +348,11 @@ function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, 
           (item.insertTextFormat !== undefined && item.insertTextFormat !== 1)
         )
           throw new RefactorError("Invalid workspace text edit");
-        return { start: offsetOf(text, item.range.start), end: offsetOf(text, item.range.end), text: item.newText };
+        return { start: offsetOf(text, item.range.start, lineIndex), end: offsetOf(text, item.range.end, lineIndex), text: item.newText, order };
       })
-      .sort((a, b) => a.start - b.start || a.end - b.end);
+      .sort((a, b) => a.start - b.start || a.end - b.end || a.order - b.order);
     for (let i = 1; i < replacements.length; i++) {
-      if (replacements[i].start < replacements[i - 1].end || replacements[i].start === replacements[i - 1].start) throw new RefactorError("Conflicting overlapping workspace edits");
+      if (replacements[i].start < replacements[i - 1].end) throw new RefactorError("Conflicting overlapping workspace edits");
     }
     let result = text;
     for (const item of replacements.reverse()) result = result.slice(0, item.start) + item.text + result.slice(item.end);

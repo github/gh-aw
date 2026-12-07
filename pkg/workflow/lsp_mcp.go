@@ -174,11 +174,21 @@ func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 // Custom agent filesystem policies cannot be weakened by an independent MCP container.
 // Until their runtime-specific patterns can be enforced here, deny all LSP mutations.
 func lspMCPMutationsAllowed(data *WorkflowData) bool {
-	if data.SandboxConfig != nil && data.SandboxConfig.Config != nil && data.SandboxConfig.Config.Filesystem != nil {
+	if data == nil {
+		return true
+	}
+	if _, explicitlyDisabled := data.ExplicitlyDisabledTools["edit"]; explicitlyDisabled {
 		return false
 	}
-	return data.SandboxConfig == nil || data.SandboxConfig.Agent == nil ||
-		data.SandboxConfig.Agent.Config == nil || data.SandboxConfig.Agent.Config.Filesystem == nil
+	if data.SandboxConfig == nil {
+		return true
+	}
+	if data.SandboxConfig.filesystemPolicyConfigured ||
+		(data.SandboxConfig.Config != nil && data.SandboxConfig.Config.Filesystem != nil) {
+		return false
+	}
+	agent := data.SandboxConfig.Agent
+	return agent == nil || agent.Config == nil || agent.Config.Filesystem == nil || agent.Runtime == AgentRuntimeCloudHypervisor
 }
 
 func validateLSPMCPRunner(runsOn any, backends []string) error {
@@ -267,8 +277,12 @@ func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *Workf
 	yaml.WriteString("        env:\n")
 	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_EXTENSIONS", string(extensions))
 	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_CHECKOUT", checkout)
-	_, engineFiles := resolveAgentManifestPaths(NewEngineRegistry(), data)
-	policy, err := json.Marshal(map[string]any{"protectedFiles": getAllManifestFiles(engineFiles...), "mutationsAllowed": lspMCPMutationsAllowed(data)})
+	folders, engineFiles := resolveAgentManifestPaths(c.engineRegistry, data)
+	policy, err := json.Marshal(map[string]any{
+		"protectedFiles":        getAllManifestFiles(engineFiles...),
+		"protectedPathPrefixes": getProtectedPathPrefixes(folders...),
+		"mutationsAllowed":      lspMCPMutationsAllowed(data),
+	})
 	if err != nil {
 		return fmt.Errorf("encode LSP refactoring policy: %w", err)
 	}

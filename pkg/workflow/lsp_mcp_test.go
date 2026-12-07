@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -46,6 +47,42 @@ func requireLSPMCPExtensions(t *testing.T, agent, expected string) {
 	require.JSONEq(t, expected, extensions)
 }
 
+type lspMCPManifestTestEngine struct {
+	CodingAgentEngine
+}
+
+func (lspMCPManifestTestEngine) GetID() string {
+	return "lsp-manifest-test"
+}
+
+func (lspMCPManifestTestEngine) GetAgentManifestFiles() []string {
+	return []string{"CONVENTIONS.md"}
+}
+
+func (lspMCPManifestTestEngine) GetAgentManifestPathPrefixes() []string {
+	return []string{"CONVENTIONS/"}
+}
+
+func requireLSPMCPPolicy(t *testing.T, agent string) struct {
+	ProtectedFiles        []string `json:"protectedFiles"`
+	ProtectedPathPrefixes []string `json:"protectedPathPrefixes"`
+	MutationsAllowed      bool     `json:"mutationsAllowed"`
+} {
+	t.Helper()
+	_, value, ok := strings.Cut(agent, "GH_AW_LSP_MCP_REFACTOR_POLICY: ")
+	require.True(t, ok)
+	quoted, _, _ := strings.Cut(value, "\n")
+	encoded, err := strconv.Unquote(strings.TrimSpace(quoted))
+	require.NoError(t, err)
+	var policy struct {
+		ProtectedFiles        []string `json:"protectedFiles"`
+		ProtectedPathPrefixes []string `json:"protectedPathPrefixes"`
+		MutationsAllowed      bool     `json:"mutationsAllowed"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(encoded), &policy))
+	return policy
+}
+
 func TestLSPMCPCompilation(t *testing.T) {
 	for _, engine := range NewEngineRegistry().GetSupportedEngines() {
 		t.Run(engine, func(t *testing.T) {
@@ -68,6 +105,8 @@ func TestLSPMCPCompilation(t *testing.T) {
 			assert.Contains(t, agent, "/refactor-policy.json:ro")
 			assert.Contains(t, agent, `"refactor"`)
 			assert.Contains(t, agent, "GH_AW_LSP_MCP_REFACTOR_POLICY")
+			policy := requireLSPMCPPolicy(t, agent)
+			assert.Contains(t, policy.ProtectedFiles, "AGENTS.md")
 			assert.Contains(t, agent, "export GH_AW_MCP_GATEWAY_WARM_LSP=1")
 			assert.NotContains(t, agent, "DEBUG=lsp:workspace")
 			assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
@@ -104,6 +143,62 @@ func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
 	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{}))
 }
 
+func TestLSPMCPExplicitEditOptOutDeniesMutations(t *testing.T) {
+	data := &WorkflowData{ExplicitlyDisabledTools: map[string]struct{}{"edit": {}}}
+
+	mount, err := lspMCPWorkspaceMount(data)
+	require.NoError(t, err)
+	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:ro", mount)
+	assert.False(t, lspMCPMutationsAllowed(data))
+}
+
+func TestLSPMCPAllowsGeneratedCloudHypervisorFilesystemDefaults(t *testing.T) {
+	data := &WorkflowData{SandboxConfig: &SandboxConfig{
+		Agent: &AgentSandboxConfig{Runtime: AgentRuntimeCloudHypervisor},
+	}}
+	data.SandboxConfig = applySandboxDefaults(data.SandboxConfig, &EngineConfig{ID: "claude"})
+
+	mount, err := lspMCPWorkspaceMount(data)
+	require.NoError(t, err)
+	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:rw", mount)
+	assert.True(t, lspMCPMutationsAllowed(data))
+}
+
+func TestLSPMCPProtectsAuthoredCloudHypervisorFilesystemPolicy(t *testing.T) {
+	compiler := NewCompiler()
+	sandbox := compiler.extractSandboxConfig(map[string]any{"sandbox": map[string]any{
+		"agent": map[string]any{
+			"id":      "awf",
+			"runtime": "cloud-hypervisor",
+			"config": map[string]any{
+				"filesystem": map[string]any{"allow-write": []any{"/workspace"}},
+			},
+		},
+	}})
+	require.NotNil(t, sandbox)
+	require.True(t, sandbox.filesystemPolicyConfigured)
+	data := &WorkflowData{SandboxConfig: applySandboxDefaults(sandbox, &EngineConfig{ID: "claude"})}
+
+	assert.False(t, lspMCPMutationsAllowed(data))
+}
+
+func TestLSPMCPPolicyUsesCompilerEngineManifestRegistry(t *testing.T) {
+	compiler := NewCompiler()
+	base, err := compiler.engineRegistry.GetEngine("claude")
+	require.NoError(t, err)
+	require.NoError(t, compiler.engineRegistry.Register(lspMCPManifestTestEngine{CodingAgentEngine: base}))
+	data := &WorkflowData{
+		EngineConfig:     &EngineConfig{ID: "lsp-manifest-test"},
+		lspMCPExtensions: map[string]string{".ts": "typescript"},
+	}
+
+	var output strings.Builder
+	require.NoError(t, compiler.generateLSPMCPSnapshotStep(&output, data))
+	policy := requireLSPMCPPolicy(t, output.String())
+	assert.Contains(t, policy.ProtectedFiles, "CONVENTIONS.md")
+	assert.Equal(t, []string{"CONVENTIONS"}, policy.ProtectedPathPrefixes)
+}
+
 func TestLSPMCPImportedEngineTransport(t *testing.T) {
 	for _, tc := range []struct {
 		engine string
@@ -127,6 +222,9 @@ func TestLSPMCPImportedEngineTransport(t *testing.T) {
 			assert.Contains(t, agent, `"lsp": {`)
 			assert.Contains(t, agent, "export GH_AW_MCP_GATEWAY_WARM_LSP=1")
 			assert.Contains(t, agent, `"find_references"`)
+			if tc.engine == "aider" {
+				assert.Contains(t, requireLSPMCPPolicy(t, agent).ProtectedFiles, "CONVENTIONS.md")
+			}
 			if tc.cli {
 				assert.Contains(t, agent, `GH_AW_MCP_CLI_MOUNT_SERVERS: '["lsp","safeoutputs"]'`)
 				assert.Contains(t, agent, `export GH_AW_MCP_CLI_SERVERS='["lsp","safeoutputs"]'`)

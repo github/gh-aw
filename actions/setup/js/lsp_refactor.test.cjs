@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { RefactorError, applyWorkspaceEdit, captureWorkspace, computeEdit } = require("./lsp_refactor.cjs");
+const { RefactorError, applyWorkspaceEdit, captureWorkspace, computeEdit, refactorTool, validateArguments } = require("./lsp_refactor.cjs");
 const { createSymbolSession } = require("./lsp_mcp_server.cjs");
 const { openTypeScriptProject, documentSymbols } = require("./lsp_mcp_typescript.cjs");
 const { LSP_INITIALIZING } = require("./lsp_mcp_common.cjs");
@@ -38,11 +38,20 @@ function renameEdit(root) {
     },
   };
 }
-function apply(root, edit, baseline = captureWorkspace(root, accepts), protectedFiles = [], version = () => undefined) {
-  return applyWorkspaceEdit(root, edit, baseline, accepts, protectedFiles, version);
+function apply(root, edit, baseline = captureWorkspace(root, accepts), protectedFiles = [], version = () => undefined, protectedPrefixes = []) {
+  return applyWorkspaceEdit(root, edit, baseline, accepts, protectedFiles, version, protectedPrefixes);
 }
 
 describe("guarded refactor workspace edits", () => {
+  it("advertises a flattened schema and validates action-specific arguments", () => {
+    expect(refactorTool.inputSchema.oneOf).toBeUndefined();
+    expect(refactorTool.inputSchema.properties.action.enum).toEqual(["rename", "move", "extract"]);
+    expect(refactorTool.inputSchema.properties).toHaveProperty("position");
+    expect(refactorTool.inputSchema.properties).toHaveProperty("range");
+    expect(() => validateArguments({ action: "rename", path: "a.ts", position: { line: 0, character: 0 }, new_name: "new" })).not.toThrow();
+    expect(() => validateArguments({ action: "rename", path: "a.ts", range: range(0, 1), kind: "function" })).toThrow("action-specific");
+  });
+
   it("mutates multiple files and preserves their modes", () => {
     const root = workspace();
     fs.chmodSync(path.join(root, "a.ts"), 0o660);
@@ -91,6 +100,45 @@ describe("guarded refactor workspace edits", () => {
     expect(write).not.toHaveBeenCalled();
     expect(fs.readFileSync(path.join(root, "src/a.ts"), "utf8")).toBe("old\n");
     expect(fs.readdirSync(path.join(root, "src"))).toEqual(["a.ts"]);
+  });
+
+  it("reports source capture failures with the path and per-file limit", () => {
+    const root = workspace({ "large.ts": "" });
+    fs.writeFileSync(path.join(root, "large.ts"), Buffer.alloc(1024 * 1024 + 1));
+
+    expect(() => captureWorkspace(root, accepts)).toThrow(expect.objectContaining({ constructor: RefactorError, message: expect.stringContaining("large.ts (maximum 1048576 bytes per file)") }));
+  });
+
+  it("reports workspace enumeration failures with the directory", () => {
+    const root = workspace();
+    vi.spyOn(fs, "readdirSync").mockImplementationOnce(() => {
+      throw new Error("permission denied");
+    });
+
+    expect(() => captureWorkspace(root, accepts)).toThrow(expect.objectContaining({ constructor: RefactorError, message: expect.stringContaining("workspace directory .") }));
+  });
+
+  it("rejects edits under protected manifest prefixes", () => {
+    const root = workspace({ "CONVENTIONS/guide.ts": "old\n" });
+    const baseline = captureWorkspace(root, accepts);
+
+    expect(() => apply(root, { changes: { [uri(root, "CONVENTIONS/guide.ts")]: [{ range: range(0, 3), newText: "new" }] } }, baseline, [], undefined, ["CONVENTIONS"])).toThrow("protected file");
+    expect(fs.readFileSync(path.join(root, "CONVENTIONS/guide.ts"), "utf8")).toBe("old\n");
+  });
+
+  it("allows stable same-position insertions followed by a replacement", () => {
+    const root = workspace({ "a.ts": "abc\n" });
+    apply(root, {
+      changes: {
+        [uri(root, "a.ts")]: [
+          { range: range(0, 0), newText: "A" },
+          { range: range(0, 0), newText: "B" },
+          { range: range(0, 3), newText: "X" },
+        ],
+      },
+    });
+
+    expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe("ABX\n");
   });
 
   it.each(["version", "content", "overlap", "protected", "outside", "hidden", "unsupported-resource", "snippet", "invalid-encoding"])("rejects %s before any source mutation", reason => {
@@ -190,6 +238,30 @@ describe("guarded refactor workspace edits", () => {
     expect(fs.readFileSync(path.join(root, backups[0]), "utf8")).toBe(baseline.get("b.ts").text);
   });
 
+  it("preserves a concurrently replaced installed target during rollback", () => {
+    const root = workspace();
+    const baseline = captureWorkspace(root, accepts);
+    const link = fs.linkSync;
+    let installations = 0;
+    vi.spyOn(fs, "linkSync").mockImplementation((from, to) => {
+      if (from.endsWith(".bak")) return link(from, to);
+      if (++installations === 1) {
+        link(from, to);
+        fs.unlinkSync(to);
+        fs.writeFileSync(to, "concurrent\n");
+        return;
+      }
+      throw new Error("injected later installation failure");
+    });
+
+    expect(() => apply(root, renameEdit(root), baseline)).toThrow("Workspace edit rollback failed");
+    expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe("concurrent\n");
+    expect(fs.readFileSync(path.join(root, "b.ts"), "utf8")).toBe(baseline.get("b.ts").text);
+    const backups = fs.readdirSync(root).filter(name => name.endsWith(".bak"));
+    expect(backups).toHaveLength(1);
+    expect(fs.readFileSync(path.join(root, backups[0]), "utf8")).toBe(baseline.get("a.ts").text);
+  });
+
   it("reports post-commit cleanup failures without claiming source was unchanged", () => {
     const root = workspace();
     const unlink = fs.unlinkSync;
@@ -221,6 +293,17 @@ describe("guarded refactor workspace edits", () => {
 });
 
 describe("native refactor routing", () => {
+  it("tries later matching code actions after an unresolved command-only action", async () => {
+    const edit = { changes: { "file:///a.ts": [{ range: range(0, 1), newText: "new" }] } };
+    const project = {
+      codeActions: vi.fn(async () => [{ kind: "refactor.extract.function", command: { command: "unresolved" } }, { kind: "refactor.extract.function" }]),
+      resolveCodeAction: vi.fn(async action => (action.command ? null : { ...action, edit })),
+    };
+
+    expect(await computeEdit(project, "typescript", "file:///a.ts", { action: "extract", range: range(0, 1), kind: "function" })).toEqual(edit);
+    expect(project.resolveCodeAction).toHaveBeenCalledTimes(2);
+  });
+
   it("resolves Rust extraction by native assist ID rather than localized titles", async () => {
     const edit = { changes: { "file:///a.rs": [{ range: range(0, 1), newText: "native()" }] } };
     const project = {
@@ -295,6 +378,22 @@ describe("native refactor routing", () => {
     expect((await call("get_symbol", { id: (await call("list_symbols", { path: "a.ts" })).symbols[0].id })).symbol.name).toBe("old");
   });
 
+  it("denies refactoring a source under a protected manifest prefix", async () => {
+    const root = workspace({ "CONVENTIONS/a.ts": "old\n" });
+    const project = { alive: () => true, open: () => {}, change: () => {}, analyzed: async () => true, close: async () => {} };
+    const call = createSymbolSession([{ path: "CONVENTIONS/a.ts", languageId: "typescript", text: "old\n" }], undefined, {
+      workspace: root,
+      protectedPrefixes: ["CONVENTIONS"],
+      openProject: async () => ({ project, anchors: ["CONVENTIONS/a.ts"] }),
+    });
+    try {
+      await expect(ready(call, "refactor", { action: "rename", path: "CONVENTIONS/a.ts", position: { line: 0, character: 0 }, new_name: "new" })).rejects.toThrow("protected file");
+      expect(fs.readFileSync(path.join(root, "CONVENTIONS/a.ts"), "utf8")).toBe("old\n");
+    } finally {
+      await call.close();
+    }
+  });
+
   it("returns not_supported for a server without refactoring and rejects extra operations", async () => {
     const root = workspace();
     const project = { alive: () => true, open: () => {}, change: () => {}, analyzed: async () => true, close: async () => {} };
@@ -323,6 +422,34 @@ describe("native refactor routing", () => {
     const call = createSymbolSession([], undefined, { workspace: root, openProject: async () => ({ project, anchors: ["a.ts"] }) });
     try {
       await expect(ready(call, "refactor", { action: "rename", path: "a.ts", position: { line: 0, character: 13 }, new_name: "renamed" })).rejects.toThrow("Workspace edit was applied, but language-server shutdown failed");
+      expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe("export const renamed = 1;\n");
+    } finally {
+      await call.close();
+    }
+  });
+
+  it("reports unexpected post-commit guard failures without claiming edits were unapplied", async () => {
+    const root = workspace();
+    const project = {
+      alive: () => true,
+      open: () => {},
+      change: () => {},
+      analyzed: async () => true,
+      rename: async () => renameEdit(root),
+      close: async () => {},
+    };
+    const collect = vi.fn(async () => [{ name: "old", kind: 13, range: range(13, 16), selectionRange: range(13, 16) }]);
+    const call = createSymbolSession([{ path: "a.ts", languageId: "typescript", text: "export const old = 1;\n" }], collect, {
+      workspace: root,
+      openProject: async () => ({ project, anchors: ["a.ts"] }),
+    });
+    try {
+      await ready(call, "list_symbols", { path: "a.ts" });
+      vi.spyOn(Map.prototype, "clear").mockImplementationOnce(() => {
+        throw new Error("injected post-commit guard failure");
+      });
+
+      await expect(ready(call, "refactor", { action: "rename", path: "a.ts", position: { line: 0, character: 13 }, new_name: "renamed" })).rejects.toThrow("Workspace edit was applied, but a post-commit guard failed");
       expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe("export const renamed = 1;\n");
     } finally {
       await call.close();

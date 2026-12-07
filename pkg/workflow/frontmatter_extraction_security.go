@@ -176,7 +176,7 @@ func (c *Compiler) extractSandboxConfig(frontmatter map[string]any) *SandboxConf
 
 	frontmatterExtractionSecurityLog.Printf("Sandbox object format with %d fields", len(sandboxObj))
 
-	config := &SandboxConfig{}
+	config := &SandboxConfig{filesystemPolicyConfigured: hasAuthoredFilesystemPolicy(sandboxObj)}
 
 	// Check for new format: { agent: ..., mcp: ... }
 	if agentVal, hasAgent := sandboxObj["agent"]; hasAgent {
@@ -208,6 +208,24 @@ func (c *Compiler) extractSandboxConfig(frontmatter map[string]any) *SandboxConf
 	}
 
 	return config
+}
+
+func hasAuthoredFilesystemPolicy(sandbox map[string]any) bool {
+	if config, ok := sandbox["config"].(map[string]any); ok {
+		if _, exists := config["filesystem"]; exists {
+			return true
+		}
+	}
+	agent, ok := sandbox["agent"].(map[string]any)
+	if !ok {
+		return false
+	}
+	config, ok := agent["config"].(map[string]any)
+	if !ok {
+		return false
+	}
+	_, exists := config["filesystem"]
+	return exists
 }
 
 // extractAgentSandboxConfig extracts agent sandbox configuration
