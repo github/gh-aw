@@ -685,19 +685,25 @@ try {
 
 Require `fs.realpathSync` calls to be wrapped in `try/catch`.
 
-Why: `realpathSync` throws synchronously when the target path is missing, permissions are denied, or a symlink cycle is encountered. Wrapping the call preserves call-site-specific error context and ensures path containment checks are not skipped on failure.
+Why: `realpathSync` throws synchronously when the target path is missing, permissions are denied, or a symlink cycle is encountered. Handle the error at the call site, either by propagating it with context or using an appropriate fallback. For path containment or symlink checks, treat failure as denial rather than using an unresolved path.
 
 **Detected forms:**
 - `fs.realpathSync(path)` — direct call on a known `require("fs")` result.
 - `fs["realpathSync"](path)` — computed string-literal property access.
+- `fs.realpathSync.native(path)` — including computed `"native"` access and named imports.
+- `const rp = fs.realpathSync; rp(path)` — stable aliases of a method on a known fs binding.
+- `fs.realpathSync?.(path)` — optional calls.
 - `const { realpathSync } = require("fs"); realpathSync(path)` — destructured binding from `require("fs")` or `require("node:fs")`.
 - ESM namespace imports: `import * as fs from "fs"; fs.realpathSync(path)`.
 - ESM named imports: `import { realpathSync } from "fs"; realpathSync(path)`.
 
 **Out of scope:**
 - Objects whose `require` source is not the Node `fs` / `node:fs` module.
-- Calls already inside a `try` block with a `catch` clause.
+- Aliases of `realpathSync.native` and multi-step aliases such as `const rp2 = rp` are not tracked.
+- Calls inside a `try` block with a `catch` clause, unless a deferred boundary is recognized.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
+
+Function declarations are treated as deferred boundaries even if called synchronously inside the `try`. The rule does not follow callbacks stored in variables, so it may miss a deferred arrow or function expression declared inside a `try` and passed by reference.
 
 **Suggestions:** expression and return statements can be wrapped in `try/catch`. For a direct initializer of a single `const` or `let` identifier in a block, the suggestion hoists it as `let` and assigns inside the `try` to preserve its scope. Review the change from `const` to `let` before applying it. Multi-declarator statements, loop headers, top-level declarations, and other unsafe declaration forms receive no suggestion.
 
