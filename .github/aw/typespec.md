@@ -40,9 +40,9 @@ npm ci --prefix specs/otel --ignore-scripts
 make spec-build
 ```
 
-Agentic workflows import `shared/typespec.md`, which runs the same locked install
-(Node.js 24) before the agent starts; consumers still allow `make spec-build`
-in `tools.bash`. Custom jobs need their own setup.
+Agentic workflows without that toolchain import `shared/typespec.md`: it installs
+pinned TypeSpec from npm before the agent starts and puts `tsp` on PATH.
+Consumers allow `tsp` in `tools.bash`. Custom jobs need their own setup.
 
 `specs/otel/build_specs.mjs` discovers every `.tsp` file, compiles each
 independently with warnings as errors, and emits into `dist/specs/<path>/`:

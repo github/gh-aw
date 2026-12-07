@@ -4,93 +4,92 @@ description: Format and writing rules for W3C-style gh-aw specifications with RF
 
 # Specification
 
-Write and update formal, project-agnostic specifications in W3C style.
-Use for protocol, API, data-format, service, configuration, security and
-extension contracts. Use `.github/aw/verification.md` to choose machine-checked
-companions (TypeSpec, Lean, TLA+, Koka); the prose stays normative unless the
-specification explicitly says otherwise.
+Write or update a W3C-style specification for a protocol, API, data format,
+service, configuration, security model or extension point. The prose is
+normative unless the specification declares a formal model normative.
 
-## Required structure
+## Structure
 
-Emit complete Markdown with one `#` title, numbered `##` main sections and
-`###` subsections, in this order (template below):
+Emit one Markdown file: one `#` title, numbered `##` sections, `###`
+subsections. Use these sections, in order (see [Template](#template)):
 
-1. Frontmatter: `title`, `description`, optional `sidebar.order`.
-2. Header block: Version, Status, Latest Version, Editors.
-3. Abstract: one paragraph on purpose and scope.
-4. Status of This Document: publication status and governance.
-5. Table of Contents: numbered, linked, matching headings.
-6. Introduction: purpose, in/out of scope, design goals.
+1. Frontmatter: `title`, `description`; optional `sidebar.order`.
+2. Header: Version, Status, Latest Version, Editors.
+3. Abstract: one paragraph, purpose and scope.
+4. Status of This Document: status and governance.
+5. Table of Contents: linked; matches headings.
+6. Introduction: purpose, in scope, out of scope, design goals.
 7. Conformance: classes, RFC 2119 notation, compliance levels.
-8. Core sections: the technical contract.
-9. Compliance Testing: test IDs and checklist.
-10. Appendices: examples, error codes, security considerations, formal model.
-11. References: normative and informative.
+8. Core sections: the contract.
+9. Compliance Testing: tests and checklist.
+10. Appendices: A Examples, B Error Codes, C Security Considerations,
+    D Formal Model (when present).
+11. References: normative, informative.
 12. Change Log: newest first.
 
 ## Requirements
 
-- Include verbatim: "The key words "MUST", "MUST NOT", "REQUIRED", "SHALL",
-  "SHALL NOT", "SHOULD", "SHOULD NOT", "RECOMMENDED", "NOT RECOMMENDED", "MAY",
-  and "OPTIONAL" in this document are to be interpreted as described in
-  [RFC 2119](https://www.ietf.org/rfc/rfc2119.txt)."
-- MUST/SHALL/REQUIRED: absolute requirement. MUST NOT/SHALL NOT: absolute
-  prohibition. SHOULD/RECOMMENDED and SHOULD NOT/NOT RECOMMENDED: deviation
-  needs understood reasons. MAY/OPTIONAL: implementer discretion.
-- Address implementers: "The implementation MUST validate all configuration
-  fields before startup." Never "should probably".
-- Every MUST/SHALL is testable and has a test ID `T-<AREA>-<NNN>`.
-- Conformance classes: conforming (all MUST/SHALL), partially conforming
-  (core only); optional Level 1 Basic, Level 2 Standard, Level 3 Complete.
-- Separate normative from informative content; mark appendices explicitly.
-- Define terms on first use; keep terminology consistent; add a glossary when
-  needed. Give rationale for design decisions.
-- Address security and privacy considerations.
+- Copy this statement verbatim into Conformance: The key words "MUST", "MUST
+  NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "SHOULD NOT",
+  "RECOMMENDED", "NOT RECOMMENDED", "MAY", and "OPTIONAL" in this document are
+  to be interpreted as described in [RFC 2119](https://www.ietf.org/rfc/rfc2119.txt).
+- Keyword meaning: MUST/SHALL/REQUIRED = mandatory; MUST NOT/SHALL NOT =
+  prohibited; SHOULD/RECOMMENDED and SHOULD NOT/NOT RECOMMENDED = default;
+  deviation needs a stated reason; MAY/OPTIONAL = implementer choice.
+- Write requirements as "The implementation MUST <testable action>". Never use
+  hedges such as "should probably".
+- Give every MUST/SHALL a test ID `T-<AREA>-<NNN>` and a checklist row.
+- Define conformance classes: conforming = meets every MUST/SHALL; partially
+  conforming = meets core requirements only. Optional levels: 1 Basic,
+  2 Standard, 3 Complete.
+- Label each section or appendix normative or informative.
+- Define each term at first use; use one term per concept; add a glossary
+  when terms exceed 10.
+- State the rationale for each design decision.
+- Cover security and privacy in Appendix C.
+- Use runnable, commented examples: one valid and one invalid case per
+  core feature.
+- Define error codes, messages and recovery steps in Appendix B.
 
-## Formal companions
+## Formal models
 
-- Protocol-like behavior (state machines, handshakes, retries, leases, locks,
-  concurrency, ordering, idempotency): suggest or include a TLA+ model per
-  `.github/aw/tla.md`. Map each behavioral MUST/SHALL to a named invariant or
-  temporal property and cross-reference it from the prose.
-- API surfaces and message formats: suggest a TypeSpec contract per
-  `.github/aw/typespec.md`, emitting OpenAPI 3 or JSON Schema.
-- Place models in an appendix ("Appendix D: Formal Model") or a linked file,
-  marked normative or informative. Resolve prose/model divergence by fixing one.
+Choose the tool with `.github/aw/verification.md`:
+
+- State machines, handshakes, retries, leases, locks, concurrency, ordering or
+  idempotency: include or propose a TLA+ model per `.github/aw/tla.md`.
+- Operations, payloads and errors: include or propose a TypeSpec contract per
+  `.github/aw/typespec.md`.
+- Map each behavioral MUST/SHALL to a named invariant, property or schema and
+  link it from the prose.
+- Put the model in Appendix D or a linked file. On divergence, fix the prose or
+  the model; never leave both.
 
 ## Versioning
 
-Use semantic versioning `Major.Minor.Patch`:
+- Use `Major.Minor.Patch`. Major = breaking change. Minor = compatible
+  addition. Patch = fix, clarification or editorial change.
+- Status order: Draft, Candidate Recommendation, Proposed Recommendation,
+  Recommendation.
 
-- Major: breaking or incompatible changes.
-- Minor: backward-compatible additions or new optional features.
-- Patch: fixes, clarifications, editorial changes.
+## Update procedure
 
-Status progresses Draft, Candidate Recommendation, Proposed Recommendation,
-Recommendation/Final.
+1. Read the whole specification; record version, status and affected sections.
+2. Classify the change; set the new version.
+3. Edit only affected sections, examples, tests and appendices. Keep existing
+   structure; never rewrite the whole document.
+4. Prepend a Change Log entry using `Breaking`, `Added`, `Changed`, `Fixed`
+   prefixes; update version, status and date; list deprecations; add
+   migration steps for breaking changes.
 
-## Update an existing specification
+## Done when
 
-1. Read it fully; note version, status and affected sections.
-2. Classify the change; compute the new version; plan compatibility.
-3. Edit only affected sections, examples, tests and appendices; preserve
-   existing structure instead of rewriting the document.
-4. Add a Change Log entry at the top, update version, status and date, note
-   deprecations and give migration guidance for breaking changes.
-5. Recheck terminology, cross-references, links and examples.
-
-## Quality gate
-
-Before finishing, confirm every item holds:
-
-- All template sections present; ToC matches headings; internal links work.
-- Version and status stated; Abstract matches content.
-- RFC 2119 statement present; keywords used correctly; requirements testable.
-- Conformance classes defined; compliance tests and checklist present.
-- Examples complete and correct; security considerations addressed.
-- Protocol-like behavior has a suggested or included formal model with
-  requirements mapped to properties.
-- Change Log and References updated.
+- Every section in Structure exists; ToC and internal links resolve.
+- The RFC 2119 statement is present; every MUST/SHALL has a test ID.
+- Conformance classes, compliance checklist, Appendix B and Appendix C exist.
+- Protocol-like behavior has a formal model included or proposed, with
+  requirements mapped.
+- Version, status, Change Log and References are updated.
+- Terminology is consistent.
 
 <!-- instruction-prefix-end -->
 
@@ -230,39 +229,4 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 - **Added**: Support for new authentication mechanism
 - **Changed**: Modified error code structure for consistency
 - **Fixed**: Clarified ambiguous requirement in Section 3.2
-```
-
-## Writing guidance
-
-- Prefer active voice; use passive voice for requirements when clearer.
-- Prioritize accuracy and completeness over brevity, in a formal yet
-  accessible tone.
-- Use tables for structured data and ASCII or linked diagrams for
-  architecture; explain data flow with numbered steps; define component
-  responsibilities, interfaces and contracts.
-- Give runnable, realistic examples covering simple, complex, correct and
-  incorrect usage, annotated with comments.
-- Define error codes, message requirements and recovery procedures, with
-  examples in an appendix.
-- Reference external specifications precisely and anticipate implementation
-  challenges.
-
-## Minimal TLA+ shape
-
-```tla
----------------------------- MODULE Handshake ----------------------------
-VARIABLES state
-vars == << state >>
-States == {"idle", "requested", "established", "closed"}
-
-TypeOK == state \in States
-Init   == state = "idle"
-Next   == \/ state = "idle"        /\ state' = "requested"
-          \/ state = "requested"   /\ state' \in {"established", "closed"}
-          \/ state = "established" /\ state' = "closed"
-          \/ state = "closed"      /\ UNCHANGED vars
-Spec   == Init /\ [][Next]_vars /\ WF_vars(Next)
-
-EventuallyClosed == <>(state = "closed")
-==========================================================================
 ```
