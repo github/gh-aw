@@ -173,6 +173,55 @@ describe("buildSummary (contract 2)", () => {
     expect(olderGen.explore.reason).toBe("older_definition");
   });
 
+  it("clears failing non-incumbent challengers on workflow edit consistently with applyRun", () => {
+    const vector = reducerVectors.cases.find(c => c.name === "edit-clears-failed-challenger");
+    const MODEL_I = "github-copilot/model-i@high";
+    const MODEL_B = "github-copilot/model-b@high";
+    const MODEL_C = "github-copilot/model-c@high";
+    const nextRun = { workflow: vector.run.workflow, run: vector.run.run, at: vector.run.at, generation: vector.run.generation, mode: vector.run.mode, scope: vector.run.scope };
+
+    const preRunSummary = buildSummary({
+      state: vector.state,
+      run: nextRun,
+      level: "economy",
+      explore: { allowed: true, reason: "clear", mode: "overlapping", turn: false, in_flight: 1 },
+    });
+
+    expect(preRunSummary.incumbent).toBe(MODEL_I);
+    expect(preRunSummary.pairs.find(p => p.pair === MODEL_B)).toEqual({
+      pair: MODEL_B,
+      wins: 0,
+      losses: 0,
+      runs: 0,
+      credits: null,
+      model_credits: null,
+      bills: 0,
+      tokens: null,
+      tests: 0,
+      last_ok: null,
+    });
+    expect(preRunSummary.pairs.find(p => p.pair === MODEL_I)).toMatchObject({ runs: 2, credits: 10, bills: 2, tests: 0, last_ok: true });
+    expect(preRunSummary.pairs.find(p => p.pair === MODEL_C)).toMatchObject({ runs: 1, credits: 8, bills: 1, tests: 0, last_ok: true });
+
+    // Persisting a non-counting first run of the new generation must produce the exact same edited pairs view.
+    const persisted = applyRun(vector.state, vector.runs, {
+      ...nextRun,
+      observation: null,
+      pair: null,
+      cost: null,
+      receipt: null,
+      prepare: { explore_allowed: false },
+      pre_selection_failure: true,
+    });
+    const postPersistSummary = buildSummary({
+      state: persisted.state,
+      run: { ...nextRun, run: { id: "45000000011", number: 11, attempt: 1 } },
+      level: "economy",
+      explore: { allowed: true, reason: "clear", mode: "overlapping", turn: false, in_flight: 1 },
+    });
+    expect(postPersistSummary.pairs).toEqual(preRunSummary.pairs);
+  });
+
   it("enforces Contract 2's 32-pair and 16 KiB bounds without dropping the incumbent", () => {
     const state = emptyState("triage");
     state.generation = { hash: GEN_A, since_run: 1 };

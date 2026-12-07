@@ -179,15 +179,29 @@ function newScope() {
 }
 
 /**
- * The edit rule for a new workflow definition: keep successes and cost estimates, drop failures,
- * and reset test budgets.
+ * The edit rule for a new workflow definition: keep successes and cost estimates for the
+ * incumbent and for challengers whose newest retained counted outcome succeeded, drop
+ * failures, clear win/loss history for any non-incumbent whose newest retained counted
+ * outcome failed so it enters untried, and reset test budgets. Returns the names of pairs
+ * whose history was cleared because their newest retained counted outcome failed.
  * @param {ScopeRecord} scope
+ * @param {number} [now]
+ * @returns {Set<string>}
  */
-function editScope(scope) {
-  for (const pair of Object.values(scope.pairs)) {
-    pair.history = pair.history.filter(entry => entry[2]);
+function editScope(scope, now) {
+  /** @type {Set<string>} */
+  const cleared = new Set();
+  for (const [name, pair] of Object.entries(scope.pairs)) {
+    const retained = typeof now === "number" && Number.isFinite(now) ? memory(pair.history, now) : pair.history;
+    if (name !== scope.incumbent && lastOkOf(retained) === false) {
+      pair.history = [];
+      cleared.add(name);
+    } else {
+      pair.history = retained.filter(entry => entry[2]);
+    }
     pair.tests = 0;
   }
+  return cleared;
 }
 
 /** @param {unknown} value */
@@ -238,16 +252,19 @@ function recordOutcome(scope, pairName, at, cost, recordedOk) {
 
 /**
  * Apply an incumbent promotion from a bound live selection receipt only when the decision still
- * matches the current incumbent and the proposed incumbent's newest retained counted outcome is
+ * matches the current incumbent, an incumbent switch does not promote a challenger just cleared
+ * as failing on a workflow edit, and the proposed incumbent's newest retained counted outcome is
  * not a failure (including the current run's own counted outcome).
  * @param {ScopeRecord} scope
  * @param {Record<string, any>} receipt
  * @param {string} at
+ * @param {Set<string>} [blockedPromotions]
  */
-function maybePromoteIncumbent(scope, receipt, at) {
+function maybePromoteIncumbent(scope, receipt, at, blockedPromotions) {
   const { before, after } = receipt.incumbent;
   if (before !== scope.incumbent || after === before) return;
   if (after !== null) {
+    if (before !== null && blockedPromotions?.has(after)) return;
     const afterPair = scope.pairs[after];
     if (afterPair && lastOkOf(memory(afterPair.history, seconds(at))) === false) return;
   }
@@ -466,6 +483,8 @@ function applyRun(input, runs, run, options = {}) {
     preserveReconciliation();
     return finish();
   }
+  /** @type {Map<string, Set<string>>} */
+  const clearedOnEdit = new Map();
   if (state.generation === null) {
     state.generation = { hash: run.generation, since_run: number };
   } else if (run.generation !== state.generation.hash) {
@@ -474,7 +493,9 @@ function applyRun(input, runs, run, options = {}) {
       preserveReconciliation();
       return finish();
     }
-    for (const scope of Object.values(state.scopes)) editScope(scope);
+    for (const [key, scope] of Object.entries(state.scopes)) {
+      clearedOnEdit.set(key, editScope(scope, seconds(at)));
+    }
     delete state.unexplained_window;
     state.generation = { hash: run.generation, since_run: number };
   }
@@ -640,7 +661,7 @@ function applyRun(input, runs, run, options = {}) {
     if (!live || !bound || !receipt) return;
     if (receipt.incumbent.before === receipt.incumbent.after) return;
     const scope = state.scopes[run.scope] || (receipt.incumbent.after !== null ? ensureScope() : null);
-    if (scope) maybePromoteIncumbent(scope, receipt, at);
+    if (scope) maybePromoteIncumbent(scope, receipt, at, clearedOnEdit.get(run.scope));
   };
 
   const { observation } = run;
