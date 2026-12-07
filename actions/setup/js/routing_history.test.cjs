@@ -581,25 +581,31 @@ describe("per-scope decay and write-time last_ok guard", () => {
   });
 
   it.each([
-    ["skipped run", { observation: { outcome: "skip", reason: "infrastructure" } }, 0, null],
-    ["passing serve run", { observation: { outcome: "success" } }, 1, true],
-  ])("blocks stale promotion receipt into a challenger cleared on workflow edit (%s)", (_label, outcomePatch, expectedRuns, expectedLastOk) => {
+    ["skipped run", true, false, { outcome: "skip", reason: "infrastructure" }, 0, null],
+    ["passing serve run", true, false, { outcome: "success" }, 1, true],
+    ["skipped ordinary pick with no incumbent", false, true, { outcome: "skip", reason: "infrastructure" }, 0, null],
+    ["passing non-ordinary pick with no incumbent", false, false, { outcome: "success" }, 1, true],
+  ])("blocks stale promotion receipt into a challenger cleared on workflow edit (%s)", (_label, hasIncumbent, isOrdinary, observation, expectedRuns, expectedLastOk) => {
     const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
     const modelI = "github-copilot/model-i@high";
-    const edited = applyRun(vector.state, vector.runs, {
+    const before = hasIncumbent ? modelI : null;
+    const state = structuredClone(vector.state);
+    state.scopes[scopeA].incumbent = before;
+    const edited = applyRun(state, vector.runs, {
       ...vector.run,
-      ...outcomePatch,
+      observation,
       pair: modelB,
       cost: { credits: 2, model_credits: 2, tokens: null },
       receipt: {
         ...vector.run.receipt,
         role: "serve",
         selected: modelB,
-        incumbent: { before: modelI, after: modelB },
+        ordinary: isOrdinary ? modelB : modelI,
+        incumbent: { before, after: modelB },
       },
     });
 
-    expect(edited.state.scopes[scopeA].incumbent).toBe(modelI);
+    expect(edited.state.scopes[scopeA].incumbent).toBe(before);
     expect(edited.state.scopes[scopeA].pairs[modelB].history).toHaveLength(expectedRuns);
     expect(edited.state.scopes[scopeA].pairs[modelB].summary.last_ok).toBe(expectedLastOk);
   });

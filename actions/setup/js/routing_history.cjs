@@ -252,19 +252,16 @@ function recordOutcome(scope, pairName, at, cost, recordedOk) {
 
 /**
  * Apply an incumbent promotion from a bound live selection receipt only when the decision still
- * matches the current incumbent, an incumbent switch does not promote a challenger just cleared
- * as failing on a workflow edit, and the proposed incumbent's newest retained counted outcome is
- * not a failure (including the current run's own counted outcome).
+ * matches the current incumbent and the proposed incumbent's newest retained counted outcome
+ * is not a failure (including the current run's own counted outcome).
  * @param {ScopeRecord} scope
  * @param {Record<string, any>} receipt
  * @param {string} at
- * @param {Set<string>} [blockedPromotions]
  */
-function maybePromoteIncumbent(scope, receipt, at, blockedPromotions) {
+function maybePromoteIncumbent(scope, receipt, at) {
   const { before, after } = receipt.incumbent;
   if (before !== scope.incumbent || after === before) return;
   if (after !== null) {
-    if (before !== null && blockedPromotions?.has(after)) return;
     const afterPair = scope.pairs[after];
     if (afterPair && lastOkOf(memory(afterPair.history, seconds(at))) === false) return;
   }
@@ -657,11 +654,17 @@ function applyRun(input, runs, run, options = {}) {
     return finishOwn("no_agent", { role, pair: pairName }, ownUnexplained);
   }
 
-  const applyReceiptPromotion = () => {
+  const applyReceiptPromotion = (recordedOk = false) => {
     if (!live || !bound || !receipt) return;
-    if (receipt.incumbent.before === receipt.incumbent.after) return;
-    const scope = state.scopes[run.scope] || (receipt.incumbent.after !== null ? ensureScope() : null);
-    if (scope) maybePromoteIncumbent(scope, receipt, at, clearedOnEdit.get(run.scope));
+    const { before, after } = receipt.incumbent;
+    if (before === after) return;
+    if (after !== null && clearedOnEdit.get(run.scope)?.has(after)) {
+      // An empty scope can recover when its ordinary pick actually passes on the new definition.
+      const recovered = before === null && role === "serve" && after === receipt.ordinary && after === pairName && recordedOk;
+      if (!recovered) return;
+    }
+    const scope = state.scopes[run.scope] || (after !== null ? ensureScope() : null);
+    if (scope) maybePromoteIncumbent(scope, receipt, at);
   };
 
   const { observation } = run;
@@ -682,7 +685,7 @@ function applyRun(input, runs, run, options = {}) {
   const scope = ensureScope();
   const recordedOk = observation.outcome === "success" && run.quality !== "NO";
   recordOutcome(scope, pairName, at, cost, recordedOk);
-  applyReceiptPromotion();
+  applyReceiptPromotion(recordedOk);
   return finishOwn(null, { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null, counted: true }, false);
 }
 
