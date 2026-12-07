@@ -2388,19 +2388,35 @@
   .dbg-cmp.in { opacity: 1; border-color: var(--k); }
   .dbg-say { left: 110px; top: 924px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; --d: .8s; }
   .dbg.fin .dbg-say { color: #f0f6fc; font-weight: 700; }
-  /* Unified Agent Session: sources feed one ordered JSONL record; audit, graders, search and debugging read it */
-  .uas { --lg: #d2a8ff; }
-  .uas .fm-wire { opacity: .16; } .uas .fm-wire.hot { opacity: 1; }
-  .uas .mc-chip { opacity: .55; transition: opacity .3s; } .uas .mc-chip.on { opacity: 1; }
-  .uas-d { fill: #9198a1; font: 500 14px var(--mono); }
-  .uas-eng { opacity: 0; transition: opacity .4s; } .uas-eng.on { opacity: 1; }
-  .uas-mini { opacity: .3; transition: opacity .4s; } .uas-mini.on { opacity: 1; }
-  .uas-ln { opacity: .18; transition: opacity .3s; } .uas-ln.seen { opacity: 1; }
-  .uas-ln text { font: 500 16px var(--mono); }
-  .uas-ln .src { fill: #9198a1; font-size: 12px; } .uas-r { text-anchor: end; } .uas-ln .ev { fill: #d2a8ff; } .uas-ln .dt { fill: #c9d1d9; }
-  .uas-ln.gr .ev { fill: #79c0ff; } .uas-ln.gr .src { fill: #79c0ff; }
-  .uas-ln rect { fill: transparent; transition: fill .3s; } .uas-ln.hot rect { fill: #8957e533; }
-  .uas .sfl-row.mc-find text { font-size: 16px; } .uas .sfl-row .ok { fill: #79c0ff; } .uas .sfl-row .k { fill: #9198a1; }
+  /* Unified Agent Session: one aw_session.jsonl record (provenance-tagged event lines, any engine); audit, graders and agents each read their lines of it */
+  .uas { --lg: #79c0ff; }
+  .slide-head h2.uas-h { font-size: 72px; line-height: 1; }
+  .uas-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
+  .uas-svg { position: absolute; left: 110px; top: 310px; width: 1700px; height: 600px; overflow: visible; }
+  .uas-card { fill: #0d1117e8; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, filter .4s; }
+  .uas-ttl { fill: #9198a1; font: 500 16px var(--mono); letter-spacing: .08em; }
+  .uas-ill { fill: #9198a1; font: 600 13px var(--mono); letter-spacing: .14em; text-anchor: end; }
+  .uas-ln { opacity: 0; transition: opacity .35s; } .uas-ln.in { opacity: 1; } .uas-ln.dim { opacity: .28; }
+  .uas-ln rect { fill: transparent; transition: fill .3s; } .uas-ln.hot rect { fill: #4493f826; }
+  .uas-ln text { font: 500 19px var(--mono); }
+  .uas-ln .ix { fill: #6e7681; font-size: 15px; text-anchor: end; } .uas-ln .cp { fill: #9198a1; font-size: 15px; } .uas-ln .ty { fill: #f0f6fc; } .uas-ln .dt { fill: #9198a1; font-size: 17px; }
+  .uas-ln .sec { fill: #79c0ff; font-weight: 700; }
+  .uas-eng { opacity: 0; transition: opacity .3s; } .uas-eng.on { opacity: 1; }
+  .uas-pane { opacity: 0; transition: opacity .45s; } .uas-pane.on { opacity: 1; }
+  .uas-pane text { font: 500 17px var(--mono); fill: #c9d1d9; }
+  .uas-pane .lbl { fill: #79c0ff; font: 600 14px var(--mono); letter-spacing: .1em; }
+  .uas-pane .brk { stroke: #79c0ff; stroke-width: 2; fill: none; }
+  .uas-pane .nm { fill: #9198a1; font-size: 16px; text-anchor: middle; } .uas-pane .nm.on { fill: #f0f6fc; }
+  .uas-pane .ring { fill: none; stroke: #4493f8; stroke-width: 3; opacity: 0; transition: opacity .25s; } .uas-pane .ring.on { opacity: 1; }
+  .uas-rd { opacity: 0; transition: opacity .45s; } .uas-rd.in { opacity: .45; } .uas-rd.on { opacity: 1; }
+  .uas-rd.on .uas-card { stroke: #4493f8; filter: drop-shadow(0 0 12px #4493f855); }
+  .uas-rd .nm { fill: #f0f6fc; font: 700 24px var(--sans); } .uas-rd .cmd { fill: #c9d1d9; font: 500 18px var(--mono); } .uas-rd .out { fill: #9198a1; font: 500 18px var(--mono); }
+  .uas-rd.on .out { fill: #79c0ff; }
+  .uas-w { fill: none; stroke: #4493f8; stroke-width: 2.5; stroke-dasharray: 8 8; opacity: 0; transition: opacity .4s; } .uas-w.on { opacity: .85; animation: uas-flow 1s linear infinite; }
+  @keyframes uas-flow { to { stroke-dashoffset: -16; } }
+  @media (prefers-reduced-motion: reduce) { .uas-w.on { animation: none; } }
+  .uas-say { position: absolute; left: 110px; top: 924px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; }
+  .uas.fin .uas-say { color: #f0f6fc; font-weight: 700; }
   /* --- agl: An Agent Is a Loop (engine, conversation, cloud LLM; cached / uncached / output tokens; illustrative ledger) --- */
   .agl { --lg: #d2a8ff; }
   .agl-svg { position: absolute; left: 110px; top: 300px; width: 1700px; height: 740px; overflow: visible; font-family: var(--sans); }
@@ -18246,265 +18262,193 @@
     });
   }
 
-  // Unified Agent Session: engine, gateway, firewall, safe outputs and jobs land in one ordered, provenance-tagged, redacted aw_session.jsonl that audit (OBOM), graders, search and debugging read
+  // Unified Agent Session: every engine writes one record: aw_session.jsonl, one provenance-tagged, redacted event per line; audit, graders and agents each read the lines they need
   {
     resetIndex();
-    const VW = 1700,
-      VH = 680;
-    const ico = aw.icon;
     const esc = aw.esc;
-    // each loop replays the run with another agent engine: same events, same schema
     const ENGS = ["copilot", "claude", "codex", "pi"];
-    const SRC = [
-      ["copilot", "agent engine", ""],
-      ["tasklist", "MCP gateway", "tool calls · RPC"],
-      ["shieldCheck", "AWF firewall", "HTTP · tokens"],
-      ["pr", "safe outputs", "request · result"],
-      ["github", "workflow jobs", "versions · results"],
-    ];
-    // synthetic session lines: [source index (-1 collector, -2 graders), provenance tag, event type, detail]
+    // synthetic lines: [provenance component, event type, data (*** marks a redacted secret)]
     const LINES = [
-      [-1, "collector", "session.format", "version 1"],
-      [4, "job", "workflow.info", "engine copilot"],
-      [0, "engine", "assistant.message", "plan the triage"],
-      [0, "engine", "tool.execution_start", "bash · gh issue"],
-      [1, "mcpg", "mcp.tool_call", "issue_read"],
-      [2, "awf", "firewall.http_access", "pypi.org · 200"],
-      [2, "awf", "firewall.token_usage", "in 41k · out 3k"],
-      [0, "engine", "tool.execution_complete", "exit 0"],
-      [3, "safe", "safe_output.request", "add_labels"],
-      [3, "safe", "safe_output.result", "labels added"],
-      [4, "job", "workflow.job_result", "agent · success"],
-      [-2, "graders", "grader.result", "tool-success 0.96"],
+      ["collector", "session.format", '{"version":1}'],
+      ["workflow", "workflow.info", '{"engineId":"copilot","triggerType":"issues"}'],
+      ["agent", "assistant.message", '{"content":"Triage the new issue."}'],
+      ["agent", "tool.execution_start", '{"input":"GH_TOKEN=*** gh issue view 7"}'],
+      ["mcp", "mcp.tool_call", '{"toolName":"issue_read","durationMs":212}'],
+      ["firewall", "firewall.http_access", '{"host":"pypi.org","status":200}'],
+      ["agent", "tool.execution_complete", '{"exitCode":0,"durationMs":1840}'],
+      ["safe_output", "safe_output.result", '{"type":"add_labels","status":"success"}'],
     ];
-    const USES = [
-      [
-        "AUDIT · OBOM",
-        [
-          ["k", "gh aw audit → run.obom.cdx.json"],
-          ["ok", "✓ observed engine · model · digests"],
-          ["ok", "↗ BOM-Link to the compiled SBOM"],
-        ],
-      ],
-      [
-        "GRADERS",
-        [
-          ["k", "tool-success-rate 0.96 · loops 0"],
-          ["k", "context-growth 1.4× · retries 1"],
-          ["ok", "✓ deterministic · no model calls"],
-        ],
-      ],
-      [
-        "SEARCH",
-        [
-          ["k", 'audit --search "blocked domain"'],
-          ["ok", "✓ BM25 over session evidence"],
-          ["ok", "✓ local · no model calls"],
-        ],
-      ],
-      [
-        "DEBUG · COMPARE",
-        [
-          ["k", "logs · audit · audit-diff over MCP"],
-          ["ok", "✓ one schema for every engine"],
-          ["ok", "✓ agents read other agents' runs"],
-        ],
-      ],
+    // readers, each lit on its own step: [name, command, illustrative output, lines read]
+    const READERS = [
+      ["Audit", "gh aw audit <run>", "→ run.obom.cdx.json", [1, 4, 5, 7]],
+      ["Graders", "built-in · no model calls", "→ tool success 2/2", [3, 4, 6]],
+      ["Agents", "MCP: logs · audit · audit-diff", "→ reads every line", [0, 1, 2, 3, 4, 5, 6, 7]],
     ];
-    const srcY = s => 140 + s * 100,
-      rowY = i => 138 + i * 37,
-      useY = c => 76 + c * 146,
-      outY = c => 190 + c * 100;
-    let g = `<defs>${aw.arrows("uas")}</defs>`;
-    g += aw.lanes(
-      [
-        [0, 370, "SOURCES"],
-        [370, 1010, "UNIFIED SESSION"],
-        [1010, VW, "READERS"],
-      ],
-      { id: "uasLane", width: VW, height: VH }
+    const N = 5,
+      AN = 3, // the line the anatomy step opens
+      rowY = i => 92 + i * 46,
+      rdY = r => 20 + r * 196;
+    const dataSvg = d => esc(d).replace("***", '<tspan class="sec">***</tspan>');
+    let g = "";
+    READERS.forEach(([, , , rows], r) =>
+      rows.forEach(i => {
+        const y1 = rowY(i) - 6,
+          y2 = rdY(r) + 84;
+        g += `<path class="uas-w" data-r="${r}" d="M1050 ${y1} C 1100 ${y1}, 1090 ${y2}, 1140 ${y2}"/>`;
+      })
     );
-    // wires: source → session line, session → reader, graders → published grader.result
-    LINES.forEach(([s], i) => {
-      if (s < 0) return;
-      const y1 = srcY(s),
-        y2 = rowY(i) - 6;
-      g += `<path class="fm-wire p" id="uasI${i}" d="M340 ${y1} C 372 ${y1}, 366 ${y2}, 398 ${y2}" marker-end="url(#uasP)"/>`;
+    g += `<rect class="uas-card" x="0" y="0" width="1060" height="600" rx="14"/><text class="uas-ttl" x="24" y="38">usage/aw_session.jsonl · 1 line = 1 event</text><text class="uas-ill" x="1036" y="38">ILLUSTRATIVE RUN</text>`;
+    LINES.forEach(([cp, ty, dt], i) => {
+      const y = rowY(i),
+        eng = cp === "agent" ? ENGS.map((a, j) => `<g class="uas-eng" data-e="${j}">${aw.badge({ x: 206, y: y - 6, r: 13, engine: a, size: 16, dy: 0 })}</g>`).join("") : "";
+      g += `<g class="uas-ln" data-i="${i}"><rect x="10" y="${y - 30}" width="1040" height="42" rx="6"/><text class="ix" x="42" y="${y}">${i}</text><text class="cp" x="58" y="${y}">${cp}</text>${eng}<text class="ty" x="232" y="${y}">${ty}</text><text class="dt" x="528" y="${y}">${dataSvg(dt)}</text></g>`;
     });
-    USES.forEach((_, c) => {
-      const y1 = outY(c),
-        y2 = useY(c) + 68;
-      g += `<path class="fm-wire b" id="uasO${c}" d="M982 ${y1} C 1012 ${y1}, 1008 ${y2}, 1036 ${y2}" marker-end="url(#uasB)"/>`;
+    // step 1 pane: the same lines from any engine
+    g += `<g class="uas-pane" id="uasEngs"><text class="lbl" x="24" y="482">SAME LINES · ANY ENGINE</text>`;
+    ENGS.forEach((a, j) => {
+      const x = 120 + j * 230;
+      g += `<circle class="ring" data-e="${j}" cx="${x}" cy="532" r="27"/>${aw.badge({ x, y: 532, r: 22, engine: a })}<text class="nm" data-e="${j}" x="${x}" y="584">${esc(aw.name(a))}</text>`;
     });
-    const gy = rowY(LINES.length - 1) - 6;
-    g += `<path class="fm-wire b" id="uasG" d="M1040 ${useY(1) + 110} C 1004 ${useY(1) + 110}, 1010 ${gy}, 984 ${gy}" marker-end="url(#uasB)"/>`;
-    // sources
-    SRC.forEach(([n, t, d], s) => {
-      const y = srcY(s),
-        mark = s ? ico(n, 56, y, 30) : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}">${aw.badge({ x: 56, y, r: 22, engine: a })}</g>`).join(""),
-        sub = s ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>` : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}">${aw.badge({ x: 100 + j * 32, y: y + 15, r: 12, engine: a, size: 15, dy: 0 })}</g>`).join("");
-      g += `<g class="mc-chip" id="uasSrc${s}"><rect x="20" y="${y - 36}" width="320" height="72" rx="10"/>${mark}<text class="mc-n" x="88" y="${y - 6}">${t}</text>${sub}</g>`;
+    g += `</g>`;
+    // step 2 pane: anatomy of one line
+    g += `<g class="uas-pane" id="uasAnat"><text class="lbl" x="24" y="482">ONE LINE, LINE ${AN}</text>`;
+    g += `<text x="24" y="526">{"type":"tool.execution_start",</text><text x="24" y="562">"data":{"input":"GH_TOKEN=<tspan class="sec">***</tspan> gh issue view 7"},</text><text x="24" y="592">"provenance":{"component":"agent","phase":"agent","index":${AN}}}</text>`;
+    g += `<path class="brk" d="M690 508 v10 M690 513 h16"/><text class="lbl" x="716" y="520">TYPE · what happened</text>`;
+    g += `<path class="brk" d="M690 550 v10 M690 555 h16"/><text class="lbl" x="716" y="562">DATA · secret redacted</text>`;
+    g += `<path class="brk" d="M720 580 v10 M720 585 h16"/><text class="lbl" x="746" y="592">PROVENANCE · its source</text></g>`;
+    READERS.forEach(([nm, cmd, out], r) => {
+      const y = rdY(r);
+      g += `<g class="uas-rd" data-r="${r}"><rect class="uas-card" x="1140" y="${y}" width="560" height="168" rx="12"/><text class="nm" x="1168" y="${y + 50}">${nm}</text><text class="cmd" x="1168" y="${y + 94}">${esc(cmd)}</text><text class="out" x="1168" y="${y + 134}">${esc(out)}</text></g>`;
     });
-    g += `<text class="mc-eng" x="180" y="${srcY(4) + 74}">+ Gemini · LangGraph · custom</text>`;
-    // the unified session record
-    g += `<g class="sfl-box" id="uasRec"><rect class="sfl-card" x="400" y="76" width="580" height="540" rx="14"/><text class="sfl-title" x="418" y="106">usage/aw_session.jsonl</text><text class="mc-cap uas-r" x="962" y="106">1 line = 1 event</text>`;
-    LINES.forEach(([s, src, ev, dt], i) => {
-      const y = rowY(i);
-      g += `<g class="uas-ln${s === -2 ? " gr" : ""}" id="uasL${i}"><rect x="408" y="${y - 24}" width="564" height="34" rx="5"/><text class="src" x="418" y="${y - 1}">${src}</text><text class="ev" x="504" y="${y}">${ev}</text><text class="dt" x="752" y="${y}">${esc(dt)}</text></g>`;
-    });
-    g += `<text class="mc-cap" x="690" y="596">time-ordered · provenance · secrets redacted</text></g>`;
-    // readers
-    USES.forEach(([title, rows], c) => {
-      const y = useY(c);
-      g += `<g class="sfl-box" id="uasUse${c}"><rect class="sfl-card" x="1040" y="${y}" width="652" height="134" rx="12"/><text class="sfl-title" x="1058" y="${y + 28}">${title}</text>`;
-      rows.forEach(([k, t], i) => (g += `<g class="sfl-row mc-find"><text class="${k}" x="1058" y="${y + 60 + i * 28}">${esc(t)}</text></g>`));
-      g += `</g>`;
-    });
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg ao-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.style.setProperty("--c", "#ab7df8");
+    svg.setAttribute("class", "uas-svg");
+    svg.setAttribute("viewBox", "0 0 1700 600");
+    svg.setAttribute("role", "img");
+    svg.setAttribute(
+      "aria-label",
+      "Illustrative usage/aw_session.jsonl: eight event lines, each tagged with its source (collector, workflow, agent, mcp, firewall, safe_output), one with a redacted token; the same lines come from Copilot, Claude, Codex or Pi. Audit reads the workflow, MCP, firewall and safe-output lines; graders read the tool lines; agents read every line."
+    );
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot"),
-      lanes = [0, 1, 2].map(i => $("uasLane" + i)),
-      lines = LINES.map((_, i) => $("uasL" + i)),
-      srcs = SRC.map((_, s) => $("uasSrc" + s)),
-      uses = USES.map((_, c) => $("uasUse" + c)),
-      finds = uses.map(u => [...u.querySelectorAll(".mc-find")]),
-      rec = $("uasRec"),
-      engs = ENGS.map((_, j) => [$("uasEng" + j), $("uasMini" + j)]),
-      engTags = LINES.map((l, i) => (l[1] === "engine" ? lines[i].querySelector(".src") : null)).filter(Boolean),
+    const all = sel => [...svg.querySelectorAll(sel)];
+    const lines = all(".uas-ln"),
+      engs = all(".uas-eng"),
+      rings = all(".uas-pane .ring"),
+      names = all(".uas-pane .nm"),
+      wires = all(".uas-w"),
+      rds = all(".uas-rd"),
+      paneE = svg.querySelector("#uasEngs"),
+      paneA = svg.querySelector("#uasAnat"),
       infoDt = lines[1].querySelector(".dt");
+    const SAY = [
+      "One run, one file: every source appends a line.",
+      "Copilot, Claude, Codex or Pi: the same lines.",
+      "Each line: what happened, from which source, secrets masked.",
+      "Audit reads its lines into a bill of materials.",
+      "Graders score their lines without calling a model.",
+      "Can an agent read that record to fix itself?",
+    ];
+    const say = h("p", { class: "uas-say", "aria-live": "polite" }, SAY[0]);
+    const el = h(
+      "section",
+      { class: "slide uas" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Unified agent session · one file per run", h("span", { class: "uas-tag" }, "ILLUSTRATIVE")),
+        h("h2", { class: "uas-h" }, letters("Every engine writes "), letters("one record", "l-grad"), h("br"), letters("that audit, graders and agents all read"))
+      ),
+      svg,
+      say
+    );
     const useEngine = j => {
-      engs.forEach(([big, mini], k) => (big.classList.toggle("on", k === j), mini.classList.toggle("on", k === j)));
-      engTags.forEach(x => (x.textContent = ENGS[j]));
-      infoDt.textContent = "engine " + ENGS[j];
+      engs.forEach(x => x.classList.toggle("on", +x.dataset.e === j));
+      rings.forEach(x => x.classList.toggle("on", +x.dataset.e === j));
+      names.forEach(x => x.classList.toggle("on", +x.dataset.e === j));
+      infoDt.textContent = `{"engineId":"${ENGS[j]}","triggerType":"issues"}`;
     };
-    const ease = aw.ease;
-    // [kind, index, duration]: ROW appears, IN source → line, OUT session → reader, FIND reader rows, BACK graders → line
-    const SEQ = [["ROW", 0, 700]];
-    for (let i = 1; i < LINES.length - 1; i++) SEQ.push(["IN", i, 760]);
-    USES.forEach((_, c) => {
-      SEQ.push(["OUT", c, 900], ["FIND", c, 1500]);
-      if (c === 1) SEQ.push(["BACK", LINES.length - 1, 1000]);
-    });
-    const START = 600,
-      HOLD = 3200,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2];
-    }
-    const CYC = END + HOLD;
-    const wire = ([kind, i]) => $(kind === "IN" ? "uasI" + i : kind === "OUT" ? "uasO" + i : "uasG");
-    let t0 = 0,
-      cyc = -1,
-      done = 0,
-      popK = -1,
+    const HOLD = [4600, 4400, 4400, 3600, 3600],
+      ROW0 = 400,
+      ROW = 320,
+      SPIN = 900;
+    let step = 0,
+      at = 0,
+      now = 0,
+      auto = true,
       shown = 0,
-      hotWire = null,
-      hotLine = null;
-    const mark = el => {
-      if (hotLine && hotLine !== el) hotLine.classList.remove("hot");
-      hotLine = el;
-      el.classList.add("seen", "hot");
+      eng = 0,
+      instant = false;
+    const showRows = n => {
+      shown = n;
+      lines.forEach((l, i) => l.classList.toggle("in", i < n));
     };
-    const finish = ([kind, i]) => {
-      if (kind === "ROW" || kind === "IN" || kind === "BACK") {
-        lines[i].classList.add("seen");
-        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
-      } else {
-        uses[i].classList.add("on");
-        lanes[2].classList.add("on");
-        if (kind === "FIND") finds[i].forEach(r => r.classList.add("seen"));
-      }
+    const go = (s, quiet) => {
+      step = s;
+      at = now;
+      const r = s - 3;
+      if (s > 0 || instant) showRows(LINES.length);
+      if (s !== 1) useEngine(0);
+      paneE.classList.toggle("on", s === 1);
+      paneA.classList.toggle("on", s === 2);
+      const reads = r >= 0 ? READERS[r][3] : null;
+      lines.forEach((l, i) => {
+        l.classList.toggle("hot", s === 2 ? i === AN : !!reads && reads.includes(i) && r < 2);
+        l.classList.toggle("dim", (s === 2 && i !== AN) || (!!reads && !reads.includes(i)));
+      });
+      wires.forEach(w => w.classList.toggle("on", +w.dataset.r === r));
+      rds.forEach((d, k) => (d.classList.toggle("in", s >= 3), d.classList.toggle("on", k === r)));
+      say.textContent = SAY[s];
+      el.classList.toggle("fin", s === N);
+      if (quiet) return;
+      if (s === N) sfx.notify(false);
+      else if (s) sfx.pop(Math.min(12, s * 2));
     };
     slides.push({
+      id: "unified-agent-session",
       group: "engineering",
       experimental: "graders",
+      key: "uas",
       notes:
-        "What: Illustrative, synthetic run, replayed with Copilot, Claude, Codex and Pi. The unified agent session (UAS) is one JSONL file per run, usage/aw_session.jsonl: every engine, the Model Context Protocol (MCP) tool gateway, the Agent Workflow Firewall (AWF), safe outputs and jobs add time-ordered events tagged with their source, secrets redacted.\nWhy: Every reader shares that record. Audit builds an operational bill of materials (OBOM) linked to the compiled software bill of materials (SBOM); experimental graders score it without model calls; search and debugging tools read it.\nWhen: Open it whenever you audit, grade or compare runs.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: Illustrative, synthetic run. The unified agent session (UAS) is one JSON Lines file per run, usage/aw_session.jsonl: a format header, then time-ordered events from the engine, the Model Context Protocol (MCP) gateway, the Agent Workflow Firewall (AWF), safe outputs and workflow jobs. Each line carries a type, its essential data and a provenance tag naming its source; registered secrets are redacted before the file is written. Copilot, Claude, Codex, Pi and other engines map to the same event vocabulary.\nWhy: One record serves every reader. gh aw audit turns it into an operational bill of materials (OBOM) linked to the compiled software bill of materials (SBOM); experimental built-in graders score it without model calls; audit --search finds evidence in it; agents read it through the agentic-workflows MCP server's logs, audit and audit-diff tools.\nWhen: Open it whenever you audit, grade, search or compare runs, whichever engine ran them.",
+      enter(dir) {
+        now = 0;
+        auto = dir > 0;
+        instant = dir < 0 || CracktroDeck.reducedMotion();
+        showRows(instant ? LINES.length : 0);
+        eng = 0;
+        go(dir < 0 ? N : 0, true);
+      },
+      steps: () => [step, N],
+      onNext() {
+        auto = false;
+        if (step >= N) return false;
+        go(step + 1);
+        return true;
+      },
+      onPrev() {
+        auto = false;
+        if (step <= 0) return false;
+        go(step - 1);
+        return true;
+      },
+      still() {
+        instant = true;
+        go(N, true);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
-          useEngine(c % ENGS.length);
-          lanes[0].classList.add("on");
-          lanes[1].classList.add("on");
-          rec.classList.add("on");
-          done = 0;
-          popK = -1;
-          shown = 0;
-          hotWire = hotLine = null;
+        if (!now) at = t;
+        now = t;
+        const e = t - at;
+        if (step === 0 && shown < LINES.length) {
+          const n = Math.max(0, Math.min(LINES.length, Math.floor((e - ROW0) / ROW) + 1));
+          if (n > shown) (showRows(n), sfx.key());
         }
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
-          if (u >= END) while (done < SEQ.length) finish(SEQ[done++]);
-          return;
+        if (step === 1 && !CracktroDeck.reducedMotion()) {
+          const j = Math.floor(e / SPIN) % ENGS.length;
+          if (j !== eng) ((eng = j), useEngine(j), sfx.pop(4 + j));
         }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        while (done < k) finish(SEQ[done++]);
-        const step = SEQ[k],
-          [kind, i, dur] = step,
-          f = (u - T[k]) / dur;
-        if (kind === "ROW" || kind === "FIND") {
-          dot.style.opacity = 0;
-          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
-          if (kind === "ROW") {
-            mark(lines[i]);
-            if (popK !== k) ((popK = k), sfx.key());
-          } else {
-            finish(["OUT", i]);
-            finds[i].forEach((r, j) => r.classList.toggle("seen", f >= (j + 0.3) / finds[i].length));
-            const n = finds[i].filter(r => r.classList.contains("seen")).length;
-            if (n !== shown) {
-              shown = n;
-              if (n) sfx.pop(3 + n);
-            }
-          }
-          return;
-        }
-        shown = 0;
-        const path = wire(step);
-        if (hotWire !== path) {
-          if (hotWire) hotWire.classList.remove("hot");
-          hotWire = path;
-          path.classList.add("hot");
-          sfx.pop(k % 8);
-        }
-        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
-        const n = path.getTotalLength(),
-          q = path.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", kind === "IN" ? "#ab7df8" : "#4493f8");
-        if (f >= 0.8 && popK !== k) {
-          popK = k;
-          if (kind === "OUT") finish(step);
-          else mark(lines[i]);
-        }
+        if (auto && step < N && e > HOLD[step]) go(step + 1);
       },
-      key: "uas",
-      el: h(
-        "section",
-        { class: "slide uas" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "usage/aw_session.jsonl · one record per run · every engine"), h("h2", {}, letters("Unified "), letters("Agent Session", "l-grad"))),
-        svg
-      ),
+      el,
     });
   }
 
