@@ -10,6 +10,12 @@ describe("require-per-page-on-github-list-call", () => {
     expect(requirePerPageOnGithubListCallRule.meta.docs.url).toBe("https://github.com/github/gh-aw/tree/main/eslint-factory#require-per-page-on-github-list-call");
   });
 
+  it("explains search and compare pagination limits", () => {
+    expect(requirePerPageOnGithubListCallRule.meta.messages.missingSearchPerPage).toContain("1,000");
+    expect(requirePerPageOnGithubListCallRule.meta.messages.missingPaginateSearchPerPage).toContain("1,000");
+    expect(requirePerPageOnGithubListCallRule.meta.messages.missingComparePerPage).toContain("compare endpoint pagination limits");
+  });
+
   it("valid and invalid cases", () => {
     ruleTester.run("require-per-page-on-github-list-call", requirePerPageOnGithubListCallRule, {
       valid: [
@@ -21,8 +27,21 @@ describe("require-per-page-on-github-list-call", () => {
         `async function f() { const { repos } = github.rest; await repos.listLanguages({ owner, repo }); }`,
         `async function f() { const { rest } = github; function inner(rest) { rest.issues.listComments({}); } }`,
         `async function f() { const issues = other.issues; await issues.listComments({}); }`,
+        `const x = other.issues; x.listComments({});`,
+        `let rest = github.rest; rest = other; rest.issues.listComments({});`,
+        `const rest = github.rest; function inner(rest) { rest.issues.listComments({}); }`,
+        `const rest = other.issues; rest.issues.listComments({});`,
+        `const rest = alias; const alias = rest; rest.issues.listComments({});`,
+        `const rest = github.rest; rest = other; rest.issues.listComments({});`,
         `async function f() { await github.rest.actions.listWorkflowRuns({ owner, repo, per_page: MAX }); }`,
         `async function f() { await github.rest.repos.listLanguages({ owner, repo }); }`,
+        `github.rest.search.issuesAndPullRequests({ q, per_page: 1 });`,
+        `github.rest.search.topics({ q, per_page: 100 });`,
+        `github.rest.search.topicsExtra({ q });`,
+        `github.rest.other.code({ q });`,
+        `github.rest.other.compareCommits({ owner, repo, base, head });`,
+        `github.rest.repos.compareCommits({ owner, repo, base, head, per_page: 100 });`,
+        `github.rest.repos.compareCommitsExtra({ owner, repo, base, head });`,
         `async function f() { await github.rest.issues.listComments({ ...base }); }`,
         `const base = { per_page: 100 }; github.rest.issues.listComments({ per_page: undefined, ...base, ...context.repo });`,
         `const base = { ...unknown }; github.rest.issues.listComments({ ...context.repo, ...base });`,
@@ -49,13 +68,44 @@ describe("require-per-page-on-github-list-call", () => {
         { code: `const params = { per_page: 100 }; github.paginate(github.rest.issues.listComments, params);`, options: [{ checkPaginate: true }] },
         `async function f() { await github.rest.issues.get({ owner, repo, issue_number: 1 }); }`,
         `async function f() { await github.paginate(github.rest.issues.listComments, { owner, repo }); }`,
+        `github.paginate.iterator(github.rest.issues.listComments, {});`,
+        "github[`paginate`][`iterator`](github.rest.issues.listComments, {});",
         { code: `github.paginate(github.rest.issues.listComments, { ...context.repo, per_page: 100 });`, options: [{ checkPaginate: true }] },
+        { code: `github.paginate.iterator(github.rest.issues.listComments, { per_page: 100 });`, options: [{ checkPaginate: true }] },
+        { code: "github[`paginate`][`iterator`](github.rest.issues.listComments, { per_page: 100 });", options: [{ checkPaginate: true }] },
+        { code: "github[`paginate${suffix}`](github.rest.issues.listComments, {});", options: [{ checkPaginate: true }] },
+        { code: "github.paginate[`iterator${suffix}`](github.rest.issues.listComments, {});", options: [{ checkPaginate: true }] },
+        { code: `const params = { per_page: 100 }; github.paginate?.["iterator"](github.rest.issues.listComments, params);`, options: [{ checkPaginate: true }] },
+        { code: `github.other.iterator(github.rest.issues.listComments, {});`, options: [{ checkPaginate: true }] },
+        { code: `github.paginate.iterator(github.rest.repos.listLanguages, {});`, options: [{ checkPaginate: true }] },
         { code: `github.paginate(github.rest.issues.listComments, { ...unknown });`, options: [{ checkPaginate: true }] },
         { code: `github.paginate(github.rest.repos.listLanguages, { owner, repo });`, options: [{ checkPaginate: true }] },
         { code: `github.paginate("GET /repos/{owner}/{repo}/issues", { owner, repo });`, options: [{ checkPaginate: true }] },
         `async function f() { await list.listItems({ owner }); }`,
       ],
       invalid: [
+        ...["issuesAndPullRequests", "code", "commits", "repos", "users", "topics", "labels"].map(method => ({
+          code: `github.rest.search.${method}({ q });`,
+          errors: [{ messageId: "missingSearchPerPage" as const, data: { method: `search.${method}` } }],
+        })),
+        {
+          code: `const { search: api } = github.rest; const params = { q }; api["code"](params);`,
+          errors: [{ messageId: "missingSearchPerPage", data: { method: "search.code" } }],
+        },
+        {
+          code: `github.paginate(github.rest.search.issuesAndPullRequests, { q });`,
+          options: [{ checkPaginate: true }],
+          errors: [{ messageId: "missingPaginateSearchPerPage", data: { method: "search.issuesAndPullRequests" } }],
+        },
+        ...["compareCommits", "compareCommitsWithBasehead"].map(method => ({
+          code: `github.rest.repos.${method}({ owner, repo, base, head });`,
+          errors: [{ messageId: "missingComparePerPage" as const, data: { method: `repos.${method}` } }],
+        })),
+        {
+          code: `github.paginate(github.rest.repos.compareCommitsWithBasehead, { owner, repo, basehead });`,
+          options: [{ checkPaginate: true }],
+          errors: [{ messageId: "missingComparePerPage", data: { method: "repos.compareCommitsWithBasehead" } }],
+        },
         {
           code: `github.paginate(github.rest.issues.listComments, { owner, repo });`,
           options: [{ checkPaginate: true }],
@@ -116,6 +166,11 @@ describe("require-per-page-on-github-list-call", () => {
           `(() => { const { rest: api } = github; api.issues.listComments({}); })()`,
           `(() => { const { issues: api } = github.rest; api.listComments({}); })()`,
           `(() => { const { rest } = github; const { issues } = rest; issues.listComments({}); })()`,
+          `const rest = github.rest; rest.issues.listComments({})`,
+          `const octokit = github["rest"]; octokit.issues.listComments({})`,
+          `const rest = github.rest; const api = rest; api.issues.listComments({})`,
+          `const rest = github.rest; const { issues } = rest; issues.listComments({})`,
+          `const { rest } = github; const api = rest; api.issues.listComments({})`,
         ].map(code => ({ code, errors: [{ messageId: "missingPerPage", data: { method: "issues.listComments" } }] })),
         {
           code: `const params = {}; github.rest.issues.listComments(params); github.rest.issues.listComments(params)`,
@@ -126,6 +181,16 @@ describe("require-per-page-on-github-list-call", () => {
           `const { rest } = github; github.paginate(rest.issues["listComments"], { ...context.repo })`,
           `github.paginate(github["rest"].issues.listComments, { per_page: null })`,
           `github.paginate(github.rest.issues.listComments, { per_page: 0 })`,
+          `github.paginate.iterator(github.rest.issues.listComments, {})`,
+          `github.paginate?.iterator(github.rest.issues.listComments, {})`,
+          `github.paginate["iterator"](github.rest.issues.listComments, {})`,
+          `github["paginate"]?.["iterator"](github.rest.issues.listComments, {})`,
+          "github[`paginate`](github.rest.issues.listComments, {})",
+          "github.paginate[`iterator`](github.rest.issues.listComments, {})",
+          "github[`paginate`]?.[`iterator`](github.rest.issues.listComments, {})",
+          "const params = {}; github[`paginate`][`iterator`](github.rest.issues.listComments, params)",
+          `const params = {}; github.paginate.iterator(github.rest.issues.listComments, params)`,
+          `const rest = github.rest; github.paginate.iterator(rest.issues.listComments, {})`,
         ].map(code => ({ code, options: [{ checkPaginate: true }], errors: [{ messageId: "missingPaginatePerPage", data: { method: "issues.listComments" } }] })),
       ],
     });

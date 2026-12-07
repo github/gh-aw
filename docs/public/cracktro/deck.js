@@ -7615,7 +7615,7 @@
     const cards = [
       ["RESTRICTS", "Egress per step via allowed and blocked lists, plus a memory cap. Top-level network: is not inherited."],
       ["DOES NOT ISOLATE", "The workspace and /tmp/gh-aw stay writable; secrets you pass stay visible to the script."],
-      ["SUPPORTED", "run: steps on Linux with Docker · bash, sh, python · sequential only · AWF v0.29.15+"],
+      ["SUPPORTED", "run: steps on Linux with Docker · bash, sh, python or a literal {0} template · sequential only · AWF v0.29.15+"],
       ["EXPERIMENTAL", "Not yet a security boundary for untrusted code; sandbox mounts are disabled for now."],
     ].map(([t, b], i) => h("div", { class: "sbx-card", "--i": i }, h("i", {}, t), h("span", {}, b)));
     const bounds = h(
@@ -7654,7 +7654,7 @@
       under: "zero-secret-agents",
       experimental: "sandboxed run steps",
       notes:
-        "What: Two run: steps from one synthetic workflow, each in its own AWF sandbox (the Agent Workflow Firewall) with its own network policy. Install reaches only the python ecosystem; processing sets allowed: [] so all egress is denied, with a memory cap. Policies can also list blocked hosts, which win over a matching wildcard. The requests are simulated.\nWhy: Install and build scripts run third-party code too, so least privilege should not stop at the agent. It limits network egress only: the workspace stays writable, passed secrets stay visible, and while experimental it is not a security boundary for untrusted code.\nWhen: Use it for install, build or upload steps that need one registry or API, and declare each step's policy explicitly.",
+        "What: Two run: steps from one synthetic workflow, each in its own AWF sandbox (the Agent Workflow Firewall) with its own network policy. Install reaches only the python ecosystem; processing sets allowed: [] so all egress is denied, with a memory cap. Policies can also list blocked hosts, which win over a matching wildcard. The requests are simulated.\nWhy: Install and build scripts run third-party code too, so least privilege should not stop at the agent. It limits network egress only: the workspace stays writable, passed secrets stay visible, and while experimental it is not a security boundary for untrusted code.\nWhen: Use it for install, build or upload steps that need one registry or API, and declare each step's policy explicitly. Steps run with bash, sh or python, or a single-line custom shell template such as perl {0}; pwsh, powershell and cmd are rejected, as is the arc-dind runner topology.",
       enter(dir) {
         show(dir < 0 ? LAST : 0);
       },
@@ -28592,14 +28592,21 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
-        title: "Real Go Fan workflow",
-        file: ".github/workflows/go-fan.md",
-        first: 26,
-        lines: ['    title-prefix: "[go-fan] "', "- shared/go-source-analysis.md", "- shared/otlp.md", 'description: "Daily Go module usage reviewer - analyzes direct dependencies prioritizing recently updated ones"'],
-        mark: [26, 29],
-        note: "Go Fan files [go-fan] issues after reviewing direct Go dependencies, prioritizing recently updated ones.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L26-L29",
+        kind: "issue",
+        title: "Real Go Fan review recommendations",
+        file: "Issue #45415 body",
+        first: 38,
+        lines: [
+          "## Recommendations",
+          "1. (Quick) Use `GetVersion()` for the inspector client `Implementation.Version`.",
+          "2. (Quick) Replace emoji `Icon.Source` values with `(redacted) URIs, or remove `Icons`.",
+          '3. (Medium) Pilot structured output (`Out`) on one JSON-emitting tool (e.g. `audit-diff`) and fix the misleading "reserved slot" comment.',
+          "4. (Medium) Add `ServerOptions.KeepAlive` for the HTTP server path.",
+          "5. (Later) Track `v1.7.0` stable for the streamable body-size limit and conformance-tested behavior.",
+        ],
+        mark: [39, 40, 41],
+        note: "Go Fan's review of the MCP Go SDK ends with concrete recommendations ranked by effort, quick wins first, ready to hand to Copilot.",
+        href: "https://github.com/github/gh-aw/issues/45415",
       },
       under: "improvers",
       notes:

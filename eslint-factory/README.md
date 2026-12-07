@@ -115,7 +115,7 @@ negative controls and validated readable traces without live effects.
 | [`no-unguarded-async-timer-callback`](#no-unguarded-async-timer-callback) | Require async timer callbacks to wrap their entire body in try/catch |
 | [`require-finite-check-before-date-toisostring`](#require-finite-check-before-date-toisostring) | Validate dynamic dates before calling `toISOString()` or `toJSON()` |
 | [`require-null-check-with-typeof-object`](#require-null-check-with-typeof-object) | Require a null check for the same value alongside `typeof value === "object"` |
-| [`require-per-page-on-github-list-call`](#require-per-page-on-github-list-call) | Require explicit `per_page` values on paginated Octokit REST list calls |
+| [`require-per-page-on-github-list-call`](#require-per-page-on-github-list-call) | Require explicit `per_page` values on paginated Octokit REST calls |
 
 ### `no-ad-hoc-jsonl-parser`
 
@@ -575,6 +575,10 @@ Flagged forms:
 - `parseInt(value)`
 - `Number.parseInt(value)`
 - `globalThis.parseInt(value)`
+
+The rule also rejects statically known invalid radices, including values that coerce to zero and enable implicit base detection. Dynamic radix expressions are not evaluated; global-object paths such as `globalThis.Number.NaN`, `window.Number.NaN`, and `global.Number.NaN` are not checked.
+
+Optional calls and direct `.call` invocations are checked. `.apply` is checked when its argument list is an array literal without relevant spreads; unknown argument lists are out of scope. Aliases, destructured references, and `self.parseInt` are out of scope.
 
 Why: omitting the radix allows implicit base detection, which can silently accept prefixes such as `0x`.
 
@@ -1416,7 +1420,7 @@ Require validation of dynamic values passed to `new Date(...)` before calling `t
 
 ### `require-per-page-on-github-list-call`
 
-Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically invalid values such as `per_page: undefined`, `per_page: void 0`, `per_page: null`, and `per_page: 0` are also reported; dynamic values are allowed.
+Require an explicit `per_page` value on Octokit REST `list*` calls whose endpoints support pagination, `repos.compareCommits`, `repos.compareCommitsWithBasehead`, and `search.{issuesAndPullRequests,code,commits,repos,users,topics,labels}`. `repos.listLanguages` is excluded because it returns all languages and does not accept `per_page`. Statically invalid values such as `per_page: undefined`, `per_page: void 0`, `per_page: null`, and `per_page: 0` are also reported; dynamic values are allowed. Search calls intentionally using `per_page: 1` for counts are valid. Search results are capped at 1,000 even when paginating.
 
 The rule checks object literals, TypeScript-wrapped expressions, and local `const` object arguments that are not mutated or otherwise exposed. It also checks spreads of local object literals and `context.repo`. It does not report a call if an unresolved spread might supply `per_page`, or if a local argument may have been mutated. Set the rule option `{ checkPaginate: true }` to also check `github.paginate(listMethod, options)`. This check is off by default: pagination retrieves all pages, but the default page size of 30 can require more requests.
 

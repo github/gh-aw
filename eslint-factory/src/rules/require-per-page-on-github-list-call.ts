@@ -5,6 +5,8 @@ const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh
 // Only exclude endpoints documented without pagination parameters: listLanguages
 // returns a language-to-byte-count object, not a paginated list.
 const nonPaginatedRestListMethods = new Set(["repos.listLanguages"]);
+const paginatedNonListMethods = new Set(["search.issuesAndPullRequests", "search.code", "search.commits", "search.repos", "search.users", "search.topics", "search.labels", "repos.compareCommits", "repos.compareCommitsWithBasehead"]);
+const paginatedNonListMethodNames = new Set(Array.from(paginatedNonListMethods, method => method.slice(method.indexOf(".") + 1)));
 
 function memberName(member: TSESTree.MemberExpression): string | null {
   if (!member.computed && member.property.type === "Identifier") return member.property.name;
@@ -30,27 +32,51 @@ function destructuredProperty(identifier: TSESTree.Identifier, sourceCode: TSESL
   return name ? { name, init: def.node.init } : null;
 }
 
-function isRest(node: TSESTree.Expression, sourceCode: TSESLint.SourceCode): boolean {
+function isRest(node: TSESTree.Expression, sourceCode: TSESLint.SourceCode, seen = new Set<TSESLint.Scope.Variable>()): boolean {
+  node = unwrap(node);
   if (node.type === "MemberExpression") return memberName(node) === "rest";
   if (node.type !== "Identifier") return false;
-  return destructuredProperty(node, sourceCode)?.name === "rest";
+  if (destructuredProperty(node, sourceCode)?.name === "rest") return true;
+  const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+  const def = variable?.defs[0];
+  if (
+    !variable ||
+    seen.has(variable) ||
+    variable.defs.length !== 1 ||
+    def?.type !== "Variable" ||
+    def.parent.kind !== "const" ||
+    def.node.id.type !== "Identifier" ||
+    !def.node.init ||
+    variable.references.some(ref => !ref.init && ref.isWrite())
+  )
+    return false;
+  seen.add(variable);
+  return isRest(def.node.init, sourceCode, seen);
+}
+
+function isPaginate(callee: TSESTree.Expression): boolean {
+  if (callee.type !== "MemberExpression") return false;
+  const name = ASTUtils.getPropertyName(callee);
+  return name === "paginate" || (name === "iterator" && callee.object.type === "MemberExpression" && ASTUtils.getPropertyName(callee.object) === "paginate");
 }
 
 function isRestListCallee(callee: TSESTree.Node | undefined, sourceCode: TSESLint.SourceCode): string | null {
-  // Matches <client>.rest.<namespace>.list*(...)
+  // Matches paginated <client>.rest.<namespace> methods.
   if (callee?.type !== "MemberExpression") return null;
   const method = memberName(callee);
-  if (!method?.startsWith("list")) return null;
+  if (!method) return null;
+  if (!method.startsWith("list") && !paginatedNonListMethodNames.has(method)) return null;
   const ns = callee.object;
+  let name: string | null = null;
   if (ns.type === "MemberExpression") {
-    const name = memberName(ns);
-    return name && isRest(ns.object, sourceCode) ? `${name}.${method}` : null;
-  }
-  if (ns.type === "Identifier") {
+    name = isRest(ns.object, sourceCode) ? memberName(ns) : null;
+  } else if (ns.type === "Identifier") {
     const alias = destructuredProperty(ns, sourceCode);
-    return alias && isRest(alias.init, sourceCode) ? `${alias.name}.${method}` : null;
+    name = alias && isRest(alias.init, sourceCode) ? alias.name : null;
   }
-  return null;
+  if (!name) return null;
+  const qualified = `${name}.${method}`;
+  return method.startsWith("list") || paginatedNonListMethods.has(qualified) ? qualified : null;
 }
 
 export const requirePerPageOnGithubListCallRule = createRule({
@@ -58,12 +84,15 @@ export const requirePerPageOnGithubListCallRule = createRule({
   meta: {
     type: "problem",
     docs: {
-      description: "Require an explicit per_page on Octokit REST list* calls, otherwise only the default 30 items are returned.",
+      description: "Require an explicit per_page on paginated Octokit REST calls.",
     },
     schema: [{ type: "object", properties: { checkPaginate: { type: "boolean" } }, additionalProperties: false }],
     messages: {
       missingPerPage: "{{method}}() without per_page returns only the default 30 items. Pass per_page: 100; use a page loop or github.paginate to retrieve more results.",
+      missingSearchPerPage: "{{method}}() without per_page returns only the default 30 items. Pass an explicit per_page; search returns at most 1,000 results.",
       missingPaginatePerPage: "Paginating {{method}} without per_page requests only 30 items per page. Pass per_page: 100 to reduce requests.",
+      missingPaginateSearchPerPage: "Paginating {{method}} without per_page requests only 30 items per page. Pass an explicit per_page; search returns at most 1,000 results.",
+      missingComparePerPage: "{{method}} without per_page can return incomplete commit results. Pass an explicit per_page and account for compare endpoint pagination limits.",
     },
   },
   defaultOptions: [{ checkPaginate: false }],
@@ -139,7 +168,7 @@ export const requirePerPageOnGithubListCallRule = createRule({
           const parent = use.parent;
           if (parent?.type === "SpreadElement" && parent.parent.type === "ObjectExpression") return false;
           if (parent?.type !== "CallExpression") return true;
-          const paginate = checkPaginate && parent.callee.type === "MemberExpression" && ASTUtils.getPropertyName(parent.callee) === "paginate";
+          const paginate = checkPaginate && isPaginate(parent.callee);
           const index = paginate ? 1 : 0;
           return parent.arguments[index] !== use || !isRestListCallee(paginate ? parent.arguments[0] : parent.callee, context.sourceCode);
         })
@@ -150,7 +179,7 @@ export const requirePerPageOnGithubListCallRule = createRule({
 
     return {
       CallExpression(node: TSESTree.CallExpression) {
-        const paginate = checkPaginate && node.callee.type === "MemberExpression" && ASTUtils.getPropertyName(node.callee) === "paginate";
+        const paginate = checkPaginate && isPaginate(node.callee);
         if (!paginate && node.arguments.length === 0) return;
         const method = isRestListCallee(paginate ? node.arguments[0] : node.callee, context.sourceCode);
         if (!method || nonPaginatedRestListMethods.has(method)) return;
@@ -158,7 +187,10 @@ export const requirePerPageOnGithubListCallRule = createRule({
         if (!arg || arg.type === "SpreadElement") return;
         const object = argumentObject(arg);
         if (object && pageSize(object) !== "possiblySet") {
-          context.report({ node: node.callee, messageId: paginate ? "missingPaginatePerPage" : "missingPerPage", data: { method } });
+          const search = method.startsWith("search.");
+          const compare = method === "repos.compareCommits" || method === "repos.compareCommitsWithBasehead";
+          const messageId = compare ? "missingComparePerPage" : paginate ? (search ? "missingPaginateSearchPerPage" : "missingPaginatePerPage") : search ? "missingSearchPerPage" : "missingPerPage";
+          context.report({ node: node.callee, messageId, data: { method } });
         }
       },
     };

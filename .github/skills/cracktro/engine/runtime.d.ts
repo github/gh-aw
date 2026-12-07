@@ -418,8 +418,8 @@ declare namespace CracktroDeck {
 
   /** A bundled excerpt for the Show evidence panel; `evidence(cfg)` validates it and returns the slide's trigger button. */
   interface Evidence {
-    /** `yaml` (a workflow or config excerpt), `markdown` (a prompt, agent or docs excerpt), `diff` (a pull request diff) or `run` (a recorded run log); sets the panel label. `yaml` and `markdown` must link their exact lines at a pinned commit in code view. */
-    kind: "yaml" | "markdown" | "diff" | "run";
+    /** `yaml` (a workflow or config excerpt), `markdown` (a prompt, agent or docs excerpt), `issue` (lines of an issue body), `diff` (a pull request diff) or `run` (a recorded run log); sets the panel label. `yaml` and `markdown` must link their exact lines at a pinned commit in code view; `issue` must link `https://github.com/<owner>/<repo>/issues/<number>`. */
+    kind: "yaml" | "markdown" | "issue" | "diff" | "run";
     /** The panel heading. */
     title: string;
     /** Source path shown under the heading, e.g. `.github/workflows/example.md`. */
@@ -432,7 +432,7 @@ declare namespace CracktroDeck {
     mark?: number[];
     /** One sentence tying the highlighted lines to the slide's claim. */
     note?: string;
-    /** https link to the source; for `yaml`, a code-view blob permalink at a full commit SHA (`?plain=1`) whose `#L<first>-L<last>` anchor matches the excerpt. */
+    /** https link to the source; for `issue`, the issue URL; for `yaml` and `markdown`, a code-view blob permalink at a full commit SHA (`?plain=1`) whose `#L<first>-L<last>` anchor matches the excerpt. */
     href: string;
   }
 

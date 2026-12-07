@@ -13,6 +13,7 @@ Every workflow story and source-backed slide needs a visible evidence button whe
 
 - Source: a public file of the deck's repository (`$REPO`) that the test allowlists (`EVIDENCE_LINK` in `docs/tests/talk.spec.ts`): `.github/workflows/` (workflows, `shared/` imports, `.lock.yml`), `.github/aw/`, `.github/agents/` or `docs/src/content/docs/`, as `.md`, `.mdx`, `.yml` or `.yaml`. Never private repos or people. Go, JS and JSON sources stay out.
 - `kind`: `yaml` for frontmatter, config and lock-file lines; `markdown` for prompt, agent-instruction or docs prose. Both need the pinned code-view `href`.
+- `issue`: verbatim lines of a public `$REPO` issue body (line numbers from `gh api repos/$REPO/issues/<n> --jq .body | cat -n`), `href` `https://github.com/<owner>/<repo>/issues/<n>`, `file` like `Issue #<n> body`. Issues have no commit pin: `check` compares the live body, `repin` only re-locates the lines. Add the URL to the `content-rules.md` allowlist.
 - Excerpt: 3 to 10 **verbatim** contiguous lines (no edits, elisions or reindenting) so `evidence.mjs` can find it again.
 - `href`: `https://github.com/<owner>/<repo>/blob/<40-hex>/<path>?plain=1#L<first>-L<last>`. `?plain=1` opens code view; the runtime rejects anything else.
 - `mark`: 1 to 4 absolute line numbers carrying the slide's point; `note`: one sentence on what they do.

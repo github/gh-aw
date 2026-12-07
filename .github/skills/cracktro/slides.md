@@ -476,7 +476,7 @@ Experimental sandboxed run steps put individual deterministic workflow steps ins
 
 #### Keywords
 
-sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps
+sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps, shell, custom shell template
 
 #### Captions
 
@@ -1120,7 +1120,7 @@ A daily agent compares each Go dependency's releases with how the code uses it a
 
 #### Keywords
 
-Go, golang, dependencies, modules, releases, upgrades, show evidence
+Go, golang, dependencies, modules, releases, upgrades, review issue, recommendations, show evidence
 
 #### Captions
 
