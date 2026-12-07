@@ -14,7 +14,7 @@ export const requireRealpathSyncTryCatchRule = createRule({
       description:
         "Require fs.realpathSync calls in actions/setup/js scripts to be wrapped in try/catch. " +
         "realpathSync throws synchronously when the target path is missing, permissions are denied, or a symlink cycle is encountered; " +
-        "when checking path containment, treat failure as denial.",
+        "handle failure by propagating the error or using an appropriate fallback; for path containment, treat failure as denial.",
     },
     schema: [],
     messages: {

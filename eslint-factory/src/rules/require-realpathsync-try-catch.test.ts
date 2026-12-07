@@ -22,6 +22,7 @@ describe("require-realpathsync-try-catch", () => {
         `try { try {} finally { fs.realpathSync(path); } } catch (e) {}`,
         `try { function run() { try { fs.realpathSync(path); } catch (e) {} } } catch (e) {}`,
         `const fs = require("fs"); const native = fs.realpathSync.native; native(path);`,
+        `try { const run = () => fs.realpathSync(path); queueMicrotask(run); } catch (e) {}`,
       ],
       invalid: [],
     });
@@ -126,6 +127,10 @@ describe("require-realpathsync-try-catch", () => {
         },
         {
           code: `try { function run() { fs.realpathSync(path); } } catch (e) {}`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+        {
+          code: `try { function run() { return fs.realpathSync(path); } run(); } catch (e) {}`,
           errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
         },
       ],

@@ -700,8 +700,10 @@ Why: `realpathSync` throws synchronously when the target path is missing, permis
 **Out of scope:**
 - Objects whose `require` source is not the Node `fs` / `node:fs` module.
 - Aliases of `realpathSync.native` and multi-step aliases such as `const rp2 = rp` are not tracked.
-- Calls already inside a `try` block with a `catch` clause.
+- Calls inside a `try` block with a `catch` clause, unless a deferred boundary is recognized.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
+
+Function declarations are treated as deferred boundaries even if called synchronously inside the `try`. The rule does not follow callbacks stored in variables, so it may miss a deferred arrow or function expression declared inside a `try` and passed by reference.
 
 **Suggestions:** expression and return statements can be wrapped in `try/catch`. For a direct initializer of a single `const` or `let` identifier in a block, the suggestion hoists it as `let` and assigns inside the `try` to preserve its scope. Review the change from `const` to `let` before applying it. Multi-declarator statements, loop headers, top-level declarations, and other unsafe declaration forms receive no suggestion.
 
