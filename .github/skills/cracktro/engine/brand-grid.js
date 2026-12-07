@@ -103,6 +103,8 @@
   // ---------- helpers ----------
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const EPS = 1e-6;
+  // Keep rotation groups renderably spaced even after acceleration on long queues.
+  const OVERLAP_EVERY_MIN = 0.05;
   const isObj = v => v && typeof v === "object" && !Array.isArray(v);
   const merge = (a, b) => {
     const out = { ...a };
@@ -1201,7 +1203,7 @@
       const swapTimeOf = () => (T.swapOut + T.swapIn + T.waveSpread * 0.5) * swapK();
       const minEveryOf = () => Math.max(0.35, (exp + swapTimeOf()) / Math.max(1, G));
       const explicitOverlap = T.overlap && T.rotateEvery > 0;
-      let every = explicitOverlap ? T.rotateEvery : Math.max(minEveryOf(), T.rotateEvery ?? 1.6);
+      let every = explicitOverlap ? Math.max(OVERLAP_EVERY_MIN, T.rotateEvery) : Math.max(minEveryOf(), T.rotateEvery ?? 1.6);
       let gi = 0;
       // when each visible logo became fully visible (expansion entrants included), so no rotation cuts its exposure
       const fullAt = new Map();
@@ -1267,7 +1269,7 @@
         } else step.t1 = Math.max(step.t1, step.t0 + every);
         t = step.t1;
         exp = Math.max(expMin, exp * T.rotateAccelerate);
-        every = Math.max(explicitOverlap ? EPS : minEveryOf(), every * T.rotateAccelerate);
+        every = Math.max(explicitOverlap ? OVERLAP_EVERY_MIN : minEveryOf(), every * T.rotateAccelerate);
       }
       // let every visible throughput entrant (not only the last wave) reach its exposure before anything else changes
       const needed = Math.max(0, ...[...cur.keys()].filter(id => fullAt.has(id)).map(id => fullAt.get(id) + exp)) - t;

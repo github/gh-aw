@@ -152,6 +152,32 @@ test("overlap carries swaps between rotation groups without shortening exposure"
   for (const logo of BG.sample(p, p.marks.E).logos) if (fullAt.has(logo.id)) assert.ok(p.marks.E - fullAt.get(logo.id) >= p.options.timing.exposureMin - 1e-6, logo.id);
 });
 
+test("overlap rotation intervals keep a 0.05 s floor on long queues", () => {
+  const run = rotateEvery => deck(1024, { mode: "wall", reserve: { w: 420, h: 170 }, timing: { rotateEvery, overlap: true } });
+  const groupStarts = p => {
+    const seen = new Set();
+    const starts = [];
+    for (const st of p.steps.filter(step => step.phase === "D")) {
+      const before = seen.size;
+      for (const [id, it] of st.items) if (it.kind === "exit") seen.add(id);
+      if (seen.size > before) starts.push(st.t0);
+    }
+    return starts;
+  };
+  const floor = run(0.05).p;
+  for (const rotateEvery of [0.2, 0.001]) {
+    const { p, resolved } = run(rotateEvery);
+    const starts = groupStarts(p);
+    assert.ok(starts.length > 100, `${rotateEvery}: long queue rotates many groups`);
+    for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 0.05 - 1e-9, `${rotateEvery}: group ${i} starts ${starts[i] - starts[i - 1]}s after the previous one`);
+    const report = BG.validate(p, resolved);
+    assert.deepEqual(report.errors, []);
+    assert.deepEqual(report.warnings, []);
+    assert.ok(!p.notes.some(note => note.includes("not shown")));
+    if (rotateEvery < 0.05) assert.equal(p.steps.length, floor.steps.length, "an explicit interval below the floor is clamped to it");
+  }
+});
+
 test("logos only: frames carry no counter, the slide ends on an empty canvas and a counter option is rejected", () => {
   for (const n of [16, 1024]) {
     const p = deck(n).p;

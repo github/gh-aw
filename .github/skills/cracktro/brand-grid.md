@@ -85,7 +85,7 @@ Slides with at most capacity brands skip C and D. `plan.marks` holds each phase'
 | `anchors` | brand ids | Kept from recognition to the end, never rotated. |
 | `waves` | e.g. `[3, 8, 24]` | Explicit reveal group sizes. |
 | `easing` | name or `[x1, y1, x2, y2]` | `inOutCubic` by default. |
-| `timing` | `fade`, `move`, `stagger`, `waveSpread`, `hold`, `holdMin`, `accelerate`, `saturate`, `swapOut`, `swapIn`, `exposure`, `exposureMin`, `rotateEvery`, `overlap`, `rotateAccelerate`, `throughput`, `throughputMax`, `final`, `exitFade`, `exitSpread`, `conclude`, `dissolve`, `zoom`, `fill`, `grow`, `unitsOut` | See `DEFAULTS` in the engine. Set `overlap: true` (default `false`) to let the next group start at the rotation interval, even while earlier swaps are fading. A group still waits for its own logos to meet their exposure. |
+| `timing` | `fade`, `move`, `stagger`, `waveSpread`, `hold`, `holdMin`, `accelerate`, `saturate`, `swapOut`, `swapIn`, `exposure`, `exposureMin`, `rotateEvery`, `overlap`, `rotateAccelerate`, `throughput`, `throughputMax`, `final`, `exitFade`, `exitSpread`, `conclude`, `dissolve`, `zoom`, `fill`, `grow`, `unitsOut` | See `DEFAULTS` in the engine. Set `overlap: true` (default `false`) to start the next group while earlier swaps are fading. The interval starts at `rotateEvery` when set, with a floor of 0.05 s before and after acceleration. A group still waits for its own logos to meet their exposure. |
 | `scale` | `"auto"`, `true`, `false` | Scale sequence; `auto` is on for cohorts. |
 | `units` | `color` (`brand`, `neutral`), `neutral`, `pitchMax`, `pitchMin`, `size` | Unit squares. |
 | `spacing`, `density`, `optical`, `maxVisible`, `minLogoHeight` | | Grid density and optical balance. |
