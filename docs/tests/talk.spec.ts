@@ -982,7 +982,7 @@ test("publishes a social card for link previews", async ({ page, request }) => {
   expect(response.headers()["content-type"]).toContain("image/png");
 });
 
-// Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink].
+// Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink or issue link].
 // Regenerate with .github/skills/cracktro/refresh/evidence.mjs (repin rewrites these permalinks too).
 const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["GitHub Actions, in five steps", "A real plain Actions workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15"],
@@ -1060,7 +1060,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Semantic clustering", "Real grouping rule", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132"],
   ["Spec · Model · Test", "Real TLC test workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4"],
   ["Work queue, modeled", "Real work queue check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7"],
-  ["Go Fan", "Real Go Fan workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L26-L29"],
+  ["Go Fan", "Real Go Fan review recommendations", "https://github.com/github/gh-aw/issues/45415"],
   ["Delight", "Real Delight safe output", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32"],
   ["Continuous Web Accessibility", "Real accessibility audit step", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236"],
   ["Decide · Draft · Record", "Real ADR write scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95"],
@@ -1072,8 +1072,10 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["PR Sous Chef", "Real Copilot hand-off", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L125-L131"],
   ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L49-L56"],
 ];
-// The panel's source link reads "View lines <first>–<last> at commit <short SHA>".
+// The panel's source link reads "View lines <first>–<last> at commit <short SHA>", or "View issue #<number>" for an issue excerpt.
 const evidencePin = (href: string) => {
+  const issue = /\/issues\/(\d+)$/.exec(href);
+  if (issue) return { sha: "", first: 0, last: 0, link: new RegExp(`View issue #${issue[1]}`) };
   const [, sha, first, last] = /\/blob\/([0-9a-f]{7})[0-9a-f]{33}\/.*#L(\d+)-L(\d+)$/.exec(href)!;
   return { sha, first: Number(first), last: Number(last), link: new RegExp(`lines ${first}–${last} at commit ${sha}`) };
 };
@@ -1088,8 +1090,9 @@ test("publishes synthetic examples without profile assets or private source refe
   const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
   const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
   // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw files at a full commit SHA, in code view:
-  // workflows (including shared imports and lock files), .github/aw and .github/agents instructions, and docs pages.
-  const EVIDENCE_LINK = /https:\/\/github\.com\/github\/gh-aw\/blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+/g;
+  // workflows (including shared imports and lock files), .github/aw and .github/agents instructions, and docs pages;
+  // issue excerpts link the gh-aw issue whose body they quote.
+  const EVIDENCE_LINK = /https:\/\/github\.com\/github\/gh-aw\/(?:blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+|issues\/\d+)/g;
   expect(source.match(EVIDENCE_LINK)).toEqual(EVIDENCE_PERMALINKS.map(([, , href]) => href));
   const unpinned = source.replace(EVIDENCE_LINK, "");
   expect(unpinned.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();

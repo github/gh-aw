@@ -31,10 +31,12 @@
   // with an excerpt bundled in the deck (no network request) while the slide's clock and CSS animations hold still;
   // Esc or Close returns focus to the button and the demo resumes from the same point. A file excerpt (YAML or Markdown)
   // must link to its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown
-  // files show line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
-  const EVIDENCE_KINDS = { yaml: "YAML excerpt", markdown: "Markdown excerpt", diff: "Pull request diff", run: "Recorded run" };
+  // files show line numbers instead of rendering) and a matching #L<first>-L<last> anchor. An issue excerpt quotes
+  // lines of an issue body (numbered from 1) and links the issue itself.
+  const EVIDENCE_KINDS = { yaml: "YAML excerpt", markdown: "Markdown excerpt", issue: "Issue excerpt", diff: "Pull request diff", run: "Recorded run" };
   const EVIDENCE_FILE_KINDS = new Set(["yaml", "markdown"]);
   const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#?\s]+\?plain=1#L(\d+)(?:-L(\d+))?$/;
+  const EVIDENCE_ISSUE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/(\d+)$/;
   let evidenceShow = null; // set by create(): opens the panel for a config and its trigger button
   const evidenceCfg = new WeakMap(); // button -> config, so a linked presenter or audience window opens the same panel
   /** @param {CracktroDeck.Evidence} cfg */
@@ -54,6 +56,7 @@
       const pin = EVIDENCE_PIN.exec(href);
       if (!pin || +pin[2] !== first || +(pin[3] ?? pin[2]) !== last) fail(`href must link lines L${first}-L${last} at a pinned commit (full SHA) in code view (?plain=1)`);
     }
+    if (kind === "issue" && !EVIDENCE_ISSUE.test(href)) fail("href must link the issue itself (github.com/<owner>/<repo>/issues/<number>)");
     const b = h("button", {
       class: "evb",
       type: "button",
@@ -5720,6 +5723,7 @@
       const { kind, title, file, lines, first, mark = [], note, href } = cfg;
       const last = first + lines.length - 1,
         pin = EVIDENCE_PIN.exec(href),
+        issue = kind === "issue" && EVIDENCE_ISSUE.exec(href),
         range = first === last ? `line ${first}` : `lines ${first}–${last}`;
       const close = h("button", { class: "fz-x", type: "button", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: () => evd.close() }, "Close · Esc");
       evd.replaceChildren(
@@ -5739,7 +5743,7 @@
             })
           ),
           note ? h("p", { class: "evd-note" }, note) : null,
-          h("a", { class: "evd-src", href, target: "_blank", rel: "noopener noreferrer" }, pin ? `View ${range} at commit ${pin[1].slice(0, 7)} ↗` : "View the source ↗")
+          h("a", { class: "evd-src", href, target: "_blank", rel: "noopener noreferrer" }, pin ? `View ${range} at commit ${pin[1].slice(0, 7)} ↗` : issue ? `View issue #${issue[1]} ↗` : "View the source ↗")
         )
       );
       evdTrigger = trigger;
