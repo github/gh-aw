@@ -206,6 +206,21 @@ describe("require-fs-sync-try-catch", () => {
             },
           ],
         },
+        {
+          code: "const result = fs.writeFileSync('out', `line1\nline2`); consume(result);",
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "hoistConstInTryCatch",
+                  output:
+                    "let result;\ntry {\n  result = fs.writeFileSync('out', `line1\nline2`);\n} catch (err) {\n  // TODO: handle I/O failure for this fs.writeFileSync call.\n  throw new Error(\n    \"fs.writeFileSync failed: \" + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n} consume(result);",
+                },
+              ],
+            },
+          ],
+        },
       ],
     });
   });

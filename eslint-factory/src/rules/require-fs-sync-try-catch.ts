@@ -78,17 +78,16 @@ export const requireFsSyncTryCatchRule = createRule({
                     const startLine = target.loc?.start.line;
                     const stmtLine = startLine !== undefined ? (sourceCode.lines[startLine - 1] ?? "") : "";
                     const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
-                    const stmtText = canHoist ? `${sourceCode.getText(declarator.id)} = ${sourceCode.getText(node)};` : sourceCode.getText(target);
+                    // Insert the original call after indentation so multiline literals remain unchanged.
+                    const placeholder = "__gh_aw_hoisted_assignment__";
+                    const stmtText = canHoist ? placeholder : sourceCode.getText(target);
                     const hoisted = canHoist ? `let ${sourceCode.getText(declarator.id)};\n${indent}` : "";
-                    return fixer.replaceText(
-                      target,
-                      hoisted +
-                        buildTryCatchSuggestion(stmtText, {
-                          indent,
-                          todoComment: `TODO: handle I/O failure for this fs.${method} call.`,
-                          errorPrefix: `fs.${method} failed: `,
-                        })
-                    );
+                    const wrapped = buildTryCatchSuggestion(stmtText, {
+                      indent,
+                      todoComment: `TODO: handle I/O failure for this fs.${method} call.`,
+                      errorPrefix: `fs.${method} failed: `,
+                    });
+                    return fixer.replaceText(target, hoisted + (canHoist ? wrapped.replace(placeholder, () => `${sourceCode.getText(declarator.id)} = ${sourceCode.getText(node)};`) : wrapped));
                   },
                 },
               ]
