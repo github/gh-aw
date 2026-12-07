@@ -1004,7 +1004,7 @@ A compact syntax for label-based triggers: `on: issue labeled bug` or `on: pull_
 
 ### LSP (`tools.lsp`)
 
-Shared Language Server Protocol (LSP) configuration for agent code intelligence, post-agent structural diff evidence, or both. Native agent integration currently requires Copilot. Structural analysis is independent of native engine support. The legacy top-level `lsp:` field remains compatible; `gh aw fix` migrates it.
+Shared Language Server Protocol (LSP) configuration for native Copilot tools, symbol and refactoring MCP, and post-agent structural diff evidence. MCP and structural diffs do not require Copilot. `gh aw fix` migrates the legacy top-level `lsp` map to `tools.lsp.servers` for native use.
 
 See [Language Server Protocol](/gh-aw/reference/tools/#language-server-protocol-lsp) and [Structural diff evidence](/gh-aw/explanation/structural-diffs/).
 
@@ -1800,7 +1800,7 @@ An optional field under top-level `metadata:` frontmatter holding an absolute HT
 
 ### Graders (`graders:`)
 
-Non-LLM metrics over the redacted unified session. Ten fast built-ins run as pure computation in conclusion, even when `graders:` is omitted. Frontmatter can override thresholds, disable defaults, or opt into other built-ins. Custom JavaScript, including reserved operational-value JavaScript, runs only in the separate graders job. Built-ins use the `usage` artifact; combined custom results use `graders`. See [Graders Reference](/gh-aw/experimental/trace-graders/).
+Non-LLM metrics over the redacted unified session. Default built-ins run as pure computation in conclusion, even when `graders:` is omitted. Frontmatter can override thresholds, disable defaults, or opt into other built-ins. Custom JavaScript, including reserved operational-value JavaScript, runs only in the separate graders job. Built-ins use the `usage` artifact; combined custom results use `graders`. See [Graders Reference](/gh-aw/experimental/trace-graders/).
 
 ### Operational Value Grader (`graders.operational-value`)
 

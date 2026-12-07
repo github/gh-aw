@@ -5,6 +5,9 @@
 **Deciders:** Not recorded in PR evidence (PR authored by pelikhan)\
 **Pull Request:** [#84794](https://github.com/github/gh-aw/pull/84794)
 
+> This record describes the original proposal. For current configuration and
+> language coverage, see [`tools.lsp`](../src/content/docs/reference/tools.md#language-server-protocol-lsp).
+
 ## Context
 
 Before this PR, the top-level `lsp` field applied only to the Copilot engine. The PR body describes three consumers that need the same server selection and provisioning but are configured independently:

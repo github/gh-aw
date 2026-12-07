@@ -45,6 +45,8 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `PolicyEnv`, `IssuesEnv`, `PoolEnv`, `ProfileEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
 | `Settings`, `SettingsRetry`, `PoolSettings`, `IssuesSettings` | struct | Parsed `aw.json` `work_queue` settings. A pool's omitted `frequency` uses `DefaultFrequency`. |
 | `ProtocolError` | struct | Error carrying a stable protocol error code. |
+| `WorkSteerOperation` | struct | Ledger operation recording a maintainer instruction posted on a Work issue. |
+| `WorkSteering` | struct | Recorded maintainer steering message associated with a Work item. |
 
 ### Constants and Variables
 
@@ -140,6 +142,9 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 |----------|-----------|-------------|
 | `RenderPool` | `func RenderPool(state Projection, pool string) string` | Renders the pool's tasks as a Markdown kanban table with Todo, In progress, Done, and Not planned columns. Cards use FIFO order, with available tasks ordered by priority; each column is capped at `RenderBoardRows` cards with overflow indicated. An empty pool renders `No tasks in pool \`<pool>\`.`. The function is pure and byte-identical to `work_queue_render.cjs`'s `renderPool`. |
 
+The internal method `limitedOutput.Write` enforces bounded subprocess output
+and is excluded from the public API because its receiver is private.
+
 ## Usage Example
 
 ```go
@@ -169,7 +174,7 @@ Scheduling is priority then FIFO inside one pool, bounded by pool concurrency; p
 
 ## Dependencies
 
-Core serialization and ledger logic use the Go standard library. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
+Core serialization and ledger logic use the Go standard library. Settings parsing uses `pkg/parser`. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
 
 ## Concurrency
 

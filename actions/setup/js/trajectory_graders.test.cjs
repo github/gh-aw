@@ -545,6 +545,29 @@ describe("trajectory projections", () => {
       expect(result.details).toContain("action-2");
     });
 
+    it("counts reachable nodes in cycles without counting disconnected or reversed paths", () => {
+      const targets = ["root", "reachable", "disconnected", "reversed"];
+      const cyclicTrace = {
+        trajectoryIR: {
+          events: targets.map(ref => ({ kind: "safe_output", ref })),
+          actions: targets.map(id => ({ id, consequential: true })),
+          toolCalls: [],
+          observations: [{ id: "root" }],
+          provenanceEdges: [
+            { from: "root", to: "reachable" },
+            { from: "reachable", to: "root" },
+            { from: "disconnected", to: "disconnected" },
+            { from: "reversed", to: "root" },
+          ],
+        },
+      };
+      for (const id of ["end-to-end-lineage-completeness", "action-provenance-coverage"]) {
+        const result = runBacklogGrader(id, cyclicTrace);
+        expect(result.value).toBe(0.5);
+        expect(result.details).toContain("disconnected, reversed");
+      }
+    });
+
     it.each([
       ["end-to-end-lineage-completeness", { trajectoryIR: { events: [], provenanceEdges: [] } }],
       ["action-provenance-coverage", { trajectoryIR: { actions: [{ id: "read-1", type: "read", consequential: false }], provenanceEdges: [], toolCalls: [], observations: [] } }],
@@ -1060,11 +1083,9 @@ describe("trajectory projections", () => {
       const trace = { ir: { states, events } };
       expect(runTrajectoryBuiltin("state-revisit-probability-rep", trace).value).toBeCloseTo((8 - 3) / 8);
       expect(runTrajectoryBuiltin("recurrence-rate", trace).value).toBeCloseTo(14 / 56);
-      for (const id of ["recurrence-determinism", "recurrence-laminarity", "recurrence-trapping-time"]) {
-        const result = runTrajectoryBuiltin(id, trace);
-        expect(result.status).toBe("pass");
-        expect(typeof result.value).toBe("number");
-      }
+      expect(runTrajectoryBuiltin("recurrence-determinism", trace)).toMatchObject({ value: 8 / 14, details: expect.stringContaining("longest diagonal lines: 2, 2") });
+      expect(runTrajectoryBuiltin("recurrence-laminarity", trace)).toMatchObject({ value: 4 / 14, details: expect.stringContaining("longest vertical lines: 2, 2") });
+      expect(runTrajectoryBuiltin("recurrence-trapping-time", trace)).toMatchObject({ value: 2, details: expect.stringContaining("verticalLines=2 totalVerticalLength=4") });
     });
 
     it("computes event sequence complexity graders over the canonical IR", () => {

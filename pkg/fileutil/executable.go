@@ -25,7 +25,10 @@ func ValidateExecutablePath(path string) (string, error) {
 
 	resolvedPath, err := filepath.EvalSymlinks(cleanPath)
 	if err == nil {
-		cleanPath = resolvedPath
+		cleanPath, err = ValidateAbsolutePath(resolvedPath)
+		if err != nil {
+			return "", fmt.Errorf("invalid resolved executable path: %w", err)
+		}
 	} else if errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("executable path %q does not exist", path)
 	} else {

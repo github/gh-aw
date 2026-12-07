@@ -31,10 +31,55 @@
   // with an excerpt bundled in the deck (no network request) while the slide's clock and CSS animations hold still;
   // Esc or Close returns focus to the button and the demo resumes from the same point. A file excerpt (YAML or Markdown)
   // must link to its exact lines at a pinned commit: a blob permalink with a full SHA, ?plain=1 (code view, so Markdown
-  // files show line numbers instead of rendering) and a matching #L<first>-L<last> anchor.
-  const EVIDENCE_KINDS = { yaml: "YAML excerpt", markdown: "Markdown excerpt", diff: "Pull request diff", run: "Recorded run" };
+  // files show line numbers instead of rendering) and a matching #L<first>-L<last> anchor. A generated-item excerpt
+  // (issue, pull request or comment a workflow posted) quotes lines of its body (numbered from 1), renders them as
+  // light Markdown, links the item itself, may state its `outcome` (closed as completed, merged, resolved) and may
+  // nest the workflow `source` excerpt that produced it.
+  const EVIDENCE_KINDS = {
+    yaml: "YAML excerpt",
+    markdown: "Markdown excerpt",
+    issue: "Generated issue",
+    pull: "Generated pull request",
+    comment: "Generated comment",
+    review: "Generated review comment",
+    discussion: "Generated discussion",
+    diff: "Pull request diff",
+    run: "Recorded run",
+  };
   const EVIDENCE_FILE_KINDS = new Set(["yaml", "markdown"]);
   const EVIDENCE_PIN = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/blob\/([0-9a-f]{40})\/[^#?\s]+\?plain=1#L(\d+)(?:-L(\d+))?$/;
+  // Generated items link the item itself: issue /issues/<n>; pull /pull/<n>; comment (issue or pull request conversation)
+  // /issues|pull/<n>#issuecomment-<id>; review (pull request review comment) /pull/<n>#discussion_r<id>; discussion
+  // /discussions/<n>, or a discussion comment /discussions/<n>#discussioncomment-<id>. [regex, link text]
+  const GH = String.raw`^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/`;
+  const EVIDENCE_ITEM = {
+    issue: [new RegExp(`${GH}issues\\/(\\d+)$`), "issue"],
+    pull: [new RegExp(`${GH}pull\\/(\\d+)$`), "pull request"],
+    comment: [new RegExp(`${GH}(?:issues|pull)\\/(\\d+)#issuecomment-\\d+$`), "comment on"],
+    review: [new RegExp(`${GH}pull\\/(\\d+)#discussion_r\\d+$`), "review comment on"],
+    discussion: [new RegExp(`${GH}discussions\\/(\\d+)(?:#discussioncomment-\\d+)?$`), "discussion"],
+  };
+  // Light Markdown for one generated-item body line: heading, list, task box and quote markers, **bold**, `code`, [text](link)
+  // as text. Builds DOM nodes (never innerHTML) so item text cannot inject markup.
+  const evdMd = text => {
+    const ln = String(text || "");
+    let m = /^(\s*)(#{1,6})\s+(.*)$/.exec(ln),
+      cls = "evd-p",
+      lead = "",
+      body = ln;
+    if (m) ((cls = `evd-p evd-h${Math.min(m[2].length, 4)}`), (lead = m[1]), (body = m[3]));
+    else if ((m = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(ln))) ((lead = `${m[1]}${m[2] === " " ? "☐" : "☑"} `), (body = m[3]));
+    else if ((m = /^(\s*)[-*+]\s+(.*)$/.exec(ln))) ((lead = `${m[1]}• `), (body = m[2]));
+    else if ((m = /^(\s*)>\s?(.*)$/.exec(ln))) ((cls = "evd-p evd-q"), (lead = m[1]), (body = m[2]));
+    const kids = lead ? [lead] : [];
+    for (const t of body.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
+      if (!t) continue;
+      if (t.startsWith("**") && t.endsWith("**") && t.length > 4) kids.push(h("strong", {}, t.slice(2, -2)));
+      else if (t.startsWith("`") && t.endsWith("`") && t.length > 2) kids.push(h("code", {}, t.slice(1, -1)));
+      else kids.push(t.replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, "$1"));
+    }
+    return h("span", { class: cls }, ...(kids.length ? kids : [" "]));
+  };
   let evidenceShow = null; // set by create(): opens the panel for a config and its trigger button
   const evidenceCfg = new WeakMap(); // button -> config, so a linked presenter or audience window opens the same panel
   /** @param {CracktroDeck.Evidence} cfg */
@@ -50,9 +95,20 @@
     const last = first + lines.length - 1;
     if (mark.some(n => !Number.isInteger(n) || n < first || n > last)) fail(`mark lines must lie in ${first}-${last}`);
     if (!/^https:\/\//.test(href || "")) fail("href must be an https link to the source");
-    if (EVIDENCE_FILE_KINDS.has(kind)) {
-      const pin = EVIDENCE_PIN.exec(href);
-      if (!pin || +pin[2] !== first || +(pin[3] ?? pin[2]) !== last) fail(`href must link lines L${first}-L${last} at a pinned commit (full SHA) in code view (?plain=1)`);
+    const pinned = (src, l0, n) => {
+      const pin = EVIDENCE_PIN.exec(src);
+      if (!pin || +pin[2] !== l0 || +(pin[3] ?? pin[2]) !== l0 + n - 1) fail(`href must link lines L${l0}-L${l0 + n - 1} at a pinned commit (full SHA) in code view (?plain=1)`);
+    };
+    if (EVIDENCE_FILE_KINDS.has(kind)) pinned(href, first, lines.length);
+    if (EVIDENCE_ITEM[kind] && !EVIDENCE_ITEM[kind][0].test(href)) fail(`href must link the generated ${kind} itself (${EVIDENCE_ITEM[kind][0].source})`);
+    const { source, outcome } = cfg;
+    if (outcome != null && (typeof outcome !== "string" || !outcome || !EVIDENCE_ITEM[kind])) fail("outcome is a short status string for generated items only");
+    if (source) {
+      if (!EVIDENCE_ITEM[kind]) fail(`source is only for generated items (${Object.keys(EVIDENCE_ITEM).join(", ")})`);
+      const { lines: sl, first: sf, mark: sm = [] } = source;
+      if (!Array.isArray(sl) || !sl.length || sl.some(l => typeof l !== "string") || !Number.isInteger(sf) || sf < 1) fail("source needs lines and a 1-based first line");
+      if (sm.some(n => !Number.isInteger(n) || n < sf || n > sf + sl.length - 1)) fail(`source mark lines must lie in ${sf}-${sf + sl.length - 1}`);
+      pinned(source.href, sf, sl.length);
     }
     const b = h("button", {
       class: "evb",
@@ -849,9 +905,7 @@
       else columns.push({ gi: [gi], cols: cols[gi] });
     });
     const totalCols = columns.reduce((a, c) => a + c.cols, 0);
-    const fitH = Math.min(
-      ...columns.map(c => (height - c.gi.reduce((a, gi) => a + heads[gi] + PAD, 0) - BOXGAP * (c.gi.length - 1)) / c.gi.reduce((a, gi) => a + rows[gi], 0) - LAB)
-    );
+    const fitH = Math.min(...columns.map(c => (height - c.gi.reduce((a, gi) => a + heads[gi] + PAD, 0) - BOXGAP * (c.gi.length - 1)) / c.gi.reduce((a, gi) => a + rows[gi], 0) - LAB));
     const maxW = Math.max(1, ...groups.flatMap(g => g.members.map(m => m.weight ?? 1)));
     const el = h("div", { class: "cw" + (rowsLayout ? " cw-rows" : ""), style: `width:${width}px;height:${height}px` });
     if (legend && legend.length)
@@ -876,10 +930,7 @@
       const face = awWho(m, n);
       const r = cell * (0.27 + 0.13 * Math.sqrt((m.weight ?? 1) / maxW));
       const ring = (m.colors && m.colors.length ? m.colors : [c]).slice(0, 8);
-      const conic =
-        ring.length > 1
-          ? `conic-gradient(${ring.map((k, i) => `${k} ${(i / ring.length) * 360}deg ${((i + 1) / ring.length) * 360}deg`).join(",")})`
-          : `conic-gradient(${ring[0]}, transparent 70%, ${ring[0]})`;
+      const conic = ring.length > 1 ? `conic-gradient(${ring.map((k, i) => `${k} ${(i / ring.length) * 360}deg ${((i + 1) / ring.length) * 360}deg`).join(",")})` : `conic-gradient(${ring[0]}, transparent 70%, ${ring[0]})`;
       const b = h(
         "div",
         { class: "cw-b", style: `width:${2 * r}px;height:${2 * r}px;--ring:${conic};--c:${c};--i:${n};--spin:${5 + (n % 4)}s`, title: [face.label, face.sub].filter(Boolean).join(" · ") },
@@ -917,15 +968,7 @@
           const g = groups[gi],
             c = g.color || "#4493f8",
             bh = hs[si];
-          el.append(
-            h(
-              "div",
-              { class: "cw-box", style: `left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${c};--i:${bi++}` },
-              h("b", {}, g.name),
-              h("span", {}, String(g.members.length)),
-              hostChip(g, gi)
-            )
-          );
+          el.append(h("div", { class: "cw-box", style: `left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${c};--i:${bi++}` }, h("b", {}, g.name), h("span", {}, String(g.members.length)), hostChip(g, gi)));
           g.members.forEach((m, mi) => {
             const col = mi % cols[gi],
               row = Math.floor(mi / cols[gi]);
@@ -2708,6 +2751,16 @@
   .evd-m { color: #79c0ff; user-select: none; }
   mark.evd-l { background: #4493f829; border-left-color: #4493f8; color: #f0f6fc; font-weight: 700; }
   mark.evd-l .evd-n { color: #79c0ff; }
+  .evd-md { font: 500 clamp(15px, 1.4vw, 23px)/1.5 var(--sans); background: #0d1117; }
+  .evd-md .evd-l { white-space: pre-wrap; }
+  .evd-md .evd-n { font: 500 .8em/1.9 var(--mono); }
+  .evd-md code { padding: 0 .3em; border-radius: 6px; background: #6e768166; font: .9em var(--mono); }
+  .evd-h1, .evd-h2 { font-size: 1.2em; font-weight: 700; }
+  .evd-h3, .evd-h4 { font-weight: 700; }
+  .evd-q { color: #9198a1; }
+  .evd-o { display: inline-block; margin-right: 1ch; padding: .15em .7em; border-radius: 999px; background: #8957e5; color: #fff; font-weight: 700; }
+  .evd-gen { display: flex; flex-direction: column; gap: clamp(8px, 1.2vh, 14px); padding-top: clamp(10px, 1.6vh, 18px); border-top: 1px solid #3d444d; }
+  .evd-gen .evd-code { font-size: clamp(14px, 1.3vw, 21px); }
   .evd-note { margin: 0; font: 500 clamp(16px, 1.45vw, 23px)/1.4 var(--sans); color: #c9d1d9; }
   .evd-src { align-self: flex-start; font: 600 clamp(14px, 1.2vw, 19px)/1.3 var(--mono); color: #79c0ff; text-underline-offset: 4px; }
   .evd-src:focus-visible, .evd .fz-x:focus-visible { outline: 3px solid #ab7df8; outline-offset: 3px; }
@@ -5717,29 +5770,49 @@
       for (const d of [fz, smp, shr]) if (d.open) d.close();
       // a peer's panel leaves this audience window's kiosk view as it is
       if (kiosk && !peer) setKiosk(false);
-      const { kind, title, file, lines, first, mark = [], note, href } = cfg;
-      const last = first + lines.length - 1,
-        pin = EVIDENCE_PIN.exec(href),
-        range = first === last ? `line ${first}` : `lines ${first}–${last}`;
+      const { kind, title, file, lines, first, mark = [], note, href, outcome, source } = cfg;
+      const span = (a, b) => (a === b ? `line ${a}` : `lines ${a}–${b}`),
+        last = first + lines.length - 1,
+        range = span(first, last),
+        item = EVIDENCE_ITEM[kind],
+        num = item?.[0].exec(href)?.[1];
       const close = h("button", { class: "fz-x", type: "button", "aria-keyshortcuts": "Escape", title: "Close (Esc)", onclick: () => evd.close() }, "Close · Esc");
+      // numbered excerpt lines; marked lines become <mark>; md renders a generated item's body as light Markdown
+      const excerpt = (ls, l0, marks, label, md) =>
+        h(
+          "pre",
+          { class: md ? "evd-code evd-md" : "evd-code", tabIndex: 0, "aria-label": `${label}, ${span(l0, l0 + ls.length - 1)}${marks.length ? `; highlighted: ${marks.join(", ")}` : ""}` },
+          ls.map((text, i) => {
+            const n = l0 + i,
+              on = marks.includes(n);
+            return h(on ? "mark" : "span", { class: "evd-l", "data-line": n }, h("span", { class: "evd-n" }, String(n)), h("span", { class: "evd-m", "aria-hidden": "true" }, on ? "▶" : ""), md ? evdMd(text) : text || " ");
+          })
+        );
+      const pinLink = (src, l0, l1) => {
+        const pin = EVIDENCE_PIN.exec(src);
+        return h("a", { class: "evd-src", href: src, target: "_blank", rel: "noopener noreferrer" }, pin ? `View ${span(l0, l1)} at commit ${pin[1].slice(0, 7)} ↗` : "View the source ↗");
+      };
+      const srcLast = source ? source.first + source.lines.length - 1 : 0;
       evd.replaceChildren(
         h(
           "div",
           { class: "evd-b" },
           h("div", { class: "evd-bar" }, h("p", { class: "evd-k" }, `Evidence · ${EVIDENCE_KINDS[kind]}`), close),
           h("h2", { class: "evd-t", id: "evd-t" }, title),
-          file ? h("p", { class: "evd-f" }, `${file} · ${range}`) : null,
-          h(
-            "pre",
-            { class: "evd-code", tabIndex: 0, "aria-label": `${EVIDENCE_KINDS[kind]}, ${range}${mark.length ? `; highlighted: ${mark.join(", ")}` : ""}` },
-            lines.map((text, i) => {
-              const n = first + i,
-                on = mark.includes(n);
-              return h(on ? "mark" : "span", { class: "evd-l", "data-line": n }, h("span", { class: "evd-n" }, String(n)), h("span", { class: "evd-m", "aria-hidden": "true" }, on ? "▶" : ""), text || " ");
-            })
-          ),
+          file || outcome ? h("p", { class: "evd-f" }, outcome ? h("span", { class: "evd-o" }, `✓ ${outcome}`) : null, file ? `${file} · ${range}` : null) : null,
+          excerpt(lines, first, mark, EVIDENCE_KINDS[kind], !!item),
           note ? h("p", { class: "evd-note" }, note) : null,
-          h("a", { class: "evd-src", href, target: "_blank", rel: "noopener noreferrer" }, pin ? `View ${range} at commit ${pin[1].slice(0, 7)} ↗` : "View the source ↗")
+          item ? h("a", { class: "evd-src", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${item[1]} #${num} ↗`) : pinLink(href, first, last),
+          source
+            ? h(
+                "section",
+                { class: "evd-gen", "aria-label": "Generated by" },
+                h("p", { class: "evd-f" }, `Generated by · ${source.file ? `${source.file} · ` : ""}${span(source.first, srcLast)}`),
+                excerpt(source.lines, source.first, source.mark || [], EVIDENCE_KINDS[source.kind] || "Workflow source", false),
+                source.note ? h("p", { class: "evd-note" }, source.note) : null,
+                pinLink(source.href, source.first, srcLast)
+              )
+            : null
         )
       );
       evdTrigger = trigger;
@@ -6526,14 +6599,7 @@
       shrAsEmbed = shrMode("embed"),
       shrAsPdf = shrMode("pdf"),
       shrAsVideo = shrMode("video"),
-      shrSeg = h(
-        "div",
-        { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" },
-        h("label", {}, shrAsLink, "Link"),
-        h("label", {}, shrAsEmbed, "Embed"),
-        h("label", {}, shrAsPdf, "PDF"),
-        h("label", {}, shrAsVideo, "Video")
-      );
+      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"), h("label", {}, shrAsPdf, "PDF"), h("label", {}, shrAsVideo, "Video"));
     const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => (pdfOff.clear(), shrPaint()) });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
@@ -6627,7 +6693,15 @@
       shrVidOpts = h("div", { class: "shr-g" }, ...(config.sound ? [vidSound.el] : []), vidCc.el, vidVoice.el, ...(MIC_OK ? [vidMic.el] : [])),
       shrMic = h(
         "select",
-        { class: "shr-sel", id: "shr-mic", onchange: () => { try { localStorage.setItem(MIC_KEY, shrMic.value); } catch {} } },
+        {
+          class: "shr-sel",
+          id: "shr-mic",
+          onchange: () => {
+            try {
+              localStorage.setItem(MIC_KEY, shrMic.value);
+            } catch {}
+          },
+        },
         h("option", { value: "" }, "Default microphone")
       ),
       shrMicRow = h("label", { class: "shr-tl", for: "shr-mic" }, "Mic", shrMic),
@@ -7081,10 +7155,7 @@
         if (!ask) return;
         vidMic.input.checked = false;
         shrPaint();
-        pdfSay(
-          e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`,
-          true
-        );
+        pdfSay(e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`, true);
       } finally {
         for (const t of probe?.getTracks() || []) t.stop();
       }
@@ -7193,7 +7264,12 @@
           try {
             mic = await navigator.mediaDevices.getUserMedia({ audio: { ...(micId ? { deviceId: { exact: micId } } : {}), echoCancellation: true, noiseSuppression: true } });
           } catch (e) {
-            throw Object.assign(new Error(`Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`), { name: "VidMic" });
+            throw Object.assign(
+              new Error(
+                `Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`
+              ),
+              { name: "VidMic" }
+            );
           }
           const tab = stream.getAudioTracks();
           if (tab.length) {
@@ -7248,7 +7324,7 @@
           await wait(VID_IN_MS + STEP);
           for (let k = 0; k < 60 && !run.stop; k++) {
             // a timed slide (Brand Grid) reports how long its autoplay still runs: let it finish rather than skip it
-            for (let r; !run.stop && (r = slides[cur].remaining?.() || 0) > 0; ) await wait(Math.min(r, 1000));
+            for (let r; !run.stop && (r = slides[cur].remaining?.() || 0) > 0;) await wait(Math.min(r, 1000));
             if (run.stop || !slides[cur].onNext?.()) break;
             sfx.touch?.();
             sfx.step?.(1);

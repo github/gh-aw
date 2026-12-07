@@ -40,6 +40,7 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 | `ScheduleParser` | struct | Converts natural-language schedules to cron expressions |
 | `DeprecatedField` | struct | A deprecated frontmatter field with migration guidance |
 | `FileReader` | func type | `func(filePath string) ([]byte, error)` — abstraction for file reading |
+| `FrontmatterOption` | struct | Import context used when validating imported frontmatter constants; construct it with `WithFrontmatterImports`. |
 | `InlineSubAgent` | struct | A single inline sub-agent definition extracted via the `## agent: \`name\`` syntax |
 | `InlineSkill` | struct | A single inline skill definition extracted via the `## skill: \`name\`` syntax |
 | `MarkdownMetadataBlock` | struct | Authored document or inline agent/skill metadata frontmatter, including its source and parse error |
@@ -58,7 +59,6 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 | `ExtractMarkdownContent` | `func(content string) (string, error)` | Returns the markdown body (everything after frontmatter) |
 | `ExtractMarkdownSection` | `func(content, sectionName string) (string, error)` | Extracts a named `##` section from markdown |
 | `ExtractWorkflowNameFromMarkdownBody` | `func(markdownBody, virtualPath string) (string, error)` | Derives the workflow name from the first `#` heading |
-| `ExtractWorkflowNameFromContent` | `func(content, virtualPath string) (string, error)` | Combines frontmatter extraction and name derivation |
 | `ExtractMarkdownMetadataBlocks` | `func(content string) []MarkdownMetadataBlock` | Extracts document-level and inline agent/skill metadata blocks, stopping at each first closing fence |
 | `CompileMarkdownMetadata` | `func(source string) (any, error)` | Parses bounded YAML metadata into JSON-compatible values without runtime YAML parsing |
 | `CompileAgentMetadata` | `func(source string) (any, error)` | Compiles agent metadata and retains only the supported `name`, `model`, and `tools` fields when the value is a mapping |
@@ -250,7 +250,10 @@ Inline skills are secondary skill definitions embedded in the same markdown file
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `ActionPinSourceVersions` | `func(content []byte) map[string]string` | Collects inline version labels for SHA-pinned action references in YAML. |
+| `ExpandIncludesWithSeparatedToolsAndMCPServers` | `func(content, baseDir string, caches ...*ImportCache) (string, string, []string, error)` | Expands included tools and MCP servers independently and returns the visited files. |
+| `ExtractMarkdownBody` | `func(content string) (string, error)` | Strips frontmatter without decoding YAML after frontmatter has already been validated. |
 | `LegacyModelRoutingWarning` | `func(frontmatter map[string]any) string` | Describes the authored main-agent model-routing declaration, excluding synthesized router settings. |
+| `WithFrontmatterImports` | `func(baseDir string, cache *ImportCache) FrontmatterOption` | Creates the import context for frontmatter constant validation. |
 | `ImportCache.ResolvedLocalFiles` | `func() []string` | Returns canonical filenames resolved in local-only mode, independently of display paths and section selectors. |
 | `ImportCache.SetLocalOnlyRoot` | `func(root string)` | Enables local-only import resolution, rejecting remote dependencies and local imports outside the configured root. |
 | `ExtractSubAgentModels` | `func(body string) []SubAgentModel` | Reads model declarations from inline sub-agent frontmatter; malformed frontmatter is handled as an advisory. |
@@ -267,6 +270,7 @@ Inline skills are secondary skill definitions embedded in the same markdown file
 | `LegacyIncludeDirectivePattern` | `*regexp.Regexp` | Matches legacy `@import`/`@include` forms |
 | `DefaultFileReader` | `FileReader` | Default parser reader, including confined native import-cache reads |
 | `RepoConfigSchema` | `string` | Embedded JSON schema for repo-level configuration |
+| `ErrRemovedGitHubRepos` | `error` | Migration error for the removed `tools.github.repos` alias; use `tools.github.allowed-repos`. |
 
 ## Usage Examples
 
@@ -350,6 +354,10 @@ Import caching is crucial for performance and cycle detection. The `ImportCache`
 - `github.com/github/gh-aw/pkg/sliceutil` — slice helper utilities for validation and merging
 - `github.com/github/gh-aw/pkg/stringutil` — string normalization and ANSI/format helpers
 - `github.com/github/gh-aw/pkg/syncutil` — thread-safe one-shot caching (used for lazy JSON schema compilation)
+- `github.com/github/gh-aw/pkg/workflow/actionslanguageservice` — Actions expression parsing used in frontmatter and import processing
+- `github.com/github/gh-aw/pkg/ctxutil` — non-nil `context.Context` fallback for optional context options
+- `github.com/github/gh-aw/pkg/githubapi` — repository-standard go-gh REST client options
+- `github.com/github/gh-aw/pkg/validationerror` — structured validation errors exposed by parsing APIs
 
 **Test-only**:
 - `github.com/github/gh-aw/pkg/testutil` — shared test fixtures and assertion helpers used by parser package tests

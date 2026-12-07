@@ -173,9 +173,14 @@ instructions.
 Read `/tmp/gh-aw/agent/smoke-work-queue-claim.json` with `cat`. A trusted step
 derived it from the ledger: `outcome` is `completed`, or `failed` for the first
 attempt of a `smoke_mode: "fail-once"` Work, and `message` is the exact
-continuation text naming this Work. Call `request_continuation` once with the
-Claim's `claim_handle` and that `message`, then call `work_queue_claim_finish`
-once with the same `claim_handle` and that `outcome`. Make both calls on every
+continuation text naming this Work. Request the continuation once by piping
+that file, so the message is never retyped:
+`cat /tmp/gh-aw/agent/smoke-work-queue-claim.json | safeoutputs request_continuation --claim_handle HANDLE --message .`,
+replacing `HANDLE` with the Claim's `claim_handle`; `--message .` takes the
+file's `message` field. The assigned Claim's own `continuation.message` names
+its parent Work and is never the message to send. Then call
+`work_queue_claim_finish` once with the same `claim_handle` and the file's
+`outcome`. Make both calls on every
 Claim, including a `failed` one: a completed root or first-hop Claim admits one
 successor Work into the queue; a failed finish drops the request and returns
 the Work for one retry; a Claim whose `continuation.remaining` is 0 has no

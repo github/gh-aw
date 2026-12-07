@@ -32,3 +32,5 @@ searching expression references, plus `ReplaceAllString` and
 ## Dependencies
 
 The parser follows the pinned Actions language grammar and is used by workflow AST and security-analysis packages.
+
+**Internal dependency**: `github.com/github/gh-aw/pkg/logger` provides debug logging.

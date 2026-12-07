@@ -37,6 +37,9 @@ The `atif` package reads one versioned unified-session JSONL stream and converts
 | `SchemaVersion` | untyped string | `"ATIF-v1.8"` | Schema version written to trajectories. |
 | `MaxSessionBytes` | untyped integer | `64 * 1024 * 1024` | Maximum input size accepted by `Convert`. |
 
+The internal `lastByteReader.Read` method tracks the last byte read by the
+converter and is excluded from the public API because its receiver is private.
+
 ## Usage Example
 
 ```go

@@ -10,7 +10,7 @@ Structural diff analysis records mechanically similar edits for review. It borro
 
 ## Collection and isolation
 
-When structural diffs are enabled, gh-aw captures bounded file snapshots around agent execution in the primary checkout. It considers Git-tracked and non-ignored untracked files in the selected languages, subject to optional [path filters](/gh-aw/reference/tools/#language-server-protocol-lsp). Same-content files are skipped; the analysis treats a rename as a deletion and an addition. Files that cannot be read safely or fit the capture budget can reduce coverage. Additional checkouts and changes made outside the captured execution interval are not analyzed.
+When structural diffs are enabled under [`tools.lsp`](/gh-aw/reference/tools/#language-server-protocol-lsp), gh-aw captures bounded file snapshots around agent execution in the primary checkout. It considers Git-tracked and non-ignored untracked files in the selected languages, subject to `structural-diff.includes` and `structural-diff.excludes`. Same-content files are skipped; the analysis treats a rename as a deletion and an addition. Files that cannot be read safely or fit the capture budget can reduce coverage. Additional checkouts and changes made outside the captured execution interval are not analyzed.
 
 The agent job screens changed files for recognizable credentials before staging and runs standard artifact secret redaction before upload. The snapshot artifact can still contain proprietary or sensitive source, including unchanged portions of changed files. Users with artifact access can download it; it has a fixed one-day retention setting. Enable the feature only when this transfer is appropriate. The structural report and Unified Agent Session use normal artifact retention. Published path IDs and fingerprints are keyed per analysis and support grouping within a run, not correlation across runs. The results contain no source text or raw symbol names. Structural diff diagnostics report only aggregate counts and fixed status messages, not source, paths, fingerprints, or server output. Snapshots describe what the agent runner observed, not an attestation of what the agent did.
 
@@ -24,7 +24,7 @@ The report is `partial` if any evidence type is unsupported, missing, or only pa
 
 For Python, Pyright analyzes `.py` and `.pyi` snapshots without a Python interpreter, project configuration, or installed project packages. It provides document symbols but does not advertise semantic tokens or selection ranges in this mode.
 
-Java is available for native agent LSP only. Eclipse JDT LS can return symbols for standalone files, but Java structural diffs are disabled until its syntax-only mode is verified in the bounded offline analysis container. No Java source snapshots are captured or transferred for structural analysis.
+Java and Rust are available for native LSP and MCP, but not structural diffs. Their sources are not captured or transferred for structural analysis.
 
 For `.md` and `.markdown`, Marksman supplies heading symbols from the document snapshot. Analysis does not follow links, load project configuration, render Markdown, or interpret fenced code as another language. Edits without usable structural evidence use textual fallback.
 

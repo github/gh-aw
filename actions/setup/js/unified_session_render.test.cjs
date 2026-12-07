@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { summary as actionsSummary } from "@actions/core";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1028,20 +1029,14 @@ describe("unified session publication views", () => {
 
   it("publishes the final redacted file into logs and appends to the existing step summary", async () => {
     const summary = path.join(directory, "summary.md");
-    const previousSummary = global.core.summary;
-    global.core.summary = { addDetails: vi.fn(), write: vi.fn() };
+    global.core.summary = new actionsSummary.constructor();
     fs.writeFileSync(summary, "Earlier summary\n");
     process.env.GITHUB_STEP_SUMMARY = summary;
     const content = "Quoted ##[error]session text";
     fs.writeFileSync(path.join(directory, "agent-session.jsonl"), JSON.stringify({ type: "assistant.message", data: { content } }) + "\n");
     fs.mkdirSync(path.join(directory, "mcp-logs"));
     fs.writeFileSync(path.join(directory, "mcp-logs", "gateway.jsonl"), JSON.stringify({ event: "tool_call", tool_name: "lookup" }) + "\n");
-    try {
-      await main({ rootDir: directory });
-    } finally {
-      if (previousSummary === undefined) delete global.core.summary;
-      else global.core.summary = previousSummary;
-    }
+    await main({ rootDir: directory });
     const artifact = fs.readFileSync(path.join(directory, "usage", "aw_session.jsonl"), "utf8");
     expect(JSON.parse(artifact.split("\n")[0]).data.version).toBe(1);
     expect(artifact).toContain(content);
@@ -1052,6 +1047,7 @@ describe("unified session publication views", () => {
     expect(output.match(/<summary>Unified session<\/summary>/g)).toHaveLength(1);
     expect(output).toContain("mcp.tool_call");
     expect(output).toContain(content);
+    expect(output).toContain("<h3>Grader results</h3>");
   });
 
   it("respects the remaining byte budget of an existing step summary and still publishes logs", async () => {
@@ -1068,7 +1064,7 @@ describe("unified session publication views", () => {
   });
 
   it("publishes decision-only no-op evidence even when no agent conversation exists", async () => {
-    global.core.summary = { addDetails: vi.fn(), write: vi.fn() };
+    global.core.summary = new actionsSummary.constructor();
     const summary = path.join(directory, "summary.md");
     fs.writeFileSync(summary, "Earlier summary\n");
     process.env.GITHUB_STEP_SUMMARY = summary;
@@ -1089,6 +1085,7 @@ describe("unified session publication views", () => {
     expect(output).toContain("| 1 | `deny` | Skipped | 0 / 1 / 0 | 12 ms | None |");
     expect(output.match(/<summary>skip-if-decision:/g)).toHaveLength(1);
     expect(output).toContain("No agent conversation recorded");
+    expect(output).toContain("<h3>Grader results</h3>");
   });
 
   it("does not publish a stale or incomplete session when assembly fails before the atomic write completes", async () => {
