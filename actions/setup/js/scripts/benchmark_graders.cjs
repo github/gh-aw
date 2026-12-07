@@ -57,6 +57,12 @@ function combinedSession(size) {
   return [...contextSession(20000), event("trajectory.ir", { ...graph, events, states })];
 }
 
+function sharedBudgetSession() {
+  const states = Array.from({ length: 3000 }, (_, i) => (i % 4 < 2 ? "a" : "b"));
+  const events = Array.from({ length: 4000 }, (_, index) => ({ kind: "tool_call", ref: `tool-${index}`, index }));
+  return [event("trajectory.ir", { states, events })];
+}
+
 function benchmark(session, enabled, samples) {
   const selected = new Set(enabled);
   const implicit = new Set(DEFAULT_GRADER_IDS);
@@ -77,6 +83,7 @@ function benchmark(session, enabled, samples) {
     medianMs: Number(times[Math.floor(times.length / 2)].toFixed(2)),
     p95Ms: Number(times[Math.ceil(times.length * 0.95) - 1].toFixed(2)),
     measured: result.output.results.filter(({ value }) => value !== null).length,
+    budgetLimited: result.output.results.filter(({ status, message }) => status === "unavailable" && message?.endsWith("comparison budget")).length,
     graderJsonBytes: Buffer.byteLength(artifacts),
     graderGzipBytes: gzipSync(artifacts).length,
   };
@@ -91,6 +98,8 @@ const workloads = [
   ["lineage (5,000 nodes)", lineageSession(5000), 5],
   ["recurrence and nDTW (5,000 states)", recurrenceSession(5000), 5],
   ["LZ76 (5,000 distinct symbols)", [event("trajectory.ir", { events: Array.from({ length: 5000 }, (_, index) => ({ kind: `kind${index}`, index })) })], 5],
+  ["shared budget (3,000 dense states and 4,000 distinct symbols)", sharedBudgetSession(), 5],
+  ["combined context and trajectory (20,000 calls, 2,500 IR items)", combinedSession(2500), 5],
   ["combined context and trajectory (20,000 calls, 5,000 IR items)", combinedSession(5000), 5],
 ];
 for (const [name, session, samples] of workloads) {

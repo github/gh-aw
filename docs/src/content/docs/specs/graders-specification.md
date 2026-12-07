@@ -81,10 +81,16 @@ normalization and replay. Disabling all defaults is valid.
 
 The default set MUST exclude graders that require workflow-specific configuration
 or reference data. Potentially quadratic trajectory analyses MAY run by default
-if their input sizes are bounded and their combined runtime is benchmarked on
-representative and near-limit sessions.
-Reference-dependent results MUST be
-unavailable when the unified session does not contain the required evidence.
+if their input sizes and combined work are bounded and their combined runtime is
+benchmarked on representative and near-limit sessions. Conclusion MUST cap the
+recurrence determinism, laminarity, trapping time, and LZ76 scans at 10 million
+comparisons each and 20 million across the grading batch. An analysis that
+would exceed either limit MUST report `unavailable` rather than a partial
+measurement. Conclusion applies the shared budget in manifest order. The
+limits also apply to these graders when declared explicitly.
+Single-grader CLI execution, including regrade, does not use conclusion's
+comparison budget. Reference-dependent results MUST be unavailable when the
+unified session does not contain the required evidence.
 Potentially quadratic trajectory analyses MUST retain bounded input sizes.
 The full registry is documented in the [Graders Reference](/gh-aw/experimental/trace-graders/).
 The [grader evidence catalog](/gh-aw/experimental/grader-catalog/) distinguishes

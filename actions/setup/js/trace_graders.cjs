@@ -2,7 +2,7 @@
 
 const { createSessionLookups, stableStringify, isRecord } = require("./grader_session.cjs");
 const { isCollectorSessionCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
-const { TRAJECTORY_GRADERS } = require("./trajectory_graders.cjs");
+const { TRAJECTORY_GRADERS, createTrajectoryWorkBudget } = require("./trajectory_graders.cjs");
 const { analyzeRequestEvidence } = require("./request_evidence_graders.cjs");
 const { analyzeRetryEvidence } = require("./retry_evidence_graders.cjs");
 const { analyzeInvocationEvidence } = require("./invocation_evidence_graders.cjs");
@@ -15,7 +15,8 @@ const DEFAULT_GRADER_IDS = require("./default_graders.json");
 
 /** @typedef {import("./types/unified_session").UnifiedSession} UnifiedSession */
 /** @typedef {ReturnType<typeof createSessionLookups>} SessionLookups */
-/** @typedef {(session: UnifiedSession, config?: Record<string, any>, lookups?: SessionLookups) => any} Grader */
+/** @typedef {ReturnType<typeof createTrajectoryWorkBudget>} TrajectoryWorkBudget */
+/** @typedef {(session: UnifiedSession, config?: Record<string, any>, lookups?: SessionLookups, budget?: TrajectoryWorkBudget) => any} Grader */
 
 const GRADER_VERSION = 2;
 const IMPLEMENTATION_ID = "gh-aw/graders";
@@ -137,7 +138,7 @@ const BUILTIN_GRADERS = {
   ...fromAnalysis(["tool-result-coverage", "subagent-trace-coverage", "subagent-fanout", "recursion-depth"], analyzeInvocationEvidence),
   ...fromAnalysis(["repo-memory-saved-version-coverage", "unconfirmed-publication-head-rate"], analyzeRevisionEvidence),
   ...fromAnalysis(["network-denial-count"], analyzeEnforcementEvidence),
-  ...Object.fromEntries(Object.entries(TRAJECTORY_GRADERS).map(([id, grade]) => [id, (session, config, lookups = createSessionLookups(session)) => grade(lookups.trace, config)])),
+  ...Object.fromEntries(Object.entries(TRAJECTORY_GRADERS).map(([id, grade]) => [id, (session, config, lookups = createSessionLookups(session), budget) => grade(lookups.trace, config, budget)])),
 };
 
 const observedGraders = {
@@ -201,8 +202,8 @@ function normalizeResult(id, raw, meta, observed = false) {
   };
 }
 
-/** @param {string} id @param {UnifiedSession} session @param {any} meta @param {SessionLookups} [lookups] @returns {GraderResult} */
-function runBuiltinGrader(id, session, meta, lookups = createSessionLookups(session)) {
+/** @param {string} id @param {UnifiedSession} session @param {any} meta @param {SessionLookups} [lookups] @param {TrajectoryWorkBudget} [budget] @returns {GraderResult} */
+function runBuiltinGrader(id, session, meta, lookups = createSessionLookups(session), budget) {
   if (!Object.hasOwn(BUILTIN_GRADERS, id)) throw new Error(`unsupported grader ${id}: only built-in graders are allowed`);
   try {
     const config = meta.config ?? {};
@@ -212,7 +213,7 @@ function runBuiltinGrader(id, session, meta, lookups = createSessionLookups(sess
       if (mode === "observed" && meta.threshold != null) throw new Error("config.evidence-mode observed does not support a threshold");
     }
     const grade = mode === "observed" ? observedGraders[id] : BUILTIN_GRADERS[id];
-    return normalizeResult(id, grade(session, config, lookups), meta, mode === "observed");
+    return normalizeResult(id, grade(session, config, lookups, budget), meta, mode === "observed");
   } catch (error) {
     return { ...normalizeResult(id, null, meta), status: "error", error: `grader ${id} runtime error: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -244,7 +245,8 @@ function computeGraders(session, graders = []) {
   const manifest = { version: GRADER_VERSION, graders: withDefaultGraders(graders) };
   const lookups = createSessionLookups(session);
   session = session.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
-  const results = manifest.graders.filter(grader => grader.enabled).map(grader => runBuiltinGrader(grader.id, session, grader, lookups));
+  const budget = createTrajectoryWorkBudget();
+  const results = manifest.graders.filter(grader => grader.enabled).map(grader => runBuiltinGrader(grader.id, session, grader, lookups, budget));
   return { manifest, output: buildGraderOutput(results, lookups) };
 }
 

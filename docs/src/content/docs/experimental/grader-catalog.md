@@ -9,10 +9,11 @@ event is evidence about the observation it represents, not evidence that the
 collector saw every operation. A child invocation in the same trace is in
 scope; fetching another run is not.
 
-The [registry inventory](/gh-aw/experimental/grader-registry-inventory/) lists all 35 prior
-built-ins (10 default and 25 opt-in). It traces them to their implementation
-PRs and distinguishes documented research origins from later formula matches
-and project-defined measures. Their IDs and computations are unchanged.
+See the [Graders reference](/gh-aw/experimental/trace-graders/) for the current
+defaults and opt-ins. The [historical registry inventory](/gh-aw/experimental/grader-registry-inventory/)
+traces the 35 original built-ins to their implementation PRs and distinguishes
+documented research origins from later formula matches and project-defined
+measures.
 
 ## Reading the catalog
 

@@ -162,6 +162,11 @@ All use the same in-memory session interface. Internal projections cannot add
 evidence absent from that session: analyses needing objectives, state,
 references, or lineage report `unavailable` when those observations are missing.
 Trajectory collections are bounded to 5,000 items for expensive analyses.
+In conclusion, the three recurrence line graders and Lempel-Ziv complexity
+also have a deterministic comparison budget: 10 million per grader and
+20 million shared across the run. A grader that would exceed either limit
+reports `unavailable`, even if explicitly declared. Recurrence rate does not
+use this budget.
 Importable fragments under `.github/workflows/shared/graders/` configure these
 built-ins; they do not contain executable custom code.
 
@@ -187,12 +192,18 @@ manifest registers custom IDs, including for `--artifacts usage` and cached
 reports. If it is not available, audit retains built-in results. Download
 failures are reported rather than hidden.
 
-Replay one enabled built-in or custom grader using the same implementation,
-including reserved operational-value JavaScript:
+Replay one enabled built-in or custom grader, including reserved
+operational-value JavaScript:
 
 ```bash
 gh aw graders run weekly-research loops 123456789
 cat aw_session.jsonl | gh aw graders run weekly-research loops
 ```
+
+`gh aw graders run` and [collection regrading](/gh-aw/reference/harbor/#offline-regrading)
+run graders individually.
+For trajectory graders they retain the 5,000-item collection limit but do not
+apply conclusion's comparison budget. They can therefore measure a grader
+that conclusion marked `unavailable` without changing the recorded result.
 
 For normative requirements, see the [Graders Specification](/gh-aw/specs/graders-specification/).

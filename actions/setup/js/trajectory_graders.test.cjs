@@ -1083,11 +1083,9 @@ describe("trajectory projections", () => {
       const trace = { ir: { states, events } };
       expect(runTrajectoryBuiltin("state-revisit-probability-rep", trace).value).toBeCloseTo((8 - 3) / 8);
       expect(runTrajectoryBuiltin("recurrence-rate", trace).value).toBeCloseTo(14 / 56);
-      for (const id of ["recurrence-determinism", "recurrence-laminarity", "recurrence-trapping-time"]) {
-        const result = runTrajectoryBuiltin(id, trace);
-        expect(result.status).toBe("pass");
-        expect(typeof result.value).toBe("number");
-      }
+      expect(runTrajectoryBuiltin("recurrence-determinism", trace)).toMatchObject({ value: 8 / 14, details: expect.stringContaining("longest diagonal lines: 2, 2") });
+      expect(runTrajectoryBuiltin("recurrence-laminarity", trace)).toMatchObject({ value: 4 / 14, details: expect.stringContaining("longest vertical lines: 2, 2") });
+      expect(runTrajectoryBuiltin("recurrence-trapping-time", trace)).toMatchObject({ value: 2, details: expect.stringContaining("verticalLines=2 totalVerticalLength=4") });
     });
 
     it("computes event sequence complexity graders over the canonical IR", () => {
