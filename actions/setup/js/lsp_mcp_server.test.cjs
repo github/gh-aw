@@ -4,10 +4,12 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const { createSymbolSession, loadBackends, serve, MAX_FILE_BYTES } = require("./lsp_mcp_server.cjs");
+const { applyWorkspaceEdit } = require("./lsp_refactor.cjs");
 const { documentSymbols, findProjectAnchors, openTypeScriptProject } = require("./lsp_mcp_typescript.cjs");
 const { LspMcpUnavailableError, LSP_INITIALIZING, LSP_WARMUP_ID, LSP_STALE_ID } = require("./lsp_mcp_common.cjs");
 const { snapshotSources } = require("./lsp_mcp_snapshot.cjs");
@@ -49,7 +51,7 @@ async function callWhenReady(call, name, args) {
 describe("LSP MCP", () => {
   it("advertises guarded refactoring and unchanged symbol reads with reusable IDs", async () => {
     const collect = vi.fn(async () => [{ ...declaration("Example", 0, 45), children: [declaration("check", 23, 28)] }, declaration("check", 39, 43)]);
-    const call = createSymbolSession([source], collect);
+    const call = createSymbolSession([source], collect, { mutationsAllowed: true });
     const [init, list, read] = await requests(call, [
       message(1, "initialize", { protocolVersion: "2025-06-18" }),
       message(undefined, "notifications/initialized"),
@@ -81,6 +83,46 @@ describe("LSP MCP", () => {
     const [stale] = await requests(fresh, [message(7, "tools/call", { name: "get_symbol", arguments: { id: symbols[1].id } })]);
     expect(stale.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("stale") }] });
     expect((await fresh("list_symbols", { path: source.path })).symbols[1].id).not.toBe(symbols[1].id);
+  });
+
+  it.each([undefined, false])("serves navigation but hides and denies refactoring when mutation permission is %s", async mutationsAllowed => {
+    const call = createSymbolSession([source], async () => [declaration("Example")], { mutationsAllowed });
+    const [list, read, denied] = await requests(call, [
+      message(1, "tools/list"),
+      message(2, "tools/call", { name: "list_symbols", arguments: { path: source.path } }),
+      message(3, "tools/call", { name: "refactor", arguments: { action: "rename", path: source.path, position: range(0, 0).start, new_name: "New" } }),
+    ]);
+    expect(list.result.tools.map(tool => tool.name)).toEqual(["list_symbols", "get_symbol", "find_symbol", "find_references"]);
+    expect(payload(read).symbols).toMatchObject([{ name: "Example" }]);
+    expect(denied.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("tools.lsp.refactor: true") }] });
+  });
+
+  it("rejects engine-protected source paths before requesting edits", async () => {
+    const openProject = vi.fn();
+    const call = createSymbolSession([], undefined, { mutationsAllowed: true, protectedFiles: ["CONVENTIONS.md"], protectedPathPrefixes: ["instructions/"], openProject });
+    for (const relative of ["instructions/nested/settings.ts", "nested/CONVENTIONS.md"]) {
+      await expect(call("refactor", { action: "rename", path: relative, position: range(0, 0).start, new_name: "New" })).rejects.toThrow("Refactor source is a protected file");
+    }
+    expect(openProject).not.toHaveBeenCalled();
+  });
+
+  it("rejects protected text edit and creation targets throughout a workspace edit", () => {
+    const workspace = path.resolve("fixture-workspace");
+    const apply = edit =>
+      applyWorkspaceEdit(
+        workspace,
+        edit,
+        new Map(),
+        file => file.endsWith(".ts"),
+        [],
+        () => undefined,
+        ["instructions/"]
+      );
+    const uri = file => pathToFileURL(path.join(workspace, file)).href;
+    const changes = target => ({ changes: { [uri(target)]: [{ range: range(0, 0), newText: "new" }] } });
+    expect(() => apply(changes("instructions/nested/settings.ts"))).toThrow("Workspace edit targets a protected file");
+    expect(() => apply({ documentChanges: [{ kind: "create", uri: uri("instructions/new.ts") }] })).toThrow("Workspace edit targets a protected file");
+    expect(() => apply(changes("src/instructions/settings.ts"))).toThrow("Workspace edit targets an uncaptured file");
   });
 
   it("never passes unknown, absolute, metadata, or traversing paths to LSP", async () => {
@@ -281,7 +323,7 @@ describe("LSP MCP", () => {
       project: { alive: () => true, open: () => {}, change: () => {}, analyzed: async () => true, rename, close },
       anchors: [file],
     }));
-    const call = createTestSession([], undefined, { workspace, openProject });
+    const call = createTestSession([], undefined, { workspace, openProject, mutationsAllowed: true });
     const refactor = new_name => callWhenReady(call, "refactor", { action: "rename", path: file, position: { line: 0, character: 13 }, new_name });
     try {
       fs.writeFileSync(path.join(workspace, file), text);

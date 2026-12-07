@@ -596,7 +596,7 @@ describe("mount_mcp_as_cli.cjs main() file permissions", () => {
   });
 
   async function checkLSPMount(selected, dispatch = false) {
-    const session = createSymbolSession([{ path: "src/example.ts", languageId: "typescript", text: "export const value = 1;\n" }], async () => []);
+    const session = createSymbolSession([{ path: "src/example.ts", languageId: "typescript", text: "export const value = 1;\n" }], async () => [], { mutationsAllowed: true });
     const requests = [];
     server = http.createServer((req, res) => {
       let body = "";

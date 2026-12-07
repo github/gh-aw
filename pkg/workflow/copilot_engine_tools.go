@@ -187,7 +187,7 @@ func (e *CopilotEngine) computeCopilotToolArguments(tools map[string]any, safeOu
 	}
 
 	if workflowData != nil && len(workflowData.lspMCPExtensions) > 0 {
-		for _, tool := range lspMCPTools {
+		for _, tool := range lspMCPTools(workflowData) {
 			args = append(args, "--allow-tool", fmt.Sprintf("%s(%s)", lspMCPServerName, tool))
 		}
 	}

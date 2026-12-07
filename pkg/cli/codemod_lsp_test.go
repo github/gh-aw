@@ -45,7 +45,7 @@ func TestLSPToToolsCodemod(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(after.Frontmatter, "workflow.md"))
 			expectedTools := map[string]any{
-				"lsp": map[string]any{"agent": true, "servers": before.Frontmatter["lsp"]},
+				"lsp": map[string]any{"servers": before.Frontmatter["lsp"]},
 			}
 
 			if tc.tools != "" {
@@ -98,7 +98,7 @@ Inspect the Go code.
 	after, err := parser.ExtractFrontmatterFromContent(string(updated))
 	require.NoError(t, err)
 	require.NotContains(t, after.Frontmatter, "lsp")
-	require.Equal(t, map[string]any{"lsp": map[string]any{"agent": true, "servers": before.Frontmatter["lsp"]}}, after.Frontmatter["tools"])
+	require.Equal(t, map[string]any{"lsp": map[string]any{"servers": before.Frontmatter["lsp"]}}, after.Frontmatter["tools"])
 	require.Contains(t, string(updated), "---\nInspect the Go code.\n")
 }
 
@@ -163,7 +163,7 @@ func TestLSPToToolsCodemodFlowMapping(t *testing.T) {
 		"on": "push",
 		"tools": map[string]any{
 			"edit": false,
-			"lsp":  map[string]any{"agent": true, "servers": map[string]any{}},
+			"lsp":  map[string]any{"servers": map[string]any{}},
 		},
 	}, after.Frontmatter)
 	assert.Contains(t, updated, "# legacy settings")

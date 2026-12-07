@@ -47,8 +47,11 @@ model LspInstallPins {
 model LspOptions {
   @doc("Built-in selectors; the permitted set depends on the selected consumers.")
   languages?: NonemptyString[];
+  @doc("Explicit true is deprecated; omit for the default or set false to disable native LSP.")
   agent?: boolean = true;
   mcp?: boolean = false;
+  @doc("Opts in to MCP source mutations. Independent of tools.edit. A configured filesystem policy or Cloud Hypervisor keeps MCP read-only.")
+  refactor?: boolean = false;
   "structural-diffs"?: boolean = false;
   @doc("Enables structural diffs with optional filters. Cannot be combined with structural-diffs: false.")
   "structural-diff"?: StructuralDiffOptions;

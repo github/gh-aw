@@ -1,8 +1,10 @@
 package workflow
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -46,6 +48,26 @@ func requireLSPMCPExtensions(t *testing.T, agent, expected string) {
 	require.JSONEq(t, expected, extensions)
 }
 
+type testLSPMCPPolicy struct {
+	MutationsAllowed      *bool
+	ProtectedFiles        []string
+	ProtectedPathPrefixes []string
+}
+
+func readLSPMCPPolicy(t *testing.T, agent string) testLSPMCPPolicy {
+	t.Helper()
+	_, value, ok := strings.Cut(agent, "GH_AW_LSP_MCP_REFACTOR_POLICY: ")
+	require.True(t, ok)
+	quoted, _, _ := strings.Cut(value, "\n")
+	encoded, err := strconv.Unquote(strings.TrimSpace(quoted))
+	require.NoError(t, err)
+	var policy testLSPMCPPolicy
+	require.NoError(t, json.Unmarshal([]byte(encoded), &policy))
+	require.NotNil(t, policy.MutationsAllowed)
+	require.NotNil(t, policy.ProtectedPathPrefixes)
+	return policy
+}
+
 func TestLSPMCPCompilation(t *testing.T) {
 	for _, engine := range NewEngineRegistry().GetSupportedEngines() {
 		t.Run(engine, func(t *testing.T) {
@@ -56,7 +78,7 @@ func TestLSPMCPCompilation(t *testing.T) {
 			assert.Equal(t, 1, strings.Count(agent, "Install TypeScript LSP dependencies"))
 			assert.NotContains(t, agent, "lspServers")
 			assert.NotContains(t, lock, "Capture structural diff snapshots")
-			for _, value := range []string{"Snapshot source for LSP MCP", isolatedLSPImage, `"lsp": {`, `"list_symbols"`, `"get_symbol"`, `"find_symbol"`, `"find_references"`, `_WORKSPACE}:/workspace:rw"`, `"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`, `/snapshot.json:ro`, `/typescript:ro`} {
+			for _, value := range []string{"Snapshot source for LSP MCP", isolatedLSPImage, `"lsp": {`, `"list_symbols"`, `"get_symbol"`, `"find_symbol"`, `"find_references"`, `_WORKSPACE}:/workspace:ro"`, `"--network"`, `"none"`, `"--read-only"`, `"--pull=never"`, `/snapshot.json:ro`, `/typescript:ro`} {
 				assert.Contains(t, agent, value)
 			}
 			assert.Contains(t, agent, `"--memory=1024m"`)
@@ -66,8 +88,8 @@ func TestLSPMCPCompilation(t *testing.T) {
 			assert.Contains(t, agent, "/runtime/error_helpers.cjs:ro")
 			assert.Contains(t, agent, "/runtime/lsp_refactor.cjs:ro")
 			assert.Contains(t, agent, "/refactor-policy.json:ro")
-			assert.Contains(t, agent, `"refactor"`)
-			assert.Contains(t, agent, "GH_AW_LSP_MCP_REFACTOR_POLICY")
+			assert.NotContains(t, agent, `"refactor"`)
+			assert.False(t, *readLSPMCPPolicy(t, agent).MutationsAllowed)
 			assert.Contains(t, agent, "export GH_AW_MCP_GATEWAY_WARM_LSP=1")
 			assert.NotContains(t, agent, "DEBUG=lsp:workspace")
 			assert.NotContains(t, agent, "export GH_AW_MCP_CLI_SERVERS=")
@@ -92,7 +114,7 @@ func TestLSPMCPCompilation(t *testing.T) {
 }
 
 func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
-	data := &WorkflowData{SandboxConfig: &SandboxConfig{
+	data := &WorkflowData{lspMCPRefactor: true, SandboxConfig: &SandboxConfig{
 		Agent: &AgentSandboxConfig{Config: &SandboxRuntimeConfig{Filesystem: &SRTFilesystemConfig{
 			AllowWrite: []string{"/tmp"}, DenyWrite: []string{"**/protected.ts"},
 		}}},
@@ -101,7 +123,73 @@ func TestLSPMCPFilesystemPolicyDeniesMutations(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}:/workspace:ro", mount)
 	assert.False(t, lspMCPMutationsAllowed(data))
-	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{}))
+	assert.True(t, lspMCPMutationsAllowed(&WorkflowData{lspMCPRefactor: true}))
+}
+
+func TestLSPMCPRefactorOptIn(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		sandbox     string
+		settings    string
+		mcpSettings string
+		mcp         bool
+		writable    bool
+	}{
+		{name: "explicit opt-in independent of edit", settings: "  edit: false\n", mcpSettings: "    mcp: true\n    refactor: true\n", mcp: true, writable: true},
+		{name: "explicit opt-out", mcpSettings: "    mcp: true\n    refactor: false\n", mcp: true},
+		{name: "opt-in alone does not enable MCP", mcpSettings: "    refactor: true\n"},
+		{name: "authored filesystem policy overrides opt-in", sandbox: "sandbox:\n  agent:\n    config:\n      filesystem:\n        deny-write: [protected.ts]\n", mcpSettings: "    mcp: true\n    refactor: true\n", mcp: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const prefix = "---\non: workflow_dispatch\nstrict: false\n"
+			const tools = "tools:\n  github: false\n"
+			const lsp = "  lsp:\n    languages: [typescript]\n    agent: false\n"
+			lock, err := compileLSPMCPFixture(t, prefix+tt.sandbox+tools+tt.settings+lsp+tt.mcpSettings+"---\nInspect symbols.\n")
+			require.NoError(t, err)
+			agent := extractJobSection(lock, "agent")
+			if !tt.mcp {
+				assert.NotContains(t, agent, "Snapshot source for LSP MCP")
+				assert.NotContains(t, agent, `"lsp": {`)
+				return
+			}
+			assert.Contains(t, agent, `"list_symbols"`)
+			assert.Equal(t, tt.writable, *readLSPMCPPolicy(t, agent).MutationsAllowed)
+			assert.Equal(t, tt.writable, strings.Contains(agent, `_WORKSPACE}:/workspace:rw"`))
+			assert.Equal(t, tt.writable, strings.Contains(agent, `"refactor"`))
+			manifest, err := ExtractGHAWManifestFromLockFile(lock)
+			require.NoError(t, err)
+			require.NotNil(t, manifest)
+			var advertisedTools []string
+			for _, server := range manifest.MCPServers {
+				if server.Name == "lsp" {
+					advertisedTools = server.Tools
+				}
+			}
+			require.Contains(t, advertisedTools, "find_references")
+			assert.Equal(t, tt.writable, slices.Contains(advertisedTools, "refactor"))
+		})
+	}
+}
+
+func TestLSPMCPCloudHypervisorKeepsRefactorReadOnly(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nstrict: false\nengine: copilot\nsandbox:\n  agent:\n    runtime: cloud-hypervisor\n"
+	const lsp = "tools:\n  github: false\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n    refactor: true\n---\nInspect symbols.\n"
+	for _, tt := range []struct{ name, policy string }{
+		{name: "compiler defaults"},
+		{name: "authored restriction", policy: "    config:\n      filesystem:\n        deny-write: [/workspace/protected.ts]\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiled := compileDefaultRoutingSource(t, source+tt.policy+lsp)
+			require.NoError(t, compiled.err)
+			filesystem := compiled.data.SandboxConfig.Agent.Config.Filesystem
+			require.Contains(t, filesystem.AllowWrite, cloudHypervisorWorkspaceWritePath)
+			assert.Equal(t, tt.policy != "", slices.Contains(filesystem.DenyWrite, "/workspace/protected.ts"))
+			agent := extractJobSection(compiled.lock, "agent")
+			assert.False(t, *readLSPMCPPolicy(t, agent).MutationsAllowed)
+			assert.Contains(t, agent, `_WORKSPACE}:/workspace:ro"`)
+			assert.NotContains(t, agent, `"refactor"`)
+		})
+	}
 }
 
 func TestLSPMCPImportedEngineTransport(t *testing.T) {
@@ -119,14 +207,25 @@ func TestLSPMCPImportedEngineTransport(t *testing.T) {
 			file := "shared/" + tc.engine + ".md"
 			definition, err := os.ReadFile("../../.github/workflows/" + file)
 			require.NoError(t, err)
+			definitionSource := string(definition)
+			if tc.engine == "aider" {
+				const manifestPrefix = "      path-prefixes:\n        - .aider/\n"
+				require.Contains(t, definitionSource, manifestPrefix)
+				definitionSource = strings.Replace(definitionSource, manifestPrefix, manifestPrefix+"        - instructions/aider/\n", 1)
+			}
 			source := "---\non: workflow_dispatch\nstrict: false\npermissions:\n  contents: read\n  copilot-requests: write\n" +
 				"imports: [" + file + "]\nmodel: copilot/auto\nengine:\n  id: " + tc.engine + "\ntools:\n  lsp:\n    languages: [typescript]\n    agent: false\n    mcp: true\n---\nInspect symbols.\n"
-			compiled := compileDefaultRoutingFiles(t, map[string]string{"main.md": source, file: string(definition)})
+			compiled := compileDefaultRoutingFiles(t, map[string]string{"main.md": source, file: definitionSource})
 			require.NoError(t, compiled.err)
 			agent := extractJobSection(compiled.lock, "agent")
 			assert.Contains(t, agent, `"lsp": {`)
 			assert.Contains(t, agent, "export GH_AW_MCP_GATEWAY_WARM_LSP=1")
 			assert.Contains(t, agent, `"find_references"`)
+			if tc.engine == "aider" {
+				policy := readLSPMCPPolicy(t, agent)
+				assert.Contains(t, policy.ProtectedFiles, "CONVENTIONS.md")
+				assert.Contains(t, policy.ProtectedPathPrefixes, "instructions/aider/")
+			}
 			if tc.cli {
 				assert.Contains(t, agent, `GH_AW_MCP_CLI_MOUNT_SERVERS: '["lsp","safeoutputs"]'`)
 				assert.Contains(t, agent, `export GH_AW_MCP_CLI_SERVERS='["lsp","safeoutputs"]'`)
@@ -198,7 +297,7 @@ func TestLSPMCPPythonBackend(t *testing.T) {
 				"/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
 				"/lsp_mcp_python.cjs:/runtime/lsp_mcp_python.cjs:ro",
 				"/lsp_mcp_python_guard.cjs:/runtime/lsp_mcp_python_guard.cjs:ro",
-				"/lsp-mcp/python:/pyright:ro", "_WORKSPACE}:/workspace:rw", "/snapshot.json:ro",
+				"/lsp-mcp/python:/pyright:ro", "_WORKSPACE}:/workspace:ro", "/snapshot.json:ro",
 				"Install Python LSP MCP dependencies", "npm pack --ignore-scripts --silent pyright@1.1.399",
 				pythonLSPMCPArchiveSHA512, "sha512sum -c -", "--offline --omit=optional --ignore-scripts",
 				"NPM_CONFIG_IGNORE_SCRIPTS: 'true'", "Setup Node.js",
@@ -366,7 +465,7 @@ func TestLSPMCPAllowsExplicitCurrentCheckoutWhenDefaultIsSkipped(t *testing.T) {
 	require.NoError(t, err)
 	agent := extractJobSection(lock, "agent")
 	assert.Contains(t, agent, `GH_AW_LSP_MCP_CHECKOUT: "repo"`)
-	assert.Contains(t, agent, `_WORKSPACE}/repo:/workspace:rw"`)
+	assert.Contains(t, agent, `_WORKSPACE}/repo:/workspace:ro"`)
 }
 
 func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
@@ -376,7 +475,7 @@ func TestLSPMCPWorkspaceMountRejectsUnsafeCheckoutPaths(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
-	mount, err := lspMCPWorkspaceMount(&WorkflowData{CheckoutConfigs: []*CheckoutConfig{{Current: true, Path: "./nested/repo/"}}})
+	mount, err := lspMCPWorkspaceMount(&WorkflowData{lspMCPRefactor: true, CheckoutConfigs: []*CheckoutConfig{{Current: true, Path: "./nested/repo/"}}})
 	require.NoError(t, err)
 	assert.Equal(t, "${GITHUB_WORKSPACE}/nested/repo:/workspace:rw", mount)
 }

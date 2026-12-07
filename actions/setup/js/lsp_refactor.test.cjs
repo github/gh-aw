@@ -6,7 +6,8 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { RefactorError, applyWorkspaceEdit, captureWorkspace, computeEdit } = require("./lsp_refactor.cjs");
+const Ajv = require("ajv");
+const { RefactorError, applyTextEdits, applyWorkspaceEdit, captureWorkspace, computeEdit, refactorTool, validateArguments } = require("./lsp_refactor.cjs");
 const { createSymbolSession } = require("./lsp_mcp_server.cjs");
 const { openTypeScriptProject, documentSymbols } = require("./lsp_mcp_typescript.cjs");
 const { LSP_INITIALIZING } = require("./lsp_mcp_common.cjs");
@@ -41,6 +42,83 @@ function renameEdit(root) {
 function apply(root, edit, baseline = captureWorkspace(root, accepts), protectedFiles = [], version = () => undefined) {
   return applyWorkspaceEdit(root, edit, baseline, accepts, protectedFiles, version);
 }
+
+describe("refactor tool schema", () => {
+  it("advertises action arguments in a flat tool schema for Claude and CLI help", () => {
+    const schema = refactorTool.inputSchema;
+    for (const keyword of ["oneOf", "allOf", "anyOf"]) expect(schema).not.toHaveProperty(keyword);
+    const validate = new Ajv().compile(schema);
+    for (const args of [
+      { action: "rename", path: "a.ts", position: { line: 0, character: 0 }, new_name: "renamed" },
+      { action: "move", path: "a.ts", range: range(0, 1), destination: "b.ts" },
+      { action: "extract", path: "a.ts", range: range(0, 1), kind: "function" },
+    ]) {
+      expect(validate(args)).toBe(true);
+      expect(() => validateArguments(args)).not.toThrow();
+    }
+    expect(validate({ action: "extract", path: "a.ts", command: "anything" })).toBe(false);
+  });
+
+  it.each([
+    { action: "rename", path: "a.ts", new_name: "renamed" },
+    { action: "move", path: "a.ts", range: range(0, 1), kind: "function", destination: "b.ts" },
+    { action: ["extract"], path: "a.ts", range: range(0, 1), kind: "function" },
+    { action: "extract", path: "a.ts", range: range(0, 1), kind: ["function"] },
+  ])("rejects malformed or mixed action arguments at invocation: %j", args => {
+    expect(() => validateArguments(args)).toThrow("Invalid action-specific refactor arguments");
+  });
+});
+
+describe("refactor workspace capture", () => {
+  it("identifies a directory that could not be enumerated", () => {
+    const root = workspace({});
+    expect(() => captureWorkspace(path.join(root, "missing"), accepts)).toThrow(expect.objectContaining({ constructor: RefactorError, message: 'Could not enumerate refactor workspace directory "."' }));
+  });
+
+  it.skipIf(process.platform !== "linux").each([
+    [Buffer.alloc(1024 * 1024 + 1), /"src\/invalid\.ts".*1048576 bytes/u],
+    [Buffer.from([0xff]), /"src\/invalid\.ts".*not UTF-8 text/u],
+    ["\0", /"src\/invalid\.ts".*not UTF-8 text/u],
+  ])("identifies invalid source files and their capture constraints", (contents, message) => {
+    const root = workspace({ "src/invalid.ts": contents });
+    expect(() => captureWorkspace(root, accepts)).toThrow(expect.objectContaining({ constructor: RefactorError, message: expect.stringMatching(message) }));
+  });
+});
+
+describe("refactor text edits", () => {
+  it("preserves same-position insert order before a replacement and after a previous edit", () => {
+    expect(
+      applyTextEdits("abcde", [
+        { range: range(3, 3), newText: "!" },
+        { range: range(1, 1), newText: "first" },
+        { range: range(1, 1), newText: "second" },
+        { range: range(1, 3), newText: "replacement" },
+        { range: range(3, 3), newText: "?" },
+      ])
+    ).toBe("afirstsecondreplacement!?de");
+    expect(() =>
+      applyTextEdits("abc", [
+        { range: range(0, 2), newText: "replace" },
+        { range: range(1, 1), newText: "inside" },
+      ])
+    ).toThrow("Conflicting overlapping workspace edits");
+  });
+
+  it("indexes mixed line endings, a trailing empty line, and UTF-16 boundaries", () => {
+    const text = "🍎\r\none\rtwo\n";
+    const at = (line, character) => ({ start: { line, character }, end: { line, character } });
+    expect(
+      applyTextEdits(text, [
+        { range: at(0, 2), newText: "!" },
+        { range: at(2, 0), newText: ">" },
+        { range: at(3, 0), newText: "end" },
+      ])
+    ).toBe("🍎!\r\none\r>two\nend");
+    expect(() => applyTextEdits(text, [{ range: at(0, 1), newText: "" }])).toThrow("splits a UTF-16 character");
+    expect(() => applyTextEdits(text, [{ range: at(0, 3), newText: "" }])).toThrow("outside the document");
+    expect(() => applyTextEdits(text, [{ range: at(4, 0), newText: "" }])).toThrow("outside the document");
+  });
+});
 
 describe("guarded refactor workspace edits", () => {
   it("mutates multiple files and preserves their modes", () => {
@@ -286,6 +364,23 @@ describe("native refactor routing", () => {
     expect(await computeEdit(project, "go", "file:///a.go", { action: "move", range: range(0, 1), destination: "b.go" })).toBeNull();
   });
 
+  it("tries later matching extractions after command-only and unresolved preferred actions", async () => {
+    const edit = { changes: { "file:///a.go": [{ range: range(0, 1), newText: "extracted()" }] } };
+    const unresolved = { kind: "refactor.extract.function", isPreferred: true, data: {} };
+    const project = {
+      codeActions: async () => [
+        { kind: "refactor.extract.function", isPreferred: true, command: { command: "runAnything" } },
+        { kind: "refactor.extract.variable", edit: {} },
+        unresolved,
+        { kind: "refactor.extract.function", disabled: { reason: "unavailable" }, edit: {} },
+        { kind: "refactor.extract.function", edit },
+      ],
+      resolveCodeAction: vi.fn(async () => null),
+    };
+    expect(await computeEdit(project, "go", "file:///a.go", { action: "extract", range: range(0, 1), kind: "function" })).toEqual(edit);
+    expect(project.resolveCodeAction).toHaveBeenCalledExactlyOnceWith(unresolved);
+  });
+
   it("denies mutations under filesystem restrictions while preserving symbol reads", async () => {
     const root = workspace();
     const collect = vi.fn(async () => [{ name: "old", kind: 13, range: range(13, 16), selectionRange: range(13, 16) }]);
@@ -298,7 +393,7 @@ describe("native refactor routing", () => {
   it("returns not_supported for a server without refactoring and rejects extra operations", async () => {
     const root = workspace();
     const project = { alive: () => true, open: () => {}, change: () => {}, analyzed: async () => true, close: async () => {} };
-    const call = createSymbolSession([], undefined, { workspace: root, openProject: async () => ({ project, anchors: ["a.ts"] }) });
+    const call = createSymbolSession([], undefined, { workspace: root, mutationsAllowed: true, openProject: async () => ({ project, anchors: ["a.ts"] }) });
     try {
       expect(await ready(call, "refactor", { action: "rename", path: "a.ts", position: { line: 0, character: 13 }, new_name: "renamed" })).toEqual({ status: "not_supported" });
       await expect(call("refactor", { action: "format", path: "a.ts" })).rejects.toThrow("arguments");
@@ -320,7 +415,7 @@ describe("native refactor routing", () => {
         throw new Error("injected shutdown failure");
       },
     };
-    const call = createSymbolSession([], undefined, { workspace: root, openProject: async () => ({ project, anchors: ["a.ts"] }) });
+    const call = createSymbolSession([], undefined, { workspace: root, mutationsAllowed: true, openProject: async () => ({ project, anchors: ["a.ts"] }) });
     try {
       await expect(ready(call, "refactor", { action: "rename", path: "a.ts", position: { line: 0, character: 13 }, new_name: "renamed" })).rejects.toThrow("Workspace edit was applied, but language-server shutdown failed");
       expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe("export const renamed = 1;\n");
@@ -351,6 +446,7 @@ describe.skipIf(!executable && !required)("pinned TypeScript semantic refactorin
     const scratch = workspace({});
     return createSymbolSession([], undefined, {
       workspace: root,
+      mutationsAllowed: true,
       openProject: () => openTypeScriptProject(root, toolRoot, scratch),
     });
   }

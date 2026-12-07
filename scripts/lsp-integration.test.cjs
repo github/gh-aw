@@ -275,7 +275,7 @@ for (const [language, mode, enabled] of [
       })
     );
     try {
-      await assert.rejects(checkMcpReplay(rpcClient(child, enabled), language, ["list_symbols", "get_symbol", "find_symbol", "find_references", "refactor"], enabled), {
+      await assert.rejects(checkMcpReplay(rpcClient(child, enabled), language, ["list_symbols", "get_symbol", "find_symbol", "find_references"], enabled), {
         message: enabled ? "MCP find_symbol failed" : "MCP find_symbol failed: Language server could not find workspace symbols",
       });
     } finally {

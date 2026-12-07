@@ -14,7 +14,7 @@ tools:
     languages: [python, rust]
 ```
 
-Agent LSP is enabled by default. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Agent LSP is enabled by default. Explicit `tools.lsp.agent: true` is deprecated; omit it to keep native LSP enabled. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
 
 Rust remains excluded from structural diffs until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
 
@@ -27,7 +27,7 @@ The test uses in-memory snapshots with no checkout, project configuration, Rust 
 
 The compiler generates an `lspServers` block for the Copilot CLI and injects install steps for built-in servers.
 
-Set `tools.lsp.mcp: true` to expose symbol navigation and the source-mutating `refactor` tool through the engine's MCP client or the `lsp` CLI proxy. Engines without an MCP client use the proxy automatically. Set `agent: false` on non-Copilot engines.
+Set `tools.lsp.mcp: true` to expose read-only symbol navigation through the engine's MCP client or the `lsp` CLI proxy. To also allow the source-mutating `refactor` tool, set `tools.lsp.refactor: true`. This setting is independent of `tools.edit`. Engines without an MCP client use the proxy automatically. Set `agent: false` on non-Copilot engines.
 
 Prefer `refactor` over manual edits for supported semantic rename, move, and extract operations; it updates references/imports using the language server. Pass live checkout-relative paths and zero-based UTF-16 positions. Rename takes `position` and `new_name`; move takes `range` and a destination file; extract takes `range` and `kind` (`function`, `method`, `variable`, or `constant`). On `{status: "not_supported"}`, continue with existing editing tools; do not retry through arbitrary language-server commands. Never use stale snapshot symbol ranges for mutations. Review the returned changed-file list and resulting worktree diff. On other errors, inspect the worktree before retrying; post-commit failures explicitly report edits already applied.
 

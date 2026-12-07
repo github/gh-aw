@@ -16,6 +16,7 @@ type LSPToolConfig struct {
 	Languages       []string                   `json:"languages,omitempty" yaml:"languages,omitempty"`
 	Agent           *bool                      `json:"agent,omitempty" yaml:"agent,omitempty"`
 	MCP             bool                       `json:"mcp,omitempty" yaml:"mcp,omitempty"`
+	Refactor        bool                       `json:"refactor,omitempty" yaml:"refactor,omitempty"`
 	StructuralDiffs *bool                      `json:"structural-diffs,omitempty" yaml:"structural-diffs,omitempty"`
 	StructuralDiff  *LSPStructuralDiffConfig   `json:"structural-diff,omitempty" yaml:"structural-diff,omitempty"`
 	Servers         map[string]LSPServerConfig `json:"servers,omitempty" yaml:"servers,omitempty"`
@@ -33,6 +34,7 @@ type resolvedWorkflowLSP struct {
 	analysisServers     map[string]LSPServerConfig
 	mcpExtensions       map[string]string
 	mcpBackends         []string
+	mcpRefactor         bool
 	structuralDiffs     bool
 	structuralDiffFiles *LSPStructuralDiffConfig
 	agentConfigPath     string
@@ -130,6 +132,7 @@ func resolveLSPToolConfig(config LSPToolConfig) (resolvedWorkflowLSP, error) {
 			return resolvedWorkflowLSP{}, errors.New("tools.lsp.mcp requires at least one language in tools.lsp.languages: " + lspMCPLanguageList)
 		}
 		result.mcpExtensions = make(map[string]string)
+		result.mcpRefactor = config.Refactor
 		for _, key := range sliceutil.SortedKeys(builtins) {
 			if _, ok := lspMCPBackends[key]; !ok {
 				return resolvedWorkflowLSP{}, fmt.Errorf("tools.lsp.mcp cannot safely run the %q language server; select only %s, or set mcp: false", key, lspMCPLanguageList)

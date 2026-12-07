@@ -16,7 +16,14 @@ const lspMCPSnapshot = constants.GhAwRootDirShell + "/lsp-mcp/snapshot.json"
 const lspMCPMinGatewayVersion = "v0.5.17"
 const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
 
-var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references", "refactor"}
+var lspMCPNavigationTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
+
+func lspMCPTools(data *WorkflowData) []string {
+	if lspMCPMutationsAllowed(data) {
+		return slices.Concat(lspMCPNavigationTools, []string{"refactor"})
+	}
+	return lspMCPNavigationTools
+}
 
 // lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
 const lspMCPLanguageList = "csharp, go, java, javascript, markdown, python, rust, typescript, or yaml"
@@ -171,9 +178,13 @@ func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 	return source + ":/workspace:" + mode, nil
 }
 
-// Custom agent filesystem policies cannot be weakened by an independent MCP container.
-// Until their runtime-specific patterns can be enforced here, deny all LSP mutations.
+// The independent MCP container must not weaken agent filesystem policy. Keep
+// Cloud Hypervisor read-only too: a generated allowWrite entry does not prove
+// that every path in the separate MCP checkout mount is writable in the guest.
 func lspMCPMutationsAllowed(data *WorkflowData) bool {
+	if !data.lspMCPRefactor || isCloudHypervisorRuntime(data) {
+		return false
+	}
 	if data.SandboxConfig != nil && data.SandboxConfig.Config != nil && data.SandboxConfig.Config.Filesystem != nil {
 		return false
 	}
@@ -251,7 +262,7 @@ func agentLSPInstallSteps(data *WorkflowData) []GitHubActionStep {
 	return steps
 }
 
-func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData) error {
+func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *WorkflowData, engine CodingAgentEngine) error {
 	if len(data.lspMCPExtensions) == 0 {
 		return nil
 	}
@@ -267,8 +278,16 @@ func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *Workf
 	yaml.WriteString("        env:\n")
 	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_EXTENSIONS", string(extensions))
 	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_CHECKOUT", checkout)
-	_, engineFiles := resolveAgentManifestPaths(NewEngineRegistry(), data)
-	policy, err := json.Marshal(map[string]any{"protectedFiles": getAllManifestFiles(engineFiles...), "mutationsAllowed": lspMCPMutationsAllowed(data)})
+	var engineFiles, enginePrefixes []string
+	if provider, ok := engine.(AgentFileProvider); ok {
+		engineFiles = provider.GetAgentManifestFiles()
+		enginePrefixes = provider.GetAgentManifestPathPrefixes()
+	}
+	policy, err := json.Marshal(map[string]any{
+		"protectedFiles":        getAllManifestFiles(engineFiles...),
+		"protectedPathPrefixes": append([]string{}, enginePrefixes...),
+		"mutationsAllowed":      lspMCPMutationsAllowed(data),
+	})
 	if err != nil {
 		return fmt.Errorf("encode LSP refactoring policy: %w", err)
 	}
@@ -325,7 +344,7 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 			"--user=${GH_AW_LSP_MCP_UID}:${GH_AW_LSP_MCP_GID}", fmt.Sprintf("--pids-limit=%d", pids), "--cpus=1", "--memory=" + memory, "--memory-swap=" + memory,
 			"--tmpfs", fmt.Sprintf("/tmp:rw,noexec,nosuid,nodev,size=%dm", tmpfsMB), "--workdir", "/tmp",
 		},
-		"allowed": lspMCPTools,
+		"allowed": lspMCPTools(data),
 	}, MCPConfigRenderer{Format: "json", IndentLevel: "                ", RequiresCopilotFields: true})
 	if err != nil {
 		return err

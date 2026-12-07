@@ -5,7 +5,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { fileURLToPath, pathToFileURL } = require("node:url");
 const { emitLspDiagnostic } = require("./lsp_client.cjs");
-const { RefactorError, refactorTool, validateArguments, captureWorkspace, computeEdit, applyWorkspaceEdit, offsetOf: refactorOffset } = require("./lsp_refactor.cjs");
+const { RefactorError, refactorTool, validateArguments, captureWorkspace, computeEdit, applyWorkspaceEdit, isProtectedRefactorPath, offsetOf: refactorOffset } = require("./lsp_refactor.cjs");
 const { LspMcpUnavailableError, isRecord, isSourcePath, MAX_PATH_LENGTH, LSP_WARMUP_ID, LSP_STALE_ID, LSP_INITIALIZING } = require("./lsp_mcp_common.cjs");
 
 const MAX_FILE_BYTES = 128 * 1024;
@@ -84,7 +84,7 @@ function loadBackends(names) {
 
 class ToolError extends Error {}
 
-const tools = [
+const navigationTools = [
   {
     name: "list_symbols",
     description: "List document symbols and opaque IDs in a tracked source file from the start-of-session snapshot.",
@@ -134,7 +134,6 @@ const tools = [
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
-  refactorTool,
 ];
 
 /** @typedef {import("./lsp_mcp_common.cjs").Source} Source */
@@ -243,6 +242,7 @@ function positionOf(starts, offset) {
  *   openProject?: (workspace: string, backend: LspMcpBackend) => Promise<ProjectState>,
  *   callDeadlineMs?: number,
  *   protectedFiles?: string[],
+ *   protectedPathPrefixes?: string[],
  *   mutationsAllowed?: boolean,
  * }} SessionOptions
  */
@@ -261,7 +261,8 @@ function createSymbolSession(snapshot, collect, options = {}) {
     openProject = (root, backend) => backend.openProject(root),
     callDeadlineMs = CALL_DEADLINE_MS,
     protectedFiles = ["AGENTS.md", "README.md", "CODEOWNERS"],
-    mutationsAllowed = true,
+    protectedPathPrefixes = [],
+    mutationsAllowed = false,
   } = options;
   /** @type {Map<string, {backend: LspMcpBackend, languageId: string}>} */
   const languages = new Map();
@@ -656,8 +657,9 @@ function createSymbolSession(snapshot, collect, options = {}) {
     if (name === "refactor") {
       try {
         assertRefactorArguments(args);
-        if (!mutationsAllowed) throw new RefactorError("Refactoring is denied by the workflow filesystem restrictions");
+        if (!mutationsAllowed) throw new RefactorError("Refactoring requires tools.lsp.refactor: true and no workflow filesystem restrictions");
         const relative = args.path;
+        if (isProtectedRefactorPath(relative, protectedFiles, protectedPathPrefixes)) throw new RefactorError("Refactor source is a protected file");
         const backend = languageOf(relative)?.backend;
         if (!backend || backend.workspaceSymbols === false) return { status: "not_supported" };
         requireReady([backend]);
@@ -668,7 +670,6 @@ function createSymbolSession(snapshot, collect, options = {}) {
             const baseline = captureWorkspace(workspace, accepts);
             const source = baseline.get(relative);
             if (!source) throw new RefactorError("Refactor source is not available in the workspace");
-            if (protectedFiles.includes(path.basename(relative))) throw new RefactorError("Refactor source is a protected file");
             if (args.action === "rename") refactorOffset(source.text, args.position);
             else {
               const range = args.range;
@@ -694,7 +695,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
             for (const [uri, version] of versions) {
               if (project.documentVersion?.(uri) !== version) throw new RefactorError("Stale workspace document version");
             }
-            const result = applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, uri => project.documentVersion?.(uri));
+            const result = applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, uri => project.documentVersion?.(uri), protectedPathPrefixes);
             found.clear();
             referenced.clear();
             // Restart workspace indexing after mutations (synthetic projects may have gained files).
@@ -767,6 +768,7 @@ function createSymbolSession(snapshot, collect, options = {}) {
       })
     );
   };
+  call.tools = mutationsAllowed ? [...navigationTools, refactorTool] : navigationTools;
   return call;
 }
 
@@ -800,7 +802,7 @@ async function serve(call, input = process.stdin, output = process.stdout) {
         result = {};
         break;
       case "tools/list":
-        result = { tools };
+        result = { tools: call.tools };
         break;
       case "tools/call":
         try {
@@ -854,8 +856,22 @@ async function main() {
     fs.closeSync(fd);
   }
   const policy = JSON.parse(fs.readFileSync("/refactor-policy.json", "utf8"));
-  if (!isRecord(policy) || !Array.isArray(policy.protectedFiles) || !policy.protectedFiles.every(file => typeof file === "string") || typeof policy.mutationsAllowed !== "boolean") throw new Error("Invalid LSP refactoring policy");
-  const session = createSymbolSession(snapshot, undefined, { backends: loadBackends(process.argv.slice(2)), protectedFiles: policy.protectedFiles, mutationsAllowed: policy.mutationsAllowed });
+  if (
+    !isRecord(policy) ||
+    !Array.isArray(policy.protectedFiles) ||
+    !policy.protectedFiles.every(file => typeof file === "string") ||
+    !Array.isArray(policy.protectedPathPrefixes) ||
+    !policy.protectedPathPrefixes.every(prefix => typeof prefix === "string") ||
+    typeof policy.mutationsAllowed !== "boolean"
+  ) {
+    throw new Error("Invalid LSP refactoring policy");
+  }
+  const session = createSymbolSession(snapshot, undefined, {
+    backends: loadBackends(process.argv.slice(2)),
+    protectedFiles: policy.protectedFiles,
+    protectedPathPrefixes: policy.protectedPathPrefixes,
+    mutationsAllowed: policy.mutationsAllowed,
+  });
   try {
     await serve(session);
   } finally {

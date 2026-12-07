@@ -187,7 +187,7 @@ With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), ser
 > [!NOTE]
 > **Experimental.** LSP configuration, semantic MCP tools, and structural diffs may change. The compiler warns when a workflow enables LSP.
 
-`tools.lsp.languages` selects built-in language servers and installs them automatically. `agent` defaults to `true` and requires the Copilot engine.
+`tools.lsp.languages` selects built-in language servers and installs them automatically. Native LSP is enabled by default and requires the Copilot engine. Explicit `tools.lsp.agent: true` is deprecated; omit it to keep the default or set `agent: false` to disable native LSP.
 
 | Language selector | Server | File extensions | Structural diffs |
 |---|---|---|---|
@@ -242,7 +242,7 @@ See [Structural diff evidence](/gh-aw/explanation/structural-diffs/) for runner 
 
 #### Symbol and refactoring MCP (`tools.lsp.mcp`)
 
-Set `mcp: true` to expose the `lsp` MCP server. It is off by default and does not enable native agent LSP or structural diffs. It uses the workflow engine's standard MCP transport and requires a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported. Set `agent: false` on non-Copilot engines to disable the default native LSP consumer.
+Set `mcp: true` to expose the read-only `lsp` MCP server. It is off by default and does not enable native agent LSP or structural diffs. It uses the workflow engine's standard MCP transport and requires a Linux runner with Docker, a primary repository checkout, and the built-in MCP Gateway (v0.5.17 or newer). Enclaves are not supported. Set `agent: false` on non-Copilot engines to disable the default native LSP consumer.
 
 Engines with an MCP client use `lsp` directly by default. With `tools.cli-proxy: true`, the server is exposed as an executable `lsp` shell wrapper on `PATH` instead. Engines without an MCP client, such as Aider and LangGraph, automatically use this proxy and require shell access. Run `lsp --help` for the backend's tool names, or `lsp list_symbols --path src/example.ts`. The compiler adds `lsp:*` to restricted Bash allowlists on engines that support them.
 
@@ -262,7 +262,7 @@ The gateway starts workspace indexing in the agent's MCP session before launchin
 
 IDs remain valid across agent turns served by the same MCP backend session. If the backend reconnects or restarts, or a new run starts, list symbols again; old IDs return an error. `list_symbols` locations refer to a snapshot taken before the agent starts and do not reflect edits made during the run. `find_symbol` and `find_references` read the live checkout, so they see edits; ranges from `list_symbols` IDs can be stale relative to it.
 
-`refactor` directly changes source in the primary worktree using native language-server edits. Prefer it over manual edits for supported semantic operations. Use live source positions, not stale snapshot ranges. All paths are checkout-relative and positions are zero-based UTF-16.
+Set `tools.lsp.refactor: true` alongside `tools.lsp.mcp: true` to allow `refactor` to change source in the primary worktree using native language-server edits. Refactoring is off by default and independent of `tools.edit`. Use live source positions, not stale snapshot ranges. All paths are checkout-relative and positions are zero-based UTF-16.
 
 | Action | Required arguments |
 | --- | --- |
@@ -272,7 +272,7 @@ IDs remain valid across agent turns served by the same MCP backend session. If t
 
 Success is `{status: "applied", files: [...]}`. `{status: "not_supported"}` means the server offers no safe native operation for that selection; continue with existing editing tools. Extracted names are chosen by the server; use semantic rename afterward if needed. No formatting, diagnostics, inline, change-signature, or general command tool is added.
 
-The checkout is mounted read-write for refactoring; snapshots, tooling, runtime scripts, and the container root remain read-only and networking remains disabled. The compiler runs MCP as the non-root checkout owner. Source-only confinement rejects hidden/dependency paths, symbolic links (including parent directories), hard links, and AW protected basenames. Multi-file edits are validated before staging, checked for stale versions/content and overlaps, then installed with rollback on an application failure. New destination files require an existing parent directory. Filesystem-wide atomic visibility and recovery after process or runner loss are not guaranteed; transaction backups must be inspected if rollback fails. Post-commit cleanup or server-shutdown errors explicitly report that edits were applied; inspect the diff before retrying. A configured agent filesystem policy conservatively disables **all** LSP mutations and retains a read-only checkout mount, rather than bypassing runtime-specific restrictions.
+The checkout is mounted read-write only when refactoring is allowed; snapshots, tooling, runtime scripts, and the container root remain read-only and networking remains disabled. The compiler runs MCP as the non-root checkout owner. Source-only confinement rejects hidden/dependency paths, symbolic links (including parent directories), hard links, protected filenames, and protected engine instruction paths. Multi-file edits are validated before staging, checked for stale versions/content and overlaps, then installed with rollback on an application failure. New destination files require an existing parent directory. Filesystem-wide atomic visibility and recovery after process or runner loss are not guaranteed; transaction backups must be inspected if rollback fails. Post-commit cleanup or server-shutdown errors explicitly report that edits were applied; inspect the diff before retrying. A configured agent filesystem policy or the Cloud Hypervisor runtime keeps LSP MCP read-only, even with refactoring enabled in frontmatter.
 
 Mutations use the same worktree as ordinary agent edits, so existing patch tracking, safe-output file policies, and optional structural-diff capture see them. MCP transport and CLI-proxy auditing record the `refactor` invocation and its changed-file result. This grants no GitHub API writes; publishing still requires safe outputs.
 
