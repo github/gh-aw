@@ -19,6 +19,8 @@ model: router/economy
 engine:
   id: pi
   model-provider: github
+env:
+  NODE_USE_SYSTEM_CA: "1"
 strict: true
 
 timeout-minutes: 45
@@ -30,6 +32,8 @@ network:
   allowed:
     - defaults
     - node
+    - ms-feed-25.pkgs.visualstudio.com
+    - "*.vsblob.vsassets.io"
     - docs.astro.build
     - github.com
     - starlight.astro.build
@@ -177,10 +181,11 @@ This updates `package.json` with the latest versions. Then install the updated d
 cd docs && npm install
 ```
 
-If npm cannot fetch packages because of a certificate error, Node 24 can use the
-system trust store with `NODE_USE_SYSTEM_CA=1`. Keep TLS verification enabled;
-never disable it or switch to an unapproved registry. If the error persists,
-stop and report the task as incomplete as described below.
+`NODE_USE_SYSTEM_CA=1` is already enabled so Node 24 trusts the sandbox's system
+CA bundle. Keep TLS verification and the configured npm registry enabled.
+The approved feed's tarball redirect hosts are allowlisted. If downloads still
+fail, stop and report the failing hostname and error with `report_incomplete`;
+never disable TLS verification or switch to an unapproved registry.
 
 ### 2. Review Migration Guides
 
