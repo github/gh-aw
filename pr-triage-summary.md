@@ -1,5 +1,9 @@
-## PR Triage Summary - 2026-12-06T18:18:34Z
+# PR Triage Summary
 
-- Scanned: 15
-- Eligible: 0
-- Status: no eligible app/github-copilot PRs
+- Run ID: 47723611437
+- Repository: github/gh-aw
+- Author filter: app/github-copilot
+- Cooldown: 60 minutes
+- Open PRs scanned: 15
+- Eligible PRs: 0
+- Status: no_eligible_prs
