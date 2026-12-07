@@ -216,7 +216,7 @@ function rateLimited(e) {
 function behavioralFailure(e) {
   // A refusal ends the task only when the run left no terminal output; one the agent recovered from is not its result.
   const refusedTask = (e.refused || e.execution.errorCodes.includes("content_filter")) && !(e.output && e.output.terminal.length > 0);
-  return e.output?.agentIncomplete === true || e.output?.failureCause === "prompt_exhaustion" || refusedTask || limitReached(e);
+  return e.output?.agentIncomplete === true || ["prompt_exhaustion", "output_token_exhaustion"].includes(e.output?.failureCause ?? "") || refusedTask || limitReached(e);
 }
 
 /**
