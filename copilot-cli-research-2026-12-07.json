@@ -1,0 +1,16 @@
+{
+  "schema_version": 2,
+  "analysis_date": "2026-12-07",
+  "workflow_run_id": "47744261489",
+  "source_revision": "6bb60bdc075d7d9a4f2dfdcac51110969915b970",
+  "workflow_source_lock_pairs": 376,
+  "explicit_copilot": {"total": 117, "scalar": 11, "mapping": 106, "sdk_true": 82, "model_declared": 31, "model_routing": 10, "bash_wildcard": 29, "github_toolsets": 65, "gh_proxy": 46, "imports": 111, "safe_outputs": 107, "max_turns": 7, "max_ai_credits": 10, "max_tool_denials": 41, "max_tool_calls": 0},
+  "compiled_primary_copilot": {"total": 128, "without_direct_id": 11, "versions": {"1.0.113": 83, "1.0.115": 45}, "flag_text_presence": {"add_dir": 128, "disable_builtin_mcps": 128, "agent": 9, "autopilot": 10, "share": 0}},
+  "upstream_stable": "1.0.121",
+  "timing_sample": {"period": "2026-11-29 to 2026-12-06", "terminal_runs": 8, "distinct_head_revisions": 8, "paired_timings": 6, "publisher_median_seconds": 960.5, "copilot_step_median_seconds": 218.5, "extract_cancelled_agent_skipped": 2, "current_run_extraction_seconds": 1121},
+  "mcp_lock_manifest_counts": {"safeoutputs": 128, "github": 70, "work-queue": 34, "agenticworkflows": 16, "serena": 13, "lsp": 6, "mcpscripts": 6, "graphify": 1},
+  "prior_issue": 84188,
+  "restored_latest_dated_snapshot": "2026-12-04",
+  "explicit_copilot_to_pi_migrations": 11,
+  "opportunities_found": 8
+}
