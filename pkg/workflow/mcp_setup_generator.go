@@ -83,7 +83,7 @@ func (c *Compiler) generateMCPSetup(yaml *strings.Builder, tools map[string]any,
 
 	mcpTools := collectMCPTools(workflowData)
 	tools = toolsWithEnclaveGitHubIssues(tools, workflowData)
-	if err := c.generateLSPMCPSnapshotStep(yaml, workflowData); err != nil {
+	if err := c.generateLSPMCPSnapshotStep(yaml, workflowData, engine); err != nil {
 		return err
 	}
 

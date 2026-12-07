@@ -4,10 +4,12 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
 const { createSymbolSession, loadBackends, serve, MAX_FILE_BYTES } = require("./lsp_mcp_server.cjs");
+const { applyWorkspaceEdit } = require("./lsp_refactor.cjs");
 const { documentSymbols, findProjectAnchors, openTypeScriptProject } = require("./lsp_mcp_typescript.cjs");
 const { LspMcpUnavailableError, LSP_INITIALIZING, LSP_WARMUP_ID, LSP_STALE_ID } = require("./lsp_mcp_common.cjs");
 const { snapshotSources } = require("./lsp_mcp_snapshot.cjs");
@@ -46,10 +48,10 @@ async function callWhenReady(call, name, args) {
   }
 }
 
-describe("read-only LSP MCP", () => {
-  it("advertises only symbol reads and keeps distinct, reusable IDs across calls", async () => {
+describe("LSP MCP", () => {
+  it("advertises guarded refactoring and unchanged symbol reads with reusable IDs", async () => {
     const collect = vi.fn(async () => [{ ...declaration("Example", 0, 45), children: [declaration("check", 23, 28)] }, declaration("check", 39, 43)]);
-    const call = createSymbolSession([source], collect);
+    const call = createSymbolSession([source], collect, { mutationsAllowed: true });
     const [init, list, read] = await requests(call, [
       message(1, "initialize", { protocolVersion: "2025-06-18" }),
       message(undefined, "notifications/initialized"),
@@ -62,6 +64,7 @@ describe("read-only LSP MCP", () => {
       ["get_symbol", true],
       ["find_symbol", true],
       ["find_references", true],
+      ["refactor", false],
     ]);
     const symbols = payload(read).symbols;
     expect(new Set(symbols.map(symbol => symbol.id)).size).toBe(3);
@@ -80,6 +83,46 @@ describe("read-only LSP MCP", () => {
     const [stale] = await requests(fresh, [message(7, "tools/call", { name: "get_symbol", arguments: { id: symbols[1].id } })]);
     expect(stale.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("stale") }] });
     expect((await fresh("list_symbols", { path: source.path })).symbols[1].id).not.toBe(symbols[1].id);
+  });
+
+  it.each([undefined, false])("serves navigation but hides and denies refactoring when mutation permission is %s", async mutationsAllowed => {
+    const call = createSymbolSession([source], async () => [declaration("Example")], { mutationsAllowed });
+    const [list, read, denied] = await requests(call, [
+      message(1, "tools/list"),
+      message(2, "tools/call", { name: "list_symbols", arguments: { path: source.path } }),
+      message(3, "tools/call", { name: "refactor", arguments: { action: "rename", path: source.path, position: range(0, 0).start, new_name: "New" } }),
+    ]);
+    expect(list.result.tools.map(tool => tool.name)).toEqual(["list_symbols", "get_symbol", "find_symbol", "find_references"]);
+    expect(payload(read).symbols).toMatchObject([{ name: "Example" }]);
+    expect(denied.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("tools.lsp.refactor: true") }] });
+  });
+
+  it("rejects engine-protected source paths before requesting edits", async () => {
+    const openProject = vi.fn();
+    const call = createSymbolSession([], undefined, { mutationsAllowed: true, protectedFiles: ["CONVENTIONS.md"], protectedPathPrefixes: ["instructions/"], openProject });
+    for (const relative of ["instructions/nested/settings.ts", "nested/CONVENTIONS.md"]) {
+      await expect(call("refactor", { action: "rename", path: relative, position: range(0, 0).start, new_name: "New" })).rejects.toThrow("Refactor source is a protected file");
+    }
+    expect(openProject).not.toHaveBeenCalled();
+  });
+
+  it("rejects protected text edit and creation targets throughout a workspace edit", () => {
+    const workspace = path.resolve("fixture-workspace");
+    const apply = edit =>
+      applyWorkspaceEdit(
+        workspace,
+        edit,
+        new Map(),
+        file => file.endsWith(".ts"),
+        [],
+        () => undefined,
+        ["instructions/"]
+      );
+    const uri = file => pathToFileURL(path.join(workspace, file)).href;
+    const changes = target => ({ changes: { [uri(target)]: [{ range: range(0, 0), newText: "new" }] } });
+    expect(() => apply(changes("instructions/nested/settings.ts"))).toThrow("Workspace edit targets a protected file");
+    expect(() => apply({ documentChanges: [{ kind: "create", uri: uri("instructions/new.ts") }] })).toThrow("Workspace edit targets a protected file");
+    expect(() => apply(changes("src/instructions/settings.ts"))).toThrow("Workspace edit targets an uncaptured file");
   });
 
   it("never passes unknown, absolute, metadata, or traversing paths to LSP", async () => {
@@ -247,6 +290,50 @@ describe("read-only LSP MCP", () => {
       expect(openProject).toHaveBeenCalledOnce();
       expect(project.close).toHaveBeenCalledOnce();
       expect((await call("list_symbols", { path: file.path })).symbols).toMatchObject([{ name: "Slow" }]);
+    } finally {
+      await call.close();
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
+  it("counts restarts after successful refactors against the workspace startup limit", async () => {
+    const file = "app.ts";
+    const text = "export const old = 1;\n";
+    const result = { status: "applied", files: [file] };
+    const apply = vi.fn(() => result);
+    // Isolate the Linux-only filesystem transaction from the server lifecycle.
+    const serverPath = require.resolve("./lsp_mcp_server.cjs");
+    const cachedServer = require.cache[serverPath];
+    const transaction = require.cache[require.resolve("./lsp_refactor.cjs")];
+    const transactionExports = transaction.exports;
+    let createTestSession;
+    try {
+      transaction.exports = { ...transactionExports, captureWorkspace: () => new Map([[file, { text }]]), applyWorkspaceEdit: apply };
+      delete require.cache[serverPath];
+      ({ createSymbolSession: createTestSession } = require(serverPath));
+    } finally {
+      require.cache[serverPath] = cachedServer;
+      transaction.exports = transactionExports;
+    }
+
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-refactor-launches-"));
+    const rename = async (uri, _position, newText) => ({ changes: { [uri]: [{ range: range(13, 16), newText }] } });
+    const close = vi.fn(async () => {});
+    const openProject = vi.fn(async () => ({
+      project: { alive: () => true, open: () => {}, change: () => {}, analyzed: async () => true, rename, close },
+      anchors: [file],
+    }));
+    const call = createTestSession([], undefined, { workspace, openProject, mutationsAllowed: true });
+    const refactor = new_name => callWhenReady(call, "refactor", { action: "rename", path: file, position: { line: 0, character: 13 }, new_name });
+    try {
+      fs.writeFileSync(path.join(workspace, file), text);
+      for (const name of ["one", "two", "six"]) {
+        expect(await refactor(name)).toEqual(result);
+      }
+      await expect(refactor("ten")).rejects.toThrow(/^LSP workspace server is unavailable for this session$/u);
+      expect(apply).toHaveBeenCalledTimes(3);
+      expect(openProject).toHaveBeenCalledTimes(3);
+      expect(close).toHaveBeenCalledTimes(3);
     } finally {
       await call.close();
       fs.rmSync(workspace, { force: true, recursive: true });

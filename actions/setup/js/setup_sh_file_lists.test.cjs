@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync, mkdirSync, rmSync, copyFileSync } from "fs";
+import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, copyFileSync } from "fs";
 import { execFileSync } from "child_process";
+import { tmpdir } from "os";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 
@@ -144,6 +145,44 @@ const safeOutputsFiles = parseSetupShArray("SAFE_OUTPUTS_FILES");
 // safe-outputs-mcp-server.cjs is the entry point copied separately as mcp-server.cjs
 // Its deps must also be covered by SAFE_OUTPUTS_FILES
 const safeOutputsRoots = [...safeOutputsFiles, "safe-outputs-mcp-server.cjs"];
+
+describe("setup.sh deployed staged blob inspection", () => {
+  it.each([
+    ["mcp-scripts", "# Copy mcp-scripts files", "# Copy safe-outputs files"],
+    ["safeoutputs", "# Copy safe-outputs files", "# Copy configure_git_credentials.sh"],
+  ])("counts staged JSON and binary payloads from the %s bundle", (bundle, start, end) => {
+    const runnerRoot = mkdtempSync(resolve(tmpdir(), "setup-staged-blobs-"));
+    try {
+      const deploymentBlock = setupShContent.slice(setupShContent.indexOf(start), setupShContent.indexOf(end));
+      execFileSync("bash", ["-ec", `create_dir() { mkdir -p "$1"; }\ndebug_log() { :; }\n${deploymentBlock}`], {
+        env: { ...process.env, GH_AW_ROOT: runnerRoot, JS_SOURCE_DIR: __dirname, DESTINATION: __dirname },
+      });
+      const output = execFileSync(
+        process.execPath,
+        [
+          "-e",
+          `
+            const { writeFileSync } = require("node:fs");
+            const { execFileSync } = require("node:child_process");
+            const { getStagedPatchDiffSizeBytes } = require("./git_patch_utils.cjs");
+            const { execLocalGitSync } = require("./git_helpers.cjs");
+            execFileSync("git", ["init", "--quiet"]);
+            writeFileSync("latest.json", '{"count":1}\\n');
+            const binary = Buffer.alloc(20000, 65);
+            binary[15000] = 0;
+            writeFileSync("payload.bin", binary);
+            execFileSync("git", ["add", "--", "latest.json", "payload.bin"]);
+            process.stdout.write(String(getStagedPatchDiffSizeBytes({ execGitSyncFn: execLocalGitSync, cwd: process.cwd() })));
+          `,
+        ],
+        { cwd: resolve(runnerRoot, bundle), encoding: "utf8" }
+      );
+      expect(Number(output)).toBe(20000 + Buffer.byteLength('+{"count":1}\n'));
+    } finally {
+      rmSync(runnerRoot, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("setup.sh bundled connector execution", () => {
   it("deploys trusted connector content formatting and its dependencies", () => {

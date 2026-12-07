@@ -69,7 +69,7 @@ function snapshotSources(workspace, extensions) {
   return { snapshot, count: entries.length, omitted };
 }
 
-/** @param {{info: (message: string) => void}} log */
+/** @param {{info: (message: string) => void, exportVariable: (name: string, value: string) => void}} log */
 function main(log) {
   try {
     const { GITHUB_WORKSPACE, RUNNER_TEMP, GH_AW_LSP_MCP_CHECKOUT, GH_AW_LSP_MCP_EXTENSIONS } = process.env;
@@ -78,9 +78,13 @@ function main(log) {
     if (checkout && !isRepositoryPath(checkout)) throw new Error("Invalid primary checkout path");
     const { snapshot, count, omitted } = snapshotSources(path.join(GITHUB_WORKSPACE, checkout), JSON.parse(GH_AW_LSP_MCP_EXTENSIONS));
     writeGuardedFile(path.join(RUNNER_TEMP, "gh-aw/lsp-mcp/snapshot.json"), Buffer.from(snapshot), { mode: 0o644, directoryMode: 0o755 });
+    if (!process.env.GH_AW_LSP_MCP_REFACTOR_POLICY || !process.getuid || !process.getgid || process.getuid() === 0) throw new Error("LSP MCP requires a non-root checkout owner and a refactoring policy");
+    writeGuardedFile(path.join(RUNNER_TEMP, "gh-aw/lsp-mcp/refactor-policy.json"), Buffer.from(process.env.GH_AW_LSP_MCP_REFACTOR_POLICY), { mode: 0o644, directoryMode: 0o755 });
+    log.exportVariable("GH_AW_LSP_MCP_UID", String(process.getuid()));
+    log.exportVariable("GH_AW_LSP_MCP_GID", String(process.getgid()));
     log.info(`LSP MCP snapshot: captured ${count} tracked source file(s); omitted ${omitted}`);
   } catch {
-    throw new Error("Read-only LSP MCP could not capture the primary checkout; a Linux runner and a usable checkout are required");
+    throw new Error("LSP MCP could not initialize; a non-root Linux checkout owner, usable primary checkout, and refactoring policy are required");
   }
 }
 

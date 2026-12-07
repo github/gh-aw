@@ -727,13 +727,14 @@ jobs:
         env:
           GH_AW_SKILL_DIR: ".github/skills"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
-      - name: Snapshot source for read-only LSP MCP
+      - name: Snapshot source for LSP MCP
         id: capture_lsp_mcp_snapshot
         timeout-minutes: 1
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_LSP_MCP_EXTENSIONS: "{\".cjs\":\"javascript\",\".cts\":\"typescript\",\".js\":\"javascript\",\".jsx\":\"javascriptreact\",\".mjs\":\"javascript\",\".mts\":\"typescript\",\".ts\":\"typescript\",\".tsx\":\"typescriptreact\"}"
           GH_AW_LSP_MCP_CHECKOUT: ""
+          GH_AW_LSP_MCP_REFACTOR_POLICY: "{\"mutationsAllowed\":false,\"protectedFiles\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CHANGELOG.md\",\"AGENTS.md\"],\"protectedPathPrefixes\":[\".github/\"]}"
         with:
           script: |
             const path = require('path');
@@ -970,7 +971,7 @@ jobs:
 
           mkdir -p "$HOME/.copilot"
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_c9bea41927ffbe21_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_6393383ef118559d_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
               "github": {
@@ -1002,9 +1003,13 @@ jobs:
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_server.cjs:/runtime/lsp_mcp_server.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_refactor.cjs:/runtime/lsp_refactor.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/symlink_guard.cjs:/runtime/symlink_guard.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/error_codes.cjs:/runtime/error_codes.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/mcp_logger.cjs:/runtime/mcp_logger.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/error_helpers.cjs:/runtime/error_helpers.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/snapshot.json:/snapshot.json:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/refactor-policy.json:/refactor-policy.json:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_typescript.cjs:/runtime/lsp_mcp_typescript.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/engine-cli/typescript-lsp:/typescript:ro",
                   "\${GH_AW_MCP_ENV_GITHUB_WORKSPACE}:/workspace:ro"
@@ -1016,7 +1021,7 @@ jobs:
                   "--read-only",
                   "--cap-drop=ALL",
                   "--security-opt=no-new-privileges",
-                  "--user=65532:65532",
+                  "--user=\${GH_AW_MCP_ENV_GH_AW_LSP_MCP_UID}:\${GH_AW_MCP_ENV_GH_AW_LSP_MCP_GID}",
                   "--pids-limit=64",
                   "--cpus=1",
                   "--memory=1024m",
@@ -1108,7 +1113,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_c9bea41927ffbe21_EOF
+          GH_AW_MCP_CONFIG_6393383ef118559d_EOF
       - name: Mount MCP servers as CLIs
         id: mount-mcp-clis
         continue-on-error: true
@@ -1335,7 +1340,7 @@ jobs:
           GATEWAY_PID: ${{ steps.start-mcp-gateway.outputs.gateway-pid }}
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/stop_mcp_gateway.sh" "$GATEWAY_PID"
-      - name: Remove read-only LSP MCP source snapshot
+      - name: Remove LSP MCP source snapshot
         if: always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'
         run: rm -f -- "${RUNNER_TEMP}/gh-aw/lsp-mcp/snapshot.json"
       - name: Collect work queue intents

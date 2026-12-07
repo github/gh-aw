@@ -596,7 +596,7 @@ describe("mount_mcp_as_cli.cjs main() file permissions", () => {
   });
 
   async function checkLSPMount(selected, dispatch = false) {
-    const session = createSymbolSession([{ path: "src/example.ts", languageId: "typescript", text: "export const value = 1;\n" }], async () => []);
+    const session = createSymbolSession([{ path: "src/example.ts", languageId: "typescript", text: "export const value = 1;\n" }], async () => [], { mutationsAllowed: true });
     const requests = [];
     server = http.createServer((req, res) => {
       let body = "";
@@ -661,7 +661,7 @@ require(${JSON.stringify(path.resolve("mount_mcp_as_cli.cjs"))}).main().catch(er
       }
       expect(fs.statSync(path.join(binDir, "lsp")).mode & 0o777).toBe(0o700);
       const tools = JSON.parse(fs.readFileSync(path.join(manifestDir, "tools/lsp.json"), "utf8"));
-      expect(tools.map(({ name }) => name)).toEqual(["list_symbols", "get_symbol", "find_symbol", "find_references"]);
+      expect(tools.map(({ name }) => name)).toEqual(["list_symbols", "get_symbol", "find_symbol", "find_references", "refactor"]);
       if (!dispatch) return;
       const shellEnv = { ...env, PATH: `${binDir}:${path.dirname(process.execPath)}:${process.env.PATH}` };
       const help = await run("bash", ["-c", "lsp --help"], { env: shellEnv, timeout: 5000 });

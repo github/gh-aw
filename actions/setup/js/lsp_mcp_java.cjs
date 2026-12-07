@@ -1,6 +1,6 @@
 // @ts-check
 
-// Read-only LSP MCP backend for Java using the pinned Eclipse JDT Language Server.
+// LSP MCP backend for Java using the pinned Eclipse JDT Language Server.
 // JDT LS imports one synthetic Eclipse project generated in scratch whose linked folders
 // are the discovered source roots. The server's root is that scratch project, so it never
 // scans repository build files or Eclipse metadata; build-tool importers, referenced

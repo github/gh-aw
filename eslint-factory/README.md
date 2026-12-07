@@ -1221,9 +1221,9 @@ while ((match = RE.exec(text)) !== null) process(match);
 
 Require a `let` or `var` counter immediately preceding an unconditional loop to be incremented or reassigned when used by the loop. Recognized initializers are numeric literals, unary `+` or `-` applied to numeric literals, and direct calls named `Number` or `parseInt`. Other initializers, including identifiers, other calls, and member calls such as `Number.parseInt`, are not inferred. `const` declarations are not checked.
 
-The rule checks block-bodied `while` loops with a truthy boolean, numeric, or string literal condition, and `for (;;)` loops. A `break` must exit the loop (including a labeled break to an enclosing label); breaks targeting nested loops or switches do not qualify. The break is a heuristic and need not be a pagination exit. Consecutive variable declarations may separate the counter from the loop, and labels may wrap it. The rule checks for an advance anywhere in the loop, not on every control-flow path.
+The rule checks block-bodied `while` loops with a truthy boolean, numeric, or string literal condition, and `for (;;)` loops. A `break` must exit the loop (including a labeled break to an enclosing label); breaks targeting nested loops or switches do not qualify. The break is a heuristic and need not be a pagination exit. Consecutive variable declarations may separate the counter from the loop, and labels may wrap it. An advance must occur on every reachable path to the next iteration, including paths through `continue`. Loops with no recognized advance are reported even if no path reaches another iteration. The check uses ESLint's control-flow graph and may conservatively report an advance in `finally` after a `continue` in `try`, or an advance in a class static initializer.
 
-The diagnostic points to the first counter reference in the loop and includes the declaration line. When the body can fall through at its final statement, an optional suggestion adds an increment at the end; review other paths such as `continue` before applying it.
+The diagnostic points to the first counter reference in the loop and includes the declaration line. When no advance or loop-targeting `continue` exists and the final statement can fall through, an optional suggestion adds an increment at the end.
 
 **Flagged form:**
 ```js
@@ -1244,7 +1244,7 @@ while (true) {
 }
 ```
 
-Destructuring reassignments such as `({ nextPage: page } = res)` or `[page] = [page + 1]` also count as reassigning the counter. Statically known destructured values use the same reset, self-assignment, and subtraction checks as plain assignments. `for…in` / `for…of` heads do not count as advancement because the collection may be empty or contain non-advancing values.
+Destructuring reassignments such as `({ nextPage: page } = res)` or `[page] = [page + 1]` also count as reassigning the counter. Statically known destructured values use the same reset, self-assignment, and subtraction checks as plain assignments. Compound arithmetic and bitwise assignments follow their equivalent binary assignments; known literal no-op or reset operands are not counted. Logical `&&=` assignments with a non-literal right-hand side are recognized, but `||=` and `??=` are not because a numeric counter initializer is already non-nullish and may be truthy. These are syntactic heuristics, not proof that the value changes. `for…in` / `for…of` heads do not count as advancement because the collection may be empty or contain non-advancing values.
 
 ### `require-http-response-error-listener`
 
@@ -1388,7 +1388,7 @@ const normalized = value.replaceAll("_", "-");
 const normalized = value.replace("|", "-");
 ```
 
-**Allow-list:** `toISOString().replace("T", ...)` is exempt because ISO timestamps contain one date/time separator. Replacing `"T"` with `" "` or `""` is also exempt for identifiers or properties ending in `timestamp`, `time`, `date`, `at`, or `iso` (case-insensitive), including `.slice()` and safe `.replace()` chains rooted in such names. An intermediate `.replace()` must use a string or regex literal pattern and a literal replacement containing neither `T` nor `$`. This is a naming heuristic, not proof that the value is an ISO timestamp. The pattern may also be a local, unchanged `const` initialized to `"T"`.
+**Allow-list:** `toISOString().replace("T", ...)` is exempt because ISO timestamps contain one date/time separator. This also applies to an unchanged `const` initialized directly from `toISOString()`. Replacing `"T"` with `" "` or `""` is also exempt for identifiers or properties ending in `timestamp`, `time`, `date`, `at`, or `iso` (case-insensitive), including `.slice()` and safe `.replace()` chains rooted in such names. An intermediate `.replace()` must use a string or regex literal pattern and a literal replacement containing neither `T` nor `$`. This is a naming heuristic, not proof that the value is an ISO timestamp. The pattern may also be a local, unchanged `const` initialized to `"T"`.
 
 **Limitations:** With TypeScript parser type information, receivers that are provably non-string are skipped. The bundled ESLint configuration does not enable type-aware parsing; this filtering applies only when a consumer configures it. Without type information, the rule considers identifiers, string literals, template literals, calls, member expressions, `new String()`, and supported wrappers and conditional or logical expressions containing them; these can still refer to non-string objects. Unknown types may also be reported. The rule cannot determine whether replacing only the first occurrence is intentional, and `replaceAll()` suggestions can change behavior or fail for non-string receivers. Review each suggestion and suppress intentional or false-positive cases with a reason.
 

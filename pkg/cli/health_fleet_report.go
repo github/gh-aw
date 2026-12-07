@@ -183,17 +183,19 @@ type healthFleetCoverage struct {
 }
 
 type healthFleetReport struct {
-	SchemaVersion  int                  `json:"schema_version"`
-	Scope          healthFleetScope     `json:"scope"`
-	Coverage       healthFleetCoverage  `json:"coverage"`
-	TotalWorkflows int                  `json:"total_workflows"`
-	HistoricalRuns int                  `json:"historical_runs"`
-	Outcomes       map[string]int       `json:"historical_outcomes"`
-	StatusCounts   map[string]int       `json:"status_counts"`
-	TopFailures    []healthFleetFailure `json:"top_historical_failures"`
-	Clusters       []healthFleetCluster `json:"top_current_failure_clusters"`
-	NextAction     *healthFleetAction   `json:"next_action,omitempty"`
-	Details        *healthFleetDetails  `json:"details,omitempty"`
+	SchemaVersion   int                  `json:"schema_version"`
+	Scope           healthFleetScope     `json:"scope"`
+	Coverage        healthFleetCoverage  `json:"coverage"`
+	FeatureFilter   []string             `json:"feature_filter,omitempty"`
+	FeatureExcluded int                  `json:"feature_excluded_workflows"`
+	TotalWorkflows  int                  `json:"total_workflows"`
+	HistoricalRuns  int                  `json:"historical_runs"`
+	Outcomes        map[string]int       `json:"historical_outcomes"`
+	StatusCounts    map[string]int       `json:"status_counts"`
+	TopFailures     []healthFleetFailure `json:"top_historical_failures"`
+	Clusters        []healthFleetCluster `json:"top_current_failure_clusters"`
+	NextAction      *healthFleetAction   `json:"next_action,omitempty"`
+	Details         *healthFleetDetails  `json:"details,omitempty"`
 }
 
 type healthFleetDetails struct {
@@ -241,6 +243,9 @@ func renderHealthFleet(state *healthFleetState, config HealthConfig) error {
 	}
 	fmt.Fprintf(os.Stdout, "Workflow health: %s (%s)\n", report.Scope.Repository, report.Scope.Branch)
 	fmt.Fprintf(os.Stdout, "Window: %s to %s\n", report.Scope.Start, report.Scope.End)
+	if len(report.FeatureFilter) > 0 {
+		fmt.Fprintf(os.Stdout, "Feature filter: %v (%d workflows excluded)\n", report.FeatureFilter, report.FeatureExcluded)
+	}
 	fmt.Fprintf(os.Stdout, "Historical runs: %d (inventory complete: %t) %v\n", report.HistoricalRuns, report.Coverage.InventoryComplete, report.Outcomes)
 	fmt.Fprintf(os.Stdout, "Revision-checked workflows: %d/%d %v\n", report.Coverage.WorkflowsVerified, report.TotalWorkflows, report.StatusCounts)
 	for _, failure := range report.TopFailures {
@@ -301,6 +306,7 @@ func makeHealthFleetReport(state *healthFleetState, config HealthConfig) healthF
 	collection := config.collection
 	coverage := makeHealthFleetCoverage(state, collection)
 	report := healthFleetReport{SchemaVersion: 1, Scope: state.Scope, Coverage: coverage,
+		FeatureFilter: state.Features, FeatureExcluded: healthFeatureExcludedCount(state),
 		TotalWorkflows: len(state.Workflows), HistoricalRuns: len(state.Runs), Outcomes: make(map[string]int),
 		StatusCounts: make(map[string]int), TopFailures: []healthFleetFailure{}, Clusters: []healthFleetCluster{}}
 	report.summarizeInventory(state)

@@ -28,9 +28,10 @@ type healthFleetScope struct {
 }
 
 type healthFleetWindow struct {
-	Start int64 `json:"start"`
-	End   int64 `json:"end"`
-	Page  int   `json:"page"`
+	Start      int64 `json:"start"`
+	End        int64 `json:"end"`
+	Page       int   `json:"page"`
+	WorkflowID int64 `json:"workflow_id,omitempty"`
 }
 
 type healthFleetWorkflowEvidence struct {
@@ -51,6 +52,8 @@ type healthFleetState struct {
 	RegistryDrift      bool                                   `json:"registry_drift,omitempty"`
 	RegistryIssues     map[string]string                      `json:"registry_issues,omitempty"`
 	RegistrySeen       map[string]bool                        `json:"registry_seen,omitempty"`
+	Features           []string                               `json:"features,omitempty"`
+	FeatureMatches     map[string]bool                        `json:"feature_matches,omitempty"`
 	Workflows          []GitHubWorkflow                       `json:"workflows"`
 	Windows            []healthFleetWindow                    `json:"windows"`
 	UnresolvedSlices   int                                    `json:"unresolved_slices"`
@@ -158,7 +161,11 @@ func collectHealthFleet(state *healthFleetState, config HealthConfig) error {
 		}
 	}
 	collection.pinnedBranchSHA = state.Scope.HeadSHA
+	enableHealthLocalGit(WorkflowRun{}, collection)
 	if err := collectHealthFleetRegistry(state, collection); err != nil {
+		return err
+	}
+	if err := applyHealthFleetFeatureFilter(state, collection); err != nil {
 		return err
 	}
 	if err := collectHealthFleetInventory(state, collection); err != nil {
@@ -370,6 +377,28 @@ func healthFleetRegistryHead(scope healthFleetScope, collection *HealthCollectio
 }
 
 func collectHealthFleetInventory(state *healthFleetState, collection *HealthCollection) error {
+	if len(state.Features) > 0 {
+		if len(state.Workflows) == 0 {
+			state.Windows = nil
+			return nil
+		}
+		if len(state.Windows) > 0 && state.Windows[0].WorkflowID == 0 {
+			// Scope filtered inventory before paging so unrelated runs cannot
+			// consume the repository-wide search-result budget.
+			windows := make([]healthFleetWindow, 0, len(state.Windows)*len(state.Workflows))
+			for _, workflow := range state.Workflows {
+				if workflow.ID <= 0 {
+					return fmt.Errorf("health fleet cannot inventory filtered workflow %q without its workflow ID", workflow.Path)
+				}
+				for _, window := range state.Windows {
+					window.WorkflowID = workflow.ID
+					windows = append(windows, window)
+				}
+			}
+			state.Windows = windows
+		}
+	}
+
 	paths := make(map[string]string, len(state.Workflows))
 	for _, workflow := range state.Workflows {
 		paths[workflow.Path] = workflow.Name
@@ -379,6 +408,11 @@ func collectHealthFleetInventory(state *healthFleetState, collection *HealthColl
 		dates := time.Unix(window.Start, 0).UTC().Format(time.RFC3339) + ".." + time.Unix(window.End, 0).UTC().Format(time.RFC3339)
 		endpoint := fmt.Sprintf("%s/actions/runs?branch=%s&created=%s&per_page=100&page=%d",
 			healthRepositoryEndpoint(collection.repoOverride), url.QueryEscape(state.Scope.Branch), url.QueryEscape(dates), window.Page)
+		if window.WorkflowID > 0 {
+			endpoint = fmt.Sprintf("%s/actions/workflows/%d/runs?branch=%s&created=%s&per_page=100&page=%d",
+				healthRepositoryEndpoint(collection.repoOverride), window.WorkflowID, url.QueryEscape(state.Scope.Branch),
+				url.QueryEscape(dates), window.Page)
+		}
 		var payload struct {
 			Total *int                     `json:"total_count"`
 			Runs  []workflowRunAPIResponse `json:"workflow_runs"`
@@ -419,8 +453,10 @@ func (state *healthFleetState) advanceWindow(window healthFleetWindow, total, co
 	switch {
 	case total >= healthMaximumRunSearchResults && window.Start < window.End:
 		mid := window.Start + (window.End-window.Start)/2
-		state.Windows = append([]healthFleetWindow{{Start: mid + 1, End: window.End, Page: 1},
-			{Start: window.Start, End: mid, Page: 1}}, state.Windows[1:]...)
+		newer, older := window, window
+		newer.Start, newer.End, newer.Page = mid+1, window.End, 1
+		older.Start, older.End, older.Page = window.Start, mid, 1
+		state.Windows = append([]healthFleetWindow{newer, older}, state.Windows[1:]...)
 	case count == 100 && window.Page*100 < healthMaximumRunSearchResults:
 		state.Windows[0].Page++ //nolint:uncheckedsliceindex // guarded by the length check above
 	default:
@@ -452,10 +488,12 @@ func evictInvalidHealthFleetResponses(responses map[string][]byte) {
 			if !validHealthBlobSHA(strings.TrimSpace(string(body))) {
 				delete(responses, key)
 			}
-		case extra == "--jq\x00"+`map({path,sha,type})`:
+		case extra == "--jq\x00"+`map({path,sha,type,size})`:
 			if _, err := parseHealthWorkflowFiles(body); err != nil {
 				delete(responses, key)
 			}
+		case strings.Contains(endpoint, "/git/blobs/") && extra == "--jq\x00.content":
+			delete(responses, key)
 		case strings.Contains(endpoint, "/jobs?"):
 			var payload struct {
 				Jobs       []JobInfoWithDuration `json:"jobs"`

@@ -1445,6 +1445,27 @@ personas, role-play, evals, prompt truncation, scoring, guidance, show evidence
 - Scoring answers is one thing. Is there a twist here?
 - It re-runs one on a truncated guidance prefix to find rules the cut hides. Copilot moves them up, and the next run re-scores.
 
+### Push SDLC {#push-sdlc}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A task arrives with its own squad of human-led AI agents that join the developer's repository, pair with them, then step back and leave their decisions behind.
+
+#### Keywords
+
+squad, team, pairing, SDLC, AI agents, onboarding
+
+#### Captions
+
+- A different kind of team pattern now: help that arrives with the task.
+- Each task comes with its own squad of human-led AI agents that join the developer's repository.
+- So do those agents simply take over the work entirely?
+- They pair with the developer, then step back and leave their decisions behind.
+
 ### Speech To Agent {#speech-to-agent}
 
 #### Notes
@@ -2356,7 +2377,7 @@ YAML, IaC, runners, actions, enterprise controls, compile, show evidence
 - What about the controls enterprises already depend on?
 - Those stay in place, and the agent keeps running behind the firewall.
 
-### Your traces go to your collector {#opentelemetry}
+### Agentic jobs answer to the same rules as any other job {#github-native-governance}
 
 #### Notes
 
@@ -2364,68 +2385,28 @@ illustrative
 
 #### Summary
 
-Agentic workflows always record OpenTelemetry spans locally and can export them over OTLP to a collector you run, configured per workflow in frontmatter or once as an organization default; a collector outage never fails a run.
+An agentic workflow compiles to ordinary Actions jobs, so the controls admins already trust govern it: Actions policies check its SHA-pinned actions, a protected environment holds its safe-outputs write job for required reviewers, and a branch ruleset gates the pull request it opens. GH_AW_* variables set with gh aw env add enterprise, organization or repository defaults, but only as cooperative defaults that workflow frontmatter can override.
 
 #### Keywords
 
-OTel, OTLP, OpenTelemetry, traces, spans, telemetry, observability, collector, otel.jsonl, observability.otlp, frontmatter endpoint, GH_AW_DEFAULT_OTLP_ENDPOINT, GH_AW_DEFAULT_OTLP_HEADERS, organization default, opt out, masked headers, AI credits, alerts, boundary map, show evidence
+governance, Actions policy, allowed actions, SHA pinning, protected environments, required reviewers, environment, safe-outputs, rulesets, branch protection, required checks, GH_AW_DEFAULT_*, GH_AW_POLICY_*, GH_AW_MAX_AI_CREDITS, gh aw env, organization variables, enterprise, defaults, lock file, admins, show evidence
 
 #### Captions
 
-- Every agentic workflow run already records OpenTelemetry spans to a local file. So where can those traces actually go?
-- Add an endpoint in the workflow frontmatter, and its spans stream to the collector you run, with the auth headers masked.
-- Do we have to edit every workflow to switch that on?
-- No. One organization default covers every workflow without its own config. And if your collector goes down, the export fails quietly and the run still succeeds.
+- Which rules still apply to agentic jobs? The same ones as every other job. Here is one lock file: every action is pinned to a full commit, and your Actions policy checks it.
+- The agent job reads its AI credit budget from an organization variable, set with gh aw env. That one is a default, not a lock: frontmatter still wins.
+- The job that writes runs in a protected environment, so it waits for your required reviewers.
+- Its pull request into main still has to pass your branch ruleset's checks and review.
+- Any other job meets the same three gates; only the defaults are new. But where do those jobs actually run?
 
 #### Visualization
 
 slide-type: diagram
-techniques: flow-diagram, bar-chart
-composition: single
-animation: staged-transition, ambient
-devices: annotation, highlight, direct-labels, reference-line, evidence-drill
-
-### Distributed tracing {#distributed-tracing}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-One shared trace follows a task from its workflow runs and jobs through agent sessions, tool calls, retries and dispatched runs in other repositories, with outcomes and cost on every span.
-
-#### Keywords
-
-traces, spans, OpenTelemetry, cross-repo, cost, observability
-
-#### Captions
-
-- Tracing a task from start to finish, let's follow one shared trace.
-- That trace covers workflow runs and jobs, agent sessions, tool calls, retries and dispatched runs in other repositories.
-- And can you see what each step cost?
-- Yes, outcomes and cost are recorded on every span, so nothing hides in the gaps.
-
-### GitHub-native governance {#github-native-governance}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Defaults and policy variables are set at enterprise, organization or repository scope and enforced with GitHub controls such as protected environments.
-
-#### Keywords
-
-policy, variables, organization, protected environments, defaults, admins, show evidence
-
-#### Captions
-
-- Governance now, and the big idea is that it stays GitHub-native.
-- Defaults and policy variables can be set at enterprise, organization or repository scope.
-- And who actually enforces those rules once they are set?
-- GitHub controls do, such as protected environments, the same tools admins already trust.
+narrative-pattern: journey, contrast
+techniques: custom:gate-track, code-listing
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Every job runs on your runners, and the compiler enforces it {#operator-owned-infrastructure}
 
@@ -2443,7 +2424,7 @@ self-hosted runners, first-class support, runs-on, runs-on-slim, require_self_ho
 
 #### Captions
 
-- Point an agentic workflow at your self-hosted runners with runs-on, and only the agent job moves: five generated jobs still run on GitHub-hosted runners.
+- So where do those jobs actually run? Point a workflow at your self-hosted runners with runs-on, and only the agent job moves: five generated jobs still run on GitHub-hosted runners.
 - Turn on require self-hosted runners in aw dot json, and the compiler fails, naming every job that would leave your runners.
 - Add runs-on-slim and a detection runner: all six jobs select your runners, and the compile passes.
 - Self-hosted is first class: rootless installs, Actions Runner Controller with Docker-in-Docker, Node set up for you, and air-gapped mirrors. Host isolation stays yours.
@@ -2457,7 +2438,7 @@ composition: juxtaposed
 animation: staged-transition
 devices: annotation, highlight, direct-labels, evidence-drill
 
-### GitHub App permissions {#github-app-permissions}
+### Every gate must agree before an agent's request becomes a write {#github-app-permissions}
 
 #### Notes
 
@@ -2465,18 +2446,29 @@ illustrative
 
 #### Summary
 
-A GitHub App installed on selected repositories mints short-lived scoped tokens, keeping the agent read-only and leaving writes to trusted safe-output jobs in each repository.
+A GitHub App turns an agent's request into a write only when nested scopes all agree: the App must be installed on the repository, the per-job installation token must list it in repositories:, the token's permissions follow the job's permissions: so the agent job stays read-only, and the safe-outputs job writes only declared output types within their target and max count, with a short-lived token revoked at job end.
 
 #### Keywords
 
-GitHub App, tokens, installation token, scoped, permissions, least privilege, show evidence
+GitHub App, installation, installation token, short-lived token, token revocation, repositories, permissions, permission-*, least privilege, read-only agent, write permissions rejected, safe-outputs, safe-outputs.github-app, tools.github.github-app, allowed-repos, target-repo, max, scope, personal access token, PAT, blast radius, show evidence
 
 #### Captions
 
-- Back to security: how agentic workflows handle permissions with a GitHub App.
-- The app is installed on selected repositories and mints short-lived, scoped tokens.
-- So does the agent get to write with those tokens?
-- No. The agent stays read-only, and writes are left to trusted safe-output jobs in each repository.
+- Which identity touches your repositories? A GitHub App, and every request it carries must pass four rings before it becomes a write.
+- Read the billing repository? Refused: the App isn't installed there.
+- Read web? Refused: this run's token was minted for api only.
+- Push a commit to api? Refused: the agent's token is read-only, and the compiler rejects write permissions on the agent job.
+- Open an issue? Refused: the workflow never declared that safe output.
+- A comment on api passes every ring, so the safe-outputs job writes it, and its token is revoked when the job ends. But what if one change has to land in many repositories at once?
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: anomaly, accumulation
+techniques: custom:scope-rings, custom:request-console
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Multi-repo PRs {#multi-repo-prs}
 
@@ -2494,8 +2486,8 @@ multi-repo, cross-repo, pull requests, GitHub App, checkout, allowlist
 
 #### Captions
 
-- Big changes across many repositories, and one run that handles them all.
-- The run checks out several repositories with a read-only GitHub App, and the agent edits them without any token.
+- What if one change has to land in many repositories at once? One run handles them all.
+- It checks out several repositories with a read-only GitHub App, and the agent edits them without any token.
 - Then who actually opens the pull requests at the end?
 - The safe-outputs job, using a second write-capable GitHub App, opens one per allowlisted repository.
 
@@ -2515,62 +2507,10 @@ OIDC, credentials, broker, short-lived, secrets, identity, show evidence
 
 #### Captions
 
-- On security, an experimental way to keep long-lived secrets out of repositories.
+- And what about credentials for services outside GitHub? There is an experimental way to keep long-lived secrets out of repositories.
 - A deployment-owned broker verifies a job's OIDC identity before handing out anything.
 - And what does the job get back once it checks out?
 - A short-lived credential, so no long-lived secret has to be stored in the repository.
-
-### SBOM and AgBOM {#agentic-sbom}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-An opt-in CycloneDX 1.7 workflow SBOM bound to each compiled lock lists what agents declare, and a full single-run audit exports a native ACS Inspect AgBOM of what one run used, linked to the SBOM of the historical lock that ran, never the current checkout. Read together they expose the gap between declared and used components as NIST SSDF evidence, with session checkpoints showing integrity rather than identity and no ACS or SSDF conformance claim.
-
-#### Keywords
-
-SBOM, OBOM, AgBOM, CycloneDX, ACS, Agent Control Standard, ACS Inspect, run.obom.agbom.json, lock.cdx.json, gh aw compile --sbom, gh aw audit, declared vs used, least privilege, unused MCP tools, historical lock, sbom_ref, BOM-Link, lock_sha256, x-gh-aw.usage, SSDF, NIST SP 800-218, provenance, supply chain, compliance, UAS checkpoint, integrity, software bill of materials, agent bill of materials, unit chart, show evidence
-
-#### Captions
-
-- Compile with the SBOM flag and every lock gets a CycloneDX bill of materials: one cell per action, container, engine, MCP server, tool and skill it declares, bound to that lock's hash.
-- Anything the compiler cannot resolve stays marked as unknown, never guessed.
-- But which of those did the agent actually use, on the lock that really ran?
-- A full audit of one run exports an ACS Inspect agent bill of materials, linked to that historical lock's SBOM when recoverable, and marks what the run used: here only 3 of 12 declared MCP tools. Its session checkpoint shows integrity, not identity, and none of it claims ACS or SSDF conformance.
-
-#### Visualization
-
-slide-type: data
-analytical-intent: part-to-whole, comparison
-narrative-pattern: contrast, reveal
-techniques: unit-chart, timeline
-composition: superposed
-animation: staged-transition
-devices: annotation, direct-labels, highlight, evidence-drill
-
-### Push SDLC {#push-sdlc}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-A task arrives with its own squad of human-led AI agents that join the developer's repository, pair with them, then step back and leave their decisions behind.
-
-#### Keywords
-
-squad, team, pairing, SDLC, AI agents, onboarding
-
-#### Captions
-
-- A different kind of team pattern now: help that arrives with the task.
-- Each task comes with its own squad of human-led AI agents that join the developer's repository.
-- So do those agents simply take over the work entirely?
-- They pair with the developer, then step back and leave their decisions behind.
 
 ### Connectors {#connectors}
 
@@ -2588,7 +2528,7 @@ third-party, integrations, Slack, Jira, connectors, services, show evidence
 
 #### Captions
 
-- On integrations: experimental connectors for your favorite third-party services.
+- So which outside services can a workflow reach? Any of them, through experimental connectors.
 - A connector declares everything a third-party service offers, all in one place.
 - Does every workflow get all of that access?
 - No, a workflow imports the connector and selects only the reads and writes it needs.
@@ -2625,7 +2565,7 @@ composition: superposed
 animation: staged-transition
 devices: highlight, annotation, direct-labels, evidence-drill
 
-### Webhook gateway {#webhook-gateway}
+### Outside events arrive verified, batched and untrusted {#webhook-gateway}
 
 #### Notes
 
@@ -2633,18 +2573,122 @@ illustrative
 
 #### Summary
 
-Experimental: a hosted receiver, a gh cao research prototype, authenticates external and GitHub events, matches declared subscriptions and dispatches verified batches to a workflow as untrusted input.
+Experimental: outside events reach an agent only through a hosted receiver, a gh cao research prototype you deploy, that verifies each delivery's signature, drops events no workflow subscribes to and batches one event family into a single repository dispatch; compiled jobs then check the sending App and an OIDC admission, and the agent reads the derived items as untrusted input.
 
 #### Keywords
 
-webhooks, external events, receiver, dispatch, integrations, CAO, gh cao, research prototype, show evidence
+webhooks, webhook gateway, external events, Jira, receiver, HMAC, signature verification, subscription, gateway-dispatch, on.gateway-dispatch, repository_dispatch, batching, gateway_provenance, gateway_admission, OIDC admission, context.items, untrusted input, prompt injection, trust boundary, boundary map, integrations, CAO, gh cao, research prototype, show evidence
 
 #### Captions
 
-- Events from outside GitHub are knocking, and an experimental webhook gateway answers the door.
-- It is a hosted receiver, a gh cao research prototype, that authenticates external and GitHub events.
-- And what happens once an incoming event has been verified?
-- It matches declared subscriptions and dispatches verified batches to a workflow, still treated as untrusted input.
+- How do those services' events reach a workflow? Through an experimental webhook gateway: a hosted receiver, a gh cao research prototype that you deploy.
+- Five Jira deliveries arrive. One has a bad signature and bounces; one is an event no workflow subscribes to, so it is dropped.
+- So does the agent get three separate events?
+- No. They travel as one batch of one kind; compiled jobs check the sending App, and the agent reads the items as untrusted data. Once a workflow runs, though, can you see what it did?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey, anomaly
+techniques: flow-diagram, illustration
+composition: single
+animation: progressive-reveal
+devices: annotation, direct-labels, highlight, evidence-drill
+continuity: keeps the enterprise band's shared boundary-diagram vocabulary (lit steps, travelling packets) so trust lines read the same from slide to slide
+
+### Your traces go to your collector {#opentelemetry}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows always record OpenTelemetry spans locally and can export them over OTLP to a collector you run, configured per workflow in frontmatter or once as an organization default; a collector outage never fails a run.
+
+#### Keywords
+
+OTel, OTLP, OpenTelemetry, traces, spans, telemetry, observability, collector, otel.jsonl, observability.otlp, frontmatter endpoint, GH_AW_DEFAULT_OTLP_ENDPOINT, GH_AW_DEFAULT_OTLP_HEADERS, organization default, opt out, masked headers, AI credits, alerts, boundary map, show evidence
+
+#### Captions
+
+- Once a workflow runs, can you see what it did? Every run already records OpenTelemetry spans to a local file. So where can those traces go?
+- Add an endpoint in the workflow frontmatter, and its spans stream to the collector you run, with the auth headers masked.
+- Do we have to edit every workflow to switch that on?
+- No. One organization default covers every workflow without its own config. And if your collector goes down, the export fails quietly and the run still succeeds.
+
+#### Visualization
+
+slide-type: diagram
+techniques: flow-diagram, bar-chart
+composition: single
+animation: staged-transition, ambient
+devices: annotation, highlight, direct-labels, reference-line, evidence-drill
+continuity: keeps the band's flow-diagram vocabulary but reverses direction: telemetry leaves for your collector where the webhook map showed events arriving
+
+### One trace id follows a task across three repositories and a rerun {#distributed-tracing}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+One OpenTelemetry trace id follows a task across repositories: dispatch passes it with the parent span and episode id in aw_context, each child hop records its caller as parent, a rerun records a new hop in the same episode, and AI credits sum to one number per trace.
+
+#### Keywords
+
+traces, distributed tracing, spans, OpenTelemetry, OTel, OTLP, trace id, trace propagation, aw_context, otel_trace_id, otel_parent_span_id, dispatch_workflow, cross-repo, cross-repository dispatch, allowed-repos, episode, gh-aw.episode.id, hop, gh-aw.hop.id, gh-aw.hop.parent_id, run_attempt, rerun, timeout, gh-aw.aic, AI credits, cost rollup, swimlane, observability, show evidence
+
+#### Captions
+
+- Can you follow one task across repositories? Yes: a triage run in one repository starts a trace, and when it dispatches fixes to two others, the trace id travels with them.
+- Each dispatched run joins that same trace and records its caller's hop as its parent, so the chain is never guessed.
+- And when one of them times out and gets rerun?
+- The rerun records attempt two as a new hop in the same episode, and the AI credits of all four hops add up to one number. You can count what it cost, but can you prove what actually ran?
+
+#### Visualization
+
+slide-type: diagram
+techniques: swimlane, big-number
+composition: single
+animation: progressive-reveal
+devices: annotation, direct-labels, highlight, evidence-drill
+analytical-intent: flow
+narrative-pattern: journey, anomaly
+continuity: keeps the enterprise band's shared lit-step and travelling-packet vocabulary, but swaps the previous slide's boundary map for repository swimlanes so the journey, not the export path, carries the message
+
+### SBOM and AgBOM {#agentic-sbom}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An opt-in CycloneDX 1.7 workflow SBOM bound to each compiled lock lists what agents declare, and a full single-run audit exports a native ACS Inspect AgBOM of what one run used, linked to the SBOM of the historical lock that ran, never the current checkout. Read together they expose the gap between declared and used components as NIST SSDF evidence, with session checkpoints showing integrity rather than identity and no ACS or SSDF conformance claim.
+
+#### Keywords
+
+SBOM, OBOM, AgBOM, CycloneDX, ACS, Agent Control Standard, ACS Inspect, run.obom.agbom.json, lock.cdx.json, gh aw compile --sbom, gh aw audit, declared vs used, least privilege, unused MCP tools, historical lock, sbom_ref, BOM-Link, lock_sha256, x-gh-aw.usage, SSDF, NIST SP 800-218, provenance, supply chain, compliance, UAS checkpoint, integrity, software bill of materials, agent bill of materials, unit chart, show evidence
+
+#### Captions
+
+- Can you prove what actually ran? Compile with the SBOM flag and every lock gets a CycloneDX bill of materials: one cell per action, container, engine, MCP server, tool and skill it declares, bound to that lock's hash.
+- Anything the compiler cannot resolve stays marked as unknown, never guessed.
+- But which of those did the agent actually use, on the lock that really ran?
+- A full audit of one run exports an ACS Inspect agent bill of materials, linked to that historical lock's SBOM when recoverable, and marks what the run used: here only 3 of 12 declared MCP tools. Its session checkpoint shows integrity, not identity, and none of it claims ACS or SSDF conformance.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison
+narrative-pattern: contrast, reveal
+techniques: unit-chart, timeline
+composition: superposed
+animation: staged-transition
+devices: annotation, direct-labels, highlight, evidence-drill
 
 ### Central Agentic Ops {#central-agentic-ops}
 
