@@ -8,7 +8,7 @@ sidebar:
 
 # Copilot SDK Driver Specification
 
-**Version**: 2.0.0<br />
+**Version**: 2.1.0<br />
 **Status**: Draft Specification  
 **Latest Version**: [copilot-sdk-driver-specification](/gh-aw/specs/copilot-sdk-driver-specification/)  
 **Editor**: GitHub Agentic Workflows Team
@@ -452,6 +452,16 @@ success recovery. The harness stops retries, and an absent terminal safe output
 is classified as `request_rejection`, not an intentional noop or task success.
 Nested-agent refusals do not independently establish main-session rejection.
 
+A main-session model call that stops at the output-token cap also resolves
+`sendAndWait` normally. The driver MUST treat the latest top-level call as
+truncated when its `assistant.usage` reports a `length`, `max_tokens`, or
+`max_output_tokens` finish reason, or when it reports no finish reason, no tool
+call, empty response text, and at least 4,000 output tokens. The driver MUST log
+`output_token_exhaustion` with the output-token count and finish reason, keep
+exit code 0, and MUST NOT copy response text into the log. When no terminal safe
+output follows, the conclusion MUST classify the run as
+`output_token_exhaustion` rather than `missing_terminal_safe_output`.
+
 ### 7.3 Cleanup
 
 The implementation MUST perform best-effort cleanup of event streams, session handles, and client handles regardless of success or failure.
@@ -514,6 +524,11 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 - **T-CSD-304**: A recognized main-session content-filter rejection stops retries after the first attempt, even when output or noop output exists.
 - **T-CSD-305**: The recognized rejection preserves failure classification and maps an absent terminal safe output to `request_rejection`, rather than success.
 
+#### 8.1.6 Output-Token Exhaustion Tests
+
+- **T-CSD-306**: An empty, tool-less final main-session response at the output-token cap logs `output_token_exhaustion`; a final answer or tool call does not.
+- **T-CSD-307**: An absent terminal safe output after that response is classified as `output_token_exhaustion`.
+
 ### 8.2 Compliance Checklist
 
 | Requirement                                   | Test ID              | Level | Status      |
@@ -534,6 +549,7 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 | Permission denial diagnostics                 | T-CSD-111, T-CSD-202 | 2     | Required    |
 | Main-session content-filter evidence          | T-CSD-301..303       | 1     | Required    |
 | Content-filter retry and outcome behavior     | T-CSD-304..305       | 1     | Required    |
+| Output-token exhaustion detection and outcome | T-CSD-306..307       | 1     | Required    |
 | Lifecycle logging coverage                    | T-CSD-201            | 3     | Recommended |
 
 ---
@@ -631,6 +647,13 @@ This specification MUST be revalidated whenever any of the following occurs:
 - Allowed such assignments only when explicitly authorized by the exact shell rule, including an explicitly matching `:*` prefix.
 - Applied the same protection to loop variables with execution-sensitive names.
 - Extended `T-CSD-113`, `T-CSD-115`, and `T-CSD-116` coverage without changing unrestricted shell grants.
+
+### Version 2.1.0 (Draft Specification) — 2026-12-07
+
+- Added Section 7.2 requirements for detecting a truncated final top-level model call at the output-token cap from `assistant.usage` finish reason or empty, tool-less output of at least 4,000 tokens.
+- Required an `output_token_exhaustion` log with output-token count and finish reason, without response text, while keeping exit code 0.
+- Required the conclusion to classify an absent terminal safe output after that call as `output_token_exhaustion` instead of `missing_terminal_safe_output`.
+- Added conformance tests T-CSD-306..307 and a matching compliance checklist row.
 
 ### Version 1.0.3 (Draft Specification) — 2026-11-13
 

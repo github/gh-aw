@@ -285,3 +285,42 @@ test("API report collection cannot stand in for reporting or a submitted safe ou
     for (const key of Object.keys(args)) assert.ok(Object.hasOwn(tool.inputSchema.properties, key), `${name}: unknown field ${key}`);
   }
 });
+
+test("Weekly Blog Post Writer requires a terminal safe output before ending in every experiment", () => {
+  const source = workflowSource("weekly-blog-post-writer");
+  const prefix = instructionPrefix(source);
+  assert.ok(source.indexOf("{{#if experiments.prefetch_strategy") > prefix.length);
+  assert.match(prefix, /`create_pull_request`.*wait for its response/);
+  assert.match(prefix, /Use `noop` only after completed analysis finds no noteworthy releases or merged PRs/);
+  assert.match(prefix, /Never use noop for blocked or unfinished work/);
+  assert.match(prefix, /Do not end with a plan, progress message, or empty response/);
+  assert.match(prefix, /safe-output transport itself is unavailable or denied, stop/);
+
+  const example = prefix.match(/safeoutputs report_incomplete '([^']+)'/);
+  assert.ok(example, "Missing supported blocked-outcome invocation");
+  const { args } = parseToolArgs([example[1]]);
+  const tool = require("../actions/setup/js/safe_outputs_tools.json").find(tool => tool.name === "report_incomplete");
+  for (const key of tool.inputSchema.required) assert.equal(typeof args[key], tool.inputSchema.properties[key].type);
+  for (const key of Object.keys(args)) assert.ok(Object.hasOwn(tool.inputSchema.properties, key), `Unknown field ${key}`);
+});
+
+test("Weekly Blog Post Writer bounds research and uses the supported workflow status tool", () => {
+  const source = workflowSource("weekly-blog-post-writer");
+  const prefix = instructionPrefix(source);
+  assert.match(prefix, /Once you have 3–5 highlights and one evidenced spotlight, stop gathering data/);
+  assert.match(prefix, /Fetch logs for only one spotlight candidate, at most 3 runs/);
+  assert.match(prefix, /do not load raw agent sessions or full artifact dumps/);
+  assert.match(source, /agentic-workflows` MCP `status` tool/);
+  assert.doesNotMatch(source, /agentic-workflows` MCP `list` tool/);
+});
+
+test("Weekly Blog Post Writer compiles terminal tools and a blog-only PR scope", () => {
+  const lock = workflowLock("weekly-blog-post-writer");
+  const setup = lock.jobs.agent.steps.find(step => step.env?.GH_AW_SAFE_OUTPUTS_CONFIG);
+  assert.ok(setup, "Missing compiled safe-output configuration");
+  const config = JSON.parse(setup.env.GH_AW_SAFE_OUTPUTS_CONFIG);
+  for (const name of ["create_pull_request", "noop", "report_incomplete"]) {
+    assert.ok(Object.hasOwn(config, name), `Missing terminal tool ${name}`);
+  }
+  assert.deepEqual(config.create_pull_request.allowed_files, ["docs/src/content/docs/blog/*.md"]);
+});

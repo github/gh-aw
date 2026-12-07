@@ -39,13 +39,18 @@ test("signals join slides.md fields and mark the title and band headers", () => 
     { id: "title", heading: "T", captions: ["a", "b"], summary: "x" },
     { id: "s", heading: "S", captions: ["c", "d"], summary: "y" },
     { id: "gone", heading: "G", captions: ["e", "f"], summary: "z" },
+    { id: "ice", heading: "I", captions: ["g", "h"], summary: "w", frozen: "measured record" },
   ];
-  const { records, missing } = signals([rec({ id: "title", index: 0 }), rec({ id: "band", header: true }), rec()], slides);
+  const { records, missing } = signals([rec({ id: "title", index: 0 }), rec({ id: "band", header: true }), rec(), rec({ id: "ice" })], slides);
   assert.deepEqual(
     records.map(r => r.kind),
-    ["title", "header", "slide"]
+    ["title", "header", "slide", "slide"]
   );
   assert.equal(records[2].summary, "y");
+  assert.deepEqual(
+    records.map(r => r.frozen),
+    [false, false, false, true]
+  );
   assert.deepEqual(missing, ["gone"]);
 });
 
@@ -69,20 +74,22 @@ test("total weights criteria and drops null evidence from the denominator", () =
   assert.equal(total({ ...full, thesis: 0 }), 81.8);
 });
 
-test("rank sorts worst first, breaks ties on thesis + arc, and worst skips headers", () => {
+test("rank sorts worst first, breaks ties on thesis + arc, and worst skips headers and frozen slides", () => {
   const records = [
     { id: "a", kind: "slide", flags: [] },
     { id: "b", kind: "slide", flags: [] },
     { id: "h", kind: "header", flags: [] },
+    { id: "f", kind: "slide", frozen: true, flags: [] },
   ];
   const ranked = rank(records, [
     { id: "a", scores: { ...full, thesis: 3, arc: 1, encoding: 1 } },
     { id: "b", scores: { ...full, thesis: 1, arc: 1, encoding: 3 } },
     { id: "h", scores: { ...full, thesis: 0, arc: 0 } },
+    { id: "f", scores: { ...full, thesis: 0, arc: 1 } },
   ]);
   assert.deepEqual(
     ranked.map(r => r.id),
-    ["h", "b", "a"]
+    ["h", "f", "b", "a"]
   );
   assert.deepEqual(
     worst(ranked, 1).map(r => r.id),

@@ -227,6 +227,53 @@ describe("copilot_sdk_session runtime configuration", () => {
     }).then(result => expect(result.exitCode).toBe(0));
   });
 
+  it.each([
+    ["an empty final response at the output-token limit", { outputTokens: 16000, numToolCalls: 0 }, "", false, true],
+    ["a final answer", { outputTokens: 16000, numToolCalls: 0, finishReason: "stop" }, "Task completed.", false, false],
+    ["a final answer whose usage arrives after the message", { outputTokens: 16000, numToolCalls: 0 }, "Task completed.", true, false],
+    ["an exhausted final response followed by a compaction receipt", { outputTokens: 16000, numToolCalls: 0 }, "", false, true, [{ interactionType: "conversation-compaction", outputTokens: 300, finishReason: "stop" }]],
+    ["a stopped final response followed by a large compaction receipt", { outputTokens: 400, numToolCalls: 0, finishReason: "stop" }, "", false, false, [{ interactionType: "conversation-compaction", outputTokens: 16000 }]],
+  ])("warns about output-token exhaustion only for %s", async (_name, usage, finalContent, messageFirst, expected, receipts = []) => {
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    let handler;
+    const logger = vi.fn();
+    class FakeCopilotClient {
+      start = async () => {};
+      stop = async () => {};
+      createSession = async () => ({
+        sessionId: "output-token-limit",
+        on: callback => {
+          handler = callback;
+        },
+        sendAndWait: async () => {
+          handler({ type: "assistant.turn_start", data: { turnId: "1" } });
+          handler({ type: "assistant.usage", ephemeral: true, data: { outputTokens: 400, numToolCalls: 1, finishReason: "tool_calls" } });
+          handler({ type: "assistant.message", data: { content: "Writing the post." } });
+          handler({ type: "assistant.turn_end", data: { turnId: "1" } });
+          handler({ type: "assistant.turn_start", data: { turnId: "2" } });
+          const final = { type: "assistant.message", data: { content: finalContent, toolRequests: [] } };
+          const finalUsage = { type: "assistant.usage", ephemeral: true, data: usage };
+          for (const event of messageFirst ? [final, finalUsage] : [finalUsage, final]) handler(event);
+          for (const data of receipts) handler({ type: "assistant.usage", ephemeral: true, data });
+          handler({ type: "assistant.turn_end", data: { turnId: "2" } });
+          return final;
+        },
+        disconnect: async () => {},
+      });
+    }
+    const result = await runWithCopilotSDK({
+      sdkUri: "http://127.0.0.1:3002",
+      prompt: "test",
+      logger,
+      workingDirectory: base,
+      agentsBaseDir: base,
+      sdkModule: { CopilotClient: FakeCopilotClient, RuntimeConnection: { forTcp: () => ({}) }, approveAll: () => "allow" },
+    });
+    expect(result.exitCode).toBe(0);
+    const warned = logger.mock.calls.flat().some(message => message.includes("output_token_exhaustion outputTokens=16000 finishReason=missing"));
+    expect(warned).toBe(expected);
+  });
+
   it("resolves engine.cwd against the workspace rather than the driver process directory", async () => {
     vi.stubEnv("GITHUB_WORKSPACE", "/w");
     vi.stubEnv("GH_AW_ENGINE_CWD", "packages/app");

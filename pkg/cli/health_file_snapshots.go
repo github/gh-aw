@@ -15,6 +15,7 @@ import (
 
 type healthFileSnapshot struct {
 	files map[string]string
+	sizes map[string]int64
 	err   error
 }
 
@@ -28,7 +29,7 @@ func useHealthFileSnapshots(collection *HealthCollection) bool {
 	return collection.pinnedBranchSHA != "" || collection.localGit != nil || len(collection.workflows) > 1 || len(collection.fileSnapshots) > 0
 }
 
-// A directory response supplies source and lock blob identities for every workflow.
+// A directory response supplies source and lock blob identities and sizes for every workflow.
 func healthWorkflowFiles(ref string, collection *HealthCollection) healthFileSnapshot {
 	if collection.fileSnapshots == nil {
 		collection.fileSnapshots = make(map[string]healthFileSnapshot)
@@ -74,13 +75,15 @@ func healthWorkflowFiles(ref string, collection *HealthCollection) healthFileSna
 	}
 	endpoint := path.Join(healthRepositoryEndpoint(collection.repoOverride), "contents", constants.WorkflowsDir) +
 		"?ref=" + url.QueryEscape(snapshotRef)
-	out, err := healthAPI(collection, endpoint, "--jq", `map({path,sha,type})`)
+	const projection = `map({path,sha,type,size})`
+	out, err := healthAPI(collection, endpoint, "--jq", projection)
 	collection.RevisionLookups++
 	snapshot := healthFileSnapshot{err: err}
 	if err == nil {
-		snapshot.files, snapshot.err = parseHealthWorkflowFiles(out)
+		parsed, parseErr := parseHealthWorkflowFiles(out)
+		snapshot, snapshot.err = parsed, parseErr
 		if snapshot.err != nil {
-			delete(collection.fleetResponses, endpoint+"\x00--jq\x00"+`map({path,sha,type})`)
+			delete(collection.fleetResponses, endpoint+"\x00--jq\x00"+projection)
 		}
 	}
 	collection.fileSnapshots[ref] = snapshot
@@ -88,29 +91,33 @@ func healthWorkflowFiles(ref string, collection *HealthCollection) healthFileSna
 	return snapshot
 }
 
-func parseHealthWorkflowFiles(out []byte) (map[string]string, error) {
+func parseHealthWorkflowFiles(out []byte) (healthFileSnapshot, error) {
 	var entries []struct {
 		Path string `json:"path"`
 		SHA  string `json:"sha"`
 		Type string `json:"type"`
+		Size *int64 `json:"size"`
 	}
 	if err := json.Unmarshal(out, &entries); err != nil {
-		return nil, fmt.Errorf("failed to parse workflow directory snapshot: %w", err)
+		return healthFileSnapshot{}, fmt.Errorf("failed to parse workflow directory snapshot: %w", err)
 	}
 	if entries == nil {
-		return nil, errors.New("workflow directory snapshot is missing its entries")
+		return healthFileSnapshot{}, errors.New("workflow directory snapshot is missing its entries")
 	}
-	files := make(map[string]string)
+	snapshot := healthFileSnapshot{files: make(map[string]string), sizes: make(map[string]int64)}
 	for _, entry := range entries {
 		if entry.Type != "file" {
 			continue
 		}
 		if !validHealthBlobSHA(entry.SHA) || path.Dir(entry.Path) != constants.WorkflowsDir {
-			return nil, errors.New("workflow directory snapshot contains an invalid file path or blob SHA")
+			return healthFileSnapshot{}, errors.New("workflow directory snapshot contains an invalid file path or blob SHA")
 		}
-		files[entry.Path] = entry.SHA
+		snapshot.files[entry.Path] = entry.SHA
+		if entry.Size != nil && *entry.Size >= 0 {
+			snapshot.sizes[entry.Path] = *entry.Size
+		}
 	}
-	return files, nil
+	return snapshot, nil
 }
 
 func validHealthBlobSHA(sha string) bool {

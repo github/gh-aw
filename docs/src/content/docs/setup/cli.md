@@ -1228,7 +1228,7 @@ gh aw health --start-date 2026-10-14 --end-date 2026-10-15  # Bounded window
 gh aw health issue-monster --days 90  # 90-day metrics for workflow
 ```
 
-**Options:** `--days`, `--start-date`, `--end-date`, `--logs-dir`, `--timeout`, `--threshold`, `--repo/-r`, `--json/-j`, `--checkpoint`, `--full`
+**Options:** `--days`, `--start-date`, `--end-date`, `--logs-dir`, `--timeout`, `--threshold`, `--repo/-r`, `--json/-j`, `--checkpoint`, `--full`, `--feature`
 
 Without a workflow name, `health` returns a compact report for active agentic workflows on the default branch, excluding pull request events. It inventories historical Actions conclusions first, including skipped runs, then checks sampled runs against the pinned workflow revision. Historical outcomes and current-revision verdicts are separate. Coverage reports which phases finished, what remains, and why collection stopped. `not_collected` means verification did not finish; it does not imply the workflow is healthy or that no matching run exists. If GitHub's search cap cannot be resolved even for a one-second window, coverage remains partial.
 
@@ -1238,7 +1238,9 @@ Fleet JSON returns `scope`, `coverage`, `status_counts`, historical outcomes, to
 
 For registry drift, `coverage.registry_issues` maps each unresolved lock path to `missing_registry_entry` (present at the pinned revision but absent from Actions) or `active_registry_only` (active in Actions but absent at the pin). An active registry-only entry is excluded if pinned history confirms its deletion before the scan window, or if pinned path history is empty and Actions reports no runs for that workflow on the default branch. Both cases require the observed default-branch head to match the pin. Use a new checkpoint path to refresh discovery after investigating a mismatch.
 
-`--checkpoint` and `--full` apply only to the fleet report. Fleet JSON consumers should read `coverage` for completeness and `details.workflows` for per-workflow evidence. `details.failure_representatives` lists at most one job-backed Actions `failure` from each verified current-revision branch/event sample. It is not an exhaustive failure list. Use a named check for branch/event revision evidence or `gh aw logs` for broader run history.
+`--feature NAME[=VALUE]` limits the fleet report to workflows whose default-branch Markdown source declares `features.NAME` (optionally with `VALUE`), for example `gh aw health --feature system-prompt=lazy`. Repeat it to require several features. Imported features are not considered. Fleet JSON reports `feature_filter` and `feature_excluded_workflows`; a checkpoint keeps its filter, so omit `--feature` on resume or pass the same values. The MCP `health` tool accepts the same values as `features`.
+
+`--checkpoint`, `--full`, and `--feature` apply only to the fleet report. Fleet JSON consumers should read `coverage` for completeness and `details.workflows` for per-workflow evidence. `details.failure_representatives` lists at most one job-backed Actions `failure` from each verified current-revision branch/event sample. It is not an exhaustive failure list. Use a named check for branch/event revision evidence or `gh aw logs` for broader run history.
 
 The `--days` flag accepts only 7, 30, or 90 (default: 7). Other values produce an error.
 

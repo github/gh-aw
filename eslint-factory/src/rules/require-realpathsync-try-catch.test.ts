@@ -86,4 +86,104 @@ describe("require-realpathsync-try-catch", () => {
       ],
     });
   });
+
+  it("preserves declaration scope and avoids unsafe declaration suggestions", () => {
+    cjsRuleTester.run("require-realpathsync-try-catch", requireRealpathSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `function run() {
+    const root = fs.realpathSync(path);
+    return root;
+  }`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `function run() {
+    let root;
+    try {
+      root = fs.realpathSync(path);
+    } catch (err) {
+      throw new Error(
+        "fs.realpathSync failed: " + (err instanceof Error ? err.message : String(err)),
+        { cause: err },
+      );
+    }
+    return root;
+  }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function run() {
+    let root = fs.realpathSync(path);
+    return root;
+  }`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `function run() {
+    let root;
+    try {
+      root = fs.realpathSync(path);
+    } catch (err) {
+      throw new Error(
+        "fs.realpathSync failed: " + (err instanceof Error ? err.message : String(err)),
+        { cause: err },
+      );
+    }
+    return root;
+  }`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function run() { let root; root = fs.realpathSync(path); return root; }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+        {
+          code: `function run() { const root = fs.realpathSync(path), other = root; return other; }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 0 }],
+        },
+        {
+          code: `function run() { const root = fs.realpathSync(root); return root; }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 0 }],
+        },
+        {
+          code: `function run() { use(root); const root = fs.realpathSync(path); }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 0 }],
+        },
+        {
+          code: `function run() { const { root } = fs.realpathSync(path); return root; }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 0 }],
+        },
+        {
+          code: `function run() { const root = normalize(fs.realpathSync(path)); return root; }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 0 }],
+        },
+        {
+          code: `function run() { const /* preserve */ root = fs.realpathSync(path); return root; }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 0 }],
+        },
+        {
+          code: `for (let root = fs.realpathSync(path); root; root = null) {}`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 0 }],
+        },
+        {
+          code: `const root = fs.realpathSync(path);`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 0 }],
+        },
+      ],
+    });
+  });
 });
