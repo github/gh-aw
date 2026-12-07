@@ -1211,7 +1211,7 @@ describe("push_routing_history saves", () => {
 
   it("ages the window using eligible clean runs and unsaved agent runs without definition lookups", async () => {
     const remote = bareRemote();
-    // Seed 49 runs #2..#50 with 2 charges (#6 and #30), so exploration is paused.
+    // Seed 49 runs #2..#50 with 2 charges (#7 and #30), so exploration is paused.
     seedHistory(
       remote,
       {
@@ -1223,7 +1223,7 @@ describe("push_routing_history saves", () => {
         unexplained: 2,
         unexplained_window: {
           runs: Array.from({ length: 49 }, (_, i) => 2 + i),
-          charged: [6, 30],
+          charged: [7, 30],
         },
       },
       []
@@ -1232,6 +1232,9 @@ describe("push_routing_history saves", () => {
     const writer = conclusion => ({ name: "push_routing_history", conclusion, started_at: "2026-11-24T09:10:00Z" });
     const github = fakeGitHub(remote, {
       runs: [
+        paginationRun(59, { event: "pull_request_target", head_branch: "feature", conclusion: "cancelled", pull_requests: [{ base: { ref: "main" } }] }),
+        paginationRun(58, { event: "pull_request_target", head_branch: "feature", conclusion: "failure", pull_requests: [{ base: { ref: "release" } }] }),
+        paginationRun(57, { event: "pull_request_target", head_branch: "fork-pr", conclusion: "cancelled", pull_requests: [] }),
         paginationRun(56, { event: "pull_request_target", head_branch: "feature", conclusion: "skipped", pull_requests: [{ base: { ref: "release" } }] }),
         paginationRun(55, { event: "pull_request_target", head_branch: "fork-pr", conclusion: "success", pull_requests: [] }),
         paginationRun(54, { event: "pull_request_target", head_branch: "feature", conclusion: "neutral", pull_requests: [{ base: { ref: "main" } }] }),
@@ -1243,21 +1246,22 @@ describe("push_routing_history saves", () => {
       jobs: { 9051: [agent, writer("failure")] },
     });
 
-    await save(remote, 57, "success", { github });
+    await save(remote, 60, "success", { github });
     expect(github.calls.contents).toEqual([]);
-    expect(github.calls.jobs).toEqual([9051]);
-    // #55 and #56 cover their positions without aging out #6.
+    expect(github.calls.jobs).toEqual([9051, 9057, 9058, 9059]);
+    // #55..#58 cover their positions without aging out #7.
     const state = remoteState(remote);
-    expect(state.reconciled_through).toBe(57);
+    expect(state.reconciled_through).toBe(60);
     expect(state.unexplained_window).toEqual({
-      runs: [...Array.from({ length: 49 }, (_, i) => 6 + i), 57],
-      charged: [6, 30, 51],
+      runs: [...Array.from({ length: 48 }, (_, i) => 7 + i), 59, 60],
+      charged: [7, 30, 51],
     });
     expect(state.unexplained_window).not.toHaveProperty("unverified");
     expect(state.unexplained).toBe(3);
     expect(remoteRuns(remote)).toMatchObject([
       { number: 51, generation: null, unexplained: true, note: "unsaved" },
-      { number: 57, generation: GENERATION, unexplained: false, note: null },
+      { number: 59, generation: null, unexplained: false, note: "no_agent" },
+      { number: 60, generation: GENERATION, unexplained: false, note: null },
     ]);
   });
 
