@@ -40,6 +40,34 @@ const refactorTool = {
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 };
 
+/**
+ * @typedef {{
+ *   action: "rename",
+ *   path: string,
+ *   position: import("./lsp_client.cjs").Position,
+ *   new_name: string,
+ *   range?: never,
+ *   destination?: never,
+ *   kind?: never
+ * } | {
+ *   action: "move",
+ *   path: string,
+ *   range: import("./lsp_client.cjs").Range,
+ *   destination: string,
+ *   position?: never,
+ *   new_name?: never,
+ *   kind?: never
+ * } | {
+ *   action: "extract",
+ *   path: string,
+ *   range: import("./lsp_client.cjs").Range,
+ *   kind: "function" | "method" | "variable" | "constant",
+ *   position?: never,
+ *   new_name?: never,
+ *   destination?: never
+ * }} RefactorArguments
+ */
+
 /** @param {Record<string, unknown>} args */
 function validateArguments(args) {
   const keys = args.action === "rename" ? ["action", "path", "position", "new_name"] : args.action === "move" ? ["action", "path", "range", "destination"] : ["action", "path", "range", "kind"];
@@ -108,7 +136,7 @@ function editPath(workspace, uri, accepts, protectedFiles) {
   return relative;
 }
 
-/** @param {import("./lsp_mcp_common.cjs").LspProject} project @param {string} backend @param {string} uri @param {Record<string, unknown>} args @param {string} [destination] @param {Map<string, string>} [texts] */
+/** @param {import("./lsp_mcp_common.cjs").LspProject} project @param {string} backend @param {string} uri @param {RefactorArguments} args @param {string} [destination] @param {Map<string, string>} [texts] */
 async function computeEdit(project, backend, uri, args, destination, texts) {
   if (args.action === "rename") return project.rename?.(uri, /** @type {import("./lsp_client.cjs").Position} */ args.position, /** @type {string} */ args.new_name) ?? null;
   const subtype = backend === "java" && args.kind === "method" ? "function" : args.kind;
