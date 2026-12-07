@@ -239,6 +239,6 @@ theorem zeroTouchIff (o : Facts) :
 theorem zeroTouchAccepted (o : Facts) (h : (classify o).zeroTouch = true) :
     (classify o).status = .accepted := by
   rcases (zeroTouchIff o).mp h with ⟨hk, hr, hp, hs, _, _, _⟩
-  simp [classify, classifyAction, result, hk, hr, hp, hs]
+  simp [classify, classifyAction, hk, hr, hp, hs]
 
 end Outcome

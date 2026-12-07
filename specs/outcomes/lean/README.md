@@ -5,9 +5,16 @@ This verification-only experiment complements the retained
 code, and does not migrate any other model.
 
 **Verification status:** Lean installation/execution was denied during authoring.
-The proofs, executable, differential run, and proof-mutation controls have not
-been checked by Lean. They must not be reported as verified. TLC was also not
-rerun because its pinned JAR was not configured. See the
+The [first CI run](https://github.com/github/gh-aw/actions/runs/47765787456)
+failed proof compilation because `zeroTouchAccepted` supplied an unused `result`
+simplifier argument. That argument is removed without changing the theorem,
+acceptance predicate, or audit pins; the corrected proofs, executable,
+differential run, and proof-mutation controls remain unverified locally.
+TLC's baseline passed with 18,984 generated and 16,272 distinct states, but
+`FixtureAgreement` failed: the pre-existing shared projector marks the valid
+numeric-string dispatch run ID `"123456"` as missing. That projector defect is
+deferred to a follow-up; neither the fixture expectation nor the check is weakened.
+See the
 [draft decision record](../../../docs/adr/lean-outcome-verification-pilot.md).
 
 ## Boundary and correspondence
@@ -96,7 +103,8 @@ no new shared workflow import or production-runtime integration in this pilot.
 
 The ordinary read-only `lean-outcomes.yml` CI job performs the guarded Lean run
 and the retained TLC checker, and uploads evidence on success or failure. Its
-commands have not been executed during authoring; no workflow was dispatched.
+first automatic run produced the failures recorded above; no workflow was
+manually dispatched.
 It does not add Lean to ordinary Go unit tests or the production CLI.
 
 ## Evidence and anti-bypass contract
