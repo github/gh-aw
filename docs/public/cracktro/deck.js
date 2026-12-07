@@ -18502,7 +18502,7 @@
         "div",
         { class: "slide-head" },
         h("div", { class: "kicker" }, "Unified agent session · one file per run", h("span", { class: "uas-tag" }, "ILLUSTRATIVE")),
-        h("h2", { class: "uas-h" }, letters("Every engine writes "), letters("one record", "l-grad"), h("br"), letters("that audit, graders and agents all read"))
+        h("h2", { class: "uas-h" }, letters("Every engine writes "), letters("one record ", "l-grad"), h("br"), letters("that audit, graders and agents all read"))
       ),
       svg,
       say

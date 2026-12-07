@@ -2650,10 +2650,10 @@ delivery, adoption, delivered vs adopted, adoption rate, output lifecycle, lifec
 
 #### Captions
 
-- Host: Every applied safe output counts as delivered. Over two weeks, gh-aw's own workflows delivered more than five thousand.
-- Builder: Most were accepted by rule at delivery: comments, reviews and labels. Others are bookkeeping. No person was asked.
-- Host: Hundreds have no answer yet. Missing evidence is unknown, not zero, and some outputs were rejected outright.
-- Builder: Only a person's yes counts toward value: about three in a hundred. Pull requests fared best. Measure that ribbon before you claim value.
+- Every applied safe output counts as delivered. Over two weeks, gh-aw's own workflows delivered more than five thousand.
+- Most were accepted by rule at delivery: comments, reviews and labels. Others are bookkeeping. No person was asked.
+- Hundreds have no answer yet. Missing evidence is unknown, not zero, and some outputs were rejected outright.
+- Only a person's yes counts toward value: about three in a hundred. Pull requests fared best. Measure that ribbon before you claim value.
 
 #### Visualization
 

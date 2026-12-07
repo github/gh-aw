@@ -95,7 +95,7 @@
         { "slide": "Deliver · Accept · Attribute", "badge": "operational value" },
         { "slide": "From Delivery to Value", "badge": "operational value" },
         { "slide": "Workflows evolve. Runs select.", "badge": "experiments · graders" },
-        { "slide": "Unified Agent Session", "badge": "graders" }
+        { "slide": "Every engine writes one record that audit, graders and agents all read", "badge": "graders" }
       ]
     },
     {
@@ -162,7 +162,7 @@
       "id": "microvm-runtime",
       "name": "Micro-VM agent runtime",
       "docs": ["/reference/agent-runtimes/"],
-      "cracktro": [{ "slide": "Zero-secret agents", "badge": "microVM runtime" }]
+      "cracktro": [{ "slide": "Nothing to steal", "badge": "microVM runtime" }]
     },
     {
       "id": "connectors",

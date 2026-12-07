@@ -69,15 +69,16 @@ export function deckBlocks(deck) {
 }
 
 // The deck block holding a slide's code: the one containing most of its methods' exact source (rank-extract.js), ties
-// broken by its kicker text (remade slides share step engines). Null when no single block resolves: such a slide's
-// fingerprint cannot see edits to its block, so signals never marks it cached.
+// broken by its kicker text (remade slides share step engines). Slides built by a runtime helper (aw.concept) have
+// method source from runtime.js, not deck.js: their block is the one holding the kicker. Null when no single block
+// resolves: such a slide's fingerprint cannot see edits to its block, so signals never marks it cached.
 export function sourceOf(blocks, probe) {
   if (!probe) return null;
   const { methods, kicker = null } = typeof probe === "object" && !Array.isArray(probe) ? probe : { methods: [probe].flat() };
   const hits = blocks.map(b => methods.filter(m => b.includes(m)).length);
   const best = Math.max(0, ...hits);
   let found = best ? blocks.filter((_, i) => hits[i] === best) : [];
-  if (found.length > 1 && kicker) found = found.filter(b => b.includes(kicker));
+  if (kicker && (found.length > 1 || !best)) found = (best ? found : blocks).filter(b => b.includes(kicker));
   return found.length === 1 ? found[0] : null;
 }
 

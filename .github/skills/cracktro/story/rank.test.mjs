@@ -107,6 +107,11 @@ test("fingerprints hash the slide's deck block and slides-file fields, not its a
   assert.equal(sourceOf(deckBlocks(DECK), "enter() {"), null);
   const twins = deckBlocks(DECK.replaceAll(/[ab]\(\);/g, "go();").replace("// B\n  {", '// B\n  {\n    kicker("Two");'));
   assert.match(sourceOf(twins, { methods: ["enter() { go(); }"], kicker: "Two" }), /kicker\("Two"\)/);
+  // runtime-helper slides (aw.concept): methods come from runtime.js, so the kicker alone picks the block
+  const helper = { methods: ["enter(dir) { vis.reset(); }"], kicker: "Two" };
+  assert.match(sourceOf(twins, helper), /kicker\("Two"\)/);
+  assert.equal(sourceOf(twins, { ...helper, kicker: "go();" }), null);
+  assert.equal(sourceOf(twins, { ...helper, kicker: null }), null);
   const slides = [{ id: "s", heading: "S", captions: ["c", "d"], summary: "y" }];
   const fp = (over, deck = DECK, sl = slides) => signals([rec({ source: { methods: ["enter() { a(); }"], kicker: null }, ...over })], sl, deck).records[0].fingerprint;
   assert.match(fp(), /^[0-9a-f]{12}$/);

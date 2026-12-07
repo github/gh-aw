@@ -18,12 +18,18 @@ const rows = raw("lifecycle.jsonl", "memory/output-lifecycle")
   .split("\n")
   .map(l => JSON.parse(l).lifecycle);
 
-// The collector's fleet buckets, recomputed per item: a pending record without available coverage is unknown.
+// The collector's fleet buckets (countRecord in actions/setup/js/collect_lifecycle.cjs), recomputed per item:
+// coverage first, so any record without available coverage is unknown whatever its state; acceptance must be verified.
 const bucket = r => {
   const a = r.adoption || {};
-  if (a.state === "accepted") return a.acceptance_kind === "explicit_human" ? "accepted_human" : a.acceptance_kind === "automation" ? "accepted_automation" : "accepted_delivery_fallback";
-  if (a.state === "pending" && a.coverage !== "available") return "unknown";
-  return a.state || "unknown";
+  if (a.coverage !== "available") return "unknown";
+  if (a.state === "accepted") {
+    if (a.acceptance_kind === "explicit_human" && a.human_verified) return "accepted_human";
+    if (a.acceptance_kind === "automation" && !a.human_verified) return "accepted_automation";
+    if (a.acceptance_kind === "fallback_delivery" && !a.human_verified) return "accepted_delivery_fallback";
+    return "invalid";
+  }
+  return ["rejected", "pending", "lifecycle", "not_applicable", "unknown"].includes(a.state) ? a.state : "invalid";
 };
 const recount = {};
 let first = "",
