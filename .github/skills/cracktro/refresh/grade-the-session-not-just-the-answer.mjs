@@ -13,9 +13,8 @@ const read = p => readFileSync(join(ROOT, p), "utf8");
 // 1. Registry: every built-in grader id.
 const registry = Object.keys(JSON.parse(read("actions/setup/js/builtin_graders.json")));
 
-// 2. Defaults: DEFAULT_GRADER_IDS in the runtime (mirrors DefaultGraderIDs in pkg/workflow/graders_config.go).
-const defLine = read("actions/setup/js/trace_graders.cjs").match(/const DEFAULT_GRADER_IDS = \[([^\]]*)\]/);
-const defaults = [...defLine[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+// 2. Defaults: shared by the runtime and compiler.
+const defaults = JSON.parse(read("actions/setup/js/default_graders.json"));
 
 // 3. Model calls: the graders spec states graders run without additional model calls.
 const noModel = /without additional model calls/.test(read("docs/src/content/docs/specs/graders-specification.md"));
