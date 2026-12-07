@@ -695,7 +695,7 @@ Why: `realpathSync` throws synchronously when the target path is missing, permis
 - Calls already inside a `try` block with a `catch` clause.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
 
-**Known limitation — no autofix for `VariableDeclaration`:** when the flagged call appears as a variable initializer, the rule reports the error but emits no autofix suggestion. Only `ExpressionStatement` and `ReturnStatement` positions receive an autofix suggestion.
+**Suggestions:** expression and return statements can be wrapped in `try/catch`. For a direct initializer of a single `const` or `let` identifier in a block, the suggestion hoists it as `let` and assigns inside the `try` to preserve its scope. Review the change from `const` to `let` before applying it. Multi-declarator statements, loop headers, top-level declarations, and other unsafe declaration forms receive no suggestion.
 
 **Safe alternative:**
 ```js

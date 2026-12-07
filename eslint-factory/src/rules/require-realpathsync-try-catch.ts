@@ -1,4 +1,4 @@
-import { ESLintUtils } from "@typescript-eslint/utils";
+import { AST_NODE_TYPES, ESLintUtils } from "@typescript-eslint/utils";
 import { buildTryCatchSuggestion, createFsSyncMethodResolver, findEnclosingStatement, isInsideTryBlock } from "./try-catch-rule-utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
@@ -34,7 +34,19 @@ export const requireRealpathSyncTryCatchRule = createRule({
         if (isInsideTryBlock(sourceCode, node)) return;
 
         const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
-        const stmt = findEnclosingStatement(sourceCode, node);
+        const declarator = node.parent;
+        const declaration = declarator?.type === AST_NODE_TYPES.VariableDeclarator && declarator.init === node ? declarator.parent : null;
+        const canHoist =
+          declaration?.type === AST_NODE_TYPES.VariableDeclaration &&
+          (declaration.kind === "const" || declaration.kind === "let") &&
+          declaration.declarations.length === 1 &&
+          declarator?.type === AST_NODE_TYPES.VariableDeclarator &&
+          declarator.id.type === AST_NODE_TYPES.Identifier &&
+          declaration.parent?.type === AST_NODE_TYPES.BlockStatement &&
+          declaration.parent.body.includes(declaration) &&
+          sourceCode.getCommentsInside(declaration).every(comment => comment.range[0] >= node.range[0] && comment.range[1] <= node.range[1]) &&
+          sourceCode.getDeclaredVariables(declaration).every(variable => variable.references.every(reference => reference.init || reference.identifier.range[0] > declaration.range[1]));
+        const stmt = canHoist ? declaration : findEnclosingStatement(sourceCode, node);
 
         context.report({
           node,
@@ -45,17 +57,16 @@ export const requireRealpathSyncTryCatchRule = createRule({
                 {
                   messageId: "wrapInTryCatch",
                   fix(fixer) {
-                    const stmtText = sourceCode.getText(stmt);
                     const startLine = stmt.loc?.start.line;
                     const stmtLine = startLine !== undefined ? (sourceCode.lines[startLine - 1] ?? "") : "";
                     const indent = stmtLine.match(/^(\s*)/)?.[1] ?? "";
-                    return fixer.replaceText(
-                      stmt,
-                      buildTryCatchSuggestion(stmtText, {
-                        indent,
-                        errorPrefix: "fs.realpathSync failed: ",
-                      })
-                    );
+                    const name = canHoist && declarator?.type === AST_NODE_TYPES.VariableDeclarator ? sourceCode.getText(declarator.id) : null;
+                    const stmtText = name ? `${name} = ${sourceCode.getText(node)};` : sourceCode.getText(stmt);
+                    const wrapped = buildTryCatchSuggestion(stmtText, {
+                      indent,
+                      errorPrefix: "fs.realpathSync failed: ",
+                    });
+                    return fixer.replaceText(stmt, name ? `let ${name};\n${indent}${wrapped}` : wrapped);
                   },
                 },
               ]
