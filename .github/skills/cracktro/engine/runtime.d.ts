@@ -1032,6 +1032,8 @@ declare namespace CracktroDeck.BrandGrid {
     /** Exposure floor as turnover accelerates. */
     exposureMin: number;
     rotateEvery: number | null;
+    /** Allow rotation groups to start while earlier swaps are still fading (default false). */
+    overlap: boolean;
     rotateAccelerate: number;
     /** Throughput seconds, or "auto": until every brand has been shown, capped by throughputMax. */
     throughput: number | "auto";
@@ -1079,6 +1081,8 @@ declare namespace CracktroDeck.BrandGrid {
     fallback?: { minHeight: number; clear: number };
     mode?: ModeId | "auto";
     maxVisible?: number;
+    /** Overlay area at the centre of the content rect (stage px), kept free of logos and unit squares. */
+    reserve?: { w: number; h: number } | null;
     anchors?: string[];
     waves?: number[] | null;
     entrance?: Entrance;
@@ -1095,19 +1099,39 @@ declare namespace CracktroDeck.BrandGrid {
     timing?: Partial<Timing>;
   }
 
+  interface Rect {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  }
+
   interface Capacity {
     cols: number;
     rows: number;
     /** Most logos that fit at once at their minimum size and clear space. */
     capacity: number;
     cell: { w: number; h: number };
-    content: { x: number; y: number; w: number; h: number };
+    content: Rect;
+  }
+
+  interface Step {
+    phase: Frame["phase"];
+    /** Start and end in timeline seconds. Item delays are relative to t0 and can be negative. */
+    t0: number;
+    t1: number;
+    items: Map<
+      string,
+      { kind: "stay"; to: Rect } | { kind: "enter"; to: Rect; delay: number; dur: number } | { kind: "exit"; from: Rect; delay: number; dur: number } | { kind: "move" | "swap"; from: Rect; to: Rect; delay: number; dur: number }
+    >;
   }
 
   interface Plan {
     mode: ModeId;
     /** Phase start times in seconds: A recognition, B expansion, C saturation, D throughput, E final reveal, F departure. */
     marks: { A: number; B: number; C?: number; D?: number; E: number; F: number; conclude: number; end: number };
+    steps: Step[];
+    frame: { W: number; H: number; content: Rect; obstacles: (Rect & { kind: "title" | "reserve" })[] };
     /** Most logos present at once (the slide's DOM slot count). */
     maxPresent: number;
     options: Required<Options> & { timing: Timing };
@@ -1170,6 +1194,8 @@ declare namespace CracktroDeck.BrandGrid {
     fontUrl?: string;
     /** Optional on-stage label for synthetic data (otherwise it is in the accessible name and notes). */
     syntheticLabel?: string;
+    /** Called before drawing each distinct timeline time, in seconds. */
+    onRender?(t: number, plan: Plan): void;
     notes?: string;
     group?: string;
   }

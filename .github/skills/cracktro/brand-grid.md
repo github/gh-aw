@@ -1,13 +1,13 @@
 # Brand Grid
 
-A slide type that shows customer and product logos and nothing else. Each brand is one customer. There is no counter, caption or number: the white space the logos fill and the turnover of brands over time carry the scale. The engine is `engine/brand-grid.js` (`window.CracktroBrandGrid`, types `CracktroDeck.BrandGrid` in `engine/runtime.d.ts`). It is opt-in: `scaffold.mjs` never copies it.
+A slide type for customer and product logos. By default, the space the logos fill and their turnover carry the scale, without captions or numbers. The engine is `engine/brand-grid.js` (`window.CracktroBrandGrid`, types `CracktroDeck.BrandGrid` in `engine/runtime.d.ts`). It is opt-in: `scaffold.mjs` never copies it.
 
 Load this file when adding, configuring or reviewing a slide that shows third-party logos. Brand rules come from `.github/skills/brand-guidelines-research/SKILL.md`; never put a logo on a slide without its record.
 
 ## Rules (mandatory)
 
 - Show only real, consenting customers, one logo each. Never duplicate a logo, invent a customer or imply that turnover means newly acquired customers.
-- Logos only: no captions, cards, borders, shadows, containers or on-stage numbers. The background is pure white `#FFFFFF` in every theme; it cannot be overridden.
+- Keep the logo field free of captions, cards, borders and shadows. If you opt into a centre overlay, keep it inside `reserve` and label what it measures. The background is pure white `#FFFFFF` in every theme; it cannot be overridden.
 - Public decks use `compliance: "strict"` (the default): only `verified` brands with an approved white-background variant are shown, and every excluded brand is reported. `draft` previews unknown brands with conservative fallbacks and a "Draft" tag; never publish a draft.
 - A missing or `unknown` record means research, not a guess: run the Brand Guidelines Research skill for those brands only.
 - `validate()` covers layout and motion only. Legal permission, trademark authorization and showcase consent always need human review (`report.review`).
@@ -85,15 +85,46 @@ Slides with at most capacity brands skip C and D. `plan.marks` holds each phase'
 | `anchors` | brand ids | Kept from recognition to the end, never rotated. |
 | `waves` | e.g. `[3, 8, 24]` | Explicit reveal group sizes. |
 | `easing` | name or `[x1, y1, x2, y2]` | `inOutCubic` by default. |
-| `timing` | `fade`, `move`, `stagger`, `waveSpread`, `hold`, `holdMin`, `accelerate`, `saturate`, `swapOut`, `swapIn`, `exposure`, `exposureMin`, `rotateEvery`, `rotateAccelerate`, `throughput`, `throughputMax`, `final`, `exitFade`, `exitSpread`, `conclude`, `dissolve`, `zoom`, `fill`, `grow`, `unitsOut` | Seconds or multipliers; see `DEFAULTS` in the engine. |
+| `timing` | `fade`, `move`, `stagger`, `waveSpread`, `hold`, `holdMin`, `accelerate`, `saturate`, `swapOut`, `swapIn`, `exposure`, `exposureMin`, `rotateEvery`, `overlap`, `rotateAccelerate`, `throughput`, `throughputMax`, `final`, `exitFade`, `exitSpread`, `conclude`, `dissolve`, `zoom`, `fill`, `grow`, `unitsOut` | See `DEFAULTS` in the engine. Set `overlap: true` (default `false`) to let the next group start at the rotation interval, even while earlier swaps are fading. A group still waits for its own logos to meet their exposure. |
 | `scale` | `"auto"`, `true`, `false` | Scale sequence; `auto` is on for cohorts. |
 | `units` | `color` (`brand`, `neutral`), `neutral`, `pitchMax`, `pitchMin`, `size` | Unit squares. |
 | `spacing`, `density`, `optical`, `maxVisible`, `minLogoHeight` | | Grid density and optical balance. |
+| `reserve` | `null` or `{ w, h }` | Overlay dimensions in stage px. Centred in the content rect, clear of cells, logos and squares. Capacity excludes any tight-grid cell that touches it before applying `density`. |
 | `seed` | integer | Same seed, same plan. |
 
 Defaults were chosen by comparing recorded alternatives (lab and reference deck):
 - Entrances look alike once settled but differ in motion. `universe` keeps one focal point and grows from it; `rows` reads as a list and `scatter` as noise.
 - `cascade` is a single readable diagonal. `reverse` (contract to the centre) is a good bookend for `universe`, `collapse` reads as regional, and `sweep` as a wipe.
+
+## Centre counter example
+
+`slide(config)` accepts `onRender(t, plan)`, called before drawing each distinct rendered timeline time in seconds, including seeks and still frames. Use the timeline, not a wall clock or a running count, so replaying or seeking backwards resets the overlay correctly. The engine reserves the space but does not draw or validate the overlay itself.
+
+```js
+const counter = document.createElement("div");
+const slide = BG.slide({
+  brands, catalog,
+  reserve: { w: 420, h: 170 },
+  timing: { rotateEvery: 0.2, overlap: true },
+  onRender(t, plan) {
+    counter.textContent = `${firstEnters.filter(start => start <= t).length} brands shown`;
+    counter.style.visibility = t >= (plan.marks.conclude ?? plan.marks.end) ? "hidden" : "visible";
+  },
+});
+const firstEnter = new Map();
+for (const step of slide.plan.steps)
+  for (const [id, item] of step.items)
+    if (item.kind === "enter" && !firstEnter.has(id)) firstEnter.set(id, step.t0 + item.delay);
+const firstEnters = [...firstEnter.values()];
+const { x, y, w, h } = slide.plan.frame.obstacles.find(ob => ob.kind === "reserve");
+Object.assign(counter.style, {
+  position: "absolute", left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`,
+  display: "flex", alignItems: "center", justifyContent: "center",
+});
+slide.el.appendChild(counter);
+```
+
+The counter measures distinct brands whose logos have started entering, not new customer acquisitions. Use it with a rotating grid; it does not count brands shown only as unit squares.
 
 ## Scale sequence (513+ brands)
 
@@ -112,7 +143,7 @@ Each record's `transforms` (scale, move, opacity, clip, rotate, recolor, effects
 - Without `opacity`, the logo appears and leaves instantly.
 - Without `scale`, it keeps one size from entrance to exit.
 
-`validate(plan)` samples every step of every phase, intermediate frames included (30 samples per second), because compliant endpoints do not guarantee compliant transitions. Errors (`{code, id, phase, t, detail}`) are `min-size`, `clear-space`, `aspect`, `clipped`, `opacity`, `duplicate`, `move` and `scale`, plus `unit-duplicate` (a brand shown as logo and square at once), `unit-clear-space` (a square inside a logo's clear space) and `unit-count` (the final frame misses brands) for the scale sequence; exposure below `exposureMin` is a warning. The report also lists excluded brands with reasons, unresolved warnings and a `review` list for humans (usage restrictions, permission). Tests require `ok` for every reference slide.
+`validate(plan)` samples every step of every phase, intermediate frames included (30 samples per second), because compliant endpoints do not guarantee compliant transitions. Errors (`{code, id, phase, t, detail}`) are `min-size`, `clear-space`, `aspect`, `clipped`, `opacity`, `duplicate`, `move` and `scale`, plus `unit-duplicate` (a brand shown as logo and square at once), `unit-clear-space` (a square inside a logo's clear space), `unit-reserve` (a square touches the reserve) and `unit-count` (the final frame misses brands) for the scale sequence; exposure below `exposureMin` is a warning. The report also lists excluded brands with reasons, unresolved warnings and a `review` list for humans (usage restrictions, permission). Tests require `ok` for every reference slide.
 
 Minimum sizes and clear space are checked in stage pixels (`stage`, 1920×1080 by default). A brand minimum always wins over the optional `maxLogoHeight`/`maxLogoWidth` caps. The runtime scales the stage to fit the window, so a 40 px logo at 960×540 is only 20 CSS px tall. `report.minDisplayScale` is the smallest stage scale that keeps every logo at its minimum. Pass `validate(plan, resolved, { displayScale })` to get a warning when a given window or export size is too small. Present and record at that scale or above. The plan does not re-plan on resize.
 
@@ -123,7 +154,7 @@ Under reduced motion the slide shows the final composition statically and the de
 ## Reference slides and lab
 
 Serve `.github/skills/cracktro/` and open:
-- `brand-grid/reference/`: one slide per scale (8 to 5,000 synthetic brands), the alternative choreographies at 256, and a local SVG override. `window.BrandGridReports` validates every slide on read.
+- `brand-grid/reference/`: one slide per scale (8 to 5,000 synthetic brands), the alternative choreographies at 256, a local SVG override, and a centre counter with overlapping rotation. `window.BrandGridReports` validates every slide on read.
 - `brand-grid/reference/lab.html?n=64`: scrubber, presets, reduced-motion toggle, frame stats and a WebM recorder (`labRecord`) that replays the pure frames.
 
 Measured on Apple silicon (Node for plan and validate; Safari for the 5,000 slide):
