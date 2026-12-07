@@ -222,6 +222,90 @@ describe("require-fs-sync-try-catch", () => {
     });
   });
 
+  it("suggests hoisting a used single identifier declaration", () => {
+    cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `const content = fs.readFileSync(filePath, "utf8");\nconsume(content);`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "hoistConstInTryCatch",
+                  output: `let content;\ntry {\n  content = fs.readFileSync(filePath, "utf8");\n} catch (err) {\n  // TODO: handle I/O failure for this fs.readFileSync call.\n  throw new Error(\n    "fs.readFileSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}\nconsume(content);`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function load() {\n  let content = fs.readFileSync(filePath, "utf8");\n  return content;\n}`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "hoistLetInTryCatch",
+                  output: `function load() {\n  let content;\n  try {\n    content = fs.readFileSync(filePath, "utf8");\n  } catch (err) {\n    // TODO: handle I/O failure for this fs.readFileSync call.\n    throw new Error(\n      "fs.readFileSync failed: " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n  return content;\n}`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: "const result = fs.writeFileSync('out', `line1\nline2`); consume(result);",
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "hoistConstInTryCatch",
+                  output:
+                    "let result;\ntry {\n  result = fs.writeFileSync('out', `line1\nline2`);\n} catch (err) {\n  // TODO: handle I/O failure for this fs.writeFileSync call.\n  throw new Error(\n    \"fs.writeFileSync failed: \" + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n} consume(result);",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("does not suggest unsafe declaration rewrites", () => {
+    esmRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        { code: `const { content } = fs.readFileSync(path); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `const content = fs.readFileSync(path), other = 1; consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `export const content = fs.readFileSync(path); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `for (let content = fs.readFileSync(path); content; ) break;`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `const content = wrap(fs.readFileSync(path)); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `const /* important */ content = fs.readFileSync(path); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `const content = fs.readFileSync(content); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+      ],
+    });
+  });
+
+  it("uses the fs method name for aliases and truncates long arguments", () => {
+    cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: "const { appendFileSync: append } = require('fs'); const result = append(`abcdefghijklmnopqrstuvwxyz0123456789-long-path-${suffix}`, data);",
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              data: { method: "appendFileSync", arg: "`abcdefghijklmnopqrstuvwxyz0123456789-l…" },
+              suggestions: [],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it("invalid: bare fs.writeFileSync is flagged", () => {
     cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
       valid: [],

@@ -558,6 +558,10 @@ Current scope:
 - known `require("fs")` aliases
 - destructured aliases such as `const { readFileSync } = require("fs")`
 
+Diagnostics identify the resolved fs method by name, even when the call uses an alias.
+For a used, single-identifier `const` or `let` declaration, the rule can suggest
+hoisting the binding and assigning it inside a try/catch; this converts `const` to `let`.
+
 ### `require-json-parse-try-catch`
 
 Require `JSON.parse(...)` calls to be wrapped in `try/catch`.
