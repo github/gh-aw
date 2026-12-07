@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -109,6 +110,47 @@ func TestNewMCPRegistryClient_DefaultURL(t *testing.T) {
 	expectedURL := "https://api.mcp.github.com/v0.1"
 	if client.registryURL != expectedURL {
 		t.Errorf("Expected default registry URL '%s', got '%s'", expectedURL, client.registryURL)
+	}
+}
+
+func TestMCPRegistryClient_SearchServers_RejectsOversizedResponse(t *testing.T) {
+	t.Parallel()
+	chunk := []byte(strings.Repeat(" ", 1<<20))
+	testServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		for written := 0; written <= mcpRegistryMaxResponseBytes; written += len(chunk) {
+			if _, err := w.Write(chunk); err != nil {
+				return
+			}
+		}
+	}))
+	defer testServer.Close()
+
+	client := NewMCPRegistryClient(testServer.URL)
+	_, err := client.SearchServers(context.Background(), "")
+	if err == nil {
+		t.Fatal("expected error for oversized registry response")
+	}
+	if !strings.Contains(err.Error(), "size limit") {
+		t.Errorf("expected size limit error, got: %v", err)
+	}
+}
+
+func TestMCPRegistryClient_SearchServers_TruncatesErrorBody(t *testing.T) {
+	t.Parallel()
+	testServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(strings.Repeat("x", 1<<20)))
+	}))
+	defer testServer.Close()
+
+	client := NewMCPRegistryClient(testServer.URL)
+	_, err := client.SearchServers(context.Background(), "")
+	if err == nil {
+		t.Fatal("expected error for non-200 registry response")
+	}
+	if len(err.Error()) > mcpRegistryMaxErrorBodyBytes+256 {
+		t.Errorf("error message not truncated: %d bytes", len(err.Error()))
 	}
 }
 

@@ -459,7 +459,6 @@
   .rw i svg { width: 22px; height: 22px; fill: #e3b341; }
   .rw b { font-weight: 700; color: #e3b341; }
   .pnt-rw { right: 110px; top: 118px; }
-  .skl-rw { right: 110px; top: 118px; }
   .ix-rw { right: 110px; top: 150px; }
   .pnt-m { width: 1420px; gap: 30px; } .pnt-m .dhm-k { gap: 26px; }
   .pnt-m .dhm-tl .y { fill: #a371f7; } .pnt-m .dhm-tl .s { fill: #d2a8ff; } .pnt-m .dhm-tl .d { fill: #ff7b72; } .pnt-m .dhm-tl .b { fill: #79c0ff; } .pnt-m .dhm-tl .x { fill: #6e7681; }
@@ -4179,60 +4178,51 @@
   .active .imp-rules { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1s; }
   .imp-rules small { margin-right: 6px; font: 600 15px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
   .imp-rules span { padding: 7px 13px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 15px/1 var(--mono); color: #c9d1d9; white-space: nowrap; }
-  /* Skills: declare pinned skills, install them before the agent, apply the ones triage picks */
-  .skl { --lg: #d2a8ff; }
-  .skl-col { position: absolute; top: 290px; opacity: 0; }
-  .active .skl-col { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d); }
-  .skl-col b { display: flex; align-items: center; gap: 14px; font: 700 30px/1 var(--sans); color: #f0f6fc; }
-  .skl-col b i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 99px; background: #f0f6fc; color: #0d1117; font: normal 800 20px/1 var(--sans); }
-  .skl-col span { display: block; margin: 10px 0 0 50px; font: 500 17px/1 var(--mono); color: #9198a1; letter-spacing: .04em; white-space: nowrap; }
-  .skl-pane { position: absolute; top: 380px; height: 530px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; transition: border-color .4s, box-shadow .4s; }
-  .skl-ed { left: 110px; width: 660px; }
-  .skl-ins { left: 800px; width: 440px; }
-  .skl-rev { left: 1270px; width: 540px; }
-  .active .skl-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .4s; }
-  .active .skl-ins { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .active .skl-rev { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .8s; }
-  .skl-pane.hot { border-color: #f0f6fc; box-shadow: 0 0 40px -12px #f0f6fc; }
-  .skl-tab { display: flex; align-items: center; height: 50px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 19px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
-  .skl-tab > span { margin-left: auto; color: #656c76; font-size: 15px; letter-spacing: .1em; transition: color .3s; }
-  .skl-tab > span.ok { color: #79c0ff; }
-  .skl-code { padding: 10px 0; font: 500 16px/26px var(--mono); }
-  .skl-row { display: flex; white-space: pre; transition: background .35s; }
-  .skl-row .no { width: 50px; padding-right: 16px; text-align: right; color: #656c76; flex: none; }
-  .skl-row.seen { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 10%, transparent), transparent 70%); }
-  .skl-row.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 26%, transparent), transparent 85%); }
-  .skl-fs { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
-  .skl-f { padding: 11px 14px; border-radius: 12px; border: 1.5px solid #21262d; transition: all .35s; }
-  .skl-f > div { display: flex; align-items: baseline; gap: 10px; }
-  .skl-f b { font: 600 17px/1 var(--mono); color: #e6edf3; white-space: nowrap; transition: color .35s; }
-  .skl-f em { margin-left: auto; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: #656c76; white-space: nowrap; transition: color .35s; }
-  .skl-f p { margin: 8px 0 0; font: 500 14px/1.2 var(--mono); color: #9198a1; white-space: nowrap; }
-  .skl-f.seen { border-color: color-mix(in srgb, var(--k) 45%, transparent); }
-  .skl-f.seen b, .skl-f.on b, .skl-f.seen em { color: var(--k); }
-  .skl-f.on { border-color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); box-shadow: 0 0 24px -8px var(--k); }
-  .skl-f.dim { opacity: .35; }
-  .skl-ss { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
-  .skl-s { opacity: .18; transform: translateY(6px); transition: opacity .4s, transform .4s; }
-  .skl-s.on { opacity: 1; transform: none; }
-  .skl-s > small { display: block; margin-bottom: 6px; font: 600 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #656c76; }
-  .skl-tri { font: 500 15px/1.5 var(--mono); color: #e6edf3; white-space: nowrap; }
-  .skl-tri i { font-style: normal; color: #a5d6ff; }
-  .skl-chips { display: flex; gap: 8px; }
-  .skl-chips span { padding: 5px 11px; border-radius: 99px; border: 1.5px solid var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); font: 600 15px/1 var(--mono); color: var(--k); white-space: nowrap; }
-  .skl-diff { border-radius: 8px; border: 1px solid #30363d; overflow: hidden; font: 500 14px/22px var(--mono); }
-  .skl-diff div { padding: 0 10px; white-space: pre; color: #9198a1; }
-  .skl-diff .del { background: #db6d2826; color: #ffa657; }
-  .skl-diff .add { background: #1f6feb33; color: #a5d6ff; }
-  .skl-cm { padding: 10px 12px; border-radius: 8px; border: 1px solid #30363d; border-left: 3px solid #ab7df8; background: #161b22; font: 500 14px/1.4 var(--sans); color: #e6edf3; }
-  .skl-cm b { font: 700 14px/1 var(--mono); color: #d2a8ff; }
-  .skl-cm u { text-decoration: none; color: #79c0ff; }
-  .skl-ok { display: flex; align-items: center; gap: 10px; font: 600 15px/1 var(--mono); color: #e6edf3; white-space: nowrap; }
-  .skl-ok i { font-style: normal; padding: 5px 10px; border-radius: 6px; background: #db6d2833; border: 1px solid #db6d28; color: #ffa657; letter-spacing: .06em; }
-  .skl-rules { position: absolute; left: 110px; top: 950px; display: flex; align-items: center; gap: 10px; opacity: 0; }
-  .active .skl-rules { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1s; }
-  .skl-rules small { margin-right: 6px; font: 600 15px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
-  .skl-rules span { padding: 7px 13px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 15px/1 var(--mono); color: #c9d1d9; white-space: nowrap; }
+  /* Skills: one purple wire traces the tdd skill from its pinned front-matter line, through the triage pick, to the [/tdd] review comment */
+  .skl { --lg: #d2a8ff; --k: #d2a8ff; }
+  .skl .slide-head h2 { font-size: 80px; line-height: .95; }
+  .skl-lab { position: absolute; top: 334px; font: 600 16px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; white-space: nowrap; transition: color .4s; }
+  .skl-lab b { color: #f0f6fc; font-weight: 700; margin-right: 10px; }
+  .skl-pane { position: absolute; top: 370px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; transition: opacity .5s, border-color .5s; }
+  .skl-pane.dim, .skl-lab.dim { opacity: .26; }
+  .skl-a { left: 110px; width: 774px; height: 500px; }
+  .skl-b { left: 924px; width: 360px; }
+  .skl-c { left: 1330px; width: 480px; height: 500px; }
+  .skl-tab { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 20px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .skl-tab > span { margin-left: auto; color: #656c76; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
+  .skl-code { padding: 16px 0; font: 500 20px/46px var(--mono); }
+  .skl-row { padding: 0 20px; white-space: pre; color: #e6edf3; transition: opacity .45s, background .45s, color .45s; }
+  .skl-row s { text-decoration: none; color: #9198a1; }
+  .skl-row u { text-decoration: none; color: #656c76; }
+  .skl-row.k { color: #79c0ff; }
+  .skl-row.off { opacity: .3; }
+  .skl-row.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 24%, transparent), transparent 92%); box-shadow: inset 3px 0 0 var(--k); }
+  .skl-row.hot b { color: var(--k); }
+  .skl-row b { font-weight: 600; transition: color .45s; }
+  .skl-ins { position: absolute; left: 20px; right: 20px; bottom: 20px; padding: 16px 18px; border-radius: 12px; border: 1.5px dashed #3d444d; font: 500 18px/1.45 var(--mono); color: #9198a1; opacity: .3; transition: opacity .5s, border-color .5s, color .5s; }
+  .skl-ins b { display: block; margin-bottom: 4px; color: #f0f6fc; font-weight: 600; }
+  .skl-ins.on { opacity: 1; border-style: solid; border-color: #8b949e; color: #c9d1d9; }
+  .skl-c .skl-diff { margin: 16px 18px 0; border-radius: 8px; border: 1px solid #30363d; overflow: hidden; font: 500 14px/30px var(--mono); }
+  .skl-diff div { padding: 0 12px; white-space: pre; color: #9198a1; }
+  .skl-diff .del { background: #db6d2822; color: #ffa657; }
+  .skl-diff .add { background: #1f6feb2e; color: #a5d6ff; }
+  .skl-cm { margin: 18px 18px 0; padding: 16px 18px 18px; border-radius: 10px; border: 1px solid #30363d; background: #161b22; opacity: 0; transform: translateY(14px); transition: opacity .55s, transform .55s cubic-bezier(.2,.9,.2,1), border-color .55s; }
+  .skl-cm.on { opacity: 1; transform: none; border-color: color-mix(in srgb, var(--k) 70%, #30363d); }
+  .skl-cm small { display: block; margin-bottom: 12px; font: 600 13px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #656c76; }
+  .skl-cm p { margin: 0; font: 500 22px/1.4 var(--sans); color: #e6edf3; }
+  .skl-cm p b { display: inline-block; margin-right: 8px; padding: 3px 10px; border-radius: 7px; background: color-mix(in srgb, var(--k) 20%, transparent); border: 1.5px solid var(--k); font: 700 20px/1.2 var(--mono); color: var(--k); }
+  .skl-cm p u { text-decoration: none; color: #79c0ff; }
+  .skl-ok { position: absolute; left: 18px; bottom: 20px; display: flex; align-items: center; gap: 12px; font: 600 15px/1 var(--mono); color: #c9d1d9; white-space: nowrap; opacity: 0; transition: opacity .5s .3s; }
+  .skl-ok.on { opacity: 1; }
+  .skl-ok i { font-style: normal; padding: 6px 10px; border-radius: 6px; border: 1px solid #8b949e; color: #f0f6fc; letter-spacing: .06em; }
+  .skl-svg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  .skl-w { fill: none; stroke: var(--k); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 6px #d2a8ff88); transition: stroke-dashoffset .9s cubic-bezier(.4,0,.2,1); }
+  .skl-w.on { stroke-dashoffset: 0; }
+  .skl-port { fill: #0d1117; stroke: var(--k); stroke-width: 3; opacity: 0; transition: opacity .3s; }
+  .skl-port.on { opacity: 1; }
+  .skl-dot { fill: #f0f6fc; filter: drop-shadow(0 0 8px #d2a8ff); opacity: 0; }
+  .skl-dot.on { opacity: 1; }
+  .skl.skl-nt, .skl.skl-nt * { transition: none !important; }
   .sir { --lg: #d2a8ff; }
   .sir-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
   .sir-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
@@ -7615,7 +7605,7 @@
     const cards = [
       ["RESTRICTS", "Egress per step via allowed and blocked lists, plus a memory cap. Top-level network: is not inherited."],
       ["DOES NOT ISOLATE", "The workspace and /tmp/gh-aw stay writable; secrets you pass stay visible to the script."],
-      ["SUPPORTED", "run: steps on Linux with Docker · bash, sh, python · sequential only · AWF v0.29.15+"],
+      ["SUPPORTED", "run: steps on Linux with Docker · bash, sh, python or a literal {0} template · sequential only · AWF v0.29.15+"],
       ["EXPERIMENTAL", "Not yet a security boundary for untrusted code; sandbox mounts are disabled for now."],
     ].map(([t, b], i) => h("div", { class: "sbx-card", "--i": i }, h("i", {}, t), h("span", {}, b)));
     const bounds = h(
@@ -7654,7 +7644,7 @@
       under: "zero-secret-agents",
       experimental: "sandboxed run steps",
       notes:
-        "What: Two run: steps from one synthetic workflow, each in its own AWF sandbox (the Agent Workflow Firewall) with its own network policy. Install reaches only the python ecosystem; processing sets allowed: [] so all egress is denied, with a memory cap. Policies can also list blocked hosts, which win over a matching wildcard. The requests are simulated.\nWhy: Install and build scripts run third-party code too, so least privilege should not stop at the agent. It limits network egress only: the workspace stays writable, passed secrets stay visible, and while experimental it is not a security boundary for untrusted code.\nWhen: Use it for install, build or upload steps that need one registry or API, and declare each step's policy explicitly.",
+        "What: Two run: steps from one synthetic workflow, each in its own AWF sandbox (the Agent Workflow Firewall) with its own network policy. Install reaches only the python ecosystem; processing sets allowed: [] so all egress is denied, with a memory cap. Policies can also list blocked hosts, which win over a matching wildcard. The requests are simulated.\nWhy: Install and build scripts run third-party code too, so least privilege should not stop at the agent. It limits network egress only: the workspace stays writable, passed secrets stay visible, and while experimental it is not a security boundary for untrusted code.\nWhen: Use it for install, build or upload steps that need one registry or API, and declare each step's policy explicitly. Steps run with bash, sh or python, or a single-line custom shell template such as perl {0}; pwsh, powershell and cmd are rejected, as is the arc-dind runner topology.",
       enter(dir) {
         show(dir < 0 ? LAST : 0);
       },
@@ -16235,222 +16225,179 @@
     });
   }
 
-  // Skills: the Matt Pocock Skills Reviewer declares commit-pinned skills from the public mattpocock/skills repo; the activation job installs them before the agent starts; a triage sub-agent picks the skills that fit the pull request and every review comment cites the skill it applied
+  // Skills: the Matt Pocock Skills Reviewer declares five commit-pinned skills from the public mattpocock/skills repo, the activation job installs them before the agent starts, a triage sub-agent picks the ones that fit the pull request, and one purple wire traces the tdd skill from its pinned line to the [/tdd] tag on the review comment it shaped
   {
     resetIndex();
-    // [colour, skill, what it brings, frontmatter line, when the prompt applies it]
+    // [skill, picked by triage for this bug fix]
     const SK = [
-      ["#ffa657", "diagnosing-bugs", "reproduce · minimise · fix · regression-test", 6, "for bug fixes and regressions"],
-      ["#d2a8ff", "tdd", "red · green · refactor", 7, "where test coverage is thin"],
-      ["#79c0ff", "codebase-design", "interface seams · navigability", 8, "for large refactors"],
+      ["diagnosing-bugs", true],
+      ["tdd", true],
+      ["improve-codebase-architecture", false],
+      ["grill-with-docs", false],
+      ["codebase-design", false],
     ];
-    const K = "#79c0ff",
-      D = "#656c76",
-      T = "#f0f6fc",
-      V = "#a5d6ff";
-    const LINES = [
-      [["---", D]],
-      [["on:", K]],
-      [["  pull_request:", K]],
-      [
-        ["    types: ", K],
-        ["[ready_for_review]", V],
-      ],
-      [["skills:", K]],
-      ...SK.map(([c, n]) => [
-        ["  - ", K],
-        ["mattpocock/skills/", V],
-        [n, c],
-        ["@4ae2317", D],
-      ]),
-      [["safe-outputs:", K]],
-      [["  create-pull-request-review-comment:", K]],
-      [["  submit-pull-request-review:", K]],
-      [["---", D]],
-      [["# Matt Pocock Skills Reviewer", T]],
-      [["Run pr-triage, then apply only the skills it picks:", T]],
-      ...SK.map(([c, n, , , w]) => [
-        ["- ", T],
-        ["`/" + n + "`", c],
-        [" " + w, T],
-      ]),
-    ];
-    const rows = LINES.map((parts, i) =>
-      h(
-        "div",
-        { class: "skl-row" },
-        h("span", { class: "no" }, String(i + 1)),
-        h(
-          "span",
-          {},
-          parts.map(([s, c]) => h("span", { style: { color: c } }, s))
-        )
-      )
+    const TRACE = 1; // the tdd skill the wire follows
+    const LAST = 3;
+    const rowsA = SK.map(([n]) => h("div", { class: "skl-row" }, "  - ", h("s", {}, "mattpocock/skills/"), h("b", {}, n), h("u", {}, "@4ae2317")));
+    const ins = h("div", { class: "skl-ins" }, h("b", {}, "activation job → .github/skills/"), "installed before the agent starts · never fetched at run time");
+    const paneA = h("div", { class: "skl-pane skl-a" }, h("div", { class: "skl-tab" }, "mattpocock-skills-reviewer.md", h("span", {}, "front matter")), h("div", { class: "skl-code" }, h("div", { class: "skl-row k" }, "skills:"), rowsA), ins);
+    const pickB = SK.filter(([, p]) => p).map(([n], i, a) => h("div", { class: "skl-row" }, '    "', h("b", {}, "/" + n), '"' + (i < a.length - 1 ? "," : "")));
+    const paneB = h(
+      "div",
+      { class: "skl-pane skl-b" },
+      h("div", { class: "skl-tab" }, "pr-triage", h("span", {}, "sub-agent")),
+      h("div", { class: "skl-code" }, h("div", { class: "skl-row" }, "{"), h("div", { class: "skl-row" }, '  "change_type": ', h("s", {}, '"bug_fix"'), ","), h("div", { class: "skl-row" }, '  "recommended_skills": ['), pickB, h("div", { class: "skl-row" }, "  ]"), h("div", { class: "skl-row" }, "}"))
     );
-    const ed = h("div", { class: "skl-pane skl-ed" }, h("div", { class: "skl-tab" }, "mattpocock-skills-reviewer.md", h("span", {}, "FRONTMATTER")), h("div", { class: "skl-code" }, rows));
-
-    const cards = SK.map(([c, n, d]) => h("div", { class: "skl-f", "--k": c }, h("div", {}, h("b", {}, "/" + n), h("em", {}, "pinned")), h("p", {}, d)));
-    const insStatus = h("span", {}, "");
-    const ins = h("div", { class: "skl-pane skl-ins" }, h("div", { class: "skl-tab" }, ".github/skills/", insStatus), h("div", { class: "skl-fs" }, cards));
-
-    // the review pane: triage → picked skills → diff → inline comment → submitted review
-    const PICK = [0, 1];
-    const steps = [
-      h("div", { class: "skl-s" }, h("small", {}, "pr-triage sub-agent"), h("div", { class: "skl-tri" }, "change_type: ", h("i", {}, '"bug_fix"'))),
-      h(
-        "div",
-        { class: "skl-s" },
-        h("small", {}, "recommended_skills"),
-        h(
-          "div",
-          { class: "skl-chips" },
-          PICK.map(i => h("span", { "--k": SK[i][0] }, "/" + SK[i][1]))
-        )
-      ),
-      h(
-        "div",
-        { class: "skl-s" },
-        h("small", {}, "pkg/timeutil/parse.go"),
-        h(
-          "div",
-          { class: "skl-diff" },
-          h("div", {}, "  func ParseWindow(s string) (Window, error) {"),
-          h("div", { class: "del" }, '-   if s == "" { return Window{}, nil }'),
-          h("div", { class: "add" }, '+   if s == "" { return Window{}, ErrEmpty }')
-        )
-      ),
-      h(
-        "div",
-        { class: "skl-s" },
-        h("small", {}, "inline review comment · line 42"),
-        h("div", { class: "skl-cm" }, h("b", {}, "[/tdd]"), " The empty-input fix has no regression test; add one that fails without it. ", h("u", {}, "@copilot please address this."))
-      ),
-      h("div", { class: "skl-s" }, h("small", {}, "safe output"), h("div", { class: "skl-ok" }, h("i", {}, "REQUEST_CHANGES"), "review submitted · cites 2 skills")),
-    ];
-    const revStatus = h("span", {}, "");
-    const rev = h("div", { class: "skl-pane skl-rev" }, h("div", { class: "skl-tab" }, "PR · ready for review", revStatus), h("div", { class: "skl-ss" }, steps));
-
-    const cols = [
-      [110, "1", "Declare", "skills: · owner/repo/skill@ref", ".2s"],
-      [800, "2", "Install", "activation job · before the agent", ".3s"],
-      [1270, "3", "Apply", "triage picks · comments cite skills", ".4s"],
-    ].map(([x, n, t, s, d]) => h("div", { class: "skl-col", "--d": d, style: { left: `${x}px` } }, h("b", {}, h("i", {}, n), t), h("span", {}, s)));
-    const RULES = ["refs pinned to a commit SHA at compile time", "never installed by the agent at run time", "private skills: per-skill token or GitHub App"];
-    const repo = repoWidget(1148788086, "mattpocock/skills", 326117, "skl-rw");
+    const tag = h("b", {}, "[/tdd]");
+    const cm = h("div", { class: "skl-cm" }, h("small", {}, "inline review comment"), h("p", {}, tag, "The empty-input fix has no regression test; add one that fails without it. ", h("u", {}, "@copilot please address this.")));
+    const ok = h("div", { class: "skl-ok" }, h("i", {}, "REQUEST_CHANGES"), "review submitted");
+    const paneC = h(
+      "div",
+      { class: "skl-pane skl-c" },
+      h("div", { class: "skl-tab" }, "pkg/timeutil/parse.go", h("span", {}, "line 42")),
+      h("div", { class: "skl-diff" }, h("div", {}, "  func ParseWindow(s string) (Window, error) {"), h("div", { class: "del" }, '-   if s == "" { return Window{}, nil }'), h("div", { class: "add" }, '+   if s == "" { return Window{}, ErrEmpty }')),
+      cm,
+      ok
+    );
+    const labs = [
+      [110, "1", "declared · pinned to a commit"],
+      [924, "2", "picked for this pull request"],
+      [1330, "3", "cited in the review"],
+    ].map(([x, n, t]) => h("div", { class: "skl-lab", style: { left: `${x}px` } }, h("b", {}, n), t));
+    const NS = "http://www.w3.org/2000/svg";
+    const sv = (tag, attrs) => {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      return e;
+    };
+    const w1 = sv("path", { class: "skl-w", pathLength: 1 }),
+      w2 = sv("path", { class: "skl-w", pathLength: 1 }),
+      route = sv("path", { fill: "none", stroke: "none" }),
+      ports = [0, 1, 2, 3].map(() => sv("circle", { class: "skl-port", r: 7 })),
+      dot = sv("circle", { class: "skl-dot", r: 6 });
+    const svg = sv("svg", { class: "skl-svg", viewBox: "0 0 1920 1080", "aria-hidden": "true" });
+    [w1, w2, route, ...ports, dot].forEach(e => svg.appendChild(e));
     const el = h(
       "section",
       { class: "slide skl" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Expertise as a dependency · mattpocock/skills reviews gh-aw pull requests"), h("h2", {}, letters("Skills", "l-grad"))),
-      repo.el,
-      cols,
-      ed,
-      ins,
-      rev,
-      h(
-        "div",
-        { class: "skl-rules" },
-        h("small", {}, "Guardrails"),
-        RULES.map(r => h("span", {}, r))
-      )
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Matt Pocock Skills Reviewer · real workflow · synthetic pull request"), h("h2", {}, letters("Every review comment cites "), h("br"), letters("the pinned skill behind it", "l-grad"))),
+      labs,
+      paneA,
+      paneB,
+      paneC,
+      svg
     );
 
-    // ms into the cycle when each skill installs, triage runs, skills are picked, each review step lands and the loop restarts
-    const INS_AT = SK.map((_, i) => 700 + i * 800),
-      INS_DONE = 3200,
-      STEP_AT = [4500, 5600, 6700, 7900, 9300],
-      CYC = 13500;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+    // wire anchors come from the laid-out rows (offsets are in unscaled stage pixels)
+    let geo = null;
+    const at = n => {
+      let x = 0,
+        y = 0;
+      for (let e = n; e && e !== el; e = e.offsetParent) ((x += e.offsetLeft), (y += e.offsetTop));
+      return [x, y];
     };
-    const reset = () => {
-      seen = new Set();
-      cards.forEach(c => (c.classList.remove("on", "seen", "dim"), (c.querySelector("em").textContent = "pinned")));
-      rows.forEach(r => r.classList.remove("hot", "seen"));
-      steps.forEach(s => s.classList.remove("on"));
-      [ins, rev].forEach(p => p.classList.remove("hot"));
-      [insStatus, revStatus].forEach(s => ((s.textContent = ""), s.classList.remove("ok")));
+    const measure = () => {
+      if (geo || !el.offsetWidth) return;
+      const mid = n => at(n)[1] + n.offsetHeight / 2;
+      const ax = at(paneA)[0] + paneA.offsetWidth,
+        ay = mid(rowsA[TRACE]),
+        bx = at(paneB)[0],
+        bx2 = bx + paneB.offsetWidth,
+        by = mid(pickB[TRACE]),
+        cx = at(paneC)[0],
+        cy = mid(tag);
+      const c1 = `M${ax} ${ay} C${ax + 34} ${ay} ${bx - 34} ${by} ${bx} ${by}`,
+        c2 = `M${bx2} ${by} C${bx2 + 34} ${by} ${cx - 34} ${cy} ${cx} ${cy}`;
+      w1.setAttribute("d", c1);
+      w2.setAttribute("d", c2);
+      route.setAttribute("d", `${c1} L${bx2} ${by} ${c2.replace(/^M[^C]+/, "")}`);
+      [
+        [ax, ay],
+        [bx, by],
+        [bx2, by],
+        [cx, cy],
+      ].forEach(([x, y], i) => (ports[i].setAttribute("cx", x), ports[i].setAttribute("cy", y)));
+      geo = route.getTotalLength();
     };
-    const hotRow = i => {
-      rows.forEach(r => r.classList.remove("hot"));
-      if (i < 0) return;
-      const r = rows[SK[i][3] - 1];
-      r.style.setProperty("--k", SK[i][0]);
-      r.classList.add("hot", "seen");
+
+    let st = 0,
+      t0 = 0;
+    const show = (n, instant) => {
+      st = n;
+      measure();
+      if (instant) el.classList.add("skl-nt");
+      [paneB, labs[1]].forEach(e => e.classList.toggle("dim", n < 2));
+      [paneC, labs[2]].forEach(e => e.classList.toggle("dim", n < 3));
+      ins.classList.toggle("on", n >= 1);
+      rowsA.forEach((r, i) => (r.classList.toggle("off", n >= 2 && !SK[i][1]), r.classList.toggle("hot", n >= 2 && i === TRACE)));
+      pickB.forEach((r, i) => r.classList.toggle("hot", n >= 2 && i === TRACE));
+      w1.classList.toggle("on", n >= 2);
+      w2.classList.toggle("on", n >= 3);
+      ports.forEach((p, i) => p.classList.toggle("on", i < 2 ? n >= 2 : n >= 3));
+      cm.classList.toggle("on", n >= 3);
+      ok.classList.toggle("on", n >= 3);
+      dot.classList.remove("on");
+      t0 = 0;
+      if (instant) (void el.offsetWidth, el.classList.remove("skl-nt"));
+      else if (n === 1) sfx.compile();
+      else if (n === 2) (sfx.route(1), sfx.pop(5));
+      else if (n === 3) (sfx.review(), sfx.notify(false));
     };
     slides.push({
+      id: "skills",
       group: "engineering",
       key: "skills",
+      evidence: {
+        kind: "markdown",
+        title: "Real skill tags on review comments",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 251,
+        lines: [
+          "Use `safeoutputs` from bash, not as a native tool. For each inline comment, include `pull_request_number` and send a JSON payload on stdin. The command shape is:",
+          "",
+          "```bash",
+          "printf '%s' '{\"path\":\"path/to/file.ts\",\"line\":42,\"pull_request_number\":123,\"body\":\"**[/tdd]** Specific issue and fix.\"}' | safeoutputs create_pull_request_review_comment .",
+          "```",
+          "",
+          "Encode apostrophes in JSON strings as `\\u0027`; use valid JSON escapes for newlines and other control characters, never shell double quotes. Prefix the brief visible finding with the relevant skill name, use a `<details>` block for longer examples, and end with `@copilot please address this.` Keep at most 10 high-impact comments.",
+        ],
+        mark: [254, 257],
+        note: "Every inline comment starts with the skill it applied, such as [/tdd], so a reader can trace advice back to a pinned skill.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L251-L257",
+      },
       notes:
-        "What: gh-aw's real Matt Pocock Skills Reviewer workflow, using skills from the public mattpocock/skills repository; the pull request, diff and comment are synthetic. A skill is a folder with a SKILL.md teaching an agent a practice. The compiler pins each declared skill to a commit; a triage sub-agent picks one or two, and each inline comment is tagged with the skill used. The badge shows a live star count.\nWhy: Skills share expertise, pinned and reviewed like dependencies, never fetched at run time.\nWhen: Use them to bring a practice such as test-driven development into reviews.",
-      enter() {
-        repo.load();
-        t0 = 0;
-        cyc = -1;
+        "What: gh-aw's real Matt Pocock Skills Reviewer workflow, using skills from the public mattpocock/skills repository; the pull request, diff and comment are synthetic (illustrative). A skill is a folder with a SKILL.md that teaches an agent one practice. The front matter declares five skills, each pinned to a commit; the activation job installs them into .github/skills/ before the agent starts. For each pull request, a pr-triage sub-agent picks one or two (a fallback skill picks them if triage fails), and every inline comment starts with the skill it applied, such as [/tdd]. The purple wire follows tdd from its pinned line to that tag.\nWhy: Team know-how travels as a reviewed, pinned dependency, never fetched at run time, and every piece of advice says which practice produced it. Private skills need a per-skill token or a GitHub App.\nWhen: Use skills to bring a practice such as test-driven development into reviews, with a trail from each comment back to the exact skill version.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, true);
+      },
+      steps: () => [st, LAST],
+      onNext() {
+        if (st >= LAST) return false;
+        show(st + 1, CracktroDeck.reducedMotion());
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        show(st - 1, true);
+        return true;
+      },
+      still() {
+        show(LAST, true);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
+        if (!geo) {
+          measure();
+          if (geo) show(st, true);
         }
-        INS_AT.forEach(
-          (ms, i) =>
-            u >= ms &&
-            fire("i" + i, () => {
-              hotRow(i);
-              ins.classList.add("hot");
-              insStatus.textContent = "INSTALLING";
-              cards.forEach((c, j) => c.classList.toggle("on", j === i));
-              cards[i].classList.add("seen");
-              cards[i].querySelector("em").textContent = "installed";
-              sfx.key(0.7);
-              sfx.pop(i);
-            })
-        );
-        if (u >= INS_DONE)
-          fire("id", () => {
-            hotRow(-1);
-            cards.forEach(c => c.classList.remove("on"));
-            ins.classList.remove("hot");
-            insStatus.textContent = `✓ ${SK.length} INSTALLED`;
-            insStatus.classList.add("ok");
-            sfx.compile();
-          });
-        STEP_AT.forEach(
-          (ms, i) =>
-            u >= ms &&
-            fire("s" + i, () => {
-              steps[i].classList.add("on");
-              if (i === 0) {
-                rev.classList.add("hot");
-                revStatus.textContent = "REVIEWING";
-                sfx.route(1);
-              } else if (i === 1) {
-                cards.forEach((c, j) => (c.classList.toggle("on", PICK.includes(j)), c.classList.toggle("dim", !PICK.includes(j))));
-                PICK.forEach(j => {
-                  const r = rows[LINES.length - SK.length + j];
-                  r.style.setProperty("--k", SK[j][0]);
-                  r.classList.add("hot");
-                });
-                sfx.pop(5);
-              } else if (i === 2) sfx.key(0.5);
-              else if (i === 3) sfx.review();
-              else {
-                rev.classList.remove("hot");
-                revStatus.textContent = "✓ SUBMITTED";
-                revStatus.classList.add("ok");
-                sfx.notify(false);
-              }
-            })
-        );
+        if (st < LAST || !geo || CracktroDeck.reducedMotion()) return;
+        if (!t0) t0 = t;
+        // after the wire finishes drawing, a dot runs along it every 3.2 s
+        const u = (t - t0 - 900) % 3200;
+        if (u < 0 || u > 1800) return void dot.classList.remove("on");
+        const p = route.getPointAtLength(geo * aw.ease(u / 1800));
+        dot.setAttribute("cx", p.x);
+        dot.setAttribute("cy", p.y);
+        dot.classList.add("on");
       },
       el,
     });

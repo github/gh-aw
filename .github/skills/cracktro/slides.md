@@ -487,7 +487,7 @@ Experimental sandboxed run steps put individual deterministic workflow steps ins
 
 #### Keywords
 
-sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps
+sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps, shell, custom shell template
 
 #### Captions
 
@@ -2038,7 +2038,7 @@ ranked: 2026-12-06
 why: Focus: ~230 words over stage cards, an org grid and a PR card at once.
 fix: Dense canvas grid for the --org fan-out with terse stage cards and the safe-update check as Peak; title 'One command upgrades every repository with one reviewable pull request'.
 
-### Skills {#skills}
+### Every review comment cites the pinned skill behind it {#skills}
 
 #### Notes
 
@@ -2046,18 +2046,28 @@ illustrative
 
 #### Summary
 
-Skills are declared in front matter, pinned to a commit and installed before the agent starts; a triage sub-agent picks the ones that fit each pull request and every review comment cites the skill it applied.
+Team know-how travels with a workflow as skills: declared in front matter, pinned to a commit and installed before the agent starts; a triage sub-agent picks the ones that fit each pull request, and every review comment is tagged with the skill behind it, so advice traces back to an exact skill version.
 
 #### Keywords
 
-skills, SKILL.md, pinned, sub-agent, triage, review comments
+skills, SKILL.md, pinned skills, commit pin, front matter, activation job, .github/skills, sub-agent, pr-triage, recommended_skills, triage, review comments, review comment tags, [/tdd], skill provenance, Matt Pocock Skills Reviewer, show evidence
 
 #### Captions
 
-- Next, let's talk about skills, and how agents pick the right ones for the job.
-- Skills are declared in front matter, pinned to a commit and installed before the agent even starts.
-- So how does the agent know which skills fit a given pull request?
-- A triage sub-agent picks the fitting ones, and every review comment cites the skill it applied.
+- How does team know-how travel with a workflow? As skills: five lines of front matter, each pinned to a commit.
+- The activation job installs them before the agent starts, so nothing is fetched at run time.
+- For this bug fix, a triage sub-agent picks just two: diagnosing-bugs and tdd.
+- And the comment it leaves is tagged with the skill behind it. So does that know-how show up where work is judged?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey
+techniques: code-listing, custom:trace-wire, custom:review-comment-card
+composition: juxtaposed
+animation: progressive-reveal, ambient
+devices: highlight, annotation, direct-labels, evidence-drill
 
 #### Rank
 
