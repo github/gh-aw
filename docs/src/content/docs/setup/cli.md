@@ -48,6 +48,7 @@ The `--timeout` flag uses different formats depending on the command:
 |---------|----------|
 | `compile` | Emits specially configured lock files for development testing; does not dispatch them. |
 | `edit` | Validates and prints changed workflow content without writing or compiling. |
+| `env otel` | Validates inputs and checks GitHub access without contacting the exporter or changing settings. |
 | `run` | Previews dispatch without triggering a run; preparation can still compile, enable, or push workflows. |
 | `logs` (`--only-dry-run`) | Filters for dry-run workflow runs; does not preview log collection. |
 
@@ -616,6 +617,8 @@ gh aw trial ./workflow.md --dry-run                # Preview without executing
 
 Unlike `run --repo/-r`, `trial` has no `--repo/-r`: `--logical-repo/-l` sets the simulated `github.repository` context, while `--host-repo` selects where the trial actually runs. `--json/-j` is available for trial output.
 
+`--auto-merge-prs` enables auto-merge for pull requests created by the trial workflow. It differs from `--auto-merge`, which applies to a pull request created by commands such as `update`.
+
 `--timeout` sets the execution timeout in minutes (default: `30`; `0` disables the timeout). Both `--timeout 10` and `--timeout 10m` are accepted. Durations must resolve to whole minutes; sub-minute values such as `30s` are rejected.
 
 By default, the host repository is retained after the trial. Specify
@@ -642,6 +645,7 @@ gh aw run workflow --json                   # Output triggered workflow results 
 **Options:** `--repeat`, `--push` (see [--push flag](#the---push-flag)), `--ref`, `--enable-if-needed`, `--json/-j`, `--auto-merge-prs`, `--dry-run`, `--engine/-e`, `--raw-field`, `--repo/-r`, `--approve`
 
 When `--json` is set, a JSON array of triggered workflow results is written to stdout.
+`--auto-merge-prs` applies to pull requests created by the workflow, not to a pull request created by the CLI itself.
 Each result includes `run_identity`, which is `known` when the dispatch returns a run URL and `unknown` otherwise. For a known identity, `run_id` and `run_url` identify that dispatch; for an unknown identity, those fields are omitted. An unknown identity does not mean dispatch failed. Dry runs and errors also report an unknown identity unless a run was already dispatched. JSON mode does not infer an identity from the latest workflow run; if the identity is unknown, it cannot wait for that run or auto-merge its pull requests. A batch error retains the existing behavior of marking every result as `error`, including any run dispatched before the error. With `--repeat`, each iteration writes a separate JSON array to stdout.
 
 In JSON repeat mode, an error stops further iterations. If a dispatch succeeds but its identity is unknown, the command reports an error and stops rather than starting another iteration without waiting for the dispatched run.
@@ -1436,14 +1440,15 @@ gh aw update --no-release-bump            # Update workflows; only force-update 
 gh aw update --repo owner/repo            # Update workflows in another repository
 gh aw update --create-pull-request        # Update and open a pull request
 gh aw update --jsonl                      # Emit machine-readable update messages
+gh aw update --json                       # Emit update messages as a JSON array
 gh aw update --create-pull-request --auto-merge  # Update, open a PR, and enable auto-merge
 gh aw update --org my-org --create-pull-request --auto-merge --yes  # Enable auto-merge per repository
 gh aw update --org my-org --create-issue --yes  # Auto-accept per-repo confirmations (required in CI)
 ```
 
-**Options:** `--dir/-d`, `--no-merge`, `--major`, `--force/-f`, `--engine/-e`, `--no-stop-after`, `--stop-after`, `--no-release-bump`, `--no-security-scanner`, `--approve`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge)), `--create-issue`, `--org`, `--enterprise`, `--repos`, `--interactive/-i`, `--dry-run`, `--concurrency`, `--replace-existing`, `--yes/-y`, `--no-compile`, `--no-redirect`, `--cool-down`, `--repo/-r`, `--jsonl`
+**Options:** `--dir/-d`, `--no-merge`, `--major`, `--force/-f`, `--engine/-e`, `--no-stop-after`, `--stop-after`, `--no-release-bump`, `--no-security-scanner`, `--approve`, `--create-pull-request`, `--pr-message` (see [pull request descriptions](#pull-request-descriptions)), `--auto-merge` (requires `--create-pull-request`; see [auto-merge requirements](#pull-request-auto-merge)), `--create-issue`, `--org`, `--enterprise`, `--repos`, `--interactive/-i`, `--dry-run`, `--concurrency`, `--replace-existing`, `--yes/-y`, `--no-compile`, `--no-redirect`, `--cool-down`, `--repo/-r`, `--json/-j`, `--jsonl`
 
-`--jsonl` writes structured messages to standard output while keeping human-readable diagnostics on standard error. See the [Update and Upgrade JSONL Specification](/gh-aw/specs/update-upgrade-jsonl-specification/) for the message contract.
+`--jsonl` streams structured messages to standard output while `--json` writes the same messages as a single JSON array after the command completes. Both keep human-readable diagnostics on standard error and cannot be combined. See the [Update and Upgrade JSONL Specification](/gh-aw/specs/update-upgrade-jsonl-specification/) for the message contract.
 
 Org mode (`--org`) previews or creates workflow update pull requests across every repository in an organization. Use `--repos` to limit matches, `--create-issue` to open an issue in each repository with pending updates, and `--yes/-y` to auto-accept per-repository confirmations in CI.
 
@@ -1574,11 +1579,13 @@ gh aw env otel --repo my-org/my-repo \
   --protocol http/protobuf --headers-stdin --yes < otlp-headers.txt
 ```
 
-**Options:** `--scope`, `--repo/-r`, `--org`, `--enterprise`, `--endpoint`, `--protocol`, `--metrics`, `--headers-stdin`, `--yes/-y`, `--visibility`, `--selected`
+**Options:** `--scope`, `--repo/-r`, `--org`, `--enterprise`, `--endpoint`, `--protocol`, `--metrics`, `--headers-stdin`, `--yes/-y`, `--dry-run`, `--visibility`, `--selected`
 
 Without target flags, the command uses the current repository. Repeat `--repo`, `--org`, or `--enterprise` for multiple targets; enterprise targets expand to visible organizations. `--visibility` defaults to `private` and is invalid for repository targets. With `selected` visibility, repeat `--selected owner/repo` for an organization or `--selected org` for an enterprise.
 
 Interactive header input is hidden. Noninteractive use requires `--endpoint`, `--headers-stdin`, and `--yes`; keep header credentials out of command arguments. `--protocol` defaults to `http/json`, and metrics are enabled unless `--metrics=false` is set.
+
+With `--dry-run`, the command validates inputs and preflights GitHub access without probing the exporter or changing settings. It does not require `--yes`; noninteractive use still requires `--endpoint` and `--headers-stdin`.
 
 The probe verifies route and credential acceptance, not span ingestion or connectivity from GitHub runners. Settings updates are not transactional: a failed write can leave export disabled until the command is rerun. See [Configure defaults in one command](/gh-aw/reference/open-telemetry/#configure-defaults-in-one-command) for endpoint constraints, access requirements, override checks, and recovery.
 

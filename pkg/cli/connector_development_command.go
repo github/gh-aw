@@ -107,7 +107,7 @@ func NewConnectorCommand() *cobra.Command {
 	cmd.Flags().StringVar(&options.arguments, "args", "{}", "Typed capability arguments as a JSON object; never contains credentials")
 	cmd.Flags().StringVar(&options.remoteTool, "remote-tool", "", "Exact allowlisted tools/call name, required only for an HTTP MCP capability")
 	cmd.Flags().StringVar(&options.nodeRuntime, "node-runtime", "", "Trusted matching connector_runtime.cjs; required with connector_content.cjs and dependencies for annotated safe-output content (offline)")
-	cmd.Flags().DurationVar(&options.timeout, "timeout", 20*time.Second, "Total local test deadline, greater than zero and at most 20s; only explicitly declared retries, no redirects")
+	cmd.Flags().DurationVar(&options.timeout, "timeout", 20*time.Second, "Total local test deadline (e.g., 10s; greater than zero and at most 20s); only explicitly declared retries, no redirects")
 	return cmd
 }
 
