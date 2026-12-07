@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 const req = require;
 const vectors = req("./fixtures/routing-history/aw2-reducer.json");
 const { applyRun, averages, emptyState, trimRuns } = req("./routing_history.cjs");
+const { routingOutcome, summarizeAgentOutput } = req("./routing_observation.cjs");
 
 // Numbers agree to a relative tolerance of 1e-9 (vectors.arithmetic); everything else exactly.
 function expectSame(actual, expected, path = "state") {
@@ -1452,6 +1453,19 @@ describe("50-run sliding unexplained-run window", () => {
       explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
     });
     expect(resumedSummary.explore).toMatchObject({ allowed: true, reason: "clear" });
+  });
+
+  it("charges threat-flagged live output without scoring the model", () => {
+    const observation = routingOutcome({
+      pair: "match",
+      agentResult: "success",
+      detection: "threat",
+      output: summarizeAgentOutput({ items: [{ type: "noop" }], errors: [] }),
+      execution: { categories: [], errorCodes: [] },
+    });
+    const { state, lines } = applyRun(emptyState("triage"), [], makeRun(11, { observation }));
+    expect(lines).toMatchObject([{ note: "unknown_evidence", unexplained: true, counted: false }]);
+    expect(state.unexplained).toBe(1);
   });
 
   it("limits attribution-loss strikes to live unknown_evidence and pair_mismatch while preserving other safeguards", () => {
