@@ -610,6 +610,27 @@ describe("per-scope decay and write-time last_ok guard", () => {
     expect(edited.state.scopes[scopeA].pairs[modelB].summary.last_ok).toBe(expectedLastOk);
   });
 
+  it("blocks stale promotion after a different run saves the workflow edit first", () => {
+    const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
+    const edited = applyRun(vector.state, vector.runs, vector.run);
+    const modelI = vector.run.pair;
+    const skipped = applyRun(edited.state, [...vector.runs, ...edited.lines], {
+      ...vector.run,
+      run: { id: "45000000011", number: 11, attempt: 1 },
+      observation: { outcome: "skip", reason: "infrastructure" },
+      pair: modelB,
+      receipt: {
+        ...vector.run.receipt,
+        run: { id: "45000000011", attempt: 1 },
+        selected: modelB,
+        incumbent: { before: modelI, after: modelB },
+      },
+    });
+
+    expect(skipped.state.scopes[scopeA].incumbent).toBe(modelI);
+    expect(skipped.state.scopes[scopeA].pairs[modelB]).toMatchObject({ history: [], tests: 0 });
+  });
+
   it("checks retained memory (60-day window) and null incumbent when clearing failing challengers on workflow edit", () => {
     const gen2 = "3b7e9a15";
     const base = emptyState("pr-sous-chef");

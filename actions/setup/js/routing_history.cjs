@@ -182,26 +182,16 @@ function newScope() {
  * The edit rule for a new workflow definition: keep successes and cost estimates for the
  * incumbent and for challengers whose newest retained counted outcome succeeded, drop
  * failures, clear win/loss history for any non-incumbent whose newest retained counted
- * outcome failed so it enters untried, and reset test budgets. Returns the names of pairs
- * whose history was cleared because their newest retained counted outcome failed.
+ * outcome failed so it enters untried, and reset test budgets.
  * @param {ScopeRecord} scope
  * @param {number} [now]
- * @returns {Set<string>}
  */
 function editScope(scope, now) {
-  /** @type {Set<string>} */
-  const cleared = new Set();
   for (const [name, pair] of Object.entries(scope.pairs)) {
     const retained = typeof now === "number" && Number.isFinite(now) ? memory(pair.history, now) : pair.history;
-    if (name !== scope.incumbent && lastOkOf(retained) === false) {
-      pair.history = [];
-      cleared.add(name);
-    } else {
-      pair.history = retained.filter(entry => entry[2]);
-    }
+    pair.history = name !== scope.incumbent && lastOkOf(retained) === false ? [] : retained.filter(entry => entry[2]);
     pair.tests = 0;
   }
-  return cleared;
 }
 
 /** @param {unknown} value */
@@ -480,8 +470,6 @@ function applyRun(input, runs, run, options = {}) {
     preserveReconciliation();
     return finish();
   }
-  /** @type {Map<string, Set<string>>} */
-  const clearedOnEdit = new Map();
   if (state.generation === null) {
     state.generation = { hash: run.generation, since_run: number };
   } else if (run.generation !== state.generation.hash) {
@@ -490,9 +478,7 @@ function applyRun(input, runs, run, options = {}) {
       preserveReconciliation();
       return finish();
     }
-    for (const [key, scope] of Object.entries(state.scopes)) {
-      clearedOnEdit.set(key, editScope(scope, seconds(at)));
-    }
+    for (const scope of Object.values(state.scopes)) editScope(scope, seconds(at));
     delete state.unexplained_window;
     state.generation = { hash: run.generation, since_run: number };
   }
@@ -633,6 +619,9 @@ function applyRun(input, runs, run, options = {}) {
   const { receipt } = run;
   const pairName = run.pair ?? null;
   const bound = receiptBound(receipt, run);
+  const promotion = live && bound ? receipt?.incumbent : null;
+  const target = promotion?.after != null && promotion.after !== promotion.before ? state.scopes[run.scope]?.pairs[promotion.after] : undefined;
+  const hadOutcome = target !== undefined && memory(target.history, seconds(at)).length > 0;
   /** @type {string | null} */
   let role = null;
   let ownUnexplained = false;
@@ -658,7 +647,8 @@ function applyRun(input, runs, run, options = {}) {
     if (!live || !bound || !receipt) return;
     const { before, after } = receipt.incumbent;
     if (before === after) return;
-    if (after !== null && clearedOnEdit.get(run.scope)?.has(after)) {
+    // Use history before recording this run so a retry cannot turn an untried challenger into an incumbent.
+    if (after !== null && !hadOutcome && (before !== null || target !== undefined)) {
       // An empty scope can recover when its ordinary pick actually passes on the new definition.
       const recovered = before === null && role === "serve" && after === receipt.ordinary && after === pairName && recordedOk;
       if (!recovered) return;
