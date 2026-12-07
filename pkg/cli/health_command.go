@@ -35,11 +35,13 @@ type HealthConfig struct {
 	Timeout            time.Duration
 	Full               bool
 	Checkpoint         string
+	Features           []string
 	collection         *HealthCollection
 	explicitTimeWindow bool
 	inputStartDate     bool
 	inputEndDate       bool
 	inputLogsDir       bool
+	inputFeatures      bool
 }
 
 const healthCommandDescription = `Display workflow health metrics, success rates, and execution trends.
@@ -48,6 +50,8 @@ Without a workflow name, returns a compact, resumable fleet report for active
 agentic workflows on the default branch, excluding pull request events. Historical
 run outcomes and current-revision verdicts are reported separately. Use --full
 for per-workflow evidence and --checkpoint to save or resume collection.
+Use --feature NAME[=VALUE] to limit the fleet to workflows whose default-branch
+Markdown source declares features.NAME (optionally with VALUE).
 
 With a workflow name, shows detailed metrics including:
 - Current-revision success/failure rates from recent runs
@@ -104,6 +108,7 @@ func NewHealthCommand() *cobra.Command {
   ` + string(constants.CLIExtensionPrefix) + ` health --days 30             # Look back at most 30 days
   ` + string(constants.CLIExtensionPrefix) + ` health --threshold 90        # Warn if below 90% success rate
   ` + string(constants.CLIExtensionPrefix) + ` health --json                # Output in JSON format
+  ` + string(constants.CLIExtensionPrefix) + ` health --feature system-prompt=lazy  # Fleet report for workflows using a feature
   ` + string(constants.CLIExtensionPrefix) + ` health --start-date -24h      # Evidence from the last 24 hours
   ` + string(constants.CLIExtensionPrefix) + ` health --start-date 2026-10-14T04:49:11Z  # Evidence since a release
   ` + string(constants.CLIExtensionPrefix) + ` health --start-date 2026-10-14 --end-date 2026-10-15  # Bounded window
@@ -118,20 +123,23 @@ func NewHealthCommand() *cobra.Command {
 			}
 
 			timeout, _ := cmd.Flags().GetDuration("timeout")
+			features, _ := cmd.Flags().GetStringArray("feature")
 			return runHealth(cmd.Context(), HealthConfig{
-				WorkflowName: workflowName,
-				Days:         getIntFlag(cmd, "days"),
-				StartDate:    getStringFlag(cmd, "start-date"),
-				EndDate:      getStringFlag(cmd, "end-date"),
-				Threshold:    threshold,
-				Verbose:      getBoolFlag(cmd, "verbose"),
-				JSONOutput:   getBoolFlag(cmd, "json"),
-				RepoOverride: getStringFlag(cmd, "repo"),
-				LogsDir:      getStringFlag(cmd, "logs-dir"),
-				Timeout:      timeout,
-				Full:         getBoolFlag(cmd, "full"),
-				Checkpoint:   getStringFlag(cmd, "checkpoint"),
-				inputLogsDir: cmd.Flags().Changed("logs-dir"),
+				WorkflowName:  workflowName,
+				Days:          getIntFlag(cmd, "days"),
+				StartDate:     getStringFlag(cmd, "start-date"),
+				EndDate:       getStringFlag(cmd, "end-date"),
+				Threshold:     threshold,
+				Verbose:       getBoolFlag(cmd, "verbose"),
+				JSONOutput:    getBoolFlag(cmd, "json"),
+				RepoOverride:  getStringFlag(cmd, "repo"),
+				LogsDir:       getStringFlag(cmd, "logs-dir"),
+				Timeout:       timeout,
+				Full:          getBoolFlag(cmd, "full"),
+				Checkpoint:    getStringFlag(cmd, "checkpoint"),
+				Features:      features,
+				inputLogsDir:  cmd.Flags().Changed("logs-dir"),
+				inputFeatures: cmd.Flags().Changed("feature"),
 			})
 		},
 	}
@@ -154,6 +162,7 @@ func addHealthFlags(cmd *cobra.Command) {
 	cmd.Flags().Duration("timeout", 2*time.Minute, "Maximum collection duration (e.g., 30s or 5m; 0 disables the deadline). Returns explicitly partial results when exhausted")
 	cmd.Flags().Bool("full", false, "Include per-workflow and full failure evidence in the fleet report")
 	cmd.Flags().String("checkpoint", "", "Create or resume a private fleet checkpoint at this path")
+	cmd.Flags().StringArray("feature", nil, "Limit the fleet report to workflows whose source declares features.NAME, or features.NAME=VALUE (repeatable; all must match)")
 	addRepoFlag(cmd)
 	addJSONFlag(cmd)
 }
@@ -161,9 +170,13 @@ func addHealthFlags(cmd *cobra.Command) {
 func runHealth(ctx context.Context, config HealthConfig) error {
 	healthLog.Printf("Running health check: workflow=%s, days=%d, threshold=%.1f", config.WorkflowName, config.Days, config.Threshold)
 	fleet := config.WorkflowName == ""
-	if !fleet && (config.Checkpoint != "" || config.Full) {
-		return errors.New("--checkpoint and --full require omitting the workflow name")
+	if !fleet && (config.Checkpoint != "" || config.Full || len(config.Features) > 0) {
+		return errors.New("--checkpoint, --full, and --feature require omitting the workflow name")
 	}
+	if _, err := parseHealthFeatureFilters(config.Features); err != nil {
+		return err
+	}
+	config.Features = normalizeHealthFeatureSpecs(config.Features)
 	if config.Timeout < 0 {
 		return errors.New("--timeout must not be negative")
 	}
