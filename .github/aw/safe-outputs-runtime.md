@@ -330,6 +330,7 @@ Fields that influence permission computation (`add-comment.discussions`, `hide-c
     - `runs-on:` - Runner override for the detection job (defaults to `agent.runs-on`)
     - `continue-on-error:` - When `true` (default), detection failures emit a warning and proceed with a `needs-review` label; when `false`, failures block safe outputs (boolean or expression)
     - `report-as-issue:` - When `true` (default), detection warnings/failures create or update the `[aw] Detection Runs` tracking issue; set `false` to keep detection and its enforcement active while skipping the tracking issue (results stay visible in Actions run diagnostics) (boolean). While enabled with runnable detection, the `conclusion` job requests `issues: write` (as does its token when `safe-outputs.github-app` is configured, so the App needs **Issues: write**); reusable-workflow callers must grant it through the caller chain. `false` drops only this detection-specific grant; other issue-writing outputs can still require it.
+  - `upload-asset` publication requires an accepted detection verdict when threat detection is enabled. Detection warnings or failures skip the upload even with `continue-on-error: true`. If an `enabled:` expression evaluates to `false` at runtime, the skipped detection job does not block the upload.
   - Example to disable AI-based detection (use custom steps only):
 
     ```yaml
