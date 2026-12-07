@@ -5,6 +5,7 @@ const { createHash } = require("node:crypto");
 const { collectUnifiedSession } = require("./unified_session.cjs");
 const { serializeSessionArtifact } = require("./session_artifact.cjs");
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
+const { computeGraders, DEFAULT_GRADER_IDS } = require("./trace_graders.cjs");
 const {
   compactUnifiedSession,
   readCompactUnifiedSession,
@@ -606,6 +607,41 @@ describe("bounded compact session file reader", () => {
     expect(result.oversizedLines).toBe(1);
     expect(result.truncated).toBe(true);
     expect(result.session).toBe('{"data":{"engineId":"copilot","githubEvent":{"action":"opened","name":"issues"},"runAttempt":"2","runId":"123456","triggerType":"issues"},"type":"workflow.info"}\n');
+  });
+
+  it.each([
+    ["legacy", false],
+    ["canonical", false],
+    ["legacy", true],
+    ["canonical", true],
+  ])("preserves expanded default grader summaries in oversized %s records (diagnostics: %s)", (encoding, diagnostics) => {
+    const { output } = computeGraders([event("workflow.info", { runId: "123" })]);
+    expect(output.results).toHaveLength(DEFAULT_GRADER_IDS.length);
+    if (diagnostics) output.results[0].diagnostics = { nested: [{ text: 'private \\" } ] 🦊'.repeat(10000) }] };
+    const grader = event("grader.result", output);
+    const following = event("execution.result", { outcome: "success", exitCode: 0 });
+    const events = [grader, following];
+    const source = encoding === "canonical" ? serializeSessionArtifact(events, [], { checkpoint: true, secretValues: [] }) : events.map(JSON.stringify).join("\n") + "\n";
+    expect(Buffer.byteLength(source.split("\n")[0])).toBeGreaterThan(MAX_SOURCE_LINE_BYTES);
+    fs.writeFileSync(file, source);
+    const readFile = vi.spyOn(fs, "readFileSync");
+    const compact = readCompactUnifiedSession(file);
+    expect(readFile).not.toHaveBeenCalled();
+    expect(compact).toEqual(compactUnifiedSession(events));
+    expect(parse(compact)[0]).toEqual({ ...grader, data: { version: output.version, run: output.run } });
+    expect(parse(compact)[1]).toEqual(following);
+    expect(compact.truncated).toBe(false);
+    expect(compact.oversizedLines).toBe(0);
+    expect(compact.session).not.toContain('"results"');
+    expect(compact.session).not.toContain("private");
+  });
+
+  it.each(["assistant.message", "grader.result"])("still marks oversized %s records without a recoverable run as truncated", type => {
+    fs.writeFileSync(file, JSON.stringify(event(type, { results: ["private".repeat(20000)] })) + "\n");
+    const compact = readCompactUnifiedSession(file);
+    expect(compact.includedEvents).toBe(0);
+    expect(compact.oversizedLines).toBe(1);
+    expect(compact.truncated).toBe(true);
   });
 
   it("accepts a record at the byte limit and skips the one-byte overflow", () => {
