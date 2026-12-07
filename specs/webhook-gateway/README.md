@@ -47,6 +47,10 @@ failures, then checks six reachability witnesses with security invariants still
 enabled. Parse errors, timeouts, deadlocks, wrong invariant failures, missing
 traces, wrong tooling and incomplete baseline searches are failures.
 
+Sync note (2026-12-07): the 18 invariant names in `WebhookGateway.cfg` and the
+18 single-fault rows in `check.py`'s `CONTROLS` list match the counts stated
+above.
+
 ## Abstraction and ordering
 
 There are 13 finite request profiles, one scoped source/destination/subscription
