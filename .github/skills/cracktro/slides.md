@@ -2377,7 +2377,7 @@ YAML, IaC, runners, actions, enterprise controls, compile, show evidence
 - What about the controls enterprises already depend on?
 - Those stay in place, and the agent keeps running behind the firewall.
 
-### GitHub-native governance {#github-native-governance}
+### Agentic jobs answer to the same rules as any other job {#github-native-governance}
 
 #### Notes
 
@@ -2385,18 +2385,28 @@ illustrative
 
 #### Summary
 
-Defaults and policy variables are set at enterprise, organization or repository scope and enforced with GitHub controls such as protected environments.
+An agentic workflow compiles to ordinary Actions jobs, so the controls admins already trust govern it: Actions policies check its SHA-pinned actions, a protected environment holds its safe-outputs write job for required reviewers, and a branch ruleset gates the pull request it opens. GH_AW_* variables set with gh aw env add enterprise, organization or repository defaults, but only as cooperative defaults that workflow frontmatter can override.
 
 #### Keywords
 
-policy, variables, organization, protected environments, defaults, admins, show evidence
+governance, Actions policy, allowed actions, SHA pinning, protected environments, required reviewers, environment, safe-outputs, rulesets, branch protection, required checks, GH_AW_DEFAULT_*, GH_AW_POLICY_*, GH_AW_MAX_AI_CREDITS, gh aw env, organization variables, enterprise, defaults, lock file, admins, show evidence
 
 #### Captions
 
-- Governance now, and the big idea is that it stays GitHub-native.
-- Defaults and policy variables can be set at enterprise, organization or repository scope.
-- And who actually enforces those rules once they are set?
-- GitHub controls do, such as protected environments, the same tools admins already trust.
+- Which rules still apply to agentic jobs? The same ones as every other job. Here is one lock file: every action is pinned to a full commit, and your Actions policy checks it.
+- The agent job reads its AI credit budget from an organization variable, set with gh aw env. That one is a default, not a lock: frontmatter still wins.
+- The job that writes runs in a protected environment, so it waits for your required reviewers.
+- Its pull request into main still has to pass your branch ruleset's checks and review.
+- Any other job meets the same three gates; only the defaults are new. But where do those jobs actually run?
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: journey, contrast
+techniques: custom:gate-track, code-listing
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Every job runs on your runners, and the compiler enforces it {#operator-owned-infrastructure}
 
