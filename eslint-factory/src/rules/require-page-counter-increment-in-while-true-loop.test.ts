@@ -26,7 +26,7 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `let page = 1; outer: while (true) { api(page); if (done) break; for (;;) { page++; continue outer; } }`,
         `let page = 1; while (true) { api(page); if (done) break; switch (x) { case 1: page++; break; default: page += 2; } }`,
         `let page = 1; while (true) { api(page); if (done) break; for (const x of xs) { if (x) continue; } page++; }`,
-        ...["page = page * 2", "page *= 2", "page = page ** 2", "page **= 2", "page = page << 1", "page <<= 1", "page = page >> 1", "page >>= 1", "page ||= next", "page ??= next", "page &&= next"].map(
+        ...["page = page * 2", "page *= 2", "page = page ** 2", "page **= 2", "page = page << 1", "page <<= 1", "page = page >> 1", "page >>= 1", "page &&= next"].map(
           advance => `let page = 1; while (true) { api(page); if (done) break; ${advance}; }`
         ),
         `let page = 1; while (true) { api({ page }); }`,
@@ -96,6 +96,14 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
           `let page = 1; while (true) { api(page); if (done) break; if (retry) continue; work(); }`,
           `let page = 1; while (true) { api(page); if (done) break; page ||= 2; }`,
           `let page = 1; while (true) { api(page); if (done) break; page ??= 2; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page = page || next; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page = page ?? next; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page *= 0; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page = page * 0; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page %= 1; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page = page % 1; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page &= 0; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page = page & 0; }`,
         ].map(code => ({
           code,
           errors: [

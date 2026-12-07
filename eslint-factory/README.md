@@ -1244,7 +1244,7 @@ while (true) {
 }
 ```
 
-Destructuring reassignments such as `({ nextPage: page } = res)` or `[page] = [page + 1]` also count as reassigning the counter. Statically known destructured values use the same reset, self-assignment, and subtraction checks as plain assignments. Compound arithmetic and bitwise assignments follow their equivalent binary assignments; logical assignments with a non-literal right-hand side are also recognized. These are syntactic heuristics, not proof that the value changes. `for…in` / `for…of` heads do not count as advancement because the collection may be empty or contain non-advancing values.
+Destructuring reassignments such as `({ nextPage: page } = res)` or `[page] = [page + 1]` also count as reassigning the counter. Statically known destructured values use the same reset, self-assignment, and subtraction checks as plain assignments. Compound arithmetic and bitwise assignments follow their equivalent binary assignments; known literal no-op or reset operands are not counted. Logical `&&=` assignments with a non-literal right-hand side are recognized, but `||=` and `??=` are not because a numeric counter initializer is already non-nullish and may be truthy. These are syntactic heuristics, not proof that the value changes. `for…in` / `for…of` heads do not count as advancement because the collection may be empty or contain non-advancing values.
 
 ### `require-http-response-error-listener`
 

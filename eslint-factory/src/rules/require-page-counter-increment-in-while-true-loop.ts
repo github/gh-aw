@@ -128,21 +128,73 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       });
     }
 
+    function numericLiteralValue(node: TSESTree.Expression): number | undefined {
+      if (node.type === "Literal" && typeof node.value === "number") return node.value;
+      if (node.type === "UnaryExpression" && (node.operator === "+" || node.operator === "-") && node.argument.type === "Literal" && typeof node.argument.value === "number") {
+        return node.operator === "-" ? -node.argument.value : node.argument.value;
+      }
+      return undefined;
+    }
+
     function isNonPositiveNumericLiteral(node: TSESTree.Expression): boolean {
-      if (node.type === "Literal" && typeof node.value === "number") return node.value <= 0;
-      if (node.type === "UnaryExpression" && node.operator === "-" && node.argument.type === "Literal" && typeof node.argument.value === "number") return true;
-      return false;
+      const value = numericLiteralValue(node);
+      return value !== undefined && value <= 0;
+    }
+
+    function isNonAdvancingCounterOperation(operator: string, right: TSESTree.Expression): boolean {
+      const value = numericLiteralValue(right);
+      if (value === undefined) return false;
+      switch (operator) {
+        case "+":
+        case "|":
+        case "^":
+        case "<<":
+        case ">>":
+        case ">>>":
+          return value === 0;
+        case "*":
+          return value === 0 || value === 1;
+        case "/":
+          return value === 1;
+        case "%":
+          return Math.abs(value) === 1;
+        case "&":
+          return value === 0;
+        default:
+          return false;
+      }
     }
 
     function isCounterAdvanceAssignment(node: TSESTree.AssignmentExpression, counter: TSESTree.VariableDeclarator): boolean {
       if (node.operator === "+=") return !isNonPositiveNumericLiteral(node.right);
-      if (node.operator === "=" || node.operator === "||=" || node.operator === "&&=" || node.operator === "??=") return isCounterAdvanceValue(node.right, counter);
-      return node.operator !== "-=";
+      if (node.operator === "-=" || node.operator === "||=" || node.operator === "??=") return false;
+      if (node.operator === "=") return isCounterAdvanceValue(node.right, counter);
+      if (node.operator === "&&=") return isCounterAdvanceValue(node.right, counter);
+
+      const binaryOperator = {
+        "*=": "*",
+        "/=": "/",
+        "%=": "%",
+        "**=": "**",
+        "<<=": "<<",
+        ">>=": ">>",
+        ">>>=": ">>>",
+        "&=": "&",
+        "^=": "^",
+        "|=": "|",
+      }[node.operator];
+      return binaryOperator !== undefined && !isNonAdvancingCounterOperation(binaryOperator, node.right);
     }
 
     function isCounterAdvanceValue(node: TSESTree.Expression, counter: TSESTree.VariableDeclarator): boolean {
       if (node.type === "Literal" || (node.type === "UnaryExpression" && isNumericInitializer(node)) || (node.type === "Identifier" && isCounterIdentifier(node, counter))) return false;
-      return node.type !== "BinaryExpression" || node.operator !== "-" || ![node.left, node.right].some(operand => operand.type === "Identifier" && isCounterIdentifier(operand, counter));
+      if (node.type !== "BinaryExpression" && node.type !== "LogicalExpression") return true;
+
+      const leftIsCounter = node.left.type === "Identifier" && isCounterIdentifier(node.left, counter);
+      const rightIsCounter = node.right.type === "Identifier" && isCounterIdentifier(node.right, counter);
+      if (node.type === "BinaryExpression" && node.operator === "-" && (leftIsCounter || rightIsCounter)) return false;
+      if ((node.operator === "||" || node.operator === "??") && leftIsCounter) return false;
+      return !leftIsCounter || !isNonAdvancingCounterOperation(node.operator, node.right);
     }
 
     function propertyKey(node: TSESTree.Property): string | undefined {
