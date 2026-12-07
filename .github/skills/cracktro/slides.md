@@ -1762,38 +1762,17 @@ token efficiency, security, least privilege, token waste, attack surface, agent 
 
 #### Summary
 
-Band header (Agentic Engineering): skip needless runs and give agents memory, hand-offs, expiry, search and measurement.
+Band header (Agentic Engineering): an agent is a loop around a model; engineer what surrounds it: the providers, tools and code it reaches, when it runs or skips, what it remembers and hands off, and how its session is measured.
 
 #### Keywords
 
-engineering, memory, handoffs, search, measurement
+engineering, agentic engineering, agent loop, providers, tools, context, scheduling, memory, handoffs, search, measurement
 
 #### Captions
 
 - Up next, the Agentic Engineering section.
-- We cover skipping needless runs, and giving agents memory, hand-offs, expiry, search and measurement.
-- The nuts and bolts of agents that work well together.
-
-### Unified Agent Session {#unified-agent-session}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
-
-#### Keywords
-
-UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
-
-#### Captions
-
-- Every run leaves one shared record behind: the unified agent session.
-- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
-- And what reads that file?
-- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
+- At its core an agent is a loop. Everything else is engineering around that loop.
+- What it can reach, when it runs, what it remembers, and how you measure it: the nuts and bolts of agents that work well.
 
 ### An Agent Is a Loop {#agent-is-a-loop}
 
@@ -1815,27 +1794,6 @@ agent loop, agentic loop, engine loop, tool calling, tool use, function calling,
 - The model is stateless, so every request resends the whole history, and a long tool log is paid for again on every later turn.
 - So what makes that affordable?
 - Prompt caching bills a matching prefix at a lower rate when it hits, though hits are never guaranteed, and real engines add compaction, permissions, hooks and subagents on top.
-
-### Agents that debug agents {#agents-that-debug-agents}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-The agentic-workflows MCP server exposes logs, audit and audit-diff so any agent can debug, audit and optimize other workflows from unified sessions.
-
-#### Keywords
-
-debugging, logs, audit, audit-diff, MCP server, troubleshooting, show evidence
-
-#### Captions
-
-- It sounds like science fiction, but it is here: agents that debug agents.
-- The agentic-workflows MCP server exposes logs, audit and audit-diff tools to any agent.
-- So any agent can investigate another workflow's problems?
-- Exactly. It can debug, audit and optimize other workflows straight from their unified sessions.
 
 ### Any agent, any provider {#any-agent-any-provider}
 
@@ -1902,6 +1860,198 @@ Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist
 - And the keys for those servers, where do they live?
 - The gateway adds them outside the sandbox and logs every call for audit. Writes only become proposals for the safe-outputs job.
 
+### Index & search {#index-and-search}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental: a non-agentic job builds a search index and the agent gets read-only query access, cutting the tokens spent reading whole files.
+
+#### Keywords
+
+search index, retrieval, tokens, query, experimental, show evidence
+
+#### Captions
+
+- The model can reach tools, but what about the code itself? An experimental answer: search for your agents.
+- A non-agentic job builds a search index, and the agent gets read-only query access to it.
+- Why not just let the agent read the files?
+- Reading whole files burns tokens. Querying the index cuts that cost while keeping the agent read-only.
+
+### Precision checkout {#precision-checkout}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Narrow a large repository checkout to what an agentic task needs with fetch-depth, sparse-checkout patterns, ref and fetch, and per-entry paths; gh-aw keeps full blobs, sparse checkout is not a security boundary, and shallow history limits Git operations.
+
+#### Keywords
+
+checkout, sparse checkout, sparse-checkout, shallow clone, fetch-depth, monorepo, ref, fetch, path, repository, multiple checkouts, github-token, submodules, lfs, partial clone, blobless, blob filter, merge-base, git blame, agent context, checkout time, show evidence
+
+#### Captions
+
+- Big monorepo, small task. Does the agent really need every file and every commit?
+- No. Set fetch depth to one, then list sparse checkout patterns for just the packages the task touches.
+- Does sparse checkout download less?
+- Not in gh-aw. It narrows the working tree, but full blobs still arrive, because the agent has no credentials to fetch more later.
+- Add a ref, extra branches to fetch, or a second repository at its own path.
+- And remember: sparse is not a security boundary, and shallow history limits log, blame and merge base.
+
+### Imports & reuse {#imports-and-reuse}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Shared Markdown components are written and reviewed once, imported by path or from another repository at a ref, and merged and hashed by the compiler.
+
+#### Keywords
+
+imports, shared components, includes, modules, reuse, show evidence
+
+#### Captions
+
+- On reuse: agentic workflows can share building blocks instead of copying them around.
+- Right. Shared Markdown components are written and reviewed once, then imported by path or from another repository at a ref.
+- And what does the compiler do with all those pieces?
+- It merges and hashes them, so teams reuse trusted parts and know exactly what went into each workflow.
+
+### Workflow Maintenance {#workflow-maintenance}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows are versioned software: one gh aw upgrade refreshes the dispatcher skill and Copilot setup steps, applies codemods, refreshes action pins and recompiles lock files, checking each lock against the old lock's manifest so new secrets or actions need --approve. With --create-pull-request the result is one reviewable pull request with a summary and release highlights; --org repeats it in every repository. Shared workflows with a source: field update separately with gh aw update.
+
+#### Keywords
+
+lifecycle, maintenance, upgrade, gh aw upgrade, create-pull-request, auto-merge, org, organization, fleet, gh aw update, gh aw fix, gh aw compile, codemods, actions-lock.json, action pins, lock files, safe update, gh-aw-manifest, approve, release highlights, source field, three-way merge, version control, pull request
+
+#### Captions
+
+- Reuse spreads one workflow across many repositories. So how do you keep all of them current when gh-aw ships a release?
+- One command. gh aw upgrade refreshes the setup, applies codemods, re-pins actions and recompiles every lock file.
+- What if the new lock file quietly adds a secret or a new action?
+- The compiler compares it with the old lock's manifest, so anything new needs your approval. Everything lands in one pull request, and with org, one per repository.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: accumulation, contextualization
+techniques: custom:stage-cards, custom:pull-request-card, custom:org-grid
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation
+
+### Skills {#skills}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Skills are declared in front matter, pinned to a commit and installed before the agent starts; a triage sub-agent picks the ones that fit each pull request and every review comment cites the skill it applied.
+
+#### Keywords
+
+skills, SKILL.md, pinned, sub-agent, triage, review comments
+
+#### Captions
+
+- Next, let's talk about skills, and how agents pick the right ones for the job.
+- Skills are declared in front matter, pinned to a commit and installed before the agent even starts.
+- So how does the agent know which skills fit a given pull request?
+- A triage sub-agent picks the fitting ones, and every review comment cites the skill it applied.
+
+### Skills in review {#skills-in-review}
+
+#### Summary
+
+Because every review comment cites its skill, a skills reviewer's history can be measured: comments by skill week by week, what authors and Copilot did next, and skill inventory and conflict events exported to OpenTelemetry.
+
+#### Keywords
+
+skills reviewer, metrics, OpenTelemetry, inventory, conflicts
+
+#### Captions
+
+- Following up on skills, analysts can now grade the reviewer itself.
+- Because every review comment cites its skill, you can track comments by skill week by week.
+- Can you also see what happened after a comment landed?
+- Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
+
+### Instructions Janitor {#instructions-janitor}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A daily agentic workflow keeps instruction files readable by agents that see only a file's first bytes: it packs each file's contract above a marker, moves duplicates to one home and splits long files, then proposes the fix as a pull request.
+
+#### Keywords
+
+instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured
+
+#### Captions
+
+- Some agents only read the first eight thousand bytes of an instruction file. What happens to the rules below that?
+- They vanish. So a daily janitor packs every file's must-follow rules near the top, above a marker.
+- And when the same rule lives in three files?
+- It keeps one home and links to it, splits files that grow too long, and opens a pull request, or does nothing when all is clean.
+
+### Fuzzy schedules {#fuzzy-schedules}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
+
+#### Keywords
+
+cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
+
+#### Captions
+
+- Traffic report for your workflows: fuzzy schedules are keeping the roads clear.
+- A daily schedule hashes each workflow to its own stable, off-peak time, so runs never spike together.
+- Clever. Does every kind of schedule get scattered like that?
+- Most do, though raw cron stays fixed. The All You Can Eat pattern wakes often but skips while its last output is open.
+
+### Week of daily runs {#week-of-daily-runs}
+
+#### Summary
+
+A measured week of gh-aw's daily workflows by weekday and UTC hour shows the fuzzy scatter at fleet scale: nothing runs at 00 or 01 UTC, the quiet 02 to 05 UTC hours carry the most, weekends lighten as weekday-only reports drop out, and no hour holds more than a small share of the fleet.
+
+#### Keywords
+
+schedule, heatmap, UTC, weekday, fleet, runs, load
+
+#### Captions
+
+- We have the numbers on a measured week of gh-aw's own daily workflows.
+- Plotted by weekday and UTC hour, the fuzzy scatter shows up at fleet scale. The earliest hours after midnight stay empty.
+- So where does the load actually land during the week?
+- The quiet early-morning UTC hours carry the most, weekends lighten, and no hour holds more than a small share.
+
 ### Don’t Run the Agent {#dont-run-the-agent}
 
 #### Notes
@@ -1944,44 +2094,6 @@ noop, no-op, hallucination, report_missing_tool, report_missing_data, report_inc
 - And when a run hits a wall, say a missing tool, missing data or a crashed server?
 - It reports exactly that, missing tool, missing data or incomplete, instead of faking a result. Silence never counts as a noop.
 
-### Fuzzy schedules {#fuzzy-schedules}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
-
-#### Keywords
-
-cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
-
-#### Captions
-
-- Traffic report for your workflows: fuzzy schedules are keeping the roads clear.
-- A daily schedule hashes each workflow to its own stable, off-peak time, so runs never spike together.
-- Clever. Does every kind of schedule get scattered like that?
-- Most do, though raw cron stays fixed. The All You Can Eat pattern wakes often but skips while its last output is open.
-
-### Week of daily runs {#week-of-daily-runs}
-
-#### Summary
-
-A measured week of gh-aw's daily workflows by weekday and UTC hour shows the fuzzy scatter at fleet scale: nothing runs at 00 or 01 UTC, the quiet 02 to 05 UTC hours carry the most, weekends lighten as weekday-only reports drop out, and no hour holds more than a small share of the fleet.
-
-#### Keywords
-
-schedule, heatmap, UTC, weekday, fleet, runs, load
-
-#### Captions
-
-- We have the numbers on a measured week of gh-aw's own daily workflows.
-- Plotted by weekday and UTC hour, the fuzzy scatter shows up at fleet scale. The earliest hours after midnight stay empty.
-- So where does the load actually land during the week?
-- The quiet early-morning UTC hours carry the most, weekends lighten, and no hour holds more than a small share.
-
 ### Agent memory {#agent-memory}
 
 #### Notes
@@ -1990,18 +2102,28 @@ illustrative
 
 #### Summary
 
-Configured memories are restored read-only into each run, and trusted jobs persist cache, repository, comment and ledger memory afterward.
+Agents start every run empty, so pick a memory store by how long state must live: cache-memory for scratch state in the Actions cache, comment-memory for notes on one issue or pull request, repo-memory for a git branch with no expiry. In each, the agent edits a local copy and a separate step saves it after the run.
 
 #### Keywords
 
-memory, cache-memory, repo-memory, persistence, state, show evidence
+memory, agent memory, cache-memory, comment-memory, repo-memory, persistence, state, lifetime, retention, eviction, Actions cache, git branch, managed comment, update_cache_memory, push_repo_memory, comment_memory, show evidence
 
 #### Captions
 
-- Can agents remember things between runs? Let's get into the details.
-- Configured memories are restored read-only into each run, so the agent starts with what it knew before.
-- Read-only, you say? Then who saves the new memories afterward?
-- Trusted jobs persist cache, repository, comment and ledger memory after the run. The agent never writes directly.
+- Every agent run starts empty. When the job ends, its workspace is gone. So where does memory live?
+- cache-memory keeps scratch state in the Actions cache until it sits idle for seven days. comment-memory keeps notes in one comment on the issue or pull request.
+- And for state that must outlive both?
+- repo-memory commits files to a git branch with no expiry. In every store, the agent edits a local copy, and a separate step saves it after the run.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: contrast, overview-to-detail
+techniques: bar-chart, custom:store-cards, code-listing
+composition: sequential
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
 
 ### Memory with a History {#memory-with-a-history}
 
@@ -2011,18 +2133,28 @@ illustrative
 
 #### Summary
 
-Ledgers keep append-only records on their own branch, agents read a disposable SQLite projection and request changes, and trusted jobs validate and append them.
+Ledgers keep append-only records on their own git branch, replayed each run into a read-only SQLite projection; the agent queries it and can only queue a change, which the trusted push job validates and appends for the next run, so history is never rewritten.
 
 #### Keywords
 
-ledger, SQLite, append-only, branch, history, state, show evidence
+ledger, tools.ledger, append-only, git branch, SQLite, projection, ledger_query, ledger_append, push_ledger_changes, safe outputs, history, state, compaction, show evidence
 
 #### Captions
 
-- Next up, agent memory that keeps its receipts.
-- Ledgers keep append-only records on their own branch. Agents read a disposable SQLite projection of them.
-- So can an agent quietly rewrite that history, then?
-- No. Agents only request changes, and trusted jobs validate and append them. History stays intact.
+- Agent memory with a history: ledgers keep append-only records on their own git branch, replayed each run into a read-only SQLite database.
+- The agent queries that database, and can only request a change. The write is queued, not visible in this run.
+- So who actually writes to the ledger?
+- The trusted push job validates the request and appends it. The next run replays the longer history, and nothing is ever rewritten.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: overview-to-detail
+techniques: swimlane, code-listing, custom:handoff-arrow
+composition: panels
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
 
 ### Durable execution {#durable-execution}
 
@@ -2087,7 +2219,7 @@ expires, expiry, close, cleanup, hide, noise, show evidence
 - So that means less clutter in everyone's inbox, then?
 - Exactly. Safe outputs carry their own end, and human attention is protected from the noise.
 
-### Index & search {#index-and-search}
+### Unified Agent Session {#unified-agent-session}
 
 #### Notes
 
@@ -2095,20 +2227,20 @@ illustrative
 
 #### Summary
 
-Experimental: a non-agentic job builds a search index and the agent gets read-only query access, cutting the tokens spent reading whole files.
+The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
 
 #### Keywords
 
-search index, retrieval, tokens, query, experimental, show evidence
+UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
 
 #### Captions
 
-- One more experimental feature before we go: search for your agents.
-- A non-agentic job builds a search index, and the agent gets read-only query access to it.
-- Why not just let the agent read the files?
-- Reading whole files burns tokens. Querying the index cuts that cost while keeping the agent read-only.
+- Every run leaves one shared record behind: the unified agent session.
+- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
+- And what reads that file?
+- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
 
-### Precision checkout {#precision-checkout}
+### Agents that debug agents {#agents-that-debug-agents}
 
 #### Notes
 
@@ -2116,121 +2248,27 @@ illustrative
 
 #### Summary
 
-Narrow a large repository checkout to what an agentic task needs with fetch-depth, sparse-checkout patterns, ref and fetch, and per-entry paths; gh-aw keeps full blobs, sparse checkout is not a security boundary, and shallow history limits Git operations.
+Any agent can debug a failed agentic workflow through the agentic-workflows MCP server: logs lists the workflow's runs, audit reads one run's unified session and names a key finding with a recommendation (such as a missing tool), the agent edits the front matter and calls compile, and audit-diff against the next run confirms the fix.
 
 #### Keywords
 
-checkout, sparse checkout, sparse-checkout, shallow clone, fetch-depth, monorepo, ref, fetch, path, repository, multiple checkouts, github-token, submodules, lfs, partial clone, blobless, blob filter, merge-base, git blame, agent context, checkout time, show evidence
+debugging, troubleshooting, root cause, logs, audit, audit-diff, compile, MCP server, gh aw mcp-server, agentic-workflows MCP, unified session, key findings, recommendations, missing tool, report_missing_tool, report_incomplete, bash allow-list, tools, run comparison, aw-failure-investigator, show evidence
 
 #### Captions
 
-- Big monorepo, small task. Does the agent really need every file and every commit?
-- No. Set fetch depth to one, then list sparse checkout patterns for just the packages the task touches.
-- Does sparse checkout download less?
-- Not in gh-aw. It narrows the working tree, but full blobs still arrive, because the agent has no credentials to fetch more later.
-- Add a ref, extra branches to fetch, or a second repository at its own path.
-- And remember: sparse is not a security boundary, and shallow history limits log, blame and merge base.
+- A triage run stopped short overnight. Instead of reading raw logs, ask an agent to find out why.
+- Through the agentic-workflows MCP server it calls logs, spots the one run that did not finish, then audits that run's session.
+- And the audit says what went wrong?
+- It names the cause: jq was not in the bash allow-list. The agent adds it, recompiles, and audit-diff on the next run confirms the fix.
 
-### Imports & reuse {#imports-and-reuse}
+#### Visualization
 
-#### Notes
-
-illustrative
-
-#### Summary
-
-Shared Markdown components are written and reviewed once, imported by path or from another repository at a ref, and merged and hashed by the compiler.
-
-#### Keywords
-
-imports, shared components, includes, modules, reuse, show evidence
-
-#### Captions
-
-- On reuse: agentic workflows can share building blocks instead of copying them around.
-- Right. Shared Markdown components are written and reviewed once, then imported by path or from another repository at a ref.
-- And what does the compiler do with all those pieces?
-- It merges and hashes them, so teams reuse trusted parts and know exactly what went into each workflow.
-
-### Workflow Maintenance {#workflow-maintenance}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Agentic workflows are maintained like software: upgrade the CLI, refresh agent files and apply codemods, merge workflows from their source, refresh action pins, recompile lock files, then review the diff and merge it. gh aw upgrade and gh aw update each combine several of these steps; gh aw fix, gh aw compile and git also run alone.
-
-#### Keywords
-
-lifecycle, maintenance, upgrade, update, gh aw upgrade, gh aw update, gh aw compile, gh aw fix, codemods, actions-lock.json, lock files, three-way merge, source field, action pins, git diff, version control
-
-#### Captions
-
-- Agentic workflows aren't throwaway prompts. They're software you maintain, so let's walk one repository through an upgrade.
-- First upgrade the CLI. Then gh aw upgrade refreshes agent files and applies codemods, and gh aw update merges workflows from their source.
-- And the action pins and lock files? Do I have to chase those by hand?
-- No. The CLI refreshes the pins and recompiles. You review the diff, commit Markdown and lock files together, and merge.
-
-### Skills {#skills}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Skills are declared in front matter, pinned to a commit and installed before the agent starts; a triage sub-agent picks the ones that fit each pull request and every review comment cites the skill it applied.
-
-#### Keywords
-
-skills, SKILL.md, pinned, sub-agent, triage, review comments
-
-#### Captions
-
-- Next, let's talk about skills, and how agents pick the right ones for the job.
-- Skills are declared in front matter, pinned to a commit and installed before the agent even starts.
-- So how does the agent know which skills fit a given pull request?
-- A triage sub-agent picks the fitting ones, and every review comment cites the skill it applied.
-
-### Skills in review {#skills-in-review}
-
-#### Summary
-
-Because every review comment cites its skill, a skills reviewer's history can be measured: comments by skill week by week, what authors and Copilot did next, and skill inventory and conflict events exported to OpenTelemetry.
-
-#### Keywords
-
-skills reviewer, metrics, OpenTelemetry, inventory, conflicts
-
-#### Captions
-
-- Following up on skills, analysts can now grade the reviewer itself.
-- Because every review comment cites its skill, you can track comments by skill week by week.
-- Can you also see what happened after a comment landed?
-- Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
-
-### Instructions Janitor {#instructions-janitor}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-A daily agentic workflow keeps instruction files readable by agents that see only a file's first bytes: it packs each file's contract above a marker, moves duplicates to one home and splits long files, then proposes the fix as a pull request.
-
-#### Keywords
-
-instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured
-
-#### Captions
-
-- Some agents only read the first eight thousand bytes of an instruction file. What happens to the rules below that?
-- They vanish. So a daily janitor packs every file's must-follow rules near the top, above a marker.
-- And when the same rule lives in three files?
-- It keeps one home and links to it, splits files that grow too long, and opens a pull request, or does nothing when all is clean.
+slide-type: diagram
+narrative-pattern: journey, overview-to-detail
+techniques: custom:tool-call-bar, custom:run-list, custom:session-timeline, custom:front-matter-diff
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
 
 ### Experiments, graders & evals {#experiments-graders-and-evals}
 
@@ -2324,6 +2362,10 @@ attribution, pull request, acceptance, merge window, outcome measurement, surviv
 - Equal windows around the merge must show the outcome change, and its files must survive the whole window.
 
 ### From Delivery to Value {#from-delivery-to-value}
+
+#### Frozen
+
+Measured, curated record of Schema Feature Coverage; change it only on an explicit request naming this slide.
 
 #### Summary
 

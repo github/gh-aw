@@ -1531,7 +1531,7 @@ test("splits inline skills and agents, defers context and preserves step navigat
 });
 
 test.describe("slides.md metadata", () => {
-  const ORDER = ["Notes", "Summary", "Keywords", "Captions"];
+  const ORDER = ["Frozen", "Notes", "Summary", "Keywords", "Captions"];
   // One slide section: "### <title>" then "#### <Field>" sections; undefined omits a field.
   const entry = (title: string, fields: Record<string, string | undefined> = {}) => {
     const all: Record<string, string | undefined> = { Summary: "First.", Keywords: "k", Captions: "- c\n- d", ...fields };
@@ -1552,10 +1552,12 @@ test.describe("slides.md metadata", () => {
       "",
       ...entry("A {#a}", { Keywords: "one" }),
       ...entry("B {#b-2}", { Notes: "illustrative", Summary: "Second\npart.", Keywords: "two words, CI/CD ,x", Captions: "- c\n  more\n- d" }),
+      ...entry("C {#c}", { Frozen: "Measured\nrecord.", Summary: "Third.", Keywords: "three" }),
     ].join("\n");
     expect(parseSlides(text)).toEqual([
       { id: "a", heading: "A", illustrative: false, summary: "First.", keywords: ["one"], captions: ["c", "d"], line: 7 },
       { id: "b-2", heading: "B", illustrative: true, summary: "Second part.", keywords: ["two words", "CI/CD", "x"], captions: ["c more", "d"], line: 22 },
+      { id: "c", heading: "C", illustrative: false, summary: "Third.", keywords: ["three"], captions: ["c", "d"], line: 43, frozen: "Measured record." },
     ]);
     for (const slide of SLIDES) {
       expect(`${slide.heading} ${slide.summary} ${slide.keywords.join(" ")}`, slide.heading).not.toMatch(PRIVATE_REFS);
@@ -1577,6 +1579,8 @@ test.describe("slides.md metadata", () => {
       [md(entry("A {#a}", { Keywords: "k,, l" })), /:9: empty keyword for "A"/],
       [md(entry("A {#a}", { Keywords: "Key, key" })), /:9: duplicate keyword "key" for "A"/],
       [md(entry("A {#a}", { Notes: "synthetic" })), /:5: unknown Notes value "synthetic"/],
+      [md(entry("A {#a}", { Frozen: "" })), /:5: empty Frozen for "A"/],
+      [md(entry("A {#a}", { Notes: "illustrative" }), ["#### Frozen", "", "x"]), /:22: field "Frozen" for "A" must come before "Notes"/],
       [md(entry("A {#a}", { Keywords: undefined })), /:3: missing "#### Keywords" for "A"/],
       [md(entry("A {#a}", { Extra: "x" })), /:18: unknown field "Extra" for "A"/],
       [md(entry("A {#a}"), ["#### Summary", "", "Again."]), /:18: duplicate field "Summary" for "A"/],
