@@ -354,35 +354,12 @@ func findH1WorkflowName(markdownBody string) string {
 }
 
 // ExtractWorkflowNameFromMarkdownBody extracts the workflow name from an already-extracted
-// markdown body (i.e. the content after the frontmatter has been stripped). This is more
-// efficient than ExtractWorkflowNameFromMarkdown or ExtractWorkflowNameFromContent because it
-// avoids the redundant file-read and YAML-parse that those functions perform when the caller
-// already holds the parsed FrontmatterResult.
+// markdown body (i.e. the content after the frontmatter has been stripped). Use it when
+// the caller already has the parsed FrontmatterResult and can skip reading the file again.
 func ExtractWorkflowNameFromMarkdownBody(markdownBody string, virtualPath string) (string, error) {
 	parserLog.Printf("Extracting workflow name from markdown body: virtualPath=%s, size=%d bytes", virtualPath, len(markdownBody))
 
 	if name := findH1WorkflowName(markdownBody); name != "" {
-		parserLog.Printf("Found workflow name from H1 header: %s", name)
-		return name, nil
-	}
-
-	defaultName := generateDefaultWorkflowName(virtualPath)
-	parserLog.Printf("No H1 header found, using default name: %s", defaultName)
-	return defaultName, nil
-}
-
-// ExtractWorkflowNameFromContent extracts the workflow name from markdown content string.
-// This is the in-memory equivalent of ExtractWorkflowNameFromMarkdown, used by Wasm builds
-// where filesystem access is unavailable.
-func ExtractWorkflowNameFromContent(content string, virtualPath string) (string, error) {
-	parserLog.Printf("Extracting workflow name from content: virtualPath=%s, size=%d bytes", virtualPath, len(content))
-
-	markdownContent, err := ExtractMarkdownContent(content)
-	if err != nil {
-		return "", err
-	}
-
-	if name := findH1WorkflowName(markdownContent); name != "" {
 		parserLog.Printf("Found workflow name from H1 header: %s", name)
 		return name, nil
 	}

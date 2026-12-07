@@ -1,6 +1,6 @@
 # Architecture Diagram
 
-> Last updated: 2026-11-30 · Source: [Workflow run](https://github.com/github/gh-aw/actions/runs/46383864768)
+> Last updated: 2026-12-07 · Source: [Workflow run](https://github.com/github/gh-aw/actions/runs/47782592052)
 
 ## Overview
 
@@ -15,11 +15,11 @@ This diagram shows the package structure and dependencies of the `gh-aw` codebas
 ├────────────────────────────────────────────────────────────────────────────────────────────────┤
 │ CORE PACKAGES  (arrows point from importer to imported package)                                │
 │ cli (commands) ─▶ workflow (compiler), parser (frontmatter), console (terminal UI)             │
-│ cli ─▶ workqueue (delivery), agentdrain (logs), atif (trajectories), intent (policy)           │
-│ workflow ─▶ parser, console, workqueue, actionpins (SHA pins), connectors (declarations)       │
+│ cli ─▶ workqueue (delivery), agentdrain (logs), atif (trajectories), intent (policy), bom       │
+│ workflow ─▶ parser, console, workqueue, actionpins (SHA pins), connectors, bom (SBOMs)         │
 │ workflow ─▶ workflow/{actions,aw,lint,taint,...} (compiler internals)                          │
 │ parser ─▶ console, githubapi (API), workflow/actionslanguageservice                            │
-│ workqueue ─▶ envutil, logger;  cli ─▶ github, modelsdev, scanfindings                          │
+│ workqueue ─▶ parser, envutil, logger;  cli ─▶ github, modelsdev, scanfindings                  │
 │ cli ─▶ lifecycle (safe-output rules and evidence)                                              │
 │ cmd/linters ─▶ linters ─▶ linters/* (Go analyzers)                                             │
 ├────────────────────────────────────────────────────────────────────────────────────────────────┤
@@ -43,6 +43,7 @@ This diagram shows the package structure and dependencies of the `gh-aw` codebas
 | `actionpins` | Core | Action reference and SHA pin resolution |
 | `agentdrain` | Core | Agent session log mining |
 | `atif` | Core | Session trajectory export |
+| `bom` | Core | CycloneDX SBOM and ACS AgBOM export |
 | `cli` | Core | Command implementations |
 | `connectors` | Core | Connector declarations |
 | `console` | Core | Terminal UI rendering |

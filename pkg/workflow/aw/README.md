@@ -36,3 +36,8 @@ that need its source locations and diagnostics.
 ## Dependencies
 
 The package uses the shared frontmatter parser and does not resolve imports or validate workflow schemas itself.
+
+**Internal**:
+- `github.com/github/gh-aw/pkg/constants` — shared workflow constants
+- `github.com/github/gh-aw/pkg/parser` — frontmatter parsing
+- `github.com/github/gh-aw/pkg/workflow/actionslanguageservice` — Actions expression parsing
