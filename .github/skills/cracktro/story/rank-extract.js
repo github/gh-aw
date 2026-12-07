@@ -32,6 +32,11 @@
       if (run) run.at = i;
       if (only && !only.includes(meta.id)) continue;
       const s = deck.slides[i];
+      // a backward jump runs enter(-1), which lands on the last step; arrive from i - 1 so step 0 is recorded
+      for (let k = 0; i > 0 && deck.current() > i && k < 60; k++) {
+        deck.go(i - 1);
+        await wait(50);
+      }
       for (let k = 0; deck.current() !== i && k < 60; k++) {
         deck.go(i);
         await wait(50);

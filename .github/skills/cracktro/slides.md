@@ -2014,12 +2014,12 @@ devices: highlight, direct-labels, annotation, evidence-drill
 
 #### Rank
 
-total: 72.7
-scores: thesis 2, arc 2, focus 2, encoding 3, evidence 2, voice 2, memorability 2
-fingerprint: c609a524ff59
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 2
+fingerprint: eb68e1b10f7b
 ranked: 2026-12-07
-why: The Peak (one reviewed edit leaves 5 importing locks STALE until recompiled) undercuts the heading's 'inherits it', so the title is no longer the slide's message at the last step; the draft.md import-conflict step is a side branch between build and Peak, and the six-chip MERGE RULES strip plus code chips push the last step to ~158 words that no caption covers.
-fix: Apply the slide-patterns.md before/after fan-out with a two-part action title, e.g. 'Review a component once; every importer inherits it at its next compile', move the import-conflict to a muted footnote or its own step after the Peak, and drop the MERGE RULES strip into the evidence drill so the stale cascade is the only accent at the end.
+why: Focus is the weakest point: the footer row of seven merge-rule chips (deep merge, union, once each, first wins, typed inputs, pinned, hash covers imports) plus six identical STALE · recompile badges compete with the Peak line '1 reviewed edit reaches 6 workflows', so the eye has ~25 small labels at the last step.
+fix: Apply the slide-patterns 'one accent, context muted' rule: move the merge-rule chips into Show evidence/notes, collapse the six STALE badges into one orange bracket on the workflow column, and retitle 'Review a part once; one edit reaches every workflow that imports it'.
 
 ### Workflow Maintenance {#workflow-maintenance}
 
@@ -2492,8 +2492,8 @@ total: 69.7
 scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
 fingerprint: 5ce336055ccf
 ranked: 2026-12-07
-why: Memorability: the last frame is a JSONL listing with wires to three cards, looking like any log viewer, with no unexpected moment, and the arc ends on a printed question rather than a peak.
-fix: Use the slide-patterns many-to-one convergence archetype: show four engine logs in different shapes collapsing into identical lines as the peak, then fan out to audit, graders and agents, retitled 'Four engines, one line format, three readers'.
+why: The Peak 'Copilot, Claude, Codex or Pi: the lines look the same' is asserted, not shown: the listing has one engine (engineId copilot) and the same 139 words are on screen from step 0, so steps only shift highlights and the slide reads as a generic JSONL code listing like other band slides.
+fix: Use the visual-language small-multiples / before-after technique: start with four engine-native log snippets side by side that converge into the single aw_session.jsonl listing (the Peak), reveal the three readers last, and retitle 'Four engines, one log format: audit, graders and agents read the same lines'.
 
 ### Agents that debug agents {#agents-that-debug-agents}
 
