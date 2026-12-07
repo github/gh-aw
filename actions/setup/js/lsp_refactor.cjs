@@ -216,7 +216,56 @@ function typeScriptPosition(text, point, insertion, create) {
 }
 
 /** @param {import("node:fs").Stats} a @param {import("node:fs").Stats} b */
-const sameFile = (a, b) => a.dev === b.dev && a.ino === b.ino && b.nlink === 1 && a.size === b.size && a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs;
+const sameInode = (a, b) => a.dev === b.dev && a.ino === b.ino;
+
+/** @param {import("node:fs").Stats} a @param {import("node:fs").Stats} b @param {number} links */
+const sameFile = (a, b, links) => b.isFile() && sameInode(a, b) && b.nlink === links && a.mode === b.mode && a.size === b.size && a.mtimeMs === b.mtimeMs;
+
+/** @param {unknown} error */
+const isMissingPath = error => isRecord(error) && error.code === "ENOENT";
+
+/**
+ * Check bounded bytes via the pinned parent. Renaming to a backup or adding a
+ * hard link can change ctime, so callers can opt out of comparing it to the
+ * baseline while still requiring it to stay unchanged throughout the read.
+ * @param {string} filename @param {FileState} expected @param {number} links @param {boolean} checkCtime @param {string} message
+ */
+function assertFileContents(filename, expected, links, checkCtime, message) {
+  const before = lstatGuard(filename);
+  if (!before || !sameFile(expected.stat, before, links) || (checkCtime && before.ctimeMs !== expected.stat.ctimeMs)) throw new RefactorError(message);
+  const bytes = Buffer.from(expected.text);
+  if (before.size !== bytes.length || bytes.length > MAX_FILE_BYTES) throw new RefactorError(message);
+  const fd = fs.openSync(filename, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const opened = fs.fstatSync(fd);
+    if (!sameFile(before, opened, links) || before.ctimeMs !== opened.ctimeMs) throw new RefactorError(message);
+    const content = Buffer.alloc(bytes.length);
+    let offset = 0;
+    while (offset < content.length) {
+      const count = fs.readSync(fd, content, offset, content.length - offset, offset);
+      if (!count) throw new RefactorError(message);
+      offset += count;
+    }
+    const current = lstatGuard(filename);
+    if (!content.equals(bytes) || !current || !sameFile(opened, current, links) || current.ctimeMs !== opened.ctimeMs) throw new RefactorError(message);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** @param {Map<string, number>} parents */
+function assertParentsUnchanged(parents) {
+  for (const [parent, fd] of parents) {
+    const current = withGuardedDirectory(parent, false, directory => {
+      try {
+        return fs.statSync(directory);
+      } catch (error) {
+        throw new RefactorError("Could not verify workspace edit parent directory", { cause: error });
+      }
+    });
+    if (!sameInode(fs.fstatSync(fd), current)) throw new RefactorError("Workspace edit parent directory changed");
+  }
+}
 
 /**
  * Validate the whole transformation before staging; hold all parent descriptors until commit
@@ -276,91 +325,115 @@ function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, 
   }
   if ([...created].some(relative => !plan.has(relative))) throw new RefactorError("Workspace creation has no source edit");
   const files = [...plan];
-  /** @type {{target: string, staged: string, backup: string, state: typeof files[number][1], saved: boolean, installed: boolean}[]} */
+  if (files.length > MAX_FILES) throw new RefactorError("Workspace edit exceeds its file limit");
+  /** @type {Map<string, number>} */
+  const parents = new Map();
+  /** @type {{target: string, staged: string, backup: string, state: typeof files[number][1], owned: boolean, stagedStat?: import("node:fs").Stats, saved: boolean, installed: boolean}[]} */
   const staged = [];
   const transaction = randomUUID();
   let committed = false;
-  function commit(index) {
-    if (index < files.length) {
-      const [relative, state] = files[index];
-      return withGuardedDirectory(path.dirname(path.join(workspace, relative)), false, directory => {
-        const target = path.join(directory, path.basename(relative));
-        staged.push({ target, staged: path.join(directory, `.aw-refactor-${transaction}-${index}`), backup: path.join(directory, `.aw-refactor-${transaction}-${index}.bak`), state, saved: false, installed: false });
-        return commit(index + 1);
+  try {
+    for (const [index, [relative, state]] of files.entries()) {
+      const parent = path.dirname(path.join(workspace, relative));
+      if (!parents.has(parent)) {
+        try {
+          withGuardedDirectory(parent, false, directory => {
+            // Duplicate the guard's final descriptor so it stays pinned through rollback.
+            parents.set(parent, fs.openSync(`${directory}/.`, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_DIRECTORY));
+          });
+        } catch (error) {
+          if (state.create && isMissingPath(error)) throw new RefactorError("Workspace edit destination parent directory must already exist", { cause: error });
+          throw error;
+        }
+      }
+      const directory = `/proc/self/fd/${parents.get(parent)}`;
+      const target = path.join(directory, path.basename(relative));
+      const temporary = path.join(directory, `.aw-refactor-${transaction}-${index}`);
+      staged.push({ target, staged: temporary, backup: `${temporary}.bak`, state, owned: false, saved: false, installed: false });
+    }
+    for (const file of staged) {
+      if (file.state.original) {
+        assertFileContents(file.target, file.state.original, 1, true, "Stale workspace source; retry against current files");
+      } else {
+        try {
+          fs.lstatSync(file.target);
+          throw new RefactorError("Conflicting workspace destination");
+        } catch (error) {
+          if (!isMissingPath(error)) throw error;
+        }
+      }
+      const fd = fs.openSync(file.staged, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, file.state.original?.stat.mode ?? 0o644);
+      file.owned = true;
+      try {
+        fs.writeFileSync(fd, file.state.text);
+        if (file.state.original) fs.fchmodSync(fd, file.state.original.stat.mode & 0o777);
+        fs.fsyncSync(fd);
+        file.stagedStat = fs.fstatSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+    assertParentsUnchanged(parents);
+    for (const file of staged) {
+      if (file.state.original) {
+        const stat = lstatGuard(file.target);
+        const stale = "Stale workspace source during commit";
+        if (!stat || !sameFile(file.state.original.stat, stat, 1) || file.state.original.stat.ctimeMs !== stat.ctimeMs) throw new RefactorError(stale);
+        fs.renameSync(file.target, file.backup);
+        file.saved = true;
+        // Validate the actual displaced inode before installing its replacement.
+        assertFileContents(file.backup, file.state.original, 1, false, stale);
+      }
+      // Exclusive installation also detects a newly created destination after validation.
+      fs.linkSync(file.staged, file.target);
+      file.installed = true;
+    }
+    assertParentsUnchanged(parents);
+    committed = true;
+  } catch (error) {
+    const failures = [];
+    for (const file of [...staged].reverse()) {
+      try {
+        if (file.installed) {
+          if (!file.stagedStat) throw new RefactorError("Missing staged file state during rollback");
+          assertFileContents(file.target, { text: file.state.text, stat: file.stagedStat }, 2, false, "Workspace file changed during rollback");
+          fs.unlinkSync(file.target);
+        }
+        if (file.saved) {
+          // Do not overwrite a destination another writer created during installation.
+          fs.linkSync(file.backup, file.target);
+          fs.unlinkSync(file.backup);
+        }
+      } catch (rollbackError) {
+        failures.push(rollbackError);
+      }
+    }
+    if (failures.length) throw new RefactorError("Workspace edit rollback failed; stop editing and inspect transaction backups", { cause: new AggregateError([error, ...failures]) });
+    throw error;
+  } finally {
+    const failures = [];
+    for (const file of staged) {
+      for (const temporary of [...(file.owned ? [file.staged] : []), ...(committed && file.saved ? [file.backup] : [])]) {
+        try {
+          fs.unlinkSync(temporary);
+        } catch (error) {
+          if (!isMissingPath(error)) failures.push(error);
+        }
+      }
+    }
+    for (const fd of parents.values()) {
+      try {
+        fs.closeSync(fd);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length)
+      throw new RefactorError(committed ? "Workspace edit was applied, but transaction cleanup failed; stop and inspect transaction files" : "Workspace edit cleanup failed; stop and inspect transaction files", {
+        cause: new AggregateError(failures),
       });
-    }
-    try {
-      for (const file of staged) {
-        if (file.state.original) {
-          const stat = lstatGuard(file.target);
-          if (!stat || !sameFile(file.state.original.stat, stat) || !readGuardedFile(path.join(workspace, files[staged.indexOf(file)][0]), MAX_FILE_BYTES).equals(Buffer.from(file.state.original.text)))
-            throw new RefactorError("Stale workspace source; retry against current files");
-        } else {
-          try {
-            fs.lstatSync(file.target);
-            throw new RefactorError("Conflicting workspace destination");
-          } catch (error) {
-            if (error.code !== "ENOENT") throw error;
-          }
-        }
-        const fd = fs.openSync(file.staged, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, file.state.original?.stat.mode ?? 0o644);
-        try {
-          fs.writeFileSync(fd, file.state.text);
-          if (file.state.original) fs.fchmodSync(fd, file.state.original.stat.mode & 0o777);
-          fs.fsyncSync(fd);
-        } finally {
-          fs.closeSync(fd);
-        }
-      }
-      for (const file of staged) {
-        if (file.state.original) {
-          const stat = lstatGuard(file.target);
-          if (!stat || !sameFile(file.state.original.stat, stat)) throw new RefactorError("Stale workspace source during commit");
-          fs.renameSync(file.target, file.backup);
-          file.saved = true;
-        }
-        // Exclusive installation also detects a newly created destination after validation.
-        fs.linkSync(file.staged, file.target);
-        file.installed = true;
-      }
-      committed = true;
-    } catch (error) {
-      const failures = [];
-      for (const file of [...staged].reverse()) {
-        try {
-          if (file.installed) {
-            fs.unlinkSync(file.target);
-            file.installed = false;
-          }
-          if (file.saved) {
-            fs.renameSync(file.backup, file.target);
-            file.saved = false;
-          }
-        } catch (rollbackError) {
-          failures.push(rollbackError);
-        }
-      }
-      if (failures.length) throw new RefactorError("Workspace edit rollback failed; stop editing and inspect transaction backups", { cause: new AggregateError([error, ...failures]) });
-      throw error;
-    } finally {
-      const failures = [];
-      for (const file of staged) {
-        for (const temporary of [file.staged, ...(committed && file.saved ? [file.backup] : [])]) {
-          try {
-            fs.unlinkSync(temporary);
-          } catch (error) {
-            if (error.code !== "ENOENT") failures.push(error);
-          }
-        }
-      }
-      if (failures.length)
-        throw new RefactorError(committed ? "Workspace edit was applied, but transaction cleanup failed; stop and inspect transaction files" : "Workspace edit cleanup failed; stop and inspect transaction files", {
-          cause: new AggregateError(failures),
-        });
-    }
-    return { status: "applied", files: files.map(([relative]) => relative) };
   }
-  return commit(0);
+  return { status: "applied", files: files.map(([relative]) => relative) };
 }
 
 module.exports = { RefactorError, refactorTool, validateArguments, captureWorkspace, computeEdit, applyWorkspaceEdit, offsetOf };

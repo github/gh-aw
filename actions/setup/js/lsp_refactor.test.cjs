@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { applyWorkspaceEdit, captureWorkspace, computeEdit } = require("./lsp_refactor.cjs");
+const { RefactorError, applyWorkspaceEdit, captureWorkspace, computeEdit } = require("./lsp_refactor.cjs");
 const { createSymbolSession } = require("./lsp_mcp_server.cjs");
 const { openTypeScriptProject, documentSymbols } = require("./lsp_mcp_typescript.cjs");
 const { LSP_INITIALIZING } = require("./lsp_mcp_common.cjs");
@@ -53,6 +53,16 @@ describe("guarded refactor workspace edits", () => {
     expect(fs.readdirSync(root).sort()).toEqual(["a.ts", "b.ts"]);
   });
 
+  it("applies a 2,000-file transaction", () => {
+    const names = Array.from({ length: 2000 }, (_, i) => `file-${i}.ts`);
+    const root = workspace(Object.fromEntries(names.map(name => [name, "old\n"])));
+    const changes = Object.fromEntries(names.map(name => [uri(root, name), [{ range: range(0, 3), newText: "new" }]]));
+
+    expect(apply(root, { changes })).toEqual({ status: "applied", files: names });
+    expect(names.every(name => fs.readFileSync(path.join(root, name), "utf8") === "new\n")).toBe(true);
+    expect(fs.readdirSync(root).sort()).toEqual([...names].sort());
+  });
+
   it("creates a native destination and edits the original as one transformation", () => {
     const root = workspace({ "a.ts": "export const old = 1;\n" });
     const changes = [
@@ -63,6 +73,24 @@ describe("guarded refactor workspace edits", () => {
     expect(apply(root, { documentChanges: changes }).status).toBe("applied");
     expect(fs.readFileSync(path.join(root, "moved.ts"), "utf8")).toBe("export const old = 1;\n");
     expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe("\n");
+  });
+
+  it("rejects a native create with a missing parent before staging any files", () => {
+    const root = workspace({ "src/a.ts": "old\n" });
+    const source = uri(root, "src/a.ts");
+    const destination = uri(root, "src/newdir/b.ts");
+    const baseline = captureWorkspace(root, accepts);
+    const write = vi.spyOn(fs, "writeFileSync");
+    const documentChanges = [
+      { textDocument: { uri: source, version: null }, edits: [{ range: range(0, 3), newText: "" }] },
+      { kind: "create", uri: destination },
+      { textDocument: { uri: destination, version: null }, edits: [{ range: range(0, 0), newText: "old" }] },
+    ];
+
+    expect(() => apply(root, { documentChanges }, baseline)).toThrow(expect.objectContaining({ constructor: RefactorError, message: "Workspace edit destination parent directory must already exist" }));
+    expect(write).not.toHaveBeenCalled();
+    expect(fs.readFileSync(path.join(root, "src/a.ts"), "utf8")).toBe("old\n");
+    expect(fs.readdirSync(path.join(root, "src"))).toEqual(["a.ts"]);
   });
 
   it.each(["version", "content", "overlap", "protected", "outside", "hidden", "unsupported-resource", "snippet", "invalid-encoding"])("rejects %s before any source mutation", reason => {
@@ -122,6 +150,46 @@ describe("guarded refactor workspace edits", () => {
     expect(fs.readdirSync(root).sort()).toEqual(["a.ts", "b.ts"]);
   });
 
+  it("preserves a same-size source edit at replacement time and rolls back prior installations", () => {
+    const root = workspace();
+    const source = path.join(root, "b.ts");
+    const timestamp = 1000000000;
+    fs.utimesSync(source, timestamp, timestamp);
+    const baseline = captureWorkspace(root, accepts);
+    const concurrent = baseline.get("b.ts").text.replace("old", "new");
+    const rename = fs.renameSync;
+    vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      if (path.basename(from) === "b.ts") {
+        fs.writeFileSync(source, concurrent);
+        fs.utimesSync(source, timestamp, timestamp);
+      }
+      return rename(from, to);
+    });
+
+    expect(() => apply(root, renameEdit(root), baseline)).toThrow("Stale workspace source during commit");
+    expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe(baseline.get("a.ts").text);
+    expect(fs.readFileSync(source, "utf8")).toBe(concurrent);
+    expect(fs.readdirSync(root).sort()).toEqual(["a.ts", "b.ts"]);
+  });
+
+  it("retains a backup when rollback would overwrite a concurrently created destination", () => {
+    const root = workspace();
+    const baseline = captureWorkspace(root, accepts);
+    const source = path.join(root, "b.ts");
+    const link = fs.linkSync;
+    vi.spyOn(fs, "linkSync").mockImplementation((from, to) => {
+      if (path.basename(to) === "b.ts" && !from.endsWith(".bak")) fs.writeFileSync(source, "concurrent\n", { flag: "wx" });
+      return link(from, to);
+    });
+
+    expect(() => apply(root, renameEdit(root), baseline)).toThrow("Workspace edit rollback failed");
+    expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe(baseline.get("a.ts").text);
+    expect(fs.readFileSync(source, "utf8")).toBe("concurrent\n");
+    const backups = fs.readdirSync(root).filter(name => name.endsWith(".bak"));
+    expect(backups).toHaveLength(1);
+    expect(fs.readFileSync(path.join(root, backups[0]), "utf8")).toBe(baseline.get("b.ts").text);
+  });
+
   it("reports post-commit cleanup failures without claiming source was unchanged", () => {
     const root = workspace();
     const unlink = fs.unlinkSync;
@@ -168,8 +236,9 @@ describe("native refactor routing", () => {
     expect(await computeEdit(project, "rust", "file:///a.rs", { action: "extract", range: range(0, 1), kind: "method" })).toBeNull();
   });
 
-  it.each(["existing", "new"])("normalizes native TypeScript newline and %s destination positions without synthesizing edits", async destination => {
+  it.each(["existing", "new", "missing parent"])("validates and applies native TypeScript edits for the %s destination case", async destination => {
     const files = { "a.ts": "export const old = 1;\n" };
+    const target = destination === "missing parent" ? "src/newdir/moved.ts" : "moved.ts";
     if (destination === "existing") files["moved.ts"] = "";
     const root = workspace(files);
     const baseline = captureWorkspace(root, accepts);
@@ -180,16 +249,22 @@ describe("native refactor routing", () => {
           edits: [
             { fileName: path.join(root, "a.ts"), textChanges: [{ start: { line: 1, offset: 1 }, end: { line: 1, offset: 23 }, newText: "" }] },
             {
-              fileName: path.join(root, "moved.ts"),
+              fileName: path.join(root, target),
               textChanges: [{ start: destination === "existing" ? { line: 1, offset: 2 } : { line: 0, offset: 0 }, end: destination === "existing" ? { line: 1, offset: 2 } : { line: 0, offset: 0 }, newText: "\nexport const old = 1;\n" }],
             },
           ],
         },
       }),
     };
-    const args = { action: "move", range: range(0, 21), destination: "moved.ts" };
+    const args = { action: "move", range: range(0, 21), destination: target };
     const texts = new Map([...baseline].map(([file, state]) => [uri(root, file), state.text]));
-    const edit = await computeEdit(project, "typescript", uri(root, "a.ts"), args, path.join(root, "moved.ts"), texts);
+    const edit = await computeEdit(project, "typescript", uri(root, "a.ts"), args, path.join(root, target), texts);
+    if (destination === "missing parent") {
+      expect(() => apply(root, edit, baseline)).toThrow("Workspace edit destination parent directory must already exist");
+      expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe(files["a.ts"]);
+      expect(fs.readdirSync(root)).toEqual(["a.ts"]);
+      return;
+    }
     expect(apply(root, edit, baseline).status).toBe("applied");
     expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe("");
     expect(fs.readFileSync(path.join(root, "moved.ts"), "utf8")).toBe("\nexport const old = 1;\n");

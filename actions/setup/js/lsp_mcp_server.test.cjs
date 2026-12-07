@@ -254,6 +254,50 @@ describe("LSP MCP", () => {
     }
   });
 
+  it("counts restarts after successful refactors against the workspace startup limit", async () => {
+    const file = "app.ts";
+    const text = "export const old = 1;\n";
+    const result = { status: "applied", files: [file] };
+    const apply = vi.fn(() => result);
+    // Isolate the Linux-only filesystem transaction from the server lifecycle.
+    const serverPath = require.resolve("./lsp_mcp_server.cjs");
+    const cachedServer = require.cache[serverPath];
+    const transaction = require.cache[require.resolve("./lsp_refactor.cjs")];
+    const transactionExports = transaction.exports;
+    let createTestSession;
+    try {
+      transaction.exports = { ...transactionExports, captureWorkspace: () => new Map([[file, { text }]]), applyWorkspaceEdit: apply };
+      delete require.cache[serverPath];
+      ({ createSymbolSession: createTestSession } = require(serverPath));
+    } finally {
+      require.cache[serverPath] = cachedServer;
+      transaction.exports = transactionExports;
+    }
+
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-refactor-launches-"));
+    const rename = async (uri, _position, newText) => ({ changes: { [uri]: [{ range: range(13, 16), newText }] } });
+    const close = vi.fn(async () => {});
+    const openProject = vi.fn(async () => ({
+      project: { alive: () => true, open: () => {}, change: () => {}, analyzed: async () => true, rename, close },
+      anchors: [file],
+    }));
+    const call = createTestSession([], undefined, { workspace, openProject });
+    const refactor = new_name => callWhenReady(call, "refactor", { action: "rename", path: file, position: { line: 0, character: 13 }, new_name });
+    try {
+      fs.writeFileSync(path.join(workspace, file), text);
+      for (const name of ["one", "two", "six"]) {
+        expect(await refactor(name)).toEqual(result);
+      }
+      await expect(refactor("ten")).rejects.toThrow(/^LSP workspace server is unavailable for this session$/u);
+      expect(apply).toHaveBeenCalledTimes(3);
+      expect(openProject).toHaveBeenCalledTimes(3);
+      expect(close).toHaveBeenCalledTimes(3);
+    } finally {
+      await call.close();
+      fs.rmSync(workspace, { force: true, recursive: true });
+    }
+  });
+
   it("refreshes repeated workspace queries while preserving pagination and pending retries", async () => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "lsp-mcp-refresh-"));
     try {

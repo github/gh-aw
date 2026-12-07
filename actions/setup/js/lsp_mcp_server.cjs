@@ -701,7 +701,6 @@ function createSymbolSession(snapshot, collect, options = {}) {
             const slot = slotOf(backend);
             slot.current = undefined;
             slot.opened.clear();
-            slot.launches--;
             try {
               await project.close();
             } catch (error) {
