@@ -762,7 +762,7 @@ jobs:
           NPM_CONFIG_MIN_RELEASE_AGE: '3'
       - name: Install AWF binary
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.24 --rootless
-      - name: Install pinned gopls for read-only LSP MCP
+      - name: Install pinned gopls for LSP MCP
         shell: bash --noprofile --norc -eo pipefail {0}
         timeout-minutes: 10
         env:
@@ -811,13 +811,14 @@ jobs:
         env:
           GH_AW_SKILL_DIR: ".codex/skills"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
-      - name: Snapshot source for read-only LSP MCP
+      - name: Snapshot source for LSP MCP
         id: capture_lsp_mcp_snapshot
         timeout-minutes: 1
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_LSP_MCP_EXTENSIONS: "{\".go\":\"go\"}"
           GH_AW_LSP_MCP_CHECKOUT: ""
+          GH_AW_LSP_MCP_REFACTOR_POLICY: "{\"mutationsAllowed\":false,\"protectedFiles\":[\"package.json\",\"bun.lockb\",\"bunfig.toml\",\"deno.json\",\"deno.jsonc\",\"deno.lock\",\"global.json\",\"NuGet.Config\",\"Directory.Packages.props\",\"mix.exs\",\"mix.lock\",\"go.mod\",\"go.sum\",\"stack.yaml\",\"stack.yaml.lock\",\"pom.xml\",\"build.gradle\",\"build.gradle.kts\",\"settings.gradle\",\"settings.gradle.kts\",\"gradle.properties\",\"package-lock.json\",\"yarn.lock\",\"pnpm-lock.yaml\",\"npm-shrinkwrap.json\",\"requirements.txt\",\"Pipfile\",\"Pipfile.lock\",\"pyproject.toml\",\"setup.py\",\"setup.cfg\",\"Gemfile\",\"Gemfile.lock\",\"uv.lock\",\"CODEOWNERS\",\"DESIGN.md\",\"README.md\",\"CONTRIBUTING.md\",\"SECURITY.md\",\"CODE_OF_CONDUCT.md\",\"CHANGELOG.md\",\"AGENTS.md\"],\"protectedPathPrefixes\":[\".codex/\"]}"
         with:
           script: |
             const path = require('path');
@@ -1061,7 +1062,7 @@ jobs:
 
           # Generate JSON config for MCP gateway
           GH_AW_NODE=$(which node 2>/dev/null || command -v node 2>/dev/null || echo node)
-          cat << GH_AW_MCP_CONFIG_0f94a29f86a3a115_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
+          cat << GH_AW_MCP_CONFIG_d1ae759f9c5881a1_EOF | "$GH_AW_NODE" "${RUNNER_TEMP}/gh-aw/actions/start_mcp_gateway.cjs"
           {
             "mcpServers": {
               "lsp": {
@@ -1076,9 +1077,13 @@ jobs:
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_server.cjs:/runtime/lsp_mcp_server.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_refactor.cjs:/runtime/lsp_refactor.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/symlink_guard.cjs:/runtime/symlink_guard.cjs:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/error_codes.cjs:/runtime/error_codes.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/mcp_logger.cjs:/runtime/mcp_logger.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/error_helpers.cjs:/runtime/error_helpers.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/snapshot.json:/snapshot.json:ro",
+                  "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/refactor-policy.json:/refactor-policy.json:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/actions/lsp_mcp_go.cjs:/runtime/lsp_mcp_go.cjs:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/go/bin:/gopls:ro",
                   "\${GH_AW_MCP_ENV_RUNNER_TEMP}/gh-aw/lsp-mcp/go/goroot:/goroot:ro",
@@ -1091,7 +1096,7 @@ jobs:
                   "--read-only",
                   "--cap-drop=ALL",
                   "--security-opt=no-new-privileges",
-                  "--user=65532:65532",
+                  "--user=\${GH_AW_MCP_ENV_GH_AW_LSP_MCP_UID}:\${GH_AW_MCP_ENV_GH_AW_LSP_MCP_GID}",
                   "--pids-limit=128",
                   "--cpus=1",
                   "--memory=1024m",
@@ -1167,7 +1172,7 @@ jobs:
               }
             }
           }
-          GH_AW_MCP_CONFIG_0f94a29f86a3a115_EOF
+          GH_AW_MCP_CONFIG_d1ae759f9c5881a1_EOF
 
           # Sync converter output to writable CODEX_HOME for Codex
           "$(command -v node)" "${RUNNER_TEMP}/gh-aw/actions/convert_gateway_config_codex.cjs" --copy-config
@@ -1365,7 +1370,7 @@ jobs:
           GATEWAY_PID: ${{ steps.start-mcp-gateway.outputs.gateway-pid }}
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/stop_mcp_gateway.sh" "$GATEWAY_PID"
-      - name: Remove read-only LSP MCP source snapshot
+      - name: Remove LSP MCP source snapshot
         if: always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'
         run: rm -f -- "${RUNNER_TEMP}/gh-aw/lsp-mcp/snapshot.json"
       - name: Redact secrets in logs
