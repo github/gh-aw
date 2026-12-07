@@ -281,10 +281,16 @@ describe("push_routing_history evidence", () => {
     expect(tokensFor("openai", { ...covering, inputTokensIncludeCache: false })).toEqual([23799, 23194, 0, 45, null]);
   });
 
-  it("has no verdict for a run AWF did not route, and no pair to count a verdict for without a selection", () => {
+  it("has no verdict for a run AWF did not route, preserves explicit skip reasons without a pair, and converts unpaired non-skip verdicts to unknown_evidence", () => {
     expect(sessionEvidence([]).observation).toBeNull();
     const verdictOnly = [{ type: "routing.observation", data: { outcome: "success" }, provenance: { component: "collector", phase: "conclusion" } }];
     expect(sessionEvidence(verdictOnly)).toMatchObject({ observation: { outcome: "skip", reason: "unknown_evidence" }, pair: null });
+
+    const infraWithoutWireModel = [
+      { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
+      { type: "routing.observation", data: { outcome: "skip", reason: "infrastructure" }, provenance: { component: "collector", phase: "conclusion" } },
+    ];
+    expect(sessionEvidence(infraWithoutWireModel)).toMatchObject({ observation: { outcome: "skip", reason: "infrastructure" }, pair: null });
   });
 
   it("names a provider it does not rename exactly as AWF wrote it, even one that matches an object property", () => {
@@ -2599,5 +2605,23 @@ describe("routing history writer parity between full agent artifact and fallback
       { run: "9001", note: "no_agent", counted: false },
       { run: "9002", note: "no_agent", counted: false },
     ]);
+  });
+
+  it("does not charge unexplained when a paused live infrastructure skip lacks wireModel", async () => {
+    const remote = bareRemote();
+    const file = path.join(root, "infra-missing-wire-model.jsonl");
+    const events = [
+      {
+        type: "firewall.model_routing",
+        data: { stage: "selection", selectedProvider: "copilot", selectedEffort: "high" },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl" },
+      },
+      { type: "routing.observation", data: { outcome: "skip", reason: "infrastructure" }, provenance: { component: "collector", phase: "conclusion" } },
+    ];
+    fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
+
+    await save(remote, 1, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, session: file });
+    expect(remoteState(remote).unexplained).toBe(0);
+    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", note: "infrastructure", counted: false, unexplained: false }]);
   });
 });

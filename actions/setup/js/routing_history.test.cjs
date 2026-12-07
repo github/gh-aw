@@ -1377,4 +1377,129 @@ describe("50-run sliding unexplained-run window", () => {
     expect(preSel.lines).toMatchObject([{ number: 4, generation: GEN1, unexplained: false, note: "no_agent" }]);
     expect(preSel.state.unexplained).toBe(0);
   });
+
+  it("charges live unknown_evidence and pair_mismatch skips even with bound receipts or paused exploration and does not age out its own pause", () => {
+    const CHALLENGER = "github-copilot/model-b@high";
+    const { buildSummary } = req("./prepare_routing_history.cjs");
+
+    // Establish incumbent PAIR on run #1.
+    let res = applyRun(emptyState("triage"), [], makeRun(1, { receipt: { ...makeLiveReceipt(1), incumbent: { before: null, after: PAIR } } }));
+    let state = res.state;
+    let runs = res.lines;
+
+    // Two consecutive live bound test runs hitting unknown_evidence pause exploration and keep counting tests.
+    for (const n of [2, 3]) {
+      res = applyRun(
+        state,
+        runs,
+        makeRun(n, {
+          pair: CHALLENGER,
+          observation: { outcome: "skip", reason: "unknown_evidence" },
+          receipt: { ...makeLiveReceipt(n), role: "test", selected: CHALLENGER },
+        })
+      );
+      expect(res.lines).toMatchObject([{ number: n, role: "test", pair: CHALLENGER, outcome: "skip", counted: false, unexplained: true, note: "unknown_evidence" }]);
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines]);
+    }
+    expect(state.unexplained).toBe(2);
+    expect(state.unexplained_window).toEqual({ runs: [1, 2, 3], charged: [2, 3] });
+    expect(state.scopes[SCOPE].pairs[CHALLENGER].tests).toBe(2);
+    const pausedSummary = buildSummary({
+      state,
+      run: { workflow: "triage", run: { id: "10004", number: 4, attempt: 1 }, at: "2026-11-05T00:00:00Z", generation: GEN1, mode: "live", scope: SCOPE },
+      level: "auto",
+      explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
+    });
+    expect(pausedSummary.explore).toMatchObject({ allowed: false, reason: "unexplained_runs" });
+
+    // 50 consecutive live bound serve/ordinary runs with explore_allowed: false hitting unknown_evidence or pair_mismatch
+    // must keep charging so broken telemetry cannot age out its own pause.
+    for (let n = 4; n <= 53; n += 1) {
+      const reason = n % 2 === 0 ? "unknown_evidence" : "pair_mismatch";
+      const role = n === 4 ? "ordinary" : "serve";
+      res = applyRun(
+        state,
+        runs,
+        makeRun(n, {
+          observation: { outcome: "skip", reason },
+          receipt: { ...makeLiveReceipt(n), role },
+          prepare: { explore_allowed: false },
+        })
+      );
+      expect(res.lines).toMatchObject([{ number: n, role, pair: PAIR, outcome: "skip", counted: false, unexplained: true, note: reason }]);
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines]);
+    }
+    expect(state.unexplained).toBe(50);
+    expect(state.unexplained_window.runs).toHaveLength(50);
+    expect(state.unexplained_window.charged).toHaveLength(50);
+    expect(state.scopes[SCOPE].pairs[CHALLENGER].tests).toBe(2);
+
+    // Once telemetry is restored, 50 healthy runs displace all charges and exploration resumes automatically.
+    for (let n = 54; n <= 103; n += 1) {
+      res = applyRun(state, runs, makeRun(n, { prepare: { explore_allowed: false } }));
+      expect(res.lines).toMatchObject([{ number: n, counted: true, unexplained: false, note: null }]);
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines]);
+    }
+    expect(state.unexplained).toBe(0);
+    expect(state.unexplained_window.charged).toEqual([]);
+    const resumedSummary = buildSummary({
+      state,
+      run: { workflow: "triage", run: { id: "10104", number: 104, attempt: 1 }, at: "2026-11-20T00:00:00Z", generation: GEN1, mode: "live", scope: SCOPE },
+      level: "auto",
+      explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
+    });
+    expect(resumedSummary.explore).toMatchObject({ allowed: true, reason: "clear" });
+  });
+
+  it("limits attribution-loss strikes to live unknown_evidence and pair_mismatch while preserving other safeguards", () => {
+    const base = {
+      ...emptyState("triage"),
+      generation: { hash: GEN1, since_run: 10 },
+      last_run: 10,
+      reconciled_through: 10,
+      unresolved_runs: [],
+      unexplained: 1,
+      unexplained_window: { runs: [10], charged: [10] },
+    };
+
+    // Non-attribution skips with bound receipts and excused environment failures add no strikes.
+    for (const reason of ["cancelled", "infrastructure", "rate_limited"]) {
+      const skipped = applyRun(base, [], makeRun(11, { observation: { outcome: "skip", reason } }));
+      expect(skipped.lines).toMatchObject([{ number: 11, unexplained: false, note: reason }]);
+      expect(skipped.state.unexplained).toBe(1);
+    }
+    const envFail = applyRun(base, [], makeRun(11, { observation: { outcome: "failure" }, environment: "YES" }));
+    expect(envFail.lines).toMatchObject([{ number: 11, unexplained: false, note: "environment_failure" }]);
+    expect(envFail.state.unexplained).toBe(1);
+
+    // Non-attribution skips with missing or mismatched receipts still charge when explore_allowed !== false.
+    const unboundInfra = applyRun(base, [], makeRun(11, { receipt: null, observation: { outcome: "skip", reason: "infrastructure" } }));
+    expect(unboundInfra.lines).toMatchObject([{ number: 11, unexplained: true, note: "infrastructure" }]);
+    expect(unboundInfra.state.unexplained).toBe(2);
+
+    // Live non-skip observation with missing pair degrades to unknown_evidence and charges even when paused.
+    const missingPair = applyRun(base, [], makeRun(11, { pair: null, receipt: null, observation: { outcome: "success" }, prepare: { explore_allowed: false } }));
+    expect(missingPair.lines).toMatchObject([{ number: 11, pair: null, outcome: "skip", unexplained: true, note: "unknown_evidence" }]);
+    expect(missingPair.state.unexplained).toBe(2);
+
+    // Observe-mode attribution-loss skips remain uncharged (with or without pair/receipt).
+    for (const overrides of [
+      { mode: "observe", receipt: null, observation: { outcome: "skip", reason: "unknown_evidence" } },
+      { mode: "observe", receipt: null, observation: { outcome: "skip", reason: "pair_mismatch" } },
+      { mode: "observe", receipt: null, pair: null, observation: { outcome: "success" } },
+    ]) {
+      const obs = applyRun(base, [], makeRun(11, overrides));
+      expect(obs.lines).toMatchObject([{ number: 11, mode: "observe", unexplained: false }]);
+      expect(obs.state.unexplained).toBe(1);
+    }
+
+    // Late-arriving older-definition live attribution-loss skip still charges even with a bound receipt and explore_allowed: false.
+    const olderAttributionLoss = applyRun(base, [], makeRun(9, { generation: GEN2, receipt: makeLiveReceipt(9, GEN2), observation: { outcome: "skip", reason: "pair_mismatch" }, prepare: { explore_allowed: false } }));
+    expect(olderAttributionLoss.lines).toMatchObject([{ number: 9, note: "older_definition", counted: false, unexplained: true }]);
+    expect(olderAttributionLoss.state.unexplained_window).toEqual({ runs: [9, 10], charged: [9, 10] });
+    expect(olderAttributionLoss.state.unexplained).toBe(2);
+  });
 });

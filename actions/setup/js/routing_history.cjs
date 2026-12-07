@@ -33,6 +33,7 @@ const BOUNDS = Object.freeze({ history: MEMORY_RUNS, pairs: 32, scopes: 4, state
 /** Notes on runs.jsonl lines that did not count, besides the observation's skip reasons. */
 const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure", "untried_promotion"]);
 const LIVE_ROLES = new Set(["serve", "test", "ordinary"]);
+const ATTRIBUTION_LOSS_SKIPS = new Set(["unknown_evidence", "pair_mismatch"]);
 
 /**
  * @typedef {[number, string, boolean, number | null, number | null, (number | null)[] | null]} HistoryEntry
@@ -494,8 +495,11 @@ function applyRun(input, runs, run, options = {}) {
   const pairName = run.pair ?? null;
   const bound = receiptBound(receipt, run);
   const preSelectionNoAgent = !run.observation && (!live || (run.pre_selection_failure === true && !receipt && !pairName));
-  // A live run that may have explored but left no bound receipt could be a lost test.
-  const ownUnexplained = live && !preSelectionNoAgent && !(bound && receipt) && (!run.prepare || run.prepare.explore_allowed !== false);
+  const attributionLossSkip = live && !!run.observation && (run.observation.outcome === "skip" ? ATTRIBUTION_LOSS_SKIPS.has(run.observation.reason ?? "") : pairName === null);
+  // A live run that may have explored without a bound receipt, or that lost routing attribution,
+  // charges the unexplained-run window so broken telemetry pauses exploration rather than burning
+  // test budgets or aging out its own pause.
+  const ownUnexplained = attributionLossSkip || (live && !preSelectionNoAgent && !(bound && receipt) && (!run.prepare || run.prepare.explore_allowed !== false));
 
   if (state.generation === null) {
     state.generation = { hash: run.generation, since_run: number };
