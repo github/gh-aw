@@ -13,6 +13,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestNormalizeInlineBodyImportPaths(t *testing.T) {
+	markdownPath := filepath.Join(t.TempDir(), ".github", "workflows", "team", "main.md")
+	input := "{{#runtime-import rules.md:2-4}}\n{{#runtime-import .github/shared.md}}\n{{#runtime-import? optional.md}}\n"
+	expected := "{{#runtime-import .github/workflows/team/rules.md:2-4}}\n{{#runtime-import .github/shared.md}}\n{{#runtime-import? optional.md}}\n"
+	require.Equal(t, expected, normalizeInlineBodyImportPaths(input, markdownPath))
+}
+
 func TestInlinePromptImportsStripConstantReferences(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, ".github", "workflows")

@@ -131,6 +131,17 @@ function readAuthorPrompt(filename, env, bindings, protectValue, priorContent, b
   let content = "\n" + removeDocumentFrontmatter(raw);
   const transformAuthor = (/** @type {(text: string) => string} */ transform) => transformMarkdownContent(content, transform, "preserve");
   content = transformAuthor(removeXMLComments);
+  if (bodyImportsInPlace) {
+    const authorDir = path.posix.dirname(filename.replace(/\\/g, "/"));
+    content = transformAuthor(text =>
+      text.replace(/^([ \t]*\{\{#runtime-import[ \t]+)([^{}\r\n]+?)(\}\}[ \t]*\r?)$/gm, (match, prefix, target, suffix) => {
+        const importPath = target.trim();
+        if (importPath.startsWith(".github/") || importPath.startsWith("/") || importPath.includes("://") || (/^[a-z][a-z0-9+.-]*:/i.test(importPath) && !/:\d+-\d+$/.test(importPath))) return match;
+        const resolved = path.posix.normalize(path.posix.join(authorDir, importPath));
+        return resolved.startsWith(".github/") ? prefix + resolved + suffix : match;
+      })
+    );
+  }
   // Older lock files promote body imports into earlier compiler chunks.
   const importPattern = /\{\{#(?:runtime-import|import)\??(?:[ \t]+|[ \t]*:[ \t]*)([^{}]+)\}\}/g;
   const importKey = (/** @type {string} */ target) => {

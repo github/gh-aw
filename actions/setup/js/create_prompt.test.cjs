@@ -344,6 +344,23 @@ describe("create_prompt", () => {
     expect(prompt).not.toContain("{{#runtime-import");
   });
 
+  it("resolves a body import relative to a nested workflow", async () => {
+    const workflows = path.join(tempDir, ".github", "workflows");
+    fs.mkdirSync(path.join(workflows, "team"), { recursive: true });
+    fs.writeFileSync(path.join(workflows, "team", "main.md"), "# Task\n{{#runtime-import rules.md}}\n## Output\n");
+    fs.writeFileSync(path.join(workflows, "team", "rules.md"), "Nested rules\n");
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GITHUB_WORKSPACE: tempDir,
+      GH_AW_PROMPT: path.join(tempDir, "gh-aw", "aw-prompts", "prompt.txt"),
+      GH_AW_PROMPT_CONFIG: JSON.stringify({ items: [{ author_file: ".github/workflows/team/main.md" }], body_imports_in_place: true }),
+    });
+    await main(core);
+    await interpolatePrompt();
+    expect(core.setFailed).not.toHaveBeenCalled();
+    expect(fs.readFileSync(process.env.GH_AW_PROMPT, "utf8")).toMatch(/# Task\nNested rules\n+## Output/);
+  });
+
   it.each(["true", "false"])("shares author bindings with bounded local nested imports (%s)", async condition => {
     const workflows = path.join(tempDir, ".github", "workflows");
     fs.mkdirSync(workflows, { recursive: true });
