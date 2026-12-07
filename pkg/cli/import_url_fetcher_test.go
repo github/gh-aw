@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -24,6 +25,12 @@ func TestCanonicalContentType(t *testing.T) {
 		{"TEXT/MARKDOWN", "text/markdown"},
 		{"text/x-markdown; charset=utf-8", "text/x-markdown"},
 		{"application/vnd.api+json", "application/vnd.api+json"},
+		{"application/json,application/json", "application/json"},
+		{"Application/JSON; charset=utf-8, application/json; charset=utf-8", "application/json"},
+		{"text/markdown, application/json", "text/markdown, application/json"},
+		{"application/json; charset=utf-8, application/json; charset=ascii", "application/json; charset=utf-8, application/json; charset=ascii"},
+		{"application/json,", "application/json,"},
+		{`application/json; profile="a,b"`, "application/json"},
 		{"", ""},
 		{"not-valid;;;", "not-valid"},
 	}
@@ -31,6 +38,64 @@ func TestCanonicalContentType(t *testing.T) {
 		t.Run(tc.raw, func(t *testing.T) {
 			got := canonicalContentType(tc.raw)
 			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestFetchGenericURLWorkflow_DuplicatedContentType(t *testing.T) {
+	for _, headSupported := range []bool{true, false} {
+		t.Run(fmt.Sprintf("headSupported=%t", headSupported), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodHead && !headSupported {
+					w.WriteHeader(http.StatusMethodNotAllowed)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json,application/json")
+				if r.Method == http.MethodGet {
+					_, _ = w.Write([]byte(`{"name":"My Automation","instructions":"Do the work"}`))
+				}
+			}))
+			defer srv.Close()
+
+			spec := &WorkflowSpec{RawURL: srv.URL + "/automation"}
+			fetched, err := fetchGenericURLWorkflow(context.Background(), spec, false)
+			require.NoError(t, err)
+			assert.True(t, fetched.ConvertedFromJSON)
+			assert.Equal(t, "my-automation", spec.WorkflowName)
+			assert.Contains(t, string(fetched.Content), "Do the work")
+		})
+	}
+}
+
+func TestFetchGenericURLWorkflow_ConflictingContentType(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html, application/vnd.api+json")
+		_, _ = w.Write([]byte(`{"name":"Should not be imported"}`))
+	}))
+	defer srv.Close()
+
+	_, err := fetchGenericURLWorkflow(context.Background(), &WorkflowSpec{RawURL: srv.URL}, false)
+	require.ErrorContains(t, err, "unsupported Content-Type")
+}
+
+func TestResolveSingleWorkflowSpec_URLStatusErrors(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json,application/json")
+				w.WriteHeader(status)
+			}))
+			defer srv.Close()
+
+			_, err := resolveSingleWorkflowSpec(context.Background(), &WorkflowSpec{RawURL: srv.URL}, false)
+			require.ErrorContains(t, err, fmt.Sprint(status))
+			assert.NotContains(t, err.Error(), "unsupported Content-Type")
+			if status != http.StatusNotFound {
+				assert.Contains(t, err.Error(), "access denied")
+				assert.NotContains(t, err.Error(), "not found")
+			} else {
+				assert.Contains(t, err.Error(), "not found")
+			}
 		})
 	}
 }

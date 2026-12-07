@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime"
 	"net/http"
 	"net/url"
@@ -163,13 +164,31 @@ func tryHead(ctx context.Context, client *http.Client, rawURL string) (string, b
 }
 
 // canonicalContentType strips parameters (e.g. "; charset=utf-8") from a Content-Type
-// header value and returns the lower-cased media type.  Returns "" on parse failure.
+// header value and returns the lower-cased media type.
 func canonicalContentType(raw string) string {
 	if raw == "" {
 		return ""
 	}
 	mt, _, err := mime.ParseMediaType(raw)
 	if err != nil {
+		if strings.Contains(raw, ",") {
+			parts := strings.Split(raw, ",")
+			firstType, firstParams, firstErr := mime.ParseMediaType(strings.TrimSpace(parts[0]))
+			if firstErr == nil {
+				matches := true
+				for _, part := range parts[1:] {
+					partType, partParams, partErr := mime.ParseMediaType(strings.TrimSpace(part))
+					if partErr != nil || partType != firstType || !maps.Equal(partParams, firstParams) {
+						matches = false
+						break
+					}
+				}
+				if matches {
+					return firstType
+				}
+			}
+			return strings.ToLower(strings.TrimSpace(raw))
+		}
 		// Best-effort: strip parameters manually.
 		if idx := strings.IndexByte(raw, ';'); idx != -1 {
 			raw = raw[:idx]
