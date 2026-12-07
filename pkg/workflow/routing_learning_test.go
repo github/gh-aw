@@ -120,7 +120,7 @@ func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 		}
 		filteredSteps = append(filteredSteps, raw)
 	}
-	require.True(t, foundPrepare, "observe on AWF v0.29.21+ must emit the prepare_routing_history step")
+	require.True(t, foundPrepare, "observe on AWF v0.29.24+ must emit the prepare_routing_history step")
 	require.True(t, foundFallback, "observe must emit the fallback artifact upload when no explicit safe-outputs are declared")
 	onJobs["agent"]["steps"] = filteredSteps
 	onAgentOutputs := onJobs["agent"]["outputs"].(map[string]any)
@@ -390,31 +390,43 @@ func TestRoutingLearningLiveCompileAndPrepare(t *testing.T) {
 }
 
 func TestRoutingLearningOlderAWFPinDegradesToObserveWithoutSummary(t *testing.T) {
-	source := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    version: v0.29.20\n")
-	root := t.TempDir()
-	workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
-	require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
-	require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
+	// v0.29.23 supports ordinary routing endpoints and fallback (v0.29.21+), but predates the
+	// v0.29.24 simplified adaptive selector so live learning degrades to observe without summaries
+	// while ordinary routing endpoints stay intact.
+	for _, pinnedVersion := range []string{"v0.29.20", "v0.29.23"} {
+		t.Run(pinnedVersion, func(t *testing.T) {
+			source := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    version: "+pinnedVersion+"\n")
+			root := t.TempDir()
+			workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
+			require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
+			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
 
-	compiler := NewCompiler(WithNoEmit(true))
-	compiler.gitRoot = root
-	var (
-		data *WorkflowData
-		lock string
-		err  error
-	)
-	stderr := testutil.CaptureStderr(t, func() {
-		data, err = compiler.ParseWorkflowFile(workflowPath)
-		if err == nil {
-			lock, err = compiler.CompileToYAML(data, workflowPath)
-		}
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "observe", data.RoutingLearningMode, "older AWF pin must downgrade live learning to observe")
-	assert.Contains(t, stderr, "running triage in observe mode without overriding the pinned firewall version")
-	assert.NotContains(t, lock, prepareRoutingHistoryStepID)
-	assert.NotContains(t, lock, "adaptiveSummaryFile")
-	assert.Contains(t, lock, "v0.29.20", "explicit older AWF pin must never be overridden")
+			compiler := NewCompiler(WithNoEmit(true))
+			compiler.gitRoot = root
+			var (
+				data *WorkflowData
+				lock string
+				err  error
+			)
+			stderr := testutil.CaptureStderr(t, func() {
+				data, err = compiler.ParseWorkflowFile(workflowPath)
+				if err == nil {
+					lock, err = compiler.CompileToYAML(data, workflowPath)
+				}
+			})
+			require.NoError(t, err)
+			assert.Equal(t, "observe", data.RoutingLearningMode, "older AWF pin must downgrade live learning to observe")
+			assert.Contains(t, stderr, "model-routing.learning: true requires AWF v0.29.24 or newer")
+			assert.Contains(t, stderr, "running triage in observe mode without overriding the pinned firewall version")
+			assert.NotContains(t, lock, prepareRoutingHistoryStepID)
+			assert.NotContains(t, lock, "adaptiveSummaryFile")
+			assert.Contains(t, lock, pinnedVersion, "explicit older AWF pin must never be overridden")
+			if pinnedVersion == "v0.29.23" {
+				assert.True(t, apiProxySupportsRoutingEndpoints(data), "v0.29.23 must retain ordinary routing endpoints and fallback")
+				assert.False(t, apiProxySupportsRoutingLearning(data), "v0.29.23 must fail the v0.29.24 learning gate")
+			}
+		})
+	}
 }
 
 func TestRoutingLearningPullRequestTriggerWarning(t *testing.T) {

@@ -24,9 +24,8 @@ const { getGitAuthEnv } = require("./git_auth_helpers.cjs");
 const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
-const { renderReport } = require("./report_ast.cjs");
 const { attributeRequest, routedRequests } = require("./routing_analytics.cjs");
-const { BOUNDS, applyRun, emptyState, receiptBound, trimRuns } = require("./routing_history.cjs");
+const { BOUNDS, STATE_VERSION, applyRun, emptyState, receiptBound, trimRuns } = require("./routing_history.cjs");
 const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
@@ -427,34 +426,44 @@ function runCost(usage, routing, subAgentModels) {
 }
 
 /**
- * A missing branch is an empty history (contract 5).
+ * A missing branch is an empty history (contract 5). An un-upgraded v2 branch restarts cleanly
+ * as an empty v3 state and clears the old v2 run log on the first successful v3 save.
  * @param {string} workspaceDir
  * @param {string} workflow
- * @returns {{state: HistoryState, runs: any[]}}
+ * @returns {{state: HistoryState, runs: any[], restartedFromV2: boolean, legacyResetAfterRun: number}}
  */
 function readHistory(workspaceDir, workflow) {
   const statePath = path.join(workspaceDir, STATE_FILE);
   const runsPath = path.join(workspaceDir, RUNS_FILE);
-  /** @type {HistoryState} */
-  let state = emptyState(workflow);
-  if (fs.existsSync(statePath)) {
-    try {
-      state = JSON.parse(fs.readFileSync(statePath, "utf8"));
-    } catch (error) {
-      throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not readable JSON: ${getErrorMessage(error)}`, { cause: error });
-    }
+  if (!fs.existsSync(statePath)) {
+    return { state: emptyState(workflow), runs: [], restartedFromV2: false, legacyResetAfterRun: 0 };
   }
-  if (!isRecord(state) || state.v !== 2 || state.workflow !== workflow || !isRecord(state.scopes)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not a version 2 routing history for ${workflow}`);
+  /** @type {any} */
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(statePath, "utf8"));
+  } catch (error) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not readable JSON: ${getErrorMessage(error)}`, { cause: error });
+  }
+  const parsed = raw;
+  if (isRecord(parsed) && parsed.v === 2 && parsed.workflow === workflow && isRecord(parsed.scopes)) {
+    const legacyResetAfterRun = Number.isSafeInteger(parsed.reset_after_run) && parsed.reset_after_run > 0 ? parsed.reset_after_run : 0;
+    return { state: emptyState(workflow), runs: [], restartedFromV2: true, legacyResetAfterRun };
+  }
+  if (!isRecord(parsed) || parsed.v !== STATE_VERSION || parsed.workflow !== workflow || !isRecord(parsed.scopes)) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not a version ${STATE_VERSION} routing history for ${workflow}`);
   }
   if (
-    state.generation !== null &&
-    (!isRecord(state.generation) || typeof state.generation.hash !== "string" || !/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(state.generation.hash) || !Number.isSafeInteger(state.generation.since_run) || state.generation.since_run < 1)
+    parsed.generation !== null &&
+    (!isRecord(parsed.generation) || typeof parsed.generation.hash !== "string" || !/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(parsed.generation.hash) || !Number.isSafeInteger(parsed.generation.since_run) || parsed.generation.since_run < 1)
   ) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid generation fence`);
   }
+  if (!Object.values(parsed.scopes).every(s => isRecord(s) && isRecord(s.pairs) && Number.isSafeInteger(s.seq) && s.seq >= 0)) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
+  }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
-  return { state, runs };
+  return { state: raw, runs, restartedFromV2: false, legacyResetAfterRun: 0 };
 }
 
 /**
@@ -629,7 +638,10 @@ async function listRuns({
   definitionCache = new Map(),
   definitionBudget = { remaining: MAX_DEFINITION_LOOKUPS },
 }) {
-  if (state.generation === null || runNumber <= state.reset_after_run + 1 || (state.generation.hash !== generation && runNumber <= state.generation.since_run)) {
+  // An explicit reset establishes coverage even before the first run sets a generation.
+  const hasCoverage = state.reset_after_run > 0 || typeof state.reconciled_through === "number";
+  const currentGeneration = state.generation;
+  if ((!currentGeneration && !hasCoverage) || runNumber <= state.reset_after_run + 1 || (currentGeneration && currentGeneration.hash !== generation && runNumber <= currentGeneration.since_run)) {
     return { listing: [], reconciliation: { verified: true, unresolved: [], resolved: [] } };
   }
 
@@ -757,7 +769,7 @@ async function listRuns({
   // When the verified window is already full for this generation, clean runs strictly below its
   // oldest tracked run cannot enter the window or emit a log line, so skip definition reads for them.
   let cleanWindowCutoff = 0;
-  if (state.generation.hash === generation && Array.isArray(state.unexplained_window?.runs)) {
+  if (currentGeneration?.hash === generation && Array.isArray(state.unexplained_window?.runs)) {
     const tracked = state.unexplained_window.runs.filter(n => Number.isSafeInteger(n) && n > state.reset_after_run).sort((a, b) => a - b);
     if (tracked.length >= BOUNDS.unexplained_window) cleanWindowCutoff = tracked[tracked.length - BOUNDS.unexplained_window];
   }
@@ -923,13 +935,16 @@ async function main(options = {}) {
   let recorded = [];
   /** @type {string[]} */
   let committedAnomalies = [];
-  /** @param {{state: HistoryState, runs: any[]}} history */
+  /** @param {{state: HistoryState, runs: any[], restartedFromV2?: boolean, legacyResetAfterRun?: number}} history */
   const record = async history => {
     if (history.runs.some(entry => entry.run === runId)) {
       recorded = [];
       committedAnomalies = [];
       return false;
     }
+    // On a clean v2->v3 restart, anchor at this run and fence off all lower run numbers so an
+    // earlier-numbered concurrent run cannot slip into or out of the restarted history.
+    const stateForApply = history.restartedFromV2 ? { ...history.state, reset_after_run: Math.max(history.legacyResetAfterRun || 0, Math.max(0, run.number - 1)) } : history.state;
     /** @type {any[]} */
     let listing = [];
     /** @type {import("./routing_history.cjs").ReconciliationCoverage} */
@@ -944,7 +959,7 @@ async function main(options = {}) {
         defaultBranch,
         runId,
         runNumber: run.number,
-        state: history.state,
+        state: stateForApply,
         runs: history.runs,
         generation: config.generation,
         listBudget,
@@ -955,8 +970,6 @@ async function main(options = {}) {
       // Runs this save cannot charge stay unreconciled for the next save.
       core.warning(`Could not list earlier runs to charge unsaved ones: ${getErrorMessage(error)}`);
     }
-    /** @type {Array<[string, string]>} */
-    const outcomeEvents = [];
     const runEvidence = {
       workflow: config.workflow,
       run,
@@ -975,21 +988,15 @@ async function main(options = {}) {
       listing,
       reconciliation,
     };
-    const result = applyRun(history.state, history.runs, runEvidence, { events: outcomeEvents });
+    const result = applyRun(stateForApply, history.runs, runEvidence);
     const ownLine = result.lines.find(entry => entry.run === runId);
     const receipt = evidence.receipt ?? null;
     if (ownLine && ownLine.note !== "before_reset" && ownLine.note !== "older_definition") {
       const isBound = receiptBound(receipt, runEvidence) || (config.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
-      const scopeRecord = result.state.scopes[config.scope];
-      const isPreSelectionNoAgent = ownLine.note === "no_agent" && runEvidence.pre_selection_failure && !receipt && !runEvidence.pair;
-      if (scopeRecord && config.mode === "live" && scopeRecord.last_role !== null && !isPreSelectionNoAgent) scopeRecord.last_live_role = scopeRecord.last_role;
       if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
         ownLine.reason = receipt.reason;
         const cap = receipt.concurrency?.capacity;
         if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) ownLine.capacity = cap;
-        if (scopeRecord) scopeRecord.last_reason = receipt.reason;
-      } else if (scopeRecord) {
-        delete scopeRecord.last_reason;
       }
       if (ownLine.outcome === "success" && evidence.quality) ownLine.quality = evidence.quality;
       if (ownLine.outcome === "failure") {
@@ -998,17 +1005,17 @@ async function main(options = {}) {
       }
     }
     const anomalies = [];
+    if (history.restartedFromV2) anomalies.push(`restarted v2 history as v${STATE_VERSION}`);
     if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
     const unsavedCount = result.lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
     if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
-    if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
-    else if (history.state.unexplained >= 2 && result.state.unexplained < 2 && history.state.generation?.hash === result.state.generation?.hash) {
+    if (stateForApply.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
+    else if (stateForApply.unexplained >= 2 && result.state.unexplained < 2 && stateForApply.generation?.hash === result.state.generation?.hash) {
       anomalies.push(`unexplained dropped to ${result.state.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
     }
-    const prevIncumbent = history.state.scopes[config.scope]?.incumbent ?? null;
+    const prevIncumbent = stateForApply.scopes[config.scope]?.incumbent ?? null;
     const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;
     if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
-    for (const [evPair, evKind] of outcomeEvents) anomalies.push(`${evPair} ${evKind}`);
     recorded = result.lines;
     if (result.lines.length > 0) {
       committedAnomalies = anomalies;
@@ -1051,32 +1058,6 @@ async function main(options = {}) {
 }
 
 /**
- * @param {ReturnType<typeof selectionReceipt> | undefined} receipt
- * @param {string} workflow
- * @returns {import("./report_ast.cjs").ReportBlock | null}
- */
-function holdNotice(receipt, workflow) {
-  if (receipt?.reason !== "all_suspended" || (receipt.role !== "serve" && receipt.role !== "observe")) return null;
-  const live = receipt.role === "serve";
-  const pair = live ? receipt.selected : receipt.would;
-  if (typeof pair !== "string" || !pair.trim()) return null;
-  const opening = live ? "Adaptive routing is holding this workflow on " : "With live learning, adaptive routing would be holding this workflow on ";
-  const cause = "because the models it would try have all failed since the workflow last succeeded. This usually means the workflow itself is broken rather than the models.";
-  const next = live ? "The hold ends after the next successful run or when the workflow is edited." : "Observe mode doesn't change which model runs.";
-  return {
-    type: "paragraph",
-    children: [
-      { type: "text", value: opening, agentTainted: false },
-      { type: "code", value: pair },
-      { type: "text", value: `${live ? ", its best-known model," : ","} ${cause} ${next} See `, agentTainted: false },
-      { type: "code", value: `gh aw routing status ${workflow}` },
-      { type: "text", value: ".", agentTainted: false },
-    ],
-    agentTainted: false,
-  };
-}
-
-/**
  * Render the Markdown run summary for `push_routing_history`.
  * @param {{ runId: string, branch: string, mode: string, own: any, evidence: ReturnType<typeof sessionEvidence>, config: ReturnType<typeof readConfig>, anomalies: string[] }} info
  */
@@ -1101,11 +1082,7 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
     if (typeof receipt.reason === "string") details.push(`reason: \`${receipt.reason}\``);
     if (config.exploreReason) details.push(`explore: \`${config.exploreReason}\``);
     if (details.length > 0) lines.push(``, details.join(", ") + ".");
-    const notice = holdNotice(receipt, config.workflow);
-    if (notice) {
-      const { body } = renderReport({ type: "report", title: "Routing history", children: [notice], agentTainted: false });
-      lines.push(``, `> **Warning:** ${body.trimEnd()}`);
-    } else if (receipt.reason === "selection_rejected") {
+    if (receipt.reason === "selection_rejected") {
       lines.push(``, `Routing learning selection was rejected by a per-model guard (\`selection_rejected\`); AWF served ordinary routing.`);
     } else if (receipt.reason === "router_fallback") {
       lines.push(``, `The router could not select a model (\`router_fallback\`); AWF served an eligible fallback pair${evidence.fallbackReason ? ` (${evidence.fallbackReason})` : ""}.`);
@@ -1134,4 +1111,4 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
   return lines.join("\n") + "\n";
 }
 
-module.exports = { BRANCH_PREFIX, RUNS_FILE, checkoutHistoryBranch, formatRunSummary, holdNotice, ineligibility, listRuns, main, pairName, readConfig, readHistory, routingJudgeAnswers, runCost, selectionReceipt, sessionEvidence };
+module.exports = { BRANCH_PREFIX, RUNS_FILE, STATE_FILE, checkoutHistoryBranch, formatRunSummary, ineligibility, listRuns, main, pairName, readConfig, readHistory, routingJudgeAnswers, runCost, selectionReceipt, sessionEvidence };

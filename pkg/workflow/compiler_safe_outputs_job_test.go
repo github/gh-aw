@@ -197,19 +197,17 @@ Test publication gate.
 					).Replace(condition)
 					for _, result := range []string{"success", "failure", "cancelled", "skipped"} {
 						for _, detectionResult := range []string{"success", "failure", "skipped"} {
-							if name == "upload_assets" && detection == "true" && detectionResult != "success" {
-								continue
-							}
 							allowed := (result != "skipped" || (name == "push_repo_memory" && detection == "false")) &&
 								(setting != "true" || result == "success")
 							if name != "detection" && detection != "false" {
 								allowed = allowed && (detectionResult == "success" || (detectionResult == "skipped" &&
-									(name == "push_repo_memory" || detection != "true")))
+									(name == "push_repo_memory" || (name != "upload_assets" && detection != "true"))))
 							}
 							assert.Equal(t, allowed, evaluateTestCondition(t, condition, map[string]string{
-								"needs.agent.result":     result,
-								"needs.detection.result": detectionResult,
-								"vars.DETECT":            "true",
+								"needs.agent.result":                        result,
+								"needs.detection.result":                    detectionResult,
+								"needs.detection.outputs.detection_success": "true",
+								"vars.DETECT":                               "true",
 							}), "%s agent=%s detection=%s", name, result, detectionResult)
 						}
 					}
@@ -217,6 +215,78 @@ Test publication gate.
 				assert.NotContains(t, jobs["conclusion"].(map[string]any)["if"], "needs.agent.result == 'success'")
 			})
 		}
+	}
+}
+
+func TestUploadAssetsDetectionGate(t *testing.T) {
+	for _, detection := range []struct {
+		name                string
+		config              string
+		enabled             bool
+		conditional         bool
+		requireAgentSuccess bool
+	}{
+		{"default", "", true, false, false},
+		{"enabled", "  threat-detection: true\n", true, false, false},
+		{"disabled", "  threat-detection: false\n", false, false, false},
+		{"conditional", "  threat-detection: \"${{ vars.DETECT == 'true' }}\"\n", true, true, false},
+		{"conditional-require-agent-success", "  threat-detection: \"${{ vars.DETECT == 'true' }}\"\n  require-agent-success: true\n", true, true, true},
+	} {
+		t.Run(detection.name, func(t *testing.T) {
+			source := `---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+safe-outputs:
+` + detection.config + `  upload-asset:
+---
+Test asset publication.
+`
+			compiler := NewCompiler()
+			path := filepath.Join(t.TempDir(), "workflow.md")
+			data, err := compiler.ParseWorkflowString(source, path)
+			require.NoError(t, err)
+			output, err := compiler.CompileToYAML(data, path)
+			require.NoError(t, err)
+			var compiled map[string]any
+			require.NoError(t, yaml.Unmarshal([]byte(output), &compiled))
+			jobs := compiled["jobs"].(map[string]any)
+			job := jobs["upload_assets"].(map[string]any)
+			needs := job["needs"].([]any)
+			assert.Contains(t, needs, "agent")
+			assert.Contains(t, needs, "activation")
+			if detection.enabled {
+				assert.Contains(t, jobs, "detection")
+				assert.Contains(t, needs, "detection")
+			} else {
+				assert.NotContains(t, jobs, "detection")
+				assert.NotContains(t, needs, "detection")
+			}
+
+			condition := strings.Join(strings.Fields(job["if"].(string)), " ")
+			condition = strings.NewReplacer(
+				"!cancelled()", "('true' == 'true')",
+				"contains(needs.agent.outputs.output_types, 'upload_asset')", "('true' == 'true')",
+			).Replace(condition)
+			for _, agent := range []string{"success", "failure"} {
+				for _, detect := range []string{"true", "false"} {
+					for _, result := range []string{"success", "failure", "cancelled", "skipped"} {
+						for _, accepted := range []string{"true", "false", ""} {
+							allowed := (!detection.requireAgentSuccess || agent == "success") &&
+								(!detection.enabled || (result == "success" && accepted == "true") ||
+									(detection.conditional && detect == "false" && result == "skipped"))
+							assert.Equal(t, allowed, evaluateTestCondition(t, condition, map[string]string{
+								"needs.agent.result":                        agent,
+								"needs.detection.result":                    result,
+								"needs.detection.outputs.detection_success": accepted,
+								"vars.DETECT":                               detect,
+							}), "agent=%s DETECT=%s detection=%s accepted=%q", agent, detect, result, accepted)
+						}
+					}
+				}
+			}
+		})
 	}
 }
 

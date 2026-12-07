@@ -10,7 +10,8 @@ import (
 )
 
 type testPromptRenderConfig struct {
-	Items []struct {
+	BodyImportsInPlace bool `json:"body_imports_in_place"`
+	Items              []struct {
 		ContentEnvVar   string `json:"content_env"`
 		File            string `json:"file"`
 		AuthorFile      string `json:"author_file"`
@@ -18,7 +19,7 @@ type testPromptRenderConfig struct {
 	} `json:"items"`
 }
 
-func promptRenderPlan(t *testing.T, output string) string {
+func promptRenderConfig(t *testing.T, output string) (testPromptRenderConfig, map[string]string) {
 	t.Helper()
 
 	type promptStep struct {
@@ -47,6 +48,12 @@ func promptRenderPlan(t *testing.T, output string) string {
 
 	var config testPromptRenderConfig
 	require.NoError(t, json.Unmarshal([]byte(env["GH_AW_PROMPT_CONFIG"]), &config))
+	return config, env
+}
+
+func promptRenderPlan(t *testing.T, output string) string {
+	t.Helper()
+	config, env := promptRenderConfig(t, output)
 
 	var plan strings.Builder
 	for _, item := range config.Items {

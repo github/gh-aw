@@ -127,6 +127,10 @@ const AWFModelRoutingFallbackMinVersion Version = "v0.29.21"
 // apiProxy.routing.supportedEfforts and allowNoEffort.
 const AWFRoutingSupportedEffortsMinVersion Version = "v0.29.22"
 
+// AWFRoutingLearningMinVersion is the first AWF release that runs the simplified
+// adaptive selector with the last_ok incumbent guard and minimal v2 summaries.
+const AWFRoutingLearningMinVersion Version = "v0.29.24"
+
 // AWFCloudHypervisorModelRoutingMinVersion is the first AWF release whose
 // primary-agent model routing supports the cloud-hypervisor runtime.
 const AWFCloudHypervisorModelRoutingMinVersion Version = "v0.29.12"

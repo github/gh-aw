@@ -120,6 +120,7 @@ pre-agent-steps:
       const outcome = work.smoke_mode === "fail-once" && record.attempts === 0 ? "failed" : "completed";
       fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
       fs.writeFileSync("/tmp/gh-aw/agent/smoke-work-queue-claim.json", JSON.stringify({ work_id: claim.work_id, attempts: record.attempts, outcome, message: message(claim.work_id) }));
+      fs.writeFileSync("/tmp/gh-aw/agent/smoke-work-queue-message.txt", message(claim.work_id));
       console.log(`Smoke Claim ${claim.handle}: ${claim.continuation === undefined ? "root" : `successor, remaining ${claim.continuation.remaining}`}, attempts ${record.attempts}, expected outcome ${outcome}`);
       JS
   - name: Publish smoke Claim expectation
@@ -173,14 +174,20 @@ instructions.
 Read `/tmp/gh-aw/agent/smoke-work-queue-claim.json` with `cat`. A trusted step
 derived it from the ledger: `outcome` is `completed`, or `failed` for the first
 attempt of a `smoke_mode: "fail-once"` Work, and `message` is the exact
-continuation text naming this Work. Request the continuation once by piping
-that file, so the message is never retyped:
-`cat /tmp/gh-aw/agent/smoke-work-queue-claim.json | safeoutputs request_continuation --claim_handle HANDLE --message .`,
-replacing `HANDLE` with the Claim's `claim_handle`; `--message .` takes the
-file's `message` field. The assigned Claim's own `continuation.message` names
-its parent Work and is never the message to send. Then call
-`work_queue_claim_finish` once with the same `claim_handle` and the file's
-`outcome`. Make both calls on every
+continuation text naming this Work. A trusted step also wrote that `message`,
+and nothing else, to `/tmp/gh-aw/agent/smoke-work-queue-message.txt`. Run
+exactly these two commands, replacing `HANDLE` with the Claim's
+`claim_handle` and `OUTCOME` with the file's `outcome`:
+
+```bash
+cat /tmp/gh-aw/agent/smoke-work-queue-message.txt | safeoutputs request_continuation --claim_handle HANDLE --message .
+work-queue work_queue_claim_finish '{"claim_handle":"HANDLE","outcome":"OUTCOME"}'
+```
+
+`--message .` sends the piped text verbatim, so the message is never retyped.
+Do not use `jq`, `xargs`, or any other command: they are denied. The assigned
+Claim's own `continuation.message` names its parent Work and is never the
+message to send. Make both calls on every
 Claim, including a `failed` one: a completed root or first-hop Claim admits one
 successor Work into the queue; a failed finish drops the request and returns
 the Work for one retry; a Claim whose `continuation.remaining` is 0 has no

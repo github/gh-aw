@@ -313,6 +313,9 @@ type resolvedWorkflowResult struct {
 func resolveSingleWorkflowSpec(ctx context.Context, spec *WorkflowSpec, verbose bool) (*resolvedWorkflowResult, error) {
 	resolvedSpec, fetched, err := resolveAddWorkflowSpecAndContent(ctx, spec, verbose)
 	if err != nil {
+		if spec.RawURL != "" {
+			return nil, fmt.Errorf("failed to fetch workflow '%s': %w", spec.String(), err)
+		}
 		return nil, fmt.Errorf("workflow '%s' not found: %w", spec.String(), err)
 	}
 

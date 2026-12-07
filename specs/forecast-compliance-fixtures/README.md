@@ -139,6 +139,10 @@ Fixtures must contain synthetic, non-identifying values only. Never include cred
 
 ## Change Log
 
+### 2026-11-16
+
+- Added the fixture-table sync note documenting the six fixture files, test inventory, and canonical forecast specification anchor checks.
+
 ### 2026-11-04
 
 - Added fixture naming and data-safety norms and linked the fixture index directly to the governing forecast compliance section.
