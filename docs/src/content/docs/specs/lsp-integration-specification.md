@@ -65,7 +65,7 @@ Sections 2–6 are normative except text explicitly marked informative. Other se
 
 **C5.** The compiler MUST use built-in registry selections for structural analysis and MCP, not native commands, arguments, extensions, or version overrides. Native Copilot receives its own `lspServers` configuration and install steps for recognized server keys; custom keys do not receive a built-in installer. Native capabilities depend on the engine and server, including whether the server offers operations that edit files. MCP guardrails do not constrain native tools.
 
-`pins` MAY override the isolated official Node image, the TypeScript language server, JDT LS, or Marksman for their applicable consumers. Overrides MUST pair a literal release with its SHA-256 (per platform for Marksman); installers MUST verify overridden downloads and MUST NOT fall back to the bundled release on failure. The image is selected by digest for both MCP and structural analysis.
+`tools.lsp.pins` MAY override the isolated official Node image, the TypeScript language server, JDT LS, or Marksman for their applicable consumers. Overrides MUST pair a literal release with its SHA-256 (per platform for Marksman); installers MUST verify overridden downloads and MUST NOT fall back to the bundled release on failure. The image is selected by digest for both MCP and structural analysis. A JDT LS pin requires `java` in `tools.lsp.languages` and native LSP enabled; it also applies to Java MCP if enabled.
 
 The built-in TypeScript installer MUST use the bundled npm lockfile (`typescript` 6.0.3 and `typescript-language-server` 6.1.0 at this revision), replacing only the server package pin when overridden. Markdown installation verifies the pinned Marksman binary's SHA-256 digest. Native Java installation verifies both the pinned Eclipse JDT LS and private JDK archives before extraction. Other registry entries use pinned package defaults where defined; native overrides for supported built-ins MUST pass version validation. Rust native provisioning uses the active rustup toolchain. A direct package version pin is not a claim that all transitive dependencies are locked. Provisioning can require network access; it is distinct from offline execution.
 
@@ -161,7 +161,7 @@ Evidence: pinned [TypeScript refactor action construction](https://github.com/ty
 
 #### C# structural analysis
 
-**S3a.** C# analysis runs the pinned Roslyn language server on a pinned .NET SDK, installed outside the checkout and verified before extraction. The server MUST start without workspace folders and without `--extension`. The collector MUST answer `workspace/configuration` with project loading on demand, file-based programs and automatic restore disabled. It MUST NOT open any document until the server has requested all three options; otherwise the side has error coverage. Each document is therefore a miscellaneous file with no project, package references, analyzers or source generators. Evidence is syntax-level and resolves only within the document. Roslyn advertises semantic tokens but does not provide them for such files, so semantic token coverage MUST be reported as unsupported rather than collected. A C# report with inspected files is therefore partial.
+**S3a.** C# analysis runs the pinned Roslyn language server on a pinned .NET SDK, installed outside the checkout and verified before extraction. The server MUST start without workspace folders and without `--extension`. The collector MUST answer `workspace/configuration` with project loading on demand, file-based programs and automatic restore disabled. It MUST NOT open any document until the server has requested all three options; otherwise the side has error coverage. Each document is therefore a miscellaneous file with no project, package references, analyzers or source generators. Evidence comes from document symbols and selection ranges. Semantic tokens and references MUST be reported as unsupported in this mode, so a C# report with inspected files is partial.
 
 ### 5.2. Trust, bounds, and UAS
 
@@ -214,7 +214,7 @@ tools:
 ---
 ```
 
-The agent can list snapshots of supported files, resolve returned IDs, search workspace symbols, and find references in the live checkout. It gets no source mutations, native LSP, or structural evidence from this declaration. Add `refactor: true` under `lsp` to opt in to guarded source mutations.
+The agent can list snapshots of supported files, resolve returned IDs, search workspace symbols, and find references in the live checkout. It gets no source mutations, native LSP, or structural evidence from this declaration. Set `tools.lsp.refactor: true` to opt in to guarded source mutations.
 
 This backend exchange illustrates the two layers of a failed lookup. The JSON-RPC call succeeds in returning an MCP tool failure; the diagnostic is not nested JSON:
 

@@ -182,34 +182,41 @@ tools:
 
 With `cli-proxy: false` and an MCP-backed GitHub mode (`local` or `remote`), servers such as `safeoutputs` stay on the MCP protocol and CLI instructions are omitted from the prompt. Run `gh aw fix` to add the explicit setting to existing workflows.
 
-### Language Server Protocol (`lsp:`)
+### Language Server Protocol (LSP)
 
 > [!NOTE]
 > **Experimental.** LSP configuration, semantic MCP tools, and structural diffs may change. The compiler warns when a workflow enables LSP.
 
-`tools.lsp.languages` selects built-in language servers and installs them automatically. Native LSP is enabled by default and requires the Copilot engine. Explicit `tools.lsp.agent: true` is deprecated; omit it to keep the default or set `agent: false` to disable native LSP.
+Configure `tools.lsp` for native agent tools, symbol MCP, or structural diffs. `tools.lsp.languages` selects built-in servers and installs them automatically. Native LSP is enabled by default and requires the Copilot engine. Omit the deprecated `agent: true` to keep that default, or set `agent: false` to disable native LSP.
 
-| Language selector | Server | File extensions | Structural diffs |
-|---|---|---|---|
-| `csharp` | Roslyn (isolated consumers only) | `.cs` | Yes |
-| `go` | gopls | `.go` | Yes |
-| `java` | Eclipse JDT LS | `.java` | No |
-| `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes |
-| `markdown` | Marksman | `.md`, `.markdown` | Yes |
-| `python` | Pyright | `.py`, `.pyi` | Yes |
-| `rust` | rust-analyzer | `.rs` | No |
-| `typescript` | TypeScript Language Server | `.ts`, `.tsx`, `.mts`, `.cts` | Yes |
-| `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes |
+```aw wrap
+engine: copilot
+tools:
+  lsp:
+    languages: [go]
+```
 
-JavaScript and TypeScript share an installation from the bundled npm lockfile. Rust uses the runner's `rustup` toolchain rather than a separate server package version.
+| Language selector | Server | File extensions | Native Copilot | MCP | Structural diffs |
+|---|---|---|---|---|---|
+| `csharp` | Roslyn | `.cs` | No | Yes | Yes |
+| `go` | gopls | `.go` | Yes | Yes | Yes |
+| `java` | Eclipse JDT LS | `.java` | Yes | Yes | No |
+| `javascript` | TypeScript Language Server | `.js`, `.jsx`, `.mjs`, `.cjs` | Yes | Yes | Yes |
+| `markdown` | Marksman | `.md`, `.markdown` | Yes | Yes | Yes |
+| `python` | Pyright | `.py`, `.pyi` | Yes | Yes | Yes |
+| `rust` | rust-analyzer | `.rs` | Yes | Yes | No |
+| `typescript` | TypeScript Language Server | `.ts`, `.tsx`, `.mts`, `.cts` | Yes | Yes | Yes |
+| `yaml` | YAML Language Server | `.yaml`, `.yml` | Yes | Document symbols only | Yes |
+
+JavaScript and TypeScript share an installation from the bundled npm lockfile. Native Rust LSP uses the runner's `rustup` toolchain; MCP provisions its own pinned rust-analyzer release. The built-in `bash`, `php`, and `ruby` selectors are not supported.
 
 On Linux x64 and ARM64, `java` installs the [Eclipse JDT LS 1.63.0 milestone](https://download.eclipse.org/jdtls/milestones/1.63.0/) (EPL-2.0) and [Temurin JDK 25.0.5.1+2](https://github.com/adoptium/temurin25-binaries/releases/tag/jdk-25.0.5.1%2B2) (GPL-2.0 with the Classpath Exception). The installer verifies both archives against bundled SHA-256 pins before extraction. The JDK is private to the server; it does not change the workflow's `JAVA_HOME` or `runtimes.java`. Use a custom Java server command if you need to supply launch arguments or a different version.
 
-Markdown uses the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08). The compiler verifies the binary's SHA-256 digest before installing it at runtime. The installer supports glibc Linux and macOS on x64 and ARM64, including Linux under WSL. No .NET SDK is required, but the native agent environment must provide the system libraries Marksman uses, including ICU on Linux. The release cannot be overridden.
+Markdown defaults to the [MIT-licensed Marksman release `2026-02-08`](https://github.com/artempyanykh/marksman/releases/tag/2026-02-08). The compiler verifies the binary's SHA-256 digest before installing it at runtime. The installer supports glibc Linux and macOS on x64 and ARM64, including Linux under WSL. No .NET SDK is required, but the native agent environment must provide the system libraries Marksman uses, including ICU on Linux.
 
-`csharp` installs the [Roslyn language server](https://github.com/dotnet/roslyn) `5.15.0-1.26604.7` on the .NET SDK `10.0.404`, both verified against bundled digests. Select it with structural diffs, `mcp: true`, or both; it is not available through native agent LSP. Structural analysis opens each changed C# file by itself without loading projects, restoring packages, or running MSBuild, analyzers, or source generators. Evidence is limited to the file's syntax and in-file references, with semantic tokens reported as unsupported.
+`csharp` installs the [Roslyn language server](https://github.com/dotnet/roslyn) `5.15.0-1.26604.7` on the .NET SDK `10.0.404`, both verified against bundled digests. Select it with structural diffs, `mcp: true`, or both; it is not available through native agent LSP. Structural analysis opens each changed C# file by itself without loading projects, restoring packages, or running MSBuild, analyzers, or source generators. It uses document symbols and selection ranges, not semantic tokens or references.
 
-Structural diffs are off by default and work independently of native engine LSP support. Enable them with `structural-diff` or the unfiltered shorthand `structural-diffs: true`. Every selected language must support structural diffs; the compiler rejects agent-only selections because their installers are not configured for pinned, isolated analysis.
+Structural diffs are off by default and work independently of native engine LSP support. Enable them with `structural-diff` or the unfiltered shorthand `structural-diffs: true`. When enabled, every entry in `tools.lsp.languages` must support isolated structural analysis.
 
 ```aw wrap
 tools:
@@ -225,7 +232,9 @@ Filters apply before either capture reads source. An omitted or empty `includes`
 
 Use case-sensitive Git path globs relative to the primary checkout, with `/` separators and no leading `./`. `*` matches within one path segment; a whole-segment `**` matches recursively. A literal directory path selects its descendants. Negation (`!`), `?`, character classes, brace expansion, and Actions expressions are not supported. Quote patterns that start with `*` in YAML.
 
-Use `tools.lsp.servers` to override server commands, arguments, supported versions, and file extension mappings for agent LSP. Structural analysis and symbol MCP do not use `servers`. In a workflow that uses both, configure any additional agent-only languages under `servers`. The legacy top-level `lsp` map still configures agent LSP; run `gh aw fix` to move it to `tools.lsp.servers`. Do not use both forms in the same workflow.
+Use `tools.lsp.servers` to override native server commands, arguments, supported versions, and file extension mappings, or to declare a custom native server that you install in `pre-agent-steps`. Structural analysis and MCP do not read `servers`. For example, to use Java natively while collecting structural diffs for other languages, declare Java under `servers` instead of `languages`.
+
+Run `gh aw fix` to migrate a legacy top-level `lsp` map to `tools.lsp.servers`. Migration keeps native access and does not enable MCP or structural diffs. Both forms cannot be used in the same workflow.
 
 Use `tools.lsp.pins` to update the built-in assets below. Omitting a pin keeps the bundled default. Each override requires a literal `version` and an independently verified `sha256` (64 lowercase hexadecimal characters without a `sha256:` prefix). Select the corresponding server in `languages` or enable the corresponding image consumer.
 
@@ -233,8 +242,8 @@ Use `tools.lsp.pins` to update the built-in assets below. Omitting a pin keeps t
 | --- | --- | --- | --- |
 | `image` | Official `node` image tag, such as `24-bookworm-slim` | Image or multi-platform index digest | Symbol MCP and structural analysis |
 | `typescript` | Exact `typescript-language-server` npm version, such as `6.1.0` | npm tarball digest | Native LSP, symbol MCP, and structural analysis for TypeScript and JavaScript |
-| `java` | JDT LS milestone with build timestamp, such as `1.63.0-202610191322` | JDT LS archive digest | Native Java LSP and MCP |
-| `markdown` | Marksman release date, such as `2026-02-08` | Map of binary digests keyed by `linux-x64`, `linux-arm64`, or `macos` | Native Markdown LSP and structural analysis |
+| `java` | JDT LS milestone with build timestamp, such as `1.63.0-202610191322` | JDT LS archive digest | Requires `java` in `languages` and native LSP enabled; also applies to Java MCP if enabled |
+| `markdown` | Marksman release date, such as `2026-02-08` | Map of binary digests keyed by `linux-x64`, `linux-arm64`, or `macos` | Native Markdown LSP, symbol MCP, and structural analysis |
 
 For Marksman, provide a digest for each platform the workflow runs on. The TypeScript SDK and Java JDK remain on their bundled pins. Use compatible releases from trusted publishers; pinning a digest verifies the downloaded bytes, not their behavior.
 

@@ -5,6 +5,10 @@
 **Deciders**: Not recorded; maintainer approval is not documented.
 **Related PR**: [#79888](https://github.com/github/gh-aw/pull/79888)
 
+> This record uses the original top-level `lsp` syntax. For current workflows,
+> select TypeScript with `tools.lsp.languages`; see the
+> [current reference](../src/content/docs/reference/tools.md#language-server-protocol-lsp).
+
 ---
 
 ### Context
