@@ -102,7 +102,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "ephemerals":["6ffbf8ca",19.372],
   "unified-agent-session":["5f62c005",26.115],
   "agents-that-debug-agents":["ca82d0e3",26.329],
-  "experiments-graders-and-evals":["40ccc5ca",36.877],
+  "experiments-graders-and-evals":["02782f54",39.348],
   "the-grader-catalog":["be4b4253",37.948],
   "turn-intent-into-value":["29b4e2c3",22.597],
   "deliver-accept-attribute":["efd386a2",21.452],

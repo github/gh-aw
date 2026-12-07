@@ -2270,7 +2270,7 @@ composition: juxtaposed
 animation: progressive-reveal, staged-transition
 devices: highlight, direct-labels, evidence-drill
 
-### Runs pick a winner. Guardrails can veto it. {#experiments-graders-and-evals}
+### A/B test the agent. Guardrails can veto the winner. {#experiments-graders-and-evals}
 
 #### Notes
 
@@ -2278,17 +2278,17 @@ illustrative
 
 #### Summary
 
-Experimental: an A/B experiment assigns each run a workflow variant, a deterministic grader scores every run, and gh aw experiments analyze compares the variants on the primary metric; mandatory guardrail metrics from graders or evals can still reject a statistically clear winner, so a change that gets cheaper by breaking something else is not promoted.
+Experimental: A/B test the agent like a product change: an experiment splits the runs between two workflow variants, version A and version B, a deterministic grader scores every run, and gh aw experiments analyze compares the variants on the primary metric; mandatory guardrail metrics from graders or evals can still reject a statistically clear winner, so a change that gets cheaper by breaking something else is not promoted.
 
 #### Keywords
 
-A/B testing, experiments, graders, evals, variants, guardrails, guardrail_metrics, mandatory guardrail, guardrail_failed, REJECT, PROMOTE, EXTEND, insufficient_samples, min_samples, Mann-Whitney, mann_whitney, statistical test, primary metric, execution-step-count, tool-failure-count, LLM requests, quantile dotplot, gh aw experiments analyze, prompt variants, show evidence
+A/B testing, A/B test, traffic split, version A, version B, control, candidate, winner, experiments, graders, evals, variants, guardrails, guardrail_metrics, mandatory guardrail, guardrail_failed, REJECT, PROMOTE, EXTEND, insufficient_samples, min_samples, Mann-Whitney, mann_whitney, statistical test, primary metric, execution-step-count, tool-failure-count, LLM requests, quantile dotplot, gh aw experiments analyze, prompt variants, show evidence
 
 #### Captions
 
-- How do we know a change made it better? Run both. An experiment gives each run a prompt, detailed or concise.
+- How do we know a change made it better? A/B test it. An experiment splits the runs between two prompts: A, detailed, and B, concise.
 - Twenty runs each, and a grader counts every run's model requests. No opinions, and no model doing the judging.
-- Concise wins. About a third fewer requests, and the statistical test says it's no fluke.
+- B wins. About a third fewer requests, and the statistical test says it's no fluke.
 - But guardrails get a vote. An eval still finds the fixes explained, and a grader counts failed tool calls. The cheapest concise runs are the ones whose tools failed.
 - So the analyzer rejects the winner. If a grader can veto a win, what else can a grader check?
 
@@ -2297,11 +2297,11 @@ A/B testing, experiments, graders, evals, variants, guardrails, guardrail_metric
 slide-type: data
 analytical-intent: distribution, comparison
 narrative-pattern: contrast, reveal
-techniques: quantile-dotplot, code-listing, table
+techniques: quantile-dotplot, custom:ab-split, code-listing, table
 composition: juxtaposed
 animation: progressive-reveal, staged-transition
 devices: predict-reveal, reference-line, annotation, highlight, direct-labels, evidence-drill
-continuity: frontmatter lines light as each step acts; dots keep their positions from collect through verdict, and the guardrail step only rings existing B dots, so the veto lands on the same runs that won
+continuity: a runs pill splits traffic 50/50 down two branches into the A and B strips, a token rides its branch as each run lands; frontmatter lines light as each step acts; the B WINS call is struck through, not replaced, when REJECT lands; dots keep their positions from collect through verdict, and the guardrail step only rings existing B dots, so the veto lands on the same runs that won
 
 ### Grade the session, not just the answer {#the-grader-catalog}
 
