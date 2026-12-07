@@ -82,9 +82,13 @@ counterfactual SRS-T10 breaches when either protection is disabled.
 
 The model has one sandboxed pre-step, one post-step and one helper slot. It
 abstracts the AWF firewall itself, egress, environment filtering (SRS-050 to
-SRS-054), mount validation (SRS-062) and the live shares accepted as residual
-risks R1 to R4. Passing it does not show that a deployment is secure; it shows
-that the modelled controls block the modelled attacks.
+SRS-054), mount validation (SRS-062) and residual risks R1 to R6. R1 to R5
+remain accepted; R6 is open because user mounts are rejected, but AWF implicit
+mounts have not been verified free of Docker socket exposure or aliases. This
+open question was recorded on
+2026-12-07; do not rely on this sandbox as an isolation boundary or use it with
+untrusted code until resolved. Passing the model does not show that a deployment
+is secure; it shows that the modelled controls block the modelled attacks.
 
 ## Running the checks
 
