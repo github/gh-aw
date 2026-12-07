@@ -87,10 +87,10 @@ network:
 
 ## Content Sanitization
 
-`network:` also controls sanitized content: URLs from domains outside the allowlist are replaced with `(redacted)` to reduce exfiltration risk through untrusted links. GitHub domains (`github.com`, `githubusercontent.com`, etc.) are always allowed.
+`network:` also contributes to the allowlist for sanitized content. URLs outside the sanitization allowlist are redacted to reduce exfiltration risk through untrusted links. `github.com` and its subdomains are always allowed for sanitization. On GitHub.com, the runtime also adds `*.githubusercontent.com` from `GITHUB_SERVER_URL`, including when only individual content hosts are configured for firewall access.
 
 > [!TIP]
-> If you see `(redacted)`, add the domain to `network.allowed`. The same allowlist governs egress and sanitization.
+> If you see `(redacted)`, adding the domain to `network.allowed` permits both firewall access and sanitized URLs. Sanitization can also allow additional domains from `safe-outputs.allowed-domains`, sanitization defaults, and runtime context.
 
 ## Ecosystem Identifiers
 
@@ -139,6 +139,14 @@ Mix ecosystem identifiers with specific domains for fine-grained control:
 | `scala` | Scala packages (`repo.scala-sbt.org`, `jitpack.io`) |
 | `swift` | Swift packages (`swift.org`, `cocoapods.org`) |
 | `zig` | Zig packages (`ziglang.org`) |
+
+### GitHub content hosts
+
+The opt-in `github` set retains `*.githubusercontent.com` for compatibility. It allows the base domain and all subdomains at any depth, not just the separately listed `github-cloud.githubusercontent.com`, `objects.githubusercontent.com`, `patchdiff.githubusercontent.com`, `patch-diff.githubusercontent.com`, and `raw.githubusercontent.com`. Those entries are redundant for firewall coverage while the wildcard remains. Other observed uses include `release-assets.githubusercontent.com` for release download redirects and `media.githubusercontent.com` for media; this is not an exhaustive inventory of hosts workflows may use.
+
+Removing the wildcard would break workflows that rely on other matching hosts, so the existing bundle is unchanged. For narrower firewall access, omit `github` and `default-safe-outputs` from `network.allowed` and specify the required hosts individually (for example `github.com`, `raw.githubusercontent.com`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`). Add other hosts as needed; a host entry also allows its subdomains. Engine, tool, or runtime configuration can add further domains.
+
+`default-safe-outputs` also includes the wildcard when used in `safe-outputs.allowed-domains`. Sanitization unions that setting with network, tool, and runtime domains, so omitting it alone does not remove a wildcard supplied by `network.allowed` or, on GitHub.com, by the runtime. This affects URLs retained in both sanitized inputs and safe outputs, separately from firewall egress.
 
 ### Defaults baseline
 
