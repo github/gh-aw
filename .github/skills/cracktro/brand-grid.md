@@ -89,7 +89,7 @@ Slides with at most capacity brands skip C and D. `plan.marks` holds each phase'
 | `scale` | `"auto"`, `true`, `false` | Scale sequence; `auto` is on for cohorts. |
 | `units` | `color` (`brand`, `neutral`), `neutral`, `pitchMax`, `pitchMin`, `size` | Unit squares. |
 | `spacing`, `density`, `optical`, `maxVisible`, `minLogoHeight` | | Grid density and optical balance. |
-| `reserve` | `null` or `{ w, h }` | Overlay dimensions in stage px. Centred in the content rect, clear of cells, logos and squares. Capacity excludes any tight-grid cell that touches it before applying `density`. |
+| `reserve` | `null` or `{ w, h }` | Overlay dimensions in stage px. Omitted or `null` turns it off; anything else must have positive finite numeric `w` and `h`, or `plan()`/`capacity()` throw. Centred in the content rect, clear of cells, logos and squares. Capacity excludes any tight-grid cell that touches it before applying `density`. |
 | `seed` | integer | Same seed, same plan. |
 
 Defaults were chosen by comparing recorded alternatives (lab and reference deck):
@@ -102,6 +102,7 @@ Defaults were chosen by comparing recorded alternatives (lab and reference deck)
 
 ```js
 const counter = document.createElement("div");
+counter.className = "bg-counter";
 const slide = BG.slide({
   brands, catalog,
   reserve: { w: 420, h: 170 },
@@ -122,6 +123,12 @@ Object.assign(counter.style, {
   display: "flex", alignItems: "center", justifyContent: "center",
 });
 slide.el.appendChild(counter);
+```
+
+Leaving before the departure ends keeps the outgoing slide visible without further renders, so hide the counter during the transition; `!important` overrides the inline visibility:
+
+```css
+.slide.bgd:is(.fadeout, .leaving) .bg-counter { visibility: hidden !important; }
 ```
 
 The counter measures distinct brands whose logos have started entering, not new customer acquisitions. Use it with a rotating grid; it does not count brands shown only as unit squares.

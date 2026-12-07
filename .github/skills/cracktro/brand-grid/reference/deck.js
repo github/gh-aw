@@ -104,7 +104,8 @@
     css: `.bgr { display: grid; place-content: center; text-align: center; color: #f0f6fc; font: 400 34px/1.4 var(--sans); }
       .bgr h1 { margin: 0 0 24px; font: 700 96px/1 var(--display); } .bgr p { margin: 0; color: #9198a1; }
       .bgr-counter:not([hidden]) { position: absolute; display: grid; place-content: center; gap: 8px; text-align: center; font: 400 24px/1.2 var(--sans); }
-      .bgr-counter span { font: 600 80px/1 var(--mono); }`,
+      .bgr-counter span { font: 600 80px/1 var(--mono); }
+      .slide.bgd:is(.fadeout, .leaving) .bgr-counter { visibility: hidden; }`,
     slides,
     solo,
     themes,

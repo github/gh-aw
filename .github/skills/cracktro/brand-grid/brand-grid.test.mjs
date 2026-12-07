@@ -152,6 +152,23 @@ test("overlap carries swaps between rotation groups without shortening exposure"
   for (const logo of BG.sample(p, p.marks.E).logos) if (fullAt.has(logo.id)) assert.ok(p.marks.E - fullAt.get(logo.id) >= p.options.timing.exposureMin - 1e-6, logo.id);
 });
 
+test("overlap never starts a rotation after the throughput budget and still holds the current entrant", () => {
+  const { p, resolved } = deck(3, { maxVisible: 1, timing: { throughput: 1, rotateEvery: 0.2, overlap: true } });
+  const exits = p.steps.filter(st => st.phase === "D").flatMap(st => [...st.items.values()].filter(it => it.kind === "exit").map(it => st.t0 + it.delay));
+  assert.ok(exits.length > 0 && exits.every(t => t < p.marks.D + 1), `rotations start at ${exits.join(", ")}`);
+  assert.ok(
+    p.notes.some(note => /1 brand\(s\) not shown within the 1s throughput budget/.test(note)),
+    p.notes.join("; ")
+  );
+  assert.deepEqual(
+    BG.validate(p, resolved).warnings.filter(w => /exposure/.test(w)),
+    []
+  );
+  const entered = p.steps.filter(st => st.phase === "D").flatMap(st => [...st.items].filter(([, it]) => it.kind === "enter").map(([id, it]) => [id, st.t0 + it.delay + it.dur]));
+  const [id, fullAt] = entered.at(-1);
+  assert.ok(BG.sample(p, p.marks.E).logos.some(l => l.id === id) && p.marks.E - fullAt >= p.options.timing.exposureMin - 1e-6, id);
+});
+
 test("overlap rotation intervals keep a 0.05 s floor on long queues", () => {
   const run = rotateEvery => deck(1024, { mode: "wall", reserve: { w: 420, h: 170 }, timing: { rotateEvery, overlap: true } });
   const groupStarts = p => {
@@ -236,6 +253,30 @@ test("reserve stays clear throughout logo moves and the square pull-back", () =>
     for (const l of BG.sample(p, t).logos) assert.ok(outside(l.x, l.y, l.w, l.h), `${l.id} intersects the reserve at ${t}`);
     const u = BG.unitsAt(p, t);
     for (let i = 0; i < u.n; i++) assert.ok(outside(u.x[i] - u.s[i] / 2, u.y[i] - u.s[i] / 2, u.s[i], u.s[i]), `square intersects the reserve at ${t}`);
+  }
+  // a square moved into the reserve is reported
+  const j = p.units.n - 1;
+  const pos = Object.fromEntries(["x0", "y0", "x1", "y1"].map(k => [k, Float64Array.from(p.units[k])]));
+  pos.x0[j] = pos.x1[j] = r.x + r.w / 2;
+  pos.y0[j] = pos.y1[j] = r.y + r.h / 2;
+  const moved = { ...p, units: { ...p.units, _buf: undefined, ...pos } };
+  assert.ok(
+    BG.validate(moved, resolved).errors.some(e => e.code === "unit-reserve" && e.id === p.units.ids[j]),
+    "unit-reserve detected"
+  );
+});
+
+test("reserve is off when omitted or null and rejects malformed sizes", () => {
+  const base = deck(64).p;
+  for (const reserve of [undefined, null]) {
+    const { p } = deck(64, { reserve });
+    assert.deepEqual(p.frame.obstacles, base.frame.obstacles);
+    assert.equal(p.capacity.capacity, base.capacity.capacity);
+  }
+  const brands = deck(64).resolved.brands;
+  for (const reserve of [{ w: "420", h: "170" }, { w: -5, h: 170 }, { w: 420 }, { w: 0, h: 170 }, { w: Infinity, h: 170 }, [420, 170], 420, "big", true]) {
+    assert.throws(() => BG.plan(brands, { reserve }), /BrandGrid: reserve/, JSON.stringify(reserve));
+    assert.throws(() => BG.capacity(brands, { reserve }), /BrandGrid: reserve/, JSON.stringify(reserve));
   }
 });
 

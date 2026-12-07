@@ -1115,15 +1115,23 @@ declare namespace CracktroDeck.BrandGrid {
     content: Rect;
   }
 
+  /** Offset an entering logo starts from, or an exiting logo ends at (stage px); null when it fades in place. */
+  type Drift = { x: number; y: number } | null;
+
+  type StepItem =
+    | { kind: "stay"; to: Rect }
+    | { kind: "enter"; to: Rect; delay: number; dur: number; drift: Drift }
+    | { kind: "exit"; from: Rect; delay: number; dur: number; drift: Drift }
+    | { kind: "move"; from: Rect; to: Rect; delay: number; dur: number }
+    /** Fade out at from for out seconds, then fade in at to over the last in seconds of dur. */
+    | { kind: "swap"; from: Rect; to: Rect; delay: number; dur: number; out: number; in: number };
+
   interface Step {
     phase: Frame["phase"];
     /** Start and end in timeline seconds. Item delays are relative to t0 and can be negative. */
     t0: number;
     t1: number;
-    items: Map<
-      string,
-      { kind: "stay"; to: Rect } | { kind: "enter"; to: Rect; delay: number; dur: number } | { kind: "exit"; from: Rect; delay: number; dur: number } | { kind: "move" | "swap"; from: Rect; to: Rect; delay: number; dur: number }
-    >;
+    items: Map<string, StepItem>;
   }
 
   interface Plan {

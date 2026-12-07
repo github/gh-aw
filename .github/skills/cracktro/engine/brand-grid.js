@@ -162,7 +162,7 @@
   const timelineEase = o => {
     const ease = easing(o.easing);
     // A custom curve can overshoot the reserved layout's swept bounds.
-    return o.reserve && Array.isArray(o.easing) ? t => clamp(ease(t), 0, 1) : ease;
+    return o.reserve != null && Array.isArray(o.easing) ? t => clamp(ease(t), 0, 1) : ease;
   };
 
   /** WCAG contrast ratio of a #RRGGBB colour against white. */
@@ -456,10 +456,13 @@
     return { W, H, content, obstacles };
   }
 
-  const reserveRect = (o, content) =>
-    Number.isFinite(o.reserve?.w) && Number.isFinite(o.reserve?.h) && o.reserve.w > 0 && o.reserve.h > 0
-      ? { x: content.x + (content.w - o.reserve.w) / 2, y: content.y + (content.h - o.reserve.h) / 2, w: o.reserve.w, h: o.reserve.h }
-      : null;
+  const isSize = v => Number.isFinite(v) && v > 0;
+  const reserveRect = (o, content) => {
+    const r = o.reserve;
+    if (r == null) return null;
+    if (!isObj(r) || !isSize(r.w) || !isSize(r.h)) throw new Error("BrandGrid: reserve must be null or { w, h } with positive finite numbers");
+    return { x: content.x + (content.w - r.w) / 2, y: content.y + (content.h - r.h) / 2, w: r.w, h: r.h };
+  };
   const hitsRect = (R, x0, y0, x1, y1) => !!R && x0 <= R.x + R.w && x1 >= R.x && y0 <= R.y + R.h && y1 >= R.y;
   // The centre and size may ease independently, so bound the path at the larger of the two sizes.
   const sweepHits = (R, ax, ay, bx, by, hw, hh) => hitsRect(R, Math.min(ax, bx) - hw, Math.min(ay, by) - hh, Math.max(ax, bx) + hw, Math.max(ay, by) + hh);
@@ -1226,6 +1229,8 @@
         const group = groups[gi % G];
         gi++;
         const ready = Math.max(0, ...group.map(i => (fullAt.get(slotOf.get(i)) ?? 0) + exp));
+        // overlap: a group that is not ready before the budget ends never starts; the tail hold finishes current exposures
+        if (T.overlap && ready >= tEnd) break;
         if (ready > t + EPS) {
           if (T.overlap) holdUntil(ready);
           else push("D", stay(cur), ready - t);
