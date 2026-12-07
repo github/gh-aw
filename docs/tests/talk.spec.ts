@@ -1037,12 +1037,10 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
   ["People stay accountable: the agent only proposes", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
-  ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
   ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
   ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
   ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
   ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
-  ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   ["Hyperscale Agentics", "A real shared OTLP import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14"],
   ["One dispatcher, one repo per worker, one mission per prompt", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
@@ -1051,6 +1049,8 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
   ["Entra trades OIDC for Azure tokens", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
   ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
+  ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
+  ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   ["Issue Monster", "Real assign-to-agent gate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552"],
   ["Hunt · Falsify · Fix", "Real bounded scan scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83"],
   ["Instrument · Debug · Repeat", "Real manifest predicate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63"],
@@ -1334,6 +1334,9 @@ test("places the enterprise tracing, access and event slides beside their neighb
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
   expect(slideNo("Entra trades OIDC for Azure tokens")).toBe(slideNo("Connectors") + 1);
   expect(slideNo("Webhook gateway")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
+  expect(slideNo("Connectors")).toBe(slideNo("OIDC token broker") + 1);
+  expect(slideNo("Your traces go to your collector")).toBe(slideNo("Webhook gateway") + 1);
+  expect(slideNo("SBOM and AgBOM")).toBe(slideNo("Distributed tracing") + 1);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const NEW: [string, string | null][] = [

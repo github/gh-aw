@@ -22004,240 +22004,6 @@
     });
   };
 
-  // OpenTelemetry: synthetic runs record spans locally; one frontmatter block, then one organisation default, streams
-  // them over OTLP/HTTP into the collector you run, where credits are charted and alerted on; an outage never fails a run
-  {
-    resetIndex();
-    const BLUE = "#4493f8",
-      ORANGE = "#ffa657",
-      GREY = "#656c76";
-    // [workflow, step it starts exporting (Infinity: never), config source once exporting, AI credits]
-    const RUNS = [
-      ["triage.lock.yml", 1, "frontmatter endpoint", 3.4],
-      ["docs-fixer.lock.yml", 2, "org default", 9.6],
-      ["ci-doctor.lock.yml", 2, "org default", 2.2],
-      ["release-notes.lock.yml", Infinity, "otlp: false · opted out", 0],
-    ];
-    const rowY = i => 150 + i * 106,
-      CX = 940,
-      CY = 300,
-      EDGE = 900;
-    const CONFIG = [
-      ["no observability config", "spans stay in the run, mirrored to otel.jsonl"],
-      ["triage.md · observability.otlp.endpoint", "url and Authorization header from secrets"],
-      ["org GH_AW_DEFAULT_OTLP_ENDPOINT + GH_AW_DEFAULT_OTLP_HEADERS", "every workflow without its own config · otlp: false opts out"],
-      ["collector unreachable", "export error logged · otel.jsonl kept · run conclusion unchanged"],
-    ];
-    const SAY = [
-      "Every run already records spans, but they stay inside the run.",
-      "One frontmatter block sends a workflow's traces to your collector.",
-      "One organization default turns it on for every workflow that hasn't opted out.",
-      "Collector down? The export fails quietly and the run still succeeds.",
-    ];
-    const ALT = [
-      "Illustrative: four workflow runs record spans locally in otel.jsonl; nothing leaves GitHub Actions.",
-      "Illustrative: triage sets an OTLP endpoint in frontmatter, so only its spans cross into your collector, which charts 3.4 AI credits.",
-      "Illustrative: an organization default endpoint streams every workflow except one that opted out; your collector charts credits and alerts on docs-fixer at 9.6, over a threshold of 8.",
-      "Illustrative: your collector is unreachable; spans stop at your boundary, the export error is logged, and every run still shows succeeded.",
-    ];
-    let g = `<text class="k" x="1700" y="14" text-anchor="end">illustrative · synthetic runs and credits</text>`;
-    // GitHub Actions side
-    g += `<rect class="card" x="0" y="40" width="640" height="520" rx="16"/><text class="k" x="28" y="80" style="fill:${BLUE}">github actions · your runs</text>`;
-    RUNS.forEach(([name], i) => {
-      const y = rowY(i);
-      g += `<g class="otx-row" data-i="${i}"><rect class="card" x="20" y="${y - 44}" width="600" height="88" rx="12"/>`;
-      g += `<text class="m" x="44" y="${y - 8}" style="fill:#f0f6fc">${xEsc(name)}</text>`;
-      g += `<text class="otx-ok" x="44" y="${y + 24}">✓ succeeded</text><text class="otx-src" x="200" y="${y + 24}"></text>`;
-      g += `<path class="ln otx-loc" d="M392 ${y} H466"/><rect class="otx-chip" x="466" y="${y - 20}" width="138" height="40" rx="8"/><text class="otx-chipt" x="535" y="${y + 6}" text-anchor="middle">otel.jsonl</text></g>`;
-    });
-    // your boundary: collector, chart and alert
-    g += `<rect class="card otx-mine" x="${EDGE}" y="40" width="800" height="520" rx="16"/><text class="k" x="${EDGE + 28}" y="80" style="fill:${BLUE}">your boundary</text>`;
-    RUNS.forEach((_, i) => {
-      const y = rowY(i);
-      g += `<path class="ln otx-way" data-i="${i}" d="M604 ${y} C760 ${y} 780 ${CY} ${CX} ${CY}"/>`;
-    });
-    g += `<text class="otx-wire" x="${EDGE - 20}" y="580" text-anchor="end">OTLP/HTTP · JSON</text>`;
-    g += `<g class="otx-col"><rect class="otx-colb" x="${CX}" y="${CY - 80}" width="300" height="160" rx="14"/><text class="t" x="${CX + 24}" y="${CY - 30}">your collector</text><text x="${CX + 24}" y="${CY + 2}">OTLP receiver</text>`;
-    g += `<text class="otx-v m" data-f="1" data-t="3" x="${CX + 24}" y="${CY + 50}">headers ••••• masked</text><text class="otx-v otx-down" data-f="3" x="${CX + 24}" y="${CY + 50}">✗ unreachable</text></g>`;
-    g += `<path class="ln otx-out" d="M${CX + 300} ${CY} H1262 V190 H1288"/><path class="ln otx-out" d="M1262 ${CY} V425 H1288"/>`;
-    // AI credits per workflow, in your backend
-    const BX = 1450,
-      PER = 200 / 12,
-      LIM = BX + 8 * PER;
-    g += `<rect class="card" x="1288" y="70" width="392" height="262" rx="14"/><text class="k" x="1312" y="106" style="fill:${BLUE}">ai credits per run</text>`;
-    g += `<g class="otx-v" data-f="2"><path class="ln dash" d="M${LIM} 122 V316" style="stroke:${ORANGE};stroke-width:2"/><text x="${LIM}" y="106" text-anchor="middle" style="fill:${ORANGE};font-size:14px">alert ≥ 8</text></g>`;
-    RUNS.forEach(([name, from, , aic], i) => {
-      const y = 150 + i * 44,
-        short = name.replace(".lock.yml", "");
-      g += `<text x="1312" y="${y + 6}" style="font-size:15px">${xEsc(short)}</text>`;
-      if (from === Infinity) g += `<text class="otx-v" data-f="2" x="${BX}" y="${y + 6}" style="font-size:15px">not exported</text>`;
-      else
-        g += `<g class="otx-v" data-f="${from}"><rect class="otx-bar" x="${BX}" y="${y - 12}" width="${aic * PER}" height="22" rx="4" fill="${aic > 8 ? ORANGE : BLUE}"/><text class="m" x="${BX + aic * PER + 8}" y="${y + 6}" style="font-size:15px">${aic}</text></g>`;
-    });
-    g += `<text class="otx-v" data-t="1" x="${BX}" y="156" style="font-size:15px">no data yet</text>`;
-    g += `<rect class="card otx-alert" x="1288" y="370" width="392" height="110" rx="14"/>`;
-    g += `<text class="otx-v" data-t="2" x="1312" y="432" style="font-size:15px">alerts · none yet</text>`;
-    g += `<g class="otx-v" data-f="2"><text class="m" x="1312" y="414" style="fill:${ORANGE};font-weight:700">▲ alert · docs-fixer</text><text x="1312" y="448">9.6 credits in one run, over 8</text></g>`;
-    // config in force at this step
-    g += `<rect class="card" x="0" y="596" width="1700" height="96" rx="14"/><text class="k" x="28" y="632" style="fill:${BLUE}">config</text>`;
-    g += `<text class="m otx-cfg" x="28" y="670" style="fill:#f0f6fc"></text><text class="otx-cfg2" x="1672" y="670" text-anchor="end"></text>`;
-    const svg = xSvg(g);
-    svg.setAttribute("role", "img");
-    // marks where an outage stops each exporting run's packets: the edge of your boundary
-    const ways = [...svg.querySelectorAll(".otx-way")].map(p => {
-      const i = +p.dataset.i;
-      return { p, i, len: 0, cut: 0, dots: [0, 1, 2].map(() => svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle"))) };
-    });
-    const locs = [...svg.querySelectorAll(".otx-loc")].map((p, i) => ({ p, i, len: 0, dot: svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle")) }));
-    [...ways.flatMap(w => w.dots), ...locs.map(l => l.dot)].forEach(c => {
-      c.setAttribute("r", 8);
-      c.setAttribute("class", "otx-pk");
-    });
-    const xs = RUNS.map((_, i) =>
-      svg.appendChild(
-        Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "text"), {
-          textContent: "✗",
-        })
-      )
-    );
-    xs.forEach(x => {
-      x.setAttribute("class", "otx-x");
-      x.setAttribute("text-anchor", "middle");
-    });
-    const rows = [...svg.querySelectorAll(".otx-row")],
-      vis = [...svg.querySelectorAll(".otx-v")],
-      cfg = svg.querySelector(".otx-cfg"),
-      cfg2 = svg.querySelector(".otx-cfg2"),
-      say = h("p", { class: "otx-say" });
-    let step = 0;
-    const exporting = (i, k) => k >= RUNS[i][1];
-    const set = k => {
-      step = k;
-      el.dataset.step = k;
-      vis.forEach(v => {
-        const f = v.dataset.f === undefined ? 0 : +v.dataset.f,
-          t = v.dataset.t === undefined ? Infinity : +v.dataset.t;
-        v.classList.toggle("on", f <= k && k < t);
-      });
-      rows.forEach((r, i) => {
-        const live = exporting(i, k),
-          out = RUNS[i][1] === Infinity && k >= 2;
-        r.classList.toggle("live", live);
-        r.querySelector(".otx-src").textContent = live ? (k === 3 ? "· export failed · logged" : `· ${RUNS[i][2]}`) : out ? `· ${RUNS[i][2]}` : "· local only";
-      });
-      ways.forEach(w => {
-        const live = exporting(w.i, k);
-        w.p.classList.toggle("live", live && k < 3);
-        w.p.classList.toggle("cut", live && k === 3);
-        xs[w.i].style.opacity = live && k === 3 ? 1 : 0;
-      });
-      cfg.textContent = CONFIG[k][0];
-      cfg2.textContent = CONFIG[k][1];
-      say.textContent = SAY[k];
-      svg.setAttribute("aria-label", ALT[k]);
-      if (CracktroDeck.reducedMotion() || !el.classList.contains("active")) clear();
-    };
-    const clear = () => [...ways.flatMap(w => w.dots), ...locs.map(l => l.dot)].forEach(c => (c.style.opacity = 0));
-    const at = (o, u) => {
-      o.len ||= o.p.getTotalLength();
-      return o.p.getPointAtLength(u * o.len);
-    };
-    const el = h(
-      "section",
-      { class: "slide otx" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Observability · OpenTelemetry"), h("h2", {}, letters("Your traces go to "), letters("your collector", "l-grad"))),
-      svg,
-      say
-    );
-    let t0 = 0;
-    slides.push({
-      id: "opentelemetry",
-      group: "enterprise",
-      evidence: {
-        kind: "markdown",
-        title: "Documented organisation-wide OTLP defaults",
-        file: "docs/src/content/docs/reference/open-telemetry.mdx",
-        first: 101,
-        lines: [
-          "### Organization-wide defaults",
-          "",
-          "When a workflow does not configure `observability.otlp` (in its own frontmatter or through an import), the compiler falls back to a default OTLP configuration read from the GitHub Actions environment:",
-          "",
-          "| Name | Kind | Purpose |",
-          "| --- | --- | --- |",
-          "| `GH_AW_DEFAULT_OTLP_ENDPOINT` | Secret or variable | OTLP endpoint URL used when no endpoint is configured in frontmatter |",
-          "| `GH_AW_DEFAULT_OTLP_HEADERS` | Secret | Exporter headers (`key=value` pairs, comma-separated) sent to that endpoint |",
-          "",
-          "Because these values are resolved at run time, setting defaults at the repository or organization level enables telemetry for agentic workflows that have not opted out.",
-        ],
-        mark: [103, 107, 110],
-        note: "The OpenTelemetry reference: with GH_AW_DEFAULT_OTLP_* set at repository or organisation level, workflows without their own observability.otlp still export telemetry.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110",
-      
-      },
-      notes:
-        "What: An illustrative, stepped diagram with synthetic runs and credits. Every run records spans locally (otel.jsonl). An observability.otlp endpoint in one workflow's frontmatter streams its spans over OTLP/HTTP (the OpenTelemetry Protocol) to a collector you run; an organisation default, GH_AW_DEFAULT_OTLP_ENDPOINT plus GH_AW_DEFAULT_OTLP_HEADERS, covers every workflow without its own config, and otlp: false opts out. Header secrets are masked.\nWhy: Agent spans carry AI credits (gh-aw.aic), so your own backend can chart cost per workflow and alert on spikes. A collector outage never fails a run; a default endpoint without headers fails the agent job visibly. Defaults are cooperative, not locked policy.\nWhen: Set the organisation default before you scale past a handful of workflows.",
-      el,
-      enter(dir) {
-        t0 = 0;
-        set(dir < 0 ? 3 : 0);
-      },
-      onNext() {
-        if (step >= 3) return false;
-        set(step + 1);
-        sfx.pop(step);
-        return true;
-      },
-      onPrev() {
-        if (step <= 0) return false;
-        set(step - 1);
-        return true;
-      },
-      still() {
-        set(3);
-        clear();
-      },
-      tick(t) {
-        if (CracktroDeck.reducedMotion()) return;
-        if (!t0) t0 = t;
-        const e = t - t0,
-          P = 2100;
-        locs.forEach(l => {
-          const u = ((e + l.i * 530) % 1400) / 1400,
-            pt = at(l, u);
-          l.dot.setAttribute("cx", pt.x);
-          l.dot.setAttribute("cy", pt.y);
-          l.dot.style.opacity = u < 0.85 ? 0.7 : 0;
-          l.dot.style.fill = "#9198a1";
-        });
-        ways.forEach(w => {
-          const live = exporting(w.i, step);
-          if (live && !w.cut) {
-            w.len ||= w.p.getTotalLength();
-            let a = 0;
-            while (a < w.len && w.p.getPointAtLength(a).x < EDGE) a += 4;
-            w.cut = a / w.len;
-            const pt = w.p.getPointAtLength(a);
-            xs[w.i].setAttribute("x", pt.x);
-            xs[w.i].setAttribute("y", pt.y + 10);
-          }
-          w.dots.forEach((c, j) => {
-            if (!live) return (c.style.opacity = 0);
-            let u = ((e + w.i * 370 + (j * P) / 3) % P) / P;
-            const down = step === 3;
-            if (down && u > w.cut) return (c.style.opacity = 0);
-            const pt = at(w, u);
-            c.setAttribute("cx", pt.x);
-            c.setAttribute("cy", pt.y);
-            c.style.fill = down ? ORANGE : BLUE;
-            c.style.opacity = down ? Math.max(0, 1 - (u / w.cut) ** 4) : 1;
-          });
-        });
-      },
-    });
-  }
-  pushTracingSlide();
-
   // Enterprise operations: static slides whose diagrams come from ops-visuals.js, the same source the docs
   // landing page renders, so the deck and the site show one picture of governance.
   for (const s of [
@@ -22741,153 +22507,6 @@
         const e = stage.tick(t),
           u = (e - 7 * EVERY) / (2 * EVERY + 4600);
         bar.style.transform = `scaleX(${u < 0 ? 1 : Math.max(0.04, 1 - u)})`;
-      },
-      el,
-    });
-  }
-
-  // SBOM and AgBOM: gh aw compile --sbom writes a lock-bound CycloneDX 1.7 workflow SBOM of what each lock revision declares
-  // (unresolved parts stay marked); a full single-run gh aw audit exports a native ACS Inspect AgBOM of what one run used,
-  // linked by BOM-Link to the SBOM of the lock that ran (never HEAD) after a UAS checkpoint check (integrity only); SSDF evidence
-  {
-    resetIndex();
-    let g = "";
-    const B = "#79c0ff",
-      O = "#ffa657",
-      G = "#656c76",
-      LAST = 4,
-      RY = 70;
-    // lock history rail: r1, r2 (compiled with --sbom), the audited run, r3 = HEAD
-    g += `<text class="k" x="0" y="20" style="fill:#9198a1">scan.lock.yml history</text>`;
-    g += `<path class="ln" d="M0 ${RY} H1680" style="stroke:#3d444d"/><text x="1700" y="${RY + 6}" text-anchor="end">time →</text>`;
-    g += `<g data-s="0"><circle cx="110" cy="${RY}" r="10" fill="${G}"/><text x="110" y="${RY + 36}" text-anchor="middle">r1</text></g>`;
-    g += `<g data-s="0" style="--hc:${B}"><circle cx="430" cy="${RY}" r="13" fill="#0d1117" stroke="${B}" stroke-width="4"/><text class="m" x="430" y="${RY + 36}" text-anchor="middle" style="fill:${B}">r2 · compiled --sbom</text><path class="ln" d="M430 ${RY + 46} V140" style="stroke:${B}"/></g>`;
-    g += `<g class="x" data-s="2" style="--hc:${B}"><rect x="690" y="${RY - 11}" width="22" height="22" rx="3" transform="rotate(45 701 ${RY})" fill="${B}"/><text class="m" x="700" y="${RY + 36}" text-anchor="middle">run on r2</text></g>`;
-    g += `<g class="x" data-s="2" style="--hc:${O}"><circle cx="1000" cy="${RY}" r="10" fill="${G}"/><path d="M986 ${RY - 14} l28 28 M1014 ${RY - 14} l-28 28" stroke="${O}" stroke-width="4"/><text x="1000" y="${RY - 26}" text-anchor="middle">r3 · HEAD · current checkout</text><text x="1000" y="${RY + 36}" text-anchor="middle" style="fill:${O}">✗ audit never reads HEAD</text></g>`;
-    // BOM-Link from the run AgBOM back to the SBOM of the lock that ran
-    g += `<path class="ln asb-lk x" data-s="2" pathLength="1" d="M1420 138 C1420 40 900 -40 446 ${RY - 8}" style="stroke:${B};--hc:${B}"/>`;
-    g += `<text class="m x" data-s="2" x="1150" y="4" text-anchor="middle" style="fill:${B};--hc:${B}">sbom_ref · BOM-Link, when history is recoverable</text>`;
-    // workflow SBOM of r2: one cell per declared component
-    g += `<g data-s="0" style="--hc:${B}"><rect class="card" x="0" y="140" width="1080" height="470" rx="16" style="stroke:${B};stroke-width:2"/><text class="k" x="24" y="178" style="fill:${B}">workflow SBOM · CycloneDX 1.7 · declared</text><text class="t" x="24" y="214">scan.lock.cdx.json</text><text class="m" x="1056" y="178" text-anchor="end" style="fill:${B}">✓ bound to r2 lock SHA-256</text></g>`;
-    const ROWS = [
-      ["actions", 4, -1, "not in AgBOM"],
-      ["containers", 3, -2, "1 gateway digest observed"],
-      ["engine", 1, -2, "version observed"],
-      ["MCP servers", 2, 2, "2 used"],
-      ["MCP tools", 12, 3, "3 of 12 used"],
-      ["skills", 2, 1, "1 used · partial"],
-      ["unresolved", 2, 0, ""],
-    ];
-    ROWS.forEach(([kind, n, used, note], i) => {
-      const y = 246 + i * 46,
-        un = kind === "unresolved",
-        c = un ? O : B;
-      let cells = "",
-        fill = "";
-      for (let j = 0; j < n; j++) {
-        const x = 200 + j * 44;
-        cells += un
-          ? `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="none" stroke="${O}" stroke-width="2" stroke-dasharray="5 4"/><text x="${x + 16}" y="${y + 23}" text-anchor="middle" style="fill:${O};font-weight:700">?</text>`
-          : `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="none" stroke="${B}" stroke-width="2"/>`;
-        if (j < used) fill += `<rect x="${x + 5}" y="${y + 5}" width="22" height="22" rx="3" fill="${B}"/>`;
-        else if (used === -2 && j === 0) fill += `<circle cx="${x + 16}" cy="${y + 16}" r="8" fill="none" stroke="${B}" stroke-width="3"/>`;
-        else if (used === -1) fill += `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="#0d1117" stroke="${G}" stroke-width="2"/><path d="M${x + 8} ${y + 16} H${x + 24}" stroke="${G}" stroke-width="2"/>`;
-      }
-      const s = un ? 1 : 0;
-      g += `<g${un ? ` class="x"` : ""} data-s="${s}" style="--hc:${c}"><text class="m" x="24" y="${y + 23}" style="fill:${c}">${kind}</text>${cells}</g>`;
-      if (un) g += `<text class="m x" data-s="1" x="1056" y="${y + 23}" text-anchor="end" style="fill:${O};--hc:${O}">kept explicit, never guessed</text>`;
-      else {
-        g += `<text class="x" data-s="0" data-e="3" x="1056" y="${y + 23}" text-anchor="end">${n} declared</text>`;
-        if (fill) g += `<g class="x" data-s="3" style="--hc:${B}">${fill}</g>`;
-        g += `<text class="${used === 3 && n === 12 ? "t" : used < 0 ? "" : "m"} x" data-s="3" x="1056" y="${y + 24}" text-anchor="end"${used !== -1 ? ` style="fill:${B}"` : ""}>${note}</text>`;
-      }
-    });
-    g += `<text x="24" y="594" class="x" data-s="3"><tspan style="fill:${B}">■</tspan> used (x-gh-aw.usage)  <tspan style="fill:${B}">○</tspan> runtime observation  □ no use observed, not proof of absence</text>`;
-    g += `<text class="k" x="1056" y="214" text-anchor="end" style="fill:#9198a1">illustrative components</text>`;
-    // run AgBOM: native ACS Inspect JSON, not CycloneDX
-    g += `<g class="x" data-s="2" style="--hc:${B}"><rect class="card" x="1140" y="140" width="560" height="470" rx="16" style="stroke:${B};stroke-width:2"/><text class="k" x="1164" y="178" style="fill:${B}">run AgBOM · ACS Inspect</text><text class="t" x="1164" y="214">run.obom.agbom.json</text>`;
-    [
-      ["gh aw audit <run>", ""],
-      ["full single-run audit", ""],
-      ["sbom_ref → r2 SBOM", B],
-      ["lock_sha256 ✓ r2", B],
-    ].forEach(([l, c], j) => (g += `<text class="m" x="1164" y="${266 + j * 38}"${c ? ` style="fill:${c}"` : ""}>${xEsc(l)}</text>`));
-    g += `</g>`;
-    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="m" x="1164" y="${266 + 4 * 38}" style="fill:${B}">x-gh-aw.usage</text><path class="ln" d="M1150 ${246 + 4 * 46 + 16} H1092" style="stroke:${B}"/><path d="M1092 ${246 + 4 * 46 + 8} l-12 8 12 8z" fill="${B}"/></g>`;
-    g += `<g class="x" data-s="4" style="--hc:${B}"><rect x="1160" y="476" width="520" height="114" rx="12" fill="${B}14" stroke="${B}" stroke-width="2"/><text class="k" x="1180" y="510" style="fill:${B}">UAS checkpoint ✓ verified</text><text class="m" x="1180" y="544">bytes match: integrity,</text><text class="m" x="1180" y="574">not identity or attestation</text></g>`;
-    g += `<g class="x" data-s="4" style="--hc:${O}"><rect x="0" y="634" width="1700" height="60" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="670" style="fill:${O}">✗ limits</text><text class="m" x="150" y="671">SSDF PS.3.2 · PO.3.3 evidence · not signed provenance · no ACS profile or SSDF conformance claim</text></g>`;
-    const svg = xSvg(g);
-    svg.setAttribute("role", "img");
-    const ARIA = [
-      "Illustrative lock history with revisions r1 and r2. The workflow SBOM of r2, scan.lock.cdx.json in CycloneDX 1.7, is bound to the r2 lock hash and lists one cell per declared component: 4 actions, 3 containers, 1 engine, 2 MCP servers, 12 MCP tools and 2 skills.",
-      "Two unresolved entries appear as dashed question-mark cells, kept explicit rather than guessed.",
-      "A run happens on r2, then HEAD moves to r3. A full single-run audit writes run.obom.agbom.json, a native ACS Inspect AgBOM whose sbom_ref BOM-Link points back to the r2 SBOM; HEAD is struck out because audit never reads the current checkout.",
-      "The AgBOM usage fills the cells the run used on the same grid: both MCP servers, 1 of 2 skills and only 3 of 12 MCP tools. The gateway container digest and the engine version appear as runtime observations, not usage, and actions are not tracked by the AgBOM. Unfilled cells mean no use observed, not proof of absence.",
-      "The UAS checkpoint is verified, meaning the bytes match: integrity, not identity or attestation. The inventories are SSDF PS.3.2 and PO.3.3 evidence, with no ACS profile or SSDF conformance claim.",
-    ];
-    const parts = [...svg.querySelectorAll("[data-s]")];
-    let cur = 0;
-    const show = k => {
-      cur = k;
-      parts.forEach(q => {
-        const s = +q.dataset.s,
-          e = q.dataset.e === undefined ? Infinity : +q.dataset.e;
-        q.classList.toggle("on", s <= k && k < e);
-        q.classList.toggle("now", s === k && k > 0);
-      });
-      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
-    };
-    const step = d => {
-      const k = cur + d;
-      if (k < 0 || k > LAST) return false;
-      show(k);
-      if (d > 0) k === 1 ? sfx.block(false) : k === LAST ? sfx.block(true) : sfx.pop(k);
-      return true;
-    };
-    const el = h(
-      "section",
-      { class: "slide asb" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Declared at compile · used at run · pinned to the lock that ran"), h("h2", {}, letters("SBOM and "), letters("AgBOM", "l-grad"))),
-      svg,
-      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run>"), h("span", {}, "CycloneDX 1.7 SBOM"), h("span", {}, "ACS Inspect AgBOM"), h("span", {}, "NIST SSDF evidence"))
-    );
-    slides.push({
-      group: "enterprise",
-      evidence: {
-        kind: "markdown",
-        title: "The documented SSDF toolchain inventories",
-        file: "docs/src/content/docs/reference/ssdf.md",
-        first: 91,
-        lines: [
-          "gh-aw generates machine-readable inventories of the agentic toolchain in",
-          "CycloneDX 1.7 JSON. These support toolchain evidence (PO.3.3), release integrity",
-          "information (PS.2.1), component provenance (PS.3.2), and component maintenance",
-          "(PW.4.1, PW.4.4); they are not SBOMs for the software an agent produces.",
-          "",
-          "| Inventory | Command and output | Evidence |",
-          "|---|---|---|",
-          "| Workflow SBOM | [`gh aw compile --sbom`](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) writes `<workflow>.lock.cdx.json` beside the lock file. | Declared actions, containers, runtimes, compiler, engines, models, imports, skills, plugins, and MCP servers where available. Deterministic output binds the exact lock-file SHA-256 and workflow body hash; validation detects stale companions. |",
-          "| Operational BOM (OBOM) | A full single-run [`gh aw audit RUN_ID`](/gh-aw/reference/audit/#operational-inventories) writes `run.obom.agbom.json` in the audit output directory. | Native ACS AgBOM runtime inventory, usage, and UAS checkpoint integrity. The execution extension references the historical CycloneDX workflow SBOM when recoverable. |",
-        ],
-        mark: [92, 98, 99],
-        note: "The SSDF reference: compile writes a CycloneDX 1.7 workflow SBOM bound to the lock, while a full single-run audit writes a native ACS AgBOM with UAS checkpoint integrity that references the historical SBOM when recoverable.",
-        href: "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99",
-      },
-      id: "agentic-sbom",
-      notes:
-        "What: Illustrative components and run. One lock history, one grid. gh aw compile --sbom (opt-in) writes a deterministic CycloneDX 1.7 software bill of materials (SBOM), scan.lock.cdx.json, beside the lock: one cell per declared action, container, engine, MCP server, tool and skill, bound to that lock's SHA-256, with unresolved parts kept explicit, never guessed. Later HEAD moves on. A full single-run gh aw audit then writes run.obom.agbom.json, a native ACS Inspect agentic bill of materials (AgBOM), not CycloneDX. When that history is recoverable, its sbom_ref BOM-Link and lock_sha256 point to the SBOM of the historical lock that ran, never the current checkout; if that history is gone the AgBOM says it is incomplete. Its usage marks the same grid: here only 3 of 12 declared MCP tools; the gateway digest and engine version are runtime observations, not usage, and actions are not in the AgBOM. Why: the gap between declared and used is what a reviewer trims. An empty cell means no use observed, not proof of absence, and skill and tool records are partial. Before export, audit checks the UAS checkpoint on the original session bytes: verified means digest, version and event count match, integrity, not identity or attestation; missing is unverified, invalid blocks export. When: commit the .lock.cdx.json for review, keep audit AgBOMs as NIST SSDF evidence (PS.3.2, PO.3.3); never claim signed provenance, an ACS profile or SSDF conformance.",
-      enter(dir) {
-        show(dir < 0 ? LAST : 0);
-      },
-      steps: () => [cur, LAST],
-      onNext() {
-        return step(1);
-      },
-      onPrev() {
-        return step(-1);
-      },
-      still() {
-        show(LAST);
       },
       el,
     });
@@ -24410,208 +24029,6 @@
       el,
     });
   }
-  // Push SDLC: a sprint task arrives with its own Squad (designer, frontend, accessibility and scribe agents); the squad deploys into the developer's repository as files, pairs with them in their own session, then steps back and leaves its decisions behind
-  {
-    resetIndex();
-    const svgIco = (n, sz = 24) => `<svg viewBox="0 0 ${sz} ${sz}" aria-hidden="true">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</svg>`;
-    // [initial, role, what it does on this task, colour, ring position, label dy]
-    const SQUAD = [
-      ["D", "Designer", "picks tokens and contrast", "#d2a8ff", [170, 70], -46],
-      ["F", "Frontend", "builds the toggle", "#ab7df8", [300, 230], 58],
-      ["A", "A11y", "checks screen readers", "#bc8cff", [170, 390], 58],
-      ["S", "Scribe", "records the decisions", "#e2c5ff", [40, 230], 58],
-    ];
-    const DEV = [170, 230];
-    // [task, owner index (4 = developer), file it touches]
-    const TODO = [
-      ["Dark colour tokens", 0, "src/theme/dark.ts"],
-      ["Settings toggle", 1, "src/ui/ThemeToggle.tsx"],
-      ["Contrast 4.5:1 + labels", 2, "tests/a11y.test.ts"],
-      ["Decision: use OS theme", 3, ".squad/decisions.md"],
-      ["Try on device & ship", 4, null],
-    ];
-    const ownerColor = o => (o === 4 ? "#f0f6fc" : SQUAD[o][3]);
-    const ownerName = o => (o === 4 ? "you" : SQUAD[o][1].toLowerCase());
-    const members = SQUAD.map(([n, r, d, c]) => h("div", { class: "psd-m", "--c": c }, h("em", {}, n), h("b", {}, r), h("span", {}, d)));
-    const stIco = h("span", { class: "psd-st" }, "assigned to you");
-    stIco.insertAdjacentHTML("afterbegin", svgIco("tasklist"));
-    const task = h(
-      "div",
-      { class: "psd-task" },
-      stIco,
-      h("h3", {}, "Dark mode for the settings screen"),
-      h("div", { class: "psd-lb" }, h("span", {}, "sprint 14"), h("span", {}, "mobile"), h("span", {}, "ui")),
-      h("div", { class: "psd-sq" }, h("i", {}, "github/squad · ", h("b", {}, "theme-crew")), members)
-    );
-    const arrow = h("div", { class: "psd-arrow" }, "deploy");
-    arrow.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 150 40"><path d="M4 20 H136 M120 6 L140 20 L120 34"/></svg><small>.squad/</small>');
-    const pkg = h("div", { class: "psd-pkg" }, "squad");
-    const FILES = [
-      ["src/", 0],
-      ["tests/", 0],
-      [".squad/team.md", 1],
-      [".squad/agents/designer.md", 1],
-      [".squad/agents/frontend.md", 1],
-      [".squad/agents/a11y.md", 1],
-      [".squad/agents/scribe.md", 1],
-      [".squad/decisions.md", 1],
-      ["src/theme/dark.ts", 2],
-      ["src/ui/ThemeToggle.tsx", 2],
-      ["tests/a11y.test.ts", 2],
-    ];
-    const files = FILES.map(([f, k]) => h("div", { class: "psd-f" + (k === 1 ? " sq" : k === 2 ? " new" : "") }, f));
-    const fileOf = name => files[FILES.findIndex(([f]) => f === name)];
-    const sqFiles = files.filter((_, i) => FILES[i][1] === 1);
-    const newFiles = files.filter((_, i) => FILES[i][1] === 2);
-    const rhState = h("span", {}, "no squad");
-    const rh = h("div", { class: "psd-rh" }, "mobile-app", rhState);
-    rh.insertAdjacentHTML("afterbegin", svgIco("repo"));
-    const ring = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    ring.setAttribute("class", "psd-ring");
-    ring.setAttribute("viewBox", "0 0 340 450");
-    ring.innerHTML =
-      SQUAD.map(([, , , c, [x, y]], i) => `<line class="psd-ln" data-i="${i}" style="--c:${c}" x1="${DEV[0]}" y1="${DEV[1]}" x2="${x}" y2="${y}"/>`).join("") +
-      SQUAD.map(
-        ([n, r, , c, [x, y], dy], i) => `<g class="psd-ag" data-i="${i}" style="--c:${c}"><circle cx="${x}" cy="${y}" r="32"/><text class="psd-in" x="${x}" y="${y + 10}">${n}</text><text x="${x}" y="${y + dy}">${r}</text></g>`
-      ).join("") +
-      `<defs><clipPath id="psdClip"><circle cx="${DEV[0]}" cy="${DEV[1]}" r="37"/></clipPath></defs><g class="psd-dev" style="--c:#f0f6fc"><circle cx="${DEV[0]}" cy="${DEV[1]}" r="40"/><image href="assets/avatars/mona.jpg" x="${DEV[0] - 37}" y="${DEV[1] - 37}" width="74" height="74" clip-path="url(#psdClip)"/></g>`;
-    const lines = [...ring.querySelectorAll(".psd-ln")];
-    const agents = [...ring.querySelectorAll(".psd-ag")];
-    const dev = ring.querySelector(".psd-dev");
-    const todos = TODO.map(([t, o]) => h("div", { class: "psd-t", "--c": ownerColor(o) }, h("s"), h("b", {}, t), h("span", {}, ownerName(o))));
-    const pr = h("div", { class: "psd-pr" }, h("span", {}, "build"));
-    pr.insertAdjacentHTML("afterbegin", svgIco("tag"));
-    const prText = pr.lastChild;
-    const repo = h("div", { class: "psd-repo" }, rh, h("div", { class: "psd-files" }, files), ring, h("div", { class: "psd-todo" }, h("i", {}, "Task plan"), todos), pr);
-    const STEP = 1500,
-      T_WORK = 4300,
-      T_CLOSE = T_WORK + TODO.length * STEP + 200,
-      T_DONE = T_CLOSE + 900,
-      LOOP = T_DONE + 2800;
-    const fly = () => {
-      pkg.style.transition = "none";
-      Object.assign(pkg.style, { left: "380px", top: "760px", opacity: "1", transform: "scale(.6)" });
-      void pkg.offsetWidth;
-      pkg.style.transition = "left .8s cubic-bezier(.5,0,.2,1), top .8s cubic-bezier(.5,0,.2,1), transform .8s, opacity .3s .8s";
-      Object.assign(pkg.style, { left: "990px", top: "570px", opacity: "0", transform: "scale(1)" });
-    };
-    const reset = () => {
-      members.forEach(m => m.classList.remove("on"));
-      task.classList.remove("closed");
-      stIco.lastChild.textContent = "assigned to you";
-      arrow.classList.remove("on");
-      pkg.style.transition = "none";
-      pkg.style.opacity = "0";
-      files.forEach(f => f.classList.remove("in", "hot", "gone", "kept"));
-      newFiles.forEach(f => (f.style.display = "none"));
-      rhState.textContent = "no squad";
-      rhState.classList.remove("on");
-      for (const e of [...lines, ...agents]) e.classList.remove("up", "on", "out");
-      dev.classList.remove("on");
-      todos.forEach(t => t.classList.remove("doing", "done"));
-      pr.classList.remove("draft", "merged");
-      prText.textContent = "build";
-    };
-    const work = k => {
-      const [, o, f] = TODO[k];
-      lines.forEach((l, i) => l.classList.toggle("on", i === o));
-      agents.forEach((a, i) => a.classList.toggle("on", i === o));
-      dev.classList.toggle("on", o === 4);
-      todos.forEach((t, i) => t.classList.toggle("doing", i === k));
-      files.forEach(x => x.classList.remove("hot"));
-      if (f) {
-        const el = fileOf(f);
-        el.style.display = "";
-        el.classList.add("in", "hot");
-      }
-      if (o === 4) sfx.review();
-      else sfx.pop(k * 2);
-    };
-    const done = k => {
-      todos[k].classList.remove("doing");
-      todos[k].classList.add("done");
-      if (k === 1) {
-        pr.classList.add("draft");
-        prText.textContent = "preview build · dark mode";
-      }
-      if (k === TODO.length - 1) {
-        pr.classList.add("merged");
-        prText.textContent = "shipped · app v2.4";
-        sfx.notify(false);
-      }
-    };
-    const EV = [
-      ...members.map((m, i) => [500 + i * 260, () => (m.classList.add("on"), sfx.pop(i))]),
-      [1700, () => (arrow.classList.add("on"), fly())],
-      [2400, () => ((rhState.textContent = "squad deploying…"), rhState.classList.add("on"))],
-      ...sqFiles.map((f, i) => [2400 + i * 200, () => (f.classList.add("in"), sfx.key(0.8))]),
-      [3700, () => ((rhState.textContent = "squad · 4 agents"), [...lines, ...agents].forEach(e => e.classList.add("up")), sfx.pop(6))],
-      ...TODO.flatMap((_, k) => [
-        [T_WORK + k * STEP, () => work(k)],
-        [T_WORK + k * STEP + 1100, () => done(k)],
-      ]),
-      [
-        T_CLOSE,
-        () => {
-          for (const e of [...lines, ...agents]) e.classList.remove("on");
-          dev.classList.remove("on");
-          files.forEach(x => x.classList.remove("hot"));
-          task.classList.add("closed");
-          stIco.lastChild.textContent = "done";
-        },
-      ],
-      [
-        T_DONE,
-        () => {
-          for (const e of [...lines, ...agents]) e.classList.add("out");
-          lines.forEach(l => l.classList.remove("up"));
-          sqFiles.forEach(f => f.classList.add(f.textContent === ".squad/decisions.md" ? "kept" : "gone"));
-          rhState.textContent = "task done · decisions kept";
-          rhState.classList.remove("on");
-          sfx.pop(0);
-        },
-      ],
-    ].sort((a, b) => a[0] - b[0]);
-    let t0 = 0,
-      ev = 0;
-    slides.push({
-      group: "enterprise",
-      notes:
-        "What: A synthetic task, repository and squad with illustrative animation. A dark-mode task arrives with a Squad from the open-source github/squad project: human-led AI agents for design, frontend, accessibility and record keeping, stored as plain files under .squad. The squad pairs with the developer, shown as Mona, in their own session, not as a workflow.\nWhy: Instead of developers hunting for tools and experts, the task brings its helpers; the developer stays in charge, and decisions remain in the repository.\nWhen: Consider it for tasks that repeatedly need the same specialist checks.",
-      enter() {
-        t0 = 0;
-        ev = 0;
-        reset();
-      },
-      // the task done, the squad gone and its decisions kept
-      still() {
-        reset();
-        for (ev = 0; ev < EV.length;) EV[ev++][1]();
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        let e = t - t0;
-        if (e > LOOP) {
-          t0 = t;
-          e = 0;
-          ev = 0;
-          reset();
-        }
-        while (ev < EV.length && EV[ev][0] <= e) EV[ev++][1]();
-      },
-      el: h(
-        "section",
-        { class: "slide psd" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Illustrative · the task ships with its team"), h("h2", {}, letters("Push "), letters("SDLC", "l-grad"))),
-        h("div", { class: "psd-tag" }, "Pull: you hunt for tools, docs and experts. ", h("b", {}, "Push: the task arrives with a squad that boosts your process.")),
-        task,
-        arrow,
-        repo,
-        pkg
-      ),
-    });
-  }
-
   // Connectors: a declaration lists everything a service offers; a workflow imports it and selects a few reads and one write; only that selection reaches the run
   {
     resetIndex();
@@ -25159,6 +24576,387 @@
         "What: Experimental, with synthetic events and an illustrative flow; this is not the MCP gateway. A workflow subscribes to GitHub, Jira or Linear events. A hosted receiver, a gh cao research prototype that gh-aw doesn't ship, batches matching deliveries into a restricted repository dispatch; a compiled provenance job verifies the sending App and an OpenID Connect (OIDC) admission check before the agent reads the batch as untrusted input.\nWhy: Some events have no Actions trigger. Your deployment owns receiver, App and dispatch authority; the docs advise keeping it non-activating until that contract is enforced.\nWhen: Only if you can operate the receiver.",
       enter: () => stage.enter(),
       tick: t => stage.tick(t),
+      el,
+    });
+  }
+
+  // OpenTelemetry: synthetic runs record spans locally; one frontmatter block, then one organisation default, streams
+  // them over OTLP/HTTP into the collector you run, where credits are charted and alerted on; an outage never fails a run
+  {
+    resetIndex();
+    const BLUE = "#4493f8",
+      ORANGE = "#ffa657",
+      GREY = "#656c76";
+    // [workflow, step it starts exporting (Infinity: never), config source once exporting, AI credits]
+    const RUNS = [
+      ["triage.lock.yml", 1, "frontmatter endpoint", 3.4],
+      ["docs-fixer.lock.yml", 2, "org default", 9.6],
+      ["ci-doctor.lock.yml", 2, "org default", 2.2],
+      ["release-notes.lock.yml", Infinity, "otlp: false · opted out", 0],
+    ];
+    const rowY = i => 150 + i * 106,
+      CX = 940,
+      CY = 300,
+      EDGE = 900;
+    const CONFIG = [
+      ["no observability config", "spans stay in the run, mirrored to otel.jsonl"],
+      ["triage.md · observability.otlp.endpoint", "url and Authorization header from secrets"],
+      ["org GH_AW_DEFAULT_OTLP_ENDPOINT + GH_AW_DEFAULT_OTLP_HEADERS", "every workflow without its own config · otlp: false opts out"],
+      ["collector unreachable", "export error logged · otel.jsonl kept · run conclusion unchanged"],
+    ];
+    const SAY = [
+      "Every run already records spans, but they stay inside the run.",
+      "One frontmatter block sends a workflow's traces to your collector.",
+      "One organization default turns it on for every workflow that hasn't opted out.",
+      "Collector down? The export fails quietly and the run still succeeds.",
+    ];
+    const ALT = [
+      "Illustrative: four workflow runs record spans locally in otel.jsonl; nothing leaves GitHub Actions.",
+      "Illustrative: triage sets an OTLP endpoint in frontmatter, so only its spans cross into your collector, which charts 3.4 AI credits.",
+      "Illustrative: an organization default endpoint streams every workflow except one that opted out; your collector charts credits and alerts on docs-fixer at 9.6, over a threshold of 8.",
+      "Illustrative: your collector is unreachable; spans stop at your boundary, the export error is logged, and every run still shows succeeded.",
+    ];
+    let g = `<text class="k" x="1700" y="14" text-anchor="end">illustrative · synthetic runs and credits</text>`;
+    // GitHub Actions side
+    g += `<rect class="card" x="0" y="40" width="640" height="520" rx="16"/><text class="k" x="28" y="80" style="fill:${BLUE}">github actions · your runs</text>`;
+    RUNS.forEach(([name], i) => {
+      const y = rowY(i);
+      g += `<g class="otx-row" data-i="${i}"><rect class="card" x="20" y="${y - 44}" width="600" height="88" rx="12"/>`;
+      g += `<text class="m" x="44" y="${y - 8}" style="fill:#f0f6fc">${xEsc(name)}</text>`;
+      g += `<text class="otx-ok" x="44" y="${y + 24}">✓ succeeded</text><text class="otx-src" x="200" y="${y + 24}"></text>`;
+      g += `<path class="ln otx-loc" d="M392 ${y} H466"/><rect class="otx-chip" x="466" y="${y - 20}" width="138" height="40" rx="8"/><text class="otx-chipt" x="535" y="${y + 6}" text-anchor="middle">otel.jsonl</text></g>`;
+    });
+    // your boundary: collector, chart and alert
+    g += `<rect class="card otx-mine" x="${EDGE}" y="40" width="800" height="520" rx="16"/><text class="k" x="${EDGE + 28}" y="80" style="fill:${BLUE}">your boundary</text>`;
+    RUNS.forEach((_, i) => {
+      const y = rowY(i);
+      g += `<path class="ln otx-way" data-i="${i}" d="M604 ${y} C760 ${y} 780 ${CY} ${CX} ${CY}"/>`;
+    });
+    g += `<text class="otx-wire" x="${EDGE - 20}" y="580" text-anchor="end">OTLP/HTTP · JSON</text>`;
+    g += `<g class="otx-col"><rect class="otx-colb" x="${CX}" y="${CY - 80}" width="300" height="160" rx="14"/><text class="t" x="${CX + 24}" y="${CY - 30}">your collector</text><text x="${CX + 24}" y="${CY + 2}">OTLP receiver</text>`;
+    g += `<text class="otx-v m" data-f="1" data-t="3" x="${CX + 24}" y="${CY + 50}">headers ••••• masked</text><text class="otx-v otx-down" data-f="3" x="${CX + 24}" y="${CY + 50}">✗ unreachable</text></g>`;
+    g += `<path class="ln otx-out" d="M${CX + 300} ${CY} H1262 V190 H1288"/><path class="ln otx-out" d="M1262 ${CY} V425 H1288"/>`;
+    // AI credits per workflow, in your backend
+    const BX = 1450,
+      PER = 200 / 12,
+      LIM = BX + 8 * PER;
+    g += `<rect class="card" x="1288" y="70" width="392" height="262" rx="14"/><text class="k" x="1312" y="106" style="fill:${BLUE}">ai credits per run</text>`;
+    g += `<g class="otx-v" data-f="2"><path class="ln dash" d="M${LIM} 122 V316" style="stroke:${ORANGE};stroke-width:2"/><text x="${LIM}" y="106" text-anchor="middle" style="fill:${ORANGE};font-size:14px">alert ≥ 8</text></g>`;
+    RUNS.forEach(([name, from, , aic], i) => {
+      const y = 150 + i * 44,
+        short = name.replace(".lock.yml", "");
+      g += `<text x="1312" y="${y + 6}" style="font-size:15px">${xEsc(short)}</text>`;
+      if (from === Infinity) g += `<text class="otx-v" data-f="2" x="${BX}" y="${y + 6}" style="font-size:15px">not exported</text>`;
+      else
+        g += `<g class="otx-v" data-f="${from}"><rect class="otx-bar" x="${BX}" y="${y - 12}" width="${aic * PER}" height="22" rx="4" fill="${aic > 8 ? ORANGE : BLUE}"/><text class="m" x="${BX + aic * PER + 8}" y="${y + 6}" style="font-size:15px">${aic}</text></g>`;
+    });
+    g += `<text class="otx-v" data-t="1" x="${BX}" y="156" style="font-size:15px">no data yet</text>`;
+    g += `<rect class="card otx-alert" x="1288" y="370" width="392" height="110" rx="14"/>`;
+    g += `<text class="otx-v" data-t="2" x="1312" y="432" style="font-size:15px">alerts · none yet</text>`;
+    g += `<g class="otx-v" data-f="2"><text class="m" x="1312" y="414" style="fill:${ORANGE};font-weight:700">▲ alert · docs-fixer</text><text x="1312" y="448">9.6 credits in one run, over 8</text></g>`;
+    // config in force at this step
+    g += `<rect class="card" x="0" y="596" width="1700" height="96" rx="14"/><text class="k" x="28" y="632" style="fill:${BLUE}">config</text>`;
+    g += `<text class="m otx-cfg" x="28" y="670" style="fill:#f0f6fc"></text><text class="otx-cfg2" x="1672" y="670" text-anchor="end"></text>`;
+    const svg = xSvg(g);
+    svg.setAttribute("role", "img");
+    // marks where an outage stops each exporting run's packets: the edge of your boundary
+    const ways = [...svg.querySelectorAll(".otx-way")].map(p => {
+      const i = +p.dataset.i;
+      return { p, i, len: 0, cut: 0, dots: [0, 1, 2].map(() => svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle"))) };
+    });
+    const locs = [...svg.querySelectorAll(".otx-loc")].map((p, i) => ({ p, i, len: 0, dot: svg.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle")) }));
+    [...ways.flatMap(w => w.dots), ...locs.map(l => l.dot)].forEach(c => {
+      c.setAttribute("r", 8);
+      c.setAttribute("class", "otx-pk");
+    });
+    const xs = RUNS.map((_, i) =>
+      svg.appendChild(
+        Object.assign(document.createElementNS("http://www.w3.org/2000/svg", "text"), {
+          textContent: "✗",
+        })
+      )
+    );
+    xs.forEach(x => {
+      x.setAttribute("class", "otx-x");
+      x.setAttribute("text-anchor", "middle");
+    });
+    const rows = [...svg.querySelectorAll(".otx-row")],
+      vis = [...svg.querySelectorAll(".otx-v")],
+      cfg = svg.querySelector(".otx-cfg"),
+      cfg2 = svg.querySelector(".otx-cfg2"),
+      say = h("p", { class: "otx-say" });
+    let step = 0;
+    const exporting = (i, k) => k >= RUNS[i][1];
+    const set = k => {
+      step = k;
+      el.dataset.step = k;
+      vis.forEach(v => {
+        const f = v.dataset.f === undefined ? 0 : +v.dataset.f,
+          t = v.dataset.t === undefined ? Infinity : +v.dataset.t;
+        v.classList.toggle("on", f <= k && k < t);
+      });
+      rows.forEach((r, i) => {
+        const live = exporting(i, k),
+          out = RUNS[i][1] === Infinity && k >= 2;
+        r.classList.toggle("live", live);
+        r.querySelector(".otx-src").textContent = live ? (k === 3 ? "· export failed · logged" : `· ${RUNS[i][2]}`) : out ? `· ${RUNS[i][2]}` : "· local only";
+      });
+      ways.forEach(w => {
+        const live = exporting(w.i, k);
+        w.p.classList.toggle("live", live && k < 3);
+        w.p.classList.toggle("cut", live && k === 3);
+        xs[w.i].style.opacity = live && k === 3 ? 1 : 0;
+      });
+      cfg.textContent = CONFIG[k][0];
+      cfg2.textContent = CONFIG[k][1];
+      say.textContent = SAY[k];
+      svg.setAttribute("aria-label", ALT[k]);
+      if (CracktroDeck.reducedMotion() || !el.classList.contains("active")) clear();
+    };
+    const clear = () => [...ways.flatMap(w => w.dots), ...locs.map(l => l.dot)].forEach(c => (c.style.opacity = 0));
+    const at = (o, u) => {
+      o.len ||= o.p.getTotalLength();
+      return o.p.getPointAtLength(u * o.len);
+    };
+    const el = h(
+      "section",
+      { class: "slide otx" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Observability · OpenTelemetry"), h("h2", {}, letters("Your traces go to "), letters("your collector", "l-grad"))),
+      svg,
+      say
+    );
+    let t0 = 0;
+    slides.push({
+      id: "opentelemetry",
+      group: "enterprise",
+      evidence: {
+        kind: "markdown",
+        title: "Documented organisation-wide OTLP defaults",
+        file: "docs/src/content/docs/reference/open-telemetry.mdx",
+        first: 101,
+        lines: [
+          "### Organization-wide defaults",
+          "",
+          "When a workflow does not configure `observability.otlp` (in its own frontmatter or through an import), the compiler falls back to a default OTLP configuration read from the GitHub Actions environment:",
+          "",
+          "| Name | Kind | Purpose |",
+          "| --- | --- | --- |",
+          "| `GH_AW_DEFAULT_OTLP_ENDPOINT` | Secret or variable | OTLP endpoint URL used when no endpoint is configured in frontmatter |",
+          "| `GH_AW_DEFAULT_OTLP_HEADERS` | Secret | Exporter headers (`key=value` pairs, comma-separated) sent to that endpoint |",
+          "",
+          "Because these values are resolved at run time, setting defaults at the repository or organization level enables telemetry for agentic workflows that have not opted out.",
+        ],
+        mark: [103, 107, 110],
+        note: "The OpenTelemetry reference: with GH_AW_DEFAULT_OTLP_* set at repository or organisation level, workflows without their own observability.otlp still export telemetry.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110",
+      
+      },
+      notes:
+        "What: An illustrative, stepped diagram with synthetic runs and credits. Every run records spans locally (otel.jsonl). An observability.otlp endpoint in one workflow's frontmatter streams its spans over OTLP/HTTP (the OpenTelemetry Protocol) to a collector you run; an organisation default, GH_AW_DEFAULT_OTLP_ENDPOINT plus GH_AW_DEFAULT_OTLP_HEADERS, covers every workflow without its own config, and otlp: false opts out. Header secrets are masked.\nWhy: Agent spans carry AI credits (gh-aw.aic), so your own backend can chart cost per workflow and alert on spikes. A collector outage never fails a run; a default endpoint without headers fails the agent job visibly. Defaults are cooperative, not locked policy.\nWhen: Set the organisation default before you scale past a handful of workflows.",
+      el,
+      enter(dir) {
+        t0 = 0;
+        set(dir < 0 ? 3 : 0);
+      },
+      onNext() {
+        if (step >= 3) return false;
+        set(step + 1);
+        sfx.pop(step);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        set(step - 1);
+        return true;
+      },
+      still() {
+        set(3);
+        clear();
+      },
+      tick(t) {
+        if (CracktroDeck.reducedMotion()) return;
+        if (!t0) t0 = t;
+        const e = t - t0,
+          P = 2100;
+        locs.forEach(l => {
+          const u = ((e + l.i * 530) % 1400) / 1400,
+            pt = at(l, u);
+          l.dot.setAttribute("cx", pt.x);
+          l.dot.setAttribute("cy", pt.y);
+          l.dot.style.opacity = u < 0.85 ? 0.7 : 0;
+          l.dot.style.fill = "#9198a1";
+        });
+        ways.forEach(w => {
+          const live = exporting(w.i, step);
+          if (live && !w.cut) {
+            w.len ||= w.p.getTotalLength();
+            let a = 0;
+            while (a < w.len && w.p.getPointAtLength(a).x < EDGE) a += 4;
+            w.cut = a / w.len;
+            const pt = w.p.getPointAtLength(a);
+            xs[w.i].setAttribute("x", pt.x);
+            xs[w.i].setAttribute("y", pt.y + 10);
+          }
+          w.dots.forEach((c, j) => {
+            if (!live) return (c.style.opacity = 0);
+            let u = ((e + w.i * 370 + (j * P) / 3) % P) / P;
+            const down = step === 3;
+            if (down && u > w.cut) return (c.style.opacity = 0);
+            const pt = at(w, u);
+            c.setAttribute("cx", pt.x);
+            c.setAttribute("cy", pt.y);
+            c.style.fill = down ? ORANGE : BLUE;
+            c.style.opacity = down ? Math.max(0, 1 - (u / w.cut) ** 4) : 1;
+          });
+        });
+      },
+    });
+  }
+  pushTracingSlide();
+
+  // SBOM and AgBOM: gh aw compile --sbom writes a lock-bound CycloneDX 1.7 workflow SBOM of what each lock revision declares
+  // (unresolved parts stay marked); a full single-run gh aw audit exports a native ACS Inspect AgBOM of what one run used,
+  // linked by BOM-Link to the SBOM of the lock that ran (never HEAD) after a UAS checkpoint check (integrity only); SSDF evidence
+  {
+    resetIndex();
+    let g = "";
+    const B = "#79c0ff",
+      O = "#ffa657",
+      G = "#656c76",
+      LAST = 4,
+      RY = 70;
+    // lock history rail: r1, r2 (compiled with --sbom), the audited run, r3 = HEAD
+    g += `<text class="k" x="0" y="20" style="fill:#9198a1">scan.lock.yml history</text>`;
+    g += `<path class="ln" d="M0 ${RY} H1680" style="stroke:#3d444d"/><text x="1700" y="${RY + 6}" text-anchor="end">time →</text>`;
+    g += `<g data-s="0"><circle cx="110" cy="${RY}" r="10" fill="${G}"/><text x="110" y="${RY + 36}" text-anchor="middle">r1</text></g>`;
+    g += `<g data-s="0" style="--hc:${B}"><circle cx="430" cy="${RY}" r="13" fill="#0d1117" stroke="${B}" stroke-width="4"/><text class="m" x="430" y="${RY + 36}" text-anchor="middle" style="fill:${B}">r2 · compiled --sbom</text><path class="ln" d="M430 ${RY + 46} V140" style="stroke:${B}"/></g>`;
+    g += `<g class="x" data-s="2" style="--hc:${B}"><rect x="690" y="${RY - 11}" width="22" height="22" rx="3" transform="rotate(45 701 ${RY})" fill="${B}"/><text class="m" x="700" y="${RY + 36}" text-anchor="middle">run on r2</text></g>`;
+    g += `<g class="x" data-s="2" style="--hc:${O}"><circle cx="1000" cy="${RY}" r="10" fill="${G}"/><path d="M986 ${RY - 14} l28 28 M1014 ${RY - 14} l-28 28" stroke="${O}" stroke-width="4"/><text x="1000" y="${RY - 26}" text-anchor="middle">r3 · HEAD · current checkout</text><text x="1000" y="${RY + 36}" text-anchor="middle" style="fill:${O}">✗ audit never reads HEAD</text></g>`;
+    // BOM-Link from the run AgBOM back to the SBOM of the lock that ran
+    g += `<path class="ln asb-lk x" data-s="2" pathLength="1" d="M1420 138 C1420 40 900 -40 446 ${RY - 8}" style="stroke:${B};--hc:${B}"/>`;
+    g += `<text class="m x" data-s="2" x="1150" y="4" text-anchor="middle" style="fill:${B};--hc:${B}">sbom_ref · BOM-Link, when history is recoverable</text>`;
+    // workflow SBOM of r2: one cell per declared component
+    g += `<g data-s="0" style="--hc:${B}"><rect class="card" x="0" y="140" width="1080" height="470" rx="16" style="stroke:${B};stroke-width:2"/><text class="k" x="24" y="178" style="fill:${B}">workflow SBOM · CycloneDX 1.7 · declared</text><text class="t" x="24" y="214">scan.lock.cdx.json</text><text class="m" x="1056" y="178" text-anchor="end" style="fill:${B}">✓ bound to r2 lock SHA-256</text></g>`;
+    const ROWS = [
+      ["actions", 4, -1, "not in AgBOM"],
+      ["containers", 3, -2, "1 gateway digest observed"],
+      ["engine", 1, -2, "version observed"],
+      ["MCP servers", 2, 2, "2 used"],
+      ["MCP tools", 12, 3, "3 of 12 used"],
+      ["skills", 2, 1, "1 used · partial"],
+      ["unresolved", 2, 0, ""],
+    ];
+    ROWS.forEach(([kind, n, used, note], i) => {
+      const y = 246 + i * 46,
+        un = kind === "unresolved",
+        c = un ? O : B;
+      let cells = "",
+        fill = "";
+      for (let j = 0; j < n; j++) {
+        const x = 200 + j * 44;
+        cells += un
+          ? `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="none" stroke="${O}" stroke-width="2" stroke-dasharray="5 4"/><text x="${x + 16}" y="${y + 23}" text-anchor="middle" style="fill:${O};font-weight:700">?</text>`
+          : `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="none" stroke="${B}" stroke-width="2"/>`;
+        if (j < used) fill += `<rect x="${x + 5}" y="${y + 5}" width="22" height="22" rx="3" fill="${B}"/>`;
+        else if (used === -2 && j === 0) fill += `<circle cx="${x + 16}" cy="${y + 16}" r="8" fill="none" stroke="${B}" stroke-width="3"/>`;
+        else if (used === -1) fill += `<rect x="${x}" y="${y}" width="32" height="32" rx="6" fill="#0d1117" stroke="${G}" stroke-width="2"/><path d="M${x + 8} ${y + 16} H${x + 24}" stroke="${G}" stroke-width="2"/>`;
+      }
+      const s = un ? 1 : 0;
+      g += `<g${un ? ` class="x"` : ""} data-s="${s}" style="--hc:${c}"><text class="m" x="24" y="${y + 23}" style="fill:${c}">${kind}</text>${cells}</g>`;
+      if (un) g += `<text class="m x" data-s="1" x="1056" y="${y + 23}" text-anchor="end" style="fill:${O};--hc:${O}">kept explicit, never guessed</text>`;
+      else {
+        g += `<text class="x" data-s="0" data-e="3" x="1056" y="${y + 23}" text-anchor="end">${n} declared</text>`;
+        if (fill) g += `<g class="x" data-s="3" style="--hc:${B}">${fill}</g>`;
+        g += `<text class="${used === 3 && n === 12 ? "t" : used < 0 ? "" : "m"} x" data-s="3" x="1056" y="${y + 24}" text-anchor="end"${used !== -1 ? ` style="fill:${B}"` : ""}>${note}</text>`;
+      }
+    });
+    g += `<text x="24" y="594" class="x" data-s="3"><tspan style="fill:${B}">■</tspan> used (x-gh-aw.usage)  <tspan style="fill:${B}">○</tspan> runtime observation  □ no use observed, not proof of absence</text>`;
+    g += `<text class="k" x="1056" y="214" text-anchor="end" style="fill:#9198a1">illustrative components</text>`;
+    // run AgBOM: native ACS Inspect JSON, not CycloneDX
+    g += `<g class="x" data-s="2" style="--hc:${B}"><rect class="card" x="1140" y="140" width="560" height="470" rx="16" style="stroke:${B};stroke-width:2"/><text class="k" x="1164" y="178" style="fill:${B}">run AgBOM · ACS Inspect</text><text class="t" x="1164" y="214">run.obom.agbom.json</text>`;
+    [
+      ["gh aw audit <run>", ""],
+      ["full single-run audit", ""],
+      ["sbom_ref → r2 SBOM", B],
+      ["lock_sha256 ✓ r2", B],
+    ].forEach(([l, c], j) => (g += `<text class="m" x="1164" y="${266 + j * 38}"${c ? ` style="fill:${c}"` : ""}>${xEsc(l)}</text>`));
+    g += `</g>`;
+    g += `<g class="x" data-s="3" style="--hc:${B}"><text class="m" x="1164" y="${266 + 4 * 38}" style="fill:${B}">x-gh-aw.usage</text><path class="ln" d="M1150 ${246 + 4 * 46 + 16} H1092" style="stroke:${B}"/><path d="M1092 ${246 + 4 * 46 + 8} l-12 8 12 8z" fill="${B}"/></g>`;
+    g += `<g class="x" data-s="4" style="--hc:${B}"><rect x="1160" y="476" width="520" height="114" rx="12" fill="${B}14" stroke="${B}" stroke-width="2"/><text class="k" x="1180" y="510" style="fill:${B}">UAS checkpoint ✓ verified</text><text class="m" x="1180" y="544">bytes match: integrity,</text><text class="m" x="1180" y="574">not identity or attestation</text></g>`;
+    g += `<g class="x" data-s="4" style="--hc:${O}"><rect x="0" y="634" width="1700" height="60" rx="14" fill="${O}14" stroke="${O}" stroke-width="2" stroke-dasharray="10 8"/><text class="k" x="24" y="670" style="fill:${O}">✗ limits</text><text class="m" x="150" y="671">SSDF PS.3.2 · PO.3.3 evidence · not signed provenance · no ACS profile or SSDF conformance claim</text></g>`;
+    const svg = xSvg(g);
+    svg.setAttribute("role", "img");
+    const ARIA = [
+      "Illustrative lock history with revisions r1 and r2. The workflow SBOM of r2, scan.lock.cdx.json in CycloneDX 1.7, is bound to the r2 lock hash and lists one cell per declared component: 4 actions, 3 containers, 1 engine, 2 MCP servers, 12 MCP tools and 2 skills.",
+      "Two unresolved entries appear as dashed question-mark cells, kept explicit rather than guessed.",
+      "A run happens on r2, then HEAD moves to r3. A full single-run audit writes run.obom.agbom.json, a native ACS Inspect AgBOM whose sbom_ref BOM-Link points back to the r2 SBOM; HEAD is struck out because audit never reads the current checkout.",
+      "The AgBOM usage fills the cells the run used on the same grid: both MCP servers, 1 of 2 skills and only 3 of 12 MCP tools. The gateway container digest and the engine version appear as runtime observations, not usage, and actions are not tracked by the AgBOM. Unfilled cells mean no use observed, not proof of absence.",
+      "The UAS checkpoint is verified, meaning the bytes match: integrity, not identity or attestation. The inventories are SSDF PS.3.2 and PO.3.3 evidence, with no ACS profile or SSDF conformance claim.",
+    ];
+    const parts = [...svg.querySelectorAll("[data-s]")];
+    let cur = 0;
+    const show = k => {
+      cur = k;
+      parts.forEach(q => {
+        const s = +q.dataset.s,
+          e = q.dataset.e === undefined ? Infinity : +q.dataset.e;
+        q.classList.toggle("on", s <= k && k < e);
+        q.classList.toggle("now", s === k && k > 0);
+      });
+      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
+    };
+    const step = d => {
+      const k = cur + d;
+      if (k < 0 || k > LAST) return false;
+      show(k);
+      if (d > 0) k === 1 ? sfx.block(false) : k === LAST ? sfx.block(true) : sfx.pop(k);
+      return true;
+    };
+    const el = h(
+      "section",
+      { class: "slide asb" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Declared at compile · used at run · pinned to the lock that ran"), h("h2", {}, letters("SBOM and "), letters("AgBOM", "l-grad"))),
+      svg,
+      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run>"), h("span", {}, "CycloneDX 1.7 SBOM"), h("span", {}, "ACS Inspect AgBOM"), h("span", {}, "NIST SSDF evidence"))
+    );
+    slides.push({
+      group: "enterprise",
+      evidence: {
+        kind: "markdown",
+        title: "The documented SSDF toolchain inventories",
+        file: "docs/src/content/docs/reference/ssdf.md",
+        first: 91,
+        lines: [
+          "gh-aw generates machine-readable inventories of the agentic toolchain in",
+          "CycloneDX 1.7 JSON. These support toolchain evidence (PO.3.3), release integrity",
+          "information (PS.2.1), component provenance (PS.3.2), and component maintenance",
+          "(PW.4.1, PW.4.4); they are not SBOMs for the software an agent produces.",
+          "",
+          "| Inventory | Command and output | Evidence |",
+          "|---|---|---|",
+          "| Workflow SBOM | [`gh aw compile --sbom`](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories) writes `<workflow>.lock.cdx.json` beside the lock file. | Declared actions, containers, runtimes, compiler, engines, models, imports, skills, plugins, and MCP servers where available. Deterministic output binds the exact lock-file SHA-256 and workflow body hash; validation detects stale companions. |",
+          "| Operational BOM (OBOM) | A full single-run [`gh aw audit RUN_ID`](/gh-aw/reference/audit/#operational-inventories) writes `run.obom.agbom.json` in the audit output directory. | Native ACS AgBOM runtime inventory, usage, and UAS checkpoint integrity. The execution extension references the historical CycloneDX workflow SBOM when recoverable. |",
+        ],
+        mark: [92, 98, 99],
+        note: "The SSDF reference: compile writes a CycloneDX 1.7 workflow SBOM bound to the lock, while a full single-run audit writes a native ACS AgBOM with UAS checkpoint integrity that references the historical SBOM when recoverable.",
+        href: "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99",
+      },
+      id: "agentic-sbom",
+      notes:
+        "What: Illustrative components and run. One lock history, one grid. gh aw compile --sbom (opt-in) writes a deterministic CycloneDX 1.7 software bill of materials (SBOM), scan.lock.cdx.json, beside the lock: one cell per declared action, container, engine, MCP server, tool and skill, bound to that lock's SHA-256, with unresolved parts kept explicit, never guessed. Later HEAD moves on. A full single-run gh aw audit then writes run.obom.agbom.json, a native ACS Inspect agentic bill of materials (AgBOM), not CycloneDX. When that history is recoverable, its sbom_ref BOM-Link and lock_sha256 point to the SBOM of the historical lock that ran, never the current checkout; if that history is gone the AgBOM says it is incomplete. Its usage marks the same grid: here only 3 of 12 declared MCP tools; the gateway digest and engine version are runtime observations, not usage, and actions are not in the AgBOM. Why: the gap between declared and used is what a reviewer trims. An empty cell means no use observed, not proof of absence, and skill and tool records are partial. Before export, audit checks the UAS checkpoint on the original session bytes: verified means digest, version and event count match, integrity, not identity or attestation; missing is unverified, invalid blocks export. When: commit the .lock.cdx.json for review, keep audit AgBOMs as NIST SSDF evidence (PS.3.2, PO.3.3); never claim signed provenance, an ACS profile or SSDF conformance.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
+      },
+      steps: () => [cur, LAST],
+      onNext() {
+        return step(1);
+      },
+      onPrev() {
+        return step(-1);
+      },
+      still() {
+        show(LAST);
+      },
       el,
     });
   }
@@ -31033,6 +30831,208 @@
         ppm,
         h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 8 Jun–15 Nov 2026 (160 d) · loop illustrative"),
         evb
+      ),
+    });
+  }
+
+  // Push SDLC: a sprint task arrives with its own Squad (designer, frontend, accessibility and scribe agents); the squad deploys into the developer's repository as files, pairs with them in their own session, then steps back and leaves its decisions behind
+  {
+    resetIndex();
+    const svgIco = (n, sz = 24) => `<svg viewBox="0 0 ${sz} ${sz}" aria-hidden="true">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</svg>`;
+    // [initial, role, what it does on this task, colour, ring position, label dy]
+    const SQUAD = [
+      ["D", "Designer", "picks tokens and contrast", "#d2a8ff", [170, 70], -46],
+      ["F", "Frontend", "builds the toggle", "#ab7df8", [300, 230], 58],
+      ["A", "A11y", "checks screen readers", "#bc8cff", [170, 390], 58],
+      ["S", "Scribe", "records the decisions", "#e2c5ff", [40, 230], 58],
+    ];
+    const DEV = [170, 230];
+    // [task, owner index (4 = developer), file it touches]
+    const TODO = [
+      ["Dark colour tokens", 0, "src/theme/dark.ts"],
+      ["Settings toggle", 1, "src/ui/ThemeToggle.tsx"],
+      ["Contrast 4.5:1 + labels", 2, "tests/a11y.test.ts"],
+      ["Decision: use OS theme", 3, ".squad/decisions.md"],
+      ["Try on device & ship", 4, null],
+    ];
+    const ownerColor = o => (o === 4 ? "#f0f6fc" : SQUAD[o][3]);
+    const ownerName = o => (o === 4 ? "you" : SQUAD[o][1].toLowerCase());
+    const members = SQUAD.map(([n, r, d, c]) => h("div", { class: "psd-m", "--c": c }, h("em", {}, n), h("b", {}, r), h("span", {}, d)));
+    const stIco = h("span", { class: "psd-st" }, "assigned to you");
+    stIco.insertAdjacentHTML("afterbegin", svgIco("tasklist"));
+    const task = h(
+      "div",
+      { class: "psd-task" },
+      stIco,
+      h("h3", {}, "Dark mode for the settings screen"),
+      h("div", { class: "psd-lb" }, h("span", {}, "sprint 14"), h("span", {}, "mobile"), h("span", {}, "ui")),
+      h("div", { class: "psd-sq" }, h("i", {}, "github/squad · ", h("b", {}, "theme-crew")), members)
+    );
+    const arrow = h("div", { class: "psd-arrow" }, "deploy");
+    arrow.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 150 40"><path d="M4 20 H136 M120 6 L140 20 L120 34"/></svg><small>.squad/</small>');
+    const pkg = h("div", { class: "psd-pkg" }, "squad");
+    const FILES = [
+      ["src/", 0],
+      ["tests/", 0],
+      [".squad/team.md", 1],
+      [".squad/agents/designer.md", 1],
+      [".squad/agents/frontend.md", 1],
+      [".squad/agents/a11y.md", 1],
+      [".squad/agents/scribe.md", 1],
+      [".squad/decisions.md", 1],
+      ["src/theme/dark.ts", 2],
+      ["src/ui/ThemeToggle.tsx", 2],
+      ["tests/a11y.test.ts", 2],
+    ];
+    const files = FILES.map(([f, k]) => h("div", { class: "psd-f" + (k === 1 ? " sq" : k === 2 ? " new" : "") }, f));
+    const fileOf = name => files[FILES.findIndex(([f]) => f === name)];
+    const sqFiles = files.filter((_, i) => FILES[i][1] === 1);
+    const newFiles = files.filter((_, i) => FILES[i][1] === 2);
+    const rhState = h("span", {}, "no squad");
+    const rh = h("div", { class: "psd-rh" }, "mobile-app", rhState);
+    rh.insertAdjacentHTML("afterbegin", svgIco("repo"));
+    const ring = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    ring.setAttribute("class", "psd-ring");
+    ring.setAttribute("viewBox", "0 0 340 450");
+    ring.innerHTML =
+      SQUAD.map(([, , , c, [x, y]], i) => `<line class="psd-ln" data-i="${i}" style="--c:${c}" x1="${DEV[0]}" y1="${DEV[1]}" x2="${x}" y2="${y}"/>`).join("") +
+      SQUAD.map(
+        ([n, r, , c, [x, y], dy], i) => `<g class="psd-ag" data-i="${i}" style="--c:${c}"><circle cx="${x}" cy="${y}" r="32"/><text class="psd-in" x="${x}" y="${y + 10}">${n}</text><text x="${x}" y="${y + dy}">${r}</text></g>`
+      ).join("") +
+      `<defs><clipPath id="psdClip"><circle cx="${DEV[0]}" cy="${DEV[1]}" r="37"/></clipPath></defs><g class="psd-dev" style="--c:#f0f6fc"><circle cx="${DEV[0]}" cy="${DEV[1]}" r="40"/><image href="assets/avatars/mona.jpg" x="${DEV[0] - 37}" y="${DEV[1] - 37}" width="74" height="74" clip-path="url(#psdClip)"/></g>`;
+    const lines = [...ring.querySelectorAll(".psd-ln")];
+    const agents = [...ring.querySelectorAll(".psd-ag")];
+    const dev = ring.querySelector(".psd-dev");
+    const todos = TODO.map(([t, o]) => h("div", { class: "psd-t", "--c": ownerColor(o) }, h("s"), h("b", {}, t), h("span", {}, ownerName(o))));
+    const pr = h("div", { class: "psd-pr" }, h("span", {}, "build"));
+    pr.insertAdjacentHTML("afterbegin", svgIco("tag"));
+    const prText = pr.lastChild;
+    const repo = h("div", { class: "psd-repo" }, rh, h("div", { class: "psd-files" }, files), ring, h("div", { class: "psd-todo" }, h("i", {}, "Task plan"), todos), pr);
+    const STEP = 1500,
+      T_WORK = 4300,
+      T_CLOSE = T_WORK + TODO.length * STEP + 200,
+      T_DONE = T_CLOSE + 900,
+      LOOP = T_DONE + 2800;
+    const fly = () => {
+      pkg.style.transition = "none";
+      Object.assign(pkg.style, { left: "380px", top: "760px", opacity: "1", transform: "scale(.6)" });
+      void pkg.offsetWidth;
+      pkg.style.transition = "left .8s cubic-bezier(.5,0,.2,1), top .8s cubic-bezier(.5,0,.2,1), transform .8s, opacity .3s .8s";
+      Object.assign(pkg.style, { left: "990px", top: "570px", opacity: "0", transform: "scale(1)" });
+    };
+    const reset = () => {
+      members.forEach(m => m.classList.remove("on"));
+      task.classList.remove("closed");
+      stIco.lastChild.textContent = "assigned to you";
+      arrow.classList.remove("on");
+      pkg.style.transition = "none";
+      pkg.style.opacity = "0";
+      files.forEach(f => f.classList.remove("in", "hot", "gone", "kept"));
+      newFiles.forEach(f => (f.style.display = "none"));
+      rhState.textContent = "no squad";
+      rhState.classList.remove("on");
+      for (const e of [...lines, ...agents]) e.classList.remove("up", "on", "out");
+      dev.classList.remove("on");
+      todos.forEach(t => t.classList.remove("doing", "done"));
+      pr.classList.remove("draft", "merged");
+      prText.textContent = "build";
+    };
+    const work = k => {
+      const [, o, f] = TODO[k];
+      lines.forEach((l, i) => l.classList.toggle("on", i === o));
+      agents.forEach((a, i) => a.classList.toggle("on", i === o));
+      dev.classList.toggle("on", o === 4);
+      todos.forEach((t, i) => t.classList.toggle("doing", i === k));
+      files.forEach(x => x.classList.remove("hot"));
+      if (f) {
+        const el = fileOf(f);
+        el.style.display = "";
+        el.classList.add("in", "hot");
+      }
+      if (o === 4) sfx.review();
+      else sfx.pop(k * 2);
+    };
+    const done = k => {
+      todos[k].classList.remove("doing");
+      todos[k].classList.add("done");
+      if (k === 1) {
+        pr.classList.add("draft");
+        prText.textContent = "preview build · dark mode";
+      }
+      if (k === TODO.length - 1) {
+        pr.classList.add("merged");
+        prText.textContent = "shipped · app v2.4";
+        sfx.notify(false);
+      }
+    };
+    const EV = [
+      ...members.map((m, i) => [500 + i * 260, () => (m.classList.add("on"), sfx.pop(i))]),
+      [1700, () => (arrow.classList.add("on"), fly())],
+      [2400, () => ((rhState.textContent = "squad deploying…"), rhState.classList.add("on"))],
+      ...sqFiles.map((f, i) => [2400 + i * 200, () => (f.classList.add("in"), sfx.key(0.8))]),
+      [3700, () => ((rhState.textContent = "squad · 4 agents"), [...lines, ...agents].forEach(e => e.classList.add("up")), sfx.pop(6))],
+      ...TODO.flatMap((_, k) => [
+        [T_WORK + k * STEP, () => work(k)],
+        [T_WORK + k * STEP + 1100, () => done(k)],
+      ]),
+      [
+        T_CLOSE,
+        () => {
+          for (const e of [...lines, ...agents]) e.classList.remove("on");
+          dev.classList.remove("on");
+          files.forEach(x => x.classList.remove("hot"));
+          task.classList.add("closed");
+          stIco.lastChild.textContent = "done";
+        },
+      ],
+      [
+        T_DONE,
+        () => {
+          for (const e of [...lines, ...agents]) e.classList.add("out");
+          lines.forEach(l => l.classList.remove("up"));
+          sqFiles.forEach(f => f.classList.add(f.textContent === ".squad/decisions.md" ? "kept" : "gone"));
+          rhState.textContent = "task done · decisions kept";
+          rhState.classList.remove("on");
+          sfx.pop(0);
+        },
+      ],
+    ].sort((a, b) => a[0] - b[0]);
+    let t0 = 0,
+      ev = 0;
+    slides.push({
+      group: "process",
+      notes:
+        "What: A synthetic task, repository and squad with illustrative animation. A dark-mode task arrives with a Squad from the open-source github/squad project: human-led AI agents for design, frontend, accessibility and record keeping, stored as plain files under .squad. The squad pairs with the developer, shown as Mona, in their own session, not as a workflow.\nWhy: Instead of developers hunting for tools and experts, the task brings its helpers; the developer stays in charge, and decisions remain in the repository.\nWhen: Consider it for tasks that repeatedly need the same specialist checks.",
+      enter() {
+        t0 = 0;
+        ev = 0;
+        reset();
+      },
+      // the task done, the squad gone and its decisions kept
+      still() {
+        reset();
+        for (ev = 0; ev < EV.length;) EV[ev++][1]();
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        let e = t - t0;
+        if (e > LOOP) {
+          t0 = t;
+          e = 0;
+          ev = 0;
+          reset();
+        }
+        while (ev < EV.length && EV[ev][0] <= e) EV[ev++][1]();
+      },
+      el: h(
+        "section",
+        { class: "slide psd" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Illustrative · the task ships with its team"), h("h2", {}, letters("Push "), letters("SDLC", "l-grad"))),
+        h("div", { class: "psd-tag" }, "Pull: you hunt for tools, docs and experts. ", h("b", {}, "Push: the task arrives with a squad that boosts your process.")),
+        task,
+        arrow,
+        repo,
+        pkg
       ),
     });
   }

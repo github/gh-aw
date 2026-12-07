@@ -1445,6 +1445,27 @@ personas, role-play, evals, prompt truncation, scoring, guidance, show evidence
 - Scoring answers is one thing. Is there a twist here?
 - It re-runs one on a truncated guidance prefix to find rules the cut hides. Copilot moves them up, and the next run re-scores.
 
+### Push SDLC {#push-sdlc}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A task arrives with its own squad of human-led AI agents that join the developer's repository, pair with them, then step back and leave their decisions behind.
+
+#### Keywords
+
+squad, team, pairing, SDLC, AI agents, onboarding
+
+#### Captions
+
+- A different kind of team pattern now: help that arrives with the task.
+- Each task comes with its own squad of human-led AI agents that join the developer's repository.
+- So do those agents simply take over the work entirely?
+- They pair with the developer, then step back and leave their decisions behind.
+
 ### Speech To Agent {#speech-to-agent}
 
 #### Notes
@@ -2356,56 +2377,6 @@ YAML, IaC, runners, actions, enterprise controls, compile, show evidence
 - What about the controls enterprises already depend on?
 - Those stay in place, and the agent keeps running behind the firewall.
 
-### Your traces go to your collector {#opentelemetry}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Agentic workflows always record OpenTelemetry spans locally and can export them over OTLP to a collector you run, configured per workflow in frontmatter or once as an organization default; a collector outage never fails a run.
-
-#### Keywords
-
-OTel, OTLP, OpenTelemetry, traces, spans, telemetry, observability, collector, otel.jsonl, observability.otlp, frontmatter endpoint, GH_AW_DEFAULT_OTLP_ENDPOINT, GH_AW_DEFAULT_OTLP_HEADERS, organization default, opt out, masked headers, AI credits, alerts, boundary map, show evidence
-
-#### Captions
-
-- Every agentic workflow run already records OpenTelemetry spans to a local file. So where can those traces actually go?
-- Add an endpoint in the workflow frontmatter, and its spans stream to the collector you run, with the auth headers masked.
-- Do we have to edit every workflow to switch that on?
-- No. One organization default covers every workflow without its own config. And if your collector goes down, the export fails quietly and the run still succeeds.
-
-#### Visualization
-
-slide-type: diagram
-techniques: flow-diagram, bar-chart
-composition: single
-animation: staged-transition, ambient
-devices: annotation, highlight, direct-labels, reference-line, evidence-drill
-
-### Distributed tracing {#distributed-tracing}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-One shared trace follows a task from its workflow runs and jobs through agent sessions, tool calls, retries and dispatched runs in other repositories, with outcomes and cost on every span.
-
-#### Keywords
-
-traces, spans, OpenTelemetry, cross-repo, cost, observability
-
-#### Captions
-
-- Tracing a task from start to finish, let's follow one shared trace.
-- That trace covers workflow runs and jobs, agent sessions, tool calls, retries and dispatched runs in other repositories.
-- And can you see what each step cost?
-- Yes, outcomes and cost are recorded on every span, so nothing hides in the gaps.
-
 ### GitHub-native governance {#github-native-governance}
 
 #### Notes
@@ -2443,7 +2414,7 @@ self-hosted runners, first-class support, runs-on, runs-on-slim, require_self_ho
 
 #### Captions
 
-- Point an agentic workflow at your self-hosted runners with runs-on, and only the agent job moves: five generated jobs still run on GitHub-hosted runners.
+- So where do those jobs actually run? Point a workflow at your self-hosted runners with runs-on, and only the agent job moves: five generated jobs still run on GitHub-hosted runners.
 - Turn on require self-hosted runners in aw dot json, and the compiler fails, naming every job that would leave your runners.
 - Add runs-on-slim and a detection runner: all six jobs select your runners, and the compile passes.
 - Self-hosted is first class: rootless installs, Actions Runner Controller with Docker-in-Docker, Node set up for you, and air-gapped mirrors. Host isolation stays yours.
@@ -2494,8 +2465,8 @@ multi-repo, cross-repo, pull requests, GitHub App, checkout, allowlist
 
 #### Captions
 
-- Big changes across many repositories, and one run that handles them all.
-- The run checks out several repositories with a read-only GitHub App, and the agent edits them without any token.
+- What if one change has to land in many repositories at once? One run handles them all.
+- It checks out several repositories with a read-only GitHub App, and the agent edits them without any token.
 - Then who actually opens the pull requests at the end?
 - The safe-outputs job, using a second write-capable GitHub App, opens one per allowlisted repository.
 
@@ -2515,62 +2486,10 @@ OIDC, credentials, broker, short-lived, secrets, identity, show evidence
 
 #### Captions
 
-- On security, an experimental way to keep long-lived secrets out of repositories.
+- And what about credentials for services outside GitHub? There is an experimental way to keep long-lived secrets out of repositories.
 - A deployment-owned broker verifies a job's OIDC identity before handing out anything.
 - And what does the job get back once it checks out?
 - A short-lived credential, so no long-lived secret has to be stored in the repository.
-
-### SBOM and AgBOM {#agentic-sbom}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-An opt-in CycloneDX 1.7 workflow SBOM bound to each compiled lock lists what agents declare, and a full single-run audit exports a native ACS Inspect AgBOM of what one run used, linked to the SBOM of the historical lock that ran, never the current checkout. Read together they expose the gap between declared and used components as NIST SSDF evidence, with session checkpoints showing integrity rather than identity and no ACS or SSDF conformance claim.
-
-#### Keywords
-
-SBOM, OBOM, AgBOM, CycloneDX, ACS, Agent Control Standard, ACS Inspect, run.obom.agbom.json, lock.cdx.json, gh aw compile --sbom, gh aw audit, declared vs used, least privilege, unused MCP tools, historical lock, sbom_ref, BOM-Link, lock_sha256, x-gh-aw.usage, SSDF, NIST SP 800-218, provenance, supply chain, compliance, UAS checkpoint, integrity, software bill of materials, agent bill of materials, unit chart, show evidence
-
-#### Captions
-
-- Compile with the SBOM flag and every lock gets a CycloneDX bill of materials: one cell per action, container, engine, MCP server, tool and skill it declares, bound to that lock's hash.
-- Anything the compiler cannot resolve stays marked as unknown, never guessed.
-- But which of those did the agent actually use, on the lock that really ran?
-- A full audit of one run exports an ACS Inspect agent bill of materials, linked to that historical lock's SBOM when recoverable, and marks what the run used: here only 3 of 12 declared MCP tools. Its session checkpoint shows integrity, not identity, and none of it claims ACS or SSDF conformance.
-
-#### Visualization
-
-slide-type: data
-analytical-intent: part-to-whole, comparison
-narrative-pattern: contrast, reveal
-techniques: unit-chart, timeline
-composition: superposed
-animation: staged-transition
-devices: annotation, direct-labels, highlight, evidence-drill
-
-### Push SDLC {#push-sdlc}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-A task arrives with its own squad of human-led AI agents that join the developer's repository, pair with them, then step back and leave their decisions behind.
-
-#### Keywords
-
-squad, team, pairing, SDLC, AI agents, onboarding
-
-#### Captions
-
-- A different kind of team pattern now: help that arrives with the task.
-- Each task comes with its own squad of human-led AI agents that join the developer's repository.
-- So do those agents simply take over the work entirely?
-- They pair with the developer, then step back and leave their decisions behind.
 
 ### Connectors {#connectors}
 
@@ -2588,7 +2507,7 @@ third-party, integrations, Slack, Jira, connectors, services, show evidence
 
 #### Captions
 
-- On integrations: experimental connectors for your favorite third-party services.
+- So which outside services can a workflow reach? Any of them, through experimental connectors.
 - A connector declares everything a third-party service offers, all in one place.
 - Does every workflow get all of that access?
 - No, a workflow imports the connector and selects only the reads and writes it needs.
@@ -2645,6 +2564,87 @@ webhooks, external events, receiver, dispatch, integrations, CAO, gh cao, resear
 - It is a hosted receiver, a gh cao research prototype, that authenticates external and GitHub events.
 - And what happens once an incoming event has been verified?
 - It matches declared subscriptions and dispatches verified batches to a workflow, still treated as untrusted input.
+
+### Your traces go to your collector {#opentelemetry}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows always record OpenTelemetry spans locally and can export them over OTLP to a collector you run, configured per workflow in frontmatter or once as an organization default; a collector outage never fails a run.
+
+#### Keywords
+
+OTel, OTLP, OpenTelemetry, traces, spans, telemetry, observability, collector, otel.jsonl, observability.otlp, frontmatter endpoint, GH_AW_DEFAULT_OTLP_ENDPOINT, GH_AW_DEFAULT_OTLP_HEADERS, organization default, opt out, masked headers, AI credits, alerts, boundary map, show evidence
+
+#### Captions
+
+- Once a workflow runs, can you see what it did? Every run already records OpenTelemetry spans to a local file. So where can those traces go?
+- Add an endpoint in the workflow frontmatter, and its spans stream to the collector you run, with the auth headers masked.
+- Do we have to edit every workflow to switch that on?
+- No. One organization default covers every workflow without its own config. And if your collector goes down, the export fails quietly and the run still succeeds.
+
+#### Visualization
+
+slide-type: diagram
+techniques: flow-diagram, bar-chart
+composition: single
+animation: staged-transition, ambient
+devices: annotation, highlight, direct-labels, reference-line, evidence-drill
+
+### Distributed tracing {#distributed-tracing}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+One shared trace follows a task from its workflow runs and jobs through agent sessions, tool calls, retries and dispatched runs in other repositories, with outcomes and cost on every span.
+
+#### Keywords
+
+traces, spans, OpenTelemetry, cross-repo, cost, observability
+
+#### Captions
+
+- Tracing a task from start to finish, let's follow one shared trace.
+- That trace covers workflow runs and jobs, agent sessions, tool calls, retries and dispatched runs in other repositories.
+- And can you see what each step cost?
+- Yes, outcomes and cost are recorded on every span, so nothing hides in the gaps.
+
+### SBOM and AgBOM {#agentic-sbom}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An opt-in CycloneDX 1.7 workflow SBOM bound to each compiled lock lists what agents declare, and a full single-run audit exports a native ACS Inspect AgBOM of what one run used, linked to the SBOM of the historical lock that ran, never the current checkout. Read together they expose the gap between declared and used components as NIST SSDF evidence, with session checkpoints showing integrity rather than identity and no ACS or SSDF conformance claim.
+
+#### Keywords
+
+SBOM, OBOM, AgBOM, CycloneDX, ACS, Agent Control Standard, ACS Inspect, run.obom.agbom.json, lock.cdx.json, gh aw compile --sbom, gh aw audit, declared vs used, least privilege, unused MCP tools, historical lock, sbom_ref, BOM-Link, lock_sha256, x-gh-aw.usage, SSDF, NIST SP 800-218, provenance, supply chain, compliance, UAS checkpoint, integrity, software bill of materials, agent bill of materials, unit chart, show evidence
+
+#### Captions
+
+- Can you prove what actually ran? Compile with the SBOM flag and every lock gets a CycloneDX bill of materials: one cell per action, container, engine, MCP server, tool and skill it declares, bound to that lock's hash.
+- Anything the compiler cannot resolve stays marked as unknown, never guessed.
+- But which of those did the agent actually use, on the lock that really ran?
+- A full audit of one run exports an ACS Inspect agent bill of materials, linked to that historical lock's SBOM when recoverable, and marks what the run used: here only 3 of 12 declared MCP tools. Its session checkpoint shows integrity, not identity, and none of it claims ACS or SSDF conformance.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison
+narrative-pattern: contrast, reveal
+techniques: unit-chart, timeline
+composition: superposed
+animation: staged-transition
+devices: annotation, direct-labels, highlight, evidence-drill
 
 ### Central Agentic Ops {#central-agentic-ops}
 
