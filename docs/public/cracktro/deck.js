@@ -3888,6 +3888,52 @@
   .gcat-d dd em { display: block; margin-top: 6px; font-style: normal; color: #d1d7e0; }
   .gcat-y { margin: 0; padding: 12px 18px; border-radius: 10px; background: #161b22; border: 1px solid #3d444d; font: 500 19px/1.35 var(--mono); color: #f0f6fc; white-space: pre; }
 
+  /* --- delivered is not adopted (dna-): every retained delivery flowing to its adoption state; only a person's yes lit --- */
+  /* one accent (blue) for the human yes; orange plus a cross for rejected; hatching for missing evidence */
+  .dna { --lg: #79c0ff; }
+  .dna .slide-head h2 { font-size: 84px; }
+  .dna-svg { position: absolute; left: 110px; top: 250px; width: 1320px; height: 680px; overflow: visible; }
+  .dna-svg text { font-family: var(--sans); fill: #d1d7e0; }
+  .dna-src rect { fill: #9198a1; transition: fill .5s; }
+  .dna-src text.n { font: 700 56px/1 var(--sans); fill: #f0f6fc; }
+  .dna-src text.u, .dna-src text.x { font: 600 19px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; fill: #9198a1; }
+  .dna-src text.x { font-size: 16px; letter-spacing: .02em; text-transform: none; }
+  /* step 0: every ribbon grows in one neutral grey (delivered looks alike); each step colours and labels its group */
+  .dna-r { transform-box: fill-box; transform-origin: left center; fill: #9198a1; fill-opacity: .22;
+    animation: dna-grow 1.1s cubic-bezier(.2,.9,.2,1) both; animation-delay: var(--d, 0s); transition: fill .5s, fill-opacity .5s, opacity .5s; }
+  @keyframes dna-grow { from { transform: scaleX(0); } to { transform: none; } }
+  .dna-node, .dna-lab { opacity: 0; transition: opacity .5s .2s; }
+  .dna-node { fill: #9198a1; }
+  .dna .on.dna-node, .dna .on.dna-lab { opacity: 1; }
+  .dna-r.on.k-sys { fill: #656c76; fill-opacity: .55; }
+  .dna-r.on.k-wait { fill: url(#dna-hatch); fill-opacity: 1; }
+  .dna-r.on.k-no { fill: #db6d28; fill-opacity: .6; }
+  .dna-r.on.k-yes { fill: #79c0ff; fill-opacity: .95; }
+  .dna-node.on.k-sys { fill: #9198a1; } .dna-node.on.k-wait { fill: #d1d7e0; } .dna-node.on.k-no { fill: #ffa657; } .dna-node.on.k-yes { fill: #cae8ff; }
+  .dna-lab .n { font: 700 32px/1 var(--sans); fill: #f0f6fc; }
+  .dna-lab .w { font: 600 21px/1 var(--sans); fill: #f0f6fc; }
+  .dna-lab .t { font: 500 16px/1 var(--mono); fill: #9198a1; }
+  .dna-lab .g { font: 700 20px/1 var(--mono); }
+  .dna-lab.k-no .g, .dna-lab.k-no .n { fill: #ffa657; }
+  .dna-lab.k-yes .g, .dna-lab.k-yes .n { fill: #79c0ff; }
+  .dna-lab path { fill: none; stroke: #656c76; stroke-width: 1.5; }
+  .dna[data-step="4"] .dna-r:not(.k-yes), .dna[data-step="4"] .dna-node:not(.k-yes), .dna[data-step="4"] .dna-lab:not(.k-yes) { opacity: .28; }
+  .dna[data-step="4"] .dna-src rect.k-yes { fill: #79c0ff; }
+  .dna[data-step="4"] .dna-r.k-yes { filter: drop-shadow(0 0 10px #79c0ffaa); }
+  .dna-call { position: absolute; left: 1450px; top: 300px; width: 360px; box-sizing: border-box; padding: 26px 28px; border-radius: 16px; background: #0d1117; border: 2px solid #3d444d; transition: border-color .4s; }
+  .dna-call b { display: block; font: 700 64px/1 var(--sans); color: #f0f6fc; }
+  .dna-call b small { font-size: 34px; color: #9198a1; margin-left: 10px; }
+  .dna-call p { margin: 14px 0 0; font: 500 24px/1.3 var(--sans); color: #d1d7e0; }
+  .dna-call p.s { font: 500 18px/1.35 var(--mono); color: #9198a1; }
+  .dna-call code { display: block; margin-top: 18px; padding: 10px 12px; border-radius: 8px; background: #161b22; border: 1px solid #3d444d; font: 500 15px/1.3 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .dna-call.yes { border-color: #79c0ff; }
+  .dna-call.yes b { color: #79c0ff; }
+  .dna-call.no { border-color: #db6d28; }
+  .dna-call.no b { color: #ffa657; }
+  .dna-foot { position: absolute; left: 110px; right: 110px; bottom: 96px; margin: 0; font: 500 18px/1.3 var(--mono); color: #9198a1; }
+  .dna-foot b, .dna-foot code { color: #f0f6fc; font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .dna-r { animation: none; } .dna-r, .dna-node, .dna-lab, .dna-src rect, .dna-call { transition: none; } }
+
   /* --- finale --- */
   .fin-bg { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; pointer-events: none; }
   .fin-bg h1 { margin: 0; font-size: 150px; line-height: 1.1; letter-spacing: -.01em; font-variation-settings: "wght" 700, "wdth" var(--wdth); white-space: nowrap;
@@ -19816,6 +19862,156 @@
           return true;
         }
         return false;
+      },
+    });
+  }
+
+  // Delivered is not adopted: every retained gh-aw delivery in the Metrics Collector's lifecycle ledger, flowing from DELIVERED to its adoption state; only the thin ribbon a person accepted counts toward value
+  {
+    resetIndex();
+    // measured: metrics/lifecycle.json totals (refresh/delivered-is-not-adopted.md)
+    const DELIVERED = 5250,
+      PR = [103, 142];
+    // [key, count, kind, step it appears, label, note]; top to bottom
+    const ROWS = [
+      ["human", 164, "yes", 4, "accepted by a person", "the only adoption value counts"],
+      ["bot", 11, "sys", 1, "bot merge or legacy rule", "3 bot merges · 8 legacy records"],
+      ["delivery", 2972, "sys", 1, "accepted at delivery", "comments, reviews, labels: no person"],
+      ["na", 842, "sys", 1, "not applicable", "ledger, memory, coverage uploads"],
+      ["pending", 65, "wait", 2, "pending", "still open, awaiting a decision"],
+      ["unknown", 717, "wait", 2, "unknown", "no evidence yet: not a zero"],
+      ["rejected", 479, "no", 3, "rejected", "closed, unmerged or reversed"],
+    ];
+    const pct = n => ((n * 100) / DELIVERED).toFixed(1) + "%";
+    const sum = s => ROWS.filter(r => r[3] === s).reduce((a, r) => a + r[1], 0);
+    const fmt = n => n.toLocaleString("en-US");
+    const CALL = [
+      ["", fmt(DELIVERED), "", "outputs a safe output actually applied", "requests, previews, skips and failures never count as delivered"],
+      ["", fmt(sum(1)), pct(sum(1)), "adopted with no person asked", "delivery itself was the decision, or bookkeeping"],
+      ["", fmt(sum(2)), pct(sum(2)), "no answer yet", "missing evidence is unknown, never zero"],
+      ["no", fmt(sum(3)), pct(sum(3)), "rejected", "closed without merge, not planned or reversed"],
+      ["yes", fmt(ROWS[0][1]), pct(ROWS[0][1]), "adopted by a person: the only outputs value counts", `pull requests: ${PR[0]} of ${PR[1]} merged by a person`],
+    ];
+    const LAST = CALL.length - 1;
+    // geometry (SVG units = stage px): source bar at x 0..44, targets at x 860..884, labels from x 904
+    const TOP = 80,
+      H = 540,
+      GAP = 20,
+      SX = 44,
+      TX = 860,
+      k = (H - GAP * (ROWS.length - 1)) / DELIVERED;
+    let sy = TOP,
+      ty = TOP;
+    const geo = ROWS.map(r => {
+      const sh = (r[1] * H) / DELIVERED,
+        th = Math.max(3, r[1] * k);
+      const g = { s0: sy, s1: sy + sh, t0: ty, t1: ty + th };
+      sy += sh;
+      ty += th + GAP;
+      return g;
+    });
+    // labels: start at each node's centre, then push apart (70 px) and pull back above the floor
+    const ly = geo.map(g => (g.t0 + g.t1) / 2);
+    for (let i = 1; i < ly.length; i++) ly[i] = Math.max(ly[i], ly[i - 1] + 70);
+    ly[ly.length - 1] = Math.min(ly[ly.length - 1], 626);
+    for (let i = ly.length - 2; i >= 0; i--) ly[i] = Math.min(ly[i], ly[i + 1] - 70);
+    const MX = (SX + TX) / 2;
+    const ribbon = g => `M${SX} ${g.s0} C${MX} ${g.s0} ${MX} ${g.t0} ${TX} ${g.t0} L${TX} ${g.t1} C${MX} ${g.t1} ${MX} ${g.s1} ${SX} ${g.s1}Z`;
+    const GLYPH = { yes: "✓", no: "✕", wait: "?", sys: "·" };
+    const svg = `<svg class="dna-svg" viewBox="0 0 1320 680" role="img" aria-labelledby="dna-alt">
+      <title id="dna-alt">Measured: ${fmt(DELIVERED)} delivered outputs flowing to their adoption state. ${ROWS.map(r => `${r[4]} ${fmt(r[1])}`).join(", ")}.</title>
+      <defs><pattern id="dna-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#d1d7e0" fill-opacity=".14"/><rect width="4" height="10" fill="#d1d7e0" fill-opacity=".5"/></pattern></defs>
+      <g class="dna-src">
+        <text class="n" x="0" y="50">${fmt(DELIVERED)}</text><text class="u" x="${fmt(DELIVERED).length * 31 + 14}" y="48">delivered</text>
+        ${ROWS.map((r, i) => `<rect class="k-${r[2]}" x="0" y="${geo[i].s0}" width="${SX}" height="${geo[i].s1 - geo[i].s0 + 0.5}"/>`).join("")}
+        <text class="x" x="0" y="${TOP + H + 40}">requests · staged previews · failed handlers: not delivered</text>
+      </g>
+      ${ROWS.map((r, i) => `<path class="dna-r k-${r[2]}" data-s="${r[3]}" style="--d:${(i % 3) * 0.08}s" d="${ribbon(geo[i])}"/>`).join("")}
+      ${ROWS.map((r, i) => `<rect class="dna-node k-${r[2]}" data-s="${r[3]}" x="${TX}" y="${geo[i].t0}" width="24" height="${geo[i].t1 - geo[i].t0}" rx="2"/>`).join("")}
+      ${ROWS.map((r, i) => {
+        const c = (geo[i].t0 + geo[i].t1) / 2;
+        return `<g class="dna-lab k-${r[2]}" data-s="${r[3]}"><path d="M${TX + 28} ${c} C${TX + 40} ${c} ${TX + 36} ${ly[i] - 6} ${TX + 48} ${ly[i] - 6}"/>
+          <text x="${TX + 54}" y="${ly[i]}"><tspan class="g">${GLYPH[r[2]]}</tspan><tspan class="n" dx="10">${fmt(r[1])}</tspan><tspan class="w" dx="12">${r[4]}</tspan></text>
+          <text class="t" x="${TX + 84}" y="${ly[i] + 24}">${r[5]}</text></g>`;
+      }).join("")}
+    </svg>`;
+    const wrap = h("div", {});
+    wrap.innerHTML = svg;
+    const call = h("div", { class: "dna-call", "aria-live": "polite" });
+    let step = 0;
+    const sec = h("section", { class: "slide dna", "aria-label": "Delivered is not adopted: every retained delivery by adoption state" });
+    function apply() {
+      sec.dataset.step = String(step);
+      for (const n of sec.querySelectorAll("[data-s]")) n.classList.toggle("on", +n.dataset.s <= step);
+      const [kind, big, share, line, sub] = CALL[step];
+      call.className = "dna-call" + (kind ? " " + kind : "");
+      const kids = [h("b", {}, big, ...(share ? [h("small", {}, share)] : [])), h("p", {}, line), h("p", { class: "s" }, sub)];
+      if (step === LAST) kids.push(h("code", {}, "gh aw logs --adoption --json"));
+      call.replaceChildren(...kids);
+    }
+    sec.append(
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Delivery & adoption · every gh-aw workflow"), h("h2", {}, letters("Delivered is not adopted", "l-grad"))),
+      wrap.firstElementChild,
+      call,
+      h(
+        "p",
+        { class: "dna-foot" },
+        h("b", {}, "Measured"),
+        " · gh-aw retained deliveries 17 Nov – 3 Dec 2026 · snapshot 7 Dec 2026 · ",
+        h("code", {}, "metrics/lifecycle.json"),
+        " · partial coverage: 841 runs unavailable"
+      )
+    );
+    slides.push({
+      id: "delivered-is-not-adopted",
+      group: "engineering",
+      evidence: {
+        kind: "markdown",
+        title: "Only a person's adoption counts toward value",
+        file: "docs/src/content/docs/reference/delivery-adoption.md",
+        first: 85,
+        lines: [
+          "Other registered publications, mutations, and delegations can explicitly adopt",
+          "at delivery when their rule permits it. Such records carry",
+          '`acceptance_kind: "fallback_delivery"` and `human_verified: false`; they are not',
+          "human approvals. Supported effect adapters can subsequently observe retention or",
+          "reversal. Other proposal types retain pending/unobserved coverage until their",
+          "provider adapter is implemented.",
+          "",
+          "Summaries separate `accepted_human`, `accepted_automation`, and",
+          "`accepted_delivery_fallback`. Value attribution counts only `explicit_human`",
+          "adoption.",
+        ],
+        mark: [92, 93],
+        note: "Delivery and adoption are separate facts; of every accepted kind, only a person's explicit decision feeds attributed value.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/delivery-adoption.md?plain=1#L85-L94",
+      },
+      notes:
+        "What: Every output gh-aw's own workflows delivered and still retain, 5,250 between 17 Nov and 3 Dec 2026, followed to its adoption state in the Metrics Collector's lifecycle ledger (snapshot 7 Dec 2026). Delivery means a safe output was actually applied; adoption is a separate decision under a versioned rule per output type.\nWhy: 2,972 were accepted at delivery (comments, reviews, labels, assignments), 842 are bookkeeping, 11 were bot merges or legacy records, 782 are pending or have no evidence yet, 479 were rejected and 164 (3.1%) were accepted by a person; pull requests did best, 103 of 142 merged by a person. Value attribution counts only that human yes.\nWhen: Measure your own fleet with gh aw logs --adoption --json before claiming value. Coverage is partial: 841 runs had unavailable evidence, so unknown is not zero.",
+      el: sec,
+      enter(dir) {
+        step = dir < 0 ? LAST : 0;
+        apply();
+        // restart the grow animation each visit
+        for (const r of sec.querySelectorAll(".dna-r")) {
+          r.style.animation = "none";
+          void r.getBoundingClientRect();
+          r.style.animation = "";
+        }
+      },
+      steps: () => [step, LAST],
+      onNext() {
+        if (step >= LAST) return false;
+        step++;
+        apply();
+        sfx.pop(step * 2);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        step--;
+        apply();
+        return true;
       },
     });
   }

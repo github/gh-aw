@@ -73,6 +73,7 @@ Show evidence excerpts are not measured data: add, check and re-pin them with `r
 | Token efficiency is security | `refresh/token-efficiency-is-security.md` |
 | From Delivery to Value | `refresh/from-delivery-to-value.md` |
 | Deliver · Accept · Attribute | `refresh/deliver-accept-attribute.md` |
+| Delivered is not adopted | `refresh/delivered-is-not-adopted.md` |
 | Continuous Web Accessibility | `refresh/continuous-web-accessibility.md` |
 | Road to GA | `refresh/road-to-ga.md` |
 | Instrument · Debug · Repeat | `refresh/instrument-debug-repeat.md` |

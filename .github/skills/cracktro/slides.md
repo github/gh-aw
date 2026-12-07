@@ -2613,6 +2613,33 @@ ranked: 2026-12-06
 why: Drillable unit chart by question with measured snapshot and a clear '0 of 77 call a model' peak; an explanatory sentence is printed on the slide.
 fix: Drillable unit chart by question: drop the printed intro sentence (voice carries it); keep title 'Grade the session, not just the answer'.
 
+### Delivered is not adopted {#delivered-is-not-adopted}
+
+#### Summary
+
+Delivery and adoption are separate facts: a safe output that was applied is delivered, but most delivered outputs are accepted by rule, by automation or as bookkeeping, many have no evidence yet and some are rejected. Only a person's explicit acceptance counts toward value, so measure the thin ribbon of human adoption across the whole fleet before claiming value, and treat missing evidence as unknown, never zero.
+
+#### Keywords
+
+delivery, adoption, delivered vs adopted, adoption rate, output lifecycle, lifecycle ledger, Metrics Collector, accepted_human, explicit_human, accepted_automation, accepted_delivery_fallback, fallback delivery, rejected, pending, unknown, not applicable, partial coverage, value attribution, safe outputs, gh aw logs --adoption, sankey, flow, measured, fleet, show evidence
+
+#### Captions
+
+- Host: Every applied safe output counts as delivered. Over two weeks, gh-aw's own workflows delivered more than five thousand.
+- Builder: Most were accepted by rule at delivery: comments, reviews and labels. Others are bookkeeping. No person was asked.
+- Host: Hundreds have no answer yet. Missing evidence is unknown, not zero, and some outputs were rejected outright.
+- Builder: Only a person's yes counts toward value: about three in a hundred. Pull requests fared best. Measure that ribbon before you claim value.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: flow, part-to-whole
+narrative-pattern: reveal, contrast
+techniques: sankey
+composition: single
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+
 ### Turn Intent into Value {#turn-intent-into-value}
 
 #### Notes
