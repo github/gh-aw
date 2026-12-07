@@ -458,7 +458,7 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"author_file\":\".github/workflows/smoke-project.md\"}],\"system_item_count\":0,\"author_expressions\":{\"experiments.prompt_style_test\":\"GH_AW_EXPERIMENTS_PROMPT_STYLE_TEST\",\"experiments.prompt_style_test == \\\"concise\\\"\":\"GH_AW_EXPR_1E9C3764\",\"experiments.prompt_style_test == \\\"step_by_step\\\"\":\"GH_AW_EXPR_1730B518\"}}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"author_file\":\".github/workflows/smoke-project.md\"}],\"system_item_count\":0,\"author_expressions\":{\"experiments.prompt_style_test\":\"GH_AW_EXPERIMENTS_PROMPT_STYLE_TEST\",\"experiments.prompt_style_test == \\\"concise\\\"\":\"GH_AW_EXPR_1E9C3764\",\"experiments.prompt_style_test == \\\"step_by_step\\\"\":\"GH_AW_EXPR_1730B518\"},\"body_imports_in_place\":true}"
           GH_AW_PROMPT_CONTENT_0000: |
             {{#runtime-import .github/workflows/shared/pr-safe-output-defaults.md}}
           GH_AW_PROMPT_CONTENT_0001: |

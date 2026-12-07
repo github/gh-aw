@@ -353,7 +353,7 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"author_file\":\".github/workflows/dependabot-go-checker.md\"}],\"system_item_count\":0,\"author_expressions\":{\"experiments.prompt_style\":\"GH_AW_EXPERIMENTS_PROMPT_STYLE\",\"experiments.prompt_style == 'concise'\":\"GH_AW_EXPR_C643D108\",\"experiments.prompt_style == 'step_by_step'\":\"GH_AW_EXPR_E9B45441\",\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\"}}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"author_file\":\".github/workflows/dependabot-go-checker.md\"}],\"system_item_count\":0,\"author_expressions\":{\"experiments.prompt_style\":\"GH_AW_EXPERIMENTS_PROMPT_STYLE\",\"experiments.prompt_style == 'concise'\":\"GH_AW_EXPR_C643D108\",\"experiments.prompt_style == 'step_by_step'\":\"GH_AW_EXPR_E9B45441\",\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\"},\"body_imports_in_place\":true}"
           GH_AW_PROMPT_CONTENT_0000: |
             {{#runtime-import .github/workflows/shared/reporting.md}}
           GH_AW_PROMPT_CONTENT_0001: |
