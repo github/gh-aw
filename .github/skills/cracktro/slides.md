@@ -2438,7 +2438,7 @@ composition: juxtaposed
 animation: staged-transition
 devices: annotation, highlight, direct-labels, evidence-drill
 
-### GitHub App permissions {#github-app-permissions}
+### Every gate must agree before an agent's request becomes a write {#github-app-permissions}
 
 #### Notes
 
@@ -2446,18 +2446,29 @@ illustrative
 
 #### Summary
 
-A GitHub App installed on selected repositories mints short-lived scoped tokens, keeping the agent read-only and leaving writes to trusted safe-output jobs in each repository.
+A GitHub App turns an agent's request into a write only when nested scopes all agree: the App must be installed on the repository, the per-job installation token must list it in repositories:, the token's permissions follow the job's permissions: so the agent job stays read-only, and the safe-outputs job writes only declared output types within their target and max count, with a short-lived token revoked at job end.
 
 #### Keywords
 
-GitHub App, tokens, installation token, scoped, permissions, least privilege, show evidence
+GitHub App, installation, installation token, short-lived token, token revocation, repositories, permissions, permission-*, least privilege, read-only agent, write permissions rejected, safe-outputs, safe-outputs.github-app, tools.github.github-app, allowed-repos, target-repo, max, scope, personal access token, PAT, blast radius, show evidence
 
 #### Captions
 
-- Back to security: how agentic workflows handle permissions with a GitHub App.
-- The app is installed on selected repositories and mints short-lived, scoped tokens.
-- So does the agent get to write with those tokens?
-- No. The agent stays read-only, and writes are left to trusted safe-output jobs in each repository.
+- Which identity touches your repositories? A GitHub App, and every request it carries must pass four rings before it becomes a write.
+- Read the billing repository? Refused: the App isn't installed there.
+- Read web? Refused: this run's token was minted for api only.
+- Push a commit to api? Refused: the agent's token is read-only, and the compiler rejects write permissions on the agent job.
+- Open an issue? Refused: the workflow never declared that safe output.
+- A comment on api passes every ring, so the safe-outputs job writes it, and its token is revoked when the job ends. But what if one change has to land in many repositories at once?
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: anomaly, accumulation
+techniques: custom:scope-rings, custom:request-console
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Multi-repo PRs {#multi-repo-prs}
 

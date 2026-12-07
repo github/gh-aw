@@ -1039,7 +1039,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
   ["Agentic jobs answer to the same rules as any other job", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
   ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
-  ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
+  ["Every gate must agree before an agent's request becomes a write", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
   ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
   ["Hyperscale Agentics", "A real shared OTLP import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14"],
   ["One dispatcher, one repo per worker, one mission per prompt", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
@@ -1329,8 +1329,8 @@ test.describe("agentic engineering slides", () => {
 
 test("places the enterprise tracing, access and event slides beside their neighbours", async ({ page }) => {
   expect(slideNo("Distributed tracing")).toBe(slideNo("Your traces go to your collector") + 1);
-  expect(slideNo("GitHub App permissions")).toBe(slideNo("Every job runs on your runners, and the compiler enforces it") + 1);
-  expect(slideNo("Multi-repo PRs")).toBe(slideNo("GitHub App permissions") + 1);
+  expect(slideNo("Every gate must agree before an agent's request becomes a write")).toBe(slideNo("Every job runs on your runners, and the compiler enforces it") + 1);
+  expect(slideNo("Multi-repo PRs")).toBe(slideNo("Every gate must agree before an agent's request becomes a write") + 1);
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
   expect(slideNo("Entra trades OIDC for Azure tokens")).toBe(slideNo("Connectors") + 1);
   expect(slideNo("Outside events arrive verified, batched and untrusted")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
@@ -1341,7 +1341,7 @@ test("places the enterprise tracing, access and event slides beside their neighb
   page.on("pageerror", error => errors.push(error.message));
   const NEW: [string, string | null][] = [
     ["Distributed tracing", null],
-    ["GitHub App permissions", null],
+    ["Every gate must agree before an agent's request becomes a write", null],
     ["Multi-repo PRs", null],
     ["OIDC token broker", "Experimental"],
     ["Outside events arrive verified, batched and untrusted", "Experimental"],

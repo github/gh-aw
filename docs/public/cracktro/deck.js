@@ -4307,7 +4307,29 @@
   .xsv .mrp-c { fill: #e6edf3; font: 500 22px var(--mono); }
   .xsv .mrp-t { fill: #f0f6fc; font: 700 36px var(--sans); }
   .xsv .mrp-m { fill: #e6edf3; font: 500 22px var(--mono); }
-  .gap .cell.probe rect { stroke: #f0f6fc; stroke-width: 3; }
+  /* --- github-app-permissions: five illustrative requests, each stopped by the one scope ring that refuses it --- */
+  .gpr { --lg: #79c0ff; }
+  .gpr .slide-head h2 { font-size: 80px; }
+  .xsv .gpr-ring { fill: #161b2299; stroke: #3d444d; stroke-width: 2; stroke-dasharray: 10 8; transition: stroke .4s, filter .4s; }
+  .xsv .gpr-ring.hit { stroke: #db6d28; stroke-dasharray: none; filter: drop-shadow(0 0 12px #db6d2866); }
+  .xsv .gpr-core .gpr-ring { fill: #0d1117; }
+  .xsv .gpr-core .gpr-ring.hit { stroke: #4493f8; fill: #4493f814; filter: drop-shadow(0 0 14px #4493f866); }
+  .xsv .gpr-rl { fill: #9198a1; transition: fill .4s; }
+  .xsv .gpr-rl.hit { fill: #ffa657; }
+  .xsv .gpr-core .gpr-rl.hit { fill: #79c0ff; }
+  .xsv .gpr-tag { opacity: 0; transition: opacity .4s; }
+  .xsv .hit .gpr-tag, .xsv .gpr-rl.hit .gpr-tag { opacity: 1; }
+  .xsv .gpr-cw { opacity: 0; transition: opacity .5s .5s; }
+  .xsv .gpr-core.hit .gpr-cw { opacity: 1; }
+  .xsv .gpr-rq { fill: #e6edf3; font: 500 22px var(--mono); }
+  .xsv .gpr-v { font: 600 19px var(--mono); }
+  .xsv .gpr-row.on:not(.now) { opacity: .5; }
+  .xsv .gpr-ln { fill: none; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .8s cubic-bezier(.4, 0, .2, 1); }
+  .xsv .on .gpr-ln { stroke-dashoffset: 0; }
+  .xsv .gpr-dot { opacity: 0; transition: opacity .3s .7s; }
+  .xsv .on .gpr-dot { opacity: 1; }
+  .xsv .gpr-pk.on:not(.now) { opacity: .45; }
+  @media (prefers-reduced-motion: reduce) { .xsv .gpr-ln, .xsv .gpr-dot, .xsv .gpr-cw { transition: none; } }
   /* --- operator-owned infrastructure: every generated job moves from GitHub-hosted to your self-hosted runners --- */
   .oin { --lg: #79c0ff; }
   .oin .slide-head h2 { font-size: 80px; }
@@ -22306,88 +22328,94 @@
     });
   }
 
-  // GitHub App permissions: one App installed on selected repositories mints short-lived, scoped tokens; the agent reads,
-  // a separate safe-outputs writer writes only where its token reaches, and a request for another repository is refused
+  // Every gate must agree before an agent's request becomes a write: five illustrative requests from one run each travel
+  // one ring deeper: App installation, token repositories, token permissions (agent read-only), declared safe outputs;
+  // only the last reaches the core, where the safe-outputs job writes it with a token revoked at job end
   {
     resetIndex();
-    const COLS = ["contents", "issues", "pull-requests", "actions"];
-    const CX = j => 1000 + j * 150;
-    // [who, repo, cells (r read · w write · - not requested · x refused), reason, y]
-    const ROWS = [
-      ["agent", "octo-org/api", "rrr-", "allowed", 112],
-      ["agent", "octo-org/web", "rrr-", "allowed", 156],
-      ["agent", "octo-org/billing", "xxxx", "app not installed", 200],
-      ["writer", "octo-org/api", "www-", "allowed", 294],
-      ["writer", "octo-org/web", "xxxx", "token: api only", 338],
-      ["writer", "octo-org/billing", "xxxx", "app not installed", 382],
+    const B = "#79c0ff",
+      O = "#ffa657",
+      LAST = 5;
+    // scope rings, outer to inner: [label, refusal tag]
+    const RINGS = [
+      ["GitHub App installation · selected repos", "✗ refused"],
+      ["token repositories: · api", "✗ refused"],
+      ["token permissions: · agent read-only", "✗ refused"],
+      ["safe-outputs: · type · max", "✗ refused"],
     ];
-    const CELL = { r: ["read", "#79c0ff"], w: ["write", "#d29922"], "-": ["—", "#656c76"], x: ["✗", "#ffa657"] };
+    // [actor, illustrative request, verdict, stop y inside the rings]
+    const REQS = [
+      ["agent", "read octo-org/billing", "✗ App not installed on billing", 124],
+      ["agent", "read octo-org/web", "✗ token minted for api only", 246],
+      ["agent", "push a commit to api", "✗ agent token is read-only", 368],
+      ["safe output", "create_issue in api", "✗ create-issue not declared", 490],
+      ["safe output", "add_comment on api #12", "✓ written by the safe_outputs job", 440],
+    ];
+    const rx = i => 760 + i * 70,
+      ry = i => i * 56;
     let g = "";
-    // installation and tokens
-    g += `<g data-s="0" style="--hc:#4493f8"><rect class="card" x="0" y="20" width="460" height="280" rx="16" style="stroke:#4493f8;stroke-width:2"/>`;
-    g += `<text class="k" x="24" y="58" style="fill:#4493f8">GitHub App · octo-org</text><text class="t" x="24" y="94">installed on selected repos</text>`;
-    g += [
-      ["✓ octo-org/api", "#79c0ff"],
-      ["✓ octo-org/web", "#79c0ff"],
-      ["✗ octo-org/billing · not selected", "#ffa657"],
-    ]
-      .map(([l, c], j) => `<text class="m" x="24" y="${140 + j * 36}" style="fill:${c}">${l}</text>`)
-      .join("");
-    g += `<text x="24" y="268">client-id + private-key in secrets</text></g>`;
-    const TOK = [
-      [330, "agent job · tools.github", "#79c0ff", "read: contents, issues, PRs", "repositories: [api, web]"],
-      [510, "safe-outputs job · writer", "#d29922", "write: contents, issues, PRs", "repositories: [api]"],
-    ];
-    TOK.forEach(([y, k, c, a, b], i) => {
-      g += `<g data-s="1" style="--hc:${c}"><rect class="card" x="0" y="${y}" width="460" height="160" rx="14" style="stroke:${c}"/><text class="k" x="24" y="${y + 34}" style="fill:${c}">${k}</text><text class="m" x="24" y="${y + 68}">${a}</text><text class="m" x="24" y="${y + 96}">${b}</text>`;
-      g += `<rect x="24" y="${y + 116}" width="412" height="10" rx="5" fill="#30363d"/><rect class="ttl" data-ttl="${i}" x="24" y="${y + 116}" width="412" height="10" rx="5" fill="${c}"/><text x="24" y="${y + 148}" style="font-size:14px">installation token · revoked at job end</text></g>`;
+    RINGS.forEach(([l, tag], i) => {
+      g += `<g class="gpr-r" data-r="${i}"><rect class="gpr-ring" x="${rx(i)}" y="${ry(i)}" width="${940 - i * 140}" height="${700 - i * 112}" rx="22"/>`;
+      g += `<text class="k gpr-rl" x="${rx(i) + 20}" y="${ry(i) + 36}">${i + 1} · ${l}<tspan class="gpr-tag" dx="14">${tag}</tspan></text></g>`;
     });
-    // permission matrix
-    g += `<g data-s="0">${COLS.map((c, j) => `<text class="k" x="${CX(j)}" y="40" text-anchor="middle">${c}</text>`).join("")}<text class="k" x="1530" y="40">gate</text></g>`;
-    g += `<text class="k" data-s="1" x="520" y="76" style="fill:#79c0ff">agent · read-only</text><text class="k" data-s="1" x="520" y="258" style="fill:#d29922">safe outputs · writer</text>`;
-    ROWS.forEach(([who, repo, cells, why, y], i) => {
-      let row = `<text class="m" x="540" y="${y + 6}">${repo}</text>`;
-      [...cells].forEach((v, j) => {
-        const [t, c] = CELL[v];
-        row += `<g class="cell" data-cell="${i}-${j}"><rect x="${CX(j) - 65}" y="${y - 18}" width="130" height="36" rx="8" fill="${c}22" stroke="${c}66"/><text x="${CX(j)}" y="${y + 6}" text-anchor="middle" style="fill:${c}">${t}</text></g>`;
-      });
-      row += `<text x="1530" y="${y + 6}" style="fill:${why === "allowed" ? "#9198a1" : "#ffa657"}">${why}</text>`;
-      g += `<g data-s="1">${row}</g>`;
-    });
-    // requests checked against the matrix
-    const LOG = [
-      ["agent", "open a PR in api", 0, "read-only · it proposes, the writer acts", [0, 2]],
-      ["writer", "open a PR in api", 1, "write granted for api", [3, 2]],
-      ["writer", "comment in web", 0, "token minted for api only", [4, 1]],
-      ["agent", "read billing", 0, "App not installed there", [2, 0]],
-    ];
-    g += `<g data-s="1"><rect class="card" x="520" y="424" width="1180" height="266" rx="14"/><text class="k" x="548" y="460">requests</text></g>`;
-    LOG.forEach(([who, op, ok, why], j) => {
-      const y = 506 + j * 48,
-        c = ok ? "#79c0ff" : "#ffa657";
-      g += `<g class="x" data-s="${j + 2}" style="--hc:${c}"><text class="m" x="548" y="${y}" style="fill:${who === "agent" ? "#79c0ff" : "#d29922"}">${who}</text><text class="m" x="660" y="${y}">${op}</text><text class="m" x="930" y="${y}" style="fill:${c};font-weight:700">${ok ? "✓" : "✗"}</text><text class="m" x="970" y="${y}" style="fill:${c}">${why}</text></g>`;
+    g += `<g class="gpr-r gpr-core" data-r="4"><rect class="gpr-ring" x="1040" y="224" width="380" height="252" rx="22"/><text class="k gpr-rl" x="1062" y="262">the write<tspan class="gpr-tag" dx="14">✓ every ring agreed</tspan></text>`;
+    g += `<g class="gpr-cw"><text class="gpr-rq" x="1062" y="340" style="fill:${B}">comment posted · api #12</text><text class="m" x="1100" y="420">safe_outputs job writes</text><text class="m" x="1100" y="450">token revoked at job end</text></g></g>`;
+    // the request console
+    g += `<rect class="card" x="0" y="0" width="700" height="700" rx="16"/><text class="k" x="28" y="40" style="fill:${B}">one run · five requests</text>`;
+    REQS.forEach(([who, rq, v, ty], j) => {
+      const y = 92 + j * 122,
+        c = j < 4 ? O : B,
+        sy = y + 32,
+        stop = j < 4 ? rx(j) - 20 : 1072;
+      const d = sy === ty ? `M700 ${sy} H${stop}` : `M700 ${sy} C750 ${sy} 740 ${ty} 790 ${ty} H${stop}`;
+      g += `<g class="gpr-row x" data-s="${j + 1}" style="--hc:${c}"><text class="k" x="28" y="${y}">${j + 1} · ${who}</text><text class="gpr-rq" x="28" y="${y + 34}">${rq}</text><text class="gpr-v" x="28" y="${y + 66}" style="fill:${c}">${v}</text></g>`;
+      g += `<g class="gpr-pk x" data-s="${j + 1}"><path class="gpr-ln" pathLength="1" d="${d}" stroke="${c}"/><circle class="gpr-dot" cx="${stop}" cy="${ty}" r="10" fill="${c}"/></g>`;
     });
     const svg = xSvg(g);
-    const ttl = [...svg.querySelectorAll("[data-ttl]")];
-    const N = 6,
-      EVERY = 1300,
-      HOLD = 4600;
-    const stage = xStage(svg, N, EVERY, HOLD, k => {
-      svg.querySelectorAll(".cell.probe").forEach(c => c.classList.remove("probe"));
-      const p = LOG[k - 2];
-      if (!p) return sfx.pop(k);
-      svg.querySelector(`[data-cell="${p[4][0]}-${p[4][1]}"]`)?.classList.add("probe");
-      p[2] ? sfx.pop(k + 3) : sfx.block(true);
-    });
+    svg.setAttribute("role", "img");
+    const ARIA = [
+      "Illustrative run in a made-up organisation, octo-org; the gates are real gh-aw behaviour. A request becomes a write only inside four nested rings: the GitHub App installation, the token's repositories, the token's permissions, with the agent job read-only, and the declared safe outputs with their target and max count.",
+      "Request 1, the agent reads octo-org/billing: refused at ring 1, the App is not installed on billing.",
+      "Request 2, the agent reads octo-org/web: refused at ring 2, the token was minted for api only.",
+      "Request 3, the agent pushes a commit to api: refused at ring 3, the agent token is read-only and the compiler rejects write permissions on the agent job.",
+      "Request 4, a create_issue safe output in api: refused at ring 4, create-issue is not declared in safe-outputs.",
+      "Request 5, an add_comment safe output on api #12: every ring agrees, the safe_outputs job writes it, and its token is revoked at job end.",
+    ];
+    const parts = [...svg.querySelectorAll("[data-s]")],
+      rings = [...svg.querySelectorAll(".gpr-r")];
+    let cur = 0;
+    const show = k => {
+      cur = k;
+      parts.forEach(q => {
+        const s = +q.dataset.s;
+        q.classList.toggle("on", s <= k);
+        q.classList.toggle("now", s === k);
+      });
+      rings.forEach((r, i) => {
+        const hit = i === 4 ? k >= LAST : k === i + 1;
+        r.classList.toggle("hit", hit);
+        r.querySelector(".gpr-ring").classList.toggle("hit", hit);
+        r.querySelector(".gpr-rl").classList.toggle("hit", hit);
+      });
+      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
+    };
+    const step = d => {
+      const k = cur + d;
+      if (k < 0 || k > LAST) return false;
+      show(k);
+      if (d > 0) k === LAST ? sfx.pop(k) : sfx.block(true);
+      return true;
+    };
     const el = h(
       "section",
-      { class: "slide gap" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Access without unlimited authority"), h("h2", {}, letters("GitHub App "), letters("permissions", "l-grad"))),
+      { class: "slide gpr" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "ILLUSTRATIVE · one GitHub App, five requests"), h("h2", {}, letters("Every gate must agree before "), h("br"), letters("an agent's request becomes a write", "l-grad"))),
       svg,
-      h("div", { class: "xcap" }, h("b", {}, "Every gate must agree:"), h("span", {}, "App installation"), h("span", {}, "token repositories"), h("span", {}, "job permissions"), h("span", {}, "allowed-repos · target-repo"))
+      h("div", { class: "xcap" }, h("b", {}, "Read it:"), h("span", {}, "✗ orange · solid ring · refused there"), h("span", {}, "✓ blue · reached the write"), h("span", {}, "made-up org · real gh-aw gates"))
     );
     slides.push({
       group: "enterprise",
+      id: "github-app-permissions",
       evidence: {
         kind: "yaml",
         title: "A real shared GitHub App import",
@@ -22399,16 +22427,21 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6",
       },
       notes:
-        "What: A synthetic, illustrative org with one GitHub App on selected repositories. gh-aw mints a short-lived installation token at job start and revokes it at job end, even on failure. The agent's token is read-only; the safe-outputs job gets a separate write token. A pull request in api succeeds; a comment in web is refused because the token covers api only.\nWhy: Personal tokens can be longer-lived and broader than job-scoped installation tokens. A write needs installation, token, job permission and an allowed repository.\nWhen: Use an App whenever a workflow works outside its own repository.",
-      enter() {
-        stage.enter();
-        svg.querySelectorAll(".cell.probe").forEach(c => c.classList.remove("probe"));
-        ttl.forEach(r => (r.style.transform = "scaleX(1)"));
+        "What: An illustrative run in a made-up organisation (octo-org); the requests are synthetic, the gates are real gh-aw behaviour. A GitHub App reaches only the repositories it is installed on. gh-aw mints a short-lived installation token per job: github-app repositories: limits it (default: the current repository; [\"*\"] for the whole installation), and its permission-* inputs come from the job's permissions:, so the agent's token is read-only; the compiler rejects write permissions on the agent job. Writes happen only in the safe-outputs job, for declared output types, within target-repo or allowed-repos and each type's max count, with a token scoped to that operation and revoked at job end.\nWhy: Every ring narrows the one outside it, so a write needs all of them to agree: installation, token repositories, token permissions and the safe-outputs policy. A personal access token is one wide ring that lives until someone rotates it.\nWhen: Use a GitHub App whenever a workflow reaches beyond its own repository or you want no long-lived tokens. assign-to-agent still needs a personal access token.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
       },
-      tick(t) {
-        const e = stage.tick(t),
-          u = Math.min(1, e / (N * EVERY + HOLD));
-        ttl.forEach((r, i) => (r.style.transform = `scaleX(${Math.max(0.04, 1 - u * (i ? 1.4 : 0.9))})`));
+      onNext() {
+        return step(1);
+      },
+      onPrev() {
+        return step(-1);
+      },
+      steps() {
+        return [cur, LAST];
+      },
+      still() {
+        show(LAST);
       },
       el,
     });

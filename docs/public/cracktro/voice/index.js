@@ -111,7 +111,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "infrastructure-as-code":["863ece50",18.505],
   "github-native-governance":["7097c54b",37.576],
   "operator-owned-infrastructure":["792e8c7c",37.134],
-  "github-app-permissions":["e5d3485a",20.683],
+  "github-app-permissions":["a0a1f341",43.035],
   "multi-repo-prs":["0426efdd",22.852],
   "oidc-token-broker":["a5070770",22.577],
   "connectors":["decb6c76",18.517],
