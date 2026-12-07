@@ -10,7 +10,8 @@ const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_ID
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
-const { BRANCH_PREFIX, RUNS_FILE } = require("./push_routing_history.cjs");
+const { BRANCH_PREFIX, RUNS_FILE, STATE_FILE } = require("./push_routing_history.cjs");
+const { STATE_VERSION } = require("./routing_history.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
@@ -35,20 +36,30 @@ function readAgentFile(relative) {
 
 async function readRecentRuns() {
   const generation = process.env.GH_AW_ROUTING_GENERATION;
+  const workflow = process.env.GH_AW_ROUTING_WORKFLOW;
   if (!generation) {
     core.warning("Cannot compare routing history without the current workflow generation");
     return [];
   }
+  const ref = BRANCH_PREFIX + workflow;
   try {
-    const { data } = await github.rest.repos.getContent({
-      ...context.repo,
-      path: RUNS_FILE,
-      ref: BRANCH_PREFIX + process.env.GH_AW_ROUTING_WORKFLOW,
-    });
+    const { data: stateData } = await github.rest.repos.getContent({ ...context.repo, path: STATE_FILE, ref });
+    if (!("content" in stateData) || typeof stateData.content !== "string") throw new Error("Missing routing state content");
+    const state = JSON.parse(Buffer.from(stateData.content, stateData.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
+    if (!state || typeof state !== "object" || state.v !== STATE_VERSION || state.workflow !== workflow) {
+      if (state && typeof state === "object" && state.v === 2) {
+        core.info(`Ignoring legacy v2 routing history for the judge until v${STATE_VERSION} is established`);
+      } else {
+        core.warning("Could not read recent routing history for the judge");
+      }
+      return [];
+    }
+    const resetAfterRun = typeof state.reset_after_run === "number" ? state.reset_after_run : 0;
+    const { data } = await github.rest.repos.getContent({ ...context.repo, path: RUNS_FILE, ref });
     if (!("content" in data) || typeof data.content !== "string") throw new Error("Missing routing history content");
     const text = Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
     return [...iterateJsonl(text, { strict: true })]
-      .filter(row => row.generation === generation)
+      .filter(row => row.generation === generation && row.note !== "before_reset" && !(typeof row.number === "number" && row.number <= resetAfterRun))
       .slice(-20)
       .map(({ number, pair, outcome, counted, note, errors }) => ({
         number,
