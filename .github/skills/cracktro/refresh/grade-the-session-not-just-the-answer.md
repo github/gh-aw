@@ -13,7 +13,7 @@ None: the slide counts the built-in grader registry, not workflow runs. Graders 
 
 | Workflow file | Repo | Role in the slide's flow | Signal mined |
 |---|---|---|---|
-| (none; registry only) | `$REPO` | unit chart cells | `actions/setup/js/builtin_graders.json` ids, `DEFAULT_GRADER_IDS` |
+| (none; registry only) | `$REPO` | unit chart cells | `actions/setup/js/builtin_graders.json` IDs and `actions/setup/js/default_graders.json` |
 
 ## 1. Slide
 
@@ -34,7 +34,7 @@ None: the slide counts the built-in grader registry, not workflow runs. Graders 
 ## 3. Sources
 
 - `actions/setup/js/builtin_graders.json`: one key per built-in grader (name, description, unit, direction, threshold, research).
-- `actions/setup/js/trace_graders.cjs` `DEFAULT_GRADER_IDS` (mirrors `DefaultGraderIDs` in `pkg/workflow/graders_config.go`).
+- `actions/setup/js/default_graders.json`: the shared runtime and compiler allowlist.
 - `docs/src/content/docs/specs/graders-specification.md`: "Graders compute deterministic execution metrics without additional model calls." (the zero-model-calls peak).
 - Per-grader cards: `docs/src/content/docs/experimental/grader-catalog.md`, `trace-graders.md`, `grader-registry-inventory.md`, `context-research-graders.md`.
 - Categories are the slide's editorial classification by the question each grader asks; no repository file defines them.
@@ -47,7 +47,7 @@ node .github/skills/cracktro/refresh/grade-the-session-not-just-the-answer.mjs >
 
 Local, read-only (evaluates only the slide's data block in a `vm` sandbox). Output: `registry`, `slide`, `defaults`, `optIn`, `callModel`, `byCategory[]` (`graders`, `defaults`), `byProvenance`, `drift` (`missing`, `extra`, `defMismatch`, `noModelClaimFound`). Exit 1 on drift.
 
-Baseline (6 Dec 2026): registry 77, slide 77, defaults 10, opt-in 67, callModel 0; by question 9 / 8 / 5 / 7 / 12 / 9 / 27 (defaults 4 / 4 / 1 / 0 / 1 / 0 / 0); provenance native 12, adapted 23, inspired 30, related 11, direct 1; no drift.
+Slide snapshot (6 Dec 2026): registry 77, slide 77, defaults 10, opt-in 67, callModel 0; by question 9 / 8 / 5 / 7 / 12 / 9 / 27 (defaults 4 / 4 / 1 / 0 / 1 / 0 / 0); provenance native 12, adapted 23, inspired 30, related 11, direct 1. The historical slide and its voice track do not update automatically when the current allowlist changes; the helper reports that drift.
 
 ## 5. Update steps
 
@@ -67,5 +67,5 @@ Baseline (6 Dec 2026): registry 77, slide 77, defaults 10, opt-in 67, callModel 
 ## 7. Pitfalls
 
 - `G` rows span lines and `CTX` rows are appended with a computed shape: never regex-parse them; use the helper.
-- Defaults are not a JSON field: read `DEFAULT_GRADER_IDS`.
+- Defaults are listed separately from the registry metadata in `default_graders.json`.
 - The registry docs may lag the JSON (the catalog intro counted 35); the JSON is the source of truth.

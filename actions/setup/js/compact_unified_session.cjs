@@ -273,8 +273,9 @@ function* readEvents(fd, size, stats) {
   /** @param {number} lineEnd @returns {unknown} */
   function decode(lineEnd) {
     if (oversized) {
-      stats.oversizedLines++;
-      return recoverOversizedWorkflowInfo(fd, line, lineStart, lineEnd);
+      const recovered = recoverOversizedEvent(fd, line, lineStart, lineEnd);
+      if (!isRecord(recovered) || recovered.type !== "grader.result") stats.oversizedLines++;
+      return recovered;
     }
     try {
       const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(line.subarray(0, length));
@@ -406,20 +407,20 @@ function readJSONStringToken(text, index) {
 }
 
 /**
- * Recover bounded workflow metadata around a large githubEvent object. In JCS
- * records, the run fields and event type can follow that object.
+ * Recover bounded metadata around a large githubEvent object or grader results
+ * array. In JCS records, the run fields and event type can follow that value.
  * @param {number} fd
  * @param {Buffer} line
  * @param {number} lineStart
  * @param {number} lineEnd
  * @returns {unknown}
  */
-function recoverOversizedWorkflowInfo(fd, line, lineStart, lineEnd) {
+function recoverOversizedEvent(fd, line, lineStart, lineEnd) {
   const text = line.toString("utf8");
   let depth = 0;
   let dataDepth;
-  let githubEventStart = -1;
-  let githubEventValueStart = -1;
+  let field;
+  let fieldValueStart = -1;
   for (let index = 0; index < text.length;) {
     if (text[index] === '"') {
       const token = readJSONStringToken(text, index);
@@ -429,9 +430,9 @@ function recoverOversizedWorkflowInfo(fd, line, lineStart, lineEnd) {
         const valueStart = skipWhitespace(text, colon + 1);
         if (depth === 1 && token.value === "data" && text[valueStart] === "{") {
           dataDepth = depth + 1;
-        } else if (depth === dataDepth && token.value === "githubEvent") {
-          githubEventStart = index;
-          githubEventValueStart = valueStart;
+        } else if (depth === dataDepth && ((token.value === "githubEvent" && text[valueStart] === "{") || (token.value === "results" && text[valueStart] === "["))) {
+          field = token.value;
+          fieldValueStart = valueStart;
           break;
         }
       }
@@ -442,12 +443,12 @@ function recoverOversizedWorkflowInfo(fd, line, lineStart, lineEnd) {
     else if (text[index] === "}") depth--;
     index++;
   }
-  if (githubEventStart < 0 || text[githubEventValueStart] !== "{") return undefined;
+  if (fieldValueStart < 0) return undefined;
 
   /** @type {Record<string, string>} */
   const identity = {};
-  const objectStart = skipWhitespace(text, githubEventValueStart);
-  if (text[objectStart] === "{") {
+  const objectStart = fieldValueStart;
+  if (field === "githubEvent") {
     let index = objectStart + 1;
     while (index < text.length) {
       index = skipWhitespace(text, index);
@@ -483,28 +484,30 @@ function recoverOversizedWorkflowInfo(fd, line, lineStart, lineEnd) {
     }
   }
 
-  const prefix = text.slice(0, githubEventValueStart);
+  const prefix = text.slice(0, fieldValueStart);
   const prefixBytes = Buffer.byteLength(prefix);
   if (!line.subarray(0, prefixBytes).equals(Buffer.from(prefix))) return undefined;
   const scratch = line.subarray(prefixBytes);
   if (scratch.length === 0) return undefined;
-  const end = skipOversizedJSONObject(fd, scratch, lineStart + prefixBytes, lineEnd);
+  const end = skipOversizedJSONContainer(fd, scratch, lineStart + prefixBytes, lineEnd);
   if (end < 0) return undefined;
   const suffixBytes = lineEnd - end;
-  const eventInfo = canonicalSessionJSON(projectScalars(identity, ["name", "action"]));
+  const eventInfo = field === "results" ? "[]" : canonicalSessionJSON(projectScalars(identity, ["name", "action"]));
   if (suffixBytes + Buffer.byteLength(eventInfo) > scratch.length) return undefined;
   if (fs.readSync(fd, scratch, 0, suffixBytes, end) !== suffixBytes) throw new Error(`${ERR_VALIDATION}: Compact unified session source ended before its snapshot size.`);
   try {
     const suffix = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(scratch.subarray(0, suffixBytes));
     const recovered = JSON.parse(prefix + eventInfo + suffix);
-    return recovered?.type === "workflow.info" ? recovered : undefined;
+    if (field === "githubEvent" && recovered?.type === "workflow.info") return recovered;
+    if (field === "results" && recovered?.type === "grader.result" && isRecord(recovered.data?.run)) return recovered;
+    return undefined;
   } catch {
     return undefined;
   }
 }
 
 /** @param {number} fd @param {Buffer} scratch @param {number} offset @param {number} limit */
-function skipOversizedJSONObject(fd, scratch, offset, limit) {
+function skipOversizedJSONContainer(fd, scratch, offset, limit) {
   let depth = 0;
   let inString = false;
   let escaped = false;
@@ -519,9 +522,9 @@ function skipOversizedJSONObject(fd, scratch, offset, limit) {
           escaped = true; // backslash
         else if (byte === 34) inString = false;
       } else if (byte === 34) inString = true;
-      else if (byte === 123)
-        depth++; // {
-      else if (byte === 125 && --depth === 0) return offset + index + 1; // }
+      else if (byte === 123 || byte === 91)
+        depth++; // { or [
+      else if ((byte === 125 || byte === 93) && --depth === 0) return offset + index + 1; // } or ]
     }
     offset += count;
   }

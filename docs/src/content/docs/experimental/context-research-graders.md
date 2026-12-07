@@ -3,20 +3,12 @@ title: Context Research Graders
 description: Measure inference context, compaction, and historical retrieval from unified sessions.
 ---
 
-Context research graders are opt-in, deterministic measurements over the
+Context research graders are enabled by default and compute deterministic measurements over the
 redacted Unified Agent Session (UAS). They do not run models, retrieve history,
 or implement compaction strategies. They have no default threshold or
 optimization direction; configure both to enforce a threshold.
 
-```aw wrap
-imports:
-  - github/gh-aw/.github/workflows/shared/graders/context-efficiency.md@main
-  - github/gh-aw/.github/workflows/shared/graders/context-compaction.md@main
-  - github/gh-aw/.github/workflows/shared/graders/historical-memory.md@main
-```
-
-Pin imports and the compiler to compatible revisions. Individual IDs can also
-be enabled under `graders:`. For `post-compaction-repetition-rate` and
+Configure or disable individual IDs under `graders:`. For `post-compaction-repetition-rate` and
 `post-compaction-recall-rate`, set `config.action-window` to an integer from
 1 through 1000 (default 5).
 

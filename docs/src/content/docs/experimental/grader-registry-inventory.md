@@ -1,9 +1,9 @@
 ---
-title: Existing grader registry
-description: Formulas, implementation history, research sources, and evidence requirements for the 35 original GH-AW session graders.
+title: Historical grader registry inventory
+description: Formulas, implementation history, and evidence requirements for the 35 built-in session graders at revision 37545ad.
 ---
 
-This appendix records the **10 default and 25 opt-in built-ins** at [revision `37545ad`][registry]. All 35 use the redacted unified session; none read the repository or query a service to fill gaps. For configuration and replay, see [Graders](/gh-aw/experimental/trace-graders/).
+This appendix is a historical snapshot, not the current registry. It records the **10 default and 25 opt-in built-ins** at [revision `37545ad`][registry]. All 35 use the redacted unified session; none read the repository or query a service to fill gaps. See the [Graders reference](/gh-aw/experimental/trace-graders/) for the current defaults, opt-ins, configuration, and replay.
 
 **Reading the tables:** ↑ means higher is preferred by default; ↓ means lower. These are comparison directions, not claims about task correctness. `null` means **unavailable**, not zero. Four defaults have inclusive pass thresholds, shown below. The other built-ins have none: a finite measurement then has `passed: null`, even though its status is `pass`. A computation error is distinct from an unavailable measurement.
 
@@ -11,7 +11,7 @@ This appendix records the **10 default and 25 opt-in built-ins** at [revision `3
 
 ## Default graders
 
-Omitted, null, or empty `graders` enables all ten. A workflow can disable any individually. Two shared inputs account for most differences between these scores:
+At this revision, omitted, null, or empty `graders` enabled all ten. A workflow could disable any individually. Two shared inputs account for most differences between these scores:
 
 - **Calls** are agent-phase native starts and completions, correlated within session, agent, and attempt, plus unmatched gateway calls. Recorded child calls can be included. An unfinished call, explicit failure/error status or flag, or non-null error counts as failed.
 - **Requests** are agent-phase `firewall.token_usage` records if any exist, otherwise `usage.report` records. This is a phase filter, not a root-caller filter. Detection and eval usage do not count. A duration or token sum requires valid values for every selected record.
