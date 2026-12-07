@@ -2589,40 +2589,54 @@
   .pck-m .bar s { position: absolute; inset: 0; background: linear-gradient(90deg, #8957e5, #d2a8ff); transform-origin: left; transition: transform .8s cubic-bezier(.2,.9,.2,1); }
   .pck-m .f { margin-top: 8px; font: 500 15px/1 var(--mono); color: #6e7681; }
   @media (prefers-reduced-motion: reduce) { .pck-m .bar s, .pck-row, .pck-hist circle, .pck-code, .pck-cav { transition: none; } }
-  .eph { --lg: #d2a8ff; }
+  .eph { --lg: #79c0ff; }
+  .eph .slide-head h2 { font-size: 80px; line-height: .95; }
   .eph-board, .eph-side, .eph-foot { position: absolute; box-sizing: border-box; border: 2px solid var(--c); background: #0d1117ee; opacity: 0; border-radius: 22px; }
   .active .eph-board, .active .eph-side, .active .eph-foot { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 260ms + 400ms); }
-  .eph-board { left: 110px; top: 300px; width: 1100px; height: 540px; padding: 24px 28px; }
+  .eph-board { left: 110px; top: 320px; width: 1100px; height: 540px; padding: 24px 28px; }
   .eph-board > i, .eph-side i, .eph-foot i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: var(--c); font-style: normal; white-space: nowrap; }
-  .eph-axis { position: absolute; left: 378px; top: 24px; width: 672px; height: 18px; font: 500 16px/1 var(--mono); color: #6e7681; }
+  .eph-mode { position: absolute; right: 28px; top: 20px; padding: 6px 12px; border: 2px solid var(--mc); border-radius: 8px; font: 600 16px/1 var(--mono); letter-spacing: .14em; color: var(--mc); transition: color .4s, border-color .4s; }
+  .eph-mode.raw { --mc: #ffa657; border-style: dashed; }
+  .eph-mode.with { --mc: #79c0ff; }
+  .eph-axis { position: absolute; left: 378px; top: 56px; width: 672px; height: 18px; font: 500 16px/1 var(--mono); color: #6e7681; }
   .eph-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-  .eph-lane { position: absolute; left: 28px; width: 1044px; height: 76px; border-top: 1px solid #21262d; }
+  .eph-lane { position: absolute; left: 28px; width: 1044px; height: 74px; border-top: 1px solid #21262d; }
   .eph-lane .k { position: absolute; left: 0; top: 16px; font: 600 16px/1 var(--mono); color: var(--c); }
   .eph-lane .f { position: absolute; left: 0; top: 40px; font: 500 20px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
-  .eph-bar { position: absolute; top: 18px; height: 40px; width: 0; box-sizing: border-box; border: 2px solid var(--c); border-radius: 8px; overflow: hidden; display: none;
-    font: 600 16px/36px var(--mono); color: #f0f6fc; padding: 0 9px; white-space: nowrap; transition: opacity .4s, border-color .4s; }
+  .eph-bar { position: absolute; top: 17px; height: 40px; width: 0; box-sizing: border-box; border: 2px solid var(--c); border-radius: 8px; overflow: hidden; display: none;
+    font: 600 16px/36px var(--mono); color: #f0f6fc; padding: 0 9px; white-space: nowrap; background: #0d1117; }
   .eph-bar::before { content: ""; position: absolute; inset: 0; background: var(--c); opacity: .22; }
   .eph-bar.on { display: block; }
-  .eph-bar.exp { border-color: #db6d28; opacity: .4; text-decoration: line-through; text-decoration-color: #db6d28; }
-  .eph-bar.rep { border-style: dashed; opacity: .4; }
-  .eph-bar.dup { z-index: 2; top: 10px; background: #1c1209; border-color: #db6d28; border-style: dashed; color: #ffa657; opacity: .9; text-decoration: line-through; text-decoration-color: #db6d28; box-shadow: 0 0 24px -6px #db6d2855; }
-  .eph-bar.dup::before { display: none; }
-  .eph-bar.hid { opacity: .25; background: repeating-linear-gradient(135deg, transparent 0 6px, #ffffff22 6px 8px); }
-  .eph-run { position: absolute; top: 31px; width: 14px; height: 14px; border-radius: 50%; background: var(--c); opacity: 0; transform: scale(.4); transition: opacity .25s, transform .25s; }
-  .eph-run.on { opacity: .85; transform: none; }
-  .eph-stop { position: absolute; top: 20px; padding: 0 10px; height: 36px; box-sizing: border-box; border: 2px solid #db6d28; border-radius: 8px; color: #ffa657; background: #db6d2818;
-    font: 600 16px/32px var(--mono); white-space: nowrap; opacity: 0; transform: translateX(-12px); transition: opacity .3s, transform .3s; }
-  .eph-stop.on { opacity: 1; transform: none; }
-  .eph-now { position: absolute; top: 52px; bottom: 26px; width: 0; border-left: 2px solid #f0f6fc; opacity: .55; box-shadow: 0 0 18px #f0f6fc; }
-  .eph-side { left: 1250px; top: 300px; width: 560px; height: 540px; padding: 24px 30px; }
-  .eph-side h3 { margin: 12px 0 18px; font-size: 54px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .eph-stat { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 0; border-top: 1px solid #21262d; font: 500 21px/1 var(--mono); color: #9198a1; }
-  .eph-stat b { font-family: var(--sans); font-size: 64px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); color: var(--sc); }
-  .eph-log { margin-top: 14px; }
-  .eph-log div { margin-top: 9px; font: 500 18px/1.2 var(--mono); color: #6e7681; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .eph-log div:first-child { color: #f0f6fc; }
-  .eph-foot { left: 110px; top: 870px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .eph-bar.raw { --c: #db6d28; border-style: dashed; }
+  .eph-bar.exp, .eph-bar.rep, .eph-bar.dup, .eph-bar.hid { --c: #6e7681; color: #9198a1; text-decoration: line-through; text-decoration-color: #9198a1; }
+  .eph-bar.rep { border-style: dashed; }
+  .eph-bar.dup { border-style: dashed; text-decoration: none; }
+  .eph-bar.hid { text-decoration: none; background: repeating-linear-gradient(135deg, #0d1117 0 6px, #30363d 6px 8px); }
+  .eph-run { position: absolute; top: 30px; width: 14px; height: 14px; border-radius: 50%; background: var(--c); opacity: 0; }
+  .eph-run.on { opacity: .85; }
+  .eph-run.raw { background: #db6d28; }
+  .eph-stop { position: absolute; top: 19px; padding: 0 10px; height: 36px; box-sizing: border-box; border: 2px solid #79c0ff; border-radius: 8px; color: #79c0ff; background: linear-gradient(#1f6feb18, #1f6feb18), #0d1117;
+    font: 600 16px/32px var(--mono); white-space: nowrap; opacity: 0; z-index: 3; }
+  .eph-stop.on { opacity: 1; }
+  .eph-now { position: absolute; top: 84px; bottom: 22px; width: 0; border-left: 2px solid #f0f6fc; opacity: .55; box-shadow: 0 0 18px #f0f6fc; }
+  .eph-side { left: 1250px; top: 320px; width: 560px; height: 540px; padding: 24px 30px; }
+  .eph-stat { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 0; border-top: 1px solid #21262d; font: 500 21px/1 var(--mono); color: #9198a1; }
+  .eph-stat:first-of-type { margin-top: 16px; }
+  .eph-stat span { display: flex; align-items: center; gap: 12px; }
+  .eph-stat span::before { content: ""; width: 26px; border-top: 4px solid var(--sc); }
+  .eph-stat.raw span::before { border-top-style: dashed; }
+  .eph-stat b { font-family: var(--sans); font-size: 58px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); color: var(--sc); }
+  .eph-chart { display: block; width: 500px; height: 250px; margin-top: 10px; overflow: visible; }
+  .eph-chart text { font: 500 15px var(--mono); fill: #6e7681; }
+  .eph-chart .grid { stroke: #21262d; stroke-width: 1; }
+  .eph-chart .eph-gap { opacity: 0; transition: opacity .5s; }
+  .eph-chart .eph-gap text { font: 700 22px var(--sans); fill: #f0f6fc; }
+  .eph-chart .eph-gap .s { font: 500 15px var(--mono); fill: #9198a1; }
+  .eph.eph-final .eph-chart .eph-gap { opacity: 1; }
+  .eph-log { margin-top: 6px; font: 500 17px/1.2 var(--mono); color: #9198a1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 21px; }
+  .eph-foot { left: 110px; top: 886px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; white-space: nowrap; }
   .eph-foot b { color: #79c0ff; font-weight: 600; }
+  .eph-foot .tag { margin-left: auto; padding: 6px 12px; border: 2px solid #6e7681; border-radius: 8px; font: 600 16px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
   .nop .slide-head h2 { --lg: #79c0ff; }
   .nop-board, .nop-side, .nop-foot { position: absolute; box-sizing: border-box; border: 2px solid var(--c); background: #0d1117ee; opacity: 0; border-radius: 22px; }
   .active .nop-board, .active .nop-side, .active .nop-foot { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 260ms + 400ms); }
@@ -18085,16 +18099,16 @@
     });
   }
 
-  // Ephemerals: agent output carries its own end; close-older replaces reports, expires closes discussions and draft PRs, hide-older collapses comments and stop-after ends a schedule, so open agent items stay flat
+  // Ephemerals: safe outputs expire so human attention does not; one day playhead replays 21 illustrative days without an end (19 open items) and with close-older, deduplicate, expires, hide-older and stop-after (4 open), landing on the gap
   {
     resetIndex();
     const DAYS = 21,
       DW = 32,
       TX = 350,
-      START = 1200,
-      DAY = 560,
-      CYC = START + DAYS * DAY + 3400,
-      STOP = 18;
+      START = 600,
+      DAY = 230,
+      STOP = 18,
+      LAST = 2;
     // lanes: [safe output or trigger, front matter, colour]
     const LANES = [
       ["create-issue", "close-older-issues: true", "#79c0ff"],
@@ -18102,83 +18116,164 @@
       ["create-discussion", "expires: 3", "#79c0ff"],
       ["add-comment", "hide-older-comments: true", "#a5d6ff"],
       ["create-pull-request", "expires: 14", "#79c0ff"],
-      ["on: daily", `stop-after: +${STOP}d`, "#ffa657"],
+      ["on: daily", `stop-after: +${STOP}d`, "#a5d6ff"],
     ];
-    // items: [lane, start day, end day (null = still open), end kind, label, cleanup log line]
+    // items: [lane, start day, end day (null = still open), end kind, label, cleanup line]
     const ITEMS = [
-      [0, 0, 7, "rep", "weekly report #31", "⇢ #38 closes #31 · not planned"],
-      [0, 7, 14, "rep", "weekly report #38", "⇢ #45 closes #38 · not planned"],
+      [0, 0, 7, "rep", "weekly report #31", "#38 closes #31 · not planned"],
+      [0, 7, 14, "rep", "weekly report #38", "#45 closes #38 · not planned"],
       [0, 14, null, "", "weekly report #45"],
       [1, 3, null, "", "flaky test: cart"],
-      [1, 8, 8.5, "dup", "flaky test: carts", "⊘ duplicate title dropped · distance 1"],
-      [1, 15, 15.5, "dup", "Flaky test: cart", "⊘ duplicate title dropped · exact"],
-      [4, 2, 16, "exp", "draft: bump deps", "✕ draft PR closed · 14 days"],
+      [1, 10, 10.5, "dup", "flaky test: carts", "duplicate title dropped · distance 1"],
+      [1, 16, 16.5, "dup", "Flaky test: cart", "duplicate title dropped · exact"],
+      [4, 2, 16, "exp", "draft: bump deps", "draft PR closed · 14 days"],
       [4, 17, null, "", "draft: bump deps"],
-      ...[1, 5, 9, 13, 17].map(d => [2, d, d + 3, "exp", "status", "✕ discussion closed · OUTDATED"]),
-      ...[2, 6, 10, 12, 16, 19].map((d, i, a) => [3, d, a[i + 1] ?? null, a[i + 1] ? "hid" : "", "💬", "▽ older comment hidden · outdated"]),
+      ...[1, 5, 9, 13, 17].map(d => [2, d, d + 3, "exp", "status", "discussion closed · OUTDATED"]),
+      ...[2, 6, 10, 12, 16, 19].map((d, i, a) => [3, d, a[i + 1] ?? null, a[i + 1] ? "hid" : "", "💬", "older comment hidden · outdated"]),
     ];
-    const lanes = LANES.map(([k, f, c], i) => h("div", { class: "eph-lane", "--c": c, style: { top: `${56 + i * 76}px` } }, h("div", { class: "k" }, k), h("div", { class: "f" }, f)));
+    const made = d => ITEMS.filter(([, s]) => s <= d).length,
+      open = d => ITEMS.filter(([, s, e, k]) => s <= d && k !== "dup" && (e === null || d < e)).length;
+    const TOTAL = made(DAYS),
+      LEFT = open(DAYS);
+    const stack = {};
+    const lanes = LANES.map(([k, f, c], i) => h("div", { class: "eph-lane", "--c": c, style: { top: `${84 + i * 74}px` } }, h("div", { class: "k" }, k), h("div", { class: "f" }, f)));
     const bars = ITEMS.map(([ln, s, , , label]) => {
       const b = h("div", { class: "eph-bar", style: { left: `${TX + s * DW}px` } }, label);
+      b.k = stack[ln] = (stack[ln] ?? -1) + 1;
       lanes[ln].append(b);
       return b;
     });
-    const runs = Array.from({ length: STOP }, (_, d) => {
+    const runs = Array.from({ length: DAYS }, (_, d) => {
       const r = h("div", { class: "eph-run", style: { left: `${TX + d * DW + 9}px` } });
       lanes[5].append(r);
       return r;
     });
     const stop = h("div", { class: "eph-stop", style: { left: `${TX + STOP * DW + 4}px` } }, "■ stopped");
     lanes[5].append(stop);
-    const now = h("div", { class: "eph-now" });
+    const now = h("div", { class: "eph-now" }),
+      dayNo = h("span", {}, "0"),
+      mode = h("div", { class: "eph-mode raw" }, "WITHOUT AN END");
     const board = h(
       "div",
       { class: "eph-board", "--c": "#8b949e", "--i": 0 },
-      h("i", {}, "SAFE OUTPUTS · 21 DAYS"),
+      h("i", {}, "SAFE OUTPUTS · DAY ", dayNo, " / 21"),
+      mode,
       h(
         "div",
         { class: "eph-axis" },
-        [0, 7, 14, 21].map(d => h("span", { style: { left: `${d * DW}px` } }, d ? `day ${d}` : "day 0"))
+        [0, 7, 14, 21].map(d => h("span", { style: { left: `${d * DW}px` } }, `day ${d}`))
       ),
       lanes,
       now
     );
-    const dayNo = h("span", {}, "0");
+    // chart: open items asking for attention, without (orange, dashed) and with (blue, solid)
+    const X0 = 40,
+      X1 = 384,
+      Y0 = 20,
+      Y1 = 220,
+      cx = d => X0 + ((X1 - X0) * d) / DAYS,
+      cy = v => Y1 - ((Y1 - Y0) * v) / 20;
+    const path = f => {
+      let d = `M${cx(0)} ${cy(f(0))}`;
+      for (let x = 0.05; x <= DAYS + 1e-9; x += 0.05) d += ` L${cx(x).toFixed(1)} ${cy(f(x)).toFixed(1)}`;
+      return d;
+    };
+    let g = `<defs><clipPath id="eph-cw"><rect x="0" y="0" width="0" height="250"/></clipPath><clipPath id="eph-ce"><rect x="0" y="0" width="0" height="250"/></clipPath></defs>`;
+    [0, 10, 20].forEach(v => (g += `<line class="grid" x1="${X0}" x2="${X1}" y1="${cy(v)}" y2="${cy(v)}"/><text x="${X0 - 10}" y="${cy(v) + 5}" text-anchor="end">${v}</text>`));
+    [0, 7, 14, 21].forEach(d => (g += `<text x="${cx(d)}" y="246" text-anchor="middle">${d}</text>`));
+    g += `<g clip-path="url(#eph-cw)"><path d="${path(made)}" fill="none" stroke="#db6d28" stroke-width="4" stroke-dasharray="9 6"/></g>`;
+    g += `<g clip-path="url(#eph-ce)"><path d="${path(open)}" fill="none" stroke="#79c0ff" stroke-width="5" stroke-linejoin="round"/></g>`;
+    g += `<line class="cur" x1="0" x2="0" y1="${Y0 - 8}" y2="${Y1}" stroke="#f0f6fc" stroke-opacity=".55" stroke-width="2"/>`;
+    const gx = X1 + 16;
+    g += `<g class="eph-gap"><path d="M${gx - 6} ${cy(TOTAL)} H${gx} V${cy(LEFT)} H${gx - 6}" fill="none" stroke="#f0f6fc" stroke-width="2"/><text x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 - 2}">${TOTAL - LEFT} fewer</text><text class="s" x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 + 20}">never wait</text><text class="s" x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 + 38}">on a human</text></g>`;
+    const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chart.setAttribute("class", "eph-chart");
+    chart.setAttribute("viewBox", "0 0 500 250");
+    chart.setAttribute("aria-hidden", "true");
+    chart.innerHTML = g;
+    const [clipW, clipE] = chart.querySelectorAll("clipPath rect"),
+      cur = chart.querySelector(".cur");
     const without = h("b", { "--sc": "#ffa657" }, "0"),
-      withE = h("b", { "--sc": "#79c0ff" }, "0");
-    const log = h("div", { class: "eph-log" });
+      withE = h("b", { "--sc": "#79c0ff" }, "–");
+    const log = h("div", { class: "eph-log" }, "\u00a0");
     const side = h(
       "div",
       { class: "eph-side", "--c": "#79c0ff", "--i": 1 },
-      h("i", {}, "ASKING FOR HUMAN ATTENTION"),
-      h("h3", {}, "Day ", dayNo),
-      h("div", { class: "eph-stat" }, "without ephemerals", without),
-      h("div", { class: "eph-stat" }, "with ephemerals", withE),
-      h("i", { style: { display: "block", marginTop: "18px" } }, "CLEANUP LOG"),
+      h("i", {}, "OPEN ITEMS ASKING FOR ATTENTION"),
+      h("div", { class: "eph-stat raw", "--sc": "#db6d28" }, h("span", {}, "without an end"), without),
+      h("div", { class: "eph-stat", "--sc": "#79c0ff" }, h("span", {}, "with ephemerals"), withE),
+      chart,
       log
     );
     const el = h(
       "section",
-      { class: "slide eph" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Human attention is precious · don't waste it"), h("h2", {}, letters("Ephemerals", "l-grad"))),
+      { class: "slide eph", role: "img" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Ephemerals · who cleans up after agents?"), h("h2", {}, letters("Safe outputs expire "), h("br"), letters("so "), letters("human attention does not", "l-grad"))),
       board,
       side,
-      h("div", { class: "eph-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "MARKER"), h("span", {}, "- [", h("b", {}, "x"), "] expires <!-- gh-aw-expires: … --> · uncheck to keep it · agentics-maintenance.yml closes it"))
+      h("div", { class: "eph-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "MARKER"), h("span", {}, "- [", h("b", {}, "x"), "] expires <!-- gh-aw-expires: … --> · uncheck to keep it"), h("span", { class: "tag" }, "ILLUSTRATIVE · SYNTHETIC DATA"))
     );
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+    const LABELS = [
+      `Illustrative, synthetic data: twenty-one days of agent safe outputs without an end; ${TOTAL} items stay open asking for human attention.`,
+      `Illustrative, synthetic data: the same twenty-one days with close-older, deduplicate-by-title, expires, hide-older-comments and stop-after; ${LEFT} items stay open.`,
+      `Illustrative, synthetic data: ${TOTAL} open items without an end against ${LEFT} with ephemerals; ${TOTAL - LEFT} fewer items ever wait on a human.`,
+    ];
+    let step = 0,
+      t0 = 0,
+      fired = new Set();
+    // draw one frame: step 0 replays the days without an end, steps 1 and 2 with ephemerals; live = play sounds
+    const draw = (st, day, live) => {
+      const raw = st === 0;
+      const fire = (key, fn) => live && !fired.has(key) && (fired.add(key), fn());
+      ITEMS.forEach(([, s, end, kind, label, line], i) => {
+        const b = bars[i];
+        if (day < s) return (b.className = "eph-bar");
+        const done = !raw && end !== null && day >= end;
+        b.className = `eph-bar on${raw ? " raw" : ""}${done ? " " + kind : ""}`;
+        if (kind === "dup") b.textContent = done ? "✕ duplicate" : label;
+        b.style.top = raw ? `${25 - b.k * 4}px` : kind === "dup" ? "9px" : "";
+        b.style.zIndex = raw || kind === "dup" ? b.k + 1 : "";
+        b.style.width = !raw && kind === "dup" ? `${4.5 * DW}px` : `${Math.max(DW * 0.8, ((done ? end : day) - s) * DW)}px`;
+        fire("c" + i, () => sfx.pop(i % 8));
+        if (done)
+          fire("e" + i, () => {
+            log.textContent = line;
+            kind === "exp" || kind === "dup" ? sfx.step(-1) : sfx.key(0.7);
+          });
+      });
+      runs.forEach((r, d) => (r.className = `eph-run${day >= d && (raw || d < STOP) ? " on" : ""}${raw ? " raw" : ""}`));
+      stop.classList.toggle("on", !raw && day >= STOP);
+      if (!raw && day >= STOP)
+        fire("stop", () => {
+          log.textContent = "daily schedule stopped · stop-after";
+          sfx.notify(false);
+        });
+      if (!live && !raw) log.textContent = day >= DAYS ? `${LEFT} still open · ${TOTAL - LEFT} closed, dropped or hidden` : "\u00a0";
+      if (raw) log.textContent = day >= DAYS ? `${TOTAL} still open · nobody cleans up` : "\u00a0";
+      mode.className = `eph-mode ${raw ? "raw" : "with"}`;
+      mode.textContent = raw ? "WITHOUT AN END" : "WITH EPHEMERALS";
+      dayNo.textContent = Math.floor(day);
+      now.style.left = `${378 + day * DW}px`;
+      const x = cx(day);
+      clipW.setAttribute("width", raw ? x + 4 : cx(st === LAST ? DAYS : day) + 4);
+      clipE.setAttribute("width", raw ? 0 : x + 4);
+      cur.setAttribute("x1", x);
+      cur.setAttribute("x2", x);
+      without.textContent = made(day);
+      withE.textContent = raw ? "–" : open(day);
+      el.classList.toggle("eph-final", st === LAST);
+      el.setAttribute("aria-label", LABELS[st]);
     };
-    const say = line => {
-      log.prepend(h("div", {}, line));
-      while (log.children.length > 5) log.lastChild.remove();
+    const go = (st, animate) => {
+      step = st;
+      fired = new Set();
+      t0 = animate && st < LAST && !CracktroDeck.reducedMotion() ? -1 : 0;
+      draw(st, t0 ? 0 : DAYS, false);
+      if (st === LAST) sfx.review();
     };
     slides.push({
       group: "engineering",
+      id: "ephemerals",
       evidence: {
         kind: "yaml",
         title: "Real outputs that carry their own end",
@@ -18190,57 +18285,39 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69",
       },
       notes:
-        "What: Three illustrative weeks with synthetic issues: agents try to write nineteen items and only four still need attention. close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that a maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource.\nWhen: Give every recurring output an end; for low-stakes reports, consider discussions or a side repository.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: Three illustrative weeks with synthetic issues, replayed twice on one day playhead. Without an end, the nineteen items agents write all stay open. With ephemerals only four do: close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that the generated agentics-maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource. The counts are synthetic, not measured; the settings are real front matter.\nWhen: Give every recurring output an end; uncheck the marker to keep an item, and keep maintenance enabled or expires does nothing.",
+      enter(dir) {
+        go(dir < 0 ? LAST : 0, dir >= 0);
+      },
+      steps: () => [step, LAST],
+      onNext() {
+        if (step >= LAST) return false;
+        if (t0) {
+          t0 = 0;
+          draw(step, DAYS, false);
+          return true;
+        }
+        go(step + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        go(step - 1, false);
+        return true;
+      },
+      still() {
+        go(LAST, false);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          bars.forEach(b => {
-            b.className = "eph-bar";
-            b.style.width = "0px";
-          });
-          runs.forEach(r => r.classList.remove("on"));
-          stop.classList.remove("on");
-          log.replaceChildren();
+        if (!t0) return;
+        if (t0 < 0) t0 = t;
+        const day = Math.max(0, Math.min(DAYS, (t - t0 - START) / DAY));
+        draw(step, day, true);
+        if (day >= DAYS) {
+          t0 = 0;
+          draw(step, DAYS, false);
+          sfx.notify(step === 0);
         }
-        const day = Math.max(0, Math.min(DAYS, (u - START) / DAY));
-        let made = 0,
-          open = 0;
-        ITEMS.forEach(([, s, end, kind, , line], i) => {
-          if (day < s) return;
-          made++;
-          const b = bars[i],
-            done = end !== null && day >= end;
-          if (!done && kind !== "dup") open++;
-          b.style.width = kind === "dup" ? `${5.5 * DW}px` : `${Math.max(DW * 0.8, ((done ? end : day) - s) * DW)}px`;
-          fire("c" + i, () => (b.classList.add("on"), sfx.pop(i % 8)));
-          if (done)
-            fire("e" + i, () => {
-              b.classList.add(kind);
-              say(line);
-              if (kind === "exp" || kind === "dup") sfx.step(-1);
-              else sfx.key(0.7);
-            });
-        });
-        runs.forEach((r, d) => day >= d && fire("r" + d, () => r.classList.add("on")));
-        if (day >= STOP)
-          fire("stop", () => {
-            stop.classList.add("on");
-            say("■ daily schedule stopped · stop-after");
-            sfx.notify(false);
-          });
-        dayNo.textContent = Math.floor(day);
-        without.textContent = made;
-        withE.textContent = open;
-        now.style.left = `${378 + day * DW}px`;
       },
       el,
     });
