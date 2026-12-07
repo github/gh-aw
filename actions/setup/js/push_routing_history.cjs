@@ -638,7 +638,10 @@ async function listRuns({
   definitionCache = new Map(),
   definitionBudget = { remaining: MAX_DEFINITION_LOOKUPS },
 }) {
-  if (state.generation === null || runNumber <= state.reset_after_run + 1 || (state.generation.hash !== generation && runNumber <= state.generation.since_run)) {
+  // An explicit reset establishes coverage even before the first run sets a generation.
+  const hasCoverage = typeof state.reconciled_through === "number";
+  const currentGeneration = state.generation;
+  if ((!currentGeneration && !hasCoverage) || runNumber <= state.reset_after_run + 1 || (currentGeneration && currentGeneration.hash !== generation && runNumber <= currentGeneration.since_run)) {
     return { listing: [], reconciliation: { verified: true, unresolved: [], resolved: [] } };
   }
 
@@ -766,7 +769,7 @@ async function listRuns({
   // When the verified window is already full for this generation, clean runs strictly below its
   // oldest tracked run cannot enter the window or emit a log line, so skip definition reads for them.
   let cleanWindowCutoff = 0;
-  if (state.generation.hash === generation && Array.isArray(state.unexplained_window?.runs)) {
+  if (currentGeneration?.hash === generation && Array.isArray(state.unexplained_window?.runs)) {
     const tracked = state.unexplained_window.runs.filter(n => Number.isSafeInteger(n) && n > state.reset_after_run).sort((a, b) => a - b);
     if (tracked.length >= BOUNDS.unexplained_window) cleanWindowCutoff = tracked[tracked.length - BOUNDS.unexplained_window];
   }

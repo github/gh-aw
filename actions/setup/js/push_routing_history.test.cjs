@@ -943,6 +943,28 @@ describe("push_routing_history saves", () => {
     ]);
   });
 
+  it("charges a missing save after an explicit v2 reset before any v3 run has set the generation", async () => {
+    const remote = bareRemote();
+    seedHistory(remote, { ...emptyState("triage"), reset_after_run: 100, reconciled_through: 100, unresolved_runs: [] }, []);
+    const github = fakeGitHub(remote, {
+      runs: [paginationRun(101, { conclusion: "failure" })],
+      jobs: {
+        9101: [
+          { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" },
+          { name: "push_routing_history", conclusion: "failure", started_at: "2026-11-24T09:10:00Z" },
+        ],
+      },
+    });
+
+    await save(remote, 102, "success", { github });
+
+    expect(remoteState(remote)).toMatchObject({ reconciled_through: 102, unresolved_runs: [], unexplained: 1 });
+    expect(remoteRuns(remote)).toMatchObject([
+      { number: 101, note: "unsaved" },
+      { number: 102, note: null },
+    ]);
+  });
+
   it("tracks in-progress runs in unresolved_runs until they complete and reconciles them once finished", async () => {
     const remote = bareRemote();
     await save(remote, 50, "success");

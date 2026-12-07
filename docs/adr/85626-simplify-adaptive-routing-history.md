@@ -15,7 +15,7 @@ The judge now provides the signals needed to count poor-quality passes as losses
 
 Remove the legacy safeguards and age history by counted outcomes in the same routing scope, regardless of which model ran. Keep the v2 summary and receipt envelopes, but report each model's last counted outcome instead of the retired fields. Check that outcome again when saving an incumbent promotion or resetting its test budget, including after a concurrent save, so an older receipt cannot override newer failure evidence.
 
-Use v3 for persisted state and start fresh rather than migrating v2 history. On the first upgraded run, serve the ordinary pick without exploration and give the judge no v2 comparison history. The first successful save replaces the old state and run log together and fences off lower run numbers. The reset command can also replace v2 state and clear its run log together.
+Use v3 for persisted state and start fresh rather than migrating v2 history. On the first upgraded run, serve the ordinary pick without exploration and give the judge no v2 comparison history. The first successful save replaces the old state and run log together and fences off lower run numbers. The reset command can also replace v2 state and clear its run log together. After an explicit reset, reconcile gaps from the reset boundary even before the first upgraded run records a workflow generation.
 
 Require AWF v0.29.24 for learning, not for ordinary routing. Older supported AWF pins retain ordinary routing with learning reduced to observe mode.
 
