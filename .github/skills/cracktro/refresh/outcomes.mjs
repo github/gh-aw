@@ -6,22 +6,38 @@
 // ranks them and picks a short verbatim excerpt of the item's body that is safe
 // to publish (no URLs, handles, people, SHAs or markup). Reads only public data with `gh`; caches under $TMPDIR.
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
 const sh = promisify(execFile);
-const CACHE = join(process.env.TMPDIR || tmpdir(), "cracktro-outcomes");
-mkdirSync(CACHE, { recursive: true });
+// Owner-only cache directory, created on first use: a shared temporary directory could be pre-created or planted by
+// another user, so refuse one we do not own or that others can write, and never follow symlinked cache files.
+let cacheDir;
+const CACHE = () => {
+  if (cacheDir) return cacheDir;
+  const dir = join(process.env.TMPDIR || tmpdir(), "cracktro-outcomes");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const st = lstatSync(dir);
+  if (!st.isDirectory() || (process.getuid && st.uid !== process.getuid()) || st.mode & 0o022) throw new Error(`${dir}: cache must be a directory you own that others cannot write; delete it to refresh`);
+  chmodSync(dir, 0o700);
+  return (cacheDir = dir);
+};
+const noLink = file => {
+  if (lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${file}: refusing a symlinked cache file`);
+  return file;
+};
+const readCache = file => JSON.parse(readFileSync(noLink(file), "utf8"));
+const writeCache = (file, data) => writeFileSync(noLink(file), JSON.stringify(data), { mode: 0o600 });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let lastSearch = 0;
 
 // One cached GraphQL call; searches are spaced ~2.2 s apart to stay under the search rate limit.
 const graphql = async (key, query, vars, search = false) => {
-  const file = join(CACHE, `${key.replace(/[^\w.-]+/g, "_")}.json`);
+  const file = join(CACHE(), `${key.replace(/[^\w.-]+/g, "_")}.json`);
   try {
-    return JSON.parse(readFileSync(file, "utf8"));
+    return readCache(file);
   } catch {}
   if (search) {
     const wait = lastSearch + 2200 - Date.now();
@@ -32,7 +48,7 @@ const graphql = async (key, query, vars, search = false) => {
   for (const [k, v] of Object.entries(vars)) args.push(typeof v === "number" ? "-F" : "-f", `${k}=${v}`);
   const { stdout } = await sh("gh", args, { maxBuffer: 1 << 27 });
   const data = JSON.parse(stdout).data;
-  writeFileSync(file, JSON.stringify(data));
+  writeCache(file, data);
   return data;
 };
 
@@ -46,7 +62,7 @@ const ITEM = `__typename
     comments(last: 30) { nodes { ${COMMENT} } }
     reviewThreads(first: 60) { nodes { isResolved comments(first: 1) { nodes { ${COMMENT} pullRequestReview { body } } } } } }`;
 const ITEMS = `query($q: String!) { search(type: ISSUE, query: $q, first: 50) { nodes { ${ITEM} } } }`;
-const DISCUSSION = `number title url body closed stateReason isAnswered upvoteCount author { login }
+const DISCUSSION = `number title url body closed stateReason isAnswered upvoteCount author { login __typename }
   comments(first: 40) { nodes { ${COMMENT} isAnswer upvoteCount replies(first: 20) { nodes { author { login __typename } } } } }`;
 const DISCUSSIONS = `query($q: String!) { search(type: DISCUSSION, query: $q, first: 30) { nodes { ... on Discussion { ${DISCUSSION} } } } }`;
 const ONE = `query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { issueOrPullRequest(number: $n) { ${ITEM} } } }`;
@@ -81,13 +97,13 @@ const issueOutcome = it => {
 const CREATES = new Set(["create_issue", "create_pull_request_fallback_issue", "create_pull_request", "add_comment", "create_pull_request_review_comment", "create_discussion"]);
 export const delivered = async (repo, id, runs) => {
   if (!runs) return new Map();
-  const file = join(CACHE, `adoption-${repo}-${id}-${runs}.json`.replace(/[^\w.-]+/g, "_"));
+  const file = join(CACHE(), `adoption-${repo}-${id}-${runs}.json`.replace(/[^\w.-]+/g, "_"));
   let data;
   try {
-    data = JSON.parse(readFileSync(file, "utf8"));
+    data = readCache(file);
   } catch {
     const [bin, ...pre] = process.env.GH_AW ? [process.env.GH_AW] : ["gh", "aw"];
-    const args = [...pre, "logs", id, "--adoption", "--json", "--artifacts", "delivery", "-c", String(runs), "--repo", repo, "--output", join(CACHE, "logs")];
+    const args = [...pre, "logs", id, "--adoption", "--json", "--artifacts", "delivery", "-c", String(runs), "--repo", repo, "--output", join(CACHE(), "logs")];
     // A non-zero exit can come from unrelated post-processing (session export) after a complete JSON report.
     try {
       data = JSON.parse(await sh(bin, args, { maxBuffer: 1 << 28 }).then(r => r.stdout, e => e.stdout || Promise.reject(e)));
@@ -95,13 +111,16 @@ export const delivered = async (repo, id, runs) => {
       console.error(`${id}: gh aw logs --adoption unavailable (${String(e.message).split("\n")[0]}); marker search only`);
       return new Map();
     }
-    writeFileSync(file, JSON.stringify({ adoption: (data.adoption || []).map(a => ({ run_id: a.run_id, items: a.items })) }));
+    writeCache(file, { adoption: (data.adoption || []).map(a => ({ run_id: a.run_id, items: a.items })) });
   }
   const out = new Map();
   for (const a of data.adoption || []) for (const i of a.items || []) if (i.object_url && CREATES.has(i.type) && i.adoption_status !== "rejected" && !out.has(i.object_url)) out.set(i.object_url, { run: a.run_id, type: i.type, acceptance: i.adoption?.acceptance_kind });
   return out;
 };
 const ITEM_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(issues|pull|discussions)\/(\d+)/;
+
+// A comment inherits its parent's outcome only when it was posted before the issue closed or the pull request merged.
+const before = (c, at) => Boolean(at) && Date.parse(c.createdAt) < Date.parse(at);
 
 const NOUN = { issue: "issue", pull: "pull request", comment: "comment", review: "review comment", discussion: "discussion" };
 const VERB = { issue: "opened", pull: "opened", comment: "posted", review: "left", discussion: "started" };
@@ -147,10 +166,10 @@ export const candidates = async (repo, id, kinds, runs = 0) => {
     if (it.__typename === "Issue") {
       const oc = issueOutcome(it);
       add("issue", it, it.url, it.number, it.title, it.body, oc);
-      for (const c of it.comments.nodes) if (!c.isMinimized && oc) add("comment", it, c.url, it.number, it.title, c.body, { ...oc, says: oc.of }, c.author);
+      for (const c of it.comments.nodes) if (!c.isMinimized && oc && before(c, it.closedAt)) add("comment", it, c.url, it.number, it.title, c.body, { ...oc, says: oc.of }, c.author);
     } else if (it.__typename === "PullRequest") {
       if (it.merged) add("pull", it, it.url, it.number, it.title, it.body, { score: 4, outcome: "Merged", says: "a maintainer merged it" });
-      for (const c of it.comments.nodes) if (!c.isMinimized && it.merged) add("comment", it, c.url, it.number, it.title, c.body, { score: 2, outcome: "On a merged pull request", says: "the pull request merged afterwards" }, c.author);
+      for (const c of it.comments.nodes) if (!c.isMinimized && it.merged && before(c, it.mergedAt)) add("comment", it, c.url, it.number, it.title, c.body, { score: 2, outcome: "On a merged pull request", says: "the pull request merged afterwards" }, c.author);
       for (const t of it.reviewThreads.nodes) reviewThread(t, it, add);
     }
   }
@@ -186,18 +205,19 @@ const REVIEW_SPLIT = "\n\u0000review\u0000\n";
 const mkJoin = (comment, review) => (review ? `${comment}${REVIEW_SPLIT}${review}` : comment);
 export const ownBody = body => body.split(REVIEW_SPLIT)[0];
 
-let reviewCache;
+const reviewCache = new Map();
 const recentReviews = async repo => {
-  if (reviewCache) return reviewCache;
-  reviewCache = [];
+  if (reviewCache.has(repo)) return reviewCache.get(repo);
+  const prs = [];
+  reviewCache.set(repo, prs);
   let after = "";
   for (let page = 0; page < 4; page++) {
     const data = await graphql(`reviews-${repo}-${page}`, REVIEWS, { q: `repo:${repo} is:pr is:merged sort:updated-desc`, ...(after && { after }) }, true);
-    reviewCache.push(...data.search.nodes.filter(n => n?.number));
+    prs.push(...data.search.nodes.filter(n => n?.number));
     if (!data.search.pageInfo.hasNextPage) break;
     after = data.search.pageInfo.endCursor;
   }
-  return reviewCache;
+  return prs;
 };
 
 const workflowName = body => /gh-aw-agentic-workflow:\s*([^,]+?)\s*,/.exec(body)?.[1] || /Generated by \[([^\]]+)\]/.exec(body)?.[1] || "";
@@ -242,22 +262,26 @@ export const excerpt = (body, logins) => {
   return { first: best.first, lines: best.lines, mark: [best.first + Math.max(k, best.lines.findIndex(l => l.trim()))], quality: best.score };
 };
 
-let loginCache;
+const loginCache = new Map();
 // Logins of the repository's people (contributors, minus bots) that an excerpt must never name.
 export const peopleLogins = async repo => {
-  if (loginCache) return loginCache;
-  const file = join(CACHE, `logins-${repo.replace(/\W+/g, "_")}.json`);
+  if (loginCache.has(repo)) return loginCache.get(repo);
+  const file = join(CACHE(), `logins-${repo.replace(/\W+/g, "_")}.json`);
+  let logins;
   try {
-    return (loginCache = JSON.parse(readFileSync(file, "utf8")));
-  } catch {}
-  const { stdout } = await sh("gh", ["api", `repos/${repo}/contributors?per_page=100`, "--paginate", "--jq", ".[] | select(.type == \"User\") | .login"], { maxBuffer: 1 << 24 });
-  loginCache = stdout.split("\n").filter(l => l.length >= 3 && !/\[bot\]$|^copilot/i.test(l));
-  writeFileSync(file, JSON.stringify(loginCache));
-  return loginCache;
+    logins = readCache(file);
+  } catch {
+    const { stdout } = await sh("gh", ["api", `repos/${repo}/contributors?per_page=100`, "--paginate", "--jq", ".[] | select(.type == \"User\") | .login"], { maxBuffer: 1 << 24 });
+    logins = stdout.split("\n").filter(l => l.length >= 3 && !/\[bot\]$|^copilot/i.test(l));
+    writeCache(file, logins);
+  }
+  loginCache.set(repo, logins);
+  return logins;
 };
 
-// Ranked outcome evidence for one workflow: [{ kind, href, number, title, outcome, note, first, lines, mark, run, score }].
-// `runs` > 0 adds execution evidence from that many recent runs; attributed items rank first among equal outcomes.
+// Ranked outcome evidence for one workflow: [{ kind, href, number, title, outcome, note, first, lines, mark, quality, run, score }].
+// Sorted by outcome `score`, then excerpt `quality`; `runs` > 0 adds execution evidence from that many recent runs,
+// and an attributed item gets a +1 quality bonus among equal outcomes.
 export const mine = async (repo, id, kinds = Object.keys(NOUN), runs = 0) => {
   const logins = await peopleLogins(repo);
   const ranked = [];
@@ -276,8 +300,9 @@ export const mine = async (repo, id, kinds = Object.keys(NOUN), runs = 0) => {
       note: `${c.name} ${VERB[c.kind]} this ${NOUN[c.kind]}; ${c.says}.`,
       ...ex,
       run: c.run,
-      score: c.score * 10 + ex.quality + (c.run ? 1 : 0),
+      score: c.score,
     });
   }
-  return ranked.sort((a, b) => b.score - a.score);
+  const tie = c => c.quality + (c.run ? 1 : 0);
+  return ranked.sort((a, b) => b.score - a.score || tie(b) - tie(a));
 };

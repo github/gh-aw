@@ -320,7 +320,11 @@ if (mode === "check") {
       `${o}}`,
     ].join("\n");
     deck = deck.slice(0, c.start) + text + deck.slice(c.end);
-    spec = spec.replace(`${js(cfg.title)}, ${js(cfg.href)}]`, `${js(cfg.title)}, ${js(best.href)}, ${js(cfg.href)}]`);
+    if (hasSpec) {
+      const row = `${js(cfg.title)}, ${js(cfg.href)}]`;
+      if (!spec.includes(row)) throw new Error(`mine --apply: docs/tests/talk.spec.ts has no row ending ${row}; nothing written`);
+      spec = spec.replace(row, `${js(cfg.title)}, ${js(best.href)}, ${js(cfg.href)}]`);
+    }
   }
   if (apply) {
     await writeFile(DECK, deck);

@@ -63,7 +63,7 @@ node .github/skills/cracktro/refresh/evidence.mjs mine [--slide TEXT] [--kinds i
 node .github/skills/cracktro/refresh/evidence.mjs mine --apply [--slide TEXT] [--skip HREF|ID,...]                               # rewrite
 ```
 
-For each file excerpt of a workflow (`.github/workflows/<id>.md`; not `shared/`, lock files, `smoke-*` or `CracktroDeck.evidence` placements), `refresh/outcomes.mjs` collects candidates from two sources (GraphQL and `gh aw` output cached in `$TMPDIR/cracktro-outcomes`; delete it to refresh):
+For each file excerpt of a workflow (`.github/workflows/<id>.md`; not `shared/`, lock files, `smoke-*` or `CracktroDeck.evidence` placements), `refresh/outcomes.mjs` collects candidates from two sources (GraphQL and `gh aw` output cached in `$TMPDIR/cracktro-outcomes`, owner-only: a directory another user owns or can write, or a symlinked cache file, is refused; delete it to refresh):
 
 1. Execution evidence: `gh aw logs <id> --adoption --json --artifacts delivery -c N` (`--runs N`, default 10; `--runs 0` skips it; `GH_AW=/path/to/gh-aw` uses a local build, e.g. `go build -o "$TMPDIR/gh-aw-bin" ./cmd/gh-aw`). The safe-output manifests of the last N runs name every object each run delivered; objects a run created (`create_issue`, `create_pull_request`, its fallback issue, `add_comment`, `create_pull_request_review_comment`, `create_discussion`) are attributed without guessing, even when another workflow's marker comes first. Pushes, updates, statuses and labels touch objects others opened and do not count; rejected items are dropped; attribution breaks ties. Artifacts expire, so this covers recent runs only.
 2. Marker search: `$REPO` items (throttled) whose **first** marker `workflow_id: <id>` or `gh-aw-workflow-id: <id>` is that workflow (a later marker is a section another workflow appended, as PR Sous Chef does on others' PR bodies) and whose author is neither a person nor Copilot; it covers runs whose artifacts expired.
@@ -74,7 +74,7 @@ It ranks candidates by outcome, then excerpt quality:
 |---|---|---|
 | issue | closed as completed, not by a bot | Fixed by Copilot · PR #n merged (5), Fixed · PR #n merged (4), Closed as completed (3) |
 | pull | merged | Merged (4) |
-| comment | on such an issue (inherits its outcome) or a merged PR | its issue's pill, or On a merged pull request (2) |
+| comment | on such an issue (inherits its outcome) or a merged PR, posted before it closed or merged | its issue's pill, or On a merged pull request (2) |
 | review | thread resolved, opened by the workflow | Resolved · PR merged (4), Resolved (3) |
 | discussion | answered, or closed as resolved; comments marked answer | Answered (4), Resolved (3), Replied (1) |
 
