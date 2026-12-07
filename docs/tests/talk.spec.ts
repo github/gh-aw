@@ -1037,6 +1037,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
   ["People stay accountable: the agent only proposes", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
+  ["One trace id follows a task across three repositories and a rerun", "Episode and hop attributes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry-attributes.mdx?plain=1#L238-L245"],
   ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
   ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
   ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
@@ -1328,7 +1329,7 @@ test.describe("agentic engineering slides", () => {
 });
 
 test("places the enterprise tracing, access and event slides beside their neighbours", async ({ page }) => {
-  expect(slideNo("Distributed tracing")).toBe(slideNo("Your traces go to your collector") + 1);
+  expect(slideNo("One trace id follows a task across three repositories and a rerun")).toBe(slideNo("Your traces go to your collector") + 1);
   expect(slideNo("GitHub App permissions")).toBe(slideNo("Every job runs on your runners, and the compiler enforces it") + 1);
   expect(slideNo("Multi-repo PRs")).toBe(slideNo("GitHub App permissions") + 1);
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
@@ -1336,11 +1337,11 @@ test("places the enterprise tracing, access and event slides beside their neighb
   expect(slideNo("Outside events arrive verified, batched and untrusted")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
   expect(slideNo("Connectors")).toBe(slideNo("OIDC token broker") + 1);
   expect(slideNo("Your traces go to your collector")).toBe(slideNo("Outside events arrive verified, batched and untrusted") + 1);
-  expect(slideNo("SBOM and AgBOM")).toBe(slideNo("Distributed tracing") + 1);
+  expect(slideNo("SBOM and AgBOM")).toBe(slideNo("One trace id follows a task across three repositories and a rerun") + 1);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const NEW: [string, string | null][] = [
-    ["Distributed tracing", null],
+    ["One trace id follows a task across three repositories and a rerun", null],
     ["GitHub App permissions", null],
     ["Multi-repo PRs", null],
     ["OIDC token broker", "Experimental"],
@@ -1358,8 +1359,8 @@ test("places the enterprise tracing, access and event slides beside their neighb
     else await expect(slide.locator(".xbadge")).toHaveCount(0);
   }
   // Arrow navigation reaches the slide after each new one.
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Distributed tracing")}`);
-  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(slideNo("Distributed tracing")));
+  await page.goto(`/gh-aw/cracktro/#${slideNo("One trace id follows a task across three repositories and a rerun")}`);
+  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(slideNo("One trace id follows a task across three repositories and a rerun")));
   await page.keyboard.press("Alt+ArrowRight");
   await expect(page.locator(".slide.active h2")).toHaveText("GitHub-native governance");
   expect(errors).toEqual([]);
@@ -1424,7 +1425,7 @@ test("marks every CAO slide as a research prototype", async ({ page }) => {
 test("keeps the frame loop running through the routed steps of the enterprise diagrams", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  for (const heading of ["Distributed tracing", "Outside events arrive verified, batched and untrusted"]) {
+  for (const heading of ["One trace id follows a task across three repositories and a rerun", "Outside events arrive verified, batched and untrusted"]) {
     await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     await expect(page.locator(".slide.active .xsv [data-s='7'].on").first()).toBeAttached({ timeout: 12_000 });
