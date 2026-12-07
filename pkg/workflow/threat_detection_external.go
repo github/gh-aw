@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net"
 	"path"
 	"slices"
 	"strconv"
@@ -735,20 +736,46 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	} else if importedHarness {
 		// Imported detector inference uses the API proxy. Do not inherit provider,
 		// installation, or browsing hosts from the engine definition.
+		threatDetectionData.NetworkPermissions.Allowed = nil
+		var providerHost string
+		if network := imported.behavior().Network; network != nil {
+			provider, err := extractProviderFromModel(threatDetectionData.Model)
+			if err == nil {
+				if provider == "" {
+					provider = network.DefaultProvider
+				}
+				providerHost = network.ProviderDomains[provider]
+			}
+		}
+		var customHosts []string
+		for _, envVar := range []string{"OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", constants.CopilotProviderBaseURL} {
+			if host := extractLiteralEngineEnvHost(threatDetectionData, envVar); host != "" {
+				if hostname, _, err := net.SplitHostPort(host); err == nil {
+					host = hostname
+				}
+				customHosts = append(customHosts, strings.Trim(host, "[]"))
+			}
+		}
 		if data.NetworkPermissions != nil {
 			for _, entry := range data.NetworkPermissions.Allowed {
-				if threatDetectionRuleAllowsNpmRegistry(entry) {
+				if entry == "" || strings.Contains(entry, "${{") || threatDetectionRuleAllowsNpmRegistry(entry) {
 					continue
 				}
-				if strings.HasSuffix(entry, "-vendor") && len(getEcosystemDomains(entry)) > 0 {
-					threatDetectionData.NetworkPermissions.Allowed = append(threatDetectionData.NetworkPermissions.Allowed, entry)
-				} else if network := imported.behavior().Network; network != nil {
-					for _, domain := range network.ProviderDomains {
-						if strings.EqualFold(domain, entry) {
-							threatDetectionData.NetworkPermissions.Allowed = append(threatDetectionData.NetworkPermissions.Allowed, entry)
-							break
+				matches := false
+				if domains := getEcosystemDomains(entry); len(domains) > 0 {
+					if strings.HasSuffix(entry, "-vendor") {
+						for _, domain := range domains {
+							matches = matches || threatDetectionRuleAllowsHost(domain, providerHost)
 						}
 					}
+				} else {
+					matches = threatDetectionRuleAllowsHost(entry, providerHost)
+					for _, host := range customHosts {
+						matches = matches || threatDetectionRuleAllowsHost(entry, host)
+					}
+				}
+				if matches {
+					threatDetectionData.NetworkPermissions.Allowed = append(threatDetectionData.NetworkPermissions.Allowed, entry)
 				}
 			}
 		}

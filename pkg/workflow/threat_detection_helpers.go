@@ -127,6 +127,18 @@ func getThreatDetectionAdditionalAllowedDomains(data *WorkflowData, engineID str
 			additional = append(additional, entry)
 			continue
 		}
+		if engineID == string(constants.CopilotEngine) {
+			for _, host := range getEcosystemDomains("copilot-vendor") {
+				if strings.HasPrefix(host, "api.") && threatDetectionRuleAllowsHost(entry, host) {
+					seen[entry] = struct{}{}
+					additional = append(additional, entry)
+					break
+				}
+			}
+			if _, exists := seen[entry]; exists {
+				continue
+			}
+		}
 		if !hasCustomTarget {
 			continue
 		}
@@ -141,8 +153,17 @@ func getThreatDetectionAdditionalAllowedDomains(data *WorkflowData, engineID str
 	return additional
 }
 
+func threatDetectionRuleAllowsHost(rule, host string) bool {
+	rule = strings.ToLower(strings.TrimSpace(rule))
+	rule = strings.TrimPrefix(rule, "https://")
+	rule = strings.TrimPrefix(rule, "*.")
+	host = strings.ToLower(host)
+	return rule != "" && host != "" && (host == rule || strings.HasSuffix(host, "."+rule))
+}
+
 func threatDetectionRuleAllowsNpmRegistry(rule string) bool {
 	rule = strings.ToLower(strings.TrimSpace(rule))
+	rule = strings.TrimPrefix(rule, "https://")
 	if rule == "" {
 		return false
 	}

@@ -404,6 +404,103 @@ func TestDetectorProxyFirewallVendorOptIn(t *testing.T) {
 	}
 }
 
+func TestDetectorExplicitProviderRules(t *testing.T) {
+	compiler := NewCompiler()
+	require.NoError(t, compiler.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"provider-domains":{"copilot":"api.githubcopilot.com","openai":"api.openai.com","cursor":"api2.cursor.sh"}}}}`))
+
+	for _, tt := range []struct {
+		name, engine, model string
+		allowed             []string
+		want, absent        []string
+	}{
+		{"inline hostname", "copilot", "", []string{"api.githubcopilot.com"}, []string{"api.githubcopilot.com"}, []string{"api.business.githubcopilot.com"}},
+		{"inline https suffix", "copilot", "", []string{"https://*.githubcopilot.com"}, []string{"https://*.githubcopilot.com"}, nil},
+		{"imported copilot", "fixture-agent", "copilot/gpt-5.2", []string{"cursor-vendor", "api.openai.com", "copilot-vendor"}, []string{"api.githubcopilot.com"}, []string{"downloads.cursor.com", "api.openai.com"}},
+		{"imported openai https", "fixture-agent", "openai/gpt-5.2", []string{"https://api.openai.com", "copilot-vendor"}, []string{"https://api.openai.com"}, []string{"api.githubcopilot.com"}},
+		{"imported openai wildcard", "fixture-agent", "openai/gpt-5.2", []string{"*.openai.com", "api.githubcopilot.com"}, []string{"*.openai.com"}, []string{"api.githubcopilot.com"}},
+		{"imported suffix boundary", "fixture-agent", "openai/gpt-5.2", []string{"notopenai.com", "https://registry.npmjs.org"}, nil, []string{"notopenai.com", "https://registry.npmjs.org"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				AI:                 tt.engine,
+				Model:              tt.model,
+				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				NetworkPermissions: &NetworkPermissions{Allowed: tt.allowed},
+			}
+			build := compiler.buildExternalDetectorExecutionStep
+			if tt.engine == "copilot" {
+				build = compiler.buildDetectionEngineExecutionStep
+			}
+			command := strings.Join(build(data), "")
+			var rules []string
+			if strings.Contains(command, "allowDomains") {
+				rules = firewallDomainRules(t, command, "allowDomains")
+			}
+			for _, rule := range tt.want {
+				require.Contains(t, rules, rule)
+			}
+			for _, rule := range tt.absent {
+				require.NotContains(t, rules, rule)
+			}
+		})
+	}
+}
+
+func TestImportedDetectorUsesDetectionModelForProviderRules(t *testing.T) {
+	compiler := NewCompiler()
+	require.NoError(t, compiler.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"provider-domains":{"copilot":"api.githubcopilot.com","openai":"api.openai.com"}}}}`))
+	data := &WorkflowData{
+		AI:    "fixture-agent",
+		Model: "openai/gpt-5.2",
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+			Model: "copilot/gpt-5.2",
+		}},
+		NetworkPermissions: &NetworkPermissions{Allowed: []string{"api.openai.com", "api.githubcopilot.com"}},
+	}
+	command := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+	rules := firewallDomainRules(t, command, "allowDomains")
+	require.Contains(t, rules, "api.githubcopilot.com")
+	require.NotContains(t, rules, "api.openai.com")
+}
+
+func TestImportedDetectorCustomTargetRule(t *testing.T) {
+	compiler := NewCompiler()
+	require.NoError(t, compiler.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"openai/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"provider-domains":{"openai":"api.openai.com","copilot":"api.githubcopilot.com"}}}}`))
+	data := &WorkflowData{
+		AI:           "fixture-agent",
+		Model:        "openai/gpt-5.2",
+		EngineConfig: &EngineConfig{ID: "fixture-agent", Env: map[string]string{"OPENAI_BASE_URL": "https://router.example.com:8443/v1"}},
+		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		NetworkPermissions: &NetworkPermissions{Allowed: []string{
+			"https://router.example.com", "api.githubcopilot.com", "unrelated.example.com", "cursor-vendor",
+		}},
+	}
+	rules := firewallDomainRules(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), "allowDomains")
+	require.Contains(t, rules, "https://router.example.com")
+	require.NotContains(t, rules, "api.githubcopilot.com")
+	require.NotContains(t, rules, "unrelated.example.com")
+	require.NotContains(t, rules, "downloads.cursor.com")
+}
+
+func TestInlineCopilotExplicitHostnameCompiled(t *testing.T) {
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+engine: copilot
+features:
+  gh-aw-detection: false
+network:
+  allowed: [api.githubcopilot.com]
+safe-outputs:
+  create-issue:
+---
+Report a finding.
+`)
+	detection := extractJobSection(lock, "detection")
+	rules := firewallDomainRules(t, detection, "allowDomains")
+	require.Contains(t, rules, "api.githubcopilot.com")
+	require.NotContains(t, rules, "api.business.githubcopilot.com")
+}
+
 func TestCopilotDetectionNpmRegistryOptIn(t *testing.T) {
 	compiler := NewCompiler()
 	for _, tt := range []struct {
