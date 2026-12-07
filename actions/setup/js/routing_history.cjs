@@ -31,7 +31,7 @@ const DECAY = 0.98;
 const BOUNDS = Object.freeze({ history: MEMORY_RUNS, pairs: 32, scopes: 4, state_bytes: 512 * 1024, runs_lines: 500, runs_bytes: 512 * 1024, unresolved_runs: 200, unexplained_window: UNEXPLAINED_WINDOW });
 
 /** Notes on runs.jsonl lines that did not count, besides the observation's skip reasons. */
-const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure"]);
+const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure", "untried_promotion"]);
 const LIVE_ROLES = new Set(["serve", "test", "ordinary"]);
 
 /**
@@ -621,7 +621,7 @@ function applyRun(input, runs, run, options = {}) {
   const bound = receiptBound(receipt, run);
   const promotion = live && bound ? receipt?.incumbent : null;
   const target = promotion?.after != null && promotion.after !== promotion.before ? state.scopes[run.scope]?.pairs[promotion.after] : undefined;
-  const untriedTarget = target?.history.length === 0;
+  const untriedTarget = promotion?.after != null && promotion.after !== promotion.before && (target?.history.length === 0 || (!target && promotion.before !== null));
   /** @type {string | null} */
   let role = null;
   let ownUnexplained = false;
@@ -643,16 +643,11 @@ function applyRun(input, runs, run, options = {}) {
     return finishOwn("no_agent", { role, pair: pairName }, ownUnexplained);
   }
 
-  const applyReceiptPromotion = (recordedOk = false) => {
+  const applyReceiptPromotion = (ordinaryRecovery = false) => {
     if (!live || !bound || !receipt) return;
     const { before, after } = receipt.incumbent;
     if (before === after) return;
-    // Use history before recording this run so a retry cannot turn an untried challenger into an incumbent.
-    if (untriedTarget) {
-      // An empty scope can recover when its ordinary pick actually passes on the new definition.
-      const recovered = before === null && role === "serve" && after === receipt.ordinary && after === pairName && recordedOk;
-      if (!recovered) return;
-    }
+    if (untriedTarget && !ordinaryRecovery) return;
     const scope = state.scopes[run.scope] || (after !== null ? ensureScope() : null);
     if (scope) maybePromoteIncumbent(scope, receipt, at);
   };
@@ -672,10 +667,16 @@ function applyRun(input, runs, run, options = {}) {
     applyReceiptPromotion();
     return finishOwn("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, false);
   }
-  const scope = ensureScope();
   const recordedOk = observation.outcome === "success" && run.quality !== "NO";
+  const servesTarget = role === "serve" && promotion?.after === pairName;
+  const ordinaryRecovery = recordedOk && servesTarget && receipt?.ordinary === pairName && (promotion?.before === null || !target);
+  // A stale serve is not a gated test and cannot make an untried challenger eligible for promotion.
+  if (untriedTarget && servesTarget && recordedOk && !ordinaryRecovery) {
+    return finishOwn("untried_promotion", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, false);
+  }
+  const scope = ensureScope();
   recordOutcome(scope, pairName, at, cost, recordedOk);
-  applyReceiptPromotion(recordedOk);
+  applyReceiptPromotion(ordinaryRecovery);
   return finishOwn(null, { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null, counted: true }, false);
 }
 

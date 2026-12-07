@@ -581,11 +581,11 @@ describe("per-scope decay and write-time last_ok guard", () => {
   });
 
   it.each([
-    ["skipped run", true, false, { outcome: "skip", reason: "infrastructure" }, 0, null],
-    ["passing serve run", true, false, { outcome: "success" }, 1, true],
-    ["skipped ordinary pick with no incumbent", false, true, { outcome: "skip", reason: "infrastructure" }, 0, null],
-    ["passing non-ordinary pick with no incumbent", false, false, { outcome: "success" }, 1, true],
-  ])("blocks stale promotion receipt into a challenger cleared on workflow edit (%s)", (_label, hasIncumbent, isOrdinary, observation, expectedRuns, expectedLastOk) => {
+    ["skipped run", true, false, { outcome: "skip", reason: "infrastructure" }],
+    ["passing serve run", true, false, { outcome: "success" }],
+    ["skipped ordinary pick with no incumbent", false, true, { outcome: "skip", reason: "infrastructure" }],
+    ["passing non-ordinary pick with no incumbent", false, false, { outcome: "success" }],
+  ])("blocks stale promotion receipt into a challenger cleared on workflow edit (%s)", (_label, hasIncumbent, isOrdinary, observation) => {
     const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
     const modelI = "github-copilot/model-i@high";
     const before = hasIncumbent ? modelI : null;
@@ -606,29 +606,30 @@ describe("per-scope decay and write-time last_ok guard", () => {
     });
 
     expect(edited.state.scopes[scopeA].incumbent).toBe(before);
-    expect(edited.state.scopes[scopeA].pairs[modelB].history).toHaveLength(expectedRuns);
-    expect(edited.state.scopes[scopeA].pairs[modelB].summary.last_ok).toBe(expectedLastOk);
+    expect(edited.state.scopes[scopeA].pairs[modelB].history).toEqual([]);
+    if (observation.outcome === "success") expect(edited.lines.at(-1)).toMatchObject({ counted: false, note: "untried_promotion" });
   });
 
-  it("blocks stale promotion after a different run saves the workflow edit first", () => {
+  it.each(["unchanged", "stale serve success", "evicted challenger"])("blocks stale promotion after an earlier edit save (%s)", firstSave => {
     const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
-    const edited = applyRun(vector.state, vector.runs, vector.run);
     const modelI = vector.run.pair;
+    const promotion = { ...vector.run.receipt, selected: modelB, incumbent: { before: modelI, after: modelB } };
+    const firstRun = firstSave === "stale serve success" ? { ...vector.run, pair: modelB, receipt: promotion } : vector.run;
+    const edited = applyRun(vector.state, vector.runs, firstRun, firstSave === "evicted challenger" ? { bounds: { pairs: 1 } } : {});
+    if (firstSave === "evicted challenger") expect(edited.state.scopes[scopeA].pairs[modelB]).toBeUndefined();
     const skipped = applyRun(edited.state, [...vector.runs, ...edited.lines], {
       ...vector.run,
       run: { id: "45000000011", number: 11, attempt: 1 },
       observation: { outcome: "skip", reason: "infrastructure" },
       pair: modelB,
       receipt: {
-        ...vector.run.receipt,
+        ...promotion,
         run: { id: "45000000011", attempt: 1 },
-        selected: modelB,
-        incumbent: { before: modelI, after: modelB },
       },
     });
 
     expect(skipped.state.scopes[scopeA].incumbent).toBe(modelI);
-    expect(skipped.state.scopes[scopeA].pairs[modelB]).toMatchObject({ history: [], tests: 0 });
+    if (firstSave !== "evicted challenger") expect(skipped.state.scopes[scopeA].pairs[modelB]).toMatchObject({ history: [], tests: 0 });
   });
 
   it("checks retained memory (60-day window) and null incumbent when clearing failing challengers on workflow edit", () => {
