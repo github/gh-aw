@@ -66,6 +66,8 @@ export const requireParseIntRadixRule = createRule({
           return node.expressions.every(expression => isStaticRadixExpression(expression, allowBigInt));
         case "Identifier":
           return (node.name === "undefined" || node.name === "NaN" || node.name === "Infinity") && !hasLocalBinding(node, node.name);
+        case "ChainExpression":
+          return isStaticRadixExpression(node.expression, allowBigInt);
         case "MemberExpression":
           return node.object.type === "Identifier" && node.object.name === "Number" && !hasLocalBinding(node, "Number") && ["NaN", "POSITIVE_INFINITY", "NEGATIVE_INFINITY"].some(name => isProperty(node, name));
         case "UnaryExpression":

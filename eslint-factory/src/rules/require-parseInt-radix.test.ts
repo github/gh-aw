@@ -90,6 +90,12 @@ describe("require-parseInt-radix", () => {
         `const NaN = 10; parseInt(str, NaN);`,
         `function f(Infinity) { parseInt(str, Infinity); parseInt(str, -Infinity); }`,
         `function f(Number) { parseInt(str, Number.NaN); parseInt(str, Number.POSITIVE_INFINITY); parseInt(str, Number.NEGATIVE_INFINITY); }`,
+        `function f(Number) { parseInt(str, Number?.NaN); }`,
+        `parseInt(str, Number?.[radix]);`,
+        `parseInt(str, globalThis.Number.NaN);`,
+        `parseInt(str, window.Number.POSITIVE_INFINITY);`,
+        `parseInt(str, global.Number.NEGATIVE_INFINITY);`,
+        `function f(globalThis) { parseInt(str, globalThis.Number.NaN); }`,
         `parseInt?.(str, 10);`,
         `Number?.parseInt(str, 10);`,
         `self.parseInt(str);`,
@@ -391,7 +397,7 @@ describe("require-parseInt-radix", () => {
   });
 
   it("rejects unshadowed non-finite radices", () => {
-    const radices = ["Infinity", "-Infinity", "+Infinity", "Number.NaN", "Number.POSITIVE_INFINITY", "Number.NEGATIVE_INFINITY", 'Number["NaN"]', "Number[`POSITIVE_INFINITY`]", "-Number.NEGATIVE_INFINITY"];
+    const radices = ["Infinity", "-Infinity", "+Infinity", "Number.NaN", "Number.POSITIVE_INFINITY", "Number.NEGATIVE_INFINITY", 'Number["NaN"]', "Number[`POSITIVE_INFINITY`]", "-Number.NEGATIVE_INFINITY", "Number?.NaN", "Number?.POSITIVE_INFINITY", "Number?.NEGATIVE_INFINITY", 'Number?.["NaN"]', "-Number?.NaN", "(Number?.NaN) + 1"];
     cjsRuleTester.run("require-parseInt-radix", requireParseIntRadixRule, {
       valid: [],
       invalid: radices.map(radix => ({
