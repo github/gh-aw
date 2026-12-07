@@ -11,6 +11,7 @@ const { analyzeEnforcementEvidence } = require("./enforcement_evidence_graders.c
 const { CONTEXT_EFFICIENCY_IDS, OBSERVED_EFFICIENCY_IDS, analyzeContextEfficiency, collectContextEvidence } = require("./context_evidence_graders.cjs");
 const { analyzeContextMemory, analyzeObservedContextMemory, OBSERVED_MEMORY_IDS } = require("./context_memory_evidence_graders.cjs");
 const BUILTIN_META = require("./builtin_graders.json");
+const DEFAULT_GRADER_IDS = require("./default_graders.json");
 
 /** @typedef {import("./types/unified_session").UnifiedSession} UnifiedSession */
 /** @typedef {ReturnType<typeof createSessionLookups>} SessionLookups */
@@ -20,7 +21,6 @@ const GRADER_VERSION = 2;
 const IMPLEMENTATION_ID = "gh-aw/graders";
 const CONTEXT_RESEARCH_IMPLEMENTATION = { id: "gh-aw/context-research-graders", version: 1 };
 const OBSERVED_IMPLEMENTATION = { id: "gh-aw/context-research-graders-observed", version: 1 };
-const DEFAULT_GRADER_IDS = ["tool-success-rate", "tool-failure-count", "retries", "loops", "trajectory-efficiency", "execution-step-count", "execution-duration", "working-set-rebuild-factor", "context-growth", "artifact-production"];
 
 /** @param {(lookups: SessionLookups) => any} grade @returns {Grader} */
 function fromStats(grade) {
@@ -289,10 +289,10 @@ function sanitizeSummaryText(value) {
     .trim();
 }
 
-/** @param {GraderResult[]} results @returns {string} */
-function buildGradersSummaryBody(results) {
+/** @param {GraderResult[]} results @param {ReadonlySet<string>} [configuredIds] @returns {string} */
+function buildGradersSummaryBody(results, configuredIds = new Set()) {
   const computed = results.filter(hasComputedValue);
-  const unavailable = results.filter(result => result.status === "unavailable" && (result.implementation?.id === CONTEXT_RESEARCH_IMPLEMENTATION.id || result.evidence?.mode === "observed"));
+  const unavailable = results.filter(result => result.status === "unavailable" && ((configuredIds.has(result.id) && result.implementation?.id === CONTEXT_RESEARCH_IMPLEMENTATION.id) || result.evidence?.mode === "observed"));
   if (!computed.length && !unavailable.length) return "\n\nNo grader values available.\n\n";
   return [
     "",

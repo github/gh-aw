@@ -496,16 +496,18 @@ describe("context research graders", () => {
     expectGrades([coverage(), fullHistory[0], noCapacity], { "context-window-utilization": null, "peak-context-tokens": 1001 });
   });
 
-  it("keeps new research graders opt-in", () => {
-    const ids = computeGraders([coverage(), ...fullHistory]).manifest.graders.map(grader => grader.id);
-    expect(ids.filter(id => allGraders.includes(id))).toEqual([]);
+  it("measures context evidence by default when coverage is complete", () => {
+    const { output } = computeGraders([coverage(), ...fullHistory]);
+    expect(output.results.find(result => result.id === "peak-context-tokens")).toMatchObject({ value: 160, status: "pass" });
+    expect(output.results.find(result => result.id === "compaction-count")).toMatchObject({ value: 0, status: "pass" });
   });
 
   it("shows observations without a threshold as measured, separately from unavailable telemetry", () => {
     const { output } = computeGraders([coverage(), inference("one", 100, 1)], [{ id: "compaction-count" }, { id: "context-window-utilization" }]);
-    const summary = buildGradersSummaryBody(output.results);
+    const summary = buildGradersSummaryBody(output.results, new Set(["context-window-utilization"]));
     expect(summary).toContain("| Measured | Compaction Count | builtin | 0 | events |");
     expect(summary).toContain("| Unavailable | Context Window Utilization | builtin | — | ratio |");
+    expect(summary).not.toContain("| Unavailable | Post-Compaction Recall Rate |");
   });
 
   it("replays identical canonical evidence through the portable CLI runner", () => {

@@ -1348,7 +1348,7 @@ async function main(options = {}) {
   await options.onSessionWritten?.(outputPath);
   const { publishUnifiedSessionSummary } = require("./unified_session_render.cjs");
   await publishUnifiedSessionSummary(outputPath);
-  await publishGraderSummary(events);
+  await publishGraderSummary(events, manifest.graders);
 }
 
 if (require.main === module) {

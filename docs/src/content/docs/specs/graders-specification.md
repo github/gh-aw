@@ -54,8 +54,8 @@ Missing required evidence MUST produce `unavailable`, not fabricated measurement
 ## 3. Configuration model
 
 Omitting `graders`, setting it to null, or using `graders: {}` MUST enable the
-ten fast built-ins listed below. Other registered built-ins require explicit
-configuration.
+built-ins in the shared compiler and runtime allowlist. Other registered
+built-ins require explicit configuration.
 
 ```yaml
 graders:
@@ -79,31 +79,18 @@ normalization and replay. Disabling all defaults is valid.
 
 ## 4. Built-in graders
 
-The default set MUST contain only fast, linear-time metrics:
-
-| ID | Measurement |
-|---|---|
-| `tool-success-rate` | Successful tool calls / total tool calls |
-| `tool-failure-count` | Failed or unfinished tool calls |
-| `retries` | Retry observations in main-agent MCP events |
-| `loops` | Consecutive calls with identical tool names and arguments |
-| `trajectory-efficiency` | Distinct tool names / total calls |
-| `execution-step-count` | Observed model request count |
-| `execution-duration` | Observed duration in milliseconds |
-| `working-set-rebuild-factor` | Cumulative input tokens / peak invocation input tokens |
-| `context-growth` | Total tokens / first-request tokens |
-| `artifact-production` | Safe-output result count |
-
-Trajectory analyses MUST remain opt-in. Reference-dependent results MUST be
+The default set MUST exclude potentially quadratic trajectory analyses and
+graders that require workflow-specific configuration or reference data.
+Reference-dependent results MUST be
 unavailable when the unified session does not contain the required evidence.
 Potentially quadratic trajectory analyses MUST retain bounded input sizes.
 The full registry is documented in the [Graders Reference](/gh-aw/experimental/trace-graders/).
 The [grader evidence catalog](/gh-aw/experimental/grader-catalog/) distinguishes
-opt-in, reference-free measurements from proposals that require instrumentation.
+reference-free measurements from proposals that require instrumentation.
 Recorded-event coverage MUST name its denominator. It MUST NOT be interpreted
 as coverage of operations the recorder did not observe.
 
-Context research graders MUST remain opt-in and MUST distinguish a fully
+Context research graders MUST distinguish a fully
 observed empty population from unavailable evidence. Complete inference,
 compaction, history, and task-action coverage are independent assertions.
 Task-only inference coverage MUST NOT be used to compute whole-inference

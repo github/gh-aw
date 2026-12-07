@@ -81,14 +81,14 @@ function writeGraderArtifacts(session, usageDirectory, graders, customGraderIds 
   return [...collected, ...events];
 }
 
-/** @param {import("./types/unified_session").UnifiedSession} session */
-async function publishGraderSummary(session) {
+/** @param {import("./types/unified_session").UnifiedSession} session @param {any[]} graders */
+async function publishGraderSummary(session, graders) {
   const results = session.find(event => event.type === "grader.result")?.data.results;
   if (!Array.isArray(results)) return;
   for (const result of results) {
     if (result.error) global.core.warning(`Grader ${result.id}: ${result.error}`);
   }
-  global.core.summary.addDetails("Graders", buildGradersSummaryBody(results));
+  global.core.summary.addDetails("Graders", buildGradersSummaryBody(results, new Set(graders.map(grader => grader.id))));
   await global.core.summary.write({ overwrite: false });
 }
 

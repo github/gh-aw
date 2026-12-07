@@ -17,6 +17,7 @@ import "embed"
 //go:embed js/github_api_quota.cjs js/github_api_diagnostics.cjs
 //go:embed js/unified_session_order.cjs js/unified_session_otel.cjs
 //go:embed js/trace_graders.cjs js/grader_session.cjs js/grader_artifacts.cjs js/trajectory_graders.cjs js/builtin_graders.json js/working_set_metrics.cjs js/working_set_metrics_core.cjs
+//go:embed js/default_graders.json
 //go:embed js/*_evidence_graders.cjs
 //go:embed js/custom_graders.cjs js/custom_graders_runtime.cjs js/custom_grader_worker.cjs
 //go:embed js/workflow_job_durations.cjs

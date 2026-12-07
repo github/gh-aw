@@ -227,12 +227,10 @@ process.stdout.write(JSON.stringify(output));
 	}
 }
 
-func TestNativeBuiltinGradersCoverDefaultRegistry(t *testing.T) {
-	implemented := make([]string, 0, len(nativeDefaultGraderIDs))
+func TestNativeBuiltinGradersRemainEnabledByDefault(t *testing.T) {
 	for id := range nativeDefaultGraderIDs {
-		implemented = append(implemented, id)
+		require.Contains(t, workflow.DefaultGraderIDs, id)
 	}
-	require.ElementsMatch(t, workflow.DefaultGraderIDs, implemented)
 }
 
 func TestNativeGatewayDeduplicationScalesLinearly(t *testing.T) {

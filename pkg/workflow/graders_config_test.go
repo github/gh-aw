@@ -28,24 +28,33 @@ func TestParseGradersDefaults(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, cfg.HasGraders())
 		assert.Equal(t, DefaultGraderIDs, cfg.EnabledGraderIDs())
+		assert.Contains(t, cfg.EnabledGraderIDs(), "model-routing-call-count")
+		assert.Contains(t, cfg.EnabledGraderIDs(), "event-entropy-rate")
 		assert.NotContains(t, cfg.EnabledGraderIDs(), "recurrence-determinism")
 		assert.NotContains(t, cfg.EnabledGraderIDs(), "trajectory-ndtw")
+		assert.Empty(t, buildGraderManifest(cfg, false).Graders)
 	}
 }
 
 func TestParseGradersOverrides(t *testing.T) {
 	cfg, err := ParseGradersFromFrontmatter(map[string]any{
 		"graders": map[string]any{
-			"loops":                  map[string]any{"enabled": false},
-			"tool-success-rate":      map[string]any{"threshold": 0.95},
-			"recurrence-determinism": nil,
+			"model-routing-call-count": map[string]any{"enabled": false},
+			"tool-success-rate":        map[string]any{"threshold": 0.95},
+			"recurrence-determinism":   nil,
 		},
 	})
 	require.NoError(t, err)
-	assert.NotContains(t, cfg.EnabledGraderIDs(), "loops")
+	assert.NotContains(t, cfg.EnabledGraderIDs(), "model-routing-call-count")
 	assert.Contains(t, cfg.EnabledGraderIDs(), "recurrence-determinism")
 	assert.InDelta(t, 0.95, *cfg.Graders["tool-success-rate"].Threshold, 1e-9)
 	assert.Len(t, cfg.EnabledGraderIDs(), len(DefaultGraderIDs))
+	manifest := buildGraderManifest(cfg, false)
+	require.Len(t, manifest.Graders, 3)
+	assert.Equal(t, "model-routing-call-count", manifest.Graders[0].ID)
+	assert.False(t, manifest.Graders[0].Enabled)
+	assert.Equal(t, "recurrence-determinism", manifest.Graders[1].ID)
+	assert.True(t, manifest.Graders[1].Enabled)
 }
 
 func TestParseGradersRejectsExecutableConfiguration(t *testing.T) {
@@ -64,17 +73,13 @@ func TestParseGradersRejectsExecutableConfiguration(t *testing.T) {
 	}
 }
 
-func TestOptInDiagnosticGraderThreshold(t *testing.T) {
-	cfg, err := ParseGradersFromFrontmatter(nil)
-	require.NoError(t, err)
-	assert.NotContains(t, cfg.EnabledGraderIDs(), "model-routing-call-count")
-
+func TestDiagnosticGraderThreshold(t *testing.T) {
 	entry := map[string]any{"threshold": 3}
 	frontmatter := map[string]any{"graders": map[string]any{"model-routing-call-count": entry}}
-	_, err = ParseGradersFromFrontmatter(frontmatter)
+	_, err := ParseGradersFromFrontmatter(frontmatter)
 	require.ErrorContains(t, err, "direction is required")
 	entry["direction"] = "lower_is_better"
-	cfg, err = ParseGradersFromFrontmatter(frontmatter)
+	cfg, err := ParseGradersFromFrontmatter(frontmatter)
 	require.NoError(t, err)
 	assert.Contains(t, cfg.EnabledGraderIDs(), "model-routing-call-count")
 	assert.Empty(t, cfg.CustomGraderIDs())

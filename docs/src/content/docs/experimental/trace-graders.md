@@ -15,8 +15,10 @@ Graders and their result format are experimental.
 
 ## Default graders
 
-No configuration is required. Omitting `graders` or setting `graders: {}` enables
-these ten fast, linear-time built-ins:
+No configuration is required. Omitting `graders` or setting `graders: {}`
+enables 64 built-ins, including recorded-session diagnostics, context and
+memory metrics, and inexpensive trajectory metrics. The original execution
+metrics are:
 
 | ID | Measurement |
 |---|---|
@@ -40,9 +42,11 @@ The [grader evidence catalog](/gh-aw/experimental/grader-catalog/) gives the for
 populations and evidence requirements for recorded-session diagnostics. It
 also identifies research proposals that are **not** registered workflow IDs.
 
-The opt-in [context research graders](/gh-aw/experimental/context-research-graders/)
+The [context research graders](/gh-aw/experimental/context-research-graders/)
 measure context efficiency, compaction, and historical retrieval without
-additional inference.
+additional inference. Results without the required evidence remain in the
+artifacts as `unavailable`; the step summary omits unavailable default metrics
+unless they have an explicit configuration.
 
 ## Configuration
 
@@ -146,16 +150,15 @@ substitute for CAO longitudinal Value.
 
 ## Opt-in trajectory graders
 
-These built-ins are not enabled by default:
+These built-ins require configuration or reference data, or can do
+substantially more work on large trajectories. Enable them explicitly:
 
 | Family | IDs |
 |---|---|
-| Policy and constraints | `policy-near-miss`, `skill-constraint-coverage` |
-| Exploration | `exploration-error`, `exploitation-error` |
-| Recurrence | `state-revisit-probability-rep`, `recurrence-rate`, `recurrence-determinism`, `recurrence-laminarity`, `recurrence-trapping-time` |
-| Sequence complexity | `event-entropy-rate`, `lempel-ziv-trajectory-complexity` |
-| Provenance | `tool-output-consumption-rate`, `end-to-end-lineage-completeness`, `action-provenance-coverage` |
-| Objectives | `premature-termination-gap`, `evidence-saturation-stopping-lag`, `dependency-order-violation-rate`, `objective-coverage`, `grounding-accuracy` |
+| Configured constraints | `skill-constraint-coverage` |
+| Recurrence | `recurrence-determinism`, `recurrence-laminarity`, `recurrence-trapping-time` |
+| Sequence complexity | `lempel-ziv-trajectory-complexity` |
+| Provenance | `end-to-end-lineage-completeness`, `action-provenance-coverage` |
 | Reference comparison | `tool-wise-score`, `trajectory-ndtw`, `code-search-recall`, `code-read-precision`, `code-edit-precision` |
 | Process model | `process-alignment-fitness` |
 

@@ -102,6 +102,9 @@ func graderEnvironment(cfg *GradersConfig) (string, error) {
 }
 
 func graderEnvironmentForJob(cfg *GradersConfig, custom bool) (string, error) {
+	if defaultGraderLoadErr != nil {
+		return "", defaultGraderLoadErr
+	}
 	payload, err := json.Marshal(buildGraderManifest(cfg, custom))
 	if err != nil {
 		return "", err

@@ -102,9 +102,11 @@ describe("generate_usage_artifacts.cjs", () => {
     expect(core.info).toHaveBeenCalledWith(expect.stringContaining("=== Unified session ==="));
     expect(core.warning).not.toHaveBeenCalled();
     const graderOutput = JSON.parse(fs.readFileSync(path.join(usageDirectory, "graders", "grader_results.json"), "utf8"));
-    expect(graderOutput.results.length).toBe(10);
+    expect(graderOutput.results).toContainEqual(expect.objectContaining({ id: "peak-context-tokens", status: "unavailable", value: null }));
+    expect(graderOutput.results.some(result => result.id === "trajectory-ndtw")).toBe(false);
     expect(events.some(event => event.type === "grader.result" && event.provenance.phase === "conclusion")).toBe(true);
     expect(core.summary.addDetails).toHaveBeenCalledWith("Graders", expect.stringContaining("Tool Success Rate"));
+    expect(core.summary.addDetails).toHaveBeenCalledWith("Graders", expect.not.stringContaining("Peak Context Tokens"));
   });
 
   it("warns on generator failures and still lists usage files", async () => {

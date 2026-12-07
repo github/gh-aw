@@ -18,6 +18,12 @@ and mixed edits continue to require write-or-higher repository permission.
 
 ### Breaking changes
 
+Conclusion now runs 64 built-in graders by default from the same unified
+session, without extra model calls or jobs. Grader artifacts contain more
+results, some `unavailable` when evidence is missing. Select results by ID and
+status instead of assuming a fixed count. Set `graders.<id>.enabled: false` to
+disable a default grader. Costly and reference-dependent analyses remain opt-in.
+
 `tools.github.repos` is no longer supported. Rename it to
 `tools.github.allowed-repos`, or run `gh aw fix` to migrate, then recompile.
 If both fields are present, remove `repos` and review `allowed-repos`.

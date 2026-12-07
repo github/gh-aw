@@ -50,7 +50,7 @@ describe("pure unified-session graders", () => {
     expect(lookups.eventsOfType("missing")).toEqual([]);
     const { output } = computeGraders(session);
     const values = Object.fromEntries(output.results.map(result => [result.id, result.value]));
-    expect(values).toEqual({
+    expect(values).toMatchObject({
       "tool-success-rate": 1 / 3,
       "tool-failure-count": 2,
       retries: 1,
@@ -125,15 +125,22 @@ describe("pure unified-session graders", () => {
   });
 
   it("enables only cheap graders by default, preserving disables and opt-ins", () => {
-    expect(withDefaultGraders([]).map(grader => grader.id)).toEqual(DEFAULT_GRADER_IDS);
+    const defaults = withDefaultGraders([]).map(grader => grader.id);
+    expect(new Set(defaults).size).toBe(defaults.length);
+    expect(defaults).toEqual(DEFAULT_GRADER_IDS);
+    expect(defaults).toEqual(expect.arrayContaining(["tool-result-coverage", "event-entropy-rate", "peak-context-tokens"]));
+    expect(defaults).not.toContain("action-provenance-coverage");
+    expect(defaults).not.toContain("lempel-ziv-trajectory-complexity");
+    expect(defaults).not.toContain("process-alignment-fitness");
     const { output } = computeGraders(
       [],
       [
-        { id: "loops", enabled: false },
+        { id: "tool-result-coverage", enabled: false },
         { id: "recurrence-determinism", enabled: true },
       ]
     );
-    expect(output.results.map(result => result.id)).not.toContain("loops");
+    expect(output.results.map(result => result.id)).not.toContain("tool-result-coverage");
+    expect(output.results.find(result => result.id === "peak-context-tokens")).toMatchObject({ status: "unavailable", value: null });
     expect(output.results.map(result => result.id)).toContain("recurrence-determinism");
     expect(output.results.find(result => result.id === "recurrence-determinism").status).toBe("unavailable");
     expect(output.results.map(result => result.id)).not.toContain("trajectory-ndtw");
