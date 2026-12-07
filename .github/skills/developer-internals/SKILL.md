@@ -17,6 +17,10 @@ Use this reference when working on the gh-aw compiler internals, validation syst
 - [YAML Compatibility](#yaml-compatibility)
 - [MCP Logs Guardrail](#mcp-logs-guardrail)
 
+For new built-in graders or grading-semantic changes, follow
+[grader-integration](../grader-integration/SKILL.md) for JavaScript/Go wiring,
+parity tests, packaging, specification, and reference updates.
+
 ## Validation Architecture
 
 The validation system ensures workflow configurations are correct, secure, and compatible with GitHub Actions before compilation.

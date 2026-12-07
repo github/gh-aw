@@ -60,6 +60,7 @@ Paths below are relative to `.github/skills/`; load only the matching `SKILL.md`
 | Code organization, WASM stubs, string patterns | `developer-code-organization` |
 | Template injection, shell safety, supply chain | `developer-security` |
 | Compiler, validation, safe outputs, schemas, MCP logs | `developer-internals` |
+| Integrate a grader: JavaScript, Go, tests, spec, references | `grader-integration` |
 | Declarative engines | `custom-engine-implementation` |
 | Releases, breaking CLI changes, firewall logs | `developer-release` |
 | Error handling/recovery | `error-recovery-patterns` |
