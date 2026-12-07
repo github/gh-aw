@@ -1335,6 +1335,47 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 			t.Error("Expected codecov.io from dev-tools ecosystem in result")
 		}
 	})
+
+	t.Run("github wildcard comes from network or safe outputs", func(t *testing.T) {
+		for _, test := range []struct {
+			name    string
+			network []string
+			outputs []string
+			want    bool
+		}{
+			{"literal hosts", []string{"github.com", "raw.githubusercontent.com"}, nil, false},
+			{"network github", []string{"github"}, nil, true},
+			{"safe outputs github", []string{"github.com"}, []string{"default-safe-outputs"}, true},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				data := &WorkflowData{
+					NetworkPermissions: &NetworkPermissions{Allowed: test.network},
+					SafeOutputs:        &SafeOutputsConfig{AllowedDomains: test.outputs},
+				}
+				result, err := compiler.computeExpandedAllowedDomainsForSanitization(data)
+				require.NoError(t, err)
+				assert.Equal(t, test.want, slices.Contains(strings.Split(result, ","), "*.githubusercontent.com"))
+			})
+		}
+	})
+}
+
+func TestGitHubContentNetworkCompatibility(t *testing.T) {
+	github := GetAllowedDomains(&NetworkPermissions{Allowed: []string{"github"}})
+	for _, domain := range []string{
+		"*.githubusercontent.com", "github.com", "codeload.github.com",
+		"github-cloud.githubusercontent.com", "objects.githubusercontent.com",
+		"patchdiff.githubusercontent.com", "patch-diff.githubusercontent.com", "raw.githubusercontent.com",
+	} {
+		assert.Contains(t, github, domain)
+	}
+
+	narrow := GetAllowedDomains(&NetworkPermissions{Allowed: []string{
+		"github.com", "codeload.github.com", "raw.githubusercontent.com",
+		"objects.githubusercontent.com", "release-assets.githubusercontent.com",
+	}})
+	assert.Contains(t, narrow, "release-assets.githubusercontent.com")
+	assert.NotContains(t, narrow, "*.githubusercontent.com")
 }
 
 // TestDefaultSafeOutputsEcosystem tests that the default-safe-outputs compound ecosystem
