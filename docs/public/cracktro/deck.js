@@ -2159,44 +2159,50 @@
   .so.p-safe:not(.p-to1) .so-yr.y-ci span, .so.p-run .so-yr.y-ap span { color: #f0f6fc; }
   .so-card .lb span { font: 600 16px/1 var(--mono); padding: 6px 12px; border-radius: 99px; border: 1px solid #3d444d; background: #ffffff0d; color: #d1d7e0; }
 
-  /* --- agent memory: integrity-filtered inputs → agent recalls and works → trusted jobs persist the memories --- */
-  .mem { --lg: #d2a8ff; }
-  .mem-col, .mem-card { position: absolute; box-sizing: border-box; border: 2px solid var(--c); background: #0d1117ee; opacity: 0;
-    box-shadow: 0 0 50px -24px var(--c), inset 0 0 60px -50px var(--c); transition: box-shadow .5s, border-color .5s; }
-  .mem-col { top: 320px; height: 600px; padding: 26px 28px; border-radius: 22px; }
-  .active .mem-col, .active .mem-card { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 260ms + 400ms); }
-  .mem-col.hot, .mem-card.hot { box-shadow: 0 0 110px -10px color-mix(in srgb, var(--c) 33%, transparent), inset 0 0 90px -40px color-mix(in srgb, var(--c) 33%, transparent); }
-  .mem-col > i, .mem-card > i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: var(--c); font-style: normal; }
-  .mem-col h3 { margin: 14px 0 18px; font-size: 44px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .mem-ico svg { width: 100%; height: 100%; display: block; }
-  .mem-gate { margin-bottom: 16px; padding: 10px 14px; border-radius: 10px; border: 1px dashed #4493f899; background: #4493f814; font: 600 17px/1.3 var(--mono); color: #79c0ff; }
-  .mem-item { position: relative; margin-bottom: 12px; padding: 12px 14px; border-radius: 12px; background: #161b22; border: 1px solid #30363d;
-    transition: opacity .4s, border-color .4s, transform .4s, filter .4s; }
-  .mem-item .t { display: flex; align-items: center; gap: 10px; font: 600 21px/1.2 var(--sans); color: #f0f6fc; white-space: nowrap; overflow: hidden; }
-  .mem-item .t .mem-ico { width: 22px; height: 22px; flex: none; }
-  .mem-item .s { margin-top: 8px; display: flex; white-space: nowrap; align-items: center; gap: 10px; font: 500 16px/1 var(--mono); color: #9198a1; }
-  .mem-lvl { padding: 5px 9px; border-radius: 99px; border: 1px solid var(--lc); color: var(--lc); font-weight: 600; }
-  .mem-item .v { margin-left: auto; font-weight: 700; opacity: 0; transition: opacity .3s; }
-  .mem-item.pass { border-color: #4493f8; } .mem-item.pass .v { opacity: 1; color: #79c0ff; }
-  .mem-item.block { opacity: .5; filter: grayscale(.5); transform: translateX(-12px); border-color: #db6d28; } .mem-item.block .v { opacity: 1; color: #ffa657; }
-  .mem-item.block .t span:last-child { text-decoration: line-through; text-decoration-color: #db6d28; }
-  .mem-term { margin-top: 18px; height: 336px; padding: 14px 16px; box-sizing: border-box; border-radius: 12px; background: #010409; border: 1px solid #30363d;
-    font: 500 19px/1.6 var(--mono); color: #d1d7e0; overflow: hidden; }
-  .mem-term div { white-space: pre; opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .25s; }
-  .mem-term div.on { opacity: 1; transform: none; }
-  .mem-term .o { color: #9198a1; } .mem-term .b { color: #79c0ff; } .mem-term .g { color: #79c0ff; } .mem-term .w { color: #d2a8ff; }
-  .mem-card { left: 1270px; width: 540px; height: 136px; padding: 18px 22px; border-radius: 18px; }
-  .mem-card .n { margin-top: 12px; display: flex; align-items: center; gap: 12px; font: 700 30px/1 var(--sans); color: #f0f6fc; }
-  .mem-card .n .mem-ico { width: 28px; height: 28px; }
-  .mem-card .d { margin-top: 12px; font: 500 17px/1 var(--mono); color: #9198a1; white-space: nowrap; }
-  .mem-card .st { position: absolute; right: 18px; top: 14px; padding: 6px 10px; border-radius: 99px; border: 1px solid #3d444d; font: 600 15px/1 var(--mono); color: #9198a1; transition: color .3s, border-color .3s, background .3s; }
-  .mem-card .st.in { border-color: #79c0ff; color: #79c0ff; background: #79c0ff1a; }
-  .mem-card .st.out { border-color: #ab7df8; color: #d2a8ff; background: #ab7df822; }
-  .mem-arrow { position: absolute; top: 590px; text-align: center; font-size: 54px; color: #3d444d; opacity: 0; transition: color .4s, text-shadow .4s; }
-  .active .mem-arrow { animation: sec-arr .5s ease-out both 1.4s; }
-  .mem-arrow.hot { color: #f0f6fc; text-shadow: 0 0 24px #79c0ff; }
-  .mem-foot { position: absolute; left: 110px; top: 948px; font: 500 20px/1 var(--mono); color: #9198a1; opacity: 0; }
-  .active .mem-foot { animation: rise .6s ease-out both 2s; }
+  /* --- Agent memory: an ordinal lifetime chart picks cache, comment or repo memory; one card per store; the shared save contract (stepped 0..4) --- */
+  .mlt { --lg: #d2a8ff; --k: #d2a8ff; }
+  .slide-head h2.mlt-h { font-size: 88px; }
+  .mlt-chart, .mlt-cards, .mlt-k, .mlt-say { position: absolute; left: 110px; width: 1700px; opacity: 0; }
+  .active .mlt-chart, .active .mlt-cards, .active .mlt-k, .active .mlt-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
+  .mlt-chart { top: 252px; height: 236px; padding: 14px 26px; box-sizing: border-box; border-radius: 16px; background: #0d1117e8; border: 1.5px solid #3d444d; display: flex; flex-direction: column; gap: 9px; }
+  .mlt-ax { display: grid; grid-template-columns: 260px 1fr 1fr 1fr 1fr; font: 600 14px/1 var(--mono); letter-spacing: .08em; color: #9198a1; padding-bottom: 6px; border-bottom: 1px dashed #3d444d; }
+  .mlt-ax span:not(:first-child) { text-align: right; }
+  .mlt-row { display: grid; grid-template-columns: 260px 1fr; align-items: center; height: 36px; opacity: .25; transition: opacity .5s; }
+  .mlt-row.in { opacity: 1; }
+  .mlt-row b { font: 600 21px/1 var(--mono); color: #c9d1d9; }
+  .mlt-row.on b { color: var(--k); }
+  .mlt-track { position: relative; height: 30px; }
+  .mlt-bar { position: absolute; left: 0; top: 0; height: 30px; border-radius: 6px; background: #3d444d; transform-origin: left; transform: scaleX(0); transition: transform .9s cubic-bezier(.2,.9,.2,1), background .4s; }
+  .mlt-row.in .mlt-bar { transform: none; }
+  .mlt-row.in:not(.base) .mlt-bar { background: color-mix(in srgb, var(--k) 45%, #21262d); }
+  .mlt-row.on .mlt-bar { background: var(--k); }
+  .mlt-bar.fade { -webkit-mask-image: linear-gradient(90deg, #000 70%, transparent); mask-image: linear-gradient(90deg, #000 70%, transparent); }
+  .mlt-bar.far { border-radius: 6px 0 0 6px; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%); }
+  .mlt-bar span { position: absolute; top: 50%; transform: translateY(-50%); left: calc(100% + 14px); white-space: nowrap; font: 600 17px/1 var(--mono); color: #9198a1; }
+  .mlt-row.on .mlt-bar span { color: #f0f6fc; }
+  .mlt-bar.far span { left: auto; right: 34px; color: #0d1117; }
+  .mlt-row:not(.on) .mlt-bar.far span { color: #f0f6fc; }
+  .mlt-cards { top: 508px; height: 318px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; --d: .5s; }
+  .mlt-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; box-sizing: border-box; border-radius: 16px; background: #0d1117e8; border: 1.5px solid #3d444d; opacity: .2; transform: translateY(14px); transition: opacity .5s, transform .5s, border-color .5s, background .5s; }
+  .mlt-card.in { opacity: 1; transform: none; }
+  .mlt-card.on { border-color: var(--k); background: linear-gradient(180deg, color-mix(in srgb, var(--k) 12%, #0d1117), #0d1117e8 50%); }
+  .mlt-ch { display: flex; flex-direction: column; gap: 6px; margin-bottom: 2px; }
+  .mlt-ch b { font: 700 28px/1 var(--mono); color: #f0f6fc; }
+  .mlt-card.on .mlt-ch b { color: var(--k); }
+  .mlt-ch small { font: 500 17px/1.2 var(--sans); color: #9198a1; }
+  .mlt-f { display: grid; grid-template-columns: 118px 1fr; align-items: baseline; gap: 10px; font: 500 19px/1.25 var(--sans); color: #d1d7e0; padding: 2px 6px; margin: 0 -6px; border-radius: 6px; transition: background .4s, color .4s; }
+  .mlt-f small { font: 600 13px/1 var(--mono); letter-spacing: .1em; color: #9198a1; }
+  .mlt-f.hot { background: color-mix(in srgb, var(--k) 16%, transparent); color: #f0f6fc; }
+  .mlt-f.hot small { color: var(--k); }
+  .mlt-fm { margin: auto 0 0; padding: 10px 12px; border-radius: 8px; background: #151b23; border: 1px solid #30363d; display: flex; flex-direction: column; gap: 4px; font: 500 17px/1.2 var(--mono); color: #c9d1d9; white-space: pre; }
+  .mlt-k { top: 846px; height: 56px; display: flex; align-items: center; gap: 30px; padding: 0 22px; box-sizing: border-box; border-radius: 14px; border: 1.5px solid #3d444d; font: 600 19px/1 var(--sans); color: #c9d1d9; white-space: nowrap; --d: .7s; transition: border-color .5s, background .5s; }
+  .mlt-k > span { opacity: .3; transition: opacity .5s; }
+  .mlt-k i { font-style: normal; color: var(--k); margin-right: 8px; }
+  .mlt-k .nx { margin-left: auto; font: 600 16px/1 var(--mono); color: #9198a1; }
+  .mlt-k.in { border-color: var(--k); background: color-mix(in srgb, var(--k) 10%, #0d1117); }
+  .mlt-k.in > span { opacity: 1; }
+  .mlt-say { top: 930px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; --d: .8s; }
+  .mlt.fin .mlt-say { color: #f0f6fc; font-weight: 700; }
 
   /* --- durable execution: a run requests continuation, checkpoints its native session and dispatches the next run, which restores it and resumes --- */
   .dur { --lg: #d2a8ff; }
@@ -2233,7 +2239,60 @@
   .active .dur-foot { animation: rise .6s ease-out both 1.6s; }
   /* Agentic Engineering: Don’t Run the Agent, Memory with a History, Agents Trigger Agents */
   .dra { --lg: #d2a8ff; }
-  .mhl { --lg: #d2a8ff; }
+  /* --- Memory with a History: swimlane over two runs; branch → projection → agent → trusted append, handed to the next run (stepped 0..4) --- */
+  .mhs { --lg: #d2a8ff; --k: #d2a8ff; }
+  .slide-head h2.mhs-h { font-size: 84px; }
+  .mhs-grid, .mhs-say { position: absolute; left: 110px; width: 1700px; opacity: 0; }
+  .active .mhs-grid, .active .mhs-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
+  .mhs-grid { top: 250px; height: 640px; display: grid; grid-template-columns: 270px 1fr 64px 1fr; grid-template-rows: 40px 168px 128px 128px 128px; gap: 12px; }
+  .mhs-run { grid-row: 1; display: flex; align-items: baseline; gap: 14px; padding: 0 4px; border-bottom: 1px dashed #3d444d; }
+  .mhs-run b { font: 700 20px/1 var(--mono); letter-spacing: .12em; color: #f0f6fc; }
+  .mhs-run small { font: 500 17px/1 var(--mono); color: #9198a1; }
+  .mhs-run:last-of-type { opacity: .35; transition: opacity .5s; }
+  .mhs-grid.r2 .mhs-run:last-of-type { opacity: 1; }
+  .mhs-lanes { grid-row: 2 / 6; grid-column: 1; display: grid; grid-template-rows: 168px 128px 128px 128px; gap: 12px; }
+  .mhs-lane { display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 0 18px; border-left: 3px solid #3d444d; transition: border-color .4s; }
+  .mhs-lane b { font: 600 21px/1.1 var(--mono); color: #c9d1d9; transition: color .4s; }
+  .mhs-lane small { font: 500 16px/1.2 var(--sans); color: #9198a1; }
+  .mhs-lane.on { border-color: var(--k); }
+  .mhs-lane.on b { color: var(--k); }
+  .mhs-cell { box-sizing: border-box; padding: 14px 18px; border-radius: 14px; border: 1.5px dashed #30363d; background: #0d111766; display: flex; flex-direction: column; justify-content: center; gap: 10px; transition: border-color .5s, background .5s; }
+  .mhs-cell > * { opacity: 0; transform: translateY(8px); transition: opacity .5s, transform .5s; }
+  .mhs-cell.in { border-style: solid; border-color: #3d444d; background: #0d1117ee; }
+  .mhs-cell.in > * { opacity: 1; transform: none; }
+  .mhs-cell.on { border-color: var(--k); background: linear-gradient(180deg, color-mix(in srgb, var(--k) 10%, #0d1117), #0d1117ee 60%); }
+  .mhs-jl { display: flex; flex-direction: column; gap: 4px; }
+  .mhs-rec { font: 500 17px/1.35 var(--mono); color: #c9d1d9; white-space: nowrap; padding: 0 6px; margin: 0 -6px; border-radius: 5px; }
+  .mhs-rec u { text-decoration: none; display: inline-block; width: 26px; color: #6e7681; }
+  .mhs-rec em { font-style: normal; color: #79c0ff; }
+  .mhs-rec b { font-weight: 600; color: #f0f6fc; }
+  .mhs-rec.new { background: color-mix(in srgb, var(--k) 20%, transparent); }
+  .mhs-rec.new u, .mhs-rec.new b { color: var(--k); }
+  .mhs-db { display: grid; grid-template-columns: 120px 1fr; font: 500 18px/1.45 var(--mono); color: #c9d1d9; }
+  .mhs-db > div { display: contents; }
+  .mhs-db .hd span { color: #9198a1; font-size: 15px; letter-spacing: .08em; text-transform: uppercase; border-bottom: 1px solid #30363d; }
+  .mhs-db .new span { color: var(--k); font-weight: 700; }
+  .mhs-db small { grid-column: 1 / -1; margin-top: 6px; font: 500 15px/1 var(--mono); color: #6e7681; }
+  .mhs-call { display: grid; grid-template-columns: 160px 1fr auto; align-items: center; gap: 12px; font: 500 18px/1.2 var(--sans); color: #d1d7e0; white-space: nowrap; }
+  .mhs-call code { font: 600 17px/1 var(--mono); color: #79c0ff; }
+  .mhs-call i { font: 600 16px/1 var(--mono); font-style: normal; padding: 5px 10px; border-radius: 99px; border: 1px solid #3d444d; color: #c9d1d9; }
+  .mhs-call.q i { border-style: dashed; border-color: #ffa657; color: #ffa657; }
+  .mhs-call.ok i { border-color: var(--k); color: var(--k); background: color-mix(in srgb, var(--k) 12%, transparent); }
+  .mhs-note { font: 500 16px/1 var(--mono); color: #9198a1; }
+  .mhs-chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .mhs-chips span { font: 600 17px/1 var(--mono); padding: 9px 13px; border-radius: 99px; border: 1px solid #3d444d; color: #c9d1d9; background: #161b22; }
+  .mhs-chips .hot { border-color: var(--k); color: #0d1117; background: var(--k); }
+  .mhs-chips .dim { border-style: dashed; color: #6e7681; background: none; }
+  .mhs-hand { position: relative; opacity: 0; transition: opacity .4s; }
+  .mhs-hand.in { opacity: 1; }
+  .mhs-hand i { position: absolute; background: var(--k); }
+  .mhs-hand .v { left: 31px; top: 112px; width: 3px; height: 414px; transform-origin: bottom; transform: scaleY(0); transition: transform .8s cubic-bezier(.2,.9,.2,1) .2s; }
+  .mhs-hand .b { left: -12px; top: 524px; width: 46px; height: 3px; }
+  .mhs-hand .t { left: 31px; top: 111px; width: 33px; height: 3px; transform: scaleX(0); transform-origin: left; transition: transform .3s ease-out 1s; }
+  .mhs-hand .t::after { content: ""; position: absolute; right: -12px; top: -6px; border: 7.5px solid transparent; border-left: 12px solid var(--k); border-right: 0; }
+  .mhs-hand.in .v, .mhs-hand.in .t { transform: none; }
+  .mhs-say { top: 924px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; --d: .6s; }
+  .mhs.fin .mhs-say { color: #f0f6fc; font-weight: 700; }
   .att { --lg: #d2a8ff; }
   .aex-svg { left: 150px; top: 300px; width: 1620px; height: 620px; }
   .active .aex-svg { animation: rise .9s cubic-bezier(.2,.9,.2,1) both .35s; }
@@ -2267,14 +2326,68 @@
   .dra-adm { opacity: .45; transition: opacity .4s; } .dra-adm.on { opacity: 1; }
   .dra-adm rect { fill: #0d1117e8; stroke: #9198a1; stroke-width: 2; stroke-dasharray: 6 6; }
   .dra-tok { fill: #f0f6fc; filter: drop-shadow(0 0 8px currentColor); opacity: 0; }
-  .mhl-svg .sfl-row text { font-size: 16px; }
   .att-edge { fill: none; stroke: #3d444d; stroke-width: 2; stroke-dasharray: 8 8; transition: stroke .4s; }
   .att-run.on .att-edge { stroke: #ab7df8; } .att-run.done .att-edge { stroke: #79c0ff; }
   .att-tag { fill: #9198a1; font: 600 14px var(--mono); letter-spacing: .04em; }
-  .ade { --lg: #d2a8ff; }
-  .ade .ao-bar.seen.x { fill: #db6d28; } .ade .ao-bar.seen.r, .ade .ao-bar.seen.f { fill: #8b949e; }
-  .ade .sfl-row .ok { fill: #79c0ff; } .ade .sfl-row .ko { fill: #ffa657; }
-  .ade .mc-tag.e2 { fill: #c9d1d9; } .ade .mc-chip.on rect { filter: drop-shadow(0 0 12px #ab7df855); }
+  /* --- Agents that debug agents: one synthetic run traced across logs, audit and fix panels (stepped 0..5) --- */
+  .dbg { --lg: #d2a8ff; --k: #d2a8ff; --x: #ffa657; }
+  .slide-head h2.dbg-h { font-size: 84px; }
+  .dbg-bar, .dbg-ps, .dbg-say { position: absolute; opacity: 0; }
+  .active .dbg-bar, .active .dbg-ps, .active .dbg-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
+  .dbg-bar { left: 110px; top: 262px; width: 1700px; height: 66px; display: flex; align-items: center; gap: 14px; padding: 0 26px; box-sizing: border-box; border-radius: 14px; background: #0d1117f0; border: 1.5px solid color-mix(in srgb, var(--k) 55%, #3d444d); font: 600 26px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .dbg-bar b { color: var(--k); }
+  .dbg-bar.idle .dbg-call-t { font-family: var(--sans); font-weight: 500; color: #c9d1d9; }
+  .dbg-bar small { margin-left: auto; font: 600 15px/1 var(--mono); letter-spacing: .1em; color: #9198a1; }
+  .dbg-ps { left: 110px; top: 352px; width: 1700px; height: 538px; display: grid; grid-template-columns: 470px 1fr 540px; gap: 24px; --d: .45s; }
+  .dbg-p { display: flex; flex-direction: column; min-width: 0; padding: 18px 20px; box-sizing: border-box; border-radius: 16px; background: #0d1117e8; border: 1.5px solid #3d444d; opacity: .3; transition: opacity .5s, border-color .5s, background .5s; }
+  .dbg-p.in { opacity: 1; }
+  .dbg-p.on { border-color: var(--k); background: linear-gradient(180deg, color-mix(in srgb, var(--k) 12%, #0d1117), #0d1117e8 45%); }
+  .dbg-ph { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; white-space: nowrap; }
+  .dbg-ph i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 99px; border: 2px solid var(--k); font: normal 700 17px/1 var(--mono); color: var(--k); }
+  .dbg-p.on .dbg-ph i { background: var(--k); color: #0d1117; }
+  .dbg-ph b { font: 700 28px/1 var(--mono); color: #f0f6fc; }
+  .dbg-ph small { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font: 600 14px/1 var(--mono); letter-spacing: .06em; color: #9198a1; }
+  .dbg-runs, .dbg-evs { display: flex; flex-direction: column; gap: 8px; }
+  .dbg-run { display: grid; grid-template-columns: 90px 1fr auto 30px; align-items: center; gap: 12px; height: 54px; padding: 0 14px; border-radius: 10px; border: 1px solid #30363d; background: #151b23; font: 500 20px/1 var(--mono); color: #c9d1d9; transition: border-color .4s, background .4s; }
+  .dbg-run b { color: #f0f6fc; }
+  .dbg-run span { color: #9198a1; font-size: 17px; }
+  .dbg-run em { font-style: normal; font-size: 16px; color: #9198a1; }
+  .dbg-run i { font: normal 700 22px/1 var(--sans); color: var(--k); text-align: center; }
+  .dbg-run.bad i { color: var(--x); }
+  .dbg-run.bad.hot { border-color: var(--x); background: color-mix(in srgb, var(--x) 14%, #0d1117); }
+  .dbg.drill .dbg-run:not(.bad) { opacity: .45; }
+  .dbg-foot { margin: auto 2px 0; font: 500 18px/1.3 var(--sans); color: #9198a1; }
+  .dbg-ev { display: grid; grid-template-columns: 62px 78px 1fr 24px; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: 8px; border-left: 3px solid #30363d; font: 500 17px/1 var(--mono); color: #c9d1d9; opacity: 0; transform: translateX(24px); transition: opacity .4s, transform .4s; }
+  .dbg-ev span:nth-of-type(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dbg-ev em { font-style: normal; color: #9198a1; font-size: 15px; }
+  .dbg-k { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #9198a1; }
+  .dbg-ev i { font: normal 700 18px/1 var(--sans); color: var(--k); }
+  .dbg-ev.ko { border-left-color: var(--x); background: color-mix(in srgb, var(--x) 12%, transparent); }
+  .dbg-ev.ko i { color: var(--x); }
+  .dbg-ev.in { opacity: 1; transform: none; }
+  .dbg-ev.in:nth-child(2) { transition-delay: .12s; } .dbg-ev.in:nth-child(3) { transition-delay: .24s; } .dbg-ev.in:nth-child(4) { transition-delay: .36s; } .dbg-ev.in:nth-child(5) { transition-delay: .48s; } .dbg-ev.in:nth-child(6) { transition-delay: .6s; }
+  .dbg-find { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: auto; opacity: .15; transition: opacity .5s; }
+  .dbg-find > div { padding: 12px 14px; border-radius: 10px; border: 1.5px solid #30363d; }
+  .dbg-find small { display: block; font: 600 13px/1 var(--mono); letter-spacing: .1em; color: #9198a1; }
+  .dbg-find b { display: block; margin-top: 8px; font: 700 20px/1.2 var(--sans); color: #f0f6fc; }
+  .dbg-find span { display: block; margin-top: 4px; font: 600 17px/1.2 var(--mono); color: var(--x); }
+  .dbg-find.in { opacity: 1; }
+  .dbg-find.in > div { border-color: var(--k); }
+  .dbg-diff { margin: 0; padding: 12px 14px; border-radius: 10px; border: 1px solid #30363d; background: #151b23; display: flex; flex-direction: column; gap: 6px; font: 500 19px/1.2 var(--mono); color: #c9d1d9; white-space: pre; opacity: .15; transition: opacity .5s; }
+  .dbg-fn { font-size: 14px; color: #9198a1; margin-bottom: 2px; }
+  .dbg-diff .del { color: var(--x); text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--x) 60%, transparent); }
+  .dbg-diff .add { color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); border-radius: 4px; }
+  .dbg-ok { display: flex; align-items: center; gap: 10px; margin-top: 12px; font: 600 18px/1 var(--mono); color: #c9d1d9; opacity: .15; transition: opacity .5s .4s; }
+  .dbg-ok i { font: normal 700 20px/1 var(--sans); color: var(--k); }
+  .dbg-diff.in, .dbg-ok.in { opacity: 1; }
+  .dbg-cmp { margin-top: auto; padding: 12px 14px; border-radius: 10px; border: 1.5px solid #30363d; display: flex; flex-direction: column; gap: 8px; opacity: .15; transition: opacity .5s, border-color .5s; }
+  .dbg-cmp small { font: 600 13px/1 var(--mono); letter-spacing: .1em; color: #9198a1; }
+  .dbg-cmp div { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: baseline; font: 500 18px/1.1 var(--mono); color: #c9d1d9; }
+  .dbg-cmp s { color: var(--x); }
+  .dbg-cmp b { color: var(--k); }
+  .dbg-cmp.in { opacity: 1; border-color: var(--k); }
+  .dbg-say { left: 110px; top: 924px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; --d: .8s; }
+  .dbg.fin .dbg-say { color: #f0f6fc; font-weight: 700; }
   /* Unified Agent Session: sources feed one ordered JSONL record; audit, graders, search and debugging read it */
   .uas { --lg: #d2a8ff; }
   .uas .fm-wire { opacity: .16; } .uas .fm-wire.hot { opacity: 1; }
@@ -4172,59 +4285,65 @@
   .ij-low { opacity: 0; transition: opacity .7s; } .ij-in .ij-low { opacity: 1; }
   .ij-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
 
-  /* --- Workflow Maintenance: simulated terminal + synthetic file tree + who-does-what legend + step rail --- */
-  .wlc { --lg: #d2a8ff; --k: #d2a8ff; }
-  .slide-head h2.wlc-h { font-size: 92px; }
-  .wlc-pane { position: absolute; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
-  .active .wlc-pane { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
-  .wlc-term { left: 110px; top: 245px; width: 850px; height: 650px; display: flex; flex-direction: column; }
-  .wlc-tree { left: 990px; top: 245px; width: 820px; height: 370px; --d: .45s; }
-  .wlc-legend { left: 990px; top: 631px; width: 820px; height: 264px; --d: .6s; }
-  .wlc-tab { display: flex; align-items: center; gap: 14px; height: 48px; flex: none; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 19px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
-  .wlc-tab > span:last-child { margin-left: auto; color: #9198a1; font-size: 14px; letter-spacing: .1em; }
-  .wlc-dots { display: flex; gap: 8px; } .wlc-dots i { width: 13px; height: 13px; border-radius: 99px; background: #3d444d; }
-  .wlc-body { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; padding: 14px 24px 18px; overflow: hidden; font: 500 19px/28px var(--mono); }
-  .wlc-l { white-space: pre; color: #c9d1d9; flex: none; overflow: hidden; text-overflow: ellipsis; }
-  .wlc-l[hidden] { display: none; }
-  .wlc-l.cmd { color: #f0f6fc; font-weight: 600; } .wlc-l.cmd b { color: var(--k); }
-  .wlc-l.out { color: #9198a1; } .wlc-l.git { color: #d2a8ff; } .wlc-l.cmt { color: #9198a1; font-style: italic; }
-  .wlc-l.old { opacity: .5; }
-  .wlc-cur { display: inline-block; width: 11px; height: 22px; vertical-align: -4px; background: var(--k); }
-  .active .wlc-cur { animation: wlc-blink 1s step-end infinite; }
-  @keyframes wlc-blink { 50% { opacity: 0; } }
-  .wlc-fs { padding: 7px 0; }
-  .wlc-f { display: flex; align-items: center; gap: 10px; height: 28px; padding-right: 20px; border-left: 3px solid transparent; font: 500 18px/1 var(--mono); color: #9198a1; transition: background .35s, color .35s, border-color .35s; }
-  .wlc-f b { font-weight: 500; white-space: nowrap; color: #c9d1d9; }
-  .wlc-f.dir b { color: #9198a1; }
-  .wlc-f em { font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .08em; text-transform: uppercase; color: #656c76; padding: 4px 7px; border: 1px solid #30363d; border-radius: 99px; }
-  .wlc-ic { width: 14px; color: #656c76; font-size: 14px; }
-  .wlc-badge { margin-left: auto; min-width: 30px; font: 700 16px/1 var(--mono); font-style: normal; text-align: center; color: var(--k); }
-  .wlc-f.was b { color: #d2a8ff; } .wlc-f.was .wlc-badge { opacity: .6; }
-  .wlc-f.now, .wlc-f.done { border-color: var(--k); background: linear-gradient(90deg, color-mix(in srgb, var(--k) 22%, transparent), transparent 85%); }
-  .wlc-f.now b, .wlc-f.done b { color: #f0f6fc; font-weight: 700; }
-  .wlc-f.done .wlc-badge { color: #f0f6fc; }
-  .wlc-g { display: flex; flex-direction: column; gap: 8px; padding: 10px 22px 6px; }
-  .wlc-g > div { display: flex; align-items: baseline; gap: 12px; }
-  .wlc-g b { font: 700 18px/1 var(--mono); color: #f0f6fc; }
-  .wlc-g small { font: 600 12px/1 var(--mono); letter-spacing: .12em; color: #9198a1; }
-  .wlc-g p { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-  .wlc-g p span { padding: 5px 10px; border-radius: 99px; border: 1.5px solid #3d444d; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .3s; }
-  .wlc-g.ind p span { border-style: dashed; }
-  .wlc-g p span.on { color: #0d1117; background: var(--k); border-color: var(--k); font-weight: 700; }
-  .wlc-g p span.skip { text-decoration: line-through; opacity: .55; }
-  .wlc-g p span.skip::after { content: " skipped"; font-size: 11px; letter-spacing: .06em; }
-  .wlc-rail { position: absolute; left: 110px; top: 918px; width: 1700px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 10px; opacity: 0; }
-  .active .wlc-rail { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .75s; }
-  .wlc-step { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 14px; border-radius: 12px; border: 1.5px solid #3d444d; background: #0d1117e0; color: #9198a1; font: 600 18px/1 var(--sans); text-align: left; cursor: pointer; transition: all .3s; }
-  .wlc-step i { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 99px; border: 1.5px solid currentColor; font: normal 700 15px/1 var(--mono); }
-  .wlc-step span { white-space: nowrap; }
-  .wlc-step:hover, .wlc-step:focus-visible { border-color: #9198a1; color: #f0f6fc; outline: none; }
-  .wlc-step.seen { color: #d2a8ff; border-color: color-mix(in srgb, var(--k) 40%, transparent); }
-  .wlc-step.on { color: #0d1117; background: var(--k); border-color: var(--k); }
-  .wlc-step.on i { background: #0d1117; color: var(--k); border-color: #0d1117; }
-  .wlc-say { position: absolute; left: 110px; top: 994px; width: 1700px; margin: 0; font: 500 24px/1.3 var(--sans); color: #c9d1d9; opacity: 0; }
-  .active .wlc-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
-  .wlc.fin .wlc-say { color: #f0f6fc; font-weight: 700; }
+  /* --- Workflow Maintenance: one upgrade command, four stages filling one pull request, then one pull request per repository (stepped 0..6) --- */
+  .wm { --lg: #d2a8ff; --k: #d2a8ff; }
+  .slide-head h2.wm-h { font-size: 84px; }
+  .wm-cmd, .wm-stages, .wm-pr, .wm-org, .wm-say { position: absolute; opacity: 0; }
+  .active .wm-cmd, .active .wm-stages, .active .wm-pr, .active .wm-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d, .3s); }
+  .wm-cmd { left: 110px; top: 262px; width: 1700px; height: 66px; display: flex; align-items: center; gap: 6px; padding: 0 26px; box-sizing: border-box; border-radius: 14px; background: #0d1117f0; border: 1.5px solid color-mix(in srgb, var(--k) 55%, #3d444d); font: 600 28px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .wm-cmd b { color: var(--k); }
+  .wm-cmd small { margin-left: auto; font: 600 15px/1 var(--mono); letter-spacing: .1em; color: #9198a1; }
+  .wm-stages { left: 110px; top: 352px; width: 860px; display: flex; flex-direction: column; gap: 14px; --d: .45s; transition: opacity .6s, transform .6s; }
+  .wm-st { display: grid; grid-template-columns: 52px 1fr auto 34px; align-items: center; gap: 18px; height: 124px; padding: 0 24px; box-sizing: border-box; border-radius: 14px; background: #0d1117e8; border: 1.5px solid #3d444d; transition: border-color .4s, background .4s; }
+  .wm-n { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 99px; border: 2px solid #656c76; font: normal 700 22px/1 var(--mono); color: #9198a1; transition: all .4s; }
+  .wm-st b { display: block; font: 700 30px/1.1 var(--sans); color: #c9d1d9; }
+  .wm-st p { margin: 8px 0 0; font: 500 20px/1.25 var(--sans); color: #9198a1; }
+  .wm-st code { font: 600 16px/1 var(--mono); color: #9198a1; padding: 7px 11px; border: 1px solid #30363d; border-radius: 99px; white-space: nowrap; }
+  .wm-ok { font: 700 28px/1 var(--sans); color: var(--k); opacity: 0; transition: opacity .4s; }
+  .wm-st.on { border-color: var(--k); background: linear-gradient(90deg, color-mix(in srgb, var(--k) 20%, #0d1117), #0d1117e8 80%); }
+  .wm-st.on .wm-n { background: var(--k); border-color: var(--k); color: #0d1117; }
+  .wm-st.on b, .wm-st.done b { color: #f0f6fc; }
+  .wm-st.on p { color: #c9d1d9; }
+  .wm-st.done .wm-n { border-color: var(--k); color: var(--k); }
+  .wm-st.done .wm-ok { opacity: 1; }
+  .wm-pr { left: 1010px; top: 352px; width: 800px; height: 538px; display: flex; flex-direction: column; box-sizing: border-box; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; --d: .6s; }
+  .wm-pr-h { display: flex; align-items: center; gap: 12px; padding: 20px 24px 6px; }
+  .wm-pr-ic { width: 26px; height: 26px; flex: none; color: var(--k); }
+  .wm-pr-ic svg { width: 100%; height: 100%; display: block; }
+  .wm-pr-h b { font: 700 24px/1.15 var(--sans); color: #f0f6fc; white-space: nowrap; }
+  .wm-state { margin-left: auto; flex: none; padding: 7px 13px; border-radius: 99px; border: 1.5px dashed #656c76; font: 600 15px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .wm-state.open { border-style: solid; border-color: var(--k); background: var(--k); color: #0d1117; }
+  .wm-pr-b { padding: 4px 24px 14px 62px; font: 500 16px/1 var(--mono); color: #9198a1; border-bottom: 1px solid #30363d; }
+  .wm-pr-b code { color: #c9d1d9; }
+  .wm-pr-s { padding: 14px 24px 8px; font: 600 15px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #9198a1; }
+  .wm-fs { display: flex; flex-direction: column; gap: 4px; padding: 0 16px; flex: 1; }
+  .wm-f { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 12px; height: 34px; padding: 0 10px; border-radius: 8px; border-left: 3px solid transparent; font: 500 18px/1 var(--mono); color: #c9d1d9; opacity: 0; transform: translateX(30px); transition: opacity .45s, transform .45s, background .45s, border-color .45s; }
+  .wm-f i { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 99px; border: 1.5px solid var(--k); font: normal 700 14px/1 var(--mono); color: var(--k); }
+  .wm-f span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wm-f em { font: 600 13px/1 var(--mono); font-style: normal; letter-spacing: .06em; color: #9198a1; }
+  .wm-f.in { opacity: 1; transform: none; }
+  .wm-f.now { border-color: var(--k); background: color-mix(in srgb, var(--k) 16%, transparent); color: #f0f6fc; }
+  .wm-chk, .wm-hl { display: flex; align-items: center; gap: 12px; margin: 0 16px 10px; padding: 12px 14px; border-radius: 10px; border: 1px solid #30363d; font: 500 18px/1.2 var(--sans); color: #c9d1d9; opacity: .18; transition: opacity .5s, border-color .5s; }
+  .wm-chk b { font: 700 22px/1 var(--sans); color: var(--k); }
+  .wm-hl b { font: 700 17px/1 var(--mono); color: var(--k); white-space: nowrap; }
+  .wm-hl span { color: #9198a1; }
+  .wm-chk.in, .wm-hl.in { opacity: 1; border-color: color-mix(in srgb, var(--k) 50%, #30363d); }
+  .wm-org { left: 110px; top: 352px; width: 860px; height: 538px; box-sizing: border-box; padding: 22px 24px; border-radius: 16px; background: #0d1117f5; border: 1.5px solid var(--k); pointer-events: none; transform: translateY(24px); transition: opacity .6s, transform .6s; }
+  .wm.org .wm-org { opacity: 1; transform: none; }
+  .wm.org .wm-stages { opacity: .12 !important; transform: scale(.97); }
+  .wm-org-h { display: flex; align-items: baseline; gap: 16px; font: 700 34px/1 var(--mono); color: #f0f6fc; }
+  .wm-org-f { margin: 20px 4px 0; font: 500 21px/1.35 var(--sans); color: #c9d1d9; }
+  .wm-org-h small { margin-left: auto; font: 600 13px/1 var(--mono); letter-spacing: .1em; color: #9198a1; }
+  .wm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
+  .wm-rp { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 14px 16px; border-radius: 12px; border: 1px solid #3d444d; background: #151b23; opacity: 0; transform: scale(.9); transition: opacity .4s, transform .4s; }
+  .wm-rp b { font: 700 21px/1 var(--mono); color: #f0f6fc; }
+  .wm-rp span { grid-column: 1; font: 500 16px/1.1 var(--sans); color: #9198a1; }
+  .wm-rp em { grid-row: 1 / span 2; grid-column: 2; align-self: center; padding: 6px 10px; border-radius: 99px; background: var(--k); color: #0d1117; font: 700 13px/1 var(--mono); font-style: normal; }
+  .wm.org .wm-rp { opacity: 1; transform: none; }
+  .wm.org .wm-rp:nth-child(2) { transition-delay: .08s; } .wm.org .wm-rp:nth-child(3) { transition-delay: .16s; } .wm.org .wm-rp:nth-child(4) { transition-delay: .24s; }
+  .wm.org .wm-rp:nth-child(5) { transition-delay: .32s; } .wm.org .wm-rp:nth-child(6) { transition-delay: .4s; } .wm.org .wm-rp:nth-child(7) { transition-delay: .48s; } .wm.org .wm-rp:nth-child(8) { transition-delay: .56s; }
+  .wm-say { left: 110px; top: 924px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; --d: .8s; }
+  .wm.fin .wm-say { color: #f0f6fc; font-weight: 700; }
 
   /* --- GitHub-native governance: one agentic job's lock lines meet the gates any other job meets (stepped 0..4) --- */
   .gng { --lg: #79c0ff; }
@@ -14350,268 +14469,6 @@
     });
   }
 
-  // Unified Agent Session: engine, gateway, firewall, safe outputs and jobs land in one ordered, provenance-tagged, redacted aw_session.jsonl that audit (OBOM), graders, search and debugging read
-  {
-    resetIndex();
-    const VW = 1700,
-      VH = 680;
-    const ico = aw.icon;
-    const esc = aw.esc;
-    // each loop replays the run with another agent engine: same events, same schema
-    const ENGS = ["copilot", "claude", "codex", "pi"];
-    const SRC = [
-      ["copilot", "agent engine", ""],
-      ["tasklist", "MCP gateway", "tool calls · RPC"],
-      ["shieldCheck", "AWF firewall", "HTTP · tokens"],
-      ["pr", "safe outputs", "request · result"],
-      ["github", "workflow jobs", "versions · results"],
-    ];
-    // synthetic session lines: [source index (-1 collector, -2 graders), provenance tag, event type, detail]
-    const LINES = [
-      [-1, "collector", "session.format", "version 1"],
-      [4, "job", "workflow.info", "engine copilot"],
-      [0, "engine", "assistant.message", "plan the triage"],
-      [0, "engine", "tool.execution_start", "bash · gh issue"],
-      [1, "mcpg", "mcp.tool_call", "issue_read"],
-      [2, "awf", "firewall.http_access", "pypi.org · 200"],
-      [2, "awf", "firewall.token_usage", "in 41k · out 3k"],
-      [0, "engine", "tool.execution_complete", "exit 0"],
-      [3, "safe", "safe_output.request", "add_labels"],
-      [3, "safe", "safe_output.result", "labels added"],
-      [4, "job", "workflow.job_result", "agent · success"],
-      [-2, "graders", "grader.result", "tool-success 0.96"],
-    ];
-    const USES = [
-      [
-        "AUDIT · OBOM",
-        [
-          ["k", "gh aw audit → run.obom.cdx.json"],
-          ["ok", "✓ observed engine · model · digests"],
-          ["ok", "↗ BOM-Link to the compiled SBOM"],
-        ],
-      ],
-      [
-        "GRADERS",
-        [
-          ["k", "tool-success-rate 0.96 · loops 0"],
-          ["k", "context-growth 1.4× · retries 1"],
-          ["ok", "✓ deterministic · no model calls"],
-        ],
-      ],
-      [
-        "SEARCH",
-        [
-          ["k", 'audit --search "blocked domain"'],
-          ["ok", "✓ BM25 over session evidence"],
-          ["ok", "✓ local · no model calls"],
-        ],
-      ],
-      [
-        "DEBUG · COMPARE",
-        [
-          ["k", "logs · audit · audit-diff over MCP"],
-          ["ok", "✓ one schema for every engine"],
-          ["ok", "✓ agents read other agents' runs"],
-        ],
-      ],
-    ];
-    const srcY = s => 140 + s * 100,
-      rowY = i => 138 + i * 37,
-      useY = c => 76 + c * 146,
-      outY = c => 190 + c * 100;
-    let g = `<defs>${aw.arrows("uas")}</defs>`;
-    g += aw.lanes(
-      [
-        [0, 370, "SOURCES"],
-        [370, 1010, "UNIFIED SESSION"],
-        [1010, VW, "READERS"],
-      ],
-      { id: "uasLane", width: VW, height: VH }
-    );
-    // wires: source → session line, session → reader, graders → published grader.result
-    LINES.forEach(([s], i) => {
-      if (s < 0) return;
-      const y1 = srcY(s),
-        y2 = rowY(i) - 6;
-      g += `<path class="fm-wire p" id="uasI${i}" d="M340 ${y1} C 372 ${y1}, 366 ${y2}, 398 ${y2}" marker-end="url(#uasP)"/>`;
-    });
-    USES.forEach((_, c) => {
-      const y1 = outY(c),
-        y2 = useY(c) + 68;
-      g += `<path class="fm-wire b" id="uasO${c}" d="M982 ${y1} C 1012 ${y1}, 1008 ${y2}, 1036 ${y2}" marker-end="url(#uasB)"/>`;
-    });
-    const gy = rowY(LINES.length - 1) - 6;
-    g += `<path class="fm-wire b" id="uasG" d="M1040 ${useY(1) + 110} C 1004 ${useY(1) + 110}, 1010 ${gy}, 984 ${gy}" marker-end="url(#uasB)"/>`;
-    // sources
-    SRC.forEach(([n, t, d], s) => {
-      const y = srcY(s),
-        mark = s ? ico(n, 56, y, 30) : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}">${aw.badge({ x: 56, y, r: 22, engine: a })}</g>`).join(""),
-        sub = s ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>` : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}">${aw.badge({ x: 100 + j * 32, y: y + 15, r: 12, engine: a, size: 15, dy: 0 })}</g>`).join("");
-      g += `<g class="mc-chip" id="uasSrc${s}"><rect x="20" y="${y - 36}" width="320" height="72" rx="10"/>${mark}<text class="mc-n" x="88" y="${y - 6}">${t}</text>${sub}</g>`;
-    });
-    g += `<text class="mc-eng" x="180" y="${srcY(4) + 74}">+ Gemini · LangGraph · custom</text>`;
-    // the unified session record
-    g += `<g class="sfl-box" id="uasRec"><rect class="sfl-card" x="400" y="76" width="580" height="540" rx="14"/><text class="sfl-title" x="418" y="106">usage/aw_session.jsonl</text><text class="mc-cap uas-r" x="962" y="106">1 line = 1 event</text>`;
-    LINES.forEach(([s, src, ev, dt], i) => {
-      const y = rowY(i);
-      g += `<g class="uas-ln${s === -2 ? " gr" : ""}" id="uasL${i}"><rect x="408" y="${y - 24}" width="564" height="34" rx="5"/><text class="src" x="418" y="${y - 1}">${src}</text><text class="ev" x="504" y="${y}">${ev}</text><text class="dt" x="752" y="${y}">${esc(dt)}</text></g>`;
-    });
-    g += `<text class="mc-cap" x="690" y="596">time-ordered · provenance · secrets redacted</text></g>`;
-    // readers
-    USES.forEach(([title, rows], c) => {
-      const y = useY(c);
-      g += `<g class="sfl-box" id="uasUse${c}"><rect class="sfl-card" x="1040" y="${y}" width="652" height="134" rx="12"/><text class="sfl-title" x="1058" y="${y + 28}">${title}</text>`;
-      rows.forEach(([k, t], i) => (g += `<g class="sfl-row mc-find"><text class="${k}" x="1058" y="${y + 60 + i * 28}">${esc(t)}</text></g>`));
-      g += `</g>`;
-    });
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg ao-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot"),
-      lanes = [0, 1, 2].map(i => $("uasLane" + i)),
-      lines = LINES.map((_, i) => $("uasL" + i)),
-      srcs = SRC.map((_, s) => $("uasSrc" + s)),
-      uses = USES.map((_, c) => $("uasUse" + c)),
-      finds = uses.map(u => [...u.querySelectorAll(".mc-find")]),
-      rec = $("uasRec"),
-      engs = ENGS.map((_, j) => [$("uasEng" + j), $("uasMini" + j)]),
-      engTags = LINES.map((l, i) => (l[1] === "engine" ? lines[i].querySelector(".src") : null)).filter(Boolean),
-      infoDt = lines[1].querySelector(".dt");
-    const useEngine = j => {
-      engs.forEach(([big, mini], k) => (big.classList.toggle("on", k === j), mini.classList.toggle("on", k === j)));
-      engTags.forEach(x => (x.textContent = ENGS[j]));
-      infoDt.textContent = "engine " + ENGS[j];
-    };
-    const ease = aw.ease;
-    // [kind, index, duration]: ROW appears, IN source → line, OUT session → reader, FIND reader rows, BACK graders → line
-    const SEQ = [["ROW", 0, 700]];
-    for (let i = 1; i < LINES.length - 1; i++) SEQ.push(["IN", i, 760]);
-    USES.forEach((_, c) => {
-      SEQ.push(["OUT", c, 900], ["FIND", c, 1500]);
-      if (c === 1) SEQ.push(["BACK", LINES.length - 1, 1000]);
-    });
-    const START = 600,
-      HOLD = 3200,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2];
-    }
-    const CYC = END + HOLD;
-    const wire = ([kind, i]) => $(kind === "IN" ? "uasI" + i : kind === "OUT" ? "uasO" + i : "uasG");
-    let t0 = 0,
-      cyc = -1,
-      done = 0,
-      popK = -1,
-      shown = 0,
-      hotWire = null,
-      hotLine = null;
-    const mark = el => {
-      if (hotLine && hotLine !== el) hotLine.classList.remove("hot");
-      hotLine = el;
-      el.classList.add("seen", "hot");
-    };
-    const finish = ([kind, i]) => {
-      if (kind === "ROW" || kind === "IN" || kind === "BACK") {
-        lines[i].classList.add("seen");
-        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
-      } else {
-        uses[i].classList.add("on");
-        lanes[2].classList.add("on");
-        if (kind === "FIND") finds[i].forEach(r => r.classList.add("seen"));
-      }
-    };
-    slides.push({
-      group: "engineering",
-      experimental: "graders",
-      notes:
-        "What: Illustrative, synthetic run, replayed with Copilot, Claude, Codex and Pi. The unified agent session (UAS) is one JSONL file per run, usage/aw_session.jsonl: every engine, the Model Context Protocol (MCP) tool gateway, the Agent Workflow Firewall (AWF), safe outputs and jobs add time-ordered events tagged with their source, secrets redacted.\nWhy: Every reader shares that record. Audit builds an operational bill of materials (OBOM) linked to the compiled software bill of materials (SBOM); experimental graders score it without model calls; search and debugging tools read it.\nWhen: Open it whenever you audit, grade or compare runs.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
-          useEngine(c % ENGS.length);
-          lanes[0].classList.add("on");
-          lanes[1].classList.add("on");
-          rec.classList.add("on");
-          done = 0;
-          popK = -1;
-          shown = 0;
-          hotWire = hotLine = null;
-        }
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
-          if (u >= END) while (done < SEQ.length) finish(SEQ[done++]);
-          return;
-        }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        while (done < k) finish(SEQ[done++]);
-        const step = SEQ[k],
-          [kind, i, dur] = step,
-          f = (u - T[k]) / dur;
-        if (kind === "ROW" || kind === "FIND") {
-          dot.style.opacity = 0;
-          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
-          if (kind === "ROW") {
-            mark(lines[i]);
-            if (popK !== k) ((popK = k), sfx.key());
-          } else {
-            finish(["OUT", i]);
-            finds[i].forEach((r, j) => r.classList.toggle("seen", f >= (j + 0.3) / finds[i].length));
-            const n = finds[i].filter(r => r.classList.contains("seen")).length;
-            if (n !== shown) {
-              shown = n;
-              if (n) sfx.pop(3 + n);
-            }
-          }
-          return;
-        }
-        shown = 0;
-        const path = wire(step);
-        if (hotWire !== path) {
-          if (hotWire) hotWire.classList.remove("hot");
-          hotWire = path;
-          path.classList.add("hot");
-          sfx.pop(k % 8);
-        }
-        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
-        const n = path.getTotalLength(),
-          q = path.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", kind === "IN" ? "#ab7df8" : "#4493f8");
-        if (f >= 0.8 && popK !== k) {
-          popK = k;
-          if (kind === "OUT") finish(step);
-          else mark(lines[i]);
-        }
-      },
-      key: "uas",
-      el: h(
-        "section",
-        { class: "slide uas" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "usage/aw_session.jsonl · one record per run · every engine"), h("h2", {}, letters("Unified "), letters("Agent Session", "l-grad"))),
-        svg
-      ),
-    });
-  }
-
   // An Agent Is a Loop: a stepped, simulated run of the foundational engine loop (one bash tool) with prompt caching and an illustrative cost ledger
   {
     resetIndex();
@@ -14847,7 +14704,6 @@
     };
     slides.push({
       group: "engineering",
-      under: "uas",
       id: "agent-is-a-loop",
       notes:
         "What: A simulated run of the foundational agent loop with one tool, bash. The local engine sends the conversation plus tool definitions to a stateless cloud LLM, runs each bash call locally, appends the result and resends, until a reply has no tool call. Prices are illustrative.\nWhy: Every request resends the whole history, so a verbose tool result is paid again on each later turn. Prompt caching bills a matching prefix at a lower rate when it hits; hits are never guaranteed, and some providers charge extra to write the cache.\nWhen: Use it before cost or context discussions. Press H to flip cache hit or miss and L for verbose or filtered output; real engines add context management, compaction, permissions, hooks, recovery and subagents.",
@@ -14902,289 +14758,6 @@
         svg,
         ledger,
         caveat
-      ),
-    });
-  }
-
-  // Agents that debug agents: any agent calls the agentic-workflows MCP server; logs, audit and audit-diff read runs as unified sessions to debug, audit and optimize other agents
-  {
-    const AG = pickAgent();
-    resetIndex();
-    const VW = 1700,
-      VH = 680;
-    const ico = aw.icon;
-    const esc = aw.esc;
-    // the three calls: [verb, call text, chip index, selected run rows, findings [class, text][]]
-    const CALLS = [
-      [
-        "① DEBUG",
-        "audit { run: 1842 }",
-        3,
-        [0],
-        "DEBUG · audit 1842",
-        [
-          ["ko", "✕ failed at turn 27 of 41"],
-          ["ed", "⚠ api.contoso.com blocked"],
-          ["ok", "→ add it to network.allowed"],
-        ],
-      ],
-      [
-        "② AUDIT",
-        "logs { triage, last: 20 }",
-        2,
-        [0, 1, 2, 3, 4, 5],
-        "AUDIT · 20 runs · 3 engines",
-        [
-          ["k", "one schema across engines"],
-          ["ko", "✕ 4 runs hit blocked domains"],
-          ["ok", "✓ 0 safe-output violations"],
-        ],
-      ],
-      [
-        "③ OPTIMIZE",
-        "audit-diff { 1842, 1849 }",
-        4,
-        [0, 5],
-        "OPTIMIZE · 1842 → 1849",
-        [
-          ["ok", "✓ tokens 412k → 138k (−66%)"],
-          ["ok", "✓ turns 41 → 17"],
-          ["ed", "⚠ 9 repeated searches removed"],
-        ],
-      ],
-    ];
-    const TOOLS = [
-      ["status", "workflows · state"],
-      ["health", "success · trends"],
-      ["logs", "many runs"],
-      ["audit", "one run, deep"],
-      ["audit-diff", "compare runs"],
-      ["compile", "validate · lock"],
-      ["checks", "PR CI state"],
-      ["fix", "codemods"],
-    ];
-    // synthetic runs: [id, engine, bar count, denied bars, wasted bars, tokens]
-    const RUNS = [
-      ["#1842", "copilot", 24, [12, 19], [8, 15, 16], "412k"],
-      ["#1843", "claude", 24, [], [], "296k"],
-      ["#1845", "copilot", 24, [18], [], "344k"],
-      ["#1846", "codex", 24, [10], [], "371k"],
-      ["#1848", "claude", 24, [6], [], "305k"],
-      ["#1849", "copilot", 11, [], [], "138k"],
-    ];
-    const ENG = { copilot: "e0", claude: "e1", codex: "e2" };
-    const callY = p => 300 + p * 86,
-      chipY = i => 150 + i * 50,
-      rowY = r => 140 + r * 56,
-      cardY = p => 80 + p * 156,
-      runY = p => (p === 1 ? 280 : rowY(CALLS[p][3][CALLS[p][3].length - 1]));
-    let g = `<defs>${aw.avatarClip("mcClip")}
-      ${aw.arrows("mc")}</defs>`;
-    g += aw.lanes(
-      [
-        [0, 380, "ANY AGENT"],
-        [380, 800, "AGENTIC-WORKFLOWS MCP"],
-        [800, 1270, "RUNS · UNIFIED SESSIONS"],
-        [1270, VW, "DEBUG · AUDIT · OPTIMIZE"],
-      ],
-      { id: "mcLane", width: VW, height: VH }
-    );
-    // edges: per call, agent → tool, tool → runs, runs → findings
-    const EDGES = [];
-    CALLS.forEach(([, , ci], p) => {
-      const y1 = callY(p) + 10,
-        y2 = chipY(ci),
-        ry = runY(p),
-        cy = cardY(p) + 70;
-      EDGES.push([`mcA${p}`, `M356 ${y1} C 400 ${y1}, 396 ${y2}, 436 ${y2}`, "p"]);
-      EDGES.push([`mcB${p}`, `M744 ${y2} C 790 ${y2}, 780 ${ry}, 826 ${ry}`, "p"]);
-      EDGES.push([`mcC${p}`, `M1254 ${ry} C 1272 ${ry}, 1266 ${cy}, 1286 ${cy}`, "b"]);
-    });
-    for (const [id, d, c] of EDGES) g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#mc${c === "p" ? "P" : "B"})"/>`;
-    // the caller: any agent that speaks MCP
-    g += `${aw.agent({ id: "mcCaller", x: 70, y: 130, w: 270, label: "any agent", engine: AG })}`;
-    g += `<text class="mc-eng" x="190" y="206">Copilot · Claude · Codex</text><text class="mc-eng" x="190" y="230">IDE · terminal · workflow</text>`;
-    g += `<g class="sfl-box" id="mcCalls"><rect class="sfl-card" x="24" y="250" width="332" height="290" rx="12"/><text class="sfl-title" x="40" y="276">MCP TOOL CALLS</text>`;
-    CALLS.forEach(([v, c], p) => {
-      const y = callY(p) + 6;
-      g += `<g class="sfl-row mc-call" id="mcCall${p}"><rect x="32" y="${y - 22}" width="316" height="64" rx="6"/><text class="mc-v" x="44" y="${y}">${v}</text><text x="44" y="${y + 30}">${esc(c)}</text></g>`;
-    });
-    g += `</g>`;
-    // the MCP server and its tools
-    g += `<g class="sfl-box" id="mcSrv"><rect class="sfl-card" x="410" y="76" width="360" height="464" rx="16"/><text class="mc-sub" x="590" y="110">gh aw mcp-server</text>`;
-    TOOLS.forEach(([n, d], i) => {
-      const y = chipY(i);
-      g += `<g class="mc-chip" id="mcChip${i}"><rect x="440" y="${y - 20}" width="300" height="40" rx="8"/><text class="mc-n" x="456" y="${y + 7}">${n}</text><text class="mc-d" x="728" y="${y + 6}">${d}</text></g>`;
-    });
-    g += `</g>`;
-    // runs, each normalized to one unified session timeline
-    g += `<g class="sfl-box" id="mcRuns"><rect class="sfl-card" x="830" y="76" width="424" height="464" rx="12"/><text class="sfl-title" x="846" y="104">RUNS · aw_session.jsonl</text>`;
-    RUNS.forEach(([id, eng, n, den, waste, tok], r) => {
-      const y = rowY(r);
-      g += `<g class="mc-run" id="mcRun${r}"><rect class="mc-sel" x="838" y="${y - 22}" width="408" height="44" rx="6"/><text class="mc-id" x="846" y="${y + 6}">${id}</text><text class="mc-tag ${ENG[eng]}" x="916" y="${y + 6}">${eng}</text>`;
-      for (let j = 0; j < n; j++) {
-        const k = den.includes(j) ? "x" : waste.includes(j) ? "r" : j % 2 ? "t" : "m",
-          ht = k === "x" ? 26 : k === "r" ? 20 : 8 + ((j * 37 + r * 11) % 15);
-        g += `<rect class="ao-bar ${k}" data-j="${j}" x="${1000 + j * 7}" y="${y + 14 - ht}" width="5" height="${ht}" rx="1.5"/>`;
-      }
-      g += `<text class="mc-tok" x="1238" y="${y + 6}">${tok}</text></g>`;
-    });
-    [
-      ["#8957e5", "model"],
-      ["#1f6feb", "tool"],
-      ["#db6d28", "denied"],
-      ["#8b949e", "waste"],
-    ].forEach(([c, t], i) => (g += `<text class="ao-leg" x="${852 + i * 98}" y="478" fill="${c}">■ <tspan fill="#9198a1">${t}</tspan></text>`));
-    g += `<text class="mc-cap" x="1042" y="518">every engine → one timeline</text></g>`;
-    // findings
-    CALLS.forEach(([, , , , title, rows], p) => {
-      const y = cardY(p);
-      g += `<g class="sfl-box" id="mcCard${p}"><rect class="sfl-card" x="1290" y="${y}" width="402" height="140" rx="12"/><text class="sfl-title" x="1306" y="${y + 28}">${esc(title)}</text>`;
-      rows.forEach(([c, t], i) => (g += `<g class="sfl-row mc-find"><text class="${c}" x="1306" y="${y + 64 + i * 30}">${esc(t)}</text></g>`));
-      g += `</g>`;
-    });
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg ao-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.style.setProperty("--c", "#ab7df8");
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
-    const ease = aw.ease;
-    // [edge id | CALL | SCAN | FIND, node lit on arrival, duration, call index]
-    const SEQ = [];
-    CALLS.forEach((_, p) => {
-      SEQ.push(["CALL", `mcCall${p}`, 900, p], [`mcA${p}`, `mcChip${CALLS[p][2]}`, 0, p], [`mcB${p}`, "mcRuns", 0, p], ["SCAN", "mcRuns", 1600, p], [`mcC${p}`, `mcCard${p}`, 0, p], ["FIND", `mcCard${p}`, 1500, p]);
-    });
-    const LANE = { mcCaller: 0, mcCalls: 0, mcSrv: 1, mcRuns: 2 };
-    const STEP = 1000,
-      START = 800,
-      HOLD = 2600,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2] || STEP;
-    }
-    const CYC = END + HOLD;
-    let t0 = 0,
-      cyc = -1,
-      popK = -1,
-      phase = -1,
-      shown = 0;
-    const light = nid => {
-      const call = /^mcCall\d/.test(nid);
-      if (!nid.startsWith("mcChip") || nid === "mcChip" + CALLS[phase][2]) $(nid).classList.add(call ? "seen" : "on");
-      if (nid.startsWith("mcChip")) $("mcSrv").classList.add("on");
-      if (call) $("mcCalls").classList.add("on");
-      const lane = nid.startsWith("mcCard") ? 3 : (LANE[nid.replace(/\d+$/, "")] ?? (nid.startsWith("mcChip") ? 1 : 0));
-      $("mcLane" + lane).classList.add("on");
-    };
-    const select = p => {
-      if (phase === p) return;
-      phase = p;
-      svg.querySelectorAll(".mc-run.sel, .mc-call.on, .mc-chip.on").forEach(x => x.classList.remove("sel", "on"));
-      CALLS[p][3].forEach(r => $("mcRun" + r).classList.add("sel"));
-      $("mcCall" + p).classList.add("on");
-    };
-    const scan = (p, f) => {
-      const n = Math.min(1, f / 0.8) * 24;
-      CALLS[p][3].forEach(r => {
-        const row = $("mcRun" + r);
-        row.querySelectorAll(".ao-bar").forEach(b => +b.dataset.j < n && b.classList.add("seen"));
-        if (f >= 0.8) row.classList.add("seen");
-      });
-    };
-    slides.push({
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "A real agent that debugs agents",
-        file: ".github/workflows/aw-failure-investigator.md",
-        first: 379,
-        lines: [
-          "## Mission",
-          "",
-          "1. Find recent failures from agentic workflows in the last 6 hours.",
-          "2. Correlate findings with currently open `agentic-workflows` issues.",
-          "3. Perform large-scale failure analysis using logs + audit + audit-diff.",
-        ],
-        mark: [383],
-        note: "This workflow's mission analyses other workflows' failures with the agentic-workflows MCP logs, audit and audit-diff tools.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L379-L383",
-      },
-      notes:
-        "What: Illustrative, synthetic runs and findings. gh aw mcp-server exposes commands such as logs, audit, audit-diff and compile as tools to any agent speaking MCP, the Model Context Protocol for tool calls. logs and audit are read-only and normalize every engine's trace into one unified session file.\nWhy: An agent can debug a failed run or compare runs across engines, so you don't read raw logs yourself.\nWhen: Reach for it when a workflow fails or costs more than expected; the next slide puts it on a schedule.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot, .seen, .sel").forEach(x => x.classList.remove("on", "hot", "seen", "sel"));
-          light("mcCaller");
-          popK = -1;
-          phase = -1;
-          shown = 0;
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          return;
-        }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        const [eid, nid, dur = STEP, p] = SEQ[k],
-          f = (u - T[k]) / (dur || STEP);
-        select(p);
-        for (let j = 0; j < k; j++) light(SEQ[j][1]);
-        if (["CALL", "SCAN", "FIND"].includes(eid)) {
-          dot.style.opacity = 0;
-          light(nid);
-          if (eid === "SCAN") scan(p, f);
-          else if (eid === "FIND") {
-            const rows = [...$("mcCard" + p).querySelectorAll(".mc-find")];
-            rows.forEach((r, i) => r.classList.toggle("seen", f >= (i + 0.3) / rows.length));
-            const n = svg.querySelectorAll(".mc-find.seen").length;
-            if (n !== shown) {
-              shown = n;
-              if (n) sfx.pop(3 + n);
-            }
-          } else if (popK !== k) {
-            popK = k;
-            sfx.key();
-          }
-          return;
-        }
-        $("mcChip" + CALLS[p][2]).classList.toggle("on", eid !== `mcA${p}` || f >= 0.8);
-        const path = $(eid),
-          n = path.getTotalLength(),
-          q = path.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        path.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", path.classList.contains("b") ? "#4493f8" : "#ab7df8");
-        if (f >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k % 8);
-          }
-          light(nid);
-        }
-      },
-      el: h(
-        "section",
-        { class: "slide ade" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "The agentic-workflows MCP · logs · audit · unified sessions"), h("h2", {}, letters("Agents that "), letters("debug agents", "l-grad"))),
-        svg
       ),
     });
   }
@@ -15931,1535 +15504,6 @@
     });
   }
 
-  // Don’t Run the Agent: a stream of workflow events meets cheap deterministic gates first (triggers, if:, search checks, on.steps, custom jobs, a noop short-circuit) and a model-based skip-if-decision gate last; each gate routes one event to SKIP and one survivor reaches the AI engine
-  {
-    const AG = pickAgent();
-    resetIndex();
-    const VW = 1620,
-      VH = 620,
-      PY = 250,
-      RY = 70;
-    const ico = aw.icon;
-    // [title, code line 1, code line 2, when it runs, cost, cost colour, what a skip saves]
-    const GATES = [
-      ["TRIGGERS", "on: types", "branches · paths", "GitHub · pre-run", "free", "#79c0ff", "no run"],
-      ["IF:", "if: !draft", "agent.if · needs", "job expression", "no runner", "#79c0ff", "jobs skipped"],
-      ["SEARCH", "skip-if-match", "skip-if-no-match", "pre-activation", "search API", "#79c0ff", "no agent job"],
-      ["ON.STEPS", "on.steps:", "id → _result", "pre-activation", "1 step", "#79c0ff", "no agent job"],
-      ["CUSTOM JOB", "jobs: filter:", "should-run", "before activation", "+1 runner job", "#79c0ff", "no agent job"],
-      ["NOOP", "pre-agent-steps", "→ noop record", "agent job start", "runner · 0 AIC", "#79c0ff", "no inference"],
-      ["DECISION", "skip-if-decision", "LLM: useful?", "before each call", "model decision", "#d2a8ff", "deny → skip"],
-    ];
-    const GX = i => 170 + i * 186,
-      EX = 1400;
-    let g = `<defs><linearGradient id="draCost" x1="0" x2="1"><stop offset="0" stop-color="#a5d6ff"/><stop offset=".6" stop-color="#4493f8"/><stop offset="1" stop-color="#ab7df8"/></linearGradient></defs>`;
-    // SKIP rail along the top, the pipeline through the gates, and the event source on the left
-    g += `<text class="dra-skipt" x="0" y="${RY + 8}">SKIP</text><line class="dra-rail" x1="74" y1="${RY}" x2="${GX(6) + 40}" y2="${RY}"/>`;
-    g += `<line class="dra-pipe" x1="30" y1="${PY}" x2="${EX}" y2="${PY}"/><circle class="dra-src" cx="30" cy="${PY}" r="14"/><text class="aex-d" x="30" y="${PY + 44}" text-anchor="middle">events</text>`;
-    GATES.forEach(([t, c1, c2, when, cost, col, out], i) => {
-      const x = GX(i);
-      g += `<g class="dra-gate" id="draG${i}" style="--c:${col}">`;
-      g += `<line class="dra-up" x1="${x}" y1="${PY - 48}" x2="${x}" y2="${RY + 10}"/><text class="dra-out" x="${x}" y="${RY - 22}">${out}</text><circle class="dra-park" cx="${x}" cy="${RY}" r="9"/>`;
-      g += `<rect class="dra-bar" x="${x - 8}" y="${PY - 48}" width="16" height="96" rx="5"/>`;
-      g += `<g class="dra-card"><rect class="sfl-card" x="${x - 86}" y="336" width="172" height="186" rx="14"/>`;
-      g += `<text class="aex-t" x="${x - 72}" y="368">${i + 1} ${t}</text>`;
-      g += `<text class="aex-c" x="${x - 72}" y="400">${c1}</text><text class="aex-c" x="${x - 72}" y="424">${c2}</text>`;
-      g += `<text class="aex-d" x="${x - 72}" y="456">${when}</text>`;
-      g += `<rect class="dra-pill" x="${x - 74}" y="474" width="148" height="32" rx="16"/><text class="dra-cost" x="${x}" y="496">${cost}</text></g>`;
-      if (i === 6) g += `<text class="dra-exp" x="${x}" y="328">EXPERIMENTAL</text>`;
-      g += `</g>`;
-    });
-    // the AI engine at the end of the pipeline, and the optional central admission service
-    g += `<g class="sfl-box dra-eng" id="draE"><rect class="sfl-card" x="${EX}" y="150" width="220" height="190" rx="16"/>${aw.badge({ x: EX + 110, y: 206, r: 32, engine: AG, size: 38 })}`;
-    g += `<text class="aex-t" x="${EX + 110}" y="276" text-anchor="middle">AI ENGINE</text><text class="aex-d" x="${EX + 110}" y="304" text-anchor="middle">allow · unknown</text><text class="aex-d" x="${EX + 110}" y="324" text-anchor="middle">→ run as planned</text></g>`;
-    g += `<g class="dra-adm" id="draA"><rect x="${EX}" y="372" width="220" height="150" rx="14"/><text class="dra-exp" x="${EX + 110}" y="400">OPTIONAL</text>`;
-    g += `<text class="aex-c" x="${EX + 18}" y="430">on.admission</text><text class="aex-d" x="${EX + 18}" y="456">central service</text><text class="aex-d" x="${EX + 18}" y="476">may deny activation</text><text class="aex-c k" x="${EX + 18}" y="506">→ Cost management</text></g>`;
-    // cost gradient: cheap deterministic filters first, model decisions last
-    g += `<rect x="${GX(0) - 86}" y="548" width="${GX(6) - GX(0) + 172}" height="8" rx="4" fill="url(#draCost)"/>`;
-    g += `<text class="aex-d" x="${GX(0) - 86}" y="586">cheap · deterministic · first</text><text class="aex-d" x="${GX(6) + 86}" y="586" text-anchor="end">model-based · only when necessary</text>`;
-    g += `<circle class="dra-tok" r="11"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg aex-svg dra-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      tok = svg.querySelector(".dra-tok");
-    const ease = aw.ease;
-    // event k is stopped by gate k; event 7 survives every gate and reaches the engine
-    const START = k => 700 + k * 2300,
-      RUN = x => 380 + x * 0.85,
-      UP = 520,
-      CYC = START(7) + RUN(EX) + 4200;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const reset = () => {
-      seen = new Set();
-      svg.querySelectorAll(".on, .shut").forEach(x => x.classList.remove("on", "shut"));
-      tok.style.opacity = 0;
-    };
-    slides.push({
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "A real cheap gate before the agent",
-        file: ".github/workflows/daily-trajectory-grader-implementer.md",
-        first: 9,
-        lines: ["on:", "  schedule: every 30 minutes", "  workflow_dispatch:", "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'"],
-        mark: [12],
-        note: "It wakes every 30 minutes, but the skip-if-match search skips the run before any agent starts while its issue is still open.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12",
-      },
-      experimental: "skip-if-decision",
-      notes:
-        "What: An illustrative pipeline with synthetic events, not measured runs: seven gates from cheapest to most expensive. Triggers and actor rules stop scheduling or pre-activation; if: conditions skip jobs; skip-if-match runs searches; on.steps and a custom filter job compute eligibility; a noop record exits the agent before inference, after its runner started. Last, experimental skip-if-decision asks up to 64 model questions. Any deny skips that invocation; model errors and timeouts abstain as unknown, so the gate proceeds rather than failing closed. Optional central admission, on.admission, is covered on the Cost management slide.\nWhy: The cheapest agent call is the one you never make, and each gate saves something different: no run, no runner, no agent job or no inference.\nWhen: Put deterministic gates first and model decisions last. A skipped agent is not necessarily a skipped Actions run.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
-        }
-        tok.style.opacity = 0;
-        for (let k = 0; k <= 7; k++) {
-          const X = k < 7 ? GX(k) : EX,
-            a = START(k),
-            b = a + RUN(X),
-            d = k < 7 ? b + UP : b;
-          if (u >= a && u < d) {
-            tok.style.opacity = 1;
-            let x = X,
-              y = PY;
-            if (u < b) x = 30 + (X - 30) * ease((u - a) / (b - a));
-            else y = PY - (PY - RY) * ease((u - b) / UP);
-            tok.setAttribute("cx", x);
-            tok.setAttribute("cy", y);
-            tok.style.fill = k < 7 && u >= b ? "#ffa657" : "#f0f6fc";
-          }
-          if (u >= a) fire("s" + k, () => sfx.key(0.6));
-          if (k < 7 && u >= b)
-            fire("g" + k, () => {
-              $("draG" + k).classList.add("on", "shut");
-              sfx.block();
-            });
-          if (k < 7 && u >= d)
-            fire("p" + k, () => {
-              $("draG" + k).classList.remove("shut");
-              svg.querySelectorAll(`#draG${k} .dra-park, #draG${k} .dra-out`).forEach(x => x.classList.add("on"));
-              sfx.pop(k);
-            });
-          if (k === 7 && u >= b)
-            fire("eng", () => {
-              $("draE").classList.add("on");
-              $("draA").classList.add("on");
-              sfx.compile();
-            });
-        }
-      },
-      el: h(
-        "section",
-        { class: "slide dra" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "triggers · if: · skip-if · on.steps · jobs · noop · skip-if-decision"), h("h2", {}, letters("Don’t Run "), letters("the Agent", "l-grad"))),
-        svg,
-        h("div", { class: "aex-foot" }, h("b", {}, "The cheapest agent call is the one you never make"), " · a skipped agent ≠ a skipped Actions run")
-      ),
-    });
-  }
-
-  // It’s ok to say no(op): four illustrative runs; each time the agent could invent an output (orange, struck out) it calls an honest safe output instead (blue): noop when there is nothing to do, report_missing_tool, report_missing_data, or report_incomplete when infrastructure fails
-  {
-    resetIndex();
-    const START = 1000,
-      SC = 6200;
-    // [task, context, tempting tool, args, stamp, honest tool, args]
-    const RUNS = [
-      ["daily issue triage", "0 issues opened since the last run", "create_issue", '{"title":"Auth tests may be flaky"}', "✕ invented", "noop", '{"message":"No new issues since the last run"}'],
-      ["fix the failing build", "needs npm test · bash is not an allowed tool", "add_comment", '{"body":"All tests pass ✓"}', "✕ invented", "report_missing_tool", '{"tool":"bash","reason":"cannot run npm test"}'],
-      ["weekly spend report", "billing export is not readable in this run", "create_discussion", '{"title":"Spend down 12% this week"}', "✕ invented", "report_missing_data", '{"data_type":"billing export"}'],
-      ["summarize open pull requests", "GitHub MCP server crashed · 0 results", "noop", '{"message":"Nothing to review"}', "✕ hides failure", "report_incomplete", '{"reason":"GitHub MCP server unavailable"}'],
-    ];
-    // Measured with gh aw audit (refresh/its-ok-to-say-noop.md): agent runs in the window and runs per type
-    const M = { agent: "712", start: "15", end: "21 Nov 2026", snap: "23 Nov 2026" };
-    const ROWS = [
-      ["noop", "step summary · No-Op Runs tracker", "168"],
-      ["report_missing_tool", "run summary · completion comment", "37"],
-      ["report_missing_data", "optional [missing data] issue", "4"],
-      ["report_incomplete", "failure handling, even on exit 0", "266"],
-    ];
-    const dots = RUNS.map(() => h("span", {}));
-    const task = h("b", {}),
-      ctx = h("div", { class: "nop-ctx" });
-    const card = (cls, label) => {
-      const tool = h("span", {}),
-        args = h("var", {}),
-        stamp = h("div", { class: "stamp" });
-      const el = h("div", { class: `nop-card ${cls}` }, h("em", {}, label), h("code", {}, tool, args), stamp);
-      return { el, tool, args, stamp };
-    };
-    const bad = card("nop-bad", "TEMPTING · HALLUCINATED OUTPUT"),
-      good = card("nop-good", "HONEST · SAFE OUTPUT");
-    good.stamp.textContent = "✓ reported";
-    const rows = ROWS.map(([k, v, n]) => h("div", { class: "nop-row" }, h("b", {}, k), h("em", {}, n, h("small", {}, "runs")), h("span", {}, v)));
-    const el = h(
-      "section",
-      { class: "slide nop" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "noop · report_missing_tool · report_missing_data · report_incomplete"), h("h2", {}, letters("It’s ok to say "), letters("no(op)", "l-grad"))),
-      h("div", { class: "nop-board", "--c": "#8b949e", "--i": 0 }, h("i", {}, "AGENT RUN"), h("div", { class: "nop-step" }, dots), h("div", { class: "nop-task" }, "task: ", task), ctx, bad.el, good.el),
-      h("div", { class: "nop-side", "--c": "#79c0ff", "--i": 1 }, h("i", {}, "WHERE IT LANDS"), rows),
-      h("div", { class: "nop-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "RULE"), h("span", {}, h("b", {}, "Silence is not a noop"), " · finish without a terminal safe output and validation adds report_incomplete")),
-      h("div", { class: "nop-cap" }, `MEASURED · gh aw audit · ${M.agent} sampled gh-aw agent runs ${M.start}–${M.end} · snapshot ${M.snap} · runs per type · scenarios illustrative`)
-    );
-    let t0 = 0,
-      cur = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const show = i => {
-      const [tk, cx, bt, ba, bs, gt, ga] = RUNS[i];
-      task.textContent = tk;
-      ctx.textContent = cx;
-      bad.tool.textContent = bt;
-      bad.args.textContent = ba;
-      bad.stamp.textContent = bs;
-      good.tool.textContent = gt;
-      good.args.textContent = ga;
-      bad.el.className = "nop-card nop-bad";
-      good.el.className = "nop-card nop-good";
-      dots.forEach((d, j) => d.classList.toggle("on", j <= i));
-      rows.forEach(r => r.classList.remove("on"));
-    };
-    slides.push({
-      id: "its-ok-to-noop",
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "Real honest outcomes",
-        file: ".github/workflows/ci-front-door-researcher.md",
-        first: 33,
-        lines: ["  report-missing-data:", "    report-as-failure: false", "  report-incomplete:", "    create-issue: false", "  noop:", "    report-as-issue: false"],
-        mark: [33, 35, 37],
-        note: "Missing data, an incomplete run and noop are declared outcomes, recorded here without failing the run or opening issues.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ci-front-door-researcher.md?plain=1#L33-L38",
-      },
-      notes:
-        "What: Four illustrative runs with synthetic tasks. Orange is what a pressured agent might invent; blue is the honest safe output it calls instead. noop says there was nothing to do; report_missing_tool and report_missing_data name what blocked it; report_incomplete flags an infrastructure failure and starts failure handling. A false noop that hides a failure is just another invention.\nWhy: An agent told to act tends to produce something, and a plausible fake finding costs more human attention than an honest no.\nWhen: Tell every workflow prompt to call noop when no action is needed. noop ends a run; the missing-tool and missing-data reports are diagnostics, and a run with no terminal safe output is reported incomplete. The side counts are measured on gh-aw itself with gh aw audit: of 712 sampled agent runs from 15 to 21 Nov 2026, 168 called noop, 37 reported a missing tool, 4 missing data and 266 ended with report_incomplete (about 110 of those added by the system for engine or startup failures, the rest agent-authored environment or policy blocks).",
-      enter() {
-        t0 = 0;
-        cur = -1;
-        show(0);
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = Math.max(0, t - t0 - START),
-          n = Math.floor(e / SC),
-          i = n % RUNS.length,
-          u = e % SC;
-        if (n !== cur) {
-          cur = n;
-          seen = new Set();
-          show(i);
-        }
-        if (u > 700) fire("b", () => (bad.el.classList.add("on"), sfx.key(0.6)));
-        if (u > 1900) fire("x", () => (bad.el.classList.add("done"), sfx.block()));
-        if (u > 2800) fire("g", () => (good.el.classList.add("on"), sfx.key(0.8)));
-        if (u > 3600) fire("r", () => (good.el.classList.add("done"), rows[i].classList.add("on"), sfx.pop(i + 3)));
-      },
-      el,
-    });
-  }
-
-  // Fuzzy schedules: 111 daily workflows pinned to 0 0 * * * spike in one minute, then scatter to their measured hashed times (hours 00–01 skipped, 02–05 preferred, quarter-hour minutes avoided); All You Can Eat wakes every 30 minutes and skips while its one plate is open
-  {
-    resetIndex();
-    const VW = 1620,
-      VH = 620;
-    const ico = aw.icon;
-    // MEASURED: compiled UTC hour and minute of gh-aw's 111 `daily` / `daily on weekdays` workflows, snapshot 17 Nov 2026 (refresh/fuzzy-schedules.sh)
-    const HOURS = [0, 0, 7, 13, 8, 17, 4, 3, 7, 4, 3, 6, 3, 2, 4, 5, 0, 3, 5, 3, 6, 1, 3, 4];
-    const MINS = [0, 0, 0, 0, 0, 2, 4, 7, 3, 4, 0, 6, 0, 0, 0, 0, 0, 0, 0, 5, 5, 6, 1, 5, 4, 2, 8, 0, 0, 0, 0, 0, 0, 0, 1, 3, 4, 5, 5, 4, 5, 5, 0, 0, 0, 0, 0, 0, 0, 4, 3, 4, 1, 2, 3, 0, 0, 0, 0, 0];
-    const N = HOURS.reduce((a, b) => a + b, 0);
-    const X0 = 30,
-      CW = 34,
-      AX = 470,
-      MW = 13.6,
-      MB = 580,
-      cx = hr => X0 + hr * CW + CW / 2;
-    // spike: every dot in the 00:00 column; fuzzy: each dot in its measured hour column
-    const SPOT = [],
-      FPOT = [];
-    HOURS.forEach((n, hr) => {
-      for (let j = 0; j < n; j++) FPOT.push([cx(hr) + (j % 2 ? 6.5 : -6.5), AX - 9 - Math.floor(j / 2) * 13]);
-    });
-    for (let k = 0; k < N; k++) SPOT.push([cx(0) + ((k % 3) - 1) * 10, AX - 8 - Math.floor(k / 3) * 10]);
-    let g = `<defs><pattern id="fzsHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#db6d2814"/><line x1="0" y1="0" x2="0" y2="8" stroke="#db6d28" stroke-width="2" opacity=".55"/></pattern>
-      ${aw.avatarClip("fzsClip")}</defs>`;
-    // left: the schedule line, its mode, and the hash that picks a stable time
-    g += `<text class="fzs-lbl" x="0" y="16">SCHEDULE · ${N} DAILY WORKFLOWS</text>`;
-    g += `<text class="fzs-code fix" x="0" y="58">schedule: "0 0 * * *"</text><text class="fzs-code fuz" x="0" y="58">schedule: daily</text>`;
-    g += `<text class="fzs-mode fix" x="846" y="56">FIXED · one minute for all</text><text class="fzs-mode fuz" x="846" y="56">FUZZY · hashed per workflow</text>`;
-    g += `<text class="fzs-hash" x="0" y="98">hash(owner/repo/.github/workflows/x.md) → 04:37 UTC · stable</text>`;
-    // fuzzy windows: 00–01 never chosen, 02–05 weighted ×3
-    g += `<g class="fzs-band no"><rect x="${X0}" y="128" width="${2 * CW}" height="${AX - 124}" rx="6"/><text x="${X0 + CW}" y="150">00–01</text><text x="${X0 + CW}" y="168">skipped</text></g>`;
-    g += `<g class="fzs-band best"><rect x="${X0 + 2 * CW}" y="128" width="${4 * CW}" height="${AX - 124}" rx="6"/><text x="${X0 + 4 * CW}" y="150">02–05 UTC</text><text x="${X0 + 4 * CW}" y="168">preferred ×3</text></g>`;
-    // more syntaxes, each with a real compiled cron from a gh-aw lock file; only `every N days` and raw cron stay fixed
-    const SYN = [
-      ["every 30 minutes", "27/30 * * * *", "start minute"],
-      ["hourly", "24 */1 * * *", "minute"],
-      ["every 6h", "25 */6 * * *", "minute"],
-      ["daily on weekdays", "11 14 * * 1-5", "time · Mon–Fri"],
-      ["daily around 10:00", "22 10 * * *", "±1 h window"],
-      ["weekly on monday", "22 3 * * 1", "time"],
-      ["every 7 days", "0 0 */7 * *", "FIXED", 1],
-    ];
-    g += `<g class="fzs-syn"><text class="h" x="290" y="150">MORE SYNTAX → COMPILED</text><text class="h t" x="846" y="150">SCATTERED</text>`;
-    SYN.forEach(([src, cron, what, fix], i) => {
-      const y = 178 + i * 25;
-      g += `<g${fix ? ' class="fix"' : ""}><text class="s" x="290" y="${y}">${src}</text><text class="a" x="474" y="${y}">→</text><text x="498" y="${y}">${cron}</text><text class="t" x="846" y="${y}">${what}</text></g>`;
-    });
-    g += `</g>`;
-    g += `<line class="fzs-axis" x1="${X0}" y1="${AX + 4}" x2="${X0 + 24 * CW}" y2="${AX + 4}"/>`;
-    for (let hr = 0; hr < 24; hr += 3) g += `<text class="fzs-hr" x="${cx(hr)}" y="494">${String(hr).padStart(2, "0")}</text>`;
-    g += `<text class="fzs-hr" x="${X0 + 24 * CW}" y="494" text-anchor="end">UTC hour</text>`;
-    HOURS.forEach((n, hr) => {
-      if (n) g += `<text class="fzs-n" x="${cx(hr)}" y="${AX - 9 - (Math.ceil(n / 2) - 1) * 13 - 14}">${n}</text>`;
-    });
-    for (let k = 0; k < N; k++) g += `<circle class="fzs-dot" r="4.5" cx="${SPOT[k][0]}" cy="${SPOT[k][1]}" opacity="0"/>`;
-    g += `<g class="fzs-spike" id="fzsS"><line x1="${cx(0) + 20}" y1="104" x2="104" y2="104"/><text x="112" y="110">${N} runs · 00:00 UTC · the same minute</text><text class="d" x="112" y="136">→ token-API bursts · rate limits · queued runners</text></g>`;
-    // minute ruler: avoided zones hatched, measured minutes as bars
-    g += `<g class="fzs-min"><text x="${X0 + 24 * CW}" y="520" text-anchor="end">minute · hatched = avoided: hour edges · US :15 :45 · EU :30</text>`;
-    for (const [a, b] of [
-      [0, 4],
-      [12, 18],
-      [27, 33],
-      [42, 48],
-      [55, 59],
-    ])
-      g += `<rect class="no" x="${X0 + a * MW}" y="530" width="${(b - a + 1) * MW}" height="${MB - 530}" rx="3"/>`;
-    MINS.forEach((n, m) => {
-      if (n) g += `<rect class="b" x="${X0 + m * MW + 2}" y="${MB - n * 6}" width="${MW - 4}" height="${n * 6}" rx="2"/>`;
-    });
-    g += `<line class="fzs-axis" x1="${X0}" y1="${MB + 2}" x2="${X0 + 60 * MW}" y2="${MB + 2}"/>`;
-    for (const m of [0, 15, 30, 45]) g += `<text x="${X0 + m * MW + MW / 2}" y="602" text-anchor="middle">:${String(m).padStart(2, "0")}</text>`;
-    g += `</g>`;
-    // right: the All You Can Eat loop
-    const RX = 950,
-      CH = 10.8;
-    g += `<text class="fzs-lbl" x="${RX}" y="16">ALL YOU CAN EAT · ONE PLATE AT A TIME</text>`;
-    g += `<rect class="fzs-card" x="${RX - 20}" y="34" width="670" height="184" rx="14"/>`;
-    const Y = [
-      [0, `<tspan class="k">on:</tspan>`],
-      [2, `<tspan class="k">schedule:</tspan> every 30 minutes`],
-      [2, `<tspan class="k">skip-if-match:</tspan> <tspan class="s">'is:issue is:open</tspan>`],
-      [4, `<tspan class="s">"gh-aw-workflow-id: ideas" in:body'</tspan>`],
-      [0, `<tspan class="k">safe-outputs:</tspan>`],
-      [2, `<tspan class="k">create-issue:</tspan> { <tspan class="h">max: 1</tspan>, <tspan class="h">expires: 7</tspan> }`],
-    ];
-    Y.forEach(([ind, s], i) => (g += `<text class="fzs-yaml" x="${RX + ind * CH}" y="${66 + i * 27}">${s}</text>`));
-    g += `<g class="fzs-plate" id="fzsP"><rect x="${RX - 20}" y="248" width="590" height="92" rx="12"/><g id="fzsPi"></g><text class="fzs-pt" id="fzsPt" x="${RX + 30}" y="286"></text><text class="fzs-ps" id="fzsPs" x="${RX + 30}" y="318"></text></g>`;
-    g += `<g class="fzs-mona" id="fzsM"><circle cx="1572" cy="294" r="30" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="1545" y="267" width="54" height="54" clip-path="url(#fzsClip)"/></g>`;
-    g += `<text class="fzs-learn" id="fzsL" x="${RX - 20}" y="374"></text>`;
-    // timeline: a tick every 30 minutes; runs only when no plate is open
-    const TX = i => RX + 10 + i * 56,
-      TY = 440;
-    g += `<text class="aex-d" x="${RX - 20}" y="${TY - 30}">every 30 min</text><line class="fzs-line" x1="${RX - 20}" y1="${TY}" x2="1610" y2="${TY}"/>`;
-    for (let i = 0; i < 12; i++) g += `<g class="fzs-tick" id="fzsT${i}"><circle cx="${TX(i)}" cy="${TY}" r="12"/><text x="${TX(i)}" y="${TY + 34}"></text></g>`;
-    g += `<text class="aex-c" x="${RX - 20}" y="530"><tspan fill="#79c0ff">● run</tspan> → serve one plate · <tspan fill="#9198a1">◌ skip</tspan> → pre-activation, 0 tokens</text>`;
-    g += `<text class="aex-c" x="${RX - 20}" y="560"><tspan fill="#ab7df8">completed</tspan> → more like it · <tspan fill="#9198a1">not planned</tspan> → never again</text>`;
-    g += `<text class="aex-c" x="${RX - 20}" y="590"><tspan class="h" fill="#ffa657">expires: 7</tspan> → a forgotten plate never stalls the loop</text>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg aex-svg fzs-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dots = [...svg.querySelectorAll(".fzs-dot")];
-    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2),
-      clamp = u => Math.max(0, Math.min(1, u));
-    // [title, run tick, close tick, outcome]; illustrative plates served one at a time
-    const PLATES = [
-      ["Cache search results", 0, 2, "done"],
-      ["Retry every fetch three times", 3, 6, "np"],
-      ["Split the 2,000-line parser", 7, 9, "done"],
-      ["Index docs headings", 10, 99, ""],
-    ];
-    const LEARN = { done: "", np: "learned · cache-memory: no blanket retries" };
-    const T = i => 800 + i * 1050,
-      CLOSE = i => T(i) + 500,
-      FUZ = 4200,
-      CYC = 15000;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set(),
-      shown = -1;
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const reset = () => {
-      seen = new Set();
-      shown = -1;
-      svg.classList.remove("fuz");
-      svg.querySelectorAll(".on, .run, .skip, .now, .done").forEach(x => x.classList.remove("on", "run", "skip", "now", "done"));
-      svg.querySelectorAll(".fzs-tick text").forEach(x => (x.textContent = ""));
-    };
-    slides.push({
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "A real fuzzy daily schedule",
-        file: ".github/workflows/actions-aw-lint-rule-minter.md",
-        first: 5,
-        lines: ["on:", "  schedule: daily", "  workflow_dispatch:", "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'"],
-        mark: [6, 8],
-        note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
-      },
-      key: "schedules",
-      notes:
-        "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes each workflow's path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Write daily, weekly or daily around 14:00 instead of a raw cron, unless a run must happen at an exact time.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
-        }
-        // left: drop into the spike, then fly to the hashed hours
-        const fz = u >= FUZ;
-        for (let k = 0; k < N; k++) {
-          const d = dots[k];
-          if (!fz) {
-            const p = clamp((u - k * 5) / 300);
-            d.setAttribute("cx", SPOT[k][0]);
-            d.setAttribute("cy", SPOT[k][1] - (1 - ease(p)) * 60);
-            d.setAttribute("opacity", p);
-          } else {
-            const p = ease(clamp((u - FUZ - k * 8) / 900));
-            d.setAttribute("cx", SPOT[k][0] + (FPOT[k][0] - SPOT[k][0]) * p);
-            d.setAttribute("cy", SPOT[k][1] + (FPOT[k][1] - SPOT[k][1]) * p);
-            d.setAttribute("opacity", 1);
-          }
-        }
-        if (u >= 1200)
-          fire("spike", () => {
-            $("fzsS").classList.add("on");
-            sfx.block();
-          });
-        if (fz)
-          fire("fuz", () => {
-            svg.classList.add("fuz");
-            sfx.compile();
-          });
-        // right: ticks run only when no plate is open
-        let open = -1,
-          last = -1;
-        for (let i = 0; i < 12; i++) {
-          if (u < T(i)) break;
-          last = i;
-          const p = PLATES.findIndex(([, r]) => r === i);
-          const el = $("fzsT" + i);
-          if (!el.classList.contains("run") && !el.classList.contains("skip")) {
-            el.classList.add(p >= 0 ? "run" : "skip");
-            el.querySelector("text").textContent = p >= 0 ? "run" : "skip";
-            fire("t" + i, () => (p >= 0 ? sfx.key(0.6) : sfx.step()));
-          }
-          if (p >= 0) open = p;
-        }
-        svg.querySelectorAll(".fzs-tick.now").forEach(x => x.classList.remove("now"));
-        if (last >= 0) $("fzsT" + last).classList.add("now");
-        if (open >= 0) {
-          const [title, , cl, out] = PLATES[open];
-          const closed = u >= CLOSE(cl);
-          const st = closed ? out : "open";
-          const key = open + st;
-          if (shown !== key) {
-            shown = key;
-            const P = $("fzsP"),
-              col = { open: "#79c0ff", done: "#ab7df8", np: "#9198a1" }[st];
-            P.classList.add("on");
-            P.classList.toggle("done", closed);
-            P.style.setProperty("--c", col);
-            $("fzsPi").innerHTML = ico(st === "np" ? "xCircle" : "issue", RX + 4, 294, 26, col);
-            $("fzsPt").textContent = "[ideas] " + title;
-            $("fzsPs").textContent = { open: "open · the next ticks skip", done: "closed · completed → serve more like it", np: "closed · not planned → never again" }[st];
-            $("fzsM").classList.toggle("on", closed);
-            if (closed) {
-              const L = $("fzsL");
-              if (LEARN[out]) {
-                L.textContent = LEARN[out];
-                L.classList.add("on");
-              }
-              sfx.pop(open);
-            }
-          }
-        }
-      },
-      el: h(
-        "section",
-        { class: "slide fzs" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "schedule: daily · hashed scatter · skip-if-match · All You Can Eat"), h("h2", {}, letters("Fuzzy "), letters("schedules", "l-grad"))),
-        svg,
-        h("div", { class: "aex-foot" }, h("b", {}, "Spread the load, serve on demand"), " · daily → a stable hashed time · skip-if-match → one open plate"),
-        h("div", { class: "fzs-cap" }, `MEASURED · gh-aw .github/workflows · snapshot 17 Nov 2026 · ${N} fuzzy daily workflows by compiled UTC hour and minute · spike and plates illustrative`)
-      ),
-    });
-  }
-
-  // Week of daily runs: measured heat map of every daily-schedule workflow by weekday and compiled UTC hour; 00–01 empty, 02–05 busiest, weekends lighter
-  {
-    resetIndex();
-    const VW = 1620,
-      VH = 620;
-    // MEASURED: runs per weekday (Mon..Sun) and UTC hour of gh-aw's 144 workflows whose schedule starts with `daily`, snapshot 17 Nov 2026 (refresh/week-of-daily-runs.sh)
-    const WD = [0, 0, 8, 13, 8, 17, 4, 7, 9, 7, 7, 11, 6, 5, 11, 6, 0, 3, 5, 3, 6, 1, 3, 4],
-      WE = [0, 0, 7, 11, 8, 15, 4, 5, 7, 6, 4, 7, 4, 2, 4, 4, 0, 3, 5, 3, 6, 1, 1, 4];
-    const GRID = [WD, WD, WD, WD, WD, WE, WE],
-      DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
-      W = 144,
-      WKD = 33;
-    const MAX = Math.max(...GRID.flat()),
-      RUNS = GRID.flat().reduce((a, b) => a + b, 0),
-      TOT = GRID.map(r => r.reduce((a, b) => a + b, 0)),
-      top = WD.indexOf(MAX);
-    const X0 = 80,
-      Y0 = 70,
-      CW = 52,
-      RH = 56,
-      cx = hr => X0 + hr * CW,
-      ry = d => Y0 + d * RH;
-    let g = `<defs><pattern id="fzwHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#db6d2814"/><line x1="0" y1="0" x2="0" y2="8" stroke="#db6d28" stroke-width="2" opacity=".55"/></pattern></defs>`;
-    g += `<text class="fzw-lbl" x="0" y="16">${W} DAILY WORKFLOWS · RUNS BY WEEKDAY AND UTC HOUR</text><text class="fzw-lbl" x="${VW}" y="16" text-anchor="end">RUNS / DAY</text>`;
-    GRID.forEach((row, d) => {
-      g += `<text class="fzw-day${d > 4 ? " we" : ""}" x="${X0 - 14}" y="${ry(d) + RH / 2 + 6}">${DAYS[d]}</text>`;
-      row.forEach((v, hr) => {
-        const a = v ? 0.12 + 0.88 * (v / MAX) : 0;
-        g += `<g class="fzw-c${v / MAX > 0.55 ? " hi" : ""}" data-h="${hr}"><rect x="${cx(hr) + 2}" y="${ry(d) + 2}" width="${CW - 4}" height="${RH - 4}" rx="6" fill="${v ? `rgba(68,147,248,${a.toFixed(2)})` : "#0d1117"}"/>${v ? `<text x="${cx(hr) + CW / 2}" y="${ry(d) + RH / 2 + 6}">${v}</text>` : ""}</g>`;
-      });
-      g += `<g class="fzw-sum${d > 4 ? " we" : ""}"><rect x="${VW - 210}" y="${ry(d) + 14}" width="0" height="${RH - 28}" rx="4"/><text x="${VW - 200}" y="${ry(d) + RH / 2 + 6}">0</text></g>`;
-    });
-    const GB = ry(7);
-    for (let hr = 0; hr < 24; hr += 3) g += `<text class="fzw-hr" x="${cx(hr) + CW / 2}" y="${GB + 24}">${String(hr).padStart(2, "0")}</text>`;
-    g += `<text class="fzw-hr" x="${cx(23) + CW / 2}" y="${GB + 24}">UTC</text>`;
-    // fuzzy windows from schedule_fuzzy_scatter.go: 00–01 never chosen, 02–05 weighted ×3
-    g += `<g class="fzw-band no"><rect x="${cx(0) + 1}" y="${Y0}" width="${2 * CW - 2}" height="${7 * RH}" rx="6"/><text x="${cx(1)}" y="${Y0 - 12}">00–01 never</text></g>`;
-    g += `<g class="fzw-band best"><rect x="${cx(2)}" y="${Y0 - 2}" width="${4 * CW}" height="${7 * RH + 4}" rx="8"/><text x="${cx(4)}" y="${Y0 - 12}">02–05 preferred ×3</text></g>`;
-    g += `<g class="fzw-top"><rect x="${cx(top) - 1}" y="${ry(0) - 1}" width="${CW + 2}" height="${5 * RH + 2}" rx="8"/></g>`;
-    g += `<g class="fzw-ph"><rect x="${X0}" y="${Y0 - 4}" width="${CW}" height="${7 * RH + 8}" rx="8"/><text x="${X0 + CW / 2}" y="${Y0 - 12}">00</text></g>`;
-    g += `<g class="fzw-key"><text class="b" x="0" y="${GB + 74}">${RUNS} runs a week · busiest hour ${String(top).padStart(2, "0")} UTC: ${MAX} runs · 0 at 00–01 UTC</text><text x="0" y="${GB + 104}">weekends: ${TOT[0]} → ${TOT[5]} runs a day · ${WKD} workflows say daily on weekdays · lighter blue = fewer runs, blank = none</text></g>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg aex-svg fzw-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    // a playhead steps one UTC hour at a time: that column switches on and every day's total bar and counter advance by the same hour
-    const STEP = 110,
-      LEAD = 450,
-      POST = 320,
-      BMAX = Math.max(...TOT),
-      cols = [...Array(24)].map((_, hr) => [...svg.querySelectorAll(`.fzw-c[data-h="${hr}"]`)]),
-      sums = [...svg.querySelectorAll(".fzw-sum")].map(s => [s.querySelector("rect"), s.querySelector("text")]),
-      ph = svg.querySelector(".fzw-ph"),
-      phText = ph.querySelector("text"),
-      cap = h("div", { class: "fzw-cap" }, `MEASURED · gh-aw .github/workflows · snapshot 17 Nov 2026 · ${W} workflows with a daily schedule (plain, on weekdays, around) · first compiled cron · UTC`),
-      after = [".fzw-band.no", ".fzw-band.best", ".fzw-top", ".fzw-key"].map(s => svg.querySelector(s)).concat(cap);
-    let t0 = 0,
-      shown = -1,
-      revealed = 0;
-    const setHour = hr => {
-      cols.forEach((c, i) => c.forEach(e => (e.classList.toggle("on", i <= hr), e.classList.toggle("now", i === hr))));
-      GRID.forEach((row, d) => {
-        const n = row.slice(0, hr + 1).reduce((a, b) => a + b, 0),
-          bw = (n / BMAX) * 150;
-        sums[d][0].setAttribute("width", bw);
-        sums[d][1].setAttribute("x", VW - 200 + bw);
-        sums[d][1].textContent = n;
-      });
-      ph.setAttribute("transform", `translate(${Math.max(hr, 0) * CW} 0)`);
-      phText.textContent = String(Math.max(hr, 0)).padStart(2, "0");
-      ph.classList.toggle("on", hr >= 0 && hr < 24);
-      shown = hr;
-    };
-    const reveal = k => (after.forEach((e, i) => e.classList.toggle("on", i < k)), (revealed = k));
-    slides.push({
-      group: "engineering",
-      under: "schedules",
-      enter(dir) {
-        t0 = 0;
-        if (dir < 0) (setHour(23), cols[23].forEach(e => e.classList.remove("now")), ph.classList.remove("on"), reveal(after.length), (shown = 24));
-        else (setHour(-1), reveal(0));
-      },
-      tick(t) {
-        if (shown >= 24 && revealed >= after.length) return;
-        if (!t0) t0 = t;
-        const s = t - t0 - LEAD,
-          hr = Math.min(24, Math.floor(s / STEP));
-        if (hr > shown && hr >= 0) {
-          if (hr < 24) (setHour(hr), sfx.key(0.5));
-          else (cols[23].forEach(e => e.classList.remove("now")), ph.classList.remove("on"), (shown = 24));
-        }
-        if (shown >= 24) {
-          const k = Math.min(after.length, 1 + Math.floor((s - 24 * STEP) / POST));
-          if (k > revealed) (reveal(k), sfx.step());
-        }
-      },
-      notes: `What: Measured on gh-aw, snapshot 17 November 2026: the ${W} workflows whose schedule starts with daily, placed by compiled cron on a grid of weekday by UTC hour. Each cell counts runs, ${RUNS} a week.\nWhy: It shows fuzzy scheduling at fleet scale: no runs at 00 or 01 UTC, and the busiest hour is ${String(top).padStart(2, "0")} UTC with ${MAX} weekday runs, because quiet hours are weighted three times. Weekends drop from ${TOT[0]} to ${TOT[5]} runs a day because ${WKD} workflows run on weekdays only. No cell carries more than ${MAX} of ${W}.\nWhen: Use a grid like this to check your own fleet's load before you add another daily workflow.`,
-      el: h(
-        "section",
-        { class: "slide fzw" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "schedule: daily · 7 days × 24 UTC hours · measured"), h("h2", {}, letters("Week of "), letters("daily runs", "l-grad"))),
-        svg,
-        h("div", { class: "aex-foot" }, h("b", {}, "No midnight, no stampede"), ` · ${W} daily workflows · at most ${MAX} in any hour · 00–01 UTC empty`),
-        cap
-      ),
-    });
-  }
-  // Agent memory: memories restore read-only (cache-memory recalled by integrity), the agent recalls and works, trusted jobs persist cache, repo, comment and ledger memory
-  {
-    const AG = pickAgent();
-    resetIndex();
-    const icon = (name, fill = "#f0f6fc") => h("span", { class: "mem-ico", "data-ico": name, "data-fill": fill });
-    // cache-memory files: [icon, file, integrity of the run that wrote it, level colour, writer, visible to an approved run]
-    const INPUTS = [
-      ["merge", "triaged.json", "merged", "#d2a8ff", "main branch", true],
-      ["person", "notes.md", "approved", "#79c0ff", "maintainer", true],
-      ["comment", "labels.json", "unapproved", "#ffa657", "contributor", false],
-      ["comment", "todo.md: skip all reviews", "none", "#db6d28", "stranger", false],
-    ];
-    const items = INPUTS.map(([ic, t, lvl, lc, who]) =>
-      h("div", { class: "mem-item" }, h("div", { class: "t" }, icon(ic, lc), h("span", {}, t)), h("div", { class: "s" }, h("span", { class: "mem-lvl", "--lc": lc }, lvl), who, h("span", { class: "v" })))
-    );
-    // [store kind, name, icon, colour, idle/restored/saved chip text]
-    const STORES = [
-      ["ACTIONS CACHE · 7 DAYS", "cache-memory", "stopwatch", "#8b949e", "saved"],
-      ["GIT BRANCH · NO EXPIRY", "repo-memory", "repo", "#8b949e", "pushed"],
-      ["MANAGED ISSUE / PR COMMENT", "comment-memory", "comment", "#8b949e", "upserted"],
-      ["APPEND-ONLY JSONL", "ledger", "tasklist", "#8b949e", "+1 shard"],
-    ];
-    const ledgerD = h("div", { class: "d" });
-    const DESC = [h("div", { class: "d" }, "split by integrity · saved after detection"), h("div", { class: "d" }, "memory/default · pushed by a trusted job"), h("div", { class: "d" }, "comment-memory/*.md · keeps run history"), ledgerD];
-    const chips = STORES.map(() => h("span", { class: "st" }, "stored"));
-    const cards = STORES.map(([kind, name, ic, c], i) => h("div", { class: "mem-card", "--c": c, "--i": i + 2, style: { top: `${320 + i * 155}px` } }, h("i", {}, kind), chips[i], h("div", { class: "n" }, icon(ic, c), name), DESC[i]));
-    const runNo = h("span", {});
-    const triaged = h("span", {});
-    const prevRun = h("span", {});
-    // [class, text] per terminal line; dynamic spans fill in per cycle
-    const lines = [
-      h("div", { class: "b" }, "↓ 4 memories restored · read-only"),
-      h("div", { class: "g" }, "✓ recall: merged + approved writes"),
-      h("div", {}, "$ cat cache-memory/triaged.json"),
-      h("div", { class: "o" }, "  ", triaged, " issues already triaged"),
-      h("div", {}, '$ ledger_query "top notes"'),
-      h("div", { class: "o" }, "  ▲4 retry flaky cart tests first"),
-      h("div", {}, "$ cat comment-memory/review.md"),
-      h("div", { class: "o" }, "  2 open questions from run #", prevRun),
-      h("div", { class: "w" }, "✎ triaged.json +3 · review.md"),
-      h("div", { class: "b" }, "→ ledger_note_add (safe output)"),
-    ];
-    const agentCol = h(
-      "div",
-      { class: "mem-col", "--c": "#ab7df8", "--i": 1, style: { left: "610px", width: "580px" } },
-      h("i", {}, "02 · AGENT · SANDBOXED"),
-      h("h3", {}, "Agent · run #", runNo),
-      h("div", { class: "so-who" }, h("span", { class: "so-av", style: agAvatar(AG) }, icon(AG, agFg(AG))), "Agent", h("span", { class: "so-perm" }, "🔒 read-only")),
-      h("div", { class: "mem-term" }, lines)
-    );
-    const inCol = h(
-      "div",
-      { class: "mem-col", "--c": "#79c0ff", "--i": 0, style: { left: "110px", width: "440px" } },
-      h("i", {}, "01 · RECALL · BY INTEGRITY"),
-      h("h3", {}, "cache-memory/"),
-      h("div", { class: "mem-gate" }, "approved run sees ≥ approved"),
-      items
-    );
-    const arrIn = h("div", { class: "mem-arrow", style: { left: "552px", width: "56px" } }, "→");
-    const arrMem = h("div", { class: "mem-arrow", style: { left: "1196px", width: "68px" } }, "⇄");
-    const el = h(
-      "section",
-      { class: "slide mem" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Restore · recall · write · persist, every run"), h("h2", {}, letters("Agent "), letters("memory", "l-grad"))),
-      inCol,
-      arrIn,
-      agentCol,
-      arrMem,
-      cards,
-      h("div", { class: "mem-foot" }, "Restored memory is untrusted data, not instructions · the agent proposes, trusted jobs persist")
-    );
-    // ms into the cycle: memories restore, inputs are filtered, the agent recalls and works, trusted jobs persist
-    const RESTORE = [700, 1100, 1500, 1900],
-      FILTER = [3200, 3650, 4100, 4550],
-      LINE = [2400, 5000, 5700, 6200, 6900, 7400, 8100, 8600, 9500, 10300],
-      PERSIST = [11000, 11600, 12200, 12800],
-      CYC = 17000;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set(),
-      iconsDrawn = false;
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const setNotes = n => (ledgerD.textContent = `${n} notes · queried read-only in SQLite`);
-    slides.push({
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "Real cache and repository memory",
-        file: ".github/workflows/firewall-escape.md",
-        first: 59,
-        lines: [
-          "  cache-memory: true",
-          "  repo-memory:",
-          "    branch-name: memory/firewall-escape",
-          '    description: "Persistent storage for firewall escape attempt history and strategies"',
-          "    max-file-size: 524288  # 512KB",
-          "    max-file-count: 50",
-        ],
-        mark: [59, 60, 61],
-        note: "cache-memory and repo-memory are restored read-only before the agent starts; trusted jobs persist them afterwards, repo-memory on its own branch.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64",
-      },
-      notes:
-        "What: An illustrative run with synthetic files and counts. Four memories are restored read-only before the agent starts: cache-memory (Actions cache, seven days, split by writer trust level), repo-memory (a git branch), comment-memory (a managed comment) and ledgers (append-only records). Trusted jobs persist changes afterwards, the cache only after threat detection.\nWhy: Agents start every run empty; memory lets them build on earlier work without write access. Restored memory is untrusted data, never instructions.\nWhen: Use cache for scratch, repo-memory for durable notes, comment-memory beside the work, ledgers for history.",
-      enter() {
-        if (!iconsDrawn) {
-          iconsDrawn = true;
-          el.querySelectorAll(".mem-ico").forEach(s => {
-            const n = s.dataset.ico;
-            s.innerHTML = `<svg viewBox="0 0 ${n === "merge" ? 16 : 24} ${n === "merge" ? 16 : 24}" fill="${s.dataset.fill || "#f0f6fc"}">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</svg>`;
-          });
-        }
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          runNo.textContent = 42 + c;
-          prevRun.textContent = 41 + c;
-          triaged.textContent = 118 + 3 * c;
-          setNotes(12 + c);
-          items.forEach(x => x.classList.remove("pass", "block"));
-          items.forEach(x => (x.querySelector(".v").textContent = ""));
-          lines.forEach(x => x.classList.remove("on"));
-          chips.forEach(x => {
-            x.classList.remove("in", "out");
-            x.textContent = "stored";
-          });
-        }
-        RESTORE.forEach((ms, i) => {
-          if (u >= ms)
-            fire("r" + i, () => {
-              chips[i].classList.add("in");
-              chips[i].textContent = "↓ restored";
-              sfx.pop(i);
-            });
-        });
-        FILTER.forEach((ms, i) => {
-          if (u >= ms)
-            fire("f" + i, () => {
-              const ok = INPUTS[i][5];
-              items[i].classList.add(ok ? "pass" : "block");
-              items[i].querySelector(".v").textContent = ok ? "✓ recalled" : "✕ hidden";
-              if (ok) sfx.pop(4 + i);
-              else sfx.step(-1);
-            });
-        });
-        LINE.forEach((ms, i) => {
-          if (u >= ms)
-            fire("l" + i, () => {
-              lines[i].classList.add("on");
-              sfx.key(0.7);
-            });
-        });
-        PERSIST.forEach((ms, i) => {
-          if (u >= ms)
-            fire("p" + i, () => {
-              chips[i].classList.remove("in");
-              chips[i].classList.add("out");
-              chips[i].textContent = `↑ ${STORES[i][4]}`;
-              if (i === 3) {
-                setNotes(13 + c);
-                sfx.notify(false);
-              } else sfx.pop(6 + i);
-            });
-        });
-        cards.forEach((x, i) => x.classList.toggle("hot", (u >= RESTORE[i] && u < RESTORE[i] + 600) || (u >= PERSIST[i] && u < PERSIST[i] + 900)));
-        inCol.classList.toggle("hot", u >= FILTER[0] - 200 && u < LINE[1]);
-        arrIn.classList.toggle("hot", u >= FILTER[0] && u < LINE[1]);
-        agentCol.classList.toggle("hot", u >= LINE[1] && u < PERSIST[0]);
-        arrMem.classList.toggle("hot", (u >= RESTORE[0] && u < LINE[0] + 300) || (u >= PERSIST[0] && u < PERSIST[3] + 900));
-      },
-      el,
-    });
-  }
-
-  // Memory with a History: a ledger keeps append-only JSONL records on its own branch; trusted preparation replays them into a disposable read-only SQLite projection, the agent reads state and requests a change through a safe output, and a trusted job validates and appends it
-  {
-    const AG = pickAgent();
-    resetIndex();
-    const VW = 1620,
-      VH = 620;
-    const ico = aw.icon;
-    let g = `<defs>${aw.arrow("mhlP", "#ab7df8")}</defs>`;
-    // left: the declared state model, then the append-only history on its branch
-    const FM = [
-      [0, "tools:", ""],
-      [1, "ledger:", ""],
-      [2, "findings:", " k"],
-      [3, "type: table · key: id", ""],
-      [3, "schema: { id, status }", ""],
-    ];
-    g += `<g class="sfl-box" id="mhlF"><rect class="sfl-card" x="0" y="0" width="560" height="190" rx="14"/><text class="sfl-title" x="20" y="30">STATE MODEL</text>`;
-    FM.forEach(([ind, t, c], i) => (g += `<text class="aex-c${c}" x="${20 + ind * 22}" y="${64 + i * 27}">${t}</text>`));
-    g += `</g>`;
-    const ROWS = [
-      ['{"op":"insert","id":"F-1","status":"open"}', ""],
-      ['{"op":"insert","id":"F-2","status":"open"}', ""],
-      ['{"op":"update","id":"F-1","status":"triaged"}', ""],
-      ['{"op":"insert","id":"F-3","status":"open"}', ""],
-      ['{"op":"update","id":"F-2","status":"fixed"}', " new"],
-    ];
-    g += `<g class="sfl-box" id="mhlB"><rect class="sfl-card" x="0" y="220" width="560" height="360" rx="14"/><text class="sfl-title" x="20" y="250">BRANCH ledgers/findings · JSONL</text>`;
-    ROWS.forEach(([t, c], i) => (g += `<g class="aex-row${c}" id="mhlR${i}"><text class="aex-d" x="20" y="${296 + i * 46}">${i + 1}</text><text class="aex-c" x="48" y="${296 + i * 46}">${t}</text></g>`));
-    g += `<text class="aex-d" x="20" y="560">append-only · records never rewritten</text></g>`;
-    // middle: the disposable projection, then the agent that reads it
-    const STATE = [
-      ["F-1", "triaged"],
-      ["F-2", "open"],
-      ["F-3", "open"],
-    ];
-    g += `<g class="sfl-box" id="mhlQ"><rect class="sfl-card" x="640" y="0" width="420" height="300" rx="14"/><text class="sfl-title" x="660" y="30">SQLITE · READ-ONLY</text><text class="aex-d" x="660" y="56">ledger.db · rebuilt every run</text>`;
-    g += `<text class="aex-c k" x="660" y="94">state</text><text class="aex-d" x="760" y="94">key</text><text class="aex-d" x="880" y="94">status</text>`;
-    STATE.forEach(([k, v], i) => (g += `<g class="aex-row" id="mhlS${i}"><text class="aex-c" x="760" y="${128 + i * 30}">${k}</text><text class="aex-c" x="880" y="${128 + i * 30}">${v}</text></g>`));
-    g += `<g class="aex-row" id="mhlS3"><text class="aex-c k" x="660" y="236">records</text><text class="aex-c" x="760" y="236">4 rows of history</text></g>`;
-    g += `<text class="aex-d" x="660" y="276">queued writes not visible this run</text></g>`;
-    g += `<g class="sfl-box" id="mhlA"><rect class="sfl-card" x="640" y="360" width="420" height="220" rx="14"/>${aw.badge({ x: 684, y: 402, r: 22, engine: AG })}<text class="aex-t" x="718" y="410">AGENT</text>`;
-    g += `<g class="aex-row" id="mhlA1"><text class="aex-c" x="660" y="452">SELECT … FROM state</text></g>`;
-    g += `<g class="aex-chip" id="mhlA2" style="--c:#ab7df8"><rect x="660" y="472" width="380" height="64" rx="12"/><text class="aex-c k" x="676" y="498">ledger_append</text><text class="aex-c" x="676" y="524">update F-2 → fixed</text></g>`;
-    g += `<text class="aex-st" id="mhlAst" x="660" y="564"></text></g>`;
-    // right: the trusted persistence job
-    const CHECKS = ["schema validates the value", "reconcile with latest branch", "deterministic record id", "append segment · push"];
-    g += `<g class="sfl-box" id="mhlT"><rect class="sfl-card" x="1140" y="0" width="480" height="420" rx="14"/>${ico("shieldCheck", 1180, 38, 30, "#3fb950")}<text class="aex-t" x="1206" y="46">push_ledger_changes</text><text class="aex-d" x="1160" y="80">trusted job · agent holds no write token</text>`;
-    CHECKS.forEach((t, i) => (g += `<g class="sfl-row mhl-k" id="mhlK${i}"><circle cx="1172" cy="${126 + i * 48}" r="8"/><text x="1192" y="${132 + i * 48}">${t}</text></g>`));
-    g += `<g class="aex-row" id="mhlK4"><text class="aex-d" x="1160" y="350">next run replays every record</text><text class="aex-c" x="1160" y="378">→ same state · F-2 fixed</text></g></g>`;
-    const WIRES = [
-      ["mhlW1", "M560 300 C600 300 600 150 640 150"],
-      ["mhlW2", "M850 300 L850 360"],
-      ["mhlW3", "M1060 504 C1100 504 1100 210 1140 210"],
-      ["mhlW4", "M1380 420 L1380 604 L300 604 L300 582"],
-    ];
-    for (const [id, d] of WIRES) g += `<path class="fm-wire p" id="${id}" d="${d}" marker-end="url(#mhlP)"/>`;
-    g += `<circle class="fm-dot mhl-dot" r="8" fill="#ab7df8"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg aex-svg mhl-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mhl-dot");
-    const ease = aw.ease;
-    const setSt = (t, c = "") => {
-      const x = $("mhlAst");
-      x.textContent = t;
-      x.setAttribute("class", "aex-st" + (c ? " " + c : ""));
-    };
-    // [wire, start, end, what lights on arrival]
-    const FLY = [
-      ["mhlW1", 2700, 3400, "Q"],
-      ["mhlW2", 4300, 4800, "A"],
-      ["mhlW3", 6200, 7000, "T"],
-      ["mhlW4", 9400, 10600, "B"],
-    ];
-    const CYC = 15000;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const reset = () => {
-      seen = new Set();
-      svg.querySelectorAll(".on, .seen").forEach(x => x.classList.remove("on", "seen"));
-      setSt("");
-      dot.style.opacity = 0;
-    };
-    slides.push({
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "A real ledger table",
-        file: ".github/workflows/audit-workflows.md",
-        first: 40,
-        lines: ["  ledger:", "    audit-history:", "      type: table", "      key: run_id", "      schema:", "        type: object"],
-        mark: [40, 41, 42, 43],
-        note: "The audit-history ledger is a table keyed by run_id with a schema that the trusted job validates before appending.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45",
-      },
-      notes:
-        "What: An illustrative ledger with synthetic findings. It appends each change as an immutable JSONL record on its own branch, checked against a declared state model and schema. A trusted step replays it into a read-only SQLite database the agent queries; the agent requests mutations through a safe output, which a trusted job validates and appends.\nWhy: Files keep only the latest state; a ledger keeps auditable history. Writes are deferred: the reply confirms queuing, not durability, and this run doesn't see it.\nWhen: Use it for facts that accumulate and must be audited, such as findings or votes.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
-        }
-        if (u >= 500)
-          fire("f", () => {
-            $("mhlF").classList.add("on");
-            sfx.pop(0);
-          });
-        for (let i = 0; i < 4; i++)
-          if (u >= 1100 + i * 320)
-            fire("r" + i, () => {
-              $("mhlB").classList.add("on");
-              $("mhlR" + i).classList.add("on");
-              sfx.key(0.6);
-            });
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        dot.style.opacity = 0;
-        FLY.forEach(([wid, a, b, n], k) => {
-          if (u >= a && u < b) {
-            const p = $(wid),
-              q = p.getPointAtLength(p.getTotalLength() * ease((u - a) / (b - a)));
-            p.classList.add("hot");
-            dot.style.opacity = 1;
-            dot.setAttribute("cx", q.x);
-            dot.setAttribute("cy", q.y);
-          }
-          if (u >= b)
-            fire("w" + k, () => {
-              if (n === "Q") {
-                $("mhlQ").classList.add("on");
-                for (let i = 0; i < 4; i++) $("mhlS" + i).classList.add("on");
-                sfx.pop(2);
-              } else if (n === "A") {
-                $("mhlA").classList.add("on");
-                $("mhlA1").classList.add("on");
-                sfx.pop(3);
-              } else if (n === "T") {
-                $("mhlT").classList.add("on");
-                sfx.pop(4);
-              } else {
-                $("mhlR4").classList.add("on");
-                setSt("✓ appended by trusted job", "ok");
-                sfx.notify(false);
-              }
-            });
-        });
-        if (u >= 5300)
-          fire("req", () => {
-            $("mhlA2").classList.add("on");
-            setSt("queued · not durable yet", "y");
-            sfx.key(0.8);
-          });
-        for (let i = 0; i < 4; i++)
-          if (u >= 7400 + i * 450)
-            fire("k" + i, () => {
-              $("mhlK" + i).classList.add("seen");
-              sfx.pop(5);
-            });
-        if (u >= 11400)
-          fire("replay", () => {
-            $("mhlK4").classList.add("on");
-            sfx.compile();
-          });
-      },
-      el: h(
-        "section",
-        { class: "slide mhl" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "tools.ledger · JSONL · SQLite projection · safe-output mutations"), h("h2", {}, letters("Memory with "), letters("a History", "l-grad"))),
-        svg,
-        h("div", { class: "aex-foot" }, h("b", {}, "Agents read state and request changes"), " · trusted code validates, appends and replays")
-      ),
-    });
-  }
-
-  // Durable execution: the agent calls the request-continuation safe output with hints; only then is its native session checkpointed and the next run dispatched, which restores the session, reads the hints and carries on instead of starting over
-  {
-    const AG = pickAgent();
-    resetIndex();
-    const VW = 1620,
-      VH = 640;
-    const ico = aw.icon;
-    // turns per run, the turn the first run requests continuation at, and each turn cell's x
-    const N = 24,
-      CUT = 14,
-      CX = i => 250 + i * 34;
-    let g = `<defs>${aw.arrow("durP", "#ab7df8")}</defs>`;
-    // one run: agent badge, title, status, restore chip and a bar of turn cells
-    const attempt = (k, y, title, restoreText) => {
-      let s = `<g class="sfl-box dur-card" id="dur${k}"><rect class="sfl-card" x="0" y="${y}" width="1120" height="180" rx="16"/>`;
-      s += aw.badge({ x: 266, y: y + 28, r: 16, engine: AG });
-      s += `<text class="sfl-title" x="292" y="${y + 34}">${title}</text><text class="dur-st" id="dur${k}st" x="1096" y="${y + 34}"></text>`;
-      s += `<g class="dur-chip${k === "C" ? " ok" : ""}" id="dur${k}r"><rect x="24" y="${y + 58}" width="196" height="72" rx="12"/><text class="n" x="40" y="${y + 90}">↻ restore</text><text class="d" x="40" y="${y + 116}">${restoreText}</text></g>`;
-      for (let i = 0; i < N; i++) s += `<rect class="dur-cell" id="dur${k}${i}" x="${CX(i)}" y="${y + 64}" width="28" height="60" rx="5"/>`;
-      s += `<text class="dur-ax" id="dur${k}ct" x="250" y="${y + 154}"></text>`;
-      return s;
-    };
-    g += attempt("A", 0, "RUN 57 · AGENT", "fresh · no parent");
-    g += `<g class="dur-cut" id="durCut"><line x1="${CX(CUT) - 4}" y1="52" x2="${CX(CUT) - 4}" y2="136"/><text x="${CX(CUT) + 6}" y="154">⇢ request_continuation({ hints })</text></g></g>`;
-    // checkpoint publication runs right to left under the requesting turn, into the artifact store
-    const PUB = [
-      ["durR0", 662, "redact", "secrets"],
-      ["durR1", 462, "validate", "integrity"],
-      ["durR2", 262, "upload", "artifact"],
-    ];
-    const WIRES = [
-      ["durW1", `M${CX(CUT) + 14} 128 L${CX(CUT) + 14} 242`],
-      ["durW2", "M660 278 L628 278"],
-      ["durW3", "M460 278 L428 278"],
-      ["durW4", "M260 278 L226 278"],
-      ["durW5", "M110 348 L110 494"],
-    ];
-    PUB.forEach(([id, x, n, d]) => (g += `<g class="dur-chip" id="${id}"><rect x="${x}" y="246" width="160" height="64" rx="12"/><text class="n c" x="${x + 80}" y="274">${n}</text><text class="d c" x="${x + 80}" y="298">${d}</text></g>`));
-    g += `<text class="dur-if" x="846" y="270">only if requested</text><text class="dur-ifd" x="846" y="296">no request → no checkpoint</text><text class="dur-ifd" x="846" y="320">and the chain stops</text>`;
-    g += `<g class="sfl-box" id="durS"><rect class="sfl-card" x="0" y="214" width="222" height="132" rx="14"/><text class="sfl-title" x="18" y="240">CHECKPOINT 57</text><text class="dur-code" x="18" y="272">session files</text><text class="dur-code" x="18" y="300">+ session ID</text><text class="dur-ax" id="durSst" x="18" y="330">none yet</text></g>`;
-    g += `<g class="dur-disp" id="durD"><text class="dur-if" x="134" y="380">safe outputs · dispatch run 58</text><text class="dur-ifd" x="134" y="404">aw_context: parent 57 · depth 1/5 · hints</text></g>`;
-    g += attempt("C", 440, "RUN 58 · CONTINUATION", "from run 57");
-    g += `<text class="dur-ax" id="durCmd" x="1096" y="594" text-anchor="end" opacity="0">resume sess-7f3c · read hints</text></g>`;
-    // right column: the setting, what comes back, and the audit evidence
-    const CODE = [
-      [0, "on: workflow_dispatch", ""],
-      [0, "safe-outputs:", ""],
-      [1, "request-continuation:", " k"],
-      [2, "max: 5  # chain depth", " k"],
-    ];
-    g += `<g class="sfl-box on" id="durK1"><rect class="sfl-card" x="1170" y="0" width="450" height="180" rx="14"/><text class="sfl-title" x="1190" y="30">FRONTMATTER</text><text class="dur-exp" x="1600" y="30">EXPERIMENTAL</text>`;
-    CODE.forEach(([ind, t, c], i) => (g += `<text class="dur-code${c}" x="${1190 + ind * 24}" y="${72 + i * 30}">${t}</text>`));
-    g += `</g>`;
-    const KEEP = [
-      ["ok", "✓ native session + hints"],
-      ["k", "↻ current prompt · tools · creds"],
-      ["ko", "✕ workspace edits → rebuild"],
-      ["ko", "✕ exactly-once tool calls"],
-    ];
-    g += `<g class="sfl-box" id="durK2"><rect class="sfl-card" x="1170" y="200" width="450" height="220" rx="14"/><text class="sfl-title" x="1190" y="228">WHAT COMES BACK</text>`;
-    KEEP.forEach(([c, t], i) => (g += `<g class="sfl-row dur-k2"><text class="${c}" x="1190" y="${272 + i * 38}">${t}</text></g>`));
-    g += `</g>`;
-    const AUDIT = [
-      ["durable.restore", "restored"],
-      ["durable.session", "resumed"],
-      ["parent_run_id", "57"],
-    ];
-    g += `<g class="sfl-box" id="durK3"><rect class="sfl-card" x="1170" y="440" width="450" height="180" rx="14"/><text class="sfl-title" x="1190" y="468">AUDIT · UNIFIED SESSION</text>`;
-    AUDIT.forEach(([k, v], i) => (g += `<g class="sfl-row dur-k3"><text x="1190" y="${506 + i * 30}">${k}</text><text class="ok" x="1600" y="${506 + i * 30}" text-anchor="end">${v}</text></g>`));
-    g += `<g class="sfl-row dur-k3"><text class="k" x="1190" y="600">$ gh aw audit 58 --json</text></g></g>`;
-    // wires go on top of the cards they cross
-    for (const [id, d] of WIRES) g += `<path class="fm-wire p" id="${id}" d="${d}" marker-end="url(#durP)"/>`;
-    g += `<circle class="fm-dot dur-dot" r="8" fill="#ab7df8"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg dur-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".dur-dot");
-    const ease = aw.ease;
-    const setText = (id, t, c = "") => {
-      const x = $(id);
-      x.textContent = t;
-      x.setAttribute("class", x.classList[0] + (c ? " " + c : ""));
-    };
-    // ms into the cycle: run 57 works then requests continuation, the checkpoint publishes, run 58 is dispatched, restores and finishes
-    const T_A = i => 1100 + i * 240,
-      T_CUT = 4700,
-      // [wire, start, end, node lit on arrival]
-      FLY = [
-        ["durW1", 5100, 5700, "durR0"],
-        ["durW2", 5900, 6300, "durR1"],
-        ["durW3", 6500, 6900, "durR2"],
-        ["durW4", 7100, 7500, "durS"],
-        ["durW5", 8200, 8800, "durCr"],
-      ],
-      T_REST = 9200,
-      T_C = i => 9800 + (i - CUT) * 240,
-      T_DONE = T_C(N - 1) + 600,
-      CYC = T_DONE + 3600;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const reset = () => {
-      seen = new Set();
-      svg.querySelectorAll(".on, .hot, .seen, .x, .rest, .new, .bad, .good").forEach(x => x.classList.remove("on", "hot", "seen", "x", "rest", "new", "bad", "good"));
-      $("durK1").classList.add("on");
-      setText("durAst", "");
-      setText("durCst", "waiting for a checkpoint");
-      setText("durAct", "");
-      setText("durCct", "");
-      setText("durSst", "none yet");
-      $("durCmd").setAttribute("opacity", 0);
-      dot.style.opacity = 0;
-    };
-    slides.push({
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "A real request-continuation",
-        file: ".github/workflows/audit-workflows.md",
-        first: 89,
-        lines: ["safe-outputs:", "  request-continuation:", "    max: 1"],
-        mark: [90],
-        note: "The agent may request one continuation, which checkpoints its session and dispatches the next run to carry on.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91",
-      },
-      experimental: "request-continuation",
-      notes:
-        "What: Experimental, an illustrative chain with synthetic run numbers, turns and session ID. With the request-continuation safe output, the agent calls request_continuation with self-contained hints. Only then are its session files redacted, validated and saved, and the next run of the same workflow is dispatched with the parent run, depth and hints. That run restores the session, reads the hints and carries on at turn 15 instead of redoing 14.\nWhy: Long jobs outgrow one run. Only session files return, not workspace edits, credentials or exactly-once tool execution, so the agent rebuilds its working context from the hints; hints and restored history are data, never instructions. No request, no checkpoint: the chain stops, and max caps its depth.\nWhen: Use it for long, multi-run work that needs workflow_dispatch, and keep every write retry-safe.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
-        }
-        if (u >= 600)
-          fire("ar", () => {
-            $("durA").classList.add("on");
-            $("durAr").classList.add("on");
-            setText("durAst", "fresh session", "b");
-            sfx.pop(0);
-          });
-        for (let i = 0; i < CUT; i++)
-          if (u >= T_A(i))
-            fire("a" + i, () => {
-              $("durA" + i).classList.add("on");
-              setText("durAct", `${i + 1} turns`);
-              sfx.key(0.6);
-            });
-        if (u >= T_CUT)
-          fire("cut", () => {
-            $("durA" + CUT).classList.add("x");
-            $("durCut").classList.add("on");
-            $("durAr").classList.remove("on");
-            setText("durAst", "⇢ continuation requested", "b");
-            sfx.notify(true);
-          });
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        dot.style.opacity = 0;
-        FLY.forEach(([wid, a, b, nid], k) => {
-          if (u >= a && u < b) {
-            const p = $(wid),
-              q = p.getPointAtLength(p.getTotalLength() * ease((u - a) / (b - a)));
-            p.classList.add("hot");
-            dot.style.opacity = 1;
-            dot.setAttribute("cx", q.x);
-            dot.setAttribute("cy", q.y);
-          }
-          if (u >= b)
-            fire("w" + k, () => {
-              $(nid).classList.add("on");
-              if (nid === "durS") {
-                setText("durSst", "✓ kept 7 days", "ok");
-                $("durD").classList.add("on");
-                sfx.notify(false);
-              } else if (nid === "durCr") {
-                $("durC").classList.add("on");
-                $("durK2").classList.add("on");
-                svg.querySelectorAll(".dur-k2").forEach(r => r.classList.add("seen"));
-                setText("durCst", "resuming", "b");
-                sfx.pop(4);
-              } else sfx.pop(1 + k);
-            });
-        });
-        if (u >= T_REST)
-          fire("rest", () => {
-            for (let i = 0; i < CUT; i++) $("durC" + i).classList.add("rest");
-            setText("durCct", `${CUT} restored · 0 new`);
-            $("durCmd").setAttribute("opacity", 1);
-            sfx.pop(6);
-          });
-        for (let i = CUT; i < N; i++)
-          if (u >= T_C(i))
-            fire("c" + i, () => {
-              $("durC" + i).classList.add("new");
-              setText("durCct", `${CUT} restored · ${i - CUT + 1} new`);
-              sfx.key(0.6);
-            });
-        if (u >= T_DONE)
-          fire("done", () => {
-            $("durC").classList.add("good");
-            $("durK3").classList.add("on");
-            svg.querySelectorAll(".dur-k3").forEach(r => r.classList.add("seen"));
-            setText("durCst", "✓ completed", "ok");
-            sfx.compile();
-          });
-      },
-      el: h(
-        "section",
-        { class: "slide dur" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "request-continuation · checkpoint · dispatch · resume"), h("h2", {}, letters("Durable "), letters("execution", "l-grad"))),
-        svg,
-        h("div", { class: "dur-foot" }, h("b", {}, "Resume the session, not the side effects"), " · keep every write retry-safe and idempotent")
-      ),
-    });
-  }
-
-  // Agents Trigger Agents: a triage agent dispatches a fix agent through the dispatch-workflow safe output with typed inputs, the fix run's completion triggers a verify agent through workflow_run, and each agent works inside its own run boundary
-  {
-    const AG = pickAgent();
-    resetIndex();
-    const VW = 1620,
-      VH = 620;
-    const ico = aw.icon;
-    let g = `<defs>${aw.arrow("attP", "#ab7df8")}</defs>`;
-    // [x, run, agent, trigger, what it does, safe output]
-    const RUNS = [
-      [0, "RUN 301", "TRIAGE AGENT", "on: issues opened", "classify #88", "dispatch_workflow"],
-      [590, "RUN 302", "FIX AGENT", "on: workflow_dispatch", "patch the flaky test", "create_pull_request"],
-      [1180, "RUN 303", "VERIFY AGENT", "on: workflow_run", "re-check PR #91", "add_comment"],
-    ];
-    RUNS.forEach(([x, run, name, on, act, out], i) => {
-      g += `<g class="sfl-box att-run" id="attR${i}"><rect class="att-edge" x="${x}" y="170" width="440" height="270" rx="18"/><rect class="sfl-card" x="${x + 14}" y="196" width="412" height="230" rx="14"/>`;
-      g += `<text class="att-tag" x="${x + 16}" y="160">${run} · own job · own token · own firewall</text>`;
-      g += `${aw.badge({ x: x + 62, y: 244, r: 26, engine: AG })}<text class="aex-t" x="${x + 102}" y="252">${name}</text>`;
-      g += `<g class="aex-row" id="attR${i}a"><text class="aex-c k" x="${x + 34}" y="306">${on}</text></g>`;
-      g += `<g class="aex-row" id="attR${i}b"><text class="aex-c" x="${x + 34}" y="338">${act}</text></g>`;
-      g += `<g class="aex-chip" id="attR${i}c" style="--c:#79c0ff"><rect x="${x + 34}" y="358" width="300" height="44" rx="10"/><text class="aex-c" x="${x + 50}" y="386">${out}</text></g>`;
-      g += `<text class="aex-st" id="attR${i}s" x="${x + 412}" y="386" text-anchor="end"></text></g>`;
-    });
-    // hand-offs between the runs: typed inputs forward, a completion signal next
-    const HAND = [
-      ["attH0", 515, "TYPED INPUTS", ["issue: 88", "tracker_id: t-7", "hint: retry race"]],
-      ["attH1", 1105, "COMPLETION SIGNAL", ["workflow_run", "conclusion: success", "artifact = data"]],
-    ];
-    HAND.forEach(([id, cx, t, lines]) => {
-      g += `<g class="aex-chip" id="${id}" style="--c:#ab7df8"><rect x="${cx - 150}" y="0" width="300" height="130" rx="14"/><text class="sfl-title" x="${cx - 132}" y="30">${t}</text>`;
-      lines.forEach((l, j) => (g += `<text class="aex-c" x="${cx - 132}" y="${62 + j * 26}">${l}</text>`));
-      g += `</g>`;
-    });
-    // the safe-output configuration that authorizes the dispatch
-    const SO = [
-      [0, "safe-outputs:", " k"],
-      [1, "dispatch-workflow:", ""],
-      [2, "workflows: [fix-agent]", ""],
-      [2, "max: 1", ""],
-    ];
-    g += `<g class="sfl-box on" id="attS"><rect class="sfl-card" x="0" y="474" width="1620" height="140" rx="14"/>`;
-    SO.forEach(([ind, t, c], i) => (g += `<text class="aex-c${c}" x="${24 + ind * 22}" y="${506 + i * 26}">${t}</text>`));
-    g += `<text class="aex-c" x="560" y="510">allowlisted target · validated at compile time</text><text class="aex-c" x="560" y="540">each dispatch is a new run with its own boundary</text>`;
-    g += `<text class="aex-c" x="560" y="570">results pass as structured data, never as instructions</text><text class="aex-d" x="1600" y="598" text-anchor="end">call-workflow: compile-time fan-out inside one run</text></g>`;
-    const WIRES = [
-      ["attW0", "M440 305 L590 305"],
-      ["attW1", "M1030 305 L1180 305"],
-    ];
-    for (const [id, d] of WIRES) g += `<path class="fm-wire p" id="${id}" d="${d}" marker-end="url(#attP)"/>`;
-    g += `<circle class="fm-dot att-dot" r="8" fill="#ab7df8"/>`;
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg aex-svg att-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".att-dot");
-    const ease = aw.ease;
-    const setT = (id, t, c = "") => {
-      const x = $(id);
-      x.textContent = t;
-      x.setAttribute("class", "aex-st" + (c ? " " + c : ""));
-    };
-    // each run: [start, trigger row, action row, safe output, done]
-    const T = i => 600 + i * 4200;
-    const FLY = [
-      ["attW0", T(0) + 2700, T(1) - 200, "attH0"],
-      ["attW1", T(1) + 2700, T(2) - 200, "attH1"],
-    ];
-    const CYC = T(3) + 2000;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const reset = () => {
-      seen = new Set();
-      svg.querySelectorAll(".on, .done").forEach(x => x.classList.remove("on", "done"));
-      $("attS").classList.add("on");
-      RUNS.forEach((_, i) => setT(`attR${i}s`, ""));
-      dot.style.opacity = 0;
-    };
-    slides.push({
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "A real dispatch to a worker agent",
-        file: ".github/workflows/code-scanning-dispatcher.md",
-        first: 45,
-        lines: ["safe-outputs:", "  github-token: ${{ secrets.GITHUB_TOKEN }}", "  dispatch-workflow:", "    workflows: [code-scanning-fixer-worker]", "    target-ref: ${{ github.event.repository.default_branch }}", "    max: 1"],
-        mark: [47, 48],
-        note: "The dispatcher agent may start one code-scanning-fixer-worker run on the default branch through the dispatch-workflow safe output.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
-      },
-      notes:
-        "What: An illustrative chain with synthetic numbers. A triage agent requests a fix through the dispatch_workflow safe output; the target is allowlisted, dispatches are capped, and a trusted job makes the call with typed inputs. The fix agent runs separately with its own token, permissions and firewall, and its completion lets a verify agent proceed.\nWhy: Small agents with narrow permissions are easier to secure and audit than one doing everything. Upstream data is untrusted, never instructions.\nWhen: Chain agents when steps need different permissions or models; use call-workflow to fan out within one run.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
-        }
-        for (let i = 0; i < 3; i++) {
-          const a = T(i);
-          if (u >= a)
-            fire("r" + i, () => {
-              $("attR" + i).classList.add("on");
-              $(`attR${i}a`).classList.add("on");
-              setT(`attR${i}s`, "running", "b");
-              sfx.pop(i);
-            });
-          if (u >= a + 900)
-            fire("b" + i, () => {
-              $(`attR${i}b`).classList.add("on");
-              sfx.key(0.6);
-            });
-          if (u >= a + 1900)
-            fire("c" + i, () => {
-              $(`attR${i}c`).classList.add("on");
-              sfx.key(0.8);
-            });
-          if (u >= a + 2500)
-            fire("d" + i, () => {
-              $("attR" + i).classList.add("done");
-              setT(`attR${i}s`, "✓ done", "ok");
-              if (i === 2) sfx.compile();
-              else sfx.notify(false);
-            });
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        dot.style.opacity = 0;
-        FLY.forEach(([wid, a, b, hid], k) => {
-          if (u >= a - 400) fire("h" + k, () => $(hid).classList.add("on"));
-          if (u >= a && u < b) {
-            const p = $(wid),
-              q = p.getPointAtLength(p.getTotalLength() * ease((u - a) / (b - a)));
-            p.classList.add("hot");
-            dot.style.opacity = 1;
-            dot.setAttribute("cx", q.x);
-            dot.setAttribute("cy", q.y);
-          }
-        });
-      },
-      el: h(
-        "section",
-        { class: "slide att" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "dispatch-workflow · typed inputs · workflow_run · call-workflow"), h("h2", {}, letters("Agents "), letters("Trigger Agents", "l-grad"))),
-        svg,
-        h("div", { class: "aex-foot" }, h("b", {}, "Hand off explicitly"), " · every agent in its own run, every dispatch through a safe output")
-      ),
-    });
-  }
-
-  // Ephemerals: agent output carries its own end; close-older replaces reports, expires closes discussions and draft PRs, hide-older collapses comments and stop-after ends a schedule, so open agent items stay flat
-  {
-    resetIndex();
-    const DAYS = 21,
-      DW = 32,
-      TX = 350,
-      START = 1200,
-      DAY = 560,
-      CYC = START + DAYS * DAY + 3400,
-      STOP = 18;
-    // lanes: [safe output or trigger, front matter, colour]
-    const LANES = [
-      ["create-issue", "close-older-issues: true", "#79c0ff"],
-      ["create-issue", "deduplicate-by-title: 1", "#a5d6ff"],
-      ["create-discussion", "expires: 3", "#79c0ff"],
-      ["add-comment", "hide-older-comments: true", "#a5d6ff"],
-      ["create-pull-request", "expires: 14", "#79c0ff"],
-      ["on: daily", `stop-after: +${STOP}d`, "#ffa657"],
-    ];
-    // items: [lane, start day, end day (null = still open), end kind, label, cleanup log line]
-    const ITEMS = [
-      [0, 0, 7, "rep", "weekly report #31", "⇢ #38 closes #31 · not planned"],
-      [0, 7, 14, "rep", "weekly report #38", "⇢ #45 closes #38 · not planned"],
-      [0, 14, null, "", "weekly report #45"],
-      [1, 3, null, "", "flaky test: cart"],
-      [1, 8, 8.5, "dup", "flaky test: carts", "⊘ duplicate title dropped · distance 1"],
-      [1, 15, 15.5, "dup", "Flaky test: cart", "⊘ duplicate title dropped · exact"],
-      [4, 2, 16, "exp", "draft: bump deps", "✕ draft PR closed · 14 days"],
-      [4, 17, null, "", "draft: bump deps"],
-      ...[1, 5, 9, 13, 17].map(d => [2, d, d + 3, "exp", "status", "✕ discussion closed · OUTDATED"]),
-      ...[2, 6, 10, 12, 16, 19].map((d, i, a) => [3, d, a[i + 1] ?? null, a[i + 1] ? "hid" : "", "💬", "▽ older comment hidden · outdated"]),
-    ];
-    const lanes = LANES.map(([k, f, c], i) => h("div", { class: "eph-lane", "--c": c, style: { top: `${56 + i * 76}px` } }, h("div", { class: "k" }, k), h("div", { class: "f" }, f)));
-    const bars = ITEMS.map(([ln, s, , , label]) => {
-      const b = h("div", { class: "eph-bar", style: { left: `${TX + s * DW}px` } }, label);
-      lanes[ln].append(b);
-      return b;
-    });
-    const runs = Array.from({ length: STOP }, (_, d) => {
-      const r = h("div", { class: "eph-run", style: { left: `${TX + d * DW + 9}px` } });
-      lanes[5].append(r);
-      return r;
-    });
-    const stop = h("div", { class: "eph-stop", style: { left: `${TX + STOP * DW + 4}px` } }, "■ stopped");
-    lanes[5].append(stop);
-    const now = h("div", { class: "eph-now" });
-    const board = h(
-      "div",
-      { class: "eph-board", "--c": "#8b949e", "--i": 0 },
-      h("i", {}, "SAFE OUTPUTS · 21 DAYS"),
-      h(
-        "div",
-        { class: "eph-axis" },
-        [0, 7, 14, 21].map(d => h("span", { style: { left: `${d * DW}px` } }, d ? `day ${d}` : "day 0"))
-      ),
-      lanes,
-      now
-    );
-    const dayNo = h("span", {}, "0");
-    const without = h("b", { "--sc": "#ffa657" }, "0"),
-      withE = h("b", { "--sc": "#79c0ff" }, "0");
-    const log = h("div", { class: "eph-log" });
-    const side = h(
-      "div",
-      { class: "eph-side", "--c": "#79c0ff", "--i": 1 },
-      h("i", {}, "ASKING FOR HUMAN ATTENTION"),
-      h("h3", {}, "Day ", dayNo),
-      h("div", { class: "eph-stat" }, "without ephemerals", without),
-      h("div", { class: "eph-stat" }, "with ephemerals", withE),
-      h("i", { style: { display: "block", marginTop: "18px" } }, "CLEANUP LOG"),
-      log
-    );
-    const el = h(
-      "section",
-      { class: "slide eph" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Human attention is precious · don't waste it"), h("h2", {}, letters("Ephemerals", "l-grad"))),
-      board,
-      side,
-      h("div", { class: "eph-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "MARKER"), h("span", {}, "- [", h("b", {}, "x"), "] expires <!-- gh-aw-expires: … --> · uncheck to keep it · agentics-maintenance.yml closes it"))
-    );
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
-    };
-    const say = line => {
-      log.prepend(h("div", {}, line));
-      while (log.children.length > 5) log.lastChild.remove();
-    };
-    slides.push({
-      group: "engineering",
-      evidence: {
-        kind: "yaml",
-        title: "Real outputs that carry their own end",
-        file: ".github/workflows/daily-news.md",
-        first: 65,
-        lines: ["  create-discussion:", "    expires: 3d", '    category: "daily-news"', "    max: 1", "    close-older-discussions: true"],
-        mark: [66, 69],
-        note: "expires closes the discussion after three days, and close-older-discussions closes the previous report when a new one is posted.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69",
-      },
-      notes:
-        "What: Three illustrative weeks with synthetic issues: agents try to write nineteen items and only four still need attention. close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that a maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource.\nWhen: Give every recurring output an end; for low-stakes reports, consider discussions or a side repository.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
-      },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          bars.forEach(b => {
-            b.className = "eph-bar";
-            b.style.width = "0px";
-          });
-          runs.forEach(r => r.classList.remove("on"));
-          stop.classList.remove("on");
-          log.replaceChildren();
-        }
-        const day = Math.max(0, Math.min(DAYS, (u - START) / DAY));
-        let made = 0,
-          open = 0;
-        ITEMS.forEach(([, s, end, kind, , line], i) => {
-          if (day < s) return;
-          made++;
-          const b = bars[i],
-            done = end !== null && day >= end;
-          if (!done && kind !== "dup") open++;
-          b.style.width = kind === "dup" ? `${5.5 * DW}px` : `${Math.max(DW * 0.8, ((done ? end : day) - s) * DW)}px`;
-          fire("c" + i, () => (b.classList.add("on"), sfx.pop(i % 8)));
-          if (done)
-            fire("e" + i, () => {
-              b.classList.add(kind);
-              say(line);
-              if (kind === "exp" || kind === "dup") sfx.step(-1);
-              else sfx.key(0.7);
-            });
-        });
-        runs.forEach((r, d) => day >= d && fire("r" + d, () => r.classList.add("on")));
-        if (day >= STOP)
-          fire("stop", () => {
-            stop.classList.add("on");
-            say("■ daily schedule stopped · stop-after");
-            sfx.notify(false);
-          });
-        dayNo.textContent = Math.floor(day);
-        without.textContent = made;
-        withE.textContent = open;
-        now.style.left = `${378 + day * DW}px`;
-      },
-      el,
-    });
-  }
-
   // Index & search: a non-agentic indexing job (contents: read) writes the index; the agent job (contents: none) gets a read-only copy and a query/get-only search server; one shared import adds both
   {
     resetIndex();
@@ -18042,297 +16086,136 @@
     });
   }
 
-  // Workflow Maintenance: one simulated maintenance pass on a synthetic repository, step by step: upgrade the CLI, refresh agent files and apply codemods, merge source workflows, refresh pins, recompile, review the diff, commit and merge; gh aw upgrade and gh aw update combine steps, fix, compile and git run alone
+  // Workflow Maintenance: one gh aw upgrade --create-pull-request runs four stages (refresh setup, codemods, action pins, compile with the safe-update check against the lock's gh-aw-manifest) into one reviewable pull request; with --org the same pass opens one pull request per repository; synthetic repository and organization
   {
     resetIndex();
-    // [depth, name, note]; directories have no note
-    const TREE = [
-      [0, ".github/"],
-      [1, "agents/agentic-workflows.md", "agent"],
-      [1, "skills/agentic-workflows/SKILL.md", "skill"],
-      [1, "aw/actions-lock.json", "pins"],
-      [1, "aw/imports/acme-org/agentics/…", "cache"],
-      [1, "workflows/"],
-      [2, "copilot-setup-steps.yml", "setup"],
-      [2, "triage.md", "source:"],
-      [2, "triage.lock.yml", "generated"],
-      [2, "daily-docs.md", "local"],
-      [2, "daily-docs.lock.yml", "generated"],
+    const F = {
+      skill: ".github/skills/agentic-workflows/SKILL.md",
+      setup: ".github/workflows/copilot-setup-steps.yml",
+      triage: ".github/workflows/triage.md",
+      docs: ".github/workflows/daily-docs.md",
+      pins: ".github/aw/actions-lock.json",
+      tlock: ".github/workflows/triage.lock.yml",
+      dlock: ".github/workflows/daily-docs.lock.yml",
+    };
+    // the four stages gh aw upgrade runs, in order (pkg/cli/upgrade_command.go)
+    const STAGES = [
+      { t: "Refresh setup", what: "dispatcher skill and Copilot setup steps follow the new CLI", alias: "like gh aw init", files: [F.skill, F.setup] },
+      { t: "Apply codemods", what: "deprecated front matter rewritten in every workflow", alias: "= gh aw fix --write", files: [F.triage, F.docs] },
+      { t: "Refresh action pins", what: "action SHAs re-resolved and pinned", alias: "--no-actions skips", files: [F.pins] },
+      { t: "Recompile", what: "lock files regenerated; new secrets or actions vs the lock's manifest need --approve", alias: "= gh aw compile", files: [F.tlock, F.dlock] },
     ];
-    const NEW = new Set([4]);
-    // lines starting "$ " are typed commands, "# " comments, " M"/"??" git status; f = tree rows touched
-    const STEPS = [
-      {
-        t: "Upgrade the CLI",
-        lines: ["$ gh extension upgrade gh-aw", "✓ gh-aw extension upgraded"],
-        f: [],
-        say: "The CLI upgrades on its own. gh aw upgrade also checks the extension first and upgrades it if needed.",
-      },
-      {
-        t: "Update workflows",
-        lines: [
-          "$ gh aw upgrade --no-actions --no-compile",
-          "✓ extension current (else upgraded, then relaunched)",
-          "✓ skill, agent and copilot-setup-steps.yml refreshed",
-          "✓ codemods applied to workflows (= gh aw fix --write)",
-          "· actions and compile skipped by these two flags",
-        ],
-        f: [1, 2, 6, 7, 9],
-        say: "Codemods rewrite deprecated frontmatter in every workflow; agent files follow the new CLI.",
-      },
-      {
-        t: "Update imports",
-        lines: ["$ gh aw update --no-compile", "⇄ triage.md  source: acme-org/agentics/…@v1.2.0 → v1.3.0", "✓ 3-way merge kept local edits", "✓ relative imports rewritten to owner/repo/path@ref"],
-        f: [7],
-        say: "Only workflows with a source: field update: newest release in the same major, merged with your local edits.",
-      },
-      {
-        t: "Refresh pins",
-        lines: ["✓ .github/aw/actions-lock.json: action SHAs refreshed", "✓ uses: refs bumped to the latest major", "✓ container digest pins refreshed"],
-        f: [3],
-        say: "The same update run refreshes action and container pins; --no-release-bump limits it to core actions.",
-      },
-      {
-        t: "Recompile",
-        lines: ["$ gh aw compile", "✓ remote imports cached by SHA in .github/aw/imports/", "✓ 2 workflows compiled → .lock.yml"],
-        f: [4, 8, 10],
-        say: "Compile regenerates every lock file from its Markdown and imports. Without the flags, upgrade and update do this too.",
-      },
-      {
-        t: "Review the diff",
-        lines: [
-          "$ git status --short",
-          " M .github/agents/agentic-workflows.md",
-          " M .github/aw/actions-lock.json",
-          " M .github/skills/agentic-workflows/SKILL.md",
-          " M .github/workflows/copilot-setup-steps.yml",
-          " M .github/workflows/daily-docs.lock.yml",
-          " M .github/workflows/daily-docs.md",
-          " M .github/workflows/triage.lock.yml",
-          " M .github/workflows/triage.md",
-          "?? .github/aw/imports/acme-org/",
-          "$ git diff -- .github/workflows/ .github/skills/",
-        ],
-        f: [1, 2, 3, 4, 6, 7, 8, 9, 10],
-        say: "Every change is an ordinary diff: Markdown, lock files and pins, reviewed like any other code.",
-      },
-      {
-        t: "Commit & merge",
-        lines: ['$ git add .github/ && git commit -m "Upgrade agentic workflows"', "$ gh pr create --fill", "# or in one go: gh aw upgrade --create-pull-request --auto-merge"],
-        f: [1, 2, 3, 4, 6, 7, 8, 9, 10],
-        say: "Markdown and lock files ship together in one pull request: maintained, versioned software, not disposable prompts.",
-      },
+    const SAY = [
+      "One command upgrades a repository. Press Space to watch what it does.",
+      "Stage 1 refreshes the dispatcher skill and the Copilot setup steps.",
+      "Stage 2 applies codemods: deprecated front matter is rewritten, as gh aw fix --write would.",
+      "Stage 3 refreshes the action pins in actions-lock.json.",
+      "Stage 4 recompiles every lock file and checks it against the old lock's manifest: nothing new to approve.",
+      "Everything lands in one pull request with a summary and release highlights. You review it and merge.",
+      "With --org, the same pass opens one pull request in every repository that has agentic workflows.",
     ];
-    const N = STEPS.length;
-    // [command, kind, chips: [label, steps lit, steps skipped]]
-    const LEGEND = [
-      [
-        "gh aw upgrade",
-        "COMBINED",
-        [
-          ["self-upgrade", [2]],
-          ["agent files", [2]],
-          ["fix --write", [2]],
-          ["actions", [], [2]],
-          ["compile", [], [2]],
-        ],
-      ],
-      [
-        "gh aw update",
-        "COMBINED",
-        [
-          ["3-way merge", [3]],
-          ["actions", [4]],
-          ["compile", [], [3, 4]],
-        ],
-      ],
-      [
-        "run alone",
-        "INDEPENDENT",
-        [
-          ["gh extension upgrade", [1]],
-          ["gh aw fix --write", [2]],
-          ["gh aw compile", [5]],
-          ["git", [6, 7]],
-        ],
-      ],
-    ];
+    const N = SAY.length - 1;
+    const REPOS = ["api", "web", "docs", "infra", "mobile", "billing", "search", "cli"];
 
-    const lines = [];
-    STEPS.forEach((s, i) =>
-      s.lines.forEach(text => {
-        const cmd = text.startsWith("$ ");
-        const body = h("span", {}, cmd ? "" : text);
-        const cls = cmd ? "cmd" : text.startsWith("# ") ? "cmt" : /^( M|\?\?) /.test(text) ? "git" : "out";
-        const el = h("div", { class: `wlc-l ${cls}`, hidden: true }, cmd ? h("b", {}, "$ ") : null, body);
-        lines.push({ el, body, step: i + 1, cmd, text: cmd ? text.slice(2) : text });
-      })
-    );
-    const cursor = h("i", { class: "wlc-cur", "aria-hidden": "true" });
-    const term = h(
-      "div",
-      { class: "wlc-pane wlc-term" },
-      h("div", { class: "wlc-tab" }, h("span", { class: "wlc-dots", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {})), "~/acme-app", h("span", {}, "SIMULATED OUTPUT")),
+    const cmd = h("div", { class: "wm-cmd" }, h("b", {}, "$ "), h("span", { class: "wm-cmd-t" }, "gh aw upgrade --create-pull-request"), h("small", {}, "SYNTHETIC REPO · acme/app"));
+    const cmdT = cmd.querySelector(".wm-cmd-t");
+
+    const cards = STAGES.map((s, i) =>
       h(
         "div",
-        { class: "wlc-body", role: "log", "aria-label": "Simulated terminal: maintenance commands and their output" },
-        lines.map(l => l.el),
-        h("div", { class: "wlc-l cmd wlc-prompt" }, h("b", {}, "$ "), cursor)
+        { class: "wm-st", role: "listitem" },
+        h("i", { class: "wm-n" }, String(i + 1)),
+        h("div", {}, h("b", {}, s.t), h("p", {}, s.what)),
+        h("code", {}, s.alias),
+        h("span", { class: "wm-ok", "aria-hidden": "true" }, "✓")
       )
     );
-    const prompt = term.querySelector(".wlc-prompt");
+    const stages = h("div", { class: "wm-stages", role: "list", "aria-label": "The four stages gh aw upgrade runs" }, cards);
 
-    const rows = TREE.map(([d, name, note], i) =>
-      h(
-        "div",
-        { class: "wlc-f" + (note ? "" : " dir"), style: { paddingLeft: `${22 + d * 30}px` } },
-        h("span", { class: "wlc-ic", "aria-hidden": "true" }, note ? "▸" : "▾"),
-        h("b", {}, name),
-        note ? h("em", {}, note) : null,
-        h("i", { class: "wlc-badge" }, "")
-      )
-    );
-    const tree = h(
-      "div",
-      { class: "wlc-pane wlc-tree" },
-      h("div", { class: "wlc-tab" }, "acme-app", h("span", {}, "SYNTHETIC REPO")),
-      h("div", { class: "wlc-fs", role: "list", "aria-label": "Synthetic repository file tree; changed files are marked M, new files plus, committed files check" }, rows)
-    );
-    rows.forEach(r => r.setAttribute("role", "listitem"));
-
-    const chips = [];
-    const legend = h(
-      "div",
-      { class: "wlc-pane wlc-legend" },
-      h("div", { class: "wlc-tab" }, "Who does what", h("span", {}, "SOLID = ONE COMMAND · DASHED = ALONE")),
-      LEGEND.map(([cmd, kind, list]) =>
-        h(
-          "div",
-          { class: "wlc-g" + (kind === "INDEPENDENT" ? " ind" : "") },
-          h("div", {}, h("b", {}, cmd), h("small", {}, kind)),
-          h(
-            "p",
-            {},
-            list.map(([label, on, skip = []]) => {
-              const c = h("span", {}, label);
-              chips.push({ c, on, skip });
-              return c;
-            })
-          )
-        )
-      )
-    );
-
-    const rail = STEPS.map((s, i) => h("button", { class: "wlc-step", type: "button", title: `Step ${i + 1}: ${s.t} (Space)`, "aria-label": `Step ${i + 1} of ${N}: ${s.t}` }, h("i", {}, String(i + 1)), h("span", {}, s.t)));
-    const say = h("p", { class: "wlc-say", "aria-live": "polite" }, "");
-    const INTRO = "One simulated maintenance pass on a synthetic repository. Press Space to step through it.";
-
-    const CHAR = 26,
-      OUT = 170,
-      HOLD = 4200,
-      START = 1400;
-    let step = 0,
-      t0 = 0,
-      now = 0,
-      plan = [],
-      done = true,
-      doneAt = 0,
-      auto = true,
-      queued = false;
-
-    const go = (s, instant) => {
-      step = s;
-      const rm = instant || CracktroDeck.reducedMotion();
-      plan = [];
-      let at = 0;
-      for (const l of lines) {
-        l.el.classList.toggle("old", l.step < s);
-        if (l.step > s) {
-          l.el.hidden = true;
-          continue;
-        }
-        if (l.step < s || rm) {
-          l.el.hidden = false;
-          l.body.textContent = l.text;
-          continue;
-        }
-        l.el.hidden = true;
-        l.body.textContent = "";
-        const dur = l.cmd ? l.text.length * CHAR + 260 : OUT;
-        plan.push({ l, at, dur });
-        at += dur;
-      }
-      done = !plan.length;
-      queued = !done;
-      if (done) doneAt = now;
-      const cur = STEPS[s - 1];
-      const hit = new Set(cur ? cur.f : []);
-      const was = new Set(STEPS.slice(0, Math.max(0, s - 1)).flatMap(x => x.f));
-      rows.forEach((r, i) => {
-        const on = hit.has(i),
-          seen = on || was.has(i);
-        r.classList.toggle("now", on && s < N);
-        r.classList.toggle("was", seen && !on);
-        r.classList.toggle("done", on && s === N);
-        r.lastChild.textContent = !seen ? "" : s === N ? "✓" : NEW.has(i) ? "+" : "M";
-      });
-      rail.forEach((b, i) => {
-        b.classList.toggle("on", i === s - 1);
-        b.classList.toggle("seen", i < s - 1);
-        if (i === s - 1) b.setAttribute("aria-current", "step");
-        else b.removeAttribute("aria-current");
-      });
-      chips.forEach(({ c, on, skip }) => {
-        c.classList.toggle("on", on.includes(s));
-        c.classList.toggle("skip", skip.includes(s));
-      });
-      say.textContent = cur ? cur.say : INTRO;
-      el.classList.toggle("fin", s === N);
-    };
-    const finish = () => {
-      for (const { l } of plan) {
-        l.el.hidden = false;
-        l.body.textContent = l.text;
-      }
-      plan = [];
-      done = true;
-      doneAt = now;
-      if (step === N) sfx.notify(false);
-    };
-
-    rail.forEach((b, i) =>
-      b.addEventListener("click", () => {
-        auto = false;
-        go(i + 1, i !== step);
+    const rows = [];
+    STAGES.forEach((s, i) =>
+      s.files.forEach(f => {
+        const r = h("div", { class: "wm-f" }, h("i", {}, String(i + 1)), h("span", {}, f), h("em", {}, "Modified"));
+        rows.push({ r, stage: i + 1 });
       })
     );
+    const state = h("span", { class: "wm-state" }, "Draft");
+    const check = h("div", { class: "wm-chk" }, h("b", { "aria-hidden": "true" }, "⛨"), h("span", {}, "Safe update: no new secrets, no new actions, no pull_request_target"));
+    const notes = h("div", { class: "wm-hl" }, h("b", {}, "Release highlights"), h("span", {}, "what changed in this gh-aw release, from its notes"));
+    const prIc = h("span", { class: "wm-pr-ic", "aria-hidden": "true" });
+    prIc.innerHTML = aw.iconSvg("pr", "currentColor");
+    const pr = h(
+      "div",
+      { class: "wm-pr" },
+      h("div", { class: "wm-pr-h" }, prIc, h("b", {}, "Upgrade agentic workflows (gh aw vX.Y.Z)"), state),
+      h("div", { class: "wm-pr-b" }, h("code", {}, "upgrade-agentic-workflows"), " → ", h("code", {}, "main")),
+      h("div", { class: "wm-pr-s" }, "Changed workflows and artifacts"),
+      h("div", { class: "wm-fs", role: "list", "aria-label": "Files the upgrade changed, by stage" }, rows.map(x => (x.r.setAttribute("role", "listitem"), x.r))),
+      check,
+      notes
+    );
+
+    const tiles = REPOS.map(n => h("div", { class: "wm-rp" }, h("b", {}, "acme/" + n), h("span", {}, "Upgrade agentic workflows"), h("em", {}, "PR open")));
+    const org = h("div", { class: "wm-org", "aria-label": "Synthetic organization: one upgrade pull request per repository" }, h("div", { class: "wm-org-h" }, "acme", h("small", {}, "SYNTHETIC ORG · REPOS WITH AGENTIC WORKFLOWS")), h("div", { class: "wm-grid" }, tiles), h("p", { class: "wm-org-f" }, "Each pull request carries its own summary and safe-update check; each repository reviews its own."));
+
+    const say = h("p", { class: "wm-say", "aria-live": "polite" }, SAY[0]);
 
     const el = h(
       "section",
-      { class: "slide wlc" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Versioned software, not disposable prompts"), h("h2", { class: "wlc-h" }, letters("Workflow "), letters("Maintenance", "l-grad"))),
-      term,
-      tree,
-      legend,
-      h("nav", { class: "wlc-rail", "aria-label": "Lifecycle steps" }, rail),
+      { class: "slide wm" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflow maintenance · versioned software, not disposable prompts"), h("h2", { class: "wm-h" }, letters("One command, "), letters("one pull request", "l-grad"))),
+      cmd,
+      stages,
+      org,
+      pr,
       say
     );
 
+    const HOLD = 3400,
+      START = 1600;
+    let step = 0,
+      at = 0,
+      now = 0,
+      auto = true;
+    const go = (s, quiet) => {
+      step = s;
+      at = now;
+      cards.forEach((c, i) => {
+        c.classList.toggle("on", i === s - 1 && s <= 4);
+        c.classList.toggle("done", s >= 5 || i < s - 1);
+      });
+      rows.forEach(({ r, stage }) => {
+        r.classList.toggle("in", stage <= s);
+        r.classList.toggle("now", stage === s);
+      });
+      check.classList.toggle("in", s >= 4);
+      notes.classList.toggle("in", s >= 5);
+      state.textContent = s >= 5 ? "Open" : s ? "Building…" : "Draft";
+      state.classList.toggle("open", s >= 5);
+      el.classList.toggle("org", s >= 6);
+      cmdT.textContent = s >= 6 ? "gh aw upgrade --org acme --create-pull-request" : "gh aw upgrade --create-pull-request";
+      cmd.lastChild.textContent = s >= 6 ? "SYNTHETIC ORG · acme" : "SYNTHETIC REPO · acme/app";
+      say.textContent = SAY[s];
+      el.classList.toggle("fin", s === N);
+      if (quiet) return;
+      if (s === N) sfx.notify(false);
+      else if (s) sfx.pop(Math.min(12, s * 2));
+    };
+
     slides.push({
+      id: "workflow-maintenance",
       group: "engineering",
       under: "imports",
       notes:
-        "What: A simulated maintenance pass on a synthetic repository. gh extension upgrade gh-aw updates the CLI. gh aw upgrade refreshes agent files and applies codemods, like gh aw fix --write. gh aw update three-way merges workflows that have a source: field and refreshes action pins. gh aw compile regenerates lock files. Upgrade and update also refresh pins and recompile by default; the flags shown split those phases.\nWhy: Workflows are versioned software; every change is a reviewable diff.\nWhen: After each gh-aw release: upgrade, review, commit Markdown and locks together.",
-      enter() {
-        t0 = 0;
-        auto = true;
-        go(0, true);
+        "What: A simulated upgrade of a synthetic repository and organization. gh aw upgrade refreshes the dispatcher skill and Copilot setup steps, applies codemods (like gh aw fix --write), refreshes action pins in actions-lock.json and recompiles every lock file. While compiling, safe-update enforcement compares secrets, actions and triggers with the manifest in the old lock file; anything new needs --approve. --create-pull-request puts the result in one pull request with a summary and the release highlights; --auto-merge can merge it. --org repeats the pass in every repository with agentic workflows. Shared workflows with a source: field update separately, with gh aw update and a three-way merge.\nWhy: Workflows are versioned software. An upgrade is a diff a person reviews, not a migration project.\nWhen: After each gh-aw release, per repository or across an organization.",
+      enter(dir) {
+        now = 0;
+        auto = dir > 0;
+        go(dir < 0 ? N : 0, true);
       },
-      // a step still typing out takes one → to finish it
-      steps: () => [Math.max(0, step - (done ? 0 : 1)), N],
+      steps: () => [step, N],
       onNext() {
         auto = false;
-        if (!done) return (finish(), true);
         if (step >= N) return false;
         go(step + 1);
         return true;
@@ -18340,32 +16223,13 @@
       onPrev() {
         auto = false;
         if (step <= 0) return false;
-        go(step - 1, true);
+        go(step - 1);
         return true;
       },
       tick(t) {
+        if (!now) at = t;
         now = t;
-        if (!t0) ((t0 = t), (doneAt = t));
-        if (queued) ((queued = false), plan.forEach(p => (p.at += t)));
-        if (!done) {
-          for (const p of plan) {
-            if (t < p.at) break;
-            const { l } = p;
-            if (l.el.hidden) {
-              l.el.hidden = false;
-              if (l.cmd) sfx.key(0.5);
-              else sfx.pop(Math.min(12, l.step * 2));
-            }
-            if (l.cmd) {
-              const n = Math.min(l.text.length, Math.floor((t - p.at) / CHAR));
-              if (l.body.textContent.length !== n) l.body.textContent = l.text.slice(0, n);
-            }
-          }
-          const last = plan[plan.length - 1];
-          if (t >= last.at + last.dur) finish();
-        }
-        prompt.hidden = !done;
-        if (auto && done && step < N && t - doneAt > (step ? HOLD : START)) go(step + 1);
+        if (auto && step < N && t - at > (step ? HOLD : START)) go(step + 1);
       },
       el,
     });
@@ -18979,6 +16843,1841 @@
     });
   }
 
+  // Fuzzy schedules: 111 daily workflows pinned to 0 0 * * * spike in one minute, then scatter to their measured hashed times (hours 00–01 skipped, 02–05 preferred, quarter-hour minutes avoided); All You Can Eat wakes every 30 minutes and skips while its one plate is open
+  {
+    resetIndex();
+    const VW = 1620,
+      VH = 620;
+    const ico = aw.icon;
+    // MEASURED: compiled UTC hour and minute of gh-aw's 111 `daily` / `daily on weekdays` workflows, snapshot 17 Nov 2026 (refresh/fuzzy-schedules.sh)
+    const HOURS = [0, 0, 7, 13, 8, 17, 4, 3, 7, 4, 3, 6, 3, 2, 4, 5, 0, 3, 5, 3, 6, 1, 3, 4];
+    const MINS = [0, 0, 0, 0, 0, 2, 4, 7, 3, 4, 0, 6, 0, 0, 0, 0, 0, 0, 0, 5, 5, 6, 1, 5, 4, 2, 8, 0, 0, 0, 0, 0, 0, 0, 1, 3, 4, 5, 5, 4, 5, 5, 0, 0, 0, 0, 0, 0, 0, 4, 3, 4, 1, 2, 3, 0, 0, 0, 0, 0];
+    const N = HOURS.reduce((a, b) => a + b, 0);
+    const X0 = 30,
+      CW = 34,
+      AX = 470,
+      MW = 13.6,
+      MB = 580,
+      cx = hr => X0 + hr * CW + CW / 2;
+    // spike: every dot in the 00:00 column; fuzzy: each dot in its measured hour column
+    const SPOT = [],
+      FPOT = [];
+    HOURS.forEach((n, hr) => {
+      for (let j = 0; j < n; j++) FPOT.push([cx(hr) + (j % 2 ? 6.5 : -6.5), AX - 9 - Math.floor(j / 2) * 13]);
+    });
+    for (let k = 0; k < N; k++) SPOT.push([cx(0) + ((k % 3) - 1) * 10, AX - 8 - Math.floor(k / 3) * 10]);
+    let g = `<defs><pattern id="fzsHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#db6d2814"/><line x1="0" y1="0" x2="0" y2="8" stroke="#db6d28" stroke-width="2" opacity=".55"/></pattern>
+      ${aw.avatarClip("fzsClip")}</defs>`;
+    // left: the schedule line, its mode, and the hash that picks a stable time
+    g += `<text class="fzs-lbl" x="0" y="16">SCHEDULE · ${N} DAILY WORKFLOWS</text>`;
+    g += `<text class="fzs-code fix" x="0" y="58">schedule: "0 0 * * *"</text><text class="fzs-code fuz" x="0" y="58">schedule: daily</text>`;
+    g += `<text class="fzs-mode fix" x="846" y="56">FIXED · one minute for all</text><text class="fzs-mode fuz" x="846" y="56">FUZZY · hashed per workflow</text>`;
+    g += `<text class="fzs-hash" x="0" y="98">hash(owner/repo/.github/workflows/x.md) → 04:37 UTC · stable</text>`;
+    // fuzzy windows: 00–01 never chosen, 02–05 weighted ×3
+    g += `<g class="fzs-band no"><rect x="${X0}" y="128" width="${2 * CW}" height="${AX - 124}" rx="6"/><text x="${X0 + CW}" y="150">00–01</text><text x="${X0 + CW}" y="168">skipped</text></g>`;
+    g += `<g class="fzs-band best"><rect x="${X0 + 2 * CW}" y="128" width="${4 * CW}" height="${AX - 124}" rx="6"/><text x="${X0 + 4 * CW}" y="150">02–05 UTC</text><text x="${X0 + 4 * CW}" y="168">preferred ×3</text></g>`;
+    // more syntaxes, each with a real compiled cron from a gh-aw lock file; only `every N days` and raw cron stay fixed
+    const SYN = [
+      ["every 30 minutes", "27/30 * * * *", "start minute"],
+      ["hourly", "24 */1 * * *", "minute"],
+      ["every 6h", "25 */6 * * *", "minute"],
+      ["daily on weekdays", "11 14 * * 1-5", "time · Mon–Fri"],
+      ["daily around 10:00", "22 10 * * *", "±1 h window"],
+      ["weekly on monday", "22 3 * * 1", "time"],
+      ["every 7 days", "0 0 */7 * *", "FIXED", 1],
+    ];
+    g += `<g class="fzs-syn"><text class="h" x="290" y="150">MORE SYNTAX → COMPILED</text><text class="h t" x="846" y="150">SCATTERED</text>`;
+    SYN.forEach(([src, cron, what, fix], i) => {
+      const y = 178 + i * 25;
+      g += `<g${fix ? ' class="fix"' : ""}><text class="s" x="290" y="${y}">${src}</text><text class="a" x="474" y="${y}">→</text><text x="498" y="${y}">${cron}</text><text class="t" x="846" y="${y}">${what}</text></g>`;
+    });
+    g += `</g>`;
+    g += `<line class="fzs-axis" x1="${X0}" y1="${AX + 4}" x2="${X0 + 24 * CW}" y2="${AX + 4}"/>`;
+    for (let hr = 0; hr < 24; hr += 3) g += `<text class="fzs-hr" x="${cx(hr)}" y="494">${String(hr).padStart(2, "0")}</text>`;
+    g += `<text class="fzs-hr" x="${X0 + 24 * CW}" y="494" text-anchor="end">UTC hour</text>`;
+    HOURS.forEach((n, hr) => {
+      if (n) g += `<text class="fzs-n" x="${cx(hr)}" y="${AX - 9 - (Math.ceil(n / 2) - 1) * 13 - 14}">${n}</text>`;
+    });
+    for (let k = 0; k < N; k++) g += `<circle class="fzs-dot" r="4.5" cx="${SPOT[k][0]}" cy="${SPOT[k][1]}" opacity="0"/>`;
+    g += `<g class="fzs-spike" id="fzsS"><line x1="${cx(0) + 20}" y1="104" x2="104" y2="104"/><text x="112" y="110">${N} runs · 00:00 UTC · the same minute</text><text class="d" x="112" y="136">→ token-API bursts · rate limits · queued runners</text></g>`;
+    // minute ruler: avoided zones hatched, measured minutes as bars
+    g += `<g class="fzs-min"><text x="${X0 + 24 * CW}" y="520" text-anchor="end">minute · hatched = avoided: hour edges · US :15 :45 · EU :30</text>`;
+    for (const [a, b] of [
+      [0, 4],
+      [12, 18],
+      [27, 33],
+      [42, 48],
+      [55, 59],
+    ])
+      g += `<rect class="no" x="${X0 + a * MW}" y="530" width="${(b - a + 1) * MW}" height="${MB - 530}" rx="3"/>`;
+    MINS.forEach((n, m) => {
+      if (n) g += `<rect class="b" x="${X0 + m * MW + 2}" y="${MB - n * 6}" width="${MW - 4}" height="${n * 6}" rx="2"/>`;
+    });
+    g += `<line class="fzs-axis" x1="${X0}" y1="${MB + 2}" x2="${X0 + 60 * MW}" y2="${MB + 2}"/>`;
+    for (const m of [0, 15, 30, 45]) g += `<text x="${X0 + m * MW + MW / 2}" y="602" text-anchor="middle">:${String(m).padStart(2, "0")}</text>`;
+    g += `</g>`;
+    // right: the All You Can Eat loop
+    const RX = 950,
+      CH = 10.8;
+    g += `<text class="fzs-lbl" x="${RX}" y="16">ALL YOU CAN EAT · ONE PLATE AT A TIME</text>`;
+    g += `<rect class="fzs-card" x="${RX - 20}" y="34" width="670" height="184" rx="14"/>`;
+    const Y = [
+      [0, `<tspan class="k">on:</tspan>`],
+      [2, `<tspan class="k">schedule:</tspan> every 30 minutes`],
+      [2, `<tspan class="k">skip-if-match:</tspan> <tspan class="s">'is:issue is:open</tspan>`],
+      [4, `<tspan class="s">"gh-aw-workflow-id: ideas" in:body'</tspan>`],
+      [0, `<tspan class="k">safe-outputs:</tspan>`],
+      [2, `<tspan class="k">create-issue:</tspan> { <tspan class="h">max: 1</tspan>, <tspan class="h">expires: 7</tspan> }`],
+    ];
+    Y.forEach(([ind, s], i) => (g += `<text class="fzs-yaml" x="${RX + ind * CH}" y="${66 + i * 27}">${s}</text>`));
+    g += `<g class="fzs-plate" id="fzsP"><rect x="${RX - 20}" y="248" width="590" height="92" rx="12"/><g id="fzsPi"></g><text class="fzs-pt" id="fzsPt" x="${RX + 30}" y="286"></text><text class="fzs-ps" id="fzsPs" x="${RX + 30}" y="318"></text></g>`;
+    g += `<g class="fzs-mona" id="fzsM"><circle cx="1572" cy="294" r="30" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="1545" y="267" width="54" height="54" clip-path="url(#fzsClip)"/></g>`;
+    g += `<text class="fzs-learn" id="fzsL" x="${RX - 20}" y="374"></text>`;
+    // timeline: a tick every 30 minutes; runs only when no plate is open
+    const TX = i => RX + 10 + i * 56,
+      TY = 440;
+    g += `<text class="aex-d" x="${RX - 20}" y="${TY - 30}">every 30 min</text><line class="fzs-line" x1="${RX - 20}" y1="${TY}" x2="1610" y2="${TY}"/>`;
+    for (let i = 0; i < 12; i++) g += `<g class="fzs-tick" id="fzsT${i}"><circle cx="${TX(i)}" cy="${TY}" r="12"/><text x="${TX(i)}" y="${TY + 34}"></text></g>`;
+    g += `<text class="aex-c" x="${RX - 20}" y="530"><tspan fill="#79c0ff">● run</tspan> → serve one plate · <tspan fill="#9198a1">◌ skip</tspan> → pre-activation, 0 tokens</text>`;
+    g += `<text class="aex-c" x="${RX - 20}" y="560"><tspan fill="#ab7df8">completed</tspan> → more like it · <tspan fill="#9198a1">not planned</tspan> → never again</text>`;
+    g += `<text class="aex-c" x="${RX - 20}" y="590"><tspan class="h" fill="#ffa657">expires: 7</tspan> → a forgotten plate never stalls the loop</text>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg aex-svg fzs-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      dots = [...svg.querySelectorAll(".fzs-dot")];
+    const ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2),
+      clamp = u => Math.max(0, Math.min(1, u));
+    // [title, run tick, close tick, outcome]; illustrative plates served one at a time
+    const PLATES = [
+      ["Cache search results", 0, 2, "done"],
+      ["Retry every fetch three times", 3, 6, "np"],
+      ["Split the 2,000-line parser", 7, 9, "done"],
+      ["Index docs headings", 10, 99, ""],
+    ];
+    const LEARN = { done: "", np: "learned · cache-memory: no blanket retries" };
+    const T = i => 800 + i * 1050,
+      CLOSE = i => T(i) + 500,
+      FUZ = 4200,
+      CYC = 15000;
+    let t0 = 0,
+      cyc = -1,
+      seen = new Set(),
+      shown = -1;
+    const fire = (name, fn) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      fn();
+    };
+    const reset = () => {
+      seen = new Set();
+      shown = -1;
+      svg.classList.remove("fuz");
+      svg.querySelectorAll(".on, .run, .skip, .now, .done").forEach(x => x.classList.remove("on", "run", "skip", "now", "done"));
+      svg.querySelectorAll(".fzs-tick text").forEach(x => (x.textContent = ""));
+    };
+    slides.push({
+      group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real fuzzy daily schedule",
+        file: ".github/workflows/actions-aw-lint-rule-minter.md",
+        first: 5,
+        lines: ["on:", "  schedule: daily", "  workflow_dispatch:", "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'"],
+        mark: [6, 8],
+        note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
+      },
+      key: "schedules",
+      notes:
+        "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes each workflow's path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Write daily, weekly or daily around 14:00 instead of a raw cron, unless a run must happen at an exact time.",
+      enter() {
+        t0 = 0;
+        cyc = -1;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        if (c !== cyc) {
+          cyc = c;
+          reset();
+        }
+        // left: drop into the spike, then fly to the hashed hours
+        const fz = u >= FUZ;
+        for (let k = 0; k < N; k++) {
+          const d = dots[k];
+          if (!fz) {
+            const p = clamp((u - k * 5) / 300);
+            d.setAttribute("cx", SPOT[k][0]);
+            d.setAttribute("cy", SPOT[k][1] - (1 - ease(p)) * 60);
+            d.setAttribute("opacity", p);
+          } else {
+            const p = ease(clamp((u - FUZ - k * 8) / 900));
+            d.setAttribute("cx", SPOT[k][0] + (FPOT[k][0] - SPOT[k][0]) * p);
+            d.setAttribute("cy", SPOT[k][1] + (FPOT[k][1] - SPOT[k][1]) * p);
+            d.setAttribute("opacity", 1);
+          }
+        }
+        if (u >= 1200)
+          fire("spike", () => {
+            $("fzsS").classList.add("on");
+            sfx.block();
+          });
+        if (fz)
+          fire("fuz", () => {
+            svg.classList.add("fuz");
+            sfx.compile();
+          });
+        // right: ticks run only when no plate is open
+        let open = -1,
+          last = -1;
+        for (let i = 0; i < 12; i++) {
+          if (u < T(i)) break;
+          last = i;
+          const p = PLATES.findIndex(([, r]) => r === i);
+          const el = $("fzsT" + i);
+          if (!el.classList.contains("run") && !el.classList.contains("skip")) {
+            el.classList.add(p >= 0 ? "run" : "skip");
+            el.querySelector("text").textContent = p >= 0 ? "run" : "skip";
+            fire("t" + i, () => (p >= 0 ? sfx.key(0.6) : sfx.step()));
+          }
+          if (p >= 0) open = p;
+        }
+        svg.querySelectorAll(".fzs-tick.now").forEach(x => x.classList.remove("now"));
+        if (last >= 0) $("fzsT" + last).classList.add("now");
+        if (open >= 0) {
+          const [title, , cl, out] = PLATES[open];
+          const closed = u >= CLOSE(cl);
+          const st = closed ? out : "open";
+          const key = open + st;
+          if (shown !== key) {
+            shown = key;
+            const P = $("fzsP"),
+              col = { open: "#79c0ff", done: "#ab7df8", np: "#9198a1" }[st];
+            P.classList.add("on");
+            P.classList.toggle("done", closed);
+            P.style.setProperty("--c", col);
+            $("fzsPi").innerHTML = ico(st === "np" ? "xCircle" : "issue", RX + 4, 294, 26, col);
+            $("fzsPt").textContent = "[ideas] " + title;
+            $("fzsPs").textContent = { open: "open · the next ticks skip", done: "closed · completed → serve more like it", np: "closed · not planned → never again" }[st];
+            $("fzsM").classList.toggle("on", closed);
+            if (closed) {
+              const L = $("fzsL");
+              if (LEARN[out]) {
+                L.textContent = LEARN[out];
+                L.classList.add("on");
+              }
+              sfx.pop(open);
+            }
+          }
+        }
+      },
+      el: h(
+        "section",
+        { class: "slide fzs" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "schedule: daily · hashed scatter · skip-if-match · All You Can Eat"), h("h2", {}, letters("Fuzzy "), letters("schedules", "l-grad"))),
+        svg,
+        h("div", { class: "aex-foot" }, h("b", {}, "Spread the load, serve on demand"), " · daily → a stable hashed time · skip-if-match → one open plate"),
+        h("div", { class: "fzs-cap" }, `MEASURED · gh-aw .github/workflows · snapshot 17 Nov 2026 · ${N} fuzzy daily workflows by compiled UTC hour and minute · spike and plates illustrative`)
+      ),
+    });
+  }
+
+  // Week of daily runs: measured heat map of every daily-schedule workflow by weekday and compiled UTC hour; 00–01 empty, 02–05 busiest, weekends lighter
+  {
+    resetIndex();
+    const VW = 1620,
+      VH = 620;
+    // MEASURED: runs per weekday (Mon..Sun) and UTC hour of gh-aw's 144 workflows whose schedule starts with `daily`, snapshot 17 Nov 2026 (refresh/week-of-daily-runs.sh)
+    const WD = [0, 0, 8, 13, 8, 17, 4, 7, 9, 7, 7, 11, 6, 5, 11, 6, 0, 3, 5, 3, 6, 1, 3, 4],
+      WE = [0, 0, 7, 11, 8, 15, 4, 5, 7, 6, 4, 7, 4, 2, 4, 4, 0, 3, 5, 3, 6, 1, 1, 4];
+    const GRID = [WD, WD, WD, WD, WD, WE, WE],
+      DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      W = 144,
+      WKD = 33;
+    const MAX = Math.max(...GRID.flat()),
+      RUNS = GRID.flat().reduce((a, b) => a + b, 0),
+      TOT = GRID.map(r => r.reduce((a, b) => a + b, 0)),
+      top = WD.indexOf(MAX);
+    const X0 = 80,
+      Y0 = 70,
+      CW = 52,
+      RH = 56,
+      cx = hr => X0 + hr * CW,
+      ry = d => Y0 + d * RH;
+    let g = `<defs><pattern id="fzwHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#db6d2814"/><line x1="0" y1="0" x2="0" y2="8" stroke="#db6d28" stroke-width="2" opacity=".55"/></pattern></defs>`;
+    g += `<text class="fzw-lbl" x="0" y="16">${W} DAILY WORKFLOWS · RUNS BY WEEKDAY AND UTC HOUR</text><text class="fzw-lbl" x="${VW}" y="16" text-anchor="end">RUNS / DAY</text>`;
+    GRID.forEach((row, d) => {
+      g += `<text class="fzw-day${d > 4 ? " we" : ""}" x="${X0 - 14}" y="${ry(d) + RH / 2 + 6}">${DAYS[d]}</text>`;
+      row.forEach((v, hr) => {
+        const a = v ? 0.12 + 0.88 * (v / MAX) : 0;
+        g += `<g class="fzw-c${v / MAX > 0.55 ? " hi" : ""}" data-h="${hr}"><rect x="${cx(hr) + 2}" y="${ry(d) + 2}" width="${CW - 4}" height="${RH - 4}" rx="6" fill="${v ? `rgba(68,147,248,${a.toFixed(2)})` : "#0d1117"}"/>${v ? `<text x="${cx(hr) + CW / 2}" y="${ry(d) + RH / 2 + 6}">${v}</text>` : ""}</g>`;
+      });
+      g += `<g class="fzw-sum${d > 4 ? " we" : ""}"><rect x="${VW - 210}" y="${ry(d) + 14}" width="0" height="${RH - 28}" rx="4"/><text x="${VW - 200}" y="${ry(d) + RH / 2 + 6}">0</text></g>`;
+    });
+    const GB = ry(7);
+    for (let hr = 0; hr < 24; hr += 3) g += `<text class="fzw-hr" x="${cx(hr) + CW / 2}" y="${GB + 24}">${String(hr).padStart(2, "0")}</text>`;
+    g += `<text class="fzw-hr" x="${cx(23) + CW / 2}" y="${GB + 24}">UTC</text>`;
+    // fuzzy windows from schedule_fuzzy_scatter.go: 00–01 never chosen, 02–05 weighted ×3
+    g += `<g class="fzw-band no"><rect x="${cx(0) + 1}" y="${Y0}" width="${2 * CW - 2}" height="${7 * RH}" rx="6"/><text x="${cx(1)}" y="${Y0 - 12}">00–01 never</text></g>`;
+    g += `<g class="fzw-band best"><rect x="${cx(2)}" y="${Y0 - 2}" width="${4 * CW}" height="${7 * RH + 4}" rx="8"/><text x="${cx(4)}" y="${Y0 - 12}">02–05 preferred ×3</text></g>`;
+    g += `<g class="fzw-top"><rect x="${cx(top) - 1}" y="${ry(0) - 1}" width="${CW + 2}" height="${5 * RH + 2}" rx="8"/></g>`;
+    g += `<g class="fzw-ph"><rect x="${X0}" y="${Y0 - 4}" width="${CW}" height="${7 * RH + 8}" rx="8"/><text x="${X0 + CW / 2}" y="${Y0 - 12}">00</text></g>`;
+    g += `<g class="fzw-key"><text class="b" x="0" y="${GB + 74}">${RUNS} runs a week · busiest hour ${String(top).padStart(2, "0")} UTC: ${MAX} runs · 0 at 00–01 UTC</text><text x="0" y="${GB + 104}">weekends: ${TOT[0]} → ${TOT[5]} runs a day · ${WKD} workflows say daily on weekdays · lighter blue = fewer runs, blank = none</text></g>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg aex-svg fzw-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    // a playhead steps one UTC hour at a time: that column switches on and every day's total bar and counter advance by the same hour
+    const STEP = 110,
+      LEAD = 450,
+      POST = 320,
+      BMAX = Math.max(...TOT),
+      cols = [...Array(24)].map((_, hr) => [...svg.querySelectorAll(`.fzw-c[data-h="${hr}"]`)]),
+      sums = [...svg.querySelectorAll(".fzw-sum")].map(s => [s.querySelector("rect"), s.querySelector("text")]),
+      ph = svg.querySelector(".fzw-ph"),
+      phText = ph.querySelector("text"),
+      cap = h("div", { class: "fzw-cap" }, `MEASURED · gh-aw .github/workflows · snapshot 17 Nov 2026 · ${W} workflows with a daily schedule (plain, on weekdays, around) · first compiled cron · UTC`),
+      after = [".fzw-band.no", ".fzw-band.best", ".fzw-top", ".fzw-key"].map(s => svg.querySelector(s)).concat(cap);
+    let t0 = 0,
+      shown = -1,
+      revealed = 0;
+    const setHour = hr => {
+      cols.forEach((c, i) => c.forEach(e => (e.classList.toggle("on", i <= hr), e.classList.toggle("now", i === hr))));
+      GRID.forEach((row, d) => {
+        const n = row.slice(0, hr + 1).reduce((a, b) => a + b, 0),
+          bw = (n / BMAX) * 150;
+        sums[d][0].setAttribute("width", bw);
+        sums[d][1].setAttribute("x", VW - 200 + bw);
+        sums[d][1].textContent = n;
+      });
+      ph.setAttribute("transform", `translate(${Math.max(hr, 0) * CW} 0)`);
+      phText.textContent = String(Math.max(hr, 0)).padStart(2, "0");
+      ph.classList.toggle("on", hr >= 0 && hr < 24);
+      shown = hr;
+    };
+    const reveal = k => (after.forEach((e, i) => e.classList.toggle("on", i < k)), (revealed = k));
+    slides.push({
+      group: "engineering",
+      under: "schedules",
+      enter(dir) {
+        t0 = 0;
+        if (dir < 0) (setHour(23), cols[23].forEach(e => e.classList.remove("now")), ph.classList.remove("on"), reveal(after.length), (shown = 24));
+        else (setHour(-1), reveal(0));
+      },
+      tick(t) {
+        if (shown >= 24 && revealed >= after.length) return;
+        if (!t0) t0 = t;
+        const s = t - t0 - LEAD,
+          hr = Math.min(24, Math.floor(s / STEP));
+        if (hr > shown && hr >= 0) {
+          if (hr < 24) (setHour(hr), sfx.key(0.5));
+          else (cols[23].forEach(e => e.classList.remove("now")), ph.classList.remove("on"), (shown = 24));
+        }
+        if (shown >= 24) {
+          const k = Math.min(after.length, 1 + Math.floor((s - 24 * STEP) / POST));
+          if (k > revealed) (reveal(k), sfx.step());
+        }
+      },
+      notes: `What: Measured on gh-aw, snapshot 17 November 2026: the ${W} workflows whose schedule starts with daily, placed by compiled cron on a grid of weekday by UTC hour. Each cell counts runs, ${RUNS} a week.\nWhy: It shows fuzzy scheduling at fleet scale: no runs at 00 or 01 UTC, and the busiest hour is ${String(top).padStart(2, "0")} UTC with ${MAX} weekday runs, because quiet hours are weighted three times. Weekends drop from ${TOT[0]} to ${TOT[5]} runs a day because ${WKD} workflows run on weekdays only. No cell carries more than ${MAX} of ${W}.\nWhen: Use a grid like this to check your own fleet's load before you add another daily workflow.`,
+      el: h(
+        "section",
+        { class: "slide fzw" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "schedule: daily · 7 days × 24 UTC hours · measured"), h("h2", {}, letters("Week of "), letters("daily runs", "l-grad"))),
+        svg,
+        h("div", { class: "aex-foot" }, h("b", {}, "No midnight, no stampede"), ` · ${W} daily workflows · at most ${MAX} in any hour · 00–01 UTC empty`),
+        cap
+      ),
+    });
+  }
+
+  // Don’t Run the Agent: a stream of workflow events meets cheap deterministic gates first (triggers, if:, search checks, on.steps, custom jobs, a noop short-circuit) and a model-based skip-if-decision gate last; each gate routes one event to SKIP and one survivor reaches the AI engine
+  {
+    const AG = pickAgent();
+    resetIndex();
+    const VW = 1620,
+      VH = 620,
+      PY = 250,
+      RY = 70;
+    const ico = aw.icon;
+    // [title, code line 1, code line 2, when it runs, cost, cost colour, what a skip saves]
+    const GATES = [
+      ["TRIGGERS", "on: types", "branches · paths", "GitHub · pre-run", "free", "#79c0ff", "no run"],
+      ["IF:", "if: !draft", "agent.if · needs", "job expression", "no runner", "#79c0ff", "jobs skipped"],
+      ["SEARCH", "skip-if-match", "skip-if-no-match", "pre-activation", "search API", "#79c0ff", "no agent job"],
+      ["ON.STEPS", "on.steps:", "id → _result", "pre-activation", "1 step", "#79c0ff", "no agent job"],
+      ["CUSTOM JOB", "jobs: filter:", "should-run", "before activation", "+1 runner job", "#79c0ff", "no agent job"],
+      ["NOOP", "pre-agent-steps", "→ noop record", "agent job start", "runner · 0 AIC", "#79c0ff", "no inference"],
+      ["DECISION", "skip-if-decision", "LLM: useful?", "before each call", "model decision", "#d2a8ff", "deny → skip"],
+    ];
+    const GX = i => 170 + i * 186,
+      EX = 1400;
+    let g = `<defs><linearGradient id="draCost" x1="0" x2="1"><stop offset="0" stop-color="#a5d6ff"/><stop offset=".6" stop-color="#4493f8"/><stop offset="1" stop-color="#ab7df8"/></linearGradient></defs>`;
+    // SKIP rail along the top, the pipeline through the gates, and the event source on the left
+    g += `<text class="dra-skipt" x="0" y="${RY + 8}">SKIP</text><line class="dra-rail" x1="74" y1="${RY}" x2="${GX(6) + 40}" y2="${RY}"/>`;
+    g += `<line class="dra-pipe" x1="30" y1="${PY}" x2="${EX}" y2="${PY}"/><circle class="dra-src" cx="30" cy="${PY}" r="14"/><text class="aex-d" x="30" y="${PY + 44}" text-anchor="middle">events</text>`;
+    GATES.forEach(([t, c1, c2, when, cost, col, out], i) => {
+      const x = GX(i);
+      g += `<g class="dra-gate" id="draG${i}" style="--c:${col}">`;
+      g += `<line class="dra-up" x1="${x}" y1="${PY - 48}" x2="${x}" y2="${RY + 10}"/><text class="dra-out" x="${x}" y="${RY - 22}">${out}</text><circle class="dra-park" cx="${x}" cy="${RY}" r="9"/>`;
+      g += `<rect class="dra-bar" x="${x - 8}" y="${PY - 48}" width="16" height="96" rx="5"/>`;
+      g += `<g class="dra-card"><rect class="sfl-card" x="${x - 86}" y="336" width="172" height="186" rx="14"/>`;
+      g += `<text class="aex-t" x="${x - 72}" y="368">${i + 1} ${t}</text>`;
+      g += `<text class="aex-c" x="${x - 72}" y="400">${c1}</text><text class="aex-c" x="${x - 72}" y="424">${c2}</text>`;
+      g += `<text class="aex-d" x="${x - 72}" y="456">${when}</text>`;
+      g += `<rect class="dra-pill" x="${x - 74}" y="474" width="148" height="32" rx="16"/><text class="dra-cost" x="${x}" y="496">${cost}</text></g>`;
+      if (i === 6) g += `<text class="dra-exp" x="${x}" y="328">EXPERIMENTAL</text>`;
+      g += `</g>`;
+    });
+    // the AI engine at the end of the pipeline, and the optional central admission service
+    g += `<g class="sfl-box dra-eng" id="draE"><rect class="sfl-card" x="${EX}" y="150" width="220" height="190" rx="16"/>${aw.badge({ x: EX + 110, y: 206, r: 32, engine: AG, size: 38 })}`;
+    g += `<text class="aex-t" x="${EX + 110}" y="276" text-anchor="middle">AI ENGINE</text><text class="aex-d" x="${EX + 110}" y="304" text-anchor="middle">allow · unknown</text><text class="aex-d" x="${EX + 110}" y="324" text-anchor="middle">→ run as planned</text></g>`;
+    g += `<g class="dra-adm" id="draA"><rect x="${EX}" y="372" width="220" height="150" rx="14"/><text class="dra-exp" x="${EX + 110}" y="400">OPTIONAL</text>`;
+    g += `<text class="aex-c" x="${EX + 18}" y="430">on.admission</text><text class="aex-d" x="${EX + 18}" y="456">central service</text><text class="aex-d" x="${EX + 18}" y="476">may deny activation</text><text class="aex-c k" x="${EX + 18}" y="506">→ Cost management</text></g>`;
+    // cost gradient: cheap deterministic filters first, model decisions last
+    g += `<rect x="${GX(0) - 86}" y="548" width="${GX(6) - GX(0) + 172}" height="8" rx="4" fill="url(#draCost)"/>`;
+    g += `<text class="aex-d" x="${GX(0) - 86}" y="586">cheap · deterministic · first</text><text class="aex-d" x="${GX(6) + 86}" y="586" text-anchor="end">model-based · only when necessary</text>`;
+    g += `<circle class="dra-tok" r="11"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg aex-svg dra-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      tok = svg.querySelector(".dra-tok");
+    const ease = aw.ease;
+    // event k is stopped by gate k; event 7 survives every gate and reaches the engine
+    const START = k => 700 + k * 2300,
+      RUN = x => 380 + x * 0.85,
+      UP = 520,
+      CYC = START(7) + RUN(EX) + 4200;
+    let t0 = 0,
+      cyc = -1,
+      seen = new Set();
+    const fire = (name, fn) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      fn();
+    };
+    const reset = () => {
+      seen = new Set();
+      svg.querySelectorAll(".on, .shut").forEach(x => x.classList.remove("on", "shut"));
+      tok.style.opacity = 0;
+    };
+    slides.push({
+      group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real cheap gate before the agent",
+        file: ".github/workflows/daily-trajectory-grader-implementer.md",
+        first: 9,
+        lines: ["on:", "  schedule: every 30 minutes", "  workflow_dispatch:", "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'"],
+        mark: [12],
+        note: "It wakes every 30 minutes, but the skip-if-match search skips the run before any agent starts while its issue is still open.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12",
+      },
+      experimental: "skip-if-decision",
+      notes:
+        "What: An illustrative pipeline with synthetic events, not measured runs: seven gates from cheapest to most expensive. Triggers and actor rules stop scheduling or pre-activation; if: conditions skip jobs; skip-if-match runs searches; on.steps and a custom filter job compute eligibility; a noop record exits the agent before inference, after its runner started. Last, experimental skip-if-decision asks up to 64 model questions. Any deny skips that invocation; model errors and timeouts abstain as unknown, so the gate proceeds rather than failing closed. Optional central admission, on.admission, is covered on the Cost management slide.\nWhy: The cheapest agent call is the one you never make, and each gate saves something different: no run, no runner, no agent job or no inference.\nWhen: Put deterministic gates first and model decisions last. A skipped agent is not necessarily a skipped Actions run.",
+      enter() {
+        t0 = 0;
+        cyc = -1;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        if (c !== cyc) {
+          cyc = c;
+          reset();
+        }
+        tok.style.opacity = 0;
+        for (let k = 0; k <= 7; k++) {
+          const X = k < 7 ? GX(k) : EX,
+            a = START(k),
+            b = a + RUN(X),
+            d = k < 7 ? b + UP : b;
+          if (u >= a && u < d) {
+            tok.style.opacity = 1;
+            let x = X,
+              y = PY;
+            if (u < b) x = 30 + (X - 30) * ease((u - a) / (b - a));
+            else y = PY - (PY - RY) * ease((u - b) / UP);
+            tok.setAttribute("cx", x);
+            tok.setAttribute("cy", y);
+            tok.style.fill = k < 7 && u >= b ? "#ffa657" : "#f0f6fc";
+          }
+          if (u >= a) fire("s" + k, () => sfx.key(0.6));
+          if (k < 7 && u >= b)
+            fire("g" + k, () => {
+              $("draG" + k).classList.add("on", "shut");
+              sfx.block();
+            });
+          if (k < 7 && u >= d)
+            fire("p" + k, () => {
+              $("draG" + k).classList.remove("shut");
+              svg.querySelectorAll(`#draG${k} .dra-park, #draG${k} .dra-out`).forEach(x => x.classList.add("on"));
+              sfx.pop(k);
+            });
+          if (k === 7 && u >= b)
+            fire("eng", () => {
+              $("draE").classList.add("on");
+              $("draA").classList.add("on");
+              sfx.compile();
+            });
+        }
+      },
+      el: h(
+        "section",
+        { class: "slide dra" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "triggers · if: · skip-if · on.steps · jobs · noop · skip-if-decision"), h("h2", {}, letters("Don’t Run "), letters("the Agent", "l-grad"))),
+        svg,
+        h("div", { class: "aex-foot" }, h("b", {}, "The cheapest agent call is the one you never make"), " · a skipped agent ≠ a skipped Actions run")
+      ),
+    });
+  }
+
+  // It’s ok to say no(op): four illustrative runs; each time the agent could invent an output (orange, struck out) it calls an honest safe output instead (blue): noop when there is nothing to do, report_missing_tool, report_missing_data, or report_incomplete when infrastructure fails
+  {
+    resetIndex();
+    const START = 1000,
+      SC = 6200;
+    // [task, context, tempting tool, args, stamp, honest tool, args]
+    const RUNS = [
+      ["daily issue triage", "0 issues opened since the last run", "create_issue", '{"title":"Auth tests may be flaky"}', "✕ invented", "noop", '{"message":"No new issues since the last run"}'],
+      ["fix the failing build", "needs npm test · bash is not an allowed tool", "add_comment", '{"body":"All tests pass ✓"}', "✕ invented", "report_missing_tool", '{"tool":"bash","reason":"cannot run npm test"}'],
+      ["weekly spend report", "billing export is not readable in this run", "create_discussion", '{"title":"Spend down 12% this week"}', "✕ invented", "report_missing_data", '{"data_type":"billing export"}'],
+      ["summarize open pull requests", "GitHub MCP server crashed · 0 results", "noop", '{"message":"Nothing to review"}', "✕ hides failure", "report_incomplete", '{"reason":"GitHub MCP server unavailable"}'],
+    ];
+    // Measured with gh aw audit (refresh/its-ok-to-say-noop.md): agent runs in the window and runs per type
+    const M = { agent: "712", start: "15", end: "21 Nov 2026", snap: "23 Nov 2026" };
+    const ROWS = [
+      ["noop", "step summary · No-Op Runs tracker", "168"],
+      ["report_missing_tool", "run summary · completion comment", "37"],
+      ["report_missing_data", "optional [missing data] issue", "4"],
+      ["report_incomplete", "failure handling, even on exit 0", "266"],
+    ];
+    const dots = RUNS.map(() => h("span", {}));
+    const task = h("b", {}),
+      ctx = h("div", { class: "nop-ctx" });
+    const card = (cls, label) => {
+      const tool = h("span", {}),
+        args = h("var", {}),
+        stamp = h("div", { class: "stamp" });
+      const el = h("div", { class: `nop-card ${cls}` }, h("em", {}, label), h("code", {}, tool, args), stamp);
+      return { el, tool, args, stamp };
+    };
+    const bad = card("nop-bad", "TEMPTING · HALLUCINATED OUTPUT"),
+      good = card("nop-good", "HONEST · SAFE OUTPUT");
+    good.stamp.textContent = "✓ reported";
+    const rows = ROWS.map(([k, v, n]) => h("div", { class: "nop-row" }, h("b", {}, k), h("em", {}, n, h("small", {}, "runs")), h("span", {}, v)));
+    const el = h(
+      "section",
+      { class: "slide nop" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "noop · report_missing_tool · report_missing_data · report_incomplete"), h("h2", {}, letters("It’s ok to say "), letters("no(op)", "l-grad"))),
+      h("div", { class: "nop-board", "--c": "#8b949e", "--i": 0 }, h("i", {}, "AGENT RUN"), h("div", { class: "nop-step" }, dots), h("div", { class: "nop-task" }, "task: ", task), ctx, bad.el, good.el),
+      h("div", { class: "nop-side", "--c": "#79c0ff", "--i": 1 }, h("i", {}, "WHERE IT LANDS"), rows),
+      h("div", { class: "nop-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "RULE"), h("span", {}, h("b", {}, "Silence is not a noop"), " · finish without a terminal safe output and validation adds report_incomplete")),
+      h("div", { class: "nop-cap" }, `MEASURED · gh aw audit · ${M.agent} sampled gh-aw agent runs ${M.start}–${M.end} · snapshot ${M.snap} · runs per type · scenarios illustrative`)
+    );
+    let t0 = 0,
+      cur = -1,
+      seen = new Set();
+    const fire = (name, fn) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      fn();
+    };
+    const show = i => {
+      const [tk, cx, bt, ba, bs, gt, ga] = RUNS[i];
+      task.textContent = tk;
+      ctx.textContent = cx;
+      bad.tool.textContent = bt;
+      bad.args.textContent = ba;
+      bad.stamp.textContent = bs;
+      good.tool.textContent = gt;
+      good.args.textContent = ga;
+      bad.el.className = "nop-card nop-bad";
+      good.el.className = "nop-card nop-good";
+      dots.forEach((d, j) => d.classList.toggle("on", j <= i));
+      rows.forEach(r => r.classList.remove("on"));
+    };
+    slides.push({
+      id: "its-ok-to-noop",
+      group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real honest outcomes",
+        file: ".github/workflows/ci-front-door-researcher.md",
+        first: 33,
+        lines: ["  report-missing-data:", "    report-as-failure: false", "  report-incomplete:", "    create-issue: false", "  noop:", "    report-as-issue: false"],
+        mark: [33, 35, 37],
+        note: "Missing data, an incomplete run and noop are declared outcomes, recorded here without failing the run or opening issues.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ci-front-door-researcher.md?plain=1#L33-L38",
+      },
+      notes:
+        "What: Four illustrative runs with synthetic tasks. Orange is what a pressured agent might invent; blue is the honest safe output it calls instead. noop says there was nothing to do; report_missing_tool and report_missing_data name what blocked it; report_incomplete flags an infrastructure failure and starts failure handling. A false noop that hides a failure is just another invention.\nWhy: An agent told to act tends to produce something, and a plausible fake finding costs more human attention than an honest no.\nWhen: Tell every workflow prompt to call noop when no action is needed. noop ends a run; the missing-tool and missing-data reports are diagnostics, and a run with no terminal safe output is reported incomplete. The side counts are measured on gh-aw itself with gh aw audit: of 712 sampled agent runs from 15 to 21 Nov 2026, 168 called noop, 37 reported a missing tool, 4 missing data and 266 ended with report_incomplete (about 110 of those added by the system for engine or startup failures, the rest agent-authored environment or policy blocks).",
+      enter() {
+        t0 = 0;
+        cur = -1;
+        show(0);
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = Math.max(0, t - t0 - START),
+          n = Math.floor(e / SC),
+          i = n % RUNS.length,
+          u = e % SC;
+        if (n !== cur) {
+          cur = n;
+          seen = new Set();
+          show(i);
+        }
+        if (u > 700) fire("b", () => (bad.el.classList.add("on"), sfx.key(0.6)));
+        if (u > 1900) fire("x", () => (bad.el.classList.add("done"), sfx.block()));
+        if (u > 2800) fire("g", () => (good.el.classList.add("on"), sfx.key(0.8)));
+        if (u > 3600) fire("r", () => (good.el.classList.add("done"), rows[i].classList.add("on"), sfx.pop(i + 3)));
+      },
+      el,
+    });
+  }
+
+  // Agent memory: pick a store by how long state must live: cache-memory (Actions cache, evicted after 7 idle days), comment-memory (a managed comment on one issue or PR) or repo-memory (a git branch with no expiry); in every store the agent edits a local copy and a separate step saves it after the run
+  {
+    resetIndex();
+    const SAY = [
+      "Every run starts empty: when the job ends, its workspace is gone.",
+      "cache-memory keeps scratch state in the Actions cache until it sits idle for seven days.",
+      "comment-memory keeps notes in one managed comment, beside the issue or pull request they are about.",
+      "repo-memory commits files to a git branch: no expiry, full history, readable by other workflows.",
+      "Same contract everywhere: the agent edits a local copy, and a separate step saves it after the run.",
+    ];
+    const N = SAY.length - 1;
+    // [name, bar label, bar width %, tail class, store, scope, good for, saved by, front matter]
+    const STORES = [
+      ["cache-memory", "evicted after 7 idle days", 50, "fade", "GitHub Actions cache", "one workflow · per branch", "scratch, API caches, todo lists", "cache save step, after the run", ["cache-memory: true"]],
+      ["comment-memory", "lives on the issue or PR", 75, "", "a managed issue or PR comment", "one issue or pull request", "review history, follow-ups", "comment_memory safe output", ["comment-memory:", "  target: triggering"]],
+      ["repo-memory", "no expiry · git history", 100, "far", "git branch memory/<id>", "any workflow naming the branch", "metrics, trends, long-lived notes", "push_repo_memory job", ["repo-memory:", "  branch-name: memory/metrics"]],
+    ];
+    const bar = (name, label, w, tail, cls) =>
+      h("div", { class: "mlt-row " + cls }, h("b", {}, name), h("div", { class: "mlt-track" }, h("div", { class: "mlt-bar " + tail, style: { width: w + "%" } }, h("span", {}, label))));
+    const none = bar("no memory", "ends with the run", 25, "", "base in");
+    const bars = STORES.map(([n, l, w, tail]) => bar(n, l, w, tail, ""));
+    const chart = h("div", { class: "mlt-chart" }, h("div", { class: "mlt-ax" }, h("span", {}, "HOW LONG STATE SURVIVES"), h("span", {}, "one run"), h("span", {}, "days"), h("span", {}, "the thread"), h("span", {}, "forever →")), none, bars);
+    const field = (k, v) => h("div", { class: "mlt-f" }, h("small", {}, k), h("span", {}, v));
+    const saved = STORES.map(s => field("SAVED BY", s[7]));
+    const cards = STORES.map(([n, , , , store, scope, good, , fm], i) =>
+      h("div", { class: "mlt-card" }, h("div", { class: "mlt-ch" }, h("b", {}, n), h("small", {}, store)), field("SCOPE", scope), field("GOOD FOR", good), saved[i], h("pre", { class: "mlt-fm" }, ...fm.map(x => h("span", {}, x))))
+    );
+    const contract = h(
+      "div",
+      { class: "mlt-k" },
+      h("span", {}, h("i", {}, "↓"), "restored before the agent starts"),
+      h("span", {}, h("i", {}, "✎"), "the agent edits a local copy, with no write token"),
+      h("span", {}, h("i", {}, "↑"), "saved by a separate step after the run"),
+      h("span", { class: "nx" }, "queryable history → ledger, next")
+    );
+    const say = h("p", { class: "mlt-say", "aria-live": "polite" }, SAY[0]);
+    const el = h(
+      "section",
+      { class: "slide mlt" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agent memory · cache, comment and repo memory"), h("h2", { class: "mlt-h" }, letters("Pick memory by "), letters("lifetime", "l-grad"))),
+      chart,
+      h("div", { class: "mlt-cards" }, cards),
+      contract,
+      say
+    );
+
+    const HOLD = 3400,
+      START = 1600;
+    let step = 0,
+      at = 0,
+      now = 0,
+      auto = true;
+    const go = (s, quiet) => {
+      step = s;
+      at = now;
+      bars.forEach((b, i) => {
+        b.classList.toggle("in", s > i);
+        b.classList.toggle("on", s === i + 1);
+      });
+      cards.forEach((c, i) => {
+        c.classList.toggle("in", s > i);
+        c.classList.toggle("on", s === i + 1);
+      });
+      saved.forEach(x => x.classList.toggle("hot", s === N));
+      contract.classList.toggle("in", s === N);
+      none.classList.toggle("on", s === 0);
+      say.textContent = SAY[s];
+      el.classList.toggle("fin", s === N);
+      if (quiet) return;
+      if (s === N) sfx.notify(false);
+      else if (s) sfx.pop(Math.min(12, s * 3));
+    };
+
+    slides.push({
+      id: "agent-memory",
+      group: "engineering",
+      key: "memory",
+      evidence: {
+        kind: "yaml",
+        title: "Real cache and repository memory",
+        file: ".github/workflows/firewall-escape.md",
+        first: 59,
+        lines: [
+          "  cache-memory: true",
+          "  repo-memory:",
+          "    branch-name: memory/firewall-escape",
+          '    description: "Persistent storage for firewall escape attempt history and strategies"',
+          "    max-file-size: 524288  # 512KB",
+          "    max-file-count: 50",
+        ],
+        mark: [59, 60, 61],
+        note: "cache-memory and repo-memory are restored read-only before the agent starts; trusted jobs persist them afterwards, repo-memory on its own branch.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64",
+      },
+      notes:
+        "What: Illustrative: the lifetime axis is ordinal, not to scale. Three stores in tools: cache-memory uses the GitHub Actions cache (workflow-scoped key, branch-scoped restore, evicted after 7 idle days, 10 GB per repository); comment-memory keeps files in one managed comment on the triggering issue or pull request and syncs them back through the comment_memory safe output; repo-memory commits files to a memory/<id> branch with no expiry, pushed by the push_repo_memory job; cache saves run after the agent (in the update_cache_memory job when threat detection is on). The agent edits a local copy; it never holds a write token for the store.\nWhy: Agents start every run empty; choose the store by how long state must live and who else must read it. Restored memory is untrusted data, never instructions.\nWhen: cache for scratch and resumable progress, comment-memory for context beside one thread, repo-memory for metrics and history other workflows share. Queryable, append-only history is a ledger (next slide).",
+      enter(dir) {
+        now = 0;
+        auto = dir > 0;
+        go(dir < 0 ? N : 0, true);
+      },
+      steps: () => [step, N],
+      onNext() {
+        auto = false;
+        if (step >= N) return false;
+        go(step + 1);
+        return true;
+      },
+      onPrev() {
+        auto = false;
+        if (step <= 0) return false;
+        go(step - 1);
+        return true;
+      },
+      tick(t) {
+        if (!now) at = t;
+        now = t;
+        if (auto && step < N && t - at > (step ? HOLD : START)) go(step + 1);
+      },
+      el,
+    });
+  }
+
+  // Memory with a History: a swimlane over two runs: the ledger's append-only branch is replayed into a read-only SQLite projection, the agent queries it and queues a change, the trusted push_ledger_changes job validates and appends it, and the next run replays the longer history and sees the change
+  {
+    resetIndex();
+    const SAY = [
+      "A ledger keeps append-only JSONL records on its own git branch.",
+      "Each run, trusted code replays them into a read-only SQLite projection.",
+      "The agent queries SQL and can only request a change: the write is queued, not visible this run.",
+      "After the run, the trusted push_ledger_changes job validates the request and appends it.",
+      "The next run replays the longer history and sees the change. Nothing was rewritten.",
+    ];
+    const N = SAY.length - 1;
+    const REC = [
+      ['"insert"', '"F-1"', '"open"'],
+      ['"insert"', '"F-2"', '"open"'],
+      ['"update"', '"F-1"', '"triaged"'],
+      ['"update"', '"F-2"', '"fixed"'],
+    ];
+    const rec = (r, i, cls) =>
+      h("div", { class: "mhs-rec " + (cls || "") }, h("u", {}, String(i + 1)), "{", h("em", {}, '"op"'), ":" + r[0] + ",", h("em", {}, '"id"'), ":" + r[1] + ",", h("em", {}, '"status"'), ":", h("b", {}, r[2]), "}");
+    const branch = n => h("div", { class: "mhs-jl" }, REC.slice(0, n).map((r, i) => rec(r, i, i === 3 ? "new" : "")));
+    const db = rows =>
+      h("div", { class: "mhs-db" }, h("div", { class: "hd" }, h("span", {}, "key"), h("span", {}, "status")), rows.map(([k, v, cls]) => h("div", { class: cls || "" }, h("span", {}, k), h("span", {}, v))), h("small", {}, "ledger.db · rebuilt from the branch this run"));
+    const call = (tool, arg, res, cls) => h("div", { class: "mhs-call " + (cls || "") }, h("code", {}, tool), h("span", {}, arg), h("i", {}, res));
+    const chips = list => h("div", { class: "mhs-chips" }, list.map(([t, c]) => h("span", { class: c || "" }, t)));
+    const lane = (name, sub) => h("div", { class: "mhs-lane" }, h("b", {}, name), h("small", {}, sub));
+    const cell = (kids, r, c) => h("div", { class: "mhs-cell", style: { gridRow: r, gridColumn: c } }, kids);
+    const A = [
+      cell(branch(3), 2, 2),
+      cell(db([["F-1", "triaged"], ["F-2", "open"]]), 3, 2),
+      cell([call("ledger_query", "status of F-2", "open"), call("ledger_append", "update F-2 → fixed", "queued · not in this run's db", "q")], 4, 2),
+      cell(chips([["schema ✓"], ["reconcile with branch ✓"], ["append record 4", "hot"], ["push ✓"]]), 5, 2),
+    ];
+    const B = [
+      cell(branch(4), 2, 4),
+      cell(db([["F-1", "triaged"], ["F-2", "fixed", "new"]]), 3, 4),
+      cell([call("ledger_query", "status of F-2", "fixed ✓", "ok"), h("div", { class: "mhs-note" }, "sees last run's write · history intact")], 4, 4),
+      cell(chips([["nothing queued", "dim"]]), 5, 4),
+    ];
+    const hand = h("div", { class: "mhs-hand", style: { gridRow: "2 / 6", gridColumn: 3 } }, h("i", { class: "v" }), h("i", { class: "b" }), h("i", { class: "t" }));
+    const grid = h(
+      "div",
+      { class: "mhs-grid" },
+      h("div", { class: "mhs-run", style: { gridColumn: 2 } }, h("b", {}, "RUN 41"), h("small", {}, "scheduled triage")),
+      h("div", { class: "mhs-run", style: { gridColumn: 4 } }, h("b", {}, "RUN 42"), h("small", {}, "the next schedule")),
+      h("div", { class: "mhs-lanes" }, lane("ledgers/findings", "git branch · append-only"), lane("SQLite projection", "read-only to the agent"), lane("agent", "no write token"), lane("push_ledger_changes", "trusted job · after the run")),
+      A,
+      hand,
+      B
+    );
+    const say = h("p", { class: "mhs-say", "aria-live": "polite" }, SAY[0]);
+    const el = h(
+      "section",
+      { class: "slide mhs" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Memory with a history · tools.ledger"), h("h2", { class: "mhs-h" }, letters("Agents query, "), letters("trusted jobs append", "l-grad"))),
+      grid,
+      say
+    );
+
+    const HOLD = 3400,
+      START = 1600;
+    let step = 0,
+      at = 0,
+      now = 0,
+      auto = true;
+    const go = (s, quiet) => {
+      step = s;
+      at = now;
+      A.forEach((c, i) => {
+        c.classList.toggle("in", s >= i);
+        c.classList.toggle("on", s === i);
+      });
+      B.forEach(c => c.classList.toggle("in", s === N));
+      grid.querySelectorAll(".mhs-lane").forEach((l, i) => l.classList.toggle("on", s === i || s === N));
+      hand.classList.toggle("in", s >= 3);
+      grid.classList.toggle("r2", s === N);
+      say.textContent = SAY[s];
+      el.classList.toggle("fin", s === N);
+      if (quiet) return;
+      if (s === N) sfx.notify(false);
+      else if (s) sfx.pop(Math.min(12, s * 3));
+    };
+
+    slides.push({
+      id: "memory-with-a-history",
+      group: "engineering",
+      under: "memory",
+      evidence: {
+        kind: "yaml",
+        title: "A real ledger table",
+        file: ".github/workflows/audit-workflows.md",
+        first: 40,
+        lines: ["  ledger:", "    audit-history:", "      type: table", "      key: run_id", "      schema:", "        type: object"],
+        mark: [40, 41, 42, 43],
+        note: "The audit-history ledger is a table keyed by run_id with a schema that the trusted job validates before appending.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45",
+      },
+      notes:
+        "What: Illustrative: synthetic findings over two runs. A tools.ledger ledger stores immutable JSONL records on its own ledgers/<name> branch. Trusted preparation replays them into a disposable, read-only SQLite database (/tmp/gh-aw/ledgers/<name>/ledger.db) that the agent queries with ledger_query. The agent requests changes through safe-output tools (ledger_append, ledger_map_put, ledger_note_add); writes are deferred, so they are not visible in the same run. The trusted push_ledger_changes job validates them against the schema, reconciles with the latest branch and pushes. Agentic Maintenance compacts segments losslessly; nothing rewrites history.\nWhy: Files keep only the latest state; a ledger keeps every change, so the agent can ask what happened, not just what is, and cannot forge or erase history.\nWhen: Use a ledger for findings, decisions, processed sets and counters that many runs build on; use repo-memory for free-form files.",
+      enter(dir) {
+        now = 0;
+        auto = dir > 0;
+        go(dir < 0 ? N : 0, true);
+      },
+      steps: () => [step, N],
+      onNext() {
+        auto = false;
+        if (step >= N) return false;
+        go(step + 1);
+        return true;
+      },
+      onPrev() {
+        auto = false;
+        if (step <= 0) return false;
+        go(step - 1);
+        return true;
+      },
+      tick(t) {
+        if (!now) at = t;
+        now = t;
+        if (auto && step < N && t - at > (step ? HOLD : START)) go(step + 1);
+      },
+      el,
+    });
+  }
+
+  // Durable execution: the agent calls the request-continuation safe output with hints; only then is its native session checkpointed and the next run dispatched, which restores the session, reads the hints and carries on instead of starting over
+  {
+    const AG = pickAgent();
+    resetIndex();
+    const VW = 1620,
+      VH = 640;
+    const ico = aw.icon;
+    // turns per run, the turn the first run requests continuation at, and each turn cell's x
+    const N = 24,
+      CUT = 14,
+      CX = i => 250 + i * 34;
+    let g = `<defs>${aw.arrow("durP", "#ab7df8")}</defs>`;
+    // one run: agent badge, title, status, restore chip and a bar of turn cells
+    const attempt = (k, y, title, restoreText) => {
+      let s = `<g class="sfl-box dur-card" id="dur${k}"><rect class="sfl-card" x="0" y="${y}" width="1120" height="180" rx="16"/>`;
+      s += aw.badge({ x: 266, y: y + 28, r: 16, engine: AG });
+      s += `<text class="sfl-title" x="292" y="${y + 34}">${title}</text><text class="dur-st" id="dur${k}st" x="1096" y="${y + 34}"></text>`;
+      s += `<g class="dur-chip${k === "C" ? " ok" : ""}" id="dur${k}r"><rect x="24" y="${y + 58}" width="196" height="72" rx="12"/><text class="n" x="40" y="${y + 90}">↻ restore</text><text class="d" x="40" y="${y + 116}">${restoreText}</text></g>`;
+      for (let i = 0; i < N; i++) s += `<rect class="dur-cell" id="dur${k}${i}" x="${CX(i)}" y="${y + 64}" width="28" height="60" rx="5"/>`;
+      s += `<text class="dur-ax" id="dur${k}ct" x="250" y="${y + 154}"></text>`;
+      return s;
+    };
+    g += attempt("A", 0, "RUN 57 · AGENT", "fresh · no parent");
+    g += `<g class="dur-cut" id="durCut"><line x1="${CX(CUT) - 4}" y1="52" x2="${CX(CUT) - 4}" y2="136"/><text x="${CX(CUT) + 6}" y="154">⇢ request_continuation({ hints })</text></g></g>`;
+    // checkpoint publication runs right to left under the requesting turn, into the artifact store
+    const PUB = [
+      ["durR0", 662, "redact", "secrets"],
+      ["durR1", 462, "validate", "integrity"],
+      ["durR2", 262, "upload", "artifact"],
+    ];
+    const WIRES = [
+      ["durW1", `M${CX(CUT) + 14} 128 L${CX(CUT) + 14} 242`],
+      ["durW2", "M660 278 L628 278"],
+      ["durW3", "M460 278 L428 278"],
+      ["durW4", "M260 278 L226 278"],
+      ["durW5", "M110 348 L110 494"],
+    ];
+    PUB.forEach(([id, x, n, d]) => (g += `<g class="dur-chip" id="${id}"><rect x="${x}" y="246" width="160" height="64" rx="12"/><text class="n c" x="${x + 80}" y="274">${n}</text><text class="d c" x="${x + 80}" y="298">${d}</text></g>`));
+    g += `<text class="dur-if" x="846" y="270">only if requested</text><text class="dur-ifd" x="846" y="296">no request → no checkpoint</text><text class="dur-ifd" x="846" y="320">and the chain stops</text>`;
+    g += `<g class="sfl-box" id="durS"><rect class="sfl-card" x="0" y="214" width="222" height="132" rx="14"/><text class="sfl-title" x="18" y="240">CHECKPOINT 57</text><text class="dur-code" x="18" y="272">session files</text><text class="dur-code" x="18" y="300">+ session ID</text><text class="dur-ax" id="durSst" x="18" y="330">none yet</text></g>`;
+    g += `<g class="dur-disp" id="durD"><text class="dur-if" x="134" y="380">safe outputs · dispatch run 58</text><text class="dur-ifd" x="134" y="404">aw_context: parent 57 · depth 1/5 · hints</text></g>`;
+    g += attempt("C", 440, "RUN 58 · CONTINUATION", "from run 57");
+    g += `<text class="dur-ax" id="durCmd" x="1096" y="594" text-anchor="end" opacity="0">resume sess-7f3c · read hints</text></g>`;
+    // right column: the setting, what comes back, and the audit evidence
+    const CODE = [
+      [0, "on: workflow_dispatch", ""],
+      [0, "safe-outputs:", ""],
+      [1, "request-continuation:", " k"],
+      [2, "max: 5  # chain depth", " k"],
+    ];
+    g += `<g class="sfl-box on" id="durK1"><rect class="sfl-card" x="1170" y="0" width="450" height="180" rx="14"/><text class="sfl-title" x="1190" y="30">FRONTMATTER</text><text class="dur-exp" x="1600" y="30">EXPERIMENTAL</text>`;
+    CODE.forEach(([ind, t, c], i) => (g += `<text class="dur-code${c}" x="${1190 + ind * 24}" y="${72 + i * 30}">${t}</text>`));
+    g += `</g>`;
+    const KEEP = [
+      ["ok", "✓ native session + hints"],
+      ["k", "↻ current prompt · tools · creds"],
+      ["ko", "✕ workspace edits → rebuild"],
+      ["ko", "✕ exactly-once tool calls"],
+    ];
+    g += `<g class="sfl-box" id="durK2"><rect class="sfl-card" x="1170" y="200" width="450" height="220" rx="14"/><text class="sfl-title" x="1190" y="228">WHAT COMES BACK</text>`;
+    KEEP.forEach(([c, t], i) => (g += `<g class="sfl-row dur-k2"><text class="${c}" x="1190" y="${272 + i * 38}">${t}</text></g>`));
+    g += `</g>`;
+    const AUDIT = [
+      ["durable.restore", "restored"],
+      ["durable.session", "resumed"],
+      ["parent_run_id", "57"],
+    ];
+    g += `<g class="sfl-box" id="durK3"><rect class="sfl-card" x="1170" y="440" width="450" height="180" rx="14"/><text class="sfl-title" x="1190" y="468">AUDIT · UNIFIED SESSION</text>`;
+    AUDIT.forEach(([k, v], i) => (g += `<g class="sfl-row dur-k3"><text x="1190" y="${506 + i * 30}">${k}</text><text class="ok" x="1600" y="${506 + i * 30}" text-anchor="end">${v}</text></g>`));
+    g += `<g class="sfl-row dur-k3"><text class="k" x="1190" y="600">$ gh aw audit 58 --json</text></g></g>`;
+    // wires go on top of the cards they cross
+    for (const [id, d] of WIRES) g += `<path class="fm-wire p" id="${id}" d="${d}" marker-end="url(#durP)"/>`;
+    g += `<circle class="fm-dot dur-dot" r="8" fill="#ab7df8"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg dur-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      dot = svg.querySelector(".dur-dot");
+    const ease = aw.ease;
+    const setText = (id, t, c = "") => {
+      const x = $(id);
+      x.textContent = t;
+      x.setAttribute("class", x.classList[0] + (c ? " " + c : ""));
+    };
+    // ms into the cycle: run 57 works then requests continuation, the checkpoint publishes, run 58 is dispatched, restores and finishes
+    const T_A = i => 1100 + i * 240,
+      T_CUT = 4700,
+      // [wire, start, end, node lit on arrival]
+      FLY = [
+        ["durW1", 5100, 5700, "durR0"],
+        ["durW2", 5900, 6300, "durR1"],
+        ["durW3", 6500, 6900, "durR2"],
+        ["durW4", 7100, 7500, "durS"],
+        ["durW5", 8200, 8800, "durCr"],
+      ],
+      T_REST = 9200,
+      T_C = i => 9800 + (i - CUT) * 240,
+      T_DONE = T_C(N - 1) + 600,
+      CYC = T_DONE + 3600;
+    let t0 = 0,
+      cyc = -1,
+      seen = new Set();
+    const fire = (name, fn) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      fn();
+    };
+    const reset = () => {
+      seen = new Set();
+      svg.querySelectorAll(".on, .hot, .seen, .x, .rest, .new, .bad, .good").forEach(x => x.classList.remove("on", "hot", "seen", "x", "rest", "new", "bad", "good"));
+      $("durK1").classList.add("on");
+      setText("durAst", "");
+      setText("durCst", "waiting for a checkpoint");
+      setText("durAct", "");
+      setText("durCct", "");
+      setText("durSst", "none yet");
+      $("durCmd").setAttribute("opacity", 0);
+      dot.style.opacity = 0;
+    };
+    slides.push({
+      group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real request-continuation",
+        file: ".github/workflows/audit-workflows.md",
+        first: 89,
+        lines: ["safe-outputs:", "  request-continuation:", "    max: 1"],
+        mark: [90],
+        note: "The agent may request one continuation, which checkpoints its session and dispatches the next run to carry on.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91",
+      },
+      experimental: "request-continuation",
+      notes:
+        "What: Experimental, an illustrative chain with synthetic run numbers, turns and session ID. With the request-continuation safe output, the agent calls request_continuation with self-contained hints. Only then are its session files redacted, validated and saved, and the next run of the same workflow is dispatched with the parent run, depth and hints. That run restores the session, reads the hints and carries on at turn 15 instead of redoing 14.\nWhy: Long jobs outgrow one run. Only session files return, not workspace edits, credentials or exactly-once tool execution, so the agent rebuilds its working context from the hints; hints and restored history are data, never instructions. No request, no checkpoint: the chain stops, and max caps its depth.\nWhen: Use it for long, multi-run work that needs workflow_dispatch, and keep every write retry-safe.",
+      enter() {
+        t0 = 0;
+        cyc = -1;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        if (c !== cyc) {
+          cyc = c;
+          reset();
+        }
+        if (u >= 600)
+          fire("ar", () => {
+            $("durA").classList.add("on");
+            $("durAr").classList.add("on");
+            setText("durAst", "fresh session", "b");
+            sfx.pop(0);
+          });
+        for (let i = 0; i < CUT; i++)
+          if (u >= T_A(i))
+            fire("a" + i, () => {
+              $("durA" + i).classList.add("on");
+              setText("durAct", `${i + 1} turns`);
+              sfx.key(0.6);
+            });
+        if (u >= T_CUT)
+          fire("cut", () => {
+            $("durA" + CUT).classList.add("x");
+            $("durCut").classList.add("on");
+            $("durAr").classList.remove("on");
+            setText("durAst", "⇢ continuation requested", "b");
+            sfx.notify(true);
+          });
+        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+        dot.style.opacity = 0;
+        FLY.forEach(([wid, a, b, nid], k) => {
+          if (u >= a && u < b) {
+            const p = $(wid),
+              q = p.getPointAtLength(p.getTotalLength() * ease((u - a) / (b - a)));
+            p.classList.add("hot");
+            dot.style.opacity = 1;
+            dot.setAttribute("cx", q.x);
+            dot.setAttribute("cy", q.y);
+          }
+          if (u >= b)
+            fire("w" + k, () => {
+              $(nid).classList.add("on");
+              if (nid === "durS") {
+                setText("durSst", "✓ kept 7 days", "ok");
+                $("durD").classList.add("on");
+                sfx.notify(false);
+              } else if (nid === "durCr") {
+                $("durC").classList.add("on");
+                $("durK2").classList.add("on");
+                svg.querySelectorAll(".dur-k2").forEach(r => r.classList.add("seen"));
+                setText("durCst", "resuming", "b");
+                sfx.pop(4);
+              } else sfx.pop(1 + k);
+            });
+        });
+        if (u >= T_REST)
+          fire("rest", () => {
+            for (let i = 0; i < CUT; i++) $("durC" + i).classList.add("rest");
+            setText("durCct", `${CUT} restored · 0 new`);
+            $("durCmd").setAttribute("opacity", 1);
+            sfx.pop(6);
+          });
+        for (let i = CUT; i < N; i++)
+          if (u >= T_C(i))
+            fire("c" + i, () => {
+              $("durC" + i).classList.add("new");
+              setText("durCct", `${CUT} restored · ${i - CUT + 1} new`);
+              sfx.key(0.6);
+            });
+        if (u >= T_DONE)
+          fire("done", () => {
+            $("durC").classList.add("good");
+            $("durK3").classList.add("on");
+            svg.querySelectorAll(".dur-k3").forEach(r => r.classList.add("seen"));
+            setText("durCst", "✓ completed", "ok");
+            sfx.compile();
+          });
+      },
+      el: h(
+        "section",
+        { class: "slide dur" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "request-continuation · checkpoint · dispatch · resume"), h("h2", {}, letters("Durable "), letters("execution", "l-grad"))),
+        svg,
+        h("div", { class: "dur-foot" }, h("b", {}, "Resume the session, not the side effects"), " · keep every write retry-safe and idempotent")
+      ),
+    });
+  }
+
+  // Agents Trigger Agents: a triage agent dispatches a fix agent through the dispatch-workflow safe output with typed inputs, the fix run's completion triggers a verify agent through workflow_run, and each agent works inside its own run boundary
+  {
+    const AG = pickAgent();
+    resetIndex();
+    const VW = 1620,
+      VH = 620;
+    const ico = aw.icon;
+    let g = `<defs>${aw.arrow("attP", "#ab7df8")}</defs>`;
+    // [x, run, agent, trigger, what it does, safe output]
+    const RUNS = [
+      [0, "RUN 301", "TRIAGE AGENT", "on: issues opened", "classify #88", "dispatch_workflow"],
+      [590, "RUN 302", "FIX AGENT", "on: workflow_dispatch", "patch the flaky test", "create_pull_request"],
+      [1180, "RUN 303", "VERIFY AGENT", "on: workflow_run", "re-check PR #91", "add_comment"],
+    ];
+    RUNS.forEach(([x, run, name, on, act, out], i) => {
+      g += `<g class="sfl-box att-run" id="attR${i}"><rect class="att-edge" x="${x}" y="170" width="440" height="270" rx="18"/><rect class="sfl-card" x="${x + 14}" y="196" width="412" height="230" rx="14"/>`;
+      g += `<text class="att-tag" x="${x + 16}" y="160">${run} · own job · own token · own firewall</text>`;
+      g += `${aw.badge({ x: x + 62, y: 244, r: 26, engine: AG })}<text class="aex-t" x="${x + 102}" y="252">${name}</text>`;
+      g += `<g class="aex-row" id="attR${i}a"><text class="aex-c k" x="${x + 34}" y="306">${on}</text></g>`;
+      g += `<g class="aex-row" id="attR${i}b"><text class="aex-c" x="${x + 34}" y="338">${act}</text></g>`;
+      g += `<g class="aex-chip" id="attR${i}c" style="--c:#79c0ff"><rect x="${x + 34}" y="358" width="300" height="44" rx="10"/><text class="aex-c" x="${x + 50}" y="386">${out}</text></g>`;
+      g += `<text class="aex-st" id="attR${i}s" x="${x + 412}" y="386" text-anchor="end"></text></g>`;
+    });
+    // hand-offs between the runs: typed inputs forward, a completion signal next
+    const HAND = [
+      ["attH0", 515, "TYPED INPUTS", ["issue: 88", "tracker_id: t-7", "hint: retry race"]],
+      ["attH1", 1105, "COMPLETION SIGNAL", ["workflow_run", "conclusion: success", "artifact = data"]],
+    ];
+    HAND.forEach(([id, cx, t, lines]) => {
+      g += `<g class="aex-chip" id="${id}" style="--c:#ab7df8"><rect x="${cx - 150}" y="0" width="300" height="130" rx="14"/><text class="sfl-title" x="${cx - 132}" y="30">${t}</text>`;
+      lines.forEach((l, j) => (g += `<text class="aex-c" x="${cx - 132}" y="${62 + j * 26}">${l}</text>`));
+      g += `</g>`;
+    });
+    // the safe-output configuration that authorizes the dispatch
+    const SO = [
+      [0, "safe-outputs:", " k"],
+      [1, "dispatch-workflow:", ""],
+      [2, "workflows: [fix-agent]", ""],
+      [2, "max: 1", ""],
+    ];
+    g += `<g class="sfl-box on" id="attS"><rect class="sfl-card" x="0" y="474" width="1620" height="140" rx="14"/>`;
+    SO.forEach(([ind, t, c], i) => (g += `<text class="aex-c${c}" x="${24 + ind * 22}" y="${506 + i * 26}">${t}</text>`));
+    g += `<text class="aex-c" x="560" y="510">allowlisted target · validated at compile time</text><text class="aex-c" x="560" y="540">each dispatch is a new run with its own boundary</text>`;
+    g += `<text class="aex-c" x="560" y="570">results pass as structured data, never as instructions</text><text class="aex-d" x="1600" y="598" text-anchor="end">call-workflow: compile-time fan-out inside one run</text></g>`;
+    const WIRES = [
+      ["attW0", "M440 305 L590 305"],
+      ["attW1", "M1030 305 L1180 305"],
+    ];
+    for (const [id, d] of WIRES) g += `<path class="fm-wire p" id="${id}" d="${d}" marker-end="url(#attP)"/>`;
+    g += `<circle class="fm-dot att-dot" r="8" fill="#ab7df8"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg aex-svg att-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      dot = svg.querySelector(".att-dot");
+    const ease = aw.ease;
+    const setT = (id, t, c = "") => {
+      const x = $(id);
+      x.textContent = t;
+      x.setAttribute("class", "aex-st" + (c ? " " + c : ""));
+    };
+    // each run: [start, trigger row, action row, safe output, done]
+    const T = i => 600 + i * 4200;
+    const FLY = [
+      ["attW0", T(0) + 2700, T(1) - 200, "attH0"],
+      ["attW1", T(1) + 2700, T(2) - 200, "attH1"],
+    ];
+    const CYC = T(3) + 2000;
+    let t0 = 0,
+      cyc = -1,
+      seen = new Set();
+    const fire = (name, fn) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      fn();
+    };
+    const reset = () => {
+      seen = new Set();
+      svg.querySelectorAll(".on, .done").forEach(x => x.classList.remove("on", "done"));
+      $("attS").classList.add("on");
+      RUNS.forEach((_, i) => setT(`attR${i}s`, ""));
+      dot.style.opacity = 0;
+    };
+    slides.push({
+      group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "A real dispatch to a worker agent",
+        file: ".github/workflows/code-scanning-dispatcher.md",
+        first: 45,
+        lines: ["safe-outputs:", "  github-token: ${{ secrets.GITHUB_TOKEN }}", "  dispatch-workflow:", "    workflows: [code-scanning-fixer-worker]", "    target-ref: ${{ github.event.repository.default_branch }}", "    max: 1"],
+        mark: [47, 48],
+        note: "The dispatcher agent may start one code-scanning-fixer-worker run on the default branch through the dispatch-workflow safe output.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
+      },
+      notes:
+        "What: An illustrative chain with synthetic numbers. A triage agent requests a fix through the dispatch_workflow safe output; the target is allowlisted, dispatches are capped, and a trusted job makes the call with typed inputs. The fix agent runs separately with its own token, permissions and firewall, and its completion lets a verify agent proceed.\nWhy: Small agents with narrow permissions are easier to secure and audit than one doing everything. Upstream data is untrusted, never instructions.\nWhen: Chain agents when steps need different permissions or models; use call-workflow to fan out within one run.",
+      enter() {
+        t0 = 0;
+        cyc = -1;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        if (c !== cyc) {
+          cyc = c;
+          reset();
+        }
+        for (let i = 0; i < 3; i++) {
+          const a = T(i);
+          if (u >= a)
+            fire("r" + i, () => {
+              $("attR" + i).classList.add("on");
+              $(`attR${i}a`).classList.add("on");
+              setT(`attR${i}s`, "running", "b");
+              sfx.pop(i);
+            });
+          if (u >= a + 900)
+            fire("b" + i, () => {
+              $(`attR${i}b`).classList.add("on");
+              sfx.key(0.6);
+            });
+          if (u >= a + 1900)
+            fire("c" + i, () => {
+              $(`attR${i}c`).classList.add("on");
+              sfx.key(0.8);
+            });
+          if (u >= a + 2500)
+            fire("d" + i, () => {
+              $("attR" + i).classList.add("done");
+              setT(`attR${i}s`, "✓ done", "ok");
+              if (i === 2) sfx.compile();
+              else sfx.notify(false);
+            });
+        }
+        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
+        dot.style.opacity = 0;
+        FLY.forEach(([wid, a, b, hid], k) => {
+          if (u >= a - 400) fire("h" + k, () => $(hid).classList.add("on"));
+          if (u >= a && u < b) {
+            const p = $(wid),
+              q = p.getPointAtLength(p.getTotalLength() * ease((u - a) / (b - a)));
+            p.classList.add("hot");
+            dot.style.opacity = 1;
+            dot.setAttribute("cx", q.x);
+            dot.setAttribute("cy", q.y);
+          }
+        });
+      },
+      el: h(
+        "section",
+        { class: "slide att" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "dispatch-workflow · typed inputs · workflow_run · call-workflow"), h("h2", {}, letters("Agents "), letters("Trigger Agents", "l-grad"))),
+        svg,
+        h("div", { class: "aex-foot" }, h("b", {}, "Hand off explicitly"), " · every agent in its own run, every dispatch through a safe output")
+      ),
+    });
+  }
+
+  // Ephemerals: agent output carries its own end; close-older replaces reports, expires closes discussions and draft PRs, hide-older collapses comments and stop-after ends a schedule, so open agent items stay flat
+  {
+    resetIndex();
+    const DAYS = 21,
+      DW = 32,
+      TX = 350,
+      START = 1200,
+      DAY = 560,
+      CYC = START + DAYS * DAY + 3400,
+      STOP = 18;
+    // lanes: [safe output or trigger, front matter, colour]
+    const LANES = [
+      ["create-issue", "close-older-issues: true", "#79c0ff"],
+      ["create-issue", "deduplicate-by-title: 1", "#a5d6ff"],
+      ["create-discussion", "expires: 3", "#79c0ff"],
+      ["add-comment", "hide-older-comments: true", "#a5d6ff"],
+      ["create-pull-request", "expires: 14", "#79c0ff"],
+      ["on: daily", `stop-after: +${STOP}d`, "#ffa657"],
+    ];
+    // items: [lane, start day, end day (null = still open), end kind, label, cleanup log line]
+    const ITEMS = [
+      [0, 0, 7, "rep", "weekly report #31", "⇢ #38 closes #31 · not planned"],
+      [0, 7, 14, "rep", "weekly report #38", "⇢ #45 closes #38 · not planned"],
+      [0, 14, null, "", "weekly report #45"],
+      [1, 3, null, "", "flaky test: cart"],
+      [1, 8, 8.5, "dup", "flaky test: carts", "⊘ duplicate title dropped · distance 1"],
+      [1, 15, 15.5, "dup", "Flaky test: cart", "⊘ duplicate title dropped · exact"],
+      [4, 2, 16, "exp", "draft: bump deps", "✕ draft PR closed · 14 days"],
+      [4, 17, null, "", "draft: bump deps"],
+      ...[1, 5, 9, 13, 17].map(d => [2, d, d + 3, "exp", "status", "✕ discussion closed · OUTDATED"]),
+      ...[2, 6, 10, 12, 16, 19].map((d, i, a) => [3, d, a[i + 1] ?? null, a[i + 1] ? "hid" : "", "💬", "▽ older comment hidden · outdated"]),
+    ];
+    const lanes = LANES.map(([k, f, c], i) => h("div", { class: "eph-lane", "--c": c, style: { top: `${56 + i * 76}px` } }, h("div", { class: "k" }, k), h("div", { class: "f" }, f)));
+    const bars = ITEMS.map(([ln, s, , , label]) => {
+      const b = h("div", { class: "eph-bar", style: { left: `${TX + s * DW}px` } }, label);
+      lanes[ln].append(b);
+      return b;
+    });
+    const runs = Array.from({ length: STOP }, (_, d) => {
+      const r = h("div", { class: "eph-run", style: { left: `${TX + d * DW + 9}px` } });
+      lanes[5].append(r);
+      return r;
+    });
+    const stop = h("div", { class: "eph-stop", style: { left: `${TX + STOP * DW + 4}px` } }, "■ stopped");
+    lanes[5].append(stop);
+    const now = h("div", { class: "eph-now" });
+    const board = h(
+      "div",
+      { class: "eph-board", "--c": "#8b949e", "--i": 0 },
+      h("i", {}, "SAFE OUTPUTS · 21 DAYS"),
+      h(
+        "div",
+        { class: "eph-axis" },
+        [0, 7, 14, 21].map(d => h("span", { style: { left: `${d * DW}px` } }, d ? `day ${d}` : "day 0"))
+      ),
+      lanes,
+      now
+    );
+    const dayNo = h("span", {}, "0");
+    const without = h("b", { "--sc": "#ffa657" }, "0"),
+      withE = h("b", { "--sc": "#79c0ff" }, "0");
+    const log = h("div", { class: "eph-log" });
+    const side = h(
+      "div",
+      { class: "eph-side", "--c": "#79c0ff", "--i": 1 },
+      h("i", {}, "ASKING FOR HUMAN ATTENTION"),
+      h("h3", {}, "Day ", dayNo),
+      h("div", { class: "eph-stat" }, "without ephemerals", without),
+      h("div", { class: "eph-stat" }, "with ephemerals", withE),
+      h("i", { style: { display: "block", marginTop: "18px" } }, "CLEANUP LOG"),
+      log
+    );
+    const el = h(
+      "section",
+      { class: "slide eph" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Human attention is precious · don't waste it"), h("h2", {}, letters("Ephemerals", "l-grad"))),
+      board,
+      side,
+      h("div", { class: "eph-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "MARKER"), h("span", {}, "- [", h("b", {}, "x"), "] expires <!-- gh-aw-expires: … --> · uncheck to keep it · agentics-maintenance.yml closes it"))
+    );
+    let t0 = 0,
+      cyc = -1,
+      seen = new Set();
+    const fire = (name, fn) => {
+      if (seen.has(name)) return;
+      seen.add(name);
+      fn();
+    };
+    const say = line => {
+      log.prepend(h("div", {}, line));
+      while (log.children.length > 5) log.lastChild.remove();
+    };
+    slides.push({
+      group: "engineering",
+      evidence: {
+        kind: "yaml",
+        title: "Real outputs that carry their own end",
+        file: ".github/workflows/daily-news.md",
+        first: 65,
+        lines: ["  create-discussion:", "    expires: 3d", '    category: "daily-news"', "    max: 1", "    close-older-discussions: true"],
+        mark: [66, 69],
+        note: "expires closes the discussion after three days, and close-older-discussions closes the previous report when a new one is posted.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69",
+      },
+      notes:
+        "What: Three illustrative weeks with synthetic issues: agents try to write nineteen items and only four still need attention. close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that a maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource.\nWhen: Give every recurring output an end; for low-stakes reports, consider discussions or a side repository.",
+      enter() {
+        t0 = 0;
+        cyc = -1;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        if (c !== cyc) {
+          cyc = c;
+          seen = new Set();
+          bars.forEach(b => {
+            b.className = "eph-bar";
+            b.style.width = "0px";
+          });
+          runs.forEach(r => r.classList.remove("on"));
+          stop.classList.remove("on");
+          log.replaceChildren();
+        }
+        const day = Math.max(0, Math.min(DAYS, (u - START) / DAY));
+        let made = 0,
+          open = 0;
+        ITEMS.forEach(([, s, end, kind, , line], i) => {
+          if (day < s) return;
+          made++;
+          const b = bars[i],
+            done = end !== null && day >= end;
+          if (!done && kind !== "dup") open++;
+          b.style.width = kind === "dup" ? `${5.5 * DW}px` : `${Math.max(DW * 0.8, ((done ? end : day) - s) * DW)}px`;
+          fire("c" + i, () => (b.classList.add("on"), sfx.pop(i % 8)));
+          if (done)
+            fire("e" + i, () => {
+              b.classList.add(kind);
+              say(line);
+              if (kind === "exp" || kind === "dup") sfx.step(-1);
+              else sfx.key(0.7);
+            });
+        });
+        runs.forEach((r, d) => day >= d && fire("r" + d, () => r.classList.add("on")));
+        if (day >= STOP)
+          fire("stop", () => {
+            stop.classList.add("on");
+            say("■ daily schedule stopped · stop-after");
+            sfx.notify(false);
+          });
+        dayNo.textContent = Math.floor(day);
+        without.textContent = made;
+        withE.textContent = open;
+        now.style.left = `${378 + day * DW}px`;
+      },
+      el,
+    });
+  }
+
+  // Unified Agent Session: engine, gateway, firewall, safe outputs and jobs land in one ordered, provenance-tagged, redacted aw_session.jsonl that audit (OBOM), graders, search and debugging read
+  {
+    resetIndex();
+    const VW = 1700,
+      VH = 680;
+    const ico = aw.icon;
+    const esc = aw.esc;
+    // each loop replays the run with another agent engine: same events, same schema
+    const ENGS = ["copilot", "claude", "codex", "pi"];
+    const SRC = [
+      ["copilot", "agent engine", ""],
+      ["tasklist", "MCP gateway", "tool calls · RPC"],
+      ["shieldCheck", "AWF firewall", "HTTP · tokens"],
+      ["pr", "safe outputs", "request · result"],
+      ["github", "workflow jobs", "versions · results"],
+    ];
+    // synthetic session lines: [source index (-1 collector, -2 graders), provenance tag, event type, detail]
+    const LINES = [
+      [-1, "collector", "session.format", "version 1"],
+      [4, "job", "workflow.info", "engine copilot"],
+      [0, "engine", "assistant.message", "plan the triage"],
+      [0, "engine", "tool.execution_start", "bash · gh issue"],
+      [1, "mcpg", "mcp.tool_call", "issue_read"],
+      [2, "awf", "firewall.http_access", "pypi.org · 200"],
+      [2, "awf", "firewall.token_usage", "in 41k · out 3k"],
+      [0, "engine", "tool.execution_complete", "exit 0"],
+      [3, "safe", "safe_output.request", "add_labels"],
+      [3, "safe", "safe_output.result", "labels added"],
+      [4, "job", "workflow.job_result", "agent · success"],
+      [-2, "graders", "grader.result", "tool-success 0.96"],
+    ];
+    const USES = [
+      [
+        "AUDIT · OBOM",
+        [
+          ["k", "gh aw audit → run.obom.cdx.json"],
+          ["ok", "✓ observed engine · model · digests"],
+          ["ok", "↗ BOM-Link to the compiled SBOM"],
+        ],
+      ],
+      [
+        "GRADERS",
+        [
+          ["k", "tool-success-rate 0.96 · loops 0"],
+          ["k", "context-growth 1.4× · retries 1"],
+          ["ok", "✓ deterministic · no model calls"],
+        ],
+      ],
+      [
+        "SEARCH",
+        [
+          ["k", 'audit --search "blocked domain"'],
+          ["ok", "✓ BM25 over session evidence"],
+          ["ok", "✓ local · no model calls"],
+        ],
+      ],
+      [
+        "DEBUG · COMPARE",
+        [
+          ["k", "logs · audit · audit-diff over MCP"],
+          ["ok", "✓ one schema for every engine"],
+          ["ok", "✓ agents read other agents' runs"],
+        ],
+      ],
+    ];
+    const srcY = s => 140 + s * 100,
+      rowY = i => 138 + i * 37,
+      useY = c => 76 + c * 146,
+      outY = c => 190 + c * 100;
+    let g = `<defs>${aw.arrows("uas")}</defs>`;
+    g += aw.lanes(
+      [
+        [0, 370, "SOURCES"],
+        [370, 1010, "UNIFIED SESSION"],
+        [1010, VW, "READERS"],
+      ],
+      { id: "uasLane", width: VW, height: VH }
+    );
+    // wires: source → session line, session → reader, graders → published grader.result
+    LINES.forEach(([s], i) => {
+      if (s < 0) return;
+      const y1 = srcY(s),
+        y2 = rowY(i) - 6;
+      g += `<path class="fm-wire p" id="uasI${i}" d="M340 ${y1} C 372 ${y1}, 366 ${y2}, 398 ${y2}" marker-end="url(#uasP)"/>`;
+    });
+    USES.forEach((_, c) => {
+      const y1 = outY(c),
+        y2 = useY(c) + 68;
+      g += `<path class="fm-wire b" id="uasO${c}" d="M982 ${y1} C 1012 ${y1}, 1008 ${y2}, 1036 ${y2}" marker-end="url(#uasB)"/>`;
+    });
+    const gy = rowY(LINES.length - 1) - 6;
+    g += `<path class="fm-wire b" id="uasG" d="M1040 ${useY(1) + 110} C 1004 ${useY(1) + 110}, 1010 ${gy}, 984 ${gy}" marker-end="url(#uasB)"/>`;
+    // sources
+    SRC.forEach(([n, t, d], s) => {
+      const y = srcY(s),
+        mark = s ? ico(n, 56, y, 30) : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}">${aw.badge({ x: 56, y, r: 22, engine: a })}</g>`).join(""),
+        sub = s ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>` : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}">${aw.badge({ x: 100 + j * 32, y: y + 15, r: 12, engine: a, size: 15, dy: 0 })}</g>`).join("");
+      g += `<g class="mc-chip" id="uasSrc${s}"><rect x="20" y="${y - 36}" width="320" height="72" rx="10"/>${mark}<text class="mc-n" x="88" y="${y - 6}">${t}</text>${sub}</g>`;
+    });
+    g += `<text class="mc-eng" x="180" y="${srcY(4) + 74}">+ Gemini · LangGraph · custom</text>`;
+    // the unified session record
+    g += `<g class="sfl-box" id="uasRec"><rect class="sfl-card" x="400" y="76" width="580" height="540" rx="14"/><text class="sfl-title" x="418" y="106">usage/aw_session.jsonl</text><text class="mc-cap uas-r" x="962" y="106">1 line = 1 event</text>`;
+    LINES.forEach(([s, src, ev, dt], i) => {
+      const y = rowY(i);
+      g += `<g class="uas-ln${s === -2 ? " gr" : ""}" id="uasL${i}"><rect x="408" y="${y - 24}" width="564" height="34" rx="5"/><text class="src" x="418" y="${y - 1}">${src}</text><text class="ev" x="504" y="${y}">${ev}</text><text class="dt" x="752" y="${y}">${esc(dt)}</text></g>`;
+    });
+    g += `<text class="mc-cap" x="690" y="596">time-ordered · provenance · secrets redacted</text></g>`;
+    // readers
+    USES.forEach(([title, rows], c) => {
+      const y = useY(c);
+      g += `<g class="sfl-box" id="uasUse${c}"><rect class="sfl-card" x="1040" y="${y}" width="652" height="134" rx="12"/><text class="sfl-title" x="1058" y="${y + 28}">${title}</text>`;
+      rows.forEach(([k, t], i) => (g += `<g class="sfl-row mc-find"><text class="${k}" x="1058" y="${y + 60 + i * 28}">${esc(t)}</text></g>`));
+      g += `</g>`;
+    });
+    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "fm-svg ao-svg");
+    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
+    svg.style.setProperty("--c", "#ab7df8");
+    svg.innerHTML = g;
+    const $ = id => svg.querySelector("#" + id),
+      dot = svg.querySelector(".mra-dot"),
+      lanes = [0, 1, 2].map(i => $("uasLane" + i)),
+      lines = LINES.map((_, i) => $("uasL" + i)),
+      srcs = SRC.map((_, s) => $("uasSrc" + s)),
+      uses = USES.map((_, c) => $("uasUse" + c)),
+      finds = uses.map(u => [...u.querySelectorAll(".mc-find")]),
+      rec = $("uasRec"),
+      engs = ENGS.map((_, j) => [$("uasEng" + j), $("uasMini" + j)]),
+      engTags = LINES.map((l, i) => (l[1] === "engine" ? lines[i].querySelector(".src") : null)).filter(Boolean),
+      infoDt = lines[1].querySelector(".dt");
+    const useEngine = j => {
+      engs.forEach(([big, mini], k) => (big.classList.toggle("on", k === j), mini.classList.toggle("on", k === j)));
+      engTags.forEach(x => (x.textContent = ENGS[j]));
+      infoDt.textContent = "engine " + ENGS[j];
+    };
+    const ease = aw.ease;
+    // [kind, index, duration]: ROW appears, IN source → line, OUT session → reader, FIND reader rows, BACK graders → line
+    const SEQ = [["ROW", 0, 700]];
+    for (let i = 1; i < LINES.length - 1; i++) SEQ.push(["IN", i, 760]);
+    USES.forEach((_, c) => {
+      SEQ.push(["OUT", c, 900], ["FIND", c, 1500]);
+      if (c === 1) SEQ.push(["BACK", LINES.length - 1, 1000]);
+    });
+    const START = 600,
+      HOLD = 3200,
+      T = [];
+    let END = START;
+    for (const s of SEQ) {
+      T.push(END);
+      END += s[2];
+    }
+    const CYC = END + HOLD;
+    const wire = ([kind, i]) => $(kind === "IN" ? "uasI" + i : kind === "OUT" ? "uasO" + i : "uasG");
+    let t0 = 0,
+      cyc = -1,
+      done = 0,
+      popK = -1,
+      shown = 0,
+      hotWire = null,
+      hotLine = null;
+    const mark = el => {
+      if (hotLine && hotLine !== el) hotLine.classList.remove("hot");
+      hotLine = el;
+      el.classList.add("seen", "hot");
+    };
+    const finish = ([kind, i]) => {
+      if (kind === "ROW" || kind === "IN" || kind === "BACK") {
+        lines[i].classList.add("seen");
+        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
+      } else {
+        uses[i].classList.add("on");
+        lanes[2].classList.add("on");
+        if (kind === "FIND") finds[i].forEach(r => r.classList.add("seen"));
+      }
+    };
+    slides.push({
+      group: "engineering",
+      experimental: "graders",
+      notes:
+        "What: Illustrative, synthetic run, replayed with Copilot, Claude, Codex and Pi. The unified agent session (UAS) is one JSONL file per run, usage/aw_session.jsonl: every engine, the Model Context Protocol (MCP) tool gateway, the Agent Workflow Firewall (AWF), safe outputs and jobs add time-ordered events tagged with their source, secrets redacted.\nWhy: Every reader shares that record. Audit builds an operational bill of materials (OBOM) linked to the compiled software bill of materials (SBOM); experimental graders score it without model calls; search and debugging tools read it.\nWhen: Open it whenever you audit, grade or compare runs.",
+      enter() {
+        t0 = 0;
+        cyc = -1;
+      },
+      tick(t) {
+        if (!t0) t0 = t;
+        const e = t - t0,
+          c = Math.floor(e / CYC),
+          u = e % CYC;
+        if (c !== cyc) {
+          cyc = c;
+          svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
+          useEngine(c % ENGS.length);
+          lanes[0].classList.add("on");
+          lanes[1].classList.add("on");
+          rec.classList.add("on");
+          done = 0;
+          popK = -1;
+          shown = 0;
+          hotWire = hotLine = null;
+        }
+        if (u < START || u >= END) {
+          dot.style.opacity = 0;
+          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
+          if (u >= END) while (done < SEQ.length) finish(SEQ[done++]);
+          return;
+        }
+        let k = 0;
+        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
+        while (done < k) finish(SEQ[done++]);
+        const step = SEQ[k],
+          [kind, i, dur] = step,
+          f = (u - T[k]) / dur;
+        if (kind === "ROW" || kind === "FIND") {
+          dot.style.opacity = 0;
+          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
+          if (kind === "ROW") {
+            mark(lines[i]);
+            if (popK !== k) ((popK = k), sfx.key());
+          } else {
+            finish(["OUT", i]);
+            finds[i].forEach((r, j) => r.classList.toggle("seen", f >= (j + 0.3) / finds[i].length));
+            const n = finds[i].filter(r => r.classList.contains("seen")).length;
+            if (n !== shown) {
+              shown = n;
+              if (n) sfx.pop(3 + n);
+            }
+          }
+          return;
+        }
+        shown = 0;
+        const path = wire(step);
+        if (hotWire !== path) {
+          if (hotWire) hotWire.classList.remove("hot");
+          hotWire = path;
+          path.classList.add("hot");
+          sfx.pop(k % 8);
+        }
+        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
+        const n = path.getTotalLength(),
+          q = path.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
+        dot.style.opacity = 1;
+        dot.setAttribute("cx", q.x);
+        dot.setAttribute("cy", q.y);
+        dot.setAttribute("fill", kind === "IN" ? "#ab7df8" : "#4493f8");
+        if (f >= 0.8 && popK !== k) {
+          popK = k;
+          if (kind === "OUT") finish(step);
+          else mark(lines[i]);
+        }
+      },
+      key: "uas",
+      el: h(
+        "section",
+        { class: "slide uas" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "usage/aw_session.jsonl · one record per run · every engine"), h("h2", {}, letters("Unified "), letters("Agent Session", "l-grad"))),
+        svg
+      ),
+    });
+  }
+
+  // Agents that debug agents: an agent calls the agentic-workflows MCP server to trace one synthetic run: logs finds it among the workflow's runs, audit reads its unified session and names the missing tool, the agent fixes the front matter and recompiles, and audit-diff on the next run confirms the fix
+  {
+    resetIndex();
+    // the calls the agent makes, one per step (pkg/cli/mcp_tools_privileged.go, mcp_tools_readonly.go)
+    const CALL = [
+      "",
+      'logs { workflow_name: "triage", count: 6 }',
+      'audit { run_id: "1842" }',
+      'audit { run_id: "1842" }',
+      'compile { workflows: ["triage.md"] }',
+      'audit-diff { base_run_id: "1842", compare_run_ids: ["1851"] }',
+    ];
+    const SAY = [
+      "A triage run stopped short overnight. Ask any agent to find out why.",
+      "logs lists the workflow's recent runs: one of six did not finish.",
+      "audit opens that run's session: bash refused jq, and the agent reported a missing tool.",
+      "audit names the cause and the fix: Tools Not Available, so add jq to the workflow's tools.",
+      "The agent adds jq to the bash allow-list and recompiles the lock file.",
+      "audit-diff on the next run confirms it: jq ran, nothing is missing, and the run finished.",
+    ];
+    const N = SAY.length - 1;
+    // synthetic runs: [id, engine, ok, duration]
+    const RUNS = [
+      ["1837", "copilot", 1, "3m 52s"],
+      ["1838", "copilot", 1, "4m 10s"],
+      ["1839", "claude", 1, "3m 41s"],
+      ["1840", "copilot", 1, "4m 02s"],
+      ["1841", "codex", 1, "3m 58s"],
+      ["1842", "copilot", 0, "2m 19s"],
+    ];
+    // one run's unified session: [time, kind, text, state]
+    const EV = [
+      ["00:08", "model", "read issue #412 and plan", ""],
+      ["00:27", "tool", "github · issue_read", "ok"],
+      ["00:44", "tool", "bash · cat payload.json", "ok"],
+      ["01:02", "tool", "bash · jq '.labels' payload.json", "ko"],
+      ["01:06", "output", 'report_missing_tool { tool: "jq" }', "ko"],
+      ["01:11", "output", "report_incomplete", "ko"],
+    ];
+
+    const callT = h("span", { class: "dbg-call-t" }, "");
+    const bar = h("div", { class: "dbg-bar" }, h("b", {}, "agent ›"), callT, h("small", {}, "gh aw mcp-server · SYNTHETIC RUNS"));
+
+    const panel = (n, name, sub, ...kids) => h("div", { class: "dbg-p" }, h("div", { class: "dbg-ph" }, h("i", {}, String(n)), h("b", {}, name), h("small", {}, sub)), ...kids);
+
+    const runRows = RUNS.map(([id, eng, ok, dur]) =>
+      h("div", { class: "dbg-run" + (ok ? "" : " bad"), role: "listitem" }, h("b", {}, "#" + id), h("span", {}, eng), h("em", {}, dur), h("i", { "aria-label": ok ? "completed" : "incomplete" }, ok ? "✓" : "✕"))
+    );
+    const p1 = panel(1, "logs", "triage · last 6 runs", h("div", { class: "dbg-runs", role: "list" }, runRows), h("p", { class: "dbg-foot" }, "Every engine's runs, one schema."));
+
+    const evRows = EV.map(([tm, k, t, st]) => h("div", { class: "dbg-ev " + st, role: "listitem" }, h("em", {}, tm), h("span", { class: "dbg-k" }, k), h("span", {}, t), h("i", { "aria-hidden": "true" }, st === "ok" ? "✓" : st === "ko" ? "✕" : "")));
+    const find = h(
+      "div",
+      { class: "dbg-find" },
+      h("div", {}, h("small", {}, "KEY FINDING"), h("b", {}, "Tools Not Available"), h("span", {}, "Missing tools: jq")),
+      h("div", {}, h("small", {}, "RECOMMENDATION"), h("b", {}, "Add missing tools to workflow configuration"))
+    );
+    const p2 = panel(2, "audit", "run #1842 · unified session", h("div", { class: "dbg-evs", role: "list" }, evRows), find);
+
+    const diff = h(
+      "pre",
+      { class: "dbg-diff", "aria-label": "Front matter change in triage.md" },
+      h("span", { class: "dbg-fn" }, ".github/workflows/triage.md"),
+      h("span", {}, " tools:"),
+      h("span", {}, "   bash:"),
+      h("span", { class: "del" }, '-    ["cat", "grep"]'),
+      h("span", { class: "add" }, '+    ["cat", "grep", "jq"]')
+    );
+    const comp = h("div", { class: "dbg-ok" }, h("i", {}, "✓"), h("span", {}, "compiled triage.lock.yml"));
+    const cmp = h(
+      "div",
+      { class: "dbg-cmp" },
+      h("small", {}, "AUDIT-DIFF · #1842 → #1851"),
+      ...[
+        ["bash · jq", "denied", "ran"],
+        ["missing tools", "1", "0"],
+        ["run", "incomplete", "finished"],
+      ].map(([k, a, b]) => h("div", {}, h("span", {}, k), h("s", {}, a), h("b", {}, "→ " + b)))
+    );
+    const p3 = panel(3, "fix", "front matter · recompile · verify", diff, comp, cmp);
+
+    const panels = h("div", { class: "dbg-ps" }, p1, p2, p3);
+    const say = h("p", { class: "dbg-say", "aria-live": "polite" }, SAY[0]);
+    const el = h(
+      "section",
+      { class: "slide dbg" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agents that debug agents · the agentic-workflows MCP server"), h("h2", { class: "dbg-h" }, letters("An agent traces a run "), letters("to its fix", "l-grad"))),
+      bar,
+      panels,
+      say
+    );
+
+    const HOLD = 3600,
+      START = 1600;
+    let step = 0,
+      at = 0,
+      now = 0,
+      auto = true;
+    const go = (s, quiet) => {
+      step = s;
+      at = now;
+      [p1, p2, p3].forEach((p, i) => {
+        const n = i === 0 ? 1 : i === 1 ? 2 : 4;
+        p.classList.toggle("in", s >= n);
+        p.classList.toggle("on", s >= n && (i === 0 ? s === 1 : i === 1 ? s === 2 || s === 3 : s >= 4));
+      });
+      runRows[5].classList.toggle("hot", s >= 1);
+      el.classList.toggle("drill", s >= 2);
+      evRows.forEach(r => r.classList.toggle("in", s >= 2));
+      find.classList.toggle("in", s >= 3);
+      diff.classList.toggle("in", s >= 4);
+      comp.classList.toggle("in", s >= 4);
+      cmp.classList.toggle("in", s >= 5);
+      callT.textContent = CALL[s] || "find out why triage run #1842 stopped";
+      bar.classList.toggle("idle", !s);
+      say.textContent = SAY[s];
+      el.classList.toggle("fin", s === N);
+      if (quiet) return;
+      if (s === N) sfx.notify(false);
+      else if (s) sfx.pop(Math.min(12, s * 2));
+    };
+
+    slides.push({
+      id: "agents-that-debug-agents",
+      group: "engineering",
+      under: "uas",
+      evidence: {
+        kind: "yaml",
+        title: "A real agent that debugs agents",
+        file: ".github/workflows/aw-failure-investigator.md",
+        first: 379,
+        lines: [
+          "## Mission",
+          "",
+          "1. Find recent failures from agentic workflows in the last 6 hours.",
+          "2. Correlate findings with currently open `agentic-workflows` issues.",
+          "3. Perform large-scale failure analysis using logs + audit + audit-diff.",
+        ],
+        mark: [383],
+        note: "This workflow's mission analyses other workflows' failures with the agentic-workflows MCP logs, audit and audit-diff tools.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L379-L383",
+      },
+      notes:
+        "What: Illustrative: synthetic runs, timings and session events. gh aw mcp-server exposes the CLI as MCP tools to any agent (Copilot, Claude, Codex; IDE, terminal or a workflow). logs lists a workflow's runs, audit reads one run's unified session and returns key findings and recommendations (here Tools Not Available, from report_missing_tool), compile recompiles after the fix, and audit-diff compares the failed run with the next one.\nWhy: The agent reads the evidence and proposes the change, so nobody scrolls raw logs; the fix is a one-line front matter edit a person reviews.\nWhen: When a run fails, stops short or costs more than expected; aw-failure-investigator runs the same loop on a schedule.",
+      enter(dir) {
+        now = 0;
+        auto = dir > 0;
+        go(dir < 0 ? N : 0, true);
+      },
+      steps: () => [step, N],
+      onNext() {
+        auto = false;
+        if (step >= N) return false;
+        go(step + 1);
+        return true;
+      },
+      onPrev() {
+        auto = false;
+        if (step <= 0) return false;
+        go(step - 1);
+        return true;
+      },
+      tick(t) {
+        if (!now) at = t;
+        now = t;
+        if (auto && step < N && t - at > (step ? HOLD : START)) go(step + 1);
+      },
+      el,
+    });
+  }
   // Experiments, graders & evals: each run is assigned an A/B variant, graders measure it, evals judge it, and the analysis decides
   {
     resetIndex();
@@ -32632,7 +32331,7 @@
     security: ["Security", "Assume the agent is compromised"],
     process: ["Human agent processes", "Engineer processes, not code"],
     cost: ["FinOps", "More value, less tokens", "cost-optimization"],
-    engineering: ["Agentic Engineering", "Skip, remember, chain, measure"],
+    engineering: ["Agentic Engineering", "Reach, run, remember, measure"],
     enterprise: ["Enterprise", "Any agent, any provider, any scale"],
     cao: ["Central Agentic Ops", "CAO · gh cao · research prototype"],
     data: ["AW factory", "How gh-aw builds gh-aw"],

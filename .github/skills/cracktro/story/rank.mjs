@@ -70,6 +70,7 @@ export function signals(extract, slides) {
       animated: r.animated,
       evidence: r.evidence,
       illustrative: !!(slide?.illustrative || r.notesIllustrative),
+      frozen: !!slide?.frozen,
       words: r.words,
       marks: r.marks,
       numbers: r.numbers,
@@ -121,12 +122,13 @@ export function total(scores) {
 export function rank(records, scores) {
   const byId = new Map(records.map(r => [r.id, r]));
   return scores
-    .map(s => ({ ...s, total: total(s.scores), kind: byId.get(s.id)?.kind ?? "slide", heading: byId.get(s.id)?.heading ?? "", flags: byId.get(s.id)?.flags ?? [] }))
+    .map(s => ({ ...s, total: total(s.scores), kind: byId.get(s.id)?.kind ?? "slide", heading: byId.get(s.id)?.heading ?? "", frozen: !!byId.get(s.id)?.frozen, flags: byId.get(s.id)?.flags ?? [] }))
     .sort((a, b) => a.total - b.total || a.scores.thesis + a.scores.arc - (b.scores.thesis + b.scores.arc) || b.flags.length - a.flags.length || a.id.localeCompare(b.id));
 }
 
+// Remake candidates: slides only, never headers, the title or frozen slides.
 export function worst(ranked, n) {
-  return ranked.filter(r => r.kind === "slide").slice(0, n);
+  return ranked.filter(r => r.kind === "slide" && !r.frozen).slice(0, n);
 }
 
 export function table(rows) {
