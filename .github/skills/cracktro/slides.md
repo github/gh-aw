@@ -2014,12 +2014,12 @@ devices: highlight, direct-labels, annotation, evidence-drill
 
 #### Rank
 
-total: 56.1
-scores: thesis 1, arc 2, focus 2, encoding 2, evidence -, voice 2, memorability 1
-fingerprint: 3215f8a2be34
-ranked: 2026-12-06
-why: Thesis: topic label. Memorability: another front-matter-to-lock code panel, interchangeable with its neighbours.
-fix: Transform pipeline with travelling packets: four imports merge into one hashed lock and a conflicting 'with' sparks a compile error; title 'Review a component once; every workflow that imports it inherits it'.
+total: 72.7
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 2, voice 2, memorability 2
+fingerprint: c609a524ff59
+ranked: 2026-12-07
+why: The Peak (one reviewed edit leaves 5 importing locks STALE until recompiled) undercuts the heading's 'inherits it', so the title is no longer the slide's message at the last step; the draft.md import-conflict step is a side branch between build and Peak, and the six-chip MERGE RULES strip plus code chips push the last step to ~158 words that no caption covers.
+fix: Apply the slide-patterns.md before/after fan-out with a two-part action title, e.g. 'Review a component once; every importer inherits it at its next compile', move the import-conflict to a muted footnote or its own step after the Peak, and drop the MERGE RULES strip into the evidence drill so the stale cascade is the only accent at the end.
 
 ### Workflow Maintenance {#workflow-maintenance}
 
