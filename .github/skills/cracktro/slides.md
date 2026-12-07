@@ -2544,7 +2544,7 @@ composition: superposed
 animation: staged-transition
 devices: highlight, annotation, direct-labels, evidence-drill
 
-### Webhook gateway {#webhook-gateway}
+### Outside events arrive verified, batched and untrusted {#webhook-gateway}
 
 #### Notes
 
@@ -2552,18 +2552,29 @@ illustrative
 
 #### Summary
 
-Experimental: a hosted receiver, a gh cao research prototype, authenticates external and GitHub events, matches declared subscriptions and dispatches verified batches to a workflow as untrusted input.
+Experimental: outside events reach an agent only through a hosted receiver, a gh cao research prototype you deploy, that verifies each delivery's signature, drops events no workflow subscribes to and batches one event family into a single repository dispatch; compiled jobs then check the sending App and an OIDC admission, and the agent reads the derived items as untrusted input.
 
 #### Keywords
 
-webhooks, external events, receiver, dispatch, integrations, CAO, gh cao, research prototype, show evidence
+webhooks, webhook gateway, external events, Jira, receiver, HMAC, signature verification, subscription, gateway-dispatch, on.gateway-dispatch, repository_dispatch, batching, gateway_provenance, gateway_admission, OIDC admission, context.items, untrusted input, prompt injection, trust boundary, boundary map, integrations, CAO, gh cao, research prototype, show evidence
 
 #### Captions
 
-- Events from outside GitHub are knocking, and an experimental webhook gateway answers the door.
-- It is a hosted receiver, a gh cao research prototype, that authenticates external and GitHub events.
-- And what happens once an incoming event has been verified?
-- It matches declared subscriptions and dispatches verified batches to a workflow, still treated as untrusted input.
+- How do those services' events reach a workflow? Through an experimental webhook gateway: a hosted receiver, a gh cao research prototype that you deploy.
+- Five Jira deliveries arrive. One has a bad signature and bounces; one is an event no workflow subscribes to, so it is dropped.
+- So does the agent get three separate events?
+- No. They travel as one batch of one kind; compiled jobs check the sending App, and the agent reads the items as untrusted data. Once a workflow runs, though, can you see what it did?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey, anomaly
+techniques: flow-diagram, illustration
+composition: single
+animation: progressive-reveal
+devices: annotation, direct-labels, highlight, evidence-drill
+continuity: keeps the enterprise band's shared boundary-diagram vocabulary (lit steps, travelling packets) so trust lines read the same from slide to slide
 
 ### Your traces go to your collector {#opentelemetry}
 

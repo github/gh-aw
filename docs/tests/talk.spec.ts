@@ -1048,7 +1048,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Agents find your costliest workflow in one read-only query", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
   ["Entra trades OIDC for Azure tokens", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
-  ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
+  ["Outside events arrive verified, batched and untrusted", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L44-L53"],
   ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
   ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   ["Issue Monster", "Real assign-to-agent gate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552"],
@@ -1333,9 +1333,9 @@ test("places the enterprise tracing, access and event slides beside their neighb
   expect(slideNo("Multi-repo PRs")).toBe(slideNo("GitHub App permissions") + 1);
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
   expect(slideNo("Entra trades OIDC for Azure tokens")).toBe(slideNo("Connectors") + 1);
-  expect(slideNo("Webhook gateway")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
+  expect(slideNo("Outside events arrive verified, batched and untrusted")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
   expect(slideNo("Connectors")).toBe(slideNo("OIDC token broker") + 1);
-  expect(slideNo("Your traces go to your collector")).toBe(slideNo("Webhook gateway") + 1);
+  expect(slideNo("Your traces go to your collector")).toBe(slideNo("Outside events arrive verified, batched and untrusted") + 1);
   expect(slideNo("SBOM and AgBOM")).toBe(slideNo("Distributed tracing") + 1);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -1344,7 +1344,7 @@ test("places the enterprise tracing, access and event slides beside their neighb
     ["GitHub App permissions", null],
     ["Multi-repo PRs", null],
     ["OIDC token broker", "Experimental"],
-    ["Webhook gateway", "Experimental"],
+    ["Outside events arrive verified, batched and untrusted", "Experimental"],
   ];
   for (const [heading, badge] of NEW) {
     const n = slideNo(heading);
@@ -1414,17 +1414,17 @@ test("marks every CAO slide as a research prototype", async ({ page }) => {
   );
   expect(slides.filter(s => s.badge).map(s => s.heading)).toEqual(["Central Agentic Ops", "Hyperscale Agentics", "Centralized campaigns", "AW maintenance", "Session data lake", "Agents find your costliest workflow in one read-only query"]);
   const cao = slides.filter(s => s.badge || s.cao);
-  expect(cao.map(s => s.heading)).toEqual(expect.arrayContaining(["Turn Intent into Value", "Webhook gateway"]));
+  expect(cao.map(s => s.heading)).toEqual(expect.arrayContaining(["Turn Intent into Value", "Outside events arrive verified, batched and untrusted"]));
   for (const { heading, text, badge } of cao) {
     expect(text, heading).toMatch(/research prototype/i);
-    if (badge || heading === "Webhook gateway") expect(SLIDES[slideNo(heading) - 1].summary, heading).toMatch(/research prototype/i);
+    if (badge || heading === "Outside events arrive verified, batched and untrusted") expect(SLIDES[slideNo(heading) - 1].summary, heading).toMatch(/research prototype/i);
   }
 });
 
 test("keeps the frame loop running through the routed steps of the enterprise diagrams", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  for (const heading of ["Distributed tracing", "Webhook gateway"]) {
+  for (const heading of ["Distributed tracing", "Outside events arrive verified, batched and untrusted"]) {
     await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     await expect(page.locator(".slide.active .xsv [data-s='7'].on").first()).toBeAttached({ timeout: 12_000 });
