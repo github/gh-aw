@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -194,7 +195,7 @@ func TestUpdateCommand_RemovedFlags(t *testing.T) {
 	setup := setupUpdateIntegrationTest(t)
 	defer setup.cleanup()
 
-	removedFlags := []string{"--merge", "--no-actions", "--audit", "--json"}
+	removedFlags := []string{"--merge", "--no-actions", "--audit"}
 
 	for _, flag := range removedFlags {
 		t.Run(flag, func(t *testing.T) {
@@ -207,6 +208,25 @@ func TestUpdateCommand_RemovedFlags(t *testing.T) {
 			assert.Contains(t, outputStr, "unknown flag", "Should report %s as unknown flag, output: %s", flag, outputStr)
 		})
 	}
+}
+
+func TestUpdateCommand_JSONOutput(t *testing.T) {
+	setup := setupUpdateIntegrationTest(t)
+	defer setup.cleanup()
+
+	cmd := exec.Command(setup.binaryPath, "update", "--json")
+	cmd.Dir = setup.tempDir
+	output, err := cmd.Output()
+	require.NoError(t, err)
+	var events []struct {
+		Event  string `json:"event"`
+		Status string `json:"status"`
+	}
+	require.NoError(t, json.Unmarshal(output, &events))
+	require.GreaterOrEqual(t, len(events), 2)
+	assert.Equal(t, "command_started", events[0].Event)
+	assert.Equal(t, "command_completed", events[len(events)-1].Event)
+	assert.Equal(t, "success", events[len(events)-1].Status)
 }
 
 func TestUpdateCommand_DryRunRequiresOrgOrEnterprise(t *testing.T) {

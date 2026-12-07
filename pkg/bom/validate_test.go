@@ -55,11 +55,11 @@ func TestValidateOfficialSchema(t *testing.T) {
 	}
 	for name, change := range tests {
 		t.Run(name, func(t *testing.T) {
-			assert.Error(t, Validate(mutateDocument(t, valid, change)), "official schema violation accepted")
+			require.Error(t, Validate(mutateDocument(t, valid, change)), "official schema violation accepted")
 		})
 	}
 	for _, bad := range []string{"null", "[]", "{}", "{", string(valid) + "{}"} {
-		assert.Error(t, Validate([]byte(bad)), "invalid document accepted: %s", bad)
+		require.Error(t, Validate([]byte(bad)), "invalid document accepted: %s", bad)
 	}
 	// Validation covers the full schema, not just the exporter's narrow subset.
 	enriched := mutateDocument(t, valid, func(d map[string]any) {
@@ -75,8 +75,8 @@ func TestValidateOfficialSchema(t *testing.T) {
 func TestCheckBinding(t *testing.T) {
 	in := sampleInput()
 	data := mustExport(t, in)
-	assert.Error(t, CheckBinding(data, []byte("wrong lock"), in.WorkflowHash), "wrong lock accepted")
-	assert.Error(t, CheckBinding(data, []byte("lock\n"), "wrong hash"), "wrong workflow accepted")
+	require.Error(t, CheckBinding(data, []byte("wrong lock"), in.WorkflowHash), "wrong lock accepted")
+	require.Error(t, CheckBinding(data, []byte("lock\n"), "wrong hash"), "wrong workflow accepted")
 	for _, change := range []func(map[string]any){
 		func(d map[string]any) { delete(d, "metadata") },
 		func(d map[string]any) {
@@ -107,9 +107,9 @@ func TestCheckBinding(t *testing.T) {
 			}
 		},
 	} {
-		assert.Error(t, CheckBinding(mutateDocument(t, data, change), []byte("lock\n"), in.WorkflowHash), "missing or ambiguous binding accepted")
+		require.Error(t, CheckBinding(mutateDocument(t, data, change), []byte("lock\n"), in.WorkflowHash), "missing or ambiguous binding accepted")
 	}
-	assert.Error(t, CheckBinding([]byte("invalid"), nil, ""), "invalid document accepted")
+	require.Error(t, CheckBinding([]byte("invalid"), nil, ""), "invalid document accepted")
 }
 
 func TestSerialNumber(t *testing.T) {
@@ -123,7 +123,7 @@ func TestSerialNumber(t *testing.T) {
 			}
 		})
 		_, err := SerialNumber(data)
-		assert.Error(t, err, "missing or invalid serial accepted")
+		require.Error(t, err, "missing or invalid serial accepted")
 	}
 }
 
@@ -137,7 +137,7 @@ func TestValidationErrorsDoNotEchoSecrets(t *testing.T) {
 
 func TestOfflineSchemas(t *testing.T) {
 	_, err := (offlineLoader{}).Load("https://example.com/not-embedded.schema.json")
-	assert.Error(t, err, "external schema loading must be disabled")
+	require.Error(t, err, "external schema loading must be disabled")
 	for _, path := range []string{"schema/bom-1.7.schema.json", "schema/spdx.schema.json", "schema/jsf-0.82.schema.json", "schema/cryptography-defs.schema.json"} {
 		_, err := schemas.ReadFile(path)
 		require.NoError(t, err, path)
