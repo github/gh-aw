@@ -2626,7 +2626,7 @@ composition: single
 animation: staged-transition, ambient
 devices: annotation, highlight, direct-labels, reference-line, evidence-drill
 
-### Distributed tracing {#distributed-tracing}
+### One trace id follows a task across three repositories and a rerun {#distributed-tracing}
 
 #### Notes
 
@@ -2634,18 +2634,29 @@ illustrative
 
 #### Summary
 
-One shared trace follows a task from its workflow runs and jobs through agent sessions, tool calls, retries and dispatched runs in other repositories, with outcomes and cost on every span.
+One OpenTelemetry trace id follows a task across repositories: dispatch passes it with the parent span and episode id in aw_context, each child hop records its caller as parent, a rerun records a new hop in the same episode, and AI credits sum to one number per trace.
 
 #### Keywords
 
-traces, spans, OpenTelemetry, cross-repo, cost, observability
+traces, distributed tracing, spans, OpenTelemetry, OTel, OTLP, trace id, trace propagation, aw_context, otel_trace_id, otel_parent_span_id, dispatch_workflow, cross-repo, cross-repository dispatch, allowed-repos, episode, gh-aw.episode.id, hop, gh-aw.hop.id, gh-aw.hop.parent_id, run_attempt, rerun, timeout, gh-aw.aic, AI credits, cost rollup, swimlane, observability, show evidence
 
 #### Captions
 
-- Tracing a task from start to finish, let's follow one shared trace.
-- That trace covers workflow runs and jobs, agent sessions, tool calls, retries and dispatched runs in other repositories.
-- And can you see what each step cost?
-- Yes, outcomes and cost are recorded on every span, so nothing hides in the gaps.
+- Can you follow one task across repositories? Yes: a triage run in one repository starts a trace, and when it dispatches fixes to two others, the trace id travels with them.
+- Each dispatched run joins that same trace and records its caller's hop as its parent, so the chain is never guessed.
+- And when one of them times out and gets rerun?
+- The rerun records attempt two as a new hop in the same episode, and the AI credits of all four hops add up to one number. You can count what it cost, but can you prove what actually ran?
+
+#### Visualization
+
+slide-type: diagram
+techniques: swimlane, big-number
+composition: single
+animation: progressive-reveal
+devices: annotation, direct-labels, highlight, evidence-drill
+analytical-intent: flow
+narrative-pattern: journey, anomaly
+continuity: keeps the enterprise band's shared lit-step and travelling-packet vocabulary, but swaps the previous slide's boundary map for repository swimlanes so the journey, not the export path, carries the message
 
 ### SBOM and AgBOM {#agentic-sbom}
 

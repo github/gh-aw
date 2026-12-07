@@ -4271,8 +4271,8 @@
   .xcap span { padding: 6px 12px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font-size: 16px; color: #c9d1d9; white-space: nowrap; }
   .active .xcap { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1.2s; }
   .dtr, .gap, .otb, .whg, .asb { --lg: #79c0ff; }
-  .whg .slide-head { top: 66px; }
-  .whg .slide-head h2 { font-size: 84px; line-height: .98; }
+  .whg .slide-head, .dtr .slide-head { top: 66px; }
+  .whg .slide-head h2, .dtr .slide-head h2 { font-size: 84px; line-height: .98; }
   /* --- OpenTelemetry: runs stream spans to your collector (stepped; data-step 0..3) --- */
   .otx { --lg: #79c0ff; }
   .otx .slide-head h2 { font-size: 96px; }
@@ -21906,116 +21906,106 @@
   // Escape text placed into SVG markup
   const xEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-  // Distributed tracing: one run's spans nest parent → child; dispatched workers in other repositories and a rerun
-  // attempt are independent executions joined by episode and hop attributes, and cost and outcomes roll up per episode
+  // Distributed tracing: a synthetic triage run dispatches fixes to two other repositories; aw_context carries the
+  // trace id, parent span and episode, each child records its caller's hop, a rerun becomes a new hop, and gh-aw.aic
+  // from every hop adds up to one number
   const pushTracingSlide = () => {
     resetIndex();
-    const X0 = 430,
-      SC = 6.5,
-      rowY = i => 112 + i * 38;
-    // [indent, label, start, end, colour, step, attribute, attribute side]
-    const ROWS = [
-      [0, "run · triage.lock.yml", 0, 100, "#4493f8", 0],
-      [1, "activation job", 0, 8, "#79c0ff", 1],
-      [1, "agent job", 8, 72, "#79c0ff", 1],
-      [2, "agent session", 10, 70, "#ab7df8", 2, "gh-aw.aic 3.4", 1],
-      [3, "mcp · search_issues", 16, 28, "#a5d6ff", 3],
-      [3, "mcp · get_file_contents", 34, 46, "#a5d6ff", 3],
-      [3, "firewall · allowed egress", 52, 56, "#9198a1", 3],
-      [1, "safe_outputs job", 72, 90, "#79c0ff", 4, "dispatch-workflow ×2", -1],
-      [1, "conclusion · gh-aw.outcome.*", 90, 100, "#4493f8", 5, "", -1],
-    ];
-    const parentOf = i => {
-      for (let j = i - 1; j >= 0; j--) if (ROWS[j][0] < ROWS[i][0]) return j;
-      return -1;
-    };
+    const BLUE = "#4493f8",
+      SKY = "#79c0ff",
+      ORANGE = "#ffa657",
+      ODARK = "#db6d28";
     let g = "";
-    // legend
-    g += `<path class="ln" d="M0 14 h52" style="stroke:#e6edf3"/><text x="64" y="20">parent → child span · inside one execution</text>`;
-    g += `<path class="ln dash" d="M560 14 h52" style="stroke:#4493f8"/><text x="624" y="20">linked execution · same episode, hop.parent_id names the caller</text>`;
-    // the trace waterfall
-    g += `<rect class="card" x="0" y="44" width="1110" height="410" rx="14"/>`;
-    g += `<text class="k" x="24" y="78" style="fill:#4493f8">trace 4bf9e2c1 · octo-org/ops · root hop</text>`;
-    ROWS.forEach(([ind, label, a, b, c, s, attr, side], i) => {
-      const y = rowY(i),
-        lx = 24 + ind * 30,
-        p = parentOf(i);
-      let row = "";
-      if (p >= 0) {
-        const px = 24 + ROWS[p][0] * 30 + 8;
-        row += `<path class="ln" d="M${px} ${rowY(p) + 8} V${y - 6} H${lx - 6}" style="stroke:#6e7681;stroke-width:2"/>`;
-      }
-      row += `<text class="m" x="${lx}" y="${y}">${label}</text>`;
-      const x1 = X0 + a * SC,
-        w = Math.max(10, (b - a) * SC);
-      row += `<rect x="${x1}" y="${y - 17}" width="${w}" height="22" rx="5" fill="${c}" opacity=".88"/>`;
-      if (attr) row += side > 0 ? `<text x="${x1 + w + 10}" y="${y}" style="fill:${c}">${attr}</text>` : `<text x="${x1 - 10}" y="${y}" text-anchor="end" style="fill:${c}">${attr}</text>`;
-      g += `<g data-s="${s}" style="--hc:${c}">${row}</g>`;
-    });
-    // independent executions in the same episode
-    const EX = [
-      [0, "octo-org/api · fix.lock.yml", ["hop.parent_id → triage", "PR opened · aic 2.1"], "#79c0ff", 6],
-      [380, "octo-org/web · fix.lock.yml", ["hop.parent_id → triage", "attempt 1 · timed out · aic 1.8"], "#ffa657", 6],
-      [760, "octo-org/web · rerun", ["github.run_attempt 2", "session resumes · PR · aic 1.2"], "#a5d6ff", 7],
-    ];
-    g += `<text class="k" x="1110" y="520" text-anchor="end">independent runs · own repo and token</text>`;
-    EX.forEach(([x, t, lines, c, s]) => {
-      g += `<g data-s="${s}" style="--hc:${c}"><rect class="card" x="${x}" y="540" width="350" height="140" rx="14" style="stroke:${c}"/><text class="m" x="${x + 20}" y="580" style="fill:#f0f6fc;font-weight:700">${t}</text>${lines
-        .map((l, j) => `<text x="${x + 20}" y="${614 + j * 30}">${l}</text>`)
-        .join("")}</g>`;
-    });
-    const so = X0 + 81 * SC;
-    g += `<path class="ln dash" data-p="6" data-c="#4493f8" d="M${so} ${rowY(7) + 6} C${so} 500 175 470 175 540" style="stroke:#4493f8"/>`;
-    g += `<path class="ln dash" data-p="6" data-c="#4493f8" d="M${so} ${rowY(7) + 6} C${so} 500 555 480 555 540" style="stroke:#4493f8"/>`;
-    g += `<path class="ln dash" data-p="7" data-c="#9198a1" d="M730 610 H760" style="stroke:#9198a1"/>`;
-    // episode rollup
-    const R = 1170;
-    let r = `<rect class="card" x="${R}" y="44" width="530" height="636" rx="14" style="stroke:#4493f8"/>`;
-    r += `<text class="k" x="${R + 28}" y="82" style="fill:#4493f8">episode rollup</text><text class="m" x="${R + 28}" y="114">gh-aw.episode.id ep-7c2</text>`;
+    // repository lanes
     [
-      ["root.repo", "octo-org/ops"],
-      ["repositories", "3"],
-      ["runs · attempts", "3 · 4"],
-      ["max_ai_credits_exceeded", "false"],
-    ].forEach(([k, v], j) => (r += `<text x="${R + 28}" y="${160 + j * 34}">${k}</text><text class="m" x="${R + 502}" y="${160 + j * 34}" text-anchor="end">${v}</text>`));
-    r += `<text class="big" x="${R + 24}" y="378">8.5</text><text class="m" x="${R + 200}" y="378">aic across hops</text>`;
-    const COST = [
-      [3.4, "#4493f8"],
-      [2.1, "#79c0ff"],
-      [1.8, "#ffa657"],
-      [1.2, "#a5d6ff"],
-    ];
-    let cx = R + 28;
-    COST.forEach(([v, c]) => {
-      const w = (v / 8.5) * 474;
-      r += `<rect x="${cx}" y="400" width="${w - 4}" height="20" rx="4" fill="${c}"/>`;
-      cx += w;
-    });
-    r += `<text class="k" x="${R + 28}" y="476" style="fill:#4493f8">outcomes</text>`;
-    r += `<text class="m" x="${R + 28}" y="514">✓ 2 pull requests opened</text><text class="m" x="${R + 28}" y="550">↻ 1 rerun · session resumed</text><text class="m" x="${R + 28}" y="586">✗ 1 attempt timed out</text>`;
-    r += `<text x="${R + 28}" y="640">grouped by episode, hop and run attempt</text>`;
-    g += `<g data-s="8" style="--hc:#4493f8">${r}</g>`;
+      [120, "octo-org/ops", "triage.lock.yml", 0],
+      [290, "octo-org/api", "fix.lock.yml", 2],
+      [462, "octo-org/web", "fix.lock.yml", 2],
+    ].forEach(([y, repo, wf, s]) => (g += `<g data-s="${s}"><text class="t" x="0" y="${y - 4}">${repo}</text><text x="0" y="${y + 26}">${wf}</text></g>`));
+    [205, 375].forEach(y => (g += `<path d="M0 ${y} H1262" style="stroke:#30363d;stroke-width:1.5"/>`));
+    // step 5: the episode that groups every hop
+    g += `<g data-s="5" style="--hc:${BLUE}"><rect x="262" y="36" width="1000" height="596" rx="18" fill="${BLUE}0a" stroke="${BLUE}" stroke-width="2" stroke-dasharray="12 10"/><text class="k" x="1242" y="68" text-anchor="end" style="fill:${BLUE}">episode 8812-1</text></g>`;
+    // hop bars: [x, y, width, colour, label, aic, step]
+    const bar = (x, y, w, c, label, aic, s) =>
+      `<g data-s="${s}" style="--hc:${c}"><rect x="${x}" y="${y}" width="${w}" height="64" rx="10" fill="#161b22" stroke="${c}" stroke-width="2.5"/><rect x="${x}" y="${y}" width="${w}" height="64" rx="10" fill="${c}22"/><text class="m" x="${x + 16}" y="${y + 39}">${label}</text><text class="m" x="${x + w}" y="${y - 12}" text-anchor="end" style="fill:${c}">aic ${aic}</text></g>`;
+    // step 0: the root run starts the trace
+    g += bar(290, 88, 410, BLUE, "hop 8812-1 · root", "3.4", 0);
+    g += `<g data-s="0" style="--hc:${BLUE}"><text class="m" x="290" y="182" style="fill:${BLUE}">trace 4bf9…e2c1</text></g>`;
+    // step 1: dispatch_workflow carries aw_context to two other repositories
+    g += `<path class="ln dash" data-s="1" data-p="2" data-c="${BLUE}" d="M700 120 C736 120 724 290 760 290" style="stroke:${BLUE}"/>`;
+    g += `<path class="ln dash" data-s="1" data-p="2" data-c="${BLUE}" d="M700 120 C744 120 716 462 760 462" style="stroke:${BLUE}"/>`;
+    g += `<g data-s="1" style="--hc:${BLUE}"><text class="m" x="780" y="160" style="fill:${BLUE}">dispatch_workflow → aw_context</text><text x="780" y="188">trace id · parent span · episode</text></g>`;
+    // step 2: each child continues the trace and names its caller's hop
+    g += bar(760, 258, 420, SKY, "hop 9034-1", "2.1", 2);
+    g += `<g data-s="2"><text x="760" y="350">↳ parent 8812-1</text></g>`;
+    g += bar(760, 430, 220, SKY, "hop 9035-1", "1.8", 2);
+    g += `<g data-s="2" data-e="3"><text x="760" y="522">↳ parent 8812-1</text></g>`;
+    // step 3: attempt 1 times out
+    g += `<g class="x" data-s="3" style="--hc:${ODARK}"><rect x="760" y="430" width="220" height="64" rx="10" fill="#1c140e" stroke="${ODARK}" stroke-width="2.5" stroke-dasharray="10 7"/><text class="m" x="776" y="469" style="fill:${ORANGE}">hop 9035-1</text><text x="760" y="522">↳ parent 8812-1</text><g transform="rotate(-5 870 578)"><rect x="770" y="552" width="200" height="52" rx="8" fill="#0d1117" stroke="${ODARK}" stroke-width="3" stroke-dasharray="10 6"/><text class="k" x="870" y="585" text-anchor="middle" style="fill:${ORANGE};font-size:19px">✗ timed out</text></g></g>`;
+    // step 4: the rerun is attempt 2, a new hop under the same caller
+    g += `<path class="ln" data-s="4" data-p="4" data-c="${SKY}" d="M980 462 H1030" style="stroke:${SKY}"/>`;
+    g += bar(1030, 430, 220, SKY, "rerun · 9035-2", "1.2", 4);
+    g += `<g data-s="4"><text x="1030" y="522">↳ parent 8812-1</text><text x="1030" y="548">attempt 2</text></g>`;
+    // steps 6–7: gh-aw.aic from every hop rolls up to one number
+    const R = 1300;
+    g += `<g data-s="6" style="--hc:${BLUE}"><rect class="card" x="${R}" y="36" width="400" height="596" rx="16" style="stroke:${BLUE};stroke-width:2"/><text class="k" x="${R + 28}" y="78" style="fill:${BLUE}">gh-aw.aic by hop</text>`;
+    [
+      ["8812-1 · ops", "3.4", "#e6edf3"],
+      ["9034-1 · api", "2.1", "#e6edf3"],
+      ["9035-1 · web ✗", "1.8", ORANGE],
+      ["9035-2 · web ↻", "1.2", "#e6edf3"],
+    ].forEach(([k, v, c], i) => (g += `<text class="m" x="${R + 28}" y="${128 + i * 40}" style="fill:${c}">${k}</text><text class="m" x="${R + 372}" y="${128 + i * 40}" text-anchor="end" style="fill:${c}">${v}</text>`));
+    g += `<path d="M${R + 28} 270 H${R + 372}" style="stroke:#3d444d;stroke-width:1.5"/></g>`;
+    [
+      [700, 76, 122],
+      [1180, 246, 162],
+      [980, 418, 202],
+      [1250, 418, 242],
+    ].forEach(([x, y, ty]) => (g += `<path data-p="6" data-c="${BLUE}" d="M${x} ${y} C${x + 60} ${y - 40} ${R - 40} ${ty} ${R + 20} ${ty - 6}" fill="none" stroke="none"/>`));
+    g += `<g data-s="7" style="--hc:${BLUE}"><text class="big" x="${R + 24}" y="388">8.5</text><text class="t" x="${R + 186}" y="388">aic</text><text class="m" x="${R + 28}" y="442" style="fill:#f0f6fc">one trace · 4 hops</text><text x="${R + 28}" y="476">3 repositories, 1 rerun</text><text x="${R + 28}" y="540">missing cost is unknown,</text><text x="${R + 28}" y="566">never zero</text></g>`;
     const svg = xSvg(g);
-    const stage = xStage(svg, 9, 900, 5200, k => (k === 6 || k === 7 ? sfx.route(k - 5) : sfx.pop(k)));
+    svg.setAttribute("role", "img");
+    svg.setAttribute(
+      "aria-label",
+      "Illustrative trace across three repositories. A synthetic triage run in octo-org/ops, hop 8812-1, starts trace 4bf9…e2c1 and dispatches fix workflows to octo-org/api and octo-org/web; aw_context carries the trace id, parent span and episode. Each child records parent hop 8812-1. The web run times out on attempt 1; its rerun is attempt 2, a new hop 9035-2 with the same parent, inside episode 8812-1. The gh-aw.aic values of the four hops, 3.4, 2.1, 1.8 and 1.2, add up to 8.5 AI credits; missing cost is unknown, never zero."
+    );
+    const stage = xStage(svg, 8, 1100, 5200, k => (k === 3 ? sfx.block(true) : k === 1 || k === 4 ? sfx.route(k === 1 ? 1 : 2) : sfx.pop(k)));
     const el = h(
       "section",
       { class: "slide dtr" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Follow the entire journey · builds on OpenTelemetry"), h("h2", {}, letters("Distributed "), letters("tracing", "l-grad"))),
-      svg,
       h(
         "div",
-        { class: "xcap" },
-        h("b", {}, "One episode:"),
-        h("span", {}, "jobs share one trace id"),
-        h("span", {}, "dispatched runs inherit it"),
-        h("span", {}, "hop.parent_id = immediate caller"),
-        h("span", {}, "attempts by run_attempt")
-      )
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "ILLUSTRATIVE · synthetic trace"),
+        h("h2", {}, letters("One trace id", "l-grad"), letters(" follows a task "), h("br"), letters("across three repositories and a rerun"))
+      ),
+      svg,
+      h("div", { class: "xcap" }, h("b", {}, "Carried by dispatch:"), h("span", {}, "trace id"), h("span", {}, "parent span"), h("span", {}, "episode id"), h("b", {}, "Recorded per hop:"), h("span", {}, "hop.id = run-attempt"), h("span", {}, "hop.parent_id"), h("span", {}, "gh-aw.aic"))
     );
     slides.push({
+      id: "distributed-tracing",
       group: "enterprise",
+      evidence: {
+        kind: "markdown",
+        title: "Episode and hop attributes",
+        file: "docs/src/content/docs/reference/open-telemetry-attributes.mdx",
+        first: 238,
+        lines: [
+          "    <tr><td><code>gh-aw.episode.id</code></td><td>Episode identifier used to roll up related runs.</td></tr>",
+          "    <tr><td><code>gh-aw.episode.kind</code></td><td>Episode kind such as <code>run</code> or <code>workflow_call</code>.</td></tr>",
+          "    <tr><td><code>gh-aw.hop.id</code></td><td>Current hop identifier within an episode.</td></tr>",
+          "    <tr><td><code>gh-aw.hop.parent_id</code></td><td>Immediate caller's hop identifier when nested; omitted for root hops.</td></tr>",
+          "    <tr><td><code>gh-aw.workflow_call.id</code></td><td>Current workflow-call hop identifier.</td></tr>",
+          "    <tr><td><code>gh-aw.workflow_call.parent_id</code></td><td>Legacy alias of <code>gh-aw.hop.parent_id</code>.</td></tr>",
+          "    <tr><td><code>gh-aw.origin.event</code></td><td>Original triggering event for the root execution.</td></tr>",
+          "    <tr><td><code>gh-aw.root.repo</code></td><td>Root repository for the episode.</td></tr>",
+        ],
+        mark: [238, 240, 241],
+        note: "The OpenTelemetry attributes reference records one episode id across hops, a hop id per run attempt and the immediate caller's hop as its parent.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry-attributes.mdx?plain=1#L238-L245",
+      },
       notes:
-        "What: A synthetic trace with illustrative timing. Every job in a run shares a trace id; the agent span carries AI credits and tokens, and gateway and firewall add spans per tool call and egress request. Dispatched workers, even in other repositories, inherit the trace id, and gh-aw.episode.id stays fixed, so cost and outcome roll up per episode.\nWhy: Multi-agent work spans runs and repositories. Limitation: correlation uses attributes and the shared trace id, not native OpenTelemetry Protocol (OTLP) span links.\nWhen: Use it once workflows dispatch other workflows.",
+        "What: An illustrative, synthetic trace; run ids, hop ids and credits are made up. Every job in a run shares one trace id. When the triage run's dispatch_workflow safe output starts fix workflows in two other repositories (cross-repository dispatch needs allowed-repos), the aw_context input carries the trace id, the dispatching job's setup span id and the episode id, so each child's spans join the same trace and nest under that span. Each hop id is the run id plus its run attempt, and gh-aw.hop.parent_id names the immediate caller. Rerunning the timed-out web run reuses its inputs, so attempt 2 is a new hop with the same parent, in the same episode. Each cost-owning job records gh-aw.aic once; summing it over the trace gives one number.\nWhy: Multi-repository agent work otherwise looks like unrelated runs, and per-run dashboards miss the rerun. Caveat: correlation uses the shared trace id and episode attributes, not OTLP span links; deduplicate mirrored spans by trace and span id, and treat missing cost as unknown, not zero.\nWhen: Once workflows dispatch other workflows, especially across repositories.",
       enter: () => stage.enter(),
       tick: t => stage.tick(t),
       el,
