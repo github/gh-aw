@@ -1969,7 +1969,7 @@ ranked: 2026-12-06
 why: Thesis: topic label; the counter-intuitive point (sparse trims the tree, not the download) is only in captions.
 fix: Code ↔ consequence split with the meters as zero-based bars vs full clone and the caveat step as Peak; title 'Sparse checkout trims the tree, not the download'.
 
-### Imports & reuse {#imports-and-reuse}
+### Review a component once; every workflow that imports it inherits it {#imports-and-reuse}
 
 #### Notes
 
@@ -1977,18 +1977,28 @@ illustrative
 
 #### Summary
 
-Shared Markdown components are written and reviewed once, imported by path or from another repository at a ref, and merged and hashed by the compiler.
+A shared component is written without a trigger and reviewed once; compiling merges it into every workflow that imports it by field rule and hashes it into each lock, importing one file twice with different inputs is a compile error, and editing it leaves every importer's lock stale until it is recompiled.
 
 #### Keywords
 
-imports, shared components, includes, modules, reuse, show evidence
+imports, shared components, includes, modules, reuse, import conflict, with, merge rules, frontmatter hash, stale lock, recompile, gh aw compile, show evidence
 
 #### Captions
 
-- On reuse: agentic workflows can share building blocks instead of copying them around.
-- Right. Shared Markdown components are written and reviewed once, then imported by path or from another repository at a ref.
-- And what does the compiler do with all those pieces?
-- It merges and hashes them, so teams reuse trusted parts and know exactly what went into each workflow.
+- How do teams share the pieces they assemble? They write a shared component once, with no trigger, and review it once.
+- Compiling carries that reviewed component into every workflow that imports it, and each lock gets its own hash.
+- Import the same file twice with different inputs, and the compiler refuses: an import conflict, caught before anything runs.
+- Edit the component once, and every importer's lock goes stale until it is recompiled. So who keeps shared workflows current?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, hierarchy
+narrative-pattern: journey, contrast
+techniques: flow-diagram, custom:fan-out-import-graph, custom:travelling-packets
+composition: single
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
 
 #### Rank
 
