@@ -292,12 +292,14 @@ function sessionEvidence(events, subAgentModels) {
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedMain } = servedPrimaryEvidence(routing, usage, subAgentModels);
-  // A verdict on a pair the records do not name cannot count for any pair.
-  if (observation && !pair) observation = { outcome: "skip", reason: "unknown_evidence" };
+  const answers = routingJudgeAnswers(events);
+  // Keep the failure verdict when the judge has already excused it as environmental.
+  if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
+    observation = { outcome: "skip", reason: "unknown_evidence" };
+  }
   const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
   const fallbackReason = typeof selection?.fallbackReason === "string" ? selection.fallbackReason : null;
   const fallbackTier = typeof selection?.fallbackTier === "string" ? selection.fallbackTier : null;
-  const answers = routingJudgeAnswers(events);
   const execution = events.filter(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent").at(-1);
   let errors;
   try {

@@ -320,6 +320,43 @@ func TestEnvOTELPublicKey(t *testing.T) {
 	assert.Equal(t, "Auth=private-credential", string(plaintext))
 }
 
+func TestEnvOTELDryRun(t *testing.T) {
+	public, _, err := box.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	key, err := json.Marshal(repoPublicKey{ID: "1", Key: base64.StdEncoding.EncodeToString(public[:])})
+	require.NoError(t, err)
+	probes := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		probes++
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	reads := 0
+	envOTELMockGH(t, func(args []string, input []byte) ([]byte, error) {
+		require.Empty(t, input, "dry run must not write GitHub settings")
+		reads++
+		if strings.Contains(strings.Join(args, " "), "public-key") {
+			return key, nil
+		}
+		return []byte("0"), nil
+	})
+	cmd := newEnvOTELCommand()
+	var output bytes.Buffer
+	cmd.SetOut(&output)
+	cmd.SetErr(&output)
+	cmd.SetIn(strings.NewReader("Auth=private-credential"))
+	cmd.SetArgs([]string{"--repo", "one/repo", "--endpoint", server.URL, "--headers-stdin", "--dry-run"})
+	require.NoError(t, cmd.Execute())
+	assert.Positive(t, reads)
+	assert.Zero(t, probes)
+	assert.Contains(t, output.String(), "no exporter probe or settings changes")
+	assert.NotContains(t, output.String(), "private-credential")
+	err = runEnvOTEL(t.Context(), []defaultsTarget{{scope: "repo", repoOwner: "one", repoName: "repo"}},
+		envOTELOptions{endpoint: server.URL, protocol: "invalid", dryRun: true}, "Auth=private-credential")
+	require.Error(t, err)
+	assert.Zero(t, probes)
+}
+
 func TestEnvOTELSaveTargets(t *testing.T) {
 	public, private, err := box.GenerateKey(rand.Reader)
 	require.NoError(t, err)
