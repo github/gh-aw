@@ -121,7 +121,7 @@ surface; consumers should use the named values rather than duplicate paths.
 `AWFCloudHypervisorMinVersion`, `AWFCloudHypervisorModelRoutingMinVersion`,
 `AWFCloudHypervisorPrimaryEnclaveMinVersion`,
 `AWFDatabricksOIDCMinVersion`, `AWFModelRoutingFallbackMinVersion`,
-`AWFPrivateHostSocketDirsMinVersion`, `AWFRoutingSupportedEffortsMinVersion`,
+`AWFPrivateHostSocketDirsMinVersion`, `AWFRoutingLearningMinVersion`, `AWFRoutingSupportedEffortsMinVersion`,
 `AWFCopilotProviderHostAllowlistMinVersion`,
 `AWFConfigFilePath`,
 `AWFConfigFilePathExpr`, `AWFContainerImagesMinVersion`,
@@ -148,6 +148,7 @@ surface; consumers should use the named values rather than duplicate paths.
 | `AWFDatabricksOIDCMinVersion` | `v0.29.21` | First AWF release supporting Databricks OIDC and static authentication schemes. |
 | `AWFModelRoutingFallbackMinVersion` | `v0.29.21` | First AWF release supporting deterministic eligible-model fallback and routing endpoint filtering. |
 | `AWFRoutingSupportedEffortsMinVersion` | `v0.29.22` | First AWF release accepting `apiProxy.routing.supportedEfforts` and `allowNoEffort`. |
+| `AWFRoutingLearningMinVersion` | `v0.29.24` | First AWF release running the simplified adaptive selector with the `last_ok` incumbent guard and minimal `v: 2` summaries. |
 
 The `Default*` constants supply compiler and runtime defaults for engines,
 images, dependency pins, timeouts, MCP and router settings, resource limits,

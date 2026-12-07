@@ -26,6 +26,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		{"Firewall", DefaultFirewallVersion, "v0.29.24"},
 		{"Model routing fallback and endpoints", AWFModelRoutingFallbackMinVersion, "v0.29.21"},
 		{"Model routing supported efforts", AWFRoutingSupportedEffortsMinVersion, "v0.29.22"},
+		{"Routing learning", AWFRoutingLearningMinVersion, "v0.29.24"},
 		{"OpenAI WIF", AWFOpenAIWIFMinVersion, "v0.29.21"},
 		{"Router", DefaultRouterVersion, "0.1.3"},
 		{"Router image release", AWFRouterReleaseImageMinVersion, "v0.28.62"},

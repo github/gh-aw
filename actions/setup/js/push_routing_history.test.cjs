@@ -390,13 +390,12 @@ describe("push_routing_history saves", () => {
       const scope = remoteState(remote).scopes["copilot/cost/shared"];
       expect(line).toMatchObject({ counted: true, note: null });
       expect(scope.pairs[PAIR].history.at(-1)[2]).toBe(false);
-      expect(scope.pairs[PAIR].streak).toBe(0);
-      expect(scope.last_success_seq).toBe(1);
+      expect(scope.pairs[PAIR].summary.last_ok).toBe(false);
+      expect(scope.seq).toBe(1);
     } else if (outcome === "failure") {
       const state = remoteState(remote);
       expect(line).toMatchObject({ counted: false, note: "environment_failure", environment: "YES", errors: ["invocation_cap_exceeded", "transport_wedge"] });
-      expect(state.seq).toBe(0);
-      expect(state.scopes["copilot/cost/shared"].pairs[PAIR]).toBeUndefined();
+      expect(state.scopes["copilot/cost/shared"]).toBeUndefined();
     }
     const rendered = global.core.summary.addRaw.mock.calls.at(-1)[0];
     if (summary) expect(rendered).toContain(summary);
@@ -410,7 +409,8 @@ describe("push_routing_history saves", () => {
     expect(global.core.setFailed).not.toHaveBeenCalled();
     expect(remoteRuns(remote)).toEqual([expect.objectContaining({ run: "9001", number: 1, attempt: 1, mode: "observe", role: "observe", pair: PAIR, outcome: "success", credits: 2, counted: true, note: null })]);
     const state = remoteState(remote);
-    expect(state).toMatchObject({ v: 2, workflow: "triage", seq: 1, generation: { hash: GENERATION, since_run: 1 }, last_run: 1 });
+    expect(state).toMatchObject({ v: 3, workflow: "triage", generation: { hash: GENERATION, since_run: 1 }, last_run: 1 });
+    expect(state.scopes["copilot/cost/shared"].seq).toBe(1);
     expect(state.scopes["copilot/cost/shared"].pairs[PAIR].history).toEqual([[1, expect.any(String), true, 2, 2, [100, 900, 0, 50, null]]]);
     // The branch starts from its own root commit, not from the repository's history.
     expect(git(remote, "rev-list", "--count", BRANCH)).toBe("2");
@@ -499,7 +499,7 @@ describe("push_routing_history saves", () => {
     expect(push.pushes).toHaveLength(1);
     expect(global.core.setFailed).not.toHaveBeenCalled();
     expect(remoteRuns(remote).map(line => line.number)).toEqual([1, 2]);
-    expect(remoteState(remote).seq).toBe(2);
+    expect(remoteState(remote).scopes["copilot/cost/shared"].seq).toBe(2);
   });
 
   it("resolves a race to create the branch", async () => {
@@ -511,7 +511,7 @@ describe("push_routing_history saves", () => {
         .map(line => line.number)
         .sort()
     ).toEqual([1, 2]);
-    expect(remoteState(remote).seq).toBe(2);
+    expect(remoteState(remote).scopes["copilot/cost/shared"].seq).toBe(2);
   });
 
   it("fails the job with a summary when every attempt finds the branch moved", async () => {
@@ -532,7 +532,8 @@ describe("push_routing_history saves", () => {
       { number: 2, outcome: "skip", counted: false, note: "infrastructure" },
       { number: 3, outcome: null, counted: false, note: "no_agent" },
     ]);
-    expect(remoteState(remote)).toMatchObject({ seq: 1, last_run: 3 });
+    expect(remoteState(remote)).toMatchObject({ last_run: 3 });
+    expect(remoteState(remote).scopes["copilot/cost/shared"].seq).toBe(1);
   });
 
   it("fails without a usage artifact, so a later save charges the run", async () => {
@@ -939,6 +940,31 @@ describe("push_routing_history saves", () => {
       { number: 100, note: null },
       { number: 200, note: "unsaved" },
       { number: 201, note: null },
+    ]);
+  });
+
+  it.each([
+    ["an explicit v2 reset", { reconciled_through: 100, unresolved_runs: [] }],
+    ["resetting an empty v3 branch", {}],
+  ])("charges a missing save after %s before any v3 run has set the generation", async (_reset, coverage) => {
+    const remote = bareRemote();
+    seedHistory(remote, { ...emptyState("triage"), reset_after_run: 100, ...coverage }, []);
+    const github = fakeGitHub(remote, {
+      runs: [paginationRun(101, { conclusion: "failure" })],
+      jobs: {
+        9101: [
+          { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" },
+          { name: "push_routing_history", conclusion: "failure", started_at: "2026-11-24T09:10:00Z" },
+        ],
+      },
+    });
+
+    await save(remote, 102, "success", { github });
+
+    expect(remoteState(remote)).toMatchObject({ reconciled_through: 102, unresolved_runs: [], unexplained: 1 });
+    expect(remoteRuns(remote)).toMatchObject([
+      { number: 101, note: "unsaved" },
+      { number: 102, note: null },
     ]);
   });
 
@@ -1879,7 +1905,7 @@ describe("routing history under concurrent writers", () => {
     }
     expect(branch.runs.map(line => line.run).sort((a, b) => a - b)).toEqual(writers.map(writer => String(writer.number)));
     expect(branch.runs.every(line => line.counted)).toBe(true);
-    expect(branch.state.seq).toBe(100);
+    expect(branch.state.scopes["copilot/cost/shared"].seq).toBe(100);
     // The pair keeps its newest 50 outcomes.
     expect(branch.state.scopes["copilot/cost/shared"].pairs[PAIR].history.map(entry => entry[0])).toEqual(Array.from({ length: 50 }, (_, index) => index + 51));
   });
@@ -2126,22 +2152,6 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(missing.state.unexplained).toBe(1);
   });
 
-  it.each([
-    ["live", "serve", "Adaptive routing is holding this workflow on `github-copilot/model-a@high`", "The hold ends after the next successful run or when the workflow is edited."],
-    ["observe", "observe", "With live learning, adaptive routing would be holding this workflow on `github-copilot/model-b@low`", "Observe mode doesn't change which model runs."],
-  ])("warns about a hold in the %s run summary", (mode, role, opening, next) => {
-    const evidence = sessionEvidence([
-      {
-        type: "firewall.routing_learning",
-        data: { reason: "all_suspended", role, selected: PAIR, would: role === "observe" ? "github-copilot/model-b@low" : null },
-        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl" },
-      },
-    ]);
-    const summary = formatRunSummary({ runId: "9042", branch: BRANCH, mode, evidence, config: { workflow: "triage" }, anomalies: [] });
-    expect(summary).toContain(`> **Warning:** ${opening}`);
-    expect(summary).toContain(`${next} See \`gh aw routing status triage\`.`);
-  });
-
   it("extracts firewall.routing_learning receipts from unified sessions and formats live run summaries", () => {
     const events = [
       {
@@ -2341,47 +2351,223 @@ describe("routing history writer parity between full agent artifact and fallback
     }
   });
 
-  it("persists last_live_role on live saves and preserves it across delayed observe saves", async () => {
+  it("restarts an un-upgraded v2 branch cleanly as v3, clears old runs.jsonl, and fences out-of-order lower runs on push-conflict retry", async () => {
     const remote = bareRemote();
-    const receipt = {
+    const seedDir = fs.mkdtempSync(path.join(root, "seed-v2-"));
+    git(seedDir, "init");
+    git(seedDir, "remote", "add", "origin", remote);
+    git(seedDir, "checkout", "-b", BRANCH);
+    const v2State = {
       v: 2,
       workflow: "triage",
-      run: { id: "9021", attempt: 1 },
-      generation: GENERATION,
-      mode: "live",
-      scope: "copilot/cost/shared",
-      role: "test",
-      selected: PAIR,
-      ordinary: "github-copilot/model-b@high",
-      would: null,
-      incumbent: { before: "github-copilot/model-b@high", after: "github-copilot/model-b@high" },
-      reason: "challenger_hopeful_clears_need",
+      seq: 20,
+      generation: { hash: GENERATION, since_run: 1 },
+      reset_after_run: 0,
+      last_run: 100,
+      reconciled_through: 100,
+      unresolved_runs: [],
+      unexplained: 2,
+      scopes: {
+        "copilot/cost/shared": {
+          incumbent: "github-copilot/model-b@high",
+          last_role: "serve",
+          last_success_seq: 20,
+          pairs: {
+            "github-copilot/model-b@high": {
+              history: [[20, "2026-11-20T00:00:00Z", true, 20, 20, null]],
+              credits: 20,
+              model_credits: 20,
+              bills: 1,
+              streak: 0,
+              tests: 0,
+              suspended: null,
+              seen: "2026-11-20T00:00:00Z",
+              summary: { runs: 1, rate: 0.916, hopeful: 0.999 },
+            },
+          },
+        },
+      },
+      updated: { run: "9100", at: "2026-11-20T00:00:00Z" },
     };
-    const liveSession = path.join(root, "live-21.jsonl");
-    fs.writeFileSync(
-      liveSession,
-      [
+    const oldV2Run = {
+      run: "9100",
+      number: 100,
+      attempt: 1,
+      at: "2026-11-20T00:00:00Z",
+      generation: GENERATION,
+      scope: "copilot/cost/shared",
+      mode: "live",
+      role: "serve",
+      pair: "github-copilot/model-b@high",
+      outcome: "success",
+      credits: 20,
+      counted: true,
+      note: null,
+    };
+    fs.writeFileSync(path.join(seedDir, "state.json"), `${JSON.stringify(v2State)}\n`);
+    fs.writeFileSync(path.join(seedDir, "runs.jsonl"), `${JSON.stringify(oldV2Run)}\n`);
+    git(seedDir, "add", "state.json", "runs.jsonl");
+    git(seedDir, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "Seed v2 history");
+    git(seedDir, "push", "origin", BRANCH);
+
+    const makeLiveSession = (runNum, outcome, { quality = null, before = null, after = PAIR, role = "serve" } = {}) => {
+      const file = path.join(root, `live-v3-${runNum}.jsonl`);
+      const events = [
         { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
-        { type: "firewall.routing_learning", data: receipt, provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" } },
-        { type: "routing.observation", data: { outcome: "success" }, provenance: { component: "collector", phase: "conclusion" } },
-      ]
-        .map(e => `${JSON.stringify(e)}\n`)
-        .join("")
-    );
+        {
+          type: "firewall.routing_learning",
+          data: {
+            v: 2,
+            workflow: "triage",
+            run: { id: String(9000 + runNum), attempt: 1 },
+            generation: GENERATION,
+            mode: "live",
+            scope: "copilot/cost/shared",
+            role,
+            selected: PAIR,
+            ordinary: PAIR,
+            would: null,
+            incumbent: { before, after },
+            reason: "incumbent_chosen",
+          },
+          provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" },
+        },
+        { type: "routing.observation", data: { outcome }, provenance: { component: "collector", phase: "conclusion" } },
+      ];
+      if (quality) {
+        events.push({ type: "eval.result", data: { id: "routing_quality", answer: quality }, provenance: { component: "eval", phase: "evals" } });
+      }
+      fs.writeFileSync(file, events.map(e => `${JSON.stringify(e)}\n`).join(""));
+      return file;
+    };
+
+    // Simulate run #101 racing against run #102 on the v2 branch: #102 lands first (with a quality NO loss)
+    // and anchors v3 at #102 with reset_after_run: 101; #101 hits a push conflict, retries against v3,
+    // and is cleanly fenced off as before_reset without entering scopes or altering reconciled_through.
+    const session101 = makeLiveSession(101, "success");
+    const session102 = makeLiveSession(102, "success", { quality: "NO" });
+    let injected102 = false;
+    const realPush = signedPush(remote);
+    const racingPush = async opts => {
+      if (!injected102) {
+        injected102 = true;
+        await save(remote, 102, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, session: session102 });
+        throw new Error("422 Reference cannot be updated (push conflict)");
+      }
+      return realPush(opts);
+    };
+
     await main({
       github: fakeGitHub(remote),
-      pushSignedCommitsFn: signedPush(remote),
+      pushSignedCommitsFn: racingPush,
       execGetExecOutput: lsRemote,
       sleepFn: async () => {},
-      workspaceDir: fs.mkdtempSync(path.join(root, "ws-21-")),
-      context: { repo: { owner: "octo", repo: "demo" }, runId: 9021, runNumber: 21, payload: { repository: { default_branch: "main" } } },
+      workspaceDir: fs.mkdtempSync(path.join(root, "ws-101-")),
+      context: { repo: { owner: "octo", repo: "demo" }, runId: 9101, runNumber: 101, payload: { repository: { default_branch: "main" } } },
       env: {
         GH_AW_ROUTING_WORKFLOW: "triage",
         GH_AW_ROUTING_GENERATION: GENERATION,
         GH_AW_ROUTING_MODE: "live",
         GH_AW_ROUTING_ENGINE: "copilot",
         GH_AW_ROUTING_GOAL: "cost",
-        GH_AW_ROUTING_SESSION_FILE: liveSession,
+        GH_AW_ROUTING_SESSION_FILE: session101,
+        GH_AW_ROUTING_EXPLORE_ALLOWED: "false",
+        GH_AW_ROUTING_EXPLORE_REASON: "listing_incomplete",
+        GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/heads/main",
+        GH_TOKEN: "test-token",
+        GITHUB_SERVER_URL: "https://github.com",
+      },
+      remoteUrl: remote,
+    });
+
+    const finalState = remoteState(remote);
+    const finalRuns = remoteRuns(remote);
+    expect(finalState).toMatchObject({
+      v: 3,
+      workflow: "triage",
+      generation: { hash: GENERATION, since_run: 102 },
+      reset_after_run: 101,
+      last_run: 102,
+      reconciled_through: 102,
+      unresolved_runs: [],
+      unexplained: 0,
+    });
+    // Anchor run #102 had quality NO -> counted as failure (last_ok: false), so write-time guard kept incumbent null.
+    expect(finalState.scopes["copilot/cost/shared"].incumbent).toBeNull();
+    expect(finalState.scopes["copilot/cost/shared"].seq).toBe(1);
+    expect(finalState.scopes["copilot/cost/shared"].pairs[PAIR].summary.last_ok).toBe(false);
+    expect(finalState.scopes["copilot/cost/shared"].pairs[PAIR].history).toHaveLength(1);
+    // Old v2 run #100 was cleared; only #102 (counted) and #101 (before_reset) remain.
+    expect(finalRuns.map(r => ({ number: r.number, counted: r.counted, note: r.note }))).toEqual([
+      { number: 102, counted: true, note: null },
+      { number: 101, counted: false, note: "before_reset" },
+    ]);
+  });
+
+  it("rechecks last_ok after a push-conflict retry before persisting an incumbent promotion", async () => {
+    const remote = bareRemote();
+    const MODEL_B = "github-copilot/model-b@high";
+    const mkSession = (runNum, model, outcome, receipt) => {
+      const file = path.join(root, `retry-lastok-${runNum}.jsonl`);
+      fs.writeFileSync(
+        file,
+        [
+          { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: model, selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
+          { type: "firewall.routing_learning", data: receipt, provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" } },
+          { type: "routing.observation", data: { outcome }, provenance: { component: "collector", phase: "conclusion" } },
+        ]
+          .map(e => `${JSON.stringify(e)}\n`)
+          .join("")
+      );
+      return file;
+    };
+    const mkReceipt = (runNum, selected, role, before, after) => ({
+      v: 2,
+      workflow: "triage",
+      run: { id: String(9000 + runNum), attempt: 1 },
+      generation: GENERATION,
+      mode: "live",
+      scope: "copilot/cost/shared",
+      role,
+      selected,
+      ordinary: MODEL_B,
+      would: null,
+      incumbent: { before, after },
+      reason: "incumbent_switched",
+    });
+
+    // Seed #1 (model-b incumbent) and #2 (model-a passing test, tests=1).
+    await save(remote, 1, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: mkSession(1, "model-b", "success", mkReceipt(1, MODEL_B, "serve", null, MODEL_B)) });
+    await save(remote, 2, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: mkSession(2, "model-a", "success", mkReceipt(2, PAIR, "test", MODEL_B, MODEL_B)) });
+
+    // Run #4 proposes promoting model-a (skip outcome), but #3 (failing test on model-a) lands first and forces a retry.
+    const session3 = mkSession(3, "model-a", "failure", mkReceipt(3, PAIR, "test", MODEL_B, MODEL_B));
+    const session4 = mkSession(4, "model-a", "skip", mkReceipt(4, PAIR, "serve", MODEL_B, PAIR));
+    let injected3 = false;
+    const realPush = signedPush(remote);
+    const racingPush = async opts => {
+      if (!injected3) {
+        injected3 = true;
+        await save(remote, 3, "failure", { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: session3 });
+        throw new Error("422 Reference cannot be updated (push conflict)");
+      }
+      return realPush(opts);
+    };
+
+    await main({
+      github: fakeGitHub(remote),
+      pushSignedCommitsFn: racingPush,
+      execGetExecOutput: lsRemote,
+      sleepFn: async () => {},
+      workspaceDir: fs.mkdtempSync(path.join(root, "ws-4-")),
+      context: { repo: { owner: "octo", repo: "demo" }, runId: 9004, runNumber: 4, payload: { repository: { default_branch: "main" } } },
+      env: {
+        GH_AW_ROUTING_WORKFLOW: "triage",
+        GH_AW_ROUTING_GENERATION: GENERATION,
+        GH_AW_ROUTING_MODE: "live",
+        GH_AW_ROUTING_ENGINE: "copilot",
+        GH_AW_ROUTING_GOAL: "cost",
+        GH_AW_ROUTING_SESSION_FILE: session4,
         GH_AW_ROUTING_EXPLORE_ALLOWED: "true",
         GH_AW_ROUTING_EXPLORE_REASON: "clear",
         GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/heads/main",
@@ -2390,48 +2576,11 @@ describe("routing history writer parity between full agent artifact and fallback
       },
       remoteUrl: remote,
     });
-    const afterLiveState = remoteState(remote);
-    expect(afterLiveState.unexplained).toBe(0);
-    expect(afterLiveState.scopes["copilot/cost/shared"]).toMatchObject({ last_role: "test", last_live_role: "test" });
-    expect(remoteRuns(remote)[0]).toMatchObject({ role: "test", counted: true, note: null });
 
-    // A delayed observe save updates last_role="observe" without clearing last_live_role="test".
-    const observeSession = sessionFile("obs-20", "success", { model: "model-b" });
-    await main({
-      github: fakeGitHub(remote),
-      pushSignedCommitsFn: signedPush(remote),
-      execGetExecOutput: lsRemote,
-      sleepFn: async () => {},
-      workspaceDir: fs.mkdtempSync(path.join(root, "ws-20-")),
-      context: { repo: { owner: "octo", repo: "demo" }, runId: 9020, runNumber: 20, payload: { repository: { default_branch: "main" } } },
-      env: {
-        GH_AW_ROUTING_WORKFLOW: "triage",
-        GH_AW_ROUTING_GENERATION: GENERATION,
-        GH_AW_ROUTING_MODE: "observe",
-        GH_AW_ROUTING_ENGINE: "copilot",
-        GH_AW_ROUTING_GOAL: "cost",
-        GH_AW_ROUTING_SESSION_FILE: observeSession,
-        GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/heads/main",
-        GH_TOKEN: "test-token",
-        GITHUB_SERVER_URL: "https://github.com",
-      },
-      remoteUrl: remote,
-    });
-    expect(remoteState(remote).scopes["copilot/cost/shared"]).toMatchObject({ last_role: "observe", last_live_role: "test" });
-
-    // A subsequent live pre-selection failure must not overwrite last_live_role="test" with last_role="observe".
-    const preSelectionSession = path.join(root, "preselect-22.jsonl");
-    fs.writeFileSync(
-      preSelectionSession,
-      `${JSON.stringify({
-        type: "firewall.model_routing",
-        data: { stage: "failure", code: "provider_unavailable" },
-        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl" },
-      })}\n`
-    );
-    await save(remote, 22, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: preSelectionSession });
-    expect(remoteState(remote).unexplained).toBe(0);
-    expect(remoteState(remote).scopes["copilot/cost/shared"]).toMatchObject({ last_role: "observe", last_live_role: "test" });
+    const scope = remoteState(remote).scopes["copilot/cost/shared"];
+    expect(scope.incumbent).toBe(MODEL_B);
+    expect(scope.pairs[PAIR].tests).toBe(2);
+    expect(scope.pairs[PAIR].summary.last_ok).toBe(false);
   });
 
   it("identifies proven pre-selection routing failures in sessionEvidence while excluding untrusted, malformed, or post-selection activity", () => {

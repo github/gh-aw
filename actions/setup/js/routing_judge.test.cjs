@@ -12,7 +12,8 @@ const model = "gpt-6-luna";
 const systemOneModel = "microsoft-decision-1-1";
 const timestamp = "2026-12-02T18:00:00Z";
 const passingOutput = { items: [{ type: "noop", message: "ALPHA.MODEL-2" }], errors: [] };
-let root, fetch, getContent, restoreModels;
+const historyHead = "1234567890abcdef1234567890abcdef12345678";
+let root, fetch, getContent, getRef, restoreModels;
 
 const stage = (file, value) => fs.writeFileSync(path.join(root, file), typeof value === "string" ? value : JSON.stringify(value));
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
@@ -73,10 +74,15 @@ beforeEach(() => {
     },
     { number: 31, generation: "previous", pair: "copilot/forgotten@high", outcome: "success", counted: true },
   ];
-  getContent = vi.fn(async () => ({ data: { content: Buffer.from(history.map(row => JSON.stringify(row)).join("\n")).toString("base64"), encoding: "base64" } }));
+  const statePayload = { v: 3, workflow: "triage", seq: 20, scopes: {} };
+  getContent = vi.fn(async ({ path: filePath }) => {
+    const content = filePath === "state.json" ? JSON.stringify(statePayload) : history.map(row => JSON.stringify(row)).join("\n");
+    return { data: { content: Buffer.from(content).toString("base64"), encoding: "base64" } };
+  });
   fetch = vi.fn(response);
   vi.stubGlobal("fetch", fetch);
-  vi.stubGlobal("github", { rest: { repos: { getContent } } });
+  getRef = vi.fn(async () => ({ data: { object: { sha: historyHead } } }));
+  vi.stubGlobal("github", { rest: { git: { getRef }, repos: { getContent } } });
   vi.stubGlobal("context", { repo: { owner: "octo", repo: "example" } });
   vi.stubGlobal("core", { info: vi.fn(), warning: vi.fn() });
   for (const [key, value] of Object.entries({
@@ -121,6 +127,7 @@ it("asks only the fake-pass question without reading history or logs on a passin
   expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/systemone");
   expect(request().model).toBe(systemOneModel);
   expect(questionOf()).toMatchObject({ name: "routing_quality", instructions: expect.stringContaining("Answer NO only for a clear fake pass") });
+  expect(getRef).not.toHaveBeenCalled();
   expect(getContent).not.toHaveBeenCalled();
   for (const file of ["agent-session.jsonl", "agent-stdio.log", "agent-errors.jsonl"]) {
     expect(fs.readFileSync).not.toHaveBeenCalledWith(`/tmp/gh-aw/${file}`, "utf8");
@@ -155,7 +162,10 @@ it("asks only the environment question on a failed job and bills one request", a
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/systemone");
   expect(questionOf()).toMatchObject({ name: "routing_environment" });
-  expect(getContent).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: "memory/adaptive-routing/triage", path: "runs.jsonl" });
+  expect(getRef).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: "heads/memory/adaptive-routing/triage" });
+  expect(getContent).toHaveBeenCalledTimes(2);
+  expect(getContent).toHaveBeenNthCalledWith(1, { owner: "octo", repo: "example", ref: historyHead, path: "state.json" });
+  expect(getContent).toHaveBeenNthCalledWith(2, { owner: "octo", repo: "example", ref: historyHead, path: "runs.jsonl" });
   const environment = input();
   expect(environment).toMatchObject({
     instructions: expect.stringContaining("Summarize Model B and Model A."),
@@ -191,7 +201,43 @@ it.each([
 
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(questionOf()).toMatchObject({ name: "routing_environment" });
-  expect(getContent).toHaveBeenCalledTimes(1);
+  expect(getContent).toHaveBeenCalledTimes(2);
+});
+
+it("treats comparison history as empty until v3 is established when state.json is v2", async () => {
+  getContent.mockImplementation(async ({ path: filePath }) => {
+    if (filePath === "state.json") {
+      return { data: { content: Buffer.from(JSON.stringify({ v: 2, workflow: "triage", scopes: {} })).toString("base64"), encoding: "base64" } };
+    }
+    throw new Error("should not read runs.jsonl on a legacy v2 branch");
+  });
+
+  await main();
+
+  expect(getContent).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: historyHead, path: "state.json" });
+  expect(input().recent_runs).toEqual([]);
+});
+
+it("excludes before_reset rows so fenced runs after a v2->v3 restart cannot hide the anchor success", async () => {
+  const runsWithFenced = [
+    { number: 122, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null },
+    ...Array.from({ length: 20 }, (_, i) => ({
+      number: 102 + i,
+      generation: "current",
+      pair: null,
+      outcome: null,
+      counted: false,
+      note: "before_reset",
+    })),
+  ];
+  getContent.mockImplementation(async ({ path: filePath }) => {
+    const content = filePath === "state.json" ? JSON.stringify({ v: 3, workflow: "triage", reset_after_run: 121, scopes: {} }) : runsWithFenced.map(row => JSON.stringify(row)).join("\n");
+    return { data: { content: Buffer.from(content).toString("base64"), encoding: "base64" } };
+  });
+
+  await main();
+
+  expect(input().recent_runs).toEqual([{ number: 122, pair: "Model A@low", outcome: "success", counted: true, note: null }]);
 });
 
 it("asks only the fake-pass question when valid terminal output has just a generic infrastructure report", async () => {
@@ -222,7 +268,7 @@ it("sends labeled incomplete reports after a clean exit without the generic infr
   await main();
 
   expect(fetch).toHaveBeenCalledTimes(1);
-  expect(getContent).toHaveBeenCalledTimes(1);
+  expect(getContent).toHaveBeenCalledTimes(2);
   expect(questionOf()).toMatchObject({ name: "routing_environment", instructions: expect.stringContaining("Treat a run with an incomplete report as a failure even if the agent exited cleanly.") });
   expect(questionOf().instructions).toContain("incomplete_reports");
   expect(input().agent_job_result).toBe("success");
@@ -351,11 +397,11 @@ it("does not ask when workflow evals already marked the job not evaluated", asyn
   expect(cost()).toBe(0);
 });
 
-it("uses no history on 404 and records a refusal as UNKNOWN", async () => {
-  getContent.mockRejectedValueOnce({ status: 404 });
+it("uses no history when the branch is absent and records a refusal as UNKNOWN", async () => {
+  getRef.mockRejectedValueOnce({ status: 404 });
   fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ model: "microsoft-decision-1.1", usage, answers: { routing_environment: { type: "refusal" } } }) });
   await main();
-  expect(getContent).toHaveBeenCalledTimes(1);
+  expect(getContent).not.toHaveBeenCalled();
   expect(input()).toMatchObject({ recent_runs: [], this_run_model: "Model A" });
   expect(rows()).toMatchObject([{ id: "routing_environment", answer: "UNKNOWN", model: systemOneModel }]);
   expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, input_tokens: 100 });
