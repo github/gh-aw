@@ -6,8 +6,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -523,6 +526,8 @@ func TestRoutingScopeTableShowsIncumbentWhenLiveModeActive(t *testing.T) {
 func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	t.Parallel()
 
+	// Legacy v3 state with `unverified` entries normalizes consistently: merges into runs and charged,
+	// omits `unverified` from JSON, and prints plain run counts without unverified-definition details.
 	stateJSON := `{"v":3,"workflow":"triage","seq":10,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"unverified":[13]},"scopes":{"copilot/cost/shared":{"incumbent":"github-copilot/model-b@high","seq":10,"pairs":{}}},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`
 	runsJSONL := "{\"run\":\"9011\",\"number\":11,\"attempt\":1,\"at\":\"2026-11-24T10:00:00Z\",\"generation\":\"9f2c41d0\",\"mode\":\"live\",\"counted\":false,\"unexplained\":true,\"note\":\"receipt_missing\"}\n"
 	api := &fakeRoutingAPI{
@@ -531,22 +536,50 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	}
 	var out bytes.Buffer
 	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, true))
+	assert.NotContains(t, out.String(), `"unverified"`)
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
 	require.NotNil(t, status.UnexplainedWindow)
-	assert.Equal(t, []int64{10, 11, 12}, status.UnexplainedWindow.Runs)
-	assert.Equal(t, []int64{11}, status.UnexplainedWindow.Charged)
-	assert.Equal(t, []int64{13}, status.UnexplainedWindow.Unverified)
+	assert.Equal(t, []int64{10, 11, 12, 13}, status.UnexplainedWindow.Runs)
+	assert.Equal(t, []int64{11, 13}, status.UnexplainedWindow.Charged)
+	assert.Nil(t, status.UnexplainedWindow.Unverified)
+	assert.Equal(t, int64(2), status.Unexplained)
 	require.Len(t, status.Recent.Lines, 1)
 	require.NotNil(t, status.Recent.Lines[0].Unexplained)
 	assert.True(t, *status.Recent.Lines[0].Unexplained)
 
 	var text bytes.Buffer
 	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "Unexplained: 2 in last 50 runs (3/50 verified runs tracked, 1 unverified-definition)")
+	assert.Contains(t, text.String(), "Unexplained: 2 in last 50 runs (4/50 runs tracked)")
+	assert.NotContains(t, text.String(), "unverified-definition")
 	assert.Contains(t, text.String(), "50-run sliding window")
 	assert.Contains(t, text.String(), "pause clears automatically once fewer than 2 remain")
 	assert.Contains(t, text.String(), "Exploration also requires verified save coverage")
+
+	// When merging legacy `unverified` into a full 50-run window displaces the oldest charge,
+	// status derives unexplained=1 from surviving charges and drops the displaced charge.
+	fullRuns := make([]string, 50)
+	for i := range 50 {
+		fullRuns[i] = strconv.Itoa(2 + i)
+	}
+	overflowJSON := fmt.Sprintf(
+		`{"v":3,"workflow":"triage","generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[%s],"charged":[2],"unverified":[52]},"scopes":{"copilot/cost/shared":{"incumbent":"github-copilot/model-b@high","seq":10,"pairs":{}}},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`,
+		strings.Join(fullRuns, ","),
+	)
+	overflowAPI := &fakeRoutingAPI{
+		heads: map[string]string{"memory/adaptive-routing/triage": "head5"},
+		files: map[string]string{"head5:state.json": overflowJSON},
+	}
+	var overflowOut bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), overflowAPI, "triage", &overflowOut, true))
+	var overflowStatus RoutingStatus
+	require.NoError(t, json.Unmarshal(overflowOut.Bytes(), &overflowStatus))
+	require.NotNil(t, overflowStatus.UnexplainedWindow)
+	assert.Len(t, overflowStatus.UnexplainedWindow.Runs, 50)
+	assert.Equal(t, int64(3), overflowStatus.UnexplainedWindow.Runs[0])
+	assert.Equal(t, int64(52), overflowStatus.UnexplainedWindow.Runs[49])
+	assert.Equal(t, []int64{52}, overflowStatus.UnexplainedWindow.Charged)
+	assert.Equal(t, int64(1), overflowStatus.Unexplained)
 }
 
 func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {

@@ -17,7 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { BOUNDS, STATE_VERSION, averages, counts, editScope, emptyState, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
+const { BOUNDS, STATE_VERSION, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, tokenAverages } = require("./routing_history.cjs");
 const { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 const BRANCH_PREFIX = "memory/adaptive-routing/";
@@ -258,9 +258,8 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   const nowS = Date.parse(run.at) / 1000;
   if (!beforeReset && gen !== null && run.generation !== gen.hash && run.run.number > gen.since_run) {
     for (const scope of Object.values(state.scopes)) editScope(scope, nowS);
-    state.unexplained = 0;
-    delete state.unexplained_window;
   }
+  const unexplained = state.unexplained_window !== undefined ? normalizeUnexplainedWindow(state, BOUNDS.unexplained_window).charged.length : state.unexplained;
 
   const scope = state.scopes[run.scope] || { incumbent: null, seq: 0, pairs: {} };
   const scopeSeq = typeof scope.seq === "number" ? scope.seq : 0;
@@ -298,7 +297,7 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   if (beforeReset) denials.add("before_reset");
   if (olderDef) denials.add("older_definition");
   if (alreadyReconciled) denials.add("listing_incomplete");
-  if (state.unexplained >= UNEXPLAINED_STOP) denials.add("unexplained_runs");
+  if (unexplained >= UNEXPLAINED_STOP) denials.add("unexplained_runs");
   if (explore?.reason && explore.reason !== "clear") denials.add(explore.reason);
   if (denials.size > 0) {
     ex.allowed = false;

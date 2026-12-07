@@ -42,7 +42,7 @@ const LIVE_ROLES = new Set(["serve", "test", "ordinary"]);
  * @typedef {{ v: number, workflow: string, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, unexplained_window?: UnexplainedWindow, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
  * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, errors?: string[] }} RunLine
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
- * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null, generation?: string | null }} ListedRun
+ * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], resolved?: number[] }} ReconciliationCoverage
  * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
  */
@@ -326,41 +326,48 @@ function trimRuns(runs, overrides = {}) {
 }
 
 /**
- * Unique positive run numbers strictly above `minExclusive`, sorted ascending.
+ * Positive safe integer run numbers strictly above `minExclusive`.
  * @param {unknown} values
  * @param {number} minExclusive
- * @returns {number[]}
+ * @returns {Set<number>}
  */
-function sortedRunNumbers(values, minExclusive) {
-  if (!Array.isArray(values)) return [];
+function validRunNumbers(values, minExclusive) {
   /** @type {Set<number>} */
   const unique = new Set();
+  if (!Array.isArray(values)) return unique;
   for (const value of values) {
     if (Number.isSafeInteger(value) && value > 0 && value > minExclusive) unique.add(value);
   }
-  return [...unique].sort((a, b) => a - b);
+  return unique;
 }
 
 /**
- * Initialize the window from known run IDs, not the unexplained count.
- * @param {HistoryState} state
+ * Initialize mutable window sets from persisted state, merging any legacy `unverified` entries
+ * into both `runs` and `charged`.
+ * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
  */
 function initUnexplainedWindow(state) {
   const reset = state.reset_after_run;
   const raw = state.unexplained_window;
-  const runs = new Set(sortedRunNumbers(raw?.runs, reset));
-  const charged = new Set(sortedRunNumbers(raw?.charged, reset).filter(n => runs.has(n)));
-  const unverified = new Set(sortedRunNumbers(raw?.unverified, reset).filter(n => !runs.has(n)));
-  return { runs, charged, unverified };
+  const runs = validRunNumbers(raw?.runs, reset);
+  /** @type {Set<number>} */
+  const charged = new Set();
+  for (const n of validRunNumbers(raw?.charged, reset)) {
+    if (runs.has(n)) charged.add(n);
+  }
+  for (const n of validRunNumbers(raw?.unverified, reset)) {
+    runs.add(n);
+    charged.add(n);
+  }
+  return { runs, charged };
 }
 
 /**
- * Bound the sliding window to the newest `maxWindow` distinct verified current-definition runs
- * and expire unverified-definition entries displaced by `maxWindow` strictly newer verified runs.
- * @param {ReturnType<typeof initUnexplainedWindow>} win
+ * Bound the sliding window to the newest `maxWindow` distinct eligible runs above `resetAfterRun`.
+ * @param {{ runs: Set<number>, charged: Set<number> }} win
  * @param {number} resetAfterRun
  * @param {number} maxWindow
- * @returns {UnexplainedWindow}
+ * @returns {{ runs: number[], charged: number[] }}
  */
 function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
   const runs = [...win.runs]
@@ -369,14 +376,18 @@ function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
     .slice(-maxWindow);
   const runSet = new Set(runs);
   const charged = [...win.charged].filter(n => runSet.has(n)).sort((a, b) => a - b);
-  // Once `runs` holds `maxWindow` verified runs, any run number strictly below `runs[0]` has at
-  // least `maxWindow` strictly newer verified runs and is displaced.
-  const cutoff = runs.length >= maxWindow ? runs[0] : 0;
-  const unverified = [...win.unverified]
-    .filter(n => Number.isSafeInteger(n) && n > 0 && n > resetAfterRun && !runSet.has(n) && n >= cutoff)
-    .sort((a, b) => a - b)
-    .slice(-maxWindow);
-  return unverified.length > 0 ? { runs, charged, unverified } : { runs, charged };
+  return { runs, charged };
+}
+
+/**
+ * Normalize a persisted `unexplained_window` into `{ runs, charged }` so pre-run preparation and
+ * history saving apply the exact same normalization to legacy v3 states without a version bump.
+ * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
+ * @param {number} [maxWindow]
+ * @returns {{ runs: number[], charged: number[] }}
+ */
+function normalizeUnexplainedWindow(state, maxWindow = BOUNDS.unexplained_window) {
+  return finalizeUnexplainedWindow(initUnexplainedWindow(state), state.reset_after_run, maxWindow);
 }
 
 /**
@@ -423,12 +434,12 @@ function applyRun(input, runs, run, options = {}) {
   const own = (note, fields = {}) => line(note, { attempt: run.run.attempt, generation: run.generation, scope: run.scope, mode: run.mode, ...fields });
   const finish = (win = initUnexplainedWindow(state)) => {
     const window = finalizeUnexplainedWindow(win, state.reset_after_run, bounds.unexplained_window);
-    const activeCharges = new Set([...window.charged, ...(window.unverified || [])]);
+    const activeCharges = new Set(window.charged);
     // Late-reconciled and out-of-order runs can fall outside the finalized window.
     for (const entry of lines) {
       if (entry.unexplained) entry.unexplained = activeCharges.has(entry.number);
     }
-    state.unexplained = window.charged.length + (window.unverified?.length ?? 0);
+    state.unexplained = window.charged.length;
     state.unexplained_window = window;
     /** @type {Record<string, unknown>} */
     const rawState = state;
@@ -470,32 +481,35 @@ function applyRun(input, runs, run, options = {}) {
     preserveReconciliation();
     return finish();
   }
+
+  const win = initUnexplainedWindow(state);
+  /** @param {number} runNumber @param {boolean} charged */
+  const recordWindowRun = (runNumber, charged) => {
+    if (!Number.isSafeInteger(runNumber) || runNumber <= 0 || runNumber <= state.reset_after_run) return;
+    win.runs.add(runNumber);
+    if (charged) win.charged.add(runNumber);
+  };
+  const live = run.mode === "live";
+  const { receipt } = run;
+  const pairName = run.pair ?? null;
+  const bound = receiptBound(receipt, run);
+  const preSelectionNoAgent = !run.observation && (!live || (run.pre_selection_failure === true && !receipt && !pairName));
+  // A live run that may have explored but left no bound receipt could be a lost test.
+  const ownUnexplained = live && !preSelectionNoAgent && !(bound && receipt) && (!run.prepare || run.prepare.explore_allowed !== false);
+
   if (state.generation === null) {
     state.generation = { hash: run.generation, since_run: number };
   } else if (run.generation !== state.generation.hash) {
     if (number <= state.generation.since_run) {
-      lines.push(own("older_definition", { unexplained: false }));
+      lines.push(own("older_definition", { unexplained: ownUnexplained }));
+      recordWindowRun(number, ownUnexplained);
       preserveReconciliation();
-      return finish();
+      return finish(win);
     }
     for (const scope of Object.values(state.scopes)) editScope(scope, seconds(at));
-    delete state.unexplained_window;
     state.generation = { hash: run.generation, since_run: number };
   }
 
-  const win = initUnexplainedWindow(state);
-  /** @param {number} runNumber @param {boolean} charged */
-  const recordVerifiedWindowRun = (runNumber, charged) => {
-    if (!Number.isSafeInteger(runNumber) || runNumber <= 0 || runNumber <= state.reset_after_run) return;
-    win.runs.add(runNumber);
-    win.unverified.delete(runNumber);
-    if (charged) win.charged.add(runNumber);
-  };
-  /** @param {number} runNumber */
-  const recordUnverifiedWindowCharge = runNumber => {
-    if (!Number.isSafeInteger(runNumber) || runNumber <= 0 || runNumber <= state.reset_after_run || win.runs.has(runNumber)) return;
-    win.unverified.add(runNumber);
-  };
   /**
    * @param {string | null} note
    * @param {Partial<RunLine>} [fields]
@@ -503,7 +517,7 @@ function applyRun(input, runs, run, options = {}) {
    */
   const finishOwn = (note, fields = {}, charged = false) => {
     lines.push(own(note, { ...fields, unexplained: charged }));
-    recordVerifiedWindowRun(number, charged);
+    recordWindowRun(number, charged);
     return finish(win);
   };
 
@@ -544,7 +558,7 @@ function applyRun(input, runs, run, options = {}) {
     finalUnresolved = kept;
   }
 
-  // Completed runs that wrote no line are charged after the fences, in the right generation.
+  // Completed runs that wrote no line are charged uniformly above the reset boundary.
   const written = new Set(runs.map(entry => entry.run));
   const sinceRun = state.generation.since_run;
   for (const other of [...(run.listing || [])].sort((left, right) => left.number - right.number)) {
@@ -558,30 +572,16 @@ function applyRun(input, runs, run, options = {}) {
     } else if (other.number <= sinceRun) {
       continue;
     }
-    const otherGeneration = typeof other.generation === "string" && other.generation ? other.generation : null;
     if (isSavedConclusion(other.conclusion)) {
-      if (otherGeneration === state.generation.hash) {
-        recordVerifiedWindowRun(other.number, false);
-      }
-      continue;
-    }
-    if (hasReconciliation && otherGeneration && otherGeneration !== state.generation.hash) {
-      lines.push(line("older_definition", { run: other.id, number: other.number, attempt: 1, generation: otherGeneration, unexplained: false }));
-      written.add(other.id);
+      recordWindowRun(other.number, false);
       continue;
     }
     if (other.agent_ran) {
-      lines.push(line("unsaved", { run: other.id, number: other.number, attempt: 1, generation: otherGeneration, unexplained: true }));
-      if (otherGeneration === state.generation.hash) {
-        recordVerifiedWindowRun(other.number, true);
-      } else {
-        recordUnverifiedWindowCharge(other.number);
-      }
+      lines.push(line("unsaved", { run: other.id, number: other.number, attempt: 1, unexplained: true }));
+      recordWindowRun(other.number, true);
     } else {
-      lines.push(line("no_agent", { run: other.id, number: other.number, attempt: 1, generation: otherGeneration, unexplained: false }));
-      if (otherGeneration === state.generation.hash) {
-        recordVerifiedWindowRun(other.number, false);
-      }
+      lines.push(line("no_agent", { run: other.id, number: other.number, attempt: 1, unexplained: false }));
+      recordWindowRun(other.number, false);
     }
     written.add(other.id);
   }
@@ -591,8 +591,7 @@ function applyRun(input, runs, run, options = {}) {
     state.unresolved_runs = finalUnresolved;
   }
 
-  const live = run.mode === "live";
-  if (!run.observation && (!live || (run.pre_selection_failure === true && !run.receipt && !run.pair))) {
+  if (preSelectionNoAgent) {
     return finishOwn("no_agent");
   }
   const ensureScope = () => {
@@ -616,22 +615,15 @@ function applyRun(input, runs, run, options = {}) {
     return existing;
   };
 
-  const { receipt } = run;
-  const pairName = run.pair ?? null;
-  const bound = receiptBound(receipt, run);
   const promotion = live && bound ? receipt?.incumbent : null;
   const target = promotion?.after != null && promotion.after !== promotion.before ? state.scopes[run.scope]?.pairs[promotion.after] : undefined;
   const untriedTarget = promotion?.after != null && promotion.after !== promotion.before && (target?.history.length === 0 || (!target && promotion.before !== null));
   /** @type {string | null} */
   let role = null;
-  let ownUnexplained = false;
   if (!live) {
     role = "observe";
   } else if (bound && receipt) {
     role = receipt.role;
-  } else if (!run.prepare || run.prepare.explore_allowed !== false) {
-    // A live run that may have explored but left no bound receipt could be a lost test.
-    ownUnexplained = true;
   }
   if (role === "test" && pairName !== null) {
     const scope = ensureScope();
@@ -691,6 +683,7 @@ module.exports = {
   emptyState,
   lastOkOf,
   memory,
+  normalizeUnexplainedWindow,
   rate,
   receiptBound,
   tokenAverages,

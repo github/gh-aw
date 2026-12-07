@@ -129,6 +129,7 @@ describe("buildSummary (contract 2)", () => {
     apply(mkRun(1, 1, true, "github-copilot/model-b@high"));
     apply(mkRun(2, 2, false, "github-copilot/model-a@high", "test"));
     state.unexplained = 2;
+    state.unexplained_window = { runs: [1, 2], charged: [1, 2] };
 
     // Same generation with unexplained >= 2 -> denied with unexplained_runs; minimal v2 summary omits share/streak/suspended and emits last_ok.
     const sameGen = buildSummary({
@@ -149,17 +150,28 @@ describe("buildSummary (contract 2)", () => {
     expect(modelB.wins).toBeCloseTo(0.98, 12);
     expect(modelB.last_ok).toBe(true);
 
-    // Newer generation -> edit rule clears failures, tests, and unexplained; last_ok resets to null when no successes remain.
+    // Newer generation -> edit rule clears failures and tests (last_ok resets to null when no successes remain),
+    // while preserving active unexplained charges across workflow edits.
     const newerGen = buildSummary({
       state,
       run: { workflow: "triage", run: { id: "103", number: 3, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_B, mode: "live", scope: "copilot/cost/shared" },
       level: "balanced",
       explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
     });
-    expect(newerGen.explore.allowed).toBe(true);
-    expect(newerGen.explore.reason).toBe("clear");
+    expect(newerGen.explore.allowed).toBe(false);
+    expect(newerGen.explore.reason).toBe("unexplained_runs");
     expect(newerGen.pairs.find(p => p.pair === "github-copilot/model-a@high")).toMatchObject({ wins: 0, losses: 0, runs: 0, tests: 0, last_ok: null });
     expect(newerGen.pairs.find(p => p.pair === "github-copilot/model-b@high").tokens).toEqual({ input: 1000, cache_read: 2000, cache_write: 300, output: 400, reasoning: null });
+
+    // Newer generation with fewer than 2 active charges allows exploration.
+    const newerGenClean = buildSummary({
+      state: { ...state, unexplained: 1, unexplained_window: { runs: [1, 2], charged: [2] } },
+      run: { workflow: "triage", run: { id: "103", number: 3, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_B, mode: "live", scope: "copilot/cost/shared" },
+      level: "balanced",
+      explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
+    });
+    expect(newerGenClean.explore.allowed).toBe(true);
+    expect(newerGenClean.explore.reason).toBe("clear");
 
     // Older generation (run number <= since_run) -> older_definition.
     state.generation = { hash: GEN_B, since_run: 5 };
@@ -1450,5 +1462,36 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       level: "balanced",
     });
     expect(resumed.explore).toMatchObject({ allowed: true, reason: "clear" });
+
+    // Legacy v3 state with `unverified` entries normalizes identically to applyRun:
+    // 1. When both charges survive inside the newest 50 runs, exploration stays paused.
+    const pausedLegacy = buildSummary({
+      state: validWithUnverified,
+      run: { workflow: "triage", run: { id: "5600", number: 56, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/balanced" },
+      level: "balanced",
+    });
+    expect(pausedLegacy.explore).toMatchObject({ allowed: false, reason: "unexplained_runs" });
+
+    // 2. When merging `unverified` into a full 50-run window displaces the oldest charge, only 1 charge survives.
+    const displacedLegacy = {
+      ...emptyState("triage"),
+      generation: { hash: GEN_A, since_run: 1 },
+      last_run: 52,
+      reconciled_through: 52,
+      unresolved_runs: [],
+      unexplained: 2,
+      unexplained_window: {
+        runs: Array.from({ length: 50 }, (_, i) => 2 + i),
+        charged: [2],
+        unverified: [52],
+      },
+    };
+    expect(isValidPersistedState(displacedLegacy, "triage")).toBe(true);
+    const normalizedSummary = buildSummary({
+      state: displacedLegacy,
+      run: { workflow: "triage", run: { id: "5300", number: 53, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/balanced" },
+      level: "balanced",
+    });
+    expect(normalizedSummary.explore).toMatchObject({ allowed: true, reason: "clear" });
   });
 });
