@@ -14,7 +14,7 @@ export const requireParseIntRadixRule = createRule({
     schema: [],
     messages: {
       requireRadix: "parseInt() must be called with an explicit radix (e.g., parseInt(str, 10)) to avoid implicit base detection in gh-aw JavaScript runtime scripts.",
-      invalidRadix: "parseInt() radix is invalid: {{reason}}. Use an explicit radix from 2 to 36.",
+      invalidRadix: "parseInt() radix {{radix}} is invalid: {{reason}}. Use an explicit radix from 2 to 36.",
       addRadix10: "Use radix 10 as a safe default, then confirm the intended base for this input (e.g., 16/8 may be correct in some contexts).",
     },
   },
@@ -65,7 +65,9 @@ export const requireParseIntRadixRule = createRule({
         case "TemplateLiteral":
           return node.expressions.every(expression => isStaticRadixExpression(expression, allowBigInt));
         case "Identifier":
-          return (node.name === "undefined" || node.name === "NaN") && !hasLocalBinding(node, node.name);
+          return (node.name === "undefined" || node.name === "NaN" || node.name === "Infinity") && !hasLocalBinding(node, node.name);
+        case "MemberExpression":
+          return node.object.type === "Identifier" && node.object.name === "Number" && !hasLocalBinding(node, "Number") && ["NaN", "POSITIVE_INFINITY", "NEGATIVE_INFINITY"].some(name => isProperty(node, name));
         case "UnaryExpression":
           return node.operator !== "delete" && isStaticRadixExpression(node.argument, allowBigInt);
         case "BinaryExpression":
@@ -194,7 +196,7 @@ export const requireParseIntRadixRule = createRule({
                   ]
                 : undefined;
 
-        context.report({ node, messageId: reason ? "invalidRadix" : "requireRadix", data: reason ? { reason } : undefined, suggest });
+        context.report({ node, messageId: reason ? "invalidRadix" : "requireRadix", data: reason ? { reason, radix: secondArg ? sourceCode.getText(secondArg) : "<empty slot>" } : undefined, suggest });
       },
     };
   },
