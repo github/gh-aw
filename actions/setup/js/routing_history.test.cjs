@@ -1462,6 +1462,9 @@ describe("50-run sliding unexplained-run window", () => {
       detection: "threat",
       output: summarizeAgentOutput({ items: [{ type: "noop" }], errors: [] }),
       execution: { categories: [], errorCodes: [] },
+      proxyStatuses: [],
+      startupFailed: false,
+      refused: false,
     });
     const { state, lines } = applyRun(emptyState("triage"), [], makeRun(11, { observation }));
     expect(lines).toMatchObject([{ note: "unknown_evidence", unexplained: true, counted: false }]);
