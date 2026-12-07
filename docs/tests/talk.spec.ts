@@ -1540,6 +1540,7 @@ test.describe("slides.md metadata", () => {
   };
   // Slides start on line 3; with default fields each takes 15 lines (the next starts on line 18).
   const md = (...lines: string[][]) => ["# Slides", "", ...lines.flat()].join("\n");
+  const RANK = "scores: thesis 3, arc 3, focus 3, encoding 3, evidence -, voice 3, memorability 3\nfingerprint: 0123456789ab\nranked: 2026-12-06";
 
   test("parses every slide with a unique id, a unique, public summary and keywords", () => {
     expect(SLIDES.length).toBeGreaterThan(0);
@@ -1581,6 +1582,10 @@ test.describe("slides.md metadata", () => {
       [md(entry("A {#a}", { Notes: "synthetic" })), /:5: unknown Notes value "synthetic"/],
       [md(entry("A {#a}", { Frozen: "" })), /:5: empty Frozen for "A"/],
       [md(entry("A {#a}", { Notes: "illustrative" }), ["#### Frozen", "", "x"]), /:22: field "Frozen" for "A" must come before "Notes"/],
+      [md(entry("A {#a}", { Rank: RANK.replace("evidence -", "evidence 4") })), /:20: Rank evidence for "A" must be 0–3 or -, got 4/],
+      [md(entry("A {#a}", { Rank: RANK.replace("thesis 3, ", "") })), /:20: missing Rank criteria for "A": thesis/],
+      [md(entry("A {#a}", { Rank: `${RANK}\ncolor: red` })), /:23: unknown Rank key "color" for "A"/],
+      [md(entry("A {#a}", { Rank: RANK }), ["#### Visualization", "", "intent: compare"]), /:24: field "Visualization" for "A" must come before "Rank"/],
       [md(entry("A {#a}", { Keywords: undefined })), /:3: missing "#### Keywords" for "A"/],
       [md(entry("A {#a}", { Extra: "x" })), /:18: unknown field "Extra" for "A"/],
       [md(entry("A {#a}"), ["#### Summary", "", "Again."]), /:18: duplicate field "Summary" for "A"/],

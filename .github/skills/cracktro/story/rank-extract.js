@@ -10,6 +10,16 @@
   const words = t => (t ? t.split(" ").length : 0);
   const NUM = /(?:^|[^\w#-])(\d[\d,.]*\s?(?:%|×|x\b|k\b|M\b|ms\b|s\b|min\b|h\b|d\b)?)/g;
   let run = null;
+  // Exact source text of the slide's first own method: rank.mjs finds the deck block containing it to fingerprint the
+  // slide's code (animated text differs between runs, code does not). Null for generated slides such as band headers.
+  // Exact source of the slide's own methods plus its kicker text: rank.mjs finds the deck.js block holding them to
+  // fingerprint the slide's code
+  const probe = s => {
+    const methods = [];
+    for (const k of ["enter", "onNext", "onPrev", "tick", "steps", "onKey", "still"]) if (typeof s[k] === "function") methods.push(String(s[k]).slice(0, 400));
+    const kicker = s.el && s.el.querySelector(".kicker");
+    return methods.length ? { methods, kicker: kicker ? kicker.textContent.trim() : null } : null;
+  };
 
   async function extract({ settle = 450, step = 180, maxSteps = 40, cap = 1600, only = null } = {}) {
     const deck = window.CracktroDeck && window.CracktroDeck.deck();
@@ -60,6 +70,7 @@
         },
         numbers: [...new Set(nums)].slice(0, 30),
         text: { first: first.slice(0, cap), last: last.slice(0, cap) },
+        source: probe(s),
       });
     }
     return records;
