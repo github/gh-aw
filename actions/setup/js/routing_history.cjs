@@ -495,11 +495,13 @@ function applyRun(input, runs, run, options = {}) {
   const pairName = run.pair ?? null;
   const bound = receiptBound(receipt, run);
   const preSelectionNoAgent = !run.observation && (!live || (run.pre_selection_failure === true && !receipt && !pairName));
+  const environmentFailure = run.observation?.outcome === "failure" && run.environment === "YES";
+  const unpairedEnvironmentFailure = live && pairName === null && environmentFailure;
   const attributionLossSkip = live && !!run.observation && (run.observation.outcome === "skip" ? ATTRIBUTION_LOSS_SKIPS.has(run.observation.reason ?? "") : pairName === null);
   // A live run that may have explored without a bound receipt, or that lost routing attribution,
   // charges the unexplained-run window so broken telemetry pauses exploration rather than burning
   // test budgets or aging out its own pause.
-  const ownUnexplained = attributionLossSkip || (live && !preSelectionNoAgent && !(bound && receipt) && (!run.prepare || run.prepare.explore_allowed !== false));
+  const ownUnexplained = !unpairedEnvironmentFailure && (attributionLossSkip || (live && !preSelectionNoAgent && !(bound && receipt) && (!run.prepare || run.prepare.explore_allowed !== false)));
 
   if (state.generation === null) {
     state.generation = { hash: run.generation, since_run: number };
@@ -650,6 +652,10 @@ function applyRun(input, runs, run, options = {}) {
 
   const { observation } = run;
   const cost = run.cost || {};
+  if (unpairedEnvironmentFailure || (environmentFailure && pairName !== null && (!live || bound))) {
+    applyReceiptPromotion();
+    return finishOwn("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null });
+  }
   // A verdict on a pair the records do not name cannot count for any pair.
   if (observation.outcome === "skip" || pairName === null) {
     applyReceiptPromotion();
@@ -658,10 +664,6 @@ function applyRun(input, runs, run, options = {}) {
   }
   if (live && !bound) {
     return finishOwn(receipt ? "receipt_mismatch" : "receipt_missing", { pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, ownUnexplained);
-  }
-  if (observation.outcome === "failure" && run.environment === "YES") {
-    applyReceiptPromotion();
-    return finishOwn("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, false);
   }
   const recordedOk = observation.outcome === "success" && run.quality !== "NO";
   const servesTarget = role === "serve" && promotion?.after === pairName;

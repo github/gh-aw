@@ -2607,7 +2607,10 @@ describe("routing history writer parity between full agent artifact and fallback
     ]);
   });
 
-  it("does not charge unexplained when a paused live infrastructure skip lacks wireModel", async () => {
+  it.each([
+    [{ outcome: "skip", reason: "infrastructure" }, "infrastructure"],
+    [{ outcome: "failure" }, "environment_failure"],
+  ])("does not charge unexplained for %j with missing wireModel and note %s", async (observation, note) => {
     const remote = bareRemote();
     const file = path.join(root, "infra-missing-wire-model.jsonl");
     const events = [
@@ -2616,12 +2619,15 @@ describe("routing history writer parity between full agent artifact and fallback
         data: { stage: "selection", selectedProvider: "copilot", selectedEffort: "high" },
         provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl" },
       },
-      { type: "routing.observation", data: { outcome: "skip", reason: "infrastructure" }, provenance: { component: "collector", phase: "conclusion" } },
+      { type: "routing.observation", data: observation, provenance: { component: "collector", phase: "conclusion" } },
     ];
+    if (observation.outcome === "failure") {
+      events.push({ type: "eval.result", data: { id: "routing_environment", answer: "YES" }, provenance: { component: "eval", phase: "evals" } });
+    }
     fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
 
     await save(remote, 1, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, session: file });
     expect(remoteState(remote).unexplained).toBe(0);
-    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", note: "infrastructure", counted: false, unexplained: false }]);
+    expect(remoteRuns(remote)).toMatchObject([{ run: "9001", note, counted: false, unexplained: false }]);
   });
 });
