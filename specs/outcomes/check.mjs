@@ -103,8 +103,11 @@ export function project(fixture) {
     endpoint = `issues/comments/${id}`;
   }
   if (kind === "dispatch") {
-    const id = item.metadata?.run_id;
-    facts.execution = Number.isSafeInteger(id) && id > 0 ? "present" : "missing";
+    const rawID = item.metadata?.run_id;
+    const id = typeof rawID === "number" && Number.isInteger(rawID) && rawID > 0 && rawID <= 2 ** 53
+      ? rawID
+      : executionID(rawID);
+    facts.execution = id !== null ? "present" : "missing";
     endpoint = `actions/runs/${id}`;
   }
   if (kind === "requested") endpoint += "/reviews";

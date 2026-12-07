@@ -59,3 +59,27 @@ test("assignment projection uses recorded repository identity, never a same-numb
   assert.equal(facts("cross repository agent PR merge is accepted").state, "merged");
   assert.equal(facts("agent PR without repository evidence is unknown").execution, "missing");
 });
+
+test("dispatch projection normalizes captured run IDs and preserves production bounds", () => {
+  for (const run_id of [123456, "123456", " 00123456 "]) {
+    const facts = project({
+      item: { type: "dispatch_workflow", metadata: { run_id } },
+      responses: { "actions/runs/123456": { status: "completed", conclusion: "success" } },
+    });
+    assert.equal(facts.execution, "present");
+    assert.equal(facts.primary, "ok");
+    assert.equal(facts.state, "success");
+  }
+  const numericBoundary = project({
+    item: { type: "dispatch_workflow", metadata: { run_id: 2 ** 53 } },
+    responses: { [`actions/runs/${2 ** 53}`]: { status: "completed", conclusion: "success" } },
+  });
+  assert.equal(numericBoundary.execution, "present");
+  assert.equal(numericBoundary.primary, "ok");
+  for (const run_id of ["123456extra", "+123456", "1e5", "", 0, -1, 1.5, true, null, String(2 ** 53), 2 ** 53 + 2]) {
+    assert.equal(project({
+      item: { type: "dispatch_workflow", metadata: { run_id } },
+      responses: {},
+    }).execution, "missing", `invalid run ID ${JSON.stringify(run_id)}`);
+  }
+});

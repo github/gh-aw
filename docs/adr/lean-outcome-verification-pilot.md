@@ -125,6 +125,27 @@ two dependency-restoration attempts and the required final
 commit, push, or pull request was published. These setup/publication blockers
 are separate from mathematical counterexamples.
 
+On 2026-12-07, the dispatch-ID projector was corrected to accept production's
+numeric-string run IDs and normalize their API endpoint, while retaining
+malformed-ID rejection and the distinct numeric/string upper bounds. The
+unchanged TLC model passed the 95-case fixture corpus (455 generated/390
+distinct states, zero queued), the baseline (18,984 generated/16,272 distinct,
+zero queued), and all ten named negative controls. Six Node guard/projector
+tests passed. The run used the checksum-verified v1.7.4 JAR with available
+Temurin 27.0.1.1, not CI's separately pinned JRE 21. This resolves the previously
+identified TLC fixture blocker; Lean kernel/differential verification remains
+unconfirmed. Historical authoring limitations above are not rewritten.
+
+The subsequent [CI run 47768610842](https://github.com/github/gh-aw/actions/runs/47768610842)
+at revision `6a5f897cc340a1e4fea123e8b3a0a740b2d491ed` completed kernel
+proof checking, all ten axiom audits, and both executable classifications with
+exit zero. Comparison then failed on the captured string dispatch run ID;
+TLC failed `FixtureAgreement` for the same pre-existing projector defect.
+The Go differential and three Lean proof-mutation controls were not reached.
+After the projector correction, six Node tests and the complete TLC baseline,
+95 fixtures, and ten controls passed locally again. Full Lean verification of
+the corrected revision remains pending; local Lean execution was not retried.
+
 Before accepting the experiment, retain both runners' reports and complete logs
 for the same revision. Require fresh kernel checking, ten exact theorem audits,
 191 native Go comparisons, three proof-mutation failures, current TLC baseline/
