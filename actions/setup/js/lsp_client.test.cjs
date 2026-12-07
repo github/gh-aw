@@ -338,7 +338,8 @@ function projectServer(options = {}) {
   const at = (uri, line) => ({ uri, range: { start: { line, character: 0 }, end: { line, character: 3 } } });
   let prepared = false;
   function receive({ method, id, params }) {
-    if (method === "initialize") return send({ id, result: { capabilities: { workspaceSymbolProvider: true, referencesProvider: true, ...(options.refactor ? { renameProvider: { prepareProvider: true }, codeActionProvider: { resolveProvider: true } } : {}) } } });
+    if (method === "initialize")
+      return send({ id, result: { capabilities: { workspaceSymbolProvider: true, referencesProvider: true, ...(options.refactor ? { renameProvider: { prepareProvider: true }, codeActionProvider: { resolveProvider: true } } : {}) } } });
     if (method === "textDocument/prepareRename") {
       if (options.unsupportedMethod === method) return send({ id, error: { code: -32601, message: "Unsupported" } });
       prepared = true;
@@ -396,14 +397,18 @@ describe("openLspProject", () => {
       expect(project.documentVersion(file)).toBeGreaterThan(version);
       project.closeDocument(file);
       expect(project.documentVersion(file)).toBeUndefined();
-    } finally { await project.close(); }
+    } finally {
+      await project.close();
+    }
   });
 
   it("returns unsupported for a native rename method-not-found response", async () => {
     const project = await openLspProject({ command: process.execPath, args: ["-e", `(${projectServer.toString()})({refactor:true,unsupported:true})`], rootUri: "file:///workspace", timeoutMs: 1000 });
     try {
       expect(await project.rename("file:///workspace/a.ts", { line: 0, character: 0 }, "new")).toBeNull();
-    } finally { await project.close(); }
+    } finally {
+      await project.close();
+    }
   });
   it.each(["textDocument/prepareRename", "codeAction/resolve"])("returns unsupported when advertised %s is unavailable", async method => {
     const project = await openLspProject({ command: process.execPath, args: ["-e", `(${projectServer.toString()})(${JSON.stringify({ refactor: true, unsupportedMethod: method })})`], rootUri: "file:///workspace", timeoutMs: 1000 });
@@ -413,7 +418,9 @@ describe("openLspProject", () => {
         const [action] = await project.codeActions("file:///workspace/a.ts", range(0, 0, 3), "refactor.extract.function");
         expect(await project.resolveCodeAction(action)).toBeNull();
       }
-    } finally { await project.close(); }
+    } finally {
+      await project.close();
+    }
   });
   it("serves repeated workspace queries until a single request exceeds its own deadline", async () => {
     const project = await openLspProject({ command: process.execPath, args: ["-e", `(${projectServer.toString()})()`], rootUri: "file:///workspace", timeoutMs: 400 });

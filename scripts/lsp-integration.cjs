@@ -32,7 +32,11 @@ const SHARED_PATHS = [
   /^scripts\/lsp-integration(\.test)?\.cjs$/,
   /^\.github\/workflows\/cgo\.yml$/,
 ];
-const MCP_PATHS = [/^actions\/setup\/js\/(?:lsp_mcp_(?:server|common|snapshot)|lsp_refactor|check_mcp_servers|mcp_logger|error_helpers)\.cjs$/, /^actions\/setup\/js\/(?:lsp_mcp_server|lsp_refactor)\.test\.cjs$/, /^pkg\/workflow\/(?:lsp_mcp|mcp_setup_gateway)\.go$/];
+const MCP_PATHS = [
+  /^actions\/setup\/js\/(?:lsp_mcp_(?:server|common|snapshot)|lsp_refactor|check_mcp_servers|mcp_logger|error_helpers)\.cjs$/,
+  /^actions\/setup\/js\/(?:lsp_mcp_server|lsp_refactor)\.test\.cjs$/,
+  /^pkg\/workflow\/(?:lsp_mcp|mcp_setup_gateway)\.go$/,
+];
 const DOCUMENT_MCP_PATHS = [...MCP_PATHS, /^pkg\/workflow\/lsp_mcp_backends\.go$/, /^actions\/setup\/js\/lsp_mcp_backends\.test\.cjs$/];
 const TYPESCRIPT_PATHS = [
   /^actions\/setup\/js\/lsp_mcp_typescript\.cjs$/,
@@ -644,7 +648,19 @@ function run(language) {
   const vitest = path.join(cwd, "node_modules", ".bin", "vitest");
   const result = spawnSync(
     vitest,
-    ["run", "--no-file-parallelism", "lsp_structural_diff.integration.test.cjs", "lsp_mcp_server.test.cjs", "lsp_mcp_backends.test.cjs", "lsp_refactor.test.cjs", "-t", pattern, "--reporter=default", "--reporter=json", `--outputFile.json=${output}`],
+    [
+      "run",
+      "--no-file-parallelism",
+      "lsp_structural_diff.integration.test.cjs",
+      "lsp_mcp_server.test.cjs",
+      "lsp_mcp_backends.test.cjs",
+      "lsp_refactor.test.cjs",
+      "-t",
+      pattern,
+      "--reporter=default",
+      "--reporter=json",
+      `--outputFile.json=${output}`,
+    ],
     {
       cwd,
       env: { ...process.env, GH_AW_LSP_INTEGRATION_REQUIRED: language },
@@ -998,7 +1014,15 @@ async function mcp(language) {
   const server = extractMcpServer(lock, "lsp");
   const diagnostics = debugEnabled(LSP_DIAGNOSTICS_NAMESPACE);
   execFileSync("docker", ["pull", server.container], { stdio: "inherit" });
-  const child = spawn("docker", dockerArgs(server, { GH_AW_MCP_ENV_RUNNER_TEMP: runnerTemp, GH_AW_MCP_ENV_GITHUB_WORKSPACE: workspace, GH_AW_MCP_ENV_GH_AW_LSP_MCP_UID: environment.GH_AW_LSP_MCP_UID, GH_AW_MCP_ENV_GH_AW_LSP_MCP_GID: environment.GH_AW_LSP_MCP_GID }, diagnostics), { stdio: ["pipe", "pipe", diagnostics ? "pipe" : "inherit"] });
+  const child = spawn(
+    "docker",
+    dockerArgs(
+      server,
+      { GH_AW_MCP_ENV_RUNNER_TEMP: runnerTemp, GH_AW_MCP_ENV_GITHUB_WORKSPACE: workspace, GH_AW_MCP_ENV_GH_AW_LSP_MCP_UID: environment.GH_AW_LSP_MCP_UID, GH_AW_MCP_ENV_GH_AW_LSP_MCP_GID: environment.GH_AW_LSP_MCP_GID },
+      diagnostics
+    ),
+    { stdio: ["pipe", "pipe", diagnostics ? "pipe" : "inherit"] }
+  );
   if (child.stderr) forwardLspDiagnostics(child.stderr);
   const exited = new Promise(resolve => {
     child.once("close", (code, signal) => {

@@ -224,7 +224,14 @@ function positionOf(starts, offset) {
  * @param {SessionOptions} [options]
  */
 function createSymbolSession(snapshot, collect, options = {}) {
-  const { workspace = WORKSPACE_ROOT, backends = [BACKENDS.typescript()], openProject = (root, backend) => backend.openProject(root), callDeadlineMs = CALL_DEADLINE_MS, protectedFiles = ["AGENTS.md", "README.md", "CODEOWNERS"], mutationsAllowed = true } = options;
+  const {
+    workspace = WORKSPACE_ROOT,
+    backends = [BACKENDS.typescript()],
+    openProject = (root, backend) => backend.openProject(root),
+    callDeadlineMs = CALL_DEADLINE_MS,
+    protectedFiles = ["AGENTS.md", "README.md", "CODEOWNERS"],
+    mutationsAllowed = true,
+  } = options;
   /** @type {Map<string, {backend: LspMcpBackend, languageId: string}>} */
   const languages = new Map();
   for (const backend of backends) {
@@ -619,48 +626,65 @@ function createSymbolSession(snapshot, collect, options = {}) {
       try {
         validateArguments(args);
         if (!mutationsAllowed) throw new RefactorError("Refactoring is denied by the workflow filesystem restrictions");
-        const relative = /** @type {string} */ (args.path);
+        const relative = /** @type {string} */ args.path;
         const backend = languageOf(relative)?.backend;
         if (!backend || backend.workspaceSymbols === false) return { status: "not_supported" };
         requireReady([backend]);
-        return await withProject(backend, async ({ project }) => {
-          const accepts = file => languageOf(file)?.backend === backend;
-          const baseline = captureWorkspace(workspace, accepts);
-          const source = baseline.get(relative);
-          if (!source) throw new RefactorError("Refactor source is not available in the workspace");
-          if (protectedFiles.includes(path.basename(relative))) throw new RefactorError("Refactor source is a protected file");
-          if (args.action === "rename") refactorOffset(source.text, /** @type {import("./lsp_client.cjs").Position} */ (args.position));
-          else {
-            const range = /** @type {import("./lsp_client.cjs").Range} */ (args.range);
-            refactorOffset(source.text, range.start);
-            refactorOffset(source.text, range.end);
-          }
-          // Synchronize every source before native computation, including formerly unopened
-          // reference files. Closed-document edits are checked against the captured bytes.
-          for (const [file, state] of baseline) {
-            const document = { uri: uriOf(file), languageId: /** @type {{languageId: string}} */ (languageOf(file)).languageId, text: state.text };
-            const opened = slotOf(backend).opened;
-            if (opened.has(document.uri)) project.change(document);
-            else { project.open(document); opened.add(document.uri); }
-          }
-          const versions = new Map([...baseline.keys()].map(file => [uriOf(file), project.documentVersion?.(uriOf(file))]));
-          const edit = await computeEdit(project, backend.name, uriOf(relative), args, args.action === "move" ? path.join(workspace, /** @type {string} */ (args.destination)) : undefined, new Map([...baseline].map(([file, state]) => [uriOf(file), state.text])));
-          if (edit === null || edit === undefined) return { status: "not_supported" };
-          for (const [uri, version] of versions) {
-            if (project.documentVersion?.(uri) !== version) throw new RefactorError("Stale workspace document version");
-          }
-          const result = applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, uri => project.documentVersion?.(uri));
-          found.clear();
-          referenced.clear();
-          // Restart workspace indexing after mutations (synthetic projects may have gained files).
-          const slot = slotOf(backend);
-          slot.current = undefined;
-          slot.opened.clear();
-          slot.launches--;
-          try { await project.close(); }
-          catch (error) { throw new RefactorError("Workspace edit was applied, but language-server shutdown failed; stop before retrying", { cause: error }); }
-          return result;
-        }, "Language server could not refactor source");
+        return await withProject(
+          backend,
+          async ({ project }) => {
+            const accepts = file => languageOf(file)?.backend === backend;
+            const baseline = captureWorkspace(workspace, accepts);
+            const source = baseline.get(relative);
+            if (!source) throw new RefactorError("Refactor source is not available in the workspace");
+            if (protectedFiles.includes(path.basename(relative))) throw new RefactorError("Refactor source is a protected file");
+            if (args.action === "rename") refactorOffset(source.text, /** @type {import("./lsp_client.cjs").Position} */ args.position);
+            else {
+              const range = /** @type {import("./lsp_client.cjs").Range} */ args.range;
+              refactorOffset(source.text, range.start);
+              refactorOffset(source.text, range.end);
+            }
+            // Synchronize every source before native computation, including formerly unopened
+            // reference files. Closed-document edits are checked against the captured bytes.
+            for (const [file, state] of baseline) {
+              const document = { uri: uriOf(file), languageId: /** @type {{languageId: string}} */ languageOf(file).languageId, text: state.text };
+              const opened = slotOf(backend).opened;
+              if (opened.has(document.uri)) project.change(document);
+              else {
+                project.open(document);
+                opened.add(document.uri);
+              }
+            }
+            const versions = new Map([...baseline.keys()].map(file => [uriOf(file), project.documentVersion?.(uriOf(file))]));
+            const edit = await computeEdit(
+              project,
+              backend.name,
+              uriOf(relative),
+              args,
+              args.action === "move" ? path.join(workspace, /** @type {string} */ args.destination) : undefined,
+              new Map([...baseline].map(([file, state]) => [uriOf(file), state.text]))
+            );
+            if (edit === null || edit === undefined) return { status: "not_supported" };
+            for (const [uri, version] of versions) {
+              if (project.documentVersion?.(uri) !== version) throw new RefactorError("Stale workspace document version");
+            }
+            const result = applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, uri => project.documentVersion?.(uri));
+            found.clear();
+            referenced.clear();
+            // Restart workspace indexing after mutations (synthetic projects may have gained files).
+            const slot = slotOf(backend);
+            slot.current = undefined;
+            slot.opened.clear();
+            slot.launches--;
+            try {
+              await project.close();
+            } catch (error) {
+              throw new RefactorError("Workspace edit was applied, but language-server shutdown failed; stop before retrying", { cause: error });
+            }
+            return result;
+          },
+          "Language server could not refactor source"
+        );
       } catch (error) {
         if (error instanceof RefactorError) throw new ToolError(error.message);
         throw error;

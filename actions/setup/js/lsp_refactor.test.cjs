@@ -28,7 +28,15 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 function renameEdit(root) {
-  return { changes: { [uri(root, "a.ts")]: [{ range: range(13, 16), newText: "renamed" }], [uri(root, "b.ts")]: [{ range: range(9, 12), newText: "renamed" }, { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 3 } }, newText: "renamed" }] } };
+  return {
+    changes: {
+      [uri(root, "a.ts")]: [{ range: range(13, 16), newText: "renamed" }],
+      [uri(root, "b.ts")]: [
+        { range: range(9, 12), newText: "renamed" },
+        { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 3 } }, newText: "renamed" },
+      ],
+    },
+  };
 }
 function apply(root, edit, baseline = captureWorkspace(root, accepts), protectedFiles = [], version = () => undefined) {
   return applyWorkspaceEdit(root, edit, baseline, accepts, protectedFiles, version);
@@ -72,7 +80,10 @@ describe("guarded refactor workspace edits", () => {
     else if (reason === "hidden") edit.changes[uri(root, ".github/a.ts")] = [{ range: range(0, 0), newText: "bad" }];
     else if (reason === "snippet") edit.changes[uri(root, "b.ts")][0].insertTextFormat = 2;
     else if (reason === "invalid-encoding") edit.changes[uri(root, "b.ts")][0].newText = "\uD800";
-    else { delete edit.changes; edit.documentChanges = [{ kind: "delete", uri: uri(root, "a.ts") }]; }
+    else {
+      delete edit.changes;
+      edit.documentChanges = [{ kind: "delete", uri: uri(root, "a.ts") }];
+    }
     const before = ["a.ts", "b.ts"].map(name => fs.readFileSync(path.join(root, name), "utf8"));
     expect(() => apply(root, edit, baseline, protectedFiles, () => 8)).toThrow();
     expect(["a.ts", "b.ts"].map(name => fs.readFileSync(path.join(root, name), "utf8"))).toEqual(before);
@@ -116,7 +127,10 @@ describe("guarded refactor workspace edits", () => {
     const unlink = fs.unlinkSync;
     let failed = false;
     vi.spyOn(fs, "unlinkSync").mockImplementation(filename => {
-      if (!failed && filename.includes(".aw-refactor-")) { failed = true; throw new Error("injected cleanup failure"); }
+      if (!failed && filename.includes(".aw-refactor-")) {
+        failed = true;
+        throw new Error("injected cleanup failure");
+      }
       return unlink(filename);
     });
     expect(() => apply(root, renameEdit(root))).toThrow("Workspace edit was applied, but transaction cleanup failed");
@@ -161,10 +175,17 @@ describe("native refactor routing", () => {
     const baseline = captureWorkspace(root, accepts);
     const project = {
       codeActions: async () => [{ kind: "refactor.move.file", command: { command: "_typescript.applyRefactoring", arguments: [{ action: "Move to file" }] } }],
-      typeScriptRefactorEdits: async () => ({ body: { edits: [
-        { fileName: path.join(root, "a.ts"), textChanges: [{ start: { line: 1, offset: 1 }, end: { line: 1, offset: 23 }, newText: "" }] },
-        { fileName: path.join(root, "moved.ts"), textChanges: [{ start: destination === "existing" ? { line: 1, offset: 2 } : { line: 0, offset: 0 }, end: destination === "existing" ? { line: 1, offset: 2 } : { line: 0, offset: 0 }, newText: "\nexport const old = 1;\n" }] },
-      ] } }),
+      typeScriptRefactorEdits: async () => ({
+        body: {
+          edits: [
+            { fileName: path.join(root, "a.ts"), textChanges: [{ start: { line: 1, offset: 1 }, end: { line: 1, offset: 23 }, newText: "" }] },
+            {
+              fileName: path.join(root, "moved.ts"),
+              textChanges: [{ start: destination === "existing" ? { line: 1, offset: 2 } : { line: 0, offset: 0 }, end: destination === "existing" ? { line: 1, offset: 2 } : { line: 0, offset: 0 }, newText: "\nexport const old = 1;\n" }],
+            },
+          ],
+        },
+      }),
     };
     const args = { action: "move", range: range(0, 21), destination: "moved.ts" };
     const texts = new Map([...baseline].map(([file, state]) => [uri(root, file), state.text]));
@@ -207,29 +228,39 @@ describe("native refactor routing", () => {
       expect(await ready(call, "refactor", { action: "rename", path: "a.ts", position: { line: 0, character: 13 }, new_name: "renamed" })).toEqual({ status: "not_supported" });
       await expect(call("refactor", { action: "format", path: "a.ts" })).rejects.toThrow("arguments");
       await expect(call("refactor", { action: "rename", path: "a.ts", position: { line: 0, character: 13 }, new_name: "renamed", command: "anything" })).rejects.toThrow("arguments");
-    } finally { await call.close(); }
+    } finally {
+      await call.close();
+    }
   });
 
   it("reports language-server shutdown failures after mutations explicitly", async () => {
     const root = workspace();
     const project = {
-      alive: () => true, open: () => {}, change: () => {}, analyzed: async () => true,
+      alive: () => true,
+      open: () => {},
+      change: () => {},
+      analyzed: async () => true,
       rename: async () => renameEdit(root),
-      close: async () => { throw new Error("injected shutdown failure"); },
+      close: async () => {
+        throw new Error("injected shutdown failure");
+      },
     };
     const call = createSymbolSession([], undefined, { workspace: root, openProject: async () => ({ project, anchors: ["a.ts"] }) });
     try {
       await expect(ready(call, "refactor", { action: "rename", path: "a.ts", position: { line: 0, character: 13 }, new_name: "renamed" })).rejects.toThrow("Workspace edit was applied, but language-server shutdown failed");
       expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).toBe("export const renamed = 1;\n");
-    } finally { await call.close(); }
+    } finally {
+      await call.close();
+    }
   });
 });
 
 async function ready(call, name, args) {
   const deadline = Date.now() + 60000;
   for (;;) {
-    try { return await call(name, args); }
-    catch (error) {
+    try {
+      return await call(name, args);
+    } catch (error) {
       if (error.message !== LSP_INITIALIZING || Date.now() >= deadline) throw error;
       await new Promise(resolve => setTimeout(resolve, 20));
     }
@@ -262,7 +293,9 @@ describe.skipIf(!executable && !required)("pinned TypeScript semantic refactorin
       const symbol = after.symbols.find(item => item.name === "increment");
       expect((await ready(call, "find_references", { id: symbol.id })).references.some(item => item.path === "b.ts")).toBe(true);
       expect((await call("get_symbol", { id: before.symbols[0].id })).symbol.name).toBe(before.symbols[0].name);
-    } finally { await call.close(); }
+    } finally {
+      await call.close();
+    }
   }, 90000);
 
   it("typescript mcp: native extract function mutates source without executing the apply command", async () => {
@@ -274,21 +307,30 @@ describe.skipIf(!executable && !required)("pinned TypeScript semantic refactorin
       const text = fs.readFileSync(path.join(root, "a.ts"), "utf8");
       expect(text).not.toBe("export function calculate(n: number) {\n  const doubled = n * 2;\n  return doubled + 1;\n}\n");
       const symbols = await documentSymbols({ path: "a.ts", languageId: "typescript", text }, path.dirname(path.dirname(executable)), workspace({}));
-      expect(symbols.length).toBeGreaterThanOrEqual(2);
-    } finally { await call.close(); }
+      const countSymbols = items => items.reduce((count, symbol) => count + 1 + (symbol.children ? countSymbols(symbol.children) : 0), 0);
+      expect(countSymbols(symbols)).toBeGreaterThanOrEqual(2);
+    } finally {
+      await call.close();
+    }
   }, 90000);
 
-  it.each(["existing", "new"])("typescript mcp: native move updates a %s destination and cross-file imports", async destination => {
-    const files = { "a.ts": "export function old(n: number) { return n + 1; }\n", "b.ts": "import { old } from './a';\nexport const result = old(2);\n", "tsconfig.json": '{"include":["*.ts"]}' };
-    if (destination === "existing") files["moved.ts"] = "";
-    const root = workspace(files);
-    const call = session(root);
-    try {
-      const result = await ready(call, "refactor", { action: "move", path: "a.ts", range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } }, destination: "moved.ts" });
-      expect(result.status).toBe("applied");
-      expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).not.toContain("function old");
-      expect(fs.readFileSync(path.join(root, "moved.ts"), "utf8")).toContain("export function old");
-      expect(fs.readFileSync(path.join(root, "b.ts"), "utf8")).toMatch(/from ["']\.\/moved["']/u);
-    } finally { await call.close(); }
-  }, 90000);
+  it.each(["existing", "new"])(
+    "typescript mcp: native move updates a %s destination and cross-file imports",
+    async destination => {
+      const files = { "a.ts": "export function old(n: number) { return n + 1; }\n", "b.ts": "import { old } from './a';\nexport const result = old(2);\n", "tsconfig.json": '{"include":["*.ts"]}' };
+      if (destination === "existing") files["moved.ts"] = "";
+      const root = workspace(files);
+      const call = session(root);
+      try {
+        const result = await ready(call, "refactor", { action: "move", path: "a.ts", range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } }, destination: "moved.ts" });
+        expect(result.status).toBe("applied");
+        expect(fs.readFileSync(path.join(root, "a.ts"), "utf8")).not.toContain("function old");
+        expect(fs.readFileSync(path.join(root, "moved.ts"), "utf8")).toContain("export function old");
+        expect(fs.readFileSync(path.join(root, "b.ts"), "utf8")).toMatch(/from ["']\.\/moved["']/u);
+      } finally {
+        await call.close();
+      }
+    },
+    90000
+  );
 });

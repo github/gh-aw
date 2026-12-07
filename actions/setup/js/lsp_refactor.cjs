@@ -22,9 +22,19 @@ const refactorTool = {
   inputSchema: {
     type: "object",
     oneOf: [
-      { type: "object", properties: { action: { const: "rename" }, path: sourceSchema, position: positionSchema, new_name: { type: "string", minLength: 1, maxLength: 256 } }, required: ["action", "path", "position", "new_name"], additionalProperties: false },
+      {
+        type: "object",
+        properties: { action: { const: "rename" }, path: sourceSchema, position: positionSchema, new_name: { type: "string", minLength: 1, maxLength: 256 } },
+        required: ["action", "path", "position", "new_name"],
+        additionalProperties: false,
+      },
       { type: "object", properties: { action: { const: "move" }, path: sourceSchema, range: rangeSchema, destination: sourceSchema }, required: ["action", "path", "range", "destination"], additionalProperties: false },
-      { type: "object", properties: { action: { const: "extract" }, path: sourceSchema, range: rangeSchema, kind: { enum: ["function", "method", "variable", "constant"] } }, required: ["action", "path", "range", "kind"], additionalProperties: false },
+      {
+        type: "object",
+        properties: { action: { const: "extract" }, path: sourceSchema, range: rangeSchema, kind: { enum: ["function", "method", "variable", "constant"] } },
+        required: ["action", "path", "range", "kind"],
+        additionalProperties: false,
+      },
     ],
   },
   annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -33,9 +43,14 @@ const refactorTool = {
 /** @param {Record<string, unknown>} args */
 function validateArguments(args) {
   const keys = args.action === "rename" ? ["action", "path", "position", "new_name"] : args.action === "move" ? ["action", "path", "range", "destination"] : ["action", "path", "range", "kind"];
-  if (!["rename", "move", "extract"].includes(String(args.action)) || !isSourcePath(args.path) || Object.keys(args).some(key => !keys.includes(key)) ||
-      (args.action === "rename" ? !isPosition(args.position) || typeof args.new_name !== "string" || !args.new_name || args.new_name.length > 256 || /[\x00-\x1f\x7f]/u.test(args.new_name)
-        : !isRange(args.range) || (args.action === "move" ? !isSourcePath(args.destination) || args.destination === args.path : !["function", "method", "variable", "constant"].includes(String(args.kind))))) {
+  if (
+    !["rename", "move", "extract"].includes(String(args.action)) ||
+    !isSourcePath(args.path) ||
+    Object.keys(args).some(key => !keys.includes(key)) ||
+    (args.action === "rename"
+      ? !isPosition(args.position) || typeof args.new_name !== "string" || !args.new_name || args.new_name.length > 256 || /[\x00-\x1f\x7f]/u.test(args.new_name)
+      : !isRange(args.range) || (args.action === "move" ? !isSourcePath(args.destination) || args.destination === args.path : !["function", "method", "variable", "constant"].includes(String(args.kind))))
+  ) {
     throw new RefactorError("Invalid action-specific refactor arguments");
   }
 }
@@ -55,7 +70,8 @@ function captureWorkspace(workspace, accepts) {
   /** @type {Map<string, FileState>} */
   const files = new Map();
   const queue = [""];
-  let entries = 0, bytes = 0;
+  let entries = 0,
+    bytes = 0;
   while (queue.length) {
     const directory = queue.shift() ?? "";
     const children = withGuardedDirectory(path.join(workspace, directory), false, dir => fs.readdirSync(dir, { withFileTypes: true }));
@@ -80,7 +96,11 @@ function captureWorkspace(workspace, accepts) {
 /** @param {string} workspace @param {string} uri @param {(relative: string) => boolean} accepts @param {string[]} protectedFiles */
 function editPath(workspace, uri, accepts, protectedFiles) {
   let absolute;
-  try { absolute = fileURLToPath(uri); } catch { throw new RefactorError("Workspace edit requires a local file URI"); }
+  try {
+    absolute = fileURLToPath(uri);
+  } catch {
+    throw new RefactorError("Workspace edit requires a local file URI");
+  }
   if (pathToFileURL(absolute).href !== uri) throw new RefactorError("Workspace edit requires a canonical file URI");
   const relative = path.relative(workspace, absolute);
   if (!isSourcePath(relative) || path.isAbsolute(relative) || !accepts(relative)) throw new RefactorError("Workspace edit is outside authorized source paths");
@@ -90,18 +110,25 @@ function editPath(workspace, uri, accepts, protectedFiles) {
 
 /** @param {import("./lsp_mcp_common.cjs").LspProject} project @param {string} backend @param {string} uri @param {Record<string, unknown>} args @param {string} [destination] @param {Map<string, string>} [texts] */
 async function computeEdit(project, backend, uri, args, destination, texts) {
-  if (args.action === "rename") return project.rename?.(uri, /** @type {import("./lsp_client.cjs").Position} */ (args.position), /** @type {string} */ (args.new_name)) ?? null;
+  if (args.action === "rename") return project.rename?.(uri, /** @type {import("./lsp_client.cjs").Position} */ args.position, /** @type {string} */ args.new_name) ?? null;
   const subtype = backend === "java" && args.kind === "method" ? "function" : args.kind;
   if (backend === "rust" && args.action === "extract" && args.kind === "method") return null;
   const kind = args.action === "move" ? "refactor.move" : backend === "rust" ? "refactor.extract" : `refactor.extract.${subtype}`;
-  const actions = await project.codeActions?.(uri, /** @type {import("./lsp_client.cjs").Range} */ (args.range), kind) ?? [];
-  const candidates = actions.filter(action => isRecord(action) && !action.disabled && typeof action.kind === "string" && (action.kind === kind || action.kind.startsWith(kind + ".")) &&
-    (backend !== "rust" || args.action !== "extract" || (isRecord(action.data) && typeof action.data.id === "string" && action.data.id.split(":")[0] === `extract_${args.kind}`)));
+  const actions = (await project.codeActions?.(uri, /** @type {import("./lsp_client.cjs").Range} */ args.range, kind)) ?? [];
+  const candidates = actions.filter(
+    action =>
+      isRecord(action) &&
+      !action.disabled &&
+      typeof action.kind === "string" &&
+      (action.kind === kind || action.kind.startsWith(kind + ".")) &&
+      (backend !== "rust" || args.action !== "extract" || (isRecord(action.data) && typeof action.data.id === "string" && action.data.id.split(":")[0] === `extract_${args.kind}`))
+  );
   // Only TypeScript's interactive native move action accepts a caller-selected destination.
   if (args.action === "move" && backend !== "typescript") return null;
-  const selected = args.action === "move"
-    ? candidates.find(action => isRecord(action) && isRecord(action.command) && Array.isArray(action.command.arguments) && isRecord(action.command.arguments[0]) && action.command.arguments[0].action === "Move to file")
-    : candidates.find(action => isRecord(action) && action.isPreferred === true) ?? candidates[0];
+  const selected =
+    args.action === "move"
+      ? candidates.find(action => isRecord(action) && isRecord(action.command) && Array.isArray(action.command.arguments) && isRecord(action.command.arguments[0]) && action.command.arguments[0].action === "Move to file")
+      : (candidates.find(action => isRecord(action) && action.isPreferred === true) ?? candidates[0]);
   if (!isRecord(selected)) return null;
   if (backend === "typescript" && isRecord(selected.command) && selected.command.command === "_typescript.applyRefactoring") {
     const parameters = selected.command.arguments;
@@ -134,7 +161,7 @@ async function computeEdit(project, backend, uri, args, destination, texts) {
   }
   const resolved = selected.edit ? selected : await project.resolveCodeAction?.(selected);
   // Commands (including commands accompanying an edit) are never executed.
-  return isRecord(resolved) && !resolved.disabled && !resolved.command ? resolved.edit ?? null : null;
+  return isRecord(resolved) && !resolved.disabled && !resolved.command ? (resolved.edit ?? null) : null;
 }
 
 /**
@@ -144,9 +171,10 @@ async function computeEdit(project, backend, uri, args, destination, texts) {
  */
 function typeScriptPosition(text, point, insertion, create) {
   if (create && insertion && text === "" && point.line === 0 && point.offset === 0) return { line: 0, character: 0 };
-  if (typeof point.line !== "number" || typeof point.offset !== "number" || !Number.isSafeInteger(point.line) || !Number.isSafeInteger(point.offset) || point.line < 1 || point.offset < 1) throw new RefactorError("Invalid native TypeScript position");
+  if (typeof point.line !== "number" || typeof point.offset !== "number" || !Number.isSafeInteger(point.line) || !Number.isSafeInteger(point.offset) || point.line < 1 || point.offset < 1)
+    throw new RefactorError("Invalid native TypeScript position");
   const starts = [0];
-  for (const match of text.matchAll(/\r\n|\r|\n/gu)) starts.push(/** @type {number} */ (match.index) + match[0].length);
+  for (const match of text.matchAll(/\r\n|\r|\n/gu)) starts.push(/** @type {number} */ match.index + match[0].length);
   const line = point.line - 1;
   if (line >= starts.length) throw new RefactorError("Native TypeScript position is outside the document");
   let offset = starts[line] + point.offset - 1;
@@ -194,10 +222,21 @@ function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, 
     const original = baseline.get(relative);
     if (!original && !created.has(relative)) throw new RefactorError("Workspace edit targets an uncaptured file");
     const text = original?.text ?? "";
-    const replacements = change.edits.map(item => {
-      if (!isRecord(item) || !isRange(item.range) || typeof item.newText !== "string" || item.newText.includes("\0") || Buffer.from(item.newText, "utf8").toString("utf8") !== item.newText || item.annotationId !== undefined || (item.insertTextFormat !== undefined && item.insertTextFormat !== 1)) throw new RefactorError("Invalid workspace text edit");
-      return { start: offsetOf(text, item.range.start), end: offsetOf(text, item.range.end), text: item.newText };
-    }).sort((a, b) => a.start - b.start || a.end - b.end);
+    const replacements = change.edits
+      .map(item => {
+        if (
+          !isRecord(item) ||
+          !isRange(item.range) ||
+          typeof item.newText !== "string" ||
+          item.newText.includes("\0") ||
+          Buffer.from(item.newText, "utf8").toString("utf8") !== item.newText ||
+          item.annotationId !== undefined ||
+          (item.insertTextFormat !== undefined && item.insertTextFormat !== 1)
+        )
+          throw new RefactorError("Invalid workspace text edit");
+        return { start: offsetOf(text, item.range.start), end: offsetOf(text, item.range.end), text: item.newText };
+      })
+      .sort((a, b) => a.start - b.start || a.end - b.end);
     for (let i = 1; i < replacements.length; i++) {
       if (replacements[i].start < replacements[i - 1].end || replacements[i].start === replacements[i - 1].start) throw new RefactorError("Conflicting overlapping workspace edits");
     }
@@ -226,23 +265,31 @@ function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, 
       for (const file of staged) {
         if (file.state.original) {
           const stat = lstatGuard(file.target);
-          if (!stat || !sameFile(file.state.original.stat, stat) || !readGuardedFile(path.join(workspace, files[staged.indexOf(file)][0]), MAX_FILE_BYTES).equals(Buffer.from(file.state.original.text))) throw new RefactorError("Stale workspace source; retry against current files");
+          if (!stat || !sameFile(file.state.original.stat, stat) || !readGuardedFile(path.join(workspace, files[staged.indexOf(file)][0]), MAX_FILE_BYTES).equals(Buffer.from(file.state.original.text)))
+            throw new RefactorError("Stale workspace source; retry against current files");
         } else {
-          try { fs.lstatSync(file.target); throw new RefactorError("Conflicting workspace destination"); }
-          catch (error) { if (error.code !== "ENOENT") throw error; }
+          try {
+            fs.lstatSync(file.target);
+            throw new RefactorError("Conflicting workspace destination");
+          } catch (error) {
+            if (error.code !== "ENOENT") throw error;
+          }
         }
         const fd = fs.openSync(file.staged, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, file.state.original?.stat.mode ?? 0o644);
         try {
           fs.writeFileSync(fd, file.state.text);
           if (file.state.original) fs.fchmodSync(fd, file.state.original.stat.mode & 0o777);
           fs.fsyncSync(fd);
-        } finally { fs.closeSync(fd); }
+        } finally {
+          fs.closeSync(fd);
+        }
       }
       for (const file of staged) {
         if (file.state.original) {
           const stat = lstatGuard(file.target);
           if (!stat || !sameFile(file.state.original.stat, stat)) throw new RefactorError("Stale workspace source during commit");
-          fs.renameSync(file.target, file.backup); file.saved = true;
+          fs.renameSync(file.target, file.backup);
+          file.saved = true;
         }
         // Exclusive installation also detects a newly created destination after validation.
         fs.linkSync(file.staged, file.target);
@@ -253,9 +300,17 @@ function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, 
       const failures = [];
       for (const file of [...staged].reverse()) {
         try {
-          if (file.installed) { fs.unlinkSync(file.target); file.installed = false; }
-          if (file.saved) { fs.renameSync(file.backup, file.target); file.saved = false; }
-        } catch (rollbackError) { failures.push(rollbackError); }
+          if (file.installed) {
+            fs.unlinkSync(file.target);
+            file.installed = false;
+          }
+          if (file.saved) {
+            fs.renameSync(file.backup, file.target);
+            file.saved = false;
+          }
+        } catch (rollbackError) {
+          failures.push(rollbackError);
+        }
       }
       if (failures.length) throw new RefactorError("Workspace edit rollback failed; stop editing and inspect transaction backups", { cause: new AggregateError([error, ...failures]) });
       throw error;
@@ -263,12 +318,17 @@ function applyWorkspaceEdit(workspace, edit, baseline, accepts, protectedFiles, 
       const failures = [];
       for (const file of staged) {
         for (const temporary of [file.staged, ...(committed && file.saved ? [file.backup] : [])]) {
-          try { fs.unlinkSync(temporary); } catch (error) { if (error.code !== "ENOENT") failures.push(error); }
+          try {
+            fs.unlinkSync(temporary);
+          } catch (error) {
+            if (error.code !== "ENOENT") failures.push(error);
+          }
         }
       }
-      if (failures.length) throw new RefactorError(committed
-        ? "Workspace edit was applied, but transaction cleanup failed; stop and inspect transaction files"
-        : "Workspace edit cleanup failed; stop and inspect transaction files", { cause: new AggregateError(failures) });
+      if (failures.length)
+        throw new RefactorError(committed ? "Workspace edit was applied, but transaction cleanup failed; stop and inspect transaction files" : "Workspace edit cleanup failed; stop and inspect transaction files", {
+          cause: new AggregateError(failures),
+        });
     }
     return { status: "applied", files: files.map(([relative]) => relative) };
   }

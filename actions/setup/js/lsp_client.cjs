@@ -776,7 +776,8 @@ async function openLspProject({
         general: { positionEncodings: ["utf-16"] },
         workspace: { ...workspaceCapabilities, symbol: {}, workspaceEdit: { documentChanges: true, resourceOperations: ["create"] }, ...(configuration ? { configuration: true } : {}) },
         textDocument: {
-          references: {}, publishDiagnostics: {},
+          references: {},
+          publishDiagnostics: {},
           rename: { prepareSupport: true },
           codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ["refactor.extract", "refactor.move"] } }, resolveSupport: { properties: ["edit"] }, dataSupport: true, disabledSupport: true },
         },
