@@ -325,7 +325,7 @@ func fetchGenericURLWorkflow(ctx context.Context, spec *WorkflowSpec, verbose bo
 			SourcePath: spec.RawURL,
 		}, nil
 
-	case ct == "application/json" || strings.HasSuffix(ct, "+json"):
+	case ct == "application/json" || (!strings.Contains(ct, ",") && strings.HasSuffix(ct, "+json")):
 		remoteWorkflowLog.Printf("URL returned JSON content (%d bytes); converting", len(resource.Body))
 		if verbose {
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Downloaded JSON workflow (%d bytes); converting to markdown...", len(resource.Body))))
