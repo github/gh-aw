@@ -68,7 +68,7 @@ it("preserves GitHub content wildcard URLs without allowing lookalike domains", 
     const url = `https://${host}/file`;
     expect(sanitizeUrlDomains(url, allowed)).toBe(url);
   }
-  expect(sanitizeUrlDomains("https://githubusercontent.com.outside.invalid/file", allowed)).toBe("(com.outside.invalid/redacted)");
+  expect(sanitizeUrlDomains("https://githubusercontent.com.outside.invalid/file", allowed)).toBe("(githubusercontent.com.outside.invalid/redacted)");
   expect(sanitizeUrlDomains("https://other.githubusercontent.com/file", ["raw.githubusercontent.com"])).toBe("(other.githubusercontent.com/redacted)");
 });
 
