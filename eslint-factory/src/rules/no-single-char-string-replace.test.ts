@@ -54,6 +54,10 @@ describe("no-single-char-string-replace", () => {
       ],
       invalid: [
         {
+          code: `const ts = d.toISOString(); function f(ts) { return ts.replace("T", " "); }`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `const ts = d.toISOString(); function f(ts) { return ts.replaceAll("T", " "); }` }] }],
+        },
+        {
           code: `let ts = d.toISOString(); ts.replace("T", " ");`,
           errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `let ts = d.toISOString(); ts.replaceAll("T", " ");` }] }],
         },

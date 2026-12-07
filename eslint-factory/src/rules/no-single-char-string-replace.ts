@@ -96,13 +96,18 @@ export const noSingleCharStringReplaceRule = createRule({
   create(context) {
     const sourceCode = context.sourceCode;
 
-    function patternValue(node: TSESTree.Node): string | null {
-      if (node.type !== "Identifier") return stringValue(node);
+    function constInitializer(node: TSESTree.Identifier): TSESTree.Expression | null {
       const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
       if (!variable || variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) return null;
       const def = variable.defs[0];
       if (def.type !== "Variable" || def.parent.kind !== "const" || def.node.id.type !== "Identifier" || !def.node.init) return null;
-      return stringValue(def.node.init);
+      return def.node.init;
+    }
+
+    function patternValue(node: TSESTree.Node): string | null {
+      if (node.type !== "Identifier") return stringValue(node);
+      const init = constInitializer(node);
+      return init ? stringValue(init) : null;
     }
 
     return {
@@ -126,11 +131,8 @@ export const noSingleCharStringReplaceRule = createRule({
         if (!(receiverType && isDefinitelyString(receiverType)) && !isSupportedReceiver(receiver)) return;
         let unwrappedReceiver = unwrapReceiver(receiver);
         if (unwrappedReceiver.type === "Identifier") {
-          const variable = ASTUtils.findVariable(sourceCode.getScope(unwrappedReceiver), unwrappedReceiver);
-          const def = variable?.defs.length === 1 && !variable.references.some(ref => ref.isWrite() && !ref.init) ? variable.defs[0] : null;
-          if (def?.type === "Variable" && def.parent.kind === "const" && def.node.id.type === "Identifier" && def.node.init) {
-            unwrappedReceiver = unwrapReceiver(def.node.init);
-          }
+          const init = constInitializer(unwrappedReceiver);
+          if (init) unwrappedReceiver = unwrapReceiver(init);
         }
         if (unwrappedReceiver.type === "CallExpression" && unwrappedReceiver.callee.type === "MemberExpression" && !unwrappedReceiver.callee.computed && unwrappedReceiver.callee.property.type === "Identifier") {
           const method = unwrappedReceiver.callee.property.name;
