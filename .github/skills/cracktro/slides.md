@@ -1942,12 +1942,12 @@ devices: predict-reveal, perspective, direct-labels, highlight, evidence-drill
 
 #### Rank
 
-total: 56.1
-scores: thesis 1, arc 2, focus 2, encoding 2, evidence 1, voice 2, memorability 2
-fingerprint: f9e6a07678fb
-ranked: 2026-12-06
-why: Thesis: topic label. Evidence: '~9k vs ~180k tokens' is illustrative but no visible label says so.
-fix: Rescaled big number / Before–after bars (labelled illustrative) inside a Boundary map: whole-file reads vs index queries; title 'The agent queries an index instead of reading files: ~20× fewer tokens'.
+total: 87.9
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 3, memorability 2
+fingerprint: 123a344f33b5
+ranked: 2026-12-07
+why: Evidence is the softest point: the synthetic ≈20× is labelled, but 'same answer' is asserted with no stated limit (index staleness, missed hits), and the qmd star badge and imports footer add noise around the peak.
+fix: Apply the data-stories §8 before/after recipe: add a muted 'assumes the index is current; a miss falls back to get' limit line beside ≈20×, and drop the star badge so the bar pair and big number carry the slide.
 
 ### Precision checkout {#precision-checkout}
 
@@ -2083,12 +2083,12 @@ devices: highlight, annotation, direct-labels, evidence-drill
 
 #### Rank
 
-total: 48.5
-scores: thesis 1, arc 2, focus 1, encoding 2, evidence 1, voice 1, memorability 2
-fingerprint: 208faf9ae973
-ranked: 2026-12-06
-why: One-word label title; ~200 words in five panels; '326k' unlabelled; captions open with 'Next, let's talk' filler and recite the Summary.
-fix: Trace across panels: one accent follows the pinned skill line → triage pick → '[/tdd]' review comment; title 'Every review comment names the pinned skill that wrote it'.
+total: 63.6
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
+fingerprint: e07f559f278a
+ranked: 2026-12-07
+why: Memorability: two dense text panels (PR timeline and session trace) read like the band's other trace slides, and the only peak, a thin wire from [/tdd] to skill.invoked, is easy to miss, so nothing surprises.
+fix: Use the visual-language highlight and staged-transition technique: dim the four unused skills to ghosts and make the wire from the review comment to the one invoked skill the single accented peak, retitled 'Five skills installed, one did the review'.
 
 ### Skills in review {#skills-in-review}
 
@@ -2437,12 +2437,12 @@ devices: annotation, reference-line, evidence-drill
 
 #### Rank
 
-total: 56.1
-scores: thesis 1, arc 2, focus 2, encoding 2, evidence 1, voice 2, memorability 2
-fingerprint: 7ee8b364a596
-ranked: 2026-12-06
-why: Thesis: one-word label, the point lives in the eyebrow; evidence: simulated 'without vs with' attention counters carry no visible illustrative label (capture ends at day 0 with 0/0).
-fix: Lockstep dashboard: one day playhead advances the lifetime bars and the with/without attention counter, labelled ILLUSTRATIVE, landing on the gap; retitle 'Safe outputs expire so human attention does not'.
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: d9aacaa4ca53
+ranked: 2026-12-07
+why: Focus and voice: six swimlanes, each with its own config key, plus a chart and a marker footer compete at the last step, and one caption recites the five swimlane options instead of adding perspective.
+fix: Keep the slope-contrast recipe but stage the swimlanes so each lights in turn while the blue line flattens, and replace the reciting caption with why each mechanism exists (replace, drop, expire, hide, stop).
 
 ### Every engine writes one record that audit, graders and agents all read {#unified-agent-session}
 
@@ -2478,12 +2478,12 @@ devices: highlight, annotation, direct-labels
 
 #### Rank
 
-total: 51.5
-scores: thesis 1, arc 2, focus 1, encoding 2, evidence 1, voice 2, memorability 2
-fingerprint: b6a80be0bdf9
-ranked: 2026-12-06
-why: Thesis: topic label; focus: 189 words across sources, event stream and four reader panels all shouting; evidence: 41k, 0.96, 1.4× shown without an illustrative label.
-fix: Router / hub fan-out: step sources → one JSONL line stream → readers lighting one at a time, label sample values ILLUSTRATIVE; retitle 'Every engine writes one record that audit, graders and agents all read'.
+total: 69.7
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
+fingerprint: 5ce336055ccf
+ranked: 2026-12-07
+why: Memorability: the last frame is a JSONL listing with wires to three cards, looking like any log viewer, with no unexpected moment, and the arc ends on a printed question rather than a peak.
+fix: Use the slide-patterns many-to-one convergence archetype: show four engine logs in different shapes collapsing into identical lines as the peak, then fan out to audit, graders and agents, retitled 'Four engines, one line format, three readers'.
 
 ### Agents that debug agents {#agents-that-debug-agents}
 
@@ -2559,12 +2559,12 @@ continuity: frontmatter lines light as each step acts; dots keep their positions
 
 #### Rank
 
-total: 49.1
-scores: thesis 1, arc 1, focus 2, encoding 2, evidence -, voice 2, memorability 1
-fingerprint: a93f88b71632
-ranked: 2026-12-06
-why: Thesis: topic label, eyebrow question never answered; arc: ends on 'COLLECTING 0/25' with dashes, no peak; memorability: box pipeline repeats grader-catalog/unified-session neighbours.
-fix: Run variance (quantile dotplot) or Predict, then reveal: fill A/B dot strips to 25 runs each, then reveal Δ and the guardrail verdict (ILLUSTRATIVE); retitle 'Let runs, not opinions, pick the better prompt'.
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: 3e33b0f3382c
+ranked: 2026-12-07
+why: Focus is the weakest point: a 20-line frontmatter listing, the dotplot, the guardrail table, the verdict box and a legend all share the last frame in three accent hues, which is more than about four new things per step.
+fix: Use the visual-language context-muting technique: collapse the frontmatter to the three highlighted lines active at each step and grey everything except the ringed concise dots and the REJECT stamp at the veto step; keep the title.
 
 ### Grade the session, not just the answer {#the-grader-catalog}
 
