@@ -158,6 +158,9 @@ The `chrome` allow-list no longer includes `*.google.com` or `*.googleapis.com`;
 
 Engine domain sets are named bundles for gateway/GitHub transport. They are not globally added automatically; workflow engine definitions may include their shared transport baseline, while other sets must be listed in `network.allowed`. Agent inference normally runs through the AWF API proxy, so direct provider API hosts are granted separately. Workflows that relied on an engine set for direct API egress must add the matching vendor set or literal domain to `network.allowed`.
 
+> [!WARNING]
+> Some behavior-defined engines automatically allow `github.com` even with empty `network.allowed`, as does inline Copilot threat detection. AWF treats it as a suffix rule, so GitHub Packages is reachable without an ecosystem opt-in. Use `network: { blocked: [pkg.github.com] }` to block GitHub Packages while retaining GitHub repository access. This block takes precedence even over explicit `node`, `dotnet`, `java`, and `ruby` opt-ins. It applies to the agent firewall, not trusted services outside it.
+
 | Engine set | Included domains |
 |---|---|
 | `copilot` | `api.github.com`, `github.com`, `host.docker.internal`, `raw.githubusercontent.com` |
@@ -236,7 +239,7 @@ recommend using ecosystem identifiers instead of individual domain names for bet
 
 All built-in engines listed in the [AI Engines reference](/gh-aw/reference/engines/) enforce network permissions through AWF (Agent Workflow Firewall), a wrapper from [github.com/github/gh-aw-firewall](https://github.com/github/gh-aw-firewall) that applies domain-based access controls via `--allow-domains`. AWF automatically includes subdomains (for example, `github.com` allows `api.github.com`), supports wildcard patterns, and logs network activity for audit.
 
-Each engine's named domain set covers CLI authentication and model API transport. Sets expand only when listed in `network.allowed`, and none include public npm or PyPI registries (`registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`). Selecting an engine therefore does not grant registry access. GitHub Packages is the deliberate GitHub transport exception described above.
+Each engine's named domain set covers CLI authentication and model API transport. Sets expand when listed in `network.allowed` or included in a behavior-defined engine's defaults, and none include public npm or PyPI registries (`registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`). GitHub Packages is the deliberate GitHub transport exception described above.
 
 This is safe because engine CLIs and SDKs are installed on the runner before the sandboxed agent starts, and containerized `npx`/`uvx` MCP servers run in the MCP gateway outside the agent firewall. This guarantee covers only the `node` and `python` ecosystems. Engine sets also exclude container registries and OS/package mirrors such as `ghcr.io`, `packagecloud.io`, and `packages.microsoft.com`; add the ecosystem or explicit domain when the agent needs them.
 

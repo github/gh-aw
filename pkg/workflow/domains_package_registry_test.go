@@ -253,7 +253,7 @@ func TestBehaviorDefinedEngineDefaultsDoNotOverlapEcosystems(t *testing.T) {
 		}
 		checkedBehaviorDefinedEngines++
 		network := definition.Behaviors.Network
-		defaults[path+"/defaults"] = network.Defaults
+		defaults[path+"/defaults"] = expandAllowedDomains(network.Defaults)
 		for provider, domain := range network.ProviderDomains {
 			defaults[path+"/provider/"+provider] = []string{domain}
 		}
@@ -342,6 +342,78 @@ func TestGitHubTransportPackageRegistryException(t *testing.T) {
 			assert.Equal(t, !slices.Contains(githubPackageRegistryDomains, host), reachable && !denied, host)
 		}
 	})
+}
+
+func TestBehaviorEngineGitHubTransportEffectiveRules(t *testing.T) {
+	baseline := []string{"host.docker.internal", "github.com", "raw.githubusercontent.com"}
+	native := append(slices.Clone(baseline), "api.github.com", "objects.githubusercontent.com")
+	for _, tt := range []struct {
+		name     string
+		expected []string
+	}{
+		{"aider", native},
+		{"crush", append(slices.Clone(native), "release-assets.githubusercontent.com")},
+		{"deepseek-harness", native},
+		{"goose", append(slices.Clone(native), "release-assets.githubusercontent.com")},
+		{"opencode", baseline},
+		{"cursor", native},
+		{"kiro", native},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			source, err := os.ReadFile("../../.github/workflows/shared/" + tt.name + ".md")
+			require.NoError(t, err)
+			parts := strings.SplitN(string(source), "---", 3)
+			require.Len(t, parts, 3)
+			var frontmatter struct {
+				Engine EngineDefinition `yaml:"engine"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(parts[1]), &frontmatter))
+			engine, err := NewBehaviorDefinedEngine(&frontmatter.Engine)
+			require.NoError(t, err)
+			for _, config := range []struct {
+				name    string
+				allowed []string
+				blocked []string
+			}{
+				{name: "empty"},
+				{name: "node", allowed: []string{"node"}},
+				{name: "dotnet", allowed: []string{"dotnet"}},
+				{name: "java", allowed: []string{"java"}},
+				{name: "ruby", allowed: []string{"ruby"}},
+				{name: "blocked despite opt-in", allowed: []string{"node"}, blocked: []string{"pkg.github.com"}},
+			} {
+				t.Run(config.name, func(t *testing.T) {
+					data := &WorkflowData{
+						Model:              "copilot/auto",
+						EngineConfig:       &EngineConfig{ID: tt.name},
+						NetworkPermissions: &NetworkPermissions{Allowed: config.allowed, Blocked: config.blocked, ExplicitlyDefined: true},
+					}
+					command := engine.buildFirewallCommand(frontmatter.Engine.Behaviors.Execution, data, "/tmp/gh-aw/agent-stdio.log", "agent", UniversalLLMBackendCopilot)
+					allowed := firewallDomainRules(t, command, "allowDomains")
+					if len(config.allowed) == 0 {
+						assert.ElementsMatch(t, tt.expected, allowed)
+					} else {
+						assert.Contains(t, allowed, getEcosystemDomains(config.allowed[0])[0])
+					}
+					var blocked []string
+					if len(config.blocked) > 0 {
+						blocked = firewallDomainRules(t, command, "blockDomains")
+						assert.Equal(t, config.blocked, blocked)
+					}
+					for _, host := range append([]string{"github.com", "api.github.com"}, githubPackageRegistryDomains...) {
+						reachable, denied := false, false
+						for _, rule := range allowed {
+							reachable = reachable || awfDomainAllowsHost(rule, host)
+						}
+						for _, rule := range blocked {
+							denied = denied || awfDomainAllowsHost(rule, host)
+						}
+						assert.Equal(t, len(config.blocked) == 0 || !slices.Contains(githubPackageRegistryDomains, host), reachable && !denied, host)
+					}
+				})
+			}
+		})
+	}
 }
 
 // TestNetworkPermissionsGatePackageRegistries is the end-to-end guarantee: a restrictive

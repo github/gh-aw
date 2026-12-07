@@ -130,7 +130,7 @@ Pi provider endpoint metadata remains model-aware, but the selectable `pi` bundl
 
 The `claude` set does not grant direct access to the default Anthropic API target, which uses the AWF API proxy. Add `api.anthropic.com` explicitly for intentional direct access. `engine.api-target` and `ANTHROPIC_BASE_URL` retain their configured-target behavior. The set also excludes certificate/OCSP services, package metadata, telemetry, and Playwright downloads; add the required domain or ecosystem explicitly, and note that configuring the Playwright tool enables its download domains.
 
-AWF treats bare domains as suffix rules, not exact-host rules. Retaining `github.com` for repository access also permits GitHub Packages subdomains. Set `network.blocked: [pkg.github.com]` to exclude them while preserving repository access; blocked domains take precedence.
+**GitHub Packages exception:** Some behavior-defined engines automatically allow `github.com` even with empty `network.allowed`, as does inline Copilot threat detection. AWF treats bare domains as suffix rules, not exact-host rules, so this permits GitHub Packages without an ecosystem opt-in. Set `network.blocked: [pkg.github.com]` to exclude them while preserving repository access. Blocks take precedence even over explicit package ecosystem opt-ins and apply to the agent firewall, not trusted services outside it.
 
 ## Invalid Shorthands
 
