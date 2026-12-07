@@ -32,7 +32,7 @@ Because bearer-authenticated exports carry credentials, redirects are rejected f
 
 The compiler adds the selected cloud's Entra authority host and the configured trace and metrics ingestion hosts to the network allowlist.
 
-The token is exchanged once per job and is not refreshed. Entra access tokens typically last 60–90 minutes, so exports late in a longer job, such as the final conclusion span, logs, and metrics, can fail with HTTP 401; the exporter logs a warning and the job continues. Refreshing the token before late exports is left as a follow-up.
+The token is exchanged once per job before setup. Entra access tokens typically last 60–90 minutes, so the exchange step also exports non-secret refresh metadata (tenant, client, cloud, audience, expiry, and a SHA-256 of the minted token). Before each export, the exporter refreshes the gh-aw-minted token when it is within five minutes of expiry by requesting a new GitHub OIDC token and repeating the Entra exchange. It also forces one refresh and retries once after HTTP 401. Refreshes are single-flight per process with a 60-second failure cooldown, never replace user-supplied `Authorization` headers, and fail open: on failure, the exporter keeps the current token, logs one warning, and the job continues. Processes without the GitHub OIDC request environment, such as the agent sandbox and MCP servers, cannot refresh, so their exports after expiry are still dropped.
 
 This change applies only to gh-aw's in-process exporter. Child engines and the MCP gateway keep their own exporter configuration.
 
@@ -63,7 +63,7 @@ Rewriting the stream path alone would avoid a metrics-specific field. Azure Moni
 - Each exporting job performs an extra OIDC mint and Entra token exchange before exporting, adding latency per job.
 - Jobs must grant `id-token: write`, which is a broader permission than a static-header setup requires.
 - The network surface expands to the Entra authority and Azure Monitor ingestion hosts, which the compiler adds to the allowlist.
-- Telemetry exported after the token expires is lost for jobs that run longer than the token lifetime (typically 60–90 minutes).
+- Steps that run with the GitHub OIDC request environment refresh the token automatically. Telemetry exported after expiry from processes without that environment (agent sandbox, MCP servers) is still lost for jobs that outlive the token lifetime (typically 60–90 minutes).
 - Child engines and the MCP gateway do not inherit the Azure metrics routing, so exports from those components can diverge from the in-process configuration.
 - The frontmatter key (`metrics-url`) and the runtime key (`metrics_url`) differ, which adds a translation step that future changes must keep consistent.
 

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import childProcess from "node:child_process";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
 
 const { main, exchange } = createRequire(import.meta.url)("./exchange_otlp_azure_workload_identity.cjs");
 const coreMock = { getIDToken: vi.fn(), setSecret: vi.fn(), setOutput: vi.fn() };
@@ -83,6 +84,23 @@ describe("Azure Monitor workload identity exchange", () => {
       await expect(main()).resolves.toBe("access-token");
     }
   );
+
+  it("exports non-secret refresh metadata with the token expiry", async () => {
+    const exportVariable = vi.fn();
+    vi.stubGlobal("core", { ...coreMock, exportVariable });
+    vi.mocked(fetch).mockResolvedValue(json({ access_token: "access-token", token_type: "Bearer", expires_in: 3600 }));
+    const before = Math.floor(Date.now() / 1000);
+    expect(await main()).toBe("access-token");
+    expect(exportVariable).toHaveBeenCalledTimes(1);
+    const [name, value] = exportVariable.mock.calls[0];
+    expect(name).toBe("GH_AW_OTLP_AZURE_REFRESH");
+    expect(value).not.toContain("access-token");
+    expect(value).not.toContain("oidc-assertion");
+    const metadata = JSON.parse(value);
+    expect(metadata).toMatchObject({ tenant, client, cloud: "public", audience: "api://AzureADTokenExchange", token_sha256: createHash("sha256").update("access-token").digest("hex") });
+    expect(metadata.expires_on).toBeGreaterThanOrEqual(before + 3600);
+    expect(metadata.expires_on).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 3600);
+  });
 
   it("allows a configured metrics_url override", async () => {
     const url = "https://example.ingest.monitor.azure.com/metrics";

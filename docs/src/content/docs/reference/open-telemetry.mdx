@@ -234,7 +234,7 @@ The configured trace and metrics endpoints must use HTTPS hosts in the selected 
 The in-process exporter does not follow redirects for bearer-authenticated requests. Configure the final ingestion URL directly.
 
 :::caution[Token lifetime]
-Each job exchanges the token once, before setup, and does not refresh it. Entra access tokens typically last 60–90 minutes. If a job runs longer, later exports, including the final conclusion span, logs, and metrics, fail with HTTP 401 and are dropped with a warning; the job itself still succeeds. Keep `timeout-minutes` below the token lifetime or expect truncated telemetry for longer runs.
+Each job exchanges the token before setup. Entra access tokens typically last 60–90 minutes, so later exports, including the final conclusion span, logs, and metrics, refresh the token automatically when it is within five minutes of expiry, and retry once with a fresh token after HTTP 401. Refresh requests a new GitHub OIDC token, so it only works in steps that have the GitHub OIDC request environment. The agent sandbox and MCP servers cannot refresh, so their exports after expiry are dropped with a warning. Refresh failures never fail the job: the exporter keeps the current token and drops telemetry that Azure Monitor rejects.
 :::
 
 ## Read telemetry through MCP

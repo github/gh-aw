@@ -1011,6 +1011,7 @@ function buildCustomOTLPAttributes() {
  * @returns {Record<string, string>} Parsed headers object
  */
 const { parseOTLPHeaders } = require("./otlp_header_helpers.cjs");
+const { resolveOTLPAuthorizationHeaders } = require("./otlp_azure_token_refresh.cjs");
 
 const EMPTY_OTLP_AUTHORIZATION_SCHEMES = new Set([
   "api-key",
@@ -1502,8 +1503,11 @@ async function sendOTLPSpan(
   // "this endpoint has no configured headers" in the multi-endpoint fan-out path).
   // Fall back to OTEL_EXPORTER_OTLP_HEADERS only when headersOverride is absent
   // (undefined), which is the legacy single-endpoint case.
-  const rawHeaders = headersOverride !== undefined ? headersOverride : process.env.OTEL_EXPORTER_OTLP_HEADERS || "";
-  const extraHeaders = parseOTLPHeaders(rawHeaders);
+  const configuredHeaders = headersOverride !== undefined ? headersOverride : process.env.OTEL_EXPORTER_OTLP_HEADERS || "";
+  // Swap in a fresh gh-aw-minted Azure Monitor token when the current one is near expiry.
+  let auth = await resolveOTLPAuthorizationHeaders(configuredHeaders);
+  let refreshedAfterUnauthorized = false;
+  const extraHeaders = parseOTLPHeaders(auth.headers);
   // Only bearer-authenticated exports reject redirects; uncredentialed exports keep legacy behavior.
   const rejectRedirects = Object.entries(extraHeaders).some(([key, value]) => ["authorization", "x-sentry-auth"].includes(key.toLowerCase()) && /^\s*bearer\s+\S/i.test(value));
   const signalProtocol = process.env[`OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_PROTOCOL`];
@@ -1527,10 +1531,15 @@ async function sendOTLPSpan(
     return false;
   }
   // The content type must describe the encoded body, not a caller header.
-  for (const key of Object.keys(extraHeaders)) {
-    if (key.toLowerCase() === "content-type") delete extraHeaders[key];
-  }
-  const headers = { "Content-Type": protocol === "http/protobuf" ? "application/x-protobuf" : "application/json", ...extraHeaders };
+  const contentType = protocol === "http/protobuf" ? "application/x-protobuf" : "application/json";
+  /** @param {Record<string, string>} parsed */
+  const buildHeaders = parsed => {
+    for (const key of Object.keys(parsed)) {
+      if (key.toLowerCase() === "content-type") delete parsed[key];
+    }
+    return { "Content-Type": contentType, ...parsed };
+  };
+  let headers = buildHeaders(extraHeaders);
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     if (attempt > 0) {
       await new Promise(resolve => setTimeout(resolve, baseDelayMs * 2 ** (attempt - 1)));
@@ -1564,6 +1573,17 @@ async function sendOTLPSpan(
       }
       const reason = onError ? `HTTP ${response.status}` : getOTLPExportFailureReason(response);
       const msg = formatOTLPExportFailureMessage(response, reason);
+      if (response.status === 401 && auth.managed && !refreshedAfterUnauthorized) {
+        refreshedAfterUnauthorized = true;
+        const refreshed = await resolveOTLPAuthorizationHeaders(auth.headers, { forceRefresh: true });
+        if (refreshed.headers !== auth.headers) {
+          auth = refreshed;
+          headers = buildHeaders(parseOTLPHeaders(auth.headers));
+          // Retry immediately with the new token without consuming a retry attempt.
+          attempt--;
+          continue;
+        }
+      }
       if (response.status === 401 || response.status === 403) {
         console.warn(`OTLP export authorization failed: ${msg}. Check this collector's configured authorization header and write permissions; unchanged credentials will not be retried.`);
         recordOTLPExportError({ endpoint, status: response.status, reason });

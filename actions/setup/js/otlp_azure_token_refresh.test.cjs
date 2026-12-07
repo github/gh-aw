@@ -1,0 +1,161 @@
+// @ts-check
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
+
+const require = createRequire(import.meta.url);
+const refresh = require("./otlp_azure_token_refresh.cjs");
+const { sendOTLPSpan } = require("./send_otlp_span.cjs");
+
+const tenant = "00000000-0000-0000-0000-000000000001";
+const client = "00000000-0000-0000-0000-000000000002";
+const endpoint = "https://example.region.ingest.monitor.azure.com/dataCollectionRules/dcr/streams/Microsoft-OTLP-Traces/otlp";
+const sha256 = value => createHash("sha256").update(value).digest("hex");
+const header = token => `Authorization=Bearer ${token}`;
+const coreMock = { setSecret: vi.fn() };
+
+/** @param {number} expiresOnSeconds */
+function stubMetadata(expiresOnSeconds, token = "initial-token") {
+  vi.stubEnv("GH_AW_OTLP_AZURE_REFRESH", JSON.stringify({ tenant, client, cloud: "public", audience: "api://AzureADTokenExchange", expires_on: expiresOnSeconds, token_sha256: sha256(token) }));
+}
+
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
+
+function stubNetwork({ entraStatus = 200, freshTokens = ["fresh-token"] } = {}) {
+  let issued = 0;
+  const fetchMock = vi.fn(async (url, options = {}) => {
+    const target = String(url);
+    if (target.startsWith("https://token.actions.example/")) return json({ value: "oidc-assertion" });
+    if (target.startsWith("https://login.microsoftonline.com/")) {
+      if (entraStatus !== 200) return json({ error: "invalid_client" }, entraStatus);
+      const token = freshTokens[Math.min(issued++, freshTokens.length - 1)];
+      return json({ access_token: token, token_type: "Bearer", expires_in: 3600 });
+    }
+    throw new Error(`unexpected request to ${target} ${options.method || "GET"}`);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const callsTo = (fetchMock, prefix) => fetchMock.mock.calls.filter(([url]) => String(url).startsWith(prefix));
+
+describe("Azure Monitor OTLP token refresh", () => {
+  beforeEach(() => {
+    refresh.resetForTests();
+    vi.stubGlobal("core", coreMock);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const key of [
+      "HTTPS_PROXY",
+      "https_proxy",
+      "ALL_PROXY",
+      "all_proxy",
+      "OTEL_EXPORTER_OTLP_ENDPOINT",
+      "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+      "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
+      "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+      "GH_AW_OTLP_METRICS_ENDPOINT",
+      "GH_AW_OTLP_IF_MISSING",
+      "OTEL_EXPORTER_OTLP_PROTOCOL",
+      "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
+    ])
+      vi.stubEnv(key, "");
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: endpoint, headers: header("initial-token") }]));
+    vi.stubEnv("ACTIONS_ID_TOKEN_REQUEST_URL", "https://token.actions.example/idtoken?api-version=2.0");
+    vi.stubEnv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-token");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it("keeps a token that is not near expiry", async () => {
+    stubMetadata(nowSeconds() + 3600);
+    const fetchMock = stubNetwork();
+    expect(await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).toEqual({ headers: header("initial-token"), managed: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refreshes a token within the expiry skew window and masks it", async () => {
+    stubMetadata(nowSeconds() + 60);
+    const fetchMock = stubNetwork();
+    const result = await refresh.resolveOTLPAuthorizationHeaders(`X-Tenant=acme,${header("initial-token")}`);
+    expect(result).toEqual({ headers: `X-Tenant=acme,${header("fresh-token")}`, managed: true });
+
+    const [[oidcURL, oidcOptions]] = callsTo(fetchMock, "https://token.actions.example/");
+    expect(new URL(oidcURL).searchParams.get("audience")).toBe("api://AzureADTokenExchange");
+    expect(oidcOptions).toMatchObject({ headers: { Authorization: "Bearer request-token" }, redirect: "error" });
+    const [[entraURL, entraOptions]] = callsTo(fetchMock, "https://login.microsoftonline.com/");
+    expect(entraURL).toBe(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`);
+    expect(Object.fromEntries(entraOptions.body)).toMatchObject({ client_id: client, client_assertion: "oidc-assertion", scope: "https://monitor.azure.com/.default" });
+    expect(coreMock.setSecret).toHaveBeenCalledWith("oidc-assertion");
+    expect(coreMock.setSecret).toHaveBeenCalledWith("fresh-token");
+
+    // The refreshed token is cached for later exports in the same process.
+    fetchMock.mockClear();
+    expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).headers).toBe(header("fresh-token"));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shares one in-flight refresh across concurrent exports", async () => {
+    stubMetadata(nowSeconds() - 10);
+    const fetchMock = stubNetwork();
+    const results = await Promise.all([1, 2, 3].map(() => refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))));
+    expect(results.map(r => r.headers)).toEqual([header("fresh-token"), header("fresh-token"), header("fresh-token")]);
+    expect(callsTo(fetchMock, "https://token.actions.example/")).toHaveLength(1);
+    expect(callsTo(fetchMock, "https://login.microsoftonline.com/")).toHaveLength(1);
+  });
+
+  it("forces one refresh after a rejection and reuses it for exports holding the rejected token", async () => {
+    stubMetadata(nowSeconds() + 3600);
+    const fetchMock = stubNetwork();
+    expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"), { forceRefresh: true })).headers).toBe(header("fresh-token"));
+    expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"), { forceRefresh: true })).headers).toBe(header("fresh-token"));
+    expect(callsTo(fetchMock, "https://login.microsoftonline.com/")).toHaveLength(1);
+  });
+
+  it("never touches tokens that gh-aw did not mint", async () => {
+    stubMetadata(nowSeconds() - 10);
+    const fetchMock = stubNetwork();
+    expect(await refresh.resolveOTLPAuthorizationHeaders(header("user-token"), { forceRefresh: true })).toEqual({ headers: header("user-token"), managed: false });
+    vi.stubEnv("GH_AW_OTLP_AZURE_REFRESH", "");
+    expect(await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).toEqual({ headers: header("initial-token"), managed: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the OIDC request environment is missing", () => vi.stubEnv("ACTIONS_ID_TOKEN_REQUEST_URL", ""), {}],
+    ["Entra rejects the assertion", () => {}, { entraStatus: 400 }],
+  ])("fails open with a single warning when %s", async (_name, arrange, network) => {
+    stubMetadata(nowSeconds() - 10);
+    arrange();
+    const fetchMock = stubNetwork(network);
+    expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).headers).toBe(header("initial-token"));
+    const requests = fetchMock.mock.calls.length;
+    // Cooldown: a second export does not hammer the token endpoints.
+    expect((await refresh.resolveOTLPAuthorizationHeaders(header("initial-token"))).headers).toBe(header("initial-token"));
+    expect(fetchMock.mock.calls.length).toBe(requests);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    const logged = vi.mocked(console.warn).mock.calls.flat().join("\n");
+    for (const secret of ["initial-token", "request-token", "oidc-assertion"]) expect(logged).not.toContain(secret);
+  });
+
+  it("retries an export once with a fresh token after HTTP 401", async () => {
+    stubMetadata(nowSeconds() + 3600);
+    const network = stubNetwork();
+    /** @type {string[]} */
+    const authorizations = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url, options) => {
+        if (!String(url).startsWith("https://example.region.")) return network(url, options);
+        authorizations.push(options.headers.Authorization);
+        return new Response("", { status: authorizations.length === 1 ? 401 : 200 });
+      })
+    );
+    expect(await sendOTLPSpan(endpoint, { resourceSpans: [] }, { skipJSONL: true, headersOverride: header("initial-token"), baseDelayMs: 0 })).toBe(true);
+    expect(authorizations).toEqual(["Bearer initial-token", "Bearer fresh-token"]);
+  });
+});
