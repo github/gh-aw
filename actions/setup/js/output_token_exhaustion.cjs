@@ -1,0 +1,126 @@
+// @ts-check
+
+"use strict";
+
+const { sessionContext, isTokenCount } = require("./agent_session.cjs");
+
+/** Provider finish reasons that mean the response stopped at the output-token cap. */
+const TRUNCATION_FINISH_REASONS = new Set(["length", "max_tokens", "max_output_tokens", "model_length"]);
+
+// Without an explicit finish reason, an empty final response with no tool call is
+// attributed to the output cap only when it consumed at least this many output
+// tokens (all of them spent on hidden reasoning). Smaller caps are not configured
+// by any supported engine, and small empty responses are ordinary model behavior.
+const MIN_UNREPORTED_TRUNCATION_OUTPUT_TOKENS = 4000;
+
+/**
+ * @param {unknown} finishReason
+ * @returns {boolean}
+ */
+function isTruncationFinishReason(finishReason) {
+  return typeof finishReason === "string" && TRUNCATION_FINISH_REASONS.has(finishReason.trim().toLowerCase());
+}
+
+/**
+ * Decide whether one model call stopped at the output-token cap.
+ * An explicit truncation finish reason is authoritative. Otherwise the call must
+ * have produced no text and no tool call while consuming a large output budget.
+ * @param {{ finishReason?: unknown, outputTokens?: unknown, content?: unknown, toolCalls?: unknown }} turn
+ * @returns {boolean}
+ */
+function isOutputTokenTruncatedTurn(turn) {
+  if (isTruncationFinishReason(turn.finishReason)) return true;
+  if (typeof turn.finishReason === "string" && turn.finishReason) return false;
+  if (typeof turn.content === "string" && turn.content.trim()) return false;
+  if (Number.isSafeInteger(turn.toolCalls) && Number(turn.toolCalls) > 0) return false;
+  return isTokenCount(turn.outputTokens) && Number(turn.outputTokens) >= MIN_UNREPORTED_TRUNCATION_OUTPUT_TOKENS;
+}
+
+/**
+ * @param {any} event
+ * @returns {boolean}
+ */
+function isTopLevel(event) {
+  const context = sessionContext(event);
+  return context.agentId === undefined && !context.parentToolUseId;
+}
+
+/**
+ * Detect a session whose final main-agent model call ran out of output tokens.
+ * Reads normalized unified-session events: `context.inference` (or native
+ * `assistant.usage`) for usage, `assistant.message` for the response text, and
+ * top-level `tool.execution_start` to prove the call dispatched a tool.
+ * @param {any[]} events
+ * @returns {{ outputTokens?: number, finishReason?: string, model?: string } | null}
+ */
+function detectOutputTokenExhaustion(events) {
+  /** @type {{ callId?: string, outputTokens?: number, finishReason?: string, model?: string, toolCalls?: number } | null} */
+  let call = null;
+  let content = "";
+  let toolStarted = false;
+  for (const event of Array.isArray(events) ? events : []) {
+    if (!event || typeof event.type !== "string" || !event.data || typeof event.data !== "object") continue;
+    if (event.provenance && event.provenance.component !== "agent") continue;
+    const data = event.data;
+    if (event.type === "context.inference") {
+      if ((data.agentId !== undefined && data.agentId !== "main") || (data.purpose !== undefined && data.purpose !== "task")) continue;
+      call = {
+        callId: typeof data.callId === "string" ? data.callId : undefined,
+        outputTokens: isTokenCount(data.usage?.outputTokens) ? data.usage.outputTokens : undefined,
+        finishReason: typeof data.finishReason === "string" ? data.finishReason : undefined,
+        model: typeof data.model === "string" ? data.model : undefined,
+      };
+      content = "";
+      toolStarted = false;
+    } else if (event.type === "assistant.usage" && isTopLevel(event)) {
+      const callId = typeof data.apiCallId === "string" ? data.apiCallId : undefined;
+      // Copilot sessions project assistant.usage into context.inference; merge rather than reset.
+      if (call && callId && call.callId === callId) {
+        if (typeof data.finishReason === "string") call.finishReason = data.finishReason;
+        if (Number.isSafeInteger(data.numToolCalls)) call.toolCalls = data.numToolCalls;
+        continue;
+      }
+      call = {
+        callId,
+        outputTokens: isTokenCount(data.outputTokens) ? data.outputTokens : undefined,
+        finishReason: typeof data.finishReason === "string" ? data.finishReason : undefined,
+        model: typeof data.model === "string" ? data.model : undefined,
+        toolCalls: Number.isSafeInteger(data.numToolCalls) ? data.numToolCalls : undefined,
+      };
+      content = "";
+      toolStarted = false;
+    } else if (event.type === "assistant.message" && isTopLevel(event)) {
+      if (typeof data.content === "string") content += data.content;
+      if (Array.isArray(data.toolRequests) && data.toolRequests.length) toolStarted = true;
+    } else if (event.type === "tool.execution_start" && isTopLevel(event)) {
+      toolStarted = true;
+    }
+  }
+  if (!call || toolStarted) return null;
+  if (!isOutputTokenTruncatedTurn({ ...call, content })) return null;
+  return {
+    ...(call.outputTokens !== undefined ? { outputTokens: call.outputTokens } : {}),
+    ...(call.finishReason ? { finishReason: call.finishReason } : {}),
+    ...(call.model ? { model: call.model } : {}),
+  };
+}
+
+/**
+ * Fixed, payload-free diagnostic for a detected exhaustion.
+ * @param {{ outputTokens?: number, finishReason?: string }} exhaustion
+ * @returns {string}
+ */
+function outputTokenExhaustionDiagnostic(exhaustion) {
+  const tokens = exhaustion.outputTokens !== undefined ? `${exhaustion.outputTokens} output tokens` : "output-token limit";
+  const reason = exhaustion.finishReason && isTruncationFinishReason(exhaustion.finishReason) ? `finish reason ${exhaustion.finishReason.trim().toLowerCase()}` : "no finish reason";
+  return `The final model response hit the output-token limit (${tokens}, ${reason}) before producing text or a tool call. Lower reasoning effort, write large content in smaller tool calls, or use a model with a larger output limit.`;
+}
+
+module.exports = {
+  TRUNCATION_FINISH_REASONS,
+  MIN_UNREPORTED_TRUNCATION_OUTPUT_TOKENS,
+  isTruncationFinishReason,
+  isOutputTokenTruncatedTurn,
+  detectOutputTokenExhaustion,
+  outputTokenExhaustionDiagnostic,
+};

@@ -452,6 +452,16 @@ success recovery. The harness stops retries, and an absent terminal safe output
 is classified as `request_rejection`, not an intentional noop or task success.
 Nested-agent refusals do not independently establish main-session rejection.
 
+A main-session model call that stops at the output-token cap also resolves
+`sendAndWait` normally. The driver MUST treat the latest top-level call as
+truncated when its `assistant.usage` reports a `length`, `max_tokens`, or
+`max_output_tokens` finish reason, or when it reports no finish reason, no tool
+call, empty response text, and at least 4,000 output tokens. The driver MUST log
+`output_token_exhaustion` with the output-token count and finish reason, keep
+exit code 0, and MUST NOT copy response text into the log. When no terminal safe
+output follows, the conclusion MUST classify the run as
+`output_token_exhaustion` rather than `missing_terminal_safe_output`.
+
 ### 7.3 Cleanup
 
 The implementation MUST perform best-effort cleanup of event streams, session handles, and client handles regardless of success or failure.
@@ -513,6 +523,11 @@ Implementations MUST provide automated tests for all Level 1 and Level 2 require
 
 - **T-CSD-304**: A recognized main-session content-filter rejection stops retries after the first attempt, even when output or noop output exists.
 - **T-CSD-305**: The recognized rejection preserves failure classification and maps an absent terminal safe output to `request_rejection`, rather than success.
+
+#### 8.1.6 Output-Token Exhaustion Tests
+
+- **T-CSD-306**: An empty, tool-less final main-session response at the output-token cap logs `output_token_exhaustion`; a final answer or tool call does not.
+- **T-CSD-307**: An absent terminal safe output after that response is classified as `output_token_exhaustion`.
 
 ### 8.2 Compliance Checklist
 

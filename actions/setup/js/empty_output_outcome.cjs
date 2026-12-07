@@ -12,6 +12,7 @@ const { collectArtifactSecretValues } = require("./safe_output_manifest.cjs");
 const { collectAddMaskedValues } = require("./add_mask_redaction.cjs");
 const { redactDiagnosticText, redactAndBoundDiagnostics } = require("./diagnostic_sanitization.cjs");
 const { lstatGuard } = require("./symlink_guard.cjs");
+const { detectOutputTokenExhaustion, outputTokenExhaustionDiagnostic } = require("./output_token_exhaustion.cjs");
 
 // Keep cause titles and the category allow-list in sync; schema and docs list these causes too.
 const EMPTY_OUTPUT_CAUSES = Object.freeze({
@@ -28,6 +29,7 @@ const EMPTY_OUTPUT_FAILURE_CAUSES = Object.freeze({
   engine_outage: "experienced an engine outage",
   request_rejection: "had a request rejected",
   prompt_exhaustion: "reported incomplete result",
+  output_token_exhaustion: "ran out of output tokens",
   missing_terminal_safe_output: "finished without a terminal safe output",
   unknown: "finished without a clear failure cause",
 });
@@ -389,6 +391,7 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
   const isPromptExhaustion = executionCategories.some(category => PROMPT_EXHAUSTION_ERROR_CATEGORIES.has(category));
   const isRequestRejection =
     contentFiltered || ["invalid_safe_outputs", "safeoutputs_cli_error"].includes(reason) || executionCategories.some(category => REQUEST_REJECTION_ERROR_CATEGORIES.has(category)) || errorCodes.some(code => code >= 400 && code < 500);
+  const outputTokenExhaustion = agentNotStarted ? null : detectOutputTokenExhaustion(events);
   // Crash categories can be inferred from exit codes alone; they do not establish an outage.
   const isEngineOutage = executionCategories.some(category => ["agentic_engine_timeout", "capi_server_error"].includes(category));
   // Missing completion and nonzero driver exits are observed outcomes, not evidence of budget exhaustion or an outage.
@@ -406,11 +409,13 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
             ? "request_rejection"
             : isEngineOutage
               ? "engine_outage"
-              : reason === "missing_terminal_safe_output"
-                ? "missing_terminal_safe_output"
-                : driverExitCode > 0
-                  ? "driver_crash"
-                  : "unknown";
+              : outputTokenExhaustion
+                ? "output_token_exhaustion"
+                : reason === "missing_terminal_safe_output"
+                  ? "missing_terminal_safe_output"
+                  : driverExitCode > 0
+                    ? "driver_crash"
+                    : "unknown";
   const retryEvents = events.filter(event => event.type === "claude.api_retry" || (event.type === "system" && event.data.subtype === "api_retry"));
   const harnessRetryLines = stdio.split(/\r?\n/).filter(line => /^\[(?:copilot|claude|codex)-harness\].*\bretrying\b/i.test(line));
   const harnessRetryCount = harnessRetryLines.length;
@@ -461,10 +466,12 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
           ...(lastToolExitCode !== undefined ? [`Last tool exit code: ${lastToolExitCode}`] : []),
           `Failed tool calls observed: ${failedToolCalls}`,
           `Token budget state: ${executionCategories.includes("effective_tokens_limit_exceeded") ? "exceeded" : "unknown (no exhaustion signal recorded)"}`,
+          `Output token budget state (final response): ${outputTokenExhaustion ? "exceeded" : "unknown (no truncation signal recorded)"}`,
           `Step budget state (LLM invocations): ${executionCategories.includes("invocation_cap_exceeded") ? "exceeded" : "unknown (no exhaustion signal recorded)"}`,
           ...completionEvidence,
         ];
   if (failureCause === "missing_terminal_safe_output" && !observedCompletionEvidence.length) summary.splice(-1, 0, "Safe-output telemetry: not recorded");
+  if (outputTokenExhaustion) diagnostics.add(outputTokenExhaustionDiagnostic(outputTokenExhaustion));
   if (failedFinalResult) diagnostics.add("The engine's final result reported an error; task completion could not be confirmed, even if safe outputs were recorded.");
   else if (!agentNotStarted && failureCause !== "missing_terminal_safe_output") diagnostics.add("Agent finished without emitting a terminal safe output; task completion could not be confirmed.");
   if (errorCodes.length) diagnostics.add(`Engine HTTP error codes: ${[...new Set(errorCodes)].join(", ")}`);

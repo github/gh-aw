@@ -42,6 +42,7 @@ const { qualifyModelForMultiProvider, parseMultiProviderJson } = require("./copi
 const { isRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
 const { COPILOT_MODEL_VERIFICATION_EXIT_CODE, createCopilotSDKModelObserver, copilotSessionStateDirectories } = require("./copilot_model_selection.cjs");
 const { WORKFLOW_TOOL_PERMISSION_DENIED_EXIT_CODE } = require("./permission_denied_helpers.cjs");
+const { isOutputTokenTruncatedTurn } = require("./output_token_exhaustion.cjs");
 
 const CAPTURED_EPHEMERAL_EVENTS = new Set([
   ...COPILOT_WORKFLOW_EVENT_TYPES,
@@ -304,6 +305,8 @@ async function runCopilotSDKSession({
   let toolDenialCount = 0;
   let workflowToolPermissionDenied = false;
   let assistantTurnCount = 0;
+  /** Usage, text, and tool calls of the latest top-level model call. @type {{ finishReason?: unknown, outputTokens?: unknown, content: string, toolCalls: number }} */
+  let finalTurn = { content: "", toolCalls: 0 };
   let contentFiltered = false;
   /** @type {any} */
   let catastrophicToolDenialsError = null;
@@ -375,6 +378,15 @@ async function runCopilotSDKSession({
       eventsStream.write(jsonl);
     }
     process.stderr.write(jsonl);
+  }
+
+  // The SDK resolves an empty, tool-less final response as success; name the cause
+  // so the run log explains why no terminal output followed.
+  function reportFinalTurnTruncation() {
+    if (!isOutputTokenTruncatedTurn(finalTurn)) return;
+    const finishReason = typeof finalTurn.finishReason === "string" && finalTurn.finishReason ? finalTurn.finishReason : "missing";
+    const outputTokens = Number.isSafeInteger(finalTurn.outputTokens) ? finalTurn.outputTokens : "unknown";
+    log(`warning: final assistant response hit the output-token limit (output_token_exhaustion outputTokens=${outputTokens} finishReason=${finishReason}); the final response was truncated`);
   }
 
   /**
@@ -582,9 +594,17 @@ async function runCopilotSDKSession({
       const scope = JSON.stringify([context.agentId, context.parentToolUseId]);
       const toolKey = JSON.stringify([scope, data.toolCallId]);
 
+      const topLevel = context.agentId === undefined && !context.parentToolUseId;
+
       switch (event.type) {
         case "tool.execution_start": {
           if (data.toolCallId !== undefined) pendingToolCalls.add(toolKey);
+          if (topLevel) finalTurn.toolCalls++;
+          break;
+        }
+
+        case "assistant.usage": {
+          if (topLevel) finalTurn = { finishReason: data.finishReason, outputTokens: data.outputTokens, content: "", toolCalls: Number.isSafeInteger(data.numToolCalls) ? data.numToolCalls : 0 };
           break;
         }
 
@@ -596,6 +616,10 @@ async function runCopilotSDKSession({
         case "assistant.message": {
           assistantEvents.push(event);
           const content = data.content;
+          if (topLevel) {
+            if (typeof content === "string") finalTurn.content += content;
+            if (Array.isArray(data.toolRequests)) finalTurn.toolCalls += data.toolRequests.length;
+          }
           if (getCopilotMessageRefusal(data)?.reason === "content_filter") {
             if (context.agentId === undefined && !context.parentToolUseId) contentFiltered = true;
             break;
@@ -614,6 +638,7 @@ async function runCopilotSDKSession({
           // empty while real work is still in progress.
           activeAssistantTurns.add(scope);
           inAssistantTurn = true;
+          if (topLevel) finalTurn = { content: "", toolCalls: 0 };
           if (postCompletionWatchdog) {
             clearTimeout(postCompletionWatchdog);
             postCompletionWatchdog = null;
@@ -693,6 +718,7 @@ async function runCopilotSDKSession({
     }
 
     const durationMs = Date.now() - startTime;
+    reportFinalTurnTruncation();
     log(`session completed: hasOutput=${hasOutput} assistantTurns=${assistantTurnCount} durationMs=${durationMs}`);
 
     return { exitCode: 0, output, hasOutput, durationMs };
@@ -706,6 +732,7 @@ async function runCopilotSDKSession({
     // the final tool result was returned.  Treat it as a successful completion.
     if (postCompletionWatchdogTriggered && !catastrophicToolDenialsError && !modelSubstitutionError && !contentFiltered && hasOutput && pendingToolCalls.size === 0) {
       log(`warning: post-completion watchdog triggered disconnect — treating as completed`);
+      reportFinalTurnTruncation();
       log(`session completed: hasOutput=${hasOutput} assistantTurns=${assistantTurnCount} durationMs=${durationMs}`);
       return { exitCode: 0, output, hasOutput, durationMs };
     }
@@ -717,6 +744,7 @@ async function runCopilotSDKSession({
     const isIdleTimeout = !catastrophicToolDenialsError && !modelSubstitutionError && !contentFiltered && SDK_IDLE_TIMEOUT_PATTERN.test(failure.message);
     if (isIdleTimeout && hasOutput && pendingToolCalls.size === 0) {
       log(`warning: SDK idle-timeout with collected output and no pending tool calls — treating as completed`);
+      reportFinalTurnTruncation();
       log(`session completed: hasOutput=${hasOutput} assistantTurns=${assistantTurnCount} durationMs=${durationMs}`);
       return { exitCode: 0, output, hasOutput, durationMs };
     }
