@@ -69,7 +69,14 @@ it("preserves GitHub content wildcard URLs without allowing lookalike domains", 
     expect(sanitizeUrlDomains(url, allowed)).toBe(url);
   }
   expect(sanitizeUrlDomains("https://githubusercontent.com.outside.invalid/file", allowed)).toBe("(githubusercontent.com.outside.invalid/redacted)");
+  expect(sanitizeUrlDomains("https://evilgithubusercontent.com/file", allowed)).toBe("(evilgithubusercontent.com/redacted)");
   expect(sanitizeUrlDomains("https://other.githubusercontent.com/file", ["raw.githubusercontent.com"])).toBe("(other.githubusercontent.com/redacted)");
+});
+
+it("allows GitHub content hosts from the GitHub.com runtime context", () => {
+  vi.stubEnv("GITHUB_SERVER_URL", "https://github.com");
+  expect(sanitizeContent("https://other.githubusercontent.com/file")).toBe("https://other.githubusercontent.com/file");
+  expect(sanitizeContent("https://evilgithubusercontent.com/file")).toBe("(evilgithubusercontent.com/redacted)");
 });
 
 describe.each(["allowed-only", "allowed-or-code-region"])("URL tag boundaries under %s", policy => {
