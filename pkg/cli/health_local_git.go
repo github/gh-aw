@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"strconv"
 	"strings"
 	"time"
 
@@ -109,4 +110,19 @@ func (local *healthLocalGit) blob(sha string) ([]byte, error) {
 		return nil, errors.New("local workflow lookup requires a valid blob SHA")
 	}
 	return runHealthGitContext(local.ctx, local.dir, "cat-file", "blob", sha)
+}
+
+func (local *healthLocalGit) blobSize(sha string) (int64, error) {
+	if !validHealthBlobSHA(sha) {
+		return 0, errors.New("local workflow lookup requires a valid blob SHA")
+	}
+	out, err := runHealthGitContext(local.ctx, local.dir, "cat-file", "-s", sha)
+	if err != nil {
+		return 0, fmt.Errorf("local workflow blob size unavailable: %w", err)
+	}
+	size, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil || size < 0 {
+		return 0, errors.New("invalid local workflow blob size")
+	}
+	return size, nil
 }

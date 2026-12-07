@@ -163,6 +163,7 @@ Nonempty `safeoutputs.jsonl` != publication.
 | `safe_output_dependency_invalid`, `safe_output_dependency_failed`|Graph IDs/aliases/edges/cycles/results.|Fix graph/prerequisites; queued/staged/delegated != published. Never replay mutations.|
 | `missing_terminal_safe_output`|Expected terminal tool, denied calls, last session event.|Fix publication/prompt completion contract; silence is not an intentional noop.|
 | `request_rejection`, `prompt_exhaustion`, `unknown`|Native error/budget/evidence.|Resolve cause; unevidenced stays unknown.|
+| `output_token_exhaustion`|Final main call: output tokens, finish reason, empty text/no tool call.|Lower effort; split large writes into smaller tool calls; use a larger output limit.|
 | `ERR_VALIDATION`, `E001`|Fields/types, target IDs, schema.|Fix producer; no silent coercion.|
 | `E002`, `MAX_COUNT_REACHED`, `connector_budget_exceeded`|Cap vs attempts/records.|Reduce count; no replay.|
 | `E003`|Named count/size limit.|Split/reduce authorized payload.|

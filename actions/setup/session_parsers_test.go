@@ -13,8 +13,11 @@ import (
 
 func TestSessionParserSourcesIncludeLocalDependencies(t *testing.T) {
 	t.Parallel()
+	// The staged blob reader is spawned, so require() dependency scanning misses it.
+	_, err := SessionParserSources.ReadFile("js/staged_blob_reader.cjs")
+	require.NoError(t, err)
 	localRequire := regexp.MustCompile(`require\(["'](\./[^"']+\.(?:cjs|json))["']\)`)
-	err := fs.WalkDir(SessionParserSources, "js", func(name string, entry fs.DirEntry, err error) error {
+	err = fs.WalkDir(SessionParserSources, "js", func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
