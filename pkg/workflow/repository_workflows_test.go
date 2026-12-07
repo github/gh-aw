@@ -43,15 +43,16 @@ func TestIssueTriageScheduledSafeOutputTargets(t *testing.T) {
 }
 
 func TestRepositoryWorkflowsCompileWithoutEmitting(t *testing.T) {
-	// Resolve remote imports from the checked-in repository cache, not pkg/workflow.
-	t.Chdir(filepath.Join("..", ".."))
-	sources, err := filepath.Glob(filepath.Join(".github", "workflows", "*.md"))
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	require.NoError(t, err)
+	sources, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.md"))
 	require.NoError(t, err)
 	require.NotEmpty(t, sources, "should discover repository agentic workflows")
 
 	for _, source := range sources {
 		name := strings.TrimSuffix(filepath.Base(source), ".md")
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			compiler := NewCompiler(
 				WithVersion("integration"),
 				WithWorkflowIdentifier(name),

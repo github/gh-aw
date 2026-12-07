@@ -2,7 +2,7 @@
 
 const { createSessionLookups, stableStringify, isRecord } = require("./grader_session.cjs");
 const { isCollectorSessionCheckpoint, migrateLegacyAgyCheckpointEvent } = require("./session_checkpoint.cjs");
-const { TRAJECTORY_GRADERS } = require("./trajectory_graders.cjs");
+const { TRAJECTORY_GRADERS, createTrajectoryWorkBudget } = require("./trajectory_graders.cjs");
 const { analyzeRequestEvidence } = require("./request_evidence_graders.cjs");
 const { analyzeRetryEvidence } = require("./retry_evidence_graders.cjs");
 const { analyzeInvocationEvidence } = require("./invocation_evidence_graders.cjs");
@@ -11,16 +11,17 @@ const { analyzeEnforcementEvidence } = require("./enforcement_evidence_graders.c
 const { CONTEXT_EFFICIENCY_IDS, OBSERVED_EFFICIENCY_IDS, analyzeContextEfficiency, collectContextEvidence } = require("./context_evidence_graders.cjs");
 const { analyzeContextMemory, analyzeObservedContextMemory, OBSERVED_MEMORY_IDS } = require("./context_memory_evidence_graders.cjs");
 const BUILTIN_META = require("./builtin_graders.json");
+const DEFAULT_GRADER_IDS = require("./default_graders.json");
 
 /** @typedef {import("./types/unified_session").UnifiedSession} UnifiedSession */
 /** @typedef {ReturnType<typeof createSessionLookups>} SessionLookups */
-/** @typedef {(session: UnifiedSession, config?: Record<string, any>, lookups?: SessionLookups) => any} Grader */
+/** @typedef {ReturnType<typeof createTrajectoryWorkBudget>} TrajectoryWorkBudget */
+/** @typedef {(session: UnifiedSession, config?: Record<string, any>, lookups?: SessionLookups, budget?: TrajectoryWorkBudget) => any} Grader */
 
 const GRADER_VERSION = 2;
 const IMPLEMENTATION_ID = "gh-aw/graders";
 const CONTEXT_RESEARCH_IMPLEMENTATION = { id: "gh-aw/context-research-graders", version: 1 };
 const OBSERVED_IMPLEMENTATION = { id: "gh-aw/context-research-graders-observed", version: 1 };
-const DEFAULT_GRADER_IDS = ["tool-success-rate", "tool-failure-count", "retries", "loops", "trajectory-efficiency", "execution-step-count", "execution-duration", "working-set-rebuild-factor", "context-growth", "artifact-production"];
 
 /** @param {(lookups: SessionLookups) => any} grade @returns {Grader} */
 function fromStats(grade) {
@@ -137,7 +138,7 @@ const BUILTIN_GRADERS = {
   ...fromAnalysis(["tool-result-coverage", "subagent-trace-coverage", "subagent-fanout", "recursion-depth"], analyzeInvocationEvidence),
   ...fromAnalysis(["repo-memory-saved-version-coverage", "unconfirmed-publication-head-rate"], analyzeRevisionEvidence),
   ...fromAnalysis(["network-denial-count"], analyzeEnforcementEvidence),
-  ...Object.fromEntries(Object.entries(TRAJECTORY_GRADERS).map(([id, grade]) => [id, (session, config, lookups = createSessionLookups(session)) => grade(lookups.trace, config)])),
+  ...Object.fromEntries(Object.entries(TRAJECTORY_GRADERS).map(([id, grade]) => [id, (session, config, lookups = createSessionLookups(session), budget) => grade(lookups.trace, config, budget)])),
 };
 
 const observedGraders = {
@@ -201,8 +202,8 @@ function normalizeResult(id, raw, meta, observed = false) {
   };
 }
 
-/** @param {string} id @param {UnifiedSession} session @param {any} meta @param {SessionLookups} [lookups] @returns {GraderResult} */
-function runBuiltinGrader(id, session, meta, lookups = createSessionLookups(session)) {
+/** @param {string} id @param {UnifiedSession} session @param {any} meta @param {SessionLookups} [lookups] @param {TrajectoryWorkBudget} [budget] @returns {GraderResult} */
+function runBuiltinGrader(id, session, meta, lookups = createSessionLookups(session), budget) {
   if (!Object.hasOwn(BUILTIN_GRADERS, id)) throw new Error(`unsupported grader ${id}: only built-in graders are allowed`);
   try {
     const config = meta.config ?? {};
@@ -212,7 +213,7 @@ function runBuiltinGrader(id, session, meta, lookups = createSessionLookups(sess
       if (mode === "observed" && meta.threshold != null) throw new Error("config.evidence-mode observed does not support a threshold");
     }
     const grade = mode === "observed" ? observedGraders[id] : BUILTIN_GRADERS[id];
-    return normalizeResult(id, grade(session, config, lookups), meta, mode === "observed");
+    return normalizeResult(id, grade(session, config, lookups, budget), meta, mode === "observed");
   } catch (error) {
     return { ...normalizeResult(id, null, meta), status: "error", error: `grader ${id} runtime error: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -244,7 +245,8 @@ function computeGraders(session, graders = []) {
   const manifest = { version: GRADER_VERSION, graders: withDefaultGraders(graders) };
   const lookups = createSessionLookups(session);
   session = session.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
-  const results = manifest.graders.filter(grader => grader.enabled).map(grader => runBuiltinGrader(grader.id, session, grader, lookups));
+  const budget = createTrajectoryWorkBudget();
+  const results = manifest.graders.filter(grader => grader.enabled).map(grader => runBuiltinGrader(grader.id, session, grader, lookups, budget));
   return { manifest, output: buildGraderOutput(results, lookups) };
 }
 
@@ -280,40 +282,33 @@ function buildGraderOutput(results, lookups) {
 }
 
 /** @param {any} value @returns {string} */
-function sanitizeSummaryText(value) {
+function escapeSummaryCell(value) {
   return String(value ?? "")
-    .replace(/\r?\n/g, " ")
-    .replace(/\\/g, "\\\\")
-    .replace(/\|/g, "\\|")
+    .replace(/[\r\n]+/g, " ")
     .replace(/[<>&]/g, ch => (ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : "&amp;"))
     .trim();
 }
 
-/** @param {GraderResult[]} results @returns {string} */
-function buildGradersSummaryBody(results) {
-  const computed = results.filter(hasComputedValue);
-  const unavailable = results.filter(result => result.status === "unavailable" && (result.implementation?.id === CONTEXT_RESEARCH_IMPLEMENTATION.id || result.evidence?.mode === "observed"));
-  if (!computed.length && !unavailable.length) return "\n\nNo grader values available.\n\n";
+/** @param {GraderResult[]} results */
+function buildGraderSummaryRows(results) {
   return [
-    "",
-    "",
-    "| Status | Grader | Source | Value | Unit |",
-    "| --- | --- | --- | --- | --- |",
-    ...computed.map(result => {
-      const informational = result.implementation?.id === CONTEXT_RESEARCH_IMPLEMENTATION.id && result.passed === null;
-      const evidence = result.evidence;
-      const status = evidence ? `Observed (${evidence.interpretation}, n=${evidence.sampleSize})` : informational ? "Measured" : result.status === "fail" ? "Fail" : "Pass";
-      return `| ${status} | ${sanitizeSummaryText(result.name)} | builtin | ${Number(result.value.toFixed(4))} | ${sanitizeSummaryText(result.unit)} |`;
+    ["Status", "Grader", "Source", "Value", "Unit"].map(data => ({ data, header: true })),
+    ...results.map(result => {
+      const { evidence, status } = result;
+      let label;
+      if (status === "error") label = "Error";
+      else if (status === "unavailable") label = evidence ? `Observed unavailable (n=${evidence.sampleSize})` : "Unavailable";
+      else if (evidence) label = `Observed (${evidence.interpretation}, n=${evidence.sampleSize})`;
+      else label = result.passed === null ? "Measured" : status === "fail" ? "Fail" : "Pass";
+      return [
+        escapeSummaryCell(label),
+        escapeSummaryCell(result.name) || escapeSummaryCell(result.id),
+        escapeSummaryCell(result.source),
+        typeof result.value === "number" ? String(Number(result.value.toFixed(4))) : "—",
+        escapeSummaryCell(result.unit) || "—",
+      ];
     }),
-    ...unavailable.map(result => `| ${result.evidence ? `Observed unavailable (n=${result.evidence.sampleSize})` : "Unavailable"} | ${sanitizeSummaryText(result.name)} | builtin | — | ${sanitizeSummaryText(result.unit)} |`),
-    "",
-    "",
-  ].join("\n");
-}
-
-/** @param {GraderResult} result @returns {result is GraderResult & {value: number}} */
-function hasComputedValue(result) {
-  return typeof result.value === "number";
+  ];
 }
 
 module.exports = {
@@ -324,7 +319,7 @@ module.exports = {
   withDefaultGraders,
   normalizeResult,
   evaluateThreshold,
-  buildGradersSummaryBody,
+  buildGraderSummaryRows,
   BUILTIN_GRADERS,
   BUILTIN_META,
   DEFAULT_GRADER_IDS,

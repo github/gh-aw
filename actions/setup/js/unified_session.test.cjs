@@ -16,7 +16,7 @@ const { success: piSuccess } = req("./fixtures/pi_ci_stream.cjs");
 const claudeFixtures = req("./fixtures/claude_ci_sessions.cjs");
 const { dynamicWorkflow } = req("./fixtures/claude_dynamic_workflow.cjs");
 const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
-const { computeGraders } = req("./trace_graders.cjs");
+const { computeGraders, DEFAULT_GRADER_IDS } = req("./trace_graders.cjs");
 const { normalizeCopilotSession } = req("./copilot_session.cjs");
 const codexNoTools = fs.readFileSync(new URL("./test_data/codex_ci_no_tools.jsonl", import.meta.url), "utf8");
 const declaredEngines = JSON.parse(fs.readFileSync(new URL("../../../.github/aw/engines.json", import.meta.url), "utf8")).engines.map(({ id }) => id);
@@ -1570,7 +1570,7 @@ describe("Unified conclusion session", () => {
     const offline = collectUnifiedSession({ rootDir: root }).events;
     expect(offline.find(event => event.type === "workflow.info").data.systemPromptMode).toBe(recordedMode);
 
-    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    global.core.summary = { addHeading: vi.fn(), addTable: vi.fn(), addRaw: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
     process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
     await main({ rootDir: root, jobDurations: {}, graders: [] });
     const published = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
@@ -1582,7 +1582,7 @@ describe("Unified conclusion session", () => {
   it("ignores an agent-claimed mode when the live activation has no mode", async () => {
     delete process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE;
     write("runtime/aw_info.json", { run_id: 123, systemPromptMode: "lazy", system_prompt_mode: "lazy" });
-    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    global.core.summary = { addHeading: vi.fn(), addTable: vi.fn(), addRaw: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
     process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
     await main({ rootDir: root, jobDurations: {} });
     const events = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
@@ -1636,7 +1636,7 @@ describe("Unified conclusion session", () => {
     expect(recordedInfo).toMatchObject({ runId: "123", runAttempt: 1, workflowId, workflowCallId: `123-1:${workflowId}` });
     expect(recorded.find(event => event.type === "grader.result").data.run).toMatchObject({ id: "123", attempt: 1 });
 
-    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    global.core.summary = { addHeading: vi.fn(), addTable: vi.fn(), addRaw: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
     process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
     await main({ rootDir: root, jobDurations: {} });
 
@@ -1663,7 +1663,7 @@ describe("Unified conclusion session", () => {
     ]);
     expect(events.filter(event => event.type.startsWith("durable."))).toHaveLength(2);
     expect(events.filter(event => event.type === "eval.result").map(event => event.data.id)).toEqual(["attempt-2"]);
-    expect(events.find(event => event.type === "grader.result").data.run).toMatchObject({ id: "123", attempt: 2, graderCount: 10 });
+    expect(events.find(event => event.type === "grader.result").data.run).toMatchObject({ id: "123", attempt: 2, graderCount: DEFAULT_GRADER_IDS.length });
     const graderOutput = JSON.parse(fs.readFileSync(path.join(root, "usage/graders/grader_results.json"), "utf8"));
     expect(graderOutput.run).toMatchObject({ id: "123", attempt: 2 });
     expect(fs.readFileSync(metadataFile, "utf8")).toBe(JSON.stringify(snapshot));

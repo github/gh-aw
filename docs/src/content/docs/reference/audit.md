@@ -269,8 +269,8 @@ gh aw audit 1234567890 --artifacts work-queue --json
 The Observability Insights section includes `skill_activations` when skill-invocation evidence is found. Each entry reports the skill name, `status` (`invoked`), the detection `source` (`agent_output` or `log_parse`), and provenance fields in JSON output. This distinguishes skills that were merely installed from those actually invoked.
 
 The Graders section is present when the run recorded deterministic grader results.
-Ten fast built-ins run by default in conclusion, using the redacted in-memory
-unified session. The `graders` object in JSON output lists each grader (`id`,
+The [default built-ins](/gh-aw/experimental/trace-graders/#default-graders) run in
+conclusion using the redacted in-memory unified session. The `graders` object in JSON output lists each grader (`id`,
 `name`, `status`, `value`, `unit`, `passed`, and, when declared in the manifest,
 `direction` and `threshold`) plus aggregate counts: `total`, `passed`, `failed`,
 `error_count`, and `unavailable_count`. Results are read from the compact `usage`
