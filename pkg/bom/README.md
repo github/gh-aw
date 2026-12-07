@@ -18,6 +18,12 @@ uses embedded schemas offline.
 | `Input` | Inventory name and kind, lock and workflow hashes, compiler version, run ID, optional external BOM-Link, entries, and missing-evidence explanations. `Kind` must be `sbom`. |
 | `Entry` | One supplied component or service, with its CycloneDX type, name, optional version, `declared`, `observed`, or `unresolved` state, inventory kind, properties, hashes, and (for services) endpoints. |
 
+### Constants
+
+| Name | Value | Description |
+|------|-------|-------------|
+| `ACSAgBOMVersion` | `0.1.0` | Version of the ACS Agentic Bill of Materials document format supported by this package. |
+
 ### Functions
 
 | Function | Signature | Description |
@@ -30,6 +36,9 @@ uses embedded schemas offline.
 | `Validate` | `func Validate(data []byte) error` | Validates one JSON document against the embedded CycloneDX 1.7 schemas and requires `specVersion` to be `1.7`. It does not prove inventory completeness or authenticity. |
 | `SerialNumber` | `func SerialNumber(data []byte) (string, error)` | Validates the document and returns its canonical UUID URN serial number. |
 | `CheckBinding` | `func CheckBinding(data, lock []byte, workflowHash string) error` | Verifies that an SBOM's root component binds the exact lock bytes and supplied workflow hash. It rejects OBOMs and is not a signature or authenticity check. |
+
+The internal method `offlineLoader.Load` loads embedded schemas and is excluded
+from the public API because its receiver is private.
 
 ## Inventory and determinism
 

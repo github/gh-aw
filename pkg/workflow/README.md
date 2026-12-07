@@ -1741,6 +1741,15 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 | Workflow metadata and webhooks | `GHAWManifestWorkQueue`, `GHAWMarkdownMetadata`, `GHAWMarkdownMetadataRecord`, `WebhookDispatch`, `WebhookFilter`, `WebhookCondition`, `WebhookContext`, `WebhookBatch`, `WebhookPayloadProjection`, `WebhookPayloadProjectionPolicy`, `WebhookCommandFilter`, `WebhookActivityNormalization` | Manifest and authored-metadata records plus bounded webhook matching, projection, batching, and activity-normalization declarations. |
 | Work-queue and MCP integration | `WorkQueueAssignmentInputName`, `WorkQueueClaimInputName`, `RenderWorkQueueMCP`, `RenderLedgerMCP`, `MCPScriptParamItems` | Agent input names and MCP rendering helpers for immutable queue snapshots and participant-scoped intent. |
 | Other package helpers | `AgyDefaultDomains`, `FindNewestEntryForRepo`, `ToFinding`, `ShellScriptResources`, `SafeOutputsUploadCodeCoverageStagingArtifactName`, `ParseError`, `MarshalYAML` | Engine defaults, scanner conversion, embedded-script discovery, cache lookup, and parsing/serialization helpers. |
+| AWF environment | `AWFEnvironmentConfig` | Environment forwarding and excluded-variable configuration for the Agent Workflow Firewall. |
+| Action advisory lookup | `ActionAdvisoryBatchFetcher`, `ActionAdvisoryUnavailableHint`, `GitHubActionAdvisory`, `GitHubActionAdvisoryVulnerability`, `GitHubComTokenEnvVar` | Callback, response types, and credential guidance for GitHub Actions vulnerability advisory lookups. |
+| Safe-output configuration | `CreateIssueArtifactConfig`, `CreatePullRequestReviewConfig` | Configuration for attaching artifacts to issues and supplying credentials for automated pull-request reviews. |
+| Language-server configuration | `LSPToolConfig`, `LSPInstallPins`, `LSPStructuralDiffConfig` | Configures language-server consumers, trusted install assets, and structural-diff path filters. |
+| GitHub CLI host helpers | `ForceGitHubComGHEnv`, `SetOriginRemoteHostDetector` | Targets GitHub.com for CLI requests and registers origin-host detection. |
+
+The exported method name `handlerConfigBuilder.AddTemplatableString` is excluded
+from the public API because its receiver is private and it is used only to build
+internal safe-output configuration.
 
 ### Additional exported functions
 

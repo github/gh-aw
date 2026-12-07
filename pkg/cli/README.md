@@ -966,7 +966,7 @@ Method-form symbols on exported types (e.g. `(*FileTracker).TrackCreated`, `(*Do
 | `logs_work_queue.go` | `WorkQueueReport`, `WorkQueueSnapshot`, `WorkQueueOperation` | structs | Activation-time queue facts and operations observed in a run's job logs. |
 | `logs_usage_activity.go` | `LedgerActivity`, `LedgerCompactionActivity` | structs | Ledger mutations and repo-memory compaction statistics. |
 
-Methods on unexported types (e.g. `cachedLogsJSONLWriter.Append*`, `githubGraderRunArtifactSource.Load`) are not part of the public API.
+Methods on unexported types are not part of the public API. This excludes `cachedLogsJSONLWriter.AppendLifecycle`, the private `routingAPI` methods `BranchHead`, `ReadFile`, `HistoryBranches`, `LatestRunNumber`, and `CommitFile`, `auditBOMHTTPError.HTTPStatusCode`, and `episodeTimeoutValue.Set` / `minuteTimeoutValue.Set`.
 
 ### Additional exported report and analysis symbols
 

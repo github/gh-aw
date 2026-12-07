@@ -40,6 +40,7 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 | `ScheduleParser` | struct | Converts natural-language schedules to cron expressions |
 | `DeprecatedField` | struct | A deprecated frontmatter field with migration guidance |
 | `FileReader` | func type | `func(filePath string) ([]byte, error)` — abstraction for file reading |
+| `FrontmatterOption` | struct | Import context used when validating imported frontmatter constants; construct it with `WithFrontmatterImports`. |
 | `InlineSubAgent` | struct | A single inline sub-agent definition extracted via the `## agent: \`name\`` syntax |
 | `InlineSkill` | struct | A single inline skill definition extracted via the `## skill: \`name\`` syntax |
 | `MarkdownMetadataBlock` | struct | Authored document or inline agent/skill metadata frontmatter, including its source and parse error |
@@ -250,7 +251,10 @@ Inline skills are secondary skill definitions embedded in the same markdown file
 | Function | Signature | Description |
 |----------|-----------|-------------|
 | `ActionPinSourceVersions` | `func(content []byte) map[string]string` | Collects inline version labels for SHA-pinned action references in YAML. |
+| `ExpandIncludesWithSeparatedToolsAndMCPServers` | `func(content, baseDir string, caches ...*ImportCache) (string, string, []string, error)` | Expands included tools and MCP servers independently and returns the visited files. |
+| `ExtractMarkdownBody` | `func(content string) (string, error)` | Strips frontmatter without decoding YAML after frontmatter has already been validated. |
 | `LegacyModelRoutingWarning` | `func(frontmatter map[string]any) string` | Describes the authored main-agent model-routing declaration, excluding synthesized router settings. |
+| `WithFrontmatterImports` | `func(baseDir string, cache *ImportCache) FrontmatterOption` | Creates the import context for frontmatter constant validation. |
 | `ImportCache.ResolvedLocalFiles` | `func() []string` | Returns canonical filenames resolved in local-only mode, independently of display paths and section selectors. |
 | `ImportCache.SetLocalOnlyRoot` | `func(root string)` | Enables local-only import resolution, rejecting remote dependencies and local imports outside the configured root. |
 | `ExtractSubAgentModels` | `func(body string) []SubAgentModel` | Reads model declarations from inline sub-agent frontmatter; malformed frontmatter is handled as an advisory. |
@@ -267,6 +271,7 @@ Inline skills are secondary skill definitions embedded in the same markdown file
 | `LegacyIncludeDirectivePattern` | `*regexp.Regexp` | Matches legacy `@import`/`@include` forms |
 | `DefaultFileReader` | `FileReader` | Default parser reader, including confined native import-cache reads |
 | `RepoConfigSchema` | `string` | Embedded JSON schema for repo-level configuration |
+| `ErrRemovedGitHubRepos` | `error` | Migration error for the removed `tools.github.repos` alias; use `tools.github.allowed-repos`. |
 
 ## Usage Examples
 
