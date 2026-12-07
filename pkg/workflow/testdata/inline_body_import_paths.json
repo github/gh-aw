@@ -1,0 +1,33 @@
+{
+  "workflow": ".github/workflows/team/main.md",
+  "cases": [
+    {
+      "name": "relative import",
+      "source": "{{#runtime-import rules.md}}",
+      "expected": "{{#runtime-import .github/workflows/team/rules.md}}",
+      "target": ".github/workflows/team/rules.md",
+      "content": "Nested rules"
+    },
+    {
+      "name": "optional relative import",
+      "source": "{{#runtime-import? optional.md}}",
+      "expected": "{{#runtime-import? .github/workflows/team/optional.md}}",
+      "target": ".github/workflows/team/optional.md",
+      "content": "Optional nested rules"
+    },
+    {
+      "name": "repository-root agents import",
+      "source": "{{#runtime-import .agents/shared.md}}",
+      "expected": "{{#runtime-import .agents/shared.md}}",
+      "target": ".agents/shared.md",
+      "content": "Root agents rules"
+    },
+    {
+      "name": "repository-root github import",
+      "source": "{{#runtime-import .github/shared.md}}",
+      "expected": "{{#runtime-import .github/shared.md}}",
+      "target": ".github/shared.md",
+      "content": "Root GitHub rules"
+    }
+  ]
+}

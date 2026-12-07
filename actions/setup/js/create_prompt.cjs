@@ -29,6 +29,7 @@ const LEDGER_REPLAY_PROMPT = "/tmp/gh-aw/ledgers/replay-prompt.txt";
  * @property {PromptRenderItem[]} items
  * @property {number} [system_item_count]
  * @property {Record<string, string>} [author_expressions]
+ * @property {boolean} [body_imports_in_place]
  */
 
 /**
@@ -117,9 +118,10 @@ function writePromptFile(promptPath, content) {
  * @param {Record<string, string>} bindings
  * @param {(value: string) => string} protectValue
  * @param {string} priorContent
+ * @param {boolean} bodyImportsInPlace
  * @returns {string}
  */
-function readAuthorPrompt(filename, env, bindings, protectValue, priorContent) {
+function readAuthorPrompt(filename, env, bindings, protectValue, priorContent, bodyImportsInPlace) {
   const workspaceDir = env.GITHUB_WORKSPACE;
   if (!workspaceDir) throw new Error(`${ERR_CONFIG}: Author prompt requires GITHUB_WORKSPACE`);
   const { normalizedPath, normalizedBaseFolder } = resolveRuntimeImportFilePath(filename, workspaceDir);
@@ -129,7 +131,17 @@ function readAuthorPrompt(filename, env, bindings, protectValue, priorContent) {
   let content = "\n" + removeDocumentFrontmatter(raw);
   const transformAuthor = (/** @type {(text: string) => string} */ transform) => transformMarkdownContent(content, transform, "preserve");
   content = transformAuthor(removeXMLComments);
-  // Body imports promoted into earlier compiler chunks must not run twice.
+  if (bodyImportsInPlace) {
+    const authorDir = path.posix.dirname(filename.replace(/\\/g, "/"));
+    content = transformAuthor(text =>
+      text.replace(/^([ \t]*\{\{#runtime-import\??[ \t]+)([^{}\r\n]+?)(\}\}[ \t]*\r?)$/gm, (match, prefix, target, suffix) => {
+        const importPath = target.trim();
+        if (importPath.startsWith(".github/") || importPath.startsWith(".agents/") || importPath.startsWith("/") || importPath.includes("://") || (/^[a-z][a-z0-9+.-]*:/i.test(importPath) && !/:\d+-\d+$/.test(importPath))) return match;
+        const resolved = path.posix.normalize(path.posix.join(authorDir, importPath));
+        return resolved.startsWith(".github/") ? prefix + resolved + suffix : match;
+      })
+    );
+  }
   const importPattern = /\{\{#(?:runtime-import|import)\??(?:[ \t]+|[ \t]*:[ \t]*)([^{}]+)\}\}/g;
   const importKey = (/** @type {string} */ target) => {
     const range = target.trim().match(/^(.+?):(\d+)-(\d+)$/);
@@ -167,7 +179,7 @@ function renderPrompt(config, env, promptsDir, replayPromptPath = LEDGER_REPLAY_
       if (item.content_env !== undefined || item.file !== undefined || item.ledger_replay !== undefined) {
         throw new Error(`${ERR_CONFIG}: Author prompt item cannot specify another content source`);
       }
-      result += readAuthorPrompt(item.author_file, env, config.author_expressions || {}, protectValue, priorImportsContent + result);
+      result += readAuthorPrompt(item.author_file, env, config.author_expressions || {}, protectValue, priorImportsContent + result, config.body_imports_in_place === true);
       continue;
     }
     if (item.ledger_replay === true && item.content_env === undefined && item.file === undefined) {

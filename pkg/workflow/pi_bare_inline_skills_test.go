@@ -93,7 +93,7 @@ func compiledPiArgs(t *testing.T, lock string) string {
 	return match[1]
 }
 
-// assertPromptContract checks that the runtime-imported source keeps the skill-use hint after
+// assertPromptContract checks that the selected prompt source keeps the skill-use hint after
 // inline-skill extraction and materializes exactly the reporting skill.
 func assertPromptContract(t *testing.T, lock, runtimeImportPath, sourcePath string, authorSource bool) {
 	t.Helper()
@@ -121,6 +121,7 @@ func TestCompileBarePiInlineSkillsExplicitlyLoaded(t *testing.T) {
 		workflow          string
 		runtimeImportPath string
 		sourceFile        string
+		authorSource      bool
 	}{
 		{
 			name: "imported",
@@ -174,6 +175,7 @@ description: Report formatting guidelines for gh-aw workflows
 `,
 			runtimeImportPath: ".github/workflows/bare-pi-skill.md",
 			sourceFile:        "bare-pi-skill.md",
+			authorSource:      true,
 		},
 		{
 			name: "body-level runtime import",
@@ -195,8 +197,9 @@ tools:
 
 Say hello.
 `,
-			runtimeImportPath: ".github/workflows/shared/reporting.md",
+			runtimeImportPath: ".github/workflows/bare-pi-skill.md",
 			sourceFile:        "shared/reporting.md",
+			authorSource:      true,
 		},
 		{
 			name: "runtime import nested in frontmatter import",
@@ -228,7 +231,7 @@ Say hello.
 			workflowPath := setupBareInlineSkillRepo(t, "bare-pi-skill", tt.workflow)
 			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
 			assertBareRuntimeSkillLoading(t, lock)
-			assertPromptContract(t, lock, tt.runtimeImportPath, filepath.Join(filepath.Dir(workflowPath), tt.sourceFile), tt.name == "directly declared")
+			assertPromptContract(t, lock, tt.runtimeImportPath, filepath.Join(filepath.Dir(workflowPath), tt.sourceFile), tt.authorSource)
 		})
 	}
 }
