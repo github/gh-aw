@@ -459,7 +459,6 @@
   .rw i svg { width: 22px; height: 22px; fill: #e3b341; }
   .rw b { font-weight: 700; color: #e3b341; }
   .pnt-rw { right: 110px; top: 118px; }
-  .skl-rw { right: 110px; top: 118px; }
   .ix-rw { right: 110px; top: 150px; }
   .pnt-m { width: 1420px; gap: 30px; } .pnt-m .dhm-k { gap: 26px; }
   .pnt-m .dhm-tl .y { fill: #a371f7; } .pnt-m .dhm-tl .s { fill: #d2a8ff; } .pnt-m .dhm-tl .d { fill: #ff7b72; } .pnt-m .dhm-tl .b { fill: #79c0ff; } .pnt-m .dhm-tl .x { fill: #6e7681; }
@@ -2388,19 +2387,35 @@
   .dbg-cmp.in { opacity: 1; border-color: var(--k); }
   .dbg-say { left: 110px; top: 924px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; --d: .8s; }
   .dbg.fin .dbg-say { color: #f0f6fc; font-weight: 700; }
-  /* Unified Agent Session: sources feed one ordered JSONL record; audit, graders, search and debugging read it */
-  .uas { --lg: #d2a8ff; }
-  .uas .fm-wire { opacity: .16; } .uas .fm-wire.hot { opacity: 1; }
-  .uas .mc-chip { opacity: .55; transition: opacity .3s; } .uas .mc-chip.on { opacity: 1; }
-  .uas-d { fill: #9198a1; font: 500 14px var(--mono); }
-  .uas-eng { opacity: 0; transition: opacity .4s; } .uas-eng.on { opacity: 1; }
-  .uas-mini { opacity: .3; transition: opacity .4s; } .uas-mini.on { opacity: 1; }
-  .uas-ln { opacity: .18; transition: opacity .3s; } .uas-ln.seen { opacity: 1; }
-  .uas-ln text { font: 500 16px var(--mono); }
-  .uas-ln .src { fill: #9198a1; font-size: 12px; } .uas-r { text-anchor: end; } .uas-ln .ev { fill: #d2a8ff; } .uas-ln .dt { fill: #c9d1d9; }
-  .uas-ln.gr .ev { fill: #79c0ff; } .uas-ln.gr .src { fill: #79c0ff; }
-  .uas-ln rect { fill: transparent; transition: fill .3s; } .uas-ln.hot rect { fill: #8957e533; }
-  .uas .sfl-row.mc-find text { font-size: 16px; } .uas .sfl-row .ok { fill: #79c0ff; } .uas .sfl-row .k { fill: #9198a1; }
+  /* Unified Agent Session: one aw_session.jsonl record (provenance-tagged event lines, any engine); audit, graders and agents each read their lines of it */
+  .uas { --lg: #79c0ff; }
+  .slide-head h2.uas-h { font-size: 72px; line-height: 1; }
+  .uas-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
+  .uas-svg { position: absolute; left: 110px; top: 310px; width: 1700px; height: 600px; overflow: visible; }
+  .uas-card { fill: #0d1117e8; stroke: #3d444d; stroke-width: 2; transition: stroke .4s, filter .4s; }
+  .uas-ttl { fill: #9198a1; font: 500 16px var(--mono); letter-spacing: .08em; }
+  .uas-ill { fill: #9198a1; font: 600 13px var(--mono); letter-spacing: .14em; text-anchor: end; }
+  .uas-ln { opacity: 0; transition: opacity .35s; } .uas-ln.in { opacity: 1; } .uas-ln.dim { opacity: .28; }
+  .uas-ln rect { fill: transparent; transition: fill .3s; } .uas-ln.hot rect { fill: #4493f826; }
+  .uas-ln text { font: 500 19px var(--mono); }
+  .uas-ln .ix { fill: #6e7681; font-size: 15px; text-anchor: end; } .uas-ln .cp { fill: #9198a1; font-size: 15px; } .uas-ln .ty { fill: #f0f6fc; } .uas-ln .dt { fill: #9198a1; font-size: 17px; }
+  .uas-ln .sec { fill: #79c0ff; font-weight: 700; }
+  .uas-eng { opacity: 0; transition: opacity .3s; } .uas-eng.on { opacity: 1; }
+  .uas-pane { opacity: 0; transition: opacity .45s; } .uas-pane.on { opacity: 1; }
+  .uas-pane text { font: 500 17px var(--mono); fill: #c9d1d9; }
+  .uas-pane .lbl { fill: #79c0ff; font: 600 14px var(--mono); letter-spacing: .1em; }
+  .uas-pane .brk { stroke: #79c0ff; stroke-width: 2; fill: none; }
+  .uas-pane .nm { fill: #9198a1; font-size: 16px; text-anchor: middle; } .uas-pane .nm.on { fill: #f0f6fc; }
+  .uas-pane .ring { fill: none; stroke: #4493f8; stroke-width: 3; opacity: 0; transition: opacity .25s; } .uas-pane .ring.on { opacity: 1; }
+  .uas-rd { opacity: 0; transition: opacity .45s; } .uas-rd.in { opacity: .45; } .uas-rd.on { opacity: 1; }
+  .uas-rd.on .uas-card { stroke: #4493f8; filter: drop-shadow(0 0 12px #4493f855); }
+  .uas-rd .nm { fill: #f0f6fc; font: 700 24px var(--sans); } .uas-rd .cmd { fill: #c9d1d9; font: 500 18px var(--mono); } .uas-rd .out { fill: #9198a1; font: 500 18px var(--mono); }
+  .uas-rd.on .out { fill: #79c0ff; }
+  .uas-w { fill: none; stroke: #4493f8; stroke-width: 2.5; stroke-dasharray: 8 8; opacity: 0; transition: opacity .4s; } .uas-w.on { opacity: .85; animation: uas-flow 1s linear infinite; }
+  @keyframes uas-flow { to { stroke-dashoffset: -16; } }
+  @media (prefers-reduced-motion: reduce) { .uas-w.on { animation: none; } }
+  .uas-say { position: absolute; left: 110px; top: 924px; width: 1700px; margin: 0; font: 500 30px/1.3 var(--sans); color: #c9d1d9; }
+  .uas.fin .uas-say { color: #f0f6fc; font-weight: 700; }
   /* --- agl: An Agent Is a Loop (engine, conversation, cloud LLM; cached / uncached / output tokens; illustrative ledger) --- */
   .agl { --lg: #d2a8ff; }
   .agl-svg { position: absolute; left: 110px; top: 300px; width: 1700px; height: 740px; overflow: visible; font-family: var(--sans); }
@@ -2508,39 +2523,46 @@
   .fzw-key text { fill: #9198a1; font: 500 15px var(--mono); } .fzw-key text.b { fill: #c9d1d9; font-weight: 600; }
   .fzw-cap { position: absolute; left: 150px; top: 990px; font: 500 16px/1 var(--mono); color: #6e7681; letter-spacing: .04em; visibility: hidden; } .fzw-cap.on { visibility: visible; }
 
-  /* --- index & search: a non-agentic indexing job writes the index; the agent job only searches a read-only copy --- */
-  .ix { --lg: #d2a8ff; }
-  .ix-lane, .ix-shared { position: absolute; box-sizing: border-box; border: 2px solid var(--c); background: #0d1117ee; opacity: 0; border-radius: 22px;
-    box-shadow: 0 0 50px -24px var(--c), inset 0 0 60px -50px var(--c); transition: box-shadow .5s; }
-  .active .ix-lane, .active .ix-shared { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 260ms + 400ms); }
-  .ix-lane.hot { box-shadow: 0 0 110px -10px color-mix(in srgb, var(--c) 33%, transparent), inset 0 0 90px -40px color-mix(in srgb, var(--c) 33%, transparent); }
-  .ix-lane { top: 300px; width: 700px; height: 540px; padding: 26px 30px; }
-  .ix-lane > i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: var(--c); font-style: normal; }
-  .ix-lane h3 { margin: 14px 0 0; font-size: 54px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .ix-tags { margin: 18px 0 22px; display: flex; gap: 10px; }
-  .ix-tags span { padding: 7px 12px; border-radius: 99px; border: 1px solid var(--tc); color: var(--tc); font: 600 18px/1 var(--mono); }
-  .ix-step { margin-top: 12px; padding: 14px 18px; border-radius: 12px; border: 1px solid #30363d; background: #161b22; font: 500 22px/1.25 var(--mono); color: #6e7681;
-    white-space: nowrap; transition: color .3s, border-color .3s, background .3s; }
-  .ix-step.on { color: #f0f6fc; border-color: var(--c); background: #ffffff08; }
-  .ix-step.no.on { color: #ffa657; border-color: #db6d28; background: #db6d2814; text-decoration: line-through; text-decoration-color: #db6d28; }
-  .ix-step.ok.on { color: #79c0ff; border-color: #4493f8; background: #4493f814; }
-  .ix-wall { position: absolute; left: 960px; top: 300px; height: 540px; border-left: 3px dashed #3d444d; opacity: 0; }
-  .active .ix-wall { animation: rise .6s ease-out both 1.2s; }
-  .ix-wall span { position: absolute; top: -34px; left: 0; transform: translateX(-50%); font: 600 16px/1 var(--mono); letter-spacing: .16em; color: #6e7681; white-space: nowrap; }
-  .ix-cache { position: absolute; left: 836px; top: 420px; width: 248px; box-sizing: border-box; padding: 18px 16px; border-radius: 18px; border: 2px solid #8b949e;
-    background: #0d1117; text-align: center; opacity: 0; transition: box-shadow .4s; }
-  .active .ix-cache { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both 1s; }
-  .ix-cache.hot { box-shadow: 0 0 70px -6px #8b949e55; }
-  .ix-cache > i { font: 600 16px/1 var(--mono); letter-spacing: .16em; color: #c9d1d9; font-style: normal; }
-  .ix-cache svg { display: block; width: 64px; height: 64px; margin: 14px auto 8px; }
-  .ix-cache .n { font: 600 22px/1 var(--mono); color: #f0f6fc; }
-  .ix-cache .k { margin-top: 8px; font: 500 16px/1 var(--mono); color: #9198a1; }
-  .ix-cache .io { margin-top: 12px; padding: 8px 0; border-radius: 10px; border: 1px solid #30363d; font: 600 18px/1 var(--mono); color: #6e7681; transition: color .3s, border-color .3s, background .3s; }
-  .ix-cache .io.on { color: #f0f6fc; border-color: #8b949e; background: #8b949e1a; }
-  .ix-shared { left: 110px; top: 870px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; }
+  /* --- index & search: an indexing job builds the index, the agent job only queries it; illustrative before/after token bars on one scale --- */
+  .ix { --lg: #79c0ff; }
+  .ix .slide-head h2 { font-size: 100px; }
+  .ix-job { position: absolute; top: 300px; box-sizing: border-box; padding: 22px 26px; border: 2px solid #30363d; border-radius: 20px; background: #0d1117ee;
+    opacity: .38; transition: opacity .5s, border-color .5s, box-shadow .5s; }
+  .ix-job.on { opacity: 1; border-color: #4493f8; box-shadow: 0 0 80px -30px #4493f8; }
+  .ix-job > i { display: block; font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #9198a1; font-style: normal; }
+  .ix-job.on > i { color: #79c0ff; }
+  .ix-tags { margin: 14px 0 12px; display: flex; gap: 10px; }
+  .ix-tags span { padding: 7px 12px; border-radius: 99px; border: 1px solid #3d444d; color: #c9d1d9; font: 600 18px/1 var(--mono); }
+  .ix-row { margin-top: 8px; padding: 9px 14px; border-radius: 10px; border: 1px solid #21262d; font: 500 21px/1.2 var(--mono); color: #6e7681; white-space: pre;
+    transition: color .35s, border-color .35s, background .35s; transition-delay: calc(var(--d, 0) * 240ms); }
+  .ix-row.on { color: #f0f6fc; border-color: #388bfd88; background: #4493f812; }
+  .ix-row.no.on { color: #ffa657; border-color: #db6d28; background: #db6d2814; text-decoration: line-through; text-decoration-color: #db6d28; }
+  .ix-wall { position: absolute; left: 960px; top: 300px; height: 300px; border-left: 3px dashed #3d444d; }
+  .ix-wall > span { position: absolute; top: -30px; left: 0; transform: translateX(-50%); font: 600 16px/1 var(--mono); letter-spacing: .16em; color: #6e7681; white-space: nowrap; }
+  .ix-hand { position: absolute; left: 812px; width: 296px; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; border: 1px solid #30363d; background: #0d1117;
+    font: 600 19px/1.2 var(--mono); color: #6e7681; text-align: center; transition: color .4s, border-color .4s, background .4s; transition-delay: calc(var(--d, 0) * 240ms); }
+  .ix-hand small { display: block; margin-top: 5px; font: 500 16px/1 var(--mono); color: #6e7681; }
+  .ix-hand.on { color: #f0f6fc; border-color: #4493f8; background: #0d1a2b; }
+  .ix-hand.on small { color: #9198a1; }
+  .ix-tok { position: absolute; left: 110px; top: 650px; width: 1700px; }
+  .ix-tok > header { display: flex; align-items: center; gap: 18px; font: 600 17px/1 var(--mono); letter-spacing: .16em; color: #9198a1; }
+  .ix-ill { padding: 6px 12px; border-radius: 99px; border: 1px solid #db6d28; color: #ffa657; letter-spacing: .1em; }
+  .ix-bar { position: relative; height: 100px; margin-top: 18px; }
+  .ix-bar > b { position: absolute; left: 0; top: 18px; width: 300px; font: 700 30px/1.1 var(--sans); color: #f0f6fc; }
+  .ix-bar > b small { display: block; margin-top: 6px; font: 500 18px/1.2 var(--mono); color: #9198a1; }
+  .ix-trk { position: absolute; left: 330px; top: 22px; width: 1200px; height: 60px; border-left: 3px solid #6e7681; }
+  .ix-fill { height: 100%; width: 0; border-radius: 0 6px 6px 0; transition: width 1.3s cubic-bezier(.2,.8,.2,1);
+    background: repeating-linear-gradient(90deg, transparent 0 calc(66.667px - 2px), #0d111788 calc(66.667px - 2px) 66.667px), var(--bc); }
+  .ix-val { position: absolute; top: 34px; font: 700 34px/1 var(--mono); color: var(--vc); transition: left 1.3s cubic-bezier(.2,.8,.2,1), opacity .4s; }
+  .ix-big { position: absolute; left: 900px; top: 140px; display: flex; align-items: baseline; gap: 22px; opacity: 0; transform: translateY(16px); transition: opacity .6s, transform .6s; }
+  .ix-big.on { opacity: 1; transform: none; }
+  .ix-big b { font: 800 124px/1 var(--sans); color: #79c0ff; font-variation-settings: "wght" 800, "wdth" var(--wdth); }
+  .ix-big span { font: 600 40px/1.2 var(--sans); color: #f0f6fc; white-space: nowrap; }
+  .ix-big span small { display: block; font: 500 19px/1.3 var(--mono); color: #9198a1; }
+  .ix-shared { position: absolute; left: 110px; top: 960px; font: 500 21px/1 var(--mono); color: #9198a1; }
   .ix-shared b { color: #79c0ff; font-weight: 600; }
-  .ix-shared i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; white-space: nowrap; }
   .ix-evb { position: absolute; right: 110px; top: 214px; z-index: 5; }
+  .ix-now, .ix-now * { transition: none !important; }
 
   /* --- precision checkout: a synthetic monorepo narrowed by fetch-depth, sparse-checkout, ref/fetch and path; simulated metrics --- */
   .pck { --lg: #d2a8ff; --pk: #ab7df8; }
@@ -2589,40 +2611,54 @@
   .pck-m .bar s { position: absolute; inset: 0; background: linear-gradient(90deg, #8957e5, #d2a8ff); transform-origin: left; transition: transform .8s cubic-bezier(.2,.9,.2,1); }
   .pck-m .f { margin-top: 8px; font: 500 15px/1 var(--mono); color: #6e7681; }
   @media (prefers-reduced-motion: reduce) { .pck-m .bar s, .pck-row, .pck-hist circle, .pck-code, .pck-cav { transition: none; } }
-  .eph { --lg: #d2a8ff; }
+  .eph { --lg: #79c0ff; }
+  .eph .slide-head h2 { font-size: 80px; line-height: .95; }
   .eph-board, .eph-side, .eph-foot { position: absolute; box-sizing: border-box; border: 2px solid var(--c); background: #0d1117ee; opacity: 0; border-radius: 22px; }
   .active .eph-board, .active .eph-side, .active .eph-foot { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 260ms + 400ms); }
-  .eph-board { left: 110px; top: 300px; width: 1100px; height: 540px; padding: 24px 28px; }
+  .eph-board { left: 110px; top: 320px; width: 1100px; height: 540px; padding: 24px 28px; }
   .eph-board > i, .eph-side i, .eph-foot i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: var(--c); font-style: normal; white-space: nowrap; }
-  .eph-axis { position: absolute; left: 378px; top: 24px; width: 672px; height: 18px; font: 500 16px/1 var(--mono); color: #6e7681; }
+  .eph-mode { position: absolute; right: 28px; top: 20px; padding: 6px 12px; border: 2px solid var(--mc); border-radius: 8px; font: 600 16px/1 var(--mono); letter-spacing: .14em; color: var(--mc); transition: color .4s, border-color .4s; }
+  .eph-mode.raw { --mc: #ffa657; border-style: dashed; }
+  .eph-mode.with { --mc: #79c0ff; }
+  .eph-axis { position: absolute; left: 378px; top: 56px; width: 672px; height: 18px; font: 500 16px/1 var(--mono); color: #6e7681; }
   .eph-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
-  .eph-lane { position: absolute; left: 28px; width: 1044px; height: 76px; border-top: 1px solid #21262d; }
+  .eph-lane { position: absolute; left: 28px; width: 1044px; height: 74px; border-top: 1px solid #21262d; }
   .eph-lane .k { position: absolute; left: 0; top: 16px; font: 600 16px/1 var(--mono); color: var(--c); }
   .eph-lane .f { position: absolute; left: 0; top: 40px; font: 500 20px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
-  .eph-bar { position: absolute; top: 18px; height: 40px; width: 0; box-sizing: border-box; border: 2px solid var(--c); border-radius: 8px; overflow: hidden; display: none;
-    font: 600 16px/36px var(--mono); color: #f0f6fc; padding: 0 9px; white-space: nowrap; transition: opacity .4s, border-color .4s; }
+  .eph-bar { position: absolute; top: 17px; height: 40px; width: 0; box-sizing: border-box; border: 2px solid var(--c); border-radius: 8px; overflow: hidden; display: none;
+    font: 600 16px/36px var(--mono); color: #f0f6fc; padding: 0 9px; white-space: nowrap; background: #0d1117; }
   .eph-bar::before { content: ""; position: absolute; inset: 0; background: var(--c); opacity: .22; }
   .eph-bar.on { display: block; }
-  .eph-bar.exp { border-color: #db6d28; opacity: .4; text-decoration: line-through; text-decoration-color: #db6d28; }
-  .eph-bar.rep { border-style: dashed; opacity: .4; }
-  .eph-bar.dup { z-index: 2; top: 10px; background: #1c1209; border-color: #db6d28; border-style: dashed; color: #ffa657; opacity: .9; text-decoration: line-through; text-decoration-color: #db6d28; box-shadow: 0 0 24px -6px #db6d2855; }
-  .eph-bar.dup::before { display: none; }
-  .eph-bar.hid { opacity: .25; background: repeating-linear-gradient(135deg, transparent 0 6px, #ffffff22 6px 8px); }
-  .eph-run { position: absolute; top: 31px; width: 14px; height: 14px; border-radius: 50%; background: var(--c); opacity: 0; transform: scale(.4); transition: opacity .25s, transform .25s; }
-  .eph-run.on { opacity: .85; transform: none; }
-  .eph-stop { position: absolute; top: 20px; padding: 0 10px; height: 36px; box-sizing: border-box; border: 2px solid #db6d28; border-radius: 8px; color: #ffa657; background: #db6d2818;
-    font: 600 16px/32px var(--mono); white-space: nowrap; opacity: 0; transform: translateX(-12px); transition: opacity .3s, transform .3s; }
-  .eph-stop.on { opacity: 1; transform: none; }
-  .eph-now { position: absolute; top: 52px; bottom: 26px; width: 0; border-left: 2px solid #f0f6fc; opacity: .55; box-shadow: 0 0 18px #f0f6fc; }
-  .eph-side { left: 1250px; top: 300px; width: 560px; height: 540px; padding: 24px 30px; }
-  .eph-side h3 { margin: 12px 0 18px; font-size: 54px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .eph-stat { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 0; border-top: 1px solid #21262d; font: 500 21px/1 var(--mono); color: #9198a1; }
-  .eph-stat b { font-family: var(--sans); font-size: 64px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); color: var(--sc); }
-  .eph-log { margin-top: 14px; }
-  .eph-log div { margin-top: 9px; font: 500 18px/1.2 var(--mono); color: #6e7681; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .eph-log div:first-child { color: #f0f6fc; }
-  .eph-foot { left: 110px; top: 870px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .eph-bar.raw { --c: #db6d28; border-style: dashed; }
+  .eph-bar.exp, .eph-bar.rep, .eph-bar.dup, .eph-bar.hid { --c: #6e7681; color: #9198a1; text-decoration: line-through; text-decoration-color: #9198a1; }
+  .eph-bar.rep { border-style: dashed; }
+  .eph-bar.dup { border-style: dashed; text-decoration: none; }
+  .eph-bar.hid { text-decoration: none; background: repeating-linear-gradient(135deg, #0d1117 0 6px, #30363d 6px 8px); }
+  .eph-run { position: absolute; top: 30px; width: 14px; height: 14px; border-radius: 50%; background: var(--c); opacity: 0; }
+  .eph-run.on { opacity: .85; }
+  .eph-run.raw { background: #db6d28; }
+  .eph-stop { position: absolute; top: 19px; padding: 0 10px; height: 36px; box-sizing: border-box; border: 2px solid #79c0ff; border-radius: 8px; color: #79c0ff; background: linear-gradient(#1f6feb18, #1f6feb18), #0d1117;
+    font: 600 16px/32px var(--mono); white-space: nowrap; opacity: 0; z-index: 3; }
+  .eph-stop.on { opacity: 1; }
+  .eph-now { position: absolute; top: 84px; bottom: 22px; width: 0; border-left: 2px solid #f0f6fc; opacity: .55; box-shadow: 0 0 18px #f0f6fc; }
+  .eph-side { left: 1250px; top: 320px; width: 560px; height: 540px; padding: 24px 30px; }
+  .eph-stat { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 0; border-top: 1px solid #21262d; font: 500 21px/1 var(--mono); color: #9198a1; }
+  .eph-stat:first-of-type { margin-top: 16px; }
+  .eph-stat span { display: flex; align-items: center; gap: 12px; }
+  .eph-stat span::before { content: ""; width: 26px; border-top: 4px solid var(--sc); }
+  .eph-stat.raw span::before { border-top-style: dashed; }
+  .eph-stat b { font-family: var(--sans); font-size: 58px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); color: var(--sc); }
+  .eph-chart { display: block; width: 500px; height: 250px; margin-top: 10px; overflow: visible; }
+  .eph-chart text { font: 500 15px var(--mono); fill: #6e7681; }
+  .eph-chart .grid { stroke: #21262d; stroke-width: 1; }
+  .eph-chart .eph-gap { opacity: 0; transition: opacity .5s; }
+  .eph-chart .eph-gap text { font: 700 22px var(--sans); fill: #f0f6fc; }
+  .eph-chart .eph-gap .s { font: 500 15px var(--mono); fill: #9198a1; }
+  .eph.eph-final .eph-chart .eph-gap { opacity: 1; }
+  .eph-log { margin-top: 6px; font: 500 17px/1.2 var(--mono); color: #9198a1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 21px; }
+  .eph-foot { left: 110px; top: 886px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; white-space: nowrap; }
   .eph-foot b { color: #79c0ff; font-weight: 600; }
+  .eph-foot .tag { margin-left: auto; padding: 6px 12px; border: 2px solid #6e7681; border-radius: 8px; font: 600 16px/1 var(--mono); letter-spacing: .14em; color: #9198a1; }
   .nop .slide-head h2 { --lg: #79c0ff; }
   .nop-board, .nop-side, .nop-foot { position: absolute; box-sizing: border-box; border: 2px solid var(--c); background: #0d1117ee; opacity: 0; border-radius: 22px; }
   .active .nop-board, .active .nop-side, .active .nop-foot { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 260ms + 400ms); }
@@ -3698,67 +3734,96 @@
     .ar-meter i { transition: none; }
   }
 
-  /* --- experiments, graders & evals --- */
-  .xp .slide-head h2 { font-size: 100px; }
-  /* yes/no use cyan vs orange plus fill and glyph, so they stay distinct for red-green colour blindness */
-  .xp { --lg: #d2a8ff; --a: #4493f8; --b: #ab7df8; --yes: #79c0ff; --no: #f0883e; }
-  /* the run conveyor: five station columns, two variant lanes running through them */
-  .xp-flow { position: absolute; left: 110px; top: 270px; width: 1700px; height: 250px; opacity: 0; }
-  .active .xp-flow { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
-  .xp-st { position: absolute; top: 0; width: 260px; height: 250px; border-radius: 18px; background: #0d1117d0; border: 1px solid #3d444d; transition: border-color .3s, box-shadow .3s; }
-  .xp-st.hot { border-color: var(--c); box-shadow: 0 0 40px -12px color-mix(in srgb, var(--c) 33%, transparent), inset 0 0 40px -24px color-mix(in srgb, var(--c) 33%, transparent); }
-  .xp-st i { display: block; margin: 20px 0 0 22px; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--c); font-style: normal; }
-  .xp-st b { display: block; margin: 10px 0 0 22px; font: 700 34px/1 var(--sans); color: #f0f6fc; }
-  .xp-st small { display: block; margin: 8px 0 0 22px; font: 500 16px/1.2 var(--mono); color: #9198a1; }
-  .xp-lane { position: absolute; left: 0; width: 1700px; height: 0; border-top: 2px dashed var(--c); opacity: .35; }
-  .xp-ll { position: absolute; font: 600 15px/1 var(--mono); color: var(--c); letter-spacing: .06em; }
-  .xp-run { position: absolute; left: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; width: 190px; height: 46px; padding: 0 10px; box-sizing: border-box; border-radius: 10px;
-    background: #161b22; border: 2px solid #656c76; font: 600 16px/1 var(--mono); color: #d1d7e0; white-space: nowrap; transition: border-color .3s, box-shadow .3s, opacity .25s; }
-  .xp-run.a { border-color: var(--a); box-shadow: 0 0 20px -6px var(--a); }
-  .xp-run.b { border-color: var(--b); box-shadow: 0 0 20px -6px var(--b); }
-  .xp-run > b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: #30363d; color: #f0f6fc; font: 700 16px/1 var(--mono); }
-  .xp-run.a > b { background: var(--a); } .xp-run.b > b { background: var(--b); }
-  .xp-run em { font-style: normal; color: #f0f6fc; font-variant-numeric: tabular-nums; }
-  .xp-run em:empty, .xp-run u:empty { display: none; }
-  .xp-run em, .xp-run u { animation: mr-pop .4s cubic-bezier(.3,1.6,.4,1); }
-  .xp-run u { margin-left: auto; text-decoration: none; padding: 4px 7px; border-radius: 6px; font-weight: 700; }
-  .xp-run u.yes { color: #0d1117; background: var(--yes); } .xp-run u.no { color: var(--no); background: transparent; box-shadow: inset 0 0 0 2px var(--no); }
-  .xp-run.gone { opacity: 0; }
-  /* the workflow frontmatter: each block lights up as its stage acts on a run */
-  .xp-code { position: absolute; left: 110px; top: 550px; width: 620px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
-  .active .xp-code { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .45s; }
-  .xp-code pre { margin: 0; padding: 12px 0 14px; font: 500 19px/24px var(--mono); color: #e6edf3; }
+  /* --- A/B test the agent, guardrails can veto the winner (xp-): an illustrative A/B test, a traffic split into a quantile dotplot with a guardrail veto --- */
+  .xp .slide-head h2 { font-size: 66px; white-space: nowrap; }
+  /* pass/fail use blue vs orange plus a ✓/✗ glyph or ring, so they stay distinct for red-green colour blindness */
+  .xp { --lg: #d2a8ff; --a: #4493f8; --b: #ab7df8; --yes: #79c0ff; --no: #ffa657; }
+  .xp-code, .xp-ch, .xp-gr, .xp-key { opacity: 0; }
+  .active .xp-code { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
+  .active .xp-ch { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .45s; }
+  .active .xp-gr { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
+  .active .xp-key { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .75s; }
+  .xp.inst .xp-code, .xp.inst .xp-ch, .xp.inst .xp-gr, .xp.inst .xp-key { animation: none; opacity: 1; }
+  /* the workflow frontmatter: the lines each step acts on light up */
+  .xp-code { --c: #d2a8ff; position: absolute; left: 110px; top: 262px; width: 590px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; }
+  .xp-file { padding: 12px 22px; border-bottom: 1px solid #3d444d; font: 600 16px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .xp-code pre { margin: 0; padding: 10px 0 12px; font: 500 18px/25px var(--mono); color: #e6edf3; }
   .xp-code pre > span { display: block; padding: 0 22px; border-left: 4px solid transparent; transition: background .5s, border-color .5s; }
-  .xp-code pre > span.on { background: color-mix(in srgb, var(--c) 20%, transparent); border-left-color: var(--c); transition: none; }
+  .xp-code pre > span.on { background: color-mix(in srgb, var(--c) 18%, transparent); border-left-color: var(--c); }
   .xp-k { color: #d2a8ff; } .xp-s { color: #a5d6ff; } .xp-n { color: #79c0ff; }
-  /* the analysis: every finished run lands in its variant's row */
-  .xp-an { position: absolute; left: 770px; top: 550px; width: 1040px; height: 386px; box-sizing: border-box; padding: 0 30px; border-radius: 16px; background: #161b22e8; border: 1px solid #3d444d;
-    box-shadow: 0 30px 80px -30px #000; opacity: 0; }
-  .active .xp-an { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .xp-an-h { display: flex; align-items: center; gap: 14px; height: 64px; font: 500 19px/1 var(--mono); color: #d1d7e0; }
+  /* the analysis: a quantile dotplot per variant, one dot per graded run */
+  .xp-ch { position: absolute; left: 740px; top: 262px; width: 1070px; height: 464px; border-radius: 16px; background: #161b22e8; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; }
+  .xp-an-h { display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 26px; font: 500 19px/1 var(--mono); color: #d1d7e0; }
   .xp-an-h > span:first-child::before { content: "$ "; color: #9198a1; }
   .xp-pill { margin-left: auto; padding: 7px 12px; border-radius: 99px; border: 1px solid #3d444d; color: #9198a1; font: 700 15px/1 var(--mono); letter-spacing: .1em; font-variant-numeric: tabular-nums; }
   .xp-pill.ready { border-color: var(--yes); color: var(--yes); box-shadow: 0 0 20px -6px var(--yes); }
-  .xp-row { display: grid; grid-template-columns: 210px 1fr 96px; align-items: center; gap: 18px; height: 70px; }
-  .xp-row > i { font: 600 18px/1.25 var(--sans); font-style: normal; color: #f0f6fc; }
-  .xp-row > i small { display: block; font: 500 14px/1.2 var(--mono); color: #9198a1; }
-  .xp-row > i::before { content: attr(data-v); display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 10px; border-radius: 6px; background: var(--c); font: 700 15px/1 var(--mono); color: #0d1117; }
-  .xp-cells { display: grid; grid-template-columns: repeat(25, 1fr); gap: 5px; }
-  .xp-cells b { display: grid; place-items: center; height: 26px; border-radius: 5px; background: #ffffff10; font: 800 15px/1 var(--mono); }
-  .xp-cells b.yes { background: var(--yes); color: #0d1117; box-shadow: 0 0 10px -3px var(--yes); }
-  .xp-cells b.yes::after { content: "✓"; }
-  .xp-cells b.no { background: transparent; color: var(--no); box-shadow: inset 0 0 0 2px var(--no); }
-  .xp-cells b.no::after { content: "✗"; }
-  .xp-cells b.yes, .xp-cells b.no { animation: mr-pop .4s cubic-bezier(.3,1.6,.4,1); }
-  .xp-rate { font: 700 34px/1 var(--mono); color: #f0f6fc; text-align: right; font-variant-numeric: tabular-nums; }
-  .xp-m { display: flex; align-items: center; gap: 14px; height: 44px; border-top: 1px solid #3d444d; font: 500 17px/1 var(--mono); color: #9198a1; }
-  .xp-m b { color: #f0f6fc; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .xp-m .ok { color: var(--yes); font-weight: 800; }
-  .xp-m > span:last-child { margin-left: auto; }
-  .xp-dec { position: absolute; right: 30px; bottom: 22px; padding: 12px 20px; border-radius: 12px; border: 3px solid #656c76; font: 800 30px/1 var(--mono); letter-spacing: .08em; color: #9198a1; transition: color .3s, border-color .3s; }
-  .xp-dec.promote { color: var(--yes); border-color: var(--yes); box-shadow: 0 0 40px -8px var(--yes); animation: xp-stamp .5s cubic-bezier(.3,1.6,.4,1); }
+  .xp-lab { position: absolute; left: 26px; width: 150px; font: 700 24px/1.2 var(--sans); color: #f0f6fc; }
+  .xp-lab b { display: block; }
+  .xp-lab::before { content: attr(data-v); display: inline-grid; place-items: center; width: 26px; height: 26px; margin-bottom: 8px; border-radius: 6px; background: var(--c); font: 700 16px/1 var(--mono); color: #0d1117; }
+  .xp-lab small { display: block; font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .xp-dot { position: absolute; width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: var(--c); opacity: 0; transform: scale(.2); transition: opacity .25s, transform .35s cubic-bezier(.3,1.6,.4,1), box-shadow .4s; }
+  .xp-dot.in { opacity: 1; transform: none; }
+  .xp.inst .xp-dot { transition: none; }
+  /* ✗ ring: a cheap run whose tools failed; shown only once the guardrail votes */
+  .xp[data-step="3"] .xp-ch .xp-dot.bad { box-shadow: 0 0 0 3px #161b22, 0 0 0 6px var(--no); }
+  .xp[data-step="3"] .xp-ch .xp-dot.bad::after { content: "✗"; position: absolute; inset: 0; display: grid; place-items: center; font: 800 17px/1 var(--mono); color: #0d1117; }
+  /* the A/B split: one source of runs, a branch per variant, a token travels the branch as each run is assigned */
+  .xp-split { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .xp-split path { fill: none; stroke-width: 4; stroke-linecap: round; opacity: .75; }
+  .xp-split path.xp-ah { stroke: none; opacity: .9; }
+  .xp-src { position: absolute; left: 26px; top: 221px; width: 108px; height: 36px; box-sizing: border-box; display: grid; place-items: center; grid-auto-flow: column; gap: 6px; border-radius: 18px; border: 2px solid #656c76; background: #0d1117; font: 500 15px/1 var(--mono); color: #9198a1; }
+  .xp-src b { font: 700 18px/1 var(--mono); color: #f0f6fc; font-variant-numeric: tabular-nums; }
+  .xp-share { position: absolute; left: 330px; font: 700 15px/1 var(--mono); color: var(--c); letter-spacing: .04em; }
+  .xp-tok { position: absolute; left: 0; top: 0; width: 16px; height: 16px; border-radius: 50%; background: var(--c); box-shadow: 0 0 12px var(--c); offset-anchor: center; offset-rotate: 0deg; opacity: 0; pointer-events: none; }
+  .xp-mu { position: absolute; width: 0; height: 140px; border-left: 3px dashed var(--c); opacity: 0; transition: left .35s ease-out, opacity .3s; z-index: 1; }
+  .xp-mu.on { opacity: .9; }
+  .xp-lab .xp-mean { margin-top: 6px; color: #d1d7e0; }
+  .xp-mean em { font: 700 19px/1 var(--mono); font-style: normal; color: var(--c); font-variant-numeric: tabular-nums; }
+  .xp-d, .xp-dl { position: absolute; opacity: 0; transition: opacity .4s .2s; }
+  .xp-d { top: 237px; height: 0; border-top: 3px solid #f0f6fc; }
+  .xp-d::before { content: ""; position: absolute; left: -2px; top: -9px; border: 7.5px solid transparent; border-right: 12px solid #f0f6fc; border-left: 0; }
+  .xp-dl { top: 214px; font: 500 19px/1.2 var(--mono); color: #d1d7e0; white-space: nowrap; }
+  .xp-dl b { font: 800 24px/1.1 var(--mono); color: #f0f6fc; }
+  .xp[data-step="2"] .xp-d, .xp[data-step="2"] .xp-dl, .xp[data-step="3"] .xp-d, .xp[data-step="3"] .xp-dl { opacity: 1; }
+  .xp-ax { position: absolute; left: 0; top: 406px; width: 100%; height: 0; }
+  .xp-ax span { position: absolute; top: 0; transform: translateX(-50%); font: 500 15px/1 var(--mono); color: #9198a1; }
+  .xp-ax span::before { content: ""; position: absolute; left: 50%; top: -10px; height: 6px; border-left: 1px solid #656c76; }
+  .xp-ax::before { content: ""; position: absolute; left: 345px; right: 26px; top: -7px; border-top: 1px solid #656c76; }
+  .xp-axl { position: absolute; left: 360px; top: 432px; font: 500 16px/1 var(--mono); color: #9198a1; }
+  .xp-axl b { color: #d1d7e0; font-weight: 600; }
+  /* the guardrails: mandatory checks that can overrule the primary metric */
+  .xp-gr { position: absolute; left: 740px; top: 748px; width: 1070px; height: 196px; box-sizing: border-box; padding: 0 26px; border-radius: 16px; background: #161b22e8; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; }
+  .xp-gh, .xp-gl { display: grid; grid-template-columns: 340px 150px 150px; align-items: center; }
+  .xp-gh { height: 52px; font: 600 15px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; }
+  .xp-gh > span[data-v] { color: var(--c); }
+  .xp-gl { height: 66px; border-top: 1px solid #3d444d; font: 500 17px/1.2 var(--mono); color: #9198a1; }
+  .xp-gl b { display: block; font: 600 19px/1.2 var(--mono); color: #f0f6fc; }
+  .xp-gv { font: 700 24px/1 var(--mono); color: #f0f6fc; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .4s; }
+  .xp-gv em { margin-left: 10px; font-style: normal; font-weight: 800; }
+  .xp-gv em.ok { color: var(--yes); }
+  .xp-gv em.ko { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--no); color: var(--no); font-size: 18px; }
+  .xp[data-step="3"] .xp-gv { opacity: 1; }
+  .xp-gv.fail { color: var(--no); }
+  .xp-dec { position: absolute; right: 26px; top: 26px; bottom: 26px; width: 330px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border-radius: 14px; border: 3px solid #3d444d; background: #161b22; }
+  .xp-dec > b { font: 800 40px/1 var(--mono); letter-spacing: .08em; color: #9198a1; }
+  .xp-dec > b:empty { display: none; }
+  .xp-dec > small { font: 600 16px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .xp-pro { display: none; font: 800 44px/1 var(--mono); letter-spacing: .08em; color: var(--yes); }
+  .xp[data-step="2"] .xp-dec { border-style: dashed; border-color: var(--yes); }
+  .xp[data-step="2"] .xp-pro, .xp[data-step="3"] .xp-pro { display: block; }
+  .xp[data-step="3"] .xp-pro { font-size: 24px; color: #9198a1; text-decoration: line-through 3px #f0f6fc; }
+  .xp[data-step="3"] .xp-dec { border-color: var(--no); box-shadow: 0 0 40px -8px var(--no); }
+  .xp[data-step="3"] .xp-dec > b { color: var(--no); font-size: 48px; animation: xp-stamp .5s cubic-bezier(.3,1.6,.4,1); }
+  .xp.inst .xp-dec > b { animation: none; }
   @keyframes xp-stamp { from { transform: scale(1.8) rotate(-6deg); opacity: 0; } }
-  .xp-why { position: absolute; left: 30px; bottom: 34px; width: 640px; font: 500 18px/1.3 var(--sans); color: #9198a1; }
+  /* legend under the frontmatter */
+  .xp-key { position: absolute; left: 110px; top: 838px; width: 590px; display: grid; gap: 12px; font: 500 17px/1.2 var(--mono); color: #9198a1; }
+  .xp-key > span { display: flex; align-items: center; gap: 14px; }
+  .xp-key .xp-dot { position: static; flex: none; width: 20px; height: 20px; opacity: 1; transform: none; }
+  .xp-key .xp-dot.bad { box-shadow: 0 0 0 3px #0d1117, 0 0 0 6px var(--no); }
+  .xp-kmu { flex: none; width: 20px; height: 22px; box-sizing: border-box; border-left: 3px dashed #d1d7e0; margin-left: 9px; margin-right: -9px; }
+  .xp-ill { margin-top: 4px; font-weight: 700; letter-spacing: .12em; color: #d1d7e0; }
+  @media (prefers-reduced-motion: reduce) { .xp-dot, .xp-mu, .xp-d, .xp-dl, .xp-gv, .xp-code pre > span { transition: none; } .xp-dec > b { animation: none !important; } }
 
   /* --- the grader catalog (gcat-): a recorded agent session graded by a unit chart of built-in graders --- */
   /* one accent (blue) on neutral greys; defaults carry a white ring as the non-colour cue */
@@ -3822,6 +3887,52 @@
   .gcat-d dd small { display: block; margin-top: 4px; font: 500 18px/1.3 var(--mono); color: var(--r); }
   .gcat-d dd em { display: block; margin-top: 6px; font-style: normal; color: #d1d7e0; }
   .gcat-y { margin: 0; padding: 12px 18px; border-radius: 10px; background: #161b22; border: 1px solid #3d444d; font: 500 19px/1.35 var(--mono); color: #f0f6fc; white-space: pre; }
+
+  /* --- delivered is not adopted (dna-): every retained delivery flowing to its adoption state; only a person's yes lit --- */
+  /* one accent (blue) for the human yes; orange plus a cross for rejected; hatching for missing evidence */
+  .dna { --lg: #79c0ff; }
+  .dna .slide-head h2 { font-size: 84px; }
+  .dna-svg { position: absolute; left: 110px; top: 250px; width: 1320px; height: 680px; overflow: visible; }
+  .dna-svg text { font-family: var(--sans); fill: #d1d7e0; }
+  .dna-src rect { fill: #9198a1; transition: fill .5s; }
+  .dna-src text.n { font: 700 56px/1 var(--sans); fill: #f0f6fc; }
+  .dna-src text.u, .dna-src text.x { font: 600 19px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; fill: #9198a1; }
+  .dna-src text.x { font-size: 16px; letter-spacing: .02em; text-transform: none; }
+  /* step 0: every ribbon grows in one neutral grey (delivered looks alike); each step colours and labels its group */
+  .dna-r { transform-box: fill-box; transform-origin: left center; fill: #9198a1; fill-opacity: .22;
+    animation: dna-grow 1.1s cubic-bezier(.2,.9,.2,1) both; animation-delay: var(--d, 0s); transition: fill .5s, fill-opacity .5s, opacity .5s; }
+  @keyframes dna-grow { from { transform: scaleX(0); } to { transform: none; } }
+  .dna-node, .dna-lab { opacity: 0; transition: opacity .5s .2s; }
+  .dna-node { fill: #9198a1; }
+  .dna .on.dna-node, .dna .on.dna-lab { opacity: 1; }
+  .dna-r.on.k-sys { fill: #656c76; fill-opacity: .55; }
+  .dna-r.on.k-wait { fill: url(#dna-hatch); fill-opacity: 1; }
+  .dna-r.on.k-no { fill: #db6d28; fill-opacity: .6; }
+  .dna-r.on.k-yes { fill: #79c0ff; fill-opacity: .95; }
+  .dna-node.on.k-sys { fill: #9198a1; } .dna-node.on.k-wait { fill: #d1d7e0; } .dna-node.on.k-no { fill: #ffa657; } .dna-node.on.k-yes { fill: #cae8ff; }
+  .dna-lab .n { font: 700 32px/1 var(--sans); fill: #f0f6fc; }
+  .dna-lab .w { font: 600 21px/1 var(--sans); fill: #f0f6fc; }
+  .dna-lab .t { font: 500 16px/1 var(--mono); fill: #9198a1; }
+  .dna-lab .g { font: 700 20px/1 var(--mono); }
+  .dna-lab.k-no .g, .dna-lab.k-no .n { fill: #ffa657; }
+  .dna-lab.k-yes .g, .dna-lab.k-yes .n { fill: #79c0ff; }
+  .dna-lab path { fill: none; stroke: #656c76; stroke-width: 1.5; }
+  .dna[data-step="4"] .dna-r:not(.k-yes), .dna[data-step="4"] .dna-node:not(.k-yes), .dna[data-step="4"] .dna-lab:not(.k-yes) { opacity: .28; }
+  .dna[data-step="4"] .dna-src rect.k-yes { fill: #79c0ff; }
+  .dna[data-step="4"] .dna-r.k-yes { filter: drop-shadow(0 0 10px #79c0ffaa); }
+  .dna-call { position: absolute; left: 1450px; top: 300px; width: 360px; box-sizing: border-box; padding: 26px 28px; border-radius: 16px; background: #0d1117; border: 2px solid #3d444d; transition: border-color .4s; }
+  .dna-call b { display: block; font: 700 64px/1 var(--sans); color: #f0f6fc; }
+  .dna-call b small { font-size: 34px; color: #9198a1; margin-left: 10px; }
+  .dna-call p { margin: 14px 0 0; font: 500 24px/1.3 var(--sans); color: #d1d7e0; }
+  .dna-call p.s { font: 500 18px/1.35 var(--mono); color: #9198a1; }
+  .dna-call code { display: block; margin-top: 18px; padding: 10px 12px; border-radius: 8px; background: #161b22; border: 1px solid #3d444d; font: 500 15px/1.3 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .dna-call.yes { border-color: #79c0ff; }
+  .dna-call.yes b { color: #79c0ff; }
+  .dna-call.no { border-color: #db6d28; }
+  .dna-call.no b { color: #ffa657; }
+  .dna-foot { position: absolute; left: 110px; right: 110px; bottom: 96px; margin: 0; font: 500 18px/1.3 var(--mono); color: #9198a1; }
+  .dna-foot b, .dna-foot code { color: #f0f6fc; font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .dna-r { animation: none; } .dna-r, .dna-node, .dna-lab, .dna-src rect, .dna-call { transition: none; } }
 
   /* --- finale --- */
   .fin-bg { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; pointer-events: none; }
@@ -4134,105 +4245,113 @@
     .azc-s.on { animation: none; }
   }
 
-  /* --- Imports & reuse: shared components imported by a workflow, merged and hashed into its lock --- */
-  .imp { --lg: #d2a8ff; }
-  .imp-col { position: absolute; top: 290px; opacity: 0; }
-  .active .imp-col { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d); }
-  .imp-col b { display: flex; align-items: center; gap: 14px; font: 700 30px/1 var(--sans); color: #f0f6fc; }
-  .imp-col b i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 99px; background: #f0f6fc; color: #0d1117; font: normal 800 20px/1 var(--sans); }
-  .imp-col span { display: block; margin: 10px 0 0 50px; font: 500 17px/1 var(--mono); color: #9198a1; letter-spacing: .04em; white-space: nowrap; }
-  .imp-pane { position: absolute; top: 380px; height: 520px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; transition: border-color .4s, box-shadow .4s; }
-  .imp-lib { left: 110px; width: 460px; }
-  .imp-ed { left: 600px; width: 730px; }
-  .imp-lock { left: 1360px; width: 450px; }
-  .active .imp-lib { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .4s; }
-  .active .imp-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .active .imp-lock { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .8s; }
-  .imp-lock.hot { border-color: #f0f6fc; box-shadow: 0 0 40px -12px #f0f6fc; }
-  .imp-tab { display: flex; align-items: center; height: 50px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 19px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
-  .imp-tab > span { margin-left: auto; color: #656c76; font-size: 15px; letter-spacing: .1em; transition: color .3s; }
-  .imp-tab > span.ok { color: #79c0ff; }
-  .imp-fs { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
-  .imp-f { padding: 10px 14px; border-radius: 12px; border: 1.5px solid #21262d; transition: all .35s; }
-  .imp-f > div { display: flex; align-items: baseline; gap: 10px; }
-  .imp-f b { font: 500 17px/1 var(--mono); color: #e6edf3; white-space: nowrap; }
-  .imp-f em { margin-left: auto; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: #9198a1; white-space: nowrap; }
-  .imp-f small { display: block; margin-bottom: 6px; font: 500 13px/1 var(--mono); color: #9198a1; }
-  .imp-f p { display: flex; gap: 6px; margin: 8px 0 0; }
-  .imp-f p span { padding: 4px 9px; border-radius: 99px; border: 1px solid #3d444d; font: 500 13px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .35s; }
-  .imp-f.seen { border-color: color-mix(in srgb, var(--k) 45%, transparent); }
-  .imp-f.seen b, .imp-f.on b { color: var(--k); }
-  .imp-f.on { border-color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); box-shadow: 0 0 24px -8px var(--k); }
-  .imp-f.on p span { color: var(--k); border-color: var(--k); }
-  .imp-code { padding: 12px 0; font: 500 18px/28px var(--mono); }
-  .imp-row { display: flex; white-space: pre; transition: background .35s; }
-  .imp-row .no { width: 58px; padding-right: 20px; text-align: right; color: #656c76; flex: none; }
-  .imp-row.seen { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 10%, transparent), transparent 70%); }
-  .imp-row.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 26%, transparent), transparent 85%); }
-  .imp-rs { padding: 6px 0; }
-  .imp-r { display: flex; flex-direction: column; gap: 7px; padding: 8px 22px 8px 19px; border-left: 3px solid transparent; opacity: .32; transition: all .35s; }
-  .imp-r b { font: 600 16px/1 var(--mono); color: #e6edf3; white-space: nowrap; }
-  .imp-r span { font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; }
-  .imp-r.on { opacity: 1; border-color: var(--k); background: linear-gradient(90deg, color-mix(in srgb, var(--k) 16%, transparent), transparent 80%); }
-  .imp-r.on b { color: var(--k); }
-  .imp-rules { position: absolute; left: 110px; top: 940px; display: flex; align-items: center; gap: 10px; opacity: 0; }
-  .active .imp-rules { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1s; }
-  .imp-rules small { margin-right: 6px; font: 600 15px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
-  .imp-rules span { padding: 7px 13px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 15px/1 var(--mono); color: #c9d1d9; white-space: nowrap; }
-  /* Skills: declare pinned skills, install them before the agent, apply the ones triage picks */
-  .skl { --lg: #d2a8ff; }
-  .skl-col { position: absolute; top: 290px; opacity: 0; }
-  .active .skl-col { animation: rise .8s cubic-bezier(.2,.9,.2,1) both var(--d); }
-  .skl-col b { display: flex; align-items: center; gap: 14px; font: 700 30px/1 var(--sans); color: #f0f6fc; }
-  .skl-col b i { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 99px; background: #f0f6fc; color: #0d1117; font: normal 800 20px/1 var(--sans); }
-  .skl-col span { display: block; margin: 10px 0 0 50px; font: 500 17px/1 var(--mono); color: #9198a1; letter-spacing: .04em; white-space: nowrap; }
-  .skl-pane { position: absolute; top: 380px; height: 530px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; transition: border-color .4s, box-shadow .4s; }
-  .skl-ed { left: 110px; width: 660px; }
-  .skl-ins { left: 800px; width: 440px; }
-  .skl-rev { left: 1270px; width: 540px; }
-  .active .skl-ed { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .4s; }
-  .active .skl-ins { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .active .skl-rev { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .8s; }
-  .skl-pane.hot { border-color: #f0f6fc; box-shadow: 0 0 40px -12px #f0f6fc; }
-  .skl-tab { display: flex; align-items: center; height: 50px; padding: 0 22px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 19px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
-  .skl-tab > span { margin-left: auto; color: #656c76; font-size: 15px; letter-spacing: .1em; transition: color .3s; }
-  .skl-tab > span.ok { color: #79c0ff; }
-  .skl-code { padding: 10px 0; font: 500 16px/26px var(--mono); }
-  .skl-row { display: flex; white-space: pre; transition: background .35s; }
-  .skl-row .no { width: 50px; padding-right: 16px; text-align: right; color: #656c76; flex: none; }
-  .skl-row.seen { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 10%, transparent), transparent 70%); }
-  .skl-row.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 26%, transparent), transparent 85%); }
-  .skl-fs { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
-  .skl-f { padding: 11px 14px; border-radius: 12px; border: 1.5px solid #21262d; transition: all .35s; }
-  .skl-f > div { display: flex; align-items: baseline; gap: 10px; }
-  .skl-f b { font: 600 17px/1 var(--mono); color: #e6edf3; white-space: nowrap; transition: color .35s; }
-  .skl-f em { margin-left: auto; font: 600 12px/1 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: #656c76; white-space: nowrap; transition: color .35s; }
-  .skl-f p { margin: 8px 0 0; font: 500 14px/1.2 var(--mono); color: #9198a1; white-space: nowrap; }
-  .skl-f.seen { border-color: color-mix(in srgb, var(--k) 45%, transparent); }
-  .skl-f.seen b, .skl-f.on b, .skl-f.seen em { color: var(--k); }
-  .skl-f.on { border-color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); box-shadow: 0 0 24px -8px var(--k); }
-  .skl-f.dim { opacity: .35; }
-  .skl-ss { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
-  .skl-s { opacity: .18; transform: translateY(6px); transition: opacity .4s, transform .4s; }
-  .skl-s.on { opacity: 1; transform: none; }
-  .skl-s > small { display: block; margin-bottom: 6px; font: 600 12px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #656c76; }
-  .skl-tri { font: 500 15px/1.5 var(--mono); color: #e6edf3; white-space: nowrap; }
-  .skl-tri i { font-style: normal; color: #a5d6ff; }
-  .skl-chips { display: flex; gap: 8px; }
-  .skl-chips span { padding: 5px 11px; border-radius: 99px; border: 1.5px solid var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); font: 600 15px/1 var(--mono); color: var(--k); white-space: nowrap; }
-  .skl-diff { border-radius: 8px; border: 1px solid #30363d; overflow: hidden; font: 500 14px/22px var(--mono); }
-  .skl-diff div { padding: 0 10px; white-space: pre; color: #9198a1; }
-  .skl-diff .del { background: #db6d2826; color: #ffa657; }
-  .skl-diff .add { background: #1f6feb33; color: #a5d6ff; }
-  .skl-cm { padding: 10px 12px; border-radius: 8px; border: 1px solid #30363d; border-left: 3px solid #ab7df8; background: #161b22; font: 500 14px/1.4 var(--sans); color: #e6edf3; }
-  .skl-cm b { font: 700 14px/1 var(--mono); color: #d2a8ff; }
-  .skl-cm u { text-decoration: none; color: #79c0ff; }
-  .skl-ok { display: flex; align-items: center; gap: 10px; font: 600 15px/1 var(--mono); color: #e6edf3; white-space: nowrap; }
-  .skl-ok i { font-style: normal; padding: 5px 10px; border-radius: 6px; background: #db6d2833; border: 1px solid #db6d28; color: #ffa657; letter-spacing: .06em; }
-  .skl-rules { position: absolute; left: 110px; top: 950px; display: flex; align-items: center; gap: 10px; opacity: 0; }
-  .active .skl-rules { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1s; }
-  .skl-rules small { margin-right: 6px; font: 600 15px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
-  .skl-rules span { padding: 7px 13px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 15px/1 var(--mono); color: #c9d1d9; white-space: nowrap; }
+  /* --- Imports & reuse: packets carry three reviewed shared parts through gh aw compile to fill five workflows' imports; a new workflow reuses them with its own with: inputs; one edit reaches every importer --- */
+  .imp { --lg: #d2a8ff; --k: #d2a8ff; --ok: #79c0ff; --bad: #ffa657; }
+  .slide-head h2.imp-h { font-size: 62px; line-height: 1; }
+  .imp-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
+  .imp-body { position: absolute; left: 110px; top: 288px; width: 1700px; height: 600px; }
+  .imp-svg { position: absolute; inset: 0; overflow: visible; }
+  .imp-wire { fill: none; stroke: #656c76; stroke-width: 2.5; opacity: .55; transition: stroke .4s, opacity .4s; }
+  .imp-wire.on { stroke: var(--k); opacity: .8; }
+  .imp-wire.stale { stroke: var(--bad); stroke-dasharray: 10 8; opacity: .95; }
+  .imp-wire.off { opacity: 0; }
+  .imp-gate { stroke: #9198a1; stroke-width: 2; stroke-dasharray: 3 9; opacity: .6; }
+  .imp-pk { fill: var(--k); stroke: #0d1117; stroke-width: 3; filter: drop-shadow(0 0 10px var(--k)); }
+  .imp-pk.alt { fill: #f0f6fc; filter: drop-shadow(0 0 10px #f0f6fc); }
+  .imp-pk.stale { fill: var(--bad); filter: drop-shadow(0 0 10px var(--bad)); }
+  .imp-gt { position: absolute; left: 600px; top: 556px; width: 240px; text-align: center; opacity: 0; }
+  .active .imp-gt { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
+  .imp-gt b { display: block; font: 700 19px/1 var(--mono); color: #f0f6fc; }
+  .imp-gt span { display: block; margin-top: 7px; font: 500 13px/1.25 var(--mono); color: #9198a1; }
+  .imp-c { position: absolute; left: 0; width: 460px; height: 150px; box-sizing: border-box; padding: 18px 20px; border-radius: 16px; background: #0d1117f0; border: 1.5px solid color-mix(in srgb, var(--k) 55%, #3d444d); box-shadow: 0 30px 80px -30px #000; opacity: 0; transition: border-color .4s, box-shadow .4s; }
+  .active .imp-c { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.3s + var(--i) * .15s); }
+  .imp-c > div { display: flex; align-items: baseline; gap: 10px; }
+  .imp-c b { font: 600 20px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .imp-st { margin-left: auto; padding: 5px 9px; border-radius: 6px; border: 1.5px solid var(--k); font: 700 12px/1 var(--mono); letter-spacing: .1em; color: var(--k); white-space: nowrap; }
+  .imp-c small { display: block; margin-top: 10px; font: 500 15px/1 var(--mono); color: #9198a1; }
+  .imp-c code { display: block; margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: #161b22; font: 500 15px/1.3 var(--mono); color: #d2a8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .4s, background .4s; }
+  .imp-c.edited { border-color: var(--k); box-shadow: 0 0 44px -12px var(--k); }
+  .imp-c.edited code { background: color-mix(in srgb, var(--k) 18%, #161b22); color: #f0f6fc; }
+  .imp-w { position: absolute; left: 940px; width: 820px; height: 76px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 20px; border-radius: 14px; background: #0d1117f0; border: 1.5px solid #3d444d; opacity: 0; transition: border-color .4s, opacity .4s; }
+  .active .imp-w { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.6s + var(--i) * .1s); }
+  .imp-w > b { width: 212px; flex: none; font: 600 19px/1 var(--mono); color: #e6edf3; white-space: nowrap; }
+  .imp-w > p { display: flex; gap: 6px; margin: 0; flex: 1; }
+  .imp-w > p span { padding: 5px 8px; border-radius: 99px; border: 1px dashed #3d444d; font: 500 12px/1 var(--mono); color: #656c76; white-space: nowrap; transition: all .35s; }
+  .imp-w > p span.on { border-style: solid; border-color: color-mix(in srgb, var(--k) 60%, #3d444d); background: color-mix(in srgb, var(--k) 14%, transparent); color: #e6edf3; }
+  .imp-with .imp-w > p span.w { border-color: #f0f6fc; color: #f0f6fc; box-shadow: 0 0 18px -4px #f0f6fc; }
+  .imp-lk { width: 196px; margin-left: auto; flex: none; box-sizing: border-box; padding: 9px 10px; border-radius: 8px; border: 1.5px dashed #3d444d; text-align: center; font: 600 14px/1 var(--mono); letter-spacing: .04em; color: #656c76; white-space: nowrap; transition: all .35s; }
+  .imp-w[data-st="ok"] .imp-lk { border-style: solid; border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+  .imp-w[data-st="stale"] { border-color: color-mix(in srgb, var(--bad) 60%, #3d444d); }
+  .imp-w[data-st="stale"] .imp-lk { border-color: var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .imp-new { animation: none !important; opacity: 0; border-style: dashed; }
+  .imp-new.show { opacity: 1; }
+  .imp-new[data-st="ok"], .imp-new[data-st="stale"] { border-style: solid; }
+  .imp-new > b::after { content: "NEW"; margin-left: 10px; padding: 3px 6px; border-radius: 5px; background: #f0f6fc; font: 700 11px/1 var(--mono); letter-spacing: .1em; color: #0d1117; vertical-align: 3px; }
+  .imp-log { position: absolute; left: 110px; top: 912px; display: flex; align-items: baseline; gap: 22px; opacity: 0; white-space: nowrap; }
+  .active .imp-log { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1s; }
+  .imp-log b { font: 700 26px/1 var(--mono); color: #f0f6fc; }
+  .imp[data-step="3"] .imp-log b { color: var(--bad); }
+  .imp-log i { font: italic 700 30px/1 var(--sans); color: var(--k); }
+  .imp-rules { position: absolute; left: 110px; top: 966px; display: flex; align-items: center; gap: 10px; opacity: 0; }
+  .active .imp-rules { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
+  .imp-rules small { margin-right: 6px; white-space: nowrap; font: 600 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
+  .imp-rules span { padding: 6px 12px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .35s; }
+  .imp-rules span.on { border-color: var(--k); color: #f0f6fc; background: color-mix(in srgb, var(--k) 14%, #161b22); }
+  .imp[data-step="3"] .imp-rules span.on { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, #161b22); }
+  @media (prefers-reduced-motion: reduce) { .imp-wire, .imp-lk, .imp-c, .imp-rules span, .imp-w > p span { transition: none; } }
+  /* Skills: a pull request marked ready calls Matt; its pinned skills install on demand, the session trace (UAS, exported to OpenTelemetry) records the skill the agent invoked, and one purple wire joins it to the review comment the next agent fixes */
+  .skl { --lg: #d2a8ff; --k: #d2a8ff; }
+  .skl .slide-head h2 { font-size: 80px; line-height: .95; }
+  .skl-lab { position: absolute; top: 334px; font: 600 16px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; white-space: nowrap; transition: opacity .5s; }
+  .skl-lab b { color: #f0f6fc; font-weight: 700; margin-right: 10px; }
+  .skl-pane { position: absolute; top: 370px; height: 566px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; transition: opacity .5s; }
+  .skl-pane.dim, .skl-lab.dim { opacity: .26; }
+  .skl-pr { left: 110px; width: 900px; }
+  .skl-tr { left: 1070px; width: 740px; }
+  .skl-tab { display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 20px; background: #151b23; border-bottom: 1px solid #3d444d; font: 500 18px/1 var(--mono); color: #f0f6fc; white-space: nowrap; }
+  .skl-tab > span { margin-left: auto; color: #656c76; font-size: 14px; letter-spacing: .1em; text-transform: uppercase; }
+  .skl-tl { position: relative; padding: 20px 24px 0; }
+  .skl-tl::before { content: ""; position: absolute; left: 45px; top: 30px; bottom: 0; width: 2px; background: #30363d; }
+  .skl-ev { position: relative; display: flex; align-items: center; gap: 16px; min-height: 44px; margin-bottom: 14px; font: 500 20px/1.35 var(--sans); color: #c9d1d9; white-space: nowrap; transition: opacity .5s, transform .5s cubic-bezier(.2,.9,.2,1); }
+  .skl-ev > i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #21262d; border: 3px solid #0d1117; color: #9198a1; }
+  .skl-ev > i svg { width: 20px; height: 20px; }
+  .skl-ev.ok > i { background: #1f6feb; color: #f0f6fc; }
+  .skl-ev b { color: #f0f6fc; font-weight: 600; }
+  .skl-ev code { font: 500 17px/1 var(--mono); color: #c9d1d9; padding: 4px 8px; border-radius: 6px; background: #161b22; border: 1px solid #30363d; }
+  .skl-ev.off, .skl-rv.off { opacity: 0; transform: translateY(12px); }
+  .skl-rv { position: relative; margin: 0 0 14px 60px; border-radius: 10px; border: 1px solid #30363d; background: #161b22; overflow: hidden; transition: opacity .55s, transform .55s cubic-bezier(.2,.9,.2,1), border-color .55s; }
+  .skl-rv.hot { border-color: color-mix(in srgb, var(--k) 75%, #30363d); box-shadow: 0 0 0 1px color-mix(in srgb, var(--k) 40%, transparent); }
+  .skl-rvh { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 16px; border-bottom: 1px solid #30363d; font: 500 15px/1 var(--mono); color: #9198a1; white-space: nowrap; }
+  .skl-rvh i { font-style: normal; font-weight: 600; padding: 5px 9px; border-radius: 6px; border: 1px solid #8b949e; color: #f0f6fc; letter-spacing: .06em; }
+  .skl-rvh em { margin-left: auto; font-style: normal; color: #79c0ff; opacity: 0; transition: opacity .5s; }
+  .skl-rv.done .skl-rvh em { opacity: 1; }
+  .skl-diff { font: 500 15px/30px var(--mono); border-bottom: 1px solid #30363d; }
+  .skl-diff div { padding: 0 14px; white-space: pre; color: #9198a1; }
+  .skl-diff .del { background: #db6d2822; color: #ffa657; }
+  .skl-diff .add { background: #1f6feb2e; color: #a5d6ff; }
+  .skl-rv p { margin: 0; padding: 14px 16px 16px; font: 500 21px/1.4 var(--sans); color: #e6edf3; transition: opacity .5s; }
+  .skl-rv p s { text-decoration: none; margin-right: 6px; font: 600 17px/1 var(--mono); color: #9198a1; }
+  .skl-rv p u { text-decoration: none; color: #79c0ff; }
+  .skl-sec { transition: opacity .5s; }
+  .skl-sec.off { opacity: 0; }
+  .skl-job { padding: 18px 20px 8px; font: 600 14px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #656c76; white-space: nowrap; }
+  .skl-row { padding: 0 20px; font: 500 18px/38px var(--mono); white-space: pre; color: #e6edf3; transition: background .45s, color .45s; }
+  .skl-row s { text-decoration: none; color: #9198a1; }
+  .skl-row u { text-decoration: none; color: #656c76; }
+  .skl-row em { font-style: normal; color: #79c0ff; }
+  .skl-row b { font-weight: 600; transition: color .45s; }
+  .skl-row.hot { background: linear-gradient(90deg, color-mix(in srgb, var(--k) 24%, transparent), transparent 92%); box-shadow: inset 3px 0 0 var(--k); }
+  .skl-row.hot b, .skl-row.hot em { color: var(--k); }
+  .skl-foot { position: absolute; left: 20px; right: 20px; bottom: 16px; padding-top: 12px; border-top: 1px solid #30363d; font: 500 15px/1.45 var(--mono); color: #9198a1; white-space: nowrap; }
+  .skl-foot b { color: #f0f6fc; font-weight: 600; }
+  .skl-svg { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; pointer-events: none; overflow: visible; }
+  .skl-w { fill: none; stroke: var(--k); stroke-width: 3.5; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 6px #d2a8ff88); transition: stroke-dashoffset .9s cubic-bezier(.4,0,.2,1); }
+  .skl-w.on { stroke-dashoffset: 0; }
+  .skl-port { fill: #0d1117; stroke: var(--k); stroke-width: 3; opacity: 0; transition: opacity .3s; }
+  .skl-port.on { opacity: 1; }
+  .skl-dot { fill: #f0f6fc; filter: drop-shadow(0 0 8px #d2a8ff); opacity: 0; }
+  .skl-dot.on { opacity: 1; }
+  .skl.skl-nt, .skl.skl-nt * { transition: none !important; }
   .sir { --lg: #d2a8ff; }
   .sir-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
   .sir-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
@@ -5937,22 +6056,41 @@
     slides.push({
       group: "platform",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real evals and an A/B experiment",
-        file: ".github/workflows/go-fan.md",
-        first: 43,
+        file: "Issue #35160 · [go-fan] Go Module Review: google/jsonschema-go",
+        outcome: "Fixed by Copilot · PR #35217 merged",
+        first: 21,
         lines: [
-          "evals:",
-          "  - id: module_review_completeness",
-          '    question: "Did the agent produce a complete module review — covering the module\'s overview, current project usage, research findings, and at least one improvement opportunity — saved to scratchpad/mods/<module>.md, plus a matching issue?"',
+          "- `eb36139` (2025-12-11) — `PropertyOrder` added; `For` populates it automatically from struct field order.",
+          "- `5c63758` (2025-12-05) — `ApplyDefaults` no longer supported on structs.",
           "",
-          "experiments:",
-          "  prompt_tightening_v1:",
-          "    variants: [control, candidate]",
+          "#### Best Practices Observed in the Library",
+          "- Use `jsonschema:` tag for descriptions — required for LLM-friendly tool schemas.",
+          "- For custom JSON-shape Go types, prefer `ForOptions.TypeSchemas` over post-hoc mutation of the result schema.",
+          "- For complex schemas with `$ref`, call `Resolve()` once and then `Validate()` repeatedly — the resolved form caches `$ref` lookups.",
+          "- `PropertyOrder` is now intrinsic to struct-inferred schemas; do not rely on map ordering elsewhere.",
         ],
-        mark: [44, 47, 49],
-        note: "Go Fan grades each run with an eval question and splits runs between control and candidate prompt variants, so measured runs pick the next edit.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L43-L49",
+        mark: [21],
+        note: "Go Fan opened this issue; Copilot fixed it in a merged pull request (#35217).",
+        href: "https://github.com/github/gh-aw/issues/35160",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/go-fan.md",
+          first: 43,
+          lines: [
+            "evals:",
+            "  - id: module_review_completeness",
+            "    question: \"Did the agent produce a complete module review — covering the module's overview, current project usage, research findings, and at least one improvement opportunity — saved to scratchpad/mods/<module>.md, plus a matching issue?\"",
+            "",
+            "experiments:",
+            "  prompt_tightening_v1:",
+            "    variants: [control, candidate]",
+          ],
+          mark: [44, 47, 49],
+          note: "Go Fan grades each run with an eval question and splits runs between control and candidate prompt variants, so measured runs pick the next edit.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L43-L49",
+        },
       },
       id: "workflows-evolve",
       experimental: "experiments \u00b7 graders",
@@ -6184,14 +6322,33 @@
     slides.push({
       group: "platform",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "A real value report prompt",
-        file: ".github/workflows/objective-impact-report.md",
-        first: 62,
-        lines: ["### Impact Efficiency Report", "", "Report delivery, adoption, and measured attributed value as separate layers.", "Use deterministic evidence; do not use an LLM judge or invent a combined score."],
-        mark: [64, 65],
-        note: "gh-aw's own impact report keeps delivery, adoption and measured value as separate layers, built from deterministic evidence rather than an LLM judge.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65",
+        file: "Issue #38301 · Impact Efficiency Report - 2026-06-10",
+        outcome: "Closed as completed",
+        first: 16,
+        lines: [
+          "**Accepted outcomes:** 48 merged PRs (Copilot agent) + 3 completed high-priority issues (`[copilot-opt]`) = 51 total.",
+          "**Mapped outcomes:** Only 3 — the three `[copilot-opt]` report-action issues carrying `high-priority` label (Objective Value 50 each), closed with `state_reason: completed`. All 48 merged PRs lack `Closes #N` links to objective issues.",
+          "**AI Credits:** Partial denominator. Run-level AIC from issue footers across 15 visible workflow runs (2,156 AIC through 2026-06-09 + 60.2 AIC from the 2026-06-10 Outcome Collector run). Copilot agent PR-producing sessions are not represented.",
+        ],
+        mark: [16],
+        note: "Impact Efficiency Report opened this issue; a maintainer closed it as completed.",
+        href: "https://github.com/github/gh-aw/issues/38301",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/objective-impact-report.md",
+          first: 62,
+          lines: [
+            "### Impact Efficiency Report",
+            "",
+            "Report delivery, adoption, and measured attributed value as separate layers.",
+            "Use deterministic evidence; do not use an LLM judge or invent a combined score.",
+          ],
+          mark: [64, 65],
+          note: "gh-aw's own impact report keeps delivery, adoption and measured value as separate layers, built from deterministic evidence rather than an LLM judge.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65",
+        },
       },
       id: "turn-workflow-to-value",
       notes:
@@ -6557,22 +6714,41 @@
     slides.push({
       group: "platform",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real persona and prefix evals",
-        file: ".github/workflows/agent-persona-explorer.md",
-        first: 64,
+        file: "Issue #48034 · Agent Persona Exploration - 2026-07-25",
+        outcome: "Fixed by Copilot · PR #48093 merged",
+        first: 8,
         lines: [
-          "evals:",
-          "  - id: personas_generated",
-          "    question: Did the agent generate software personas for exploring custom agent behavior?",
-          "  - id: analysis_produced",
-          "    question: Was an analysis produced comparing agent responses across different automation tasks?",
-          "  - id: prefix_comprehension",
-          "    question: Did the agent compare one identical persona scenario under full and first-8000-UTF-8-byte guidance, record missing constraints/routes and quality deltas separately from invocation failures, and recommend density improvements supported by evidence?",
+          "- Non-technical persona requests mapped cleanly to documented `schedule` and scoped `pull_request` patterns.",
+          "- The strongest responses consistently specified report windows, path scoping, dedup keys, and explicit `noop` rules.",
+          "- Security posture was consistently strong: read-only agent permissions and GitHub writes routed through safe outputs.",
+          "- Compliance scenarios were especially well covered, including duplicate suppression before escalation.",
+          "- Ambiguity appeared mainly when a scenario could be either PR-driven or scheduled, reducing completeness.",
+          "",
+          "### Top Patterns",
+          "1. Most common triggers: `pull_request` with tight `paths:` filters, and `schedule` plus `workflow_dispatch` for digests.",
         ],
-        mark: [65, 69],
-        note: "Each daily run is graded on whether it generated personas and compared answers from the full guide with answers from only its first 8,000 bytes.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70",
+        mark: [8],
+        note: "Agent Persona Explorer opened this issue; Copilot fixed it in a merged pull request (#48093).",
+        href: "https://github.com/github/gh-aw/issues/48034",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/agent-persona-explorer.md",
+          first: 64,
+          lines: [
+            "evals:",
+            "  - id: personas_generated",
+            "    question: Did the agent generate software personas for exploring custom agent behavior?",
+            "  - id: analysis_produced",
+            "    question: Was an analysis produced comparing agent responses across different automation tasks?",
+            "  - id: prefix_comprehension",
+            "    question: Did the agent compare one identical persona scenario under full and first-8000-UTF-8-byte guidance, record missing constraints/routes and quality deltas separately from invocation failures, and recommend density improvements supported by evidence?",
+          ],
+          mark: [65, 69],
+          note: "Each daily run is graded on whether it generated personas and compared answers from the full guide with answers from only its first 8,000 bytes.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L64-L70",
+        },
       },
       under: "intent",
       id: "persona-optimization",
@@ -7791,25 +7967,44 @@
       key: "safe-outputs",
       group: "security",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real safe-outputs: declared writes, with limits",
-        file: ".github/workflows/semantic-function-refactor.md",
-        first: 25,
+        file: "Issue #67839 · [refactor] pkg/workqueue: 2 duplicate helpers + 1 outlier file",
+        outcome: "Fixed by Copilot · PR #67992 merged",
+        first: 18,
         lines: [
-          "safe-outputs:",
-          "  close-issue:",
-          '    required-title-prefix: "[refactor] "',
-          '    target: "*"',
-          "    max: 10",
-          "  create-issue:",
-          "    expires: 2d",
-          '    title-prefix: "[refactor] "',
-          "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
-          "    max: 1",
+          "28 files inspected, grouped by sub-feature:",
+          "- **Codec/serialization**: `codec.go` (Parse, Serialize, Canonical, ValidateCommit, ...)",
+          "- **Settings parsing**: `settings.go`, `settings_parse.go`, `settings_issues.go`",
+          "- **Policy/validation**: `policy.go`, `request.go`, `graph.go`, `resource_scope.go`",
+          "- **Delivery**: `delivery.go`, `delivery_contract.go`, `delivery_host.go`",
+          "- **Provisioning**: `provisioning.go`, `provisioning_deployment.go`",
+          "- **Lifecycle/replay**: `lifecycle.go`, `replay.go`, `selection.go`, `checkpoint.go`, `compaction.go`",
+          "- **Branch/identity/evidence**: `branch.go`, `identity.go`, `evidence.go`, `issues.go`, `dependencies.go`",
         ],
-        mark: [27, 28, 29, 32, 33, 34],
-        note: "Each write the agent may propose is declared here, with its max, labels, title-prefix and target; nothing else is applied.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
+        mark: [19],
+        note: "Semantic Function Refactoring opened this issue; Copilot fixed it in a merged pull request (#67992).",
+        href: "https://github.com/github/gh-aw/issues/67839",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/semantic-function-refactor.md",
+          first: 25,
+          lines: [
+            "safe-outputs:",
+            "  close-issue:",
+            "    required-title-prefix: \"[refactor] \"",
+            "    target: \"*\"",
+            "    max: 10",
+            "  create-issue:",
+            "    expires: 2d",
+            "    title-prefix: \"[refactor] \"",
+            "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
+            "    max: 1",
+          ],
+          mark: [27, 28, 29, 32, 33, 34],
+          note: "Each write the agent may propose is declared here, with its max, labels, title-prefix and target; nothing else is applied.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L25-L34",
+        },
       },
       notes:
         "What: An illustrative run with a synthetic issue. Front matter declares safe-outputs: create-issue with title-prefix, labels and max: 3, plus add-comment limited by target: triggering. The read-only agent's direct write is refused, so it proposes the issue through the typed create_issue tool. An isolated threat-detection job with no tools checks the proposal; only on a clean verdict does a separate job with issues: write create it, adding the declared prefix and labels.\nWhy: Model output never mutates the repository directly; the YAML, not the prompt, fixes which types, how many (max), where (target) and what extras (labels, title-prefix) a run may write. Options such as close-older-issues and hide-older-comments keep reruns tidy.\nWhen: Declare a safe output for every repository write an agent needs: issues, comments, pull requests, labels. Start with low max values and widen them deliberately.",
@@ -9384,25 +9579,43 @@
     slides.push({
       group: "platform",
       evidence: {
-        kind: "yaml",
+        kind: "comment",
         title: "A real Dispatcher workflow",
-        file: ".github/workflows/issue-monster.md",
-        first: 4,
+        file: "Comment on #73121 · [static-analysis] Suppress RGS-018 false positive on checksum-verified Agy install",
+        outcome: "Fixed by Copilot · PR #74712 merged",
+        first: 1,
         lines: [
-          "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
-          "concurrency:",
-          "  group: ${{ github.workflow }}-dispatch",
-          "  cancel-in-progress: false",
-          "on:",
-          "  workflow_dispatch:",
-          "  schedule: every 15m",
-          "  skip-if-match:",
-          '    query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"',
-          "    max: 5",
+          "🍪 **Issue Monster selected this for Cloclo**",
+          "",
+          "This issue was identified as a good candidate for automated resolution and a Cloclo workflow run was requested to fix it.",
+          "",
+          "If dispatch succeeds, Cloclo will analyze the issue and create a pull request with the fix.",
+          "",
+          "Om nom nom\\! 🍪",
         ],
-        mark: [4, 10],
-        note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
+        mark: [1],
+        note: "Issue Monster posted this comment; Copilot later fixed the issue in a merged pull request (#74712).",
+        href: "https://github.com/github/gh-aw/issues/73121#issuecomment-6593839401",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/issue-monster.md",
+          first: 4,
+          lines: [
+            "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
+            "concurrency:",
+            "  group: ${{ github.workflow }}-dispatch",
+            "  cancel-in-progress: false",
+            "on:",
+            "  workflow_dispatch:",
+            "  schedule: every 15m",
+            "  skip-if-match:",
+            "    query: \"is:pr is:open author:app/copilot-swe-agent -label:broccoli\"",
+            "    max: 5",
+          ],
+          mark: [4, 10],
+          note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
+        },
       },
       id: "workflows-process-factory",
       notes:
@@ -9985,14 +10198,41 @@
         id: "repo-commands",
         group: "process",
         evidence: {
-          kind: "yaml",
+          kind: "issue",
           title: "Real slash and label commands",
-          file: ".github/workflows/cloclo.md",
-          first: 4,
-          lines: ["on:", "  slash_command:", "    name: cloclo", "    strategy: centralized", "  label_command:", "    name: cloclo", "    strategy: decentralized"],
-          mark: [5, 6, 8, 9],
-          note: "One slash_command and one label_command entry; the compiler expands them into the real issue, comment, pull request and discussion events.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10",
+          file: "Issue #21087 · [cloclo] fix: normalize report formatting - replace h2 headers with h3 in output templates",
+          outcome: "Fixed by Copilot · PR #21106 merged",
+          first: 33,
+          lines: [
+            "- `weekly-safe-outputs-spec-review.md` — Script Updates & Testing Details",
+            "- `daily-testify-uber-super-expert.md` — Areas for Improvement, Implementation Guidelines",
+            "- `daily-function-namer.md` — Agentic Implementation Plan",
+            "- `daily-safe-output-optimizer.md` — Error Analysis Details",
+            "- `daily-doc-healer.md` — DDUw Improvement Suggestions",
+            "- `daily-doc-updater.md` — Detailed Changes & References",
+            "- `daily-workflow-updater.md` — Actions Updated (full list)",
+            "- `daily-safe-outputs-conformance.md` — Detailed Results & Actions, Current vs Expected Behavior",
+          ],
+          mark: [33],
+          note: "/cloclo opened this issue; Copilot fixed it in a merged pull request (#21106).",
+          href: "https://github.com/github/gh-aw/issues/21087",
+          source: {
+            kind: "yaml",
+            file: ".github/workflows/cloclo.md",
+            first: 4,
+            lines: [
+              "on:",
+              "  slash_command:",
+              "    name: cloclo",
+              "    strategy: centralized",
+              "  label_command:",
+              "    name: cloclo",
+              "    strategy: decentralized",
+            ],
+            mark: [5, 6, 8, 9],
+            note: "One slash_command and one label_command entry; the compiler expands them into the real issue, comment, pull request and discussion events.",
+            href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10",
+          },
         },
         key: "commands",
         notes:
@@ -10590,14 +10830,35 @@
       slides.push({
         group: "process",
         evidence: {
-          kind: "yaml",
+          kind: "review",
           title: "Real ready-for-review trigger",
-          file: ".github/workflows/pr-code-quality-reviewer.md",
-          first: 6,
-          lines: ["on:", "  pull_request:", "    types: [ready_for_review]", "    paths-ignore:", "      - '*.md'", "      - 'docs/**'", "      - '.changeset/**'", "      - 'scratchpad/**'"],
-          mark: [7, 8],
-          note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
+          file: "Review comment on PR #85096 · Garbage collect stale repository branches",
+          outcome: "Resolved · PR merged",
+          first: 1,
+          lines: [
+            "**High: Run the cleanup script from the pinned default-branch checkout.** This step executes `./scripts/delete-old-copilot-branches.sh` from the first checkout, which is the workflow dispatch ref, while the job has `contents: write` and can delete branches. A maintainer can dispatch a modified branch and thereby run an unreviewed cleanup implementation; checking out `.branch-gc-default` only pins the configuration used for validation, not the code that performs deletion. Invoke the script from the default-branch checkout (or assert the workflow ref is the default branch) before granting this job write access.",
+          ],
+          mark: [1],
+          note: "PR Code Quality Reviewer left this review comment; the thread was resolved and the pull request merged.",
+          href: "https://github.com/github/gh-aw/pull/85096#discussion_r4818089394",
+          source: {
+            kind: "yaml",
+            file: ".github/workflows/pr-code-quality-reviewer.md",
+            first: 6,
+            lines: [
+              "on:",
+              "  pull_request:",
+              "    types: [ready_for_review]",
+              "    paths-ignore:",
+              "      - '*.md'",
+              "      - 'docs/**'",
+              "      - '.changeset/**'",
+              "      - 'scratchpad/**'",
+            ],
+            mark: [7, 8],
+            note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
+            href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
+          },
         },
         id: "pull-request-review-squared",
         key: "prr",
@@ -10758,14 +11019,33 @@
       slides.push({
         group: "process",
         evidence: {
-          kind: "yaml",
+          kind: "review",
           title: "Real comment-only review",
-          file: ".github/workflows/ponytail-reviewer.md",
-          first: 95,
-          lines: ["safe-outputs:", "  create-pull-request-review-comment:", "    max: 10", "  submit-pull-request-review:", "    max: 1", "    allowed-events: [COMMENT]"],
-          mark: [96, 100],
-          note: "The reviewer can post line comments and submit one review, but only as COMMENT, never approve or request changes.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100",
+          file: "Review comment on PR #85096 · Garbage collect stale repository branches",
+          outcome: "Resolved · PR merged",
+          first: 1,
+          lines: [
+            "1. **Remove the unused `--scheduled` option.** The script accepts and documents it, but never reads it; the workflow handles scheduled runs by passing `--delete`. Remove the option from the usage, validation, and tests so the command does not advertise an extra mode that has no effect.",
+          ],
+          mark: [1],
+          note: "Ponytail Reviewer left this review comment; the thread was resolved and the pull request merged.",
+          href: "https://github.com/github/gh-aw/pull/85096#discussion_r4818060680",
+          source: {
+            kind: "yaml",
+            file: ".github/workflows/ponytail-reviewer.md",
+            first: 95,
+            lines: [
+              "safe-outputs:",
+              "  create-pull-request-review-comment:",
+              "    max: 10",
+              "  submit-pull-request-review:",
+              "    max: 1",
+              "    allowed-events: [COMMENT]",
+            ],
+            mark: [96, 100],
+            note: "The reviewer can post line comments and submit one review, but only as COMMENT, never approve or request changes.",
+            href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100",
+          },
         },
         under: "prr",
         notes:
@@ -13140,14 +13420,38 @@
     slides.push({
       group: "cost",
       evidence: {
-        kind: "yaml",
+        kind: "pull",
         title: "A real routed workflow",
-        file: ".github/workflows/daily-doc-updater.md",
-        first: 40,
-        lines: ["model: router/balanced", "engine:", "  id: codex", "  model-provider: github"],
-        mark: [40],
-        note: "model: router/balanced lets the router pick the cheapest model and reasoning effort good enough for each run at balanced stakes, while the engine stays Codex.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43",
+        file: "PR #31676 · [docs] Update documentation for features from 2026-05-12",
+        outcome: "Merged",
+        first: 23,
+        lines: [
+          "- #31615 — Follow-up review feedback for #31599, internal dedup/permission tightening",
+          "- #31597 — Help-text alignment; the `--cool-down` flag is already listed in `docs/src/content/docs/setup/cli.md`",
+          "- #31553 — Internal Codex engine fix (`--model` flag for Codex CLI v0.128+), transparent to workflow authors",
+          "- #31592 — Release pipeline change; not user-facing for workflow authors",
+          "- #31613 — Compile slug resolution preference for `upstream` remote in fork checkouts; subtle internal behavior",
+          "- #31611 — Default footer now links to `{run_url}` instead of `{agentic_workflow_url}`; both placeholders remain documented in `footers.md`",
+          "- #31540 — Already shipped its own reference page (`docs/src/content/docs/reference/awf-reflect.md`)",
+          "- #31603 — Internal shallow-checkout guard for bundle transport, transparent",
+        ],
+        mark: [23],
+        note: "Daily Documentation Updater opened this pull request; a maintainer merged it.",
+        href: "https://github.com/github/gh-aw/pull/31676",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/daily-doc-updater.md",
+          first: 40,
+          lines: [
+            "model: router/balanced",
+            "engine:",
+            "  id: codex",
+            "  model-provider: github",
+          ],
+          mark: [40],
+          note: "model: router/balanced lets the router pick the cheapest model and reasoning effort good enough for each run at balanced stakes, while the engine stays Codex.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43",
+        },
       },
       experimental: "model: router",
       notes:
@@ -13641,14 +13945,38 @@
       id: "adaptive-routing",
       group: "cost",
       evidence: {
-        kind: "yaml",
+        kind: "pull",
         title: "Real adaptive routing, switched on",
-        file: ".github/workflows/daily-go-test-parallelizer.md",
-        first: 14,
-        lines: ["model: router/economy", "model-routing:", "  learning: true", "engine:"],
-        mark: [15, 16],
-        note: "learning: true under model-routing makes this routed workflow learn from its own judged runs which of the router's picks to use; learning: observe only records.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17",
+        file: "PR #85208 · [test-parallel] Parallelize safe CLI tests",
+        outcome: "Merged",
+        first: 3,
+        lines: [
+          "- Added `t.Parallel()` to 10 remaining eligible top-level tests and 15 eligible table-driven subtests in the selected batch.",
+          "- Kept `TestSpec_PublicAPI_SetVersionInfo` sequential because it mutates package-level version state.",
+          "- Selected batch 425 of 926 for run 1352. The completed-analysis cursor remains `pkg/workflow/parse_claude_json_array_buffer_test.go`.",
+          "",
+          "### Validation",
+          "",
+          "- `make fmt` passed.",
+          "- `go test -race -timeout=30m -json ./pkg/cli` passed with no failure events.",
+        ],
+        mark: [3],
+        note: "Daily Go Test Parallelizer opened this pull request; a maintainer merged it.",
+        href: "https://github.com/github/gh-aw/pull/85208",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/daily-go-test-parallelizer.md",
+          first: 14,
+          lines: [
+            "model: router/economy",
+            "model-routing:",
+            "  learning: true",
+            "engine:",
+          ],
+          mark: [15, 16],
+          note: "learning: true under model-routing makes this routed workflow learn from its own judged runs which of the router's picks to use; learning: observe only records.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17",
+        },
       },
       experimental: "model: router",
       notes:
@@ -14366,14 +14694,38 @@
     slides.push({
       group: "cost",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "A real inline agent on a smaller model",
-        file: ".github/workflows/code-simplifier.md",
-        first: 288,
-        lines: ["## agent: `simplification-scout`", "---", "description: Extractive scout that proposes low-risk simplification opportunities per file", "model: claude-haiku-4.5", "---"],
-        mark: [288, 291],
-        note: "An ## agent: block in the workflow's own Markdown runs a narrow scouting job on a smaller model; the same file defers language standards to ## skill: blocks.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-simplifier.md?plain=1#L288-L292",
+        file: "Issue #53026 · [code-simplifier] Simplify purity_scan.go: extract resolveObj and ensureDir helpers",
+        outcome: "Fixed by Copilot · PR #53036 merged",
+        first: 18,
+        lines: [
+          "No public interfaces, signatures, or behavior changed — these are pure DRY extractions of identical inline blocks.",
+          "",
+          "## Validation",
+          "",
+          "- `go vet ./...` (in `.github/scripts/purelock`): passes with no findings.",
+          "- `gofmt -l`: no formatting issues.",
+          "- No existing unit tests for this standalone script package (`go test ./...` reports \"no test files\").",
+        ],
+        mark: [18],
+        note: "Code Simplifier opened this issue; Copilot fixed it in a merged pull request (#53036).",
+        href: "https://github.com/github/gh-aw/issues/53026",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/code-simplifier.md",
+          first: 288,
+          lines: [
+            "## agent: `simplification-scout`",
+            "---",
+            "description: Extractive scout that proposes low-risk simplification opportunities per file",
+            "model: claude-haiku-4.5",
+            "---",
+          ],
+          mark: [288, 291],
+          note: "An ## agent: block in the workflow's own Markdown runs a narrow scouting job on a smaller model; the same file defers language standards to ## skill: blocks.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-simplifier.md?plain=1#L288-L292",
+        },
       },
       notes:
         "What: The diagram is illustrative and synthetic: one Markdown workflow split without new files. The main prompt stays a short plan; long checklists and templates move into ## skill: blocks the agent loads only when needed; narrow jobs move into ## agent: blocks with their own context and, if you choose, a smaller model. Bars show instruction context only, not billing or measured savings; a loaded skill stays in the conversation. The strip is measured on gh-aw main, snapshot 17 November 2026: 41 of 291 top-level non-smoke workflow files declare inline blocks (13 skills, 33 agents, 5 both), shared imports excluded. The three named workflows' runs succeeded 28 of 30, 948 of 1,093 and 6 of 6 from 18 October to 16 November 2026: whole-workflow results, not invocation counts or savings evidence.\nWhy: Deferred detail cuts upfront context; real cost depends on pricing, caching and delegation overhead.\nWhen: Split when one prompt mixes a plan with long reference material or side jobs.",
@@ -15504,53 +15856,65 @@
     });
   }
 
-  // Index & search: a non-agentic indexing job (contents: read) writes the index; the agent job (contents: none) gets a read-only copy and a query/get-only search server; one shared import adds both
+  // Index & search: the agent reads the hits, not the files. An indexing job (contents: read) runs qmd update and embed and hands the index over (artifact this run, cache-memory next run); the agent job (contents: none, no checkout) only queries it; illustrative bars on one scale: ~180k tokens of whole files versus ~9k of query + get
   {
     resetIndex();
-    const tags = list =>
-      h(
-        "div",
-        { class: "ix-tags" },
-        list.map(([t, c]) => h("span", { "--tc": c }, t))
-      );
-    const IDX = ["$ checkout docs", "$ qmd update   # ", "$ qmd embed    # new vectors", "↑ save index to Actions cache"];
-    const AGT = ["↓ restore index from cache", "→ qmd.query  lex + vec → 2 hits", "→ qmd.get    permissions.md:40-80", "✕ qmd embed  not allowed", "✓ ~9k tokens, not ~180k"];
-    const idxSteps = IDX.map(s => h("div", { class: "ix-step" }, s));
-    const agtSteps = AGT.map((s, i) => h("div", { class: `ix-step${i === 3 ? " no" : i === 4 ? " ok" : ""}` }, s));
-    const idxChanged = h("span", {});
-    idxSteps[1].append(idxChanged);
+    const tags = list => h("div", { class: "ix-tags" }, list.map(t => h("span", {}, t)));
+    const rows = (list, cls = () => "") => list.map((s, i) => h("div", { class: `ix-row${cls(i)}`, "--d": i }, s));
+    const idxRows = rows(["$ sparse checkout  docs/", "$ qmd update       changed docs", "$ qmd embed        new vectors only", "↑ upload artifact  qmd-index"]);
+    const agtRows = rows(
+      ["→ query  lex + vec + hyde → 2 hits", "→ get    permissions.md  40 lines", "→ get    safe-outputs.md 30 lines", "✕ update · embed   not allowed tools"],
+      i => (i === 3 ? " no" : "")
+    );
     const idx = h(
       "div",
-      { class: "ix-lane", "--c": "#79c0ff", "--i": 0, style: { left: "110px" } },
-      h("i", {}, "JOB 1 · INDEXING · NO AGENT"),
-      h("h3", {}, "Index"),
-      tags([
-        ["deterministic steps", "#79c0ff"],
-        ["contents: read", "#c9d1d9"],
-        ["writes", "#f0f6fc"],
-      ]),
-      idxSteps
+      { class: "ix-job", style: { left: "110px", width: "680px" } },
+      h("i", {}, "INDEXING JOB · NO AGENT"),
+      tags(["contents: read", "deterministic steps"]),
+      idxRows
     );
     const agt = h(
       "div",
-      { class: "ix-lane", "--c": "#ab7df8", "--i": 1, style: { left: "1110px" } },
-      h("i", {}, "JOB 2 · AGENT · SANDBOXED"),
-      h("h3", {}, "Search"),
-      tags([
-        ["🔒 restore-only", "#ab7df8"],
-        ["contents: none", "#c9d1d9"],
-        ["no checkout", "#f0f6fc"],
-      ]),
-      agtSteps
+      { class: "ix-job", style: { left: "1130px", width: "680px" } },
+      h("i", {}, "AGENT JOB · SANDBOXED"),
+      tags(["contents: none", "checkout: false"]),
+      agtRows
     );
+    const hands = [
+      h("div", { class: "ix-hand", "--d": 4, style: { top: "380px" } }, "artifact →", h("small", {}, "this run's index")),
+      h("div", { class: "ix-hand", "--d": 5, style: { top: "480px" } }, "cache-memory →", h("small", {}, "the next run's start")),
+    ];
     const wall = h("div", { class: "ix-wall" }, h("span", {}, "JOB BOUNDARY"));
-    const cyl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    cyl.setAttribute("viewBox", "0 0 64 64");
-    cyl.innerHTML = '<g fill="none" stroke="#c9d1d9" stroke-width="3"><ellipse cx="32" cy="14" rx="22" ry="8"/><path d="M10 14v36c0 4.4 9.8 8 22 8s22-3.6 22-8V14"/><path d="M10 32c0 4.4 9.8 8 22 8s22-3.6 22-8"/></g>';
-    const ioSave = h("div", { class: "io" }, "→ save"),
-      ioRestore = h("div", { class: "io" }, "restore →");
-    const cache = h("div", { class: "ix-cache" }, h("i", {}, "ACTIONS CACHE"), cyl, h("div", { class: "n" }, "index.sqlite"), h("div", { class: "k" }, "key: qmd-docs"), ioSave, ioRestore);
-    const shared = h("div", { class: "ix-shared", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "SHARED AGENTIC WORKFLOW"), h("span", {}, h("b", {}, "imports"), ": [shared/qmd.md] adds both jobs · one cache key links them, run after run"));
+    // one linear scale from zero: 1200px = 180k tokens, ticks every 10k
+    const PX = 1200 / 180;
+    const bar = (title, sub, k, color, valColor) => {
+      const fill = h("div", { class: "ix-fill", "--bc": color });
+      const val = h("div", { class: "ix-val", "--vc": valColor });
+      const row = h("div", { class: "ix-bar" }, h("b", {}, title, h("small", {}, sub)), h("div", { class: "ix-trk" }, fill), val);
+      const set = on => {
+        fill.style.width = on ? `${k * PX}px` : "0px";
+        val.style.left = `${330 + (on ? k * PX : 0) + 22}px`;
+        val.textContent = on ? `≈${k}k` : "?";
+      };
+      return { row, set };
+    };
+    const whole = bar("Read whole files", "40 docs · needs a checkout", 180, "#db6d28", "#ffa657");
+    const hits = bar("Query, then get", "2 hits · 2 passages", 9, "#4493f8", "#79c0ff");
+    const big = h(
+      "div",
+      { class: "ix-big" },
+      h("b", {}, "≈20×"),
+      h("span", {}, "fewer tokens", h("small", {}, "same answer · no checkout"))
+    );
+    const tok = h(
+      "div",
+      { class: "ix-tok" },
+      h("header", {}, "TOKENS TO ANSWER ONE QUESTION", h("span", { class: "ix-ill" }, "ILLUSTRATIVE · SYNTHETIC COUNTS"), "ticks every 10k"),
+      whole.row,
+      hits.row,
+      big
+    );
+    const shared = h("div", { class: "ix-shared" }, h("b", {}, "imports: [shared/qmd.md]"), " adds the indexing job, both handoffs and the query-only search server");
     const repo = repoWidget(1112365301, "qmd", 31177, "ix-rw");
     const evb = CracktroDeck.evidence({
       kind: "yaml",
@@ -15565,67 +15929,64 @@
     evb.classList.add("ix-evb");
     const el = h(
       "section",
-      { class: "slide ix" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A plain job writes the index · the agent only reads it"), h("h2", {}, letters("Index "), letters("& search", "l-grad"))),
+      {
+        class: "slide ix",
+        "aria-label":
+          "The agent reads the hits, not the files. An indexing job with contents read builds a search index and hands it over; the agent job with contents none and no checkout can only query it and get passages. Illustrative token counts: about 180k to read whole files versus about 9k, roughly 20 times fewer.",
+      },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "The agent queries an index instead of reading files"), h("h2", {}, letters("Read the hits, "), letters("not the files", "l-grad"))),
       idx,
       wall,
-      cache,
+      ...hands,
       agt,
+      tok,
       shared,
       repo.el,
       evb
     );
-    // ms into the cycle when each indexing step, the handoff and each agent step light up
-    const IDX_AT = [700, 1500, 2300, 3100],
-      AGT_AT = [4400, 5300, 6100, 7000, 7900],
-      CYC = 12000,
-      CHANGED = [3, 7, 2, 5];
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+    // 0 whole-file cost · 1 indexing job + handoffs · 2 agent query/get, short bar revealed · 3 ≈20× and the missing write tools
+    const LAST = 3;
+    let step = 0;
+    const show = (k, instant) => {
+      step = k;
+      el.classList.toggle("ix-now", !!instant);
+      if (!instant && k === 0) {
+        whole.set(false);
+        void whole.row.offsetWidth;
+      }
+      whole.set(true);
+      hits.set(k >= 2);
+      idx.classList.toggle("on", k >= 1);
+      idxRows.forEach(r => r.classList.toggle("on", k >= 1));
+      hands.forEach(r => r.classList.toggle("on", k >= 1));
+      agt.classList.toggle("on", k >= 2);
+      agtRows.forEach((r, i) => r.classList.toggle("on", i < 3 ? k >= 2 : k >= 3));
+      big.classList.toggle("on", k >= 3);
+      if (instant) void el.offsetWidth, el.classList.remove("ix-now");
     };
     slides.push({
       group: "engineering",
       key: "index",
+      id: "index-and-search",
       experimental: "QMD search",
       notes:
-        "What: An illustrative run with synthetic files and token counts. A non-agentic job with contents: read updates a qmd search index and caches it. The agent job, with no checkout, restores the index read-only, queries it over MCP and reads only the hits. The badge shows qmd's live star count.\nWhy: Agents spend much of their budget reading whole files; the job boundary also stops the agent from rebuilding or poisoning the index.\nWhen: Use it for large docs or code that agents search repeatedly. QMD support is experimental.",
-      enter() {
+        "What: An illustrative run with synthetic docs and token counts: about 180k tokens to read 40 whole docs versus about 9k for one query plus two get passages. A plain custom job with contents: read runs qmd update and qmd embed and uploads the index as an artifact for this run; cache-memory carries it to the next run. The agent job runs with contents: none and checkout: false, and its qmd MCP server allows only query, get, multi_get and status. The badge shows qmd's live star count.\nWhy: Agents spend much of their budget reading whole files; with no update or embed tool, the agent also cannot rebuild or poison the index.\nWhen: Use it for large docs or code that agents search repeatedly. QMD support is experimental.",
+      enter(dir) {
         repo.load();
-        t0 = 0;
-        cyc = -1;
+        show(dir < 0 ? LAST : 0, dir < 0 || CracktroDeck.reducedMotion());
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          idxChanged.textContent = c === 0 ? "all 1,240 docs" : `+${CHANGED[c % CHANGED.length]} changed docs`;
-          [...idxSteps, ...agtSteps, ioSave, ioRestore].forEach(x => x.classList.remove("on"));
-        }
-        IDX_AT.forEach((ms, i) => u >= ms && fire("i" + i, () => (idxSteps[i].classList.add("on"), sfx.key(0.7))));
-        AGT_AT.forEach(
-          (ms, i) =>
-            u >= ms &&
-            fire("a" + i, () => {
-              agtSteps[i].classList.add("on");
-              if (i === 3) sfx.step(-1);
-              else if (i === 4) sfx.notify(false);
-              else sfx.key(0.7);
-            })
-        );
-        if (u >= IDX_AT[3]) fire("cs", () => (ioSave.classList.add("on"), sfx.pop(3)));
-        if (u >= AGT_AT[0]) fire("cr", () => (ioRestore.classList.add("on"), sfx.pop(5)));
-        idx.classList.toggle("hot", u >= IDX_AT[0] && u < IDX_AT[3] + 600);
-        cache.classList.toggle("hot", u >= IDX_AT[3] && u < AGT_AT[0] + 700);
-        agt.classList.toggle("hot", u >= AGT_AT[0] && u < CYC - 1500);
+      steps: () => [step, LAST],
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1, CracktroDeck.reducedMotion());
+        step === LAST ? sfx.notify(false) : sfx.step();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        sfx.step(-1);
+        return true;
       },
       el,
     });
@@ -15871,216 +16232,277 @@
     });
   }
 
-  // Imports & reuse: shared components (no on:) are written once; a workflow imports them by path, with typed inputs or from another repo at a ref; the compiler merges each field by its own rule and hashes every import into the lock
+  // Imports & reuse: compose workflows from shared parts; review once, reuse everywhere. Packets carry three reviewed shared parts through gh aw compile into five synthetic workflows, filling each one's declared imports; a new workflow is three import lines that reuse the same parts with its own with: inputs; one reviewed edit reaches all six importers, whose locks stay stale until recompiled
   {
     resetIndex();
-    // [colour, owner prefix, file, tag, frontmatter fields, editor lines]
-    const SRC = [
-      ["#79c0ff", "", "shared/mcp/serena.md", "uses · with", ["import-schema", "mcp-servers"], [4, 5]],
-      ["#a5d6ff", "", "shared/otlp.md", "local", ["network", "observability"], [6]],
-      ["#4493f8", "", "shared/rotate-token.md", "local", ["steps"], [7]],
-      ["#d2a8ff", "acme-org/shared-workflows/", "shared/tools.md@v2.1.0", "remote · @ref", ["tools", "safe-outputs"], [8]],
-      ["#ab7df8", "", ".github/shared/editorial.md", "runtime", ["prompt snippet"], [13]],
+    // [file, frontmatter line (step < 3), frontmatter line after the edit]
+    const COMPS = [
+      ["shared/safe-outputs.md", "add-comment: { max: 1 }", "add-comment: { hide-older-comments: true }"],
+      ["shared/network.md", "network: { allowed: [defaults, go] }"],
+      ["shared/mcp/serena.md", "import-schema: { languages: array }"],
     ];
-    const K = "#79c0ff",
-      D = "#656c76",
-      T = "#f0f6fc",
-      V = "#a5d6ff";
-    const files = SRC.map(([c, owner, name, tag, fields]) =>
-      h(
-        "div",
-        { class: "imp-f", "--k": c },
-        owner ? h("small", {}, owner) : null,
-        h("div", {}, h("b", {}, name), h("em", {}, tag)),
-        h(
-          "p",
-          {},
-          fields.map(f => h("span", {}, f))
-        )
-      )
-    );
-    const lib = h("div", { class: "imp-pane imp-lib" }, h("div", { class: "imp-tab" }, "shared components", h("span", {}, "NO TRIGGER")), h("div", { class: "imp-fs" }, files));
-
-    const LINES = [
-      [["---", D]],
-      [
-        ["on: ", K],
-        ["issues", V],
-      ],
-      [
-        ["engine: ", K],
-        ["copilot", V],
-      ],
-      [["imports:", K]],
-      [
-        ["  - uses: ", K],
-        ["shared/mcp/serena.md", V],
-      ],
-      [
-        ["    with: ", K],
-        ["{ languages: [go, typescript] }", V],
-      ],
-      [
-        ["  - ", K],
-        ["shared/otlp.md", V],
-      ],
-      [
-        ["  - ", K],
-        ["shared/rotate-token.md", V],
-      ],
-      [
-        ["  - ", K],
-        ["acme-org/shared-workflows/shared/tools.md@v2.1.0", V],
-      ],
-      [["permissions:", K]],
-      [
-        ["  contents: ", K],
-        ["read", V],
-      ],
-      [["---", D]],
-      [["# Triage", T]],
-      [["{{#runtime-import .github/shared/editorial.md}}", "#ab7df8"]],
-      [["Label the issue. Propose one comment.", T]],
+    const CY = [75, 270, 465];
+    // [workflow, imports as [part index, chip label, has with: inputs], lock hash]; the last row is the new workflow
+    const WFS = [
+      ["triage.md", [[0, "safe-outputs"], [1, "network"]], "3f9a"],
+      ["docs-healer.md", [[0, "safe-outputs"], [1, "network"]], "b71c"],
+      ["release-notes.md", [[0, "safe-outputs"]], "08de"],
+      ["dep-audit.md", [[0, "safe-outputs"], [1, "network"], [2, "serena · go", 1]], "e45b"],
+      ["weekly-digest.md", [[0, "safe-outputs"]], "5ac2"],
+      ["py-lint.md", [[0, "safe-outputs"], [1, "network"], [2, "serena · python", 1]], "9d21"],
     ];
-    const rows = LINES.map((parts, i) =>
-      h(
-        "div",
-        { class: "imp-row" },
-        h("span", { class: "no" }, String(i + 1)),
-        h(
-          "span",
-          {},
-          parts.map(([s, c]) => h("span", { style: { color: c } }, s))
-        )
-      )
-    );
-    const ed = h("div", { class: "imp-pane imp-ed" }, h("div", { class: "imp-tab" }, "triage.md", h("span", {}, "SYNTHETIC")), h("div", { class: "imp-code" }, rows));
-
-    // [source index (-1 = the importing workflow), merged field, merge rule]
-    const MERGE = [
-      [0, "mcp-servers.serena", "with → languages: go, typescript"],
-      [1, "network.allowed", "domains unioned, deduped, sorted"],
-      [2, "steps", "imported steps run first"],
-      [3, "tools", "deep merge · allowed lists deduped"],
-      [3, "safe-outputs", "each type defined once"],
-      [-1, "permissions", "validated against main, never merged"],
-      [4, "prompt", "runtime-import read at run time"],
-      [-1, "frontmatter hash", "covers every import, nested too"],
+    const N = WFS.length - 1;
+    const WX = 940,
+      WY = i => 40 + i * 92,
+      GATE = 720;
+    const RULES = ["tools · deep merge", "network · union", "safe-outputs · once each", "mcp-servers · first wins", "with: · typed inputs", "owner/repo/…@ref · pinned", "hash covers imports"];
+    const RULES_ON = [[], [0, 1, 2, 3], [4], [6]];
+    const LOGS = [
+      ["3 shared parts · no on: · each reviewed once", ""],
+      ["5 workflows composed from 3 parts · 9 imports, 0 copies", ""],
+      ["py-lint.md: 3 import lines · serena reused with languages: [python]", ""],
+      ["1 reviewed edit reaches 6 workflows · locks stale until recompiled", "Who keeps them current?"],
     ];
-    const merged = MERGE.map(([s, k, d]) => h("div", { class: "imp-r", "--k": s < 0 ? "#f0f6fc" : SRC[s][0] }, h("b", {}, k), h("span", {}, d)));
-    const status = h("span", {}, "");
-    const lock = h("div", { class: "imp-pane imp-lock" }, h("div", { class: "imp-tab" }, "triage.lock.yml", status), h("div", { class: "imp-rs" }, merged));
+    const LAST = 3;
 
-    const cols = [
-      [110, "1", "Write once", "shared/ · no on: · not compiled alone", ".2s"],
-      [600, "2", "Import anywhere", "path · uses/with · owner/repo@ref", ".3s"],
-      [1360, "3", "Compile & merge", "one lock · one rule per field", ".4s"],
-    ].map(([x, n, t, s, d]) => h("div", { class: "imp-col", "--d": d, style: { left: `${x}px` } }, h("b", {}, h("i", {}, n), t), h("span", {}, s)));
-    const RULES = ["same file, different with → compile error", "missing import fails · path? skips it", "runtime imports stay local, never the network"];
+    const comps = COMPS.map(([name, line], i) => {
+      const code = h("code", {}, line);
+      const stamp = h("span", { class: "imp-st" }, "✓ REVIEWED");
+      const c = h("div", { class: "imp-c", "--i": i, style: { top: `${CY[i] - 75}px` } }, h("div", {}, h("b", {}, name), stamp), h("small", {}, "no on: · never compiled alone"), code);
+      c.code = code;
+      c.stamp = stamp;
+      return c;
+    });
+    const rows = WFS.map(([name, imps], i) => {
+      const lk = h("span", { class: "imp-lk" }, "not compiled");
+      const chips = imps.map(([, label, w]) => h("span", { class: w ? "w" : "" }, label));
+      const r = h("div", { class: `imp-w${i === N ? " imp-new" : ""}`, "--i": i, style: { top: `${WY(i) - 38}px` } }, h("b", {}, name), h("p", {}, chips), lk);
+      r.lk = lk;
+      r.chips = chips;
+      return r;
+    });
+
+    const NS = "http://www.w3.org/2000/svg";
+    const svgEl = (tag, attrs) => {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      return e;
+    };
+    const svg = svgEl("svg", { class: "imp-svg", viewBox: "0 0 1700 600", width: 1700, height: 600 });
+    const curve = (y1, y2) => `M460 ${y1} C ${GATE} ${y1} ${GATE} ${y2} ${WX} ${y2}`;
+    const wires = [];
+    WFS.forEach(([, imps], j) => imps.forEach(([k], n) => wires.push({ k, j, n, p: svg.appendChild(svgEl("path", { class: "imp-wire", d: curve(CY[k], WY(j)) })) })));
+    svg.appendChild(svgEl("line", { class: "imp-gate", x1: GATE, y1: 0, x2: GATE, y2: 548 }));
+    const dots = svg.appendChild(svgEl("g", {}));
+    const gateTag = h("div", { class: "imp-gt" }, h("b", {}, "gh aw compile"), h("span", {}, "merge by field rule · hash into the lock"));
+
+    const log = h("div", { class: "imp-log" }, h("b", {}, ""), h("i", {}, ""));
+    const rules = RULES.map(r => h("span", {}, r));
     const el = h(
       "section",
-      { class: "slide imp" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Shared components · reviewed once, reused by every workflow"), h("h2", {}, letters("Imports "), letters("& reuse", "l-grad"))),
-      cols,
-      lib,
-      ed,
-      lock,
+      { class: "slide imp", role: "img" },
       h(
         "div",
-        { class: "imp-rules" },
-        h("small", {}, "Guardrails"),
-        RULES.map(r => h("span", {}, r))
-      )
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Imports & reuse · composition", h("span", { class: "imp-tag" }, "ILLUSTRATIVE · SYNTHETIC WORKFLOWS")),
+        h("h2", { class: "imp-h" }, h("span", { class: "line" }, letters("Compose workflows from shared parts: ")), h("br"), h("span", { class: "line" }, letters("review once, ", ""), letters("reuse everywhere", "l-grad")))
+      ),
+      h("div", { class: "imp-body" }, svg, gateTag, comps, rows),
+      log,
+      h("div", { class: "imp-rules" }, h("small", {}, "How parts compose"), rules)
     );
+    const ARIA = [
+      "Three shared parts without triggers, each marked reviewed; five workflows declare which parts they import and are not yet compiled.",
+      "Compilation fills each workflow with the reviewed parts it imports: nine imports, no copies, each lock with its own hash.",
+      "A new workflow, py-lint.md, is three import lines; it reuses serena.md with languages python where dep-audit.md uses go.",
+      "One reviewed edit to shared/safe-outputs.md reaches all six importing workflows; their locks stay stale until recompiled.",
+    ];
 
-    // ms into the cycle when each source is imported, compilation starts, each merged field lands and the lock is written
-    const SRC_AT = [700, 1700, 2700, 3700, 4700],
-      COMPILE_AT = 5900,
-      MERGE_AT = MERGE.map((_, i) => 6400 + i * 420),
-      DONE_AT = 10000,
-      CYC = 13500;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+    let step = 0,
+      t0 = 0,
+      packets = [];
+    const setLock = (r, st, hash) => {
+      r.dataset.st = st;
+      r.lk.textContent = st === "ok" ? `✓ sha256:${hash}…` : st === "stale" ? "⟳ STALE · recompile" : "not compiled";
     };
-    const reset = () => {
-      seen = new Set();
-      [...files, ...merged].forEach(x => x.classList.remove("on", "seen"));
-      rows.forEach(r => r.classList.remove("hot", "seen"));
-      lock.classList.remove("hot");
-      status.textContent = "";
-      status.classList.remove("ok");
-    };
-    const focus = i => {
-      files.forEach((f, j) => {
-        f.classList.toggle("on", j === i);
-        if (j === i) f.classList.add("seen");
+    const composedAt = j => (j === N ? 2 : 1);
+    // final state of a step, with no packets in flight
+    const draw = st => {
+      el.dataset.step = st;
+      comps.forEach((c, i) => {
+        const edited = st >= 3 && i === 0;
+        c.classList.toggle("edited", edited);
+        c.code.textContent = edited ? COMPS[0][2] : COMPS[i][1];
+        c.stamp.textContent = edited ? "✎ RE-REVIEWED" : "✓ REVIEWED";
       });
-      rows.forEach(r => r.classList.remove("hot"));
-      if (i < 0) return;
-      for (const n of SRC[i][5]) {
-        rows[n].style.setProperty("--k", SRC[i][0]);
-        rows[n].classList.add("hot", "seen");
+      rows.forEach((r, j) => {
+        const on = st >= composedAt(j);
+        r.classList.toggle("show", j < N || st >= 2);
+        r.chips.forEach(c => c.classList.toggle("on", on));
+        setLock(r, !on ? "none" : st === 3 ? "stale" : "ok", WFS[j][2]);
+      });
+      el.classList.toggle("imp-with", st === 2);
+      wires.forEach(w => w.p.setAttribute("class", `imp-wire${w.j === N && st < 2 ? " off" : ""}${st >= composedAt(w.j) ? " on" : ""}${st === 3 && w.k === 0 ? " stale" : ""}`));
+      rules.forEach((r, i) => r.classList.toggle("on", RULES_ON[st].includes(i)));
+      log.firstChild.textContent = LOGS[st][0];
+      log.lastChild.textContent = LOGS[st][1];
+      el.setAttribute("aria-label", ARIA[st]);
+    };
+    const clear = () => {
+      packets = [];
+      dots.textContent = "";
+    };
+    const packet = (path, at, cls, arrive) => {
+      const c = dots.appendChild(svgEl("circle", { r: 9, class: `imp-pk ${cls}`, cx: -50, cy: -50 }));
+      packets.push({ path, at, dur: 1100, c, arrive, len: path.getTotalLength(), done: false });
+    };
+    // a part lands in a workflow: its wire lights, its chip fills, and the last import seals the lock
+    const land = (w, i) => {
+      w.p.setAttribute("class", "imp-wire on");
+      rows[w.j].chips[w.n].classList.add("on");
+      if (w.n === WFS[w.j][1].length - 1) setLock(rows[w.j], "ok", WFS[w.j][2]);
+      sfx.pop(i % 8);
+    };
+    // animate the transition into step st: show the previous state, then let packets deliver the new one
+    const play = st => {
+      clear();
+      draw(st - 1);
+      el.dataset.step = st;
+      log.firstChild.textContent = LOGS[st][0];
+      log.lastChild.textContent = "";
+      rules.forEach((r, i) => r.classList.toggle("on", RULES_ON[st].includes(i)));
+      if (st === 1) {
+        sfx.compile();
+        wires.filter(w => w.j < N).forEach((w, i) => packet(w.p, 150 + w.j * 260 + w.k * 90, "", () => land(w, i)));
+      } else if (st === 2) {
+        rows[N].classList.add("show");
+        el.classList.add("imp-with");
+        wires
+          .filter(w => w.j === N)
+          .forEach((w, i) => {
+            w.p.setAttribute("class", "imp-wire");
+            packet(w.p, 350 + i * 220, w.k === 2 ? "alt" : "", () => land(w, i + 3));
+          });
+      } else if (st === 3) {
+        comps[0].classList.add("edited");
+        comps[0].code.textContent = COMPS[0][2];
+        comps[0].stamp.textContent = "✎ RE-REVIEWED";
+        sfx.review();
+        wires
+          .filter(w => w.k === 0)
+          .forEach((w, i) =>
+            packet(w.p, 700 + i * 160, "stale", () => {
+              w.p.setAttribute("class", "imp-wire on stale");
+              setLock(rows[w.j], "stale");
+              sfx.key(0.6);
+            })
+          );
       }
+      t0 = -1;
+    };
+    const finish = () => {
+      clear();
+      t0 = 0;
+      draw(step);
+      if (step === LAST) log.lastChild.textContent = LOGS[LAST][1];
+    };
+    const go = (st, animate) => {
+      step = st;
+      if (animate && st > 0 && !CracktroDeck.reducedMotion()) play(st);
+      else finish();
     };
     slides.push({
       group: "engineering",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real imports with inputs",
-        file: ".github/workflows/daily-doc-healer.md",
-        first: 16,
-        lines: ["imports:", "- shared/pr-safe-output-defaults.md", "- uses: shared/daily-audit-base.md", "  with:", "    expires: 3d", '    title-prefix: "[doc-healer] "', "- shared/otlp.md", "- shared/reporting.md"],
-        mark: [17, 18, 19],
-        note: "Shared components are imported by path, and daily-audit-base.md takes with: inputs; the compiler merges them into this workflow.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23",
+        file: "Issue #27191 · [doc-healer] DDUw improvement: spec-librarian fix PRs (Copilot) omit issue references,…",
+        outcome: "Fixed by Copilot · PR #27192 merged",
+        first: 9,
+        lines: [
+          "DDUw's step 1c then:",
+          "1. Finds #27110 as a \"closed as completed\" documentation issue.",
+          "2. Searches for a `[docs]`-labeled PR referencing it — not found.",
+          "3. Searches for any merged PR with `closes #27110` / `fixes #27110` / `resolves #27110` — not found (Copilot's PR didn't include this).",
+          "4. Proceeds to \"normal Step 2 flow\" — reads `pkg/constants/README.md`, confirms the 6 constants are now documented.",
+          "5. Correctly skips the issue, but only after unnecessary file reads.",
+          "",
+          "This pattern repeated for multiple spec-librarian issues this week:",
+        ],
+        mark: [10],
+        note: "Daily Documentation Healer opened this issue; Copilot fixed it in a merged pull request (#27192).",
+        href: "https://github.com/github/gh-aw/issues/27191",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/daily-doc-healer.md",
+          first: 16,
+          lines: [
+            "imports:",
+            "- shared/pr-safe-output-defaults.md",
+            "- uses: shared/daily-audit-base.md",
+            "  with:",
+            "    expires: 3d",
+            "    title-prefix: \"[doc-healer] \"",
+            "- shared/otlp.md",
+            "- shared/reporting.md",
+          ],
+          mark: [17, 18, 19],
+          note: "Shared components are imported by path, and daily-audit-base.md takes with: inputs; the compiler merges them into this workflow.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23",
+        },
       },
+      id: "imports-and-reuse",
       key: "imports",
       notes:
-        "What: An illustrative example with a synthetic workflow and organisation. A Markdown file without an on: trigger is a shared component, validated but never compiled alone. Workflows import components by path or from another repository at a pinned ref, optionally with typed inputs. Fields merge by rule; permissions are only validated, never merged. The lock hashes every import, so editing one makes it stale until you recompile.\nWhy: Tools, network rules or safe outputs are written and reviewed once, then reused consistently.\nWhen: Extract a component once two workflows need the same setup.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: An illustrative example with synthetic workflows and hashes. A Markdown file without an on: trigger is a shared part: validated, never compiled alone. A workflow is composed by listing the parts it imports: by path, with typed with: inputs, or from another repository at a pinned ref. Compiling merges each field by its own rule (tools deep-merge, network unions, safe outputs once each, the first MCP server wins) into the workflow's lock, and the lock's hash covers every import. A new workflow can be a few import lines that reuse the same parts with its own inputs. Editing a part reaches every importer at its next compile; until then their locks are stale.\nWhy: Composition replaces copy-paste: safe outputs, network rules and tools are reviewed once and reused everywhere, so a fix lands in one file instead of many.\nWhen: Extract a part once two workflows need the same setup; give it an import-schema when callers need variations; recompile importers after changing it.",
+      enter(dir) {
+        go(dir < 0 ? LAST : 0, false);
+      },
+      steps: () => [step, LAST],
+      onNext() {
+        if (t0) {
+          finish();
+          return true;
+        }
+        if (step >= LAST) return false;
+        go(step + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        go(step - 1, false);
+        return true;
+      },
+      still() {
+        go(LAST, false);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
+        if (!t0) return;
+        if (t0 < 0) t0 = t;
+        const e = t - t0;
+        let live = 0;
+        for (const k of packets) {
+          if (k.done) continue;
+          const u = (e - k.at) / k.dur;
+          if (u < 0) {
+            live++;
+            continue;
+          }
+          if (u >= 1) {
+            k.done = true;
+            k.c.remove();
+            k.arrive();
+            continue;
+          }
+          live++;
+          const pt = k.path.getPointAtLength(k.len * aw.ease(u));
+          k.c.setAttribute("cx", pt.x);
+          k.c.setAttribute("cy", pt.y);
         }
-        SRC_AT.forEach((ms, i) => u >= ms && fire("s" + i, () => (focus(i), sfx.key(0.7), sfx.pop(i))));
-        if (u >= COMPILE_AT)
-          fire("c", () => {
-            focus(-1);
-            lock.classList.add("hot");
-            status.textContent = "COMPILING";
-            sfx.compile();
-          });
-        MERGE_AT.forEach(
-          (ms, i) =>
-            u >= ms &&
-            fire("m" + i, () => {
-              const s = MERGE[i][0];
-              merged[i].classList.add("on");
-              files.forEach((f, j) => f.classList.toggle("on", j === s));
-              sfx.key(0.5);
-            })
-        );
-        if (u >= DONE_AT)
-          fire("d", () => {
-            files.forEach(f => f.classList.remove("on"));
-            lock.classList.remove("hot");
-            status.textContent = "✓ COMPILED";
-            status.classList.add("ok");
-            sfx.notify(false);
-          });
+        if (!live) {
+          finish();
+          if (step === LAST) sfx.notify(false);
+        }
       },
       el,
     });
@@ -16235,227 +16657,166 @@
     });
   }
 
-  // Skills: the Matt Pocock Skills Reviewer declares commit-pinned skills from the public mattpocock/skills repo; the activation job installs them before the agent starts; a triage sub-agent picks the skills that fit the pull request and every review comment cites the skill it applied
+  // Skills: a pull request marked ready for review calls the Matt Pocock Skills Reviewer; its five commit-pinned skills install on demand for that run, the unified agent session (UAS) records skill.inventory, skill.invoked and the review comment as events exported to OpenTelemetry, and the next agent fixes the comment; one purple wire joins the skill.invoked event to the comment it produced
   {
     resetIndex();
-    // [colour, skill, what it brings, frontmatter line, when the prompt applies it]
-    const SK = [
-      ["#ffa657", "diagnosing-bugs", "reproduce · minimise · fix · regression-test", 6, "for bug fixes and regressions"],
-      ["#d2a8ff", "tdd", "red · green · refactor", 7, "where test coverage is thin"],
-      ["#79c0ff", "codebase-design", "interface seams · navigability", 8, "for large refactors"],
-    ];
-    const K = "#79c0ff",
-      D = "#656c76",
-      T = "#f0f6fc",
-      V = "#a5d6ff";
-    const LINES = [
-      [["---", D]],
-      [["on:", K]],
-      [["  pull_request:", K]],
-      [
-        ["    types: ", K],
-        ["[ready_for_review]", V],
-      ],
-      [["skills:", K]],
-      ...SK.map(([c, n]) => [
-        ["  - ", K],
-        ["mattpocock/skills/", V],
-        [n, c],
-        ["@4ae2317", D],
-      ]),
-      [["safe-outputs:", K]],
-      [["  create-pull-request-review-comment:", K]],
-      [["  submit-pull-request-review:", K]],
-      [["---", D]],
-      [["# Matt Pocock Skills Reviewer", T]],
-      [["Run pr-triage, then apply only the skills it picks:", T]],
-      ...SK.map(([c, n, , , w]) => [
-        ["- ", T],
-        ["`/" + n + "`", c],
-        [" " + w, T],
-      ]),
-    ];
-    const rows = LINES.map((parts, i) =>
-      h(
-        "div",
-        { class: "skl-row" },
-        h("span", { class: "no" }, String(i + 1)),
-        h(
-          "span",
-          {},
-          parts.map(([s, c]) => h("span", { style: { color: c } }, s))
-        )
-      )
+    const SK = ["diagnosing-bugs", "tdd", "improve-codebase-architecture", "grill-with-docs", "codebase-design"];
+    const TRACE = 1; // tdd
+    const LAST = 3;
+    const ic = n => h("i", { innerHTML: aw.iconSvg(n, "currentColor") });
+    const ev = (icon, ...kids) => h("div", { class: "skl-ev" }, ic(icon), h("span", {}, ...kids));
+    const e1 = ev("pr", h("b", {}, "Marked ready for review"));
+    const e2 = ev("comment", "🧠 ", h("b", {}, "Matt Pocock Skills Reviewer"), " is reviewing this pull request…");
+    const cmP = h("p", {}, h("s", {}, "[/tdd]"), "The empty-input fix has no regression test; add one that fails without it. ", h("u", {}, "@copilot please address this."));
+    const card = h(
+      "div",
+      { class: "skl-rv" },
+      h("div", { class: "skl-rvh" }, h("i", {}, "REQUEST_CHANGES"), "pkg/timeutil/parse.go · line 42", h("em", {}, "✓ resolved")),
+      h("div", { class: "skl-diff" }, h("div", { class: "del" }, '-   if s == "" { return Window{}, nil }'), h("div", { class: "add" }, '+   if s == "" { return Window{}, ErrEmpty }')),
+      cmP
     );
-    const ed = h("div", { class: "skl-pane skl-ed" }, h("div", { class: "skl-tab" }, "mattpocock-skills-reviewer.md", h("span", {}, "FRONTMATTER")), h("div", { class: "skl-code" }, rows));
+    const e3 = ev("branch", h("b", {}, "Copilot"), " pushed 1 commit ", h("code", {}, "test: empty window returns ErrEmpty"));
+    const e4 = ev("check", h("b", {}, "Conversation resolved"));
+    e4.classList.add("ok");
+    const paneP = h("div", { class: "skl-pane skl-pr" }, h("div", { class: "skl-tab" }, "fix: empty window returns ErrEmpty", h("span", {}, "pull request")), h("div", { class: "skl-tl" }, e1, e2, card, e3, e4));
 
-    const cards = SK.map(([c, n, d]) => h("div", { class: "skl-f", "--k": c }, h("div", {}, h("b", {}, "/" + n), h("em", {}, "pinned")), h("p", {}, d)));
-    const insStatus = h("span", {}, "");
-    const ins = h("div", { class: "skl-pane skl-ins" }, h("div", { class: "skl-tab" }, ".github/skills/", insStatus), h("div", { class: "skl-fs" }, cards));
-
-    // the review pane: triage → picked skills → diff → inline comment → submitted review
-    const PICK = [0, 1];
-    const steps = [
-      h("div", { class: "skl-s" }, h("small", {}, "pr-triage sub-agent"), h("div", { class: "skl-tri" }, "change_type: ", h("i", {}, '"bug_fix"'))),
-      h(
-        "div",
-        { class: "skl-s" },
-        h("small", {}, "recommended_skills"),
-        h(
-          "div",
-          { class: "skl-chips" },
-          PICK.map(i => h("span", { "--k": SK[i][0] }, "/" + SK[i][1]))
-        )
-      ),
-      h(
-        "div",
-        { class: "skl-s" },
-        h("small", {}, "pkg/timeutil/parse.go"),
-        h(
-          "div",
-          { class: "skl-diff" },
-          h("div", {}, "  func ParseWindow(s string) (Window, error) {"),
-          h("div", { class: "del" }, '-   if s == "" { return Window{}, nil }'),
-          h("div", { class: "add" }, '+   if s == "" { return Window{}, ErrEmpty }')
-        )
-      ),
-      h(
-        "div",
-        { class: "skl-s" },
-        h("small", {}, "inline review comment · line 42"),
-        h("div", { class: "skl-cm" }, h("b", {}, "[/tdd]"), " The empty-input fix has no regression test; add one that fails without it. ", h("u", {}, "@copilot please address this."))
-      ),
-      h("div", { class: "skl-s" }, h("small", {}, "safe output"), h("div", { class: "skl-ok" }, h("i", {}, "REQUEST_CHANGES"), "review submitted · cites 2 skills")),
-    ];
-    const revStatus = h("span", {}, "");
-    const rev = h("div", { class: "skl-pane skl-rev" }, h("div", { class: "skl-tab" }, "PR · ready for review", revStatus), h("div", { class: "skl-ss" }, steps));
-
-    const cols = [
-      [110, "1", "Declare", "skills: · owner/repo/skill@ref", ".2s"],
-      [800, "2", "Install", "activation job · before the agent", ".3s"],
-      [1270, "3", "Apply", "triage picks · comments cite skills", ".4s"],
-    ].map(([x, n, t, s, d]) => h("div", { class: "skl-col", "--d": d, style: { left: `${x}px` } }, h("b", {}, h("i", {}, n), t), h("span", {}, s)));
-    const RULES = ["refs pinned to a commit SHA at compile time", "never installed by the agent at run time", "private skills: per-skill token or GitHub App"];
-    const repo = repoWidget(1148788086, "mattpocock/skills", 326117, "skl-rw");
+    const row = (...kids) => h("div", { class: "skl-row" }, ...kids);
+    const skRows = SK.map(n => row("  ↓ ", h("b", {}, n.padEnd(31)), h("u", {}, "@4ae2317")));
+    const inv = row(h("em", {}, "skill.inventory"), "     5 skills · sha256 digests");
+    const act = h("div", { class: "skl-sec" }, h("div", { class: "skl-job" }, "activation job · this run only"), row(h("s", {}, "$ gh skill install mattpocock/skills --pin")), skRows, inv);
+    const invoked = row(h("em", {}, "skill.invoked"), "       ", h("b", {}, "tdd"));
+    const out = row(h("em", {}, "safe_output.result"), "  ", h("s", {}, "create_pull_request_review_comment"));
+    const agt = h("div", { class: "skl-sec" }, h("div", { class: "skl-job" }, "agent job · copilot"), invoked, out);
+    const paneT = h(
+      "div",
+      { class: "skl-pane skl-tr" },
+      h("div", { class: "skl-tab" }, "mattpocock-skills-reviewer", h("span", {}, "session trace · UAS")),
+      act,
+      agt,
+      h("div", { class: "skl-foot" }, "each event → an OpenTelemetry log record · ", h("b", {}, "gh-aw.session.event_type"))
+    );
+    const labs = [
+      [110, "1", "the pull request"],
+      [1070, "2", "the session behind it"],
+    ].map(([x, n, t]) => h("div", { class: "skl-lab", style: { left: `${x}px` } }, h("b", {}, n), t));
+    const NS = "http://www.w3.org/2000/svg";
+    const sv = (tag, attrs) => {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      return e;
+    };
+    const wire = sv("path", { class: "skl-w", pathLength: 1 }),
+      ports = [0, 1].map(() => sv("circle", { class: "skl-port", r: 7 })),
+      dot = sv("circle", { class: "skl-dot", r: 6 });
+    const svg = sv("svg", { class: "skl-svg", viewBox: "0 0 1920 1080", "aria-hidden": "true" });
+    [wire, ...ports, dot].forEach(e => svg.appendChild(e));
     const el = h(
       "section",
       { class: "slide skl" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Expertise as a dependency · mattpocock/skills reviews gh-aw pull requests"), h("h2", {}, letters("Skills", "l-grad"))),
-      repo.el,
-      cols,
-      ed,
-      ins,
-      rev,
-      h(
-        "div",
-        { class: "skl-rules" },
-        h("small", {}, "Guardrails"),
-        RULES.map(r => h("span", {}, r))
-      )
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Matt Pocock Skills Reviewer · real workflow · synthetic pull request"), h("h2", {}, letters("Skills install on demand "), h("br"), letters("and show up in the session", "l-grad"))),
+      labs,
+      paneP,
+      paneT,
+      svg
     );
 
-    // ms into the cycle when each skill installs, triage runs, skills are picked, each review step lands and the loop restarts
-    const INS_AT = SK.map((_, i) => 700 + i * 800),
-      INS_DONE = 3200,
-      STEP_AT = [4500, 5600, 6700, 7900, 9300],
-      CYC = 13500;
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+    // wire anchors come from the laid-out rows (offsets are in unscaled stage pixels)
+    let geo = null;
+    const at = n => {
+      let x = 0,
+        y = 0;
+      for (let e = n; e && e !== el; e = e.offsetParent) ((x += e.offsetLeft), (y += e.offsetTop));
+      return [x, y];
     };
-    const reset = () => {
-      seen = new Set();
-      cards.forEach(c => (c.classList.remove("on", "seen", "dim"), (c.querySelector("em").textContent = "pinned")));
-      rows.forEach(r => r.classList.remove("hot", "seen"));
-      steps.forEach(s => s.classList.remove("on"));
-      [ins, rev].forEach(p => p.classList.remove("hot"));
-      [insStatus, revStatus].forEach(s => ((s.textContent = ""), s.classList.remove("ok")));
+    const measure = () => {
+      if (geo || !el.offsetWidth) return;
+      const tx = at(paneT)[0],
+        ty = at(invoked)[1] + invoked.offsetHeight / 2,
+        cx = at(paneP)[0] + paneP.offsetWidth,
+        cy = at(cmP)[1] + 26;
+      wire.setAttribute("d", `M${tx} ${ty} C${tx - 34} ${ty} ${cx + 34} ${cy} ${cx} ${cy}`);
+      [
+        [tx, ty],
+        [cx, cy],
+      ].forEach(([x, y], i) => (ports[i].setAttribute("cx", x), ports[i].setAttribute("cy", y)));
+      geo = wire.getTotalLength();
     };
-    const hotRow = i => {
-      rows.forEach(r => r.classList.remove("hot"));
-      if (i < 0) return;
-      const r = rows[SK[i][3] - 1];
-      r.style.setProperty("--k", SK[i][0]);
-      r.classList.add("hot", "seen");
+
+    let st = 0,
+      t0 = 0;
+    const show = (n, instant) => {
+      st = n;
+      measure();
+      if (instant) el.classList.add("skl-nt");
+      [paneT, labs[1]].forEach(e => e.classList.toggle("dim", n < 1));
+      act.classList.toggle("off", n < 1);
+      agt.classList.toggle("off", n < 2);
+      card.classList.toggle("off", n < 2);
+      card.classList.toggle("hot", n >= 2);
+      card.classList.toggle("done", n >= 3);
+      [e3, e4].forEach(e => e.classList.toggle("off", n < 3));
+      skRows.forEach((r, i) => r.classList.toggle("hot", n >= 2 && i === TRACE));
+      invoked.classList.toggle("hot", n >= 2);
+      wire.classList.toggle("on", n >= 2);
+      ports.forEach(p => p.classList.toggle("on", n >= 2));
+      dot.classList.remove("on");
+      t0 = 0;
+      if (instant) (void el.offsetWidth, el.classList.remove("skl-nt"));
+      else if (n === 1) sfx.compile();
+      else if (n === 2) (sfx.route(1), sfx.review());
+      else if (n === 3) (sfx.pop(5), sfx.notify(false));
     };
     slides.push({
+      id: "skills",
       group: "engineering",
       key: "skills",
+      evidence: {
+        kind: "yaml",
+        title: "Called when a pull request is ready for review",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 28,
+        lines: ['"on":', "  pull_request:", "    paths-ignore:", '    - "*.md"', "    - docs/**", "    - .changeset/**", "    - scratchpad/**", "    types:", "    - ready_for_review", "  slash_command:", "    events:", "    - pull_request_comment", "    - pull_request_review_comment", "    name: [matt, review]", "    strategy: centralized"],
+        mark: [35, 36],
+        note: "Marking a pull request ready for review starts the reviewer; /matt or /review in a comment calls it again. Its skills install in the activation job of that run only.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L28-L42",
+      },
       notes:
-        "What: gh-aw's real Matt Pocock Skills Reviewer workflow, using skills from the public mattpocock/skills repository; the pull request, diff and comment are synthetic. A skill is a folder with a SKILL.md teaching an agent a practice. The compiler pins each declared skill to a commit; a triage sub-agent picks one or two, and each inline comment is tagged with the skill used. The badge shows a live star count.\nWhy: Skills share expertise, pinned and reviewed like dependencies, never fetched at run time.\nWhen: Use them to bring a practice such as test-driven development into reviews.",
-      enter() {
-        repo.load();
-        t0 = 0;
-        cyc = -1;
+        "What: gh-aw's real Matt Pocock Skills Reviewer workflow, using skills from the public mattpocock/skills repository; the pull request, diff, comment and fix are synthetic (illustrative). A skill is a folder with a SKILL.md that teaches an agent one practice. Marking a pull request ready for review calls the reviewer. Its activation job installs the five skills it declares on demand, each pinned to a commit with gh skill install --pin, for that run only. The unified agent session (UAS) records them: skill.inventory lists what was installed, skill.invoked shows the skill the agent actually used, and safe_output.result records the review comment it produced. Each event is exported to OpenTelemetry as a log record. Then the next agent, here Copilot, or a human fixes the comment and resolves it.\nWhy: Know-how arrives only when a review needs it, at a reviewed version, and the session shows which skill was used, not just which were installed, next to the output it produced.\nWhen: Use skills to bring a practice such as test-driven development into reviews, and query their events in your OpenTelemetry backend to see which skills are used.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, true);
+      },
+      steps: () => [st, LAST],
+      onNext() {
+        if (st >= LAST) return false;
+        show(st + 1, CracktroDeck.reducedMotion());
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        show(st - 1, true);
+        return true;
+      },
+      still() {
+        show(LAST, true);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          reset();
+        if (!geo) {
+          measure();
+          if (geo) show(st, true);
         }
-        INS_AT.forEach(
-          (ms, i) =>
-            u >= ms &&
-            fire("i" + i, () => {
-              hotRow(i);
-              ins.classList.add("hot");
-              insStatus.textContent = "INSTALLING";
-              cards.forEach((c, j) => c.classList.toggle("on", j === i));
-              cards[i].classList.add("seen");
-              cards[i].querySelector("em").textContent = "installed";
-              sfx.key(0.7);
-              sfx.pop(i);
-            })
-        );
-        if (u >= INS_DONE)
-          fire("id", () => {
-            hotRow(-1);
-            cards.forEach(c => c.classList.remove("on"));
-            ins.classList.remove("hot");
-            insStatus.textContent = `✓ ${SK.length} INSTALLED`;
-            insStatus.classList.add("ok");
-            sfx.compile();
-          });
-        STEP_AT.forEach(
-          (ms, i) =>
-            u >= ms &&
-            fire("s" + i, () => {
-              steps[i].classList.add("on");
-              if (i === 0) {
-                rev.classList.add("hot");
-                revStatus.textContent = "REVIEWING";
-                sfx.route(1);
-              } else if (i === 1) {
-                cards.forEach((c, j) => (c.classList.toggle("on", PICK.includes(j)), c.classList.toggle("dim", !PICK.includes(j))));
-                PICK.forEach(j => {
-                  const r = rows[LINES.length - SK.length + j];
-                  r.style.setProperty("--k", SK[j][0]);
-                  r.classList.add("hot");
-                });
-                sfx.pop(5);
-              } else if (i === 2) sfx.key(0.5);
-              else if (i === 3) sfx.review();
-              else {
-                rev.classList.remove("hot");
-                revStatus.textContent = "✓ SUBMITTED";
-                revStatus.classList.add("ok");
-                sfx.notify(false);
-              }
-            })
-        );
+        if (st < 2 || !geo || CracktroDeck.reducedMotion()) return;
+        if (!t0) t0 = t;
+        // after the wire finishes drawing, a dot runs from the skill.invoked event to the comment every 3.2 s
+        const u = (t - t0 - 900) % 3200;
+        if (u < 0 || u > 1400) return void dot.classList.remove("on");
+        const p = wire.getPointAtLength(geo * aw.ease(u / 1400));
+        dot.setAttribute("cx", p.x);
+        dot.setAttribute("cy", p.y);
+        dot.classList.add("on");
       },
       el,
     });
   }
-
   // Skills in review: measured history of the Matt Pocock Skills Reviewer on gh-aw's own pull requests: weekly inline comments by skill tag, what happened to them, and the skill events each run exports to OpenTelemetry
   {
     resetIndex();
@@ -16980,14 +17341,38 @@
     slides.push({
       group: "engineering",
       evidence: {
-        kind: "yaml",
+        kind: "pull",
         title: "A real fuzzy daily schedule",
-        file: ".github/workflows/actions-aw-lint-rule-minter.md",
-        first: 5,
-        lines: ["on:", "  schedule: daily", "  workflow_dispatch:", "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'"],
-        mark: [6, 8],
-        note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
+        file: "PR #83891 · [aw-lint-rule] Add hardcoded-container-credentials lint rule",
+        outcome: "Merged",
+        first: 1,
+        lines: [
+          "What changed",
+          "- Added a new AST rule that rejects literal username and password values in container and service credentials blocks.",
+          "- Registered the rule in the default lint runner and documented it in the built-in rule list.",
+          "- Added contract coverage for positive and negative cases to exercise both AW and Actions AST inputs.",
+          "",
+          "Why this matters",
+          "- Container registry credentials embedded directly in workflow config can be copied into logs, snapshots, or downstream automation.",
+          "- The rule enforces the safer pattern of referencing secrets or environment-backed values rather than hardcoded literals.",
+        ],
+        mark: [2],
+        note: "Actions and AW Lint Rule Minter opened this pull request; a maintainer merged it.",
+        href: "https://github.com/github/gh-aw/pull/83891",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/actions-aw-lint-rule-minter.md",
+          first: 5,
+          lines: [
+            "on:",
+            "  schedule: daily",
+            "  workflow_dispatch:",
+            "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'",
+          ],
+          mark: [6, 8],
+          note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
+        },
       },
       key: "schedules",
       notes:
@@ -17269,14 +17654,38 @@
     slides.push({
       group: "engineering",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "A real cheap gate before the agent",
-        file: ".github/workflows/daily-trajectory-grader-implementer.md",
-        first: 9,
-        lines: ["on:", "  schedule: every 30 minutes", "  workflow_dispatch:", "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'"],
-        mark: [12],
-        note: "It wakes every 30 minutes, but the skip-if-match search skips the run before any agent starts while its issue is still open.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12",
+        file: "Issue #55615 · [trajectory-grader] Implement recurrence-determinism",
+        outcome: "Fixed by Copilot · PR #55620 merged",
+        first: 22,
+        lines: [
+          "## Required IR fields",
+          "",
+          "Per the [canonical Trajectory IR](../blob/main/.github/workflows/shared/graders/trajectory-ir.md):",
+          "- `states[].id` (canonical state id)",
+          "- `states[].firstEventIndex` (for chronological ordering)",
+          "- `events[].index` (to map firstEventIndex to execution order)",
+          "",
+          "Falls back gracefully (`applicable`-style not-applicable message) when fewer than 4 canonical state visits are available.",
+        ],
+        mark: [24],
+        note: "Daily Trajectory Grader Implementer opened this issue; Copilot fixed it in a merged pull request (#55620).",
+        href: "https://github.com/github/gh-aw/issues/55615",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/daily-trajectory-grader-implementer.md",
+          first: 9,
+          lines: [
+            "on:",
+            "  schedule: every 30 minutes",
+            "  workflow_dispatch:",
+            "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'",
+          ],
+          mark: [12],
+          note: "It wakes every 30 minutes, but the skip-if-match search skips the run before any agent starts while its issue is still open.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12",
+        },
       },
       experimental: "skip-if-decision",
       notes:
@@ -18085,16 +18494,16 @@
     });
   }
 
-  // Ephemerals: agent output carries its own end; close-older replaces reports, expires closes discussions and draft PRs, hide-older collapses comments and stop-after ends a schedule, so open agent items stay flat
+  // Ephemerals: safe outputs expire so human attention does not; one day playhead replays 21 illustrative days without an end (19 open items) and with close-older, deduplicate, expires, hide-older and stop-after (4 open), landing on the gap
   {
     resetIndex();
     const DAYS = 21,
       DW = 32,
       TX = 350,
-      START = 1200,
-      DAY = 560,
-      CYC = START + DAYS * DAY + 3400,
-      STOP = 18;
+      START = 600,
+      DAY = 230,
+      STOP = 18,
+      LAST = 2;
     // lanes: [safe output or trigger, front matter, colour]
     const LANES = [
       ["create-issue", "close-older-issues: true", "#79c0ff"],
@@ -18102,83 +18511,164 @@
       ["create-discussion", "expires: 3", "#79c0ff"],
       ["add-comment", "hide-older-comments: true", "#a5d6ff"],
       ["create-pull-request", "expires: 14", "#79c0ff"],
-      ["on: daily", `stop-after: +${STOP}d`, "#ffa657"],
+      ["on: daily", `stop-after: +${STOP}d`, "#a5d6ff"],
     ];
-    // items: [lane, start day, end day (null = still open), end kind, label, cleanup log line]
+    // items: [lane, start day, end day (null = still open), end kind, label, cleanup line]
     const ITEMS = [
-      [0, 0, 7, "rep", "weekly report #31", "⇢ #38 closes #31 · not planned"],
-      [0, 7, 14, "rep", "weekly report #38", "⇢ #45 closes #38 · not planned"],
+      [0, 0, 7, "rep", "weekly report #31", "#38 closes #31 · not planned"],
+      [0, 7, 14, "rep", "weekly report #38", "#45 closes #38 · not planned"],
       [0, 14, null, "", "weekly report #45"],
       [1, 3, null, "", "flaky test: cart"],
-      [1, 8, 8.5, "dup", "flaky test: carts", "⊘ duplicate title dropped · distance 1"],
-      [1, 15, 15.5, "dup", "Flaky test: cart", "⊘ duplicate title dropped · exact"],
-      [4, 2, 16, "exp", "draft: bump deps", "✕ draft PR closed · 14 days"],
+      [1, 10, 10.5, "dup", "flaky test: carts", "duplicate title dropped · distance 1"],
+      [1, 16, 16.5, "dup", "Flaky test: cart", "duplicate title dropped · exact"],
+      [4, 2, 16, "exp", "draft: bump deps", "draft PR closed · 14 days"],
       [4, 17, null, "", "draft: bump deps"],
-      ...[1, 5, 9, 13, 17].map(d => [2, d, d + 3, "exp", "status", "✕ discussion closed · OUTDATED"]),
-      ...[2, 6, 10, 12, 16, 19].map((d, i, a) => [3, d, a[i + 1] ?? null, a[i + 1] ? "hid" : "", "💬", "▽ older comment hidden · outdated"]),
+      ...[1, 5, 9, 13, 17].map(d => [2, d, d + 3, "exp", "status", "discussion closed · OUTDATED"]),
+      ...[2, 6, 10, 12, 16, 19].map((d, i, a) => [3, d, a[i + 1] ?? null, a[i + 1] ? "hid" : "", "💬", "older comment hidden · outdated"]),
     ];
-    const lanes = LANES.map(([k, f, c], i) => h("div", { class: "eph-lane", "--c": c, style: { top: `${56 + i * 76}px` } }, h("div", { class: "k" }, k), h("div", { class: "f" }, f)));
+    const made = d => ITEMS.filter(([, s]) => s <= d).length,
+      open = d => ITEMS.filter(([, s, e, k]) => s <= d && k !== "dup" && (e === null || d < e)).length;
+    const TOTAL = made(DAYS),
+      LEFT = open(DAYS);
+    const stack = {};
+    const lanes = LANES.map(([k, f, c], i) => h("div", { class: "eph-lane", "--c": c, style: { top: `${84 + i * 74}px` } }, h("div", { class: "k" }, k), h("div", { class: "f" }, f)));
     const bars = ITEMS.map(([ln, s, , , label]) => {
       const b = h("div", { class: "eph-bar", style: { left: `${TX + s * DW}px` } }, label);
+      b.k = stack[ln] = (stack[ln] ?? -1) + 1;
       lanes[ln].append(b);
       return b;
     });
-    const runs = Array.from({ length: STOP }, (_, d) => {
+    const runs = Array.from({ length: DAYS }, (_, d) => {
       const r = h("div", { class: "eph-run", style: { left: `${TX + d * DW + 9}px` } });
       lanes[5].append(r);
       return r;
     });
     const stop = h("div", { class: "eph-stop", style: { left: `${TX + STOP * DW + 4}px` } }, "■ stopped");
     lanes[5].append(stop);
-    const now = h("div", { class: "eph-now" });
+    const now = h("div", { class: "eph-now" }),
+      dayNo = h("span", {}, "0"),
+      mode = h("div", { class: "eph-mode raw" }, "WITHOUT AN END");
     const board = h(
       "div",
       { class: "eph-board", "--c": "#8b949e", "--i": 0 },
-      h("i", {}, "SAFE OUTPUTS · 21 DAYS"),
+      h("i", {}, "SAFE OUTPUTS · DAY ", dayNo, " / 21"),
+      mode,
       h(
         "div",
         { class: "eph-axis" },
-        [0, 7, 14, 21].map(d => h("span", { style: { left: `${d * DW}px` } }, d ? `day ${d}` : "day 0"))
+        [0, 7, 14, 21].map(d => h("span", { style: { left: `${d * DW}px` } }, `day ${d}`))
       ),
       lanes,
       now
     );
-    const dayNo = h("span", {}, "0");
+    // chart: open items asking for attention, without (orange, dashed) and with (blue, solid)
+    const X0 = 40,
+      X1 = 384,
+      Y0 = 20,
+      Y1 = 220,
+      cx = d => X0 + ((X1 - X0) * d) / DAYS,
+      cy = v => Y1 - ((Y1 - Y0) * v) / 20;
+    const path = f => {
+      let d = `M${cx(0)} ${cy(f(0))}`;
+      for (let x = 0.05; x <= DAYS + 1e-9; x += 0.05) d += ` L${cx(x).toFixed(1)} ${cy(f(x)).toFixed(1)}`;
+      return d;
+    };
+    let g = `<defs><clipPath id="eph-cw"><rect x="0" y="0" width="0" height="250"/></clipPath><clipPath id="eph-ce"><rect x="0" y="0" width="0" height="250"/></clipPath></defs>`;
+    [0, 10, 20].forEach(v => (g += `<line class="grid" x1="${X0}" x2="${X1}" y1="${cy(v)}" y2="${cy(v)}"/><text x="${X0 - 10}" y="${cy(v) + 5}" text-anchor="end">${v}</text>`));
+    [0, 7, 14, 21].forEach(d => (g += `<text x="${cx(d)}" y="246" text-anchor="middle">${d}</text>`));
+    g += `<g clip-path="url(#eph-cw)"><path d="${path(made)}" fill="none" stroke="#db6d28" stroke-width="4" stroke-dasharray="9 6"/></g>`;
+    g += `<g clip-path="url(#eph-ce)"><path d="${path(open)}" fill="none" stroke="#79c0ff" stroke-width="5" stroke-linejoin="round"/></g>`;
+    g += `<line class="cur" x1="0" x2="0" y1="${Y0 - 8}" y2="${Y1}" stroke="#f0f6fc" stroke-opacity=".55" stroke-width="2"/>`;
+    const gx = X1 + 16;
+    g += `<g class="eph-gap"><path d="M${gx - 6} ${cy(TOTAL)} H${gx} V${cy(LEFT)} H${gx - 6}" fill="none" stroke="#f0f6fc" stroke-width="2"/><text x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 - 2}">${TOTAL - LEFT} fewer</text><text class="s" x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 + 20}">never wait</text><text class="s" x="${gx + 10}" y="${(cy(TOTAL) + cy(LEFT)) / 2 + 38}">on a human</text></g>`;
+    const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chart.setAttribute("class", "eph-chart");
+    chart.setAttribute("viewBox", "0 0 500 250");
+    chart.setAttribute("aria-hidden", "true");
+    chart.innerHTML = g;
+    const [clipW, clipE] = chart.querySelectorAll("clipPath rect"),
+      cur = chart.querySelector(".cur");
     const without = h("b", { "--sc": "#ffa657" }, "0"),
-      withE = h("b", { "--sc": "#79c0ff" }, "0");
-    const log = h("div", { class: "eph-log" });
+      withE = h("b", { "--sc": "#79c0ff" }, "–");
+    const log = h("div", { class: "eph-log" }, "\u00a0");
     const side = h(
       "div",
       { class: "eph-side", "--c": "#79c0ff", "--i": 1 },
-      h("i", {}, "ASKING FOR HUMAN ATTENTION"),
-      h("h3", {}, "Day ", dayNo),
-      h("div", { class: "eph-stat" }, "without ephemerals", without),
-      h("div", { class: "eph-stat" }, "with ephemerals", withE),
-      h("i", { style: { display: "block", marginTop: "18px" } }, "CLEANUP LOG"),
+      h("i", {}, "OPEN ITEMS ASKING FOR ATTENTION"),
+      h("div", { class: "eph-stat raw", "--sc": "#db6d28" }, h("span", {}, "without an end"), without),
+      h("div", { class: "eph-stat", "--sc": "#79c0ff" }, h("span", {}, "with ephemerals"), withE),
+      chart,
       log
     );
     const el = h(
       "section",
-      { class: "slide eph" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Human attention is precious · don't waste it"), h("h2", {}, letters("Ephemerals", "l-grad"))),
+      { class: "slide eph", role: "img" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Ephemerals · who cleans up after agents?"), h("h2", {}, letters("Safe outputs expire "), h("br"), letters("so "), letters("human attention does not", "l-grad"))),
       board,
       side,
-      h("div", { class: "eph-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "MARKER"), h("span", {}, "- [", h("b", {}, "x"), "] expires <!-- gh-aw-expires: … --> · uncheck to keep it · agentics-maintenance.yml closes it"))
+      h("div", { class: "eph-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "MARKER"), h("span", {}, "- [", h("b", {}, "x"), "] expires <!-- gh-aw-expires: … --> · uncheck to keep it"), h("span", { class: "tag" }, "ILLUSTRATIVE · SYNTHETIC DATA"))
     );
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+    const LABELS = [
+      `Illustrative, synthetic data: twenty-one days of agent safe outputs without an end; ${TOTAL} items stay open asking for human attention.`,
+      `Illustrative, synthetic data: the same twenty-one days with close-older, deduplicate-by-title, expires, hide-older-comments and stop-after; ${LEFT} items stay open.`,
+      `Illustrative, synthetic data: ${TOTAL} open items without an end against ${LEFT} with ephemerals; ${TOTAL - LEFT} fewer items ever wait on a human.`,
+    ];
+    let step = 0,
+      t0 = 0,
+      fired = new Set();
+    // draw one frame: step 0 replays the days without an end, steps 1 and 2 with ephemerals; live = play sounds
+    const draw = (st, day, live) => {
+      const raw = st === 0;
+      const fire = (key, fn) => live && !fired.has(key) && (fired.add(key), fn());
+      ITEMS.forEach(([, s, end, kind, label, line], i) => {
+        const b = bars[i];
+        if (day < s) return (b.className = "eph-bar");
+        const done = !raw && end !== null && day >= end;
+        b.className = `eph-bar on${raw ? " raw" : ""}${done ? " " + kind : ""}`;
+        if (kind === "dup") b.textContent = done ? "✕ duplicate" : label;
+        b.style.top = raw ? `${25 - b.k * 4}px` : kind === "dup" ? "9px" : "";
+        b.style.zIndex = raw || kind === "dup" ? b.k + 1 : "";
+        b.style.width = !raw && kind === "dup" ? `${4.5 * DW}px` : `${Math.max(DW * 0.8, ((done ? end : day) - s) * DW)}px`;
+        fire("c" + i, () => sfx.pop(i % 8));
+        if (done)
+          fire("e" + i, () => {
+            log.textContent = line;
+            kind === "exp" || kind === "dup" ? sfx.step(-1) : sfx.key(0.7);
+          });
+      });
+      runs.forEach((r, d) => (r.className = `eph-run${day >= d && (raw || d < STOP) ? " on" : ""}${raw ? " raw" : ""}`));
+      stop.classList.toggle("on", !raw && day >= STOP);
+      if (!raw && day >= STOP)
+        fire("stop", () => {
+          log.textContent = "daily schedule stopped · stop-after";
+          sfx.notify(false);
+        });
+      if (!live && !raw) log.textContent = day >= DAYS ? `${LEFT} still open · ${TOTAL - LEFT} closed, dropped or hidden` : "\u00a0";
+      if (raw) log.textContent = day >= DAYS ? `${TOTAL} still open · nobody cleans up` : "\u00a0";
+      mode.className = `eph-mode ${raw ? "raw" : "with"}`;
+      mode.textContent = raw ? "WITHOUT AN END" : "WITH EPHEMERALS";
+      dayNo.textContent = Math.floor(day);
+      now.style.left = `${378 + day * DW}px`;
+      const x = cx(day);
+      clipW.setAttribute("width", raw ? x + 4 : cx(st === LAST ? DAYS : day) + 4);
+      clipE.setAttribute("width", raw ? 0 : x + 4);
+      cur.setAttribute("x1", x);
+      cur.setAttribute("x2", x);
+      without.textContent = made(day);
+      withE.textContent = raw ? "–" : open(day);
+      el.classList.toggle("eph-final", st === LAST);
+      el.setAttribute("aria-label", LABELS[st]);
     };
-    const say = line => {
-      log.prepend(h("div", {}, line));
-      while (log.children.length > 5) log.lastChild.remove();
+    const go = (st, animate) => {
+      step = st;
+      fired = new Set();
+      t0 = animate && st < LAST && !CracktroDeck.reducedMotion() ? -1 : 0;
+      draw(st, t0 ? 0 : DAYS, false);
+      if (st === LAST) sfx.review();
     };
     slides.push({
       group: "engineering",
+      id: "ephemerals",
       evidence: {
         kind: "yaml",
         title: "Real outputs that carry their own end",
@@ -18190,321 +18680,231 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69",
       },
       notes:
-        "What: Three illustrative weeks with synthetic issues: agents try to write nineteen items and only four still need attention. close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that a maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource.\nWhen: Give every recurring output an end; for low-stakes reports, consider discussions or a side repository.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: Three illustrative weeks with synthetic issues, replayed twice on one day playhead. Without an end, the nineteen items agents write all stay open. With ephemerals only four do: close-older-issues replaces the last report, deduplicate-by-title drops repeats, expires adds a checked expiry marker that the generated agentics-maintenance workflow honours, hide-older-comments minimizes rather than deletes, and stop-after ends a schedule at a deadline.\nWhy: Agents write tirelessly, and human attention is a repository's scarcest resource. The counts are synthetic, not measured; the settings are real front matter.\nWhen: Give every recurring output an end; uncheck the marker to keep an item, and keep maintenance enabled or expires does nothing.",
+      enter(dir) {
+        go(dir < 0 ? LAST : 0, dir >= 0);
+      },
+      steps: () => [step, LAST],
+      onNext() {
+        if (step >= LAST) return false;
+        if (t0) {
+          t0 = 0;
+          draw(step, DAYS, false);
+          return true;
+        }
+        go(step + 1, true);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        go(step - 1, false);
+        return true;
+      },
+      still() {
+        go(LAST, false);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          bars.forEach(b => {
-            b.className = "eph-bar";
-            b.style.width = "0px";
-          });
-          runs.forEach(r => r.classList.remove("on"));
-          stop.classList.remove("on");
-          log.replaceChildren();
+        if (!t0) return;
+        if (t0 < 0) t0 = t;
+        const day = Math.max(0, Math.min(DAYS, (t - t0 - START) / DAY));
+        draw(step, day, true);
+        if (day >= DAYS) {
+          t0 = 0;
+          draw(step, DAYS, false);
+          sfx.notify(step === 0);
         }
-        const day = Math.max(0, Math.min(DAYS, (u - START) / DAY));
-        let made = 0,
-          open = 0;
-        ITEMS.forEach(([, s, end, kind, , line], i) => {
-          if (day < s) return;
-          made++;
-          const b = bars[i],
-            done = end !== null && day >= end;
-          if (!done && kind !== "dup") open++;
-          b.style.width = kind === "dup" ? `${5.5 * DW}px` : `${Math.max(DW * 0.8, ((done ? end : day) - s) * DW)}px`;
-          fire("c" + i, () => (b.classList.add("on"), sfx.pop(i % 8)));
-          if (done)
-            fire("e" + i, () => {
-              b.classList.add(kind);
-              say(line);
-              if (kind === "exp" || kind === "dup") sfx.step(-1);
-              else sfx.key(0.7);
-            });
-        });
-        runs.forEach((r, d) => day >= d && fire("r" + d, () => r.classList.add("on")));
-        if (day >= STOP)
-          fire("stop", () => {
-            stop.classList.add("on");
-            say("■ daily schedule stopped · stop-after");
-            sfx.notify(false);
-          });
-        dayNo.textContent = Math.floor(day);
-        without.textContent = made;
-        withE.textContent = open;
-        now.style.left = `${378 + day * DW}px`;
       },
       el,
     });
   }
 
-  // Unified Agent Session: engine, gateway, firewall, safe outputs and jobs land in one ordered, provenance-tagged, redacted aw_session.jsonl that audit (OBOM), graders, search and debugging read
+  // Unified Agent Session: every engine writes one record: aw_session.jsonl, one provenance-tagged, redacted event per line; audit, graders and agents each read the lines they need
   {
     resetIndex();
-    const VW = 1700,
-      VH = 680;
-    const ico = aw.icon;
     const esc = aw.esc;
-    // each loop replays the run with another agent engine: same events, same schema
     const ENGS = ["copilot", "claude", "codex", "pi"];
-    const SRC = [
-      ["copilot", "agent engine", ""],
-      ["tasklist", "MCP gateway", "tool calls · RPC"],
-      ["shieldCheck", "AWF firewall", "HTTP · tokens"],
-      ["pr", "safe outputs", "request · result"],
-      ["github", "workflow jobs", "versions · results"],
-    ];
-    // synthetic session lines: [source index (-1 collector, -2 graders), provenance tag, event type, detail]
+    // synthetic lines: [provenance component, event type, data (*** marks a redacted secret)]
     const LINES = [
-      [-1, "collector", "session.format", "version 1"],
-      [4, "job", "workflow.info", "engine copilot"],
-      [0, "engine", "assistant.message", "plan the triage"],
-      [0, "engine", "tool.execution_start", "bash · gh issue"],
-      [1, "mcpg", "mcp.tool_call", "issue_read"],
-      [2, "awf", "firewall.http_access", "pypi.org · 200"],
-      [2, "awf", "firewall.token_usage", "in 41k · out 3k"],
-      [0, "engine", "tool.execution_complete", "exit 0"],
-      [3, "safe", "safe_output.request", "add_labels"],
-      [3, "safe", "safe_output.result", "labels added"],
-      [4, "job", "workflow.job_result", "agent · success"],
-      [-2, "graders", "grader.result", "tool-success 0.96"],
+      ["collector", "session.format", '{"version":1}'],
+      ["workflow", "workflow.info", '{"engineId":"copilot","triggerType":"issues"}'],
+      ["agent", "assistant.message", '{"content":"Triage the new issue."}'],
+      ["agent", "tool.execution_start", '{"input":"GH_TOKEN=*** gh issue view 7"}'],
+      ["mcp", "mcp.tool_call", '{"toolName":"issue_read","durationMs":212}'],
+      ["firewall", "firewall.http_access", '{"host":"pypi.org","status":200}'],
+      ["agent", "tool.execution_complete", '{"exitCode":0,"durationMs":1840}'],
+      ["safe_output", "safe_output.result", '{"type":"add_labels","status":"success"}'],
     ];
-    const USES = [
-      [
-        "AUDIT · OBOM",
-        [
-          ["k", "gh aw audit → run.obom.cdx.json"],
-          ["ok", "✓ observed engine · model · digests"],
-          ["ok", "↗ BOM-Link to the compiled SBOM"],
-        ],
-      ],
-      [
-        "GRADERS",
-        [
-          ["k", "tool-success-rate 0.96 · loops 0"],
-          ["k", "context-growth 1.4× · retries 1"],
-          ["ok", "✓ deterministic · no model calls"],
-        ],
-      ],
-      [
-        "SEARCH",
-        [
-          ["k", 'audit --search "blocked domain"'],
-          ["ok", "✓ BM25 over session evidence"],
-          ["ok", "✓ local · no model calls"],
-        ],
-      ],
-      [
-        "DEBUG · COMPARE",
-        [
-          ["k", "logs · audit · audit-diff over MCP"],
-          ["ok", "✓ one schema for every engine"],
-          ["ok", "✓ agents read other agents' runs"],
-        ],
-      ],
+    // readers, each lit on its own step: [name, command, illustrative output, lines read]
+    const READERS = [
+      ["Audit", "gh aw audit <run>", "→ run.obom.agbom.json", [1, 4, 5, 7]],
+      ["Graders", "built-in · no model calls", "→ tool success 2/2", [3, 4, 6]],
+      ["Agents", "MCP: logs · audit · audit-diff", "→ reads every line", [0, 1, 2, 3, 4, 5, 6, 7]],
     ];
-    const srcY = s => 140 + s * 100,
-      rowY = i => 138 + i * 37,
-      useY = c => 76 + c * 146,
-      outY = c => 190 + c * 100;
-    let g = `<defs>${aw.arrows("uas")}</defs>`;
-    g += aw.lanes(
-      [
-        [0, 370, "SOURCES"],
-        [370, 1010, "UNIFIED SESSION"],
-        [1010, VW, "READERS"],
-      ],
-      { id: "uasLane", width: VW, height: VH }
+    const N = 5,
+      AN = 3, // the line the anatomy step opens
+      rowY = i => 92 + i * 46,
+      rdY = r => 20 + r * 196;
+    const dataSvg = d => esc(d).replace("***", '<tspan class="sec">***</tspan>');
+    let g = "";
+    READERS.forEach(([, , , rows], r) =>
+      rows.forEach(i => {
+        const y1 = rowY(i) - 6,
+          y2 = rdY(r) + 84;
+        g += `<path class="uas-w" data-r="${r}" d="M1050 ${y1} C 1100 ${y1}, 1090 ${y2}, 1140 ${y2}"/>`;
+      })
     );
-    // wires: source → session line, session → reader, graders → published grader.result
-    LINES.forEach(([s], i) => {
-      if (s < 0) return;
-      const y1 = srcY(s),
-        y2 = rowY(i) - 6;
-      g += `<path class="fm-wire p" id="uasI${i}" d="M340 ${y1} C 372 ${y1}, 366 ${y2}, 398 ${y2}" marker-end="url(#uasP)"/>`;
+    g += `<rect class="uas-card" x="0" y="0" width="1060" height="600" rx="14"/><text class="uas-ttl" x="24" y="38">usage/aw_session.jsonl · 1 line = 1 event</text><text class="uas-ill" x="1036" y="38">ILLUSTRATIVE RUN</text>`;
+    LINES.forEach(([cp, ty, dt], i) => {
+      const y = rowY(i),
+        eng = cp === "agent" ? ENGS.map((a, j) => `<g class="uas-eng" data-e="${j}">${aw.badge({ x: 206, y: y - 6, r: 13, engine: a, size: 16, dy: 0 })}</g>`).join("") : "";
+      g += `<g class="uas-ln" data-i="${i}"><rect x="10" y="${y - 30}" width="1040" height="42" rx="6"/><text class="ix" x="42" y="${y}">${i}</text><text class="cp" x="58" y="${y}">${cp}</text>${eng}<text class="ty" x="232" y="${y}">${ty}</text><text class="dt" x="528" y="${y}">${dataSvg(dt)}</text></g>`;
     });
-    USES.forEach((_, c) => {
-      const y1 = outY(c),
-        y2 = useY(c) + 68;
-      g += `<path class="fm-wire b" id="uasO${c}" d="M982 ${y1} C 1012 ${y1}, 1008 ${y2}, 1036 ${y2}" marker-end="url(#uasB)"/>`;
+    // step 1 pane: the same lines from any engine
+    g += `<g class="uas-pane" id="uasEngs"><text class="lbl" x="24" y="482">SAME LINES · ANY ENGINE</text>`;
+    ENGS.forEach((a, j) => {
+      const x = 120 + j * 230;
+      g += `<circle class="ring" data-e="${j}" cx="${x}" cy="532" r="27"/>${aw.badge({ x, y: 532, r: 22, engine: a })}<text class="nm" data-e="${j}" x="${x}" y="584">${esc(aw.name(a))}</text>`;
     });
-    const gy = rowY(LINES.length - 1) - 6;
-    g += `<path class="fm-wire b" id="uasG" d="M1040 ${useY(1) + 110} C 1004 ${useY(1) + 110}, 1010 ${gy}, 984 ${gy}" marker-end="url(#uasB)"/>`;
-    // sources
-    SRC.forEach(([n, t, d], s) => {
-      const y = srcY(s),
-        mark = s ? ico(n, 56, y, 30) : ENGS.map((a, j) => `<g class="uas-eng" id="uasEng${j}">${aw.badge({ x: 56, y, r: 22, engine: a })}</g>`).join(""),
-        sub = s ? `<text class="uas-d" x="88" y="${y + 20}">${d}</text>` : ENGS.map((a, j) => `<g class="uas-mini" id="uasMini${j}">${aw.badge({ x: 100 + j * 32, y: y + 15, r: 12, engine: a, size: 15, dy: 0 })}</g>`).join("");
-      g += `<g class="mc-chip" id="uasSrc${s}"><rect x="20" y="${y - 36}" width="320" height="72" rx="10"/>${mark}<text class="mc-n" x="88" y="${y - 6}">${t}</text>${sub}</g>`;
+    g += `</g>`;
+    // step 2 pane: anatomy of one line
+    g += `<g class="uas-pane" id="uasAnat"><text class="lbl" x="24" y="482">ONE LINE, LINE ${AN}</text>`;
+    g += `<text x="24" y="526">{"type":"tool.execution_start",</text><text x="24" y="562">"data":{"input":"GH_TOKEN=<tspan class="sec">***</tspan> gh issue view 7"},</text><text x="24" y="592">"provenance":{"component":"agent","phase":"agent","index":${AN}}}</text>`;
+    g += `<path class="brk" d="M690 508 v10 M690 513 h16"/><text class="lbl" x="716" y="520">TYPE · what happened</text>`;
+    g += `<path class="brk" d="M690 550 v10 M690 555 h16"/><text class="lbl" x="716" y="562">DATA · secret redacted</text>`;
+    g += `<path class="brk" d="M720 580 v10 M720 585 h16"/><text class="lbl" x="746" y="592">PROVENANCE · its source</text></g>`;
+    READERS.forEach(([nm, cmd, out], r) => {
+      const y = rdY(r);
+      g += `<g class="uas-rd" data-r="${r}"><rect class="uas-card" x="1140" y="${y}" width="560" height="168" rx="12"/><text class="nm" x="1168" y="${y + 50}">${nm}</text><text class="cmd" x="1168" y="${y + 94}">${esc(cmd)}</text><text class="out" x="1168" y="${y + 134}">${esc(out)}</text></g>`;
     });
-    g += `<text class="mc-eng" x="180" y="${srcY(4) + 74}">+ Gemini · LangGraph · custom</text>`;
-    // the unified session record
-    g += `<g class="sfl-box" id="uasRec"><rect class="sfl-card" x="400" y="76" width="580" height="540" rx="14"/><text class="sfl-title" x="418" y="106">usage/aw_session.jsonl</text><text class="mc-cap uas-r" x="962" y="106">1 line = 1 event</text>`;
-    LINES.forEach(([s, src, ev, dt], i) => {
-      const y = rowY(i);
-      g += `<g class="uas-ln${s === -2 ? " gr" : ""}" id="uasL${i}"><rect x="408" y="${y - 24}" width="564" height="34" rx="5"/><text class="src" x="418" y="${y - 1}">${src}</text><text class="ev" x="504" y="${y}">${ev}</text><text class="dt" x="752" y="${y}">${esc(dt)}</text></g>`;
-    });
-    g += `<text class="mc-cap" x="690" y="596">time-ordered · provenance · secrets redacted</text></g>`;
-    // readers
-    USES.forEach(([title, rows], c) => {
-      const y = useY(c);
-      g += `<g class="sfl-box" id="uasUse${c}"><rect class="sfl-card" x="1040" y="${y}" width="652" height="134" rx="12"/><text class="sfl-title" x="1058" y="${y + 28}">${title}</text>`;
-      rows.forEach(([k, t], i) => (g += `<g class="sfl-row mc-find"><text class="${k}" x="1058" y="${y + 60 + i * 28}">${esc(t)}</text></g>`));
-      g += `</g>`;
-    });
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "fm-svg ao-svg");
-    svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.style.setProperty("--c", "#ab7df8");
+    svg.setAttribute("class", "uas-svg");
+    svg.setAttribute("viewBox", "0 0 1700 600");
+    svg.setAttribute("role", "img");
+    svg.setAttribute(
+      "aria-label",
+      "Illustrative usage/aw_session.jsonl: eight event lines, each tagged with its source (collector, workflow, agent, mcp, firewall, safe_output), one with a redacted token; the same lines come from Copilot, Claude, Codex or Pi. Audit reads the workflow, MCP, firewall and safe-output lines; graders read the tool lines; agents read every line."
+    );
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot"),
-      lanes = [0, 1, 2].map(i => $("uasLane" + i)),
-      lines = LINES.map((_, i) => $("uasL" + i)),
-      srcs = SRC.map((_, s) => $("uasSrc" + s)),
-      uses = USES.map((_, c) => $("uasUse" + c)),
-      finds = uses.map(u => [...u.querySelectorAll(".mc-find")]),
-      rec = $("uasRec"),
-      engs = ENGS.map((_, j) => [$("uasEng" + j), $("uasMini" + j)]),
-      engTags = LINES.map((l, i) => (l[1] === "engine" ? lines[i].querySelector(".src") : null)).filter(Boolean),
+    const all = sel => [...svg.querySelectorAll(sel)];
+    const lines = all(".uas-ln"),
+      engs = all(".uas-eng"),
+      rings = all(".uas-pane .ring"),
+      names = all(".uas-pane .nm"),
+      wires = all(".uas-w"),
+      rds = all(".uas-rd"),
+      paneE = svg.querySelector("#uasEngs"),
+      paneA = svg.querySelector("#uasAnat"),
       infoDt = lines[1].querySelector(".dt");
+    const SAY = [
+      "One run, one file: every source appends a line.",
+      "Copilot, Claude, Codex or Pi: the same lines.",
+      "Each line: what happened, from which source, secrets masked.",
+      "Audit reads its lines into an agent bill of materials.",
+      "Graders score their lines without calling a model.",
+      "Can an agent read that record to fix itself?",
+    ];
+    const say = h("p", { class: "uas-say", "aria-live": "polite" }, SAY[0]);
+    const el = h(
+      "section",
+      { class: "slide uas" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Unified agent session · one file per run", h("span", { class: "uas-tag" }, "ILLUSTRATIVE")),
+        h("h2", { class: "uas-h" }, letters("Every engine writes "), letters("one record ", "l-grad"), h("br"), letters("that audit, graders and agents all read"))
+      ),
+      svg,
+      say
+    );
     const useEngine = j => {
-      engs.forEach(([big, mini], k) => (big.classList.toggle("on", k === j), mini.classList.toggle("on", k === j)));
-      engTags.forEach(x => (x.textContent = ENGS[j]));
-      infoDt.textContent = "engine " + ENGS[j];
+      engs.forEach(x => x.classList.toggle("on", +x.dataset.e === j));
+      rings.forEach(x => x.classList.toggle("on", +x.dataset.e === j));
+      names.forEach(x => x.classList.toggle("on", +x.dataset.e === j));
+      infoDt.textContent = `{"engineId":"${ENGS[j]}","triggerType":"issues"}`;
     };
-    const ease = aw.ease;
-    // [kind, index, duration]: ROW appears, IN source → line, OUT session → reader, FIND reader rows, BACK graders → line
-    const SEQ = [["ROW", 0, 700]];
-    for (let i = 1; i < LINES.length - 1; i++) SEQ.push(["IN", i, 760]);
-    USES.forEach((_, c) => {
-      SEQ.push(["OUT", c, 900], ["FIND", c, 1500]);
-      if (c === 1) SEQ.push(["BACK", LINES.length - 1, 1000]);
-    });
-    const START = 600,
-      HOLD = 3200,
-      T = [];
-    let END = START;
-    for (const s of SEQ) {
-      T.push(END);
-      END += s[2];
-    }
-    const CYC = END + HOLD;
-    const wire = ([kind, i]) => $(kind === "IN" ? "uasI" + i : kind === "OUT" ? "uasO" + i : "uasG");
-    let t0 = 0,
-      cyc = -1,
-      done = 0,
-      popK = -1,
+    const HOLD = [4600, 4400, 4400, 3600, 3600],
+      ROW0 = 400,
+      ROW = 320,
+      SPIN = 900;
+    let step = 0,
+      at = 0,
+      now = 0,
+      auto = true,
       shown = 0,
-      hotWire = null,
-      hotLine = null;
-    const mark = el => {
-      if (hotLine && hotLine !== el) hotLine.classList.remove("hot");
-      hotLine = el;
-      el.classList.add("seen", "hot");
+      eng = 0,
+      instant = false;
+    const showRows = n => {
+      shown = n;
+      lines.forEach((l, i) => l.classList.toggle("in", i < n));
     };
-    const finish = ([kind, i]) => {
-      if (kind === "ROW" || kind === "IN" || kind === "BACK") {
-        lines[i].classList.add("seen");
-        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
-      } else {
-        uses[i].classList.add("on");
-        lanes[2].classList.add("on");
-        if (kind === "FIND") finds[i].forEach(r => r.classList.add("seen"));
-      }
+    const go = (s, quiet) => {
+      step = s;
+      at = now;
+      const r = s - 3;
+      if (s > 0 || instant) showRows(LINES.length);
+      if (s !== 1) useEngine(0);
+      paneE.classList.toggle("on", s === 1);
+      paneA.classList.toggle("on", s === 2);
+      const reads = r >= 0 ? READERS[r][3] : null;
+      lines.forEach((l, i) => {
+        l.classList.toggle("hot", s === 2 ? i === AN : !!reads && reads.includes(i) && r < 2);
+        l.classList.toggle("dim", (s === 2 && i !== AN) || (!!reads && !reads.includes(i)));
+      });
+      wires.forEach(w => w.classList.toggle("on", +w.dataset.r === r));
+      rds.forEach((d, k) => (d.classList.toggle("in", s >= 3), d.classList.toggle("on", k === r)));
+      say.textContent = SAY[s];
+      el.classList.toggle("fin", s === N);
+      if (quiet) return;
+      if (s === N) sfx.notify(false);
+      else if (s) sfx.pop(Math.min(12, s * 2));
     };
     slides.push({
+      id: "unified-agent-session",
       group: "engineering",
       experimental: "graders",
+      key: "uas",
       notes:
-        "What: Illustrative, synthetic run, replayed with Copilot, Claude, Codex and Pi. The unified agent session (UAS) is one JSONL file per run, usage/aw_session.jsonl: every engine, the Model Context Protocol (MCP) tool gateway, the Agent Workflow Firewall (AWF), safe outputs and jobs add time-ordered events tagged with their source, secrets redacted.\nWhy: Every reader shares that record. Audit builds an operational bill of materials (OBOM) linked to the compiled software bill of materials (SBOM); experimental graders score it without model calls; search and debugging tools read it.\nWhen: Open it whenever you audit, grade or compare runs.",
-      enter() {
-        t0 = 0;
-        cyc = -1;
+        "What: Illustrative, synthetic run. The unified agent session (UAS) is one JSON Lines file per run, usage/aw_session.jsonl: a format header, then time-ordered events from the engine, the Model Context Protocol (MCP) gateway, the Agent Workflow Firewall (AWF), safe outputs and workflow jobs. Each line carries a type, its essential data and a provenance tag naming its source; registered secrets are redacted before the file is written. Copilot, Claude, Codex, Pi and other engines map to the same event vocabulary.\nWhy: One record serves every reader. gh aw audit turns it into an OWASP Agent Control Standard (ACS) agent bill of materials (AgBOM) linked to the compiled software bill of materials (SBOM); experimental built-in graders score it without model calls; audit --search finds evidence in it; agents read it through the agentic-workflows MCP server's logs, audit and audit-diff tools.\nWhen: Open it whenever you audit, grade, search or compare runs, whichever engine ran them.",
+      enter(dir) {
+        now = 0;
+        auto = dir > 0;
+        instant = dir < 0 || CracktroDeck.reducedMotion();
+        showRows(instant ? LINES.length : 0);
+        eng = 0;
+        go(dir < 0 ? N : 0, true);
+      },
+      steps: () => [step, N],
+      onNext() {
+        auto = false;
+        if (step >= N) return false;
+        go(step + 1);
+        return true;
+      },
+      onPrev() {
+        auto = false;
+        if (step <= 0) return false;
+        go(step - 1);
+        return true;
+      },
+      still() {
+        instant = true;
+        go(N, true);
       },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot, .seen").forEach(x => x.classList.remove("on", "hot", "seen"));
-          useEngine(c % ENGS.length);
-          lanes[0].classList.add("on");
-          lanes[1].classList.add("on");
-          rec.classList.add("on");
-          done = 0;
-          popK = -1;
-          shown = 0;
-          hotWire = hotLine = null;
+        if (!now) at = t;
+        now = t;
+        const e = t - at;
+        if (step === 0 && shown < LINES.length) {
+          const n = Math.max(0, Math.min(LINES.length, Math.floor((e - ROW0) / ROW) + 1));
+          if (n > shown) (showRows(n), sfx.key());
         }
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
-          if (u >= END) while (done < SEQ.length) finish(SEQ[done++]);
-          return;
+        if (step === 1 && !CracktroDeck.reducedMotion()) {
+          const j = Math.floor(e / SPIN) % ENGS.length;
+          if (j !== eng) ((eng = j), useEngine(j), sfx.pop(4 + j));
         }
-        let k = 0;
-        while (k + 1 < SEQ.length && T[k + 1] <= u) k++;
-        while (done < k) finish(SEQ[done++]);
-        const step = SEQ[k],
-          [kind, i, dur] = step,
-          f = (u - T[k]) / dur;
-        if (kind === "ROW" || kind === "FIND") {
-          dot.style.opacity = 0;
-          if (hotWire) (hotWire.classList.remove("hot"), (hotWire = null));
-          if (kind === "ROW") {
-            mark(lines[i]);
-            if (popK !== k) ((popK = k), sfx.key());
-          } else {
-            finish(["OUT", i]);
-            finds[i].forEach((r, j) => r.classList.toggle("seen", f >= (j + 0.3) / finds[i].length));
-            const n = finds[i].filter(r => r.classList.contains("seen")).length;
-            if (n !== shown) {
-              shown = n;
-              if (n) sfx.pop(3 + n);
-            }
-          }
-          return;
-        }
-        shown = 0;
-        const path = wire(step);
-        if (hotWire !== path) {
-          if (hotWire) hotWire.classList.remove("hot");
-          hotWire = path;
-          path.classList.add("hot");
-          sfx.pop(k % 8);
-        }
-        if (kind === "IN") srcs[LINES[i][0]].classList.add("on");
-        const n = path.getTotalLength(),
-          q = path.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", kind === "IN" ? "#ab7df8" : "#4493f8");
-        if (f >= 0.8 && popK !== k) {
-          popK = k;
-          if (kind === "OUT") finish(step);
-          else mark(lines[i]);
-        }
+        if (auto && step < N && e > HOLD[step]) go(step + 1);
       },
-      key: "uas",
-      el: h(
-        "section",
-        { class: "slide uas" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "usage/aw_session.jsonl · one record per run · every engine"), h("h2", {}, letters("Unified "), letters("Agent Session", "l-grad"))),
-        svg
-      ),
+      el,
     });
   }
 
@@ -18635,20 +19035,39 @@
       group: "engineering",
       under: "uas",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "A real agent that debugs agents",
-        file: ".github/workflows/aw-failure-investigator.md",
-        first: 379,
+        file: "Issue #51034 · [aw-failures] Rebuild scanned container images — critical CVEs have failed the security…",
+        outcome: "Fixed by Copilot · PR #51083 merged",
+        first: 25,
         lines: [
-          "## Mission",
+          "2. Bump the `tar` npm dependency in context7/memory to ≥7.5.19.",
+          "3. Re-run the scan after rebuild and confirm all `*_Critical.txt` outputs are empty before relying on the gate again.",
           "",
-          "1. Find recent failures from agentic workflows in the last 6 hours.",
-          "2. Correlate findings with currently open `agentic-workflows` issues.",
-          "3. Perform large-scale failure analysis using logs + audit + audit-diff.",
+          "### Success criteria",
+          "- Daily Container Image Security Scan passes with 0 critical findings across all 7 images on the next scheduled run.",
+          "- No new critical CVEs reappear for at least 5 consecutive daily runs after the rebuild.",
+          "",
+          "cc parent tracking: #48898",
         ],
-        mark: [383],
-        note: "This workflow's mission analyses other workflows' failures with the agentic-workflows MCP logs, audit and audit-diff tools.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L379-L383",
+        mark: [25],
+        note: "[aw] Failure Investigator (6h) opened this issue; Copilot fixed it in a merged pull request (#51083).",
+        href: "https://github.com/github/gh-aw/issues/51034",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/aw-failure-investigator.md",
+          first: 379,
+          lines: [
+            "## Mission",
+            "",
+            "1. Find recent failures from agentic workflows in the last 6 hours.",
+            "2. Correlate findings with currently open `agentic-workflows` issues.",
+            "3. Perform large-scale failure analysis using logs + audit + audit-diff.",
+          ],
+          mark: [383],
+          note: "This workflow's mission analyses other workflows' failures with the agentic-workflows MCP logs, audit and audit-diff tools.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L379-L383",
+        },
       },
       notes:
         "What: Illustrative: synthetic runs, timings and session events. gh aw mcp-server exposes the CLI as MCP tools to any agent (Copilot, Claude, Codex; IDE, terminal or a workflow). logs lists a workflow's runs, audit reads one run's unified session and returns key findings and recommendations (here Tools Not Available, from report_missing_tool), compile recompiles after the fix, and audit-diff compares the failed run with the next one.\nWhy: The agent reads the evidence and proposes the change, so nobody scrolls raw logs; the fix is a one-line front matter edit a person reviews.\nWhen: When a run fails, stops short or costs more than expected; aw-failure-investigator runs the same loop on a schedule.",
@@ -18678,287 +19097,299 @@
       el,
     });
   }
-  // Experiments, graders & evals: each run is assigned an A/B variant, graders measure it, evals judge it, and the analysis decides
+  // A/B test the agent. Guardrails can veto the winner.: an illustrative A/B test; runs split between two prompt variants, a grader scores every run, the concise prompt wins the primary metric, and a tool-failure guardrail rejects it
   {
     resetIndex();
-    // stations: [kicker, title, sub, colour, frontmatter lines lit when a run passes]
-    const ST = [
-      ["experiments", "Assign", "A/B · least-used", "#79c0ff", [0, 1, 2]],
-      ["agent", "Run", "same task, one variant", "#d1d7e0", [14]],
-      ["graders", "Measure", "deterministic · no LLM", "#a5d6ff", [8, 9]],
-      ["evals", "Judge", "LLM asks: focused?", "#d2a8ff", [10, 11, 12]],
-      ["gh aw experiments", "Analyze", "per variant · stats", "#c9d1d9", [3, 4, 5, 6, 7]],
-    ];
-    const CODE = [
-      [["experiments", "k"], [":"]],
-      [["  "], ["style", "k"], [":"]],
-      [["    "], ["variants", "k"], [": [detailed, concise]"]],
-      [["    "], ["metric", "k"], [": "], ["eval:focused", "s"]],
-      [["    "], ["guardrail_metrics", "k"], [":"]],
-      [["      - "], ["name", "k"], [": "], ["grader:tool-success-rate", "s"]],
-      [["        "], ["threshold", "k"], [": "], ['">=0.95"', "s"]],
-      [["    "], ["min_samples", "k"], [": "], ["25", "n"]],
-      [["graders", "k"], [":"]],
-      [["  "], ["tool-success-rate", "k"], [": { "], ["threshold", "k"], [": "], ["0.95", "n"], [" }"]],
-      [["evals", "k"], [":"]],
-      [["  - "], ["id", "k"], [": "], ["focused", "s"]],
-      [["    "], ["question", "k"], [": Is the pull request focused?"]],
-      [["---"]],
-      [["Write a "], ["${{ experiments.style }}", "s"], [" fix."]],
-    ];
-    const N = 25,
-      COL = 360,
-      CW = 186,
-      Y = [138, 204],
-      MID = 171,
-      X0 = 130,
-      X1 = 4 * COL + 130,
-      V = 0.36,
-      DWELL = 1000;
-    const lineOf = new Map();
-    ST.forEach(([, , , c, ls]) => ls.forEach(l => lineOf.set(l, c)));
-    const lines = CODE.map((parts, i) =>
-      h(
-        "span",
-        { "--c": lineOf.get(i) || "#9198a1" },
-        parts.map(([s, k]) => (k ? h("span", { class: `xp-${k}` }, s) : s))
-      )
-    );
-    const code = h("div", { class: "xp-code" }, h("pre", {}, lines));
-    const stations = ST.map(([k, b, s, c], i) => h("div", { class: "xp-st", "--c": c, style: { left: `${i * COL}px` } }, h("i", {}, k), h("b", {}, b), h("small", {}, s)));
-    const flow = h(
-      "div",
-      { class: "xp-flow" },
-      Y.map((y, v) => h("div", { class: "xp-lane", "--c": v ? "var(--b)" : "var(--a)", style: { top: `${y}px` } })),
-      stations
-    );
-
+    // illustrative, synthetic runs per variant: LLM requests (grader:execution-step-count), failed tool calls (grader:tool-failure-count), eval:explained answers
     const VAR = [
-      ["A", "detailed", "control", "var(--a)"],
-      ["B", "concise", "candidate", "var(--b)"],
+      { v: "A", name: "detailed", role: "control", c: "var(--a)", req: [27, 29, 30, 31, 31, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 38, 39, 40, 42, 45], fail: [3, 2, 2, 1, 3, 2, 1, 2, 4, 2, 1, 3, 2, 2, 1, 3, 2, 1, 2, 1], yes: 19, first: [0, 1, 2] },
+      { v: "B", name: "concise", role: "candidate", c: "var(--b)", req: [14, 15, 17, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 25, 26, 28, 30, 33], fail: [11, 10, 9, 9, 8, 8, 7, 7, 7, 6, 6, 5, 5, 4, 4, 4, 3, 3, 2, 2], yes: 18, first: [19, 18, 17] },
     ];
-    const rows = VAR.map(([v, name, role, c]) => {
-      const cells = Array.from({ length: N }, () => h("b"));
-      const rate = h("div", { class: "xp-rate" }, "—");
-      return { el: h("div", { class: "xp-row" }, h("i", { "data-v": v, "--c": c }, name, h("small", {}, role)), h("div", { class: "xp-cells" }, cells), rate), cells, rate };
-    });
-    const pill = h("span", { class: "xp-pill" }),
-      delta = h("b"),
-      pval = h("b"),
-      guard = h("span"),
-      dec = h("div", { class: "xp-dec" }),
-      why = h("div", { class: "xp-why" });
-    const an = h(
-      "div",
-      { class: "xp-an" },
-      h("div", { class: "xp-an-h" }, h("span", {}, "gh aw experiments analyze fix-bot"), pill),
-      rows.map(r => r.el),
-      h("div", { class: "xp-m" }, h("span", {}, "primary ", h("b", {}, "eval:focused"), " Δ ", delta), h("span", {}, pval)),
-      h("div", { class: "xp-m" }, h("span", {}, "guardrail ", h("b", {}, "grader:tool-success-rate ≥ 0.95")), guard),
-      why,
-      dec
-    );
-    const sec = h(
-      "section",
-      { class: "slide xp" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Is the agent getting better?"), h("h2", {}, letters("Experiments, "), letters("graders & evals", "l-grad"))),
-      flow,
-      code,
-      an
-    );
+    const N = 20,
+      FAIL = 5,
+      EXPL = 0.9,
+      LO = 10,
+      PX = 17,
+      X0 = 360,
+      DOT = 32,
+      BASE = [212, 392],
+      LAST = 3;
+    const CODE = [
+      [["graders", "k"], [":"]],
+      [["  "], ["execution-step-count", "k"], [": {}"]],
+      [["  "], ["tool-failure-count", "k"], [": {}"]],
+      [["evals", "k"], [":"]],
+      [["  - "], ["id", "k"], [": "], ["explained", "s"]],
+      [["    "], ["question", "k"], [": Does the PR explain the fix?"]],
+      [["experiments", "k"], [":"]],
+      [["  "], ["prompt_style", "k"], [":"]],
+      [["    "], ["variants", "k"], [": [detailed, concise]"]],
+      [["    "], ["metric", "k"], [": "], ["grader:execution-step-count", "s"]],
+      [["    "], ["guardrail_metrics", "k"], [":"]],
+      [["      - "], ["name", "k"], [": "], ["eval:explained", "s"]],
+      [["        "], ["threshold", "k"], [": "], ['">=0.90"', "s"]],
+      [["      - "], ["name", "k"], [": "], ["grader:tool-failure-count", "s"]],
+      [["        "], ["threshold", "k"], [": "], ['"<=5"', "s"]],
+      [["    "], ["min_samples", "k"], [": "], ["20", "n"]],
+      [["    "], ["analysis_type", "k"], [": mann_whitney"]],
+      [["---"]],
+      [["Write a "], ["${{ experiments.prompt_style }}", "s"], [" fix."]],
+    ];
+    // frontmatter lines each step acts on: assign, collect, compare, guard
+    const LIT = [
+      [6, 7, 8, 17, 18],
+      [0, 1, 9, 15],
+      [9, 16],
+      [2, 3, 4, 5, 10, 11, 12, 13, 14],
+    ];
+    const lines = CODE.map(parts => h("span", {}, parts.map(([s, k]) => (k ? h("span", { class: `xp-${k}` }, s) : s))));
+    const code = h("div", { class: "xp-code" }, h("div", { class: "xp-file" }, "fix-bot.md"), h("pre", {}, lines));
 
-    // two-sided two-proportion z-test, the analyzer's test for yes/no metrics
+    const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+    const xOf = v => X0 + (v - LO) * PX;
+    // two-sided Mann–Whitney U with tie correction (normal approximation), as the analyzer computes it
     const erf = x => {
       const s = Math.sign(x),
         a = Math.abs(x),
         k = 1 / (1 + 0.3275911 * a);
       return s * (1 - ((((1.061405429 * k - 1.453152027) * k + 1.421413741) * k - 0.284496736) * k + 0.254829592) * k * Math.exp(-a * a));
     };
-    const pTwo = (y1, n1, y2, n2) => {
-      const p = (y1 + y2) / (n1 + n2),
-        se = Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2));
-      return se ? 1 - erf(Math.abs(y2 / n2 - y1 / n1) / se / Math.SQRT2) : 1;
-    };
-    // illustrative outcomes: the totals are fixed (A 14/25, B 22/25 focused); the order is shuffled every cycle
-    const deal = yes => {
-      const a = Array.from({ length: N }, (_, i) => i < yes);
-      for (let i = N - 1; i > 0; i--) {
-        const j = (Math.random() * (i + 1)) | 0;
-        [a[i], a[j]] = [a[j], a[i]];
+    const mannWhitney = (c, v) => {
+      const r = [...c.map(x => [x, 0]), ...v.map(x => [x, 1])].sort((p, q) => p[0] - q[0]);
+      let sum = 0,
+        tie = 0;
+      for (let s = 0; s < r.length; ) {
+        let e = s + 1;
+        while (e < r.length && r[e][0] === r[s][0]) e++;
+        for (let i = s; i < e; i++) if (r[i][1]) sum += (s + 1 + e) / 2;
+        tie += (e - s) ** 3 - (e - s);
+        s = e;
       }
-      return a;
+      const n1 = c.length,
+        n2 = v.length,
+        n = n1 + n2,
+        z = (sum - (n2 * (n2 + 1)) / 2 - (n1 * n2) / 2) / Math.sqrt(((n1 * n2) / 12) * (n + 1 - tie / (n * (n - 1))));
+      return 1 - erf(Math.abs(z) / Math.SQRT2);
     };
+    const M = VAR.map(d => mean(d.req)),
+      F = VAR.map(d => mean(d.fail)),
+      E = VAR.map(d => d.yes / N),
+      P = mannWhitney(VAR[0].req, VAR[1].req),
+      REL = (M[1] - M[0]) / M[0];
 
-    let t0 = 0,
-      cycle = 0,
-      runs = [],
-      spawned = 0,
-      nextAt = 0,
-      no = 0,
-      used = [0, 0],
-      got = [[], []],
-      ts = [[], []],
-      answers = [],
-      doneAt = 0,
-      ready = false,
-      promoted = false,
-      lit = [],
-      hot = [];
-    const flash = (i, t) => {
-      hot[i] = t;
-      stations[i].classList.add("hot");
-      for (const l of ST[i][4]) {
-        lit[l] = t;
-        lines[l].classList.add("on");
-      }
-    };
-    const fmt = v => `${Math.round(v * 100)}%`;
-    const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
-    const refresh = () => {
-      const n = Math.min(got[0].length, got[1].length);
-      pill.textContent = ready ? "READY" : `COLLECTING ${n}/${N}`;
+    // arrival order: least-used assignment alternates the variants; each variant's own order is a fixed shuffle
+    const order = d => [...d.first, ...Array.from({ length: N }, (_, i) => (i * 7) % N).filter(i => !d.first.includes(i))];
+    const runs = [];
+    const stack = [{}, {}];
+    const ord = VAR.map(order);
+    for (let i = 0; i < N; i++)
+      VAR.forEach((d, v) => {
+        const k = ord[v][i],
+          val = d.req[k],
+          bin = Math.floor(val / 2),
+          s = (stack[v][bin] = (stack[v][bin] || 0) + 1) - 1,
+          x = xOf(bin * 2 + 1),
+          bad = d.fail[k] > FAIL;
+        const el = h("i", { class: `xp-dot${bad ? " bad" : ""}`, "--c": d.c, style: { left: `${x - 15}px`, top: `${BASE[v] - (s + 1) * DOT + 2}px` } });
+        runs.push({ el, v, val });
+      });
+
+    // the A/B split: every run leaves one source and is routed down variant A's or B's branch
+    const SRC = [134, 239],
+      END = [
+        [398, 197],
+        [398, 377],
+      ];
+    const branch = v => `M${SRC[0]} ${SRC[1]} C ${SRC[0] + 110} ${SRC[1]}, ${END[v][0] - 150} ${END[v][1]}, ${END[v][0]} ${END[v][1]}`;
+    const split = h("div", { class: "xp-split" });
+    split.innerHTML = `<svg width="420" height="420" viewBox="0 0 420 420">${VAR.map((d, v) => `<path d="${branch(v)}" stroke="${d.c}"/><path class="xp-ah" d="M${END[v][0]} ${END[v][1] - 7} l12 7 -12 7z" style="fill: ${d.c}"/>`).join("")}</svg>`;
+    const srcN = h("b");
+    const src = h("div", { class: "xp-src" }, srcN, " runs");
+    const toks = VAR.map((d, v) => {
+      const t = h("i", { class: "xp-tok", "--c": d.c });
+      t.style.offsetPath = `path("${branch(v)}")`;
+      return t;
+    });
+    const share = VAR.map((d, v) => h("span", { class: "xp-share", "--c": d.c, style: { top: `${v ? 336 : 168}px` } }, "50%"));
+    const pill = h("span", { class: "xp-pill" });
+    const mu = VAR.map((d, v) => {
+      const val = h("em");
+      return { el: h("div", { class: "xp-mu", "--c": d.c, style: { top: `${BASE[v] - 136}px` } }), val };
+    });
+    const rowLab = VAR.map((d, v) => h("div", { class: "xp-lab", "data-v": d.v, "--c": d.c, style: { top: `${BASE[v] - 128}px` } }, h("b", {}, d.name), h("small", {}, d.role), h("small", { class: "xp-mean" }, "mean ", mu[v].val)));
+    const ticks = [10, 20, 30, 40, 50].map(v => h("span", { style: { left: `${xOf(v)}px` } }, String(v)));
+    const dArrow = h("div", { class: "xp-d", style: { left: `${xOf(M[1])}px`, width: `${xOf(M[0]) - xOf(M[1])}px` } });
+    const dLab = h("div", { class: "xp-dl", style: { left: `${xOf(M[0]) + 8}px` } }, h("b", {}, `${Math.round(REL * 100)}%`.replace("-", "−"), " requests"), h("br"), `Mann–Whitney p ${P < 0.001 ? "< 0.001" : `= ${P.toFixed(3)}`}`);
+    const chart = h(
+      "div",
+      { class: "xp-ch" },
+      h("div", { class: "xp-an-h" }, h("span", {}, "gh aw experiments analyze fix-bot"), pill),
+      split,
+      src,
+      share,
+      toks,
+      rowLab,
+      mu.map(m => m.el),
+      runs.map(r => r.el),
+      dArrow,
+      dLab,
+      h("div", { class: "xp-ax" }, ticks),
+      h("div", { class: "xp-axl" }, "LLM requests per run · ", h("b", {}, "grader:execution-step-count"), " · fewer is better")
+    );
+
+    const ok = pass => h("em", { class: pass ? "ok" : "ko" }, pass ? "✓" : "✗");
+    const GR = [
+      ["eval:explained", "≥ 0.90 YES", E.map(e => [e.toFixed(2), e >= EXPL])],
+      ["grader:tool-failure-count", "≤ 5 per run, mean", F.map(f => [f.toFixed(1), f <= FAIL])],
+    ];
+    const verdict = h("div", { class: "xp-dec" }, h("span", { class: "xp-pro" }, "B WINS"), h("b", {}), h("small", {}));
+    const guard = h(
+      "div",
+      { class: "xp-gr" },
+      h("div", { class: "xp-gh" }, h("span", {}, "mandatory guardrails"), ...VAR.map(d => h("span", { "data-v": d.v, "--c": d.c }, d.name))),
+      GR.map(([name, rule, vals]) => h("div", { class: "xp-gl" }, h("span", {}, h("b", {}, name), h("small", {}, rule)), ...vals.map(([t, pass]) => h("span", { class: `xp-gv${pass ? "" : " fail"}` }, t, ok(pass))))),
+      verdict
+    );
+    const key = h(
+      "div",
+      { class: "xp-key" },
+      h("span", {}, h("i", { class: "xp-dot", "--c": "#d1d7e0" }), "one run, scored by a grader"),
+      h("span", {}, h("i", { class: "xp-kmu" }), "variant mean, live as runs land"),
+      h("span", { class: "xp-kbad" }, h("i", { class: "xp-dot bad", "--c": "var(--b)" }), "run with more than 5 failed tool calls"),
+      h("span", { class: "xp-ill" }, "ILLUSTRATIVE · synthetic runs")
+    );
+    const sec = h(
+      "section",
+      { class: "slide xp" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "How do we know a change made it better?"), h("h2", {}, letters("A/B test the agent. "), letters("Guardrails can veto the winner.", "l-grad"))),
+      code,
+      chart,
+      guard,
+      key
+    );
+
+    let st = 0,
+      landed = 0,
+      t0 = 0;
+    const counts = () => [0, 1].map(v => runs.slice(0, landed).filter(r => r.v === v).length);
+    const paint = () => {
+      const n = counts();
+      const ready = Math.min(...n) >= N;
+      pill.textContent = ready ? `READY ${N}/${N}` : `COLLECTING ${Math.min(...n)}/${N}`;
+      srcN.textContent = String(landed);
       pill.classList.toggle("ready", ready);
-      const r = got.map(g => (g.length ? g.filter(Boolean).length / g.length : null));
-      rows.forEach((row, v) => (row.rate.textContent = r[v] == null ? "—" : fmt(r[v])));
-      delta.textContent = r[0] != null && r[1] != null ? `${r[1] >= r[0] ? "+" : "−"}${Math.round(Math.abs(r[1] - r[0]) * 100)} pts` : "…";
-      pval.textContent = ready ? `p = ${pTwo(got[0].filter(Boolean).length, N, got[1].filter(Boolean).length, N).toFixed(3)} · two-proportion` : "p = …";
-      guard.replaceChildren(...VAR.map(([v], i) => (ts[i].length ? h("span", {}, `${v} `, h("b", {}, mean(ts[i]).toFixed(2)), " ", h("span", { class: "ok" }, mean(ts[i]) >= 0.95 ? "✓  " : "✗  ")) : `${v} …  `)));
+      mu.forEach((m, v) => {
+        const got = runs.slice(0, landed).filter(r => r.v === v);
+        m.el.classList.toggle("on", got.length > 0);
+        m.val.textContent = "–";
+        if (!got.length) return;
+        const a = mean(got.map(r => r.val));
+        m.el.style.left = `${xOf(a)}px`;
+        m.val.textContent = a.toFixed(1);
+      });
+      const [, b, sm] = verdict.children;
+      if (st >= LAST) ((b.textContent = "REJECT"), (sm.textContent = "guardrail_failed"));
+      else if (st === 2) ((b.textContent = ""), (sm.textContent = "PROMOTE, on the metric alone"));
+      else if (ready) ((b.textContent = "?"), (sm.textContent = "ready to decide"));
+      else ((b.textContent = "EXTEND"), (sm.textContent = "insufficient_samples"));
     };
-    const reset = () => {
-      runs.forEach(r => r.el.remove());
-      runs = [];
-      spawned = no = doneAt = 0;
-      used = [0, 0];
-      got = [[], []];
-      ts = [[], []];
-      answers = [deal(14), deal(22)];
-      ready = promoted = false;
-      nextAt = 0;
-      rows.forEach(r => r.cells.forEach(c => (c.className = "")));
-      dec.className = "xp-dec";
-      dec.textContent = "EXTEND";
-      why.textContent = `Collecting: each variant needs ${N} usable runs.`;
-      refresh();
+    const land = (i, quiet) => {
+      runs[i].el.classList.add("in");
+      if (quiet) return;
+      toks[runs[i].v].animate([{ offsetDistance: "0%", opacity: 1 }, { offsetDistance: "100%", opacity: 1 }], { duration: 260, easing: "ease-in" });
+      if (i % 2 === 0 && i < 12) sfx.pop(runs[i].v ? 5 : 1);
     };
-    const spawn = (t, gap) => {
-      // least-used variant first; a tie is broken at random
-      const v = used[0] === used[1] ? (Math.random() < 0.5 ? 0 : 1) : used[0] < used[1] ? 0 : 1;
-      const k = used[v]++;
-      no += 1 + ((Math.random() * 3) | 0);
-      const em = h("em"),
-        u = h("u"),
-        el = h("div", { class: "xp-run" }, h("b", {}, "?"), h("span", {}, `#${no}`), em, u);
-      flow.append(el);
-      runs.push({ el, em, u, v, k, t, st: 0, yes: answers[v][k], g: v ? 0.94 + Math.random() * 0.06 : 0.93 + Math.random() * 0.06 });
-      flash(0, t);
-      if (gap > 500) sfx.pop(v ? 5 : 1);
-    };
-    const step = (r, t) => {
-      // each run waits at Assign for a second before it starts moving
-      const e = t - r.t,
-        x = Math.min(X1, X0 + Math.max(0, e - DWELL) * V),
-        u = Math.min(1, e / 420),
-        y = MID + (Y[r.v] - MID) * (1 - (1 - u) ** 3);
-      r.el.style.transform = `translate(${(x - CW / 2).toFixed(1)}px, ${(y - 23).toFixed(1)}px)`;
-      if (r.st < 1 && e > 120) {
-        r.st = 1;
-        r.el.classList.add(r.v ? "b" : "a");
-        r.el.firstChild.textContent = VAR[r.v][0];
-      }
-      if (r.st < 2 && x >= COL + 130) {
-        r.st = 2;
-        flash(1, t);
-      }
-      if (r.st < 3 && x >= 2 * COL + 130) {
-        r.st = 3;
-        r.em.textContent = r.g.toFixed(2);
-        flash(2, t);
-      }
-      if (r.st < 4 && x >= 3 * COL + 130) {
-        r.st = 4;
-        r.u.textContent = r.yes ? "YES" : "NO";
-        r.u.className = r.yes ? "yes" : "no";
-        flash(3, t);
-        if (cycle === 0 && no < 40) sfx.notify(!r.yes);
-      }
-      if (r.st < 5 && x >= X1) {
-        r.st = 5;
-        r.at = t;
-        r.el.classList.add("gone");
-        flash(4, t);
-        got[r.v].push(r.yes);
-        ts[r.v].push(r.g);
-        rows[r.v].cells[got[r.v].length - 1].className = r.yes ? "yes" : "no";
-        refresh();
-      }
-      return r.st < 5 || t - r.at < 300;
+    const show = (k, instant) => {
+      st = k;
+      sec.dataset.step = String(k);
+      sec.classList.toggle("inst", !!instant);
+      lines.forEach((l, i) => l.classList.toggle("on", LIT[k].includes(i)));
+      runs.forEach(r => r.el.classList.remove("in"));
+      landed = k === 0 || (k === 1 && !instant) ? 0 : runs.length;
+      for (let i = 0; i < landed; i++) land(i, true);
+      t0 = 0;
+      paint();
     };
 
     slides.push({
+      id: "experiments-graders-and-evals",
       group: "engineering",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "A real experiment scored by a grader",
-        file: ".github/workflows/go-fan.md",
-        first: 52,
+        file: "Issue #53332 · [go-fan] Go Module Review: stretchr/testify",
+        outcome: "Fixed by Copilot · PR #53425 merged",
+        first: 16,
         lines: [
-          '    metric: "grader:execution-step-count"',
-          "    guardrail_metrics:",
-          '      - name: "eval:module_review_completeness"',
-          '        threshold: ">=0.90"',
-          '      - name: "grader:tool-failure-count"',
-          '        threshold: "<=5"',
-          "    min_samples: 20",
+          "- `assert.IsIncreasing`/`IsDecreasing` etc. can return `false` without failing (useful for compound checks)",
+          "- `assert.PanicsWithError` now reports the actual error message on failure",
+          "- `assert.NotSubset` failure messages use `%#v` instead of `%q`",
+          "- Long objects are now truncated in failure messages (avoids huge diffs flooding CI logs)",
+          "- `suite`: fixed a panic when `SetupTest` calls `t.Skip()` with stats handling enabled",
+          "- `mock.Mock.Return` (old API) confirmed removed — not relevant, this repo doesn't use `mock`",
+          "",
+          "None of these new APIs (`IsIncreasing`, `IsNotType`, `PanicsWithError`) are currently used in gh-aw.",
         ],
-        mark: [52, 54],
-        note: "go-fan's prompt_tightening_v1 experiment compares its variants on a grader metric, with an eval and a grader as guardrails.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58",
+        mark: [16],
+        note: "Go Fan opened this issue; Copilot fixed it in a merged pull request (#53425).",
+        href: "https://github.com/github/gh-aw/issues/53332",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/go-fan.md",
+          first: 52,
+          lines: [
+            "    metric: \"grader:execution-step-count\"",
+            "    guardrail_metrics:",
+            "      - name: \"eval:module_review_completeness\"",
+            "        threshold: \">=0.90\"",
+            "      - name: \"grader:tool-failure-count\"",
+            "        threshold: \"<=5\"",
+            "    min_samples: 20",
+          ],
+          mark: [52, 54],
+          note: "go-fan's prompt_tightening_v1 experiment compares its variants on a grader metric, with an eval and a grader as guardrails.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58",
+        },
       },
       key: "experiments",
       experimental: "experiments · graders",
       notes:
-        "What: Experimental, an illustrative, synthetic experiment: detailed versus concise prompts. Activation assigns each run a variant. Deterministic graders such as tool-success-rate score the session without a model call; JavaScript graders and model-asked evals can add more. gh aw experiments analyze waits for enough samples, runs a statistical test, checks guardrail metrics and recommends promote, reject, extend or inconclusive.\nWhy: You learn whether a change makes the agent better, not just different; promotion stays a reviewed change.\nWhen: Use it before rolling out a prompt or model change to a busy workflow.",
-      enter() {
-        t0 = cycle = 0;
-        lit = [];
-        hot = [];
-        lines.forEach(l => l.classList.remove("on"));
-        stations.forEach(s => s.classList.remove("hot"));
-        reset();
+        "What: Experimental, an illustrative, synthetic A/B test that mirrors go-fan's real experiment configuration: version A, a detailed prompt, against version B, a concise one, twenty runs each. Activation splits the traffic by assigning each run the least-used variant; the deterministic grader execution-step-count counts its LLM requests without calling a model, so each dot is one run. gh aw experiments analyze waits for min_samples, then a Mann–Whitney test calls B the winner: about a third cheaper. Mandatory guardrails then get a vote: the eval still finds 90% of pull requests explained, but concise averages six failed tool calls against a limit of five, and its cheapest runs are the ones whose tools failed. A failed mandatory guardrail overrides the primary win: REJECT, guardrail_failed.\nWhy: A change can win the metric you watch by breaking one you did not; guardrails turn that into a recorded rejection instead of a regression. The analyzer only recommends: promotion stays a reviewed change.\nWhen: Use it before rolling out a prompt or model change to a busy workflow; pick the primary metric for the goal and guard what must not get worse.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, dir < 0 || CracktroDeck.reducedMotion());
+      },
+      steps: () => [st, LAST],
+      onNext() {
+        if (st >= LAST) return false;
+        // finish an unfinished collection first, so a press never skips the runs
+        if (st === 1 && landed < runs.length) {
+          show(1, true);
+          return true;
+        }
+        show(st + 1, CracktroDeck.reducedMotion());
+        if (st === 2) sfx.compile();
+        if (st === LAST) sfx.review();
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        show(st - 1, true);
+        return true;
+      },
+      still() {
+        show(LAST, true);
       },
       tick(t) {
-        if (!t0) {
-          t0 = t;
-          nextAt = t + 900;
-        }
-        // runs start slowly so each step can be followed, then speed up
-        if (spawned < 2 * N && t >= nextAt) {
-          const gap = Math.max(480, 1800 * 0.86 ** spawned);
-          spawn(t, gap);
-          spawned++;
-          nextAt = t + gap;
-        }
-        runs = runs.filter(r => step(r, t) || (r.el.remove(), false));
-        lit.forEach((at, l) => at && t - at > 140 && ((lit[l] = 0), lines[l].classList.remove("on")));
-        hot.forEach((at, i) => at && t - at > 260 && ((hot[i] = 0), stations[i].classList.remove("hot")));
-        if (!doneAt && got[0].length + got[1].length === 2 * N) doneAt = t;
-        if (doneAt && !ready && t - doneAt > 400) {
-          ready = true;
-          refresh();
-          if (cycle === 0) sfx.touch();
-          sfx.compile();
-        }
-        if (doneAt && !promoted && t - doneAt > 1300) {
-          promoted = true;
-          dec.textContent = "PROMOTE concise";
-          dec.className = "xp-dec promote";
-          why.textContent = "The candidate wins on the primary metric and passes every guardrail.";
-          sfx.review();
-        }
-        if (doneAt && t - doneAt > 7500) {
-          cycle++;
-          reset();
-          nextAt = t + 600;
+        if (st !== 1 || landed >= runs.length) return;
+        if (!t0) t0 = t;
+        // runs land slowly enough to follow the first few, then speed up
+        const e = t - t0;
+        const due = e < 1800 ? Math.floor(e / 300) : 6 + Math.floor((e - 1800) / 90);
+        let moved = false;
+        while (landed < Math.min(runs.length, due + 1)) (land(landed, false), landed++, (moved = true));
+        if (moved) {
+          paint();
+          if (landed === runs.length) sfx.touch();
         }
       },
       el: sec,
@@ -19782,6 +20213,156 @@
     });
   }
 
+  // Delivered is not adopted: every retained gh-aw delivery in the Metrics Collector's lifecycle ledger, flowing from DELIVERED to its adoption state; only the thin ribbon a person accepted counts toward value
+  {
+    resetIndex();
+    // measured: metrics/lifecycle.json totals (refresh/delivered-is-not-adopted.md)
+    const DELIVERED = 5250,
+      PR = [103, 142];
+    // [key, count, kind, step it appears, label, note]; top to bottom
+    const ROWS = [
+      ["human", 164, "yes", 4, "accepted by a person", "the only adoption value counts"],
+      ["bot", 11, "sys", 1, "bot merge or legacy rule", "3 bot merges · 8 legacy records"],
+      ["delivery", 2972, "sys", 1, "accepted at delivery", "comments, reviews, labels: no person"],
+      ["na", 842, "sys", 1, "not applicable", "ledger, memory, coverage uploads"],
+      ["pending", 65, "wait", 2, "pending", "still open, awaiting a decision"],
+      ["unknown", 717, "wait", 2, "unknown", "no evidence yet: not a zero"],
+      ["rejected", 479, "no", 3, "rejected", "closed, unmerged or reversed"],
+    ];
+    const pct = n => ((n * 100) / DELIVERED).toFixed(1) + "%";
+    const sum = s => ROWS.filter(r => r[3] === s).reduce((a, r) => a + r[1], 0);
+    const fmt = n => n.toLocaleString("en-US");
+    const CALL = [
+      ["", fmt(DELIVERED), "", "outputs a safe output actually applied", "requests, previews, skips and failures never count as delivered"],
+      ["", fmt(sum(1)), pct(sum(1)), "adopted with no person asked", "delivery itself was the decision, or bookkeeping"],
+      ["", fmt(sum(2)), pct(sum(2)), "no answer yet", "missing evidence is unknown, never zero"],
+      ["no", fmt(sum(3)), pct(sum(3)), "rejected", "closed without merge, not planned or reversed"],
+      ["yes", fmt(ROWS[0][1]), pct(ROWS[0][1]), "adopted by a person: the only outputs value counts", `pull requests: ${PR[0]} of ${PR[1]} merged by a person`],
+    ];
+    const LAST = CALL.length - 1;
+    // geometry (SVG units = stage px): source bar at x 0..44, targets at x 860..884, labels from x 904
+    const TOP = 80,
+      H = 540,
+      GAP = 20,
+      SX = 44,
+      TX = 860,
+      k = (H - GAP * (ROWS.length - 1)) / DELIVERED;
+    let sy = TOP,
+      ty = TOP;
+    const geo = ROWS.map(r => {
+      const sh = (r[1] * H) / DELIVERED,
+        th = Math.max(3, r[1] * k);
+      const g = { s0: sy, s1: sy + sh, t0: ty, t1: ty + th };
+      sy += sh;
+      ty += th + GAP;
+      return g;
+    });
+    // labels: start at each node's centre, then push apart (70 px) and pull back above the floor
+    const ly = geo.map(g => (g.t0 + g.t1) / 2);
+    for (let i = 1; i < ly.length; i++) ly[i] = Math.max(ly[i], ly[i - 1] + 70);
+    ly[ly.length - 1] = Math.min(ly[ly.length - 1], 626);
+    for (let i = ly.length - 2; i >= 0; i--) ly[i] = Math.min(ly[i], ly[i + 1] - 70);
+    const MX = (SX + TX) / 2;
+    const ribbon = g => `M${SX} ${g.s0} C${MX} ${g.s0} ${MX} ${g.t0} ${TX} ${g.t0} L${TX} ${g.t1} C${MX} ${g.t1} ${MX} ${g.s1} ${SX} ${g.s1}Z`;
+    const GLYPH = { yes: "✓", no: "✕", wait: "?", sys: "·" };
+    const svg = `<svg class="dna-svg" viewBox="0 0 1320 680" role="img" aria-labelledby="dna-alt">
+      <title id="dna-alt">Measured: ${fmt(DELIVERED)} delivered outputs flowing to their adoption state. ${ROWS.map(r => `${r[4]} ${fmt(r[1])}`).join(", ")}.</title>
+      <defs><pattern id="dna-hatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="10" height="10" fill="#d1d7e0" fill-opacity=".14"/><rect width="4" height="10" fill="#d1d7e0" fill-opacity=".5"/></pattern></defs>
+      <g class="dna-src">
+        <text class="n" x="0" y="50">${fmt(DELIVERED)}</text><text class="u" x="${fmt(DELIVERED).length * 31 + 14}" y="48">delivered</text>
+        ${ROWS.map((r, i) => `<rect class="k-${r[2]}" x="0" y="${geo[i].s0}" width="${SX}" height="${geo[i].s1 - geo[i].s0 + 0.5}"/>`).join("")}
+        <text class="x" x="0" y="${TOP + H + 40}">requests · staged previews · failed handlers: not delivered</text>
+      </g>
+      ${ROWS.map((r, i) => `<path class="dna-r k-${r[2]}" data-s="${r[3]}" style="--d:${(i % 3) * 0.08}s" d="${ribbon(geo[i])}"/>`).join("")}
+      ${ROWS.map((r, i) => `<rect class="dna-node k-${r[2]}" data-s="${r[3]}" x="${TX}" y="${geo[i].t0}" width="24" height="${geo[i].t1 - geo[i].t0}" rx="2"/>`).join("")}
+      ${ROWS.map((r, i) => {
+        const c = (geo[i].t0 + geo[i].t1) / 2;
+        return `<g class="dna-lab k-${r[2]}" data-s="${r[3]}"><path d="M${TX + 28} ${c} C${TX + 40} ${c} ${TX + 36} ${ly[i] - 6} ${TX + 48} ${ly[i] - 6}"/>
+          <text x="${TX + 54}" y="${ly[i]}"><tspan class="g">${GLYPH[r[2]]}</tspan><tspan class="n" dx="10">${fmt(r[1])}</tspan><tspan class="w" dx="12">${r[4]}</tspan></text>
+          <text class="t" x="${TX + 84}" y="${ly[i] + 24}">${r[5]}</text></g>`;
+      }).join("")}
+    </svg>`;
+    const wrap = h("div", {});
+    wrap.innerHTML = svg;
+    const call = h("div", { class: "dna-call", "aria-live": "polite" });
+    let step = 0;
+    const sec = h("section", { class: "slide dna", "aria-label": "Delivered is not adopted: every retained delivery by adoption state" });
+    function apply() {
+      sec.dataset.step = String(step);
+      for (const n of sec.querySelectorAll("[data-s]")) n.classList.toggle("on", +n.dataset.s <= step);
+      const [kind, big, share, line, sub] = CALL[step];
+      call.className = "dna-call" + (kind ? " " + kind : "");
+      const kids = [h("b", {}, big, ...(share ? [h("small", {}, share)] : [])), h("p", {}, line), h("p", { class: "s" }, sub)];
+      if (step === LAST) kids.push(h("code", {}, "gh aw logs --adoption --json"));
+      call.replaceChildren(...kids);
+    }
+    sec.append(
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Delivery & adoption · every gh-aw workflow"), h("h2", {}, letters("Delivered is not adopted", "l-grad"))),
+      wrap.firstElementChild,
+      call,
+      h(
+        "p",
+        { class: "dna-foot" },
+        h("b", {}, "Measured"),
+        " · gh-aw retained deliveries 17 Nov – 3 Dec 2026 · snapshot 7 Dec 2026 · ",
+        h("code", {}, "metrics/lifecycle.json"),
+        " · partial coverage: 841 runs unavailable"
+      )
+    );
+    slides.push({
+      id: "delivered-is-not-adopted",
+      group: "engineering",
+      evidence: {
+        kind: "markdown",
+        title: "Only a person's adoption counts toward value",
+        file: "docs/src/content/docs/reference/delivery-adoption.md",
+        first: 85,
+        lines: [
+          "Other registered publications, mutations, and delegations can explicitly adopt",
+          "at delivery when their rule permits it. Such records carry",
+          '`acceptance_kind: "fallback_delivery"` and `human_verified: false`; they are not',
+          "human approvals. Supported effect adapters can subsequently observe retention or",
+          "reversal. Other proposal types retain pending/unobserved coverage until their",
+          "provider adapter is implemented.",
+          "",
+          "Summaries separate `accepted_human`, `accepted_automation`, and",
+          "`accepted_delivery_fallback`. Value attribution counts only `explicit_human`",
+          "adoption.",
+        ],
+        mark: [92, 93],
+        note: "Delivery and adoption are separate facts; of every accepted kind, only a person's explicit decision feeds attributed value.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/delivery-adoption.md?plain=1#L85-L94",
+      },
+      notes:
+        "What: Every output gh-aw's own workflows delivered and still retain, 5,250 between 17 Nov and 3 Dec 2026, followed to its adoption state in the Metrics Collector's lifecycle ledger (snapshot 7 Dec 2026). Delivery means a safe output was actually applied; adoption is a separate decision under a versioned rule per output type.\nWhy: 2,972 were accepted at delivery (comments, reviews, labels, assignments), 842 are bookkeeping, 11 were bot merges or legacy records, 782 are pending or have no evidence yet, 479 were rejected and 164 (3.1%) were accepted by a person; pull requests did best, 103 of 142 merged by a person. Value attribution counts only that human yes.\nWhen: Measure your own fleet with gh aw logs --adoption --json before claiming value. Coverage is partial: 841 runs had unavailable evidence, so unknown is not zero.",
+      el: sec,
+      enter(dir) {
+        step = dir < 0 ? LAST : 0;
+        apply();
+        // restart the grow animation each visit
+        for (const r of sec.querySelectorAll(".dna-r")) {
+          r.style.animation = "none";
+          void r.getBoundingClientRect();
+          r.style.animation = "";
+        }
+      },
+      steps: () => [step, LAST],
+      onNext() {
+        if (step >= LAST) return false;
+        step++;
+        apply();
+        sfx.pop(step * 2);
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        step--;
+        apply();
+        return true;
+      },
+    });
+  }
+
   // Turn Intent into Value: Turn Intent to Workflows's cards again, on gh-aw's Schema Feature Coverage workflow: a design agent extracts only the phrases that define value from its Markdown and turns them into one deterministic value function, frozen before any results
   {
     resetIndex();
@@ -20012,22 +20593,41 @@
     slides.push({
       group: "engineering",
       evidence: {
-        kind: "yaml",
+        kind: "pull",
         title: "The real workflow's deterministic check",
-        file: ".github/workflows/schema-feature-coverage.md",
-        first: 54,
+        file: "PR #63949 · [schema-coverage] feat: add schema coverage demos for uncovered fields",
+        outcome: "Merged",
+        first: 5,
         lines: [
-          "## Step 1: Extract All Schema Fields (Deterministic)",
+          "**Why**: The schema feature coverage checker found uncovered fields that did not appear in existing workflows or schema demos.",
           "",
-          "Run this exact command to obtain the complete sorted list of top-level properties:",
-          "",
-          "```bash",
-          "jq -r '.properties | keys[]' pkg/parser/schemas/main_workflow_schema.json | sort",
-          "```",
+          "**What**: Adds one demo per uncovered field:",
+          "- `schema-demos/schema-demo-excluded-env.md`",
+          "- `schema-demos/schema-demo-intent.md`",
+          "- `schema-demos/schema-demo-plugins.md`",
+          "- `schema-demos/schema-demo-runner.md`",
+          "- `schema-demos/schema-demo-threat-detection-suppress.md`",
         ],
-        mark: [54, 59],
-        note: "The workflow itself spells out the deterministic field list that defines what counts toward 100% schema coverage.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/schema-feature-coverage.md?plain=1#L54-L60",
+        mark: [5],
+        note: "Schema Feature Coverage Checker opened this pull request; a maintainer merged it.",
+        href: "https://github.com/github/gh-aw/pull/63949",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/schema-feature-coverage.md",
+          first: 54,
+          lines: [
+            "## Step 1: Extract All Schema Fields (Deterministic)",
+            "",
+            "Run this exact command to obtain the complete sorted list of top-level properties:",
+            "",
+            "```bash",
+            "jq -r '.properties | keys[]' pkg/parser/schemas/main_workflow_schema.json | sort",
+            "```",
+          ],
+          mark: [54, 59],
+          note: "The workflow itself spells out the deterministic field list that defines what counts toward 100% schema coverage.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/schema-feature-coverage.md?plain=1#L54-L60",
+        },
       },
       experimental: "operational value",
       key: "value",
@@ -20855,22 +21455,41 @@
     slides.push({
       group: "cost",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "A real audit-and-optimize agent",
-        file: ".github/workflows/q.md",
-        first: 65,
+        file: "Issue #42631 · [q] feat(uk-ai-resilience): create up to 2 issues for high-priority findings",
+        outcome: "Fixed by Copilot · PR #42636 merged",
+        first: 7,
         lines: [
-          "When invoked with the `/q` command in an issue, pull request, or discussion comment, analyze the current GitHub context and improve the target agentic workflows by:",
-          "",
-          "1. **Investigating workflow performance** using live logs and audits",
-          "2. **Identifying missing tools** and permission issues",
-          "3. **Detecting inefficiencies** through excessive repetitive MCP calls",
-          "4. **Extracting common patterns** and generating reusable workflow steps",
-          "5. **Creating a pull request** with optimized workflow configurations",
+          "- **Added `safe-outputs.create-issue`** config:",
+          "  - `max: 2` — caps issue creation at 2 per run",
+          "  - `labels: [\"security\", \"high-priority\", \"ai-generated\"]` — appropriate labels for surfaced findings",
+          "  - `title-prefix: \"[uk-ai-resilience] \"` — namespaces issues to this workflow",
+          "- **Added `issues` toolset** — enables the agent to check for duplicate open issues before creating new ones",
+          "- **Added Phase 6 — Create Issues for High-Priority Items** — instructs the agent to:",
+          "  - Select the top 2 Tier B/C/D findings by priority (Tier C/D first, then `critical`/`high` remediation priority)",
+          "  - Deduplicate against existing open issues before creating",
         ],
-        mark: [67, 69, 71],
-        note: "Q audits live logs and runs, flags excessive repetitive MCP calls and opens a pull request with the optimized workflow.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/q.md?plain=1#L65-L71",
+        mark: [7],
+        note: "Q opened this issue; Copilot fixed it in a merged pull request (#42636).",
+        href: "https://github.com/github/gh-aw/issues/42631",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/q.md",
+          first: 65,
+          lines: [
+            "When invoked with the `/q` command in an issue, pull request, or discussion comment, analyze the current GitHub context and improve the target agentic workflows by:",
+            "",
+            "1. **Investigating workflow performance** using live logs and audits",
+            "2. **Identifying missing tools** and permission issues",
+            "3. **Detecting inefficiencies** through excessive repetitive MCP calls",
+            "4. **Extracting common patterns** and generating reusable workflow steps",
+            "5. **Creating a pull request** with optimized workflow configurations",
+          ],
+          mark: [67, 69, 71],
+          note: "Q audits live logs and runs, flags excessive repetitive MCP calls and opens a pull request with the optimized workflow.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/q.md?plain=1#L65-L71",
+        },
       },
       notes:
         "What: Every run, number, finding and diff here is illustrative and synthetic. A scheduled health agent spots a regressed triage workflow and hands it to Copilot. Copilot runs gh aw audit, which gathers logs, firewall records, token usage and the session timeline, finds repeated calls and oversized reads, edits the workflow and recompiles. A developer approves the pull request.\nWhy: Failures and cost regressions surface without anyone watching dashboards, and a human still approves every fix.\nWhen: Add this once you run more workflows than you can check by hand.",
@@ -21229,14 +21848,39 @@
       id: "responsible-ai",
       group: "security",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "A real staged, screened workflow",
-        file: ".github/workflows/designer-drift-audit.md",
-        first: 20,
-        lines: ["safe-outputs:", "  # Keep preview-only until independent review is enforced for protected instructions.", "  staged: true", "  threat-detection:", "    report-as-issue: false"],
-        mark: [22, 23],
-        note: "Staged mode keeps this workflow's writes preview-only while owners review it, and threat detection still screens each proposal.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24",
+        file: "Issue #44185 · Designer Drift AuditDesigner Drift Report — 2026-07-08",
+        outcome: "Fixed by Copilot · PR #44209 merged",
+        first: 11,
+        lines: [
+          "- **Missing from**: `SKILL.md` (Safe Output Mapping table)",
+          "- **Details**: `dismiss-pull-request-review` is a registered safe output type but has no entry in the designer Safe Output Mapping table",
+          "- **Suggested fix**: Add a row to the Safe Output Mapping table: `\"dismiss a PR review\"` → `dismiss-pull-request-review`",
+          "",
+          "#### Missing Network Ecosystem Identifiers (15)",
+          "- **Source**: `.github/aw/network.md` (Ecosystem Identifiers table)",
+          "- **Missing from**: `SKILL.md` (Network Mapping table)",
+          "- **Details**: The following identifiers exist in `network.md` but have no designer mapping entry:",
+        ],
+        mark: [11],
+        note: "Designer Drift Audit opened this issue; Copilot fixed it in a merged pull request (#44209).",
+        href: "https://github.com/github/gh-aw/issues/44185",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/designer-drift-audit.md",
+          first: 20,
+          lines: [
+            "safe-outputs:",
+            "  # Keep preview-only until independent review is enforced for protected instructions.",
+            "  staged: true",
+            "  threat-detection:",
+            "    report-as-issue: false",
+          ],
+          mark: [22, 23],
+          note: "Staged mode keeps this workflow's writes preview-only while owners review it, and threat detection still screens each proposal.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24",
+        },
       },
       notes:
         "What: The six Microsoft Responsible AI principles, each wired through the workflow owner to a control that owner can read and audit: reviewed instructions and staged mode, threat detection and write limits, a read-only token and min-integrity, plain Markdown on any engine, AI-generated footers and gh aw audit, manual approval and role gates. Space steps: routes, the agent, the owner. Click a principle to trace its route.\nWhy: The security band assumes the agent is compromised, so someone must answer for what it does. The agent only proposes through safe outputs; it has no write path of its own, so every outcome traces to a person who owns the config and approves impactful writes. These are safeguards, not guarantees: a safe output does not mean a person approved it, and nothing certifies accuracy or fairness.\nWhen: Before rollout, name each workflow's owner, trial it with staged: true on representative inputs, and gate impactful writes with manual-approval environments or required reviews.",
@@ -23480,14 +24124,39 @@
     slides.push({
       group: "cao",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real failure triage: duplicates folded into one issue",
-        file: ".github/workflows/aw-failure-investigator.md",
-        first: 50,
-        lines: ["  close-issue:", '    target: "*"', "    required-labels: [agentic-workflows]", '    required-title-prefix: "[aw]"', "    state-reason: duplicate", "    max: 100"],
-        mark: [50, 53, 54],
-        note: "gh-aw's own failure investigator closes repeated [aw] failure issues as duplicates of the open tracking issue, so each root cause stays one issue; the fleet and its other loops on the slide are the illustrative gh cao prototype.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55",
+        file: "Issue #52195 · [aw-failures] [P1] Daily BYOK Ollama Test — local Ollama backend returns 503 on real…",
+        outcome: "Fixed by Copilot · PR #52197 merged",
+        first: 9,
+        lines: [
+          "2. Make the readiness check send a real (non-trivial) prompt through the same proxy path the CLI uses, not just a lightweight health ping.",
+          "3. If resource-constrained, reduce the model size or add 503-specific retry-with-backoff before failing the step.",
+          "",
+          "**Success criteria:** Daily BYOK Ollama Test completes 3 consecutive scheduled runs without a 503 during real inference.",
+          "",
+          "**Analyzed run IDs:** 31542632254 (audit). Parent: #52061.",
+          "Related to #52061",
+        ],
+        mark: [12],
+        note: "[aw] Failure Investigator (6h) opened this issue; Copilot fixed it in a merged pull request (#52197).",
+        href: "https://github.com/github/gh-aw/issues/52195",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/aw-failure-investigator.md",
+          first: 50,
+          lines: [
+            "  close-issue:",
+            "    target: \"*\"",
+            "    required-labels: [agentic-workflows]",
+            "    required-title-prefix: \"[aw]\"",
+            "    state-reason: duplicate",
+            "    max: 100",
+          ],
+          mark: [50, 53, 54],
+          note: "gh-aw's own failure investigator closes repeated [aw] failure issues as duplicates of the open tracking issue, so each root cause stays one issue; the fleet and its other loops on the slide are the illustrative gh cao prototype.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55",
+        },
       },
       notes:
         "What: An illustrative, simulated fleet with synthetic org and repo names and counts; gh cao is a research prototype. 23 of 40 repos start in dashed orange, tagged with why they need care: an old gh-aw version, a lock file drifted from its Markdown, failing runs, or heavy token use. Each step runs one loop and its tiles turn teal: one atomic version bump and recompile, a drift check, a failure investigator that files one issue per root cause, and a token optimizer. The last step lands all 40 healthy.\nWhy: Dozens of workflows decay quietly, and hand-editing lock files in every repository doesn't scale.\nWhen: Consider it once you maintain agentic workflows in many repositories.",
@@ -23808,20 +24477,39 @@
       id: "ops-data-for-agents",
       group: "cao",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real optimizer: one costly workflow per weekday",
-        file: ".github/workflows/agentic-token-optimizer.md",
-        first: 2,
+        file: "Issue #66609 · [agentic-token-optimizer] PR Code Quality Reviewer: cap tool-loop rebuilds and fix…",
+        outcome: "Fixed by Copilot · PR #66647 merged",
+        first: 39,
         lines: [
-          "description: Daily optimizer that identifies a high-AIC agentic workflow, audits its runs, and recommends efficiency improvements including inline sub-agent refactors when warranted",
-          "on:",
-          "  schedule:",
-          '    - cron: "daily around 14:00 on weekdays"',
-          "  workflow_dispatch:",
+          "#### 4. Skip the Step 6 memory write for trivial reviews (est. 1–3 AIC/run)",
+          "- **Evidence:** every run emits a `comment_memory` write. Run §37633639661 produced only that output.",
+          "- **Action:** write continuity memory only when `comment_count > 0`.",
+          "",
+          "**Estimated savings:** about 35 AIC/run (about 50% of the 4 runs that consumed AIC), conservatively 20–35 AIC/run.",
+          "",
+          "### Structural optimizations",
+          "None recommended. The workflow already has an inline `grumpy-coder` sub-agent (`model: small`), and there is no duplicated setup prefix.",
         ],
-        mark: [2, 5],
-        note: "gh-aw's own token optimizer picks a high-AIC workflow from its run data each weekday and recommends fixes; the Dashboard Language and gh cao MCP server on the slide are the illustrative research prototype.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6",
+        mark: [40],
+        note: "Agentic Workflow AIC Usage Optimizer opened this issue; Copilot fixed it in a merged pull request (#66647).",
+        href: "https://github.com/github/gh-aw/issues/66609",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/agentic-token-optimizer.md",
+          first: 2,
+          lines: [
+            "description: Daily optimizer that identifies a high-AIC agentic workflow, audits its runs, and recommends efficiency improvements including inline sub-agent refactors when warranted",
+            "on:",
+            "  schedule:",
+            "    - cron: \"daily around 14:00 on weekdays\"",
+            "  workflow_dispatch:",
+          ],
+          mark: [2, 5],
+          note: "gh-aw's own token optimizer picks a high-AIC workflow from its run data each weekday and recommends fixes; the Dashboard Language and gh cao MCP server on the slide are the illustrative research prototype.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6",
+        },
       },
       notes:
         "What: An illustrative chart with synthetic workflow names and AI Credit numbers; gh cao is a research prototype. An agent sends one Dashboard Language query (a small YAML language with no SQL, scripts or network access) to a read-only, loopback MCP server and gets the ten costliest workflows back, with completeness and freshness metadata. The top bar is the story: one workflow costs nearly twice the next, and its audit smell points to a single fix.\nWhy: Spend is rarely spread evenly; ranking the fleet shows where one change pays most, without giving agents database access.\nWhen: Use it when an agent should choose what to optimise from fleet data before opening pull requests.",
@@ -25929,14 +26617,40 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "comment",
         title: "Real assign-to-agent gate",
-        file: ".github/workflows/issue-monster.md",
-        first: 546,
-        lines: ["safe-outputs:", "  assign-to-agent:", "    name: copilot", "    allowed: [copilot]", "    required-labels: [cookie]", "    max: 3", '    target: "*"'],
-        mark: [547, 550, 551],
-        note: "Issue Monster hands at most three cookie-labelled issues per run to Copilot.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552",
+        file: "Comment on #73121 · [static-analysis] Suppress RGS-018 false positive on checksum-verified Agy install",
+        outcome: "Fixed by Copilot · PR #74712 merged",
+        first: 1,
+        lines: [
+          "🍪 **Issue Monster selected this for Copilot**",
+          "",
+          "I've identified this issue as a good candidate for automated resolution and requested assignment to the Copilot coding agent.",
+          "",
+          "If assignment succeeds, the Copilot coding agent will analyze the issue and create a pull request with the fix.",
+          "",
+          "Om nom nom\\! 🍪",
+        ],
+        mark: [1],
+        note: "Issue Monster posted this comment; Copilot later fixed the issue in a merged pull request (#74712).",
+        href: "https://github.com/github/gh-aw/issues/73121#issuecomment-6564988519",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/issue-monster.md",
+          first: 546,
+          lines: [
+            "safe-outputs:",
+            "  assign-to-agent:",
+            "    name: copilot",
+            "    allowed: [copilot]",
+            "    required-labels: [cookie]",
+            "    max: 3",
+            "    target: \"*\"",
+          ],
+          mark: [547, 550, 551],
+          note: "Issue Monster hands at most three cookie-labelled issues per run to Copilot.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552",
+        },
       },
       under: "prr",
       notes:
@@ -26508,21 +27222,40 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real bounded scan scope",
-        file: ".github/workflows/daily-vulnhunter-scan.md",
-        first: 78,
+        file: "Issue #47940",
+        outcome: "Fixed by Copilot · PR #47957 merged",
+        first: 7,
         lines: [
-          "          # Bounded per-run scope: the highest-risk core plus a window that rotates",
-          "          # daily through the remainder, so coverage accumulates across runs.",
-          "          CORE=20",
-          "          ROTATING=20",
-          "          DAY=$((10#$(date -u +%j)))",
-          '          TOTAL=$(wc -l < "$RANKED")',
+          "**Type:** Argument injection into `git` subprocess (CWE-88) → arbitrary file write / DoS",
+          "**Severity:** Medium (High in token-less CI / unauthenticated contexts, where the fallback path is the norm)",
+          "",
+          "### Affected code",
+          "- `pkg/parser/remote_download_file.go`",
+          "  - `downloadFileViaGit` L321: `exec.CommandContext(ctx, \"git\", \"archive\", \"--remote=\"+repoURL, ref, path)`",
+          "  - `downloadFileViaGitClone` L408: `exec.CommandContext(ctx, \"git\", \"-C\", tmpDir, \"checkout\", ref)`",
+          "- `pkg/parser/remote_resolve_sha.go`",
         ],
-        mark: [80, 81, 82],
-        note: "A deterministic step scopes each run to the 20 highest-risk files plus 20 from a window that rotates daily, so coverage accumulates across runs.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83",
+        mark: [7],
+        note: "Daily VulnHunter Scan opened this issue; Copilot fixed it in a merged pull request (#47957).",
+        href: "https://github.com/github/gh-aw/issues/47940",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/daily-vulnhunter-scan.md",
+          first: 78,
+          lines: [
+            "          # Bounded per-run scope: the highest-risk core plus a window that rotates",
+            "          # daily through the remainder, so coverage accumulates across runs.",
+            "          CORE=20",
+            "          ROTATING=20",
+            "          DAY=$((10#$(date -u +%j)))",
+            "          TOTAL=$(wc -l < \"$RANKED\")",
+          ],
+          mark: [80, 81, 82],
+          note: "A deterministic step scopes each run to the 20 highest-risk files plus 20 from a window that rotates daily, so coverage accumulates across runs.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83",
+        },
       },
       under: "improvers",
       notes:
@@ -26985,14 +27718,39 @@
       id: "instrument-debug-repeat",
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "pull",
         title: "Real manifest predicate",
-        file: ".github/workflows/go-logger.md",
-        first: 59,
-        lines: ["    while IFS= read -r rel; do", '      [ -f "$rel" ] || continue', '      if ! grep -q "var log = logger.New" "$rel"; then', '        echo "$rel" >> "$files_needing_logger"', "      fi"],
-        mark: [61],
-        note: "The Go Logger manifest flags a file as needing a logger unless it contains the literal var log = logger.New, so files with named loggers never count as logged.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63",
+        file: "PR #30747 · [log] Add debug logging to 5 workflow pkg files",
+        outcome: "Merged",
+        first: 6,
+        lines: [
+          "- Log when a runtime ID is not in existing requirements (entering the else branch)",
+          "- Log when cloning a known runtime with custom action config vs. using it as-is",
+          "- Log when creating a new `RuntimeRequirement` from a known runtime",
+          "- Log when skipping an unknown runtime with no `action-repo` specified",
+          "",
+          "### `pkg/workflow/engine_api_targets.go`",
+          "- `GetCopilotAPITarget`: entry log + log which resolution path is taken (explicit `api-target` vs. derived from `GITHUB_COPILOT_BASE_URL`)",
+          "- `GetGeminiAPITarget`: entry log + log which path is taken (custom `GEMINI_API_BASE_URL`, default endpoint, or empty)",
+        ],
+        mark: [6],
+        note: "Go Logger Enhancement opened this pull request; a maintainer merged it.",
+        href: "https://github.com/github/gh-aw/pull/30747",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/go-logger.md",
+          first: 59,
+          lines: [
+            "    while IFS= read -r rel; do",
+            "      [ -f \"$rel\" ] || continue",
+            "      if ! grep -q \"var log = logger.New\" \"$rel\"; then",
+            "        echo \"$rel\" >> \"$files_needing_logger\"",
+            "      fi",
+          ],
+          mark: [61],
+          note: "The Go Logger manifest flags a file as needing a logger unless it contains the literal var log = logger.New, so files with named loggers never count as logged.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63",
+        },
       },
       under: "improvers",
       notes:
@@ -27322,20 +28080,39 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real mining brief",
-        file: ".github/workflows/linter-miner.md",
-        first: 214,
+        file: "Issue #49601 · [linter-miner] Add walkfuncerrshadow linter: detect err-shadowing in filepath.Walk…",
+        outcome: "Fixed by Copilot · PR #49633 merged",
+        first: 19,
         lines: [
-          "Look for:",
-          '- Review comments mentioning specific Go constructs (e.g. "forgot defer", "ignored error", "nil check", "context not passed")',
-          "- Bug reports that could have been caught by a linter",
-          "- Discussions about code quality, linting, or static analysis",
-          "- Repeating patterns mentioned across multiple threads",
+          "Scanning `pkg/` and `cmd/` (excluding `_test.go` files) found this exact pattern in at least 9 places, including:",
+          "",
+          "- `pkg/cli/logs_download.go:192`, `:505`",
+          "- `pkg/cli/compile_watch.go:82`",
+          "- `pkg/cli/trial_support.go:58`",
+          "- `pkg/cli/remove_command.go:222`, `:342`, `:370`",
+          "- `pkg/cli/dependency_graph.go:66`",
+          "- `pkg/cli/logs_metrics.go:187`, `:680`",
         ],
-        mark: [215, 218],
-        note: "Linter Miner searches recent discussions and issues for recurring review corrections that a Go linter could catch.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/linter-miner.md?plain=1#L214-L218",
+        mark: [19],
+        note: "Linter Miner opened this issue; Copilot fixed it in a merged pull request (#49633).",
+        href: "https://github.com/github/gh-aw/issues/49601",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/linter-miner.md",
+          first: 214,
+          lines: [
+            "Look for:",
+            "- Review comments mentioning specific Go constructs (e.g. \"forgot defer\", \"ignored error\", \"nil check\", \"context not passed\")",
+            "- Bug reports that could have been caught by a linter",
+            "- Discussions about code quality, linting, or static analysis",
+            "- Repeating patterns mentioned across multiple threads",
+          ],
+          mark: [215, 218],
+          note: "Linter Miner searches recent discussions and issues for recurring review corrections that a Go linter could catch.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/linter-miner.md?plain=1#L214-L218",
+        },
       },
       under: "dreaming",
       notes:
@@ -27693,19 +28470,37 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real strategy split",
-        file: ".github/workflows/sergo.md",
-        first: 111,
+        file: "Issue #71550 · mapdeletecheck: sameExpr requires symmetric ParenExpr wrapping, asymmetric-paren map/key…",
+        outcome: "Fixed by Copilot · PR #71618 merged",
+        first: 27,
         lines: [
-          "3) Select strategy using a strict 50/50 split.",
-          "- 50% cached reuse: prefer proven strategies with high success and stale recency.",
-          "- 50% new exploration: use underused Serena tools, novel combinations, or new target areas.",
-          "- Document strategy name, tools, targets, success criteria, and rationale.",
+          "- [ ] sameExpr unwraps ParenExpr independently on each side (not requiring symmetric wrapping)",
+          "- [ ] New testdata: asymmetric paren on key side flags correctly",
+          "- [ ] New testdata: asymmetric paren on map/delete-arg side flags correctly",
+          "- [ ] Existing passing tests unaffected",
+          "- [ ] Autofix SuggestedFix still emits correct delete(...) text post-fix",
+          "",
+          "**Effort**: Low - single helper function change plus 2 testdata cases.",
         ],
-        mark: [111, 112, 113],
-        note: "Sergo splits each run evenly between reusing proven cached strategies and exploring new ones.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114",
+        mark: [33],
+        note: "Sergo - Serena Go Expert opened this issue; Copilot fixed it in a merged pull request (#71618).",
+        href: "https://github.com/github/gh-aw/issues/71550",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/sergo.md",
+          first: 111,
+          lines: [
+            "3) Select strategy using a strict 50/50 split.",
+            "- 50% cached reuse: prefer proven strategies with high success and stale recency.",
+            "- 50% new exploration: use underused Serena tools, novel combinations, or new target areas.",
+            "- Document strategy name, tools, targets, success criteria, and rationale.",
+          ],
+          mark: [111, 112, 113],
+          note: "Sergo splits each run evenly between reusing proven cached strategies and exploring new ones.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114",
+        },
       },
       under: "dreaming",
       notes:
@@ -27863,19 +28658,38 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real grouping rule",
-        file: ".github/workflows/semantic-function-refactor.md",
-        first: 129,
+        file: "Issue #52402 · [refactor] pkg/ctxutil + pkg/envutil: 3 call sites bypass ctxutil.OrBackground, incl.…",
+        outcome: "Fixed by Copilot · PR #52414 merged",
+        first: 70,
         lines: [
-          "Group the supplied functions by naming, receiver/data types and purpose.",
-          "Compare bodies for nontrivial duplicate logic, or identify a clear mismatch",
-          "between a function's purpose and its file's feature. Similar names alone, routine",
-          "Go idioms, helpers under five lines and speculative generics are not findings.",
+          "**`pkg/ctxutil/ctxutil.go`** (package `ctxutil`)",
+          "- `OrBackground(ctx context.Context) context.Context`",
+          "",
+          "**`pkg/envutil/envutil.go`** (package `envutil`)",
+          "- `warn(debugLog *logger.Logger, msg string)` — unexported shared helper",
+          "- `GetIntFromEnv(envVar string, defaultValue, minValue, maxValue int, debugLog *logger.Logger) int`",
+          "- `GetBoolFromEnv(envVar string, defaultValue bool, debugLog *logger.Logger) bool`",
+          "- `GetStringFromEnv(envVar, defaultValue string, debugLog *logger.Logger) string`",
         ],
-        mark: [129, 130, 131],
-        note: "The refactoring agent groups functions by naming, types and purpose, and flags a function whose purpose does not match its file.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132",
+        mark: [70],
+        note: "Semantic Function Refactoring opened this issue; Copilot fixed it in a merged pull request (#52414).",
+        href: "https://github.com/github/gh-aw/issues/52402",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/semantic-function-refactor.md",
+          first: 129,
+          lines: [
+            "Group the supplied functions by naming, receiver/data types and purpose.",
+            "Compare bodies for nontrivial duplicate logic, or identify a clear mismatch",
+            "between a function's purpose and its file's feature. Similar names alone, routine",
+            "Go idioms, helpers under five lines and speculative generics are not findings.",
+          ],
+          mark: [129, 130, 131],
+          note: "The refactoring agent groups functions by naming, types and purpose, and flags a function whose purpose does not match its file.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132",
+        },
       },
       under: "improvers",
       notes:
@@ -29008,14 +29822,42 @@
       group: "process",
       under: "improvers",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real Delight safe output",
-        file: ".github/workflows/delight.md",
-        first: 25,
-        lines: ["safe-outputs:", "  create-issue:", '    title-prefix: "[delight] "', "    expires: 2d", "    labels:", "    - delight", "    - cookie", "    max: 1"],
-        mark: [28, 31, 32],
-        note: "At most one cookie-labelled issue per run, and it expires after two days.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32",
+        file: "Issue #19942 · Improve compile command help text: clarify what gets produced",
+        outcome: "Fixed by Copilot · PR #19988 merged",
+        first: 12,
+        lines: [
+          "**Design Principle**: Clarity and Precision",
+          "",
+          "The help text fails to explain:",
+          "1. What file format gets produced (.lock.yml)",
+          "2. Why the compilation step exists (GitHub Actions requires YAML)",
+          "3. That compiled files are required for workflow execution",
+          "",
+          "New users often ask: \"I edited my workflow but it's not working\" — usually because they're not aware they need to recompile.",
+        ],
+        mark: [12],
+        note: "Delight opened this issue; Copilot fixed it in a merged pull request (#19988).",
+        href: "https://github.com/github/gh-aw/issues/19942",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/delight.md",
+          first: 25,
+          lines: [
+            "safe-outputs:",
+            "  create-issue:",
+            "    title-prefix: \"[delight] \"",
+            "    expires: 2d",
+            "    labels:",
+            "    - delight",
+            "    - cookie",
+            "    max: 1",
+          ],
+          mark: [28, 31, 32],
+          note: "At most one cookie-labelled issue per run, and it expires after two days.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32",
+        },
       },
       notes:
         "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and may file at most one issue per run, labelled cookie and expiring after two days; Issue Monster hands cookie issues to Copilot. Each fortune cookie on the slide is one real issue: cracked with its slip showing = closed by a merged Copilot pull request, dashed and whole = closed without one, plain outline = still open. Measured on gh-aw, snapshot 5 December 2026. January: 4 broad plan issues; all closed, none by a pull request. March to October: 13 one-file task issues grouped under a parent while the report lived in a discussion; Copilot merged 6, and 7 expired as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue holds the report and one or two one-file tasks; 4 of the 5 closed through merged Copilot pull requests, 3 to 10 hours after filing (median 7), and the one filed on 4 December is still open. After the last batch, click a gen 3 cookie to crack it.\nWhy: The issue is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turned findings into merges. Caveats: 5 issues in 5 days is a small sample; expiry closes unfixed issues as not planned, which is not a rejection; and each task names one file, yet the merged fixes touched 2 to 5 files. Titles are shortened.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
@@ -29230,21 +30072,40 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "issue",
         title: "Real accessibility audit step",
-        file: ".github/workflows/daily-multi-device-docs-tester.md",
-        first: 231,
+        file: "Issue #51530 · 🔍 Multi-Device Docs Testing Report - 2026-08-09",
+        outcome: "Fixed by Copilot · PR #51540 merged",
+        first: 27,
         lines: [
-          "For each device viewport, use playwright-cli to:",
-          '- Open browser with `--config "${{ github.workspace }}/.playwright/cli.config.json"` once per run',
-          "- Set viewport size and navigate to `http://localhost:4321/gh-aw/`",
-          "- Take screenshots and run accessibility audits",
-          "- Test interactions (navigation, search, buttons)",
-          "- Check for layout issues (overflow, truncation, broken layouts)",
+          "- iPhone 12 (390x844): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "- iPhone 12 Pro Max (428x926): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "- Pixel 5 (393x851): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "- Galaxy S21 (360x800): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "",
+          "#### Tablet Devices",
+          "- iPad (768x1024): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "- iPad Pro 11 (834x1194): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
         ],
-        mark: [233, 234],
-        note: "For each device viewport, the docs tester takes screenshots and runs accessibility audits.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236",
+        mark: [27],
+        note: "Multi-Device Docs Tester opened this issue; Copilot fixed it in a merged pull request (#51540).",
+        href: "https://github.com/github/gh-aw/issues/51530",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/daily-multi-device-docs-tester.md",
+          first: 231,
+          lines: [
+            "For each device viewport, use playwright-cli to:",
+            "- Open browser with `--config \"${{ github.workspace }}/.playwright/cli.config.json\"` once per run",
+            "- Set viewport size and navigate to `http://localhost:4321/gh-aw/`",
+            "- Take screenshots and run accessibility audits",
+            "- Test interactions (navigation, search, buttons)",
+            "- Check for layout issues (overflow, truncation, broken layouts)",
+          ],
+          mark: [233, 234],
+          note: "For each device viewport, the docs tester takes screenshots and runs accessibility audits.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236",
+        },
       },
       under: "improvers",
       notes:
@@ -29427,25 +30288,44 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "comment",
         title: "Real ADR write scope",
-        file: ".github/workflows/design-decision-gate.md",
-        first: 86,
+        file: "Comment on #82616 · Add opt-in linter for repeated regexp matching",
+        outcome: "On a merged pull request",
+        first: 26,
         lines: [
-          "safe-outputs:",
-          "  add-comment:",
-          "    max: 2",
-          "    hide-older-comments: true",
-          "  push-to-pull-request-branch:",
-          "    allowed-files:",
-          "      - docs/adr/**",
-          "    patch-format: bundle",
-          "    exclude-lock-yml: true",
-          "    ignore-missing-branch-failure: true",
+          "ADRs create a searchable, permanent record of **why** the codebase looks the way it does. Future contributors will thank you.",
+          "",
+          "An ADR must contain these four sections to be considered complete:",
+          "",
+          "- **Context** — What is the problem? What forces are at play?",
+          "- **Decision** — What did you decide? Why?",
+          "- **Alternatives Considered** — What else could have been done?",
+          "- **Consequences** — What are the trade-offs (positive and negative)?",
         ],
-        mark: [90, 91, 92],
-        note: "The gate may comment and push to the pull request branch, but only files under docs/adr.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95",
+        mark: [26],
+        note: "Design Decision Gate 🏗️ posted this comment; the pull request merged afterwards.",
+        href: "https://github.com/github/gh-aw/pull/82616#issuecomment-7294843618",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/design-decision-gate.md",
+          first: 86,
+          lines: [
+            "safe-outputs:",
+            "  add-comment:",
+            "    max: 2",
+            "    hide-older-comments: true",
+            "  push-to-pull-request-branch:",
+            "    allowed-files:",
+            "      - docs/adr/**",
+            "    patch-format: bundle",
+            "    exclude-lock-yml: true",
+            "    ignore-missing-branch-failure: true",
+          ],
+          mark: [90, 91, 92],
+          note: "The gate may comment and push to the pull request branch, but only files under docs/adr.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95",
+        },
       },
       under: "prr",
       notes:
@@ -31028,18 +31908,37 @@
     slides.push({
       group: "process",
       evidence: {
-        kind: "yaml",
+        kind: "pull",
         title: "Real dictation brief",
-        file: ".github/workflows/dictation-prompt.md",
-        first: 69,
+        file: "PR #21059 · [docs] Update dictation skill instructions",
+        outcome: "Merged",
+        first: 11,
         lines: [
-          "Create a concise dictation instruction file at `DICTATION.md` that:",
-          "1. Contains a glossary of exactly 256 project-specific terms extracted from documentation",
-          "2. Provides instructions for fixing speech-to-text errors (ambiguous terms, spacing, hyphenation)",
+          "- `staged-mode` — Preview execution mode",
+          "- `concurrency-group` — Job concurrency control",
+          "- `link-sub-issue` — Sub-issue linking",
+          "- `NDJSON`, `SARIF` — File formats used in workflows",
+          "- `guard-policy`, `min-integrity` — GitHub MCP guard policies",
+          "- `activation-job`, `agent-job` — Job type terminology",
+          "- `auto-close`, `trial-ops`, `spec-ops`, `task-ops`, `chat-ops` — Workflow patterns",
+          "- `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `api-target` — Custom API endpoints",
         ],
-        mark: [70, 71],
-        note: "A weekly workflow regenerates DICTATION.md with a 256-term glossary and rules for fixing speech-to-text errors.",
-        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71",
+        mark: [11],
+        note: "Dictation Prompt Generator opened this pull request; a maintainer merged it.",
+        href: "https://github.com/github/gh-aw/pull/21059",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/dictation-prompt.md",
+          first: 69,
+          lines: [
+            "Create a concise dictation instruction file at `DICTATION.md` that:",
+            "1. Contains a glossary of exactly 256 project-specific terms extracted from documentation",
+            "2. Provides instructions for fixing speech-to-text errors (ambiguous terms, spacing, hyphenation)",
+          ],
+          mark: [70, 71],
+          note: "A weekly workflow regenerates DICTATION.md with a 256-term glossary and rules for fixing speech-to-text errors.",
+          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71",
+        },
       },
       notes:
         "What: Illustrative: phrases come from gh-aw's real DICTATION.md, but grep counts and renames are synthetic, and the maintainer is the Mona avatar. Speech-to-text writes cash memory for cache-memory, so grep finds nothing. DICTATION.md, pasted into your dictation app, maps spoken forms to exact identifiers. A daily agent proposes speakable function names, and a weekly one adds new terms by pull request for the maintainer to review.\nWhy: Agents search exact tokens; dictation produces words. A shared glossary bridges them.\nWhen: Use it if you prompt agents by voice in a codebase full of compound identifiers.",

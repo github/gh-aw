@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flags, overlap, rank, signals, topicLabel, total, validate, worst } from "./rank.mjs";
+import { RUBRIC, deckBlocks, flags, merge, overlap, rank, signals, sourceOf, topicLabel, total, validate, worst, writeRanks } from "./rank.mjs";
+import { parseSlides } from "../build/slides.js";
 
 const rec = over => ({
   index: 1,
@@ -95,6 +96,70 @@ test("rank sorts worst first, breaks ties on thesis + arc, and worst skips heade
     worst(ranked, 1).map(r => r.id),
     ["b"]
   );
+});
+
+const DECK = ["const x = 1;", "  // A", "  {", "    slides.push({ enter() { a(); } });", "  }", "  // B", "  {", "    slides.push({ enter() { b(); } });", "  }", ""].join("\n");
+const MD = ["# Slides", "", "## Slides", "", "### S {#s}", "", "#### Summary", "", "One.", "", "#### Keywords", "", "k", "", "#### Captions", "", "- c", "- d", ""].join("\n");
+
+test("fingerprints hash the slide's deck block and slides-file fields, not its animated text", () => {
+  assert.equal(deckBlocks(DECK).length, 2);
+  assert.match(sourceOf(deckBlocks(DECK), "enter() { b(); }"), /\/\/ B|b\(\)/);
+  assert.equal(sourceOf(deckBlocks(DECK), "enter() {"), null);
+  const twins = deckBlocks(DECK.replaceAll(/[ab]\(\);/g, "go();").replace("// B\n  {", '// B\n  {\n    kicker("Two");'));
+  assert.match(sourceOf(twins, { methods: ["enter() { go(); }"], kicker: "Two" }), /kicker\("Two"\)/);
+  // runtime-helper slides (aw.concept): methods come from runtime.js, so the kicker alone picks the block
+  const helper = { methods: ["enter(dir) { vis.reset(); }"], kicker: "Two" };
+  assert.match(sourceOf(twins, helper), /kicker\("Two"\)/);
+  assert.equal(sourceOf(twins, { ...helper, kicker: "go();" }), null);
+  assert.equal(sourceOf(twins, { ...helper, kicker: null }), null);
+  const slides = [{ id: "s", heading: "S", captions: ["c", "d"], summary: "y" }];
+  const fp = (over, deck = DECK, sl = slides) => signals([rec({ source: { methods: ["enter() { a(); }"], kicker: null }, ...over })], sl, deck).records[0].fingerprint;
+  assert.match(fp(), /^[0-9a-f]{12}$/);
+  assert.equal(fp({ text: { first: "x", last: "day 7 of 21" }, marks: { svg: 1 } }), fp());
+  assert.notEqual(fp({}, DECK.replace("a();", "a(1);")), fp());
+  assert.equal(fp({}, DECK.replace("b();", "b(1);")), fp());
+  assert.notEqual(fp({}, DECK, [{ ...slides[0], captions: ["c", "e"] }]), fp());
+});
+
+test("signals cache a stored Rank only for a resolved block, the current rubric and without --fresh", () => {
+  const source = { methods: ["enter() { a(); }"], kicker: null };
+  const run = (over = {}, rubric = RUBRIC, opts) => {
+    const base = signals([rec({ source, ...over })], [{ id: "s", heading: "S", captions: [], summary: "y" }], DECK).records[0];
+    const slides = [{ id: "s", heading: "S", captions: [], summary: "y", rank: { fingerprint: base.fingerprint, rubric } }];
+    return signals([rec({ source, ...over })], slides, DECK, opts).records[0];
+  };
+  assert.equal(run().cached, true);
+  assert.equal(run({}, RUBRIC - 1).cached, false);
+  assert.equal(run({}, RUBRIC, { fresh: true }).cached, false);
+  const tie = run({ source: { methods: ["enter() {"], kicker: null } });
+  assert.equal(tie.unresolved, true);
+  assert.equal(tie.cached, false);
+});
+
+test("store writes a parseable Rank field; rank reuses only current stored ranks", () => {
+  const scored = { scores: { ...full, evidence: null, voice: 1 }, fingerprint: "0123456789ab", rubric: 1, ranked: "2026-12-06", why: "Captions | recite the slide.", fix: "Cut the printed sentence." };
+  const text = writeRanks(MD, new Map([["s", scored]]));
+  const [slide] = parseSlides(text);
+  assert.deepEqual(slide.rank, { total: 93, ...scored });
+  assert.equal(writeRanks(text, new Map([["s", { ...scored, ranked: "2026-12-07" }]])).match(/#### Rank/g).length, 1);
+  assert.equal(parseSlides(writeRanks(text, new Map([["s", { ...scored, ranked: "2026-12-07" }]])))[0].rank.ranked, "2026-12-07");
+  assert.throws(() => parseSlides(text.replace("evidence -", "evidence 4")), /Rank evidence for "S" must be 0–3/);
+  assert.throws(() => parseSlides(text.replace("thesis 3, ", "")), /missing Rank criteria for "S": thesis/);
+  assert.throws(() => parseSlides(text.replace("0123456789ab", "abc")), /fingerprint/);
+  assert.throws(() => parseSlides(text.replace("rubric: 1\n", "")), /missing Rank rubric/);
+  const records = [
+    { id: "s", kind: "slide", cached: true },
+    { id: "t", kind: "slide", cached: false },
+  ];
+  const fresh = [{ id: "t", scores: full }];
+  assert.deepEqual(
+    merge(records, fresh, [slide, { id: "t", rank: slide.rank }]).map(r => [r.id, r.cached ?? null]),
+    [
+      ["t", null],
+      ["s", "2026-12-06"],
+    ]
+  );
+  assert.deepEqual(merge([{ ...records[0], cached: false }], [], [slide]), []);
 });
 
 test("receiver keeps names inside its folder and decodes data URLs", async () => {

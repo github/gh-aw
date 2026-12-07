@@ -14,6 +14,7 @@ Rules inspect parsed workflow ASTs and return structured diagnostics. The runner
 | `CommitVerifier` | Optional `Input` dependency that reports `CommitReachability` for SHA-pinned remote references. The package performs no I/O; a nil verifier disables `impostor-commit`. |
 | `Rule` | Rule identifier, description, severity, applicable AST targets, and check function. |
 | `Diagnostic`, `RelatedLocation` | Structured, value-safe lint findings and associated source locations. |
+| `ActionAdvisory` | One GitHub Security Advisory matching an action reference. |
 | `Runner`, `New` | Validates and constructs a runner from custom rules. |
 | `Runner.Rules` | Returns a copy of the runner's registered rules. |
 | `Runner.Select` | Creates a runner containing selected rule IDs; unknown IDs are errors. |
