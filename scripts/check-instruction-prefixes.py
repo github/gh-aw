@@ -27,6 +27,8 @@ ENTRY_POINTS = (
     ".github/aw/create-agentic-workflow-evaluation.md",
     ".github/aw/create-agentic-workflow-validation.md",
     ".github/aw/update-agentic-workflow.md",
+    ".github/aw/upgrade-agentic-workflows.md",
+    ".github/aw/upgrade-playbook.md",
     ".github/aw/debug-agentic-workflow.md",
     ".github/aw/create-shared-agentic-workflow.md",
 )

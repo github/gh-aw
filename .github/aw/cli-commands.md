@@ -256,7 +256,9 @@ gh aw experiments analyze <workflow> --repo owner/repo  # Analyze in another rep
 ---
 ### `gh aw fix`
 
-Apply automatic codemods to fix deprecated fields in workflow files.
+Preview or apply automatic codemods to fix deprecated fields in workflow files.
+Writing can also refresh dispatcher instructions and remove legacy agent files;
+see [upgrade-playbook.md](upgrade-playbook.md) before applying changes.
 
 ```bash
 gh aw fix                   # Preview changes (dry run)
@@ -301,7 +303,7 @@ gh aw add <workflow-url>
 ---
 ### `gh aw update`
 
-Update imported shared workflow components.
+Update source-managed workflows or installed packages from their upstream sources.
 
 ```bash
 gh aw update                                # Update all workflows from source

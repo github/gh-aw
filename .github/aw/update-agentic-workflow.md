@@ -33,7 +33,9 @@ Load these additional files only when relevant:
 
 ## Scope
 
-This prompt is for **updating existing workflows only**. For new workflows, use the creator prompt.
+This prompt is for authored changes to existing workflows. For gh-aw upgrades,
+source refreshes, or deprecation fixes, follow [upgrade-playbook.md](upgrade-playbook.md).
+For new workflows, use the creator prompt.
 
 ## Start the Conversation
 

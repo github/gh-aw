@@ -101,6 +101,7 @@
   "triggers.md",
   "update-agentic-workflow.md",
   "upgrade-agentic-workflows.md",
+  "upgrade-playbook.md",
   "visual-regression.md",
   "work-queue.md",
   "workflow-constraints.md",
