@@ -576,6 +576,10 @@ Flagged forms:
 - `Number.parseInt(value)`
 - `globalThis.parseInt(value)`
 
+The rule also rejects statically known invalid radices, including values that coerce to zero and enable implicit base detection. Dynamic radix expressions are not evaluated; global-object paths such as `globalThis.Number.NaN`, `window.Number.NaN`, and `global.Number.NaN` are not checked.
+
+Optional calls and direct `.call` invocations are checked. `.apply` is checked when its argument list is an array literal without relevant spreads; unknown argument lists are out of scope. Aliases, destructured references, and `self.parseInt` are out of scope.
+
 Why: omitting the radix allows implicit base detection, which can silently accept prefixes such as `0x`.
 
 ### `require-nan-check-after-env-numeric-parse`

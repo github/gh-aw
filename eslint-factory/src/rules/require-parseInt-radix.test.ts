@@ -88,6 +88,17 @@ describe("require-parseInt-radix", () => {
         `const global = { parseInt(value) { return value; } }; global.parseInt(value);`,
         `function f(undefined) { parseInt(str, undefined); }`,
         `const NaN = 10; parseInt(str, NaN);`,
+        `function f(Infinity) { parseInt(str, Infinity); parseInt(str, -Infinity); }`,
+        `function f(Number) { parseInt(str, Number.NaN); parseInt(str, Number.POSITIVE_INFINITY); parseInt(str, Number.NEGATIVE_INFINITY); }`,
+        `function f(Number) { parseInt(str, Number?.NaN); }`,
+        `parseInt(str, Number?.[radix]);`,
+        `parseInt(str, globalThis.Number.NaN);`,
+        `parseInt(str, window.Number.POSITIVE_INFINITY);`,
+        `parseInt(str, global.Number.NEGATIVE_INFINITY);`,
+        `function f(globalThis) { parseInt(str, globalThis.Number.NaN); }`,
+        `parseInt?.(str, 10);`,
+        `Number?.parseInt(str, 10);`,
+        `self.parseInt(str);`,
         `function f(parseInt) { (0, parseInt)(str); }`,
         `function f(Number) { (0, Number[\`parseInt\`])(str); }`,
         `function f(parseInt) { parseInt.call(null, str); }`,
@@ -104,6 +115,14 @@ describe("require-parseInt-radix", () => {
         {
           code: `parseInt(str);`,
           errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+        },
+        {
+          code: `parseInt?.(str);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt?.(str, 10);` }] }],
+        },
+        {
+          code: `Number?.parseInt(str);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `Number?.parseInt(str, 10);` }] }],
         },
         {
           code: `parseInt(str.trim());`,
@@ -366,11 +385,41 @@ describe("require-parseInt-radix", () => {
     cjsRuleTester.run("require-parseInt-radix", requireParseIntRadixRule, {
       valid: [],
       invalid: [
-        { code: `parseInt(str, undefined);`, errors: [{ messageId: "invalidRadix", data: { reason: "the value causes implicit base detection" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
-        { code: `parseInt(str, NaN);`, errors: [{ messageId: "invalidRadix", data: { reason: "the value causes implicit base detection" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
-        { code: `parseInt(str, 37);`, errors: [{ messageId: "invalidRadix", data: { reason: "the value is outside the range 2..36" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
-        { code: `parseInt(str, 10n);`, errors: [{ messageId: "invalidRadix", data: { reason: "BigInt is not coercible to a number" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
+        {
+          code: `parseInt(str, undefined);`,
+          errors: [{ messageId: "invalidRadix", data: { radix: "undefined", reason: "the value causes implicit base detection" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+        },
+        { code: `parseInt(str, NaN);`, errors: [{ messageId: "invalidRadix", data: { radix: "NaN", reason: "the value causes implicit base detection" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
+        { code: `parseInt(str, 37);`, errors: [{ messageId: "invalidRadix", data: { radix: "37", reason: "the value is outside the range 2..36" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
+        { code: `parseInt(str, 10n);`, errors: [{ messageId: "invalidRadix", data: { radix: "10n", reason: "BigInt is not coercible to a number" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }] },
       ],
+    });
+  });
+
+  it("rejects unshadowed non-finite radices", () => {
+    const radices = [
+      "Infinity",
+      "-Infinity",
+      "+Infinity",
+      "Number.NaN",
+      "Number.POSITIVE_INFINITY",
+      "Number.NEGATIVE_INFINITY",
+      'Number["NaN"]',
+      "Number[`POSITIVE_INFINITY`]",
+      "-Number.NEGATIVE_INFINITY",
+      "Number?.NaN",
+      "Number?.POSITIVE_INFINITY",
+      "Number?.NEGATIVE_INFINITY",
+      'Number?.["NaN"]',
+      "-Number?.NaN",
+      "(Number?.NaN) + 1",
+    ];
+    cjsRuleTester.run("require-parseInt-radix", requireParseIntRadixRule, {
+      valid: [],
+      invalid: radices.map(radix => ({
+        code: `parseInt(str, ${radix});`,
+        errors: [{ messageId: "invalidRadix", data: { radix, reason: "the value causes implicit base detection" }, suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10);` }] }],
+      })),
     });
   });
 
