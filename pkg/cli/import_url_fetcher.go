@@ -175,7 +175,7 @@ func canonicalContentType(raw string) string {
 			var parts []string
 			start := 0
 			quoted, escaped := false, false
-			for i := 0; i < len(raw); i++ {
+			for i := range len(raw) {
 				switch {
 				case escaped:
 					escaped = false
