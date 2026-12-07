@@ -128,6 +128,37 @@ describe("no-path-startswith-without-separator", () => {
     });
   });
 
+  it("tracks bare path values through aliases and writes", () => {
+    ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
+      valid: [
+        `const path = require("path"); const root = path.resolve(base); function f(root) { return dest.startsWith(root); }`,
+        `const path = require("path"); const root = path.join(base, path.sep); const prefix = root; dest.startsWith(prefix);`,
+        `const path = require("path"); let root = path.resolve(base); root += path.sep; dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); root = root + path.sep; dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); root = path.join(base, path.sep); dest.startsWith(root);`,
+        `const path = require("path"); let root = "prefix"; dest.startsWith(root); root = path.resolve(base);`,
+        `const path = require("path"); let root = path.resolve(base); root += path.sep; dest.startsWith(root); root = other;`,
+      ],
+      invalid: [
+        `const path = require("path"); const root = path.resolve(base); const prefix = root; dest.startsWith(prefix);`,
+        `const { resolve: r } = require("node:path"); const root = r(base); const prefix = root; dest.startsWith(prefix);`,
+        `const p = require("node:path"); let root = p.posix.join(base); dest.startsWith(root); root = other;`,
+        `const p = require("path"); let root = p.win32.normalize(base); root = other; dest.startsWith(root);`,
+        `const path = require("path"); let root; root = path.resolve(base); dest.startsWith(root);`,
+        `const path = require("path"); var root = other; var root = path.resolve(base); dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); if (condition) root = root + path.sep; dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); dest.startsWith(root); root = root + path.sep;`,
+        `const path = require("path"); let root = path.resolve(base); root = root + path.sep; root = path.resolve(other); dest.startsWith(root);`,
+        `const path = require("path"); let root = path.posix.resolve(base); root = path.win32.join(base, path.win32.sep); dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); while (condition) { root = root + path.sep; } dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); root += path.sep; root = root.slice(0, -1); dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); root += path.sep; root &&= path.resolve(other); dest.startsWith(root);`,
+        `const path = require("path"); let root = "prefix"; while (condition) { dest.startsWith(root); root = path.resolve(base); }`,
+        `const path = require("path"); let root = path.resolve(base); const prefix = root; root += path.sep; dest.startsWith(prefix);`,
+      ].map(code => ({ code, errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }] })),
+    });
+  });
+
   it("reports unresolved roots only for path-derived receivers", () => {
     ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
       valid: [
@@ -148,6 +179,63 @@ describe("no-path-startswith-without-separator", () => {
         `function f(file, opts) { const target = path.normalize(file); return target.startsWith(opts.root); }`,
         `function f(file) { const root = getRoot(); return path.resolve(file).startsWith(root); }`,
         `function f(file) { return path.resolve(file).startsWith(root); }`,
+      ].map(code => ({ code: `const path = require("path"); ${code}`, errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }] })),
+    });
+  });
+
+  it("orders prefix writes without crossing deferred execution boundaries", () => {
+    ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
+      valid: [
+        `var root = "prefix"; dest.startsWith(root); var root = path.resolve(base);`,
+        `let root = path.resolve(base); root = root.endsWith(path.sep) ? root : root + path.sep; dest.startsWith(root);`,
+        `let root = path.resolve(base); root += path.sep; if (ok) { dest.startsWith(root); }`,
+        `let root = path.resolve(base); if (ok) root = other; root += path.sep; dest.startsWith(root);`,
+        `let root = path.resolve(base); if (ok) { root = other; } root += path.sep; dest.startsWith(root);`,
+        `let root = path.resolve(base); { root += path.sep; } dest.startsWith(root);`,
+        `function check() { let root = path.resolve(base); root += path.sep; if (ok) { dest.startsWith(root); } }`,
+        `let root = path.resolve(base); root += path.sep; path.resolve(file).startsWith(root);`,
+        `let root = path.resolve(base); root += path.sep; if (ok) { path.resolve(file).startsWith(root); }`,
+        `let root = path.resolve(base); root += path.sep; const prefix = root; root = path.resolve(other); dest.startsWith(prefix);`,
+        `let root = path.resolve(base); root += path.sep; const prefix = root; root = path.resolve(other); path.resolve(file).startsWith(prefix);`,
+        `let root = path.join(base, path.sep); const prefix = root; root = root.slice(0, -1); path.resolve(file).startsWith(prefix);`,
+        `let root = path.join(base, path.sep); const prefix = root; root = root.slice(0, -1); dest.startsWith(prefix);`,
+        `let root = path.join(base, path.sep); root = root.slice(0, -1); root += path.sep; dest.startsWith(root);`,
+        `let root = path.resolve(base) + path.sep; dest.startsWith(root); path.resolve(file).startsWith(root);`,
+        "let root = `${path.resolve(base)}${path.sep}`; dest.startsWith(root); path.resolve(file).startsWith(root);",
+        `let root = "prefix"; if (ok) { dest.startsWith(root); } root = path.resolve(base);`,
+        `let root = "prefix"; class Check { prefix = dest.startsWith(root); }`,
+      ].map(code => `const path = require("path"); ${code}`),
+      invalid: [
+        `let root; const check = () => dest.startsWith(root); root = path.resolve(base); check();`,
+        `let root; const check = function () { return dest.startsWith(root); }; root = path.resolve(base); check();`,
+        `let root; function check() { return dest.startsWith(root); } root = path.resolve(base); check();`,
+        `let root = path.resolve(base); root += path.sep; const check = () => dest.startsWith(root); root = path.resolve(other); check();`,
+        `let root; class Check { prefix = dest.startsWith(root); } root = path.resolve(base); new Check();`,
+        `let root = path.resolve(base); root += path.sep; class Check { prefix = dest.startsWith(root); } root = path.resolve(other); new Check();`,
+        `var root = path.resolve(base); root += path.sep; var root = root.slice(0, -1); dest.startsWith(root);`,
+        `let root = path.resolve(base); root = (dest.startsWith(root) ? root : fallback) + path.sep;`,
+        `let root = path.resolve(base); root += (dest.startsWith(root) ? "" : "") + path.sep;`,
+        `let root; root ??= path.resolve(base); dest.startsWith(root);`,
+        `let root; root ||= path.resolve(base); dest.startsWith(root);`,
+        `let root = "prefix"; root &&= path.resolve(base); dest.startsWith(root);`,
+        `let root = path.join(base, path.sep); root = root.slice(0, -1); dest.startsWith(root);`,
+        `let root = path.normalize("/repo/"); root = root.slice(0, -1); dest.startsWith(root);`,
+        `let root = path.resolve(base) + path.sep; root = root.slice(0, -1); dest.startsWith(root);`,
+        "let root = `${path.resolve(base)}${path.sep}`; root = root.slice(0, -1); dest.startsWith(root);",
+        `let root = path.resolve("/"); root = other; dest.startsWith(root);`,
+        `let root = "x"; ({ root } = { root: path.resolve(base) }); dest.startsWith(root);`,
+        `let root = "x"; [root] = [path.resolve(base)]; dest.startsWith(root);`,
+        `let root = "x"; ({ root } = roots); dest.startsWith(root);`,
+        `let root = "x"; [root] = roots; dest.startsWith(root);`,
+        `let root = "x"; for (root of roots) { dest.startsWith(root); }`,
+        `let root = "x"; for (root in roots) { dest.startsWith(root); }`,
+        `for (const root of roots) { dest.startsWith(root); }`,
+        `for (let root in roots) { dest.startsWith(root); }`,
+        `let root = path.join(base, path.sep); for (root of roots) {} dest.startsWith(root);`,
+        `let root = path.resolve(base); if (ok) { root += path.sep; } dest.startsWith(root);`,
+        `let root = path.resolve(base); root += path.sep; if (ok) { root = other; } dest.startsWith(root);`,
+        `let root = path.resolve(base); const prefix = root; root += path.sep; path.resolve(file).startsWith(prefix);`,
+        `let root = path.resolve(base); root += path.sep; while (ok) { dest.startsWith(root); root = other; }`,
       ].map(code => ({ code: `const path = require("path"); ${code}`, errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }] })),
     });
   });

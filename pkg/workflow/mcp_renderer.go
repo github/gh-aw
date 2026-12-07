@@ -167,7 +167,7 @@ func RenderJSONMCPConfig( //nolint:largefunc // Existing renderer keeps MCP JSON
 		case lspMCPServerName:
 			if len(workflowData.lspMCPExtensions) > 0 {
 				if err := renderLSPMCP(&configBuilder, workflowData, isLast); err != nil {
-					return fmt.Errorf("render read-only LSP MCP: %w", err)
+					return fmt.Errorf("render LSP MCP: %w", err)
 				}
 			} else {
 				HandleCustomMCPToolInSwitch(&configBuilder, toolName, tools, isLast, options.Renderers.RenderCustomMCPConfig)

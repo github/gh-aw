@@ -53,6 +53,7 @@
     fallback: { minHeight: 48, clear: 0.5 }, // draft-mode assumptions for unknown minimum size / clear space
     mode: "auto",
     maxVisible: Infinity,
+    reserve: null, // { w, h } stage px kept clear at the centre of the content rect
     anchors: [], // brand ids kept on screen from recognition to the end (never rotated)
     waves: null, // explicit reveal group sizes, e.g. [3, 8, 24]
     entrance: "universe",
@@ -83,6 +84,7 @@
       exposure: 2.4, // full-opacity time per logo when throughput starts
       exposureMin: 1.2, // floor as turnover accelerates (each wave multiplies exposure and swaps by rotateAccelerate); validated per logo
       rotateEvery: null, // throughput interval; null derives it from exposure and the group count
+      overlap: false, // start the next rotation group while earlier swaps are still fading
       rotateAccelerate: 0.93,
       throughput: "auto", // throughput seconds, or "auto": until every brand has been shown, capped by throughputMax
       throughputMax: 180, // brands beyond the budget are reported in notes, never shrunk to fit or skipped silently
@@ -101,6 +103,8 @@
   // ---------- helpers ----------
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const EPS = 1e-6;
+  // Keep rotation groups renderably spaced even after acceleration on long queues.
+  const OVERLAP_EVERY_MIN = 0.05;
   const isObj = v => v && typeof v === "object" && !Array.isArray(v);
   const merge = (a, b) => {
     const out = { ...a };
@@ -155,6 +159,11 @@
     inCubic: t => t * t * t,
   };
   const easing = e => (Array.isArray(e) ? bezier(...e) : EASINGS[e] || EASINGS.inOutCubic);
+  const timelineEase = o => {
+    const ease = easing(o.easing);
+    // A custom curve can overshoot the reserved layout's swept bounds.
+    return o.reserve != null && Array.isArray(o.easing) ? t => clamp(ease(t), 0, 1) : ease;
+  };
 
   /** WCAG contrast ratio of a #RRGGBB colour against white. */
   const contrast = (hex, bg = "#FFFFFF") => {
@@ -442,8 +451,39 @@
     const content = { x: o.margin, y: top, w: W - 2 * o.margin, h: H - top - bottom };
     const obstacles = [];
     if (o.title) obstacles.push({ kind: "title", x: o.margin, y: o.margin * 0.5, w: W - 2 * o.margin, h: o.titleBand });
+    const R = reserveRect(o, content);
+    if (R) obstacles.push({ kind: "reserve", ...R });
     return { W, H, content, obstacles };
   }
+
+  const isSize = v => Number.isFinite(v) && v > 0;
+  const reserveRect = (o, content) => {
+    const r = o.reserve;
+    if (r == null) return null;
+    if (!isObj(r) || !isSize(r.w) || !isSize(r.h)) throw new Error("BrandGrid: reserve must be null or { w, h } with positive finite numbers");
+    return { x: content.x + (content.w - r.w) / 2, y: content.y + (content.h - r.h) / 2, w: r.w, h: r.h };
+  };
+  const hitsRect = (R, x0, y0, x1, y1) => !!R && x0 <= R.x + R.w && x1 >= R.x && y0 <= R.y + R.h && y1 >= R.y;
+  // The centre and size may ease independently, so bound the path at the larger of the two sizes.
+  const sweepHits = (R, ax, ay, bx, by, hw, hh) => hitsRect(R, Math.min(ax, bx) - hw, Math.min(ay, by) - hh, Math.max(ax, bx) + hw, Math.max(ay, by) + hh);
+
+  const centredGrid = (content, cols, rows, cw, ch) => ({
+    cols,
+    rows,
+    cw,
+    ch,
+    x0: content.x + (content.w - cw * cols) / 2,
+    y0: content.y + (content.h - ch * rows) / 2,
+  });
+  const cellHits = (R, { x0, y0, cw, ch }, c, r) => hitsRect(R, x0 + c * cw, y0 + r * ch, x0 + (c + 1) * cw, y0 + (r + 1) * ch);
+  const freeCells = ({ cols, rows, cw, ch, x0, y0 }, R) => {
+    if (!R) return cols * rows;
+    let blockedCols = 0,
+      blockedRows = 0;
+    for (let c = 0; c < cols; c++) if (x0 + c * cw <= R.x + R.w && x0 + (c + 1) * cw >= R.x) blockedCols++;
+    for (let r = 0; r < rows; r++) if (y0 + r * ch <= R.y + R.h && y0 + (r + 1) * ch >= R.y) blockedRows++;
+    return cols * rows - blockedCols * blockedRows;
+  };
 
   /** Requirement cell and simultaneous capacity for a brand pool inside the content rect. */
   function capacity(brands, options = {}) {
@@ -457,36 +497,53 @@
     }
     if (!brands.length) return { cols: 0, rows: 0, capacity: 0, cell: { w: 0, h: 0 }, content: f.content };
     const cols = Math.floor(f.content.w / rw + EPS), rows = Math.floor(f.content.h / rh + EPS);
-    return { cols, rows, capacity: Math.max(0, Math.floor(cols * rows * clamp(o.density, 0.05, 1) + EPS)), cell: { w: rw, h: rh }, content: f.content };
+    const free = freeCells(centredGrid(f.content, cols, rows, rw, rh), reserveRect(o, f.content));
+    return { cols, rows, capacity: Math.max(0, Math.floor(free * clamp(o.density, 0.05, 1) + EPS)), cell: { w: rw, h: rh }, content: f.content };
   }
 
   /** Grid (cols x rows, cell size) that maximises logo size for k logos while every cell holds the requirement box. */
   function gridFor(k, req, rep, o, content) {
-    let best = null;
-    for (let c = 1; c <= k; c++) {
-      const r = Math.ceil(k / c);
-      if (c * req.w > content.w + EPS || r * req.h > content.h + EPS) continue;
-      const cw0 = content.w / c, ch0 = content.h / r;
-      const hFit = Math.min(fitHeight(rep, cw0, ch0, o.spacing), o.maxLogoHeight, o.maxLogoWidth / rep.aspect);
-      const score = hFit * 1000 - (c * r - k);
-      if (!best || score > best.score + EPS) best = { cols: c, rows: r, score, hFit };
-    }
+    const R = reserveRect(o, content);
+    const cap = (w, h) => Math.min(fitHeight(rep, w, h, o.spacing), o.maxLogoHeight, o.maxLogoWidth / rep.aspect);
+    const compact = (c, r, hFit) => {
+      // Cap each cell at the fitted logo plus its clear space and padding.
+      const c0 = clearOf(rep, hFit);
+      const cw = Math.max(req.w, Math.min(content.w / c, rep.aspect * hFit + 2 * c0 + 2 * o.spacing + 0.35 * hFit));
+      const ch = Math.max(req.h, Math.min(content.h / r, hFit + 2 * c0 + 2 * o.spacing + 0.35 * hFit));
+      return centredGrid(content, c, r, cw, ch);
+    };
+    const find = tight => {
+      let best = null;
+      const cmax = R ? Math.floor(content.w / req.w + EPS) : k;
+      for (let c = 1; c <= cmax && c * req.w <= content.w + EPS; c++) {
+        for (let r = Math.ceil(k / c); r * req.h <= content.h + EPS; r++) {
+          const hFit = tight ? cap(req.w, req.h) : cap(content.w / c, content.h / r);
+          const g = R && (tight ? centredGrid(content, c, r, req.w, req.h) : compact(c, r, hFit));
+          const free = g ? freeCells(g, R) : c * r;
+          if (free < k) continue;
+          const score = hFit * 1000 - (free - k);
+          if (!best || score > best.score + EPS) best = { c, r, score, hFit, g };
+          break;
+        }
+      }
+      return best;
+    };
+    const best = find(false) ?? (R && find(true));
     if (!best) return null;
-    // compact: cells no larger than the logo they hold at its cap plus clear space, centred in the content rect
-    const c0 = clearOf(rep, best.hFit);
-    const cw = Math.max(req.w, Math.min(content.w / best.cols, rep.aspect * best.hFit + 2 * c0 + 2 * o.spacing + 0.35 * best.hFit));
-    const ch = Math.max(req.h, Math.min(content.h / best.rows, best.hFit + 2 * c0 + 2 * o.spacing + 0.35 * best.hFit));
-    const x0 = content.x + (content.w - cw * best.cols) / 2, y0 = content.y + (content.h - ch * best.rows) / 2;
-    const cx = content.x + content.w / 2, cy = content.y + content.h / 2;
+    const g = best.g || compact(best.c, best.r, best.hFit);
+    const { cols, rows, cw, ch, x0, y0 } = g;
+    const cx = content.x + content.w / 2,
+      cy = content.y + content.h / 2;
     const cells = [];
-    for (let r = 0; r < best.rows; r++)
-      for (let c = 0; c < best.cols; c++) {
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        if (R && cellHits(R, g, c, r)) continue;
         const x = x0 + c * cw + cw / 2, y = y0 + r * ch + ch / 2;
         cells.push({ col: c, row: r, cx: x, cy: y, d: Math.hypot((x - cx) / content.w, (y - cy) / content.h), ang: Math.atan2(y - cy, x - cx) });
       }
     // centre-out: the first brands (the most prominent) take the cells closest to the centre
     cells.sort((a, b) => a.d - b.d || a.ang - b.ang);
-    return { cols: best.cols, rows: best.rows, cw, ch, cells: cells.slice(0, k), all: cells };
+    return { cols, rows, cw, ch, cells: cells.slice(0, k), all: cells };
   }
 
   /** Optical sizing: equal visual area where the cell allows it, never below the brand minimum. */
@@ -804,8 +861,9 @@
     const o = merge(DEFAULTS, options);
     o.synthetic = brands.some(b => b.synthetic);
     const T = o.timing;
-    const ease = easing(o.easing);
+    const ease = timelineEase(o);
     const f = frame(o);
+    const R = reserveRect(o, f.content);
     const notes = [];
     if (!ENTRANCES.includes(o.entrance)) throw new Error(`BrandGrid: unknown entrance "${o.entrance}"`);
     if (!EXITS.includes(o.exit)) throw new Error(`BrandGrid: unknown exit "${o.exit}"`);
@@ -852,6 +910,13 @@
       return step;
     };
     const centre = { x: f.content.x + f.content.w / 2, y: f.content.y + f.content.h / 2 };
+    const crossesReserve = (b, a, z) => {
+      if (!R) return false;
+      const h = Math.max(a.h, z.h),
+        c = clearOf(b, h);
+      return sweepHits(R, a.x + a.w / 2, a.y + a.h / 2, z.x + z.w / 2, z.y + z.h / 2, (b.aspect * h) / 2 + c, h / 2 + c);
+    };
+    const safeDrift = (id, r, drift) => (R && drift && crossesReserve(byId.get(id), r, shift(r, drift, 1)) ? null : drift);
     const entranceDelays = (ids, rects, rand) => {
       const keys = new Map();
       for (const id of ids) {
@@ -882,7 +947,7 @@
         if (!cur.has(b.id)) continue;
         const from = cur.get(b.id), to = rects.get(b.id);
         if (sameRect(from, to)) items.set(b.id, { kind: "stay", to });
-        else if (b.allow.move && (b.allow.scale || Math.abs(from.h - to.h) < 0.01)) items.set(b.id, { kind: "move", from, to, delay: 0, dur: T.move });
+        else if (b.allow.move && (b.allow.scale || Math.abs(from.h - to.h) < 0.01) && !crossesReserve(b, from, to)) items.set(b.id, { kind: "move", from, to, delay: 0, dur: T.move });
         else items.set(b.id, { kind: "swap", from, to, delay: 0, dur: T.move + 0.2, out: Math.min(T.swapOut, T.move / 2), in: Math.min(T.swapIn, T.move / 2) });
       }
       const delays = entranceDelays(fresh, rects, rand);
@@ -890,7 +955,7 @@
       const addEnters = at => {
         for (const id of fresh) {
           const r = rects.get(id);
-          items.set(id, { kind: "enter", to: r, delay: at + delays.get(id), dur: T.fade, drift: entranceDrift(r) });
+          items.set(id, { kind: "enter", to: r, delay: at + delays.get(id), dur: T.fade, drift: safeDrift(id, r, entranceDrift(r)) });
         }
       };
       addEnters(enterAt);
@@ -954,9 +1019,10 @@
       const keep = new Map([...cur].filter(([, r]) => r.cell.row === keepRow));
       const keepClear = [...keep].map(([id, r]) => {
         const c = clearOf(byId.get(id), r.h);
-        return [r.x - c, r.y - c, r.x + r.w + c, r.y + r.h + c];
+        return { x: r.x - c, y: r.y - c, w: r.w + 2 * c, h: r.h + 2 * c, right: r.x + r.w + c, bottom: r.y + r.h + c };
       });
-      const band = [Math.min(...keepClear.map(r => r[1])), Math.max(...keepClear.map(r => r[3]))];
+      const band = [Math.min(...keepClear.map(r => r.y)), Math.max(...keepClear.map(r => r.bottom))];
+      const unitObstacles = R ? [R, ...keepClear] : [];
       const gridIds = [...cur.keys()].filter(id => !keep.has(id));
       // unit slots: largest pitch where every other brand gets a square; outer slots (O) clear of the logo band take
       // the condensing grid and the row fill, inner slots (I) clear of the logos' clear space fill last
@@ -971,10 +1037,11 @@
           const inBand = sy + hs > band[0] && sy - hs < band[1];
           for (let i = 0; i < cols; i++) {
             const sx = x0 + i * p;
+            if (R && hitsRect(R, sx - hs, sy - hs, sx + hs, sy + hs)) continue;
             if (!inBand) {
               nO++;
               if (build) O.push([sx, sy]);
-            } else if (!keepClear.some(r => sx + hs > r[0] && sx - hs < r[2] && sy + hs > r[1] && sy - hs < r[3])) {
+            } else if (!keepClear.some(r => sx + hs > r.x && sx - hs < r.right && sy + hs > r.y && sy - hs < r.bottom)) {
               nI++;
               if (build) I.push([sx, sy]);
             }
@@ -1065,7 +1132,13 @@
       gOrder.forEach((g, n) => {
         const it = dItems.get(g.id);
         const ma = tZ + 0.2 * T.zoom * (n / Math.max(1, gOrder.length - 1));
-        addUnit(byId.get(g.id), 0, tD + it.delay + it.dur + 0.005, 0.2, ma, ma + 0.8 * T.zoom, g.cx, g.cy, Math.max(S.s, Math.min(g.r.w, g.r.h) * 0.5), g.slot);
+        const side = Math.max(S.s, Math.min(g.r.w, g.r.h) * 0.5);
+        const [x, y] = g.slot;
+        const half = side / 2;
+        // A square that cannot pull back safely fades into its slot after the departing logos have cleared it.
+        const jumps = R && (side > Math.min(g.r.w, g.r.h) || unitObstacles.some(ob => sweepHits(ob, g.cx, g.cy, x, y, half, half)));
+        const ta = tD + it.delay + it.dur + 0.005;
+        addUnit(byId.get(g.id), 0, jumps ? Math.max(ta, ma) : ta, 0.2, ma, ma + 0.8 * T.zoom, jumps ? x : g.cx, jumps ? y : g.cy, jumps ? S.s : side, g.slot);
       });
       // the rest fill the grid row by row outward from the logo band (above and below together), each row wiping
       // left to right; rows start ever sooner after one another, so the front is a stepped diagonal that accelerates
@@ -1132,24 +1205,42 @@
       const swapK = () => Math.max(0.5, exp / T.exposure);
       const swapTimeOf = () => (T.swapOut + T.swapIn + T.waveSpread * 0.5) * swapK();
       const minEveryOf = () => Math.max(0.35, (exp + swapTimeOf()) / Math.max(1, G));
-      let every = Math.max(minEveryOf(), T.rotateEvery ?? Math.max(minEveryOf(), 1.6));
+      const explicitOverlap = T.overlap && T.rotateEvery > 0;
+      let every = explicitOverlap ? Math.max(OVERLAP_EVERY_MIN, T.rotateEvery) : Math.max(minEveryOf(), T.rotateEvery ?? 1.6);
       let gi = 0;
       // when each visible logo became fully visible (expansion entrants included), so no rotation cuts its exposure
       const fullAt = new Map();
-      for (const st of steps)
-        for (const [id, it] of st.items) if (it.kind === "enter" || it.kind === "move") fullAt.set(id, st.t0 + (it.delay || 0) + (it.dur || 0));
-      const budget = T.throughput === "auto" || T.throughput == null ? T.throughputMax ?? 180 : T.throughput;
+      for (const st of steps) for (const [id, it] of st.items) if (it.kind === "enter" || it.kind === "move" || (T.overlap && it.kind === "swap")) fullAt.set(id, st.t0 + (it.delay || 0) + (it.dur || 0));
+      const budget = T.throughput === "auto" || T.throughput == null ? (T.throughputMax ?? 180) : T.throughput;
       const tEnd = t + budget;
+      let running = [];
+      // Rebase unfinished swaps to each step's clock, including enters whose stagger has not started yet.
+      const carry = items => {
+        running = running.filter(r => r.end > t);
+        for (const r of running) items.set(r.id, { ...r.it, delay: r.start - t });
+        return items;
+      };
+      const holdUntil = until => {
+        steps.push({ phase: "D", t0: t, t1: until, items: carry(stay(cur)) });
+        t = until;
+      };
       // anchors may hold every visible slot: then nothing can rotate (G = 0) and the queue stays unshown
       while (G && queue.length && t < tEnd) {
         const group = groups[gi % G];
         gi++;
         const ready = Math.max(0, ...group.map(i => (fullAt.get(slotOf.get(i)) ?? 0) + exp));
-        if (ready > t + 1e-6) push("D", new Map([...cur].map(([id, r]) => [id, { kind: "stay", to: r }])), ready - t);
+        // overlap: a group that is not ready before the budget ends never starts; the tail hold finishes current exposures
+        if (T.overlap && ready >= tEnd) break;
+        if (ready > t + EPS) {
+          if (T.overlap) holdUntil(ready);
+          else push("D", stay(cur), ready - t);
+        }
         const items = new Map();
         for (const [i, id] of slotOf) {
           if (!group.includes(i)) items.set(id, { kind: "stay", to: cur.get(id) });
         }
+        if (T.overlap) carry(items);
+        const started = [];
         const keys = new Map(group.map(i => [i, groupKey(curGrid.cells[i], o.rotation === "auto" ? mode.rotation : o.rotation)]));
         const order = [...keys.keys()].sort((a, b) => keys.get(a) - keys.get(b) || a - b);
         const k = swapK();
@@ -1166,21 +1257,31 @@
           const d = n * stag;
           items.set(oldId, { kind: "exit", from: oldR, delay: d, dur: T.swapOut * k, drift: null });
           items.set(nb.id, { kind: "enter", to: nr, delay: d + T.swapOut * k + 0.05, dur: T.swapIn * k, drift: null });
+          if (T.overlap) started.push(oldId, nb.id);
           cur.delete(oldId);
           cur.set(nb.id, nr);
           slotOf.set(i, nb.id);
         });
         const step = push("D", items, 0);
-        for (const [id, it] of items)
-          if (it.kind === "enter") fullAt.set(id, step.t0 + it.delay + it.dur);
-        step.t1 = Math.max(step.t1, step.t0 + every);
+        for (const [id, it] of items) if (it.kind === "enter") fullAt.set(id, Math.max(fullAt.get(id) ?? 0, step.t0 + it.delay + it.dur));
+        if (T.overlap) {
+          for (const id of started) {
+            const it = items.get(id),
+              start = step.t0 + it.delay;
+            running.push({ id, it, start, end: start + it.dur });
+          }
+          step.t1 = step.t0 + every;
+        } else step.t1 = Math.max(step.t1, step.t0 + every);
         t = step.t1;
         exp = Math.max(expMin, exp * T.rotateAccelerate);
-        every = Math.max(minEveryOf(), every * T.rotateAccelerate);
+        every = Math.max(explicitOverlap ? OVERLAP_EVERY_MIN : minEveryOf(), every * T.rotateAccelerate);
       }
       // let every visible throughput entrant (not only the last wave) reach its exposure before anything else changes
       const needed = Math.max(0, ...[...cur.keys()].filter(id => fullAt.has(id)).map(id => fullAt.get(id) + exp)) - t;
-      if (needed > 0) push("D", new Map([...cur].map(([id, r]) => [id, { kind: "stay", to: r }])), needed);
+      if (T.overlap) {
+        const tail = Math.max(t + needed, ...running.map(r => r.end));
+        if (tail > t) holdUntil(tail);
+      } else if (needed > 0) push("D", stay(cur), needed);
       if (queue.length)
         notes.push(G ? `${queue.length} brand(s) not shown within the ${budget}s throughput budget` : `${queue.length} brand(s) not shown: anchors occupy every visible slot, so nothing rotates`);
       // Phase E prep: optionally return to the lead brands. Visible lead brands (anchors included) keep their cells;
@@ -1249,7 +1350,7 @@
     for (const [id, r] of cur) {
       const cx = r.x + r.w / 2 - centre.x, cy = r.y + r.h / 2 - centre.y, d = Math.hypot(cx, cy) || 1;
       const drift = !o.drift ? null : o.exit === "cascade" ? { x: o.drift * 0.5, y: o.drift } : o.exit === "sweep" ? { x: o.drift * 1.5, y: 0 } : { x: (cx / d) * o.drift, y: (cy / d) * o.drift };
-      exitItems.set(id, { kind: "exit", from: r, delay: ed.get(id), dur: T.exitFade, drift });
+      exitItems.set(id, { kind: "exit", from: r, delay: ed.get(id), dur: T.exitFade, drift: safeDrift(id, r, drift) });
     }
     const exitDraft = { phase: "F", t0: 0, t1: Math.max(...[...exitItems.values()].map(itemEnd), 0), items: exitItems };
     if (stepViolations(exitDraft, byId, f, ease, o.samples).size) {
@@ -1304,7 +1405,7 @@
   /** The frame at time t (seconds): present logos. Pure: the renderer and the validator share it. */
   function sample(p, t) {
     const steps = p.steps;
-    const ease = easing(p.options.easing);
+    const ease = timelineEase(p.options);
     let lo = 0, hi = steps.length - 1, idx = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
@@ -1329,7 +1430,7 @@
    * Validate a plan: every sampled frame of every phase (entrance, zoom-out moves, rotation, departure), plus exposure.
    * Mechanical checks only; legal permission and trademark authorization are listed under `review`.
    */
-  /** Unit squares never coexist with their brand's logo and never enter a present logo's clear space. */
+  /** Unit squares never coexist with their brand's logo, overlap its clear space or enter the reserve. */
   function checkUnits(p, logos, t, out, ctx) {
     const u = p.units;
     if (t < u.first || t >= u.last) return;
@@ -1348,9 +1449,11 @@
           grid.get(k).push(r);
         }
     }
-    if (!grid.size) return;
+    const R = p.frame.obstacles.find(ob => ob.kind === "reserve");
+    if (!R && !grid.size) return;
     for (let j = 0; j < us.n; j++) {
       const h = us.s[j] / 2, x = us.x[j], y = us.y[j];
+      if (R && hitsRect(R, x - h, y - h, x + h, y + h)) out(ctx, "unit-reserve", u.ids[us.i[j]], "square intersects the reserve");
       for (let a = Math.floor((x - h) / cs); a <= Math.floor((x + h) / cs); a++)
         for (let b = Math.floor((y - h) / cs); b <= Math.floor((y + h) / cs); b++)
           for (const r of grid.get(a * 4096 + b) || [])
@@ -1371,7 +1474,7 @@
       seen.add(k);
       errors.push({ code, id, phase: ctx.phase, t: +ctx.t.toFixed(3), detail });
     };
-    const ease = easing(o.easing);
+    const ease = timelineEase(o);
     // minima are stage pixels (o.stage, 1920x1080 by default); the runtime scales the stage to the viewport, so the
     // smallest compliant display scale is the largest minH / h over every sampled logo
     let minScale = 0, minScaleAt = null;
@@ -1582,7 +1685,8 @@
 
   /**
    * A Cracktro slide object. config: { brands, catalog | upstream/local/registry, title, subtitle, fontUrl,
-   * syntheticLabel, ...layout and choreography options }. Returns the slide plus `plan` and a lazily computed `report` (validation).
+   * syntheticLabel, onRender(t, plan), ...layout and choreography options }. onRender runs once per rendered timeline
+   * time in seconds, e.g. to drive an overlay in the `reserve` rect. Returns the slide plus `plan` and a lazy `report`.
    */
   function slide(config) {
     const cat = config.catalog || catalog({ upstream: config.upstream, local: config.local, registry: config.registry });
@@ -1613,7 +1717,7 @@
     // every brand, not just those on stage at one instant: the logos themselves are aria-hidden while they rotate
     field.setAttribute("aria-label", `${names.length} logos${o.synthetic ? " (synthetic demonstration data)" : ""}: ${names.join(", ")}`);
     el.appendChild(field);
-    if (resolved.brands.length && resolved.brands.every(b => b.allow.move && b.allow.opacity && b.allow.clip)) field.classList.add("bgd-mv");
+    if (!reserveRect(o, p.frame.content) && resolved.brands.length && resolved.brands.every(b => b.allow.move && b.allow.opacity && b.allow.clip)) field.classList.add("bgd-mv");
     // logos only by default: the synthetic-data label lives in the accessible name and notes unless asked on stage
     if (o.synthetic && config.syntheticLabel) el.appendChild(Object.assign(document.createElement("div"), { className: "bgd-tag", textContent: config.syntheticLabel }));
     if (resolved.brands.some(b => b.draft) || o.compliance === "draft")
@@ -1712,6 +1816,7 @@
     const render = t => {
       if (t === lastT) return;
       lastT = t;
+      config.onRender?.(t, p);
       if (p.units) drawUnits(t);
       const fr = sample(p, t);
       const live = new Set();

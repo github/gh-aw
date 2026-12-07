@@ -139,6 +139,7 @@ func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 		{name: "non-list languages", config: map[string]any{"languages": "typescript"}, message: "invalid tools.lsp configuration"},
 		{name: "non-string language", config: map[string]any{"languages": []any{42}}, message: "invalid tools.lsp configuration"},
 		{name: "non-boolean agent", config: map[string]any{"agent": "false"}, message: "invalid tools.lsp configuration"},
+		{name: "non-boolean refactor", config: map[string]any{"refactor": "true"}, message: "invalid tools.lsp configuration"},
 		{name: "unknown language", config: map[string]any{"languages": []any{"unregistered"}}, message: `unknown language "unregistered"`},
 		{name: "removed Bash built-in", config: map[string]any{"languages": []any{"bash"}}, message: `unknown language "bash"`},
 		{name: "removed PHP built-in", config: map[string]any{"languages": []any{"php"}}, message: `unknown language "php"`},
@@ -156,6 +157,25 @@ func TestResolveWorkflowLSPRejectsInvalidConfiguration(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := resolveWorkflowLSP(tt.legacy, map[string]any{"lsp": tt.config})
 			require.ErrorContains(t, err, tt.message)
+		})
+	}
+}
+
+func TestWorkflowLSPExplicitAgentTrueDeprecation(t *testing.T) {
+	for _, tt := range []struct {
+		name, setting string
+		enabled, warn bool
+	}{
+		{name: "omitted", enabled: true},
+		{name: "true", setting: "    agent: true\n", enabled: true, warn: true},
+		{name: "false", setting: "    agent: false\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			const source = "---\non: workflow_dispatch\nstrict: false\nengine: copilot\ntools:\n  github: false\n  lsp:\n    languages: [typescript]\n"
+			compiled := compileDefaultRoutingSource(t, source+tt.setting+"---\nInspect symbols.\n")
+			require.NoError(t, compiled.err)
+			require.Equal(t, tt.enabled, len(compiled.data.LSP) > 0)
+			require.Equal(t, tt.warn, strings.Contains(compiled.stderr, "'tools.lsp.agent: true' is deprecated"))
 		})
 	}
 }

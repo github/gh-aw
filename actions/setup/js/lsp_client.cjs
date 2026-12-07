@@ -331,7 +331,7 @@ function launch(command, args, cwd, env, timeoutMs, budget = "process", onNotifi
     pending.delete(id);
     if (hasError) {
       if (waiter.phase) emitLspDiagnostic(waiter.phase, "rpc_error");
-      waiter.reject(new Error("LSP request failed"));
+      waiter.reject(Object.assign(new Error("LSP request failed"), { code: isRecord(message.error) ? message.error.code : undefined }));
     } else waiter.resolve(message.result);
   }
 
@@ -765,6 +765,8 @@ async function openLspProject({
   const client = launch(command, args, cwd, env, timeoutMs, "request", handleNotification, configuration, onRequest);
   let initialized = false;
   let supportsReferences = false;
+  /** @type {Record<string, unknown>} */
+  let providers = {};
   try {
     const result = await client.request("initialize", {
       processId: process.pid,
@@ -772,8 +774,13 @@ async function openLspProject({
       workspaceFolders: workspaceFolders === null || rootUri === null ? null : [{ uri: rootUri, name: "workspace" }],
       capabilities: {
         general: { positionEncodings: ["utf-16"] },
-        workspace: { ...workspaceCapabilities, symbol: {}, ...(configuration ? { configuration: true } : {}) },
-        textDocument: { references: {}, publishDiagnostics: {} },
+        workspace: { ...workspaceCapabilities, symbol: {}, workspaceEdit: { documentChanges: true, resourceOperations: ["create"] }, ...(configuration ? { configuration: true } : {}) },
+        textDocument: {
+          references: {},
+          publishDiagnostics: {},
+          rename: { prepareSupport: true },
+          codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ["refactor.extract", "refactor.move"] } }, resolveSupport: { properties: ["edit"] }, dataSupport: true, disabledSupport: true },
+        },
         ...(experimentalCapabilities ? { experimental: experimentalCapabilities } : {}),
       },
       initializationOptions,
@@ -785,6 +792,7 @@ async function openLspProject({
     client.notify("initialized", {});
     initialized = true;
     const { capabilities } = result;
+    providers = capabilities;
     if (capabilities.positionEncoding !== undefined && capabilities.positionEncoding !== "utf-16") {
       emitLspDiagnostic("initialize", "unsupported");
       throw new Error("Unsupported LSP position encoding");
@@ -800,18 +808,24 @@ async function openLspProject({
     throw error;
   }
   let version = 0;
+  const versions = new Map();
   return {
     alive: client.alive,
     // Some backends (for example, parser-only servers) offer symbols without semantic references.
     supportsReferences,
+    refactorCapabilities: providers,
+    /** @param {string} uri */
+    documentVersion: uri => versions.get(uri),
     /** @param {{uri: string, languageId: string, text: string}} document */
     open({ uri, languageId, text }) {
       diagnosed.delete(uri);
+      versions.set(uri, version + 1);
       client.notify("textDocument/didOpen", { textDocument: { uri, languageId, version: ++version, text } });
     },
     /** @param {{uri: string, text: string}} document */
     change({ uri, text }) {
       diagnosed.delete(uri);
+      versions.set(uri, version + 1);
       client.notify("textDocument/didChange", { textDocument: { uri, version: ++version }, contentChanges: [{ text }] });
     },
     /**
@@ -834,6 +848,7 @@ async function openLspProject({
     },
     /** @param {string} uri */
     closeDocument(uri) {
+      versions.delete(uri);
       client.notify("textDocument/didClose", { textDocument: { uri } });
     },
     /** @param {string} query */
@@ -853,6 +868,54 @@ async function openLspProject({
       if (!supportsReferences) throw new Error("LSP references are unsupported");
       return asArray(await client.request("textDocument/references", { textDocument: { uri }, position, context: { includeDeclaration: false } })).map(readLocation);
     },
+    /** @param {string} uri @param {Position} position @param {string} newName */
+    async rename(uri, position, newName) {
+      if (!isProvider(providers.renameProvider)) return null;
+      try {
+        if (isRecord(providers.renameProvider) && providers.renameProvider.prepareProvider === true) {
+          const prepared = await client.request("textDocument/prepareRename", { textDocument: { uri }, position });
+          if (prepared === null) throw new Error("Symbol cannot be renamed");
+          if (!isRange(prepared) && !(isRecord(prepared) && (isRange(prepared.range) || prepared.defaultBehavior === true))) throw new Error("Invalid prepareRename result");
+        }
+        return await client.request("textDocument/rename", { textDocument: { uri }, position, newName });
+      } catch (error) {
+        if (error.code === -32601) return null;
+        throw error;
+      }
+    },
+    /** @param {string} uri @param {Range} range @param {string} kind */
+    async codeActions(uri, range, kind) {
+      if (!isProvider(providers.codeActionProvider)) return [];
+      try {
+        return asArray(await client.request("textDocument/codeAction", { textDocument: { uri }, range, context: { diagnostics: [], only: [kind], triggerKind: 1 } }));
+      } catch (error) {
+        if (error.code === -32601) return [];
+        throw error;
+      }
+    },
+    /** @param {Record<string, unknown>} action */
+    async resolveCodeAction(action) {
+      if (!isRecord(providers.codeActionProvider) || providers.codeActionProvider.resolveProvider !== true) return action;
+      try {
+        return await client.request("codeAction/resolve", action);
+      } catch (error) {
+        if (error.code === -32601) return null;
+        throw error;
+      }
+    },
+    // This computes edits only. In particular, _typescript.applyRefactoring creates files
+    // before workspace/applyEdit and must never be invoked by the refactoring service.
+    /** @param {Record<string, unknown>} args */
+    async typeScriptRefactorEdits(args) {
+      const commands = isRecord(providers.executeCommandProvider) ? providers.executeCommandProvider.commands : undefined;
+      if (!Array.isArray(commands) || !commands.includes("typescript.tsserverRequest")) return null;
+      try {
+        return await client.request("workspace/executeCommand", { command: "typescript.tsserverRequest", arguments: ["getEditsForRefactor", args] });
+      } catch (error) {
+        if (error.code === -32601) return null;
+        throw error;
+      }
+    },
     close: () => client.close(initialized, undefined),
   };
 }
@@ -866,4 +929,6 @@ module.exports = {
   LSP_DIAGNOSTICS_NAMESPACE,
   MAX_LSP_DIAGNOSTICS,
   isLspDiagnosticMessage: (/** @type {string} */ message) => lspDiagnosticMessages.has(message),
+  isPosition,
+  isRange,
 };

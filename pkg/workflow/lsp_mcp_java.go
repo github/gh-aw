@@ -2,7 +2,7 @@ package workflow
 
 import "github.com/github/gh-aw/pkg/constants"
 
-// Java backend inputs for the read-only LSP MCP registry in lsp_mcp.go.
+// Java backend inputs for the LSP MCP registry in lsp_mcp.go.
 const (
 	javaLSPMCPDir = constants.GhAwRootDirShell + "/lsp-mcp/java"
 	// JDT LS needs a 640 MiB heap plus bounded metaspace, code cache and direct memory.
@@ -22,5 +22,5 @@ func javaLSPMCPMounts(*WorkflowData) []string {
 
 // javaLSPMCPInstallSteps provisions the pinned JDK and JDT LS outside the agent PATH.
 func javaLSPMCPInstallSteps(data *WorkflowData) []GitHubActionStep {
-	return []GitHubActionStep{javaLSPInstallStep("Install Java language server for read-only LSP MCP", data.lspPins.Java, true)}
+	return []GitHubActionStep{javaLSPInstallStep("Install Java language server for LSP MCP", data.lspPins.Java, true)}
 }

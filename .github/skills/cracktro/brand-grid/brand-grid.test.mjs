@@ -34,6 +34,26 @@ test("capacity comes from the brand constraints, not the brand count", () => {
   assert.ok(big.maxPresent <= big.capacity.capacity * 2, "rotation never keeps more than the swapping pairs alive");
 });
 
+test("reserve removes edge-touching cells before density and makes room for a single logo", () => {
+  const { p, resolved } = deck(1, {
+    stage: { width: 498, height: 498 },
+    margin: 0,
+    spacing: 0,
+    minLogoHeight: 50,
+    maxLogoHeight: 50,
+    density: 0.6,
+    reserve: { w: 166, h: 166 },
+  });
+  assert.deepEqual(p.frame.obstacles, [{ kind: "reserve", x: 166, y: 166, w: 166, h: 166 }]);
+  assert.deepEqual(p.capacity.cell, { w: 83, h: 83 });
+  assert.equal(p.capacity.capacity, Math.floor((36 - 16) * 0.6));
+  assert.deepEqual(BG.validate(p, resolved).errors, []);
+
+  const wide = deck(1, { margin: 0, maxLogoHeight: 45, reserve: { w: 700, h: 700 } }).p;
+  const [logo] = BG.sample(wide, wide.marks.E).logos;
+  assert.ok(logo.y + logo.h < 190 || logo.y > 890 || logo.x + logo.w < 610 || logo.x > 1310, "the grid expands until a cell clears the reserve");
+});
+
 test("every sampled frame of every reference size is compliant (entrance, moves, rotation, exit)", () => {
   for (const n of [8, 16, 32, 64, 128, 256, 512, 1024]) {
     const { p, resolved } = deck(n);
@@ -90,6 +110,91 @@ test("no logo is shown twice at once and the throughput phase keeps the exposure
   assert.deepEqual(v.warnings.filter(w => /exposure/.test(w)), []);
 });
 
+test("overlap carries swaps between rotation groups without shortening exposure", () => {
+  const options = { reserve: { w: 420, h: 170 }, timing: { rotateEvery: 0.2 } };
+  const serial = deck(512, options).p;
+  const { p, resolved } = deck(512, { ...options, timing: { ...options.timing, overlap: true } });
+  assert.ok(p.marks.E - p.marks.D < (serial.marks.E - serial.marks.D) * 0.5);
+  const report = BG.validate(p, resolved);
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.warnings, []);
+  assert.ok(!p.notes.some(note => note.includes("not shown")));
+
+  const steps = p.steps.filter(st => st.phase === "D");
+  const first = steps.findIndex(st => [...st.items.values()].some(it => it.kind === "exit"));
+  const a = steps[first],
+    b = steps[first + 1];
+  assert.ok(Math.abs(b.t0 - a.t0 - 0.2) < 1e-9);
+  assert.ok(
+    [...b.items].some(([id, it]) => it.kind === "exit" && a.items.get(id)?.kind === "stay"),
+    "the next group starts before the previous one finishes"
+  );
+  for (const kind of ["enter", "exit"]) {
+    const [id, old] = [...a.items].find(([, it]) => it.kind === kind && it.delay + it.dur > 0.2);
+    const carried = b.items.get(id);
+    assert.equal(carried?.kind, kind);
+    assert.ok(Math.abs(b.t0 + carried.delay - a.t0 - old.delay) < 1e-9);
+  }
+
+  const fullAt = new Map();
+  const cellOf = new Map();
+  for (const st of steps) {
+    for (const [id, it] of st.items) {
+      cellOf.set(id, (it.to || it.from).cell);
+      if (it.kind === "enter" && !fullAt.has(id)) fullAt.set(id, st.t0 + it.delay + it.dur);
+      if (it.kind === "exit" && fullAt.has(id)) assert.ok(st.t0 + it.delay - fullAt.get(id) >= p.options.timing.exposureMin - 1e-6, id);
+    }
+  }
+  for (let t = p.marks.D; t < p.marks.E; t += 1 / 120) {
+    const cells = BG.sample(p, t).logos.map(l => cellOf.get(l.id));
+    assert.equal(new Set(cells).size, cells.length, `two logos in one cell at ${t}`);
+  }
+  for (const logo of BG.sample(p, p.marks.E).logos) if (fullAt.has(logo.id)) assert.ok(p.marks.E - fullAt.get(logo.id) >= p.options.timing.exposureMin - 1e-6, logo.id);
+});
+
+test("overlap never starts a rotation after the throughput budget and still holds the current entrant", () => {
+  const { p, resolved } = deck(3, { maxVisible: 1, timing: { throughput: 1, rotateEvery: 0.2, overlap: true } });
+  const exits = p.steps.filter(st => st.phase === "D").flatMap(st => [...st.items.values()].filter(it => it.kind === "exit").map(it => st.t0 + it.delay));
+  assert.ok(exits.length > 0 && exits.every(t => t < p.marks.D + 1), `rotations start at ${exits.join(", ")}`);
+  assert.ok(
+    p.notes.some(note => /1 brand\(s\) not shown within the 1s throughput budget/.test(note)),
+    p.notes.join("; ")
+  );
+  assert.deepEqual(
+    BG.validate(p, resolved).warnings.filter(w => /exposure/.test(w)),
+    []
+  );
+  const entered = p.steps.filter(st => st.phase === "D").flatMap(st => [...st.items].filter(([, it]) => it.kind === "enter").map(([id, it]) => [id, st.t0 + it.delay + it.dur]));
+  const [id, fullAt] = entered.at(-1);
+  assert.ok(BG.sample(p, p.marks.E).logos.some(l => l.id === id) && p.marks.E - fullAt >= p.options.timing.exposureMin - 1e-6, id);
+});
+
+test("overlap rotation intervals keep a 0.05 s floor on long queues", () => {
+  const run = rotateEvery => deck(1024, { mode: "wall", reserve: { w: 420, h: 170 }, timing: { rotateEvery, overlap: true } });
+  const groupStarts = p => {
+    const seen = new Set();
+    const starts = [];
+    for (const st of p.steps.filter(step => step.phase === "D")) {
+      const before = seen.size;
+      for (const [id, it] of st.items) if (it.kind === "exit") seen.add(id);
+      if (seen.size > before) starts.push(st.t0);
+    }
+    return starts;
+  };
+  const floor = run(0.05).p;
+  for (const rotateEvery of [0.2, 0.001]) {
+    const { p, resolved } = run(rotateEvery);
+    const starts = groupStarts(p);
+    assert.ok(starts.length > 100, `${rotateEvery}: long queue rotates many groups`);
+    for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 0.05 - 1e-9, `${rotateEvery}: group ${i} starts ${starts[i] - starts[i - 1]}s after the previous one`);
+    const report = BG.validate(p, resolved);
+    assert.deepEqual(report.errors, []);
+    assert.deepEqual(report.warnings, []);
+    assert.ok(!p.notes.some(note => note.includes("not shown")));
+    if (rotateEvery < 0.05) assert.equal(p.steps.length, floor.steps.length, "an explicit interval below the floor is clamped to it");
+  }
+});
+
 test("logos only: frames carry no counter, the slide ends on an empty canvas and a counter option is rejected", () => {
   for (const n of [16, 1024]) {
     const p = deck(n).p;
@@ -133,6 +238,47 @@ const squaresAt = (p, t) => {
   const u = BG.unitsAt(p, t);
   return Array.from(u.i.subarray(0, u.n), i => p.units.ids[i]);
 };
+
+test("reserve stays clear throughout logo moves and the square pull-back", () => {
+  const { p, resolved } = deck(1024, { title: true, reserve: { w: 420, h: 170 }, drift: 50 });
+  const { content, obstacles } = p.frame;
+  const r = obstacles.find(ob => ob.kind === "reserve");
+  assert.equal(r.y + r.h / 2, content.y + content.h / 2);
+  assert.ok(p.scale && p.units, "the plan condenses logos into unit squares");
+  const report = BG.validate(p, resolved);
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.warnings, []);
+  const outside = (x, y, w, h) => x + w < r.x || y + h < r.y || x > r.x + r.w || y > r.y + r.h;
+  for (let t = 0; t < p.duration; t += 1 / 90) {
+    for (const l of BG.sample(p, t).logos) assert.ok(outside(l.x, l.y, l.w, l.h), `${l.id} intersects the reserve at ${t}`);
+    const u = BG.unitsAt(p, t);
+    for (let i = 0; i < u.n; i++) assert.ok(outside(u.x[i] - u.s[i] / 2, u.y[i] - u.s[i] / 2, u.s[i], u.s[i]), `square intersects the reserve at ${t}`);
+  }
+  // a square moved into the reserve is reported
+  const j = p.units.n - 1;
+  const pos = Object.fromEntries(["x0", "y0", "x1", "y1"].map(k => [k, Float64Array.from(p.units[k])]));
+  pos.x0[j] = pos.x1[j] = r.x + r.w / 2;
+  pos.y0[j] = pos.y1[j] = r.y + r.h / 2;
+  const moved = { ...p, units: { ...p.units, _buf: undefined, ...pos } };
+  assert.ok(
+    BG.validate(moved, resolved).errors.some(e => e.code === "unit-reserve" && e.id === p.units.ids[j]),
+    "unit-reserve detected"
+  );
+});
+
+test("reserve is off when omitted or null and rejects malformed sizes", () => {
+  const base = deck(64).p;
+  for (const reserve of [undefined, null]) {
+    const { p } = deck(64, { reserve });
+    assert.deepEqual(p.frame.obstacles, base.frame.obstacles);
+    assert.equal(p.capacity.capacity, base.capacity.capacity);
+  }
+  const brands = deck(64).resolved.brands;
+  for (const reserve of [{ w: "420", h: "170" }, { w: -5, h: 170 }, { w: 420 }, { w: 0, h: 170 }, { w: Infinity, h: 170 }, [420, 170], 420, "big", true]) {
+    assert.throws(() => BG.plan(brands, { reserve }), /BrandGrid: reserve/, JSON.stringify(reserve));
+    assert.throws(() => BG.capacity(brands, { reserve }), /BrandGrid: reserve/, JSON.stringify(reserve));
+  }
+});
 
 test("5,000 brands: powers of ten and unit fill show every brand once, logo or square", () => {
   const t0 = performance.now();
@@ -329,7 +475,7 @@ test("unapproved colourways are rejected whatever their contrast", () => {
   assert.equal(BG.resolve(["git"], knockout).brands.length, 1);
 });
 
-test("slide(): Prev and recordings follow the timeline; the accessible name lists every brand", () => {
+test("slide(): rendering, navigation and the overlay hook share the timeline", () => {
   const node = () => ({
     style: { setProperty() {} },
     classList: { add() {}, remove() {}, toggle() {} },
@@ -345,12 +491,25 @@ test("slide(): Prev and recordings follow the timeline; the accessible name list
   globalThis.CracktroDeck = { now: () => clock, reducedMotion: () => reduce };
   try {
     const local = BG.synthetic(40, { seed: 7 });
-    const mk = ids => BG.slide({ brands: ids, local, upstream, registry });
-    const s = mk(local.map(b => b.id));
+    const renders = [];
+    const mk = (ids, config = {}) => BG.slide({ brands: ids, local, upstream, registry, ...config });
+    const s = mk(
+      local.map(b => b.id),
+      { onRender: (t, plan) => renders.push([t, plan]) }
+    );
     const { E, F, end } = s.plan.marks;
     const field = s.el.children.find(c => c.attrs.role === "img");
     for (const b of s.resolved.brands) assert.ok(field.attrs["aria-label"].includes(b.name), b.name);
     s.enter(1);
+    s.tick(clock);
+    s.tick(clock);
+    s.seek(0.5);
+    s.seek(0);
+    assert.deepEqual(renders, [
+      [0, s.plan],
+      [0.5, s.plan],
+      [0, s.plan],
+    ]);
     assert.ok(Math.abs(s.remaining() - F * 1000) < 1, "autoplay runs to the final reveal");
     clock = 1000;
     assert.equal(s.onPrev(), true, "replays from the start once under way");
