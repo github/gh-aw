@@ -1,5 +1,12 @@
 # Outcome evaluation: executable TLA+ specification
 
+A narrowly scoped [Lean 4 pilot](lean/README.md) adds an executable snapshot
+classifier, proof obligations, and a production differential harness. The TLA+
+module and configuration remain unchanged as the baseline; Lean is not a
+replacement for their publication, aggregation, or temporal checks. Lean
+execution was denied during authoring, so its proof and correspondence verdicts
+remain pending.
+
 `OutcomeEvaluation.tla` specifies snapshot-based outcome classification and its
 typed reporting contract. `OutcomeEvaluation.cfg` checks a finite abstraction of
 the Go CLI evidence rules, including creation, engagement, close provenance,
@@ -128,6 +135,12 @@ parsing, merge ancestry returned by GitHub, transport persistence, later CLI
 reevaluation, or economic/AIC attribution. It also does not prove unbounded
 multi-action aggregation or telemetry delivery. No TLAPS, F*, or Z3 proof is
 claimed.
+
+The checker now reads the corpus's `adoption_status` expectation field and
+projects agent-linked PRs using their recorded repository identity, rather than
+a same-number local PR. These adapter corrections are covered by the pilot's
+Node tests; they do not change the normative TLA+ classifier or its bounds.
+Current TLC fixture verification remains pending.
 
 ## Last synced with implementation (2026-12-05)
 

@@ -1,0 +1,171 @@
+# Trial Lean 4 alongside TLA+ for outcome evaluation
+
+Date: 2026-12-07
+
+Status: Proposed; executable Lean validation blocked
+
+## Context
+
+Outcome evaluation has a small deterministic snapshot decision core inside a
+larger API-backed reporting pipeline. The existing TLA+ model combines the
+classifier with two historical abstract evaluator identities, publication,
+aggregation, and weak-fairness eventual publication. Both identities normally
+call the same normative classifier: `RuntimeParity` is not evidence that two
+production programs agree. Current production evaluation is Go.
+
+The baseline explores 2,712 abstract records. Its last recorded exhaustive run
+had 18,984 generated states, 16,272 distinct states, depth five, and zero queued
+states. Those are historical bounds, not results from this change. The current
+95-fixture corpus and ten negative controls had pending revalidation.
+The existing Go formal tests are executable behavioral tests; formal notation
+in earlier ADRs is not a kernel-checked proof.
+
+The experiment asks whether agents can maintain executable classification
+proofs with Lean without replacing production code or losing TLA+'s protocol
+checks. It deliberately does not migrate other specifications.
+
+## Decision
+
+Trial **Lean 4 as a complement**, not a replacement, for outcome evaluation.
+Keep `OutcomeEvaluation.tla` and its configuration unchanged. Add a standard-
+library-only Lean classifier, ten theorem obligations, an exact-signature and
+axiom audit, and a differential harness that runs the production Go evaluators.
+Use direct checksum-pinned Lean 4.24.0 tooling; add no production runtime,
+generated Go classifier, Mathlib dependency, or new agent workflow.
+
+This is a proposed experimental decision, not authorization to merge an
+unverified proof or enable Lean as a required repository-wide gate. Authoring
+permission to install/execute Lean was denied. Consequently the Lean sources,
+proof complexity in practice, axiom output, executable correspondence, and
+three live proof-mutation failures remain **unverified**. The prepared ordinary
+CI job has not been dispatched. A missing pinned TLC JAR also prevented current
+baseline reruns. Do not convert these limitations into a passing verdict.
+
+## Pilot design and guarantees
+
+The Lean function returns exactly one status/strength/signal/zero-touch record.
+Determinism, exhaustiveness, and mutual exclusivity are type/totality-derived
+properties with one-line proof terms. The independent acceptance predicate
+captures action-specific evidence; its equivalence theorem prevents both
+unjustified acceptance and an always-unknown classifier. Further obligations
+cover primary failures, open creations, strictly post-action human reviews,
+primary-404 deletion, complete zero-touch evidence, and zero-touch acceptance.
+Proofs quantify over abstract Boolean and string facts, not concrete API
+payloads or the Go program.
+
+The Lean executable uses the definition under proof. Its results must match all
+four fields of 95 shared expected records and then serve as the oracle for Go.
+Another 96 reproducible raw-input cases vary creation evidence and review
+actor/time boundaries, giving 191 intended production comparisons across the
+16 families represented in the shared corpus. Duplicate Lean executions must
+produce identical output. Ordinary Go tests do not require Lean; the dedicated
+gate supplies the fresh oracle and fails on missing/incomplete results.
+
+Lean and TLA+ share the raw-input fact projector, while Go independently consumes
+the original payloads. This avoids maintaining a third adapter but creates a
+common-mode Lean/TLA+ risk. Inspection exposed two existing correspondence
+problems: the checker read `outcome_status` rather than the corpus's
+`adoption_status`, and agent assignment borrowed a same-number local PR instead
+of the recorded repository. The pilot corrects these adapter defects and tests
+repository identity without altering production semantics or the baseline model.
+
+The bridge is finite testing, not a formal refinement proof. Neither model
+proves actor authenticity, arbitrary timestamp normalization, complete API
+pagination, arbitrary review histories, host authorization, or the live adoption
+pipeline. Lean does not port TLA+'s export, summary, or eventual-publication
+properties. The baseline `skipped` constructor is not a live action evaluator;
+newer adoption statuses and `set_issue_status` remain outside this classifier
+pilot. Those limits must accompany every success report.
+
+## Anti-bypass policy
+
+Fresh source copies and `.olean` builds prevent stale-artifact success.
+Warnings are errors. The gate checks fixed hashes for the independent acceptance
+contract and exact-signature audit, requires every named theorem, and permits
+only `propext`, `Classical.choice`, and `Quot.sound` in their transitive axiom
+closures. It rejects `sorryAx`, custom axioms, native proof oracles, proof escapes,
+and unreviewed imports or metaprogramming. Three deliberately broken classifiers
+must fail during proof checking; syntax errors and timeouts are not controls.
+Separate Node tests exercise specification weakening and missing/reclassified
+outputs without requiring Lean.
+
+Intentional semantic changes require coordinated review of production,
+contracts, expectations, baseline, and pins. Agents must not refresh pins or
+weaken hypotheses to obtain a green run. The reviewed verifier/CI configuration,
+Lean kernel/distribution, and allowed standard axioms form the trust boundary.
+A malicious PR can rewrite its own verifier: hashes inside that PR cannot
+authorize themselves. Maintainer review and protected required checks are
+prerequisites for using this as an enforcement mechanism.
+
+## Agentic development evaluation
+
+| Dimension | Evidence from this authoring attempt | Interpretation |
+|---|---|---|
+| Proof complexity | Ten obligations authored; three are type-derived; substantive proofs use `simp`/`grind`, without external libraries | Compact intended proof surface, but elaboration success and actual proof-search cost are unknown until Lean runs |
+| Token consumption | Agent-session token/billing telemetry was not exposed; report field is `null` | No numerical token saving, Lean/TLA+ ratio, or cost claim is justified; source size is not consumed tokens |
+| Verification time | Node guard tests completed successfully; Lean execution was denied; current TLC runtime was not configured | Guard latency is not Lean verification time; no comparative speed claim |
+| Installation overhead | Publisher ZIP is 729,882,304 bytes; Linux x64 only; no zstd/Lake/Mathlib installation | Large cold download and disk overhead despite a small model; archive extracted size and install duration unmeasured |
+| Maintenance | One classifier, one independent acceptance predicate, exact-signature audit, adapter, Go bridge, negative controls, installer and scoped CI | More review obligations than TLC-only; shared adapter reduces duplication but introduces correlated failures |
+| Guarantees | Intended universal abstract-classifier proofs versus historical finite TLC state exploration | Lean can strengthen pure decision claims; TLA+ retains order/fairness/protocol checks; neither proves the Go/API implementation through fixture agreement |
+| Feedback quality | Static guard tests found no bypass in their exercised controls; source review found expectation-field and repository-identity projector defects | Concrete adapter findings, not evidence that Lean itself discovered defects |
+
+The permissions failure happened before Lean startup. No Lean proof iteration,
+successful kernel run, or Lean-generated differential result occurred. This
+attempt therefore cannot establish agent productivity, first-pass success rate,
+or maintenance cost relative to TLA+. The recommendation follows the property
+boundary and retained temporal coverage, not fabricated empirical superiority.
+
+Local checks completed five Node guard/projector tests, installer shell syntax,
+instruction-prefix validation (7,290-byte contract), and whitespace validation.
+The focused Go run emitted `ok` with 1.296 seconds of test runtime, but did not
+terminate; it was stopped and is not recorded as a clean command pass. The
+Lean-dependent test was not executed. `make fmt` could not find pinned Prettier;
+two dependency-restoration attempts and the required final
+`make agent-report-progress` gate remained unfinished and were stopped. No
+commit, push, or pull request was published. These setup/publication blockers
+are separate from mathematical counterexamples.
+
+Before accepting the experiment, retain both runners' reports and complete logs
+for the same revision. Require fresh kernel checking, ten exact theorem audits,
+191 native Go comparisons, three proof-mutation failures, current TLC baseline/
+fixture verdicts, and all ten TLC controls. Record cold installation, cold proof,
+warm proof, differential, and baseline times separately; the Lean report already
+records individual process durations. Collect real agent token telemetry with
+the same task, model/inference, context, and success criteria for each approach;
+use repeated runs rather than a single guessed token count. Do not rewrite the
+historical baseline results.
+
+## Daily AI Credits as a second pilot
+
+Daily AI Credits is appropriate **only for a second pure-decision slice after
+this pilot passes**, not as a whole-system Lean migration.
+`CancelledRerunAccounting.tla` has a bounded decision table over outcome, current
+producer, prior producer, and accounting completeness. A next experiment could
+prove current-producer precedence, no carried usage without a unique verified
+prior producer, cancellation eligibility, missing-accounting rejection, and
+exact/nonnegative contribution arithmetic over a clearly defined input type.
+Correspondence would target `daily_aic_component_coverage.cjs` and its existing
+boundary tests, not provider billing.
+
+Keep `DailyAICGuardrail.tla` for pagination, quota deferrals, freshness/attempt
+identity, retry ordering, fail-open policy, and progress assumptions. A pure
+sum proof cannot prove a complete trusted artifact listing, concurrent budget
+reservations, or billing accuracy. The second pilot should use exact integer or
+rational units and explicitly bridge JavaScript number bounds/rounding. Its
+admission condition is measured proof/differential success and acceptable
+maintenance cost here. No Daily AIC files change in this PR.
+
+## Alternatives and consequences
+
+Keeping only TLA+ avoids a new proof language and download, but leaves pure
+classification evidence bounded and implementation correspondence example-based.
+Replacing TLA+ loses already-modeled temporal/publication coverage and is rejected.
+A full Go refinement proof would provide stronger correspondence but is far
+outside the narrow pilot and has substantially larger parsing/API obligations.
+
+The complement approach keeps both kinds of guarantees explicit and makes
+agent verification reproducible and fail-closed. Its costs are duplicate semantic
+review, a large pinned distribution, additional CI time, and the risk of mistaking
+abstract proofs for production guarantees. Until permission and verification
+evidence are available, the outcome is a reviewable experimental scaffold, not a
+completed formal-verification result.

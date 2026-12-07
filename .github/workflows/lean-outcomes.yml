@@ -1,0 +1,74 @@
+name: Lean outcome verification pilot
+
+on:
+  pull_request:
+    paths:
+      - 'specs/outcomes/**'
+      - 'pkg/cli/outcome*.go'
+      - 'pkg/cli/testdata/outcome_conformance.json'
+      - '.github/workflows/lean-outcomes.yml'
+      - '.github/aw/formal-methods.md'
+      - '.github/scripts/install_tla_runtime.sh'
+      - 'actions/setup/sh/release_integrity.sh'
+      - 'go.mod'
+      - 'go.sum'
+  push:
+    branches: [main]
+    paths:
+      - 'specs/outcomes/**'
+      - 'pkg/cli/outcome*.go'
+      - 'pkg/cli/testdata/outcome_conformance.json'
+      - '.github/workflows/lean-outcomes.yml'
+      - '.github/aw/formal-methods.md'
+      - '.github/scripts/install_tla_runtime.sh'
+      - 'actions/setup/sh/release_integrity.sh'
+      - 'go.mod'
+      - 'go.sum'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify bypass and correspondence guards
+        run: node --test specs/outcomes/lean/check.test.mjs
+      - name: Install checksum-pinned Lean
+        run: bash specs/outcomes/lean/install.sh "$RUNNER_TEMP/lean"
+      - name: Prove and compare against production
+        env:
+          LEAN_BIN: ${{ runner.temp }}/lean/bin/lean
+          TMPDIR: ${{ runner.temp }}
+        run: node specs/outcomes/lean/check.mjs "$RUNNER_TEMP/lean-evidence"
+      - name: Install retained checksum-pinned TLC baseline
+        if: ${{ !cancelled() }}
+        run: bash .github/scripts/install_tla_runtime.sh "$RUNNER_TEMP/tla-tools"
+      - name: Check retained TLC model and controls
+        if: ${{ !cancelled() }}
+        env:
+          JAVA_BIN: ${{ runner.temp }}/tla-tools/jre/bin/java
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla-tools/tla2tools.jar
+        run: node specs/outcomes/check.mjs "$RUNNER_TEMP/tla-evidence"
+      - name: Retain pilot evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: outcome-formal-verification
+          path: |
+            ${{ runner.temp }}/lean-evidence/
+            ${{ runner.temp }}/tla-evidence/
+          retention-days: 14
+          if-no-files-found: warn

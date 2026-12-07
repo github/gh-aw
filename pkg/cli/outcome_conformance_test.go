@@ -15,16 +15,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestOutcomeConformance(t *testing.T) {
-	var cases []struct {
-		Name      string                     `json:"name"`
-		Item      CreatedItemReport          `json:"item"`
-		Responses map[string]json.RawMessage `json:"responses"`
-		Errors    map[string]int             `json:"errors"`
-		Expected  OutcomeEvaluation          `json:"expected"`
-		ZeroTouch *bool                      `json:"zero_touch"`
-	}
+type outcomeConformanceCase struct {
+	Name      string                     `json:"name"`
+	Item      CreatedItemReport          `json:"item"`
+	Responses map[string]json.RawMessage `json:"responses"`
+	Errors    map[string]int             `json:"errors"`
+	Expected  OutcomeEvaluation          `json:"expected"`
+	ZeroTouch *bool                      `json:"zero_touch"`
+}
 
+func TestOutcomeConformance(t *testing.T) {
+	var cases []outcomeConformanceCase
 	content, err := os.ReadFile("testdata/outcome_conformance.json")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(content, &cases))
@@ -35,6 +36,29 @@ func TestOutcomeConformance(t *testing.T) {
 	expectedCount, err := strconv.Atoi(string(countMatch[1]))
 	require.NoError(t, err)
 	require.Len(t, cases, expectedCount, "adoption fixture count must match specs/safe-output-lifecycle.md")
+	checkOutcomeConformance(t, cases)
+}
+
+// Lean remains optional for ordinary Go development; the pilot CI invokes the
+// verifier, which supplies a freshly computed oracle and requires this test.
+func TestOutcomeLeanDifferential(t *testing.T) {
+	path := os.Getenv("GH_AW_LEAN_ORACLE")
+	if path == "" {
+		t.Skip("run node specs/outcomes/lean/check.mjs to generate the Lean oracle")
+	}
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var cases []outcomeConformanceCase
+	require.NoError(t, json.Unmarshal(content, &cases))
+	require.NotEmpty(t, cases, "Lean must classify at least the shared corpus")
+	for _, tc := range cases {
+		require.NotNil(t, tc.ZeroTouch, "differential oracle must include zero-touch for %s", tc.Name)
+	}
+	checkOutcomeConformance(t, cases)
+}
+
+func checkOutcomeConformance(t *testing.T, cases []outcomeConformanceCase) {
+	t.Helper()
 	oldGet, oldArray := outcomeEvidenceGHAPIGet, outcomeEvidenceGHAPIGetArray
 	oldPR, oldPRArray := outcomeEvalPRGHAPIGet, outcomeEvalPRGHAPIGetArray
 	oldClose, oldCloseArray := closeStickyGHAPIGet, closeStickyGHAPIGetArray

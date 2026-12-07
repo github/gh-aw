@@ -1,24 +1,36 @@
 ---
-description: Instructions for specifying APIs with TypeSpec and collecting reproducible formal-methods evidence with TLA+/TLC or Koka.
+description: API contracts and reproducible formal-methods evidence with Lean 4, TLA+/TLC, or Koka.
 ---
 
 # API contracts and formal methods
 
-Use TLA+ and TLC for state-space exploration and temporal properties, or
-[Koka](https://koka-lang.github.io/koka/doc/index.html) for typed functional
-models with explicit algebraic effects and effect handlers. Choose the approach
-that fits the property being investigated; Koka's type and effect checks are not
-a substitute for TLC's model checking.
+Select the tool by the property, not by agent familiarity:
+
+| Property | Select | Evidence boundary |
+|---|---|---|
+| Classification, algebra, unbounded predicates | Lean 4 | Kernel proof of the model; separately test production correspondence |
+| Concurrency, retries, ordering, fairness, progress | TLA+/TLC | Exhaustive finite exploration, not an unbounded implementation proof |
+| Pure decisions in stateful protocols | Both | Lean decisions plus TLA+ temporal checks; no automatic bridge |
+
+Complement, do not replace, TLA+ for outcomes: Lean covers pure classification;
+TLA+ retains publication, aggregation, and scheduling. This recommendation is
+provisional: Lean execution was denied. Before selecting Lean, read
+`specs/outcomes/lean/README.md` and `docs/adr/lean-outcome-verification-pilot.md`
+for boundaries, guards, unverified results, and second-pilot criteria.
+Do not migrate other models.
+
+Use [Koka](https://koka-lang.github.io/koka/doc/index.html) for typed functional
+models with algebraic effects/handlers, not as a substitute for model checking.
 
 ## Specify APIs with TypeSpec
 
-- Define API operations, inputs, outputs, and errors in [TypeSpec](https://typespec.io/)
+- Define operations, inputs, outputs, and errors in [TypeSpec](https://typespec.io/)
   `.tsp` files as the single source of truth.
-- Generate the formats consumers need from the same definitions using TypeSpec
-  emitters, such as OpenAPI for HTTP APIs and JSON Schema for payload validation.
-- Compile the TypeSpec definitions and regenerate the configured outputs when
-  the contract changes. Fix drift in the `.tsp` source or emitter configuration,
-  not in generated files. Compilation checks the contract, not implementation behavior.
+- Emit consumer formats from those definitions: OpenAPI for HTTP and JSON Schema
+  for payload validation.
+- Compile and regenerate outputs after contract changes. Fix drift in `.tsp`
+  sources or emitter configuration, never generated files. Compilation checks
+  contracts, not implementation behavior.
 
 ## Tooling
 
@@ -28,19 +40,22 @@ JRE 21 and TLA+ Tools v1.7.4 (TLC 2.19) before the workflow's own setup steps.
 Use `JAVA_BIN` and `TLA2TOOLS_JAR` rather than relying on a runner-installed Java
 or downloading additional tools. The shared setup supports Linux x64 runners.
 
-The import does not grant shell tools, network access, or safe outputs; the
-consuming workflow must declare those according to its task. Keep any
-model-specific verifier build or evidence collection in the consuming workflow.
+The import grants no shell tools, network, or safe outputs; consumers must declare
+them. Keep model-specific builds and evidence collection in the consumer.
 
-Custom verification jobs do not inherit the agent's setup steps. Preserve their
-explicit runtime and TLC version pins, including the work-queue checks using
-TLA+ Tools v1.7.4; importing agent tooling is not a migration of those jobs. Change a
-tool version only with updated checksums and revalidated model results.
+Custom jobs do not inherit agent setup. Preserve their runtime/TLC pins,
+including work-queue's v1.7.4; imports do not migrate custom jobs. Version changes
+require reviewed checksums and revalidated model results.
 
-For Koka, use the repository's existing setup and verification commands when
-available. Otherwise, declare a version-pinned compiler setup in the consuming
-workflow and verify downloaded artifacts against trusted checksums. The
-`shared/tla-plus.md` import does not install Koka.
+For Koka, reuse repository setup/checks; otherwise pin the compiler and verify
+trusted artifact checksums. The TLA+ import does not install Koka.
+
+For the Lean outcome pilot, use `specs/outcomes/lean/install.sh` to install the
+checksum-pinned Linux x64 Lean 4.24.0 bundle into a fresh absolute directory, then
+set `LEAN_BIN` and run `node specs/outcomes/lean/check.mjs OUTPUT_DIRECTORY`.
+Read its README before installation. Setup must run before the agent; custom
+jobs need separate setup. The TLA+ import does not install Lean. Keep Lean out of
+production dependencies and do not install unpinned elan, Mathlib, or plugins.
 
 Before installing or updating tooling, read the sections after the prefix marker:
 **Install the verified TLA+ runtime** (`.github/scripts/install_tla_runtime.sh`,
@@ -56,6 +71,10 @@ destination, or substitute an unreviewed JAR or checksum.
   before editing or running checks. Prefer the repository's verification wrapper
   when one exists. For Koka, read the `.kk` modules, effect declarations,
   handlers, and associated tests instead of TLA+/TLC-specific files.
+- For Lean, read the executable definition, independent evidence predicate,
+  theorem-signature audit, differential adapter, and guard tests. Trace both
+  necessary and sufficient evidence to production; a theorem about a weakened
+  predicate or an always-unknown classifier is not conformance.
 - State the system boundary, assumptions, finite constants, invariants, fairness
   assumptions, and temporal properties. Distinguish implementation-enforced
   behavior from documentation, abstractions, and unmodeled behavior.
@@ -64,18 +83,9 @@ destination, or substitute an unreviewed JAR or checksum.
 
 ## Run bounded checks
 
-Use the installed runtime for direct checks:
-
-```bash
-"$JAVA_BIN" -cp "$TLA2TOOLS_JAR" tla2sany.SANY path/to/Model.tla
-timeout 5m "$JAVA_BIN" -cp "$TLA2TOOLS_JAR" tlc2.TLC \
-  -workers 2 -config path/to/Model.cfg \
-  -metadir /tmp/gh-aw/agent/tla-results/states path/to/Model.tla
-```
-
-Choose time, memory, and worker limits appropriate to the workflow budget,
-leaving time to retain evidence. Use a new results directory for each run.
-Follow model-specific commands when they differ from this example.
+Prefer the model's wrapper. For direct TLC execution, read **Run direct TLC
+checks** after the prefix marker. Set time, memory, and worker limits; reserve
+time for evidence and use a fresh results directory.
 
 Record exact commands, exit statuses, tool versions, model/config hashes,
 checked properties, state counts, and complete logs. Distinguish an exhausted
@@ -83,20 +93,24 @@ finite search, a property violation, timeout, parse error, missing tool, and
 unfinished exploration. A tooling failure or partial search is never a pass.
 An exhausted finite model is not a proof of an unbounded implementation.
 
-For Koka, compile the relevant `.kk` modules and run the repository's model tests
-or verification harness under explicit time and memory limits. Record compiler
-versions, source hashes, inferred or declared types and effects, exact commands,
-exit statuses, and complete logs. Distinguish successful type/effect checking
-from tested behavioral properties; compilation or passing tests alone do not
-prove temporal properties or exhaust all executions. A missing compiler,
-compile error, timeout, or unfinished run is never a pass.
-
-Run Koka from the model directory so it can resolve its generated main module
-and local imports; an absolute source path from an unrelated directory can fail
-during main-module generation.
+For Koka execution/evidence, first read **Run Koka checks** after the prefix
+marker. Type/effect checks are not temporal proofs; failed/unfinished runs never
+pass. Run from the model directory to resolve generated modules and imports.
 
 ## Preserve and report evidence
 
+- Lean passes require a fresh kernel build, every required exact theorem type,
+  closed transitive axiom audit, complete differential results, and expected
+  proof-mutation failures. Reject `sorry`/`sorryAx`, custom axioms, native proof
+  oracles, unreviewed imports, and changed contract/audit pins. Never change
+  statements, assumptions, fixtures, or pins merely to make a proof pass.
+  Semantic changes require maintainer review across implementation and models;
+  a self-modifiable CI script is not an authorization boundary.
+- Record Lean/tool/input hashes, commands, verdicts, logs, and timings. Distinguish
+  type-derived determinism from substantive invariants and finite differential
+  evidence from a production refinement proof. Report unavailable token or
+  timing telemetry as unavailable, never zero. Missing tools, denied execution,
+  timeouts, and unfinished proof checks are not passes.
 - Preserve counterexamples and minimize the action trace without weakening
   invariants, removing fairness, or excluding troublesome states to make TLC pass.
   For Koka, retain failing inputs and handler traces without weakening effect
@@ -111,6 +125,35 @@ during main-module generation.
   Do not publish secrets or dispatch live workflows.
 
 <!-- instruction-prefix-end -->
+
+## Run direct TLC checks
+
+Use the installed runtime, or the model-specific wrapper when available:
+
+```bash
+"$JAVA_BIN" -cp "$TLA2TOOLS_JAR" tla2sany.SANY path/to/Model.tla
+timeout 5m "$JAVA_BIN" -cp "$TLA2TOOLS_JAR" tlc2.TLC \
+  -workers 2 -config path/to/Model.cfg \
+  -metadir /tmp/gh-aw/agent/tla-results/states path/to/Model.tla
+```
+
+Choose time, memory, and worker limits appropriate to the workflow budget,
+leaving time to retain evidence. Use a new results directory for each run.
+Follow model-specific commands when they differ from this example.
+
+## Run Koka checks
+
+Compile the relevant `.kk` modules and run the repository's model tests or
+verification harness under explicit time and memory limits. Record compiler
+versions, source hashes, inferred or declared types and effects, exact commands,
+exit statuses, and complete logs. Distinguish successful type/effect checking
+from tested behavioral properties; compilation or passing tests alone do not
+prove temporal properties or exhaust all executions. A missing compiler,
+compile error, timeout, or unfinished run is never a pass.
+
+Run from the model directory so Koka can resolve its generated main module
+and local imports; an absolute source path from an unrelated directory can fail
+during main-module generation.
 
 ## Install the verified TLA+ runtime
 

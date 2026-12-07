@@ -10,15 +10,7 @@ import { fileURLToPath } from "node:url";
 const directory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(directory, "../..");
 const jarHash = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
-const jar = process.env.TLA2TOOLS_JAR;
-const java = process.env.JAVA_BIN || "java";
-if (!jar) throw new Error("Set TLA2TOOLS_JAR to the official v1.7.4 tla2tools.jar.");
 const hash = data => createHash("sha256").update(data).digest("hex");
-if (hash(readFileSync(jar)) !== jarHash) throw new Error("TLC JAR checksum mismatch.");
-const version = spawnSync(java, ["-version"], { encoding: "utf8", timeout: 10000 });
-if (version.error || version.status !== 0) throw new Error(`Java unavailable: ${version.error || version.stderr}`);
-const output = process.argv[2] ? resolve(process.argv[2]) : mkdtempSync(join(tmpdir(), "outcome-formal-"));
-mkdirSync(output, { recursive: true });
 
 const kinds = {
   create_pull_request: "pr",
@@ -73,8 +65,16 @@ function executionID(raw) {
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
+function linkedRepository(issue) {
+  const value = issue?.repository_url;
+  if (typeof value !== "string" || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || !url.host || url.username || url.password) return null;
+  return url.pathname.match(/^\/repos\/([^/]+)\/([^/]+)$/)?.slice(1).join("/") || null;
+}
+
 // This adapter projects raw inputs, never expected classifications, into facts.
-function project(fixture) {
+export function project(fixture) {
   const { item, responses = {}, errors = {} } = fixture;
   const kind = kinds[item.type];
   if (!kind) throw new Error(`Unmapped fixture type: ${item.type}`);
@@ -222,6 +222,7 @@ function project(fixture) {
         event.event === "cross-referenced" &&
         event.source?.issue?.pull_request &&
         event.source.issue.number > 0 &&
+        linkedRepository(event.source.issue) !== null &&
         ["copilot-swe-agent", "github-actions[bot]"].includes(String(event.source.issue.user?.login || "").toLowerCase()) &&
         after(event.created_at, item.timestamp)
     );
@@ -230,7 +231,8 @@ function project(fixture) {
     facts.afterAction = Boolean(linked) && after(linked.created_at, item.timestamp);
     if (errors[`issues/${number}/timeline`] || !Array.isArray(timeline)) facts.primary = "error";
     if (linked) {
-      const linkedEndpoint = `pulls/${linked.source.issue.number}`;
+      const repo = linkedRepository(linked.source.issue);
+      const linkedEndpoint = `${repo === "acme/repo" ? "" : `repos/${repo}/`}pulls/${linked.source.issue.number}`;
       const pr = responses[linkedEndpoint];
       if (errors[linkedEndpoint] || !pr) facts.primary = "error";
       facts.state = pr?.merged ? "merged" : pr?.state || "open";
@@ -288,13 +290,22 @@ function tla(value) {
     .map(([key, field]) => `${key} |-> ${tla(field)}`)
     .join(", ")}]`;
 }
+function main() {
+const jar = process.env.TLA2TOOLS_JAR;
+const java = process.env.JAVA_BIN || "java";
+if (!jar) throw new Error("Set TLA2TOOLS_JAR to the official v1.7.4 tla2tools.jar.");
+if (hash(readFileSync(jar)) !== jarHash) throw new Error("TLC JAR checksum mismatch.");
+const version = spawnSync(java, ["-version"], { encoding: "utf8", timeout: 10000 });
+if (version.error || version.status !== 0) throw new Error(`Java unavailable: ${version.error || version.stderr}`);
+const output = process.argv[2] ? resolve(process.argv[2]) : mkdtempSync(join(tmpdir(), "outcome-formal-"));
+mkdirSync(output, { recursive: true });
 const fixturePath = join(root, "pkg/cli/testdata/outcome_conformance.json");
 const fixtures = JSON.parse(readFileSync(fixturePath, "utf8"));
 const projected = fixtures;
 const pairs = projected.map(fixture => ({
   observation: project(fixture),
   result: {
-    status: fixture.expected.outcome_status,
+    status: fixture.expected.adoption_status,
     strength: fixture.expected.evidence_strength,
     signal: fixture.expected.signal,
     zeroTouch: fixture.zero_touch ?? false,
@@ -376,3 +387,6 @@ for (const job of jobs) {
   console.log(`${job.name}: ${job.invariant ? `expected violation of ${job.invariant}` : report.results.at(-1).states}`);
 }
 console.log(`Verified ${projected.length}/${fixtures.length} fixture projections. Report: ${join(output, "report.json")}`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
