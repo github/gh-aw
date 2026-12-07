@@ -552,6 +552,39 @@ func createTransferPRWithAutoMerge(ctx context.Context, targetOwner, targetRepo 
 	return nil
 }
 
+// cloneTargetRepoToTemp clones the target repository into a new temporary directory
+// and changes the process working directory to it. On success the caller owns the
+// returned directory and is responsible for removing it. On failure the temporary
+// directory is removed before returning.
+func cloneTargetRepoToTemp(targetOwner, targetRepoName string, verbose bool) (string, error) {
+	if verbose {
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Cloning target repository %s/%s...", targetOwner, targetRepoName)))
+	}
+	tempDir, err := os.MkdirTemp("", "gh-aw-pr-transfer-repo-")
+	if err != nil {
+		return "", fmt.Errorf("could not create temp directory for repo; ensure required prerequisites are configured, then retry: %w", err)
+	}
+
+	removeTempDir := func() {
+		if rmErr := os.RemoveAll(tempDir); rmErr != nil && verbose {
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("failed to clean up temporary directory %s: %v", tempDir, rmErr)))
+		}
+	}
+
+	cloneCmd := workflow.ExecGH("repo", "clone", fmt.Sprintf("%s/%s", targetOwner, targetRepoName), tempDir)
+	if err := cloneCmd.Run(); err != nil {
+		removeTempDir()
+		return "", fmt.Errorf("could not clone target repository; ensure required prerequisites are configured, then retry: %w", err)
+	}
+
+	// Change to the cloned repository directory
+	if err := os.Chdir(tempDir); err != nil {
+		removeTempDir()
+		return "", fmt.Errorf("could not change to cloned repository directory; ensure required prerequisites are configured, then retry: %w", err)
+	}
+	return tempDir, nil
+}
+
 func transferPRWithMessage(ctx context.Context, prURL, targetRepo string, verbose, autoMerge bool, message string) error { //nolint:largefunc
 	prLog.Printf("Starting PR transfer: url=%s, targetRepo=%s", prURL, targetRepo)
 
@@ -612,106 +645,25 @@ func transferPRWithMessage(ctx context.Context, prURL, targetRepo string, verbos
 	var needsCleanup bool
 
 	if targetRepo != "" {
-		// Check if we're already in the target repository
+		// Reuse the current directory only when it is already the target repository
+		alreadyInTarget := false
 		if isGitRepo() {
-			slug, err := GetCurrentRepoSlug()
-			if err == nil {
-				currentOwner, currentRepoName, err := repoutil.SplitRepoSlug(slug)
-				if err == nil && currentOwner == targetOwner && currentRepoName == targetRepoName {
-					// We're already in the target repo
-					workingDir = "."
-				} else {
-					// We need to clone the target repository
-					if verbose {
-						fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Cloning target repository %s/%s...", targetOwner, targetRepoName)))
-					}
-					tempDir, err := os.MkdirTemp("", "gh-aw-pr-transfer-repo-")
-					if err != nil {
-						return fmt.Errorf("could not create temp directory for repo; ensure required prerequisites are configured, then retry: %w", err)
-					}
-
-					cloneCmd := workflow.ExecGH("repo", "clone", fmt.Sprintf("%s/%s", targetOwner, targetRepoName), tempDir)
-					if err := cloneCmd.Run(); err != nil {
-						// Clean up temporary directory on error
-						if rmErr := os.RemoveAll(tempDir); rmErr != nil && verbose {
-							fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("failed to clean up temporary directory %s: %v", tempDir, rmErr)))
-						}
-						return fmt.Errorf("could not clone target repository; ensure required prerequisites are configured, then retry: %w", err)
-					}
-
-					workingDir = tempDir
-					needsCleanup = true
-
-					// Change to the cloned repository directory
-					if err := os.Chdir(tempDir); err != nil {
-						// Clean up temporary directory on error
-						if rmErr := os.RemoveAll(tempDir); rmErr != nil && verbose {
-							fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("failed to clean up temporary directory %s: %v", tempDir, rmErr)))
-						}
-						return fmt.Errorf("could not change to cloned repository directory; ensure required prerequisites are configured, then retry: %w", err)
-					}
-				}
-			} else {
-				// Error getting current repo, clone anyway
-				if verbose {
-					fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Cloning target repository %s/%s...", targetOwner, targetRepoName)))
-				}
-				tempDir, err := os.MkdirTemp("", "gh-aw-pr-transfer-repo-")
-				if err != nil {
-					return fmt.Errorf("could not create temp directory for repo; ensure required prerequisites are configured, then retry: %w", err)
-				}
-
-				cloneCmd := workflow.ExecGH("repo", "clone", fmt.Sprintf("%s/%s", targetOwner, targetRepoName), tempDir)
-				if err := cloneCmd.Run(); err != nil {
-					// Clean up temporary directory on error
-					if rmErr := os.RemoveAll(tempDir); rmErr != nil && verbose {
-						fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("failed to clean up temporary directory %s: %v", tempDir, rmErr)))
-					}
-					return fmt.Errorf("could not clone target repository; ensure required prerequisites are configured, then retry: %w", err)
-				}
-
-				workingDir = tempDir
-				needsCleanup = true
-
-				// Change to the cloned repository directory
-				if err := os.Chdir(tempDir); err != nil {
-					// Clean up temporary directory on error
-					if rmErr := os.RemoveAll(tempDir); rmErr != nil && verbose {
-						fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("failed to clean up temporary directory %s: %v", tempDir, rmErr)))
-					}
-					return fmt.Errorf("could not change to cloned repository directory; ensure required prerequisites are configured, then retry: %w", err)
+			if slug, err := GetCurrentRepoSlug(); err == nil {
+				if currentOwner, currentRepoName, err := repoutil.SplitRepoSlug(slug); err == nil {
+					alreadyInTarget = currentOwner == targetOwner && currentRepoName == targetRepoName
 				}
 			}
+		}
+
+		if alreadyInTarget {
+			workingDir = "."
 		} else {
-			// We're not in a git repository and need to clone
-			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Cloning target repository %s/%s...", targetOwner, targetRepoName)))
-			}
-			tempDir, err := os.MkdirTemp("", "gh-aw-pr-transfer-repo-")
+			tempDir, err := cloneTargetRepoToTemp(targetOwner, targetRepoName, verbose)
 			if err != nil {
-				return fmt.Errorf("could not create temp directory for repo; ensure required prerequisites are configured, then retry: %w", err)
+				return err
 			}
-
-			cloneCmd := workflow.ExecGH("repo", "clone", fmt.Sprintf("%s/%s", targetOwner, targetRepoName), tempDir)
-			if err := cloneCmd.Run(); err != nil {
-				// Clean up temporary directory on error
-				if rmErr := os.RemoveAll(tempDir); rmErr != nil && verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("failed to clean up temporary directory %s: %v", tempDir, rmErr)))
-				}
-				return fmt.Errorf("could not clone target repository; ensure required prerequisites are configured, then retry: %w", err)
-			}
-
 			workingDir = tempDir
 			needsCleanup = true
-
-			// Change to the cloned repository directory
-			if err := os.Chdir(tempDir); err != nil {
-				// Clean up temporary directory on error
-				if rmErr := os.RemoveAll(tempDir); rmErr != nil && verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("failed to clean up temporary directory %s: %v", tempDir, rmErr)))
-				}
-				return fmt.Errorf("could not change to cloned repository directory; ensure required prerequisites are configured, then retry: %w", err)
-			}
 		}
 	} else {
 		// Using current repository as target
