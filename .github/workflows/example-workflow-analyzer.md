@@ -14,7 +14,7 @@ permissions:
 max-ai-credits: 250
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 timeout-minutes: 30
 tools:

@@ -77,7 +77,6 @@ type WorkDefinition struct {
 	NodeKey       string            `json:"node_key"`
 	Pool          string            `json:"pool"`
 	Priority      int               `json:"priority"`
-	FairnessKey   string            `json:"fairness_key"`
 	WorkerProfile string            `json:"worker_profile"`
 	Payload       json.RawMessage   `json:"payload"`
 	DependsOn     []Dependency      `json:"depends_on"`
@@ -197,12 +196,11 @@ type DispatchProfile struct {
 }
 
 type DispatchParameters struct {
-	Pool            string                     `json:"pool"`
-	MaxClaims       int                        `json:"max_claims"`
-	MaxDispatches   int                        `json:"max_dispatches"`
-	Concurrency     int                        `json:"concurrency"`
-	PerAccountLimit int                        `json:"per_account_limit"`
-	Profiles        map[string]DispatchProfile `json:"profiles"`
+	Pool          string                     `json:"pool"`
+	MaxClaims     int                        `json:"max_claims"`
+	MaxDispatches int                        `json:"max_dispatches"`
+	Concurrency   int                        `json:"concurrency"`
+	Profiles      map[string]DispatchProfile `json:"profiles"`
 }
 
 type DispatchIDParameters struct {

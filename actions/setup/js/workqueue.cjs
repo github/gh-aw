@@ -17,8 +17,8 @@ const { controlResult } = require("./work_queue_control_receipts.cjs");
  * @typedef {import("./work_queue_control_receipts.cjs").ControlResult} ControlResult
  * @typedef {{githubClient: any, context: {repo: {owner: string, repo: string}, runId?: unknown, runAttempt?: unknown, payload?: any, ref?: string}, core?: any, branch?: string, policy?: PolicyEnv | null}} QueueTarget
  * @typedef {"available" | "claimed" | "completed" | "cancelled"} TaskState
- * @typedef {{work_id: string, graph_id: string, node_key: string, pool: string, priority: number, fairness_key: string, worker_profile: string, payload: Record<string, unknown>, depends_on: Array<Record<string, unknown>>, state: TaskState, attempts: number, cancellation_reason?: string}} Task
- * @typedef {{payload: Record<string, unknown>, pool?: string, worker_profile?: string, priority?: number, graph_id?: string, node_key?: string, fairness_key?: string, depends_on?: Array<Record<string, unknown>>}} NewTask
+ * @typedef {{work_id: string, graph_id: string, node_key: string, pool: string, priority: number, worker_profile: string, payload: Record<string, unknown>, depends_on: Array<Record<string, unknown>>, state: TaskState, attempts: number, cancellation_reason?: string}} Task
+ * @typedef {{payload: Record<string, unknown>, pool?: string, worker_profile?: string, priority?: number, graph_id?: string, node_key?: string, depends_on?: Array<Record<string, unknown>>}} NewTask
  * @typedef {{sha: string | null, tasks: Task[]}} QueueSnapshot
  * @typedef {{pool: string, parallel: number, retry: number, frequency: string}} DispatcherConfig
  */
@@ -89,7 +89,6 @@ async function readTasks(target, filter = {}) {
       node_key: work.node_key,
       pool: work.pool,
       priority: work.priority,
-      fairness_key: work.fairness_key,
       worker_profile: work.worker_profile,
       payload: work.payload,
       depends_on: work.depends_on,

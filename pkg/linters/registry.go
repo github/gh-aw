@@ -96,6 +96,7 @@ import (
 	"github.com/github/gh-aw/pkg/linters/timeafterleak"
 	"github.com/github/gh-aw/pkg/linters/timenowsub"
 	"github.com/github/gh-aw/pkg/linters/timesleepnocontext"
+	"github.com/github/gh-aw/pkg/linters/timeurlparseignorederror"
 	"github.com/github/gh-aw/pkg/linters/tolowerequalfold"
 	"github.com/github/gh-aw/pkg/linters/trimleftright"
 	"github.com/github/gh-aw/pkg/linters/trimspacestringbytes"
@@ -215,6 +216,7 @@ var allAnalyzers = []*analysis.Analyzer{
 	timeafterleak.Analyzer,
 	timesleepnocontext.Analyzer,
 	timenowsub.Analyzer,
+	timeurlparseignorederror.Analyzer,
 	tolowerequalfold.Analyzer,
 	trimleftright.Analyzer,
 	trimspacestringbytes.Analyzer,

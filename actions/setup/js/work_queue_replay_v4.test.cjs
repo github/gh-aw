@@ -15,7 +15,7 @@ const policyWithMaxAttempts = maxAttempts => ({
   issues: false,
   effect_scope: "owner/repo",
   workers: ["worker"],
-  pools: { default: { concurrency: 1, per_account_limit: 0, max_attempts: maxAttempts } },
+  pools: { default: { concurrency: 1, max_attempts: maxAttempts } },
 });
 
 describe("v5 lifecycle without clocks", () => {

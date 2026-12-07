@@ -27,7 +27,9 @@ features:
 
 Set `AW_SYSTEM_PROMPT_MODE` to `lazy` for the experimental runs. After the initial compilation, changing the variable does not change the lock file. Invalid literals fail compilation; an expression that resolves to anything other than `eager` or `lazy` fails setup.
 
-Lazy is experimental and requires standard Docker AWF settings and XPIA enabled. Pi requires the pinned bare CLI without custom setup, engine extensions, or skill or agent imports. Copilot, Claude, and Codex use the managed default engine version with file-reading tools enabled; existing workflow setup and imports are retained. Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
+Lazy is experimental and requires standard Docker AWF settings and XPIA enabled. Pi requires the pinned bare CLI without custom setup, engine extensions, or external skill installation. Copilot, Claude, and Codex use the managed default engine version with file-reading tools enabled; existing workflow setup and imports are retained. Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature still use the legacy eager assembly path.
+
+Lazy mode supports inline `## agent:` and `## skill:` blocks, including blocks from runtime imports. Activation stages them separately from the verified AW guidance bundle. Inline skill names beginning with `aw-` are reserved when `features.system-prompt` is configured.
 
 ### Rendering and isolation
 

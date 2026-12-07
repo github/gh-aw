@@ -63,7 +63,7 @@ safe-outputs:
   noop:
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 strict: true
 timeout-minutes: 20

@@ -18,7 +18,7 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_API, ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { renderMarkdownTemplate } = require("./render_template.cjs");
 const { createLiteralValues, readLiteralState, restoreInlineMetadata, writeLiteralState, literalFileKey } = require("./prompt_literal_values.cjs");
-const { recoverCheckoutMarkdownMetadata, transformMarkdownContent } = require("./markdown_metadata.cjs");
+const { recoverCheckoutMarkdownMetadata, stripInlineSkillHeaders, transformMarkdownContent } = require("./markdown_metadata.cjs");
 
 /**
  * @typedef {Object} ImportTreeNode
@@ -149,12 +149,14 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
       }
       // Keep the marker on its own line so line-anchored processing (inline
       // agent/skill headings, template blocks) sees the same line starts.
+      // Extraction can trim the following newline when nothing follows it.
       const leadingNewline = system === "" || system.endsWith("\n") ? "" : "\n";
-      splitMarker = `${leadingNewline}\x00GH_AW_PROMPT_SPLIT_${randomUUID()}\x00\n`;
-      content = system + splitMarker + user;
+      splitMarker = `${leadingNewline}\x00GH_AW_PROMPT_SPLIT_${randomUUID()}\x00`;
+      content = system + splitMarker + "\n" + user;
     }
 
-    content = transformMarkdownContent(content, text => text);
+    const engineId = process.env.GH_AW_ENGINE_ID || "";
+    content = transformMarkdownContent(content, text => text, engineId.toLowerCase() === "pi" ? "stage" : undefined);
     // Step 1: Process local file runtime imports without network access
     core.info("\n========================================");
     core.info("[main] STEP 1: Runtime Imports");
@@ -166,7 +168,7 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     const importTree = {
       version: 1,
       trust: "author",
-      template: splitMarker ? content.replace(splitMarker, "") : content,
+      template: stripInlineSkillHeaders(splitMarker ? content.replace(`${splitMarker}\n`, "") : content),
       children: /** @type {ImportTreeNode[]} */ [],
     };
 
@@ -183,14 +185,13 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     } else {
       core.info("No runtime import macros found, skipping runtime import processing");
     }
-
     // Write the import tree JSON to the artifact directory so threat detection can
     // analyse provenance without re-parsing the rendered prompt.
     const importTreePath = path.join(promptDir, "prompt-import-tree.json");
     core.info("[main] Writing import tree artifact");
     const restoreImportTree = (/** @type {ImportTreeNode[]} */ nodes) => {
       for (const node of nodes) {
-        node.rawContent = restoreValues(node.rawContent);
+        node.rawContent = restoreValues(stripInlineSkillHeaders(node.rawContent));
         restoreImportTree(node.children);
       }
     };
@@ -204,14 +205,11 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     core.info("\n========================================");
     core.info("[main] STEP 1.5: Inline Sub-Agent Extraction");
     core.info("========================================");
-    const lazySystemPrompt = systemPromptOptIn && process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy";
     const hasAgentMarkers = /^##[ \t]+agent:[ \t]+`[a-z]/m.test(content);
     if (hasAgentMarkers) {
-      if (lazySystemPrompt) throw new Error("Lazy system prompts do not yet support inline agents");
       const beforeExtraction = content.length;
       // Write agents to /tmp/gh-aw/<engine-dir>/ so the files are included in the
       // activation artifact and available to the downstream agent job.
-      const engineId = process.env.GH_AW_ENGINE_ID || "";
       content = writeInlineSubAgents(content, workspaceDir, artifactRoot, engineId, restoreArtifact);
       const afterExtraction = content.length;
       core.info(`Inline sub-agents extracted and written`);
@@ -228,9 +226,7 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     core.info("========================================");
     const hasSkillMarkers = /^##[ \t]+skill:[ \t]+`[a-z]/m.test(content);
     if (hasSkillMarkers) {
-      if (lazySystemPrompt) throw new Error("Lazy system prompts do not yet support inline skills");
       const beforeExtraction = content.length;
-      const engineId = process.env.GH_AW_ENGINE_ID || "";
       content = writeInlineSkills(content, workspaceDir, artifactRoot, engineId, restoreArtifact, systemPromptOptIn);
       const afterExtraction = content.length;
       core.info(`Inline skills extracted and written`);
@@ -238,6 +234,7 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
     } else {
       core.info("No inline skill markers found, skipping");
     }
+    content = stripInlineSkillHeaders(content);
 
     // Step 2: Interpolate variables
     core.info("\n========================================");
@@ -331,12 +328,13 @@ async function main({ deferredBindings = {}, authorExpressions = {}, artifactRoo
 
     if (splitMarker) {
       const parts = content.split(splitMarker);
-      if (parts.length !== 2) {
+      if (parts.length !== 2 || (parts[1] !== "" && !parts[1].startsWith("\n"))) {
         throw new Error(`${ERR_VALIDATION}: Prompt split boundary was lost during processing`);
       }
+      const user = parts[1].slice(1);
       fs.writeFileSync(systemPath, recordFile(parts[0], systemPath), "utf8");
-      fs.writeFileSync(userPath, recordFile(parts[1], userPath), "utf8");
-      content = parts.join("");
+      fs.writeFileSync(userPath, recordFile(user, userPath), "utf8");
+      content = parts[0] + user;
     }
     content = recordFile(content, promptPath);
     fs.writeFileSync(promptPath, content, "utf8");

@@ -154,7 +154,7 @@ safe-outputs:
 timeout-minutes: 20
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 evals:
   - id: eligible-crop-parent

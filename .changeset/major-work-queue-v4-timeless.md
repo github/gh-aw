@@ -9,7 +9,7 @@ every run, so changing `work_queue.pools.<pool>.concurrency` takes effect on the
 next dispatcher run without draining the queue.
 
 - Scheduling is priority first, then submission order (FIFO), bounded by each
-  pool's `concurrency` and optional `per_account_limit`. One Claim per Dispatch.
+  pool's `concurrency`. One Claim per Dispatch.
 - A dispatcher records each successful `workflow_dispatch` launch; a failed launch
   returns its Work to the pool. Workers bind their own run, finish with a
   `Completion` that records the effects they applied, or a cancellation that

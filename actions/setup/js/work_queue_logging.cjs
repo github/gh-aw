@@ -29,12 +29,14 @@ const GRAPHQL_ALIAS_KINDS = new Map([
 ]);
 
 const CONTROL_ERROR_EXPLANATIONS = {
-  request_invalid: "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy environment; replay rejects requests outside the closed v5 shapes.",
+  request_invalid:
+    "The queue request or one of its operations is malformed. Inspect the staged intent and the compiled policy environment; replay rejects requests outside the closed v5 shapes. A ledger written before fairness_key and per_account_limit were removed must be reset (work-queue reference, Version 5 ledgers with fairness_key).",
   unauthorized_operation: "This job's queue role cannot publish the requested operation. Check the workflow's tools.work-queue role; dispatchers claim Work, workers settle only their own bound Claims.",
   actor_unauthorized: "The publishing job belongs to another repository than the queue. Queue writes come only from workflows of the queue's own repository.",
   unsupported_protocol: "The queue ledger is not protocol v5. A v3 ledger is converted by the next dispatcher, producer or maintenance run; a v4 ledger must be archived and its branch deleted.",
   ledger_invalid: "The queue ledger failed validation. Inspect the work-queue branch history; do not delete the queue.",
-  checkpoint_invalid: "The queue checkpoint failed validation. Inspect the work-queue branch history and restore the prior content from Git; do not delete the queue.",
+  checkpoint_invalid:
+    "The queue checkpoint failed validation. Inspect the work-queue branch history and restore the prior content from Git; do not delete the queue. A checkpoint written before fairness_key was removed cannot be restored; reset the queue instead (work-queue reference, Version 5 ledgers with fairness_key).",
   cas_exhausted: "The queue branch changed on every publication attempt. Concurrent writers are active; the next run re-plans against the new head.",
   ledger_limit: "The ledger reached its byte bound. Run agentics-maintenance to checkpoint the queue.",
   repository_unavailable: "The queue repository could not be read with the selected token. Check the token's contents permission on this repository.",

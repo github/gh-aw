@@ -3,11 +3,11 @@
 // Deterministic v5 ledgers shared by the JS and Go replay engines. The committed
 // fixture is regenerated from this script; Go must reproduce every expectation.
 const h = require("./work_queue_test_helpers.cjs");
-const { buildCommit, checkpointCommit, newRequest, replayTransactions, serializeProjection } = require("./work_queue_replay.cjs");
+const { buildCommit, checkpointCommit, newRequest, replayTransactions, requestId, serializeProjection } = require("./work_queue_replay.cjs");
 const { assignmentForDispatch, planDispatch } = require("./work_queue_scheduler.cjs");
 const { continuationChild } = require("./work_queue_graph.cjs");
 
-const NEXT_PARAMETERS = { pool: "default", max_claims: 16, max_dispatches: 16, concurrency: 2, per_account_limit: 0, profiles: h.PROFILES };
+const NEXT_PARAMETERS = { pool: "default", max_claims: 16, max_dispatches: 16, concurrency: 2, profiles: h.PROFILES };
 const NEXT_REQUEST = "request:prefix-fixture";
 const RESOURCE = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "9007199254740993", number: "7" };
 const BACKING = { kind: "issue", host: "github.com", repository: "owner/repo", repository_id: "1", resource_id: "8", number: "8" };
@@ -89,6 +89,8 @@ function rejections(log, { dispatchB, dispatchA3 }) {
   const completeB = [{ kind: "Completion", work_id: b.work_id, claim_id: claimB, dispatch_id: dispatchB, claim_handle: "h1", effects: [] }];
   const launchB = { dispatch_id: dispatchB };
   const startedB = [{ kind: "Dispatch", dispatch_id: dispatchB, state: "started", run_id: "11", revision: h.WORKER_REVISION }];
+  const removedLimit = { ...NEXT_PARAMETERS, per_account_limit: 0 };
+  const removedLimitRequest = { id: requestId(dispatcherRun("107"), "dispatch_next", removedLimit), kind: "dispatch_next", parameters: removedLimit };
   const cases = [
     { name: "Completion from another run", prefix: bound, commit: raw(bound, h.workerActor("12"), "finish", launchB, completeB), code: "claim_scope_invalid" },
     {
@@ -152,6 +154,7 @@ function rejections(log, { dispatchB, dispatchA3 }) {
     { name: "request reused", prefix: started, commit: raw(started, dispatcherRun("104"), "launch", launchB, startedB), code: "request_reused" },
     { name: "commit that does not extend the tip", prefix: started, commit: raw(log, dispatcherRun("106"), "launch", launchB, startedB), code: "ledger_invalid" },
     { name: "foreign repository", prefix: log, commit: raw(log, { ...h.producer, repository: "other/repo" }, "submit", { work_ids: [h.work("e").work_id] }, [h.work("e")]), code: "actor_unauthorized" },
+    { name: "Work carrying the removed fairness_key", prefix: log, commit: raw(log, h.producer, "submit", { work_ids: [h.work("e").work_id] }, [{ ...h.work("e"), fairness_key: "" }]), code: "request_invalid" },
     {
       name: "dependency cycle",
       prefix: log,
@@ -168,6 +171,12 @@ function rejections(log, { dispatchB, dispatchA3 }) {
         { kind: "TrackerLink", work_id: a.work_id, tracker: { ...CARD, resource_id: "12" } },
       ]),
       code: "resource_invalid",
+    },
+    {
+      name: "dispatch_next carrying the removed per_account_limit",
+      prefix: log,
+      commit: buildCommit(replayTransactions(log), dispatcherRun("107"), removedLimitRequest, [{ kind: "Claim", work_id: b.work_id, claim_id: "c_x", dispatch_id: "d_x", handle: "h1" }], 1),
+      code: "request_invalid",
     },
   ];
   // Each case replays fixture.commits, then `extra`, then `commit`.

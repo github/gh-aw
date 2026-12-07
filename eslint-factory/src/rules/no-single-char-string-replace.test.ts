@@ -29,6 +29,15 @@ describe("no-single-char-string-replace", () => {
         "s.replace(`${x}`, r);",
         `s.replace("😀x", r);`,
         `d.toISOString().replace("T", " ");`,
+        `timestamp.replace("T", " ");`,
+        `event.timestamp.replace("T", " ");`,
+        `event["timestamp"].replace("T", "");`,
+        `createdAt.slice(0, 19).replace("T", " ");`,
+        `event.date.replace(/Z$/, "").slice(0, 19).replace("T", " ");`,
+        `timestamp.replace(/Z$/, " zone").replace("T", " ");`,
+        `timestamp.replace("ZZ", "").replace("T", " ");`,
+        `const sep = "T"; event.ISO.replace(sep, \` \`);`,
+        `time?.slice(0, 19).replace("T", " ");`,
         `let sep = "/"; s.replace(sep, "-");`,
         `var sep = "/"; s.replace(sep, "-");`,
         `const sep = "//"; s.replace(sep, "-");`,
@@ -41,6 +50,50 @@ describe("no-single-char-string-replace", () => {
         `// eslint-disable-next-line rule-to-test/no-single-char-string-replace -- The input has exactly one separator.\ns.replace("-", "_");`,
       ],
       invalid: [
+        {
+          code: `name.replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `name.replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `s.replace("a", "b");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `s.replaceAll("a", "b");` }] }],
+        },
+        {
+          code: `timestamp.replace("T", "-");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replaceAll("T", "-");` }] }],
+        },
+        {
+          code: `timestamp.replace("a", "b");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replaceAll("a", "b");` }] }],
+        },
+        {
+          code: `name.slice(0, 19).replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `name.slice(0, 19).replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.concat("T").replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.concat("T").replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.replace(/Z$/, "T").replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replace(/Z$/, "T").replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.replace(/.*/, "$&$&").slice(0, 50).replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replace(/.*/, "$&$&").slice(0, 50).replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.replace(/Z$/, replacement).replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replace(/Z$/, replacement).replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `timestamp.replace(pattern, "").replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `timestamp.replace(pattern, "").replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `event[key].replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `event[key].replaceAll("T", " ");` }] }],
+        },
         {
           code: `name.replace("_", "-");`,
           errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `name.replaceAll("_", "-");` }] }],
@@ -145,7 +198,13 @@ describe("no-single-char-string-replace", () => {
     const tester = new RuleTester({ languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: "module" } });
     const expressions = ["(s as string)", "(<string>s)", "s!", "(s satisfies string)", "(await s)", "(condition ? a : b)", "(a ?? b)", "(obj?.value)", 'new String("a-a")'];
     tester.run("no-single-char-string-replace", noSingleCharStringReplaceRule, {
-      valid: ['({ replace() {} } as object).replace("-", "_");', '(condition ? new Wrapper() : {}).replace("-", "_");', '(date.toISOString() as string).replace("T", " ");', '(await date.toISOString()).replace("T", " ");'],
+      valid: [
+        '({ replace() {} } as object).replace("-", "_");',
+        '(condition ? new Wrapper() : {}).replace("-", "_");',
+        '(date.toISOString() as string).replace("T", " ");',
+        '(await date.toISOString()).replace("T", " ");',
+        '(timestamp as string).slice(0, 19).replace("T", " ");',
+      ],
       invalid: expressions.map(expression => ({
         code: `${expression}.replace("-", "_");`,
         errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `${expression}.replaceAll("-", "_");` }] }],
