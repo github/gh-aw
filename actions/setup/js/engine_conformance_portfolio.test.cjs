@@ -43,7 +43,7 @@ describe("engine conformance queue portfolio", () => {
   it("binds three idempotent, no-write tasks to the compiled pool with a bounded dispatch", () => {
     const plan = buildEngineConformancePlan(options);
     for (const worker of workers) expect(policyAllowsWorker(policy, POOL, worker), worker).toBe(true);
-    expect(policy.pools[POOL]).toMatchObject({ concurrency: 3, per_account_limit: 1 });
+    expect(policy.pools[POOL]).toMatchObject({ concurrency: 3 });
     expect(plan).not.toHaveProperty("dispatch");
     expect(plan.nodes.every(node => node.payload.effect_contract.kind === "none" && node.worker_profile === `engine-conformance-${node.payload.engine}`)).toBe(true);
     const works = normalizeSubmitParameters({ nodes: plan.nodes }, policy);
@@ -51,7 +51,7 @@ describe("engine conformance queue portfolio", () => {
     const pool = policy.pools[POOL];
     // The dispatcher may launch only the engine conformance workers.
     const profiles = Object.fromEntries(workers.map(worker => [worker, { workflow: workerWorkflow(worker) }]));
-    const planned = h.dispatchNext(h.submit([], works), { pool: POOL, max_claims: DAILY_LIMIT, max_dispatches: DAILY_LIMIT, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles });
+    const planned = h.dispatchNext(h.submit([], works), { pool: POOL, max_claims: DAILY_LIMIT, max_dispatches: DAILY_LIMIT, concurrency: pool.concurrency, profiles });
     const state = replayTransactions(planned.log);
     expect(state.works.size).toBe(3);
     expect(state.claims.size).toBe(3);

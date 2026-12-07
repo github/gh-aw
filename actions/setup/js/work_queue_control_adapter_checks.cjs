@@ -17,7 +17,7 @@ const POLICY = {
   issues: false,
   effect_scope: "owner/repo",
   workers: ["worker"],
-  pools: { default: { concurrency: 2, per_account_limit: 0, max_attempts: 3 } },
+  pools: { default: { concurrency: 2, max_attempts: 3 } },
 };
 
 function readerClient(name) {

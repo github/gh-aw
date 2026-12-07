@@ -35,7 +35,7 @@ tools:
   `safe-outputs.dispatch-workflow.workflows`, bounded `dispatch-workflow.max`.
 - `aw.json` `work_queue`: `concurrency` (default 16), `pending_limit` (4,096),
   `retry.max_attempts` (3), `mode` (`issue` or `project`), `pools.<name>`
-  (`concurrency`, `per_account_limit`, `retry`, `mode`), `issues`. Unknown
+  (`concurrency`, `retry`, `mode`), `issues`. Unknown
   keys fail compilation.
 - The compiler emits pool limits as `GH_AW_WORK_QUEUE_POLICY` on every run.
   Config edits apply on the next run after recompilation; nothing is installed
@@ -72,8 +72,7 @@ issue-status sync and auto-add for the pool label. See
 - Request work with `work_queue_dispatch_next` (`pool`, `max_claims`,
   `max_dispatches`). Never choose Work, targets, or call `dispatch_workflow`.
 - The scheduler takes eligible Work by priority (1 first), then FIFO, while
-  non-closed pool Dispatches < `concurrency` and the fairness key is under
-  `per_account_limit`. One Claim per Dispatch.
+  non-closed pool Dispatches < `concurrency`. One Claim per Dispatch.
 - Trusted controls launch each Dispatch once. Success → `started`; failure →
   `launch_failed` release, Work back in the pool (step still succeeds).
 

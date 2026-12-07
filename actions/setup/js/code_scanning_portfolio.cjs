@@ -269,7 +269,6 @@ function clusterNode(members, repository, repositoryId) {
     node_key: digest({ alerts: members.map(member => [member.number, member.fingerprint]), after: [...new Set(members.flatMap(member => member.prior))].sort() }),
     pool: POOL,
     priority: isAIScan(lead.alert) ? 1 : 7 - Math.max(2, severityRank(lead.alert)),
-    fairness_key: "",
     worker_profile: WORKER,
     payload: clusterPayload(members, repository, repositoryId),
     depends_on: [],
@@ -281,8 +280,8 @@ function clusterNode(members, repository, repositoryId) {
  * @param {any} work
  */
 function storedDefinition(work) {
-  const { graph_id, node_key, pool, priority, fairness_key, worker_profile, payload, depends_on } = work;
-  return { graph_id, node_key, pool, priority, fairness_key, worker_profile, payload, depends_on };
+  const { graph_id, node_key, pool, priority, worker_profile, payload, depends_on } = work;
+  return { graph_id, node_key, pool, priority, worker_profile, payload, depends_on };
 }
 
 /**

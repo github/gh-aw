@@ -141,7 +141,7 @@ that evidence; it does not rerun TLC.
 The model is a bounded check, not an unbounded proof, and it does not prove
 that the JavaScript or Go replay refines it; the shared fixtures under
 `fixtures/` cover JS/Go replay parity. It abstracts DAG dependencies,
-observations, priorities other than FIFO order, per-account limits, the v3
+observations, priorities other than FIFO order, the v3
 converter, checkpoints and the Issue projection. Effects are applied before the
 `finish` commit, so a run that dies in between can repeat effects on the next
 Claim (at-least-once); the model tracks Claim ownership, not external effects.

@@ -49,7 +49,7 @@ The preparation step stages submission and dispatch intents. The agent reads the
 
 ## Dispatch and publication
 
-The dispatcher admits the cohort, and the scheduled maintenance dispatcher for pool `daily-reports` launches one worker per Claim. Older or higher-priority Work, the pool's concurrency, or its per-account limit can delay today's reports. Three admitted tasks do not guarantee three launches or Discussions.
+The dispatcher admits the cohort, and the scheduled maintenance dispatcher for pool `daily-reports` launches one worker per Claim. Older or higher-priority Work or the pool's concurrency can delay today's reports. Three admitted tasks do not guarantee three launches or Discussions.
 
 Each worker reads the assignment's `work.report_date` and `work.report_profile`, stages its Discussion with the original `claim_handle`, then finishes that Claim as `completed`. Trusted processing applies the staged outputs and then records the Completion.
 

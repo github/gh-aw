@@ -99,7 +99,7 @@ describe("dispatch_workflow handler factory", () => {
         issues: false,
         effect_scope: "owner/repo",
         workers: ["worker"],
-        pools: { default: { concurrency: 1, per_account_limit: 0, max_attempts: 3 } },
+        pools: { default: { concurrency: 1, max_attempts: 3 } },
       };
       try {
         global.github = publisher;

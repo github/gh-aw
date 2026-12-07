@@ -22,13 +22,13 @@ const profilesFor = names => Object.fromEntries(names.map(name => [name, { workf
 function runSelection(fixture) {
   const byKey = new Map();
   const nodes = fixture.nodes.map(node => {
-    const work = h.work(node.key, { priority: node.priority, fairness_key: node.account, worker_profile: node.profile, depends_on: node.after.map(key => ({ kind: "work", work_id: byKey.get(key).work_id })) });
+    const work = h.work(node.key, { priority: node.priority, worker_profile: node.profile, depends_on: node.after.map(key => ({ kind: "work", work_id: byKey.get(key).work_id })) });
     byKey.set(node.key, work);
     return work;
   });
   let log = h.submit([], nodes);
   if (fixture.open.length) {
-    const parameters = { pool: "default", max_claims: 256, max_dispatches: 256, concurrency: 4096, per_account_limit: 0, profiles: profilesFor([...new Set(fixture.nodes.map(node => node.profile))].sort()) };
+    const parameters = { pool: "default", max_claims: 256, max_dispatches: 256, concurrency: 4096, profiles: profilesFor([...new Set(fixture.nodes.map(node => node.profile))].sort()) };
     const request = newRequest("dispatch_next", h.dispatcher, parameters);
     const state = replayTransactions(log);
     const claims = fixture.open.map(key => ({ kind: "Claim", work_id: byKey.get(key).work_id, ...claimIdentity(request.id, byKey.get(key).work_id) }));

@@ -70,11 +70,12 @@ event log.
      closed). Report Work `attempts` and cancellation reasons
      (`attempts_exhausted`, `operator`, `related_issue_closed`,
      `worker_contract_obsolete`). The scheduler is priority-then-FIFO and pool
-     limits come from the compiled `aw.json` settings; fairness counts open
-     Claims, not compute time. Completion records the effects the worker
+     limits come from the compiled `aw.json` settings; pool `concurrency`
+     counts open Claims, not compute time, and nothing is balanced across
+     pools. Completion records the effects the worker
      reported; it is not a ready DAG successor by itself. Causal FIFO position
      is not a timestamp; do not derive ages from it. Do not expose Work/Claim
-     identifiers, payloads, or accounting keys belonging to other principals.
+     identifiers or payloads belonging to other principals.
      Paginate the returned `works` through `next_offset` (up to 100 items),
      reconcile item totals and states with aggregate counts, and summarize
      dispatch states, attempts, cancellation reasons, and `worker_profile` from

@@ -76,7 +76,7 @@ The first commit MAY be published by any non-worker role and sets `state.reposit
 | Kind | Parameters (closed) | Permitted operations |
 | --- | --- | --- |
 | `submit` | `work_ids` (1–256 unique) | `Work` |
-| `dispatch_next` | `pool`, `max_claims`, `max_dispatches`, `concurrency`, `per_account_limit`, `profiles` | `Observation`, `Claim` |
+| `dispatch_next` | `pool`, `max_claims`, `max_dispatches`, `concurrency`, `profiles` | `Observation`, `Claim` |
 | `launch` | `dispatch_id` | `Dispatch`, `Release`, `WorkCancellation` |
 | `bind` | `dispatch_id` | `Bound` |
 | `finish` | `dispatch_id` | `Completion`, `ClaimCancellation`, `WorkCancellation`, `Work` (continuation only, [section 8.2](#82-continuation-successors)) |
@@ -86,7 +86,7 @@ The first commit MAY be published by any non-worker role and sets `state.reposit
 | `tracker_link` | `operations` (MUST equal the commit's operations) | `TrackerLink`, `TrackerUpdate`, `WorkSteer` |
 | `migrate` | `work_ids` | `Work` |
 
-An operation outside its request kind fails with `request_invalid`. `dispatch_next` parameters: `max_claims` and `max_dispatches` 1–256, `concurrency` 1–4,096, `per_account_limit` 0–4,096, `profiles` an object of 1–256 entries `{"<profile>": {"workflow": ".github/workflows/<name>.lock.yml"}}`. Replay uses `profiles` only to record each Dispatch's workflow; it does not enforce the limits. `migrate` commits MUST be published by an `administrator` and MUST form a prefix of the ledger.
+An operation outside its request kind fails with `request_invalid`. `dispatch_next` parameters: `max_claims` and `max_dispatches` 1–256, `concurrency` 1–4,096, `profiles` an object of 1–256 entries `{"<profile>": {"workflow": ".github/workflows/<name>.lock.yml"}}`. Replay uses `profiles` only to record each Dispatch's workflow; it does not enforce the limits. `migrate` commits MUST be published by an `administrator` and MUST form a prefix of the ledger.
 
 ## 6. Operations
 
@@ -96,7 +96,7 @@ Every operation is a closed object. Unknown or missing fields fail with `request
 
 | Kind | Required fields | Optional fields |
 | --- | --- | --- |
-| `Work` | `kind`, `work_id`, `graph_id`, `node_key`, `pool`, `priority`, `fairness_key`, `worker_profile`, `payload`, `depends_on` | `subject`, `tracker`, `replacement_of`, `continuation` |
+| `Work` | `kind`, `work_id`, `graph_id`, `node_key`, `pool`, `priority`, `worker_profile`, `payload`, `depends_on` | `subject`, `tracker`, `replacement_of`, `continuation` |
 | `Observation` | `kind`, `observation_id`, `resource`, `condition`, `state` | `state_reason`, `merged`, `merge_commit`, `approved_by` |
 | `Claim` | `kind`, `work_id`, `claim_id`, `dispatch_id`, `handle` | — |
 | `Dispatch` | `kind`, `dispatch_id`, `state`, `run_id`, `revision` | — |
@@ -112,7 +112,7 @@ Every operation is a closed object. Unknown or missing fields fail with `request
 
 Field rules:
 
-- `Work.work_id` MUST equal `sha256(canonical({graph_id, node_key}))`, else `work_identity_invalid`. `priority` is 1–5 (1 is dispatched first). `fairness_key` is at most 128 bytes and MAY be empty. `payload` is a JSON object of at most `PAYLOAD_BYTES` canonical bytes (`work_invalid`, `resource_limit`). `replacement_of` is `{"work_id": …}` naming other Work.
+- `Work.work_id` MUST equal `sha256(canonical({graph_id, node_key}))`, else `work_identity_invalid`. `priority` is 1–5 (1 is dispatched first). `payload` is a JSON object of at most `PAYLOAD_BYTES` canonical bytes (`work_invalid`, `resource_limit`). `replacement_of` is `{"work_id": …}` naming other Work.
 - `depends_on` holds at most `PREDECESSORS` unique edges: `{"kind":"work","work_id":…}`, `{"kind":"issue","resource":…,"condition":"completed"|"closed"|"approved"}`, or `{"kind":"pull_request","resource":…,"condition":"merged"}` (`dependency_invalid`). The payload plus `continuation` plus `EFFECTS_BYTES` per Work edge MUST fit `ASSIGNMENT_BYTES` (`assignment_limit`).
 - `continuation` is `{"route","message","remaining"}`: `route` is `workqueue` or `issue`; `message` is a nonblank string of at most 16,384 UTF-8 bytes (`resource_limit` when longer); `remaining` is an integer 0–15, and `0` for `issue`. Other values fail with `request_invalid`. The continuation is kept beside, never inside, `payload`: the canonical bytes of `payload` plus `continuation` MUST fit `PAYLOAD_BYTES` (`resource_limit`). Oversized values are rejected, never truncated.
 - An `approved` edge appears exactly on Work whose `continuation.route` is `issue`, and at most once (`request_invalid`).
@@ -192,7 +192,7 @@ Replay never cancels Work on its own. Whenever a publisher cancels a Claim (`fin
 A `finish` commit MAY admit the continuation successor of a Claim it completes. The `Work` operation MUST immediately follow that Claim's `Completion` of the commit's Dispatch in the same commit, and MUST equal the successor derived from the completed parent:
 
 - `node_key` is `"continuation:" + parent.work_id` and `work_id` is `sha256(canonical({graph_id, node_key}))` in the parent's graph;
-- `graph_id`, `pool`, `priority`, `fairness_key`, `worker_profile`, `payload`, and `subject` (when present) are copied from the parent; `tracker` and `replacement_of` are absent;
+- `graph_id`, `pool`, `priority`, `worker_profile`, `payload`, and `subject` (when present) are copied from the parent; `tracker` and `replacement_of` are absent;
 - `depends_on` is `[{"kind":"work","work_id":parent.work_id}]` for `workqueue`, followed by exactly one `{"kind":"issue","resource":…,"condition":"approved"}` edge for `issue`;
 - `continuation` is present, and when the parent itself carries a `workqueue` continuation its `remaining` is strictly smaller than the parent's.
 
@@ -215,16 +215,16 @@ The compiler emits `GH_AW_WORK_QUEUE_POLICY` (chunked when large) to every queue
 ```json
 {"version":5,"pending_limit":30,"issues":{"label":"work","title_prefix":"[WQ]"},
  "effect_scope":"owner/repo","workers":["reviewer","worker"],
- "pools":{"default":{"concurrency":3,"per_account_limit":0,"max_attempts":3},"board":{"concurrency":1,"per_account_limit":0,"max_attempts":3,"mode":"project"}}}
+ "pools":{"default":{"concurrency":3,"max_attempts":3},"board":{"concurrency":1,"max_attempts":3,"mode":"project"}}}
 ```
 
-The object is closed. `pending_limit` 1–4,096; `effect_scope` is `owner/repo`; `workers` lists 1–256 approved worker workflow IDs, sorted and unique, each with a workflow path `.github/workflows/<id>.lock.yml` of at most 256 bytes; per pool `concurrency` 1–4,096, `per_account_limit` 0–4,096 (0 is unlimited), `max_attempts` 1–16, and optional `mode`, which is present only as `"project"` (absent means issue mode, [section 16](#16-tracker-projection)). Every pool routes to every worker: worker profile `<id>` runs `.github/workflows/<id>.lock.yml` and its effects stay within the shared `effect_scope`. `issues` is `false` or `{label, title_prefix, orphaned_after_days?}`. Invalid environments fail with `policy_invalid`. The environment is derived from `.github/workflows/aw.json` `work_queue` and the workflows declaring `tools.work-queue.worker: true`; see [repository scheduling settings](/gh-aw/reference/work-queue/#repository-scheduling-settings).
+The object is closed. `pending_limit` 1–4,096; `effect_scope` is `owner/repo`; `workers` lists 1–256 approved worker workflow IDs, sorted and unique, each with a workflow path `.github/workflows/<id>.lock.yml` of at most 256 bytes; per pool `concurrency` 1–4,096, `max_attempts` 1–16, and optional `mode`, which is present only as `"project"` (absent means issue mode, [section 16](#16-tracker-projection)). Every pool routes to every worker: worker profile `<id>` runs `.github/workflows/<id>.lock.yml` and its effects stay within the shared `effect_scope`. `issues` is `false` or `{label, title_prefix, orphaned_after_days?}`. Invalid environments fail with `policy_invalid`. The environment is derived from `.github/workflows/aw.json` `work_queue` and the workflows declaring `tools.work-queue.worker: true`; see [repository scheduling settings](/gh-aw/reference/work-queue/#repository-scheduling-settings).
 
 ## 10. Submission
 
 A producer, dispatcher, administrator, or worker publishes `submit` with `work_ids` and the new `Work` operations. Existing Work IDs are omitted from the operations; when every ID exists, nothing is committed. Before publishing, the publisher MUST check that the pool's `available` plus `claimed` Work, plus the new Work, does not exceed `pending_limit` (`work_queue_pending_limit`).
 
-Staged agent submissions default `graph_id` to the canonical payload digest, `node_key` to `root`, `pool` to `default`, `priority` to 3, `fairness_key` to `""`, and `worker_profile` to the first approved worker ID; a profile the pool does not route to fails with `work_queue_profile_not_approved`. A worker MAY submit child Work only while its bound Claim is open; omitted graph, pool, priority, fairness key, and same-pool profile are inherited from the Claim's Work. Issue and pull request references without numeric IDs are resolved before publication (`external_admission_unverified` on failure).
+Staged agent submissions default `graph_id` to the canonical payload digest, `node_key` to `root`, `pool` to `default`, `priority` to 3, and `worker_profile` to the first approved worker ID; a profile the pool does not route to fails with `work_queue_profile_not_approved`. A worker MAY submit child Work only while its bound Claim is open; omitted graph, pool, priority, and same-pool profile are inherited from the Claim's Work. Issue and pull request references without numeric IDs are resolved before publication (`external_admission_unverified` on failure).
 
 ## 11. Scheduling and launch
 
@@ -236,14 +236,13 @@ Eligible Work is ordered by `priority` ascending, then `position` (commit ordina
 
 1. stops with `capacity_blocked` when the pool's non-closed Dispatches reach `P.concurrency`;
 2. stops with `claim_budget_reached` when `min(P.max_claims, P.max_dispatches)` Claims are planned;
-3. skips the Work (`account_capacity_blocked`) when `P.per_account_limit > 0` and the pool's open Claims with the same `fairness_key` reach the limit;
-4. otherwise plans one Claim in its own Dispatch.
+3. otherwise plans one Claim in its own Dispatch.
 
-Planning is pure. Identities are derived from `seed = sha256(request.id + "\n" + work_id)`: `claim_id = "c_" + seed + "_1"`, `dispatch_id = "d_" + seed + "_1"`, `handle = "h1"`. Plan reasons are `no_work`, `no_eligible_work`, `capacity_blocked`, `account_capacity_blocked`, `claim_budget_reached`, and `prefix_complete`. The shared fixture `specs/work-queue/fixtures/selection.json` fixes the expected decisions.
+Planning is pure. Identities are derived from `seed = sha256(request.id + "\n" + work_id)`: `claim_id = "c_" + seed + "_1"`, `dispatch_id = "d_" + seed + "_1"`, `handle = "h1"`. Plan reasons are `no_work`, `no_eligible_work`, `capacity_blocked`, `claim_budget_reached`, and `prefix_complete`. The shared fixture `specs/work-queue/fixtures/selection.json` fixes the expected decisions.
 
 ### 11.2 Dispatcher
 
-The dispatcher copies `concurrency` and `per_account_limit` from the configuration into the `dispatch_next` parameters, with the `workflow` of each pool profile whose workflow is in its compiled `safe-outputs.dispatch-workflow` allowlist (a `work_queue_workflows` name that is also in `workflows`, with its compiled file extension). Profiles outside the allowlist are omitted, so the scheduler never grants them Claims; when no profile remains the request is blocked with `work_queue_worker_not_allowlisted` and nothing is committed. Before planning it MAY refresh observations of unresolved external edges of the pool's available Work whose Work predecessors completed, at most `min(128, 256 − max_claims)` edges; read failures leave edges unsatisfied. The commit carries the changed `Observation` operations followed by the planned `Claim` operations, re-planned on every compare-and-swap retry.
+The dispatcher copies `concurrency` from the configuration into the `dispatch_next` parameters, with the `workflow` of each pool profile whose workflow is in its compiled `safe-outputs.dispatch-workflow` allowlist (a `work_queue_workflows` name that is also in `workflows`, with its compiled file extension). Profiles outside the allowlist are omitted, so the scheduler never grants them Claims; when no profile remains the request is blocked with `work_queue_worker_not_allowlisted` and nothing is committed. Before planning it MAY refresh observations of unresolved external edges of the pool's available Work whose Work predecessors completed, at most `min(128, 256 − max_claims)` edges; read failures leave edges unsatisfied. The commit carries the changed `Observation` operations followed by the planned `Claim` operations, re-planned on every compare-and-swap retry.
 
 ### 11.3 Launch
 
@@ -357,12 +356,14 @@ A job with role `dispatcher`, `producer`, `administrator`, or `reconciler` that 
 3. Abort with `ledger_invalid`, without writing, when a line is unreadable or not a version 3 commit, breaks the `previous` chain, carries a `Checkpoint` after line 1, or names unknown Work in an event. The converter never replaces a version 3 log it cannot replay completely.
 4. Keep `available` Work, sorted by version 3 position. Skip, with a warning each, Work whose pool or worker profile is not configured, Work that is invalid as version 5 `Work`, and claimed Work (its version 3 run cannot finish into the version 5 log).
 5. Resolve Work predecessors that are not carried. A predecessor completed with a verified version 3 `Result` satisfies the edge: the edge is removed from `depends_on` with a warning, and the version 3 Result is not forwarded as a result reference. Any other predecessor (completed without a verified Result, failed delivery, cancelled, claimed, or skipped) can never complete in version 5; its dependent is skipped with a warning, transitively. Edges to carried Work are kept.
-6. Map each to a version 5 `Work` operation with `work_id`, `graph_id`, `node_key`, `pool`, `priority` (the version 3 effective priority when present), `fairness_key`, `worker_profile`, `payload`, `depends_on`, and optional `subject`, `tracker` (the version 3 linked Issue), and `replacement_of`. A version 3 deadline is not carried (warning).
+6. Map each to a version 5 `Work` operation with `work_id`, `graph_id`, `node_key`, `pool`, `priority` (the version 3 effective priority when present), `worker_profile`, `payload`, `depends_on`, and optional `subject`, `tracker` (the version 3 linked Issue), and `replacement_of`. A version 3 deadline is not carried (warning).
 7. Write `migrate` commits by an `administrator` actor, at most `OPERATIONS_PER_COMMIT` operations each and the first with `previous: null`, as the new file content (empty when no Work is pending). The Git parent is the version 3 head. Retry on compare-and-swap conflicts like any publication.
 
 Claims, Dispatches, completed and cancelled Work, and request history of version 3 are not carried.
 
 A version 4 ledger is not converted. Every role, the converter included, fails with `unsupported_protocol` on a version 4 head until an operator archives the queue branch and deletes it; producers then resubmit their pending Work into a new version 5 ledger.
+
+A version 5 ledger written before `fairness_key` and `per_account_limit` were removed is not converted either. Its `Work` operations, Checkpoint Work records and `dispatch_next` requests fail replay with `request_invalid` or `checkpoint_invalid` until an operator resets the queue. A reset discards pending Work; producers are not required to resubmit it, so the operator restages what must survive. Every queue writer MUST be paused and running the new revision before the reset, or an old-revision run can write old-format records into the new ledger.
 
 ## 16. Tracker projection
 
@@ -456,4 +457,4 @@ The JavaScript and Go implementations MUST produce identical results for the sha
 
 The protocol guarantees that replay is deterministic, that a Work has at most one open Claim, that only the run bound to a Dispatch can complete its Claims, that pool concurrency is never exceeded by planned Dispatches, and that every Work settles within `max_attempts` Claims once scheduling and maintenance run.
 
-It does not guarantee exactly-once effects (effects are at-least-once across attempts), that a launched run starts, that observations reflect the current state of an Issue or pull request, or that repository writers do not rewrite the queue branch. Fairness is limited to priority order, FIFO order within a priority, and `per_account_limit`.
+It does not guarantee exactly-once effects (effects are at-least-once across attempts), that a launched run starts, that observations reflect the current state of an Issue or pull request, or that repository writers do not rewrite the queue branch. Fairness is limited to priority order and FIFO order within a priority, inside one pool; nothing is guaranteed across pools.

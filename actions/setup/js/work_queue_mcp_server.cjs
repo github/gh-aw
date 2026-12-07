@@ -251,7 +251,7 @@ function createWorkQueueSubmitTool(snapshot, options = {}) {
   return {
     name: "work_queue_submit",
     description:
-      "Stage a bounded graph of immutable Work payloads. Omitted graph/node IDs default to the canonical payload hash and root; use explicit IDs for distinct nodes. Workers' children default to their own Work's graph, pool, priority and fairness key. Trusted ingestion resolves dependencies and pool limits; staging grants no authority.",
+      "Stage a bounded graph of immutable Work payloads. Omitted graph/node IDs default to the canonical payload hash and root; use explicit IDs for distinct nodes. Workers' children default to their own Work's graph, pool and priority. Trusted ingestion resolves dependencies and pool limits; staging grants no authority.",
     inputSchema: {
       type: "object",
       properties: { nodes: { type: "array", minItems: 1, maxItems: 256, items: { type: "object" } }, claim_handle: { type: "string", minLength: 1, maxLength: 256 } },

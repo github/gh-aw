@@ -29,7 +29,7 @@ describe("bounded work queue metadata renderer", () => {
     const summary = renderWorkQueue(state, log.at(-1));
     expect(summary).toContain("2 Work nodes; 1 open Claims; 1 active Dispatches (0 not yet bound to a run).");
     expect(summary).toContain('<code>bound</code> | <a href="https://github.com/owner/repo/actions/runs/4242/attempts/2"><code>4242</code> attempt 2</a> |');
-    expect(summary).toContain("| Work / node | Profile | Priority | Accounting key | Work state | Attempts | Predecessors |");
+    expect(summary).toContain("| Work / node | Profile | Priority | Pool | Work state | Attempts | Predecessors |");
     expect(summary).not.toContain("w0 task");
     expect(summary).not.toMatch(/barrier|Policy|delivery/i);
   });
@@ -39,7 +39,7 @@ describe("bounded work queue metadata renderer", () => {
     const work = [...state.works.values()][0];
     work.node_key = '</details><script>alert("x")</script>|`[link](x)\n\u202e';
     work.worker_profile = "ghp_" + "A".repeat(40);
-    work.fairness_key = "key|<img>";
+    work.pool = "key|<img>";
     work.payload.plan = "private task details must never appear";
     const summary = renderWorkQueue(state);
     expect(summary).toContain("&lt;/details&gt;&lt;script&gt;");
@@ -54,7 +54,7 @@ describe("bounded work queue metadata renderer", () => {
     for (const work of state.works.values()) {
       work.node_key = "<>&|`".repeat(48);
       work.worker_profile = "\ud83d\ude00".repeat(256);
-      work.fairness_key = '"'.repeat(256);
+      work.pool = '"'.repeat(256);
       work.depends_on = Array.from({ length: 64 }, () => ({ kind: "work", work_id: "x".repeat(256) }));
     }
     const summary = renderWorkQueue(state);

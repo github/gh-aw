@@ -43,21 +43,16 @@ func (state Projection) EligibleWork(pool string, profiles map[string]DispatchPr
 	return eligible
 }
 
-// PoolOccupancy counts the pool's occupied slots and open Claims per fairness key. Each
-// open Claim holds exactly one non-closed Dispatch, so one pass over open Claims gives both.
-func (state Projection) PoolOccupancy(pool string) (int, map[string]int) {
+// PoolOccupancy counts the pool's open Claims. Each open Claim holds exactly one
+// non-closed Dispatch, so this is also the pool's occupied slots.
+func (state Projection) PoolOccupancy(pool string) int {
 	occupied := 0
-	accounts := map[string]int{}
 	for _, claim := range state.Claims {
-		if claim.State != "open" {
-			continue
-		}
-		if work := state.Works[claim.WorkID]; work.Pool == pool {
+		if claim.State == "open" && state.Works[claim.WorkID].Pool == pool {
 			occupied++
-			accounts[work.FairnessKey]++
 		}
 	}
-	return occupied, accounts
+	return occupied
 }
 
 // hasAvailableWork reports whether the pool holds any available Work, eligible or not.
@@ -87,7 +82,7 @@ func PlanDispatch(state Projection, parameters DispatchParameters, requestID str
 		return Decision{}, err
 	}
 	limit := min(parameters.MaxClaims, parameters.MaxDispatches)
-	dispatches, accounts := state.PoolOccupancy(parameters.Pool)
+	dispatches := state.PoolOccupancy(parameters.Pool)
 	eligible := state.EligibleWork(parameters.Pool, parameters.Profiles)
 	decision := Decision{Operations: []ClaimOperation{}, Dispatches: []string{}}
 	switch {
@@ -107,19 +102,10 @@ func PlanDispatch(state Projection, parameters DispatchParameters, requestID str
 			decision.Reason = "claim_budget_reached"
 			break
 		}
-		held := accounts[work.FairnessKey]
-		if parameters.PerAccountLimit > 0 && held >= parameters.PerAccountLimit {
-			decision.Reason = "account_capacity_blocked"
-			continue
-		}
 		claimID, dispatchID, handle := ClaimIdentity(requestID, work.WorkID)
 		decision.Operations = append(decision.Operations, ClaimOperation{Kind: "Claim", WorkID: work.WorkID, ClaimID: claimID, DispatchID: dispatchID, Handle: handle})
 		decision.Dispatches = append(decision.Dispatches, dispatchID)
 		dispatches++
-		accounts[work.FairnessKey] = held + 1
-		if decision.Reason == "account_capacity_blocked" {
-			decision.Reason = "prefix_complete"
-		}
 	}
 	return decision, nil
 }

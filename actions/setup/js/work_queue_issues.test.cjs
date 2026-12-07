@@ -25,7 +25,7 @@ const policy = {
   issues: { label: "work", title_prefix: "[work queue]" },
   effect_scope: "owner/repo",
   workers: ["worker"],
-  pools: { default: { concurrency: 16, per_account_limit: 0, max_attempts: 3 } },
+  pools: { default: { concurrency: 16, max_attempts: 3 } },
 };
 
 // Account ids: the projector token's principal and an untrusted user.

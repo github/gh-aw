@@ -10,7 +10,7 @@ import (
 )
 
 var (
-	workRequired       = []string{"kind", "work_id", "graph_id", "node_key", "pool", "priority", "fairness_key", "worker_profile", "payload", "depends_on"}
+	workRequired       = []string{"kind", "work_id", "graph_id", "node_key", "pool", "priority", "worker_profile", "payload", "depends_on"}
 	workOptional       = []string{"subject", "tracker", "replacement_of", "continuation"}
 	resourceFields     = []string{"kind", "host", "repository", "repository_id", "resource_id", "number"}
 	issueConditions    = []string{"completed", "closed", "approved"}
@@ -190,9 +190,6 @@ func validateWorkValue(value any) (object, error) {
 		return nil, queueError("work_identity_invalid", "Work identity must bind graph_id/node_key")
 	}
 	if _, err := integer(node["priority"], 1, 5, "priority"); err != nil {
-		return nil, err
-	}
-	if _, err := identityBounded(node["fairness_key"], "fairness key", true, 128); err != nil {
 		return nil, err
 	}
 	if !plainObject(node["payload"]) {
@@ -391,7 +388,7 @@ func ValidateWork(work WorkDefinition) error {
 }
 
 // NewWork builds a Work definition whose identity binds graph and node key.
-func NewWork(graphID, nodeKey, pool, profile, fairnessKey string, priority int, payload []byte, dependsOn []Dependency) (WorkDefinition, error) {
+func NewWork(graphID, nodeKey, pool, profile string, priority int, payload []byte, dependsOn []Dependency) (WorkDefinition, error) {
 	canonicalPayload, err := Canonical(payload)
 	if err != nil {
 		return WorkDefinition{}, err
@@ -399,7 +396,7 @@ func NewWork(graphID, nodeKey, pool, profile, fairnessKey string, priority int, 
 	if dependsOn == nil {
 		dependsOn = []Dependency{}
 	}
-	work := WorkDefinition{Kind: "Work", WorkID: NodeID(graphID, nodeKey), GraphID: graphID, NodeKey: nodeKey, Pool: pool, Priority: priority, FairnessKey: fairnessKey, WorkerProfile: profile, Payload: canonicalPayload, DependsOn: dependsOn}
+	work := WorkDefinition{Kind: "Work", WorkID: NodeID(graphID, nodeKey), GraphID: graphID, NodeKey: nodeKey, Pool: pool, Priority: priority, WorkerProfile: profile, Payload: canonicalPayload, DependsOn: dependsOn}
 	return work, ValidateWork(work)
 }
 
@@ -427,7 +424,7 @@ func ContinuationChild(parent WorkDefinition, continuation WorkContinuation, app
 		resource := *approval
 		dependsOn = append(dependsOn, Dependency{Kind: "issue", Resource: &resource, Condition: "approved"})
 	}
-	child := WorkDefinition{Kind: "Work", WorkID: NodeID(parent.GraphID, nodeKey), GraphID: parent.GraphID, NodeKey: nodeKey, Pool: parent.Pool, Priority: parent.Priority, FairnessKey: parent.FairnessKey, WorkerProfile: parent.WorkerProfile, Payload: slices.Clone(parent.Payload), DependsOn: dependsOn, Continuation: &continuation}
+	child := WorkDefinition{Kind: "Work", WorkID: NodeID(parent.GraphID, nodeKey), GraphID: parent.GraphID, NodeKey: nodeKey, Pool: parent.Pool, Priority: parent.Priority, WorkerProfile: parent.WorkerProfile, Payload: slices.Clone(parent.Payload), DependsOn: dependsOn, Continuation: &continuation}
 	if parent.Subject != nil {
 		subject := *parent.Subject
 		child.Subject = &subject

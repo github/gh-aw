@@ -7,7 +7,7 @@ const { assignmentForDispatch } = require("./work_queue_scheduler.cjs");
 
 /** Compiled v5 policy env: pool "default" routes to worker "worker". */
 function workerPolicy({ maxAttempts = 3, effectScope = repository } = {}) {
-  return { version: 5, pending_limit: 30, issues: false, effect_scope: effectScope, workers: ["worker"], pools: { default: { concurrency: 16, per_account_limit: 0, max_attempts: maxAttempts } } };
+  return { version: 5, pending_limit: 30, issues: false, effect_scope: effectScope, workers: ["worker"], pools: { default: { concurrency: 16, max_attempts: maxAttempts } } };
 }
 
 /** The worker job's Actions context for one run attempt of a Dispatch, checked out at the launched revision. */

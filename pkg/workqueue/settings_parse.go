@@ -114,7 +114,7 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 }
 
 func parsePoolSettings(data []byte, property string, defaults PoolSettings) (PoolSettings, error) {
-	fields, err := settingsObject(data, property, []string{"concurrency", "per_account_limit", "retry", "frequency", "mode"})
+	fields, err := settingsObject(data, property, []string{"concurrency", "retry", "frequency", "mode"})
 	if err != nil {
 		return PoolSettings{}, err
 	}
@@ -123,17 +123,9 @@ func parsePoolSettings(data []byte, property string, defaults PoolSettings) (Poo
 			return PoolSettings{}, err
 		}
 	}
-	for _, field := range []string{"concurrency", "per_account_limit"} {
-		if raw, ok := fields[field]; ok {
-			target := &defaults.Concurrency
-			if field == "per_account_limit" {
-				target = &defaults.PerAccountLimit
-			}
-			value, err := settingsInteger(raw, property+"."+field, 4096)
-			if err != nil {
-				return PoolSettings{}, err
-			}
-			*target = value
+	if raw, ok := fields["concurrency"]; ok {
+		if defaults.Concurrency, err = settingsInteger(raw, property+".concurrency", 4096); err != nil {
+			return PoolSettings{}, err
 		}
 	}
 	if raw, ok := fields["retry"]; ok {
