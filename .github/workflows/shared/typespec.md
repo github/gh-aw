@@ -1,11 +1,10 @@
 ---
 env:
   TYPESPEC_TOOLCHAIN: specs/otel
+runtimes:
+  node:
+    version: "24"
 steps:
-  - name: Setup Node.js for TypeSpec
-    uses: actions/setup-node@v7.1.0
-    with:
-      node-version: "24"
   - name: Install locked TypeSpec toolchain
     shell: bash
     run: |
