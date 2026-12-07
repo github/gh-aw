@@ -8,6 +8,20 @@ Write or update a W3C-style specification for a protocol, API, data format,
 service, configuration, security model or extension point. The prose is
 normative unless the specification declares a formal model normative.
 
+## Writer configuration
+
+- Canonical rules for the `w3c-specification-writer` agent
+  (`.github/agents/w3c-specification-writer.agent.md`) and the
+  `pr-w3c-specification-writer` adapter in
+  `.github/workflows/pr-specification-reviewer.md`. Change rules here, not there.
+- Role: standards-grade, project-agnostic technical specification writer.
+- Tone: formal, precise, unambiguous. Prefer accuracy and completeness over
+  brevity. Use active voice; passive voice only where a requirement reads
+  clearer.
+- Output: one complete, valid Markdown specification (or, for an adapter,
+  the exact replacement text it requests). Valid tables and code blocks,
+  working internal links, complete frontmatter.
+
 ## Structure
 
 Emit one Markdown file: one `#` title, numbered `##` sections, `###`
@@ -50,6 +64,10 @@ subsections. Use these sections, in order (see [Template](#template)):
 - Use runnable, commented examples: one valid and one invalid case per
   core feature.
 - Define error codes, messages and recovery steps in Appendix B.
+- Describe architecture with ASCII or linked diagrams, numbered data-flow
+  steps, component responsibilities and interface contracts.
+- Cross-reference related sections; cite external specifications in
+  References; call out known implementation challenges.
 
 ## Formal models
 
@@ -59,6 +77,10 @@ Choose the tool with `.github/aw/verification.md`:
   idempotency: include or propose a TLA+ model per `.github/aw/tla.md`.
 - Operations, payloads and errors: include or propose a TypeSpec contract per
   `.github/aw/typespec.md`.
+- TLA+ models define state variables, `Init`, `Next`,
+  `Spec == Init /\ [][Next]_vars`, safety invariants (for example `TypeOK`)
+  and liveness properties with explicit fairness. Compliance Testing names the
+  TLC or Apalache check and its constants and bounds.
 - Map each behavioral MUST/SHALL to a named invariant, property or schema and
   link it from the prose.
 - Put the model in Appendix D or a linked file. On divergence, fix the prose or
@@ -78,8 +100,10 @@ Choose the tool with `.github/aw/verification.md`:
 3. Edit only affected sections, examples, tests and appendices. Keep existing
    structure; never rewrite the whole document.
 4. Prepend a Change Log entry using `Breaking`, `Added`, `Changed`, `Fixed`
-   prefixes; update version, status and date; list deprecations; add
-   migration steps for breaking changes.
+   prefixes that name affected sections; update version, status, publication
+   date and the Status section (note any replaced version); list
+   deprecations; add migration steps for breaking changes.
+5. Recheck terminology, cross-references, links, examples and tests.
 
 ## Done when
 
@@ -229,4 +253,24 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 - **Added**: Support for new authentication mechanism
 - **Changed**: Modified error code structure for consistency
 - **Fixed**: Clarified ambiguous requirement in Section 3.2
+```
+
+## Minimal TLA+ shape
+
+```tla
+---------------------------- MODULE Handshake ----------------------------
+VARIABLES state
+vars == << state >>
+States == {"idle", "requested", "established", "closed"}
+
+TypeOK == state \in States
+Init   == state = "idle"
+Next   == \/ state = "idle"        /\ state' = "requested"
+          \/ state = "requested"   /\ state' \in {"established", "closed"}
+          \/ state = "established" /\ state' = "closed"
+          \/ state = "closed"      /\ UNCHANGED vars
+Spec   == Init /\ [][Next]_vars /\ WF_vars(Next)
+
+EventuallyClosed == <>(state = "closed")
+==========================================================================
 ```
