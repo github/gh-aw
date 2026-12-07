@@ -201,7 +201,7 @@ Test publication gate.
 								(setting != "true" || result == "success")
 							if name != "detection" && detection != "false" {
 								allowed = allowed && (detectionResult == "success" || (detectionResult == "skipped" &&
-									(name == "push_repo_memory" || detection != "true")))
+									(name == "push_repo_memory" || (name != "upload_assets" && detection != "true"))))
 							}
 							assert.Equal(t, allowed, evaluateTestCondition(t, condition, map[string]string{
 								"needs.agent.result":                        result,
@@ -220,15 +220,17 @@ Test publication gate.
 
 func TestUploadAssetsDetectionGate(t *testing.T) {
 	for _, detection := range []struct {
-		name        string
-		config      string
-		enabled     bool
-		conditional bool
+		name                string
+		config              string
+		enabled             bool
+		conditional         bool
+		requireAgentSuccess bool
 	}{
-		{"default", "", true, false},
-		{"enabled", "  threat-detection: true\n", true, false},
-		{"disabled", "  threat-detection: false\n", false, false},
-		{"conditional", "  threat-detection: \"${{ vars.DETECT == 'true' }}\"\n", true, true},
+		{"default", "", true, false, false},
+		{"enabled", "  threat-detection: true\n", true, false, false},
+		{"disabled", "  threat-detection: false\n", false, false, false},
+		{"conditional", "  threat-detection: \"${{ vars.DETECT == 'true' }}\"\n", true, true, false},
+		{"conditional-require-agent-success", "  threat-detection: \"${{ vars.DETECT == 'true' }}\"\n  require-agent-success: true\n", true, true, true},
 	} {
 		t.Run(detection.name, func(t *testing.T) {
 			source := `---
@@ -265,18 +267,23 @@ Test asset publication.
 			condition := strings.Join(strings.Fields(job["if"].(string)), " ")
 			condition = strings.NewReplacer(
 				"!cancelled()", "('true' == 'true')",
-				"always()", "('true' == 'true')",
 				"contains(needs.agent.outputs.output_types, 'upload_asset')", "('true' == 'true')",
 			).Replace(condition)
-			for _, result := range []string{"success", "failure", "cancelled", "skipped"} {
-				for _, accepted := range []string{"true", "false", ""} {
-					allowed := !detection.enabled || (result == "success" && accepted == "true") ||
-						(detection.conditional && result == "skipped")
-					assert.Equal(t, allowed, evaluateTestCondition(t, condition, map[string]string{
-						"needs.agent.result":                        "success",
-						"needs.detection.result":                    result,
-						"needs.detection.outputs.detection_success": accepted,
-					}), "detection=%s accepted=%q", result, accepted)
+			for _, agent := range []string{"success", "failure"} {
+				for _, detect := range []string{"true", "false"} {
+					for _, result := range []string{"success", "failure", "cancelled", "skipped"} {
+						for _, accepted := range []string{"true", "false", ""} {
+							allowed := (!detection.requireAgentSuccess || agent == "success") &&
+								(!detection.enabled || (result == "success" && accepted == "true") ||
+									(detection.conditional && detect == "false" && result == "skipped"))
+							assert.Equal(t, allowed, evaluateTestCondition(t, condition, map[string]string{
+								"needs.agent.result":                        agent,
+								"needs.detection.result":                    result,
+								"needs.detection.outputs.detection_success": accepted,
+								"vars.DETECT":                               detect,
+							}), "agent=%s DETECT=%s detection=%s accepted=%q", agent, detect, result, accepted)
+						}
+					}
 				}
 			}
 		})
