@@ -4226,36 +4226,30 @@
   .active .wlc-say { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .9s; }
   .wlc.fin .wlc-say { color: #f0f6fc; font-weight: 700; }
 
-  /* --- enterprise operations: governance, infrastructure (shared static visuals from ops-visuals.js) --- */
-  .ops { --lg: #79c0ff; }
-  .ops-tag { position: absolute; left: 110px; right: 110px; top: 252px; font: 500 28px/1.3 var(--sans); color: #9198a1; opacity: 0; }
-  .ops-tag b { color: #f0f6fc; font-weight: 700; }
-  .active .ops-tag { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .5s; }
-  .ops-fig { position: absolute; left: 110px; top: 326px; width: 1000px; margin: 0; opacity: 0; }
-  .active .ops-fig { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
-  .ops-fig svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .ops-fig .ov-card { fill: #161b22e8; stroke: #3d444d; stroke-width: 1.5; }
-  .ops-fig .ov-key { stroke: var(--oc); fill: color-mix(in srgb, var(--oc) 12%, #0d1117); }
-  .ops-fig .ov-pill { fill: #0d1117; stroke: #3d444d; stroke-width: 1.5; }
-  .ops-fig .ov-bar { fill: var(--oc); opacity: .8; }
-  .ops-fig .ov-line { fill: none; stroke: #9198a1; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-  .ops-fig .ov-dash { stroke-dasharray: 6 5; }
-  .ops-fig .ov-hot { fill: #f85149; opacity: 1; }
-  .ops-fig .ov-cap { stroke: #f85149; }
-  .ops-fig text { fill: #9198a1; font: 500 12px var(--sans); }
-  .ops-fig .ov-t { fill: #e6edf3; font-size: 15px; }
-  .ops-fig .ov-b { fill: #f0f6fc; font-size: 16px; font-weight: 700; }
-  .ops-fig .ov-m { font: 500 13px var(--mono); }
-  .ops-fig .ov-c { fill: var(--oc); font: 500 13px var(--mono); }
-  .ops-fig .ov-k { fill: var(--oc); font: 600 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; }
-  .ops-facts { position: absolute; left: 1180px; right: 110px; top: 326px; display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
-  .ops-facts li { padding: 18px 22px; border-left: 4px solid var(--oc); border-radius: 0 14px 14px 0; background: #161b22c8; opacity: 0; }
-  .active .ops-facts li { animation: rise .7s cubic-bezier(.2,.9,.2,1) both calc(.7s + var(--i) * 120ms); }
-  .ops-facts i { display: block; font: normal 600 16px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--oc); }
-  .ops-facts span { display: block; margin-top: 10px; font: 500 23px/1.3 var(--sans); color: #c9d1d9; }
-  .ops-own { position: absolute; left: 110px; right: 110px; top: 990px; font: 500 21px/1.3 var(--mono); color: #9198a1; opacity: 0; }
-  .ops-own b { color: #f0f6fc; font-weight: 600; }
-  .active .ops-own { animation: rise .7s cubic-bezier(.2,.9,.2,1) both 1.3s; }
+  /* --- GitHub-native governance: one agentic job's lock lines meet the gates any other job meets (stepped 0..4) --- */
+  .gng { --lg: #79c0ff; }
+  .gng .slide-head h2 { font-size: 80px; }
+  .xsv .k.gng-lh { font-size: 12px; letter-spacing: .06em; }
+  .xsv .gng-c { fill: #e6edf3; font: 500 15px var(--mono); }
+  .xsv .gng-hl { stroke-width: 1.5; }
+  .xsv .gng-pill { fill: #0d1117; stroke: #4493f8; stroke-width: 1.5; }
+  .xsv .gng-note { fill: #79c0ff; font: 600 15px var(--sans); }
+  .xsv .gng-gate { fill: #161b22e8; stroke-width: 2; }
+  .xsv .gng-row.coop .gng-gate { stroke-dasharray: 10 8; fill: #db6d280a; }
+  .xsv .gng-d { fill: #9198a1; font: 500 16px var(--mono); }
+  .xsv .gng-cell { fill: #0d1117; stroke: #3d444d; stroke-width: 1.5; }
+  .xsv .gng-mk { font: 800 38px var(--sans); }
+  .xsv .gng-mt { fill: #9198a1; font: 600 13px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .xsv .gng-pass { opacity: 0; }
+  .xsv .gng-row.on .gng-hold { animation: gngHold 2.4s both; }
+  .xsv .gng-row.on .gng-pass { animation: gngPass 2.4s both; }
+  @keyframes gngHold { 0%, 55% { opacity: 1; } 75%, 100% { opacity: 0; } }
+  @keyframes gngPass { 0%, 55% { opacity: 0; } 75%, 100% { opacity: 1; } }
+  .xsv .gng-tok { fill: none; stroke: #f0f6fc; stroke-width: 2.5; filter: drop-shadow(0 0 10px #79c0ff88); transition: transform .6s cubic-bezier(.2, .8, .2, 1), opacity .4s; }
+  .xsv .gng-tok.done { opacity: 0; }
+  .xsv .gng-same { fill: #79c0ff; font: 600 20px var(--sans); }
+  .gng-cap[hidden] { display: none; }
+  @media (prefers-reduced-motion: reduce) { .xsv .gng-row.on .gng-hold { animation: none; opacity: 0; } .xsv .gng-row.on .gng-pass { animation: none; opacity: 1; } .xsv .gng-tok { transition: none; } }
   /* --- enterprise diagrams: distributed tracing, App permissions, token broker, webhook gateway (shared xsv vocabulary) --- */
   .xsv { position: absolute; left: 110px; top: 290px; width: 1700px; height: 700px; overflow: visible; opacity: 0; }
   .active .xsv { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
@@ -22004,11 +21998,128 @@
     });
   };
 
-  // Enterprise operations: static slides whose diagrams come from ops-visuals.js, the same source the docs
-  // landing page renders, so the deck and the site show one picture of governance.
-  for (const s of [
-    {
-      key: "governance",
+  // Agentic jobs answer to the same rules as any other job: an illustrative lock file on the left, four gates on the
+  // right. Each step lights one lock line and the gate it meets (Actions policy, gh aw env variables, a protected
+  // environment, a branch ruleset); the last step fills an ordinary job's lane: the same three enforced gates, and the
+  // variables are the only gh-aw addition, and only a cooperative default.
+  {
+    resetIndex();
+    const B = "#79c0ff",
+      O = "#ffa657",
+      G = "#9198a1",
+      LAST = 4;
+    // [lock line, gate row it meets]: lines are real compiler output; the workflow and environment name are illustrative
+    const CODE = [
+      ["jobs:"],
+      ["  agent:"],
+      ["    runs-on: ubuntu-latest"],
+      ["    steps:"],
+      ["      - name: Checkout repository"],
+      ["        uses: actions/checkout@3d3c42e… # v7.0.1", 0],
+      ["      # …"],
+      ["      - name: Execute GitHub Copilot CLI"],
+      ["        env:"],
+      ["          GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}", 1],
+      ["  safe_outputs:"],
+      ["    environment: protected-write-secrets", 2],
+      ["    steps:"],
+      ["      - name: Process Safe Outputs", 3],
+    ];
+    // [kicker, title, detail, enforced, agentic mark, ordinary-job mark]
+    const GATES = [
+      ["Actions policy · enterprise / org / repo", "Allowed actions only, pinned to a full SHA", "every uses: in the lock is SHA-pinned", true, "✓", "✓"],
+      ["GH_AW_* variables · gh aw env", "Org defaults: AI-credit budget, capabilities", "~ cooperative: frontmatter still wins", false, "~", "—"],
+      ["Protected environment", "Required reviewers hold the write job", "wait timer · branch policy · its secrets", true, "⏸", "✓"],
+      ["Branch ruleset", "The pull request into main needs checks", "required review · e.g. a central compile check", true, "✓", "✓"],
+    ];
+    const RY = [50, 205, 360, 515],
+      RH = 140,
+      CA = 1505,
+      CB = 1635;
+    const ly = i => 80 + i * 44;
+    let g = "";
+    // the lock file
+    g += `<rect class="card" x="0" y="0" width="840" height="700" rx="14"/><text class="k" x="24" y="34">illustrative · .github/workflows/triage.lock.yml</text>`;
+    CODE.forEach(([t, k], i) => {
+      if (k !== undefined) {
+        const c = GATES[k][3] ? B : O;
+        g += `<rect class="gng-hl x" data-s="${k}" x="12" y="${ly(i) - 26}" width="816" height="36" rx="8" style="--hc:${c};fill:${c}1f;stroke:${c}"/>`;
+      }
+      g += `<text class="gng-c" x="24" y="${ly(i)}"${t.trim().startsWith("#") ? ` style="fill:${G}"` : ""}>${xEsc(t).replace(/ /g, "&#160;")}</text>`;
+    });
+    g += `<g class="x" data-s="3" style="--hc:${B}"><rect class="gng-pill" x="560" y="${ly(13) - 22}" width="250" height="28" rx="14"/><text class="gng-note" x="685" y="${ly(13) - 3}" text-anchor="middle">→ opens a PR into main</text></g>`;
+    // the gates
+    g += `<text class="k" x="924" y="30">gate</text><text class="k gng-lh" x="${CA}" y="30" text-anchor="middle" style="fill:${B}">agentic job</text>`;
+    g += `<text class="k gng-lh x" data-s="4" x="${CB}" y="30" text-anchor="middle" style="fill:#e6edf3">any other job</text>`;
+    GATES.forEach(([k, t, d, enf, a, o], i) => {
+      const y = RY[i],
+        c = enf ? B : O,
+        src = ly(CODE.findIndex(r => r[1] === i)) - 8;
+      g += `<path class="ln x${enf ? "" : " dash"}" data-s="${i}" style="stroke:${c};--hc:${c}" d="M840 ${src} C870 ${src} 870 ${y + RH / 2} 900 ${y + RH / 2}"/>`;
+      g += `<g class="gng-row${enf ? "" : " coop"}" data-s="${i}" style="--hc:${c}"><rect class="gng-gate" x="900" y="${y}" width="800" height="${RH}" rx="14" style="stroke:${c}"/>`;
+      g += `<text class="k" x="924" y="${y + 36}" style="fill:${c}">${xEsc(k)}</text><text class="t" x="924" y="${y + 74}">${xEsc(t)}</text><text class="gng-d" x="924" y="${y + 108}">${xEsc(d)}</text>`;
+      g += `<rect class="gng-cell" x="${CA - 55}" y="${y + 20}" width="110" height="${RH - 40}" rx="12"/>`;
+      if (a === "⏸")
+        g += `<text class="gng-mk gng-hold" x="${CA}" y="${y + 70}" text-anchor="middle" style="fill:${O}">⏸</text><text class="gng-mk gng-pass" x="${CA}" y="${y + 70}" text-anchor="middle" style="fill:${B}">✓</text><text class="gng-mt gng-hold" x="${CA}" y="${y + 100}" text-anchor="middle">review</text><text class="gng-mt gng-pass" x="${CA}" y="${y + 100}" text-anchor="middle">approved</text>`;
+      else g += `<text class="gng-mk" x="${CA}" y="${y + 70}" text-anchor="middle" style="fill:${c}">${a}</text><text class="gng-mt" x="${CA}" y="${y + 100}" text-anchor="middle">${enf ? "enforced" : "guides"}</text>`;
+      g += `</g>`;
+      g += `<g class="x" data-s="4" style="--hc:${B}"><rect class="gng-cell" x="${CB - 55}" y="${y + 20}" width="110" height="${RH - 40}" rx="12"/><text class="gng-mk" x="${CB}" y="${y + 70}" text-anchor="middle" style="fill:${enf ? B : G}">${o}</text><text class="gng-mt" x="${CB}" y="${y + 100}" text-anchor="middle">${enf ? "enforced" : "gh-aw only"}</text></g>`;
+    });
+    g += `<rect class="gng-tok" x="${CA - 62}" y="${RY[0] + 13}" width="124" height="${RH - 26}" rx="16"/>`;
+    g += `<text class="gng-same x" data-s="4" x="1300" y="690" text-anchor="middle" style="--hc:${B}">same three enforced gates · the variables only add a default</text>`;
+    const svg = xSvg(g);
+    svg.classList.add("gng-sv");
+    svg.setAttribute("role", "img");
+    const ARIA = [
+      "Illustrative workflow; the lock lines are real compiler output. Gate 1, Actions policy: every action in the lock file, such as actions/checkout, is pinned to a full commit SHA, and your enterprise, organisation or repository allowed-actions policy checks it like any other job. Enforced.",
+      "Gate 2, GH_AW_* variables: the agent job reads GH_AW_MAX_AI_CREDITS from the organisation variable GH_AW_DEFAULT_MAX_AI_CREDITS, set with gh aw env, and falls back to 1000. A cooperative default: workflow frontmatter still wins.",
+      "Gate 3, protected environment: the safe_outputs job that writes to the repository runs in the protected-write-secrets environment, so it waits for required reviewers, then continues once approved.",
+      "Gate 4, branch ruleset: the pull request the safe outputs open into main needs the ruleset's required checks and review before it can merge.",
+      "Any other job meets the same three enforced gates: Actions policy, protected environment and branch ruleset. The GH_AW_* variables apply only to agentic jobs and only as a default.",
+    ];
+    const parts = [...svg.querySelectorAll("[data-s]")];
+    const tok = svg.querySelector(".gng-tok");
+    const legend = h("div", { class: "xcap gng-cap" }, h("b", {}, "Read it:"), h("span", {}, "✓ solid · enforced by GitHub"), h("span", {}, "~ dashed · cooperative default"), h("span", {}, "illustrative workflow · real lock lines"));
+    const sum = h("div", { class: "xcap gng-cap" }, h("b", {}, "Enforced:"), h("span", {}, "Actions policy"), h("span", {}, "protected environment"), h("span", {}, "branch ruleset"), h("b", {}, "Guided:"), h("span", {}, "GH_AW_DEFAULT_* · GH_AW_POLICY_*"));
+    let cur = 0;
+    const show = k => {
+      cur = k;
+      parts.forEach(q => {
+        const s = +q.dataset.s,
+          e = q.dataset.e === undefined ? Infinity : +q.dataset.e;
+        q.classList.toggle("on", s <= k && k < e);
+        q.classList.toggle("now", s === k);
+      });
+      tok.style.transform = `translateY(${RY[Math.min(k, 3)] - RY[0]}px)`;
+      tok.classList.toggle("done", k >= LAST);
+      legend.hidden = k >= LAST;
+      sum.hidden = k < LAST;
+      svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
+    };
+    const step = d => {
+      const k = cur + d;
+      if (k < 0 || k > LAST) return false;
+      show(k);
+      if (d > 0) k === 2 ? sfx.review() : k === LAST ? sfx.pop(k) : sfx.compile();
+      return true;
+    };
+    const el = h(
+      "section",
+      { class: "slide gng" },
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Governance stays in GitHub", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · SYNTHETIC WORKFLOW · REAL LOCK LINES")),
+        h("h2", {}, letters("Agentic jobs answer to "), h("br"), letters("the same rules as any other job", "l-grad"))
+      ),
+      svg,
+      legend,
+      sum
+    );
+    show(0);
+    slides.push({
+      group: "enterprise",
+      id: "github-native-governance",
       evidence: {
         kind: "yaml",
         title: "A real job held by a protected environment",
@@ -22019,48 +22130,19 @@
         note: "This repository's release workflow holds its sync_actions job on the gh-aw-actions-release environment, so the release continues only after that environment's manual approval.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588",
       },
-      color: "#4493f8",
-      kicker: "Governance stays in GitHub",
-      head: [["GitHub-native "], ["governance", "l-grad"]],
-      tag: ["The rules you already enforce in GitHub ", h("b", {}, "apply to every agentic job"), "."],
-      facts: [
-        ["Org / repo variables", "gh aw env sets GH_AW_DEFAULT_* defaults at enterprise, org or repo scope; frontmatter still wins."],
-        ["Protected environments", "manual-approval and safe-outputs.environment add required reviewers, wait timers and branch policies."],
-        ["Branch rulesets", "Require agentic review checks or a central compile check before merge."],
-        ["Actions policies", "Allowed actions, runner groups and SHA-pinned lock files apply like any other job."],
-      ],
-      own: [h("b", {}, "Cooperative defaults: "), "variables guide; environments, rulesets and policies enforce."],
       notes:
-        "What: An illustrative diagram of enforcement layers. gh aw env sets GH_AW_DEFAULT_* variables at enterprise, organisation or repository scope, with front matter winning; GH_AW_POLICY_* variables can switch capabilities off. Beneath sit protected environments, branch rulesets requiring checks, and Actions policies on allowed actions and runner groups.\nWhy: The variables are cooperative defaults, not locked policy, so enforcement must come from GitHub controls. An environment without protection rules adds no review.\nWhen: Set defaults centrally for convenience; rely on environments, rulesets and Actions policies for anything you must enforce.",
-    },
-  ]) {
-    resetIndex();
-    const fig = h("figure", { class: "ops-fig" });
-    const svg = window.AW_OPS_VISUALS?.[s.key];
-    if (svg) fig.innerHTML = svg;
-    const el = h(
-      "section",
-      { class: `slide ops ops-${s.key}`, "--oc": s.color },
-      h(
-        "div",
-        { class: "slide-head" },
-        h("div", { class: "kicker" }, s.kicker),
-        h(
-          "h2",
-          {},
-          s.head.map(([t, c]) => letters(t, c))
-        )
-      ),
-      h("div", { class: "ops-tag" }, ...s.tag),
-      fig,
-      h(
-        "ul",
-        { class: "ops-facts" },
-        s.facts.map(([k, v], i) => h("li", { "--i": i }, h("i", {}, k), h("span", {}, v)))
-      ),
-      h("div", { class: "ops-own" }, ...s.own)
-    );
-    slides.push({ group: "enterprise", evidence: s.evidence, notes: s.notes, el });
+        "What: An illustrative lock file (synthetic workflow, real compiler lines) meets four gates. Actions policy checks every SHA-pinned action. gh aw env sets GH_AW_DEFAULT_* variables at enterprise, organisation or repository scope, and GH_AW_POLICY_* variables can switch capabilities off. A protected environment holds the safe_outputs write job for required reviewers. A branch ruleset requires checks, such as a central compile check, before the pull request merges.\nWhy: Agentic jobs are ordinary Actions jobs, so the controls you already trust apply unchanged. The variables are cooperative defaults: frontmatter wins and a repository can override them. An environment without protection rules adds no review.\nWhen: Set defaults centrally for convenience; rely on Actions policies, environments and rulesets for anything you must enforce.",
+      el,
+      enter(dir) {
+        show(dir < 0 ? LAST : 0);
+      },
+      onNext: () => step(1),
+      onPrev: () => step(-1),
+      steps: () => [cur, LAST],
+      still() {
+        show(LAST);
+      },
+    });
   }
 
   // Every job runs on your runners, and the compiler enforces it: runs-on alone moves only the agent job, so five

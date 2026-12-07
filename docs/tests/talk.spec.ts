@@ -1037,7 +1037,7 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
   ["People stay accountable: the agent only proposes", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
-  ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
+  ["Agentic jobs answer to the same rules as any other job", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
   ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
   ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
   ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
@@ -1361,7 +1361,7 @@ test("places the enterprise tracing, access and event slides beside their neighb
   await page.goto(`/gh-aw/cracktro/#${slideNo("Distributed tracing")}`);
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(slideNo("Distributed tracing")));
   await page.keyboard.press("Alt+ArrowRight");
-  await expect(page.locator(".slide.active h2")).toHaveText("GitHub-native governance");
+  await expect(page.locator(".slide.active h2")).toHaveText("Agentic jobs answer to the same rules as any other job");
   expect(errors).toEqual([]);
 });
 
