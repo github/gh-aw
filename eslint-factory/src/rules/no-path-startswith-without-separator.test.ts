@@ -57,6 +57,33 @@ describe("no-path-startswith-without-separator", () => {
     });
   });
 
+  it("recognizes separator-terminated join arguments", () => {
+    ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
+      valid: [
+        "dest.startsWith(path.join(base, `${name}/`));",
+        "dest.startsWith(path.join(base, name + path.sep));",
+        "dest.startsWith(path.join(base, `${name}${path.sep}`));",
+        "dest.startsWith(path.join(base, `${name}${nodePath.sep}`));",
+        "dest.startsWith(nodePath.join(base, `${name}${separator}`));",
+        "dest.startsWith(path.join(base, name + (other + '/')));",
+        String.raw`dest.startsWith(path.win32.join(base, "child\\"));`,
+        String.raw`dest.startsWith(path.win32.join(base, name + "\\"));`,
+        "dest.startsWith(path.win32.join(base, `${name}\\\\`));",
+      ].map(code => `const path = require("path"); const nodePath = require("node:path"); const { sep: separator } = nodePath; ${code}`),
+      invalid: [
+        "dest.startsWith(path.join(base, `${name}/child`));",
+        "dest.startsWith(path.join(base, `${name}${path.sep}child`));",
+        "dest.startsWith(path.join(base, path.sep + name));",
+        "dest.startsWith(path.join(base, name + other));",
+        "dest.startsWith(path.join(base, `${name}${other.sep}`));",
+        String.raw`dest.startsWith(path.posix.join(base, "child\\"));`,
+      ].map(code => ({
+        code: `const path = require("path"); ${code}`,
+        errors: [{ messageId: "noBarePathPrefix", suggestions: 1 }],
+      })),
+    });
+  });
+
   it("resolves path module bindings and respects shadows", () => {
     ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
       valid: [
