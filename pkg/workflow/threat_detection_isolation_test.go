@@ -1190,8 +1190,8 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 
 // TestDetectionAndEvalsSidecarOutputUnchanged pins the sidecar-related output for
 // detection and evals runs. These runs have no MCP sidecars, so the MCP gateway
-// host, DIFC/CLI proxy host, and AWF network section must stay on the
-// non-isolated values even though the LLM gateway URL follows the AWF topology.
+// host and DIFC/CLI proxy host must stay on the non-isolated values even though
+// the LLM gateway URL follows the AWF topology. Detector egress remains restricted.
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
 	detectionData := buildThreatDetectionWorkflowData(&WorkflowData{AI: "copilot"}, "claude")
@@ -1278,9 +1278,12 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 		if !strings.Contains(job, `awf-config.json`) {
 			t.Errorf("%s job must write an awf-config.json", name)
 		}
-		// Current main emits no network section at all in the compiled detection and
-		// evals awf-config.json (allowed domains are passed on the awf command line).
-		for _, forbidden := range []string{`\"network\":`, "--network-isolation", "GH_AW_NETWORK_ISOLATION", "MCP_GATEWAY_DOMAIN", "awmg-mcpg", "awmg-cli-proxy", "topologyAttach"} {
+		// An explicit empty allow-list enforces the detector policy without
+		// attaching MCP sidecars or changing their network topology.
+		if rules := firewallDomainRules(t, job, "allowDomains"); len(rules) != 0 {
+			t.Errorf("%s must retain an empty detector allow-list, got %v", name, rules)
+		}
+		for _, forbidden := range []string{"--network-isolation", "GH_AW_NETWORK_ISOLATION", "MCP_GATEWAY_DOMAIN", "awmg-mcpg", "awmg-cli-proxy", "topologyAttach"} {
 			if strings.Contains(job, forbidden) {
 				t.Errorf("%s job must not contain %q", name, forbidden)
 			}
