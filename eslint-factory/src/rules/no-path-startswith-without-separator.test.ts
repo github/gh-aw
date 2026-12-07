@@ -128,6 +128,31 @@ describe("no-path-startswith-without-separator", () => {
     });
   });
 
+  it("tracks bare path values through aliases and writes", () => {
+    ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
+      valid: [
+        `const path = require("path"); const root = path.resolve(base); function f(root) { return dest.startsWith(root); }`,
+        `const path = require("path"); const root = path.join(base, path.sep); const prefix = root; dest.startsWith(prefix);`,
+        `const path = require("path"); let root = path.resolve(base); root += path.sep; dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); root = root + path.sep; dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); root = path.join(base, path.sep); dest.startsWith(root);`,
+      ],
+      invalid: [
+        `const path = require("path"); const root = path.resolve(base); const prefix = root; dest.startsWith(prefix);`,
+        `const { resolve: r } = require("node:path"); const root = r(base); const prefix = root; dest.startsWith(prefix);`,
+        `const p = require("node:path"); let root = p.posix.join(base); dest.startsWith(root); root = other;`,
+        `const p = require("path"); let root = p.win32.normalize(base); root = other; dest.startsWith(root);`,
+        `const path = require("path"); let root; root = path.resolve(base); dest.startsWith(root);`,
+        `const path = require("path"); var root = other; var root = path.resolve(base); dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); if (condition) root = root + path.sep; dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); dest.startsWith(root); root = root + path.sep;`,
+        `const path = require("path"); let root = path.resolve(base); root = root + path.sep; root = path.resolve(other); dest.startsWith(root);`,
+        `const path = require("path"); let root = path.posix.resolve(base); root = path.win32.join(base, path.win32.sep); dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); while (condition) { root = root + path.sep; } dest.startsWith(root);`,
+      ].map(code => ({ code, errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }] })),
+    });
+  });
+
   it("reports unresolved roots only for path-derived receivers", () => {
     ruleTester.run("no-path-startswith-without-separator", noPathStartsWithoutSeparatorRule, {
       valid: [

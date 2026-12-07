@@ -136,26 +136,49 @@ export const noPathStartsWithoutSeparatorRule = createRule({
       return false;
     }
 
-    function isBarePathValue(node: TSESTree.Node): boolean {
+    function isBarePathValue(node: TSESTree.Node, followAlias = true): boolean {
       if (pathCallMethod(node)) {
         return !isSeparatorTerminatedPathCall(node);
       }
       if (node.type !== "Identifier") {
         return false;
       }
-      let scope: ReturnType<typeof sourceCode.getScope> | null = sourceCode.getScope(node);
-      while (scope) {
-        const variable = scope.set.get(node.name);
-        if (variable) {
-          if (variable.defs.length !== 1 || variable.references.some(ref => ref.isWrite() && !ref.init)) {
-            return false;
-          }
-          const def = variable.defs[0];
-          return def.type === "Variable" && def.node.type === "VariableDeclarator" && def.node.id.type === "Identifier" && def.node.init != null && pathCallMethod(def.node.init) != null && !isSeparatorTerminatedPathCall(def.node.init);
-        }
-        scope = scope.upper;
+      const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+      if (!variable) return false;
+
+      let statement: TSESTree.Node = node;
+      while (statement.parent && statement.parent.type !== "BlockStatement" && statement.parent.type !== "Program") {
+        statement = statement.parent;
       }
-      return false;
+
+      const writes = variable.references.filter(ref => ref.isWrite() && !ref.init);
+      function isCleared(value: TSESTree.Node, module: string): boolean {
+        return writes.some(ref => {
+          const assignment = ref.identifier.parent;
+          if (assignment.type !== "AssignmentExpression" || assignment.left !== ref.identifier || !ref.writeExpr) return false;
+          const expressionStatement = assignment.parent;
+          if (expressionStatement.type !== "ExpressionStatement" || expressionStatement.parent !== statement.parent || value.range[0] >= assignment.range[0] || assignment.range[0] >= node.range[0]) return false;
+          return (
+            (assignment.operator === "=" && (isPathSeparator(ref.writeExpr, module) || (isSeparatorTerminatedPathCall(ref.writeExpr) && !isUnresolvedRoot(ref.writeExpr, new Set([module]))))) ||
+            (assignment.operator === "+=" && isPathSeparator(ref.writeExpr, module))
+          );
+        });
+      }
+
+      const values: { value: TSESTree.Node; constant: boolean }[] = variable.defs.flatMap(def =>
+        def.type === "Variable" && def.node.id.type === "Identifier" && def.node.init ? [{ value: def.node.init, constant: def.parent.kind === "const" }] : []
+      );
+      for (const ref of writes) {
+        const assignment = ref.identifier.parent;
+        if (assignment.type === "AssignmentExpression" && assignment.operator === "=" && assignment.left === ref.identifier && ref.writeExpr) {
+          values.push({ value: ref.writeExpr, constant: false });
+        }
+      }
+      return values.some(({ value, constant }) => {
+        const method = pathCallMethod(value);
+        if (method) return !isSeparatorTerminatedPathCall(value) && !isCleared(value, method.split(":")[0]);
+        return followAlias && constant && value.type === "Identifier" && isBarePathValue(value, false);
+      });
     }
 
     function pathFlavors(node: TSESTree.Node, seen = new Set<TSESTree.Node>()): Set<string> {
