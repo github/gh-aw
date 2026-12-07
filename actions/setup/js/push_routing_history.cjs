@@ -639,7 +639,7 @@ async function listRuns({
   definitionBudget = { remaining: MAX_DEFINITION_LOOKUPS },
 }) {
   // An explicit reset establishes coverage even before the first run sets a generation.
-  const hasCoverage = typeof state.reconciled_through === "number";
+  const hasCoverage = state.reset_after_run > 0 || typeof state.reconciled_through === "number";
   const currentGeneration = state.generation;
   if ((!currentGeneration && !hasCoverage) || runNumber <= state.reset_after_run + 1 || (currentGeneration && currentGeneration.hash !== generation && runNumber <= currentGeneration.since_run)) {
     return { listing: [], reconciliation: { verified: true, unresolved: [], resolved: [] } };

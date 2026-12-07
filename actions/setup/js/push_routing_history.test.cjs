@@ -943,9 +943,12 @@ describe("push_routing_history saves", () => {
     ]);
   });
 
-  it("charges a missing save after an explicit v2 reset before any v3 run has set the generation", async () => {
+  it.each([
+    ["an explicit v2 reset", { reconciled_through: 100, unresolved_runs: [] }],
+    ["resetting an empty v3 branch", {}],
+  ])("charges a missing save after %s before any v3 run has set the generation", async (_reset, coverage) => {
     const remote = bareRemote();
-    seedHistory(remote, { ...emptyState("triage"), reset_after_run: 100, reconciled_through: 100, unresolved_runs: [] }, []);
+    seedHistory(remote, { ...emptyState("triage"), reset_after_run: 100, ...coverage }, []);
     const github = fakeGitHub(remote, {
       runs: [paginationRun(101, { conclusion: "failure" })],
       jobs: {

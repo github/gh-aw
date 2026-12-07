@@ -118,6 +118,8 @@ The history keeps the model and effort, the verdict, the credits and the token c
 gh aw routing status issue-triage
 ```
 
+With v3 routing history, `gh aw routing status <workflow> --json` no longer returns `last_role` or `last_reason` for a scope, or `streak` or `suspended` for a model and effort. Remove dependencies on those keys from scripts. Use `last_ok` to check the most recent counted outcome; it is `null` when there is no counted outcome. There is no replacement for suspension or streak tracking.
+
 `gh aw routing reset <workflow>` starts a history afresh. It reads the workflow's latest run number and, in one commit that lands only if no run saved in the meantime, stops every run up to it from counting, empties the recorded evidence, and clears reconciliation obligations at or below the reset point while preserving any obligations above it. On a `v: 3` branch it keeps `runs.jsonl`; on an un-upgraded `v: 2` branch it upgrades `state.json` to clean `v: 3` and clears the old `v: 2` `runs.jsonl` in the same commit. It never deletes the branch and needs write access to the repository.
 
 ## Failure issue notes
