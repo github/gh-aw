@@ -25,7 +25,7 @@ type envOTELOptions struct {
 	scope, endpoint, protocol, visibility string
 	repos, orgs, enterprises, selected    []string
 	headersStdin, metrics                 bool
-	yes                                   bool
+	yes, dryRun                           bool
 }
 
 type envOTELPlan struct {
@@ -57,6 +57,8 @@ func newEnvOTELCommand() *cobra.Command {
 		Long: `Configure one OTLP endpoint for one or more repository, organization, or enterprise targets.
 
 The command tests an authenticated empty OTLP traces export before saving anything.
+With --dry-run, it validates inputs and checks GitHub access without probing the
+exporter or saving settings.
 Without --endpoint, a terminal prompts for the URL. Header credentials are read
 without echo in a terminal, or from stdin with --headers-stdin. Never put credentials
 in command arguments. Noninteractive use requires --endpoint and --headers-stdin.
@@ -95,6 +97,7 @@ OTLP settings still win.`,
 	cmd.Flags().BoolVar(&o.metrics, "metrics", true, "Enable OTLP metrics")
 	cmd.Flags().BoolVar(&o.headersStdin, "headers-stdin", false, "Read secret exporter headers from stdin")
 	cmd.Flags().BoolVarP(&o.yes, "yes", "y", false, "Approve the displayed targets without prompting")
+	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, "Validate and preflight without probing the exporter or saving settings")
 	cmd.Flags().StringVar(&o.visibility, "visibility", defaultsVisibilityPriv, "Org/enterprise access: all|private|selected")
 	cmd.Flags().StringSliceVar(&o.selected, "selected", nil, "Selected owner/repo (org) or organization (enterprise); repeatable")
 	return cmd
@@ -115,6 +118,9 @@ func executeEnvOTELCommand(cmd *cobra.Command, o envOTELOptions) error {
 	}
 	if err := runEnvOTEL(cmd.Context(), targets, o, headers); err != nil {
 		return err
+	}
+	if o.dryRun {
+		return envOTELPrint(cmd.OutOrStdout(), "Dry run: validated and preflighted %d target(s); no exporter probe or settings changes.\n", len(targets))
 	}
 	return envOTELPrint(cmd.OutOrStdout(), "OTLP traces check passed; configured %d target(s). No workflow files changed.\n", len(targets))
 }
@@ -184,7 +190,7 @@ func envOTELConfirm(cmd *cobra.Command, o envOTELOptions, targets []defaultsTarg
 	if err := envOTELPrint(cmd.ErrOrStderr(), "%s\n", strings.Join(lines, "\n")); err != nil {
 		return err
 	}
-	if o.yes {
+	if o.yes || o.dryRun {
 		return nil
 	}
 	if !terminal || o.headersStdin {
@@ -385,8 +391,10 @@ func runEnvOTEL(ctx context.Context, targets []defaultsTarget, o envOTELOptions,
 	if err != nil {
 		return err
 	}
-	if err := envOTELProbe(ctx, probeURL, parsedHeaders, o.protocol); err != nil {
-		return err
+	if !o.dryRun {
+		if err := envOTELProbe(ctx, probeURL, parsedHeaders, o.protocol); err != nil {
+			return err
+		}
 	}
 	// Persist exactly the validated headers, including Sentry's normalized name.
 	keys := make([]string, 0, len(parsedHeaders))
@@ -405,6 +413,9 @@ func runEnvOTEL(ctx context.Context, targets []defaultsTarget, o envOTELOptions,
 	plans, err := envOTELPrepare(ctx, targets, selections)
 	if err != nil {
 		return err
+	}
+	if o.dryRun {
+		return nil
 	}
 	for i, p := range plans {
 		if err := envOTELSave(ctx, p, o, headers); err != nil {
