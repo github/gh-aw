@@ -3,6 +3,7 @@
 "use strict";
 
 const { sessionContext, isTokenCount } = require("./agent_session.cjs");
+const { CONTEXT_PURPOSES } = require("./copilot_session.cjs");
 
 /** Provider finish reasons that mean the response stopped at the output-token cap. */
 const TRUNCATION_FINISH_REASONS = new Set(["length", "max_tokens", "max_output_tokens", "model_length"]);
@@ -12,6 +13,15 @@ const TRUNCATION_FINISH_REASONS = new Set(["length", "max_tokens", "max_output_t
 // tokens (all of them spent on hidden reasoning). Smaller caps are not configured
 // by any supported engine, and small empty responses are ordinary model behavior.
 const MIN_UNREPORTED_TRUNCATION_OUTPUT_TOKENS = 4000;
+
+/**
+ * @param {unknown} interactionType
+ * @returns {boolean}
+ */
+function isTaskInteraction(interactionType) {
+  // Absent or unknown Copilot interaction types count as task calls.
+  return typeof interactionType !== "string" || (CONTEXT_PURPOSES.get(interactionType) ?? "task") === "task";
+}
 
 /**
  * @param {unknown} finishReason
@@ -45,7 +55,15 @@ function isTopLevel(event) {
   return context.agentId === undefined && !context.parentToolUseId;
 }
 
-/** @typedef {{ callId?: string, outputTokens?: number, finishReason?: string, model?: string, toolCalls?: number }} ModelCall */
+/** @typedef {{ callId?: string, usageId?: string, outputTokens?: number, finishReason?: string, model?: string, toolCalls?: number }} ModelCall */
+
+/**
+ * @param {ModelCall} record
+ * @returns {string[]}
+ */
+function callIds(record) {
+  return [record.callId, record.usageId].filter(/** @returns {id is string} */ id => typeof id === "string" && id.length > 0);
+}
 
 /**
  * Detect a session whose final main-agent model call ran out of output tokens.
@@ -79,9 +97,15 @@ function detectOutputTokenExhaustion(events) {
    */
   const recordCall = next => {
     turnAwaitingUsage = false;
-    if (call && next.callId && call.callId === next.callId) {
-      // Copilot sessions project assistant.usage into context.inference; merge rather than reset.
-      return Object.assign(call, Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined)));
+    const current = call;
+    if (current && callIds(next).some(id => callIds(current).includes(id))) {
+      // Copilot sessions project assistant.usage into context.inference (keyed by
+      // accounting.usageId when present); merge rather than reset. The usage
+      // record's apiCallId stays the call id that assistant.message refers to.
+      const { callId, ...fields } = next;
+      Object.assign(current, Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)));
+      if (callId && (next.usageId !== undefined || !current.callId)) current.callId = callId;
+      return current;
     }
     const sameCall = !claimed && (!evidenceCallId || !next.callId || evidenceCallId === next.callId);
     if (!sameCall) resetEvidence();
@@ -102,8 +126,11 @@ function detectOutputTokenExhaustion(events) {
         model: typeof data.model === "string" ? data.model : undefined,
       });
     } else if (event.type === "assistant.usage" && isTopLevel(event)) {
+      // Compaction and auxiliary calls are not the agent's task response.
+      if (!isTaskInteraction(data.interactionType)) continue;
       call = recordCall({
         callId: typeof data.apiCallId === "string" ? data.apiCallId : undefined,
+        usageId: typeof data.accounting?.usageId === "string" ? data.accounting.usageId : undefined,
         outputTokens: isTokenCount(data.outputTokens) ? data.outputTokens : undefined,
         finishReason: typeof data.finishReason === "string" ? data.finishReason : undefined,
         model: typeof data.model === "string" ? data.model : undefined,
@@ -151,6 +178,7 @@ function outputTokenExhaustionDiagnostic(exhaustion) {
 module.exports = {
   TRUNCATION_FINISH_REASONS,
   MIN_UNREPORTED_TRUNCATION_OUTPUT_TOKENS,
+  isTaskInteraction,
   isTruncationFinishReason,
   isOutputTokenTruncatedTurn,
   detectOutputTokenExhaustion,

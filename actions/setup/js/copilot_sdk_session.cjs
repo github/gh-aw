@@ -42,7 +42,7 @@ const { qualifyModelForMultiProvider, parseMultiProviderJson } = require("./copi
 const { isRoutingReasoningEffort } = require("./copilot_routing_effort.cjs");
 const { COPILOT_MODEL_VERIFICATION_EXIT_CODE, createCopilotSDKModelObserver, copilotSessionStateDirectories } = require("./copilot_model_selection.cjs");
 const { WORKFLOW_TOOL_PERMISSION_DENIED_EXIT_CODE } = require("./permission_denied_helpers.cjs");
-const { isOutputTokenTruncatedTurn } = require("./output_token_exhaustion.cjs");
+const { isOutputTokenTruncatedTurn, isTaskInteraction } = require("./output_token_exhaustion.cjs");
 
 const CAPTURED_EPHEMERAL_EVENTS = new Set([
   ...COPILOT_WORKFLOW_EVENT_TYPES,
@@ -605,7 +605,8 @@ async function runCopilotSDKSession({
 
         case "assistant.usage": {
           // Update in place: the turn's assistant.message or tool start may already have arrived.
-          if (topLevel) {
+          // Compaction and auxiliary receipts are not the task turn's response.
+          if (topLevel && isTaskInteraction(data.interactionType)) {
             finalTurn.finishReason = data.finishReason;
             finalTurn.outputTokens = data.outputTokens;
             if (Number.isSafeInteger(data.numToolCalls)) finalTurn.toolCalls = Math.max(finalTurn.toolCalls, data.numToolCalls);

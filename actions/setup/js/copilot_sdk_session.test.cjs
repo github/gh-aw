@@ -231,7 +231,9 @@ describe("copilot_sdk_session runtime configuration", () => {
     ["an empty final response at the output-token limit", { outputTokens: 16000, numToolCalls: 0 }, "", false, true],
     ["a final answer", { outputTokens: 16000, numToolCalls: 0, finishReason: "stop" }, "Task completed.", false, false],
     ["a final answer whose usage arrives after the message", { outputTokens: 16000, numToolCalls: 0 }, "Task completed.", true, false],
-  ])("warns about output-token exhaustion only for %s", async (_name, usage, finalContent, messageFirst, expected) => {
+    ["an exhausted final response followed by a compaction receipt", { outputTokens: 16000, numToolCalls: 0 }, "", false, true, [{ interactionType: "conversation-compaction", outputTokens: 300, finishReason: "stop" }]],
+    ["a stopped final response followed by a large compaction receipt", { outputTokens: 400, numToolCalls: 0, finishReason: "stop" }, "", false, false, [{ interactionType: "conversation-compaction", outputTokens: 16000 }]],
+  ])("warns about output-token exhaustion only for %s", async (_name, usage, finalContent, messageFirst, expected, receipts = []) => {
     vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     let handler;
     const logger = vi.fn();
@@ -252,6 +254,7 @@ describe("copilot_sdk_session runtime configuration", () => {
           const final = { type: "assistant.message", data: { content: finalContent, toolRequests: [] } };
           const finalUsage = { type: "assistant.usage", ephemeral: true, data: usage };
           for (const event of messageFirst ? [final, finalUsage] : [finalUsage, final]) handler(event);
+          for (const data of receipts) handler({ type: "assistant.usage", ephemeral: true, data });
           handler({ type: "assistant.turn_end", data: { turnId: "2" } });
           return final;
         },
