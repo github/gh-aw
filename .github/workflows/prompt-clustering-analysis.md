@@ -16,7 +16,7 @@ permissions:
 
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 strict: true
 

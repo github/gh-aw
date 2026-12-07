@@ -11,7 +11,8 @@ permissions:
   copilot-requests: write
 model: router/economy
 engine:
-  id: copilot
+  id: pi
+  model-provider: github
 strict: true
 timeout-minutes: 30
 network:

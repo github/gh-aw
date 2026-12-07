@@ -16,8 +16,8 @@ permissions:
 tracker-id: daily-code-metrics
 model: router/economy
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 sandbox:
   agent:
     id: awf

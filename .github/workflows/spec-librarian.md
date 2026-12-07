@@ -51,7 +51,7 @@ safe-outputs:
 description: Daily review of all package README.md specifications to detect inconsistencies, staleness, and cross-package conflicts
 emoji: 📚
 engine:
-  id: codex
+  id: pi
   model-provider: github
 name: Package Specification Librarian
 strict: true
