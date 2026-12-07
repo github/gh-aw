@@ -240,6 +240,34 @@ it("excludes before_reset rows so fenced runs after a v2->v3 restart cannot hide
   expect(input().recent_runs).toEqual([{ number: 122, pair: "Model A@low", outcome: "success", counted: true, note: null }]);
 });
 
+it("projects quality-NO passes as losses in environment-judge history while preserving uncounted and normal rows", async () => {
+  const runs = [
+    { number: 40, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null, quality: "NO" },
+    { number: 41, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: false, note: "receipt_missing", quality: "NO" },
+    { number: 42, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null, quality: "YES" },
+    { number: 43, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null, quality: "UNKNOWN" },
+    { number: 44, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null },
+    { number: 45, generation: "current", pair: "copilot/alpha.model-2@high", outcome: "failure", counted: false, note: "environment_failure", environment: "YES", errors: ["invocation_cap_exceeded"] },
+    { number: 46, generation: "current", pair: "copilot/alpha.model-2@high", outcome: "skip", counted: false, note: "rate_limited" },
+  ];
+  getContent.mockImplementation(async ({ path: filePath }) => {
+    const content = filePath === "state.json" ? JSON.stringify({ v: 3, workflow: "triage", reset_after_run: 0, scopes: {} }) : runs.map(row => JSON.stringify(row)).join("\n");
+    return { data: { content: Buffer.from(content).toString("base64"), encoding: "base64" } };
+  });
+
+  await main();
+
+  expect(input().recent_runs).toEqual([
+    { number: 40, pair: "Model A@low", outcome: "failure", counted: true, note: null },
+    { number: 41, pair: "Model A@low", outcome: "success", counted: false, note: "receipt_missing" },
+    { number: 42, pair: "Model A@low", outcome: "success", counted: true, note: null },
+    { number: 43, pair: "Model A@low", outcome: "success", counted: true, note: null },
+    { number: 44, pair: "Model A@low", outcome: "success", counted: true, note: null },
+    { number: 45, pair: "Model B@high", outcome: "failure", counted: false, note: "environment_failure", errors: ["invocation_cap_exceeded"] },
+    { number: 46, pair: "Model B@high", outcome: "skip", counted: false, note: "rate_limited" },
+  ]);
+});
+
 it("asks only the fake-pass question when valid terminal output has just a generic infrastructure report", async () => {
   vi.stubEnv("GH_AW_AGENT_RESULT", "success");
   stage("agent_output.json", {
