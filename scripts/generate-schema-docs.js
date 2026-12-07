@@ -132,6 +132,9 @@ function getExampleValue(prop, propName = "") {
   if (Object.hasOwn(prop, "const")) {
     return prop.const;
   }
+  if (Object.hasOwn(prop, "x-doc-example")) {
+    return prop["x-doc-example"];
+  }
 
   if (prop.enum && prop.enum.length > 0) {
     return prop.enum[0];
@@ -433,10 +436,14 @@ function generateMarkdown() {
   // Full YAML example
   lines.push("## Complete Frontmatter Reference");
   lines.push("");
+  lines.push("Configure LSP under [`tools.lsp`](/gh-aw/reference/tools/#language-server-protocol-lsp). Run `gh aw fix` to migrate the legacy top-level `lsp` map to `tools.lsp.servers`.");
+  lines.push("");
   lines.push("```yaml wrap");
   lines.push("---");
 
-  const yamlContent = generateProperties(schema.properties, schema.required || [], 0);
+  const properties = { ...schema.properties };
+  delete properties.lsp;
+  const yamlContent = generateProperties(properties, schema.required || [], 0);
   lines.push(yamlContent);
 
   lines.push("---");

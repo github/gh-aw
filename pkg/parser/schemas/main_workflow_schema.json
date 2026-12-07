@@ -5466,7 +5466,8 @@
             "agent": {
               "type": "boolean",
               "description": "Set to false to disable native agent LSP. Explicit true is deprecated; omit this field to keep native agent LSP enabled by default.",
-              "default": true
+              "default": true,
+              "x-doc-example": false
             },
             "mcp": {
               "type": "boolean",
@@ -5526,6 +5527,7 @@
             },
             "servers": {
               "description": "Advanced language server overrides and custom server definitions",
+              "type": "object",
               "allOf": [{ "$ref": "#/$defs/lspServers" }]
             }
           },
