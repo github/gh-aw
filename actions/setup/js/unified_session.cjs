@@ -30,6 +30,15 @@ const SESSION_FILE_FORMAT_VERSION = 1;
 const DETECTION_RESULT_PATH = "usage/detection/detection_result.json";
 const UPSTREAM_ERROR_REQUEST_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 
+/** @param {any} data @returns {string | undefined} */
+function upstreamErrorOverlapKey(data) {
+  if (!data || typeof data !== "object" || Array.isArray(data)) return undefined;
+  const requestId = typeof data.request_id === "string" ? data.request_id : typeof data.requestId === "string" ? data.requestId : "";
+  const status = Number.isInteger(data.status) ? data.status : Number.isInteger(data.httpStatus) ? data.httpStatus : undefined;
+  if (!requestId || status === undefined || status < 100 || status > 599) return undefined;
+  return `${requestId}\0${status}`;
+}
+
 /** @param {any} data @returns {boolean} */
 function isModelEndpointMismatchData(data) {
   return (
@@ -406,8 +415,9 @@ function collectUnifiedSession({
    * @param {string} phase
    * @param {`${string}.${string}` | undefined} type
    * @param {import("./unified_session_order.cjs").TimestampUnit} [timestampUnit]
+   * @param {ReadonlySet<string>} [skipTypes]
    */
-  const add = (file, component, phase, type, timestampUnit = "milliseconds") => {
+  const add = (file, component, phase, type, timestampUnit = "milliseconds", skipTypes) => {
     if (!exists(file)) return 0;
     const events = [];
     const indices = [];
@@ -453,8 +463,10 @@ function collectUnifiedSession({
         report(file, "invalid_plugin_installation", line);
       } else if (type) {
         events.push({ type, data: record, ...Object.fromEntries(["timestamp", "ts", "time", "created_at"].filter(key => record[key] !== undefined).map(key => [key, record[key]])) });
-      } else if (component === "mcp" || component === "firewall") events.push(normalizeRuntimeEvent(component, record, path.relative(rootDir, file)));
-      else throw new Error(`${ERR_VALIDATION}: Missing event mapping for ${component}`);
+      } else if (component === "mcp" || component === "firewall") {
+        const event = normalizeRuntimeEvent(component, record, path.relative(rootDir, file));
+        if (!skipTypes?.has(event.type)) events.push(event);
+      } else throw new Error(`${ERR_VALIDATION}: Missing event mapping for ${component}`);
     }
     if (component === "agent" && hasLegacyContent) {
       const canonicalKeys = new Set(events.map(event => JSON.stringify([event.type, event.id, event.timestamp, event.data.content, event.data.toolCallId, event.data.input, event.data.output])));
@@ -884,19 +896,38 @@ function collectUnifiedSession({
     if (otel) add(otel, "otel", phase, undefined, "nanoseconds");
     for (const file of walk(path.join(rootDir, prefix, "mcp-logs"))) add(file, "mcp", phase, undefined);
     const seen = new Set();
+    /** @type {Array<{file: string, relative: string}>} */
+    const firewallFiles = [];
     for (const layout of ["sandbox/firewall/logs", "sandbox/firewall/audit", "sandbox/firewall-audit-logs", "firewall-logs", "firewall-audit-logs"]) {
       const directory = path.join(rootDir, prefix, layout);
       for (const file of walk(directory)) {
         const relative = path.relative(directory, file);
         if (seen.has(relative)) continue;
         seen.add(relative);
-        const unit = relative === "audit.jsonl" ? "seconds" : "milliseconds";
-        add(file, "firewall", phase, undefined, unit);
+        firewallFiles.push({ file, relative });
       }
     }
-    if (prefix === "" && !protectedSessionCapture && !seen.has(path.join("api-proxy-logs", "upstream-errors.jsonl"))) {
+    const hasUpstreamErrors = firewallFiles.some(({ file }) => path.basename(file) === "upstream-errors.jsonl");
+    // proxy-events.jsonl carries metadata-only copies of proxy logs; dedicated files own token usage,
+    // routing, and (when present in the same phase) upstream errors.
+    const proxyEventsSkipTypes = new Set(["firewall.token_usage", "firewall.model_routing", ...(hasUpstreamErrors ? ["firewall.upstream_error"] : [])]);
+    for (const { file, relative } of firewallFiles) {
+      const unit = relative === "audit.jsonl" ? "seconds" : "milliseconds";
+      add(file, "firewall", phase, undefined, unit, path.basename(file) === "proxy-events.jsonl" ? proxyEventsSkipTypes : undefined);
+    }
+    if (prefix === "" && !protectedSessionCapture && !hasUpstreamErrors) {
       const fallbackErrors = path.join(rootDir, "agent/upstream-errors-fallback.jsonl");
       if (exists(fallbackErrors)) {
+        /** @type {Set<string>} */
+        const existingUpstreamErrors = new Set();
+        for (const source of sources) {
+          if (source.component !== "firewall" || source.phase !== phase) continue;
+          for (const event of source.events) {
+            if (event.type !== "firewall.upstream_error") continue;
+            const key = upstreamErrorOverlapKey(event.data);
+            if (key !== undefined) existingUpstreamErrors.add(key);
+          }
+        }
         /** @type {SessionEvent[]} */
         const events = [];
         for (const [index, record] of records(fallbackErrors).entries()) {
@@ -915,6 +946,7 @@ function collectUnifiedSession({
             report(fallbackErrors, "invalid_upstream_error_fallback", recordLines.get(fallbackErrors)?.[index]);
             continue;
           }
+          if (existingUpstreamErrors.has(`${record.request_id}\0${record.status}`)) continue;
           events.push({
             type: "firewall.upstream_error",
             data: { event: "UPSTREAM_ERROR_RESPONSE", request_id: record.request_id, status: record.status },

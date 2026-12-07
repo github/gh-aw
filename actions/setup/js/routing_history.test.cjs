@@ -20,23 +20,6 @@ function expectSame(actual, expected, path = "state") {
   for (const key of Object.keys(expected)) expectSame(actual[key], expected[key], `${path}.${key}`);
 }
 
-// Project away post-AW2 fields when comparing against frozen AW-2 oracle fixtures that omit them,
-// while still asserting exact `unexplained` counts and every AW-2 field.
-function stripPostAW2State(state, expected) {
-  const copy = structuredClone(state);
-  if (!Object.hasOwn(expected, "unexplained_window")) delete copy.unexplained_window;
-  return copy;
-}
-
-function stripPostAW2Lines(lines, expected) {
-  return lines.map((entry, idx) => {
-    const copy = { ...entry };
-    const exp = expected[idx];
-    if (!exp || !Object.hasOwn(exp, "unexplained")) delete copy.unexplained;
-    return copy;
-  });
-}
-
 // Per-step expectations reduce each pair's history to its length and newest entry.
 function project(state) {
   const projected = structuredClone(state);
@@ -54,20 +37,20 @@ describe("routing history oracle vectors", () => {
     let runs = [];
     timeline.steps.forEach((step, index) => {
       const result = applyRun(state, runs, step.run);
-      expectSame(stripPostAW2Lines(result.lines, step.lines), step.lines, `${timeline.name}[${index}].lines`);
-      expectSame(stripPostAW2State(project(result.state), step.state), step.state, `${timeline.name}[${index}].state`);
+      expectSame(result.lines, step.lines, `${timeline.name}[${index}].lines`);
+      expectSame(project(result.state), step.state, `${timeline.name}[${index}].state`);
       state = result.state;
       runs = trimRuns([...runs, ...result.lines]);
     });
-    expectSame(stripPostAW2State(state, timeline.final.state), timeline.final.state, `${timeline.name}.final`);
+    expectSame(state, timeline.final.state, `${timeline.name}.final`);
   });
 
   it.each(vectors.cases.filter(vector => vector.run).map(vector => [vector.name, vector]))("%s", (_name, vector) => {
     const before = structuredClone(vector.state);
     const result = applyRun(vector.state, vector.runs, vector.run, { bounds: vector.bounds });
-    expectSame(stripPostAW2State(result.state, vector.expect.state), vector.expect.state);
-    expectSame(stripPostAW2Lines(result.lines, vector.expect.lines), vector.expect.lines, "lines");
-    if (vector.expect.runs) expectSame(stripPostAW2Lines(trimRuns([...vector.runs, ...result.lines], vector.bounds), vector.expect.runs), vector.expect.runs, "runs");
+    expectSame(result.state, vector.expect.state);
+    expectSame(result.lines, vector.expect.lines, "lines");
+    if (vector.expect.runs) expectSame(trimRuns([...vector.runs, ...result.lines], vector.bounds), vector.expect.runs, "runs");
     expect(vector.state).toEqual(before);
   });
 });
@@ -75,9 +58,8 @@ describe("routing history oracle vectors", () => {
 describe("routing history state", () => {
   it("starts empty, as a missing branch reads", () => {
     expect(emptyState("pr-sous-chef")).toEqual({
-      v: 2,
+      v: 3,
       workflow: "pr-sous-chef",
-      seq: 0,
       generation: null,
       reset_after_run: 0,
       last_run: 0,
@@ -130,9 +112,8 @@ describe("live no_agent exploration accounting", () => {
   it.each([
     ["serve", CHALLENGER],
     ["ordinary", INCUMBENT],
-  ])("updates last_role for bound %s receipt without switching incumbent or counting", (role, incumbentAfter) => {
+  ])("records bound %s receipt on live no_agent without switching incumbent or counting", (role, incumbentAfter) => {
     const { state, runs } = baseLiveState();
-    state.scopes[SCOPE].last_role = "test";
 
     const result = applyRun(state, runs, {
       workflow: "pr-sous-chef",
@@ -156,7 +137,6 @@ describe("live no_agent exploration accounting", () => {
       },
       prepare: { explore_allowed: true },
     });
-    expect(result.state.scopes[SCOPE].last_role).toBe(role);
     expect(result.state.scopes[SCOPE].incumbent).toBe(INCUMBENT);
     expect(result.state.scopes[SCOPE].pairs[CHALLENGER]).toBeUndefined();
     expect(result.state.unexplained).toBe(0);
@@ -239,7 +219,6 @@ describe("live no_agent exploration accounting", () => {
       { bounds: { scopes: 2 } }
     );
     expect(Object.keys(liveResult.state.scopes).sort()).toEqual([secondScope, thirdScope]);
-    expect(liveResult.state.scopes[thirdScope].last_role).toBe("test");
     expect(liveResult.state.scopes[thirdScope].pairs[CHALLENGER].tests).toBe(1);
     expect(liveResult.state.scopes[thirdScope].pairs[CHALLENGER].seen).toBe("2026-11-03T00:00:00Z");
   });
@@ -270,7 +249,6 @@ describe("live no_agent exploration accounting", () => {
       prepare: { explore_allowed: true },
     });
     expect(mismatched.state.unexplained).toBe(1);
-    expect(mismatched.state.scopes[SCOPE].last_role).toBe("test");
     expect(mismatched.lines).toMatchObject([{ note: "no_agent", role: null, pair: CHALLENGER, counted: false }]);
 
     const nullSelected = applyRun(state, runs, {
@@ -296,12 +274,12 @@ describe("live no_agent exploration accounting", () => {
       prepare: { explore_allowed: true },
     });
     expect(nullSelected.state.unexplained).toBe(1);
-    expect(nullSelected.state.scopes[SCOPE].last_role).toBe("test");
     expect(nullSelected.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, counted: false }]);
   });
 
   it.each([
     ["unknown string", "invalid"],
+    ["removed probe role", "probe"],
     ["observe role in live mode", "observe"],
     ["missing role", undefined],
     ["numeric role", 123],
@@ -333,7 +311,6 @@ describe("live no_agent exploration accounting", () => {
     });
 
     expect(result.state.unexplained).toBe(1);
-    expect(result.state.scopes[SCOPE].last_role).toBe("test");
     expect(result.state.scopes[SCOPE].pairs[CHALLENGER]).toBeUndefined();
     expect(result.lines).toHaveLength(1);
     const serialized = JSON.parse(JSON.stringify(result.lines[0]));
@@ -373,11 +350,10 @@ describe("live no_agent exploration accounting", () => {
     });
 
     expect(result.state.unexplained).toBe(1);
-    expect(result.state.scopes[SCOPE].last_role).toBe("test");
     expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: CHALLENGER, counted: false }]);
   });
 
-  it("records proven live pre-selection failures as no_agent without incrementing unexplained, changing last_role, or creating a scope", () => {
+  it("records proven live pre-selection failures as no_agent without incrementing unexplained or creating a scope", () => {
     const preSelectionRun = {
       workflow: "pr-sous-chef",
       run: { id: "45000000010", number: 1, attempt: 1 },
@@ -405,7 +381,6 @@ describe("live no_agent exploration accounting", () => {
       at: "2026-11-02T00:00:00Z",
     });
     expect(afterServe.state.unexplained).toBe(0);
-    expect(afterServe.state.scopes[SCOPE].last_role).toBe("serve");
     expect(afterServe.lines).toMatchObject([{ note: "no_agent", role: null, pair: null, outcome: null, counted: false }]);
   });
 
@@ -429,134 +404,298 @@ describe("live no_agent exploration accounting", () => {
       ...overrides,
     });
     expect(result.state.unexplained).toBe(1);
-    expect(result.state.scopes[SCOPE].last_role).toBe("test");
     expect(result.lines).toMatchObject([{ note: "no_agent", role: null, pair: overrides.pair, counted: false }]);
   });
 });
 
-describe("sibling-effort suspension settlement", () => {
-  const scopeKey = "copilot/cost/shared";
+describe("per-scope decay and write-time last_ok guard", () => {
+  const scopeA = "copilot/cost/shared";
+  const scopeB = "copilot/cost/robust";
   const gen = "9f2c41d0";
-  const makeRun = (number, at, pair, outcome, role = "probe") => ({
+  const modelA = "github-copilot/model-a@high";
+  const modelB = "github-copilot/model-b@high";
+
+  const makeRun = (number, at, pair, outcome, overrides = {}) => ({
     workflow: "pr-sous-chef",
     run: { id: String(45_000_000_000 + number), number, attempt: 1 },
     at,
     generation: gen,
-    mode: "live",
-    scope: scopeKey,
+    mode: "observe",
+    scope: scopeA,
     observation: { outcome },
     pair,
     cost: { credits: 10.0, model_credits: 10.0, tokens: null },
-    receipt: {
+    receipt: null,
+    prepare: null,
+    ...overrides,
+  });
+
+  it("decays outcomes by 0.98 per counted outcome in the same scope, unaffected by uncounted runs or other scopes", () => {
+    let state = emptyState("pr-sous-chef");
+    let runs = [];
+    const step = run => {
+      const res = applyRun(state, runs, run);
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines]);
+      return res;
+    };
+
+    step(makeRun(1, "2026-11-01T00:00:00Z", modelA, "failure"));
+    expect(state.scopes[scopeA].seq).toBe(1);
+    const rateAfterFail = state.scopes[scopeA].pairs[modelA].summary.rate;
+    expect(rateAfterFail).toBeCloseTo(4.5 / (4.5 + 0.5 + 1), 12);
+
+    // Uncounted runs (skip and environment_failure) must not advance scopeA.seq or decay modelA.
+    step(makeRun(2, "2026-11-02T00:00:00Z", modelB, "skip", { observation: { outcome: "skip", reason: "infrastructure" } }));
+    step(makeRun(3, "2026-11-03T00:00:00Z", modelB, "failure", { environment: "YES" }));
+    expect(state.scopes[scopeA].seq).toBe(1);
+    expect(state.scopes[scopeA].pairs[modelA].summary.rate).toBeCloseTo(rateAfterFail, 12);
+
+    // Counted runs in another scope must not advance scopeA.seq or decay modelA.
+    step(makeRun(4, "2026-11-04T00:00:00Z", modelB, "success", { scope: scopeB }));
+    step(makeRun(5, "2026-11-05T00:00:00Z", modelB, "success", { scope: scopeB }));
+    expect(state.scopes[scopeA].seq).toBe(1);
+    expect(state.scopes[scopeB].seq).toBe(2);
+    expect(state.scopes[scopeA].pairs[modelA].summary.rate).toBeCloseTo(rateAfterFail, 12);
+
+    // Counted runs in scopeA advance scopeA.seq and decay modelA's older failure by 0.98^k.
+    step(makeRun(6, "2026-11-06T00:00:00Z", modelB, "success"));
+    step(makeRun(7, "2026-11-07T00:00:00Z", modelB, "success"));
+    expect(state.scopes[scopeA].seq).toBe(3);
+    expect(state.scopes[scopeA].pairs[modelA].summary.rate).toBeCloseTo(4.5 / (4.5 + 0.5 + Math.pow(0.98, 2)), 12);
+    expect(state.scopes[scopeA].pairs[modelA].summary.last_ok).toBe(false);
+  });
+
+  it("blocks incumbent promotion and test-budget reset when the proposed incumbent's own run fails or is graded quality NO", () => {
+    for (const badRun of [{ outcome: "failure" }, { outcome: "success", quality: "NO" }]) {
+      let state = emptyState("pr-sous-chef");
+      let runs = [];
+      const promoteReceipt = (num, before, after, role = "serve", selected = after) => ({
+        workflow: "pr-sous-chef",
+        run: { id: String(45_000_000_000 + num), attempt: 1 },
+        generation: gen,
+        mode: "live",
+        scope: scopeA,
+        role,
+        selected,
+        incumbent: { before, after },
+      });
+
+      // Seed modelB as incumbent and modelA with 1 passing test (tests = 1).
+      let res = applyRun(state, runs, makeRun(1, "2026-11-01T00:00:00Z", modelB, "success", { mode: "live", receipt: promoteReceipt(1, null, modelB), prepare: { explore_allowed: true } }));
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines]);
+      res = applyRun(state, runs, makeRun(2, "2026-11-02T00:00:00Z", modelA, "success", { mode: "live", receipt: promoteReceipt(2, modelB, modelB, "test", modelA), prepare: { explore_allowed: true } }));
+      state = res.state;
+      runs = trimRuns([...runs, ...res.lines]);
+      expect(state.scopes[scopeA].incumbent).toBe(modelB);
+      expect(state.scopes[scopeA].pairs[modelA].tests).toBe(1);
+
+      // Run #3 proposes promoting modelA -> incumbent, but fails (or gets quality NO): guard must keep modelB and modelA.tests = 1.
+      res = applyRun(
+        state,
+        runs,
+        makeRun(3, "2026-11-03T00:00:00Z", modelA, badRun.outcome, {
+          mode: "live",
+          quality: badRun.quality ?? null,
+          receipt: promoteReceipt(3, modelB, modelA, "serve", modelA),
+          prepare: { explore_allowed: true },
+        })
+      );
+      expect(res.state.scopes[scopeA].incumbent).toBe(modelB);
+      expect(res.state.scopes[scopeA].pairs[modelA].tests).toBe(1);
+      expect(res.state.scopes[scopeA].pairs[modelA].summary.last_ok).toBe(false);
+    }
+  });
+
+  it("blocks stale overlapping promotion receipt when the proposed incumbent's newest retained outcome is false", () => {
+    let state = emptyState("pr-sous-chef");
+    let runs = [];
+    const mkReceipt = (num, before, after, role, selected) => ({
       workflow: "pr-sous-chef",
-      run: { id: String(45_000_000_000 + number), attempt: 1 },
+      run: { id: String(45_000_000_000 + num), attempt: 1 },
       generation: gen,
       mode: "live",
-      scope: scopeKey,
+      scope: scopeA,
       role,
-      selected: pair,
-      incumbent: { before: "github-copilot/model-b@high", after: "github-copilot/model-b@high" },
-    },
-    prepare: { explore_allowed: true },
+      selected,
+      incumbent: { before, after },
+    });
+    let res = applyRun(state, runs, makeRun(1, "2026-11-01T00:00:00Z", modelB, "success", { mode: "live", receipt: mkReceipt(1, null, modelB, "serve", modelB), prepare: { explore_allowed: true } }));
+    state = res.state;
+    runs = trimRuns([...runs, ...res.lines]);
+    // Concurrent test on modelA fails and saves first -> modelA has tests = 1, last_ok = false.
+    res = applyRun(state, runs, makeRun(2, "2026-11-02T00:00:00Z", modelA, "failure", { mode: "live", receipt: mkReceipt(2, modelB, modelB, "test", modelA), prepare: { explore_allowed: true } }));
+    state = res.state;
+    runs = trimRuns([...runs, ...res.lines]);
+
+    // Stale receipt proposing before=modelB, after=modelA lands on an uncounted env-failure run -> must NOT install modelA.
+    res = applyRun(
+      state,
+      runs,
+      makeRun(3, "2026-11-03T00:00:00Z", modelA, "failure", {
+        mode: "live",
+        environment: "YES",
+        receipt: mkReceipt(3, modelB, modelA, "serve", modelA),
+        prepare: { explore_allowed: true },
+      })
+    );
+    expect(res.state.scopes[scopeA].incumbent).toBe(modelB);
+    expect(res.state.scopes[scopeA].pairs[modelA].tests).toBe(1);
   });
 
-  const makeSuspendedPair = (history, sinceSeq, pending, seen) => ({
-    history,
-    credits: 10.0,
-    model_credits: 10.0,
-    bills: history.length,
-    streak: pending,
-    tests: history.length,
-    suspended: { since_seq: sinceSeq, pending },
-    seen,
-    summary: null,
-  });
-
-  it("preserves prior successes on restore and drops them on confirmed break, emitting settlement events", () => {
-    const baseState = {
-      ...emptyState("pr-sous-chef"),
-      seq: 6,
-      generation: { hash: gen, since_run: 1 },
-      last_run: 6,
-      scopes: {
-        [scopeKey]: {
-          incumbent: "github-copilot/model-b@high",
-          last_role: "serve",
-          last_success_seq: 6,
-          pairs: {
-            "github-copilot/model-a@low": makeSuspendedPair(
-              [
-                [1, "2026-11-01T00:00:00Z", true, 10.0, 10.0, null],
-                [2, "2026-11-02T00:00:00Z", true, 10.0, 10.0, null],
-                [3, "2026-11-03T00:00:00Z", false, 10.0, 10.0, null],
-                [4, "2026-11-04T00:00:00Z", false, 10.0, 10.0, null],
-                [5, "2026-11-05T00:00:00Z", false, 10.0, 10.0, null],
-              ],
-              5,
-              3,
-              "2026-11-05T00:00:00Z"
-            ),
-          },
+  it("clears a failing challenger only in scopes where it is not incumbent", () => {
+    const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
+    const state = structuredClone(vector.state);
+    state.scopes[scopeB] = {
+      incumbent: modelB,
+      seq: 2,
+      pairs: {
+        [modelB]: {
+          history: [
+            [1, "2026-11-08T00:00:00Z", true, 2, 2, null],
+            [2, "2026-11-09T00:00:00Z", false, 2, 2, null],
+          ],
+          credits: 2,
+          model_credits: 2,
+          bills: 2,
+          tests: 0,
+          seen: "2026-11-09T00:00:00Z",
+          summary: null,
         },
       },
     };
 
-    const okEvents = [];
-    const okResult = applyRun(baseState, [], makeRun(7, "2026-11-07T00:00:00Z", "github-copilot/model-a@high", "success"), { events: okEvents });
-    const okScope = okResult.state.scopes[scopeKey];
-    expect(okEvents).toEqual([["github-copilot/model-a@high", "back"]]);
-    expect(okScope.last_success_seq).toBe(7);
-    expect(okScope.pairs["github-copilot/model-a@low"].suspended).toBeNull();
-    expect(okScope.pairs["github-copilot/model-a@low"].streak).toBe(0);
-    expect(okScope.pairs["github-copilot/model-a@low"].history.map(e => e[0])).toEqual([1, 2]);
-    expect(okScope.pairs["github-copilot/model-a@high"].history.map(e => [e[0], e[2]])).toEqual([[7, true]]);
-
-    const failEvents = [];
-    const failResult = applyRun(baseState, [], makeRun(7, "2026-11-07T00:00:00Z", "github-copilot/model-a@high", "failure"), { events: failEvents });
-    const failScope = failResult.state.scopes[scopeKey];
-    expect(failEvents).toEqual([["github-copilot/model-a@high", "broken"]]);
-    expect(failScope.last_success_seq).toBe(6);
-    expect(failScope.pairs["github-copilot/model-a@low"].suspended).toBeNull();
-    expect(failScope.pairs["github-copilot/model-a@low"].streak).toBe(0);
-    expect(failScope.pairs["github-copilot/model-a@low"].history.map(e => e[0])).toEqual([3, 4, 5]);
-    expect(failScope.pairs["github-copilot/model-a@high"].history.map(e => [e[0], e[2]])).toEqual([[7, false]]);
-    expect(failScope.pairs["github-copilot/model-a@high"].streak).toBe(0);
+    const edited = applyRun(state, vector.runs, vector.run);
+    expect(edited.state.scopes[scopeA].pairs[modelB]).toMatchObject({
+      history: [],
+      credits: null,
+      model_credits: null,
+      bills: 0,
+      tests: 0,
+      summary: { runs: 0, rate: 0.9, hopeful: 0.999, last_ok: null },
+    });
+    expect(edited.state.scopes[scopeB].pairs[modelB].history).toHaveLength(1);
+    expect(edited.state.scopes[scopeB].pairs[modelB].credits).toBe(2);
+    expect(edited.state.scopes[scopeB].pairs[modelB].summary.last_ok).toBe(true);
   });
 
-  it("settles only due same-base siblings on failure and never touches other providers or model prefixes", () => {
-    const state = {
-      ...emptyState("pr-sous-chef"),
-      seq: 10,
-      generation: { hash: gen, since_run: 1 },
-      last_run: 10,
-      scopes: {
-        [scopeKey]: {
-          incumbent: "github-copilot/model-b@high",
-          last_role: "serve",
-          last_success_seq: 6,
-          pairs: {
-            "github-copilot/model-a@low": makeSuspendedPair([[3, "2026-11-03T00:00:00Z", false, 10.0, 10.0, null]], 5, 3, "2026-11-03T00:00:00Z"),
-            "github-copilot/model-a@medium": makeSuspendedPair([[8, "2026-11-04T00:00:00Z", false, 10.0, 10.0, null]], 8, 1, "2026-11-04T00:00:00Z"),
-            "openai/model-a@low": makeSuspendedPair([[4, "2026-11-03T00:00:00Z", false, 10.0, 10.0, null]], 4, 1, "2026-11-03T00:00:00Z"),
-            "github-copilot/model-a-mini@low": makeSuspendedPair([[5, "2026-11-03T00:00:00Z", false, 10.0, 10.0, null]], 5, 1, "2026-11-03T00:00:00Z"),
-          },
+  it.each([
+    ["skipped run", true, false, { outcome: "skip", reason: "infrastructure" }],
+    ["passing serve run", true, false, { outcome: "success" }],
+    ["skipped ordinary pick with no incumbent", false, true, { outcome: "skip", reason: "infrastructure" }],
+    ["passing non-ordinary pick with no incumbent", false, false, { outcome: "success" }],
+  ])("blocks stale promotion receipt into a challenger cleared on workflow edit (%s)", (_label, hasIncumbent, isOrdinary, observation) => {
+    const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
+    const modelI = "github-copilot/model-i@high";
+    const before = hasIncumbent ? modelI : null;
+    const state = structuredClone(vector.state);
+    state.scopes[scopeA].incumbent = before;
+    const edited = applyRun(state, vector.runs, {
+      ...vector.run,
+      observation,
+      pair: modelB,
+      cost: { credits: 2, model_credits: 2, tokens: null },
+      receipt: {
+        ...vector.run.receipt,
+        role: "serve",
+        selected: modelB,
+        ordinary: isOrdinary ? modelB : modelI,
+        incumbent: { before, after: modelB },
+      },
+    });
+
+    expect(edited.state.scopes[scopeA].incumbent).toBe(before);
+    expect(edited.state.scopes[scopeA].pairs[modelB].history).toEqual([]);
+    if (observation.outcome === "success") expect(edited.lines.at(-1)).toMatchObject({ counted: false, note: "untried_promotion" });
+  });
+
+  it.each(["unchanged", "stale serve success", "evicted challenger"])("blocks stale promotion after an earlier edit save (%s)", firstSave => {
+    const vector = vectors.cases.find(c => c.name === "edit-clears-failed-challenger");
+    const modelI = vector.run.pair;
+    const promotion = { ...vector.run.receipt, selected: modelB, incumbent: { before: modelI, after: modelB } };
+    const firstRun = firstSave === "stale serve success" ? { ...vector.run, pair: modelB, receipt: promotion } : vector.run;
+    const edited = applyRun(vector.state, vector.runs, firstRun, firstSave === "evicted challenger" ? { bounds: { pairs: 1 } } : {});
+    if (firstSave === "evicted challenger") expect(edited.state.scopes[scopeA].pairs[modelB]).toBeUndefined();
+    const skipped = applyRun(edited.state, [...vector.runs, ...edited.lines], {
+      ...vector.run,
+      run: { id: "45000000011", number: 11, attempt: 1 },
+      observation: { outcome: "skip", reason: "infrastructure" },
+      pair: modelB,
+      receipt: {
+        ...promotion,
+        run: { id: "45000000011", attempt: 1 },
+      },
+    });
+
+    expect(skipped.state.scopes[scopeA].incumbent).toBe(modelI);
+    if (firstSave !== "evicted challenger") expect(skipped.state.scopes[scopeA].pairs[modelB]).toMatchObject({ history: [], tests: 0 });
+  });
+
+  it("checks retained memory (60-day window) and null incumbent when clearing failing challengers on workflow edit", () => {
+    const gen2 = "3b7e9a15";
+    const base = emptyState("pr-sous-chef");
+    base.generation = { hash: gen, since_run: 1 };
+    base.last_run = 4;
+    base.scopes[scopeA] = {
+      incumbent: null,
+      seq: 4,
+      pairs: {
+        // No incumbent: modelA had a win then a recent failure -> cleared on edit.
+        [modelA]: {
+          history: [
+            [1, "2026-11-01T00:00:00Z", true, 5, 5, null],
+            [2, "2026-11-02T00:00:00Z", false, 5, 5, null],
+          ],
+          credits: 5,
+          model_credits: 5,
+          bills: 2,
+          tests: 2,
+          seen: "2026-11-02T00:00:00Z",
+          summary: null,
+        },
+        // Synthetic non-monotonic expired failure (> 60 days before edit) behind a retained win -> retained last_ok is true, win stays.
+        [modelB]: {
+          history: [
+            [3, "2026-11-05T00:00:00Z", true, 8, 8, null],
+            [4, "2026-08-01T00:00:00Z", false, 8, 8, null],
+          ],
+          credits: 8,
+          model_credits: 8,
+          bills: 2,
+          tests: 1,
+          seen: "2026-11-05T00:00:00Z",
+          summary: null,
         },
       },
     };
 
-    const failResult = applyRun(state, [], makeRun(11, "2026-11-08T00:00:00Z", "github-copilot/model-a@high", "failure"));
-    const failPairs = failResult.state.scopes[scopeKey].pairs;
-    expect(failPairs["github-copilot/model-a@low"].suspended).toBeNull();
-    expect(failPairs["github-copilot/model-a@medium"].suspended).toEqual({ since_seq: 8, pending: 1 });
-    expect(failPairs["openai/model-a@low"].suspended).toEqual({ since_seq: 4, pending: 1 });
-    expect(failPairs["github-copilot/model-a-mini@low"].suspended).toEqual({ since_seq: 5, pending: 1 });
+    const edited = applyRun(base, [], {
+      workflow: "pr-sous-chef",
+      run: { id: "45000000010", number: 10, attempt: 1 },
+      at: "2026-11-10T00:00:00Z",
+      generation: gen2,
+      mode: "observe",
+      scope: scopeA,
+      observation: null,
+      pair: null,
+      cost: null,
+      receipt: null,
+      prepare: null,
+    });
 
-    const okResult = applyRun(state, [], makeRun(11, "2026-11-08T00:00:00Z", "github-copilot/model-a@high", "success"));
-    const okPairs = okResult.state.scopes[scopeKey].pairs;
-    expect(okPairs["github-copilot/model-a@low"].suspended).toBeNull();
-    expect(okPairs["github-copilot/model-a@medium"].suspended).toBeNull();
-    expect(okPairs["openai/model-a@low"].suspended).toEqual({ since_seq: 4, pending: 1 });
-    expect(okPairs["github-copilot/model-a-mini@low"].suspended).toEqual({ since_seq: 5, pending: 1 });
+    expect(edited.state.scopes[scopeA].pairs[modelA]).toMatchObject({
+      history: [],
+      credits: null,
+      model_credits: null,
+      bills: 0,
+      tests: 0,
+      summary: { runs: 0, rate: 0.9, hopeful: 0.999, last_ok: null },
+    });
+    expect(edited.state.scopes[scopeA].pairs[modelB].history).toHaveLength(1);
+    expect(edited.state.scopes[scopeA].pairs[modelB].credits).toBe(8);
+    expect(edited.state.scopes[scopeA].pairs[modelB].tests).toBe(0);
+    expect(edited.state.scopes[scopeA].pairs[modelB].summary.last_ok).toBe(true);
   });
 });
 
@@ -888,71 +1027,27 @@ describe("routing judge quality answer", () => {
     ...overrides,
   });
 
-  it("counts a pass graded NO as a failed history entry while resetting streak and advancing last_success_seq", () => {
+  it("counts a pass graded NO as a failed history entry (last_ok: false)", () => {
     let state = emptyState("triage");
     let runs = [];
-    // Two failures build a streak of 2 (one short of STREAK_NEW=3).
     for (const n of [1, 2]) {
       const step = applyRun(state, runs, makeRun(n, "failure"));
       state = step.state;
       runs = trimRuns([...runs, ...step.lines]);
     }
-    expect(state.scopes[SCOPE].pairs[PAIR].streak).toBe(2);
-    expect(state.scopes[SCOPE].last_success_seq).toBe(0);
+    expect(state.scopes[SCOPE].seq).toBe(2);
 
     const noPass = applyRun(state, runs, makeRun(3, "success", { quality: "NO" }));
     const pair = noPass.state.scopes[SCOPE].pairs[PAIR];
     expect(pair.history.at(-1)[2]).toBe(false);
-    expect(pair.streak).toBe(0);
-    expect(pair.suspended).toBeNull();
-    expect(noPass.state.scopes[SCOPE].last_success_seq).toBe(3);
+    expect(pair.summary.last_ok).toBe(false);
+    expect(noPass.state.scopes[SCOPE].seq).toBe(3);
     expect(noPass.lines).toMatchObject([{ number: 3, outcome: "success", counted: true, note: null }]);
 
     // Compare against a normal pass from the same starting state: rate is strictly lower.
     const normalPass = applyRun(state, runs, makeRun(3, "success"));
     expect(pair.summary.rate).toBeLessThan(normalPass.state.scopes[SCOPE].pairs[PAIR].summary.rate);
-  });
-
-  const failUntilSuspended = (state, runs, pair, startNumber) => {
-    let next = { state, runs };
-    for (let i = 0; i < 3; i += 1) {
-      const step = applyRun(next.state, next.runs, makeRun(startNumber + i, "failure", { pair }));
-      next = { state: step.state, runs: trimRuns([...next.runs, ...step.lines]) };
-    }
-    return next;
-  };
-
-  it("releases a suspended pair and a workflow hold on a pass graded NO while storing a failed entry", () => {
-    let { state, runs } = failUntilSuspended(emptyState("triage"), [], PAIR, 1);
-    ({ state, runs } = failUntilSuspended(state, runs, OTHER, 4));
-    expect(state.scopes[SCOPE].pairs[PAIR].suspended).toEqual({ since_seq: 3, pending: 3 });
-    expect(state.scopes[SCOPE].pairs[OTHER].suspended).toEqual({ since_seq: 6, pending: 3 });
-
-    const events = [];
-    const result = applyRun(state, runs, makeRun(7, "success", { quality: "NO" }), { events });
-    const scope = result.state.scopes[SCOPE];
-    expect(events).toEqual([[PAIR, "back"]]);
-    expect(scope.pairs[PAIR].suspended).toBeNull();
-    expect(scope.pairs[PAIR].streak).toBe(0);
-    expect(scope.pairs[PAIR].history.map(e => [e[0], e[2]])).toEqual([[7, false]]);
-    // Advancing last_success_seq ends the hold and makes the other suspended pair's retry due.
-    expect(scope.last_success_seq).toBe(7);
-    expect(scope.last_success_seq).toBeGreaterThan(scope.pairs[OTHER].suspended.since_seq);
-  });
-
-  it("releases a suspended same-base sibling on a pass graded NO while storing a failed entry", () => {
-    const sibling = "github-copilot/model-a@low";
-    const { state, runs } = failUntilSuspended(emptyState("triage"), [], sibling, 1);
-    expect(state.scopes[SCOPE].pairs[sibling].suspended).toEqual({ since_seq: 3, pending: 3 });
-
-    const events = [];
-    const result = applyRun(state, runs, makeRun(4, "success", { quality: "NO" }), { events });
-    const scope = result.state.scopes[SCOPE];
-    expect(events).toEqual([[PAIR, "back"]]);
-    expect(scope.pairs[sibling].suspended).toBeNull();
-    expect(scope.pairs[sibling].streak).toBe(0);
-    expect(scope.pairs[PAIR].history.map(e => [e[0], e[2]])).toEqual([[4, false]]);
-    expect(scope.last_success_seq).toBe(4);
+    expect(normalPass.state.scopes[SCOPE].pairs[PAIR].summary.last_ok).toBe(true);
   });
 
   it.each(["YES", "UNKNOWN", null, undefined])("keeps a pass unchanged when quality is %s", quality => {
@@ -960,8 +1055,8 @@ describe("routing judge quality answer", () => {
     const result = applyRun(emptyState("triage"), [], makeRun(1, "success", overrides));
     const pair = result.state.scopes[SCOPE].pairs[PAIR];
     expect(pair.history.at(-1)[2]).toBe(true);
-    expect(pair.streak).toBe(0);
-    expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
+    expect(pair.summary.last_ok).toBe(true);
+    expect(result.state.scopes[SCOPE].seq).toBe(1);
   });
 
   it.each(["NO", "UNKNOWN", null, undefined])("keeps a failure counted when environment is %s", environment => {
@@ -969,8 +1064,8 @@ describe("routing judge quality answer", () => {
     const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { quality: "YES", ...overrides }));
     const pair = result.state.scopes[SCOPE].pairs[PAIR];
     expect(pair.history.at(-1)[2]).toBe(false);
-    expect(pair.streak).toBe(1);
-    expect(result.state.scopes[SCOPE].last_success_seq).toBe(0);
+    expect(pair.summary.last_ok).toBe(false);
+    expect(result.state.scopes[SCOPE].seq).toBe(1);
     expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: true, note: null }]);
   });
 
@@ -986,30 +1081,29 @@ describe("routing judge quality answer", () => {
   });
 
   it.each(["observe", "live"])("records a failure graded environment YES as not counted (%s mode) without changing model state", mode => {
-    // Seed an active incumbent and a suspended pair with a due retry so every invariant is exercised.
-    let { state, runs } = failUntilSuspended(emptyState("triage"), [], PAIR, 1);
-    const okStep = applyRun(state, runs, makeRun(4, "success", { pair: OTHER }));
-    state = okStep.state;
-    runs = trimRuns([...runs, ...okStep.lines]);
+    let state = emptyState("triage");
+    let runs = [];
+    let step = applyRun(state, runs, makeRun(1, "success", { pair: PAIR }));
+    state = step.state;
+    runs = trimRuns([...runs, ...step.lines]);
+    step = applyRun(state, runs, makeRun(2, "success", { pair: OTHER }));
+    state = step.state;
+    runs = trimRuns([...runs, ...step.lines]);
     state.scopes[SCOPE].incumbent = OTHER;
 
     const beforeScope = structuredClone(state.scopes[SCOPE]);
-    const beforeSeq = state.seq;
-    const events = [];
-    const run = makeRun(5, "failure", {
+    const run = makeRun(3, "failure", {
       mode,
       pair: PAIR,
       environment: "YES",
-      ...(mode === "live" ? { receipt: makeLiveReceipt(5, PAIR, "probe", OTHER) } : {}),
+      ...(mode === "live" ? { receipt: makeLiveReceipt(3, PAIR, "serve", OTHER) } : {}),
     });
-    const result = applyRun(state, runs, run, { events });
+    const result = applyRun(state, runs, run);
     const afterScope = result.state.scopes[SCOPE];
 
-    expect(events).toEqual([]);
-    expect(result.lines).toMatchObject([{ number: 5, role: mode === "live" ? "probe" : "observe", pair: PAIR, outcome: "failure", credits: 5, counted: false, note: "environment_failure" }]);
-    expect(result.state.seq).toBe(beforeSeq);
+    expect(result.lines).toMatchObject([{ number: 3, role: mode === "live" ? "serve" : "observe", pair: PAIR, outcome: "failure", credits: 5, counted: false, note: "environment_failure" }]);
+    expect(afterScope.seq).toBe(beforeScope.seq);
     expect(afterScope.incumbent).toBe(beforeScope.incumbent);
-    expect(afterScope.last_success_seq).toBe(beforeScope.last_success_seq);
     expect(afterScope.pairs[PAIR]).toEqual(beforeScope.pairs[PAIR]);
     expect(afterScope.pairs[OTHER]).toEqual(beforeScope.pairs[OTHER]);
   });
@@ -1020,7 +1114,7 @@ describe("routing judge quality answer", () => {
   ])("preserves %s on a live failure even when environment is YES", (expectedNote, receipt) => {
     const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { mode: "live", environment: "YES", receipt }));
     expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: false, note: expectedNote }]);
-    expect(result.state.seq).toBe(0);
+    expect(result.state.scopes).toEqual({});
   });
 
   it("still counts a passing run as a success even when environment is YES", () => {
@@ -1028,7 +1122,8 @@ describe("routing judge quality answer", () => {
     const pair = result.state.scopes[SCOPE].pairs[PAIR];
     expect(result.lines).toMatchObject([{ number: 1, outcome: "success", counted: true, unexplained: false, note: null }]);
     expect(pair.history.at(-1)[2]).toBe(true);
-    expect(result.state.scopes[SCOPE].last_success_seq).toBe(1);
+    expect(pair.summary.last_ok).toBe(true);
+    expect(result.state.scopes[SCOPE].seq).toBe(1);
   });
 });
 

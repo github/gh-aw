@@ -20,6 +20,7 @@ var importLog = logger.New("parser:import_processor")
 type PromptImportEntry struct {
 	ImportPath string // Non-empty when this import should be emitted as {{#runtime-import ...}}
 	Markdown   string // Non-empty when this import should be inlined into the prompt at compile time
+	BodyImport bool   // Tracked for analysis; emitted at its position in the workflow body
 }
 
 // ConnectorImport retains registrations after normal import-schema/with substitution.

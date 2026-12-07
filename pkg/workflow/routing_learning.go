@@ -1,6 +1,6 @@
 // This file implements model-routing.learning ("observe" and true/"live"). In both
 // modes, when the effective AWF release and apiProxy image support routing learning
-// (v0.29.21+), a trusted prepare step in the agent job reads the workflow's history on
+// (v0.29.24+), a trusted prepare step in the agent job reads the workflow's history on
 // memory/adaptive-routing/<workflow>, verifies earlier saves, computes overlapping-run
 // test turns, and writes a bounded evidence summary for AWF (actions/setup/js/prepare_routing_history.cjs).
 // After conclusion publishes the unified session, push_routing_history records the run
@@ -81,10 +81,10 @@ func resolveRoutingLearningSetting(frontmatter map[string]any, imported string, 
 }
 
 // apiProxySupportsRoutingLearning reports whether the workflow's effective AWF release
-// and apiProxy image support routing-learning summaries, classifier-resolved auto levels,
-// and fallback receipts (AWF v0.29.21+, matching apiProxySupportsRoutingEndpoints).
+// and apiProxy image support the simplified adaptive selector, last_ok incumbent guard,
+// and minimal v2 summaries (AWF v0.29.24+).
 func apiProxySupportsRoutingLearning(data *WorkflowData) bool {
-	return apiProxySupportsRoutingEndpoints(data)
+	return apiProxySupportsVersion(data, constants.AWFRoutingLearningMinVersion, apiProxyCheckRoutedImage)
 }
 
 // shouldEmitRoutingLearningSummaryFile reports whether the primary agent's AWF config
@@ -210,7 +210,7 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 	mode := setting.mode
 	if mode == routingLearningLive && !apiProxySupportsRoutingLearning(data) {
 		warning := fmt.Sprintf("model-routing.learning: true requires AWF %s or newer (and a matching apiProxy image); running %s in observe mode without overriding the pinned firewall version",
-			constants.AWFModelRoutingFallbackMinVersion, data.WorkflowID)
+			constants.AWFRoutingLearningMinVersion, data.WorkflowID)
 		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
 		c.IncrementWarningCount()
 		mode = routingLearningObserve

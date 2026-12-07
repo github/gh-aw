@@ -34,6 +34,7 @@ var routingLog = logger.New("cli:routing_command")
 
 const (
 	routingHistoryBranchPrefix   = "memory/adaptive-routing/"
+	routingStateVersion          = 3
 	routingRecentRuns            = 20
 	routingUnexplainedWindowSize = 50
 	routingObserveOnlyNote       = "Observe mode records evidence without changing which model runs; set learning: true under model-routing to enable live routing learning."
@@ -41,11 +42,10 @@ const (
 
 var routingWorkflowIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
 
-// routingHistoryState is state.json, version 2. Fields keep the history's order.
+// routingHistoryState is state.json, version 3 (also read for legacy v2 detection). Fields keep the history's order.
 type routingHistoryState struct {
 	V                 int                             `json:"v"`
 	Workflow          string                          `json:"workflow"`
-	Seq               int64                           `json:"seq"`
 	Generation        *routingGeneration              `json:"generation"`
 	ResetAfterRun     int64                           `json:"reset_after_run"`
 	LastRun           int64                           `json:"last_run"`
@@ -75,12 +75,9 @@ type routingUpdated struct {
 }
 
 type routingHistoryScope struct {
-	Incumbent      *string                        `json:"incumbent"`
-	LastRole       *string                        `json:"last_role"`
-	LastLiveRole   *string                        `json:"last_live_role,omitempty"`
-	LastReason     *string                        `json:"last_reason,omitempty"`
-	LastSuccessSeq int64                          `json:"last_success_seq"`
-	Pairs          map[string]*routingHistoryPair `json:"pairs"`
+	Incumbent *string                        `json:"incumbent"`
+	Seq       int64                          `json:"seq"`
+	Pairs     map[string]*routingHistoryPair `json:"pairs"`
 }
 
 type routingHistoryPair struct {
@@ -88,22 +85,16 @@ type routingHistoryPair struct {
 	Credits      *float64          `json:"credits"`
 	ModelCredits *float64          `json:"model_credits"`
 	Bills        int64             `json:"bills"`
-	Streak       int64             `json:"streak"`
 	Tests        int64             `json:"tests"`
-	Suspended    *routingSuspended `json:"suspended"`
 	Seen         string            `json:"seen"`
 	Summary      *routingSummary   `json:"summary"`
-}
-
-type routingSuspended struct {
-	SinceSeq int64 `json:"since_seq"`
-	Pending  int64 `json:"pending"`
 }
 
 type routingSummary struct {
 	Runs    int64   `json:"runs"`
 	Rate    float64 `json:"rate"`
 	Hopeful float64 `json:"hopeful"`
+	LastOK  *bool   `json:"last_ok,omitempty"`
 }
 
 // routingRunLine is one runs.jsonl line.
@@ -130,6 +121,7 @@ type routingRunLine struct {
 
 // RoutingStatus is the JSON output of gh aw routing status <workflow>.
 type RoutingStatus struct {
+	StateVersion      int                       `json:"state_version,omitempty"`
 	Workflow          string                    `json:"workflow"`
 	Branch            string                    `json:"branch"`
 	Head              string                    `json:"head"`
@@ -151,27 +143,23 @@ type RoutingStatus struct {
 
 // RoutingScopeStatus is one scope's evidence.
 type RoutingScopeStatus struct {
-	Scope        string              `json:"scope"`
-	Incumbent    *string             `json:"incumbent"`
-	LastRole     *string             `json:"last_role"`
-	LastReason   *string             `json:"last_reason,omitempty"`
-	AllSuspended bool                `json:"all_suspended,omitempty"`
-	NextAction   string              `json:"next_action,omitempty"`
-	Pairs        []RoutingPairStatus `json:"pairs"`
+	Scope      string              `json:"scope"`
+	Incumbent  *string             `json:"incumbent"`
+	NextAction string              `json:"next_action,omitempty"`
+	Pairs      []RoutingPairStatus `json:"pairs"`
 }
 
 // RoutingPairStatus is one pair's evidence, with its rates as of the last write.
 type RoutingPairStatus struct {
-	Pair         string            `json:"pair"`
-	Runs         int64             `json:"runs"`
-	Rate         *float64          `json:"rate"`
-	Hopeful      *float64          `json:"hopeful"`
-	Credits      *float64          `json:"credits"`
-	ModelCredits *float64          `json:"model_credits"`
-	Bills        int64             `json:"bills"`
-	Streak       int64             `json:"streak"`
-	Tests        int64             `json:"tests"`
-	Suspended    *routingSuspended `json:"suspended"`
+	Pair         string   `json:"pair"`
+	Runs         int64    `json:"runs"`
+	Rate         *float64 `json:"rate"`
+	Hopeful      *float64 `json:"hopeful"`
+	LastOK       *bool    `json:"last_ok,omitempty"`
+	Credits      *float64 `json:"credits"`
+	ModelCredits *float64 `json:"model_credits"`
+	Bills        int64    `json:"bills"`
+	Tests        int64    `json:"tests"`
 }
 
 // RoutingRecentRuns summarizes the newest runs.jsonl lines.
@@ -184,13 +172,19 @@ type RoutingRecentRuns struct {
 
 // RoutingHistoryListEntry is one workflow's history in gh aw routing status without a workflow.
 type RoutingHistoryListEntry struct {
-	Workflow    string `json:"workflow"`
-	Branch      string `json:"branch"`
-	Scopes      int    `json:"scopes"`
-	Pairs       int    `json:"pairs"`
-	LastRun     int64  `json:"last_run"`
-	Unexplained int64  `json:"unexplained"`
-	UpdatedAt   string `json:"updated_at"`
+	Workflow     string `json:"workflow"`
+	Branch       string `json:"branch"`
+	StateVersion int    `json:"state_version,omitempty"`
+	Scopes       int    `json:"scopes"`
+	Pairs        int    `json:"pairs"`
+	LastRun      int64  `json:"last_run"`
+	Unexplained  int64  `json:"unexplained"`
+	UpdatedAt    string `json:"updated_at"`
+}
+
+type routingFileChange struct {
+	Path    string
+	Content []byte
 }
 
 // routingAPI is the GitHub access the commands need.
@@ -203,8 +197,8 @@ type routingAPI interface {
 	HistoryBranches(ctx context.Context) ([]string, error)
 	// LatestRunNumber returns the workflow's newest run number, or 0 without runs.
 	LatestRunNumber(ctx context.Context, workflowFile string) (int64, error)
-	// CommitFile commits one file on the branch only while its head is still expectedHead.
-	CommitFile(ctx context.Context, branch, expectedHead, path string, content []byte, headline string) (string, error)
+	// CommitFiles commits one or more files on the branch only while its head is still expectedHead.
+	CommitFiles(ctx context.Context, branch, expectedHead string, files []routingFileChange, headline string) (string, error)
 }
 
 // NewRoutingCommand creates the routing command with its subcommands.
@@ -239,9 +233,9 @@ func newRoutingStatusSubcommand() *cobra.Command {
 
 For each scope, status shows the incumbent (in observe mode, the ordinary pick
 runs) and, for each model and effort, its runs, expected and hopeful success
-rates as of the last write, average credits, streak, tests and suspension. It
-also counts recent runs that did not count, by reason. Without a workflow it
-lists every routing history in the repository.`,
+rates as of the last write, last outcome, average credits, and tests. It also
+counts recent runs that did not count, by reason. Without a workflow it lists
+every routing history in the repository.`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` routing status
   ` + string(constants.CLIExtensionPrefix) + ` routing status pr-sous-chef --json
   ` + string(constants.CLIExtensionPrefix) + ` routing status pr-sous-chef --repo owner/repo`,
@@ -272,8 +266,10 @@ func newRoutingResetSubcommand() *cobra.Command {
 
 Reset reads the workflow's latest run number and, in one commit that lands only
 if no run saved in the meantime, stops every run up to it from counting, empties
-the recorded evidence and lets exploration resume. It keeps runs.jsonl and never
-deletes the branch. It needs write access to the repository.`,
+the recorded evidence and lets exploration resume. On a v3 history it keeps
+runs.jsonl; on an un-upgraded v2 history it upgrades state.json to v3 and clears
+the old v2 runs.jsonl in the same commit. It never deletes the branch and needs
+write access to the repository.`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` routing reset pr-sous-chef
   ` + string(constants.CLIExtensionPrefix) + ` routing reset pr-sous-chef --repo owner/repo`,
 		Args: cobra.ExactArgs(1),
@@ -301,7 +297,7 @@ func readRoutingState(ctx context.Context, api routingAPI, head, workflowID stri
 	data, err := api.ReadFile(ctx, head, "state.json")
 	if errors.Is(err, os.ErrNotExist) {
 		// The writer creates the branch before its first save lands, so the branch can exist empty.
-		return &routingHistoryState{V: 2, Workflow: workflowID, Scopes: map[string]*routingHistoryScope{}}, nil
+		return &routingHistoryState{V: routingStateVersion, Workflow: workflowID, Scopes: map[string]*routingHistoryScope{}}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("could not read state.json: %w", err)
@@ -310,8 +306,8 @@ func readRoutingState(ctx context.Context, api routingAPI, head, workflowID stri
 	if err := json.Unmarshal(data, &state); err != nil {
 		return nil, fmt.Errorf("state.json is not valid JSON: %w", err)
 	}
-	if state.V != 2 || state.Workflow != workflowID {
-		return nil, fmt.Errorf("state.json is not a version 2 routing history for %s; update gh aw", workflowID)
+	if (state.V != 2 && state.V != routingStateVersion) || state.Workflow != workflowID {
+		return nil, fmt.Errorf("state.json is not a version %d routing history for %s; update gh aw", routingStateVersion, workflowID)
 	}
 	return &state, nil
 }
@@ -338,71 +334,20 @@ func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]routin
 	return lines, nil
 }
 
-func routingPairBase(pairName string) string {
-	if idx := strings.LastIndex(pairName, "@"); idx >= 0 {
-		return pairName[:idx]
-	}
-	return pairName
-}
-
-func collectScopeSuspensions(scope *routingHistoryScope) (suspendedBases map[string]struct{}, hasUsablePair bool, dueProbes []string) {
-	suspendedBases = map[string]struct{}{}
-	for _, pairName := range slices.Sorted(maps.Keys(scope.Pairs)) {
-		if pair := scope.Pairs[pairName]; pair != nil && pair.Suspended != nil {
-			suspendedBases[routingPairBase(pairName)] = struct{}{}
-			if scope.LastSuccessSeq > pair.Suspended.SinceSeq {
-				dueProbes = append(dueProbes, pairName)
-			}
-		}
-	}
-	for pairName, pair := range scope.Pairs {
-		if pair != nil {
-			if _, suspended := suspendedBases[routingPairBase(pairName)]; !suspended {
-				hasUsablePair = true
-				break
-			}
-		}
-	}
-	return suspendedBases, hasUsablePair, dueProbes
-}
-
 // routingScopeNextAction derives the human-readable next intended action from post-run
 // state.json without reimplementing AWF's bandit math.
-func routingScopeNextAction(scope *routingHistoryScope, allSuspended bool, currentMode string, unexplained int64) string {
-	suspendedBases, hasUsablePair, dueProbes := collectScopeSuspensions(scope)
-	shareRole := scope.LastLiveRole
-	if shareRole == nil {
-		shareRole = scope.LastRole
-	}
-	shareTaken := shareRole != nil && (*shareRole == "test" || *shareRole == "probe")
+func routingScopeNextAction(scope *routingHistoryScope, currentMode string, unexplained int64) string {
 	incumbent := ""
 	if scope.Incumbent != nil {
 		incumbent = *scope.Incumbent
 	}
-	_, incSuspended := suspendedBases[routingPairBase(incumbent)]
-	usableIncumbent := incumbent != "" && !incSuspended
-
 	switch {
-	case currentMode == "observe" || (currentMode == "" && scope.LastRole != nil && *scope.LastRole == "observe"):
+	case currentMode == "observe":
 		return "observe mode (ordinary pick runs)"
 	case unexplained >= 2:
 		return "unexplained-run pause (2+ unexplained runs in the last 50; clears automatically once fewer than 2 remain; exploration also requires verified save coverage, or run gh aw routing reset)"
-	case len(suspendedBases) > 0 && !hasUsablePair && allSuspended:
-		return "all candidates suspended; check workflow health before resetting"
-	case len(suspendedBases) > 0 && !hasUsablePair:
-		return "all recorded candidates suspended; next run serves highest-rate suspended pair (or an untried candidate)"
-	case len(dueProbes) > 0 && !shareTaken:
-		return "probe due for " + strings.Join(dueProbes, ", ")
-	case len(dueProbes) > 0 && usableIncumbent:
-		return "serve incumbent " + incumbent + " (share taken; probe pending for " + strings.Join(dueProbes, ", ") + ")"
-	case len(dueProbes) > 0:
-		return "choose replacement incumbent from usable router picks (share taken; probe pending for " + strings.Join(dueProbes, ", ") + ")"
-	case usableIncumbent && shareTaken:
-		return "serve incumbent " + incumbent + " (share taken; rival tests wait for next eligible run)"
-	case usableIncumbent:
-		return "serve incumbent " + incumbent + " (test eligible rivals within capacity)"
 	case incumbent != "":
-		return "choose replacement incumbent from usable router picks (stored incumbent " + incumbent + " is suspended)"
+		return "serve incumbent " + incumbent + " (test eligible rivals within capacity)"
 	default:
 		return "choose initial incumbent from eligible router picks"
 	}
@@ -442,19 +387,25 @@ func summarizeRoutingRunLines(lines []routingRunLine) (int, map[string]int, Rout
 }
 
 func buildRoutingScopeStatus(name string, scope *routingHistoryScope, currentMode string, unexplained int64) RoutingScopeStatus {
-	lastReason := scope.LastReason
-	allSuspended := lastReason != nil && *lastReason == "all_suspended"
 	view := RoutingScopeStatus{
-		Scope: name, Incumbent: scope.Incumbent, LastRole: scope.LastRole,
-		LastReason: lastReason, AllSuspended: allSuspended,
-		NextAction: routingScopeNextAction(scope, allSuspended, currentMode, unexplained),
+		Scope:      name,
+		Incumbent:  scope.Incumbent,
+		NextAction: routingScopeNextAction(scope, currentMode, unexplained),
 		Pairs:      make([]RoutingPairStatus, 0, len(scope.Pairs)),
 	}
 	for pairName, pair := range scope.Pairs {
-		entry := RoutingPairStatus{Pair: pairName, Credits: pair.Credits, ModelCredits: pair.ModelCredits, Bills: pair.Bills,
-			Streak: pair.Streak, Tests: pair.Tests, Suspended: pair.Suspended}
+		entry := RoutingPairStatus{
+			Pair:         pairName,
+			Credits:      pair.Credits,
+			ModelCredits: pair.ModelCredits,
+			Bills:        pair.Bills,
+			Tests:        pair.Tests,
+		}
 		if pair.Summary != nil {
-			entry.Runs, entry.Rate, entry.Hopeful = pair.Summary.Runs, &pair.Summary.Rate, &pair.Summary.Hopeful
+			entry.Runs = pair.Summary.Runs
+			entry.Rate = &pair.Summary.Rate
+			entry.Hopeful = &pair.Summary.Hopeful
+			entry.LastOK = pair.Summary.LastOK
 		}
 		view.Pairs = append(view.Pairs, entry)
 	}
@@ -469,9 +420,28 @@ func buildRoutingScopeStatus(name string, scope *routingHistoryScope, currentMod
 
 // buildRoutingStatus turns the history into the status view, pairs by most runs first.
 func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []routingRunLine) RoutingStatus {
+	if state.V == 2 {
+		return RoutingStatus{
+			StateVersion:  2,
+			Workflow:      workflowID,
+			Branch:        branch,
+			Head:          head,
+			Generation:    state.Generation,
+			LastRun:       state.LastRun,
+			ResetAfterRun: state.ResetAfterRun,
+			Updated:       state.Updated,
+			Note: fmt.Sprintf(
+				"This history branch still uses legacy format v2 and will restart cleanly as v3 on the next upgraded run (or run gh aw routing reset %s after draining active v2 runs).",
+				workflowID,
+			),
+			Scopes: []RoutingScopeStatus{},
+			Recent: RoutingRecentRuns{NotCounted: map[string]int{}},
+		}
+	}
 	noTurnSkips, noTurnCapacities, recent := summarizeRoutingRunLines(lines)
 	status := RoutingStatus{
-		Workflow: workflowID, Branch: branch, Head: head, Generation: state.Generation, LastRun: state.LastRun,
+		StateVersion: state.V,
+		Workflow:     workflowID, Branch: branch, Head: head, Generation: state.Generation, LastRun: state.LastRun,
 		ResetAfterRun: state.ResetAfterRun, ReconciledThrough: state.ReconciledThrough, UnresolvedRuns: state.UnresolvedRuns,
 		Unexplained: state.Unexplained, UnexplainedWindow: state.UnexplainedWindow, Updated: state.Updated, Note: routingObserveOnlyNote,
 		NoTurnSkips: noTurnSkips, NoTurnCapacities: noTurnCapacities, Scopes: []RoutingScopeStatus{}, Recent: recent,
@@ -482,12 +452,11 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		coveredThrough = max(coveredThrough, *state.ReconciledThrough)
 	}
 	coveragePending := (state.ReconciledThrough == nil && state.LastRun > 0) || coveredThrough < state.LastRun || (state.UnresolvedRuns != nil && len(*state.UnresolvedRuns) > 0)
-	hasLiveScope, hasAllSuspended := false, false
+	hasLiveScope := false
 	var primaryRecommendation string
 	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
 		view := buildRoutingScopeStatus(name, state.Scopes[name], currentMode, state.Unexplained)
-		hasAllSuspended = hasAllSuspended || view.AllSuspended
-		scopeLive := currentMode == "live" || (currentMode == "" && view.LastRole != nil && *view.LastRole != "observe")
+		scopeLive := currentMode == "live" || (currentMode == "" && view.Incumbent != nil)
 		if scopeLive {
 			hasLiveScope = true
 			if primaryRecommendation == "" {
@@ -500,7 +469,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		if primaryRecommendation != "" {
 			status.Recommendation = &primaryRecommendation
 		}
-		status.Note = liveRoutingStatusNote(hasAllSuspended, state.Unexplained)
+		status.Note = liveRoutingStatusNote(state.Unexplained)
 		if coveragePending {
 			status.Note += " Warning: save reconciliation is incomplete; clearing the unexplained-run pause does not clear this coverage guard."
 		}
@@ -534,15 +503,11 @@ func latestRecordedMode(gen *routingGeneration, lines []routingRunLine) string {
 	return bestMode
 }
 
-func liveRoutingStatusNote(hasAllSuspended bool, unexplained int64) string {
-	switch {
-	case hasAllSuspended:
-		return "Warning: at least one scope served all_suspended on its last run; every candidate failing usually indicates a workflow issue rather than a model regression."
-	case unexplained >= 2:
+func liveRoutingStatusNote(unexplained int64) string {
+	if unexplained >= 2 {
 		return "The unexplained-run count pauses exploration. With the 50-run sliding window, the pause clears automatically once fewer than 2 remain. Exploration also requires verified save coverage; run gh aw routing reset to clear both guards."
-	default:
-		return "Last recorded run used live routing learning; each scope shows its incumbent and next action if live learning remains enabled."
 	}
+	return "Last recorded run used live routing learning; each scope shows its incumbent and next action if live learning remains enabled."
 }
 
 func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, out io.Writer, jsonOutput bool) error {
@@ -561,9 +526,12 @@ func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, ou
 	if err != nil {
 		return err
 	}
-	lines, err := readRoutingRuns(ctx, api, head)
-	if err != nil {
-		return err
+	var lines []routingRunLine
+	if state.V != 2 {
+		lines, err = readRoutingRuns(ctx, api, head)
+		if err != nil {
+			return err
+		}
 	}
 	status := buildRoutingStatus(workflowID, branch, head, state, lines)
 	if jsonOutput {
@@ -584,6 +552,16 @@ func formatRoutingFloat(value *float64, format string) string {
 	return fmt.Sprintf(format, *value)
 }
 
+func formatRoutingLastOK(value *bool) string {
+	if value == nil {
+		return "-"
+	}
+	if *value {
+		return "yes"
+	}
+	return "no"
+}
+
 func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 	var text strings.Builder
 	line := func(parts ...string) {
@@ -593,6 +571,16 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 		text.WriteByte('\n')
 	}
 	line(console.FormatInfoMessage(fmt.Sprintf("Routing history for %s (%s)", status.Workflow, status.Branch)))
+	if status.StateVersion == 2 {
+		line("  Format:      v2 (un-upgraded; restarts as v3 on next upgraded run)")
+		if status.Updated != nil {
+			line("  Updated:     ", status.Updated.At)
+		}
+		line("  Last run:    ", strconv.FormatInt(status.LastRun, 10))
+		line(console.FormatInfoMessage(status.Note))
+		_, err := io.WriteString(w, text.String())
+		return err
+	}
 	if status.Updated != nil {
 		line("  Updated:     ", status.Updated.At)
 	}
@@ -712,26 +700,27 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 func routingScopeTable(scope RoutingScopeStatus, liveActive bool) string {
 	title := scope.Scope
 	switch {
-	case scope.AllSuspended:
-		title += " [ALL SUSPENDED]"
-	case !liveActive && scope.LastRole != nil && *scope.LastRole == "observe":
+	case !liveActive:
 		title += " (observe: ordinary pick)"
 	case scope.Incumbent != nil:
 		title += " (incumbent " + *scope.Incumbent + ")"
 	}
 	rows := make([][]string, 0, len(scope.Pairs))
 	for _, pair := range scope.Pairs {
-		suspended := "-"
-		if pair.Suspended != nil {
-			suspended = fmt.Sprintf("%d pending", pair.Suspended.Pending)
-		}
-		rows = append(rows, []string{pair.Pair, strconv.FormatInt(pair.Runs, 10), formatRoutingFloat(pair.Rate, "%.3f"),
-			formatRoutingFloat(pair.Hopeful, "%.3f"), formatRoutingFloat(pair.Credits, "%.1f"), strconv.FormatInt(pair.Bills, 10),
-			strconv.FormatInt(pair.Streak, 10), strconv.FormatInt(pair.Tests, 10), suspended})
+		rows = append(rows, []string{
+			pair.Pair,
+			strconv.FormatInt(pair.Runs, 10),
+			formatRoutingFloat(pair.Rate, "%.3f"),
+			formatRoutingFloat(pair.Hopeful, "%.3f"),
+			formatRoutingLastOK(pair.LastOK),
+			formatRoutingFloat(pair.Credits, "%.1f"),
+			strconv.FormatInt(pair.Bills, 10),
+			strconv.FormatInt(pair.Tests, 10),
+		})
 	}
 	return console.RenderTable(console.TableConfig{
 		Title:    title,
-		Headers:  []string{"Pair", "Runs", "Expected", "Hopeful", "Credits", "Bills", "Streak", "Tests", "Suspended"},
+		Headers:  []string{"Pair", "Runs", "Expected", "Hopeful", "Last OK", "Credits", "Bills", "Tests"},
 		Rows:     rows,
 		MaxWidth: console.DefaultTableWidth,
 	})
@@ -760,9 +749,18 @@ func runRoutingList(ctx context.Context, api routingAPI, out io.Writer, jsonOutp
 		if err != nil {
 			return fmt.Errorf("%s: %w", branch, err)
 		}
-		entry := RoutingHistoryListEntry{Workflow: workflowID, Branch: branch, Scopes: len(state.Scopes), LastRun: state.LastRun, Unexplained: state.Unexplained}
-		for _, scope := range state.Scopes {
-			entry.Pairs += len(scope.Pairs)
+		entry := RoutingHistoryListEntry{
+			Workflow:     workflowID,
+			Branch:       branch,
+			StateVersion: state.V,
+			LastRun:      state.LastRun,
+		}
+		if state.V == routingStateVersion {
+			entry.Scopes = len(state.Scopes)
+			entry.Unexplained = state.Unexplained
+			for _, scope := range state.Scopes {
+				entry.Pairs += len(scope.Pairs)
+			}
 		}
 		if state.Updated != nil {
 			entry.UpdatedAt = state.Updated.At
@@ -783,12 +781,23 @@ func runRoutingList(ctx context.Context, api routingAPI, out io.Writer, jsonOutp
 	}
 	rows := make([][]string, 0, len(entries))
 	for _, entry := range entries {
-		rows = append(rows, []string{entry.Workflow, strconv.Itoa(entry.Scopes), strconv.Itoa(entry.Pairs), strconv.FormatInt(entry.LastRun, 10),
-			strconv.FormatInt(entry.Unexplained, 10), entry.UpdatedAt})
+		format := fmt.Sprintf("v%d", entry.StateVersion)
+		if entry.StateVersion == 2 {
+			format = "v2 (un-upgraded)"
+		}
+		rows = append(rows, []string{
+			entry.Workflow,
+			format,
+			strconv.Itoa(entry.Scopes),
+			strconv.Itoa(entry.Pairs),
+			strconv.FormatInt(entry.LastRun, 10),
+			strconv.FormatInt(entry.Unexplained, 10),
+			entry.UpdatedAt,
+		})
 	}
 	fmt.Fprint(os.Stderr, console.RenderTable(console.TableConfig{
 		Title:    "Routing histories",
-		Headers:  []string{"Workflow", "Scopes", "Pairs", "Last run", "Unexplained", "Updated"},
+		Headers:  []string{"Workflow", "Format", "Scopes", "Pairs", "Last run", "Unexplained", "Updated"},
 		Rows:     rows,
 		MaxWidth: console.DefaultTableWidth,
 	}))
@@ -822,6 +831,25 @@ func resetRoutingState(state routingHistoryState, latestRun int64, at string) ro
 	return state
 }
 
+// upgradeAndResetV2RoutingState replaces an un-upgraded v2 history with a clean v3 state
+// fenced at max(state.ResetAfterRun, latestRun) and ready for upgraded runs.
+func upgradeAndResetV2RoutingState(state routingHistoryState, latestRun int64, at string) routingHistoryState {
+	fence := max(state.ResetAfterRun, latestRun)
+	unresolved := []int64{}
+	return routingHistoryState{
+		V:                 routingStateVersion,
+		Workflow:          state.Workflow,
+		Generation:        nil,
+		ResetAfterRun:     fence,
+		LastRun:           0,
+		ReconciledThrough: &fence,
+		UnresolvedRuns:    &unresolved,
+		Unexplained:       0,
+		Scopes:            map[string]*routingHistoryScope{},
+		Updated:           &routingUpdated{Run: nil, At: at},
+	}
+}
+
 func encodeRoutingState(state routingHistoryState) ([]byte, error) {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
@@ -852,11 +880,30 @@ func runRoutingReset(ctx context.Context, api routingAPI, workflowID string, now
 	if err != nil {
 		return err
 	}
-	content, err := encodeRoutingState(resetRoutingState(*state, latest, now.Format(time.RFC3339)))
+	at := now.Format(time.RFC3339)
+	if state.V == 2 {
+		upgraded := upgradeAndResetV2RoutingState(*state, latest, at)
+		content, err := encodeRoutingState(upgraded)
+		if err != nil {
+			return err
+		}
+		files := []routingFileChange{
+			{Path: "state.json", Content: content},
+			{Path: "runs.jsonl", Content: nil},
+		}
+		commit, err := api.CommitFiles(ctx, branch, head, files, fmt.Sprintf("Reset the routing history to v%d after run %d", routingStateVersion, upgraded.ResetAfterRun))
+		if err != nil {
+			return fmt.Errorf("could not reset %s: %w", branch, err)
+		}
+		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf(
+			"Reset the routing history for %s and upgraded it from v2 to v%d: runs up to %d no longer count, runs.jsonl was cleared, and exploration can resume (commit %s).", workflowID, routingStateVersion, upgraded.ResetAfterRun, commit)))
+		return nil
+	}
+	content, err := encodeRoutingState(resetRoutingState(*state, latest, at))
 	if err != nil {
 		return err
 	}
-	commit, err := api.CommitFile(ctx, branch, head, "state.json", content, fmt.Sprintf("Reset the routing history after run %d", latest))
+	commit, err := api.CommitFiles(ctx, branch, head, []routingFileChange{{Path: "state.json", Content: content}}, fmt.Sprintf("Reset the routing history after run %d", latest))
 	if err != nil {
 		return fmt.Errorf("could not reset %s: %w", branch, err)
 	}
@@ -935,15 +982,22 @@ const routingCommitMutation = `mutation($input: CreateCommitOnBranchInput!) {
   createCommitOnBranch(input: $input) { commit { oid } }
 }`
 
-func (g *ghRoutingAPI) CommitFile(ctx context.Context, branch, expectedHead, path string, content []byte, headline string) (string, error) {
+func (g *ghRoutingAPI) CommitFiles(ctx context.Context, branch, expectedHead string, files []routingFileChange, headline string) (string, error) {
 	ownerRepo, host := repoutil.NormalizeRepoForAPI(g.repo)
+	additions := make([]map[string]string, 0, len(files))
+	for _, f := range files {
+		additions = append(additions, map[string]string{
+			"path":     f.Path,
+			"contents": base64.StdEncoding.EncodeToString(f.Content),
+		})
+	}
 	request, err := json.Marshal(map[string]any{
 		"query": routingCommitMutation,
 		"variables": map[string]any{"input": map[string]any{
 			"branch":          map[string]string{"repositoryNameWithOwner": ownerRepo, "branchName": branch},
 			"message":         map[string]string{"headline": headline},
 			"expectedHeadOid": expectedHead,
-			"fileChanges":     map[string]any{"additions": []map[string]string{{"path": path, "contents": base64.StdEncoding.EncodeToString(content)}}},
+			"fileChanges":     map[string]any{"additions": additions},
 		}},
 	})
 	if err != nil {

@@ -2875,6 +2875,91 @@ describe("Unified conclusion session", () => {
     expect(events.at(-1).data.sources).toContainEqual(expect.objectContaining({ path: "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", events: 0 }));
   });
 
+  it("keeps dedicated firewall logs authoritative over proxy-events.jsonl per phase and preserves unique proxy events", () => {
+    const proxyEvents = [
+      { timestamp: "2026-12-01T00:00:01.000Z", level: "info", event: "request_start", request_id: "req-1", provider: "copilot", model: "gpt-5.6-luna" },
+      { timestamp: "2026-12-01T00:00:02.000Z", level: "info", event: "token_usage", request_id: "req-1", provider: "copilot", model: "gpt-5.6-luna", status: 200 },
+      { timestamp: "2026-12-01T00:00:02.001Z", level: "info", event: "model_routing", request_id: "req-1", provider: "copilot" },
+      { timestamp: "2026-12-01T00:00:03.000Z", level: "info", event: "ai_credit_steering", request_id: "req-1", provider: "copilot", threshold: 80, trigger: "threshold", conversation: "0123456789ab" },
+      { timestamp: "2026-12-01T00:00:04.000Z", level: "warn", event: "UPSTREAM_ERROR_RESPONSE", request_id: "req-err", provider: "copilot", model: "gpt-5.6-luna", status: 503, error_code: "server_error" },
+    ];
+    // Agent phase: proxy-events.jsonl in logs layout, upstream-errors.jsonl in audit layout (cross-layout same phase).
+    write("sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", [
+      { timestamp: "2026-12-01T00:00:02.000Z", event: "token_usage", request_id: "req-1", purpose: "agent", provider: "copilot", model: "gpt-5.6-luna", input_tokens: 100, output_tokens: 20 },
+    ]);
+    write("sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", [
+      { timestamp: "2026-12-01T00:00:02.001Z", event: "model_routing", stage: "request", request_id: "req-1", routed: "as_selected", requested_model: "gpt-5.6-luna", provider: "copilot" },
+    ]);
+    write("sandbox/firewall/logs/api-proxy-logs/proxy-events.jsonl", proxyEvents);
+    write("sandbox/firewall/audit/api-proxy-logs/upstream-errors.jsonl", [
+      { timestamp: "2026-12-01T00:00:04.000Z", event: "UPSTREAM_ERROR_RESPONSE", request_id: "req-err", provider: "copilot", model: "gpt-5.6-luna", status: 503, error_code: "server_error" },
+    ]);
+    // Detection phase: proxy-events.jsonl without any dedicated logs still drops stripped token_usage/model_routing
+    // while keeping its own phase's upstream_error (unaffected by agent-phase upstream-errors.jsonl).
+    write("threat-detection/sandbox/firewall/logs/api-proxy-logs/proxy-events.jsonl", proxyEvents);
+
+    const { events } = collectUnifiedSession({ rootDir: root });
+    const ofPhase = (phase, type) => events.filter(event => event.provenance.phase === phase && event.type === type);
+
+    expect(ofPhase("agent", "firewall.token_usage")).toHaveLength(1);
+    expect(ofPhase("agent", "firewall.token_usage")[0].provenance.path).toBe("sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl");
+    expect(ofPhase("agent", "firewall.model_routing")).toHaveLength(1);
+    expect(ofPhase("agent", "firewall.model_routing")[0].provenance.path).toBe("sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl");
+    expect(ofPhase("agent", "firewall.upstream_error")).toHaveLength(1);
+    expect(ofPhase("agent", "firewall.upstream_error")[0].provenance.path).toBe("sandbox/firewall/audit/api-proxy-logs/upstream-errors.jsonl");
+    expect(ofPhase("agent", "firewall.steering").map(event => event.data)).toEqual([{ event: "ai_credit_steering", level: "info", requestId: "req-1", threshold: 80, trigger: "threshold", conversation: "0123456789ab" }]);
+    expect(ofPhase("agent", "firewall.event").map(event => event.data)).toEqual([{ event: "request_start", level: "info", requestId: "req-1" }]);
+
+    expect(ofPhase("detection", "firewall.token_usage")).toEqual([]);
+    expect(ofPhase("detection", "firewall.model_routing")).toEqual([]);
+    expect(ofPhase("detection", "firewall.upstream_error")).toHaveLength(1);
+    expect(ofPhase("detection", "firewall.upstream_error")[0].provenance.path).toBe("threat-detection/sandbox/firewall/logs/api-proxy-logs/proxy-events.jsonl");
+    expect(ofPhase("detection", "firewall.steering")).toHaveLength(1);
+    expect(ofPhase("detection", "firewall.event")).toHaveLength(1);
+
+    // An existing empty upstream-errors.jsonl in detection suppresses detection proxy-events upstream errors too.
+    write("threat-detection/sandbox/firewall/logs/api-proxy-logs/upstream-errors.jsonl", "");
+    const withEmptyDetectionErrors = collectUnifiedSession({ rootDir: root }).events;
+    expect(withEmptyDetectionErrors.filter(event => event.provenance.phase === "detection" && event.type === "firewall.upstream_error")).toEqual([]);
+  });
+
+  it("deduplicates overlapping agent upstream errors across proxy-events.jsonl and fallback while keeping protected mode strict", () => {
+    write("agent-session.jsonl", [{ type: "assistant.message", data: { content: "done" } }]);
+    write("sandbox/firewall/logs/api-proxy-logs/proxy-events.jsonl", [
+      { timestamp: "2026-12-01T00:00:01.000Z", level: "warn", event: "UPSTREAM_ERROR_RESPONSE", request_id: "req-overlap", provider: "copilot", model: "gpt-5.6-luna", status: 503, error_code: "server_error" },
+      { timestamp: "2026-12-01T00:00:02.000Z", level: "warn", event: "UPSTREAM_ERROR_RESPONSE", request_id: "req-proxy-only", provider: "copilot", status: 502 },
+    ]);
+    write("agent/upstream-errors-fallback.jsonl", [
+      { event: "UPSTREAM_ERROR_RESPONSE", request_id: "req-overlap", status: 503 },
+      { event: "UPSTREAM_ERROR_RESPONSE", request_id: "req-overlap", status: 503 },
+      { event: "UPSTREAM_ERROR_RESPONSE", request_id: "req-fallback-only", status: 429 },
+    ]);
+
+    const { events } = collectUnifiedSession({ rootDir: root });
+    const errors = events.filter(event => event.type === "firewall.upstream_error");
+    expect(errors.map(event => ({ path: event.provenance.path, data: event.data }))).toEqual([
+      {
+        path: "sandbox/firewall/logs/api-proxy-logs/proxy-events.jsonl",
+        data: { requestId: "req-overlap", provider: "copilot", model: "gpt-5.6-luna", httpStatus: 503, errorCode: "server_error" },
+      },
+      {
+        path: "sandbox/firewall/logs/api-proxy-logs/proxy-events.jsonl",
+        data: { requestId: "req-proxy-only", provider: "copilot", httpStatus: 502 },
+      },
+      {
+        path: "agent/upstream-errors-fallback.jsonl",
+        data: { requestId: "req-fallback-only", httpStatus: 429 },
+      },
+    ]);
+
+    // Protected session capture keeps proxy-events.jsonl upstream errors without reading the fallback file.
+    const protectedErrors = collectUnifiedSession({ rootDir: root, protectedSessionCapture: true }).events.filter(event => event.type === "firewall.upstream_error");
+    expect(protectedErrors.map(event => ({ path: event.provenance.path, requestId: event.data.requestId, httpStatus: event.data.httpStatus }))).toEqual([
+      { path: "sandbox/firewall/logs/api-proxy-logs/proxy-events.jsonl", requestId: "req-overlap", httpStatus: 503 },
+      { path: "sandbox/firewall/logs/api-proxy-logs/proxy-events.jsonl", requestId: "req-proxy-only", httpStatus: 502 },
+    ]);
+  });
+
   it.each([false, true])("deduplicates identified stdio snapshots against retained initialization-only native evidence (answer: %s)", hasAnswer => {
     const nativePath = "sandbox/agent/logs/copilot-session-state/partial/events.jsonl";
     const start = { type: "session.start", id: "same-start", data: { sessionId: "partial" } };
