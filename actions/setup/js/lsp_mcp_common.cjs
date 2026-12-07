@@ -13,7 +13,7 @@ const LSP_STALE_ID = "Unknown or stale symbol ID; call list_symbols or find_symb
 const LSP_INITIALIZING = "LSP workspace is initializing; wait a few seconds and retry the same call";
 
 /**
- * A language backend for the read-only LSP MCP server. Backends own their trusted tool
+ * A language backend for the LSP MCP server. Backends own their trusted tool
  * paths and launch environment; the server owns confinement, IDs, limits, and routing.
  * @typedef {{path: string, languageId: string, text: string}} Source
  * @typedef {{
@@ -25,6 +25,12 @@ const LSP_INITIALIZING = "LSP workspace is initializing; wait a few seconds and 
  *   workspaceSymbols: (query: string) => Promise<import("./lsp_client.cjs").SymbolInformation[]>,
  *   references: (uri: string, position: import("./lsp_client.cjs").Position) => Promise<{uri: string, range: import("./lsp_client.cjs").Range}[]>,
  *   supportsReferences?: boolean,
+ *   refactorCapabilities?: Record<string, unknown>,
+ *   documentVersion?: (uri: string) => number | undefined,
+ *   rename?: (uri: string, position: import("./lsp_client.cjs").Position, newName: string) => Promise<unknown>,
+ *   codeActions?: (uri: string, range: import("./lsp_client.cjs").Range, kind: string) => Promise<unknown[]>,
+ *   resolveCodeAction?: (action: Record<string, unknown>) => Promise<unknown>,
+ *   typeScriptRefactorEdits?: (args: Record<string, unknown>) => Promise<unknown>,
  *   close: () => Promise<void>,
  * }} LspProject
  * @typedef {{project: LspProject, anchors: string[]}} ProjectState

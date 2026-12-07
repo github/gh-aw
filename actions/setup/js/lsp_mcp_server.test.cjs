@@ -46,8 +46,8 @@ async function callWhenReady(call, name, args) {
   }
 }
 
-describe("read-only LSP MCP", () => {
-  it("advertises only symbol reads and keeps distinct, reusable IDs across calls", async () => {
+describe("LSP MCP", () => {
+  it("advertises guarded refactoring and unchanged symbol reads with reusable IDs", async () => {
     const collect = vi.fn(async () => [{ ...declaration("Example", 0, 45), children: [declaration("check", 23, 28)] }, declaration("check", 39, 43)]);
     const call = createSymbolSession([source], collect);
     const [init, list, read] = await requests(call, [
@@ -62,6 +62,7 @@ describe("read-only LSP MCP", () => {
       ["get_symbol", true],
       ["find_symbol", true],
       ["find_references", true],
+      ["refactor", false],
     ]);
     const symbols = payload(read).symbols;
     expect(new Set(symbols.map(symbol => symbol.id)).size).toBe(3);

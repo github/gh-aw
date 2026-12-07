@@ -62,7 +62,7 @@ func TestLSPMCPRustBackend(t *testing.T) {
 	agent := extractJobSection(lock, "agent")
 	for _, value := range []string{
 		`"/runtime/lsp_mcp_server.cjs",`, `"rust"`, "/lsp_mcp_rust.cjs:/runtime/lsp_mcp_rust.cjs:ro", "/lsp-mcp/rust:/rust:ro",
-		"Install pinned read-only Rust LSP", rustLSPSHA256, `"--memory=1024m"`, `"--network"`, `"none"`, `"--read-only"`, "_WORKSPACE}:/workspace:ro",
+		"Install pinned read-only Rust LSP", rustLSPSHA256, `"--memory=1024m"`, `"--network"`, `"none"`, `"--read-only"`, "_WORKSPACE}:/workspace:rw",
 	} {
 		assert.Contains(t, agent, value)
 	}

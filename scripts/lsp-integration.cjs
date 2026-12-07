@@ -32,7 +32,7 @@ const SHARED_PATHS = [
   /^scripts\/lsp-integration(\.test)?\.cjs$/,
   /^\.github\/workflows\/cgo\.yml$/,
 ];
-const MCP_PATHS = [/^actions\/setup\/js\/(?:lsp_mcp_(?:server|common|snapshot)|check_mcp_servers|mcp_logger|error_helpers)\.cjs$/, /^actions\/setup\/js\/lsp_mcp_server\.test\.cjs$/, /^pkg\/workflow\/(?:lsp_mcp|mcp_setup_gateway)\.go$/];
+const MCP_PATHS = [/^actions\/setup\/js\/(?:lsp_mcp_(?:server|common|snapshot)|lsp_refactor|check_mcp_servers|mcp_logger|error_helpers)\.cjs$/, /^actions\/setup\/js\/(?:lsp_mcp_server|lsp_refactor)\.test\.cjs$/, /^pkg\/workflow\/(?:lsp_mcp|mcp_setup_gateway)\.go$/];
 const DOCUMENT_MCP_PATHS = [...MCP_PATHS, /^pkg\/workflow\/lsp_mcp_backends\.go$/, /^actions\/setup\/js\/lsp_mcp_backends\.test\.cjs$/];
 const TYPESCRIPT_PATHS = [
   /^actions\/setup\/js\/lsp_mcp_typescript\.cjs$/,
@@ -495,6 +495,7 @@ const core = {
   error: message => console.log("::error::" + message),
   setFailed: message => { console.log("::error::" + message); process.exitCode = 1; },
   setOutput: () => {},
+  exportVariable: (name, value) => require("node:fs").appendFileSync(process.env.GITHUB_ENV, name + "=" + value + "\\n"),
 };
 new AsyncFunction("require", "core", "github", "context", "exec", "io", "getOctokit", process.env.GH_AW_REPLAY_SCRIPT)(require, core, {}, {}, {}, {}, () => {})
   .catch(error => { console.error(error); process.exitCode = 1; });
@@ -643,7 +644,7 @@ function run(language) {
   const vitest = path.join(cwd, "node_modules", ".bin", "vitest");
   const result = spawnSync(
     vitest,
-    ["run", "--no-file-parallelism", "lsp_structural_diff.integration.test.cjs", "lsp_mcp_server.test.cjs", "lsp_mcp_backends.test.cjs", "-t", pattern, "--reporter=default", "--reporter=json", `--outputFile.json=${output}`],
+    ["run", "--no-file-parallelism", "lsp_structural_diff.integration.test.cjs", "lsp_mcp_server.test.cjs", "lsp_mcp_backends.test.cjs", "lsp_refactor.test.cjs", "-t", pattern, "--reporter=default", "--reporter=json", `--outputFile.json=${output}`],
     {
       cwd,
       env: { ...process.env, GH_AW_LSP_INTEGRATION_REQUIRED: language },
@@ -764,7 +765,7 @@ const MCP_FIXTURES = {
       "greet/greet.go": "package greet\n\ntype Greeter struct{}\n\nfunc (Greeter) Greet(name string) string { return name }\n",
       "main.go": 'package main\n\nimport "example.com/demo/greet"\n\nfunc main() { greet.Greeter{}.Greet("x") }\n',
     },
-    install: ["Setup Go", "Capture GOROOT for AWF chroot mode", "Install pinned gopls for read-only LSP MCP"],
+    install: ["Setup Go", "Capture GOROOT for AWF chroot mode", "Install pinned gopls for LSP MCP"],
     list: ["greet/greet.go", ["Greeter", "(Greeter).Greet"]],
     find: { args: { query: "Greet", kind: 6 }, symbol: ["greet/greet.go", { line: 4, character: 15 }], references: [reference("main.go", 4, 30, 35)] },
   },
@@ -784,7 +785,7 @@ const MCP_FIXTURES = {
       "src/example/Greeter.java": "package example;\n\npublic class Greeter {}\n",
       "src/example/Usage.java": "package example;\n\nclass Usage { Greeter greeter; }\n",
     },
-    install: ["Install Java language server for read-only LSP MCP"],
+    install: ["Install Java language server for LSP MCP"],
     list: ["src/example/Greeter.java", ["example", "Greeter"]],
     get: "Greeter",
     workspaceCheck: { query: "Greeter", path: "src/example/Greeter.java", name: "Greeter", referencePath: "src/example/Usage.java" },
@@ -803,7 +804,7 @@ const MCP_FIXTURES = {
       "Greeter.cs": "public class Greeter {}\n",
       "Usage.cs": "internal class Usage { private Greeter? greeter; }\n",
     },
-    install: ["Install pinned Roslyn C# language server for read-only LSP MCP"],
+    install: ["Install pinned Roslyn C# language server for LSP MCP"],
     list: ["Greeter.cs", ["Greeter"]],
     workspaceCheck: { query: "Greeter", path: "Greeter.cs", name: "Greeter", referencePath: "Usage.cs" },
   },
@@ -992,12 +993,12 @@ async function mcp(language) {
   const workspace = freshDir(`mcp-workspace-${language}`);
   stageActions(runnerTemp);
   commitWorkspace(workspace, fixture.files);
-  replay(pick(parseSteps(lock, "agent"), [...fixture.install, "Snapshot source for read-only LSP MCP"]), { runnerTemp, workspace });
+  const environment = replay(pick(parseSteps(lock, "agent"), [...fixture.install, "Snapshot source for LSP MCP"]), { runnerTemp, workspace });
 
   const server = extractMcpServer(lock, "lsp");
   const diagnostics = debugEnabled(LSP_DIAGNOSTICS_NAMESPACE);
   execFileSync("docker", ["pull", server.container], { stdio: "inherit" });
-  const child = spawn("docker", dockerArgs(server, { GH_AW_MCP_ENV_RUNNER_TEMP: runnerTemp, GH_AW_MCP_ENV_GITHUB_WORKSPACE: workspace }, diagnostics), { stdio: ["pipe", "pipe", diagnostics ? "pipe" : "inherit"] });
+  const child = spawn("docker", dockerArgs(server, { GH_AW_MCP_ENV_RUNNER_TEMP: runnerTemp, GH_AW_MCP_ENV_GITHUB_WORKSPACE: workspace, GH_AW_MCP_ENV_GH_AW_LSP_MCP_UID: environment.GH_AW_LSP_MCP_UID, GH_AW_MCP_ENV_GH_AW_LSP_MCP_GID: environment.GH_AW_LSP_MCP_GID }, diagnostics), { stdio: ["pipe", "pipe", diagnostics ? "pipe" : "inherit"] });
   if (child.stderr) forwardLspDiagnostics(child.stderr);
   const exited = new Promise(resolve => {
     child.once("close", (code, signal) => {
@@ -1007,7 +1008,7 @@ async function mcp(language) {
   });
   try {
     await checkMcpReplay(rpcClient(child, diagnostics), language, server.tools, diagnostics);
-    console.log(`${language}: read-only LSP MCP container answered compiled symbol queries`);
+    console.log(`${language}: LSP MCP container answered compiled symbol queries`);
   } finally {
     child.stdin.end();
     const timer = setTimeout(() => child.kill("SIGKILL"), 10000);

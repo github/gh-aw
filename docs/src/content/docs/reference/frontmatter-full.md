@@ -5326,7 +5326,7 @@ tools:
   edit:
     {}
 
-  # Language Server Protocol (LSP) settings for the agent, read-only MCP, and
+  # Language Server Protocol (LSP) settings for the agent, symbol/refactoring MCP, and
   # structural diffs
   # (optional)
   lsp:

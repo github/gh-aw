@@ -48,6 +48,8 @@ gh aw mcp inspect my-workflow
 
 The GitHub MCP server is built into agentic workflows and provides read-only access to GitHub's API. Write actions still go through [safe outputs](/gh-aw/reference/safe-outputs/).
 
+The compiler-owned [LSP MCP server](/gh-aw/reference/tools/#symbol-and-refactoring-mcp-toolslspmcp) is different: its `refactor` tool can mutate authorized local source files. This does not authorize publishing repository changes or writing to GitHub; those operations still use safe outputs.
+
 ### Available Toolsets
 
 | Toolset | Purpose | Example tools |

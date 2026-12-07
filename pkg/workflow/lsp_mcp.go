@@ -16,7 +16,7 @@ const lspMCPSnapshot = constants.GhAwRootDirShell + "/lsp-mcp/snapshot.json"
 const lspMCPMinGatewayVersion = "v0.5.17"
 const isolatedLSPImage = "node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f"
 
-var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references"}
+var lspMCPTools = []string{"list_symbols", "get_symbol", "find_symbol", "find_references", "refactor"}
 
 // lspMCPLanguageList names the tools.lsp.languages values that tools.lsp.mcp supports.
 const lspMCPLanguageList = "csharp, go, java, javascript, markdown, python, rust, typescript, or yaml"
@@ -25,7 +25,7 @@ const lspMCPLanguageList = "csharp, go, java, javascript, markdown, python, rust
 const goplsVersion = "0.24.0"
 const goplsMCPDir = constants.GhAwRootDirShell + "/lsp-mcp/go"
 
-// lspMCPBackend describes a built-in language backend of the read-only LSP MCP server. The key in
+// lspMCPBackend describes a built-in language backend of the LSP MCP server. The key in
 // lspMCPBackends is both the tools.lsp.languages built-in key and the runtime backend name passed
 // to lsp_mcp_server.cjs. Each backend is launched only from trusted, read-only mounts.
 type lspMCPBackend struct {
@@ -114,7 +114,7 @@ var lspMCPBackends = map[string]lspMCPBackend{
 // It links the toolchain's GOROOT next to gopls for a fixed read-only mount.
 func goplsMCPInstallStep() GitHubActionStep {
 	return GitHubActionStep{
-		"      - name: Install pinned gopls for read-only LSP MCP",
+		"      - name: Install pinned gopls for LSP MCP",
 		"        shell: bash --noprofile --norc -eo pipefail {0}",
 		"        timeout-minutes: 10",
 		"        env:",
@@ -150,7 +150,7 @@ func enabledLSPMCPBackends(data *WorkflowData) []lspMCPBackend {
 
 var lspMCPCheckoutPathPattern = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 
-// lspMCPWorkspaceMount mounts the live primary checkout read-only at /workspace for workspace symbol queries.
+// lspMCPWorkspaceMount exposes the primary worktree so refactoring is captured by normal patch tracking.
 func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 	raw := strings.TrimSpace(NewCheckoutManager(data.CheckoutConfigs).GetCurrentCheckoutPath())
 	checkout := normalizeCurrentCheckoutPatchPath(raw)
@@ -164,7 +164,21 @@ func lspMCPWorkspaceMount(data *WorkflowData) (string, error) {
 	if checkout != "" {
 		source += "/" + checkout
 	}
-	return source + ":/workspace:ro", nil
+	mode := "rw"
+	if !lspMCPMutationsAllowed(data) {
+		mode = "ro"
+	}
+	return source + ":/workspace:" + mode, nil
+}
+
+// Custom agent filesystem policies cannot be weakened by an independent MCP container.
+// Until their runtime-specific patterns can be enforced here, deny all LSP mutations.
+func lspMCPMutationsAllowed(data *WorkflowData) bool {
+	if data.SandboxConfig != nil && data.SandboxConfig.Config != nil && data.SandboxConfig.Config.Filesystem != nil {
+		return false
+	}
+	return data.SandboxConfig == nil || data.SandboxConfig.Agent == nil ||
+		data.SandboxConfig.Agent.Config == nil || data.SandboxConfig.Agent.Config.Filesystem == nil
 }
 
 func validateLSPMCPRunner(runsOn any, backends []string) error {
@@ -246,13 +260,19 @@ func (c *Compiler) generateLSPMCPSnapshotStep(yaml *strings.Builder, data *Workf
 		return fmt.Errorf("encode LSP MCP file selectors: %w", err)
 	}
 	checkout := normalizeCurrentCheckoutPatchPath(NewCheckoutManager(data.CheckoutConfigs).GetCurrentCheckoutPath())
-	yaml.WriteString("      - name: Snapshot source for read-only LSP MCP\n")
+	yaml.WriteString("      - name: Snapshot source for LSP MCP\n")
 	yaml.WriteString("        id: capture_lsp_mcp_snapshot\n")
 	yaml.WriteString("        timeout-minutes: 1\n")
 	yaml.WriteString("        uses: " + c.getActionPin("actions/github-script") + "\n")
 	yaml.WriteString("        env:\n")
 	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_EXTENSIONS", string(extensions))
 	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_CHECKOUT", checkout)
+	_, engineFiles := resolveAgentManifestPaths(NewEngineRegistry(), data)
+	policy, err := json.Marshal(map[string]any{"protectedFiles": getAllManifestFiles(engineFiles...), "mutationsAllowed": lspMCPMutationsAllowed(data)})
+	if err != nil {
+		return fmt.Errorf("encode LSP refactoring policy: %w", err)
+	}
+	writeYAMLEnv(yaml, "          ", "GH_AW_LSP_MCP_REFACTOR_POLICY", string(policy))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
 	yaml.WriteString("            const { main } = require('" + SetupActionDestination + "/lsp_mcp_snapshot.cjs');\n")
@@ -270,9 +290,13 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 		SetupActionDestinationShell + "/lsp_mcp_server.cjs:/runtime/lsp_mcp_server.cjs:ro",
 		SetupActionDestinationShell + "/lsp_mcp_common.cjs:/runtime/lsp_mcp_common.cjs:ro",
 		SetupActionDestinationShell + "/lsp_client.cjs:/runtime/lsp_client.cjs:ro",
+		SetupActionDestinationShell + "/lsp_refactor.cjs:/runtime/lsp_refactor.cjs:ro",
+		SetupActionDestinationShell + "/symlink_guard.cjs:/runtime/symlink_guard.cjs:ro",
+		SetupActionDestinationShell + "/error_codes.cjs:/runtime/error_codes.cjs:ro",
 		SetupActionDestinationShell + "/mcp_logger.cjs:/runtime/mcp_logger.cjs:ro",
 		SetupActionDestinationShell + "/error_helpers.cjs:/runtime/error_helpers.cjs:ro",
 		lspMCPSnapshot + ":/snapshot.json:ro",
+		constants.GhAwRootDirShell + "/lsp-mcp/refactor-policy.json:/refactor-policy.json:ro",
 	}
 	memoryMB, tmpfsMB, pids := 0, 0, 0
 	for i, backend := range enabledLSPMCPBackends(data) {
@@ -298,7 +322,7 @@ func renderLSPMCP(yaml *strings.Builder, data *WorkflowData, isLast bool) error 
 		"mounts":         mounts,
 		"args": []any{
 			"--pull=never", "--network", "none", "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
-			"--user=65532:65532", fmt.Sprintf("--pids-limit=%d", pids), "--cpus=1", "--memory=" + memory, "--memory-swap=" + memory,
+			"--user=${GH_AW_LSP_MCP_UID}:${GH_AW_LSP_MCP_GID}", fmt.Sprintf("--pids-limit=%d", pids), "--cpus=1", "--memory=" + memory, "--memory-swap=" + memory,
 			"--tmpfs", fmt.Sprintf("/tmp:rw,noexec,nosuid,nodev,size=%dm", tmpfsMB), "--workdir", "/tmp",
 		},
 		"allowed": lspMCPTools,
