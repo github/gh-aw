@@ -51,6 +51,8 @@ type healthFleetState struct {
 	RegistryDrift      bool                                   `json:"registry_drift,omitempty"`
 	RegistryIssues     map[string]string                      `json:"registry_issues,omitempty"`
 	RegistrySeen       map[string]bool                        `json:"registry_seen,omitempty"`
+	Features           []string                               `json:"features,omitempty"`
+	FeatureMatches     map[string]bool                        `json:"feature_matches,omitempty"`
 	Workflows          []GitHubWorkflow                       `json:"workflows"`
 	Windows            []healthFleetWindow                    `json:"windows"`
 	UnresolvedSlices   int                                    `json:"unresolved_slices"`
@@ -159,6 +161,9 @@ func collectHealthFleet(state *healthFleetState, config HealthConfig) error {
 	}
 	collection.pinnedBranchSHA = state.Scope.HeadSHA
 	if err := collectHealthFleetRegistry(state, collection); err != nil {
+		return err
+	}
+	if err := applyHealthFleetFeatureFilter(state, collection); err != nil {
 		return err
 	}
 	if err := collectHealthFleetInventory(state, collection); err != nil {

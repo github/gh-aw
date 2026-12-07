@@ -25,6 +25,7 @@ type healthArgs struct {
 	LogsDir      string   `json:"logs_dir,omitempty" jsonschema:"Existing logs cache for failure clustering and sub-agent failures; does not download artifacts"`
 	Timeout      string   `json:"timeout,omitempty" jsonschema:"Maximum collection duration such as 30s or 5m (default 2m); 0 disables the deadline. Expiry returns explicitly partial results"`
 	Full         bool     `json:"full,omitempty" jsonschema:"Include full per-workflow evidence; omit workflow_name"`
+	Features     []string `json:"features,omitempty" jsonschema:"Limit the fleet report to workflows whose source declares features.NAME or features.NAME=VALUE (e.g. system-prompt=lazy); all must match; omit workflow_name"`
 	Resume       string   `json:"resume,omitempty" jsonschema:"Opaque checkpoint from this server's fleet response; omit date flags on resume"`
 }
 
@@ -73,8 +74,8 @@ func handleHealthMCP(ctx context.Context, req *mcp.CallToolRequest, args healthA
 			return nil, nil, newMCPError(jsonrpc.CodeInvalidParams, "timeout must be a non-negative duration such as 30s or 5m", nil)
 		}
 	}
-	if args.WorkflowName != "" && (args.Resume != "" || args.Full) {
-		return nil, nil, newMCPError(jsonrpc.CodeInvalidParams, "resume and full require omitting workflow_name", nil)
+	if args.WorkflowName != "" && (args.Resume != "" || args.Full || len(args.Features) > 0) {
+		return nil, nil, newMCPError(jsonrpc.CodeInvalidParams, "resume, full, and features require omitting workflow_name", nil)
 	}
 
 	cmd := healthMCPCommand(args)
@@ -253,6 +254,9 @@ func healthMCPCommand(args healthArgs) []string {
 		if option.value != "" {
 			cmdArgs = append(cmdArgs, "--"+option.flag+"="+option.value)
 		}
+	}
+	for _, feature := range args.Features {
+		cmdArgs = append(cmdArgs, "--feature="+feature)
 	}
 	if args.WorkflowName != "" {
 		cmdArgs = appendMCPPositionals(cmdArgs, args.WorkflowName)
