@@ -87,6 +87,7 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
           `let page = 1; while (true) { api(page); if (done) break; for (const x of xs) { page++; } }`,
           `let page = 1; while (true) { api(page); if (done) break; const increment = () => page++; if (retry) continue; work(); }`,
           `let page = 1; while (true) { api(page); if (done) break; try { if (retry) continue; } finally { page++; } }`,
+          `let page = 1; while (true) { api(page); if (done) break; class X { static { page++; } } }`,
         ].map(code => ({
           code,
           errors: [{ messageId: "requirePageCounterIncrement" as const, data: { name: "page", line: 1 }, suggestions: 0 }],
