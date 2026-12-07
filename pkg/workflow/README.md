@@ -226,7 +226,7 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 | `AgenticWorkflowsToolConfig` | struct | Nested agentic workflows tool config |
 | `CacheMemoryToolConfig` | struct | Cache-memory persistence tool config |
 | `CommentMemoryToolConfig` | struct | Comment-memory tool config wrapper (raw value dispatched to `comment_memory.go`) |
-| `RepoMemoryToolConfig` | struct | Repository-memory tool config wrapper (raw value dispatched to `repo_memory.go`) |
+| `RepoMemoryToolConfig` | struct | Repository-memory tool config wrapper (raw value parsed by `parseRepoMemoryTool` in `tools_parser.go`; configuration is defined in `repo_memory_config.go`) |
 | `MCPServerConfig` | struct | Generic MCP server configuration |
 | `MCPGatewayRuntimeConfig` | struct | MCP Gateway runtime configuration |
 | `GitHubToolName` | string alias | Named GitHub MCP tool (e.g., `"issue_read"`) |
@@ -779,6 +779,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 ## Dependencies
 
 **Internal**:
+- `github.com/github/gh-aw/pkg/bom` — software bill of materials models and validation
 - `github.com/github/gh-aw/pkg/parser` — frontmatter extraction and import processing
 - `github.com/github/gh-aw/pkg/connectors` — connector declarations and capability resolution
 - `github.com/github/gh-aw/pkg/constants` — engine names, feature flags, job/step IDs
@@ -1740,6 +1741,15 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 | Workflow metadata and webhooks | `GHAWManifestWorkQueue`, `GHAWMarkdownMetadata`, `GHAWMarkdownMetadataRecord`, `WebhookDispatch`, `WebhookFilter`, `WebhookCondition`, `WebhookContext`, `WebhookBatch`, `WebhookPayloadProjection`, `WebhookPayloadProjectionPolicy`, `WebhookCommandFilter`, `WebhookActivityNormalization` | Manifest and authored-metadata records plus bounded webhook matching, projection, batching, and activity-normalization declarations. |
 | Work-queue and MCP integration | `WorkQueueAssignmentInputName`, `WorkQueueClaimInputName`, `RenderWorkQueueMCP`, `RenderLedgerMCP`, `MCPScriptParamItems` | Agent input names and MCP rendering helpers for immutable queue snapshots and participant-scoped intent. |
 | Other package helpers | `AgyDefaultDomains`, `FindNewestEntryForRepo`, `ToFinding`, `ShellScriptResources`, `SafeOutputsUploadCodeCoverageStagingArtifactName`, `ParseError`, `MarshalYAML` | Engine defaults, scanner conversion, embedded-script discovery, cache lookup, and parsing/serialization helpers. |
+| AWF environment | `AWFEnvironmentConfig` | Environment forwarding and excluded-variable configuration for the Agent Workflow Firewall. |
+| Action advisory lookup | `ActionAdvisoryBatchFetcher`, `ActionAdvisoryUnavailableHint`, `GitHubActionAdvisory`, `GitHubActionAdvisoryVulnerability`, `GitHubComTokenEnvVar` | Callback, response types, and credential guidance for GitHub Actions vulnerability advisory lookups. |
+| Safe-output configuration | `CreateIssueArtifactConfig`, `CreatePullRequestReviewConfig` | Configuration for attaching artifacts to issues and supplying credentials for automated pull-request reviews. |
+| Language-server configuration | `LSPToolConfig`, `LSPInstallPins`, `LSPStructuralDiffConfig` | Configures language-server consumers, trusted install assets, and structural-diff path filters. |
+| GitHub CLI host helpers | `ForceGitHubComGHEnv`, `SetOriginRemoteHostDetector` | Targets GitHub.com for CLI requests and registers origin-host detection. |
+
+The exported method name `handlerConfigBuilder.AddTemplatableString` is excluded
+from the public API because its receiver is private and it is used only to build
+internal safe-output configuration.
 
 ### Additional exported functions
 

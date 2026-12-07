@@ -185,7 +185,13 @@ function replayCommand(input) {
 
 if (require.main === module) {
   if (process.argv.includes("--replay")) {
-    const input = parseStrictJSON(require("node:fs").readFileSync(0, "utf8"), { maxBytes: 80 * 1024 * 1024 });
+    let source;
+    try {
+      source = require("node:fs").readFileSync(0, "utf8");
+    } catch (error) {
+      throw new Error("Failed to read replay input from stdin", { cause: error });
+    }
+    const input = parseStrictJSON(source, { maxBytes: 80 * 1024 * 1024 });
     process.stdout.write(canonical(replayCommand(input)) + "\n");
   } else registerTests(require("node:test"));
 }

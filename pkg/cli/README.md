@@ -606,6 +606,13 @@ err := cli.AuditWorkflowRun(ctx, runID, cli.AuditOptions{
 - `github.com/github/gh-aw/pkg/colorwriter` — color-profile-aware writers and ANSI degradation for terminal output
 - `github.com/github/gh-aw/pkg/ctxutil` — non-nil `context.Context` fallback for optional context options
 - `github.com/github/gh-aw/pkg/githubapi` — go-gh REST client options with repository-standard defaults
+- `github.com/github/gh-aw/pkg/scanfindings` — security scanner finding data and severity types
+- `github.com/github/gh-aw/pkg/workqueue` — work queue state and run inspection
+- `github.com/github/gh-aw/pkg/connectors` — connector declarations and capability resolution
+- `github.com/github/gh-aw/pkg/bom` — software bill of materials models and validation
+- `github.com/github/gh-aw/pkg/atif` — Agent Telemetry Interchange Format log parsing
+- `github.com/github/gh-aw/pkg/actionpins` — action pin data and lookup helpers
+- `github.com/github/gh-aw/pkg/jsonutil` — compact JSON serialization helpers
 
 **Test-only**:
 - `github.com/github/gh-aw/pkg/testutil` — shared test fixtures and assertion helpers used by CLI package tests
@@ -956,10 +963,10 @@ Method-form symbols on exported types (e.g. `(*FileTracker).TrackCreated`, `(*Do
 | `experiments_analyze_statistics.go` | `ExperimentReadiness` | `type ExperimentReadiness string` | Whether normal analysis requirements have enough usable data. |
 | `experiments_analyze_statistics.go` | `GuardrailStatusCode` | `type GuardrailStatusCode string` | Stable machine-readable outcome of a guardrail evaluation. |
 | `friction_cost.go` | `FrictionCostSummary`, `FrictionCost`, `FrictionTokens`, `FrictionUncertain`, `FrictionDriverSummary`, `FrictionGroup`, `FrictionEvent`, `FrictionUnmeasuredDriver` | structs | Precomputed estimated avoidable marginal cost of execution-friction events in a run (AIC is the canonical unit). |
-| `logs_work_queue.go` | `WorkQueueReport`, `WorkQueueSnapshot`, `WorkQueueWorker`, `WorkQueueTransaction`, `WorkQueueOperation` | structs | Activation-time queue facts, agent intent, and operations observed in a run's job logs (runtime queue protocol). |
+| `logs_work_queue.go` | `WorkQueueReport`, `WorkQueueSnapshot`, `WorkQueueOperation` | structs | Activation-time queue facts and operations observed in a run's job logs. |
 | `logs_usage_activity.go` | `LedgerActivity`, `LedgerCompactionActivity` | structs | Ledger mutations and repo-memory compaction statistics. |
 
-Methods on unexported types (e.g. `cachedLogsJSONLWriter.Append*`, `githubGraderRunArtifactSource.Load`) are not part of the public API.
+Methods on unexported types are not part of the public API. This excludes `cachedLogsJSONLWriter.AppendLifecycle`, the private `routingAPI` methods `BranchHead`, `ReadFile`, `HistoryBranches`, `LatestRunNumber`, and `CommitFile`, `auditBOMHTTPError.HTTPStatusCode`, and `episodeTimeoutValue.Set` / `minuteTimeoutValue.Set`.
 
 ### Additional exported report and analysis symbols
 
