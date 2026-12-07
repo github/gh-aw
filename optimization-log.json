@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-10-21",
-    "workflow_name": "Design Decision Gate \ud83c\udfd7\ufe0f",
-    "workflow_file": "design-decision-gate",
-    "total_aic_analyzed": 121.7,
-    "runs_audited": 5,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 20
-  },
-  {
     "date": "2026-10-23",
     "workflow_name": "Daily Go Test Parallelizer",
     "workflow_file": "daily-go-test-parallelizer",
@@ -300,5 +290,16 @@
     "recommendations_count": 5,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 47.6
+  },
+  {
+    "date": "2026-12-07",
+    "workflow_name": "Daily A/B Testing Advisor",
+    "workflow_file": "ab-testing-advisor",
+    "total_aic_analyzed": 769.573,
+    "total_tokens_analyzed": 40643954,
+    "runs_audited": 7,
+    "recommendations_count": 4,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 55.8
   }
 ]
