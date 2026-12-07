@@ -58,7 +58,6 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 | `ExtractMarkdownContent` | `func(content string) (string, error)` | Returns the markdown body (everything after frontmatter) |
 | `ExtractMarkdownSection` | `func(content, sectionName string) (string, error)` | Extracts a named `##` section from markdown |
 | `ExtractWorkflowNameFromMarkdownBody` | `func(markdownBody, virtualPath string) (string, error)` | Derives the workflow name from the first `#` heading |
-| `ExtractWorkflowNameFromContent` | `func(content, virtualPath string) (string, error)` | Combines frontmatter extraction and name derivation |
 | `ExtractMarkdownMetadataBlocks` | `func(content string) []MarkdownMetadataBlock` | Extracts document-level and inline agent/skill metadata blocks, stopping at each first closing fence |
 | `CompileMarkdownMetadata` | `func(source string) (any, error)` | Parses bounded YAML metadata into JSON-compatible values without runtime YAML parsing |
 | `CompileAgentMetadata` | `func(source string) (any, error)` | Compiles agent metadata and retains only the supported `name`, `model`, and `tools` fields when the value is a mapping |
