@@ -10,6 +10,15 @@
   const words = t => (t ? t.split(" ").length : 0);
   const NUM = /(?:^|[^\w#-])(\d[\d,.]*\s?(?:%|×|x\b|k\b|M\b|ms\b|s\b|min\b|h\b|d\b)?)/g;
   let run = null;
+  // Exact source of the slide's own methods plus its kicker text: rank.mjs finds the deck.js block holding them to
+  // fingerprint the slide's code (animated text differs between runs, code does not). Null for generated slides such
+  // as band headers.
+  const probe = s => {
+    const methods = [];
+    for (const k of ["enter", "onNext", "onPrev", "tick", "steps", "onKey", "still"]) if (typeof s[k] === "function") methods.push(String(s[k]).slice(0, 400));
+    const kicker = s.el && s.el.querySelector(".kicker");
+    return methods.length ? { methods, kicker: kicker ? kicker.textContent.trim() : null } : null;
+  };
 
   async function extract({ settle = 450, step = 180, maxSteps = 40, cap = 1600, only = null } = {}) {
     const deck = window.CracktroDeck && window.CracktroDeck.deck();
@@ -22,10 +31,18 @@
       if (run) run.at = i;
       if (only && !only.includes(meta.id)) continue;
       const s = deck.slides[i];
+      // go(i) does nothing on the current slide and a backward jump runs enter(-1), which lands on the last step:
+      // arrive from i - 1 so step 0 is recorded; slide 0 has no predecessor, so it is re-entered forwards in place
+      const reenter = i === 0 && deck.current() >= 0;
+      for (let k = 0; i > 0 && deck.current() >= i && k < 60; k++) {
+        deck.go(i - 1);
+        await wait(50);
+      }
       for (let k = 0; deck.current() !== i && k < 60; k++) {
         deck.go(i);
         await wait(50);
       }
+      if (reenter && deck.current() === 0 && typeof s.enter === "function") s.enter(1);
       await wait(settle);
       const first = text(s.el);
       let steps = 0;
@@ -60,6 +77,7 @@
         },
         numbers: [...new Set(nums)].slice(0, 30),
         text: { first: first.slice(0, cap), last: last.slice(0, cap) },
+        source: probe(s),
       });
     }
     return records;

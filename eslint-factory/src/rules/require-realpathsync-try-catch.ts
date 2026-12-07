@@ -14,24 +14,24 @@ export const requireRealpathSyncTryCatchRule = createRule({
       description:
         "Require fs.realpathSync calls in actions/setup/js scripts to be wrapped in try/catch. " +
         "realpathSync throws synchronously when the target path is missing, permissions are denied, or a symlink cycle is encountered; " +
-        "when checking path containment, treat failure as denial.",
+        "handle failure by propagating the error or using an appropriate fallback; for path containment, treat failure as denial.",
     },
     schema: [],
     messages: {
-      requireTryCatch: "Wrap fs.realpathSync({{arg}}) in try/catch. For containment or symlink guards, treat failure as denial: rethrow with { cause: err } rather than continuing with an unresolved path.",
+      requireTryCatch: "Wrap fs.realpathSync({{arg}}) in try/catch and handle failure. For containment or symlink guards, treat failure as denial rather than continuing with an unresolved path.",
       wrapInTryCatch: "Wrap in try { ... } catch { ... } and re-throw with { cause: err } to preserve context.",
     },
   },
   defaultOptions: [],
   create(context) {
     const sourceCode = context.sourceCode;
-    const resolveFsSyncMethod = createFsSyncMethodResolver(sourceCode, FS_SYNC_METHODS, { allowUnboundFsIdentifier: true });
+    const resolveFsSyncMethod = createFsSyncMethodResolver(sourceCode, FS_SYNC_METHODS, { allowUnboundFsIdentifier: true, allowRealpathSyncNative: true });
 
     return {
       CallExpression(node) {
         const methodName = resolveFsSyncMethod(node);
         if (methodName !== "realpathSync") return;
-        if (isInsideTryBlock(sourceCode, node)) return;
+        if (isInsideTryBlock(sourceCode, node, { functionDeclarationBoundary: true })) return;
 
         const argText = node.arguments.length > 0 ? sourceCode.getText(node.arguments[0]) : "";
         const declarator = node.parent;

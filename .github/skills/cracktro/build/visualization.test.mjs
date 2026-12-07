@@ -67,7 +67,7 @@ test("rejects malformed Visualization metadata with the offending line", () => {
   ];
   for (const [viz, error] of cases) assert.throws(() => parse(...viz), error, String(error));
   assert.throws(() => parseSlides(slide("slide-type: data").replace("#### Captions", "#### Visualization\n\nslide-type: data\n\n#### Captions"), "s.md"), /duplicate field "Visualization"|must come before "Visualization"/);
-  assert.throws(() => parseSlides(slide("slide-type: data").replace(/#### Visualization\n[^]*$/, "#### Extra\n\nx"), "s.md"), /unknown field "Extra" for "A" \(expected Frozen, Notes, Summary, Keywords, Captions, Visualization\)/);
+  assert.throws(() => parseSlides(slide("slide-type: data").replace(/#### Visualization\n[^]*$/, "#### Extra\n\nx"), "s.md"), /unknown field "Extra" for "A" \(expected Frozen, Notes, Summary, Keywords, Captions, Visualization, Rank\)/);
 });
 
 test("slides without Visualization parse and index exactly as before", () => {
@@ -77,7 +77,7 @@ test("slides without Visualization parse and index exactly as before", () => {
   const firstSlide = source.split("\n").slice(0, slides[0].line - 1).join("\n").length;
   const withoutViz = source.slice(0, firstSlide) + source.slice(firstSlide).replace(/\n#### Visualization\n[^]*?(?=\n### |$)/g, "");
   const plainDeck = parseSlides(withoutViz);
-  const unlined = (/** @type {any[]} */ list) => list.map(({ line, visualization, ...rest }) => rest);
+  const unlined = (/** @type {any[]} */ list) => list.map(({ line, visualization, rank, ...rest }) => rest);
   assert.deepEqual(unlined(plainDeck), unlined(slides));
   for (const s of plainDeck) assert.ok(!("visualization" in s), s.id);
   assert.doesNotMatch(renderSlideIndex(plainDeck), /\[viz/);
