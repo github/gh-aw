@@ -189,6 +189,8 @@ spinner.StopWithMessage("✓ Workflow compiled")
 ```
 
 Native spinners render on stderr only when stderr is a TTY and accessibility mode is not enabled.
+The internal `spinnerModel.Init` and `spinnerModel.View` methods implement the
+spinner's Bubble Tea lifecycle and are excluded from the public API.
 
 ### Progress bars
 

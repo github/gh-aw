@@ -99,6 +99,8 @@ All exported functions are safe for concurrent use. The SHA-validation functions
 
 **Internal**:
 - `github.com/github/gh-aw/pkg/logger` — debug logging
+- `github.com/github/gh-aw/pkg/errorutil` — shared error classification helpers
+- `github.com/github/gh-aw/pkg/fileutil` — file system helpers
 
 **Go packages**:
 - `github.com/cli/go-gh/v2/pkg/auth` — host-scoped credentials for source downloads

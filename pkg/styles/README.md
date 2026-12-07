@@ -129,6 +129,7 @@ All adaptive color variables, border variables, and style variables are re-decla
 - `charm.land/lipgloss/v2` — terminal style rendering (non-Wasm builds)
 - `charm.land/lipgloss/v2/compat` — adaptive color support (`compat.AdaptiveColor`)
 - `charm.land/huh/v2` — form library themed by `HuhTheme` (non-Wasm builds)
+- `github.com/github/gh-aw/pkg/console` — console types referenced by the package examples
 
 ## Design Decisions
 

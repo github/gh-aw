@@ -581,6 +581,13 @@ The configured title prefix and exact-title deduplication provide an additional
 duplicate guard; do not use a global skip condition, because one tracked finding
 must not suppress newly discovered, unrelated work.
 
+If a duplicate search is integrity-filtered, denied, incomplete, or otherwise
+unavailable, do not treat it as an empty result or create an issue for that
+finding. Do not retry filtered content through other tools, shell commands, or
+other transports. Continue checking independent findings when possible. After
+handling verifiable findings, call `report_incomplete` with the affected findings
+and the blocker; do not call `noop` or claim that deduplication completed.
+
 Each issue body must give maintainers concrete work to resolve the finding:
 
 ```markdown

@@ -351,9 +351,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | Symbol | Description |
 |---|---|
 | `TierAll`, `TierFast`, `TierSlow` | Accepted tier names for `SelectTier` and the `GH_AW_LINT_TIER` environment variable. |
-| `Fast`, `Slow` | Return registered analyzers in the fast or slow tier. |
 | `IsSlow` | Reports whether an analyzer name belongs to the slow tier. |
-| `SlowAnalyzerReasons` | Returns a copy of the slow-tier analyzer names and their classification reasons. |
 | `SelectTier` | Selects analyzers for a tier while preserving command-line flags for excluded analyzers; rejects flags that explicitly enable an analyzer outside the selected tier. |
 
 ## Usage Examples
@@ -560,9 +558,9 @@ This appendix is generated from the current non-test Go source files in this pac
 | Category | Count |
 |----------|------:|
 | Types | 0 |
-| Constants | 0 |
+| Constants | 3 |
 | Variables | 1 |
-| Functions and methods | 1 |
+| Functions and methods | 3 |
 | Additional symbols documented in this appendix | 0 |
 
 The sections above already mention every exported top-level symbol in the current source tree.
