@@ -33,6 +33,7 @@ describe("require-per-page-on-github-list-call", () => {
         `github.rest.search.topics({ q, per_page: 100 });`,
         `github.rest.search.topicsExtra({ q });`,
         `github.rest.other.code({ q });`,
+        `github.rest.other.compareCommits({ owner, repo, base, head });`,
         `github.rest.repos.compareCommits({ owner, repo, base, head, per_page: 100 });`,
         `github.rest.repos.compareCommitsExtra({ owner, repo, base, head });`,
         `async function f() { await github.rest.issues.listComments({ ...base }); }`,

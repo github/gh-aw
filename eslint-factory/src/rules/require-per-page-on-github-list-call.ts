@@ -6,6 +6,7 @@ const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh
 // returns a language-to-byte-count object, not a paginated list.
 const nonPaginatedRestListMethods = new Set(["repos.listLanguages"]);
 const paginatedNonListMethods = new Set(["search.issuesAndPullRequests", "search.code", "search.commits", "search.repos", "search.users", "search.topics", "search.labels", "repos.compareCommits", "repos.compareCommitsWithBasehead"]);
+const paginatedNonListMethodNames = new Set(Array.from(paginatedNonListMethods, method => method.slice(method.indexOf(".") + 1)));
 
 function memberName(member: TSESTree.MemberExpression): string | null {
   if (!member.computed && member.property.type === "Identifier") return member.property.name;
@@ -42,6 +43,7 @@ function isRestListCallee(callee: TSESTree.Node | undefined, sourceCode: TSESLin
   if (callee?.type !== "MemberExpression") return null;
   const method = memberName(callee);
   if (!method) return null;
+  if (!method.startsWith("list") && !paginatedNonListMethodNames.has(method)) return null;
   const ns = callee.object;
   let name: string | null = null;
   if (ns.type === "MemberExpression") {
