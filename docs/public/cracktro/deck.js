@@ -4248,7 +4248,6 @@
   .xsv .gng-tok { fill: none; stroke: #f0f6fc; stroke-width: 2.5; filter: drop-shadow(0 0 10px #79c0ff88); transition: transform .6s cubic-bezier(.2, .8, .2, 1), opacity .4s; }
   .xsv .gng-tok.done { opacity: 0; }
   .xsv .gng-same { fill: #79c0ff; font: 600 20px var(--sans); }
-  .gng-cap[hidden] { display: none; }
   @media (prefers-reduced-motion: reduce) { .xsv .gng-row.on .gng-hold { animation: none; opacity: 0; } .xsv .gng-row.on .gng-pass { animation: none; opacity: 1; } .xsv .gng-tok { transition: none; } }
   /* --- enterprise diagrams: distributed tracing, App permissions, token broker, webhook gateway (shared xsv vocabulary) --- */
   .xsv { position: absolute; left: 110px; top: 290px; width: 1700px; height: 700px; overflow: visible; opacity: 0; }
@@ -21865,7 +21864,8 @@
       return { p, c, k: +p.dataset.p, len: 0 };
     });
     let t0 = 0,
-      cur = -2;
+      cur = -2,
+      held = false;
     const set = k =>
       parts.forEach(q => {
         const s = +q.dataset.s,
@@ -21877,10 +21877,12 @@
       enter() {
         t0 = 0;
         cur = -2;
+        held = false;
         set(-1);
         ways.forEach(w => (w.c.style.opacity = 0));
       },
       tick(t) {
+        if (held) return 0;
         if (!t0) t0 = t;
         const e = (t - t0) % (n * every + hold),
           k = Math.min(n - 1, Math.floor(e / every));
@@ -21900,6 +21902,13 @@
           w.c.setAttribute("cy", pt.y);
         });
         return e;
+      },
+      // the last step without travelling packets, held until enter(), for the PDF export
+      still() {
+        held = true;
+        cur = n - 1;
+        set(n - 1);
+        ways.forEach(w => (w.c.style.opacity = 0));
       },
     };
   };
@@ -22008,6 +22017,7 @@
         "What: An illustrative, synthetic trace; run ids, hop ids and credits are made up. Every job in a run shares one trace id. When the triage run's dispatch_workflow safe output starts fix workflows in two other repositories (cross-repository dispatch needs allowed-repos), the aw_context input carries the trace id, the dispatching job's setup span id and the episode id, so each child's spans join the same trace and nest under that span. Each hop id is the run id plus its run attempt, and gh-aw.hop.parent_id names the immediate caller. Rerunning the timed-out web run reuses its inputs, so attempt 2 is a new hop with the same parent, in the same episode. Each cost-owning job records gh-aw.aic once; summing it over the trace gives one number.\nWhy: Multi-repository agent work otherwise looks like unrelated runs, and per-run dashboards miss the rerun. Caveat: correlation uses the shared trace id and episode attributes, not OTLP span links; deduplicate mirrored spans by trace and span id, and treat missing cost as unknown, not zero.\nWhen: Once workflows dispatch other workflows, especially across repositories.",
       enter: () => stage.enter(),
       tick: t => stage.tick(t),
+      still: () => stage.still(),
       el,
     });
   };
@@ -22026,11 +22036,9 @@
     const CODE = [
       ["jobs:"],
       ["  agent:"],
-      ["    runs-on: ubuntu-latest"],
       ["    steps:"],
       ["      - name: Checkout repository"],
       ["        uses: actions/checkout@3d3c42e… # v7.0.1", 0],
-      ["      # …"],
       ["      - name: Execute GitHub Copilot CLI"],
       ["        env:"],
       ["          GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}", 1],
@@ -22041,19 +22049,19 @@
     ];
     // [kicker, title, detail, enforced, agentic mark, ordinary-job mark]
     const GATES = [
-      ["Actions policy · enterprise / org / repo", "Allowed actions only, pinned to a full SHA", "every uses: in the lock is SHA-pinned", true, "✓", "✓"],
+      ["Actions policy · enterprise / org / repo", "Only allowed, SHA-pinned actions run", "every uses: is SHA-pinned", true, "✓", "✓"],
       ["GH_AW_* variables · gh aw env", "Org defaults: AI-credit budget, capabilities", "~ cooperative: frontmatter still wins", false, "~", "—"],
-      ["Protected environment", "Required reviewers hold the write job", "wait timer · branch policy · its secrets", true, "⏸", "✓"],
-      ["Branch ruleset", "The pull request into main needs checks", "required review · e.g. a central compile check", true, "✓", "✓"],
+      ["Protected environment", "Required reviewers hold the write job", "branch policy · its secrets", true, "⏸", "✓"],
+      ["Branch ruleset", "The pull request into main needs checks", "required review · compile check", true, "✓", "✓"],
     ];
     const RY = [50, 205, 360, 515],
       RH = 140,
       CA = 1505,
       CB = 1635;
-    const ly = i => 80 + i * 44;
+    const ly = i => 84 + i * 52;
     let g = "";
     // the lock file
-    g += `<rect class="card" x="0" y="0" width="840" height="700" rx="14"/><text class="k" x="24" y="34">illustrative · .github/workflows/triage.lock.yml</text>`;
+    g += `<rect class="card" x="0" y="0" width="840" height="700" rx="14"/><text class="k" x="24" y="34">.github/workflows/triage.lock.yml</text>`;
     CODE.forEach(([t, k], i) => {
       if (k !== undefined) {
         const c = GATES[k][3] ? B : O;
@@ -22061,7 +22069,7 @@
       }
       g += `<text class="gng-c" x="24" y="${ly(i)}"${t.trim().startsWith("#") ? ` style="fill:${G}"` : ""}>${xEsc(t).replace(/ /g, "&#160;")}</text>`;
     });
-    g += `<g class="x" data-s="3" style="--hc:${B}"><rect class="gng-pill" x="560" y="${ly(13) - 22}" width="250" height="28" rx="14"/><text class="gng-note" x="685" y="${ly(13) - 3}" text-anchor="middle">→ opens a PR into main</text></g>`;
+    g += `<g class="x" data-s="3" style="--hc:${B}"><rect class="gng-pill" x="560" y="${ly(CODE.length - 1) - 22}" width="250" height="28" rx="14"/><text class="gng-note" x="685" y="${ly(CODE.length - 1) - 3}" text-anchor="middle">→ opens a PR into main</text></g>`;
     // the gates
     g += `<text class="k" x="924" y="30">gate</text><text class="k gng-lh" x="${CA}" y="30" text-anchor="middle" style="fill:${B}">agentic job</text>`;
     g += `<text class="k gng-lh x" data-s="4" x="${CB}" y="30" text-anchor="middle" style="fill:#e6edf3">any other job</text>`;
@@ -22093,8 +22101,7 @@
     ];
     const parts = [...svg.querySelectorAll("[data-s]")];
     const tok = svg.querySelector(".gng-tok");
-    const legend = h("div", { class: "xcap gng-cap" }, h("b", {}, "Read it:"), h("span", {}, "✓ solid · enforced by GitHub"), h("span", {}, "~ dashed · cooperative default"), h("span", {}, "illustrative workflow · real lock lines"));
-    const sum = h("div", { class: "xcap gng-cap" }, h("b", {}, "Enforced:"), h("span", {}, "Actions policy"), h("span", {}, "protected environment"), h("span", {}, "branch ruleset"), h("b", {}, "Guided:"), h("span", {}, "GH_AW_DEFAULT_* · GH_AW_POLICY_*"));
+    const legend = h("div", { class: "xcap gng-cap" }, h("b", {}, "Read it:"), h("span", {}, "✓ solid · enforced"), h("span", {}, "~ dashed · cooperative default"));
     let cur = 0;
     const show = k => {
       cur = k;
@@ -22106,8 +22113,6 @@
       });
       tok.style.transform = `translateY(${RY[Math.min(k, 3)] - RY[0]}px)`;
       tok.classList.toggle("done", k >= LAST);
-      legend.hidden = k >= LAST;
-      sum.hidden = k < LAST;
       svg.setAttribute("aria-label", ARIA.slice(0, k + 1).join(" "));
     };
     const step = d => {
@@ -22123,12 +22128,11 @@
       h(
         "div",
         { class: "slide-head" },
-        h("div", { class: "kicker" }, "Governance stays in GitHub", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · SYNTHETIC WORKFLOW · REAL LOCK LINES")),
+        h("div", { class: "kicker" }, "Governance stays in GitHub", h("span", { class: "sx-tag" }, "ILLUSTRATIVE · REAL LOCK LINES")),
         h("h2", {}, letters("Agentic jobs answer to "), h("br"), letters("the same rules as any other job", "l-grad"))
       ),
       svg,
-      legend,
-      sum
+      legend
     );
     show(0);
     slides.push({
@@ -22534,6 +22538,7 @@
       tick(t) {
         stage.tick(t);
       },
+      still: () => stage.still(),
       el,
     });
   }
@@ -22614,6 +22619,10 @@
         const e = stage.tick(t),
           u = (e - 7 * EVERY) / (2 * EVERY + 4600);
         bar.style.transform = `scaleX(${u < 0 ? 1 : Math.max(0.04, 1 - u)})`;
+      },
+      still() {
+        stage.still();
+        bar.style.transform = "scaleX(1)";
       },
       el,
     });
@@ -24730,6 +24739,7 @@
         "What: Experimental, an illustrative boundary map with synthetic Jira deliveries; this is not the MCP gateway. A workflow subscribes to one provider event through on.gateway-dispatch. A hosted receiver, a gh cao research prototype that gh-aw doesn't ship, verifies each delivery's signature (the Jira connector's HMAC profile), matches it to the compiled subscription and batches one event family into one repository_dispatch. Compiled jobs then check that the sender is the approved CAO App bot and pass an OIDC admission; the runner validates the batch and derives deduplicated github.aw.context.items, which the agent treats as untrusted data.\nWhy: Some events have no Actions trigger. gh-aw checks the App provenance, not the provider signature: your deployment owns the receiver, its App and that verification, and the docs advise keeping it non-activating until that contract is enforced.\nWhen: Only if you can operate the receiver.",
       enter: () => stage.enter(),
       tick: t => stage.tick(t),
+      still: () => stage.still(),
       el,
     });
   }
