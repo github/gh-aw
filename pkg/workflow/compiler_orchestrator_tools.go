@@ -264,6 +264,10 @@ func (c *Compiler) resolveToolsConfiguration(
 	if err != nil {
 		return nil, err
 	}
+	if lspConfig, ok := tools["lsp"].(map[string]any); ok && lspConfig["agent"] == true {
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("'tools.lsp.agent: true' is deprecated. Omit 'agent' to keep native LSP enabled by default."))
+		c.IncrementWarningCount()
+	}
 	if len(lsp.mcpExtensions) > 0 && hasLSPMCP {
 		return nil, errors.New("tools.lsp.mcp conflicts with mcp-servers.lsp; rename the custom server or set tools.lsp.mcp: false")
 	}

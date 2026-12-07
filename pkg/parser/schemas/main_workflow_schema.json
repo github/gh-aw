@@ -5453,7 +5453,7 @@
         },
         "lsp": {
           "type": "object",
-          "description": "Language Server Protocol (LSP) settings for the agent, read-only MCP, and structural diffs",
+          "description": "Language Server Protocol (LSP) settings for the agent, MCP, and structural diffs",
           "properties": {
             "languages": {
               "type": "array",
@@ -5465,12 +5465,17 @@
             },
             "agent": {
               "type": "boolean",
-              "description": "Expose the configured language servers to the agent",
+              "description": "Set to false to disable native agent LSP. Explicit true is deprecated; omit this field to keep native agent LSP enabled by default.",
               "default": true
             },
             "mcp": {
               "type": "boolean",
-              "description": "Expose bounded, read-only symbol tools through a separate MCP server",
+              "description": "Expose bounded symbol navigation tools through a separate MCP server",
+              "default": false
+            },
+            "refactor": {
+              "type": "boolean",
+              "description": "Opt in to guarded semantic refactoring. Does not enable MCP by itself. A configured sandbox filesystem policy or the Cloud Hypervisor runtime keeps MCP read-only.",
               "default": false
             },
             "structural-diffs": {

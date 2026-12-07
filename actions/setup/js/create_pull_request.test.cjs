@@ -62,6 +62,23 @@ function ensureDefaultDisclosureHeaderPrompt() {
   copyPromptTemplate(promptsDir, "safe_outputs_disclosure_header.md");
 }
 
+/** @type {Promise<unknown> | undefined} */
+let pendingRetry;
+
+/** @template T @param {Promise<T>} result */
+async function runRetryTimers(result) {
+  const timers = vi.runAllTimersAsync();
+  // Vitest can cancel the test callback before the handler and timers settle.
+  pendingRetry = Promise.allSettled([result, timers]);
+  const [value] = await Promise.all([result, timers]);
+  return value;
+}
+
+async function drainRetryBeforeTeardown() {
+  await pendingRetry;
+  pendingRetry = undefined;
+}
+
 beforeEach(() => {
   cleanupCanonicalTransports();
   ensureDefaultDisclosureHeaderPrompt();
@@ -702,7 +719,8 @@ describe("create_pull_request - bundle transport shallow checkout", () => {
     delete require.cache[require.resolve("./create_pull_request.cjs")];
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await drainRetryBeforeTeardown();
     if (pushSignedSpy) {
       pushSignedSpy.mockRestore();
     }
@@ -857,10 +875,7 @@ index 0000000..abc1234
 
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ base_branch: "main", preserve_branch_name: true });
-      const resultPromise = handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {});
-
-      await vi.runAllTimersAsync();
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).not.toBe(true);
@@ -901,10 +916,7 @@ index 0000000..abc1234
 
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ base_branch: "main", preserve_branch_name: true });
-      const resultPromise = handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {});
-
-      await vi.runAllTimersAsync();
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).toBe(true);
@@ -1637,11 +1649,7 @@ index 0000000..abc1234
 
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ base_branch: "main", preserve_branch_name: true });
-      const resultPromise = handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).not.toBe(true);
@@ -1680,11 +1688,7 @@ index 0000000..abc1234
 
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ base_branch: "main", preserve_branch_name: true });
-      const resultPromise = handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).toBe(true);
@@ -3108,7 +3112,8 @@ describe("create_pull_request - configured reviewers", () => {
     delete require.cache[require.resolve("./create_pull_request.cjs")];
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await drainRetryBeforeTeardown();
     for (const key of Object.keys(process.env)) {
       if (!(key in originalEnv)) {
         delete process.env[key];
@@ -3273,12 +3278,7 @@ describe("create_pull_request - configured reviewers", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ labels: ["automation"], allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body", labels: ["automation"] }, {});
-
-      // Advance all fake timers to skip the retry delays (6s, 12s, 24s, 30s, 30s)
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", labels: ["automation"] }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).toBeUndefined();
@@ -3299,11 +3299,7 @@ describe("create_pull_request - configured reviewers", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ labels: ["automation"], allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body", labels: ["automation"] }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", labels: ["automation"] }, {}));
 
       expect(result.success).toBe(true);
       // addLabels called twice: first attempt fails, second succeeds
@@ -4712,7 +4708,8 @@ describe("create_pull_request - rate-limit retry", () => {
     delete require.cache[require.resolve("./create_pull_request.cjs")];
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await drainRetryBeforeTeardown();
     for (const key of Object.keys(process.env)) {
       if (!(key in originalEnv)) {
         delete process.env[key];
@@ -4739,11 +4736,7 @@ describe("create_pull_request - rate-limit retry", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.number).toBe(42);
@@ -4764,11 +4757,7 @@ describe("create_pull_request - rate-limit retry", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body" }, {}));
 
       // Should fall back to issue creation after PR retries are exhausted
       expect(result.success).toBe(true);
@@ -4793,11 +4782,7 @@ describe("create_pull_request - rate-limit retry", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).toBe(true);

@@ -34,7 +34,7 @@ var csharpLSPMCPBackend = lspMCPBackend{
 		return []string{csharpMCPDir + "/dotnet:/dotnet:ro", csharpMCPDir + "/roslyn:/roslyn:ro", csharpMCPDir + "/native:/csharp-native:ro"}
 	},
 	InstallSteps: func(*WorkflowData) []GitHubActionStep {
-		return []GitHubActionStep{csharpInstallStep("Install pinned Roslyn C# language server for read-only LSP MCP", csharpMCPDir)}
+		return []GitHubActionStep{csharpInstallStep("Install pinned Roslyn C# language server for LSP MCP", csharpMCPDir)}
 	},
 	MemoryMB: 2048,
 	TmpfsMB:  256,
