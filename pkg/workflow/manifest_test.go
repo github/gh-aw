@@ -467,4 +467,7 @@ Generate the daily report.`
 	if !strings.Contains(string(content), "body_imports_in_place") {
 		t.Error("Expected author prompt configuration to preserve body imports")
 	}
+	if !strings.Contains(string(content), "#   Includes:\n#     - .github/shared/editorial.md") {
+		t.Error("Expected body import in the Includes manifest")
+	}
 }

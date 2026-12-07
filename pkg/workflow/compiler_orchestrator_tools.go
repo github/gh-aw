@@ -535,6 +535,11 @@ func (c *Compiler) resolveMarkdownArtifacts(
 		for _, bodyImport := range bodyImports {
 			importPaths = append(importPaths, bodyImport.Path)
 			promptImports = append(promptImports, parser.PromptImportEntry{ImportPath: bodyImport.Path, BodyImport: true})
+			includePath := bodyImport.Path
+			if i := strings.LastIndexByte(includePath, ':'); i >= 0 && lineRangeRe.MatchString(includePath[i+1:]) {
+				includePath = includePath[:i]
+			}
+			includedMarkdownFiles = append(includedMarkdownFiles, includePath)
 		}
 	}
 	importedMarkdown := ""

@@ -183,9 +183,8 @@ Primary instructions that appear before the import.
 	}
 	lockContent := string(lockBytes)
 
-	// The macro must appear in the lock file.
-	if !strings.Contains(lockContent, "{{#runtime-import") {
-		t.Error("lock file must contain a {{#runtime-import}} macro")
+	if !strings.Contains(promptRenderPlan(t, lockContent), "{{#author-prompt .github/workflows/after-text.md}}") {
+		t.Error("prompt render config must load the author file containing the runtime import")
 	}
 
 	// The interpolation step must be present regardless of where in the chunk the macro appears.
