@@ -174,12 +174,28 @@ export const noPathStartsWithoutSeparatorRule = createRule({
 
     type PrefixWrite = { node: TSESTree.Node; value: TSESTree.Node | null; operator: string; constant: boolean };
 
+    function prefixPathMethod(node: TSESTree.Node): string | null {
+      const method = pathCallMethod(node);
+      if (method) return method;
+      if (node.type === "BinaryExpression" && node.operator === "+") return prefixPathMethod(node.left);
+      if (node.type === "TemplateLiteral") {
+        for (const expression of node.expressions) {
+          const expressionMethod = prefixPathMethod(expression);
+          if (expressionMethod) return expressionMethod;
+        }
+      }
+      return null;
+    }
+
     function prefixWrites(node: TSESTree.Identifier): PrefixWrite[] {
       const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
       if (!variable) return [];
-      const writes: PrefixWrite[] = variable.defs.flatMap(def =>
-        def.type === "Variable" && def.node.init ? [{ node: def.node, value: def.node.init, operator: def.node.id.type === "Identifier" ? "=" : "unknown", constant: def.parent.kind === "const" }] : []
-      );
+      const writes = variable.defs.flatMap<PrefixWrite>(def => {
+        if (def.type !== "Variable") return [];
+        if (def.node.init) return [{ node: def.node, value: def.node.init, operator: def.node.id.type === "Identifier" ? "=" : "unknown", constant: def.parent.kind === "const" }];
+        const parent = def.parent.parent;
+        return parent?.type === "ForInStatement" || parent?.type === "ForOfStatement" ? [{ node: parent, value: null, operator: "unknown", constant: false }] : [];
+      });
       for (const ref of variable.references) {
         if (!ref.isWrite() || ref.init) continue;
         let parent = ref.identifier.parent;
@@ -213,7 +229,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
     function isProtectedPrefix(node: TSESTree.Node, flavors: Set<string>): boolean {
       if (node.type !== "Identifier") return false;
       const writes = prefixWrites(node);
-      return writes.some(write => write.value && pathCallMethod(write.value)) && [...flavors].every(module => protectedByWrites(writes, node, module));
+      return writes.some(write => write.value && prefixPathMethod(write.value)) && [...flavors].every(module => protectedByWrites(writes, node, module));
     }
 
     function isBarePathValue(node: TSESTree.Node, followAlias = true): boolean {
@@ -227,7 +243,7 @@ export const noPathStartsWithoutSeparatorRule = createRule({
           return !protectedByWrites(writes, node, "module");
         }
         if (!value) return false;
-        const method = pathCallMethod(value);
+        const method = prefixPathMethod(value);
         if (method && ["=", "&&=", "||=", "??="].includes(write.operator)) {
           return !protectedByWrites(writes, node, method.split(":")[0], write);
         }
