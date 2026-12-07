@@ -13,6 +13,8 @@ import (
 )
 
 func TestSubIssueCloserWorkflowAddCommentTargetContract(t *testing.T) {
+	t.Parallel()
+
 	repoRoot, err := gitutil.FindGitRoot()
 	if err != nil {
 		t.Skipf("Skipping test: not in a git repository: %v", err)

@@ -167,6 +167,8 @@ func TestRunSyftOnLockFiles_CollidingImageNames(t *testing.T) {
 }
 
 func TestRunSyftOnLockFiles_NoImages(t *testing.T) {
+	t.Parallel()
+
 	// Test that we handle lock files with no container images gracefully
 	lockFile := filepath.Join(t.TempDir(), "empty.lock.yml")
 	content := `
