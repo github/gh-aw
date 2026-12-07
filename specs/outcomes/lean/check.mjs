@@ -19,13 +19,48 @@ const contractHash = "0102011e8f9396c4ddb46b497dd596c70db9d6cc39ceb9dcd9474d9a21
 const auditHash = "ba362b51cb9920b44116c894510c2618138feeb403fdf29d26a6be37a5df1944";
 const allowedAxioms = new Set(["propext", "Classical.choice", "Quot.sound"]);
 
+export function goInputPaths(root) {
+  return [
+    ...readdirSync(join(root, "pkg/cli"))
+      .filter(name => /^outcome.*\.go$/.test(name))
+      .map(name => `pkg/cli/${name}`),
+    "pkg/cli/audit_report_types.go",
+    "pkg/cli/testdata/outcome_conformance.json",
+    "pkg/errorutil/errors.go",
+    "specs/safe-output-lifecycle.md",
+    "go.mod",
+    "go.sum",
+  ].sort();
+}
+
+export function assertDifferentialCoverage(goEvents, fixtureCount) {
+  const differentialName = "TestOutcomeLeanDifferential";
+  assert(
+    goEvents.some(event => event.Action === "pass" && event.Test === differentialName),
+    "Go differential test did not pass"
+  );
+  for (let index = 0; index < fixtureCount; index++) {
+    const fixtureName = `${differentialName}/fixture-${String(index).padStart(3, "0")}`;
+    assert(
+      goEvents.some(event => event.Action === "pass" && event.Test === fixtureName),
+      `Missing passing Go differential subtest: ${fixtureName}`
+    );
+  }
+}
+
+export function recordNegativeControl(report, control, save) {
+  report.negativeControls.push(control);
+  save();
+  assert(control.rejectedAsProofCounterexample, `${control.name}: expected a proof counterexample, not a setup, syntax, or timeout failure`);
+}
+
 export function validateSources(sources) {
   assert.deepEqual(Object.keys(sources).sort(), ["Audit.lean", "Main.lean", "Outcome.lean"]);
   for (const [name, source] of Object.entries(sources)) {
     // Conservative lexical rejection supplements, but does not replace, kernel auditing.
     assert.doesNotMatch(
       source,
-      /\b(sorry|admit|axiom|unsafe|partial|opaque|native_decide|implemented_by|extern|set_option|macro|macro_rules|elab|elab_rules|run_tac|initialize|builtin_initialize|attribute|notation|infix(?:l|r)?|prefix|postfix|syntax|declare_syntax_cat|register_option|register_tactic|export)\b|\bopen\s+scoped\b/,
+      /\b(sorry|admit|axiom|unsafe|partial|opaque|native_decide|implemented_by|extern|set_option|macro|macro_rules|elab|elab_rules|run_tac|run_elab|run_cmd|command|initialize|builtin_initialize|attribute|notation|infix(?:l|r)?|prefix|postfix|syntax|declare_syntax_cat|register_option|register_tactic|export)\b|\bopen\s+scoped\b/,
       `${name}: forbidden verification escape`
     );
     const imports = [...source.matchAll(/^[ \t]*import[ \t]+(\S+)[ \t]*$/gm)].map(match => match[1]);
@@ -153,17 +188,7 @@ function main() {
     report.sha256.checker = hash(readFileSync(fileURLToPath(import.meta.url)));
     report.sha256.projector = hash(readFileSync(join(directory, "../check.mjs")));
     report.sha256.installer = hash(readFileSync(join(directory, "install.sh")));
-    const goInputs = [
-      ...readdirSync(join(root, "pkg/cli"))
-        .filter(name => /^outcome.*\.go$/.test(name))
-        .map(name => `pkg/cli/${name}`),
-      "pkg/cli/audit_report_types.go",
-      "pkg/cli/testdata/outcome_conformance.json",
-      "pkg/errorutil/errors.go",
-      "specs/safe-output-lifecycle.md",
-      "go.mod",
-      "go.sum",
-    ].sort();
+    const goInputs = goInputPaths(root);
     const lean = process.env.LEAN_BIN;
     assert(lean, "Set LEAN_BIN to the trusted checksum-verified Lean 4.24.0 installation; no automatic install or fallback");
     assert(lean.startsWith("/"), "LEAN_BIN must be absolute");
@@ -230,18 +255,7 @@ function main() {
       .split(/\r?\n/)
       .filter(Boolean)
       .map(line => JSON.parse(line));
-    const differentialName = "TestOutcomeLeanDifferential";
-    assert(
-      goEvents.some(event => event.Action === "pass" && event.Test === differentialName),
-      "Go differential test did not pass"
-    );
-    for (let index = 0; index < fixtures.length; index++) {
-      const fixtureName = `${differentialName}/fixture-${String(index).padStart(3, "0")}`;
-      assert(
-        goEvents.some(event => event.Action === "pass" && event.Test === fixtureName),
-        `Missing passing Go differential subtest: ${fixtureName}`
-      );
-    }
+    assertDifferentialCoverage(goEvents, fixtures.length);
     // Recompile deliberately broken models, never stale .olean files.
     const mutations = [
       ["existence", 'result .unknown .weak "target_exists_only"', 'result .accepted .weak "target_exists_only"'],
@@ -268,9 +282,7 @@ function main() {
         logSHA256: hash(log),
         rejectedAsProofCounterexample: !failure.error && failure.status === 1 && /unsolved goals|grind.*failed|tactic.*failed/i.test(log),
       };
-      report.negativeControls.push(control);
-      save();
-      assert(control.rejectedAsProofCounterexample, `${name}: expected a proof counterexample, not a setup, syntax, or timeout failure`);
+      recordNegativeControl(report, control, save);
     }
     report.verdict = "verified";
     save();

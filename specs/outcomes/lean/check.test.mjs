@@ -4,13 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { auditedTheorems, checkAxioms, compareResults, createOutputDirectory, extraFixtures, isDirectInvocation, validateSources } from "./check.mjs";
+import { assertDifferentialCoverage, auditedTheorems, checkAxioms, compareResults, createOutputDirectory, extraFixtures, goInputPaths, isDirectInvocation, recordNegativeControl, validateSources } from "./check.mjs";
 import { project } from "../check.mjs";
 
 const sources = () => Object.fromEntries(["Outcome.lean", "Audit.lean", "Main.lean"].map(name => [name, readFileSync(new URL(name, import.meta.url), "utf8")]));
 
 test("reviewed proof sources and closed axiom audit", () => {
   validateSources(sources());
+  assert(auditedTheorems.includes("acceptanceEvidenceMatchesReviewedContract"));
   const log = auditedTheorems.map(name => `'${name}' depends on axioms: [propext, Classical.choice, Quot.sound]`).join("\n");
   assert.equal(Object.keys(checkAxioms(log)).length, auditedTheorems.length);
   for (const axiom of ["sorryAx", "Lean.ofReduceBool", "Unauthorized.claim"]) assert.throws(() => checkAxioms(log.replace("propext", axiom)), /Unauthorized axiom/);
@@ -19,7 +20,19 @@ test("reviewed proof sources and closed axiom audit", () => {
 });
 
 test("reject proof escapes, import escapes, and weakened specifications", () => {
-  for (const escape of ["sorry", "axiom fabricated : False", "unsafe def escape := 0", "set_option debug.skipKernelTC true", "native_decide", 'notation "x" => 1', 'syntax "x" : term', "open scoped Foo"]) {
+  for (const escape of [
+    "sorry",
+    "axiom fabricated : False",
+    "unsafe def escape := 0",
+    "set_option debug.skipKernelTC true",
+    "native_decide",
+    'notation "x" => 1',
+    'syntax "x" : term',
+    "open scoped Foo",
+    "run_elab do pure ()",
+    "run_cmd pure ()",
+    "command",
+  ]) {
     const modified = sources();
     modified["Outcome.lean"] += `\n${escape}\n`;
     assert.throws(() => validateSources(modified), /forbidden verification escape/);
@@ -30,15 +43,31 @@ test("reject proof escapes, import escapes, and weakened specifications", () => 
   const indentedImport = sources();
   indentedImport["Outcome.lean"] = indentedImport["Outcome.lean"].replace("import Lean", "  import Untrusted");
   assert.throws(() => validateSources(indentedImport), /unreviewed import/);
-  const indentedDirective = sources();
-  indentedDirective["Main.lean"] += "\n  #eval 1\n";
-  assert.throws(() => validateSources(indentedDirective), /unreviewed command/);
+  for (const name of ["Outcome.lean", "Audit.lean", "Main.lean"]) {
+    const directive = sources();
+    directive[name] += "\n  \t#eval 1\n";
+    assert.throws(() => validateSources(directive), /unreviewed command/, `${name}: accepted an unreviewed directive`);
+  }
   const weakened = sources();
   weakened["Outcome.lean"] = weakened["Outcome.lean"].replace('o.state = "completed"\n  | .comment', "True\n  | .comment");
   assert.throws(() => validateSources(weakened), /Independent specification changed/);
   const missing = sources();
   missing["Audit.lean"] = missing["Audit.lean"].replace("#print axioms Outcome.readyHuman", "");
   assert.throws(() => validateSources(missing), /unreviewed command/);
+});
+
+test("pinned audit rejects reviewed-contract drift and audits its kernel equality", () => {
+  const audited = sources();
+  assert.match(audited["Audit.lean"], /AcceptanceEvidence o = reviewedAcceptanceEvidence o := rfl/);
+  assert(auditedTheorems.includes("acceptanceEvidenceMatchesReviewedContract"));
+
+  const changedPredicate = sources();
+  changedPredicate["Audit.lean"] = changedPredicate["Audit.lean"].replace('o.state = "merged"', 'o.state = "open"');
+  assert.throws(() => validateSources(changedPredicate), /Theorem signatures\/audit changed/);
+
+  const removedEquality = sources();
+  removedEquality["Audit.lean"] = removedEquality["Audit.lean"].replace("AcceptanceEvidence o = reviewedAcceptanceEvidence o := rfl", "AcceptanceEvidence o = reviewedAcceptanceEvidence o := by rfl");
+  assert.throws(() => validateSources(removedEquality), /Theorem signatures\/audit changed/);
 });
 
 test("the pinned audit proves the resolved acceptance predicate and records output privately", () => {
@@ -71,6 +100,44 @@ test("TLC verifier direct-execution guard follows symlink paths", () => {
   } finally {
     rmSync(parent, { recursive: true, force: true });
   }
+});
+
+test("Go input provenance includes evaluator/test sources and toolchain manifests", () => {
+  const root = fileURLToPath(new URL("../../../", import.meta.url));
+  const inputs = goInputPaths(root);
+  assert(inputs.some(path => /^pkg\/cli\/outcome.*\.go$/.test(path) && !path.endsWith("_test.go")));
+  assert(inputs.some(path => /^pkg\/cli\/outcome.*_test\.go$/.test(path)));
+  assert(inputs.includes("pkg/cli/testdata/outcome_conformance.json"));
+  assert(inputs.includes("go.mod"));
+  assert(inputs.includes("go.sum"));
+});
+
+test("differential gate requires the named test and every fixture subtest to pass", () => {
+  const events = [
+    { Action: "pass", Test: "TestOutcomeLeanDifferential" },
+    { Action: "pass", Test: "TestOutcomeLeanDifferential/fixture-000" },
+    { Action: "pass", Test: "TestOutcomeLeanDifferential/fixture-001" },
+  ];
+  assert.doesNotThrow(() => assertDifferentialCoverage(events, 2));
+  assert.throws(() => assertDifferentialCoverage(events.slice(1), 2), /Go differential test did not pass/);
+  assert.throws(() => assertDifferentialCoverage(events.slice(0, 2), 2), /fixture-001/);
+  assert.throws(() => assertDifferentialCoverage([...events.slice(0, 2), { Action: "skip", Test: events[2].Test }], 2), /fixture-001/);
+});
+
+test("failed negative controls are persisted before they are rejected", () => {
+  const report = { negativeControls: [] };
+  const saved = [];
+  const control = {
+    name: "timeout",
+    command: ["lean", "-o", "Outcome.olean", "Outcome.lean"],
+    exitCode: null,
+    signal: "SIGTERM",
+    error: "spawnSync lean ETIMEDOUT",
+    milliseconds: 120000,
+    rejectedAsProofCounterexample: false,
+  };
+  assert.throws(() => recordNegativeControl(report, control, () => saved.push(JSON.parse(JSON.stringify(report)))), /expected a proof counterexample/);
+  assert.deepEqual(saved[0].negativeControls[0], control);
 });
 
 test("correspondence fails on missing, reclassified, or malformed executable results", () => {
