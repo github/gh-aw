@@ -4199,7 +4199,7 @@
     .azc-s.on { animation: none; }
   }
 
-  /* --- Imports & reuse: packets carry three reviewed shared components through gh aw compile into five workflow locks; a conflicting with fails; one edit stales every importer --- */
+  /* --- Imports & reuse: packets carry three reviewed shared parts through gh aw compile to fill five workflows' imports; a new workflow reuses them with its own with: inputs; one edit reaches every importer --- */
   .imp { --lg: #d2a8ff; --k: #d2a8ff; --ok: #79c0ff; --bad: #ffa657; }
   .slide-head h2.imp-h { font-size: 62px; line-height: 1; }
   .imp-tag { display: inline-block; margin-left: 18px; padding: 5px 10px; border-radius: 6px; border: 1px solid #3d444d; font: 600 14px/1 var(--mono); letter-spacing: .14em; color: #9198a1; vertical-align: 2px; }
@@ -4208,10 +4208,7 @@
   .imp-wire { fill: none; stroke: #656c76; stroke-width: 2.5; opacity: .55; transition: stroke .4s, opacity .4s; }
   .imp-wire.on { stroke: var(--k); opacity: .8; }
   .imp-wire.stale { stroke: var(--bad); stroke-dasharray: 10 8; opacity: .95; }
-  .imp-dw { opacity: 0; }
-  .imp[data-step="2"] .imp-dw, .imp[data-step="3"] .imp-dw { opacity: .6; }
-  .imp-dw.err { stroke: var(--bad); stroke-dasharray: 4 8; opacity: .9; }
-  .imp[data-step="3"] .imp-dw { opacity: .25; }
+  .imp-wire.off { opacity: 0; }
   .imp-gate { stroke: #9198a1; stroke-width: 2; stroke-dasharray: 3 9; opacity: .6; }
   .imp-pk { fill: var(--k); stroke: #0d1117; stroke-width: 3; filter: drop-shadow(0 0 10px var(--k)); }
   .imp-pk.alt { fill: #f0f6fc; filter: drop-shadow(0 0 10px #f0f6fc); }
@@ -4229,33 +4226,33 @@
   .imp-c code { display: block; margin-top: 16px; padding: 10px 12px; border-radius: 8px; background: #161b22; font: 500 15px/1.3 var(--mono); color: #d2a8ff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .4s, background .4s; }
   .imp-c.edited { border-color: var(--k); box-shadow: 0 0 44px -12px var(--k); }
   .imp-c.edited code { background: color-mix(in srgb, var(--k) 18%, #161b22); color: #f0f6fc; }
-  .imp-w { position: absolute; left: 940px; width: 760px; height: 76px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 20px; border-radius: 14px; background: #0d1117f0; border: 1.5px solid #3d444d; opacity: 0; transition: border-color .4s, opacity .4s; }
+  .imp-w { position: absolute; left: 940px; width: 820px; height: 76px; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 0 16px 0 20px; border-radius: 14px; background: #0d1117f0; border: 1.5px solid #3d444d; opacity: 0; transition: border-color .4s, opacity .4s; }
   .active .imp-w { animation: rise .8s cubic-bezier(.2,.9,.2,1) both calc(.6s + var(--i) * .1s); }
-  .imp-w > b { width: 190px; flex: none; font: 600 19px/1 var(--mono); color: #e6edf3; white-space: nowrap; }
+  .imp-w > b { width: 212px; flex: none; font: 600 19px/1 var(--mono); color: #e6edf3; white-space: nowrap; }
   .imp-w > p { display: flex; gap: 6px; margin: 0; flex: 1; }
-  .imp-w > p span { padding: 5px 8px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--k) 45%, #3d444d); font: 500 12px/1 var(--mono); color: #c9d1d9; white-space: nowrap; }
-  .imp-lk { width: 200px; margin-left: auto; flex: none; box-sizing: border-box; padding: 9px 10px; border-radius: 8px; border: 1.5px dashed #3d444d; text-align: center; font: 600 14px/1 var(--mono); letter-spacing: .04em; color: #656c76; white-space: nowrap; transition: all .35s; }
+  .imp-w > p span { padding: 5px 8px; border-radius: 99px; border: 1px dashed #3d444d; font: 500 12px/1 var(--mono); color: #656c76; white-space: nowrap; transition: all .35s; }
+  .imp-w > p span.on { border-style: solid; border-color: color-mix(in srgb, var(--k) 60%, #3d444d); background: color-mix(in srgb, var(--k) 14%, transparent); color: #e6edf3; }
+  .imp-with .imp-w > p span.w { border-color: #f0f6fc; color: #f0f6fc; box-shadow: 0 0 18px -4px #f0f6fc; }
+  .imp-lk { width: 196px; margin-left: auto; flex: none; box-sizing: border-box; padding: 9px 10px; border-radius: 8px; border: 1.5px dashed #3d444d; text-align: center; font: 600 14px/1 var(--mono); letter-spacing: .04em; color: #656c76; white-space: nowrap; transition: all .35s; }
   .imp-w[data-st="ok"] .imp-lk { border-style: solid; border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
   .imp-w[data-st="stale"] { border-color: color-mix(in srgb, var(--bad) 60%, #3d444d); }
-  .imp-w[data-st="stale"] .imp-lk, .imp-w[data-st="err"] .imp-lk { border-color: var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
-  .imp-w[data-st="err"] { border-color: var(--bad); border-style: dashed; }
-  .imp-w[data-st="err"] > b { text-decoration: line-through; text-decoration-color: var(--bad); }
-  .imp-draft { animation: none !important; opacity: 0; border-style: dashed; }
-  .imp-draft.show { opacity: 1; }
-  .imp[data-step="3"] .imp-draft { opacity: .4; }
-  .imp-draft > p span { border-style: dashed; }
+  .imp-w[data-st="stale"] .imp-lk { border-color: var(--bad); color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .imp-new { animation: none !important; opacity: 0; border-style: dashed; }
+  .imp-new.show { opacity: 1; }
+  .imp-new[data-st="ok"], .imp-new[data-st="stale"] { border-style: solid; }
+  .imp-new > b::after { content: "NEW"; margin-left: 10px; padding: 3px 6px; border-radius: 5px; background: #f0f6fc; font: 700 11px/1 var(--mono); letter-spacing: .1em; color: #0d1117; vertical-align: 3px; }
   .imp-log { position: absolute; left: 110px; top: 912px; display: flex; align-items: baseline; gap: 22px; opacity: 0; white-space: nowrap; }
   .active .imp-log { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1s; }
   .imp-log b { font: 700 26px/1 var(--mono); color: #f0f6fc; }
-  .imp[data-step="2"] .imp-log b, .imp[data-step="3"] .imp-log b { color: var(--bad); }
+  .imp[data-step="3"] .imp-log b { color: var(--bad); }
   .imp-log i { font: italic 700 30px/1 var(--sans); color: var(--k); }
   .imp-rules { position: absolute; left: 110px; top: 966px; display: flex; align-items: center; gap: 10px; opacity: 0; }
   .active .imp-rules { animation: rise .8s cubic-bezier(.2,.9,.2,1) both 1.1s; }
   .imp-rules small { margin-right: 6px; white-space: nowrap; font: 600 14px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: #9198a1; }
   .imp-rules span { padding: 6px 12px; border-radius: 99px; border: 1.5px solid #3d444d; background: #161b22; font: 500 14px/1 var(--mono); color: #9198a1; white-space: nowrap; transition: all .35s; }
   .imp-rules span.on { border-color: var(--k); color: #f0f6fc; background: color-mix(in srgb, var(--k) 14%, #161b22); }
-  .imp[data-step="2"] .imp-rules span.on, .imp[data-step="3"] .imp-rules span.on { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, #161b22); }
-  @media (prefers-reduced-motion: reduce) { .imp-wire, .imp-lk, .imp-c, .imp-rules span { transition: none; } }
+  .imp[data-step="3"] .imp-rules span.on { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, #161b22); }
+  @media (prefers-reduced-motion: reduce) { .imp-wire, .imp-lk, .imp-c, .imp-rules span, .imp-w > p span { transition: none; } }
   /* Skills: a pull request marked ready calls Matt; its pinned skills install on demand, the session trace (UAS, exported to OpenTelemetry) records the skill the agent invoked, and one purple wire joins it to the review comment the next agent fixes */
   .skl { --lg: #d2a8ff; --k: #d2a8ff; }
   .skl .slide-head h2 { font-size: 80px; line-height: .95; }
@@ -15956,7 +15953,7 @@
     });
   }
 
-  // Imports & reuse: review a component once; every workflow that imports it inherits it. Packets travel from three reviewed shared components through gh aw compile into five synthetic workflow locks; a draft importing one component twice with different with values fails to compile; one reviewed edit marks all five importing locks stale until recompiled
+  // Imports & reuse: compose workflows from shared parts; review once, reuse everywhere. Packets carry three reviewed shared parts through gh aw compile into five synthetic workflows, filling each one's declared imports; a new workflow is three import lines that reuse the same parts with its own with: inputs; one reviewed edit reaches all six importers, whose locks stay stale until recompiled
   {
     resetIndex();
     // [file, frontmatter line (step < 3), frontmatter line after the edit]
@@ -15966,26 +15963,26 @@
       ["shared/mcp/serena.md", "import-schema: { languages: array }"],
     ];
     const CY = [75, 270, 465];
-    // [workflow, imported component indexes, lock hash; draft imports serena twice]
+    // [workflow, imports as [part index, chip label, has with: inputs], lock hash]; the last row is the new workflow
     const WFS = [
-      ["triage.md", [0, 1], "3f9a"],
-      ["docs-healer.md", [0, 1], "b71c"],
-      ["release-notes.md", [0], "08de"],
-      ["dep-audit.md", [0, 1, 2], "e45b"],
-      ["weekly-digest.md", [0], "5ac2"],
+      ["triage.md", [[0, "safe-outputs"], [1, "network"]], "3f9a"],
+      ["docs-healer.md", [[0, "safe-outputs"], [1, "network"]], "b71c"],
+      ["release-notes.md", [[0, "safe-outputs"]], "08de"],
+      ["dep-audit.md", [[0, "safe-outputs"], [1, "network"], [2, "serena · go", 1]], "e45b"],
+      ["weekly-digest.md", [[0, "safe-outputs"]], "5ac2"],
+      ["py-lint.md", [[0, "safe-outputs"], [1, "network"], [2, "serena · python", 1]], "9d21"],
     ];
-    const SHORT = ["safe-outputs", "network", "serena"];
+    const N = WFS.length - 1;
     const WX = 940,
       WY = i => 40 + i * 92,
-      GATE = 720,
-      N = WFS.length;
-    const RULES = ["safe-outputs · once", "network · union", "mcp-servers · first wins", "permissions · validate only", "same file, new with → ✕", "hash covers imports"];
-    const RULES_ON = [[], [0, 1, 2, 3], [4], [5]];
+      GATE = 720;
+    const RULES = ["tools · deep merge", "network · union", "safe-outputs · once each", "mcp-servers · first wins", "with: · typed inputs", "owner/repo/…@ref · pinned", "hash covers imports"];
+    const RULES_ON = [[], [0, 1, 2, 3], [4], [6]];
     const LOGS = [
-      ["3 shared components · no on: · each reviewed once", ""],
-      ["5 workflows compiled · every lock inherits the reviewed fields", ""],
-      ["draft.md rejected · serena.md imported twice with different with", ""],
-      ["1 reviewed edit → 5 importing locks stale until recompiled", "Who keeps them current?"],
+      ["3 shared parts · no on: · each reviewed once", ""],
+      ["5 workflows composed from 3 parts · 9 imports, 0 copies", ""],
+      ["py-lint.md: 3 import lines · serena reused with languages: [python]", ""],
+      ["1 reviewed edit reaches 6 workflows · locks stale until recompiled", "Who keeps them current?"],
     ];
     const LAST = 3;
 
@@ -15997,15 +15994,14 @@
       c.stamp = stamp;
       return c;
     });
-    const mkRow = (name, chips, i) => {
+    const rows = WFS.map(([name, imps], i) => {
       const lk = h("span", { class: "imp-lk" }, "not compiled");
-      const r = h("div", { class: "imp-w", "--i": i, style: { top: `${WY(i) - 38}px` } }, h("b", {}, name), h("p", {}, chips.map(c => h("span", {}, c))), lk);
+      const chips = imps.map(([, label, w]) => h("span", { class: w ? "w" : "" }, label));
+      const r = h("div", { class: `imp-w${i === N ? " imp-new" : ""}`, "--i": i, style: { top: `${WY(i) - 38}px` } }, h("b", {}, name), h("p", {}, chips), lk);
       r.lk = lk;
+      r.chips = chips;
       return r;
-    };
-    const rows = WFS.map(([name, imps], i) => mkRow(name, imps.map(k => SHORT[k]), i));
-    const draft = mkRow("draft.md", ["serena with: go", "serena with: python"], N);
-    draft.classList.add("imp-draft");
+    });
 
     const NS = "http://www.w3.org/2000/svg";
     const svgEl = (tag, attrs) => {
@@ -16016,8 +16012,7 @@
     const svg = svgEl("svg", { class: "imp-svg", viewBox: "0 0 1700 600", width: 1700, height: 600 });
     const curve = (y1, y2) => `M460 ${y1} C ${GATE} ${y1} ${GATE} ${y2} ${WX} ${y2}`;
     const wires = [];
-    WFS.forEach(([, imps], j) => imps.forEach(k => wires.push({ k, j, p: svg.appendChild(svgEl("path", { class: "imp-wire", d: curve(CY[k], WY(j)) })) })));
-    const draftWire = svg.appendChild(svgEl("path", { class: "imp-wire imp-dw", d: curve(CY[2], WY(N)) }));
+    WFS.forEach(([, imps], j) => imps.forEach(([k], n) => wires.push({ k, j, n, p: svg.appendChild(svgEl("path", { class: "imp-wire", d: curve(CY[k], WY(j)) })) })));
     svg.appendChild(svgEl("line", { class: "imp-gate", x1: GATE, y1: 0, x2: GATE, y2: 548 }));
     const dots = svg.appendChild(svgEl("g", {}));
     const gateTag = h("div", { class: "imp-gt" }, h("b", {}, "gh aw compile"), h("span", {}, "merge by field rule · hash into the lock"));
@@ -16030,28 +16025,28 @@
       h(
         "div",
         { class: "slide-head" },
-        h("div", { class: "kicker" }, "Imports & reuse · shared components", h("span", { class: "imp-tag" }, "ILLUSTRATIVE · SYNTHETIC WORKFLOWS")),
-        h("h2", { class: "imp-h" }, h("span", { class: "line" }, letters("Review a component once; ")), h("br"), h("span", { class: "line" }, letters("every workflow that imports it ", ""), letters("inherits it", "l-grad")))
+        h("div", { class: "kicker" }, "Imports & reuse · composition", h("span", { class: "imp-tag" }, "ILLUSTRATIVE · SYNTHETIC WORKFLOWS")),
+        h("h2", { class: "imp-h" }, h("span", { class: "line" }, letters("Compose workflows from shared parts: ")), h("br"), h("span", { class: "line" }, letters("review once, ", ""), letters("reuse everywhere", "l-grad")))
       ),
-      h("div", { class: "imp-body" }, svg, gateTag, comps, rows, draft),
+      h("div", { class: "imp-body" }, svg, gateTag, comps, rows),
       log,
-      h("div", { class: "imp-rules" }, h("small", {}, "Merge rules"), rules)
+      h("div", { class: "imp-rules" }, h("small", {}, "How parts compose"), rules)
     );
     const ARIA = [
-      "Three shared components without triggers, each marked reviewed; five workflows import them and are not yet compiled.",
-      "Compilation carries each reviewed component into the five workflow locks, each with its own hash.",
-      "A draft workflow imports serena.md twice with different with values and fails with an import conflict.",
-      "One reviewed edit to shared/safe-outputs.md marks all five importing locks stale until they are recompiled.",
+      "Three shared parts without triggers, each marked reviewed; five workflows declare which parts they import and are not yet compiled.",
+      "Compilation fills each workflow with the reviewed parts it imports: nine imports, no copies, each lock with its own hash.",
+      "A new workflow, py-lint.md, is three import lines; it reuses serena.md with languages python where dep-audit.md uses go.",
+      "One reviewed edit to shared/safe-outputs.md reaches all six importing workflows; their locks stay stale until recompiled.",
     ];
 
     let step = 0,
       t0 = 0,
-      packets = [],
-      lockState = [];
+      packets = [];
     const setLock = (r, st, hash) => {
       r.dataset.st = st;
-      r.lk.textContent = st === "ok" ? `✓ sha256:${hash}…` : st === "stale" ? "⟳ STALE · recompile" : st === "err" ? "✕ COMPILE ERROR" : "not compiled";
+      r.lk.textContent = st === "ok" ? `✓ sha256:${hash}…` : st === "stale" ? "⟳ STALE · recompile" : "not compiled";
     };
+    const composedAt = j => (j === N ? 2 : 1);
     // final state of a step, with no packets in flight
     const draw = st => {
       el.dataset.step = st;
@@ -16061,11 +16056,14 @@
         c.code.textContent = edited ? COMPS[0][2] : COMPS[i][1];
         c.stamp.textContent = edited ? "✎ RE-REVIEWED" : "✓ REVIEWED";
       });
-      rows.forEach((r, j) => setLock(r, st === 0 ? "none" : st === 3 ? "stale" : "ok", WFS[j][2]));
-      draft.classList.toggle("show", st >= 2);
-      setLock(draft, st >= 2 ? "err" : "none");
-      wires.forEach(w => w.p.setAttribute("class", `imp-wire${st >= 1 ? " on" : ""}${st === 3 && w.k === 0 ? " stale" : ""}`));
-      draftWire.setAttribute("class", `imp-wire imp-dw${st >= 2 ? " err" : ""}`);
+      rows.forEach((r, j) => {
+        const on = st >= composedAt(j);
+        r.classList.toggle("show", j < N || st >= 2);
+        r.chips.forEach(c => c.classList.toggle("on", on));
+        setLock(r, !on ? "none" : st === 3 ? "stale" : "ok", WFS[j][2]);
+      });
+      el.classList.toggle("imp-with", st === 2);
+      wires.forEach(w => w.p.setAttribute("class", `imp-wire${w.j === N && st < 2 ? " off" : ""}${st >= composedAt(w.j) ? " on" : ""}${st === 3 && w.k === 0 ? " stale" : ""}`));
       rules.forEach((r, i) => r.classList.toggle("on", RULES_ON[st].includes(i)));
       log.firstChild.textContent = LOGS[st][0];
       log.lastChild.textContent = LOGS[st][1];
@@ -16079,6 +16077,13 @@
       const c = dots.appendChild(svgEl("circle", { r: 9, class: `imp-pk ${cls}`, cx: -50, cy: -50 }));
       packets.push({ path, at, dur: 1100, c, arrive, len: path.getTotalLength(), done: false });
     };
+    // a part lands in a workflow: its wire lights, its chip fills, and the last import seals the lock
+    const land = (w, i) => {
+      w.p.setAttribute("class", "imp-wire on");
+      rows[w.j].chips[w.n].classList.add("on");
+      if (w.n === WFS[w.j][1].length - 1) setLock(rows[w.j], "ok", WFS[w.j][2]);
+      sfx.pop(i % 8);
+    };
     // animate the transition into step st: show the previous state, then let packets deliver the new one
     const play = st => {
       clear();
@@ -16089,21 +16094,16 @@
       rules.forEach((r, i) => r.classList.toggle("on", RULES_ON[st].includes(i)));
       if (st === 1) {
         sfx.compile();
-        wires.forEach((w, n) =>
-          packet(w.p, 150 + w.j * 260 + w.k * 90, "", () => {
-            w.p.setAttribute("class", "imp-wire on");
-            if (WFS[w.j][1][WFS[w.j][1].length - 1] === w.k) setLock(rows[w.j], "ok", WFS[w.j][2]);
-            sfx.pop(n % 8);
-          })
-        );
+        wires.filter(w => w.j < N).forEach((w, i) => packet(w.p, 150 + w.j * 260 + w.k * 90, "", () => land(w, i)));
       } else if (st === 2) {
-        draft.classList.add("show");
-        packet(draftWire, 400, "", () => sfx.key(0.7));
-        packet(draftWire, 900, "alt", () => {
-          draftWire.setAttribute("class", "imp-wire imp-dw err");
-          setLock(draft, "err");
-          sfx.bug();
-        });
+        rows[N].classList.add("show");
+        el.classList.add("imp-with");
+        wires
+          .filter(w => w.j === N)
+          .forEach((w, i) => {
+            w.p.setAttribute("class", "imp-wire");
+            packet(w.p, 350 + i * 220, w.k === 2 ? "alt" : "", () => land(w, i + 3));
+          });
       } else if (st === 3) {
         comps[0].classList.add("edited");
         comps[0].code.textContent = COMPS[0][2];
@@ -16111,8 +16111,8 @@
         sfx.review();
         wires
           .filter(w => w.k === 0)
-          .forEach((w, n) =>
-            packet(w.p, 700 + n * 160, "stale", () => {
+          .forEach((w, i) =>
+            packet(w.p, 700 + i * 160, "stale", () => {
               w.p.setAttribute("class", "imp-wire on stale");
               setLock(rows[w.j], "stale");
               sfx.key(0.6);
@@ -16147,7 +16147,7 @@
       id: "imports-and-reuse",
       key: "imports",
       notes:
-        "What: An illustrative example with synthetic workflows and hashes. A Markdown file without an on: trigger is a shared component: validated, never compiled alone. Workflows import it by path, with typed with: inputs, or from another repository at a pinned ref. Compiling merges each field by its own rule into every importer's lock; permissions are only validated. Importing the same file twice with different with: values is a compile error. The lock's hash covers every import, so one edit to a component leaves every importer stale until it is recompiled.\nWhy: Review safe outputs, network rules or tools once, and every workflow that imports them inherits the reviewed version.\nWhen: Extract a component once two workflows need the same setup; recompile importers after changing it.",
+        "What: An illustrative example with synthetic workflows and hashes. A Markdown file without an on: trigger is a shared part: validated, never compiled alone. A workflow is composed by listing the parts it imports: by path, with typed with: inputs, or from another repository at a pinned ref. Compiling merges each field by its own rule (tools deep-merge, network unions, safe outputs once each, the first MCP server wins) into the workflow's lock, and the lock's hash covers every import. A new workflow can be a few import lines that reuse the same parts with its own inputs. Editing a part reaches every importer at its next compile; until then their locks are stale.\nWhy: Composition replaces copy-paste: safe outputs, network rules and tools are reviewed once and reused everywhere, so a fix lands in one file instead of many.\nWhen: Extract a part once two workflows need the same setup; give it an import-schema when callers need variations; recompile importers after changing it.",
       enter(dir) {
         go(dir < 0 ? LAST : 0, false);
       },
