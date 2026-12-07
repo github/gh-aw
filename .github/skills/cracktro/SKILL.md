@@ -25,6 +25,7 @@ A dependency-free deck of horizontal bands, published at the layout's `url`. The
 
 ## Agent navigation and maintenance (mandatory)
 
+- A `#### Frozen` field (front matter, first; its reason) locks a slide: automatic passes (ranking, remakes, reorders, regularization) never edit, move or remake it; only an explicit request naming it does.
 - Find slides in `slides.md` by Id; link them as `#<id>` (stable; never `#N`, the layout is two-dimensional). Read the Summary before opening `deck.js`.
 - When you add, remove, move, rename a slide or change its message, update its `slides.md` section (Summary, Keywords, Captions and any Visualization) in the same change. Summaries are public, durable takeaways without aging counts or dates; band headers start `Band header (<band>):`. Keywords are required, comma-separated, accurate search terms (synonyms, acronyms, option and pattern names); JSON-LD publishes them and the deck's `/` search matches them.
 - Adding a slide or changing its Captions requires its recorded voice in the same change (test-enforced): follow `voice.md` "When slides or captions change" (`voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python" --slides <id>`; see [venv setup](voice.md#setup-once-per-machine); `check` must print "voice track in sync") and commit `voice/<id>.webm` with `voice/index.js`. Removing or renaming a slide removes or renames its clip. Only if the build is blocked, say so in the PR.
@@ -41,7 +42,7 @@ gh-aw's layout shown; substitute your `deck` and `slides`.
 - `docs/public/cracktro/runtime.js`: talk-agnostic `window.CracktroDeck` runtime (stage, chrome, band headers, navigation, search, map, background), vendored from `engine/`; edit both identically (test-enforced). Keep talk content out.
 - `docs/public/cracktro/deck.js`: about 950 KB: deck CSS, slides, prompts, themes, bands, synth. **Never read it whole.** `grep -n` `// ---------- <section> ----------` and `// <Slide title>` markers, then `view_range`.
 - `docs/public/cracktro/assets/avatars/{mona,ducky}.jpg` and `mona-full.png` (full-body Mona): the only assets a test allows. Diagrams are inline SVG in `deck.js`.
-- `.github/skills/cracktro/slides.md`: ordered slides: Heading, Notes (`illustrative` or empty), Summary, Keywords, Captions, optional agent-only Visualization; band headers included.
+- `.github/skills/cracktro/slides.md`: ordered slides: Heading, optional Frozen (lock reason), Notes (`illustrative` or empty), Summary, Keywords, Captions, optional agent-only Visualization; band headers included.
 
 Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`deck.js` markers, helpers, `create` options), `## Slide object` (fields, hooks; test-enforced `experimental` labels).
 

@@ -4,6 +4,8 @@ Rank every slide by storytelling quality, then pick the N worst for a remake. Th
 
 Tools in `story/`: `rank-extract.js` (page-side extractor and capturer, `window.CracktroRank`), `receive.mjs` (loopback receiver saving what the page POSTs) and `rank.mjs` (`signals` and `rank` CLI; tests in `rank.test.mjs`).
 
+**Frozen slides**: a `slides.md` section with a `#### Frozen` field (its reason) is locked. Rank it for context if you like, but `rank.mjs` marks it `frozen` and `--worst` skips it; never select it for a remake, edit its code, Captions or voice, or move it in a band arc pass. Only an explicit request naming the slide unlocks it.
+
 ## Procedure
 
 1. **Extract** what each slide shows at its first and last step. Serve the repository root (so the extractor is fetchable) and open the deck in the browser canvas:

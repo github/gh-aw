@@ -1762,38 +1762,17 @@ token efficiency, security, least privilege, token waste, attack surface, agent 
 
 #### Summary
 
-Band header (Agentic Engineering): skip needless runs and give agents memory, hand-offs, expiry, search and measurement.
+Band header (Agentic Engineering): an agent is a loop around a model; engineer what surrounds it: the providers, tools and code it reaches, when it runs or skips, what it remembers and hands off, and how its session is measured.
 
 #### Keywords
 
-engineering, memory, handoffs, search, measurement
+engineering, agentic engineering, agent loop, providers, tools, context, scheduling, memory, handoffs, search, measurement
 
 #### Captions
 
 - Up next, the Agentic Engineering section.
-- We cover skipping needless runs, and giving agents memory, hand-offs, expiry, search and measurement.
-- The nuts and bolts of agents that work well together.
-
-### Unified Agent Session {#unified-agent-session}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
-
-#### Keywords
-
-UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
-
-#### Captions
-
-- Every run leaves one shared record behind: the unified agent session.
-- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
-- And what reads that file?
-- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
+- At its core an agent is a loop. Everything else is engineering around that loop.
+- What it can reach, when it runs, what it remembers, and how you measure it: the nuts and bolts of agents that work well.
 
 ### An Agent Is a Loop {#agent-is-a-loop}
 
@@ -1815,27 +1794,6 @@ agent loop, agentic loop, engine loop, tool calling, tool use, function calling,
 - The model is stateless, so every request resends the whole history, and a long tool log is paid for again on every later turn.
 - So what makes that affordable?
 - Prompt caching bills a matching prefix at a lower rate when it hits, though hits are never guaranteed, and real engines add compaction, permissions, hooks and subagents on top.
-
-### Agents that debug agents {#agents-that-debug-agents}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-The agentic-workflows MCP server exposes logs, audit and audit-diff so any agent can debug, audit and optimize other workflows from unified sessions.
-
-#### Keywords
-
-debugging, logs, audit, audit-diff, MCP server, troubleshooting, show evidence
-
-#### Captions
-
-- It sounds like science fiction, but it is here: agents that debug agents.
-- The agentic-workflows MCP server exposes logs, audit and audit-diff tools to any agent.
-- So any agent can investigate another workflow's problems?
-- Exactly. It can debug, audit and optimize other workflows straight from their unified sessions.
 
 ### Any agent, any provider {#any-agent-any-provider}
 
@@ -1902,191 +1860,6 @@ Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist
 - And the keys for those servers, where do they live?
 - The gateway adds them outside the sandbox and logs every call for audit. Writes only become proposals for the safe-outputs job.
 
-### Don’t Run the Agent {#dont-run-the-agent}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-The cheapest agent call is the one never made: cheap deterministic gates from triggers to noop short-circuits run first, and an experimental model-based skip decision only when necessary.
-
-#### Keywords
-
-skip, gates, noop, skip-if, pre-activation, cheap checks, show evidence
-
-#### Captions
-
-- My top money-saving tip is a simple one: do not run the agent.
-- The cheapest agent call is the one never made. Cheap deterministic gates, from triggers to noop short-circuits, run first.
-- And what if those cheap gates cannot decide on their own?
-- Only then, if necessary, an experimental model-based skip decision steps in. Cheap checks first, agents last.
-
-### It’s ok to say no(op) {#its-ok-to-noop}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-When there is nothing to do an agent calls the noop safe output instead of inventing work, and when a run goes wrong it reports the missing tool, missing data or incomplete run rather than faking a result. Measured runs of gh-aw itself, counted with gh aw audit, show how often each honest outcome occurs.
-
-#### Keywords
-
-noop, no-op, hallucination, report_missing_tool, report_missing_data, report_incomplete, missing tool, missing data, honest failure, diagnostics, gh aw audit, measured, show evidence
-
-#### Captions
-
-- Here's a lesson in honesty: sometimes the best thing an agent can do is nothing at all.
-- When there is nothing to do, the agent calls the noop safe output instead of inventing an issue or a fake finding.
-- And when a run hits a wall, say a missing tool, missing data or a crashed server?
-- It reports exactly that, missing tool, missing data or incomplete, instead of faking a result. Silence never counts as a noop.
-
-### Fuzzy schedules {#fuzzy-schedules}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
-
-#### Keywords
-
-cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
-
-#### Captions
-
-- Traffic report for your workflows: fuzzy schedules are keeping the roads clear.
-- A daily schedule hashes each workflow to its own stable, off-peak time, so runs never spike together.
-- Clever. Does every kind of schedule get scattered like that?
-- Most do, though raw cron stays fixed. The All You Can Eat pattern wakes often but skips while its last output is open.
-
-### Week of daily runs {#week-of-daily-runs}
-
-#### Summary
-
-A measured week of gh-aw's daily workflows by weekday and UTC hour shows the fuzzy scatter at fleet scale: nothing runs at 00 or 01 UTC, the quiet 02 to 05 UTC hours carry the most, weekends lighten as weekday-only reports drop out, and no hour holds more than a small share of the fleet.
-
-#### Keywords
-
-schedule, heatmap, UTC, weekday, fleet, runs, load
-
-#### Captions
-
-- We have the numbers on a measured week of gh-aw's own daily workflows.
-- Plotted by weekday and UTC hour, the fuzzy scatter shows up at fleet scale. The earliest hours after midnight stay empty.
-- So where does the load actually land during the week?
-- The quiet early-morning UTC hours carry the most, weekends lighten, and no hour holds more than a small share.
-
-### Agent memory {#agent-memory}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Configured memories are restored read-only into each run, and trusted jobs persist cache, repository, comment and ledger memory afterward.
-
-#### Keywords
-
-memory, cache-memory, repo-memory, persistence, state, show evidence
-
-#### Captions
-
-- Can agents remember things between runs? Let's get into the details.
-- Configured memories are restored read-only into each run, so the agent starts with what it knew before.
-- Read-only, you say? Then who saves the new memories afterward?
-- Trusted jobs persist cache, repository, comment and ledger memory after the run. The agent never writes directly.
-
-### Memory with a History {#memory-with-a-history}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Ledgers keep append-only records on their own branch, agents read a disposable SQLite projection and request changes, and trusted jobs validate and append them.
-
-#### Keywords
-
-ledger, SQLite, append-only, branch, history, state, show evidence
-
-#### Captions
-
-- Next up, agent memory that keeps its receipts.
-- Ledgers keep append-only records on their own branch. Agents read a disposable SQLite projection of them.
-- So can an agent quietly rewrite that history, then?
-- No. Agents only request changes, and trusted jobs validate and append them. History stays intact.
-
-### Durable execution {#durable-execution}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Experimental: when the agent calls the request-continuation safe output with hints, its native session is checkpointed and the next run is dispatched, which restores the session and continues instead of starting over.
-
-#### Keywords
-
-request-continuation, request_continuation, safe outputs, durable, resume, checkpoint, continuation, hints, dispatch, aw_context, chain, max, session, experimental, show evidence
-
-#### Captions
-
-- Experimental, and very welcome: agents that pick up where they left off.
-- When the work outgrows one run, the agent requests continuation and leaves hints for its successor.
-- So the next run does not start from scratch?
-- Right, it restores the session, reads the hints and carries on. No request, no checkpoint: the chain stops.
-
-### Agents Trigger Agents {#agents-trigger-agents}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Agents chain through safe-output dispatches with typed inputs and completion signals, each running inside its own workflow run.
-
-#### Keywords
-
-dispatch, workflow_dispatch, chaining, orchestration, call workflow, show evidence
-
-#### Captions
-
-- Chain reaction: agents are now triggering other agents.
-- They chain through safe-output dispatches, with typed inputs and completion signals passed along.
-- Does that mean one giant run doing everything?
-- No, each agent runs inside its own workflow run. Orchestration without one big tangle.
-
-### Ephemerals {#ephemerals}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Safe outputs carry their own end, so old reports, discussions, comments and drafts close or collapse automatically and human attention is protected.
-
-#### Keywords
-
-expires, expiry, close, cleanup, hide, noise, show evidence
-
-#### Captions
-
-- Good news for your notifications: some safe outputs now come with an expiry date.
-- Old reports, discussions, comments and drafts close or collapse automatically when their time is up.
-- So that means less clutter in everyone's inbox, then?
-- Exactly. Safe outputs carry their own end, and human attention is protected from the noise.
-
 ### Index & search {#index-and-search}
 
 #### Notes
@@ -2103,7 +1876,7 @@ search index, retrieval, tokens, query, experimental, show evidence
 
 #### Captions
 
-- One more experimental feature before we go: search for your agents.
+- The model can reach tools, but what about the code itself? An experimental answer: search for your agents.
 - A non-agentic job builds a search index, and the agent gets read-only query access to it.
 - Why not just let the agent read the files?
 - Reading whole files burns tokens. Querying the index cuts that cost while keeping the agent read-only.
@@ -2232,6 +2005,233 @@ instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prom
 - And when the same rule lives in three files?
 - It keeps one home and links to it, splits files that grow too long, and opens a pull request, or does nothing when all is clean.
 
+### Fuzzy schedules {#fuzzy-schedules}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
+
+#### Keywords
+
+cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
+
+#### Captions
+
+- Traffic report for your workflows: fuzzy schedules are keeping the roads clear.
+- A daily schedule hashes each workflow to its own stable, off-peak time, so runs never spike together.
+- Clever. Does every kind of schedule get scattered like that?
+- Most do, though raw cron stays fixed. The All You Can Eat pattern wakes often but skips while its last output is open.
+
+### Week of daily runs {#week-of-daily-runs}
+
+#### Summary
+
+A measured week of gh-aw's daily workflows by weekday and UTC hour shows the fuzzy scatter at fleet scale: nothing runs at 00 or 01 UTC, the quiet 02 to 05 UTC hours carry the most, weekends lighten as weekday-only reports drop out, and no hour holds more than a small share of the fleet.
+
+#### Keywords
+
+schedule, heatmap, UTC, weekday, fleet, runs, load
+
+#### Captions
+
+- We have the numbers on a measured week of gh-aw's own daily workflows.
+- Plotted by weekday and UTC hour, the fuzzy scatter shows up at fleet scale. The earliest hours after midnight stay empty.
+- So where does the load actually land during the week?
+- The quiet early-morning UTC hours carry the most, weekends lighten, and no hour holds more than a small share.
+
+### Don’t Run the Agent {#dont-run-the-agent}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The cheapest agent call is the one never made: cheap deterministic gates from triggers to noop short-circuits run first, and an experimental model-based skip decision only when necessary.
+
+#### Keywords
+
+skip, gates, noop, skip-if, pre-activation, cheap checks, show evidence
+
+#### Captions
+
+- My top money-saving tip is a simple one: do not run the agent.
+- The cheapest agent call is the one never made. Cheap deterministic gates, from triggers to noop short-circuits, run first.
+- And what if those cheap gates cannot decide on their own?
+- Only then, if necessary, an experimental model-based skip decision steps in. Cheap checks first, agents last.
+
+### It’s ok to say no(op) {#its-ok-to-noop}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+When there is nothing to do an agent calls the noop safe output instead of inventing work, and when a run goes wrong it reports the missing tool, missing data or incomplete run rather than faking a result. Measured runs of gh-aw itself, counted with gh aw audit, show how often each honest outcome occurs.
+
+#### Keywords
+
+noop, no-op, hallucination, report_missing_tool, report_missing_data, report_incomplete, missing tool, missing data, honest failure, diagnostics, gh aw audit, measured, show evidence
+
+#### Captions
+
+- Here's a lesson in honesty: sometimes the best thing an agent can do is nothing at all.
+- When there is nothing to do, the agent calls the noop safe output instead of inventing an issue or a fake finding.
+- And when a run hits a wall, say a missing tool, missing data or a crashed server?
+- It reports exactly that, missing tool, missing data or incomplete, instead of faking a result. Silence never counts as a noop.
+
+### Agent memory {#agent-memory}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Configured memories are restored read-only into each run, and trusted jobs persist cache, repository, comment and ledger memory afterward.
+
+#### Keywords
+
+memory, cache-memory, repo-memory, persistence, state, show evidence
+
+#### Captions
+
+- Can agents remember things between runs? Let's get into the details.
+- Configured memories are restored read-only into each run, so the agent starts with what it knew before.
+- Read-only, you say? Then who saves the new memories afterward?
+- Trusted jobs persist cache, repository, comment and ledger memory after the run. The agent never writes directly.
+
+### Memory with a History {#memory-with-a-history}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Ledgers keep append-only records on their own branch, agents read a disposable SQLite projection and request changes, and trusted jobs validate and append them.
+
+#### Keywords
+
+ledger, SQLite, append-only, branch, history, state, show evidence
+
+#### Captions
+
+- Next up, agent memory that keeps its receipts.
+- Ledgers keep append-only records on their own branch. Agents read a disposable SQLite projection of them.
+- So can an agent quietly rewrite that history, then?
+- No. Agents only request changes, and trusted jobs validate and append them. History stays intact.
+
+### Durable execution {#durable-execution}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental: when the agent calls the request-continuation safe output with hints, its native session is checkpointed and the next run is dispatched, which restores the session and continues instead of starting over.
+
+#### Keywords
+
+request-continuation, request_continuation, safe outputs, durable, resume, checkpoint, continuation, hints, dispatch, aw_context, chain, max, session, experimental, show evidence
+
+#### Captions
+
+- Experimental, and very welcome: agents that pick up where they left off.
+- When the work outgrows one run, the agent requests continuation and leaves hints for its successor.
+- So the next run does not start from scratch?
+- Right, it restores the session, reads the hints and carries on. No request, no checkpoint: the chain stops.
+
+### Agents Trigger Agents {#agents-trigger-agents}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agents chain through safe-output dispatches with typed inputs and completion signals, each running inside its own workflow run.
+
+#### Keywords
+
+dispatch, workflow_dispatch, chaining, orchestration, call workflow, show evidence
+
+#### Captions
+
+- Chain reaction: agents are now triggering other agents.
+- They chain through safe-output dispatches, with typed inputs and completion signals passed along.
+- Does that mean one giant run doing everything?
+- No, each agent runs inside its own workflow run. Orchestration without one big tangle.
+
+### Ephemerals {#ephemerals}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Safe outputs carry their own end, so old reports, discussions, comments and drafts close or collapse automatically and human attention is protected.
+
+#### Keywords
+
+expires, expiry, close, cleanup, hide, noise, show evidence
+
+#### Captions
+
+- Good news for your notifications: some safe outputs now come with an expiry date.
+- Old reports, discussions, comments and drafts close or collapse automatically when their time is up.
+- So that means less clutter in everyone's inbox, then?
+- Exactly. Safe outputs carry their own end, and human attention is protected from the noise.
+
+### Unified Agent Session {#unified-agent-session}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
+
+#### Keywords
+
+UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
+
+#### Captions
+
+- Every run leaves one shared record behind: the unified agent session.
+- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
+- And what reads that file?
+- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
+
+### Agents that debug agents {#agents-that-debug-agents}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The agentic-workflows MCP server exposes logs, audit and audit-diff so any agent can debug, audit and optimize other workflows from unified sessions.
+
+#### Keywords
+
+debugging, logs, audit, audit-diff, MCP server, troubleshooting, show evidence
+
+#### Captions
+
+- It sounds like science fiction, but it is here: agents that debug agents.
+- The agentic-workflows MCP server exposes logs, audit and audit-diff tools to any agent.
+- So any agent can investigate another workflow's problems?
+- Exactly. It can debug, audit and optimize other workflows straight from their unified sessions.
+
 ### Experiments, graders & evals {#experiments-graders-and-evals}
 
 #### Notes
@@ -2324,6 +2324,10 @@ attribution, pull request, acceptance, merge window, outcome measurement, surviv
 - Equal windows around the merge must show the outcome change, and its files must survive the whole window.
 
 ### From Delivery to Value {#from-delivery-to-value}
+
+#### Frozen
+
+Measured, curated record of Schema Feature Coverage; change it only on an explicit request naming this slide.
 
 #### Summary
 

@@ -6,10 +6,11 @@ import { readFileSync } from "node:fs";
 import { loadLayout } from "./layout.js";
 import { parseVisualization, visualTag } from "./visualization.js";
 
-// A slide: `### <Heading> {#<id>}`, then `#### <Field>` sections in FIELDS order (Notes and Visualization optional).
+// A slide: `### <Heading> {#<id>}`, then `#### <Field>` sections in FIELDS order (Frozen, Notes and Visualization optional).
+// Frozen is the slide's front matter: a reason it is locked, so automatic passes (ranking, remakes, arc reorders) never select, edit or move it.
 const SLIDE = /^### (.*?)\s*\{#([^}]*)\}\s*$/;
 const FIELD = /^#### (.*?)\s*$/;
-const FIELDS = ["Notes", "Summary", "Keywords", "Captions", "Visualization"];
+const FIELDS = ["Frozen", "Notes", "Summary", "Keywords", "Captions", "Visualization"];
 const REQUIRED = ["Summary", "Keywords", "Captions"];
 const NOTES = new Set(["illustrative"]);
 // A stable `#id` link anchor: lowercase kebab-case.
@@ -18,8 +19,8 @@ const FENCE = /^\s*(```|~~~)/;
 
 /**
  * @typedef {import("./visualization.js").Visualization} Visualization
- * @typedef {{ id: string, heading: string, illustrative: boolean, summary: string, keywords: string[], captions: string[], line: number, visualization?: Visualization }} Slide
- * `visualization` is present only when the slide has a `#### Visualization` field.
+ * @typedef {{ id: string, heading: string, illustrative: boolean, summary: string, keywords: string[], captions: string[], line: number, frozen?: string, visualization?: Visualization }} Slide
+ * `frozen` (the reason) is present only when the slide has a `#### Frozen` field; `visualization` only with a `#### Visualization` field.
  */
 
 /**
@@ -94,6 +95,8 @@ export function parseSlides(text, source = "slides.md") {
         ?.lines.map(line => line.text.trim())
         .join(" ") ?? "";
     const at = (/** @type {string} */ name) => /** @type {number} */ fields.get(name)?.index;
+    const frozen = join("Frozen");
+    if (fields.has("Frozen") && !frozen) fail(at("Frozen"), `empty Frozen for "${heading}" (give the reason the slide is locked)`);
     const notes = join("Notes");
     if (fields.has("Notes") && !NOTES.has(notes)) fail(at("Notes"), `unknown Notes value "${notes}" (expected "illustrative", or omit Notes)`);
     const summary = join("Summary");
@@ -125,6 +128,7 @@ export function parseSlides(text, source = "slides.md") {
     summaries.set(summary, at("Summary") + 1);
     /** @type {Slide} */
     const slide = { id, heading, illustrative: notes === "illustrative", summary, keywords, captions, line: index + 1 };
+    if (frozen) slide.frozen = frozen;
     const visual = fields.get("Visualization");
     if (visual) slide.visualization = parseVisualization(visual.lines, { fail, heading, index: visual.index });
     slides.push(slide);

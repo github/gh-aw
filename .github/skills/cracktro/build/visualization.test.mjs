@@ -67,7 +67,7 @@ test("rejects malformed Visualization metadata with the offending line", () => {
   ];
   for (const [viz, error] of cases) assert.throws(() => parse(...viz), error, String(error));
   assert.throws(() => parseSlides(slide("slide-type: data").replace("#### Captions", "#### Visualization\n\nslide-type: data\n\n#### Captions"), "s.md"), /duplicate field "Visualization"|must come before "Visualization"/);
-  assert.throws(() => parseSlides(slide("slide-type: data").replace(/#### Visualization\n[^]*$/, "#### Extra\n\nx"), "s.md"), /unknown field "Extra" for "A" \(expected Notes, Summary, Keywords, Captions, Visualization\)/);
+  assert.throws(() => parseSlides(slide("slide-type: data").replace(/#### Visualization\n[^]*$/, "#### Extra\n\nx"), "s.md"), /unknown field "Extra" for "A" \(expected Frozen, Notes, Summary, Keywords, Captions, Visualization\)/);
 });
 
 test("slides without Visualization parse and index exactly as before", () => {
