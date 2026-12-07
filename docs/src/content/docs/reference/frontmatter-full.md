@@ -16,6 +16,8 @@ JSON Schema for validating agentic workflow frontmatter configuration
 
 ## Complete Frontmatter Reference
 
+Configure LSP under [`tools.lsp`](/gh-aw/reference/tools/#language-server-protocol-lsp). Run `gh aw fix` to migrate the legacy top-level `lsp` map to `tools.lsp.servers`.
+
 ```yaml wrap
 ---
 # Experimental. Declare third-party endpoints, credential secret names, resource
@@ -5337,7 +5339,7 @@ tools:
     # Set to false to disable native agent LSP. Explicit true is deprecated; omit this
     # field to keep native agent LSP enabled by default.
     # (optional)
-    agent: true
+    agent: false
 
     # Expose bounded symbol navigation tools through a separate MCP server
     # (optional)
@@ -5367,9 +5369,39 @@ tools:
       excludes: []
         # Array of strings
 
+    # Literal version and SHA-256 overrides for built-in language-server assets and
+    # the isolated Node image
+    # (optional)
+    pins:
+      # (optional)
+      image:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      java:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      typescript:
+        version: "example-value"
+
+        sha256: "example-value"
+
+      # (optional)
+      markdown:
+        version: "example-value"
+
+        sha256:
+          {}
+
     # Advanced language server overrides and custom server definitions
     # (optional)
-    servers: {}
+    servers:
+      {}
 
   # Playwright CLI browser automation tool for web scraping, testing, and UI
   # interactions
@@ -6030,11 +6062,6 @@ tools:
   # Format 4: Array of repo-memory configurations for multiple memory locations
   repo-memory: [{"id":"default","branch-name":"memory/default"},{"id":"session","branch-name":"memory/session"}]
     # Array items: object
-
-# Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI.
-# Use tools.lsp.servers instead. Run gh aw fix to migrate.
-# (optional)
-lsp: {}
 
 # Cache configuration for workflow (uses actions/cache syntax)
 # (optional)

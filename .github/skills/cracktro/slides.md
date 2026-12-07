@@ -1131,7 +1131,7 @@ A daily agent compares each Go dependency's releases with how the code uses it a
 
 #### Keywords
 
-Go, golang, dependencies, modules, releases, upgrades, show evidence
+Go, golang, dependencies, modules, releases, upgrades, review issue, recommendations, show evidence
 
 #### Captions
 
@@ -2420,7 +2420,7 @@ ranked: 2026-12-06
 why: Thesis: one-word label, the point lives in the eyebrow; evidence: simulated 'without vs with' attention counters carry no visible illustrative label (capture ends at day 0 with 0/0).
 fix: Lockstep dashboard: one day playhead advances the lifetime bars and the with/without attention counter, labelled ILLUSTRATIVE, landing on the gap; retitle 'Safe outputs expire so human attention does not'.
 
-### Unified Agent Session {#unified-agent-session}
+### Every engine writes one record that audit, graders and agents all read {#unified-agent-session}
 
 #### Notes
 
@@ -2428,18 +2428,29 @@ illustrative
 
 #### Summary
 
-The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
+Every agentic workflow run, whichever engine runs it, writes one unified agent session: a JSON Lines file where each line is one time-ordered event with its type, essential data and a provenance tag naming its source, with secrets redacted before writing; audit turns it into an operational bill of materials linked to the workflow SBOM, experimental graders score it without model calls, and agents read it through the agentic-workflows MCP server.
 
 #### Keywords
 
-UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
+UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, JSON Lines, session.format, event type, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, agentic-workflows MCP, trace, telemetry
 
 #### Captions
 
-- Every run leaves one shared record behind: the unified agent session.
-- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
-- And what reads that file?
-- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
+- How do we see what every agent did? Each run writes one file, and every source appends a line to it.
+- Copilot, Claude, Codex or Pi: the lines look the same.
+- Each line says what happened and which source wrote it, with secrets masked.
+- Audit reads it into a bill of materials, and graders score it without calling a model.
+- Can an agent read that record to fix itself?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: overview-to-detail
+techniques: code-listing, custom:record-lenses, flow-diagram
+composition: nested
+animation: progressive-reveal, staged-transition
+devices: highlight, annotation, direct-labels
 
 #### Rank
 
