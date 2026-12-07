@@ -114,6 +114,58 @@ test("allows Go cold starts more time without changing sandbox resource limits",
   expect(budget).toEqual({ ...sandboxBudget("yaml"), documentTimeoutMs: 15000 });
 });
 
+test("retries a timed-out Markdown document in a fresh session", async () => {
+  const markdown = { extension: ".md", languageId: "markdown", command: "/tools/bin/marksman", args: ["server"] };
+  const closed = vi.fn();
+  const collect = vi.fn(async (/** @type {{timeoutMs: number}} */ _document) => ({
+    symbols: [],
+    semanticTokens: null,
+    selectionRanges: [],
+    references: [],
+    coverage: { symbols: "collected", semanticTokens: "collected", selectionRanges: "unsupported", references: "collected" },
+  }));
+  const startSession = vi
+    .fn()
+    .mockReturnValueOnce({ alive: vi.fn().mockReturnValueOnce(true).mockReturnValue(false), stopReason: () => "LSP document deadline exceeded", collect, close: closed })
+    .mockReturnValueOnce({ alive: () => true, stopReason: () => undefined, collect, close: closed });
+  const changes = [{ path: "a".repeat(64), extension: ".md", before: null, after: { text: "# Heading" } }];
+  const warn = vi.fn();
+  const result = await analyzeTransfer({ status: "ready", skippedFiles: 0, changes }, { runnerTemp: "", goRoot: "", image, languages: [markdown] }, { startSession, preflight: vi.fn(), warn });
+  expect(collect.mock.calls.map(([document]) => document.timeoutMs)).toEqual([15000, 15000]);
+  expect(startSession).toHaveBeenCalledTimes(2);
+  expect(closed).toHaveBeenCalledTimes(2);
+  expect(result.coverage.symbols.available).toBe(1);
+  expect(warn).toHaveBeenCalledWith("Offline structural analysis session timed out (markdown); retrying in a new session");
+});
+
+test("stops retrying after a second document timeout", async () => {
+  const collect = vi.fn(async () => ({}));
+  const closed = vi.fn();
+  const startSession = vi.fn(() => ({ alive: vi.fn().mockReturnValueOnce(true).mockReturnValue(false), stopReason: () => "LSP document deadline exceeded", collect, close: closed }));
+  const changes = ["a", "b"].map(id => ({ path: id.repeat(64), extension: ".ts", before: null, after: { text: id } }));
+  const warn = vi.fn();
+  const result = await analyzeTransfer({ status: "ready", skippedFiles: 0, changes }, { runnerTemp: "", goRoot: "", image, languages: [language] }, { startSession, preflight: vi.fn(), warn });
+  expect(startSession).toHaveBeenCalledTimes(2);
+  expect(collect).toHaveBeenCalledTimes(2);
+  expect(closed).toHaveBeenCalledTimes(2);
+  expect(result.status).toBe("partial");
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("using textual fallback"));
+});
+
+test("does not retry a document after the analysis deadline", async () => {
+  const collect = vi.fn(async () => ({}));
+  const closed = vi.fn();
+  const startSession = vi.fn(() => ({ alive: vi.fn().mockReturnValueOnce(true).mockReturnValue(false), stopReason: () => "LSP document deadline exceeded", collect, close: closed }));
+  const changes = [{ path: "a".repeat(64), extension: ".ts", before: null, after: { text: "value" } }];
+  const now = vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(90000);
+  const warn = vi.fn();
+  const result = await analyzeTransfer({ status: "ready", skippedFiles: 0, changes }, { runnerTemp: "", goRoot: "", image, languages: [language] }, { startSession, preflight: vi.fn(), warn, now });
+  expect(startSession).toHaveBeenCalledTimes(1);
+  expect(closed).toHaveBeenCalledTimes(1);
+  expect(result.status).toBe("partial");
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("using textual fallback"));
+});
+
 test("bounds Go document timeouts by the remaining analysis deadline", async () => {
   const go = { extension: ".go", languageId: "go", command: "/tools/bin/gopls", args: [] };
   const collect = vi.fn(async (/** @type {{timeoutMs: number}} */ _document) => ({}));
