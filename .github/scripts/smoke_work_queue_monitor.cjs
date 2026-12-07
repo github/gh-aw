@@ -312,7 +312,8 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
       if (!Array.isArray(data?.workflow_runs) || data.workflow_runs.length > GATE_RUN_WINDOW) throw evidenceFailure("GATE_RUNS_INVALID");
       for (const run of data.workflow_runs) {
         const jobsData = (await github.request(JOBS_ROUTE, { owner, repo, run_id: Number(run.id), attempt_number: 1, per_page: 100 })).data;
-        if (!Array.isArray(jobsData?.jobs) || jobsData.jobs.length > 100 || jobsData.total_count > 100 || (Number.isSafeInteger(jobsData.total_count) && jobsData.total_count !== jobsData.jobs.length)) throw evidenceFailure("GATE_JOBS_INVALID");
+        if (!Array.isArray(jobsData?.jobs) || jobsData.jobs.length > 100 || jobsData.total_count > 100 || (Number.isSafeInteger(jobsData.total_count) && jobsData.total_count !== jobsData.jobs.length))
+          throw evidenceFailure("GATE_JOBS_INVALID");
         const gates = jobsData.jobs.filter(job => job.name === "pre_activation");
         const activations = jobsData.jobs.filter(job => job.name === "activation");
         if (gates.length > 1 || activations.length > 1) throw evidenceFailure("GATE_JOBS_INVALID");
@@ -320,7 +321,10 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
         const [gate] = gates;
         if (gate.conclusion !== "success" || activations[0].conclusion !== "skipped") continue;
         const text = await readGateLog(github, owner, repo, gate.id);
-        const markers = text.split("\n").map(line => GATE_OUTPUT.exec(line)).filter(Boolean);
+        const markers = text
+          .split("\n")
+          .map(line => GATE_OUTPUT.exec(line))
+          .filter(Boolean);
         if (markers.length !== 1) throw evidenceFailure("GATE_EVIDENCE_MISSING");
         let observed;
         try {

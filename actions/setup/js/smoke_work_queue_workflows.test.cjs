@@ -602,7 +602,14 @@ describe("smoke work queue monitor collector", () => {
           const ready = eligibleWork(state, POOL, { [PROFILE]: true }).length;
           const occupied = [...state.claims.values()].filter(claim => claim.state === "open" && state.works.get(claim.work_id)?.pool === POOL).length;
           const log = run.log ?? `2026-01-01T00:00:00.1234567Z SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready, occupied, concurrency: 3 })}\n`;
-          return { data: new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(log)); controller.close(); } }) };
+          return {
+            data: new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode(log));
+                controller.close();
+              },
+            }),
+          };
         }
         if (route === JOBS_ROUTE) {
           jobQueries.push(`${params.run_id}/${params.attempt_number}`);
@@ -1076,7 +1083,7 @@ describe("smoke work queue monitor collector", () => {
       "2026-01-01T00:00:00.1234567Z ##[group]Run actions/github-script@v9.0.0",
       "2026-01-01T00:00:00.1234567Z with:",
       "2026-01-01T00:00:00.1234567Z   script: |",
-      '2026-01-01T00:00:00.1234567Z     core.info(`SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready, occupied, concurrency })}`);',
+      "2026-01-01T00:00:00.1234567Z     core.info(`SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready, occupied, concurrency })}`);",
       "2026-01-01T00:00:00.1234567Z ##[endgroup]",
       `2026-01-01T00:00:01.1234567Z SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready: 3, occupied: 0, concurrency: 3 })}`,
     ].join("\n");
@@ -1091,12 +1098,7 @@ describe("smoke work queue monitor collector", () => {
   });
 
   it("ignores failed or cancelled runs without both qualifying jobs", async () => {
-    const jobs = [
-      [],
-      [{ name: "pre_activation", conclusion: "failure" }],
-      [{ name: "pre_activation", conclusion: "success" }],
-      [{ name: "activation", conclusion: "skipped" }],
-    ];
+    const jobs = [[], [{ name: "pre_activation", conclusion: "failure" }], [{ name: "pre_activation", conclusion: "success" }], [{ name: "activation", conclusion: "skipped" }]];
     const { report } = await monitor({ ...fifoIncident(), gateRuns: jobs.map((entries, index) => gateRun(index + 1, { jobs: entries, totalCount: entries.length })) });
     expect(report).toMatchObject({ busy_checks_since_grant: 0, stalled: false, healthy: true, errors: [] });
   });
@@ -1124,7 +1126,12 @@ describe("smoke work queue monitor collector", () => {
         if (name.startsWith(actions)) return requireSetup(`./${name.slice(actions.length)}`);
         throw new Error(`Unexpected module ${name}`);
       };
-      const core = { info: message => { if (message.startsWith("SMOKE_QUEUE_GATE_V1 ")) evidence = JSON.parse(message.slice("SMOKE_QUEUE_GATE_V1 ".length)); }, setOutput: (key, value) => (outputs[key] = value) };
+      const core = {
+        info: message => {
+          if (message.startsWith("SMOKE_QUEUE_GATE_V1 ")) evidence = JSON.parse(message.slice("SMOKE_QUEUE_GATE_V1 ".length));
+        },
+        setOutput: (key, value) => (outputs[key] = value),
+      };
       await new AsyncFunction("require", "github", "context", "core", "process", gate)(require, ledger.git.githubClient, { repo }, core, { env: { RUNNER_TEMP: "/runner" } });
       const config = JSON.parse(readFileSync(new URL("../../../.github/workflows/aw.json", import.meta.url), "utf8"));
       expect(evidence.concurrency).toBe(config.work_queue.pools[POOL].concurrency);
