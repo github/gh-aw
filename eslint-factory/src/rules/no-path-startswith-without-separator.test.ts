@@ -136,6 +136,8 @@ describe("no-path-startswith-without-separator", () => {
         `const path = require("path"); let root = path.resolve(base); root += path.sep; dest.startsWith(root);`,
         `const path = require("path"); let root = path.resolve(base); root = root + path.sep; dest.startsWith(root);`,
         `const path = require("path"); let root = path.resolve(base); root = path.join(base, path.sep); dest.startsWith(root);`,
+        `const path = require("path"); let root = "prefix"; dest.startsWith(root); root = path.resolve(base);`,
+        `const path = require("path"); let root = path.resolve(base); root += path.sep; dest.startsWith(root); root = other;`,
       ],
       invalid: [
         `const path = require("path"); const root = path.resolve(base); const prefix = root; dest.startsWith(prefix);`,
@@ -149,6 +151,10 @@ describe("no-path-startswith-without-separator", () => {
         `const path = require("path"); let root = path.resolve(base); root = root + path.sep; root = path.resolve(other); dest.startsWith(root);`,
         `const path = require("path"); let root = path.posix.resolve(base); root = path.win32.join(base, path.win32.sep); dest.startsWith(root);`,
         `const path = require("path"); let root = path.resolve(base); while (condition) { root = root + path.sep; } dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); root += path.sep; root = root.slice(0, -1); dest.startsWith(root);`,
+        `const path = require("path"); let root = path.resolve(base); root += path.sep; root &&= path.resolve(other); dest.startsWith(root);`,
+        `const path = require("path"); let root = "prefix"; while (condition) { dest.startsWith(root); root = path.resolve(base); }`,
+        `const path = require("path"); let root = path.resolve(base); const prefix = root; root += path.sep; dest.startsWith(prefix);`,
       ].map(code => ({ code, errors: [{ messageId: "noBarePathPrefix", suggestions: 0 }] })),
     });
   });

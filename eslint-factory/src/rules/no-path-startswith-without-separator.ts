@@ -151,24 +151,53 @@ export const noPathStartsWithoutSeparatorRule = createRule({
         statement = statement.parent;
       }
 
+      const definitions = variable.defs;
       const writes = variable.references.filter(ref => ref.isWrite() && !ref.init);
+      function isAfterRead(ref: (typeof writes)[number]): boolean {
+        const assignment = ref.identifier.parent;
+        if (
+          assignment.type !== "AssignmentExpression" ||
+          assignment.parent.type !== "ExpressionStatement" ||
+          assignment.parent.parent !== statement.parent ||
+          assignment.range[0] < statement.range[1] ||
+          !definitions.every(def => def.type === "Variable" && def.parent.parent === statement.parent)
+        )
+          return false;
+        for (let ancestor: TSESTree.Node | undefined = statement.parent; ancestor; ancestor = ancestor.parent) {
+          if (ancestor.type === "ForStatement" || ancestor.type === "ForInStatement" || ancestor.type === "ForOfStatement" || ancestor.type === "WhileStatement" || ancestor.type === "DoWhileStatement") return false;
+          if (ancestor.type === "FunctionDeclaration" || ancestor.type === "FunctionExpression" || ancestor.type === "ArrowFunctionExpression") break;
+        }
+        return true;
+      }
+
+      function isSafeWrite(ref: (typeof writes)[number], module: string): boolean {
+        const assignment = ref.identifier.parent;
+        if (assignment.type !== "AssignmentExpression" || assignment.left !== ref.identifier || !ref.writeExpr) return false;
+        return (
+          (assignment.operator === "=" && (isPathSeparator(ref.writeExpr, module) || (isSeparatorTerminatedPathCall(ref.writeExpr) && !isUnresolvedRoot(ref.writeExpr, new Set([module]))))) ||
+          (assignment.operator === "+=" && isPathSeparator(ref.writeExpr, module))
+        );
+      }
+
       function isCleared(value: TSESTree.Node, module: string): boolean {
         return writes.some(ref => {
           const assignment = ref.identifier.parent;
-          if (assignment.type !== "AssignmentExpression" || assignment.left !== ref.identifier || !ref.writeExpr) return false;
+          if (assignment.type !== "AssignmentExpression" || !isSafeWrite(ref, module)) return false;
           const expressionStatement = assignment.parent;
           if (expressionStatement.type !== "ExpressionStatement" || expressionStatement.parent !== statement.parent || value.range[0] >= assignment.range[0] || assignment.range[0] >= node.range[0]) return false;
-          return (
-            (assignment.operator === "=" && (isPathSeparator(ref.writeExpr, module) || (isSeparatorTerminatedPathCall(ref.writeExpr) && !isUnresolvedRoot(ref.writeExpr, new Set([module]))))) ||
-            (assignment.operator === "+=" && isPathSeparator(ref.writeExpr, module))
-          );
+          return writes.every(other => {
+            if (other === ref || isAfterRead(other) || isSafeWrite(other, module)) return true;
+            const parent = other.identifier.parent;
+            return parent.type === "AssignmentExpression" && parent.parent.type === "ExpressionStatement" && parent.parent.parent === statement.parent && parent.range[0] < assignment.range[0];
+          });
         });
       }
 
-      const values: { value: TSESTree.Node; constant: boolean }[] = variable.defs.flatMap(def =>
+      const values: { value: TSESTree.Node; constant: boolean }[] = definitions.flatMap(def =>
         def.type === "Variable" && def.node.id.type === "Identifier" && def.node.init ? [{ value: def.node.init, constant: def.parent.kind === "const" }] : []
       );
       for (const ref of writes) {
+        if (isAfterRead(ref)) continue;
         const assignment = ref.identifier.parent;
         if (assignment.type === "AssignmentExpression" && assignment.operator === "=" && assignment.left === ref.identifier && ref.writeExpr) {
           values.push({ value: ref.writeExpr, constant: false });
