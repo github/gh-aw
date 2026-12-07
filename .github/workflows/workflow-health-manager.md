@@ -53,6 +53,8 @@ steps:
       echo "Inventory complete: $(wc -l < /tmp/gh-aw/agent/workflow-list.txt | tr -d ' ') workflows found"
 pre-agent-steps:
   - name: Load Metrics
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent
@@ -70,6 +72,8 @@ pre-agent-steps:
       fi
       echo "Metrics loaded: $(jq 'length' /tmp/gh-aw/agent/failing-workflows.json) failing workflows (<80% success)"
 
+features:
+  system-prompt: lazy
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

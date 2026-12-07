@@ -42,7 +42,7 @@ type UpgradeConfig struct {
 func NewUpgradeCommand(validateEngine func(string) error) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "upgrade",
-		Short: "Upgrade local agent files and workflows (codemods, action updates, and compilation)",
+		Short: "Upgrade repository setup and workflows (codemods, action updates, and compilation)",
 		Long: `Upgrade the repository to the latest version of agentic workflows.
 
 This command:
@@ -54,8 +54,8 @@ This command:
 Flag behavior:
 - Upgrade runs codemods, action version updates, and workflow compilation by default; use --no-fix to skip all three steps
 - --no-actions and --no-compile are only applied when --no-fix is not set
-- Copilot agent and setup files are created only when workflows use Copilot (including the default engine), or updated when they already exist
-- --no-agent, --no-mcp, and --no-skill skip updating the custom agent, Copilot setup steps, and dispatcher skill, respectively
+- Copilot setup steps are created only when workflows use Copilot (including the default engine), or updated when they already exist
+- --no-mcp and --no-skill skip updating Copilot setup steps and the dispatcher skill, respectively
 
 DEPENDENCY HEALTH AUDIT:
 Use --audit to check dependency health without performing upgrades. This includes:
@@ -68,7 +68,7 @@ The --audit flag skips the normal upgrade process.
 
 This command upgrades all Markdown files in the workflow directory (default .github/workflows).`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` upgrade                              # Upgrade all workflows
-  ` + string(constants.CLIExtensionPrefix) + ` upgrade --no-fix                    # Update agent files only (skip codemods, actions, and compilation)
+  ` + string(constants.CLIExtensionPrefix) + ` upgrade --no-fix                    # Refresh repository setup (skip codemods, actions, and compilation)
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --no-actions                # Skip updating GitHub Actions versions
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --no-compile                # Skip recompiling workflows (do not modify lock files)
   ` + string(constants.CLIExtensionPrefix) + ` upgrade --create-pull-request       # Upgrade and open a pull request
@@ -226,10 +226,11 @@ This command upgrades all Markdown files in the workflow directory (default .git
 	addEngineFlag(cmd)
 	addRepoFlag(cmd)
 	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
-	cmd.Flags().Bool("no-fix", false, "Skip codemods, action version updates, and workflow compilation (only update agent files)")
+	cmd.Flags().Bool("no-fix", false, "Skip codemods, action version updates, and workflow compilation (refresh repository setup only)")
 	cmd.Flags().Bool("no-actions", false, "Skip updating GitHub Actions versions (ignored when --no-fix is set)")
 	cmd.Flags().Bool("no-compile", false, "Skip recompiling workflows (do not modify lock files; ignored when --no-fix is set)")
-	cmd.Flags().Bool("no-agent", false, "Skip updating the agentic-workflows custom agent")
+	cmd.Flags().Bool("no-agent", false, "Deprecated compatibility flag; skip legacy agent cleanup")
+	_ = cmd.Flags().MarkHidden("no-agent")
 	cmd.Flags().Bool("no-mcp", false, "Skip updating GitHub Copilot Agent MCP server setup steps")
 	cmd.Flags().Bool("no-skill", false, "Skip updating the agentic-workflows dispatcher skill")
 	cmd.Flags().StringSlice("disable-codemod", nil, "Disable specific codemod IDs during the fix step (repeatable)")
@@ -550,10 +551,6 @@ func updateCopilotArtifacts(opts upgradeOptions, workflowDir string) (runErr err
 		}
 		agentPath := filepath.Join(gitRoot, ".github", "agents", "agentic-workflows.md")
 		if _, err := os.Stat(agentPath); usesCopilot || err == nil {
-			if err := ensureAgenticWorkflowsAgent(opts.verbose, true); err != nil {
-				upgradeLog.Printf("Failed to update Agentic Workflows custom agent: %v", err)
-				return fmt.Errorf("failed to update Agentic Workflows custom agent: %w", err)
-			}
 			if err := deleteLegacyAgentFiles(opts.verbose); err != nil {
 				runErr = errors.Join(runErr, fmt.Errorf("failed to delete legacy agent files: %w", err))
 				upgradeLog.Printf("Failed to delete legacy agent files: %v", err)
@@ -613,12 +610,12 @@ func upgradeUsesCopilot(opts upgradeOptions, workflowDir string) bool {
 			upgradeLog.Printf("Could not read workflow engine from %s: %v", file, err)
 			continue
 		}
-		engineConfig, err := workflow.NewCompiler().ResolveEffectiveEngineConfig(string(content), file)
+		engineID, err := workflow.NewCompiler().ResolveEffectiveEngineID(string(content), file)
 		if err != nil {
 			upgradeLog.Printf("Could not resolve workflow engine from %s: %v", file, err)
 			continue
 		}
-		if engineConfig != nil && strings.EqualFold(engineConfig.ID, "copilot") {
+		if strings.EqualFold(engineID, "copilot") {
 			return true
 		}
 	}

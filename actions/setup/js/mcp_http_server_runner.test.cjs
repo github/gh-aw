@@ -564,7 +564,23 @@ describe("mcp_http_server_runner.cjs - logStartupError", () => {
 });
 
 describe("mcp_http_server_runner.cjs - resolveListenHosts", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("uses the Docker gateway from the environment by default", () => {
+    vi.stubEnv("GH_AW_MCP_SCRIPTS_DOCKER_GATEWAY", "172.17.0.1");
+    expect(resolveListenHosts({ docker0: [] })).toEqual(["127.0.0.1", "172.17.0.1"]);
+  });
+
+  it("uses the Docker gateway address even when Node does not enumerate its interface", () => {
+    expect(resolveListenHosts({ lo: [] }, "172.17.0.1")).toEqual(["127.0.0.1", "172.17.0.1"]);
+  });
+
+  it.each(["not-an-ip", "127.0.0.1", "0.0.0.0"])("rejects an unsafe Docker gateway address %s", gateway => {
+    expect(() => resolveListenHosts({ docker0: [] }, gateway)).toThrow("Docker bridge gateway must be a non-loopback, concrete IPv4 address");
+  });
+
   it("adds only the Docker bridge IPv4 gateway to loopback", () => {
+    vi.stubEnv("GH_AW_MCP_SCRIPTS_DOCKER_GATEWAY", undefined);
     const iface = (address, family = "IPv4", internal = false) => ({ address, family, internal, netmask: "", mac: "", cidr: null });
     expect(
       resolveListenHosts({
@@ -576,6 +592,7 @@ describe("mcp_http_server_runner.cjs - resolveListenHosts", () => {
   });
 
   it("falls back to loopback only without a Docker bridge", () => {
+    vi.stubEnv("GH_AW_MCP_SCRIPTS_DOCKER_GATEWAY", undefined);
     expect(resolveListenHosts({ eth0: [] })).toEqual(["127.0.0.1"]);
   });
 });

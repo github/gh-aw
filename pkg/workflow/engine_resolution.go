@@ -10,10 +10,31 @@ import (
 
 // ResolveEffectiveEngineConfig resolves engine settings from the workflow and its imports/includes.
 func (c *Compiler) ResolveEffectiveEngineConfig(content, markdownPath string) (*EngineConfig, error) {
+	config, err := c.resolveEffectiveEngineConfig(content, markdownPath)
+	if err != nil {
+		return nil, err
+	}
+	if config != nil && config.ModelRouting != nil && config.ModelRouting.Goal == "cost-speed" {
+		return nil, validateModelRoutingGoal(config.ModelRouting.Goal)
+	}
+	return config, nil
+}
+
+// ResolveEffectiveEngineID resolves the engine identity for upgrade setup without validating the routing goal of the resolved engine.
+func (c *Compiler) ResolveEffectiveEngineID(content, markdownPath string) (string, error) {
+	config, err := c.resolveEffectiveEngineConfig(content, markdownPath)
+	if err != nil || config == nil {
+		return "", err
+	}
+	return config.ID, nil
+}
+
+func (c *Compiler) resolveEffectiveEngineConfig(content, markdownPath string) (*EngineConfig, error) {
 	if markdownPath == "" {
 		return nil, errors.New("workflow path is required to resolve engine imports")
 	}
-	result, err := parser.ExtractFrontmatterFromContent(content)
+	cleanPath := filepath.Clean(markdownPath)
+	result, err := parser.ExtractFrontmatterFromContent(content, parser.WithFrontmatterImports(filepath.Dir(cleanPath), c.getSharedImportCache()))
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse workflow frontmatter: %w", err)
 	}
@@ -21,7 +42,6 @@ func (c *Compiler) ResolveEffectiveEngineConfig(content, markdownPath string) (*
 	c.configureGHESCompatibility()
 	c.engineRegistry = NewEngineRegistry()
 	c.engineCatalog = NewEngineCatalog(c.engineRegistry)
-	cleanPath := filepath.Clean(markdownPath)
 	setup, err := c.resolveWorkflowEngine(result, cleanPath, []byte(content), filepath.Dir(cleanPath))
 	if err != nil {
 		return nil, err

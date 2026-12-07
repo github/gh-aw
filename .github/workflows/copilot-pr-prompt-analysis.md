@@ -18,8 +18,8 @@ permissions:
 
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 
 max-tool-denials: 3
 network:
@@ -49,6 +49,7 @@ timeout-minutes: 15
 tools:
   cli-proxy: true
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: prompt_patterns_analyzed

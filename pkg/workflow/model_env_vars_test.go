@@ -776,6 +776,12 @@ func evaluateTestExpression(t *testing.T, expr *actionslanguageservice.Expressio
 		return testExpressionValue{value: value}
 	case "group":
 		return evaluateTestExpression(t, expr.Child(0), contexts)
+	case "unary":
+		require.Equal(t, "!", expr.Token.Kind)
+		if evaluateTestExpression(t, expr.Child(0), contexts).isTruthy() {
+			return testExpressionValue{value: "false", isBoolean: true}
+		}
+		return testExpressionValue{value: "true", isBoolean: true}
 	case "context", "index":
 		path, ok := actionslanguageservice.Reference(expr)
 		require.True(t, ok, "unsupported reference")

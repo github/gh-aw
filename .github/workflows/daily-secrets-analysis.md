@@ -14,8 +14,8 @@ sandbox:
   agent:
     id: awf
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 max-tool-denials: 3
 strict: true
 network:
@@ -47,6 +47,8 @@ evals:
     question: Did the agent analyze secret usage patterns across compiled lock.yml workflow files?
   - id: report_created
     question: Was a secrets analysis report produced with findings and recommendations?
+features:
+  system-prompt: lazy
 ---
 
 {{#runtime-import? .github/shared-instructions.md}}

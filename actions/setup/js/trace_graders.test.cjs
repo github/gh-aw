@@ -1,7 +1,22 @@
 const fs = require("fs");
 const cp = require("child_process");
 const { performance } = require("perf_hooks");
-const { computeGraders, createSessionLookups, runBuiltinGrader, withDefaultGraders, DEFAULT_GRADER_IDS, BUILTIN_GRADERS, BUILTIN_META, normalizeResult, evaluateThreshold } = require("./trace_graders.cjs");
+const { buildGraderSummaryRows, computeGraders, createSessionLookups, runBuiltinGrader, withDefaultGraders, DEFAULT_GRADER_IDS, BUILTIN_GRADERS, BUILTIN_META, normalizeResult, evaluateThreshold } = require("./trace_graders.cjs");
+
+describe("grader summary rows", () => {
+  it("escapes label text and distinguishes measurements, failed thresholds, and errors", () => {
+    const results = [
+      normalizeResult("loops", 0, { name: "<b>Loops</b> & retries\n| notes", unit: "<calls>" }),
+      normalizeResult("retries", 3, { name: "Retries", unit: "count", direction: "lower_is_better", threshold: 2 }),
+      normalizeResult("artifact-production", NaN, { name: "Artifact Production" }),
+    ];
+    expect(buildGraderSummaryRows(results).slice(1)).toEqual([
+      ["Measured", "&lt;b&gt;Loops&lt;/b&gt; &amp; retries | notes", "builtin", "0", "&lt;calls&gt;"],
+      ["Fail", "Retries", "builtin", "3", "count"],
+      ["Error", "Artifact Production", "builtin", "—", "—"],
+    ]);
+  });
+});
 
 function event(type, data, phase = "agent", source = "agent-session.jsonl") {
   return { type, data, provenance: { component: "agent", phase, path: source, index: 0 } };
@@ -50,7 +65,7 @@ describe("pure unified-session graders", () => {
     expect(lookups.eventsOfType("missing")).toEqual([]);
     const { output } = computeGraders(session);
     const values = Object.fromEntries(output.results.map(result => [result.id, result.value]));
-    expect(values).toEqual({
+    expect(values).toMatchObject({
       "tool-success-rate": 1 / 3,
       "tool-failure-count": 2,
       retries: 1,
@@ -124,19 +139,87 @@ describe("pure unified-session graders", () => {
     expect(output.results.find(r => r.id === "unconfirmed-publication-head-rate")).toMatchObject({ status: "unavailable", value: null, passed: null });
   });
 
-  it("enables only cheap graders by default, preserving disables and opt-ins", () => {
-    expect(withDefaultGraders([]).map(grader => grader.id)).toEqual(DEFAULT_GRADER_IDS);
+  it("enables bounded trajectory graders by default, preserving disables and opt-ins", () => {
+    const defaults = withDefaultGraders([]).map(grader => grader.id);
+    expect(new Set(defaults).size).toBe(defaults.length);
+    expect(defaults).toEqual(DEFAULT_GRADER_IDS);
+    expect(defaults).toEqual(expect.arrayContaining(["tool-result-coverage", "event-entropy-rate", "peak-context-tokens"]));
+    const trajectory = event("trajectory.ir", {
+      states: ["a", "a", "b", "b", "a", "a"],
+      events: [
+        { kind: "observation", ref: "root" },
+        { kind: "safe_output", ref: "action" },
+      ],
+      actions: [{ id: "action", consequential: true }],
+      toolCalls: [],
+      observations: [{ id: "root" }],
+      provenanceEdges: [{ from: "root", to: "action" }],
+    });
     const { output } = computeGraders(
-      [],
+      [trajectory],
       [
-        { id: "loops", enabled: false },
-        { id: "recurrence-determinism", enabled: true },
+        { id: "tool-result-coverage", enabled: false },
+        { id: "trajectory-ndtw", enabled: true },
       ]
     );
-    expect(output.results.map(result => result.id)).not.toContain("loops");
-    expect(output.results.map(result => result.id)).toContain("recurrence-determinism");
-    expect(output.results.find(result => result.id === "recurrence-determinism").status).toBe("unavailable");
-    expect(output.results.map(result => result.id)).not.toContain("trajectory-ndtw");
+    const results = new Map(output.results.map(result => [result.id, result]));
+    expect(results.has("tool-result-coverage")).toBe(false);
+    expect(results.get("peak-context-tokens")).toMatchObject({ status: "unavailable", value: null });
+    for (const id of ["recurrence-determinism", "recurrence-laminarity", "recurrence-trapping-time", "lempel-ziv-trajectory-complexity"]) {
+      expect(results.get(id)?.value).toBeGreaterThan(0);
+    }
+    expect(results.get("action-provenance-coverage")?.value).toBe(1);
+    expect(results.get("end-to-end-lineage-completeness")?.value).toBe(1);
+    expect(results.get("trajectory-ndtw")).toMatchObject({ status: "unavailable", value: null });
+    expect(results.has("process-alignment-fitness")).toBe(false);
+  });
+
+  it("limits each quadratic default without affecting single-grader replay", () => {
+    const session = [
+      event("trajectory.ir", {
+        states: Array.from({ length: 5000 }, (_, i) => (i % 4 < 2 ? "a" : "b")),
+        events: Array.from({ length: 5000 }, (_, index) => ({ kind: `kind${index}`, index })),
+      }),
+    ];
+    const lz = "lempel-ziv-trajectory-complexity";
+    const { output } = computeGraders(session, [{ id: lz }]);
+    const results = new Map(output.results.map(result => [result.id, result]));
+    expect(output.run.graderCount).toBe(DEFAULT_GRADER_IDS.length);
+    expect(output.run.errors).toBe(0);
+    expect(results.get("recurrence-rate")?.value).toBeGreaterThan(0);
+    for (const id of ["recurrence-determinism", "recurrence-laminarity", "recurrence-trapping-time", lz]) {
+      expect(results.get(id)).toMatchObject({ status: "unavailable", value: null, passed: null, message: expect.stringContaining("per-grader comparison budget") });
+    }
+    const lam = "recurrence-laminarity";
+    expect(runBuiltinGrader(lam, session, BUILTIN_META[lam]).value).toBeCloseTo(2498 / 2499);
+    expect(runBuiltinGrader(lz, session, BUILTIN_META[lz]).value).toBe(1);
+  });
+
+  it("shares the quadratic budget across recurrence and LZ without changing other results", () => {
+    const session = [
+      event("trajectory.ir", {
+        states: Array.from({ length: 3000 }, (_, i) => (i % 4 < 2 ? "a" : "b")),
+        events: Array.from({ length: 4000 }, (_, index) => ({ kind: `kind${index}`, index })),
+      }),
+    ];
+    const grade = (graders = []) => new Map(computeGraders(session, graders).output.results.map(result => [result.id, result]));
+    const lz = "lempel-ziv-trajectory-complexity";
+    const results = grade();
+    expect(results.get("recurrence-determinism")?.value).toBeGreaterThan(0);
+    expect(results.get("recurrence-laminarity")?.value).toBeCloseTo(1498 / 1499);
+    for (const id of ["recurrence-trapping-time", lz]) {
+      expect(results.get(id)).toMatchObject({ status: "unavailable", value: null, passed: null, message: expect.stringContaining("shared comparison budget") });
+    }
+    const fewerGraders = grade([
+      { id: "recurrence-laminarity", enabled: false },
+      { id: "recurrence-trapping-time", enabled: false },
+    ]);
+    expect(fewerGraders.get(lz)?.value).toBe(1);
+    expect(fewerGraders.get("recurrence-rate")).toEqual(results.get("recurrence-rate"));
+    const lzFirst = grade([{ id: lz }]);
+    expect(lzFirst.get(lz)?.value).toBe(1);
+    expect(lzFirst.get("recurrence-laminarity")).toMatchObject({ status: "unavailable", message: expect.stringContaining("shared comparison budget") });
+    expect(grade()).toEqual(results);
   });
 
   it("can disable every default without re-enabling them", () => {

@@ -4,7 +4,7 @@
 package parser
 
 import (
-	"sort"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/sliceutil"
@@ -57,7 +57,7 @@ func dfsForCycle(current, target string, cycleNodes map[string]struct {
 			sortedDeps = append(sortedDeps, dep)
 		}
 	}
-	sort.Strings(sortedDeps)
+	slices.Sort(sortedDeps)
 
 	// Explore each dependency
 	for _, dep := range sortedDeps {

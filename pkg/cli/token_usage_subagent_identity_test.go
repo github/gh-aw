@@ -55,6 +55,8 @@ var legacyNoSessionExploreRecordIDs = []string{
 }
 
 func TestModelRoutingSubagentMissingAgentIDMatchesLegacy(t *testing.T) {
+	t.Parallel()
+
 	downloadedDir := modelRoutingGoldenVariantDir(t, legacyNoSessionFixture, false)
 	legacyDir := modelRoutingGoldenVariantDir(t, legacyNoSessionFixture, true)
 	project := func(runDir string) modelRoutingGoldenProjection {
@@ -132,6 +134,8 @@ func TestModelRoutingSubagentMissingAgentIDMatchesLegacy(t *testing.T) {
 }
 
 func TestModelRoutingLogsMissingAgentIDPreservesAccounting(t *testing.T) {
+	t.Parallel()
+
 	logsRuns := func(caseNames []string) []ProcessedRun {
 		t.Helper()
 		runs := make([]ProcessedRun, 0, len(caseNames))
@@ -236,12 +240,16 @@ func TestModelRoutingLogsMissingAgentIDPreservesAccounting(t *testing.T) {
 }
 
 func TestModelRoutingMissingAgentIDLeavesOtherGoldensUnchanged(t *testing.T) {
+	t.Parallel()
+
 	for _, testCase := range modelRoutingGoldenCases {
 		if testCase.name == legacyNoSessionFixture {
 			continue
 		}
 		for _, legacy := range []bool{false, true} {
 			t.Run(testCase.name+"/"+map[bool]string{false: "downloaded", true: "legacy"}[legacy], func(t *testing.T) {
+				t.Parallel()
+
 				runDir := modelRoutingGoldenVariantDir(t, testCase.name, legacy)
 				if !legacy {
 					// Their subagent.started records, where present, carry agentId, so
@@ -272,6 +280,8 @@ func TestModelRoutingMissingAgentIDLeavesOtherGoldensUnchanged(t *testing.T) {
 }
 
 func TestSessionSubagentMissingAgentIDKeepsConcurrentInstancesSeparate(t *testing.T) {
+	t.Parallel()
+
 	fixtureDir := filepath.Join("testdata", "model_routing_golden", legacyNoSessionFixture)
 	unified := legacyNoSessionExploreExtract(t, filepath.Join(fixtureDir, "usage", "aw_session.jsonl"))
 	native := legacyNoSessionExploreExtract(t, filepath.Join(fixtureDir, "agent-session.jsonl"))
@@ -469,6 +479,8 @@ func legacyNoSessionDefinitionRow(t *testing.T, runDir, definition string) Agent
 }
 
 func TestSessionSubagentMissingAgentIDRefusesUnsafeLinks(t *testing.T) {
+	t.Parallel()
+
 	fixtureDir := filepath.Join("testdata", "model_routing_golden", legacyNoSessionFixture)
 	unified := legacyNoSessionExploreExtract(t, filepath.Join(fixtureDir, "usage", "aw_session.jsonl"))
 	native := legacyNoSessionExploreExtract(t, filepath.Join(fixtureDir, "agent-session.jsonl"))
@@ -548,6 +560,8 @@ func TestSessionSubagentMissingAgentIDRefusesUnsafeLinks(t *testing.T) {
 	}
 	for name, records := range refused {
 		t.Run(name+" keeps its previous output", func(t *testing.T) {
+			t.Parallel()
+
 			baseline := subagentInstanceRowList(t, writeSubagentIdentityRun(t, records, nil))
 			runDir := writeSubagentIdentityRun(t, records, native)
 			models := reconciledSubagentModels(t, runDir)

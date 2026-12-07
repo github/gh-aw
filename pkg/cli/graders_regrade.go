@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/github/gh-aw/actions/setup"
@@ -222,7 +223,7 @@ func regradeSessionResult(ctx context.Context, definition graderRunDefinition, p
 
 func validRegradeResultStatus(status string) bool {
 	switch status {
-	case "pass", "fail", "error", "unavailable":
+	case "pass", "fail", "error", "unavailable", "observed":
 		return true
 	default:
 		return false
@@ -264,6 +265,7 @@ func regradeDefinitionsMetadata(definitions []graderRunDefinition) ([]RegradeDef
 		}
 		runtime.Write(content)
 	}
+	baseRuntimeDigest := runtime.Sum(nil)
 	metadata := make([]RegradeDefinition, 0, len(definitions))
 	for _, definition := range definitions {
 		data, err := json.Marshal(definition)
@@ -280,7 +282,7 @@ func regradeDefinitionsMetadata(definitions []graderRunDefinition) ([]RegradeDef
 			Source: definition.Source, Unit: definition.Unit, Direction: definition.Direction,
 			Threshold: definition.Threshold, Config: definition.Config,
 			DefinitionDigest: regradeDigest(data), ConfigDigest: regradeDigest(config),
-			RuntimeDigest: hex.EncodeToString(runtime.Sum(nil)),
+			RuntimeDigest: regradeRuntimeDigest(baseRuntimeDigest, nativeGraderSupportsDefinition(definition), nativeGraderSource, nativeGraderImplementationVersion),
 		}
 		if definition.Script != "" {
 			item.ScriptDigest = regradeDigest([]byte(definition.Script))
@@ -295,6 +297,25 @@ func regradeDefinitionsMetadata(definitions []graderRunDefinition) ([]RegradeDef
 		metadata = append(metadata, item)
 	}
 	return metadata, nil
+}
+
+func nativeGraderSupportsDefinition(definition graderRunDefinition) bool {
+	if definition.Source != "builtin" {
+		return false
+	}
+	_, supported := nativeDefaultGraderIDs[definition.ID]
+	return supported
+}
+
+func regradeRuntimeDigest(baseRuntime []byte, native bool, source []byte, version int) string {
+	runtime := sha256.New()
+	runtime.Write(baseRuntime)
+	if native {
+		_, _ = io.WriteString(runtime, "\x00"+nativeGraderImplementationID+"\x00")
+		_, _ = io.WriteString(runtime, strconv.Itoa(version)+"\x00")
+		_, _ = runtime.Write(source)
+	}
+	return hex.EncodeToString(runtime.Sum(nil))
 }
 
 func regradeErrorResult(definition graderRunDefinition, status, message string) json.RawMessage {

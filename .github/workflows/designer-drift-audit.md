@@ -3,6 +3,7 @@ private: true
 emoji: 🔍
 description: Manually preview a draft PR for verified drift between aw reference docs and workflow designer guidance
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 on:
   workflow_dispatch:
@@ -52,7 +53,7 @@ network:
     - defaults
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 ---
 

@@ -3,6 +3,7 @@ private: true
 emoji: "🖱️"
 description: Daily audit and repair of JSON schema consistency across workflow definitions
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 on:
   schedule: daily
@@ -25,6 +26,10 @@ network:
     - github
     - go
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   github:
     mode: local
     toolsets: [repos, pull_requests]

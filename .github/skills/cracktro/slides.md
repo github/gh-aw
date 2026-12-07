@@ -25,6 +25,25 @@ sandbox, firewall, read-only token
 
 - First speaker's turn.
 - Second speaker's turn.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: temporal, comparison
+narrative-pattern: accumulation
+techniques: unit-chart, small-multiples
+composition: sequential
+animation: progressive-reveal
+
+#### Rank
+
+total: 85.1
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence -, voice 2, memorability 2
+fingerprint: 3f9c0a1b2d4e
+rubric: 1
+ranked: 2026-12-06
+why: One-line reason for the weakest criterion.
+fix: Recipe or technique to apply, plus a new action title.
 ```
 
 - **Heading** (title before `{#`): the slide's first heading text, exactly as rendered.
@@ -32,9 +51,12 @@ sandbox, firewall, read-only token
 - **Notes** (optional): `illustrative` when the speaker notes must match `/illustrative|synthetic|simulated/i`; omit the field otherwise.
 - **Summary**: one public sentence with the slide's executive takeaway. Start band headers with `Band header (<band>):`. Describe the durable point, not measured counts or dates that age. No URLs, handles or slide numbers.
 - **Keywords**: comma-separated public search terms a viewer might type for this slide: synonyms, acronyms, feature and option names, pattern names. Prefer terms absent from the Heading and Summary; each must be accurate for the slide. No URLs, handles or slide numbers.
-- **Captions**: the kiosk closed captions (C), also spoken by the voice (V): a short conversation between the two hosts in `../cracktro-voice/personas.md` (a GitHub developer-relations show: Host, then Builder) retelling the Summary, one `- ` list item per turn, at least two turns, alternating speakers (each turn a sentence or two). Public, plain text: no URLs, handles, slide numbers, real people or mascot names.
+- **Captions**: the kiosk closed captions (C), also spoken by the voice (V): a short conversation between the two hosts in `tts/personas.md` (a GitHub developer-relations show: Host, then Builder) retelling the Summary, one `- ` list item per turn, at least two turns, alternating speakers (each turn a sentence or two). Public, plain text: no URLs, handles, slide numbers, real people or mascot names.
+- **Visualization** (optional, agent-only, never published): the implemented visualization as `key: value` lines with canonical ids from the skill's `visual-language.md`: `slide-type` (one), then comma lists, primary first: `analytical-intent`, `narrative-pattern`, `techniques`, `composition`, `animation`, `devices`; bespoke `techniques`, `composition` or `animation` values are `custom:<kebab-name>`; `continuity: <reason>` marks a deliberate repeat of the previous slide's technique. An indented line continues the previous key. Partial fields are allowed; a slide without the field is unclassified (unknown, not "no visualization"). The agent-guide slide index shows it as a `[viz: …]` tag, and `story/check.mjs --visuals` builds the visualization inventory from it.
 
-A field's lines join with spaces, so long text may wrap. `docs/src/lib/cracktro/slides.js` parses this file and fails, with the line number, on a malformed slide title, an invalid Id, an unknown, repeated, missing or out-of-order field, an empty Heading, Summary, keyword or caption turn, fewer than two caption turns, an unknown Notes value or a duplicate. The docs build injects every slide into the talk page's JSON-LD (`hasPart`: position, name, description, keywords, `#<id>` URL); the deck's fuzzy search (`/`) reads keywords from there, and `docs/tests/talk.spec.ts` checks the deck's ids, headings and that metadata against this list. The build and dev server also generate `cracktro/captions.js` (`window.CracktroCaptions`) from the Captions fields; it is never committed, so the plain `python3 -m http.server` preview has no captions and kiosk CC falls back to each slide's notes.
+- **Rank** (optional, agent-only, never published): the slide's stored story rank (`story-rank.md` "Stored ranks"): `total`, `scores` (every rubric criterion 0–3, `-` for a null `evidence`), `fingerprint` (12 hex characters over the slide's `deck.js` block and its fields above), `rubric` (the rubric version judged under), `ranked` (YYYY-MM-DD), optional `why` and `fix`. Only `story/rank.mjs store` writes it; a fingerprint that no longer matches, or an older rubric, marks the rank stale, so the next ranking judges that slide again.
+
+A field's lines join with spaces, so long text may wrap. The skill's `build/slides.js` parses this file and fails, with the line number, on a malformed slide title, an invalid Id, an unknown, repeated, missing or out-of-order field, an empty Heading, Summary, keyword or caption turn, fewer than two caption turns, an unknown Notes value, Visualization key or id or Rank key or criterion, an out-of-range Rank score, or a duplicate. The docs build injects every slide into the talk page's JSON-LD (`hasPart`: position, name, description, keywords, `#<id>` URL); the deck's fuzzy search (`/`) reads keywords from there, and `docs/tests/talk.spec.ts` checks the deck's ids, headings and that metadata against this list. The build and dev server also generate `cracktro/captions.js` (`window.CracktroCaptions`) from the Captions fields; it is never committed, so the plain `python3 -m http.server` preview has no captions and kiosk CC falls back to each slide's notes.
 
 Editing: add, remove or move one slide section in the same change as `deck.js`, and rewrite the Summary, Keywords and Captions whenever the slide's message changes. Keep the Id; never renumber anything.
 
@@ -338,9 +360,9 @@ guardrails, threat model, compromised agent, defense in depth
 
 - Up next, the Security section, and it starts with a sobering rule.
 - The guiding rule here is simple: design every workflow as if the agent is already compromised.
-- Assume the worst, then build defenses in layers. Let's walk through the details.
+- Assume the worst, build defenses in layers, then keep testing that they hold.
 
-### Agentic attacks {#agentic-attacks}
+### Every attack has to beat more than one wall {#agentic-attacks}
 
 #### Notes
 
@@ -348,35 +370,58 @@ illustrative
 
 #### Summary
 
-Common agent attacks, from prompt injection to secret exfiltration and destructive commands, are each stopped by one or more layered defenses.
+Common attacks on agents, from prompt injection and secret exfiltration to hidden notes for the next agent and destructive commands, each run into two to four defence layers, from input filtering to the safe-outputs job that writes last: threat detection flags most of them but not all, and another layer always stops each attack first, so no attack depends on a single wall.
 
 #### Keywords
 
-prompt injection, exfiltration, secrets, destructive commands, threats, attack
+prompt injection, exfiltration, secrets, destructive commands, threats, attack, OWASP, LLM Top 10, Agentic Top 10, goal hijack, tool misuse, inter-agent, defense in depth, layered defenses, threat model, threat detection, read-only token, protected files, secret leak, hidden messages, attack matrix, scenario console
 
 #### Captions
 
-- Let's talk security: the threats facing AI agents, and how they are being stopped.
-- The common attacks range from prompt injection to secret exfiltration and destructive commands.
-- That is quite a lineup. Is there one single wall that blocks all of them?
-- No single wall. Each attack is stopped by one or more layered defenses working together.
+- Prompt injection turns anything an agent reads into a weapon: an issue, a comment, even a dependency's README.
+- Here are five attacks from the OWASP lists for language models and agents, from stealing a secret to deleting the repository.
+- Each one runs into two to four walls. Before safe outputs write anything, threat detection reviews what the agent produced, and it flags four of the five.
+- It misses the image-link leak, and a model reading attacker text can be fooled, so it never stands alone: another wall always got there first. So where do the walls go?
 
-### Safety and control {#safety-and-control}
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: accumulation, reveal
+techniques: custom:attack-wall-matrix, custom:scenario-console, bar-chart
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, predict-reveal
+
+### Untrusted in, sandboxed run, only declared writes out {#safety-and-control}
+
+#### Notes
+
+illustrative
 
 #### Summary
 
-Inputs are filtered, the agent runs sandboxed with a read-only token behind a firewall and gateway, and writes happen only through scanned safe outputs.
+Every agentic workflow run is designed as if the agent is already hijacked: only trusted input reaches it, it runs sandboxed with no secrets and only allowlisted network hosts, and its only writes are declared, scanned requests that a separate job applies, with compile-time checks before the run and continuous red teaming after it.
 
 #### Keywords
 
-sandbox, firewall, read-only token, MCP gateway, defense layers, AWF, show evidence
+assume breach, IN RUN OUT, boundary map, defense in depth, prompt injection, integrity filtering, sandbox, AWF, egress firewall, no secrets, safe outputs, threat detection, write job, compiler checks, red team, show evidence
 
 #### Captions
 
-- Our security coverage continues with the full chain of safety controls around every agent.
-- Inputs are filtered first. Then the agent runs sandboxed, with a read-only token, behind a firewall and gateway.
-- And if the agent needs to change something, say open an issue, how does that happen?
-- Writes happen only through safe outputs, and those are scanned before anything is applied.
+- In three places around every run: what the agent reads, what it holds, and what it writes.
+- Then we assume the injection lands anyway. A hijacked agent with no keys, no open network and no write access has very little to work with.
+- Before a run, the compiler checks the workflow itself. After it, we keep attacking our own design.
+- So start at the front door. What can an attacker slip in through a public comment?
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: journey, contrast
+techniques: custom:boundary-map, flow-diagram
+composition: sequential
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Integrity filtering {#integrity-filtering}
 
@@ -394,12 +439,12 @@ trust, min-integrity, untrusted input, public repo, MCP gateway, author associat
 
 #### Captions
 
-- Here's a question we hear a lot about public repositories: what happens to malicious comments on a pull request?
-- They never reach the agent. The MCP gateway rates each item by how trusted its author is.
+- So what can an attacker slip in? On a public repository, the easiest door is a comment on a pull request.
+- Malicious comments never reach the agent. The MCP gateway rates each item by how trusted its author is.
 - So a stranger's sneaky comment just quietly disappears before the model reads it?
-- Right. Anything below the configured minimum integrity is dropped before the model ever sees it.
+- Right. Anything below the configured minimum integrity is dropped before the model sees it. But if one still got through, what could it steal?
 
-### Zero-secret agents {#zero-secret-agents}
+### Nothing to steal {#zero-secret-agents}
 
 #### Notes
 
@@ -407,18 +452,29 @@ illustrative
 
 #### Summary
 
-The agent runs in an isolated sandbox, here the experimental micro-VM runtime, holding no credentials; every key stays on the host behind the MCP gateway, API proxy and egress firewall.
+Nothing to steal: the agent's sandbox, here the experimental micro-VM runtime, holds no API key and no GitHub token. Model calls and GitHub reads pick up their keys on the host, at the API proxy and the GitHub MCP server, and the egress firewall blocks unlisted hosts, so a hijacked agent has nothing to take and nowhere to send it.
 
 #### Keywords
 
-credentials, micro-VM, API proxy, egress, no secrets, isolation, show evidence
+zero-secret agents, credentials, no secrets, API proxy, GitHub MCP server, MCP gateway, egress firewall, allowlist, exfiltration, prompt injection, token theft, micro-VM, cloud-hypervisor, isolation, show evidence
 
 #### Captions
 
-- Here's one of my favorite security ideas: agents that carry no secrets at all.
-- The agent runs in an isolated sandbox, here the experimental micro-VM runtime, and holds no credentials.
-- Then where do the keys live, if the agent is not holding them?
-- Every key stays on the host, behind the MCP gateway, the API proxy and the egress firewall.
+- Nothing at all. Let a hijacked agent search its own sandbox, and it finds no API key and no GitHub token.
+- The keys live on the host. A model call leaves the sandbox empty-handed, and the API proxy adds the key on the way out.
+- So a GitHub read works the same way?
+- Yes. The GitHub MCP server holds the token outside the box, here an experimental micro-VM, and the firewall blocks any host not on the allowlist.
+- So there's nothing to send, and nowhere to send it. But if the agent holds no token, how does any work reach the repository?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, comparison
+narrative-pattern: reveal
+techniques: custom:key-search, flow-diagram, code-listing
+composition: single
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Sandboxed Steps {#sandboxed-steps}
 
@@ -432,7 +488,7 @@ Experimental sandboxed run steps put individual deterministic workflow steps ins
 
 #### Keywords
 
-sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps
+sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps, shell, custom shell template
 
 #### Captions
 
@@ -442,69 +498,6 @@ sandboxed run steps, step sandbox, experimental, AWF, network allowed, network b
 - Exactly. An empty allowed list denies all egress, and blocked entries win over a matching wildcard.
 - And what does the sandbox not cover?
 - It limits network egress only. The workspace stays writable, and it is not yet a boundary for untrusted code.
-
-### Supply chain hardening {#supply-chain-hardening}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-The compiler applies layered static checks, including trigger admission, expression safety, pinned actions, least privilege and secret scans, before any workflow runs.
-
-#### Keywords
-
-pinned actions, SHA pinning, static analysis, least privilege, secret scan, expressions
-
-#### Captions
-
-- On to the supply chain: checks that happen before a workflow ever runs.
-- The compiler applies layered static checks, including trigger admission, expression safety and pinned actions.
-- Pinned actions, expression safety. Is there more on that checklist before launch?
-- Yes, least privilege and secret scans too. All of it is checked before any workflow runs.
-
-### Compiler normalization {#compiler-normalization}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-gh aw lint flags unsafe patterns that coding agents often write into a workflow, such as tag-pinned actions (action-pin), expressions in shell commands (template-injection) and custom jobs that skip threat detection (custom-job-detection); the compiler rewrites them into commit SHA pins, environment-variable data and detection-gated jobs, and rejects write permissions on the agent, so the lock file lints clean.
-
-#### Keywords
-
-normalization, rewrite, agent-generated code, gh aw lint, lint rules, action-pin, template-injection, custom-job-detection, actionlint, SHA pinning, env var, shell injection, prompt expressions, detection gate, always(), contents: write, safe-outputs, lock file, CTR-002, CTR-005, CTR-006
-
-#### Captions
-
-- This one is about cleaning up after the robots: the compiler fixing agent-written workflows.
-- gh aw lint flags unsafe patterns agents often write, like tag-pinned actions and expressions inside shell commands.
-- Flagging is helpful, but does anything actually get fixed, or just reported?
-- The compiler rewrites them into commit SHA pins, environment variables and detection-gated jobs, so the lock file lints clean.
-
-### Actions Linting {#actions-linting}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-gh aw lint is read-only static analysis: one rule runner checks authored agentic workflows and native GitHub Actions YAML through two ASTs, and each rule carries a CTR threat ID and a severity. Findings cover expressions and secret flow, action integrity, permissions and triggers, network and sandbox, and outputs and caches. Diagnostics name file paths, never secret values. AW policy findings are errors in strict mode, external scanners such as actionlint, zizmor and poutine add depth on lock files, and agentic workflows keep adding new rules.
-
-#### Keywords
-
-gh aw lint, Actions Linting, static analysis, linter, AST, rule runner, CTR threat IDs, strict mode, action-pin, template-injection, secret-leak, otlp-secret-leak, permission-scope, dangerous-triggers, network-scope, remote-script-execution, unpinned-package-exec, cache-poisoning, artipacked, impostor-commit, pull_request_target, write-all, actionlint, zizmor, poutine, runner-guard, shellcheck, Linter Factory, Lint Rule Minter, supply chain, SAST
-
-#### Captions
-
-- Next up: static analysis. Can we catch a supply chain attack before the workflow ever runs?
-- gh aw lint runs one read-only rule runner over two trees: the authored agentic workflow and plain GitHub Actions YAML.
-- Every rule maps to a threat ID, like unpinned actions, template injection, write-all permissions or secrets leaking into logs, and diagnostics point at paths, never values.
-- In strict mode, policy errors fail the compile. Scanners like actionlint and zizmor add depth, and agents keep minting new rules.
 
 ### Safe outputs {#safe-outputs}
 
@@ -522,35 +515,13 @@ writes, threat detection, safe-outputs, scoped jobs, permissions, proposals, YAM
 
 #### Captions
 
-- Let's unpack safe outputs, the system that decides what an agent is allowed to change.
+- With no token in the agent, how does any work reach the repository? Through safe outputs.
 - It starts in the front matter: each allowed write is a typed entry, with limits like max, labels and target.
 - Agents only propose writes. Threat detection then reviews each proposal before anything happens.
 - So who actually presses the button once a proposal is cleared?
-- A separate, scoped job applies only the declared outputs, adding the configured prefix and labels. The agent itself never writes.
+- A separate, scoped job applies only the declared outputs, adding the configured prefix and labels. The agent itself never writes. But what about private data it may read and must never repeat?
 
-### Extend safe outputs {#extend-safe-outputs}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Every agent write is a typed tool: built-in handlers cover common GitHub writes such as issues, pull requests, comments and labels, safe scripts add inline JavaScript run once per call without secrets, and safe jobs add a custom Actions job with its own steps and secrets, all behind threat detection and outside the sandbox.
-
-#### Keywords
-
-extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, GH_AW_AGENT_OUTPUT, create-issue, create-pull-request, add-comment, create-discussion, add-labels, update-issue, push-to-pull-request-branch, chat notification, webhooks, secrets, built-in handlers, show evidence
-
-#### Captions
-
-- Safe outputs are not a closed list. Here's how teams extend what an agent may change.
-- Built-in handlers cover the common GitHub writes, such as issues, pull requests, comments and labels.
-- And when a team needs something gh-aw does not ship, like a chat notification?
-- A safe script adds a little JavaScript that runs once per call, with no secrets.
-- A safe job is a full Actions job with its own steps and secrets. All three stay typed tools, behind threat detection, outside the sandbox.
-
-### Model-checked {#model-checked}
+### Extend writes without handing the agent a token {#extend-safe-outputs}
 
 #### Notes
 
@@ -558,18 +529,29 @@ illustrative
 
 #### Summary
 
-A bounded TLA+ model of the compiled workflow lets TLC check every job schedule against security invariants; seeded faults must break exactly one invariant, and witnesses prove validated writes still happen, shown as a replayed counterexample and witness trace across the job lanes.
+Teams can extend what an agent may change without giving it a token: reach climbs on the far side of threat detection, from built-in handlers on gh-aw's scoped token, to safe scripts with per-call logic and no secrets, to safe jobs with their own steps and secrets, while the agent's side stays one typed tool call with zero write credentials.
 
 #### Keywords
 
-TLA+, TLC, formal methods, invariants, model checking, verification, counterexample, show evidence
+extensibility, custom safe outputs, safe-outputs.scripts, safe-outputs.jobs, safe-outputs.actions, inline script handlers, custom jobs, MCP tools, typed tool call, GH_AW_AGENT_OUTPUT, create-issue, built-in handlers, scoped token, write credentials, token, secrets, secrets exposure, capability ladder, staircase, job boundary, threat detection, sandbox, chat notification, webhooks, show evidence
 
 #### Captions
 
-- Now for some formal methods: the workflow security model is being mathematically checked.
-- A bounded TLA+ model of the compiled workflow lets TLC check every job schedule against security invariants.
-- How do you know the checker itself is catching real problems and not just nodding along?
-- Seeded faults must break exactly one invariant, and witness traces prove that validated writes still happen.
+- Teams always want agents to do more. Notify a chat, call a webhook. Does that mean handing the agent a token?
+- Start with the sandbox. The agent holds zero write credentials, and every write is a typed tool call that passes threat detection.
+- One step up, a built-in handler writes with gh-aw's scoped token. Next, a safe script adds your own logic per call, still with no secrets.
+- At the top, a safe job runs your own steps with your secrets, here a chat webhook. And the sandbox still holds zero.
+- Reach grows only on the far side. The agent's side never changes: one typed call, threat detection, zero write credentials.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: contrast
+techniques: custom:capability-staircase, flow-diagram, code-listing
+composition: single
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Need-to-know enclaves {#need-to-know-enclaves}
 
@@ -587,10 +569,109 @@ private repos, enclave, data leak, schema, isolation, experimental, show evidenc
 
 #### Captions
 
-- Something experimental now, about keeping private data private: need-to-know enclaves.
+- Private data is the hardest case: the agent may read it but must never repeat it. Need-to-know enclaves, still experimental, handle it.
 - Single-use, isolated enclave agents read private repositories and return only schema-constrained values.
 - So they peek at the private material, but only hand back a tightly shaped answer?
-- Exactly, and that means private data cannot leak into public replies. Still experimental, but promising.
+- Exactly, so private data cannot leak into public replies. With the run locked down, what stops the workflow file itself from being unsafe?
+
+### Your Markdown is rewritten into a hardened workflow {#supply-chain-hardening}
+
+#### Summary
+
+gh aw compile does not just check a workflow: it rewrites the short Markdown file you author into a much longer, hardened GitHub Actions lock file, adding protection you never wrote: a role check before the run, a read-only token, network firewall, MCP gateway and secret redaction around the agent, a threat-detection job on its output, and a separate safe-outputs job as the only writer, with every action pinned to a commit SHA. Built-in AW lint and static threat checks run first, and a failing check writes no lock.
+
+#### Keywords
+
+supply chain, hardening, rewrite, compile, gh aw compile, lock file, lock.yml, generated workflow, frontmatter, pre_activation, activation, role check, required roles, lock file hash, stale lock, read-only token, AWF, agent workflow firewall, network firewall, MCP gateway, secret redaction, clean credentials, threat detection, detection job, safe outputs, safe_outputs, least privilege, SHA pinning, pinned actions, env vars, expression safety, template injection, AW lint, gh aw lint, compiler threat detection, CTR rules, strict mode
+
+#### Captions
+
+- The compiler does. Before anything runs, gh aw compile rewrites your short Markdown file into a much longer, hardened workflow.
+- First, only trusted roles can start it. The agent gets a read-only token, a firewall and a gateway for its tools, and its secrets are scrubbed.
+- Then a job you never wrote checks the agent's output for threats; only after that can a separate job write anything.
+- Actions get pinned, and if a check fails, no lock is written. Checks catch the mistakes we know; how do we know no run order skips a gate?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: accumulation
+techniques: flow-diagram, custom:source-to-lock-wires
+composition: juxtaposed
+animation: progressive-reveal
+devices: highlight, direct-labels, annotation
+
+### Actions Linting {#actions-linting}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+gh aw lint is a dedicated, read-only linter for GitHub Actions and agentic workflows. A file can be valid YAML and still grant write-all permissions, run an action from a movable tag or echo an untrusted issue title into a shell. Rules that understand permissions, action references and untrusted expressions catch those supply-chain threats; each finding names a CTR threat ID, a severity, an AST path and a fix, never a secret value. Policy errors fail the compile, and scanners such as actionlint, zizmor and poutine add depth on lock files.
+
+#### Keywords
+
+gh aw lint, Actions Linting, workflow linter, GitHub Actions lint, agentic workflow lint, static analysis, linter, AST, AST path, CTR threat IDs, severity, permission-scope, action-pin, template-injection, write-all, least privilege, SHA pinning, expression injection, untrusted input, github.event.issue.title, strict mode, actionlint, zizmor, poutine, supply chain, SAST
+
+#### Captions
+
+- The first gate is a linter. Both of these workflows are valid YAML. Are they safe?
+- A generic YAML checker stops at syntax. gh aw lint is built for workflows: it parses agentic workflows and plain GitHub Actions alike.
+- Its rules know permissions, action references and untrusted expressions, so each risky line becomes a finding with a threat ID and an exact path.
+- Valid YAML, three supply-chain threats, three fixes: least-privilege permissions, a pinned commit, and untrusted input bound through env.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: reveal, anomaly
+techniques: code-listing, flow-diagram
+composition: panels
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels
+
+### Compiler normalization {#compiler-normalization}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+gh aw lint flags unsafe patterns that coding agents often write into a workflow, such as tag-pinned actions (action-pin), expressions in shell commands (template-injection) and custom jobs that skip threat detection (custom-job-detection); the compiler rewrites them into commit SHA pins, environment-variable data and detection-gated jobs, and rejects write permissions on the agent, so the lock file lints clean.
+
+#### Keywords
+
+normalization, rewrite, agent-generated code, gh aw lint, lint rules, action-pin, template-injection, custom-job-detection, actionlint, SHA pinning, env var, shell injection, prompt expressions, detection gate, always(), contents: write, safe-outputs, lock file, CTR-002, CTR-005, CTR-006
+
+#### Captions
+
+- And when an agent writes the unsafe workflow itself? The compiler fixes it on the way to the lock file.
+- gh aw lint flags unsafe patterns agents often write, like tag-pinned actions and expressions inside shell commands.
+- Flagging is helpful, but does anything actually get fixed, or just reported?
+- The compiler rewrites them into commit SHA pins, environment variables and detection-gated jobs, so the lock file lints clean.
+
+### Model-checked {#model-checked}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A bounded TLA+ model of the compiled workflow lets TLC check every job schedule against security invariants; seeded faults must break exactly one invariant, and witnesses prove validated writes still happen, shown as a replayed counterexample and witness trace across the job lanes.
+
+#### Keywords
+
+TLA+, TLC, formal methods, invariants, model checking, verification, counterexample, show evidence
+
+#### Captions
+
+- Static checks catch the mistakes we know about. To be sure no run order skips a gate, the security model is checked formally.
+- A bounded TLA+ model of the compiled workflow lets TLC check every job schedule against security invariants.
+- How do you know the checker itself is catching real problems and not just nodding along?
+- Seeded faults must break exactly one invariant, and witness traces prove that validated writes still happen. A model proves the design, though. Who attacks the real system?
 
 ### Continuous Red Teaming {#continuous-red-teaming}
 
@@ -608,27 +689,36 @@ red team, firewall escape, pentest, adversarial, security testing, show evidence
 
 #### Captions
 
-- The security team has an unusual teammate: an agent whose job is to break out.
+- Someone attacks the real system every day: a red-team agent whose only job is to break out.
 - A daily red-team agent keeps trying new ways to escape the agent firewall.
 - And when it actually succeeds? That sounds like bad news for someone.
-- It is good news, really. Each escape it finds gets turned into a fix for the firewall.
+- It is good news, really. Each escape it finds becomes a firewall fix. But if any layer can fail, who answers for what the agent does?
 
-### Responsible AI {#responsible-ai}
+### People stay accountable: the agent only proposes {#responsible-ai}
 
 #### Summary
 
-GitHub Agentic Workflows supports responsible AI principles (fairness, reliability and safety, privacy and security, inclusiveness, transparency and accountability) through reviewable instructions, a sandboxed agent, gated writes and traceable outputs, as safeguards rather than guarantees.
+Each Responsible AI principle (fairness, reliability and safety, privacy and security, inclusiveness, transparency, accountability) routes through a workflow owner to a control that owner can audit; the agent only proposes, so even if it is compromised every write is declared, checked and owned by a person, with safeguards rather than guarantees.
 
 #### Keywords
 
-RAI, responsible AI principles, fairness, reliability and safety, privacy and security, inclusiveness, transparency, accountability, AI-generated footer, staged mode, safe outputs, manual-approval, roles, human in the loop, read-only token, min-integrity, threat detection, transparency note, show evidence
+RAI, responsible AI, responsible AI principles, fairness, reliability and safety, privacy and security, inclusiveness, transparency, accountability, workflow owner, human in the loop, compromised agent, audit, AI-generated footer, gh aw audit, staged mode, safe outputs, threat detection, manual-approval, roles, read-only token, min-integrity, transparency note, router, show evidence
 
 #### Captions
 
-- Responsible AI has six principles on paper. How do they show up in an agent that runs in your repository?
-- Each one maps to a control. Reliability and privacy come from the sandbox, the read-only token and filtered input.
-- And who answers for what the agent posts?
-- People do. The agent only proposes, every post links back to its run, and owners still trial each workflow.
+- A person does, never the agent. Each of the six Responsible AI principles routes through the workflow's owner.
+- And every principle lands on a setting that owner can open and check, from instructions reviewed in a pull request to the audit of a finished run.
+- So what does the agent get to decide on its own?
+- Only what to propose. Assume it is compromised, and every write is still declared, checked and owned by a person. Safeguards, not guarantees.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: journey, reveal
+techniques: custom:router-hub, flow-diagram
+composition: single
+animation: progressive-reveal, staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Stop manually translating intent into code. {#stop-manually-translating-intent-into-code}
 
@@ -684,7 +774,7 @@ IssueOps, DailyOps, ReviewOps, LabelOps, events, handoff
 - And in all of those patterns, who gets the final say on what happens?
 - Agents do the work, people make the decisions. That split is the heart of every pattern.
 
-### Repo Commands {#repo-commands}
+### Slash commands compile into guarded triggers {#repo-commands}
 
 #### Notes
 
@@ -692,18 +782,27 @@ illustrative
 
 #### Summary
 
-Slash commands and label commands are synthetic triggers: one front matter line compiles into the real issue, comment, pull request and discussion events with a first-word guard, role check, reaction and status comment, so people call an agent exactly when they want it and can run it again.
+Slash commands and label commands are synthetic triggers: one front matter line compiles into the real issue, comment, pull request and discussion events plus a first-word guard, a role check and a reaction with a status comment, so a passing mention or an unadmitted commenter never starts the agent and only a deliberate command does; a label command removes its label when the run starts, so applying it again re-runs.
 
 #### Keywords
 
-slash command, ChatOps, label command, triggers, reaction, comment command, show evidence
+slash command, slash_command, ChatOps, label command, label_command, LabelOps, synthetic trigger, first-word guard, startsWith, role check, roles, eyes reaction, status comment, accidental runs, show evidence
 
 #### Captions
 
-- Over in chat: calling an agent with a simple slash command or label.
-- These are synthetic triggers. One front matter line compiles into the real issue, comment and pull request events.
-- What keeps random folks from setting the agent off by accident in a busy thread?
-- A first-word guard and a role check, plus a reaction and status comment. People call it exactly when they want it.
+- A slash command is one line of front matter, on slash review, and it compiles into a trigger that only fires when somebody really means it.
+- The compiler writes the real issue, comment, pull request and discussion events, then a guard: the command must be the first word.
+- So three comments mention review. The passing mention is skipped, and the commenter with read access only is skipped too.
+- Only the deliberate command starts one run, with an eyes reaction and a status comment. Label commands work the same way.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: transformation, journey
+techniques: code-listing, custom:comment-sieve
+composition: juxtaposed
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### LabelOps state machines {#labelops-state-machines}
 
@@ -882,18 +981,18 @@ illustrative
 
 #### Summary
 
-Scheduled research agents find problems such as duplicated code, assign them to Copilot, and developers refine the resulting pull requests.
+Scheduled research agents find problems such as duplicated code; the hand-off evolved from issues assigned to Copilot to draft pull requests opened directly, and developers still refine and decide every fix.
 
 #### Keywords
 
-DailyOps, research, duplicate code, scheduled, refactor, improvements
+DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off
 
 #### Captions
 
 - Rise and shine, it is time for the Daily Improvers, agents that tidy up on a schedule.
-- Scheduled research agents find problems such as duplicated code, and assign them to Copilot.
-- So the agents find it and fix it, and the developers just get to relax?
-- Not quite. Developers refine the resulting pull requests, so people still shape the final change.
+- For a year, the duplicate code detector filed issues for Copilot, and more than half became merged fixes.
+- So why not skip the hand-off, and let the detector open the pull request itself?
+- That is what it does now. The fixes merge about as fast, and a developer still refines and decides each one.
 
 ### Repo Assist {#repo-assist}
 
@@ -945,18 +1044,18 @@ illustrative
 
 #### Summary
 
-A daily agent hunts for vulnerabilities in deterministically scoped, rotating files, discards every lead it can falsify, and files only the survivors as issues that Copilot fixes.
+A daily agent hunts for vulnerabilities in deterministically scoped, rotating files and discards every lead it can falsify; most days nothing survives, and the few survivors become issues that Copilot fixes, while one weakness class keeps returning.
 
 #### Keywords
 
-vulnerabilities, security bugs, falsification, bug hunt, show evidence
+vulnerabilities, security bugs, falsification, disproof, bug hunt, VulnHunter, CWE-88, argument injection, activity grid, noop, show evidence
 
 #### Captions
 
 - Back to security: a bug hunter that tries hard to prove itself wrong.
-- A daily agent hunts for vulnerabilities in deterministically scoped, rotating files across the codebase.
-- And every lead it turns up gets filed as an issue right away?
-- No. It discards every lead it can falsify, files only the survivors, and Copilot fixes those.
+- Every day it scans the riskiest files plus a rotating window, and tries to falsify each lead before filing anything.
+- So it files a new issue every day?
+- No. Most days nothing survives, so it stays quiet; the few findings that do survive become issues, and Copilot fixes them.
 
 ### Query · Ask · Grow {#query-ask-grow}
 
@@ -987,18 +1086,18 @@ illustrative
 
 #### Summary
 
-Namespaced debug logging is an agent's debugger: a DEBUG-scoped rerun turns a silent failure into stderr evidence of branch and state, and a daily Go Logger workflow keeps adding side-effect-free log calls through small reviewed pull requests.
+A daily Go Logger workflow adds side-effect-free log calls through small, reviewed pull requests that merge, but its scan predicate looks for one literal log declaration Go allows once per package, so it cannot see the named loggers it adds and keeps flagging nearly every file; merges show delivery, not debugging value.
 
 #### Keywords
 
-debug logging, DEBUG, DEBUG_COLORS, stderr, namespaces, logger, Go Logger, troubleshooting, silent failure, show evidence
+debug logging, DEBUG, DEBUG_COLORS, stderr, namespaces, logger, Go Logger, troubleshooting, silent failure, show evidence, ringing station, manifest predicate, register, named logger, logger coverage, grep
 
 #### Captions
 
-- Here's a fun question: what does an agent use as its debugger? The answer may surprise you.
-- Namespaced debug logging. A DEBUG-scoped rerun turns a silent failure into stderr evidence of branch and state.
-- And who keeps adding those log calls as the code keeps changing?
-- A daily Go Logger workflow adds side-effect-free log calls through small, reviewed pull requests.
+- Every morning, Go Logger picks a few Go files and adds debug log calls, like ringing a handful of birds.
+- Its logbook is spotless: seventeen pull requests, seventeen merged.
+- But its register only recognises one exact line, which Go allows once per package, so it still flags almost every file, even the ones it just instrumented.
+- And has a log line ever saved a debugging run? Unknown, not zero: merges show delivery, not a debugging speedup.
 
 ### Semantic clustering {#semantic-clustering}
 
@@ -1033,7 +1132,7 @@ A daily agent compares each Go dependency's releases with how the code uses it a
 
 #### Keywords
 
-Go, golang, dependencies, modules, releases, upgrades, show evidence
+Go, golang, dependencies, modules, releases, upgrades, review issue, recommendations, show evidence
 
 #### Captions
 
@@ -1068,19 +1167,20 @@ terminal, console output, CLI, styling, formatting, prettify, before and after, 
 
 #### Summary
 
-A daily UX agent's issue template evolved from broad plans, to grouped one-file tasks with the report elsewhere, to one cookie issue holding the report and its one-file tasks; small scope plus context in one issue turned findings into merges.
+A daily UX agent files at most one short-lived cookie issue a day; its template evolved from broad plans, to grouped one-file tasks with the report elsewhere, to one issue holding the report and its one-file tasks, and the smaller, self-contained issues are the ones Copilot merged.
 
 #### Keywords
 
-issue template, template evolution, user experience, UX, polish, safe outputs, create-issue, cookie label, sub-issues, group, footer, checklist, single-file tasks, documentation, CLI help, error messages
+issue template, template evolution, user experience, UX, polish, safe outputs, create-issue, cookie label, fortune cookie, expires, max, Issue Monster, sub-issues, group, footer, checklist, single-file tasks, documentation, CLI help, error messages, show evidence
 
 #### Captions
 
 - Then there is delight: a daily agent that reviews docs, help texts and error messages.
-- What changed most was not the reviewer but the issue it files.
+- What changed most was not the reviewer but the issue it files: one cookie a day, which goes stale after two days.
 - First, broad plans. None of them shipped as a pull request.
-- Then one-file tasks, with the report kept in a separate discussion. About half merged.
-- Now a single issue holds the report and one or two small tasks. So far, every one has merged within a day.
+- Then one-file tasks, with the report kept in a separate discussion. About half merged; the rest went stale.
+- Now a single issue holds the report and one or two small tasks. Did that work?
+- So far every closed one merged within a day. Crack one open, though: the fix still touched a few files.
 
 ### Continuous Web Accessibility {#continuous-web-accessibility}
 
@@ -1281,18 +1381,18 @@ illustrative
 
 #### Summary
 
-Small agents update, simplify and test documentation the way a newcomer reads it, then fix the gaps and teach the updater new rules.
+Small agents update, simplify and test documentation the way a newcomer reads it, and a healer turns each gap into a rule for the updater; calls it cannot settle alone need a human owner before they expire.
 
 #### Keywords
 
-documentation, docs, newcomer, unbloat, self-healing, tutorials, show evidence
+documentation, docs, newcomer, unbloat, glossary, self-healing, doc healer, prompt rules, rule learning, expiry, expires, not planned, tutorials, show evidence
 
 #### Captions
 
 - If you've ever been lost in a tutorial, you'll like this: docs that heal themselves.
 - Small agents update, simplify and test the documentation the way a newcomer would actually read it.
-- And what happens at the spots where a newcomer would get stuck?
-- They fix the gaps, then teach the updater new rules so the same gap does not come back.
+- A healer turns each gap into a new rule for the updater, and early on almost every rule landed.
+- Later the harder calls quietly expired after three days, so give those a human owner.
 
 ### Multi-device tester {#multi-device-tester}
 
@@ -1356,6 +1456,27 @@ personas, role-play, evals, prompt truncation, scoring, guidance, show evidence
 - Daily, it plays personas asking the workflow-authoring agent for automations, then scores the answers it gets.
 - Scoring answers is one thing. Is there a twist here?
 - It re-runs one on a truncated guidance prefix to find rules the cut hides. Copilot moves them up, and the next run re-scores.
+
+### Push SDLC {#push-sdlc}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+A task arrives with its own squad of human-led AI agents that join the developer's repository, pair with them, then step back and leave their decisions behind.
+
+#### Keywords
+
+squad, team, pairing, SDLC, AI agents, onboarding
+
+#### Captions
+
+- A different kind of team pattern now: help that arrives with the task.
+- Each task comes with its own squad of human-led AI agents that join the developer's repository.
+- So do those agents simply take over the work entirely?
+- They pair with the developer, then step back and leave their decisions behind.
 
 ### Speech To Agent {#speech-to-agent}
 
@@ -1653,38 +1774,17 @@ token efficiency, security, least privilege, token waste, attack surface, agent 
 
 #### Summary
 
-Band header (Agentic Engineering): skip needless runs and give agents memory, hand-offs, expiry, search and measurement.
+Band header (Agentic Engineering): an agent is a loop around a model; engineer what surrounds it: the providers, tools and code it reaches, when it runs or skips, what it remembers and hands off, and how its session is measured.
 
 #### Keywords
 
-engineering, memory, handoffs, search, measurement
+engineering, agentic engineering, agent loop, providers, tools, context, scheduling, memory, handoffs, search, measurement
 
 #### Captions
 
 - Up next, the Agentic Engineering section.
-- We cover skipping needless runs, and giving agents memory, hand-offs, expiry, search and measurement.
-- The nuts and bolts of agents that work well together.
-
-### Unified Agent Session {#unified-agent-session}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
-
-#### Keywords
-
-UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
-
-#### Captions
-
-- Every run leaves one shared record behind: the unified agent session.
-- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
-- And what reads that file?
-- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
+- At its core an agent is a loop. Everything else is engineering around that loop.
+- What it can reach, when it runs, what it remembers, and how you measure it: the nuts and bolts of agents that work well.
 
 ### An Agent Is a Loop {#agent-is-a-loop}
 
@@ -1707,26 +1807,15 @@ agent loop, agentic loop, engine loop, tool calling, tool use, function calling,
 - So what makes that affordable?
 - Prompt caching bills a matching prefix at a lower rate when it hits, though hits are never guaranteed, and real engines add compaction, permissions, hooks and subagents on top.
 
-### Agents that debug agents {#agents-that-debug-agents}
+#### Rank
 
-#### Notes
-
-illustrative
-
-#### Summary
-
-The agentic-workflows MCP server exposes logs, audit and audit-diff so any agent can debug, audit and optimize other workflows from unified sessions.
-
-#### Keywords
-
-debugging, logs, audit, audit-diff, MCP server, troubleshooting, show evidence
-
-#### Captions
-
-- It sounds like science fiction, but it is here: agents that debug agents.
-- The agentic-workflows MCP server exposes logs, audit and audit-diff tools to any agent.
-- So any agent can investigate another workflow's problems?
-- Exactly. It can debug, audit and optimize other workflows straight from their unified sessions.
+total: 81.8
+scores: thesis 2, arc 3, focus 1, encoding 3, evidence 3, voice 2, memorability 3
+fingerprint: 0999f455f815
+rubric: 1
+ranked: 2026-12-06
+why: Focus: ~265 words with loop code, transcript, ledger and toggles all competing at the last step; strong simulated run otherwise.
+fix: Code ↔ consequence split with progressive-reveal: reveal the cost ledger only at the Peak and mute the code; title 'Every turn resends the whole conversation, so verbose tool output is paid again'.
 
 ### Any agent, any provider {#any-agent-any-provider}
 
@@ -1749,6 +1838,16 @@ engines, Copilot, Claude, Codex, Gemini, models, providers, show evidence
 - And the safety guardrails? Do they survive the switch?
 - They stay exactly the same. Any agent, any provider, one set of guardrails.
 
+#### Rank
+
+total: 68.2
+scores: thesis 2, arc 2, focus 3, encoding 2, evidence 2, voice 2, memorability 1
+fingerprint: cb23e0c76708
+rubric: 1
+ranked: 2026-12-06
+why: Memorability: repeats BYOK's engine/provider-swap message right next to it; slogan title rather than a finding.
+fix: Side-by-side race / strike-out in a Code ↔ consequence split: diff the two front-matter lines while the guardrail layers stay lit; title 'Two lines swap the agent; the guardrails don't move'.
+
 ### Bring your own key {#bring-your-own-key}
 
 #### Notes
@@ -1769,6 +1868,16 @@ BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, C
 - Yes. The workflow, engine and model stay separate from the provider endpoint, the credential and the bill.
 - So where does the key live, and does the agent ever see it?
 - It lives in repository secrets or comes from keyless OIDC. Only the API proxy holds it, and the account behind the key pays.
+
+#### Rank
+
+total: 62.1
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+fingerprint: 2cce784c3c28
+rubric: 1
+ranked: 2026-12-06
+why: Focus: ~210 words across a six-layer stack, a credential flow and a code panel per scenario; four scenarios cycle without a Peak.
+fix: Boundary map with travelling packets: the key token travels secret→AWF proxy→provider and is stopped at the agent container; title 'Your key reaches the proxy, never the agent'.
 
 ### MCP through the gateway {#mcp-through-the-gateway}
 
@@ -1793,7 +1902,17 @@ Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist
 - And the keys for those servers, where do they live?
 - The gateway adds them outside the sandbox and logs every call for audit. Writes only become proposals for the safe-outputs job.
 
-### Don’t Run the Agent {#dont-run-the-agent}
+#### Rank
+
+total: 63.6
+scores: thesis 1, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 26f5f0849593
+rubric: 1
+ranked: 2026-12-06
+why: Thesis: topic label; the finding ('every call stops here') is only a small kicker.
+fix: Boundary map with travelling packets: one allowed call, one dropped low-integrity item, one write turned into a proposal; title 'Every MCP call stops at the gateway first'.
+
+### Read the hits, not the files {#index-and-search}
 
 #### Notes
 
@@ -1801,203 +1920,40 @@ illustrative
 
 #### Summary
 
-The cheapest agent call is the one never made: cheap deterministic gates from triggers to noop short-circuits run first, and an experimental model-based skip decision only when necessary.
+Experimental: a plain indexing job builds a search index outside the agent, and the agent job, with no checkout and no write tools, queries it and reads only the matching passages instead of whole files.
 
 #### Keywords
 
-skip, gates, noop, skip-if, pre-activation, cheap checks, show evidence
+QMD, search index, retrieval, RAG, BM25, vector search, embeddings, MCP, query, get, artifact, cache-memory, contents: none, checkout: false, tokens, token cost, experimental, show evidence
 
 #### Captions
 
-- My top money-saving tip is a simple one: do not run the agent.
-- The cheapest agent call is the one never made. Cheap deterministic gates, from triggers to noop short-circuits, run first.
-- And what if those cheap gates cannot decide on their own?
-- Only then, if necessary, an experimental model-based skip decision steps in. Cheap checks first, agents last.
-
-### It’s ok to say no(op) {#its-ok-to-noop}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-When there is nothing to do an agent calls the noop safe output instead of inventing work, and when a run goes wrong it reports the missing tool, missing data or incomplete run rather than faking a result. Measured runs of gh-aw itself, counted with gh aw audit, show how often each honest outcome occurs.
-
-#### Keywords
-
-noop, no-op, hallucination, report_missing_tool, report_missing_data, report_incomplete, missing tool, missing data, honest failure, diagnostics, gh aw audit, measured, show evidence
-
-#### Captions
-
-- Here's a lesson in honesty: sometimes the best thing an agent can do is nothing at all.
-- When there is nothing to do, the agent calls the noop safe output instead of inventing an issue or a fake finding.
-- And when a run hits a wall, say a missing tool, missing data or a crashed server?
-- It reports exactly that, missing tool, missing data or incomplete, instead of faking a result. Silence never counts as a noop.
-
-### Fuzzy schedules {#fuzzy-schedules}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
-
-#### Keywords
-
-cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
-
-#### Captions
-
-- Traffic report for your workflows: fuzzy schedules are keeping the roads clear.
-- A daily schedule hashes each workflow to its own stable, off-peak time, so runs never spike together.
-- Clever. Does every kind of schedule get scattered like that?
-- Most do, though raw cron stays fixed. The All You Can Eat pattern wakes often but skips while its last output is open.
-
-### Week of daily runs {#week-of-daily-runs}
-
-#### Summary
-
-A measured week of gh-aw's daily workflows by weekday and UTC hour shows the fuzzy scatter at fleet scale: nothing runs at 00 or 01 UTC, the quiet 02 to 05 UTC hours carry the most, weekends lighten as weekday-only reports drop out, and no hour holds more than a small share of the fleet.
-
-#### Keywords
-
-schedule, heatmap, UTC, weekday, fleet, runs, load
-
-#### Captions
-
-- We have the numbers on a measured week of gh-aw's own daily workflows.
-- Plotted by weekday and UTC hour, the fuzzy scatter shows up at fleet scale. The earliest hours after midnight stay empty.
-- So where does the load actually land during the week?
-- The quiet early-morning UTC hours carry the most, weekends lighten, and no hour holds more than a small share.
-
-### Agent memory {#agent-memory}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Configured memories are restored read-only into each run, and trusted jobs persist cache, repository, comment and ledger memory afterward.
-
-#### Keywords
-
-memory, cache-memory, repo-memory, persistence, state, show evidence
-
-#### Captions
-
-- Can agents remember things between runs? Let's get into the details.
-- Configured memories are restored read-only into each run, so the agent starts with what it knew before.
-- Read-only, you say? Then who saves the new memories afterward?
-- Trusted jobs persist cache, repository, comment and ledger memory after the run. The agent never writes directly.
-
-### Memory with a History {#memory-with-a-history}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Ledgers keep append-only records on their own branch, agents read a disposable SQLite projection and request changes, and trusted jobs validate and append them.
-
-#### Keywords
-
-ledger, SQLite, append-only, branch, history, state, show evidence
-
-#### Captions
-
-- Next up, agent memory that keeps its receipts.
-- Ledgers keep append-only records on their own branch. Agents read a disposable SQLite projection of them.
-- So can an agent quietly rewrite that history, then?
-- No. Agents only request changes, and trusted jobs validate and append them. History stays intact.
-
-### Durable execution {#durable-execution}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Experimental: when the agent calls the request-continuation safe output with hints, its native session is checkpointed and the next run is dispatched, which restores the session and continues instead of starting over.
-
-#### Keywords
-
-request-continuation, request_continuation, safe outputs, durable, resume, checkpoint, continuation, hints, dispatch, aw_context, chain, max, session, experimental, show evidence
-
-#### Captions
-
-- Experimental, and very welcome: agents that pick up where they left off.
-- When the work outgrows one run, the agent requests continuation and leaves hints for its successor.
-- So the next run does not start from scratch?
-- Right, it restores the session, reads the hints and carries on. No request, no checkpoint: the chain stops.
-
-### Agents Trigger Agents {#agents-trigger-agents}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Agents chain through safe-output dispatches with typed inputs and completion signals, each running inside its own workflow run.
-
-#### Keywords
-
-dispatch, workflow_dispatch, chaining, orchestration, call workflow, show evidence
-
-#### Captions
-
-- Chain reaction: agents are now triggering other agents.
-- They chain through safe-output dispatches, with typed inputs and completion signals passed along.
-- Does that mean one giant run doing everything?
-- No, each agent runs inside its own workflow run. Orchestration without one big tangle.
-
-### Ephemerals {#ephemerals}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Safe outputs carry their own end, so old reports, discussions, comments and drafts close or collapse automatically and human attention is protected.
-
-#### Keywords
-
-expires, expiry, close, cleanup, hide, noise, show evidence
-
-#### Captions
-
-- Good news for your notifications: some safe outputs now come with an expiry date.
-- Old reports, discussions, comments and drafts close or collapse automatically when their time is up.
-- So that means less clutter in everyone's inbox, then?
-- Exactly. Safe outputs carry their own end, and human attention is protected from the noise.
-
-### Index & search {#index-and-search}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Experimental: a non-agentic job builds a search index and the agent gets read-only query access, cutting the tokens spent reading whole files.
-
-#### Keywords
-
-search index, retrieval, tokens, query, experimental, show evidence
-
-#### Captions
-
-- One more experimental feature before we go: search for your agents.
-- A non-agentic job builds a search index, and the agent gets read-only query access to it.
-- Why not just let the agent read the files?
-- Reading whole files burns tokens. Querying the index cuts that cost while keeping the agent read-only.
+- How does it find the right code fast? Not by reading every file. In this illustrative run, whole files cost about one hundred eighty thousand tokens.
+- So an ordinary job with read access builds a search index first, then hands it to the agent job as an artifact. This search is still experimental.
+- And the agent job gets that index without a checkout?
+- Right, its contents permission is none. It runs one query, gets two passages, and reads about nine thousand tokens.
+- That's roughly twenty times fewer. Could the agent rebuild or tamper with the index?
+- No, it has no update or embed tool. Which raises a question: how little of the repository does it actually need?
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison, flow
+narrative-pattern: contrast, reveal
+techniques: bar-chart, flow-diagram, big-number
+composition: sequential, juxtaposed
+animation: progressive-reveal, staged-transition
+devices: predict-reveal, perspective, direct-labels, highlight, evidence-drill
+
+#### Rank
+
+total: 87.9
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 3, memorability 2
+fingerprint: 123a344f33b5
+rubric: 1
+ranked: 2026-12-07
+why: Evidence is the softest point: the synthetic ≈20× is labelled, but 'same answer' is asserted with no stated limit (index staleness, missed hits), and the qmd star badge and imports footer add noise around the peak.
+fix: Apply the data-stories §8 before/after recipe: add a muted 'assumes the index is current; a miss falls back to get' limit line beside ≈20×, and drop the star badge so the bar pair and big number carry the slide.
 
 ### Precision checkout {#precision-checkout}
 
@@ -2022,7 +1978,17 @@ checkout, sparse checkout, sparse-checkout, shallow clone, fetch-depth, monorepo
 - Add a ref, extra branches to fetch, or a second repository at its own path.
 - And remember: sparse is not a security boundary, and shallow history limits log, blame and merge base.
 
-### Imports & reuse {#imports-and-reuse}
+#### Rank
+
+total: 69.7
+scores: thesis 1, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 0ef10f432f1d
+rubric: 1
+ranked: 2026-12-06
+why: Thesis: topic label; the counter-intuitive point (sparse trims the tree, not the download) is only in captions.
+fix: Code ↔ consequence split with the meters as zero-based bars vs full clone and the caveat step as Peak; title 'Sparse checkout trims the tree, not the download'.
+
+### Compose workflows from shared parts: review once, reuse everywhere {#imports-and-reuse}
 
 #### Notes
 
@@ -2030,18 +1996,38 @@ illustrative
 
 #### Summary
 
-Shared Markdown components are written and reviewed once, imported by path or from another repository at a ref, and merged and hashed by the compiler.
+Workflows are composed from small shared parts: each part is written without a trigger and reviewed once, and every workflow imports it instead of copying it. Compiling merges the parts by field rule and hashes them into each lock; a new workflow is a few import lines, reusing the same parts with its own typed inputs, and editing a part reaches every workflow that imports it once each is recompiled.
 
 #### Keywords
 
-imports, shared components, includes, modules, reuse, show evidence
+imports, shared components, shared parts, composition, reuse, includes, modules, uses, with, import-schema, typed inputs, cross-repo imports, merge rules, frontmatter hash, stale lock, recompile, gh aw compile, show evidence
 
 #### Captions
 
-- On reuse: agentic workflows can share building blocks instead of copying them around.
-- Right. Shared Markdown components are written and reviewed once, then imported by path or from another repository at a ref.
-- And what does the compiler do with all those pieces?
-- It merges and hashes them, so teams reuse trusted parts and know exactly what went into each workflow.
+- How do teams share the pieces they assemble? They write each part once, with no trigger, and review it once.
+- Each workflow is composed by importing those parts: nine imports, no copies, and every lock is hashed.
+- A new workflow is three import lines, reusing the same parts with its own inputs.
+- Edit one part, and all six workflows pick it up once they are recompiled. So who keeps shared workflows current?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, hierarchy
+narrative-pattern: journey, accumulation
+techniques: flow-diagram, custom:fan-out-import-graph, custom:travelling-packets
+composition: single
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+
+#### Rank
+
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 2
+fingerprint: eb68e1b10f7b
+rubric: 1
+ranked: 2026-12-07
+why: Focus is the weakest point: the footer row of seven merge-rule chips (deep merge, union, once each, first wins, typed inputs, pinned, hash covers imports) plus six identical STALE · recompile badges compete with the Peak line '1 reviewed edit reaches 6 workflows', so the eye has ~25 small labels at the last step.
+fix: Apply the slide-patterns 'one accent, context muted' rule: move the merge-rule chips into Show evidence/notes, collapse the six STALE badges into one orange bracket on the workflow column, and retitle 'Review a part once; one edit reaches every workflow that imports it'.
 
 ### Workflow Maintenance {#workflow-maintenance}
 
@@ -2051,20 +2037,39 @@ illustrative
 
 #### Summary
 
-Agentic workflows are maintained like software: upgrade the CLI, refresh agent files and apply codemods, merge workflows from their source, refresh action pins, recompile lock files, then review the diff and merge it. gh aw upgrade and gh aw update each combine several of these steps; gh aw fix, gh aw compile and git also run alone.
+Agentic workflows are versioned software: one gh aw upgrade refreshes the dispatcher skill and Copilot setup steps, applies codemods, refreshes action pins and recompiles lock files, checking each lock against the old lock's manifest so new secrets or actions need --approve. With --create-pull-request the result is one reviewable pull request with a summary and release highlights; --org repeats it in every repository. Shared workflows with a source: field update separately with gh aw update.
 
 #### Keywords
 
-lifecycle, maintenance, upgrade, update, gh aw upgrade, gh aw update, gh aw compile, gh aw fix, codemods, actions-lock.json, lock files, three-way merge, source field, action pins, git diff, version control
+lifecycle, maintenance, upgrade, gh aw upgrade, create-pull-request, auto-merge, org, organization, fleet, gh aw update, gh aw fix, gh aw compile, codemods, actions-lock.json, action pins, lock files, safe update, gh-aw-manifest, approve, release highlights, source field, three-way merge, version control, pull request
 
 #### Captions
 
-- Agentic workflows aren't throwaway prompts. They're software you maintain, so let's walk one repository through an upgrade.
-- First upgrade the CLI. Then gh aw upgrade refreshes agent files and applies codemods, and gh aw update merges workflows from their source.
-- And the action pins and lock files? Do I have to chase those by hand?
-- No. The CLI refreshes the pins and recompiles. You review the diff, commit Markdown and lock files together, and merge.
+- Reuse spreads one workflow across many repositories. So how do you keep all of them current when gh-aw ships a release?
+- One command. gh aw upgrade refreshes the setup, applies codemods, re-pins actions and recompiles every lock file.
+- What if the new lock file quietly adds a secret or a new action?
+- The compiler compares it with the old lock's manifest, so anything new needs your approval. Everything lands in one pull request, and with org, one per repository.
 
-### Skills {#skills}
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: accumulation, contextualization
+techniques: custom:stage-cards, custom:pull-request-card, custom:org-grid
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation
+
+#### Rank
+
+total: 77.3
+scores: thesis 3, arc 3, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 4094c658fef0
+rubric: 1
+ranked: 2026-12-06
+why: Focus: ~230 words over stage cards, an org grid and a PR card at once.
+fix: Dense canvas grid for the --org fan-out with terse stage cards and the safe-update check as Peak; title 'One command upgrades every repository with one reviewable pull request'.
+
+### Skills install on demand and show up in the session {#skills}
 
 #### Notes
 
@@ -2072,18 +2077,38 @@ illustrative
 
 #### Summary
 
-Skills are declared in front matter, pinned to a commit and installed before the agent starts; a triage sub-agent picks the ones that fit each pull request and every review comment cites the skill it applied.
+Team know-how travels with a workflow as skills: marking a pull request ready for review calls the skills reviewer, whose activation job installs its commit-pinned skills on demand for that run only; the unified agent session records which skills were installed and which one the agent actually used, next to the review comment it produced, and exports every event to OpenTelemetry; the next agent or a human then fixes the comment.
 
 #### Keywords
 
-skills, SKILL.md, pinned, sub-agent, triage, review comments
+skills, SKILL.md, on-demand install, gh skill install, pinned skills, commit pin, activation job, .github/skills, ready_for_review, slash command, Matt Pocock Skills Reviewer, unified agent session, UAS, session trace, skill.inventory, skill.invoked, safe_output.result, OpenTelemetry, OTel, OTLP log records, gh-aw.session.event_type, pull request review comment, REQUEST_CHANGES, Copilot fix, resolved conversation, show evidence
 
 #### Captions
 
-- Next, let's talk about skills, and how agents pick the right ones for the job.
-- Skills are declared in front matter, pinned to a commit and installed before the agent even starts.
-- So how does the agent know which skills fit a given pull request?
-- A triage sub-agent picks the fitting ones, and every review comment cites the skill it applied.
+- How does team know-how travel with a workflow? As skills. Mark a pull request ready for review, and the Matt Pocock Skills Reviewer is called.
+- Its five skills install on demand, each pinned to a commit, for this run only.
+- The session records the skill the agent used, next to the review comment it produced, and exports both to OpenTelemetry.
+- Then the next agent, or a human, fixes it. So across many reviews, does that know-how show up where work is judged?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey
+techniques: code-listing, custom:pr-timeline, custom:trace-wire
+composition: juxtaposed
+animation: progressive-reveal, ambient
+devices: highlight, annotation, direct-labels, evidence-drill
+
+#### Rank
+
+total: 63.6
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
+fingerprint: e07f559f278a
+rubric: 1
+ranked: 2026-12-07
+why: Memorability: two dense text panels (PR timeline and session trace) read like the band's other trace slides, and the only peak, a thin wire from [/tdd] to skill.invoked, is easy to miss, so nothing surprises.
+fix: Use the visual-language highlight and staged-transition technique: dim the four unused skills to ghosts and make the wire from the review comment to the one invoked skill the single accented peak, retitled 'Five skills installed, one did the review'.
 
 ### Skills in review {#skills-in-review}
 
@@ -2101,6 +2126,16 @@ skills reviewer, metrics, OpenTelemetry, inventory, conflicts
 - Because every review comment cites its skill, you can track comments by skill week by week.
 - Can you also see what happened after a comment landed?
 - Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
+
+#### Rank
+
+total: 57.6
+scores: thesis 1, arc 2, focus 1, encoding 2, evidence 3, voice 1, memorability 2
+fingerprint: 6db021f80a4e
+rubric: 1
+ranked: 2026-12-06
+why: Topic label; five dense panels (~211 words) compete; captions name no number although the 46% outcome is the Peak.
+fix: Funnel with evidence strip: comments → replied → code changed → resolved, accent 'any of these 46%'; title '46% of skill-cited review comments led to a reply, a change or a resolve'.
 
 ### Instructions Janitor {#instructions-janitor}
 
@@ -2123,7 +2158,17 @@ instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prom
 - And when the same rule lives in three files?
 - It keeps one home and links to it, splits files that grow too long, and opens a pull request, or does nothing when all is clean.
 
-### Experiments, graders & evals {#experiments-graders-and-evals}
+#### Rank
+
+total: 66.7
+scores: thesis 1, arc 2, focus 1, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: 961efb0f39dd
+rubric: 1
+ranked: 2026-12-06
+why: Topic label; threshold chart, daily loop, monthly PR chart, totals and a prompt crowd one frame (~221 words).
+fix: Threshold story recipe alone: before bars past the 8,000-byte line tween under it, totals as an evidence strip; title 'A daily janitor pulls every contract under the 8,000-byte line'.
+
+### Fuzzy schedules {#fuzzy-schedules}
 
 #### Notes
 
@@ -2131,35 +2176,504 @@ illustrative
 
 #### Summary
 
-Experimental: A/B experiments assign a workflow variant to each run, graders measure every run, and evals judge which variant is better.
+Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
 
 #### Keywords
 
-A/B testing, experiments, graders, evals, variants, grading, show evidence
+cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
 
 #### Captions
 
-- From the lab, an experimental feature: running A/B tests on agentic workflows.
-- Experiments assign a workflow variant to each run, and graders measure every single run.
-- So who gets to decide which version actually wins the matchup?
-- Evals do. They judge which variant is better, so improvements are measured, not guessed.
+- Traffic report for your workflows: fuzzy schedules are keeping the roads clear.
+- A daily schedule hashes each workflow to its own stable, off-peak time, so runs never spike together.
+- Clever. Does every kind of schedule get scattered like that?
+- Most do, though raw cron stays fixed. The All You Can Eat pattern wakes often but skips while its last output is open.
 
-### The Grader Catalog {#the-grader-catalog}
+#### Rank
+
+total: 86.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 3
+fingerprint: 9555d302d204
+rubric: 1
+ranked: 2026-12-06
+why: Anchor: hypothetical→measured morph with clear labels; title is a label and ~300 words crowd the All You Can Eat panel.
+fix: Hypothetical → measured morph recipe: split All You Can Eat to its own step and lead with the finding; title 'Daily schedules hash to their own off-peak minute, so runs never spike'.
+
+### Week of daily runs {#week-of-daily-runs}
 
 #### Summary
 
-Experimental: every built-in grader, grouped by what it measures, with its unit, formula, the Unified Agent Session data it reads and its research provenance, separating paper-derived metrics from engineering-native ones.
+A measured week of gh-aw's daily workflows by weekday and UTC hour shows the fuzzy scatter at fleet scale: nothing runs at 00 or 01 UTC, the quiet 02 to 05 UTC hours carry the most, weekends lighten as weekday-only reports drop out, and no hour holds more than a small share of the fleet.
 
 #### Keywords
 
-grader catalog, built-in graders, trace graders, deterministic grading, metrics, Unified Agent Session, UAS, provenance, research-derived, engineering-native, arXiv, recurrence quantification analysis, RQA, nDTW, Lempel-Ziv complexity, entropy rate, working-set rebuild factor, grounding accuracy, tool success rate, retry recovery, default graders
+schedule, heatmap, UTC, weekday, fleet, runs, load
 
 #### Captions
 
-- From the lab: the grader catalog, every built-in grader in one grid.
-- Each grader is deterministic. It reads one Unified Agent Session and never calls a model.
-- Open a card and you get the unit, the formula and the session records behind the number.
-- Some come straight from research papers, others from running the system. Each says which, so the numbers stay honest.
+- We have the numbers on a measured week of gh-aw's own daily workflows.
+- Plotted by weekday and UTC hour, the fuzzy scatter shows up at fleet scale. The earliest hours after midnight stay empty.
+- So where does the load actually land during the week?
+- The quiet early-morning UTC hours carry the most, weekends lighten, and no hour holds more than a small share.
+
+#### Rank
+
+total: 86.4
+scores: thesis 2, arc 3, focus 3, encoding 3, evidence 2, voice 2, memorability 3
+fingerprint: 259c0103d9e1
+rubric: 1
+ranked: 2026-12-06
+why: Anchor: heat map with playhead, finding annotated on slide; measured label lacks the week's dates and source.
+fix: Heat map with playhead recipe: add period and source to the measured strip and say '17 per hour at most' in captions; title 'No midnight, no stampede: at most 17 of 144 daily runs in any hour'.
+
+### Don’t Run the Agent {#dont-run-the-agent}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+The cheapest agent call is the one never made: cheap deterministic gates from triggers to noop short-circuits run first, and an experimental model-based skip decision only when necessary.
+
+#### Keywords
+
+skip, gates, noop, skip-if, pre-activation, cheap checks, show evidence
+
+#### Captions
+
+- My top money-saving tip is a simple one: do not run the agent.
+- The cheapest agent call is the one never made. Cheap deterministic gates, from triggers to noop short-circuits, run first.
+- And what if those cheap gates cannot decide on their own?
+- Only then, if necessary, an experimental model-based skip decision steps in. Cheap checks first, agents last.
+
+#### Rank
+
+total: 72.7
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+fingerprint: 0c3f5de213e3
+rubric: 1
+ranked: 2026-12-06
+why: Point-of-view title; seven gate cards read as an ordered list without volume, and 'illustrative' is not visible.
+fix: Funnel with evidence strip (labelled illustrative): events thinned at each gate so few reach the model; title 'Seven cheap gates run before any model is called'.
+
+### It’s ok to say no(op) {#its-ok-to-noop}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+When there is nothing to do an agent calls the noop safe output instead of inventing work, and when a run goes wrong it reports the missing tool, missing data or incomplete run rather than faking a result. Measured runs of gh-aw itself, counted with gh aw audit, show how often each honest outcome occurs.
+
+#### Keywords
+
+noop, no-op, hallucination, report_missing_tool, report_missing_data, report_incomplete, missing tool, missing data, honest failure, diagnostics, gh aw audit, measured, show evidence
+
+#### Captions
+
+- Here's a lesson in honesty: sometimes the best thing an agent can do is nothing at all.
+- When there is nothing to do, the agent calls the noop safe output instead of inventing an issue or a fake finding.
+- And when a run hits a wall, say a missing tool, missing data or a crashed server?
+- It reports exactly that, missing tool, missing data or incomplete, instead of faking a result. Silence never counts as a noop.
+
+#### Rank
+
+total: 71.2
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 2, memorability 2
+fingerprint: 18a4873bfa02
+rubric: 1
+ranked: 2026-12-06
+why: Honest-vs-hallucinated contrast plus measured counts (n=712, period) is solid, but the surprise that report_incomplete (266) outnumbers noop (168) is never the peak and captions skip the numbers.
+fix: Side-by-side race / strike-out then Rescaled big number: strike the invented issue, then reveal the counts as a unit chart; retitle 'Two runs in three end honestly: noop or a reported gap'.
+
+### Agent memory {#agent-memory}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agents start every run empty, so pick a memory store by how long state must live: cache-memory for scratch state in the Actions cache, comment-memory for notes on one issue or pull request, repo-memory for a git branch with no expiry. In each, the agent edits a local copy and a separate step saves it after the run.
+
+#### Keywords
+
+memory, agent memory, cache-memory, comment-memory, repo-memory, persistence, state, lifetime, retention, eviction, Actions cache, git branch, managed comment, update_cache_memory, push_repo_memory, comment_memory, show evidence
+
+#### Captions
+
+- Every agent run starts empty. When the job ends, its workspace is gone. So where does memory live?
+- cache-memory keeps scratch state in the Actions cache until it sits idle for seven days. comment-memory keeps notes in one comment on the issue or pull request.
+- And for state that must outlive both?
+- repo-memory commits files to a git branch with no expiry. In every store, the agent edits a local copy, and a separate step saves it after the run.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: contrast, overview-to-detail
+techniques: bar-chart, custom:store-cards, code-listing
+composition: sequential
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
+
+#### Rank
+
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 2
+fingerprint: 143473bb6bc0
+rubric: 1
+ranked: 2026-12-06
+why: Action title true at the end and lifetime bars encode the choice well; three text cards plus lifecycle strip crowd the last step and captions recite the cards.
+fix: Stepped timeline and crew clusters: keep the lifetime axis as the hero, fold card details into drill-ins; title 'Pick memory by how long state must live'.
+
+### Memory with a History {#memory-with-a-history}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Ledgers keep append-only records on their own git branch, replayed each run into a read-only SQLite projection; the agent queries it and can only queue a change, which the trusted push job validates and appends for the next run, so history is never rewritten.
+
+#### Keywords
+
+ledger, tools.ledger, append-only, git branch, SQLite, projection, ledger_query, ledger_append, push_ledger_changes, safe outputs, history, state, compaction, show evidence
+
+#### Captions
+
+- Agent memory with a history: ledgers keep append-only records on their own git branch, replayed each run into a read-only SQLite database.
+- The agent queries that database, and can only request a change. The write is queued, not visible in this run.
+- So who actually writes to the ledger?
+- The trusted push job validates the request and appends it. The next run replays the longer history, and nothing is ever rewritten.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: overview-to-detail
+techniques: swimlane, code-listing, custom:handoff-arrow
+composition: panels
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
+
+#### Rank
+
+total: 87.7
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence -, voice 2, memorability 2
+fingerprint: 0a32aaaa5a9e
+rubric: 1
+ranked: 2026-12-06
+why: Swimlane hand-off between run 41 and 42 makes the append-only rule visible; duplicated JSONL tables and captions reading the slide dilute it, and it shares the memory topic with its neighbour.
+fix: Swimlane hand-off loop: dim run 41 once run 42 replays, accent only record 4; retitle 'The agent asks, a trusted job writes, history never changes'.
+
+### Durable execution {#durable-execution}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental: when the agent calls the request-continuation safe output with hints, its native session is checkpointed and the next run is dispatched, which restores the session and continues instead of starting over.
+
+#### Keywords
+
+request-continuation, request_continuation, safe outputs, durable, resume, checkpoint, continuation, hints, dispatch, aw_context, chain, max, session, experimental, show evidence
+
+#### Captions
+
+- Experimental, and very welcome: agents that pick up where they left off.
+- When the work outgrows one run, the agent requests continuation and leaves hints for its successor.
+- So the next run does not start from scratch?
+- Right, it restores the session, reads the hints and carries on. No request, no checkpoint: the chain stops.
+
+#### Rank
+
+total: 61.4
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence -, voice 2, memorability 2
+fingerprint: 3e7c5cad9a3b
+rubric: 1
+ranked: 2026-12-06
+why: Topic heading; run lanes, checkpoint, frontmatter, what-comes-back and audit panels all at full weight at once.
+fix: Trace across panels: step run 57 → checkpoint → run 58, demote frontmatter/audit to drill-ins; retitle 'Resume the session, not the side effects'.
+
+### Agents Trigger Agents {#agents-trigger-agents}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agents chain through safe-output dispatches with typed inputs and completion signals, each running inside its own workflow run.
+
+#### Keywords
+
+dispatch, workflow_dispatch, chaining, orchestration, call workflow, show evidence
+
+#### Captions
+
+- Chain reaction: agents are now triggering other agents.
+- They chain through safe-output dispatches, with typed inputs and completion signals passed along.
+- Does that mean one giant run doing everything?
+- No, each agent runs inside its own workflow run. Orchestration without one big tangle.
+
+#### Rank
+
+total: 63.2
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence -, voice 2, memorability 1
+fingerprint: 039d4af7b6d4
+rubric: 1
+ranked: 2026-12-06
+why: Three run boxes chained left-to-right mirror durable-execution's run 57→58 chain next door; no unexpected moment.
+fix: Boundary map with travelling packets: send typed inputs as packets crossing each run's token/firewall boundary; retitle 'Each hand-off crosses a boundary as data, never as instructions'.
+
+### Safe outputs expire so human attention does not {#ephemerals}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Safe outputs can carry their own end: close-older, deduplicate-by-title, expires, hide-older-comments and stop-after close, drop or collapse stale agent output, so the items still asking for human attention stay few instead of piling up.
+
+#### Keywords
+
+ephemerals, expires, expiry, cleanup, close-older-issues, close-older-discussions, deduplicate-by-title, hide-older-comments, stop-after, agentics-maintenance, noise, notifications, human attention, illustrative, show evidence
+
+#### Captions
+
+- Who cleans up what agents leave behind? Here are three illustrative weeks where no output has an end date.
+- In this synthetic replay, nineteen reports, discussions, comments and drafts all stay open, and every one of them waits on a human.
+- So what changes when the same outputs carry their own end?
+- Close-older replaces the last report, duplicates are dropped, expires closes stale discussions and drafts, older comments are hidden, and stop-after ends the schedule.
+- And on day twenty-one, only four items still ask for attention. That is fifteen fewer.
+- Exactly. Safe outputs expire so human attention does not. But with this many agents at work, how do we see what every agent did?
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison
+narrative-pattern: contrast
+techniques: swimlane, line-chart, big-number
+composition: dashboard
+animation: playhead, staged-transition
+devices: annotation, reference-line, evidence-drill
+
+#### Rank
+
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: d9aacaa4ca53
+rubric: 1
+ranked: 2026-12-07
+why: Focus and voice: six swimlanes, each with its own config key, plus a chart and a marker footer compete at the last step, and one caption recites the five swimlane options instead of adding perspective.
+fix: Keep the slope-contrast recipe but stage the swimlanes so each lights in turn while the blue line flattens, and replace the reciting caption with why each mechanism exists (replace, drop, expire, hide, stop).
+
+### Every engine writes one record that audit, graders and agents all read {#unified-agent-session}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Every agentic workflow run, whichever engine runs it, writes one unified agent session: a JSON Lines file where each line is one time-ordered event with its type, essential data and a provenance tag naming its source, with secrets redacted before writing; audit turns it into an agent bill of materials (AgBOM) linked to the workflow SBOM, experimental graders score it without model calls, and agents read it through the agentic-workflows MCP server.
+
+#### Keywords
+
+UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, JSON Lines, session.format, event type, provenance, redaction, audit, AgBOM, agent bill of materials, OWASP ACS, run.obom.agbom.json, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, agentic-workflows MCP, trace, telemetry
+
+#### Captions
+
+- How do we see what every agent did? Each run writes one file, and every source appends a line to it.
+- Copilot, Claude, Codex or Pi: the lines look the same.
+- Each line says what happened and which source wrote it, with secrets masked.
+- Audit reads it into an agent bill of materials, and graders score it without calling a model.
+- Can an agent read that record to fix itself?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: overview-to-detail
+techniques: code-listing, custom:record-lenses, flow-diagram
+composition: nested
+animation: progressive-reveal, staged-transition
+devices: highlight, annotation, direct-labels
+
+#### Rank
+
+total: 69.7
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
+fingerprint: 5ce336055ccf
+rubric: 1
+ranked: 2026-12-07
+why: The Peak 'Copilot, Claude, Codex or Pi: the lines look the same' is asserted, not shown: the listing has one engine (engineId copilot) and the same 139 words are on screen from step 0, so steps only shift highlights and the slide reads as a generic JSONL code listing like other band slides.
+fix: Use the visual-language small-multiples / before-after technique: start with four engine-native log snippets side by side that converge into the single aw_session.jsonl listing (the Peak), reveal the three readers last, and retitle 'Four engines, one log format: audit, graders and agents read the same lines'.
+
+### Agents that debug agents {#agents-that-debug-agents}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Any agent can debug a failed agentic workflow through the agentic-workflows MCP server: logs lists the workflow's runs, audit reads one run's unified session and names a key finding with a recommendation (such as a missing tool), the agent edits the front matter and calls compile, and audit-diff against the next run confirms the fix.
+
+#### Keywords
+
+debugging, troubleshooting, root cause, logs, audit, audit-diff, compile, MCP server, gh aw mcp-server, agentic-workflows MCP, unified session, key findings, recommendations, missing tool, report_missing_tool, report_incomplete, bash allow-list, tools, run comparison, aw-failure-investigator, show evidence
+
+#### Captions
+
+- A triage run stopped short overnight. Instead of reading raw logs, ask an agent to find out why.
+- Through the agentic-workflows MCP server it calls logs, spots the one run that did not finish, then audits that run's session.
+- And the audit says what went wrong?
+- It names the cause: jq was not in the bash allow-list. The agent adds it, recompiles, and audit-diff on the next run confirms the fix.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: journey, overview-to-detail
+techniques: custom:tool-call-bar, custom:run-list, custom:session-timeline, custom:front-matter-diff
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
+
+#### Rank
+
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 91a7a6152266
+rubric: 1
+ranked: 2026-12-06
+why: Concrete detective arc (logs → audit → jq finding → fix → audit-diff) with synthetic label and captions naming the cause; panels are text-dense and the run list is a table, not a drawing.
+fix: Trace across panels: draw run durations as bars so the short #1842 pops before the audit; title 'An agent traces a failed run to a one-line fix'.
+
+### A/B test the agent. Guardrails can veto the winner. {#experiments-graders-and-evals}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Experimental: A/B test the agent like a product change: an experiment splits the runs between two workflow variants, version A and version B, a deterministic grader scores every run, and gh aw experiments analyze compares the variants on the primary metric; mandatory guardrail metrics from graders or evals can still reject a statistically clear winner, so a change that gets cheaper by breaking something else is not promoted.
+
+#### Keywords
+
+A/B testing, A/B test, traffic split, version A, version B, control, candidate, winner, experiments, graders, evals, variants, guardrails, guardrail_metrics, mandatory guardrail, guardrail_failed, REJECT, PROMOTE, EXTEND, insufficient_samples, min_samples, Mann-Whitney, mann_whitney, statistical test, primary metric, execution-step-count, tool-failure-count, LLM requests, quantile dotplot, gh aw experiments analyze, prompt variants, show evidence
+
+#### Captions
+
+- How do we know a change made it better? A/B test it. An experiment splits the runs between two prompts: A, detailed, and B, concise.
+- Twenty runs each, and a grader counts every run's model requests. No opinions, and no model doing the judging.
+- B wins. About a third fewer requests, and the statistical test says it's no fluke.
+- But guardrails get a vote. An eval still finds the fixes explained, and a grader counts failed tool calls. The cheapest concise runs are the ones whose tools failed.
+- So the analyzer rejects the winner. If a grader can veto a win, what else can a grader check?
+
+#### Visualization
+
+slide-type: data
+analytical-intent: distribution, comparison
+narrative-pattern: contrast, reveal
+techniques: quantile-dotplot, custom:ab-split, code-listing, table
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: predict-reveal, reference-line, annotation, highlight, direct-labels, evidence-drill
+continuity: a runs pill splits traffic 50/50 down two branches into the A and B strips, a token rides its branch as each run lands; frontmatter lines light as each step acts; the B WINS call is struck through, not replaced, when REJECT lands; dots keep their positions from collect through verdict, and the guardrail step only rings existing B dots, so the veto lands on the same runs that won
+
+#### Rank
+
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: 05c27cec93a2
+rubric: 1
+ranked: 2026-12-07
+why: Weakest is focus, and the heading also spoils the reveal. From step 1 the full title already says "Guardrails can veto the winner", so the predict-reveal (B WINS struck through, then REJECT) is announced before the data arrives. The 20-line fix-bot.md YAML panel (about 146 words visible) also competes with the dotplot for attention.
+fix: Apply a predict-reveal (data-stories.md §8 contrast/reveal). Show only "A/B test the agent." through the B WINS step, and add "Guardrails can veto the winner." in the accent hue at the REJECT step. Trim the YAML panel to the experiments and guardrail_metrics lines, with graders and evals folded to one line each.
+
+### Grade the session, not just the answer {#the-grader-catalog}
+
+#### Summary
+
+Experimental: every agent run leaves a recorded Unified Agent Session, and built-in graders score how the agent worked, not just what it shipped: each asks one question of that record (cost, tools, recovery, policy, behaviour, dynamics, memory), none calls a model so the same session always gets the same grades, and a few run on every session while the rest are opt-in.
+
+#### Keywords
+
+graders, built-in graders, session grading, agentic session, agent session, Unified Agent Session, UAS, trace graders, deterministic grading, no model call, reproducible scores, defaults, default graders, opt-in graders, frontmatter graders, metrics, cost, tool success, retries, loops, policy, trajectory, compaction, history retrieval, context and memory, grader catalog, unit chart, small multiples, show evidence
+
+#### Captions
+
+- Every agent run leaves a record: each model request, tool call, retry and network hit, kept as one session.
+- Seventy-seven built-in graders read that record, each asking one question: what did it cost, did its tools work, what did it remember.
+- And here is the point: zero of seventy-seven call a model. Same session in, same scores out.
+- Ten grade every run by default: cost, tool success, loops and retries. The other sixty-seven you switch on.
+- A pass on the answer hides how the agent got there. Grade the session, and open any square for its formula.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison, distribution
+narrative-pattern: reveal, contrast
+techniques: unit-chart, small-multiples
+composition: single
+animation: morph, progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+
+#### Rank
+
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: ae875cc2c442
+rubric: 1
+ranked: 2026-12-06
+why: Drillable unit chart by question with measured snapshot and a clear '0 of 77 call a model' peak; an explanatory sentence is printed on the slide.
+fix: Drillable unit chart by question: drop the printed intro sentence (voice carries it); keep title 'Grade the session, not just the answer'.
+
+### Delivered is not adopted {#delivered-is-not-adopted}
+
+#### Summary
+
+Delivery and adoption are separate facts: a safe output that was applied is delivered, but most delivered outputs are accepted by rule, by automation or as bookkeeping, many have no evidence yet and some are rejected. Only a person's explicit acceptance counts toward value, so measure the thin ribbon of human adoption across the whole fleet before claiming value, and treat missing evidence as unknown, never zero.
+
+#### Keywords
+
+delivery, adoption, delivered vs adopted, adoption rate, output lifecycle, lifecycle ledger, Metrics Collector, accepted_human, explicit_human, accepted_automation, accepted_delivery_fallback, fallback delivery, rejected, pending, unknown, not applicable, partial coverage, value attribution, safe outputs, gh aw logs --adoption, sankey, flow, measured, fleet, show evidence
+
+#### Captions
+
+- Every applied safe output counts as delivered. Over two weeks, gh-aw's own workflows delivered more than five thousand.
+- Most were accepted by rule at delivery: comments, reviews and labels. Others are bookkeeping. No person was asked.
+- Hundreds have no answer yet. Missing evidence is unknown, not zero, and some outputs were rejected outright.
+- Only a person's yes counts toward value: about three in a hundred. Pull requests fared best. Measure that ribbon before you claim value.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: flow, part-to-whole
+narrative-pattern: reveal, contrast
+techniques: sankey
+composition: single
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+
+#### Rank
+
+total: 83.3
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: ac5a10fcb43d
+rubric: 1
+ranked: 2026-12-07
+why: Weakest is arc: step 0 already prints all seven outcome bands with their sub-labels (115 words) and the 164 ribbon is accent-blue from the start, so the four steps mostly add the callout instead of building toward the thin-ribbon Peak, and the callout repeats 164 already labelled beside the ribbon.
+fix: Apply the data-stories.md §8 progressive-reveal recipe to the sankey: step 0 shows only the 5,250 delivered bar, step 1 grows the muted rule-accepted and not-applicable flows, step 2 adds the hatched unknown, pending and rejected flows, and step 3 lights only the blue 164 ribbon with the 3.1% callout (drop the duplicate 164), under the action title “Only 3 in 100 delivered outputs were adopted by a person”.
 
 ### Turn Intent into Value {#turn-intent-into-value}
 
@@ -2182,6 +2696,16 @@ value function, intent, goals, metrics, acceptance criteria, deterministic measu
 - And all of that turns into one value function?
 - One deterministic value function, frozen before any results are seen, so nobody moves the goalposts later.
 
+#### Rank
+
+total: 71.2
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 2, memorability 2
+fingerprint: e3c91df9cc9f
+rubric: 1
+ranked: 2026-12-06
+why: Transform pipeline with highlighted phrases mapping to value fields is truthful and labelled illustrative, but the heading is a slogan and three panels arrive without a clear peak.
+fix: Transform pipeline: step Markdown → highlighted phrases fly to the four fields → lock icon freezes v1 as the peak; retitle 'Your workflow's own words define its value, frozen before results'.
+
 ### Deliver · Accept · Attribute {#deliver-accept-attribute}
 
 #### Notes
@@ -2203,7 +2727,21 @@ attribution, pull request, acceptance, merge window, outcome measurement, surviv
 - That sounds strict. What else has to happen?
 - Equal windows around the merge must show the outcome change, and its files must survive the whole window.
 
+#### Rank
+
+total: 66.7
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 3, voice 2, memorability 2
+fingerprint: 55e22bd36f72
+rubric: 1
+ranked: 2026-12-06
+why: Focus: 209 words; PR mock, four gate cards, daily dot chart and unit strip compete, so the 5 → 0 before/after change is small.
+fix: Before / after slope: reduce to the two windows (missing fields 5 → 0) with gates as check-marks along the PR timeline; retitle 'One pull request earns +5 only after every gate passes'.
+
 ### From Delivery to Value {#from-delivery-to-value}
+
+#### Frozen
+
+Measured, curated record of Schema Feature Coverage; change it only on an explicit request naming this slide.
 
 #### Summary
 
@@ -2219,6 +2757,16 @@ historical replay, attribution window, pull requests, outcomes, survival, value 
 - Every opened and merged pull request lands on one timeline, with the all-author outcome line and its before and after windows.
 - So a strong outcome automatically counts as the workflow's win?
 - Not quite. Value is attributed only where every gate passes. Careful accounting, still experimental.
+
+#### Rank
+
+total: 77.3
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: f3186a209f0e
+rubric: 1
+ranked: 2026-12-06
+why: Frozen, scored for context: measured timeline with outcome line, windows and opened/merged bars is honest; topic heading and it repeats the previous slide's +5 punchline.
+fix: Milestone timeline (frozen, no remake): would retitle '44 PRs, 19 merged, but only one merge earns attributed value'.
 
 ### Enterprise {#enterprise}
 
@@ -2257,7 +2805,7 @@ YAML, IaC, runners, actions, enterprise controls, compile, show evidence
 - What about the controls enterprises already depend on?
 - Those stay in place, and the agent keeps running behind the firewall.
 
-### OpenTelemetry {#opentelemetry}
+### Agentic jobs answer to the same rules as any other job {#github-native-governance}
 
 #### Notes
 
@@ -2265,20 +2813,30 @@ illustrative
 
 #### Summary
 
-Agentic workflows export OpenTelemetry traces to collectors you run, configured per workflow or as an organization default.
+An agentic workflow compiles to ordinary Actions jobs, so the controls admins already trust govern it: Actions policies check its SHA-pinned actions, a protected environment holds its safe-outputs write job for required reviewers, and a branch ruleset gates the pull request it opens. GH_AW_* variables set with gh aw env add enterprise, organization or repository defaults, but only as cooperative defaults that workflow frontmatter can override.
 
 #### Keywords
 
-OTel, OTLP, traces, telemetry, observability, collector, show evidence
+governance, Actions policy, allowed actions, SHA pinning, protected environments, required reviewers, environment, safe-outputs, rulesets, branch protection, required checks, GH_AW_DEFAULT_*, GH_AW_POLICY_*, GH_AW_MAX_AI_CREDITS, gh aw env, organization variables, enterprise, defaults, lock file, admins, show evidence
 
 #### Captions
 
-- On observability, agentic workflows speak OpenTelemetry.
-- They export traces to collectors you run yourself, not to someone else's backend.
-- Is that something teams configure workflow by workflow, then?
-- Either per workflow or as an organization default, whichever fits your team.
+- Which rules still apply to agentic jobs? The same ones as every other job. Here is one lock file: every action is pinned to a full commit, and your Actions policy checks it.
+- The agent job reads its AI credit budget from an organization variable, set with gh aw env. That one is a default, not a lock: frontmatter still wins.
+- The job that writes runs in a protected environment, so it waits for your required reviewers.
+- Its pull request into main still has to pass your branch ruleset's checks and review.
+- Any other job meets the same three gates; only the defaults are new. But where do those jobs actually run?
 
-### Distributed tracing {#distributed-tracing}
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: journey, contrast
+techniques: custom:gate-track, code-listing
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
+
+### Every job runs on your runners, and the compiler enforces it {#operator-owned-infrastructure}
 
 #### Notes
 
@@ -2286,20 +2844,29 @@ illustrative
 
 #### Summary
 
-One shared trace follows a task from its workflow runs and jobs through agent sessions, tool calls, retries and dispatched runs in other repositories, with outcomes and cost on every span.
+Self-hosted runners are first class: runs-on moves only the agent job, require_self_hosted_runners in aw.json makes gh aw compile fail until every generated job selects a self-hosted runner, and runs-on-slim plus a detection runner move the rest; rootless installs, ARC with Docker-in-Docker, automatic Node setup and air-gapped mirrors are built in, while Linux hosts and their isolation stay the operator's.
 
 #### Keywords
 
-traces, spans, OpenTelemetry, cross-repo, cost, observability
+self-hosted runners, first-class support, runs-on, runs-on-slim, require_self_hosted_runners, --require-self-hosted-runners, enforcement, runner groups, framework jobs, threat detection, safe-outputs, aw.json, gh aw compile, Kubernetes, Actions Runner Controller, ARC, Docker-in-Docker, DinD, rootless, actions/setup-node, air-gapped, on-prem, action_pin_prefixes, container_pins, host isolation, show evidence
 
 #### Captions
 
-- Tracing a task from start to finish, let's follow one shared trace.
-- That trace covers workflow runs and jobs, agent sessions, tool calls, retries and dispatched runs in other repositories.
-- And can you see what each step cost?
-- Yes, outcomes and cost are recorded on every span, so nothing hides in the gaps.
+- So where do those jobs actually run? Point a workflow at your self-hosted runners with runs-on, and only the agent job moves: five generated jobs still run on GitHub-hosted runners.
+- Turn on require self-hosted runners in aw dot json, and the compiler fails, naming every job that would leave your runners.
+- Add runs-on-slim and a detection runner: all six jobs select your runners, and the compile passes.
+- Self-hosted is first class: rootless installs, Actions Runner Controller with Docker-in-Docker, Node set up for you, and air-gapped mirrors. Host isolation stays yours.
 
-### GitHub-native governance {#github-native-governance}
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: transformation, contrast
+techniques: custom:job-migration-board, code-listing, big-number
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
+
+### Every gate must agree before an agent's request becomes a write {#github-app-permissions}
 
 #### Notes
 
@@ -2307,60 +2874,29 @@ illustrative
 
 #### Summary
 
-Defaults and policy variables are set at enterprise, organization or repository scope and enforced with GitHub controls such as protected environments.
+A GitHub App turns an agent's request into a write only when nested scopes all agree: the App must be installed on the repository, the per-job installation token must list it in repositories:, the token's permissions follow the job's permissions: so the agent job stays read-only, and the safe-outputs job writes only declared output types within their target and max count, with a short-lived token revoked at job end.
 
 #### Keywords
 
-policy, variables, organization, protected environments, defaults, admins, show evidence
+GitHub App, installation, installation token, short-lived token, token revocation, repositories, permissions, permission-*, least privilege, read-only agent, write permissions rejected, safe-outputs, safe-outputs.github-app, tools.github.github-app, allowed-repos, target-repo, max, scope, personal access token, PAT, blast radius, show evidence
 
 #### Captions
 
-- Governance now, and the big idea is that it stays GitHub-native.
-- Defaults and policy variables can be set at enterprise, organization or repository scope.
-- And who actually enforces those rules once they are set?
-- GitHub controls do, such as protected environments, the same tools admins already trust.
+- Which identity touches your repositories? A GitHub App, and every request it carries must pass four rings before it becomes a write.
+- Read the billing repository? Refused: the App isn't installed there.
+- Read web? Refused: this run's token was minted for api only.
+- Push a commit to api? Refused: the agent's token is read-only, and the compiler rejects write permissions on the agent job.
+- Open an issue? Refused: the workflow never declared that safe output.
+- A comment on api passes every ring, so the safe-outputs job writes it, and its token is revoked when the job ends. But what if one change has to land in many repositories at once?
 
-### Operator-owned infrastructure {#operator-owned-infrastructure}
+#### Visualization
 
-#### Notes
-
-illustrative
-
-#### Summary
-
-Operators run agentic jobs on their own Linux runners, on Kubernetes, or in air-gapped networks with mirrored actions and container images.
-
-#### Keywords
-
-self-hosted runners, Kubernetes, air-gapped, mirror, on-prem
-
-#### Captions
-
-- For teams that want to own the hardware, here is your infrastructure update.
-- Operators can run agentic jobs on their own Linux runners or on Kubernetes.
-- Even in locked-down networks with no outside access at all?
-- Yes, air-gapped networks work too, using mirrored actions and container images.
-
-### GitHub App permissions {#github-app-permissions}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-A GitHub App installed on selected repositories mints short-lived scoped tokens, keeping the agent read-only and leaving writes to trusted safe-output jobs in each repository.
-
-#### Keywords
-
-GitHub App, tokens, installation token, scoped, permissions, least privilege, show evidence
-
-#### Captions
-
-- Back to security: how agentic workflows handle permissions with a GitHub App.
-- The app is installed on selected repositories and mints short-lived, scoped tokens.
-- So does the agent get to write with those tokens?
-- No. The agent stays read-only, and writes are left to trusted safe-output jobs in each repository.
+slide-type: diagram
+narrative-pattern: anomaly, accumulation
+techniques: custom:scope-rings, custom:request-console
+composition: juxtaposed
+animation: staged-transition
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### Multi-repo PRs {#multi-repo-prs}
 
@@ -2378,8 +2914,8 @@ multi-repo, cross-repo, pull requests, GitHub App, checkout, allowlist
 
 #### Captions
 
-- Big changes across many repositories, and one run that handles them all.
-- The run checks out several repositories with a read-only GitHub App, and the agent edits them without any token.
+- What if one change has to land in many repositories at once? One run handles them all.
+- It checks out several repositories with a read-only GitHub App, and the agent edits them without any token.
 - Then who actually opens the pull requests at the end?
 - The safe-outputs job, using a second write-capable GitHub App, opens one per allowlisted repository.
 
@@ -2399,52 +2935,10 @@ OIDC, credentials, broker, short-lived, secrets, identity, show evidence
 
 #### Captions
 
-- On security, an experimental way to keep long-lived secrets out of repositories.
+- And what about credentials for services outside GitHub? There is an experimental way to keep long-lived secrets out of repositories.
 - A deployment-owned broker verifies a job's OIDC identity before handing out anything.
 - And what does the job get back once it checks out?
 - A short-lived credential, so no long-lived secret has to be stored in the repository.
-
-### Agentic SBOM {#agentic-sbom}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-Opt-in CycloneDX workflow SBOMs bound to each lock file and per-run operational BOMs inventory the actions, containers, engines, skills and MCP servers agents run with, giving evidence for NIST SSDF provenance tasks without claiming conformance.
-
-#### Keywords
-
-SBOM, OBOM, CycloneDX, SSDF, NIST SP 800-218, provenance, supply chain, compliance, BOM-Link, audit, software bill of materials, attestation, show evidence
-
-#### Captions
-
-- Compliance teams keep asking one question: what exactly did the agent run with?
-- Compile with the SBOM flag and you get a CycloneDX bill of materials beside each lock file: actions, containers, engine, skills and MCP servers, bound to that lock's hash.
-- And after a run, can you see what was actually used?
-- Audit writes an operational bill of materials from the run's evidence, linked back to the workflow's. Together they give evidence for the NIST secure development framework, not a conformance claim.
-
-### Push SDLC {#push-sdlc}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-A task arrives with its own squad of human-led AI agents that join the developer's repository, pair with them, then step back and leave their decisions behind.
-
-#### Keywords
-
-squad, team, pairing, SDLC, AI agents, onboarding
-
-#### Captions
-
-- A different kind of team pattern now: help that arrives with the task.
-- Each task comes with its own squad of human-led AI agents that join the developer's repository.
-- So do those agents simply take over the work entirely?
-- They pair with the developer, then step back and leave their decisions behind.
 
 ### Connectors {#connectors}
 
@@ -2462,12 +2956,12 @@ third-party, integrations, Slack, Jira, connectors, services, show evidence
 
 #### Captions
 
-- On integrations: experimental connectors for your favorite third-party services.
+- So which outside services can a workflow reach? Any of them, through experimental connectors.
 - A connector declares everything a third-party service offers, all in one place.
 - Does every workflow get all of that access?
 - No, a workflow imports the connector and selects only the reads and writes it needs.
 
-### Azure Intelligence Connectors {#azure-intelligence-connectors}
+### Entra trades OIDC for Azure tokens {#azure-intelligence-connectors}
 
 #### Notes
 
@@ -2475,20 +2969,31 @@ illustrative
 
 #### Summary
 
-Experimental Azure AI Gateway, Web IQ, Foundry IQ, Azure Monitor and Azure DevOps connectors, plus supported Azure OpenAI and Azure MCP options, each take their own credential route; Microsoft Entra workload identity federation replaces stored Azure secrets where supported.
+Where supported, Microsoft Entra workload identity federation trades a run's GitHub OIDC token for a short-lived Azure token on a trusted host outside the agent, after checking issuer, exact subject and audience, so no Azure secret is stored; Azure OpenAI, Azure AI Gateway models and MCP servers and the Azure Monitor federated reader federate, while experimental Web IQ, Foundry IQ and Azure DevOps and the Azure MCP server use a stored token by default, and a failed exchange fails closed.
 
 #### Keywords
 
-Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, OIDC, azure-oidc, credential broker, connectors, grounding, inference, show evidence
+Azure, Microsoft Azure, Azure AI Gateway, Web IQ, Foundry IQ, Azure AI Search, knowledge base, Azure Monitor, Log Analytics, Azure DevOps, Azure OpenAI, BYOK, Codex, Azure MCP server, Microsoft Entra ID, workload identity federation, federated identity credential, token exchange, AzureADTokenExchange, OIDC, id-token write, azure-oidc, no stored secret, client secret, short-lived token, credential broker, connectors, grounding, inference, show evidence
 
 #### Captions
 
-- On Azure: one workflow run can reach seven Azure services through connectors, engines and MCP servers.
-- Inference, grounding, operations data and work items each take their own lane and their own credential.
-- Does every Azure call need a stored secret?
-- No, where supported, Microsoft Entra trades the run's OIDC token for a short-lived access token, outside the agent.
+- Calling Azure from a workflow used to mean storing a long-lived client secret and handing it to the run.
+- Instead, the run asks GitHub for an OIDC token that says exactly which repository and branch it is.
+- So who decides whether that is enough to reach Azure?
+- Microsoft Entra checks the issuer, the exact subject and the audience on a trusted host, then hands back a short-lived token: there is no Azure secret left to steal.
+- Most Azure routes federate today; a few connectors still use a stored token by default, and a failed exchange fails closed.
 
-### Webhook gateway {#webhook-gateway}
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: contrast, transformation
+techniques: flow-diagram, illustration
+composition: superposed
+animation: staged-transition
+devices: highlight, annotation, direct-labels, evidence-drill
+
+### Outside events arrive verified, batched and untrusted {#webhook-gateway}
 
 #### Notes
 
@@ -2496,18 +3001,122 @@ illustrative
 
 #### Summary
 
-Experimental: a hosted receiver, a gh cao research prototype, authenticates external and GitHub events, matches declared subscriptions and dispatches verified batches to a workflow as untrusted input.
+Experimental: outside events reach an agent only through a hosted receiver, a gh cao research prototype you deploy, that verifies each delivery's signature, drops events no workflow subscribes to and batches one event family into a single repository dispatch; compiled jobs then check the sending App and an OIDC admission, and the agent reads the derived items as untrusted input.
 
 #### Keywords
 
-webhooks, external events, receiver, dispatch, integrations, CAO, gh cao, research prototype, show evidence
+webhooks, webhook gateway, external events, Jira, receiver, HMAC, signature verification, subscription, gateway-dispatch, on.gateway-dispatch, repository_dispatch, batching, gateway_provenance, gateway_admission, OIDC admission, context.items, untrusted input, prompt injection, trust boundary, boundary map, integrations, CAO, gh cao, research prototype, show evidence
 
 #### Captions
 
-- Events from outside GitHub are knocking, and an experimental webhook gateway answers the door.
-- It is a hosted receiver, a gh cao research prototype, that authenticates external and GitHub events.
-- And what happens once an incoming event has been verified?
-- It matches declared subscriptions and dispatches verified batches to a workflow, still treated as untrusted input.
+- How do those services' events reach a workflow? Through an experimental webhook gateway: a hosted receiver, a gh cao research prototype that you deploy.
+- Five Jira deliveries arrive. One has a bad signature and bounces; one is an event no workflow subscribes to, so it is dropped.
+- So does the agent get three separate events?
+- No. They travel as one batch of one kind; compiled jobs check the sending App, and the agent reads the items as untrusted data. Once a workflow runs, though, can you see what it did?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey, anomaly
+techniques: flow-diagram, illustration
+composition: single
+animation: progressive-reveal
+devices: annotation, direct-labels, highlight, evidence-drill
+continuity: keeps the enterprise band's shared boundary-diagram vocabulary (lit steps, travelling packets) so trust lines read the same from slide to slide
+
+### Your traces go to your collector {#opentelemetry}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+Agentic workflows always record OpenTelemetry spans locally and can export them over OTLP to a collector you run, configured per workflow in frontmatter or once as an organization default; a collector outage never fails a run.
+
+#### Keywords
+
+OTel, OTLP, OpenTelemetry, traces, spans, telemetry, observability, collector, otel.jsonl, observability.otlp, frontmatter endpoint, GH_AW_DEFAULT_OTLP_ENDPOINT, GH_AW_DEFAULT_OTLP_HEADERS, organization default, opt out, masked headers, AI credits, alerts, boundary map, show evidence
+
+#### Captions
+
+- Once a workflow runs, can you see what it did? Every run already records OpenTelemetry spans to a local file. So where can those traces go?
+- Add an endpoint in the workflow frontmatter, and its spans stream to the collector you run, with the auth headers masked.
+- Do we have to edit every workflow to switch that on?
+- No. One organization default covers every workflow without its own config. And if your collector goes down, the export fails quietly and the run still succeeds.
+
+#### Visualization
+
+slide-type: diagram
+techniques: flow-diagram, bar-chart
+composition: single
+animation: staged-transition, ambient
+devices: annotation, highlight, direct-labels, reference-line, evidence-drill
+continuity: keeps the band's flow-diagram vocabulary but reverses direction: telemetry leaves for your collector where the webhook map showed events arriving
+
+### One trace id follows a task across three repositories and a rerun {#distributed-tracing}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+One OpenTelemetry trace id follows a task across repositories: dispatch passes it with the parent span and episode id in aw_context, each child hop records its caller as parent, a rerun records a new hop in the same episode, and AI credits sum to one number per trace.
+
+#### Keywords
+
+traces, distributed tracing, spans, OpenTelemetry, OTel, OTLP, trace id, trace propagation, aw_context, otel_trace_id, otel_parent_span_id, dispatch_workflow, cross-repo, cross-repository dispatch, allowed-repos, episode, gh-aw.episode.id, hop, gh-aw.hop.id, gh-aw.hop.parent_id, run_attempt, rerun, timeout, gh-aw.aic, AI credits, cost rollup, swimlane, observability, show evidence
+
+#### Captions
+
+- Can you follow one task across repositories? Yes: a triage run in one repository starts a trace, and when it dispatches fixes to two others, the trace id travels with them.
+- Each dispatched run joins that same trace and records its caller's hop as its parent, so the chain is never guessed.
+- And when one of them times out and gets rerun?
+- The rerun records attempt two as a new hop in the same episode, and the AI credits of all four hops add up to one number. You can count what it cost, but can you prove what actually ran?
+
+#### Visualization
+
+slide-type: diagram
+techniques: swimlane, big-number
+composition: single
+animation: progressive-reveal
+devices: annotation, direct-labels, highlight, evidence-drill
+analytical-intent: flow
+narrative-pattern: journey, anomaly
+continuity: keeps the enterprise band's shared lit-step and travelling-packet vocabulary, but swaps the previous slide's boundary map for repository swimlanes so the journey, not the export path, carries the message
+
+### SBOM and AgBOM {#agentic-sbom}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An opt-in CycloneDX 1.7 workflow SBOM bound to each compiled lock lists what agents declare, and a full single-run audit exports a native ACS Inspect AgBOM of what one run used, linked to the SBOM of the historical lock that ran, never the current checkout. Read together they expose the gap between declared and used components as NIST SSDF evidence, with session checkpoints showing integrity rather than identity and no ACS or SSDF conformance claim.
+
+#### Keywords
+
+SBOM, OBOM, AgBOM, CycloneDX, ACS, Agent Control Standard, ACS Inspect, run.obom.agbom.json, lock.cdx.json, gh aw compile --sbom, gh aw audit, declared vs used, least privilege, unused MCP tools, historical lock, sbom_ref, BOM-Link, lock_sha256, x-gh-aw.usage, SSDF, NIST SP 800-218, provenance, supply chain, compliance, UAS checkpoint, integrity, software bill of materials, agent bill of materials, unit chart, show evidence
+
+#### Captions
+
+- Can you prove what actually ran? Compile with the SBOM flag and every lock gets a CycloneDX bill of materials: one cell per action, container, engine, MCP server, tool and skill it declares, bound to that lock's hash.
+- Anything the compiler cannot resolve stays marked as unknown, never guessed.
+- But which of those did the agent actually use, on the lock that really ran?
+- A full audit of one run exports an ACS Inspect agent bill of materials, linked to that historical lock's SBOM when recoverable, and marks what the run used: here only 3 of 12 declared MCP tools. Its session checkpoint shows integrity, not identity, and none of it claims ACS or SSDF conformance.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison
+narrative-pattern: contrast, reveal
+techniques: unit-chart, timeline
+composition: superposed
+animation: staged-transition
+devices: annotation, direct-labels, highlight, evidence-drill
 
 ### Central Agentic Ops {#central-agentic-ops}
 
@@ -2567,7 +3176,7 @@ campaigns, rollout, control repo, fleet, organization
 - And what exactly do those campaigns carry out to repositories?
 - Agentic processes, rolled out consistently instead of set up one repository at a time.
 
-### Dispatcher & worker {#dispatcher-and-worker}
+### One dispatcher, one repo per worker, one mission per prompt {#dispatcher-and-worker}
 
 #### Notes
 
@@ -2575,18 +3184,28 @@ illustrative
 
 #### Summary
 
-Research prototype: a campaign dispatcher and its workers import one shared control component, the dispatcher hands each worker a single target repository, and each prompt keeps only its mission.
+Research prototype: a campaign dispatcher ranks repositories and hands each worker exactly one target repository, while a shared control component supplies admission, credentials, write caps and report format, so each worker prompt shrinks to its mission.
 
 #### Keywords
 
-dispatcher, orchestrator, worker, shared control, imports, dispatch-workflow, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
+dispatcher, orchestrator, worker, fan-out, target_repo, one repo per worker, mission prompt, shared control, control.md, imports, dispatch-workflow, admission, write caps, campaign anatomy, EU CRA, Cyber Resilience Act, show evidence
 
 #### Captions
 
-- Inside a campaign now, a look at the dispatcher and its workers.
-- In this research prototype, both import one shared control component.
-- So how does the work actually get split up between them?
-- The dispatcher hands each worker a single target repository, and each prompt keeps only its mission.
+- Inside a campaign now: who decides which repository each agent works on?
+- In this research prototype, the dispatcher ranks the org and sends every worker exactly one repository.
+- And the plumbing, like tokens, write caps and report format?
+- One shared control file handles those, so a worker prompt shrinks to two lines: audit this repo, file one issue.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: transformation
+techniques: flow-diagram, code-listing
+composition: nested
+animation: progressive-reveal
+devices: annotation, highlight, direct-labels, evidence-drill
 
 ### AW maintenance {#aw-maintenance}
 
@@ -2596,18 +3215,28 @@ illustrative
 
 #### Summary
 
-Research prototype: maintenance loops keep a fleet of agentic workflows healthy by updating versions, fixing drifted lock files, clustering failures and optimizing tokens.
+Research prototype: four maintenance loops sweep a drifting fleet of agentic workflows back to healthy, one at a time: an atomic version bump and recompile, a lock file drift check, failure clustering into one issue per root cause, and token optimization.
 
 #### Keywords
 
-maintenance, upgrades, lock files, drift, failures, tokens, show evidence
+maintenance, fleet health, status grid, unit chart, upgrades, version bump, recompile, lock files, integrity drift, failures, root cause, token optimization, show evidence
 
 #### Captions
 
-- Even agentic workflows need upkeep, and maintenance loops are on the job in this research prototype.
-- They keep a fleet healthy by updating versions and fixing lock files that have drifted.
-- Do they do anything beyond those routine version updates?
-- They also cluster failures and optimize tokens, so the fleet stays healthy and lean.
+- In this research prototype, twenty three of forty repositories have quietly drifted: old versions, stale lock files, failing runs, heavy token use.
+- One version bump recompiles ten of them in a single revision, and a drift check resyncs four lock files.
+- And the four repositories with failing runs, do they each get their own issue?
+- No, the failures fold into one issue per root cause, a token audit trims the heaviest workflows, and all forty are healthy.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: part-to-whole, comparison
+narrative-pattern: transformation
+techniques: unit-chart
+composition: single
+animation: staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
 
 ### Session data lake {#session-data-lake}
 
@@ -2630,7 +3259,7 @@ data lake, sessions, redaction, analytics, storage, show evidence
 - Is that the same place the dashboards use?
 - No, it is kept separate from the dashboard store by design.
 
-### Ops data for Agents {#ops-data-for-agents}
+### Agents find your costliest workflow in one read-only query {#ops-data-for-agents}
 
 #### Notes
 
@@ -2638,18 +3267,28 @@ illustrative
 
 #### Summary
 
-Research prototype: agents query operations data through a constrained dashboard language and a read-only MCP server to find and optimize the costliest workflows.
+Research prototype: one read-only query through the gh cao MCP server ranks a fleet's workflows by AI Credits, so an agent sees which single workflow dominates spend and fixes that one first.
 
 #### Keywords
 
-dashboard, query language, MCP, operations, costliest workflows, show evidence
+ops data, operations data, ranking, top 10, costliest workflow, AI Credits, AIC, spend, bar chart, dashboard language, query language, cao_query, MCP, read-only, loopback, gh cao, audit smell, model downgrade, token optimizer, research prototype, show evidence
 
 #### Captions
 
-- Another research prototype: agents analyzing operations data.
-- They query it through a constrained dashboard language and a read-only MCP server.
-- And what are those agents looking for in all that data?
-- The costliest workflows, so they can find them and optimize them.
+- In this research prototype, an agent asks one question: which workflows cost the most this week?
+- One read-only query, no SQL and no scripts, returns the ten costliest workflows, ranked.
+- In this illustrative fleet, issue triage burns 4,820 AI Credits, nearly twice the next workflow.
+- Its audit smell says a smaller model will do, so one optimizer pull request could cut it by almost half.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: ranking, comparison
+narrative-pattern: reveal
+techniques: bar-chart
+composition: juxtaposed
+animation: progressive-reveal
+devices: highlight, annotation, direct-labels, perspective, evidence-drill
 
 ### AW factory {#aw-factory}
 
@@ -2684,6 +3323,24 @@ history, timeline, GA, general availability, commits, stats
 - So the project really was built with its own tools?
 - That is the story the history tells, agentic workflows helping build agentic workflows.
 
+### Road to GA {#road-to-ga}
+
+#### Summary
+
+Measured milestones of gh-aw on a scrolling timeline, from the first commit through tagged releases and the technical and public previews to general availability, beside a contribution grid of commits on main per day that fills as the date moves.
+
+#### Keywords
+
+timeline, milestones, releases, tags, roadmap, technical preview, public preview, GA, general availability, history, contribution graph, insights, activity, commits per day
+
+#### Captions
+
+- Here is the road to general availability, one milestone at a time.
+- From the first commit, tagged releases shipped more than once a day on average.
+- Behind them, commits landed on main almost every day.
+- When did people outside the team get to try it?
+- First a technical preview, then a public preview, and finally general availability.
+
 ### How PRs land {#how-prs-land}
 
 #### Summary
@@ -2700,6 +3357,16 @@ pull requests, merge time, PR size, stats, Copilot, metrics
 - We measured time to merge and size of pull requests, split by who started them.
 - So who are the contenders in this particular race?
 - People, Copilot and workflows, compared side by side on speed and size.
+
+#### Rank
+
+total: 83.3
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: f91432a1ebee
+rubric: 1
+ranked: 2026-12-06
+why: Anchor: measured distributions with medians by origin; heading is a label, the finding (51 min median) sits in the subtitle; captions never name it.
+fix: Distribution + median recipe: speak the 51 min peak in the caption; title 'Half of gh-aw PRs merge within 51 minutes'.
 
 ### How workflows evolve {#how-workflows-evolve}
 

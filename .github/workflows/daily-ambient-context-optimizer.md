@@ -45,6 +45,8 @@ steps:
     with:
       python-version: "3.12"
   - name: Prepare analysis workspace
+    network:
+      allowed: []
     run: |
       mkdir -p /tmp/gh-aw/ambient-context
   - name: Exclude files from recently closed PRs
@@ -163,6 +165,7 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: workflow_runs_sampled

@@ -23,10 +23,13 @@ type FrontmatterResult struct {
 	FrontmatterLines []string       // Original frontmatter lines for error context
 	FrontmatterStart int            // Line number where frontmatter starts (1-based)
 	FieldLines       map[string]int // Absolute line numbers (1-based) of top-level frontmatter keys in the file
+	// Self-contained YAML for consumers that reparse frontmatter. Original lines
+	// remain authoritative for source diagnostics and lock hashing.
+	ResolvedYAML string
 }
 
 // ExtractFrontmatterFromContent parses YAML frontmatter from markdown content string
-func ExtractFrontmatterFromContent(content string) (*FrontmatterResult, error) {
+func ExtractFrontmatterFromContent(content string, options ...FrontmatterOption) (*FrontmatterResult, error) {
 	parserLog.Printf("Extracting frontmatter from content: size=%d bytes", len(content))
 	firstNewline, firstLine := splitFirstLine(content)
 	if !isFrontmatterDelimiterLine(firstLine) {
@@ -43,7 +46,18 @@ func ExtractFrontmatterFromContent(content string) (*FrontmatterResult, error) {
 	frontmatterYAML := content[searchStart:frontmatterEndStart]
 	frontmatterLines, fieldLines := extractFrontmatterMetadata(frontmatterYAML, frontmatterStartLine)
 	frontmatter, err := parseFrontmatterYAML(frontmatterYAML)
+	var resolvedYAML string
 	if err != nil {
+		frontmatter, resolvedYAML, err = parseFrontmatterWithConstants(frontmatterYAML, options, err)
+	} else if len(options) == 0 || options[0].importer == nil {
+		if err = validateConstantAnchorScope(frontmatterYAML, options); err != nil {
+			return nil, err
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := validateConstants(frontmatter); err != nil {
 		return nil, err
 	}
 	markdown := extractMarkdownAfterFrontmatter(content, markdownStart)
@@ -55,6 +69,7 @@ func ExtractFrontmatterFromContent(content string) (*FrontmatterResult, error) {
 		FrontmatterLines: frontmatterLines,
 		FrontmatterStart: frontmatterStartLine,
 		FieldLines:       fieldLines,
+		ResolvedYAML:     resolvedYAML,
 	}, nil
 }
 
@@ -305,6 +320,21 @@ func ExtractMarkdownContent(content string) (string, error) {
 	return result.Markdown, nil
 }
 
+// ExtractMarkdownBody strips frontmatter without decoding YAML. Use it when the
+// frontmatter has already been validated in the import compilation stage.
+func ExtractMarkdownBody(content string) (string, error) {
+	firstNewline, firstLine := splitFirstLine(content)
+	if !isFrontmatterDelimiterLine(firstLine) {
+		return content, nil
+	}
+	searchStart := computeFrontmatterSearchStart(content, firstNewline)
+	_, markdownStart, err := findFrontmatterDelimiters(content, searchStart)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(extractMarkdownAfterFrontmatter(content, markdownStart)), nil
+}
+
 // findH1WorkflowName scans at most the first 64 lines of markdownBody for an H1 header
 // and returns the trimmed title. Returns "" if no H1 is found within those lines.
 func findH1WorkflowName(markdownBody string) string {
@@ -324,35 +354,12 @@ func findH1WorkflowName(markdownBody string) string {
 }
 
 // ExtractWorkflowNameFromMarkdownBody extracts the workflow name from an already-extracted
-// markdown body (i.e. the content after the frontmatter has been stripped). This is more
-// efficient than ExtractWorkflowNameFromMarkdown or ExtractWorkflowNameFromContent because it
-// avoids the redundant file-read and YAML-parse that those functions perform when the caller
-// already holds the parsed FrontmatterResult.
+// markdown body (i.e. the content after the frontmatter has been stripped). Use it when
+// the caller already has the parsed FrontmatterResult and can skip reading the file again.
 func ExtractWorkflowNameFromMarkdownBody(markdownBody string, virtualPath string) (string, error) {
 	parserLog.Printf("Extracting workflow name from markdown body: virtualPath=%s, size=%d bytes", virtualPath, len(markdownBody))
 
 	if name := findH1WorkflowName(markdownBody); name != "" {
-		parserLog.Printf("Found workflow name from H1 header: %s", name)
-		return name, nil
-	}
-
-	defaultName := generateDefaultWorkflowName(virtualPath)
-	parserLog.Printf("No H1 header found, using default name: %s", defaultName)
-	return defaultName, nil
-}
-
-// ExtractWorkflowNameFromContent extracts the workflow name from markdown content string.
-// This is the in-memory equivalent of ExtractWorkflowNameFromMarkdown, used by Wasm builds
-// where filesystem access is unavailable.
-func ExtractWorkflowNameFromContent(content string, virtualPath string) (string, error) {
-	parserLog.Printf("Extracting workflow name from content: virtualPath=%s, size=%d bytes", virtualPath, len(content))
-
-	markdownContent, err := ExtractMarkdownContent(content)
-	if err != nil {
-		return "", err
-	}
-
-	if name := findH1WorkflowName(markdownContent); name != "" {
 		parserLog.Printf("Found workflow name from H1 header: %s", name)
 		return name, nil
 	}

@@ -45,6 +45,24 @@ func ExpandIncludesWithManifest(content, baseDir string, extractTools bool, cach
 	return currentContent, includedFiles, nil
 }
 
+// ExpandIncludesWithSeparatedToolsAndMCPServers extracts included tools and MCP servers independently.
+func ExpandIncludesWithSeparatedToolsAndMCPServers(content, baseDir string, caches ...*ImportCache) (string, string, []string, error) {
+	cache := includeImportCache(caches)
+	toolsContent, visited, err := expandIncludesIterativelyWithMode(content, baseDir, includeToolsOnly, cache)
+	if err != nil {
+		return "", "", nil, err
+	}
+	tools, err := mergeToolsFromJSON(toolsContent)
+	if err != nil {
+		return "", "", nil, err
+	}
+	mcpServers, _, err := expandIncludesIterativelyWithMode(content, baseDir, includeMCPServersOnly, cache)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return tools, strings.TrimSpace(mcpServers), buildIncludedFilesManifest(baseDir, visited), nil
+}
+
 func includeImportCache(caches []*ImportCache) *ImportCache {
 	if len(caches) > 0 {
 		return caches[0]
@@ -68,17 +86,26 @@ func handleNoIncludeFastPath(content string, extractTools bool) (string, bool) {
 
 func expandIncludesIteratively(content, baseDir string, extractTools bool, cache *ImportCache) (string, map[string]struct {
 }, error) {
+	mode := includeMarkdown
+	if extractTools {
+		mode = includeToolsAndMCPServers
+	}
+	return expandIncludesIterativelyWithMode(content, baseDir, mode, cache)
+}
+
+func expandIncludesIterativelyWithMode(content, baseDir string, mode includeExtractionMode, cache *ImportCache) (string, map[string]struct {
+}, error) {
 	const maxDepth = 10
 	currentContent := content
 	visited := make(map[string]struct {
 	})
 	for depth := range maxDepth {
 		includeExpanderLog.Printf("Include expansion depth: %d", depth)
-		processedContent, err := processIncludesWithVisited(currentContent, baseDir, extractTools, visited, cache)
+		processedContent, err := processIncludesWithMode(currentContent, baseDir, mode, visited, cache)
 		if err != nil {
 			return "", nil, err
 		}
-		if includeExpansionComplete(currentContent, processedContent, extractTools) {
+		if includeExpansionComplete(currentContent, processedContent, mode != includeMarkdown) {
 			currentContent = processedContent
 			break
 		}
@@ -154,7 +181,7 @@ var bodyLevelRuntimeImportRe = regexp.MustCompile(`^\{\{#runtime-import(\?)?[ \t
 
 // ExtractBodyLevelImportPaths scans the markdown body (content is the body after frontmatter
 // has been stripped) for {{#runtime-import}} directives and returns them as BodyLevelImport entries
-// whose Path fields are ready to use in explicit {{#runtime-import}} macros in the compiled lock file.
+// whose Path fields are workspace-root-relative for compiler analysis and the manifest.
 //
 // Relative paths (e.g. "shared/tools.md") are converted to workspace-root-relative form
 // (e.g. ".github/workflows/shared/tools.md") using baseDir and the repo root.
@@ -226,7 +253,14 @@ func ExtractBodyLevelImportPaths(content, baseDir string) ([]BodyLevelImport, er
 func ExpandIncludesForEngines(content, baseDir string, caches ...*ImportCache) ([]string, error) {
 	includeExpanderLog.Printf("Expanding includes for engines: baseDir=%s", baseDir)
 	return expandIncludesForField(content, baseDir, func(c string) (string, error) {
-		return extractFrontmatterField(c, "engine", "")
+		result, err := ExtractFrontmatterFromContent(c)
+		if err != nil {
+			return "", nil
+		}
+		if err := validateRemovedModelRoutingCostSpeed(result.Frontmatter); err != nil {
+			return "", err
+		}
+		return extractFieldJSONFromMap(result.Frontmatter, "engine", "")
 	}, "", includeImportCache(caches))
 }
 

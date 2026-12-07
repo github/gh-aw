@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -95,7 +94,7 @@ func (c *Compiler) generateRateLimitCheck(data *WorkflowData, steps []string) []
 		// Sort events alphabetically for consistent output
 		events := make([]string, len(data.RateLimit.Events))
 		copy(events, data.RateLimit.Events)
-		sort.Strings(events)
+		slices.Sort(events)
 		steps = append(steps, fmt.Sprintf("          GH_AW_RATE_LIMIT_EVENTS: %q\n", strings.Join(events, ",")))
 	}
 
@@ -104,7 +103,7 @@ func (c *Compiler) generateRateLimitCheck(data *WorkflowData, steps []string) []
 		// Sort roles alphabetically for consistent output
 		ignoredRoles := make([]string, len(data.RateLimit.IgnoredRoles))
 		copy(ignoredRoles, data.RateLimit.IgnoredRoles)
-		sort.Strings(ignoredRoles)
+		slices.Sort(ignoredRoles)
 		steps = append(steps, fmt.Sprintf("          GH_AW_RATE_LIMIT_IGNORED_ROLES: %q\n", strings.Join(ignoredRoles, ",")))
 	}
 
@@ -345,7 +344,7 @@ func (c *Compiler) inferEventsFromTriggers(frontmatter map[string]any) []string 
 	}
 
 	// Sort events alphabetically for consistent output
-	sort.Strings(events)
+	slices.Sort(events)
 	if len(events) == 0 {
 		// If "on" exists but has no supported rate-limit triggers, keep the omitted-events fallback broad.
 		return append([]string(nil), rateLimitProgrammaticEvents...)

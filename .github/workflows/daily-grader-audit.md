@@ -27,6 +27,7 @@ safe-outputs:
     skip-archive: true
 timeout-minutes: 60
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 imports:
   - uses: shared/aw-logs-24h-fetch-setup.md

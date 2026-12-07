@@ -15,6 +15,14 @@ import (
 
 var mcpRegistryLog = logger.New("cli:mcp_registry")
 
+const (
+	// mcpRegistryMaxResponseBytes caps the registry server list body. The registry
+	// URL may be user-supplied, so an untrusted server must not exhaust memory.
+	mcpRegistryMaxResponseBytes = 32 << 20 // 32 MiB
+	// mcpRegistryMaxErrorBodyBytes caps the error body embedded in error messages.
+	mcpRegistryMaxErrorBodyBytes = 4 << 10 // 4 KiB
+)
+
 // MCPRegistryServerForProcessing represents a flattened server for internal use
 type MCPRegistryServerForProcessing struct {
 	Name                 string                `json:"name"`
@@ -92,7 +100,7 @@ func (c *MCPRegistryClient) SearchServers(ctx context.Context, query string) ([]
 
 	if resp.StatusCode != http.StatusOK {
 		spinner.Stop()
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, mcpRegistryMaxErrorBodyBytes))
 		// Provide more helpful error messages for common HTTP status codes
 		switch resp.StatusCode {
 		case http.StatusForbidden:
@@ -109,10 +117,14 @@ func (c *MCPRegistryClient) SearchServers(ctx context.Context, query string) ([]
 	}
 
 	// Parse response
-	body, err := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, mcpRegistryMaxResponseBytes+1))
 	if err != nil {
 		spinner.Stop()
 		return nil, fmt.Errorf("failed to read registry response: %w", err)
+	}
+	if len(body) > mcpRegistryMaxResponseBytes {
+		spinner.Stop()
+		return nil, fmt.Errorf("registry response exceeds size limit (%s)", console.FormatFileSize(mcpRegistryMaxResponseBytes))
 	}
 
 	var response ServerListResponse

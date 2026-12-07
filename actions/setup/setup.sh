@@ -228,11 +228,13 @@ else
   debug_log "No shell scripts directory found at ${SH_SOURCE_DIR}"
 fi
 
-# Stage only the locked npm project, not the maintainer's registry settings.
-create_dir "${DESTINATION}/typescript-lsp"
-for filename in package.json package-lock.json; do
-  cp "${SCRIPT_DIR}/typescript-lsp/${filename}" "${DESTINATION}/typescript-lsp/${filename}"
-  FILE_COUNT=$((FILE_COUNT + 1))
+# Stage only the locked npm projects, not the maintainer's registry settings.
+for project in typescript-lsp yaml-lsp; do
+  create_dir "${DESTINATION}/${project}"
+  for filename in package.json package-lock.json; do
+    cp "${SCRIPT_DIR}/${project}/${filename}" "${DESTINATION}/${project}/${filename}"
+    FILE_COUNT=$((FILE_COUNT + 1))
+  done
 done
 
 echo "Successfully copied ${FILE_COUNT} files to ${DESTINATION}"
@@ -357,6 +359,7 @@ MCP_SCRIPTS_FILES=(
   "object_pack_constants.cjs"
   "git_helpers.cjs"
   "git_patch_utils.cjs"
+  "staged_blob_reader.cjs"
   "workflow_file_exclusions.cjs"
   "error_recovery.cjs"
   "durable_files.cjs"
@@ -545,6 +548,7 @@ SAFE_OUTPUTS_FILES=(
   "object_pack_constants.cjs"
   "workflow_file_exclusions.cjs"
   "git_patch_utils.cjs"
+  "staged_blob_reader.cjs"
   "commit_sha_helpers.cjs"
   "get_base_branch.cjs"
   "get_current_branch.cjs"

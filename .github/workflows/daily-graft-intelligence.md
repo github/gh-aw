@@ -43,12 +43,18 @@ safe-outputs:
   mentions: false
   allowed-github-references: []
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   bash:
     - "cat /tmp/gh-aw/agent/graft-changed-files.txt"
     - "cat /tmp/gh-aw/agent/graft-recent-activity.txt"
 steps:
   - name: Collect recent repository activity
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent
@@ -92,9 +98,13 @@ You are a repository intelligence analyst. Produce a concise daily report for th
    - `callers "symbol"` for blast-radius analysis around the most important changed symbols or files
    - `skeleton "file"` when you need quick API-surface context for a changed file
    - `grep "pattern"` only for targeted confirmation of a pattern or term
-7. Synthesize one report issue with the highest-signal findings only.
+7. Synthesize one report issue with the highest-signal findings only. If the
+   changes are trivial housekeeping with no meaningful architectural or
+   operational signal, call `noop` instead of creating a low-value issue.
 
 Graft is a native CLI; invoke each query as a separate bash call using `graft --dir=/tmp/gh-aw/graft <command> [arguments...]`, without pipes or redirections such as `2>&1 | head`. Safe outputs remain CLI-mounted: emit the report or noop with `safeoutputs create_issue` or `safeoutputs noop`, not native MCP calls. Do not run Graft `check`, `build`, or `mcp` during analysis.
+
+When writing the report, invoke the `graft-report-format` skill for the required structure and formatting.
 
 ## Analysis goals
 
@@ -107,7 +117,10 @@ Focus on the questions a maintainer would ask first:
 
 Do not restate raw commit logs. Turn the raw changes into codebase-aware intelligence.
 
-## Report requirements
+## skill: `graft-report-format`
+---
+description: Structure and format the Daily Graft Intelligence report.
+---
 
 - Use `###` headings only.
 - Keep the visible summary brief.
@@ -115,8 +128,6 @@ Do not restate raw commit logs. Turn the raw changes into codebase-aware intelli
 - Call out uncertainty explicitly when Graft context is incomplete.
 - Avoid `@mentions` and GitHub issue/PR references.
 - Include at most 5 changed areas and at most 3 follow-up recommendations.
-
-## Suggested structure
 
 ### Summary
 - 2-4 bullets with the most important signals from the day
@@ -133,4 +144,4 @@ Do not restate raw commit logs. Turn the raw changes into codebase-aware intelli
 ### References
 - Mention the reporting window and the workflow run ID
 
-If the changes are trivial housekeeping with no meaningful architectural or operational signal, call `noop` instead of creating a low-value issue.
+## end skill: `graft-report-format`

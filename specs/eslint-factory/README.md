@@ -30,12 +30,10 @@ an explicitly no-write assignment can still complete without resource effects.
 The finite model's no-write scenario remains an abstraction, not proof of the
 daily producer's cancellation or live reservation release.
 
-The separate [reservation recovery model](../work-queue/README.md#abandoned-dispatcher-reservation-recovery)
-covers the full three-profile cohort after dispatcher exit. It checks
-terminal-origin evidence, a prepared recovery/start-marker race, no resend or
-service refund, and independent recovery of never-started siblings while miner
-remains bound. `Factory.tla` does not model these queue-wide transitions or
-change its original assignment authority.
+The [Work Queue model's reservation-release property](../work-queue/README.md#properties)
+covers bounded dispatcher-reservation recovery. It does not establish recovery
+of the full three-profile cohort. `Factory.tla` does not model these queue-wide
+transitions or change its original assignment authority.
 
 ## Checked properties
 
@@ -105,11 +103,11 @@ npm ci --prefix actions/setup/js
 
 `eslint-factory` provides TypeScript, ESLint, and Vitest; `actions/setup/js` provides the runtime modules, and the comparison parses YAML with the repository's Go parser through `scripts/markdown_metadata_test_adapter.cjs` (it needs `go`). Then run `node specs/eslint-factory/check.mjs`, `node --test specs/eslint-factory/compare.test.mjs`, and `node --test specs/eslint-factory/trace.test.mjs`. The comparison test verifies that missing rows and broken targets are detected; the trace test covers readable rendering and cell escaping only. Run `node --test specs/eslint-factory/compare.test.mjs` and `node --test specs/eslint-factory/trace.test.mjs` after changing comparison or trace logic. Run the checker and comparison test after adding, removing, or renaming a registered rule or editing the rule-link table. This checks link coverage, not rule-description semantics.
 
-The model checker also requires Java and the existing official TLC jar. The checker defaults `JAVA` to a macOS Homebrew path, so non-macOS hosts must set `JAVA` to their Java executable; see [Reproduce](#reproduce).
+The model checker also requires Java and the existing official TLC jar. `check.mjs` uses `--java`, then `JAVA`, then `java` from `PATH`; `TLA2TOOLS_JAR` must identify the existing official jar. See [Reproduce](#reproduce).
 
 ## Reproduce
 
-Use existing Node dependencies in `eslint-factory/node_modules` and `actions/setup/js/node_modules`, an existing Java runtime, and the official TLC jar. On non-macOS hosts, set `JAVA` to the Java executable because the checker default is a macOS Homebrew path. The driver refuses any jar except SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`. It uses at most two TLC workers, a 1 GiB Java heap, a 60-second per-case timeout (overridable up to 120 seconds) and a ten-minute total budget. JVM extracted modules, compiler outputs and all fixture files stay inside the artifact path.
+Use existing Node dependencies in `eslint-factory/node_modules` and `actions/setup/js/node_modules`, an existing Java runtime, and the official TLC jar. Set `JAVA` to the Java executable when it is not available as `java` on `PATH`; alternatively, pass `--java=<executable>`. The driver refuses any jar except SHA-256 `936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88`. It uses at most two TLC workers, a 1 GiB Java heap, a 60-second per-case timeout (overridable up to 120 seconds) and a ten-minute total budget. JVM extracted modules, compiler outputs and all fixture files stay inside the artifact path.
 
 ```bash
 export TLA2TOOLS_JAR=/absolute/path/to/existing/tla2tools.jar
@@ -127,3 +125,17 @@ node actions/setup/js/node_modules/prettier/bin/prettier.cjs \
 `--case=monster` selects a single case. The driver records the current HEAD and origin/main anchor, exact command, Java/TLC/Node/dependency identities, source hashes, verdicts and state counts in `validation.json`. HEAD is an anchor, not a claim that uncommitted formalization/README changes are committed: the measured inputs are current working-tree bytes identified by hashes. Every counterexample/witness includes raw `tlc.log`, generated config, copied model, readable `trace.md` and hash/HEAD-bound `trace.json`. Trace validation checks Init, all enabled transitions/frame conditions via an independent executable replay of this finite abstraction, prior safety and the exact terminal diagnostic. That replay is not a proof about native runtime code. Changed measured sources or HEAD during validation cause failure and require rerunning.
 
 The six safety cases exhaust their finite state graphs; any timeout or unexpected error is a failure, never reported as exhaustive. State counts and reachability trace lengths are machine-reported per run rather than unbounded verification claims.
+
+## Norms
+
+Keep the documented counts of six safety cases, nine negative controls and
+seven witnesses synchronized with `cases.mjs`. Each negative control changes
+one abstraction rule; witnesses retain all safety invariants and use
+`Fault = "none"`.
+
+## Safeguards
+
+Use an explicit `--java` or `JAVA` executable, or resolve `java` from `PATH`;
+do not hard-code machine-specific tool paths. Keep the TLC jar explicitly
+selected with `TLA2TOOLS_JAR` or `--jar`, and write validation outputs only to
+the chosen artifact directory.

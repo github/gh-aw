@@ -317,6 +317,9 @@ func (c *Compiler) buildJobs(data *WorkflowData, markdownPath string) error {
 	if err != nil {
 		return err
 	}
+	if err := c.addWorkQueueScheduleJob(data); err != nil {
+		return err
+	}
 
 	if err := c.buildSafeOutputsAndEvalsJobs(data, markdownPath); err != nil {
 		return err
@@ -378,6 +381,9 @@ func (c *Compiler) buildActivationAndMainJobs(data *WorkflowData, frontmatter ma
 
 // buildSafeOutputsAndEvalsJobs builds optional post-agent evaluation/output jobs.
 func (c *Compiler) buildSafeOutputsAndEvalsJobs(data *WorkflowData, markdownPath string) error {
+	if err := c.addStructuralDiffJob(data); err != nil {
+		return err
+	}
 	if err := c.buildSafeOutputsJobs(data, string(constants.AgentJobName), markdownPath); err != nil {
 		return fmt.Errorf("safe outputs jobs could not be built: %w. Check the safe-outputs configuration for valid job types", err)
 	}
@@ -463,8 +469,8 @@ func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
 	}
 }
 
-// ensureOTLPOIDCJobPermissions grants id-token: write to every job that contains the
-// OTLP OIDC token mint step. core.getIDToken() fails when the job-level permissions
+// ensureOTLPOIDCJobPermissions grants id-token: write to every job that contains an
+// OTLP OIDC token mint or workload identity exchange step. core.getIDToken() fails when the job-level permissions
 // block omits id-token: write, even if the workflow-level block grants it.
 func (c *Compiler) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
 	if data == nil || !hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
@@ -484,13 +490,14 @@ func (c *Compiler) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
 	}
 }
 
-// jobStepsMintOTLPOIDCToken reports whether any step in the job is the OTLP OIDC mint step.
+// jobStepsMintOTLPOIDCToken reports whether a job contains an OTLP identity step.
 func jobStepsMintOTLPOIDCToken(job *Job) bool {
 	if job == nil {
 		return false
 	}
 	for _, step := range job.Steps {
-		if strings.Contains(step, "id: "+otlpOIDCMintStepID+"\n") {
+		if strings.Contains(step, "id: "+otlpOIDCMintStepID+"\n") ||
+			strings.Contains(step, "id: "+otlpWIFExchangeStepID+"\n") {
 			return true
 		}
 	}

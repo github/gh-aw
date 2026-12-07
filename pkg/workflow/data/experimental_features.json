@@ -66,7 +66,7 @@
       "name": "Webhook gateway dispatch",
       "compiler_warning": "on.gateway-dispatch (approved webhook bridge required)",
       "docs": ["/reference/webhook-triggers/"],
-      "cracktro": [{ "slide": "Webhook gateway", "badge": "hosted receiver required" }]
+      "cracktro": [{ "slide": "Outside events arrive verified, batched and untrusted", "badge": "hosted receiver required" }]
     },
     {
       "id": "gateway-dispatch-projects-items",
@@ -90,12 +90,12 @@
       "docs": ["/experimental/trace-graders/"],
       "docs_group": true,
       "cracktro": [
-        { "slide": "Experiments, graders & evals", "badge": "experiments · graders" },
+        { "slide": "A/B test the agent. Guardrails can veto the winner.", "badge": "experiments · graders" },
         { "slide": "Turn Intent into Value", "badge": "operational value" },
         { "slide": "Deliver · Accept · Attribute", "badge": "operational value" },
         { "slide": "From Delivery to Value", "badge": "operational value" },
         { "slide": "Workflows evolve. Runs select.", "badge": "experiments · graders" },
-        { "slide": "Unified Agent Session", "badge": "graders" }
+        { "slide": "Every engine writes one record that audit, graders and agents all read", "badge": "graders" }
       ]
     },
     {
@@ -103,7 +103,7 @@
       "name": "Experiments",
       "docs": ["/reference/experiments/"],
       "cracktro": [
-        { "slide": "Experiments, graders & evals", "badge": "experiments · graders" },
+        { "slide": "A/B test the agent. Guardrails can veto the winner.", "badge": "experiments · graders" },
         { "slide": "Workflows evolve. Runs select.", "badge": "experiments · graders" }
       ]
     },
@@ -112,6 +112,12 @@
       "name": "Continual experiments",
       "compiler_warning": "continual experiments",
       "docs": ["/reference/experiments/"]
+    },
+    {
+      "id": "create-issue-artifact",
+      "name": "Create issue artifact safe output",
+      "compiler_warning": "create-issue-artifact",
+      "docs": ["/reference/safe-outputs/"]
     },
     {
       "id": "merge-pull-request",
@@ -156,7 +162,7 @@
       "id": "microvm-runtime",
       "name": "Micro-VM agent runtime",
       "docs": ["/reference/agent-runtimes/"],
-      "cracktro": [{ "slide": "Zero-secret agents", "badge": "microVM runtime" }]
+      "cracktro": [{ "slide": "Nothing to steal", "badge": "microVM runtime" }]
     },
     {
       "id": "connectors",
@@ -180,7 +186,7 @@
       "name": "QMD documentation search",
       "docs": ["/experimental/qmd/"],
       "docs_group": true,
-      "cracktro": [{ "slide": "Index & search", "badge": "QMD search" }]
+      "cracktro": [{ "slide": "Read the hits, not the files", "badge": "QMD search" }]
     },
     {
       "id": "correction-ops",

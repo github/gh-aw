@@ -114,7 +114,7 @@ func workQueueMatchingClaims(work *workqueue.WorkState, members []*workqueue.Cla
 		}
 		return cmp.Compare(a.ClaimID, b.ClaimID)
 	})
-	matches := workQueueMatches(query, work.WorkID, work.GraphID, work.NodeKey, work.FairnessKey, work.State, work.Pool, work.WorkerProfile)
+	matches := workQueueMatches(query, work.WorkID, work.GraphID, work.NodeKey, work.State, work.Pool, work.WorkerProfile)
 	selected := []*workqueue.ClaimState{}
 	for _, claim := range members {
 		if matches || workQueueMatches(query, claim.ClaimID, claim.Handle, claim.DispatchID, claim.State) {

@@ -32,6 +32,8 @@ network:
 
 pre-agent-steps:
   - name: Collect package analysis data
+    network:
+      allowed: []
     run: |
       set -e
       PACKAGES=(agentdrain cli console constants envutil fileutil gitutil logger parser repoutil semverutil sliceutil stringutil styles testutil timeutil tty types typeutil workflow)
@@ -133,6 +135,10 @@ pre-agent-steps:
       echo "Context file written to $CONTEXT ($(wc -l < "$CONTEXT") lines)"
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: gh-proxy

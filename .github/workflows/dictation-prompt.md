@@ -17,8 +17,8 @@ permissions:
 
 
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 
 max-tool-denials: 3
 network: defaults
@@ -49,6 +49,8 @@ evals:
     question: Did the agent generate an optimized prompt for voice dictation and speech-to-text workflows?
   - id: prompt_update_created
     question: Did the agent create a pull request containing the generated dictation prompt update?
+features:
+  system-prompt: lazy
 ---
 
 # Dictation Prompt Generator

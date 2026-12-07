@@ -40,3 +40,6 @@ actions/setup/js/fixtures/routing-history/*.json
 
 # Pinned upstream Harbor golden fixtures (Git blob checksum verified)
 pkg/cli/testdata/harbor/*.json
+
+# Byte-exact upstream ACS AgBOM schemas and reference fixture
+pkg/bom/acs/**/*.json

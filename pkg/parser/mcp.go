@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -231,7 +231,7 @@ func safeOutputToolName(toolType string) (string, bool) {
 	switch toolType {
 	case "create-issue", "create-discussion", "add-comment", "create-pull-request",
 		"create-pull-request-review-comment", "create-code-scanning-alert", "add-labels",
-		"update-issue", "push-to-pull-request-branch", "missing-tool":
+		"update-issue", "create-issue-artifact", "push-to-pull-request-branch", "missing-tool":
 		return toolType, true
 	default:
 		return "", false
@@ -624,7 +624,7 @@ func appendContainerMounts(config *RegistryMCPServerConfig, mountsValue any) {
 			config.Mounts = append(config.Mounts, mountStr)
 		}
 	}
-	sort.Strings(mountStrings)
+	slices.Sort(mountStrings)
 	for _, mountStr := range mountStrings {
 		config.Args = append(config.Args, "-v", mountStr)
 	}

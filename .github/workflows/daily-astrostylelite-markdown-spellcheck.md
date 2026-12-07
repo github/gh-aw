@@ -280,6 +280,7 @@ imports:
   - shared/reporting.md
   - shared/otlp.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 sandbox:
   agent:

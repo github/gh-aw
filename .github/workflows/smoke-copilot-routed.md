@@ -82,6 +82,8 @@ post-steps:
           copilotInventory: true,
           resolutionRoles: [],
         });
+features:
+  system-prompt: lazy
 ---
 
 # Smoke Test: Copilot CLI Model Routing

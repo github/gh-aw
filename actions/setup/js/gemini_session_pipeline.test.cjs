@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseGeminiLog } from "./parse_gemini_log.cjs";
 import { normalizeGeminiSession } from "./gemini_session.cjs";
-import { writeSessionArtifact } from "./session_artifact.cjs";
+import { serializeSessionArtifact, writeSessionArtifact } from "./session_artifact.cjs";
 import { normalizeUnifiedSessionEvent } from "./unified_session_payload.cjs";
 import { writeUnifiedSession } from "./unified_session.cjs";
 const success = require("./fixtures/gemini_ci_lifecycle.cjs");
@@ -12,6 +12,11 @@ const { spendingCapSeptember29, spendingCapSeptember27 } = require("./fixtures/g
 
 const jsonl = records => records.map(record => JSON.stringify(record)).join("\n") + "\n";
 const readEvents = file => fs.readFileSync(file, "utf8").trimEnd().split("\n").map(JSON.parse);
+const expectPersistedSession = (records, activity) => {
+  const expectedActivity = serializeSessionArtifact(activity).trimEnd().split("\n").map(JSON.parse);
+  expect(records.slice(0, -1)).toEqual(expectedActivity);
+  expect(records.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: activity.length }, provenance: { component: "collector" } });
+};
 
 describe("Gemini run-backed session publication", () => {
   let root;
@@ -40,7 +45,7 @@ describe("Gemini run-backed session publication", () => {
     const merged = writeUnifiedSession({ rootDir: root, engine: "gemini", dailyAIC: {} });
     const publishedPath = path.join(root, "usage/aw_session.jsonl");
     const published = readEvents(publishedPath);
-    expect(published).toEqual(JSON.parse(JSON.stringify(merged)));
+    expectPersistedSession(published, merged);
     const agent = published.filter(event => event.provenance.component === "agent" && event.type !== "agent.execution");
     expect(agent.map(event => event.type)).toEqual(canonical.map(event => event.type));
     expect(agent).toHaveLength(source.length);

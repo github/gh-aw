@@ -123,8 +123,20 @@ Test on-demand MCP debug logging.
 	}
 }
 
-// TestMCPServersCompilation verifies that mcp-servers configuration is properly compiled into workflows
-// TestMCPEnvVarsAlphabeticallySorted verifies that env vars in MCP configs are sorted alphabetically
+func requireRenderedMCPServer(t *testing.T, yamlContent, quotedName string) string {
+	t.Helper()
+	// Select the config entry, not later references in the mount list or agent configuration.
+	_, config, found := strings.Cut(yamlContent, "            \"mcpServers\": {\n")
+	require.True(t, found, "generated YAML has no gateway server configuration")
+	config, _, _ = strings.Cut(config, "\n            }")
+	_, afterName, found := strings.Cut("\n"+config, "\n              "+quotedName+": {\n")
+	require.True(t, found, "generated gateway configuration has no entry for %s", quotedName)
+	entry, _, found := strings.Cut(afterName, "\n              }")
+	require.True(t, found, "unterminated gateway entry for %s", quotedName)
+	return entry
+}
+
+// TestMCPEnvVarsAlphabeticallySorted verifies that env vars in MCP configs are sorted alphabetically.
 func TestMCPEnvVarsAlphabeticallySorted(t *testing.T) {
 	// Create a temporary markdown file with mcp-servers configuration containing env vars
 	workflowContent := `---
@@ -178,24 +190,10 @@ This workflow tests that MCP server env vars are sorted alphabetically.
 		t.Fatalf("Failed to generate YAML: %v", err)
 	}
 
-	// Find the test-server env section in the generated YAML
-	// Look for "test-server" first, then find the env section after it
-	testServerIndex := strings.LastIndex(yamlContent, `"test-server"`)
-	if testServerIndex == -1 {
-		t.Fatalf("Could not find test-server section in generated YAML")
-	}
-
-	// Find env section after test-server
-	envIndex := strings.Index(yamlContent[testServerIndex:], `"env": {`)
-	if envIndex == -1 {
-		t.Fatalf("Could not find env section for test-server in generated YAML")
-	}
-
-	// Adjust envIndex to be relative to the full yamlContent
-	envIndex += testServerIndex
-
-	// Extract a portion of YAML starting from env section (next 300 chars should be enough)
-	envSection := yamlContent[envIndex : envIndex+300]
+	server := requireRenderedMCPServer(t, yamlContent, `"test-server"`)
+	_, envSection, found := strings.Cut(server, `"env": {`)
+	require.True(t, found, "generated test-server has no env section")
+	envSection, _, _ = strings.Cut(envSection, "\n                }")
 
 	// Verify that ALPHA_VAR appears before BETA_VAR and ZEBRA_VAR
 	alphaIndex := strings.Index(envSection, `"ALPHA_VAR"`)
@@ -458,15 +456,7 @@ Test workflow.
 				t.Fatalf("Failed to generate YAML: %v", err)
 			}
 
-			// Find the server-specific block in the YAML
-			serverIndex := strings.LastIndex(yamlContent, tt.serverName)
-			if serverIndex == -1 {
-				t.Fatalf("Could not find server %s in generated YAML", tt.serverName)
-			}
-
-			// Extract the server block (next 500 chars should be sufficient)
-			endIdx := min(serverIndex+500, len(yamlContent))
-			serverBlock := yamlContent[serverIndex:endIdx]
+			serverBlock := requireRenderedMCPServer(t, yamlContent, tt.serverName)
 
 			for _, content := range tt.expectedContent {
 				if !strings.Contains(serverBlock, content) {
@@ -710,12 +700,7 @@ mcp-servers:
 				t.Fatalf("Failed to generate YAML: %v", err)
 			}
 
-			serverIdx := strings.LastIndex(yamlContent, `"my-server"`)
-			if serverIdx == -1 {
-				t.Fatal("Could not find my-server block in generated YAML")
-			}
-			endIdx := min(serverIdx+800, len(yamlContent))
-			serverBlock := yamlContent[serverIdx:endIdx]
+			serverBlock := requireRenderedMCPServer(t, yamlContent, `"my-server"`)
 
 			// container must be auto-assigned
 			if !strings.Contains(serverBlock, `"container": "`+tt.wantImage+`"`) {
@@ -794,12 +779,7 @@ Do nothing.
 		t.Fatalf("Failed to generate YAML: %v", err)
 	}
 
-	// Locate the my-server block.
-	serverIdx := strings.LastIndex(yamlContent, `"my-server"`)
-	if serverIdx == -1 {
-		t.Fatal("Could not find my-server block in generated YAML")
-	}
-	serverBlock := yamlContent[serverIdx:min(serverIdx+1000, len(yamlContent))]
+	serverBlock := requireRenderedMCPServer(t, yamlContent, `"my-server"`)
 
 	// The secret placeholder must appear with a SINGLE backslash.
 	// In a Go raw string literal, \$ is the two-character sequence backslash-dollar,
@@ -871,20 +851,12 @@ Do nothing.
 		t.Fatalf("Failed to generate YAML: %v", err)
 	}
 
-	serverIdx := strings.LastIndex(yamlContent, `"datadog"`)
-	if serverIdx == -1 {
-		t.Fatal("Could not find datadog block in generated YAML")
-	}
-	serverBlock := yamlContent[serverIdx:min(serverIdx+1000, len(yamlContent))]
-
-	// The header secret must appear with a SINGLE backslash in the headers section.
-	if !strings.Contains(serverBlock, `"DD_API_KEY": "\${DD_API_KEY}"`) {
-		t.Errorf("expected single-backslash placeholder in headers section; got server block:\n%s", serverBlock)
-	}
-
-	// The env passthrough section must also use a single backslash.
-	if !strings.Contains(serverBlock, `"DD_API_KEY": "\${DD_API_KEY}"`) {
-		t.Errorf("expected single-backslash placeholder in env passthrough section; got server block:\n%s", serverBlock)
+	serverBlock := requireRenderedMCPServer(t, yamlContent, `"datadog"`)
+	for _, field := range []string{`"headers": {`, `"env": {`} {
+		_, section, found := strings.Cut(serverBlock, field)
+		require.True(t, found, "generated datadog config has no %s section", field)
+		section, _, _ = strings.Cut(section, "\n                }")
+		require.Contains(t, section, `"DD_API_KEY": "\${DD_API_KEY}"`)
 	}
 
 	// There must be NO double-escaped form in either section.
@@ -1032,11 +1004,7 @@ Do nothing.
 				t.Fatalf("Failed to generate YAML: %v", err)
 			}
 
-			serverIdx := strings.LastIndex(yamlContent, tt.serverName)
-			if serverIdx == -1 {
-				t.Fatalf("Could not find server %s in generated YAML", tt.serverName)
-			}
-			serverBlock := yamlContent[serverIdx:min(serverIdx+1500, len(yamlContent))]
+			serverBlock := requireRenderedMCPServer(t, yamlContent, tt.serverName)
 
 			for _, want := range tt.wantSingle {
 				if !strings.Contains(serverBlock, want) {

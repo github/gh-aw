@@ -72,7 +72,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/actions/setup/sh/release_integrity.sh" "$trusted/actions/setup/sh/"
           printf '%s  %s\n' \
             15317bc27032f3c8160cb47fb77084683e21e3c37680db90b9bb2e57adea16e2 "$trusted/.github/scripts/install_tla_runtime.sh" \
-            2f5705ce9d8deaf05fbd0d3f274bbe08b63f017172af309af0a1ba9fc43cbd9a "$trusted/actions/setup/sh/release_integrity.sh" | sha256sum --check --strict
+            a6210ff3e67760979f1e5b97a47e54966c2c45a5d8ddd332d339928061e29e45 "$trusted/actions/setup/sh/release_integrity.sh" | sha256sum --check --strict
           bash "$trusted/.github/scripts/install_tla_runtime.sh" "$RUNNER_TEMP/tla-tools" --jar-only
       - name: Collect formal verification evidence
         id: verification
@@ -99,6 +99,8 @@ steps:
       pattern: work-queue-formal-*
       path: /tmp/gh-aw/agent/work-queue-formal/evidence
   - name: Prepare handoff directory
+    network:
+      allowed: []
     run: mkdir -p /tmp/gh-aw/agent/work-queue-formal/handoff
 post-steps:
   - name: Upload analysis handoff
@@ -124,6 +126,8 @@ evals:
     question: Does the handoff's verdict faithfully represent the WorkQueueV4 result evidence, treating missing evidence as unavailable?
   - id: checkpoint-not-resumable
     question: When checkpoint archive candidates are discussed, does the handoff retain resumable as false? Return UNKNOWN when no archive candidate is discussed.
+features:
+  system-prompt: lazy
 ---
 
 # Work queue formal-verification handoff

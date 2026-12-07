@@ -99,6 +99,11 @@ The package also acts as the authoritative source for the generated workflow con
 | `DocsPermissionsURL` | `DocURL` | `"https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/permissions.md"` | Permissions reference URL. |
 | `DocsNetworkURL` | `DocURL` | `"https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/network.md"` | Network reference URL. |
 | `DocsSandboxURL` | `DocURL` | `"https://github.com/github/gh-aw/blob/main/docs/src/content/docs/reference/sandbox.md"` | Sandbox reference URL. |
+| `AWFHomeMinVersion` | `Version` | `"v0.29.15"` | Minimum AWF version supporting the `--home` flag. |
+| `AWFSteeringWithoutBudgetMinVersion` | `Version` | `"v0.29.12"` | First AWF version enabling credit and timeout notices when no per-run credit budget is set. |
+| `StructuralDiffsJobName` | `JobName` | `"structural_diffs"` | Built-in structural-diffs job identifier. |
+| `UnifiedSessionArtifactName` | `ArtifactName` | `"uas.jsonl"` | Unarchived unified session artifact downloaded by the conclusion job. |
+| `WorkQueueScheduleJobName` | `JobName` | `"work_queue_schedule"` | Built-in work-queue schedule job identifier. |
 
 ### Additional exported constant families
 
@@ -114,9 +119,9 @@ surface; consumers should use the named values rather than duplicate paths.
 `AWFCliProxyGHListMinVersion`, `AWFCliProxyMinVersion`,
 `AWFCloudHypervisorCommand`, `AWFCloudHypervisorFilesystemAllowWriteMinVersion`,
 `AWFCloudHypervisorMinVersion`, `AWFCloudHypervisorModelRoutingMinVersion`,
-`AWFCloudHypervisorPrimaryEnclaveMinVersion`, `AWFCostOnlyModelRoutingMinVersion`,
+`AWFCloudHypervisorPrimaryEnclaveMinVersion`,
 `AWFDatabricksOIDCMinVersion`, `AWFModelRoutingFallbackMinVersion`,
-`AWFPrivateHostSocketDirsMinVersion`, `AWFRoutingSupportedEffortsMinVersion`,
+`AWFPrivateHostSocketDirsMinVersion`, `AWFRoutingLearningMinVersion`, `AWFRoutingSupportedEffortsMinVersion`,
 `AWFCopilotProviderHostAllowlistMinVersion`,
 `AWFConfigFilePath`,
 `AWFConfigFilePathExpr`, `AWFContainerImagesMinVersion`,
@@ -143,6 +148,7 @@ surface; consumers should use the named values rather than duplicate paths.
 | `AWFDatabricksOIDCMinVersion` | `v0.29.21` | First AWF release supporting Databricks OIDC and static authentication schemes. |
 | `AWFModelRoutingFallbackMinVersion` | `v0.29.21` | First AWF release supporting deterministic eligible-model fallback and routing endpoint filtering. |
 | `AWFRoutingSupportedEffortsMinVersion` | `v0.29.22` | First AWF release accepting `apiProxy.routing.supportedEfforts` and `allowNoEffort`. |
+| `AWFRoutingLearningMinVersion` | `v0.29.24` | First AWF release running the simplified adaptive selector with the `last_ok` incumbent guard and minimal `v: 2` summaries. |
 
 The `Default*` constants supply compiler and runtime defaults for engines,
 images, dependency pins, timeouts, MCP and router settings, resource limits,

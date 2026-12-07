@@ -135,11 +135,6 @@ func TestImportedDetectorDoesNotInheritOtherEngineModelOrBrowsingDomains(t *test
 		assert.Empty(t, inheritedDetectionModel(&WorkflowData{AI: primary, Model: "primary-model"}, "my-agent"))
 	}
 	assert.Equal(t, "provider/model", inheritedDetectionModel(&WorkflowData{AI: "my-agent", Model: "provider/model"}, "my-agent"))
-	network := &EngineNetworkDefinition{
-		Defaults:        []string{"pypi.org", "browsing.example"},
-		ProviderDomains: map[string]string{"copilot": "api.githubcopilot.com", "other": "other.example"},
-	}
-	assert.Equal(t, []string{"api.githubcopilot.com"}, importedDetectorProviderDomains(network, "copilot/gpt-5.2"))
 }
 
 func TestImportedDetectorRejectsDirectAuth(t *testing.T) {

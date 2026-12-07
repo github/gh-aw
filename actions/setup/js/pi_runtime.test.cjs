@@ -4,11 +4,11 @@ import os from "node:os";
 import path from "node:path";
 
 const { parsePiConfig, preparePiRuntime, nativePiProvider, resolvePiExecutable, resolvePiPackageFile, resolvePiModelWithoutAWF, verifyPiVersion } = await import("./pi_runtime.cjs");
-const { INLINE_SKILL_MANIFEST, readWorkflowSkillArgs } = await import("./pi_workflow_skills.cjs");
+const { INLINE_SKILL_MANIFEST, installWorkflowSkills, readWorkflowSkillArgs } = await import("./pi_workflow_skills.cjs");
 let dir;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-runtime-"));
+  dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pi-runtime-")));
   vi.stubEnv("PI_CODING_AGENT_DIR", path.join(dir, "agent"));
   vi.stubEnv("RUNNER_TEMP", dir);
   vi.stubEnv("GH_AW_PI_STAGING_DIR", path.join(dir, "staging"));
@@ -83,6 +83,103 @@ describe("Pi runtime configuration", () => {
       expect(fs.readFileSync(path.join(dir, "agent/workflow-skill-args"), "utf8")).not.toMatch(/installed|ambient/);
     });
 
+    it("uses only read-only workflow skills after verified AW skills in lazy main and child runs", async ({ onTestFinished }) => {
+      const { renderSystemPrompt } = require("./system_prompt.cjs");
+      const { writeBundle } = require("./system_prompt_skills.cjs");
+      await activate(reporting);
+      // The trusted mount cannot live under /tmp, where os.tmpdir() points on Linux CI.
+      const runnerTemp = fs.realpathSync(fs.mkdtempSync(path.join(__dirname, ".pi-runner-")));
+      onTestFinished(() => fs.rmSync(runnerTemp, { recursive: true, force: true }));
+      const bindPoint = path.join(runnerTemp, "gh-aw");
+      const bundle = path.join(bindPoint, "trusted-system-prompt");
+      const promptDir = path.join(dir, "prompts");
+      const rendered = renderSystemPrompt({}, {}, { mode: "lazy", promptsDir: path.join(__dirname, "../md") });
+      fs.mkdirSync(bindPoint);
+      fs.mkdirSync(promptDir);
+      fs.writeFileSync(path.join(promptDir, "system.txt"), rendered.content);
+      vi.stubEnv("RUNNER_TEMP", runnerTemp);
+      vi.stubEnv("GH_AW_PI_BARE", "true");
+      vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "lazy");
+      vi.stubEnv("GH_AW_SYSTEM_PROMPT_OPT_IN", "true");
+      vi.stubEnv("GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256", writeBundle(bundle, rendered));
+      installWorkflowSkills(process.env, process.env.GH_AW_PI_STAGING_DIR);
+
+      const workflowDirectory = path.join(bindPoint, "trusted-pi-workflow-skills");
+      const workflowSkill = path.join(workflowDirectory, "reporting/SKILL.md");
+      let mounts = `1 0 0:1 / / rw - overlay overlay rw\n2 1 8:1 /runner/gh-aw ${bindPoint} ro - ext4 /dev/root rw`;
+      const staged = file => (file === "/tmp/gh-aw/aw-prompts/system.txt" ? path.join(promptDir, "system.txt") : file);
+      const read = fs.readFileSync;
+      const readSpy = vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => {
+        if (file === "/proc/self/mountinfo") return mounts;
+        if (file === "/proc/self/status") return "CapBnd:\t0000000000000000\n";
+        return read(staged(file), ...args);
+      });
+      const stat = fs.lstatSync;
+      const statSpy = vi.spyOn(fs, "lstatSync").mockImplementation((file, ...args) => stat(staged(file), ...args));
+      const accessSpy = vi.spyOn(fs, "accessSync").mockImplementation(() => {
+        throw Object.assign(new Error("read-only test mount"), { code: "EROFS" });
+      });
+      try {
+        const trustedPaths = rendered.skills.map(skill => path.join(bundle, "skills", skill.name, "SKILL.md"));
+        const expected = [...trustedPaths, workflowSkill];
+        const { skillPaths } = preparePiRuntime({});
+        expect(skillPaths).toEqual(expected);
+        expect(fs.existsSync(path.join(dir, "agent/workflow-skill-args"))).toBe(false);
+
+        fs.mkdirSync(path.dirname(reportingPath()), { recursive: true });
+        fs.writeFileSync(reportingPath(), "Untrusted agent copy.");
+        fs.writeFileSync(path.join(dir, "agent/workflow-skill-args"), `--skill\n${reportingPath()}\n`);
+        fs.writeFileSync(path.join(dir, "activation/.pi/skills/reporting/SKILL.md"), "Untrusted staging copy.");
+        fs.writeFileSync(path.join(dir, "activation/.pi/skills", INLINE_SKILL_MANIFEST), '["aw-xpia"]');
+        expect(readWorkflowSkillArgs()).toEqual(expected.flatMap(file => ["--skill", file]));
+        expect(preparePiRuntime({}).skillPaths).toEqual(expected);
+        expect(fs.readFileSync(workflowSkill, "utf8")).toContain("Use ### headers.");
+
+        vi.stubEnv("GH_AW_SYSTEM_PROMPT_OPT_IN", undefined);
+        expect(() => readWorkflowSkillArgs()).toThrow("require the system prompt opt-in");
+        vi.stubEnv("GH_AW_SYSTEM_PROMPT_OPT_IN", "true");
+        mounts += "\n3 1 8:1 /runner/gh-aw/trusted-pi-workflow-skills /untrusted-alias rw - ext4 /dev/root rw";
+        expect(() => readWorkflowSkillArgs()).toThrow("writable mount alias");
+        mounts = mounts.split("\n").slice(0, -1).join("\n");
+        fs.unlinkSync(path.join(workflowDirectory, INLINE_SKILL_MANIFEST));
+        expect(() => readWorkflowSkillArgs()).toThrow("Invalid Pi inline skill manifest");
+      } finally {
+        accessSpy.mockRestore();
+        statSpy.mockRestore();
+        readSpy.mockRestore();
+      }
+    });
+
+    it("snapshots an empty list for workflows without inline skills", ({ onTestFinished }) => {
+      const runnerTemp = fs.realpathSync(fs.mkdtempSync(path.join(__dirname, ".pi-runner-")));
+      onTestFinished(() => fs.rmSync(runnerTemp, { recursive: true, force: true }));
+      fs.mkdirSync(path.join(runnerTemp, "gh-aw"));
+      installWorkflowSkills({ RUNNER_TEMP: runnerTemp, GH_AW_SYSTEM_PROMPT_OPT_IN: "true" }, path.join(dir, "staging"));
+      const manifest = path.join(runnerTemp, "gh-aw", "trusted-pi-workflow-skills", INLINE_SKILL_MANIFEST);
+      expect(JSON.parse(fs.readFileSync(manifest, "utf8"))).toEqual([]);
+    });
+
+    it.each([
+      ["feature opted in but resolved eager", "eager", "true", true],
+      ["legacy eager without opt-in", undefined, undefined, false],
+    ])("reserves the AW namespace based on opt-in: %s", (_name, mode, optIn, rejected) => {
+      vi.stubEnv("GH_AW_PI_BARE", "true");
+      vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", mode);
+      vi.stubEnv("GH_AW_SYSTEM_PROMPT_OPT_IN", optIn);
+      fs.mkdirSync(path.join(dir, "staging/skills/aw-example"), { recursive: true });
+      fs.writeFileSync(path.join(dir, "staging/skills/aw-example/SKILL.md"), "Workflow skill.");
+      fs.writeFileSync(path.join(dir, "staging/skills", INLINE_SKILL_MANIFEST), '["aw-example"]');
+      const skill = path.join(dir, "agent/skills/aw-example/SKILL.md");
+      if (rejected) {
+        expect(() => preparePiRuntime({})).toThrow("reserved for AW");
+        fs.writeFileSync(path.join(dir, "agent/workflow-skill-args"), `--skill\n${skill}\n`);
+        expect(() => readWorkflowSkillArgs()).toThrow("reserved for AW");
+      } else {
+        expect(preparePiRuntime({}).skillPaths).toEqual([skill]);
+        expect(readWorkflowSkillArgs()).toEqual(["--skill", skill]);
+      }
+    });
+
     it("loads nothing explicitly outside bare mode or without inline skills", async () => {
       await activate(reporting);
       expect(preparePiRuntime({}).skillPaths).toEqual([]);
@@ -95,8 +192,8 @@ describe("Pi runtime configuration", () => {
 
     it("writes no Pi manifest for other engines", async () => {
       await activate(reporting, "claude");
-      expect(fs.existsSync(path.join(dir, "activation/.claude/skills/reporting.md"))).toBe(true);
-      expect(fs.readdirSync(path.join(dir, "activation/.claude/skills"))).toEqual(["reporting.md"]);
+      expect(fs.existsSync(path.join(dir, "activation/.claude/skills/reporting/SKILL.md"))).toBe(true);
+      expect(fs.readdirSync(path.join(dir, "activation/.claude/skills"))).toEqual(["reporting"]);
     });
 
     it.each([['["../escape"]'], ['{"name":"reporting"}'], ["[1]"]])("rejects a malformed manifest: %s", manifest => {

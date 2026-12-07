@@ -662,6 +662,56 @@ IDs match CGO check jobs.
 Adding a suite requires updating both the catalog and the runtime's fixed ID
 list, plus job wiring and tests. Never invent historical durations.
 
+### LSP integration jobs
+
+`cgo.yml` runs one `lsp-integration-<language>` job per built-in LSP language.
+Each job compiles fixture workflows with the real compiler and replays the rendered
+install steps. Jobs with native tests set `GH_AW_LSP_INTEGRATION_REQUIRED`, so a
+missing server fails instead of skipping.
+
+| Job | Native tests | Structural replay | MCP replay |
+|---|---|---|---|
+| `go` | yes | yes | yes |
+| `typescript`, `javascript` (shared server) | yes | yes | yes |
+| `python` | yes | yes | yes |
+| `yaml`, `markdown` | yes | yes | yes |
+| `java` | yes (JDT LS) | not supported | yes |
+| `rust` | yes (`rustup`), plus pinned offline sandbox acceptance | not supported | yes |
+| `csharp` | not supported | yes (Roslyn) | yes |
+
+Structural and MCP replays need Linux and Docker. The front door can add these
+jobs but never removes them: `node scripts/lsp-integration.cjs select` maps the
+PR diff to languages, and each job also runs when its language is selected.
+Shared LSP runtime, fixture, package, compiler LSP configuration, pin, driver,
+and workflow changes select every language. MCP routing selects the MCP
+languages, and language-specific files select only their language. Test-only Go
+files and unrelated paths select none. Non-PR events and diff failures select
+all languages.
+
+The JavaScript and TypeScript MCP replay steps set
+`DEBUG=lsp:workspace`. To opt in on Linux locally, prefix the
+`node scripts/lsp-integration.cjs mcp typescript` command with the same setting.
+The replay forwards at most 64 allowlisted `lsp:workspace` phase/outcome lines
+from container stderr to the Actions step's stdout, where runner masking applies.
+Nonzero container exits are reported as fixed categories.
+For example, `readiness_unconfirmed` means project startup completed without
+confirmation from every opened anchor; `exit_137` does not establish an OOM.
+The diagnostics do not include source, paths, queries, payloads, raw stderr,
+or exception text, and are off in normal workflow containers.
+
+To run locally, use `plan`, `provision` and `run` with a language:
+
+```bash
+node scripts/lsp-integration.cjs plan go
+node scripts/lsp-integration.cjs provision go
+# Use the two paths printed by provision:
+export GH_AW_TEST_GOPLS=/path/to/gopls GH_AW_TEST_GO_ROOT=/path/to/go
+node scripts/lsp-integration.cjs run go
+```
+
+Replays check that the runner's Go and Node versions match the compiled
+`go-version` and `node-version`.
+
 ### CGO unit-test timing
 
 The split uses completed top-level `pass`/`fail` events (not subtests) from

@@ -16,7 +16,7 @@ const MAX_INTENTS = 256;
 const INTENT_KINDS = ["submit", "dispatch_next"];
 const FINISH_OUTCOMES = ["completed", "failed"];
 // Fields a staged Work node may carry; the trusted publisher fills the rest.
-const NODE_OPTIONAL = ["graph_id", "node_key", "work_id", "pool", "priority", "fairness_key", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"];
+const NODE_OPTIONAL = ["graph_id", "node_key", "work_id", "pool", "priority", "worker_profile", "depends_on", "subject", "tracker", "replacement_of"];
 
 /** @param {string} filename */
 function readIntentText(filename) {
@@ -143,7 +143,7 @@ function normalizeDispatchParameters(parameters) {
 
 /**
  * Build v5 Work operations from a staged submission. Defaults: graph_id = payload
- * digest, node_key "root", pool "default", priority 3, fairness_key "", profile =
+ * digest, node_key "root", pool "default", priority 3, profile =
  * the first approved worker. Replay validates the result structurally.
  * @param {{nodes: Array<Record<string, any>>}} parameters
  * @param {import("./work_queue_policy.cjs").PolicyEnv} policy
@@ -169,7 +169,6 @@ function normalizeSubmitParameters(parameters, policy) {
       node_key: nodeKey,
       pool: poolName,
       priority: node.priority ?? 3,
-      fairness_key: node.fairness_key ?? "",
       worker_profile: profile,
       payload: node.payload,
       depends_on: node.depends_on ?? [],

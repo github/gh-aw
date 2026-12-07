@@ -124,7 +124,12 @@ function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels })
     started: counts.main + counts.subagent + counts.deviated + counts.unattributed > 0,
     pair: counts.deviated > 0 ? "mismatch" : counts.main > 0 && counts.unattributed === 0 ? "match" : "unknown",
     // Only requests attributed to the agent; a failed classifier call may have no other record.
-    statuses: upstreamErrors.flatMap(record => (isRecord(record) && seen.has(record.request_id) && Number.isInteger(record.status) ? [record.status] : [])),
+    statuses: upstreamErrors.flatMap(record => {
+      if (!isRecord(record)) return [];
+      const id = typeof record.request_id === "string" ? record.request_id : record.requestId;
+      const status = Number.isInteger(record.status) ? record.status : record.httpStatus;
+      return seen.has(id) && Number.isInteger(status) && status >= 100 && status <= 599 ? [status] : [];
+    }),
   };
 }
 
@@ -216,7 +221,7 @@ function rateLimited(e) {
 function behavioralFailure(e) {
   // A refusal ends the task only when the run left no terminal output; one the agent recovered from is not its result.
   const refusedTask = (e.refused || e.execution.errorCodes.includes("content_filter")) && !(e.output && e.output.terminal.length > 0);
-  return e.output?.agentIncomplete === true || e.output?.failureCause === "prompt_exhaustion" || refusedTask || limitReached(e);
+  return e.output?.agentIncomplete === true || ["prompt_exhaustion", "output_token_exhaustion"].includes(e.output?.failureCause ?? "") || refusedTask || limitReached(e);
 }
 
 /**

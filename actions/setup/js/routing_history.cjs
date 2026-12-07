@@ -5,43 +5,47 @@
  * The routing history's reducer: applies one finished run to a workflow's `state.json` and
  * `runs.jsonl` on its `memory/adaptive-routing/<workflow>` branch.
  *
- * This is the reference bandit's record() with the v2 product rules (gh-aw adaptive routing):
- * a run counts only once, behind the reset and generation fences; a live run counts only with a
- * selection receipt bound to it; a suspended pair settles on any result; and the state keeps
- * each pair's newest 50 outcomes within 60 days. The oracle vectors in
- * fixtures/routing-history/aw2-reducer.json pin every result. The function is pure, so the save
- * loop can re-apply it to the newest files when another writer moved the branch.
+ * Persisted state uses format `v: 3`: a run counts only once, behind the reset and generation
+ * fences; a live run counts only with a selection receipt bound to it; each scope decays
+ * outcomes by `0.98` per counted outcome recorded in that scope; the writer rechecks `last_ok`
+ * against current scope history (including the current run's own counted outcome) before
+ * promoting an incumbent or resetting its test budget; and each pair keeps its newest 50
+ * outcomes within 60 days. The oracle vectors in fixtures/routing-history/aw2-reducer.json pin
+ * every result. The function is pure, so the save loop can re-apply it to the newest files when
+ * another writer moved the branch.
  */
 
+const { isSavedConclusion } = require("./routing_save_guard.cjs");
+
+const STATE_VERSION = 3;
 const DAY_SECONDS = 86400;
 const MEMORY_RUNS = 50;
 const MEMORY_SECONDS = 60 * DAY_SECONDS;
+const UNEXPLAINED_WINDOW = 50;
 const PRIOR_WINS = 4.5;
 const PRIOR_LOSSES = 0.5;
 const CAP = 0.999;
 const DECAY = 0.98;
-const STREAK_NEW = 3;
-const STREAK_PROVEN = 5;
-const PROVEN_RUNS = 20;
 
 /** Contract 5's bounds. Sizes are UTF-8 bytes of JSON.stringify output. */
-const BOUNDS = Object.freeze({ history: MEMORY_RUNS, pairs: 32, scopes: 4, state_bytes: 512 * 1024, runs_lines: 500, runs_bytes: 512 * 1024, unresolved_runs: 200 });
+const BOUNDS = Object.freeze({ history: MEMORY_RUNS, pairs: 32, scopes: 4, state_bytes: 512 * 1024, runs_lines: 500, runs_bytes: 512 * 1024, unresolved_runs: 200, unexplained_window: UNEXPLAINED_WINDOW });
 
 /** Notes on runs.jsonl lines that did not count, besides the observation's skip reasons. */
-const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "awaiting_success"]);
-const LIVE_ROLES = new Set(["serve", "test", "probe", "ordinary"]);
+const NOTES = Object.freeze(["before_reset", "older_definition", "unsaved", "no_agent", "receipt_missing", "receipt_mismatch", "environment_failure", "untried_promotion"]);
+const LIVE_ROLES = new Set(["serve", "test", "ordinary"]);
+const ATTRIBUTION_LOSS_SKIPS = new Set(["unknown_evidence", "pair_mismatch"]);
 
 /**
  * @typedef {[number, string, boolean, number | null, number | null, (number | null)[] | null]} HistoryEntry
- * @typedef {{ since_seq: number, pending: number }} Suspension
- * @typedef {{ history: HistoryEntry[], credits: number | null, model_credits: number | null, bills: number, streak: number, tests: number, suspended: Suspension | null, seen: string, summary: { runs: number, rate: number, hopeful: number } | null }} PairRecord
- * @typedef {{ incumbent: string | null, last_role: string | null, last_live_role?: string | null, last_reason?: string, last_success_seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
- * @typedef {{ v: number, workflow: string, seq: number, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
- * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, errors?: string[] }} RunLine
+ * @typedef {{ history: HistoryEntry[], credits: number | null, model_credits: number | null, bills: number, tests: number, seen: string, summary: { runs: number, rate: number, hopeful: number, last_ok: boolean | null } | null }} PairRecord
+ * @typedef {{ incumbent: string | null, seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
+ * @typedef {{ runs: number[], charged: number[], unverified?: number[] }} UnexplainedWindow
+ * @typedef {{ v: number, workflow: string, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, unexplained_window?: UnexplainedWindow, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
+ * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, errors?: string[] }} RunLine
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
- * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null, generation?: string | null }} ListedRun
+ * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], resolved?: number[] }} ReconciliationCoverage
- * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
+ * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
  */
 
 /** @param {string} at */
@@ -64,15 +68,27 @@ function memory(history, now) {
 }
 
 /**
- * Discounted wins and losses: the newest entry weighs 1 and each earlier one 0.98 times the next.
+ * The newest retained counted outcome for a pair, or `null` when no retained outcomes exist.
  * @param {HistoryEntry[]} entries
+ * @returns {boolean | null}
  */
-function counts(entries) {
+function lastOkOf(entries) {
+  return entries.length > 0 ? Boolean(entries[entries.length - 1][2]) : null;
+}
+
+/**
+ * Discounted wins and losses under per-scope counted-outcome decay: each entry weighs
+ * `0.98^(scopeSeq - entry[0])`, unaffected by uncounted runs or other scopes.
+ * @param {HistoryEntry[]} entries
+ * @param {number} scopeSeq
+ */
+function counts(entries, scopeSeq) {
   let wins = 0;
   let losses = 0;
-  for (let k = 0; k < entries.length; k += 1) {
-    const weight = Math.pow(DECAY, k);
-    const ok = entries[entries.length - 1 - k][2];
+  for (const entry of entries) {
+    const age = Math.max(0, scopeSeq - entry[0]);
+    const weight = Math.pow(DECAY, age);
+    const ok = entry[2];
     wins += weight * (ok ? 1 : 0);
     losses += weight * (ok ? 0 : 1);
   }
@@ -150,31 +166,32 @@ function tokenAverages(entries) {
 
 /** @param {string} workflow @returns {HistoryState} */
 function emptyState(workflow) {
-  return { v: 2, workflow, seq: 0, generation: null, reset_after_run: 0, last_run: 0, unexplained: 0, scopes: {}, updated: null };
+  return { v: STATE_VERSION, workflow, generation: null, reset_after_run: 0, last_run: 0, unexplained: 0, scopes: {}, updated: null };
 }
 
 /** @param {string} at @returns {PairRecord} */
 function newPair(at) {
-  return { history: [], credits: null, model_credits: null, bills: 0, streak: 0, tests: 0, suspended: null, seen: at, summary: null };
+  return { history: [], credits: null, model_credits: null, bills: 0, tests: 0, seen: at, summary: null };
 }
 
 /** @returns {ScopeRecord} */
 function newScope() {
-  return { incumbent: null, last_role: null, last_success_seq: 0, pairs: {} };
+  return { incumbent: null, seq: 0, pairs: {} };
 }
 
 /**
- * The bandit's edit rule, for a new definition: keep successes, drop failures, and clear
- * streaks, tests and suspensions.
+ * The edit rule for a new workflow definition: keep successes and cost estimates for the
+ * incumbent and for challengers whose newest retained counted outcome succeeded, drop
+ * failures, clear win/loss history for any non-incumbent whose newest retained counted
+ * outcome failed so it enters untried, and reset test budgets.
  * @param {ScopeRecord} scope
+ * @param {number} [now]
  */
-function editScope(scope) {
-  delete scope.last_reason;
-  for (const pair of Object.values(scope.pairs)) {
-    pair.history = pair.history.filter(entry => entry[2]);
-    pair.streak = 0;
+function editScope(scope, now) {
+  for (const [name, pair] of Object.entries(scope.pairs)) {
+    const retained = typeof now === "number" && Number.isFinite(now) ? memory(pair.history, now) : pair.history;
+    pair.history = name !== scope.incumbent && lastOkOf(retained) === false ? [] : retained.filter(entry => entry[2]);
     pair.tests = 0;
-    pair.suspended = null;
   }
 }
 
@@ -210,107 +227,37 @@ function receiptBound(receipt, run) {
 }
 
 /**
- * The base model of a pair: everything before `@` (or the whole string if no `@` is present).
- * A suspension covers every effort of its base.
+ * Record one counted outcome in `scope`, advancing `scope.seq`.
+ * @param {ScopeRecord} scope
  * @param {string} pairName
+ * @param {string} at
+ * @param {RunCost} cost
+ * @param {boolean} recordedOk
  */
-function baseOf(pairName) {
-  const at = pairName.lastIndexOf("@");
-  return at >= 0 ? pairName.slice(0, at) : pairName;
+function recordOutcome(scope, pairName, at, cost, recordedOk) {
+  const pair = scope.pairs[pairName] || (scope.pairs[pairName] = newPair(at));
+  pair.seen = at;
+  scope.seq += 1;
+  pair.history.push([scope.seq, at, recordedOk, cost.credits ?? null, cost.model_credits ?? null, cost.tokens ?? null]);
 }
 
 /**
- * Fold one outcome into a pair, as the bandit's record() does. Returns whether it counted.
- * @param {HistoryState} state
+ * Apply an incumbent promotion from a bound live selection receipt only when the decision still
+ * matches the current incumbent and the proposed incumbent's newest retained counted outcome
+ * is not a failure (including the current run's own counted outcome).
  * @param {ScopeRecord} scope
- * @param {string} pairName
- * @param {boolean} ok
+ * @param {Record<string, any>} receipt
  * @param {string} at
- * @param {RunCost} cost
- * @param {Array<[string, string]>} events
  */
-function recordOutcome(state, scope, pairName, ok, at, cost, events) {
-  const pair = scope.pairs[pairName] || (scope.pairs[pairName] = newPair(at));
-  pair.seen = at;
-  /** @returns {HistoryEntry} */
-  const entry = () => {
-    state.seq += 1;
-    return [state.seq, at, ok, cost.credits ?? null, cost.model_credits ?? null, cost.tokens ?? null];
-  };
-  const suspended = pair.suspended;
-  if (suspended !== null) {
-    // The pending failures are the newest entries, unless pruning has already removed some.
-    const pending = Math.min(suspended.pending, pair.history.length);
-    if (ok) {
-      pair.history = [...pair.history.slice(0, pair.history.length - pending), entry()];
-      pair.suspended = null;
-      pair.streak = 0;
-      scope.last_success_seq = state.seq;
-      events.push([pairName, "back"]);
-      return true;
-    }
-    if (scope.last_success_seq > suspended.since_seq) {
-      pair.history = [...pair.history.slice(pair.history.length - pending), entry()];
-      pair.suspended = null;
-      pair.streak = 0;
-      events.push([pairName, "broken"]);
-      return true;
-    }
-    return false;
+function maybePromoteIncumbent(scope, receipt, at) {
+  const { before, after } = receipt.incumbent;
+  if (before !== scope.incumbent || after === before) return;
+  if (after !== null) {
+    const afterPair = scope.pairs[after];
+    if (afterPair && lastOkOf(memory(afterPair.history, seconds(at))) === false) return;
   }
-  // A suspension covers every effort of its base model, so another effort of a suspended base
-  // settles the suspended sibling(s) when it runs (e.g. after the original effort left the rank).
-  const targetBase = baseOf(pairName);
-  /** @type {Array<{ record: PairRecord, suspended: Suspension }>} */
-  const siblings = [];
-  for (const [name, candidate] of Object.entries(scope.pairs)) {
-    if (name !== pairName && candidate.suspended !== null && baseOf(name) === targetBase) {
-      siblings.push({ record: candidate, suspended: candidate.suspended });
-    }
-  }
-  if (siblings.length > 0) {
-    if (ok) {
-      for (const { record, suspended: siblingSuspended } of siblings) {
-        const pending = Math.min(siblingSuspended.pending, record.history.length);
-        record.history = record.history.slice(0, record.history.length - pending);
-        record.suspended = null;
-        record.streak = 0;
-      }
-      pair.history.push(entry());
-      pair.streak = 0;
-      scope.last_success_seq = state.seq;
-      events.push([pairName, "back"]);
-      return true;
-    }
-    const dueSiblings = siblings.filter(({ suspended: siblingSuspended }) => scope.last_success_seq > siblingSuspended.since_seq);
-    if (dueSiblings.length > 0) {
-      for (const { record, suspended: siblingSuspended } of dueSiblings) {
-        const pending = Math.min(siblingSuspended.pending, record.history.length);
-        record.history = record.history.slice(record.history.length - pending);
-        record.suspended = null;
-        record.streak = 0;
-      }
-      pair.history.push(entry());
-      pair.streak = 0;
-      events.push([pairName, "broken"]);
-      return true;
-    }
-    return false;
-  }
-  pair.history.push(entry());
-  if (ok) {
-    pair.streak = 0;
-    scope.last_success_seq = state.seq;
-    return true;
-  }
-  pair.streak += 1;
-  const runs = memory(pair.history, seconds(at)).length;
-  if (pair.streak >= (runs <= PROVEN_RUNS ? STREAK_NEW : STREAK_PROVEN)) {
-    pair.suspended = { since_seq: state.seq, pending: pair.streak };
-    if (scope.incumbent === pairName) scope.incumbent = null;
-    events.push([pairName, "suspended"]);
-  }
-  return true;
+  scope.incumbent = after;
+  if (after !== null && scope.pairs[after]) scope.pairs[after].tests = 0;
 }
 
 /**
@@ -328,14 +275,14 @@ function refresh(state, at, bounds) {
       pair.credits = credits;
       pair.model_credits = modelCredits;
       pair.bills = bills;
-      const { wins, losses } = counts(pair.history);
-      pair.summary = { runs: pair.history.length, rate: rate(wins, losses, false), hopeful: rate(wins, losses, true) };
+      const { wins, losses } = counts(pair.history, scope.seq);
+      pair.summary = { runs: pair.history.length, rate: rate(wins, losses, false), hopeful: rate(wins, losses, true), last_ok: lastOkOf(pair.history) };
     }
   }
   /** @param {ScopeRecord} scope @returns {Array<[string, string]>} */
   const droppable = scope =>
     Object.entries(scope.pairs)
-      .filter(([name, pair]) => name !== scope.incumbent && pair.suspended === null)
+      .filter(([name]) => name !== scope.incumbent)
       .map(([name, pair]) => [pair.seen, name]);
   /** @param {string[][]} items */
   const least = items => items.reduce((best, item) => (compareTuples(item, best) < 0 ? item : best));
@@ -380,20 +327,68 @@ function trimRuns(runs, overrides = {}) {
 }
 
 /**
- * Bootstrap a legacy state.json (lacking `reconciled_through`) from its generation fence when
- * `runs.jsonl` has not evicted earlier lines, or from just below the oldest retained line when
- * eviction occurred so previously charged evicted runs are not re-charged while newer unverified
- * runs stay in scope.
- * @param {HistoryState} state
- * @param {RunLine[]} runs
- * @param {Partial<typeof BOUNDS>} [overrides]
+ * Positive safe integer run numbers strictly above `minExclusive`.
+ * @param {unknown} values
+ * @param {number} minExclusive
+ * @returns {Set<number>}
  */
-function legacyReconciliationFloor(state, runs, overrides = {}) {
-  const bounds = { ...BOUNDS, ...overrides };
-  if (!state.generation) return 0;
-  const runsTrimmed = runs.length >= bounds.runs_lines || (runs.length > 0 && runs.reduce((total, entry) => total + sizeOf(entry) + 1, 0) >= bounds.runs_bytes - 1024);
-  const oldestRetained = runs.length > 0 ? runs.reduce((min, entry) => Math.min(min, entry.number), Infinity) : 0;
-  return runsTrimmed && oldestRetained > 0 ? Math.max(state.generation.since_run, oldestRetained - 1) : state.generation.since_run;
+function validRunNumbers(values, minExclusive) {
+  /** @type {Set<number>} */
+  const unique = new Set();
+  if (!Array.isArray(values)) return unique;
+  for (const value of values) {
+    if (Number.isSafeInteger(value) && value > 0 && value > minExclusive) unique.add(value);
+  }
+  return unique;
+}
+
+/**
+ * Initialize mutable window sets from persisted state, merging any legacy `unverified` entries
+ * into both `runs` and `charged`.
+ * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
+ */
+function initUnexplainedWindow(state) {
+  const reset = state.reset_after_run;
+  const raw = state.unexplained_window;
+  const runs = validRunNumbers(raw?.runs, reset);
+  /** @type {Set<number>} */
+  const charged = new Set();
+  for (const n of validRunNumbers(raw?.charged, reset)) {
+    if (runs.has(n)) charged.add(n);
+  }
+  for (const n of validRunNumbers(raw?.unverified, reset)) {
+    runs.add(n);
+    charged.add(n);
+  }
+  return { runs, charged };
+}
+
+/**
+ * Bound the sliding window to the newest `maxWindow` distinct eligible runs above `resetAfterRun`.
+ * @param {{ runs: Set<number>, charged: Set<number> }} win
+ * @param {number} resetAfterRun
+ * @param {number} maxWindow
+ * @returns {{ runs: number[], charged: number[] }}
+ */
+function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
+  const runs = [...win.runs]
+    .filter(n => Number.isSafeInteger(n) && n > 0 && n > resetAfterRun)
+    .sort((a, b) => a - b)
+    .slice(-maxWindow);
+  const runSet = new Set(runs);
+  const charged = [...win.charged].filter(n => runSet.has(n)).sort((a, b) => a - b);
+  return { runs, charged };
+}
+
+/**
+ * Normalize a persisted `unexplained_window` into `{ runs, charged }` so pre-run preparation and
+ * history saving apply the exact same normalization to legacy v3 states without a version bump.
+ * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
+ * @param {number} [maxWindow]
+ * @returns {{ runs: number[], charged: number[] }}
+ */
+function normalizeUnexplainedWindow(state, maxWindow = BOUNDS.unexplained_window) {
+  return finalizeUnexplainedWindow(initUnexplainedWindow(state), state.reset_after_run, maxWindow);
 }
 
 /**
@@ -402,12 +397,11 @@ function legacyReconciliationFloor(state, runs, overrides = {}) {
  * @param {HistoryState} input
  * @param {RunLine[]} runs
  * @param {RunEvidence} run
- * @param {{ bounds?: Partial<typeof BOUNDS>, events?: Array<[string, string]> }} [options]
+ * @param {{ bounds?: Partial<typeof BOUNDS> }} [options]
  * @returns {{ state: HistoryState, lines: RunLine[] }}
  */
 function applyRun(input, runs, run, options = {}) {
   const bounds = { ...BOUNDS, ...(options.bounds || {}) };
-  const events = options.events || [];
   /** @type {HistoryState} */
   const state = structuredClone(input);
   const { at } = run;
@@ -433,12 +427,21 @@ function applyRun(input, runs, run, options = {}) {
     outcome: null,
     credits: null,
     counted: false,
+    unexplained: false,
     note,
     ...fields,
   });
   /** @param {string | null} note @param {Partial<RunLine>} [fields] */
   const own = (note, fields = {}) => line(note, { attempt: run.run.attempt, generation: run.generation, scope: run.scope, mode: run.mode, ...fields });
-  const finish = () => {
+  const finish = (win = initUnexplainedWindow(state)) => {
+    const window = finalizeUnexplainedWindow(win, state.reset_after_run, bounds.unexplained_window);
+    const activeCharges = new Set(window.charged);
+    // Late-reconciled and out-of-order runs can fall outside the finalized window.
+    for (const entry of lines) {
+      if (entry.unexplained) entry.unexplained = activeCharges.has(entry.number);
+    }
+    state.unexplained = window.charged.length;
+    state.unexplained_window = window;
     /** @type {Record<string, unknown>} */
     const rawState = state;
     delete rawState.first_write_run;
@@ -451,8 +454,8 @@ function applyRun(input, runs, run, options = {}) {
   };
 
   const hasReconciliation = (run.reconciliation !== undefined && run.reconciliation !== null) || typeof input.reconciled_through === "number" || Array.isArray(input.unresolved_runs);
-  const legacyFloor = legacyReconciliationFloor(state, runs, bounds);
-  const prevReconciled = Math.max(typeof state.reconciled_through === "number" ? state.reconciled_through : legacyFloor, state.reset_after_run);
+  const baseReconciled = typeof state.reconciled_through === "number" ? state.reconciled_through : 0;
+  const prevReconciled = Math.max(baseReconciled, state.reset_after_run);
   const prevUnresolved = new Set((Array.isArray(state.unresolved_runs) ? state.unresolved_runs : []).filter(n => Number.isInteger(n) && n > state.reset_after_run));
 
   /**
@@ -475,22 +478,54 @@ function applyRun(input, runs, run, options = {}) {
   // Written before, perhaps on an attempt whose acknowledgment was lost.
   if (runs.some(entry => entry.run === id)) return { state, lines: [] };
   if (number <= state.reset_after_run) {
-    lines.push(own("before_reset"));
+    lines.push(own("before_reset", { unexplained: false }));
     preserveReconciliation();
     return finish();
   }
+
+  const win = initUnexplainedWindow(state);
+  /** @param {number} runNumber @param {boolean} charged */
+  const recordWindowRun = (runNumber, charged) => {
+    if (!Number.isSafeInteger(runNumber) || runNumber <= 0 || runNumber <= state.reset_after_run) return;
+    win.runs.add(runNumber);
+    if (charged) win.charged.add(runNumber);
+  };
+  const live = run.mode === "live";
+  const { receipt } = run;
+  const pairName = run.pair ?? null;
+  const bound = receiptBound(receipt, run);
+  const preSelectionNoAgent = !run.observation && (!live || (run.pre_selection_failure === true && !receipt && !pairName));
+  const environmentFailure = run.observation?.outcome === "failure" && run.environment === "YES";
+  const unpairedEnvironmentFailure = live && pairName === null && environmentFailure;
+  const attributionLossSkip = live && !!run.observation && (run.observation.outcome === "skip" ? ATTRIBUTION_LOSS_SKIPS.has(run.observation.reason ?? "") : pairName === null);
+  // A live run that may have explored without a bound receipt, or that lost routing attribution,
+  // charges the unexplained-run window so broken telemetry pauses exploration rather than burning
+  // test budgets or aging out its own pause.
+  const ownUnexplained = !unpairedEnvironmentFailure && (attributionLossSkip || (live && !preSelectionNoAgent && !(bound && receipt) && (!run.prepare || run.prepare.explore_allowed !== false)));
+
   if (state.generation === null) {
     state.generation = { hash: run.generation, since_run: number };
   } else if (run.generation !== state.generation.hash) {
     if (number <= state.generation.since_run) {
-      lines.push(own("older_definition"));
+      lines.push(own("older_definition", { unexplained: ownUnexplained }));
+      recordWindowRun(number, ownUnexplained);
       preserveReconciliation();
-      return finish();
+      return finish(win);
     }
-    for (const scope of Object.values(state.scopes)) editScope(scope);
-    state.unexplained = 0;
+    for (const scope of Object.values(state.scopes)) editScope(scope, seconds(at));
     state.generation = { hash: run.generation, since_run: number };
   }
+
+  /**
+   * @param {string | null} note
+   * @param {Partial<RunLine>} [fields]
+   * @param {boolean} [charged]
+   */
+  const finishOwn = (note, fields = {}, charged = false) => {
+    lines.push(own(note, { ...fields, unexplained: charged }));
+    recordWindowRun(number, charged);
+    return finish(win);
+  };
 
   // Compute the clamped reconciliation ceiling before charging newly covered runs so no charge
   // lands above the persisted ceiling where runs.jsonl eviction could later duplicate it.
@@ -505,7 +540,7 @@ function applyRun(input, runs, run, options = {}) {
     writtenNumbers.add(number);
     const resolved = new Set(Array.isArray(rec?.resolved) ? rec.resolved.filter(n => Number.isInteger(n) && n < number) : []);
     for (const other of run.listing || []) {
-      if (other.number > state.reset_after_run && other.number < number && (prevUnresolved.has(other.number) || (verifiedScan && other.number <= requestedCeiling))) {
+      if (other.number > state.reset_after_run && other.number < number && (prevUnresolved.has(other.number) || (verifiedScan && other.number > prevReconciled && other.number <= requestedCeiling))) {
         resolved.add(other.number);
       }
     }
@@ -529,7 +564,7 @@ function applyRun(input, runs, run, options = {}) {
     finalUnresolved = kept;
   }
 
-  // Completed runs that wrote no line are charged after the fences, in the right generation.
+  // Completed runs that wrote no line are charged uniformly above the reset boundary.
   const written = new Set(runs.map(entry => entry.run));
   const sinceRun = state.generation.since_run;
   for (const other of [...(run.listing || [])].sort((left, right) => left.number - right.number)) {
@@ -543,17 +578,16 @@ function applyRun(input, runs, run, options = {}) {
     } else if (other.number <= sinceRun) {
       continue;
     }
-    if (["success", "skipped", "neutral"].includes(other.conclusion)) continue;
-    if (hasReconciliation && other.generation && other.number <= sinceRun && other.generation !== state.generation.hash) {
-      lines.push(line("older_definition", { run: other.id, number: other.number, attempt: 1, generation: other.generation }));
-      written.add(other.id);
+    if (isSavedConclusion(other.conclusion)) {
+      recordWindowRun(other.number, false);
       continue;
     }
     if (other.agent_ran) {
-      lines.push(line("unsaved", { run: other.id, number: other.number, attempt: 1 }));
-      state.unexplained += 1;
+      lines.push(line("unsaved", { run: other.id, number: other.number, attempt: 1, unexplained: true }));
+      recordWindowRun(other.number, true);
     } else {
-      lines.push(line("no_agent", { run: other.id, number: other.number, attempt: 1 }));
+      lines.push(line("no_agent", { run: other.id, number: other.number, attempt: 1, unexplained: false }));
+      recordWindowRun(other.number, false);
     }
     written.add(other.id);
   }
@@ -563,89 +597,99 @@ function applyRun(input, runs, run, options = {}) {
     state.unresolved_runs = finalUnresolved;
   }
 
-  const live = run.mode === "live";
-  if (!run.observation && !live) {
-    lines.push(own("no_agent"));
-    return finish();
+  if (preSelectionNoAgent) {
+    return finishOwn("no_agent");
   }
-  let scope = state.scopes[run.scope];
-  if (!scope) {
-    if (Object.keys(state.scopes).length >= bounds.scopes) {
-      /** @type {string | undefined} */
-      let oldest;
-      let oldestSeen = "";
-      for (const [key, candidate] of Object.entries(state.scopes)) {
-        const seen = Object.values(candidate.pairs).reduce((latest, pair) => (pair.seen > latest ? pair.seen : latest), "");
-        if (oldest === undefined || seen < oldestSeen) {
-          oldest = key;
-          oldestSeen = seen;
+  const ensureScope = () => {
+    let existing = state.scopes[run.scope];
+    if (!existing) {
+      if (Object.keys(state.scopes).length >= bounds.scopes) {
+        /** @type {string | undefined} */
+        let oldest;
+        let oldestSeen = "";
+        for (const [key, candidate] of Object.entries(state.scopes)) {
+          const seen = Object.values(candidate.pairs).reduce((latest, pair) => (pair.seen > latest ? pair.seen : latest), "");
+          if (oldest === undefined || seen < oldestSeen) {
+            oldest = key;
+            oldestSeen = seen;
+          }
         }
+        if (oldest !== undefined) delete state.scopes[oldest];
       }
-      if (oldest !== undefined) delete state.scopes[oldest];
+      existing = state.scopes[run.scope] = newScope();
     }
-    scope = state.scopes[run.scope] = newScope();
-  }
+    return existing;
+  };
 
-  const { receipt } = run;
-  const pairName = run.pair ?? null;
-  const bound = receiptBound(receipt, run);
+  const promotion = live && bound ? receipt?.incumbent : null;
+  const target = promotion?.after != null && promotion.after !== promotion.before ? state.scopes[run.scope]?.pairs[promotion.after] : undefined;
+  const untriedTarget = promotion?.after != null && promotion.after !== promotion.before && (target?.history.length === 0 || (!target && promotion.before !== null));
   /** @type {string | null} */
   let role = null;
   if (!live) {
     role = "observe";
   } else if (bound && receipt) {
     role = receipt.role;
-  } else if (!run.prepare || run.prepare.explore_allowed !== false) {
-    // A live run that may have explored but left no bound receipt could be a lost test.
-    state.unexplained += 1;
   }
-  // An unknown live role counts as a test for the share rule.
-  scope.last_role = role ?? "test";
   if (role === "test" && pairName !== null) {
+    const scope = ensureScope();
     const pair = scope.pairs[pairName] || (scope.pairs[pairName] = newPair(at));
     pair.tests += 1;
     pair.seen = at;
   }
   if (!run.observation) {
-    lines.push(own("no_agent", { role, pair: pairName }));
-    return finish();
+    return finishOwn("no_agent", { role, pair: pairName }, ownUnexplained);
   }
-  if (live && bound && receipt) {
+
+  const applyReceiptPromotion = (ordinaryRecovery = false) => {
+    if (!live || !bound || !receipt) return;
     const { before, after } = receipt.incumbent;
-    // Only a decision made on the current incumbent may switch it.
-    if (before === scope.incumbent && after !== before) {
-      scope.incumbent = after;
-      if (scope.pairs[after]) scope.pairs[after].tests = 0;
-    }
-  }
+    if (before === after) return;
+    if (untriedTarget && !ordinaryRecovery) return;
+    const scope = state.scopes[run.scope] || (after !== null ? ensureScope() : null);
+    if (scope) maybePromoteIncumbent(scope, receipt, at);
+  };
 
   const { observation } = run;
   const cost = run.cost || {};
+  if (unpairedEnvironmentFailure || (environmentFailure && pairName !== null && (!live || bound))) {
+    applyReceiptPromotion();
+    return finishOwn("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null });
+  }
   // A verdict on a pair the records do not name cannot count for any pair.
   if (observation.outcome === "skip" || pairName === null) {
+    applyReceiptPromotion();
     const note = observation.outcome === "skip" ? (observation.reason ?? null) : "unknown_evidence";
-    lines.push(own(note, { role, pair: pairName, outcome: "skip", credits: cost.credits ?? null }));
-    return finish();
+    return finishOwn(note, { role, pair: pairName, outcome: "skip", credits: cost.credits ?? null }, ownUnexplained);
   }
   if (live && !bound) {
-    lines.push(own(receipt ? "receipt_mismatch" : "receipt_missing", { pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }));
-    return finish();
+    return finishOwn(receipt ? "receipt_mismatch" : "receipt_missing", { pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, ownUnexplained);
   }
-  const counted = recordOutcome(state, scope, pairName, observation.outcome === "success", at, cost, events);
-  lines.push(own(counted ? null : "awaiting_success", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null, counted }));
-  return finish();
+  const recordedOk = observation.outcome === "success" && run.quality !== "NO";
+  const servesTarget = role === "serve" && promotion?.after === pairName;
+  const ordinaryRecovery = recordedOk && servesTarget && receipt?.ordinary === pairName && (promotion?.before === null || !target);
+  // A stale serve is not a gated test and cannot make an untried challenger eligible for promotion.
+  if (untriedTarget && servesTarget && recordedOk && !ordinaryRecovery) {
+    return finishOwn("untried_promotion", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, false);
+  }
+  const scope = ensureScope();
+  recordOutcome(scope, pairName, at, cost, recordedOk);
+  applyReceiptPromotion(ordinaryRecovery);
+  return finishOwn(null, { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null, counted: true }, false);
 }
 
 module.exports = {
   BOUNDS,
   NOTES,
+  STATE_VERSION,
   applyRun,
   averages,
   counts,
   editScope,
   emptyState,
-  legacyReconciliationFloor,
+  lastOkOf,
   memory,
+  normalizeUnexplainedWindow,
   rate,
   receiptBound,
   tokenAverages,

@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,42 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNormalizeInlineBodyImportPaths(t *testing.T) {
+	markdownPath := filepath.Join(t.TempDir(), ".github", "workflows", "team", "main.md")
+	fixtureBytes, err := os.ReadFile(filepath.Join("testdata", "inline_body_import_paths.json"))
+	require.NoError(t, err)
+	var fixture struct {
+		Cases []struct {
+			Name     string `json:"name"`
+			Source   string `json:"source"`
+			Expected string `json:"expected"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(fixtureBytes, &fixture))
+	for _, testCase := range fixture.Cases {
+		t.Run(testCase.Name, func(t *testing.T) {
+			require.Equal(t, testCase.Expected, normalizeInlineBodyImportPaths(testCase.Source, markdownPath))
+		})
+	}
+	require.Equal(t, "{{#runtime-import .github/workflows/team/rules.md:2-4}}\n", normalizeInlineBodyImportPaths("{{#runtime-import rules.md:2-4}}\n", markdownPath))
+}
+
+func TestInlinePromptImportsStripConstantReferences(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(root, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "shared.md"), []byte("---\nimports: [defaults.md]\nenv: {MODEL: *model}\n---\nShared prompt.\n"), 0600))
+	compiler := NewCompiler()
+	compiler.markdownPath = filepath.Join(root, "agent.md")
+	chunks, _, err := compiler.processOrderedPromptImports(&WorkflowData{
+		InlinedImports: true,
+		PromptImports:  []parser.PromptImportEntry{{ImportPath: ".github/workflows/shared.md"}},
+	})
+	require.NoError(t, err)
+	require.Contains(t, strings.Join(chunks, "\n"), "Shared prompt.")
+	require.NotContains(t, strings.Join(chunks, "\n"), "MODEL")
+}
 
 func TestPromptImportRereadsRetainResolvedBase(t *testing.T) {
 	for _, ordered := range []bool{false, true} {
@@ -120,6 +157,23 @@ func TestProcessOrderedPromptImports(t *testing.T) {
 			},
 			// Must preserve interleaving: inline chunk first, runtime-import macro second.
 			wantChunkSequence: []string{"# Inline Content", "{{#runtime-import .github/workflows/extra.md}}"},
+		},
+		{
+			name: "body import is tracked but not emitted before frontmatter import",
+			promptImports: []parser.PromptImportEntry{
+				{ImportPath: ".github/workflows/shared.md"},
+				{ImportPath: ".github/workflows/body.md", BodyImport: true},
+			},
+			wantChunkSequence: []string{"{{#runtime-import .github/workflows/shared.md}}"},
+		},
+		{
+			name: "body import is not emitted in inlined imports mode",
+			promptImports: []parser.PromptImportEntry{
+				{Markdown: "# Frontmatter import"},
+				{ImportPath: ".github/workflows/body.md", BodyImport: true},
+			},
+			inlinedImports:    true,
+			wantChunkSequence: []string{"# Frontmatter import"},
 		},
 		{
 			name: "markdown with import inputs substitution",

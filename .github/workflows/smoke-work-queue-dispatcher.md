@@ -1,10 +1,24 @@
 ---
 name: Smoke Work Queue Dispatcher
-description: Admit three synthetic smoke tasks every six hours; the agentics-maintenance work queue dispatcher claims them and launches native smoke workers
+description: Admit three synthetic smoke tasks whenever the smoke pool has drained, checked every six hours; the agentics-maintenance work queue dispatcher claims them and launches native smoke workers
 intent: Detect failures in native work queue admission without changing source content, allowing framework queue tracking mutations.
 on:
   schedule: every 6 hours
-if: github.run_attempt == 1
+  permissions:
+    contents: read
+  steps:
+    - name: Check that the smoke pool has drained
+      id: pool
+      uses: actions/github-script@v9.0.0
+      with:
+        script: |
+          const path = require("node:path");
+          const { loadQueue } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_binding.cjs"));
+          const { state } = await loadQueue({ githubClient: github, context, role: "observer", core });
+          const pending = [...state.works.values()].filter(work => work.pool === "smoke-work-queue" && (work.state === "available" || work.state === "claimed")).length;
+          core.info(`Smoke pool holds ${pending} available or claimed Work`);
+          core.setOutput("idle", pending === 0 ? "true" : "false");
+if: github.run_attempt == 1 && needs.pre_activation.outputs.pool_idle == 'true'
 imports:
   - shared/work-queue-staged-plan.md
 permissions:
@@ -27,15 +41,20 @@ safe-outputs:
     target-ref: ${{ github.event.repository.default_branch }}
     max: 1
 jobs:
+  pre-activation:
+    outputs:
+      pool_idle: ${{ steps.pool.outputs.idle }}
   verify_smoke_admission:
-    needs: [agent, safe_outputs]
-    if: always()
+    needs: [pre_activation, activation, agent, safe_outputs]
+    # A busy-pool skip or rerun skips activation after a successful gate; a failed gate is verified.
+    if: always() && (needs.pre_activation.result != 'success' || needs.activation.result != 'skipped')
     runs-on: ubuntu-slim
     timeout-minutes: 3
     permissions: {}
     steps:
       - name: Require accepted smoke admission
         env:
+          SMOKE_PRE_ACTIVATION_RESULT: ${{ needs.pre_activation.result }}
           SMOKE_AGENT_RESULT: ${{ needs.agent.result }}
           SMOKE_SAFE_OUTPUTS_RESULT: ${{ needs.safe_outputs.result }}
           SMOKE_ADMISSION_RECEIPT: ${{ needs.safe_outputs.outputs.work_queue_requests }}
@@ -43,6 +62,7 @@ jobs:
           set -euo pipefail
           node <<'JS'
           const assert = require("node:assert/strict");
+          assert.equal(process.env.SMOKE_PRE_ACTIVATION_RESULT, "success", "Smoke pool gate must read the queue ledger");
           assert.equal(process.env.SMOKE_AGENT_RESULT, "success", "Smoke agent job must run and succeed");
           assert.equal(process.env.SMOKE_SAFE_OUTPUTS_RESULT, "success", "Trusted smoke admission processing must succeed");
           const result = JSON.parse(process.env.SMOKE_ADMISSION_RECEIPT);
@@ -57,7 +77,7 @@ jobs:
   report_smoke_failure:
     needs: [agent, safe_outputs, verify_smoke_admission]
     # failure() is required: without a status function the implicit success() would skip this job.
-    # Reruns (run_attempt > 1) skip activation by design and fail verify structurally; do not alert on them.
+    # Reruns (run_attempt > 1) are not smoke evidence; do not alert on them.
     if: failure() && needs.verify_smoke_admission.result == 'failure' && github.run_attempt == 1
     runs-on: ubuntu-slim
     timeout-minutes: 3
@@ -169,6 +189,8 @@ steps:
         core.info("Staged three synthetic smoke Work for admission; the agentics-maintenance work queue dispatcher launches their workers");
 timeout-minutes: 10
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # Work Queue Admission Smoke
@@ -187,22 +209,23 @@ modify other pools.
 
 The scheduled `work_queue_dispatch_smoke_work_queue` job in
 `agentics-maintenance.yml` claims the oldest available smoke Work and launches
-`smoke-work-queue-worker` runs, at the pool frequency from
-`.github/workflows/aw.json` (every hour by default) and up to the pool
-concurrency of two. Completed smoke Claims admit queue-routed continuation
-successors (two hops per root) and a failed fail-once attempt returns its Work
-for one retry, so the pool may already hold Work from earlier cycles; the
-pool's pending limit bounds that backlog if workers break. The assignment-only
-smoke worker checks the synthetic payload and finishes its Claim without
-resource effects.
+`smoke-work-queue-worker` runs, at the pool frequency and concurrency from
+`.github/workflows/aw.json`. Completed smoke Claims admit queue-routed
+continuation successors (two hops per root) and a failed fail-once attempt
+returns its Work for one retry, so one admission needs twelve Claims over
+several ticks. A pre-activation step reads the ledger and skips this run
+while the pool still holds available or claimed smoke Work, so at most one
+admission is in flight whatever the dispatch cadence; the pool's pending
+limit is only a backstop. The assignment-only smoke worker checks the
+synthetic payload and finishes its Claim without resource effects.
 
 Trusted admission verification rejects a missing or blocked submission and any
-dispatch; an always-running downstream check also rejects skipped or failed
-jobs. A failed check opens an unassigned `[WorkQueue Health]` issue labelled
-`scooby-snack`, which the Scooby Doo work queue hands to the Copilot coding
-agent. The companion `smoke-work-queue-monitor` workflow judges dispatch and
-worker health from the maintenance dispatcher's Claims; do not wait for workers
-in this run.
+dispatch; a downstream check that runs whenever activation ran or the pool
+gate failed also rejects skipped or failed jobs. A failed check opens an
+unassigned `[WorkQueue Health]` issue labelled `scooby-snack`, which the Scooby
+Doo work queue hands to the Copilot coding agent. The companion
+`smoke-work-queue-monitor` workflow judges dispatch and worker health from the
+maintenance dispatcher's Claims; do not wait for workers in this run.
 
 `effect_contract: {kind: "none"}` forbids Claim resource effects, not framework
 queue bookkeeping. Queue ledger commits, tracking Issues, labels, and Claim

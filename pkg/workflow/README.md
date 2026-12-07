@@ -54,6 +54,8 @@ compiler notices and the feature lookup API.
 | `CompileWorkflow` | `func(*Compiler) CompileWorkflow(markdownPath string) error` | Compiles a markdown file and writes the `.lock.yml` |
 | `CompileWorkflowData` | `func(*Compiler) CompileWorkflowData(workflowData *WorkflowData, markdownPath string) error` | Compiles pre-parsed `WorkflowData` |
 | `ParseWorkflowDocument` | `func(*Compiler) ParseWorkflowDocument(document *aw.Document, virtualPath string) (*WorkflowData, error)` | Parses an authored AW document into workflow data for compilation |
+| `SetActionAdvisoryChecker` | `func(*Compiler) SetActionAdvisoryChecker(checker *ActionAdvisoryChecker)` | Enables known-vulnerable-actions checks during compilation; a nil checker leaves the check disabled. |
+| `ResolveEffectiveEngineID` | `func(*Compiler) ResolveEffectiveEngineID(content, markdownPath string) (string, error)` | Resolves the effective engine ID, including imported settings, without validating its model-routing goal. |
 
 #### Compiler Options
 
@@ -224,7 +226,7 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 | `AgenticWorkflowsToolConfig` | struct | Nested agentic workflows tool config |
 | `CacheMemoryToolConfig` | struct | Cache-memory persistence tool config |
 | `CommentMemoryToolConfig` | struct | Comment-memory tool config wrapper (raw value dispatched to `comment_memory.go`) |
-| `RepoMemoryToolConfig` | struct | Repository-memory tool config wrapper (raw value dispatched to `repo_memory.go`) |
+| `RepoMemoryToolConfig` | struct | Repository-memory tool config wrapper (raw value parsed by `parseRepoMemoryTool` in `tools_parser.go`; configuration is defined in `repo_memory_config.go`) |
 | `MCPServerConfig` | struct | Generic MCP server configuration |
 | `MCPGatewayRuntimeConfig` | struct | MCP Gateway runtime configuration |
 | `GitHubToolName` | string alias | Named GitHub MCP tool (e.g., `"issue_read"`) |
@@ -496,12 +498,30 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `ActionCache` | struct | Cache for resolved action SHAs |
 | `ActionResolver` | struct | Resolves action SHAs from GitHub |
 
+#### Action Advisory Checks
+
+| Type | Kind | Description |
+|------|------|-------------|
+| `ActionAdvisoryChecker` | struct | Resolves action references to GitHub Security Advisories and caches results for its lifetime. |
+| `ActionAdvisoryFetcher` | func type | Fetches advisories for an action repository. |
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `NewActionAdvisoryChecker` | `func(fetch ActionAdvisoryFetcher) *ActionAdvisoryChecker` | Creates an advisory checker; a nil fetch uses the GitHub advisory APIs through `gh`. |
+
+| Method | Signature | Description |
+|--------|-----------|-------------|
+| `Prefetch` | `func(*ActionAdvisoryChecker) Prefetch(ctx context.Context, contents ...string)` | Batch-fetches advisories for precisely pinned actions found in the supplied workflow contents. |
+| `Index` | `func(*ActionAdvisoryChecker) Index(ctx context.Context, cache *ActionCache, contents ...string) (map[string][]workflowlint.ActionAdvisory, error)` | Returns advisories matched to action references in the supplied workflow contents and reports lookup failures. |
+
 #### `ActionResolver` Methods
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
 | `NewActionResolver` | `func(cache *ActionCache) *ActionResolver` | Creates a new `ActionResolver` backed by the given cache |
 | `ResolveSHA` | `func(ctx context.Context, repo, version string) (string, error)` | Resolves a GitHub Action repo+version to its full commit SHA; serves cache hits first |
+| `CommitReachability` | `func(*ActionResolver) CommitReachability(ctx context.Context, action, sha string) workflowlint.CommitReachability` | Checks whether a pinned commit is reachable from a branch or tag of the action's repository. Inconclusive or unavailable checks return `Unknown`; results are cached for the current batch. |
+| `ResetCommitReachability` | `func(*ActionResolver) ResetCommitReachability()` | Clears reachability results and unavailable state to start a new verification batch. |
 
 #### `ActionCache` Constructors
 
@@ -759,6 +779,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 ## Dependencies
 
 **Internal**:
+- `github.com/github/gh-aw/pkg/bom` — software bill of materials models and validation
 - `github.com/github/gh-aw/pkg/parser` — frontmatter extraction and import processing
 - `github.com/github/gh-aw/pkg/connectors` — connector declarations and capability resolution
 - `github.com/github/gh-aw/pkg/constants` — engine names, feature flags, job/step IDs
@@ -901,7 +922,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `lock_schema.go` | `LockMetadata` | `type LockMetadata struct { SchemaVersion LockSchemaVersion `json:"schema_version"` FrontmatterHash string `json:"frontmatter_hash,omitempty"` BodyHash string `json:"body_hash,omitempty"` StopTime string `json:"stop_time,omitempty"` CompilerVersion string `json:"compiler_version,omitempty"` Strict bool `json:"strict,omitempty"` AgentID string `json:"agent_id,omitempty"` AgentModel string `json:"agent_model,omitempty"` DetectionAgentID string `json:"detection_agent_id,omitempty"` DetectionAgentModel string `json:"detection_agent_model,omitempty"` EngineVersions map[string]string `json:"engine_versions,omitempty"` AgentImageRunner string `json:"agent_image_runner,omitempty"` }` | LockMetadata represents the structured metadata embedded in lock files |
 | `lock_schema.go` | `LockSchemaVersion` | `type LockSchemaVersion string` | LockSchemaVersion represents a lock file schema version |
 | `lsp_manager.go` | `LSPManager` | `type LSPManager struct { servers map[string]LSPServerConfig }` | LSPManager handles LSP configuration normalization, validation, and generation. |
-| `lsp_manager.go` | `LSPServerConfig` | `type LSPServerConfig struct { Command string `json:"command,omitempty"` Args []string `json:"args,omitempty"` FileExtensions map[string]string `json:"fileExtensions,omitempty"` // Version pins the package version for the language server. When set, it overrides the // built-in default version for known LSP servers. Accepts standard semver version strings // (e.g. "5.3.0") without a leading "v". Has no effect for custom servers not in the // built-in install spec table. Version string `json:"version,omitempty"` }` | LSPServerConfig defines a single language server entry under top-level frontmatter "lsp:". |
+| `lsp_manager.go` | `LSPServerConfig` | `type LSPServerConfig struct { Command string `json:"command,omitempty"` Args []string `json:"args,omitempty"` FileExtensions map[string]string `json:"fileExtensions,omitempty"` // Version pins the package version for the language server. When set, it overrides the // built-in default version for known LSP servers. Accepts standard semver version strings // (e.g. "5.3.0") without a leading "v". Has no effect for custom servers not in the // built-in install spec table. Version string `json:"version,omitempty"` }` | Defines a native language server under `tools.lsp.servers`. |
 | `maintenance_workflow.go` | `GenerateMaintenanceWorkflowOptions` | `type GenerateMaintenanceWorkflowOptions struct { WorkflowDataList []*WorkflowData WorkflowDir string Version string ActionMode ActionMode ActionTag string RepoConfig *RepoConfig RepoSlug string }` | GenerateMaintenanceWorkflowOptions configures a maintenance workflow generation run. |
 | `mcp_config_types.go` | `MCPConfigRenderer` | `type MCPConfigRenderer struct { // IndentLevel controls the indentation level for properties (e.g., " " for JSON, " " for TOML) IndentLevel string // Format specifies the output format ("json" for JSON-like, "toml" for TOML-like) Format string // RequiresCopilotFields indicates if the engine requires "type" and "tools" fields (true for copilot engine) RequiresCopilotFields bool // RewriteLocalhostToDocker indicates if localhost URLs should be rewritten to host.docker.internal // This is needed when the agent runs inside a firewall container and needs to access MCP servers on the host RewriteLocalhostToDocker bool // GuardPolicies contains the write-sink guard policies to render at the end of the MCP server configuration. // For JSON format, they are added as the last field inside the server object. // For TOML format, they are added as a separate TOML section after the server config. // Nil when no guard policies should be applied. GuardPolicies map[string]any }` | MCPConfigRenderer contains configuration options for rendering MCP config |
 | `mcp_config_types.go` | `MapToolConfig` | `type MapToolConfig map[string]any` | MapToolConfig implements ToolConfig for map[string]any |
@@ -1720,6 +1741,15 @@ The following exported types were verified against source (`pkg/workflow/*.go`) 
 | Workflow metadata and webhooks | `GHAWManifestWorkQueue`, `GHAWMarkdownMetadata`, `GHAWMarkdownMetadataRecord`, `WebhookDispatch`, `WebhookFilter`, `WebhookCondition`, `WebhookContext`, `WebhookBatch`, `WebhookPayloadProjection`, `WebhookPayloadProjectionPolicy`, `WebhookCommandFilter`, `WebhookActivityNormalization` | Manifest and authored-metadata records plus bounded webhook matching, projection, batching, and activity-normalization declarations. |
 | Work-queue and MCP integration | `WorkQueueAssignmentInputName`, `WorkQueueClaimInputName`, `RenderWorkQueueMCP`, `RenderLedgerMCP`, `MCPScriptParamItems` | Agent input names and MCP rendering helpers for immutable queue snapshots and participant-scoped intent. |
 | Other package helpers | `AgyDefaultDomains`, `FindNewestEntryForRepo`, `ToFinding`, `ShellScriptResources`, `SafeOutputsUploadCodeCoverageStagingArtifactName`, `ParseError`, `MarshalYAML` | Engine defaults, scanner conversion, embedded-script discovery, cache lookup, and parsing/serialization helpers. |
+| AWF environment | `AWFEnvironmentConfig` | Environment forwarding and excluded-variable configuration for the Agent Workflow Firewall. |
+| Action advisory lookup | `ActionAdvisoryBatchFetcher`, `ActionAdvisoryUnavailableHint`, `GitHubActionAdvisory`, `GitHubActionAdvisoryVulnerability`, `GitHubComTokenEnvVar` | Callback, response types, and credential guidance for GitHub Actions vulnerability advisory lookups. |
+| Safe-output configuration | `CreateIssueArtifactConfig`, `CreatePullRequestReviewConfig` | Configuration for attaching artifacts to issues and supplying credentials for automated pull-request reviews. |
+| Language-server configuration | `LSPToolConfig`, `LSPInstallPins`, `LSPStructuralDiffConfig` | Configures language-server consumers, trusted install assets, and structural-diff path filters. |
+| GitHub CLI host helpers | `ForceGitHubComGHEnv`, `SetOriginRemoteHostDetector` | Targets GitHub.com for CLI requests and registers origin-host detection. |
+
+The exported method name `handlerConfigBuilder.AddTemplatableString` is excluded
+from the public API because its receiver is private and it is used only to build
+internal safe-output configuration.
 
 ### Additional exported functions
 

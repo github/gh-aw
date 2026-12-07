@@ -24,7 +24,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `Dependency` | struct | Work predecessor or external Issue/pull-request edge. |
 | `Replacement` | struct | Optional `replacement_of` reference on a Work definition. |
 | `WorkContinuation` | struct | Follow-up route, remaining-work message, and hop budget carried beside the inherited payload. |
-| `WorkDefinition` | struct | Work operation: identity, pool, priority, fairness key, worker profile, payload, and dependencies. |
+| `WorkDefinition` | struct | Work operation: identity, pool, priority, worker profile, payload, and dependencies. |
 | `ObservationOperation`, `ClaimOperation`, `DispatchOperation`, `BoundOperation`, `CompletionOperation`, `ClaimCancellationOperation`, `WorkCancellationOperation`, `ReleaseOperation`, `CheckpointOperation`, `TrackerLinkOperation`, `TrackerUpdateOperation` | struct | Remaining closed operation variants. |
 | `WorkIDsParameters`, `DispatchParameters`, `DispatchProfile`, `DispatchIDParameters`, `ReleaseParameters`, `CancelWorkParameters`, `CheckpointParameters`, `TrackerLinkParameters` | struct | Closed request parameters per request kind. |
 | `Position` | struct | FIFO position: commit ordinal and operation index. |
@@ -45,6 +45,8 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `PolicyEnv`, `IssuesEnv`, `PoolEnv`, `ProfileEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
 | `Settings`, `SettingsRetry`, `PoolSettings`, `IssuesSettings` | struct | Parsed `aw.json` `work_queue` settings. A pool's omitted `frequency` uses `DefaultFrequency`. |
 | `ProtocolError` | struct | Error carrying a stable protocol error code. |
+| `WorkSteerOperation` | struct | Ledger operation recording a maintainer instruction posted on a Work issue. |
+| `WorkSteering` | struct | Recorded maintainer steering message associated with a Work item. |
 
 ### Constants and Variables
 
@@ -107,7 +109,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `NewWork` | `func NewWork(graphID, nodeKey, pool, profile, fairnessKey string, priority int, payload []byte, dependsOn []Dependency) (WorkDefinition, error)` | Builds and validates a Work definition. |
+| `NewWork` | `func NewWork(graphID, nodeKey, pool, profile string, priority int, payload []byte, dependsOn []Dependency) (WorkDefinition, error)` | Builds and validates a Work definition. |
 | `ContinuationChild` | `func ContinuationChild(parent WorkDefinition, continuation WorkContinuation, approval *Resource) (WorkDefinition, error)` | Builds and validates a successor Work item with inherited scheduling context and a parent dependency; an issue-routed continuation also gets an approval gate. |
 | `ValidateWork` | `func ValidateWork(work WorkDefinition) error` | Validates a Work definition. |
 | `NodeID` | `func NodeID(graphID, nodeKey string) string` | Computes a Work id. |
@@ -117,7 +119,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `ClaimIdentity` | `func ClaimIdentity(requestID, workID string) (claimID, dispatchID, handle string)` | Derives Claim, dispatch, and handle ids. |
 | `PlanDispatch` | `func PlanDispatch(state Projection, parameters DispatchParameters, requestID string) (Decision, error)` | Plans a priority-FIFO `dispatch_next` selection. |
 | `Projection.EligibleWork` | `func (state Projection) EligibleWork(pool string, profiles map[string]DispatchProfile) []*WorkState` | Lists eligible Work in scheduling order. |
-| `Projection.PoolOccupancy` | `func (state Projection) PoolOccupancy(pool string) (int, map[string]int)` | Counts occupied slots (open Claims) and open Claims per fairness key. |
+| `Projection.PoolOccupancy` | `func (state Projection) PoolOccupancy(pool string) int` | Counts the pool's occupied slots (open Claims). |
 | `AssignmentForDispatch` | `func AssignmentForDispatch(state Projection, dispatchID string) (Assignment, error)` | Builds a worker assignment. |
 
 ### Transport and Settings Functions
@@ -133,6 +135,15 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `ParsePolicyEnv` | `func ParsePolicyEnv(data []byte) (PolicyEnv, error)` | Parses a policy environment. |
 | `ValidatePolicyEnv` | `func ValidatePolicyEnv(env PolicyEnv) error` | Validates a policy environment. |
 | `PolicyEnv.MarshalJSON` | `func (env PolicyEnv) MarshalJSON() ([]byte, error)` | Canonical policy-environment encoding. |
+
+### Rendering Functions
+
+| Function | Signature | Description |
+|----------|-----------|-------------|
+| `RenderPool` | `func RenderPool(state Projection, pool string) string` | Renders the pool's tasks as a Markdown kanban table with Todo, In progress, Done, and Not planned columns. Cards use FIFO order, with available tasks ordered by priority; each column is capped at `RenderBoardRows` cards with overflow indicated. An empty pool renders `No tasks in pool \`<pool>\`.`. The function is pure and byte-identical to `work_queue_render.cjs`'s `renderPool`. |
+
+The internal method `limitedOutput.Write` enforces bounded subprocess output
+and is excluded from the public API because its receiver is private.
 
 ## Usage Example
 
@@ -159,11 +170,11 @@ fmt.Println(state.Repository, state.Stats.Work)
 
 The ledger is the durable source of truth; `Projection` is derived state. Replay revalidates every commit, role, and transition instead of trusting a supplied snapshot, and never reads the informational `At` field. Request ids are content hashes, so retrying the same intent is idempotent and a request found on re-read is reported as `Recovered`.
 
-Scheduling is priority then FIFO, bounded by pool concurrency and an optional per-account limit. `PlanDispatch` produces a plan without mutating the projection; replay does not re-plan selection. A Claim owns one attempt; a Completion records the applied effects, and a cancelled Claim returns its Work to the pool. Configuration lives in the compiled policy environment, so changing `aw.json` needs no ledger change. The protocol has no clocks: no deadlines, expiry, or backoff. A Dispatch records the dispatcher run attempt that reserved it (`reserved_by`), and only that attempt may record its launch, so recovery of an unlaunched Dispatch depends on that attempt's run state, not on elapsed time.
+Scheduling is priority then FIFO inside one pool, bounded by pool concurrency; pools are scheduled independently. `PlanDispatch` produces a plan without mutating the projection; replay does not re-plan selection. A Claim owns one attempt; a Completion records the applied effects, and a cancelled Claim returns its Work to the pool. Configuration lives in the compiled policy environment, so changing `aw.json` needs no ledger change. The protocol has no clocks: no deadlines, expiry, or backoff. A Dispatch records the dispatcher run attempt that reserved it (`reserved_by`), and only that attempt may record its launch, so recovery of an unlaunched Dispatch depends on that attempt's run state, not on elapsed time.
 
 ## Dependencies
 
-Core serialization and ledger logic use the Go standard library. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
+Core serialization and ledger logic use the Go standard library. Settings parsing uses `pkg/parser`. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
 
 ## Concurrency
 

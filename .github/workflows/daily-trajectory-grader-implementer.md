@@ -36,6 +36,8 @@ timeout-minutes: 25
 
 steps:
   - name: Prepare trajectory grader selection
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent
@@ -125,6 +127,7 @@ safe-outputs:
   noop:
 
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: correct-catalog-selection

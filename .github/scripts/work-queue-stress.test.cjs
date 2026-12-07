@@ -272,7 +272,6 @@ test("two publishers complete real-Git lifecycle with CAS races, lost response, 
   assert.equal(report.git_api_metrics.native_posts, report.closed_dispatches + report.duplicate_runs);
   assert.ok(report.publisher_metrics.recovered_publications >= 3);
   assert.ok(report.publisher_metrics.binding_checks >= 32 * 11);
-  assert.ok(report.account_limit_skips > 0, "the per-account limit must bind at least once");
   assert.deepEqual(validatePolicyEnv(structuredClone(report.policy)), report.policy);
   assert.ok(report.max_rss_bytes > 0);
   assert.ok(report.queues[0].cold_replay_ms > 0);

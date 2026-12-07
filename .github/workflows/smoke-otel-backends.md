@@ -47,6 +47,7 @@ imports:
   - shared/datadog.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: false
 sandbox:
   agent:

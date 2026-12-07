@@ -18,8 +18,8 @@ permissions:
 
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 max-tool-denials: 3
 strict: false
 
@@ -45,6 +45,7 @@ imports:
   - shared/otlp.md
 timeout-minutes: 10
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: merged_prs_analyzed

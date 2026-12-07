@@ -34,8 +34,9 @@ tools:
 - Dispatchers: `tools.work-queue: true`, worker allowlist in
   `safe-outputs.dispatch-workflow.workflows`, bounded `dispatch-workflow.max`.
 - `aw.json` `work_queue`: `concurrency` (default 16), `pending_limit` (4,096),
-  `retry.max_attempts` (3), `pools.<name>` (`concurrency`, `per_account_limit`,
-  `retry`), `issues`. Unknown keys fail compilation.
+  `retry.max_attempts` (3), `mode` (`issue` or `project`), `pools.<name>`
+  (`concurrency`, `retry`, `mode`), `issues`. Unknown
+  keys fail compilation.
 - The compiler emits pool limits as `GH_AW_WORK_QUEUE_POLICY` on every run.
   Config edits apply on the next run after recompilation; nothing is installed
   in the ledger and no drain is needed.
@@ -48,15 +49,22 @@ tools:
 ## Mirror Work with Issues
 
 `aw.json` `work_queue.issues: true` (or `{label, title_prefix}`) mirrors Work:
-create/adopt one labelled Issue per pending Work (immutable `IssueLink`),
+create/adopt one labelled Issue per pending Work (immutable `TrackerLink`),
 comment when a Claim binds, comment and close on completion/cancellation, close
 labelled Issues whose Work is absent. Projection is best-effort (≤50 Work/run),
 never fails a job, and is idempotent via markers in Issues and comments authored
 by the projector's own token principal; other authors' markers are ignored.
 Backing Issues of another repository are not projected.
-Closing a backing Issue cancels its `available` Work (`related_issue_closed`)
+Closing a backing Issue cancels its `available` Work (`tracker_closed`)
 through generated `.github/workflows/agentic-workqueue.yml`.
 See [tracker reference](../../docs/src/content/docs/reference/work-queue.md#trackers).
+
+For project boards, set `work_queue.mode: project` as the repository default or
+`work_queue.pools.<name>.mode: project` for one pool. Project mode creates task
+Issues but no board Issue; it enables default Issue projection when `issues` is
+absent and rejects `issues: false`. Create a GitHub Project board and configure
+issue-status sync and auto-add for the pool label. See
+[project mode setup](../../docs/src/content/docs/reference/work-queue.md#project-mode).
 
 ## Plan and dispatch
 
@@ -64,8 +72,7 @@ See [tracker reference](../../docs/src/content/docs/reference/work-queue.md#trac
 - Request work with `work_queue_dispatch_next` (`pool`, `max_claims`,
   `max_dispatches`). Never choose Work, targets, or call `dispatch_workflow`.
 - The scheduler takes eligible Work by priority (1 first), then FIFO, while
-  non-closed pool Dispatches < `concurrency` and the fairness key is under
-  `per_account_limit`. One Claim per Dispatch.
+  non-closed pool Dispatches < `concurrency`. One Claim per Dispatch.
 - Trusted controls launch each Dispatch once. Success → `started`; failure →
   `launch_failed` release, Work back in the pool (step still succeeds).
 

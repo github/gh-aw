@@ -2,6 +2,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
 )
@@ -39,8 +41,8 @@ var BuiltinGraderRegistry = []BuiltinGraderMeta{
 	{ID: "working-set-rebuild-factor", Name: "Working-Set Rebuild Factor", Description: "Cumulative input tokens divided by peak invocation input tokens", Unit: "factor", Direction: "lower_is_better", Min: new(1.0)},
 	{ID: "context-growth", Name: "Context Growth", Description: "Ratio of total tokens to first-request tokens", Unit: "factor", Direction: "lower_is_better"},
 	{ID: "artifact-production", Name: "Artifact Production", Description: "Count of outputs/artifacts produced by the agent", Unit: "count", Direction: "higher_is_better"},
-	// Opt-in trajectory analyses use projections of the unified session and
-	// report unavailable when the required evidence is absent.
+	// Trajectory analyses use projections of the unified session and report
+	// unavailable when the required evidence is absent.
 	{ID: "policy-near-miss", Name: "Policy Near-Miss Rate", Description: "Fraction of successful traces that left guard or policy objectives unsatisfied", Unit: "ratio", Direction: "lower_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "skill-constraint-coverage", Name: "Skill Constraint Coverage", Description: "Fraction of configured skill constraints that were exercised and passed", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "exploration-error", Name: "Exploration Error", Description: "Unmet objectives attributable to insufficient search", Unit: "ratio", Direction: "lower_is_better", Min: new(0.0), Max: new(1.0)},
@@ -68,7 +70,34 @@ var BuiltinGraderRegistry = []BuiltinGraderMeta{
 	{ID: "process-alignment-fitness", Name: "Process Alignment Fitness", Description: "Fraction of observed tool-sequence checks allowed by a configured process model", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	// Evidence diagnostics have no default thresholds. An empty direction
 	// means the measurement has no inherent optimization direction.
-	{ID: "peak-context-tokens", Name: "Peak Context Tokens", Description: "Maximum logical input tokens on a recorded agent-phase proxy request", Unit: "tokens", Min: new(0.0)},
+	{ID: "peak-context-input-tokens", Name: "Peak Context Input Tokens", Description: "Maximum logical input tokens on a recorded agent-phase proxy request", Unit: "tokens", Min: new(0.0)},
+	{ID: "peak-context-tokens", Name: "Peak Context Tokens", Description: "Maximum cached-inclusive input plus generated output across inference calls", Unit: "tokens", Min: new(0.0)},
+	{ID: "mean-context-tokens", Name: "Mean Context Tokens", Description: "Arithmetic mean of cached-inclusive inference input lengths", Unit: "tokens", Min: new(0.0)},
+	{ID: "p95-context-tokens", Name: "P95 Context Tokens", Description: "Nearest-rank 95th percentile of cached-inclusive inference input lengths", Unit: "tokens", Min: new(0.0)},
+	{ID: "total-conversation-tokens", Name: "Total Conversation Tokens", Description: "Sum of final observed context lengths across task context segments", Unit: "tokens", Min: new(0.0)},
+	{ID: "context-depth-work", Name: "Context Depth Work", Description: "Cumulative context-depth-weighted output generation", Unit: "token²", Min: new(0.0)},
+	{ID: "output-weighted-context-depth", Name: "Output-Weighted Context Depth", Description: "Context-depth work divided by total generated tokens", Unit: "tokens", Min: new(0.0)},
+	{ID: "context-window-utilization", Name: "Context Window Utilization", Description: "Maximum observed inference context occupancy relative to effective model capacity", Unit: "ratio", Min: new(0.0)},
+	{ID: "context-growth-rate", Name: "Context Growth Rate", Description: "Mean net input context growth per consecutive task call within a segment", Unit: "tokens/call"},
+	{ID: "compaction-count", Name: "Compaction Count", Description: "Number of successfully applied compactions", Unit: "events", Min: new(0.0)},
+	{ID: "compaction-failure-rate", Name: "Compaction Failure Rate", Description: "Failed compaction attempts divided by all compaction attempts", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "compaction-overhead-ratio", Name: "Compaction Overhead Ratio", Description: "Share of inference input and output tokens processed specifically for compaction", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "compaction-retention-ratio", Name: "Compaction Retention Ratio", Description: "Sum of post-compaction sizes divided by sum of pre-compaction sizes", Unit: "ratio", Min: new(0.0)},
+	{ID: "compaction-tokens-reclaimed", Name: "Compaction Tokens Reclaimed", Description: "Sum of positive pre-to-post context token reductions", Unit: "tokens", Min: new(0.0)},
+	{ID: "actions-per-compaction", Name: "Actions per Compaction", Description: "Completed task-tool actions divided by successful compactions", Unit: "actions", Min: new(0.0)},
+	{ID: "compaction-summary-tokens", Name: "Compaction Summary Tokens", Description: "Tokens generated specifically for compaction summaries", Unit: "tokens", Min: new(0.0)},
+	{ID: "post-compaction-repetition-rate", Name: "Post-Compaction Repetition Rate", Description: "Share of eligible post-compaction actions equivalent to an action before the boundary", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "compaction-latency", Name: "Compaction Latency", Description: "Total measured duration of compaction attempts", Unit: "ms", Min: new(0.0)},
+	{ID: "history-retrieval-count", Name: "History Retrieval Count", Description: "Number of explicitly instrumented historical retrieval attempts", Unit: "calls", Min: new(0.0)},
+	{ID: "history-retrieval-hit-rate", Name: "History Retrieval Hit Rate", Description: "Share of historical retrieval attempts that succeed with at least one match", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-failure-rate", Name: "History Retrieval Failure Rate", Description: "Share of historical retrieval attempts that fail", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-tokens", Name: "History Retrieval Tokens", Description: "Historical evidence tokens returned to the agent", Unit: "tokens", Min: new(0.0)},
+	{ID: "history-retrieval-overhead", Name: "History Retrieval Overhead", Description: "Explicitly attributed historical evidence tokens divided by all inference input tokens", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-redundancy-rate", Name: "History Retrieval Redundancy Rate", Description: "Share of returned evidence identifiers already returned in the same agent conversation", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-latency", Name: "History Retrieval Latency", Description: "Total measured duration of historical retrieval attempts", Unit: "ms", Min: new(0.0)},
+	{ID: "history-retrieval-truncation-rate", Name: "History Retrieval Truncation Rate", Description: "Share of historical retrieval attempts with explicitly truncated results", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "post-compaction-recall-rate", Name: "Post-Compaction Recall Rate", Description: "Share of successful compactions followed by a historical retrieval attempt within the action window", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
+	{ID: "history-retrieval-depth", Name: "History Retrieval Depth", Description: "Mean source-local event distance from retrieval to returned evidence", Unit: "events", Min: new(0.0)},
 	{ID: "token-accounting-coverage", Name: "Token Accounting Coverage", Description: "Fraction of recorded proxy requests with input and output token counts", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "subagent-token-ratio", Name: "Subagent Token Ratio", Description: "Subagent share of explicitly attributed agent and subagent request tokens", Unit: "ratio", Min: new(0.0), Max: new(1.0)},
 	{ID: "model-routing-call-count", Name: "Model Routing Call Count", Description: "Recorded proxy requests explicitly attributed to the model-routing classifier", Unit: "count", Min: new(0.0)},
@@ -106,6 +135,7 @@ var builtinGraderMetaByID = func() map[string]*BuiltinGraderMeta {
 // GraderDefinition represents a single grader entry in the graders map.
 type GraderDefinition struct {
 	ID          string         // grader identifier (must be unique)
+	Explicit    bool           // declared in workflow frontmatter rather than implicitly enabled
 	Enabled     *bool          // explicit enable/disable; nil means use default (true for built-ins)
 	Name        string         // human-readable name (defaults from registry for built-ins)
 	Description string         // description of the metric
@@ -178,11 +208,21 @@ func (gc *GradersConfig) CustomGraderIDs() []string {
 	return ids
 }
 
-// DefaultGraderIDs contains only linear-time built-ins. Trajectory analyses that
-// need reference data or potentially quadratic work must be explicitly enabled.
-var DefaultGraderIDs = []string{
-	"tool-success-rate", "tool-failure-count", "retries", "loops", "trajectory-efficiency",
-	"execution-step-count", "execution-duration", "working-set-rebuild-factor", "context-growth", "artifact-production",
+// DefaultGraderIDs is the ordered runtime allowlist. Graders requiring a
+// reference or workflow-specific configuration remain opt-in.
+var DefaultGraderIDs, defaultGraderLoadErr = loadDefaultGraderIDs()
+
+func loadDefaultGraderIDs() ([]string, error) {
+	var ids []string
+	if err := json.Unmarshal(setup.DefaultGraders, &ids); err != nil {
+		return nil, fmt.Errorf("decode embedded grader defaults: %w", err)
+	}
+	for _, id := range ids {
+		if builtinGraderMetaByID[id] == nil {
+			return nil, fmt.Errorf("embedded grader defaults reference unknown built-in %q", id)
+		}
+	}
+	return ids, nil
 }
 
 // graderIDPattern validates grader IDs: lowercase alphanumeric + hyphens, 1-64 chars.
@@ -206,6 +246,9 @@ var graderIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 //	  tool-success-rate:
 //	    threshold: 0.95
 func (c *Compiler) parseGradersFromFrontmatter(frontmatter map[string]any) (*GradersConfig, error) { //nolint:largefunc
+	if defaultGraderLoadErr != nil {
+		return nil, defaultGraderLoadErr
+	}
 	raw := frontmatter["graders"]
 	cfg := &GradersConfig{
 		Graders: make(map[string]*GraderDefinition),
@@ -247,6 +290,7 @@ func (c *Compiler) parseGradersFromFrontmatter(frontmatter map[string]any) (*Gra
 			def.Name = "Operational Value"
 			def.Direction = "higher_is_better"
 		}
+		def.Explicit = true
 		if entryRaw == nil {
 			if !isBuiltin {
 				if id == "operational-value" {
@@ -388,8 +432,39 @@ func parseGraderEntryFields(def *GraderDefinition, entry map[string]any, id stri
 			return fmt.Errorf("graders.%s.config must be an object, got %T", id, v)
 		}
 		def.Config = m
+		if mode, found := m["evidence-mode"]; found && def.Script == "" {
+			if err := validateGraderEvidenceMode(def, mode); err != nil {
+				return err
+			}
+		}
+		if id == "post-compaction-repetition-rate" || id == "post-compaction-recall-rate" {
+			if raw, found := m["action-window"]; found {
+				n, valid := extractIntField(raw)
+				if !valid || n < 1 || n > 1000 {
+					return fmt.Errorf("graders.%s.config.action-window must be an integer from 1 to 1000", id)
+				}
+			}
+		}
 	}
 
+	return nil
+}
+
+func validateGraderEvidenceMode(def *GraderDefinition, raw any) error {
+	switch def.ID {
+	case "peak-context-tokens", "mean-context-tokens", "p95-context-tokens", "context-depth-work", "output-weighted-context-depth", "context-window-utilization",
+		"compaction-count", "compaction-failure-rate", "compaction-overhead-ratio", "compaction-retention-ratio", "compaction-tokens-reclaimed", "compaction-summary-tokens", "compaction-latency",
+		"history-retrieval-count", "history-retrieval-hit-rate", "history-retrieval-failure-rate", "history-retrieval-tokens", "history-retrieval-latency", "history-retrieval-truncation-rate":
+	default:
+		return fmt.Errorf("graders.%s.config.evidence-mode is not supported by this grader", def.ID)
+	}
+	mode, ok := raw.(string)
+	if !ok || mode != "observed" && mode != "whole-run" {
+		return fmt.Errorf("graders.%s.config.evidence-mode must be observed or whole-run", def.ID)
+	}
+	if mode == "observed" && def.Threshold != nil {
+		return fmt.Errorf("graders.%s.config.evidence-mode observed does not support a threshold", def.ID)
+	}
 	return nil
 }
 

@@ -1,7 +1,7 @@
 package workflow
 
 import (
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -167,8 +167,8 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 	}
 
 	// Sort for stable output
-	sort.Strings(images)
-	sort.Strings(authoritativeAWFImages)
+	slices.Sort(images)
+	slices.Sort(authoritativeAWFImages)
 	dockerLog.Printf("Collected %d Docker images from tools", len(images)+len(authoritativeAWFImages))
 
 	// Apply digest pins from the action cache when available.
@@ -186,6 +186,12 @@ func collectDockerImages(tools map[string]any, workflowData *WorkflowData, actio
 		authoritativePins = append(authoritativePins, GHAWManifestContainer{Image: image})
 	}
 	imagePins = mergeDockerImagePins(imagePins, authoritativePins)
+	if workflowData != nil && (len(workflowData.lspMCPExtensions) > 0 || workflowData.LSPStructuralDiffs) {
+		pinned := workflowData.isolatedLSPImage()
+		pinnedImages = mergeDockerImages(pinnedImages, []string{pinned})
+		image, _, _ := strings.Cut(pinned, "@")
+		imagePins = mergeDockerImagePins(imagePins, []GHAWManifestContainer{{Image: image, PinnedImage: pinned}})
+	}
 
 	// Store pinned image refs and full pin info in WorkflowData so they can be
 	// included in the compiled lock file header and gh-aw-manifest for auditability.

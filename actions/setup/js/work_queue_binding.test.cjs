@@ -12,7 +12,7 @@ const policy = attempts => ({
   issues: false,
   effect_scope: "owner/repo",
   workers: ["worker"],
-  pools: { default: { concurrency: 1, per_account_limit: 0, max_attempts: attempts } },
+  pools: { default: { concurrency: 1, max_attempts: attempts } },
 });
 
 function claimed() {

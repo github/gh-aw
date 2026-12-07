@@ -27,7 +27,7 @@ function workerActor(runId = "200", runAttempt = 1, workflow = WORKER_WORKFLOW) 
 /** A v5 Work operation in graph "graph", pool "default", profile "worker". */
 function work(key, overrides = {}) {
   const graphId = overrides.graph_id ?? "graph";
-  return { kind: "Work", work_id: nodeId(graphId, key), graph_id: graphId, node_key: key, pool: "default", priority: 3, fairness_key: "", worker_profile: "worker", payload: { task: key }, depends_on: [], ...overrides };
+  return { kind: "Work", work_id: nodeId(graphId, key), graph_id: graphId, node_key: key, pool: "default", priority: 3, worker_profile: "worker", payload: { task: key }, depends_on: [], ...overrides };
 }
 
 /** Append a validated commit for `kind`/`parameters`/`operations` to a log. */
@@ -43,7 +43,7 @@ function submit(log, works, actor = producer) {
 }
 
 function dispatchParameters(overrides = {}) {
-  return { pool: "default", max_claims: 16, max_dispatches: 16, concurrency: 16, per_account_limit: 0, profiles: PROFILES, ...overrides };
+  return { pool: "default", max_claims: 16, max_dispatches: 16, concurrency: 16, profiles: PROFILES, ...overrides };
 }
 
 /** Plan (after applying `observations`) and commit one dispatch_next; returns the log and decision. */
@@ -238,7 +238,12 @@ function compiledDispatcherPolicy(name, repository) {
   // Loaded here, not at import: the repository-level adapter provisions a Go tool.
   const repositoryRoot = require("node:path").join(__dirname, "../../..");
   const { readDocumentMetadata } = require(require("node:path").join(repositoryRoot, "scripts/markdown_metadata_test_adapter.cjs"));
-  const source = require("node:fs").readFileSync(require("node:path").join(repositoryRoot, `.github/workflows/${name}.lock.yml`), "utf8");
+  let source;
+  try {
+    source = require("node:fs").readFileSync(require("node:path").join(repositoryRoot, `.github/workflows/${name}.lock.yml`), "utf8");
+  } catch (error) {
+    throw new Error(`Failed to read ${name}.lock.yml`, { cause: error });
+  }
   const steps = readDocumentMetadata(source).value?.jobs?.safe_outputs?.steps ?? [];
   const controls = steps.find(step => step?.id === "work_queue_controls");
   if (!controls?.env) throw new Error(`${name}.lock.yml has no work_queue_controls step`);

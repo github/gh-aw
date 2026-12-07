@@ -5,14 +5,14 @@ disable-model-invocation: true
 
 # Workflow Scenario Evaluation
 
-Use only for recommendation-only requests through the installed
-`agentic-workflows` custom agent. Follow the
+Use only for recommendation-only requests through the `agentic-workflows`
+skill. Follow the
 [creator's evaluation contract](create-agentic-workflow.md#ad-hoc-evaluation-mode).
 Do not create/edit files; exit evaluation only on an explicit implementation request.
 
 ## Invocation surface
 
-Address the custom agent in chat, an issue comment or a PR comment. CLI/MCP
+Invoke the skill in chat, an issue comment or a PR comment. CLI/MCP
 commands (`compile`, `audit`, `status`, `update`) manage workflow files; none
 accepts freeform `prompt`, `scenario` or `query` parameters. Do not script
 evaluation by inventing tool parameters.
@@ -31,7 +31,8 @@ Return one combined table, one row per scenario, using these fields:
 | Backend API review | pull_request with paths | API/schema files in PR | github, gh-proxy, default toolset | add-comment | contents: read, pull-requests: read | no contract changes |
 
 Also state network requirements and resolve materially ambiguous terms with
-labeled defaults. Name shared triggers or write paths after the table.
+labeled defaults, except missing measurement inputs: require them or mark the
+scenario incomplete; never default them. Name shared triggers or write paths after the table.
 Offer generation only as a separate explicit implementation step.
 
 ## Failure classification

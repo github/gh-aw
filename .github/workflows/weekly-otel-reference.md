@@ -11,7 +11,8 @@ permissions:
   copilot-requests: write
 model: router/economy
 engine:
-  id: copilot
+  id: pi
+  model-provider: github
 strict: true
 timeout-minutes: 30
 network:
@@ -37,6 +38,8 @@ safe-outputs:
       - .github/aw/otel.md
       - specs/otel/messages.tsp
       - specs/otel/README.md
+features:
+  system-prompt: lazy
 ---
 
 # Weekly OpenTelemetry Reference

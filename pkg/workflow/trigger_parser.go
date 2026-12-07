@@ -777,14 +777,7 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 	var otherEvents map[string]any
 
 	// Use cached On field from ParsedFrontmatter if available, otherwise fall back to map access
-	var onValue any
-	var exists bool
-	if workflowData.ParsedFrontmatter != nil && workflowData.ParsedFrontmatter.On != nil {
-		onValue = workflowData.ParsedFrontmatter.On
-		exists = true
-	} else {
-		onValue, exists = frontmatter["on"]
-	}
+	onValue, exists := lookupOnSection(workflowData, frontmatter)
 
 	if exists {
 		if onMap, ok := onValue.(map[string]any); ok {

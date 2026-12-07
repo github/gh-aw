@@ -1,7 +1,9 @@
 # Cracktro slide list
 
 Ordered slides of this deck, linked by stable Id (`#<id>`), never by position. Format: one `###` section
-`<Heading> {#<id>}` per slide, then `####` fields Notes (optional: `illustrative`), Summary, Keywords, Captions.
+`<Heading> {#<id>}` per slide, then `####` fields Notes (optional: `illustrative`), Summary, Keywords, Captions,
+Visualization (optional, agent-only: `key: value` lines classifying the drawn visualization; see the skill's
+`visual-language.md`).
 Band headers are generated from `BANDS` in deck.js; list them too, with a Summary starting `Band header (<band>):`.
 This starter is a tutorial about the deck itself: replace its sections together with the slides in deck.js.
 
@@ -112,6 +114,57 @@ chart, bars, data story, median, threshold, outlier, illustration, synthetic
 - Can a few numbers reveal an outlier?
 - In this synthetic example, the slowest run takes fourteen minutes, six above the fictional guide.
 
+### Same runs, three drawings {#feature-visual-concepts}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+One synthetic dataset morphs through three visualization concepts, a bar chart, a strip plot and a unit chart, each answering a different question, and the slide's recorded Visualization field.
+
+#### Keywords
+
+visualization, encoding, bar chart, strip plot, unit chart, morph, analytical intent, comparison, distribution, part-to-whole, visual-language, synthetic
+
+#### Captions
+
+- Same eight runs, three different drawings.
+- Bars compare runs, a strip shows the gap, units show the cost.
+- Pick the drawing that answers your question.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison, distribution, part-to-whole
+narrative-pattern: transformation
+techniques: bar-chart, strip-plot, unit-chart
+composition: sequential
+animation: morph
+devices: annotation, direct-labels, reference-line
+continuity: redraws the eight runs of #feature-data-story to compare encodings
+
+### Meet the crew {#feature-crew}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An illustrative crew of maintainers, community contributors and agents, drawn as mascots and engine bubbles, with a maintainer directing the agents and ring colours keying what each one works on.
+
+#### Keywords
+
+crew, teams, aw.crew, people, mascots, maintainers, community, contributors, agents, engines, host, legend, rings, bubbles
+
+#### Captions
+
+- Who builds a project like this? Meet the crew.
+- Maintainers and community contributors work side by side with agents.
+- A maintainer directs the agents and reviews their work.
+
 ### Build with the skill {#build-with-the-skill}
 
 #### Summary
@@ -131,11 +184,11 @@ authoring, agent skill, editing, workflow
 
 #### Summary
 
-The /cracktro skill keeps core rules always loaded, pulls slide-pattern and data-story guides on demand and hands themes, voice and notes to sibling skills.
+The /cracktro skill keeps core rules always loaded, pulls slide-pattern and data-story guides on demand and loads its theme, voice and speaker-notes guides only when a task needs them.
 
 #### Keywords
 
-/cracktro, slash command, SKILL.md, reference guides, slide patterns, data stories, lazy loading, cracktro-theme, cracktro-voice, cracktro-speaker-notes
+/cracktro, slash command, SKILL.md, reference guides, slide patterns, data stories, lazy loading, theme.md, voice.md, speaker-notes.md
 
 #### Captions
 
@@ -203,7 +256,7 @@ Recorded clips play only while their caption hash still matches; otherwise a loc
 
 #### Keywords
 
-voice track, text to speech, caption hash, stale clip, speechSynthesis, cracktro-voice
+voice track, text to speech, caption hash, stale clip, speechSynthesis, voice.md
 
 #### Captions
 
@@ -218,7 +271,7 @@ Skins are pure data that restyle backgrounds, chrome, type and sound, cycled liv
 
 #### Keywords
 
-skin, theme, T key, palette, contrast, tokens, cracktro-theme
+skin, theme, T key, palette, contrast, tokens, theme.md
 
 #### Captions
 
@@ -233,7 +286,7 @@ Band music and named in-slide sounds are lists of voice events that the runtime 
 
 #### Keywords
 
-sound, synth, CracktroDeck.synth, voice events, bell, pad, osc, music, mute, M key
+sound, synth, CracktroDeck.synth, voice events, bell, pad, osc, music, mute, M key, techno, techno bed, beat
 
 #### Captions
 

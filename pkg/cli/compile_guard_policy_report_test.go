@@ -114,23 +114,22 @@ func TestBuildGuardPolicyDryRunReport_Lockdown(t *testing.T) {
 	assert.Contains(t, rendered, "lockdown: true")
 }
 
-// TestBuildGuardPolicyDryRunReport_LockdownDeprecatedRepos verifies that the
-// lockdown indicator is also surfaced for the deprecated repos alias.
-func TestBuildGuardPolicyDryRunReport_LockdownDeprecatedRepos(t *testing.T) {
+// TestBuildGuardPolicyDryRunReport_LockdownScopedRepos verifies the rendered scope.
+func TestBuildGuardPolicyDryRunReport_LockdownScopedRepos(t *testing.T) {
 	github := &workflow.GitHubToolConfig{
 		Lockdown:     true,
-		Repos:        workflow.GitHubReposScope{"all"},
+		AllowedRepos: workflow.GitHubReposScope{"owner/repo"},
 		MinIntegrity: workflow.GitHubIntegrityApproved,
 	}
 
 	report := buildGuardPolicyDryRunReport("test-workflow.md", github)
 	require.NotNil(t, report)
 	assert.True(t, report.Lockdown)
-	assert.Equal(t, "all", report.PermittedRepos)
+	assert.Equal(t, "owner/repo", report.PermittedRepos)
 
 	rendered := formatGuardPolicyDryRunReport(report)
 	assert.Contains(t, rendered, "lockdown: true")
-	assert.Contains(t, rendered, "allowed-repos: all")
+	assert.Contains(t, rendered, "allowed-repos: owner/repo")
 	for line := range strings.SplitSeq(rendered, "\n") {
 		assert.False(t, strings.HasPrefix(strings.TrimSpace(line), "repos:"),
 			"rendered output should not contain deprecated 'repos:' key: %q", line)

@@ -17,7 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { averages, counts, editScope, emptyState, memory, tokenAverages } = require("./routing_history.cjs");
+const { BOUNDS, STATE_VERSION, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, tokenAverages } = require("./routing_history.cjs");
 const { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 const BRANCH_PREFIX = "memory/adaptive-routing/";
@@ -242,7 +242,7 @@ function computeTurns(input, activeHoldersOut) {
  *   state: import("./routing_history.cjs").HistoryState | null,
  *   run: { workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string },
  *   level: string,
- *   explore?: { allowed?: boolean, reason?: string, mode?: string, share?: boolean, turn?: boolean, in_flight?: number } | null,
+ *   explore?: { allowed?: boolean, reason?: string, mode?: string, turn?: boolean, in_flight?: number } | null,
  * }} options
  */
 function buildSummary({ state: inputState, run, level, explore = null }) {
@@ -255,16 +255,17 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   // Deny live exploration on already-reconciled run numbers not explicitly tracked in unresolved_runs
   // (e.g., an out-of-order earlier run reaching prepare after a higher run bootstrapped reconciled_through).
   const alreadyReconciled = run.mode === "live" && !beforeReset && !olderDef && reconciledThrough !== null && run.run.number <= reconciledThrough && !unresolvedSet.has(run.run.number);
-  if (!beforeReset && gen !== null && run.generation !== gen.hash && run.run.number > gen.since_run) {
-    for (const scope of Object.values(state.scopes)) editScope(scope);
-    state.unexplained = 0;
-  }
-
   const nowS = Date.parse(run.at) / 1000;
-  const scope = state.scopes[run.scope] || { incumbent: null, last_role: null, last_success_seq: 0, pairs: {} };
+  if (!beforeReset && gen !== null && run.generation !== gen.hash && run.run.number > gen.since_run) {
+    for (const scope of Object.values(state.scopes)) editScope(scope, nowS);
+  }
+  const unexplained = state.unexplained_window !== undefined ? normalizeUnexplainedWindow(state, BOUNDS.unexplained_window).charged.length : state.unexplained;
+
+  const scope = state.scopes[run.scope] || { incumbent: null, seq: 0, pairs: {} };
+  const scopeSeq = typeof scope.seq === "number" ? scope.seq : 0;
   const pairEntries = Object.entries(scope.pairs).map(([name, pair]) => {
     const mem = memory(pair.history, nowS);
-    const { wins, losses } = counts(mem);
+    const { wins, losses } = counts(mem, scopeSeq);
     const { credits, modelCredits, bills } = averages(mem);
     return {
       seen: pair.seen || "",
@@ -277,19 +278,16 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
         model_credits: modelCredits,
         bills,
         tokens: tokenAverages(mem),
-        streak: pair.streak,
         tests: pair.tests,
-        suspended: pair.suspended === null ? null : { pending: pair.suspended.pending, probe_due: scope.last_success_seq > pair.suspended.since_seq },
+        last_ok: lastOkOf(mem),
       },
     };
   });
 
-  const shareRole = scope.last_live_role ?? scope.last_role;
   const ex = {
     allowed: true,
     reason: "clear",
     mode: typeof explore?.mode === "string" ? explore.mode : "queued",
-    share: typeof explore?.share === "boolean" ? explore.share : shareRole !== "test" && shareRole !== "probe",
     turn: typeof explore?.turn === "boolean" ? explore.turn : true,
     in_flight: typeof explore?.in_flight === "number" ? explore.in_flight : 0,
   };
@@ -299,7 +297,7 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   if (beforeReset) denials.add("before_reset");
   if (olderDef) denials.add("older_definition");
   if (alreadyReconciled) denials.add("listing_incomplete");
-  if (state.unexplained >= UNEXPLAINED_STOP) denials.add("unexplained_runs");
+  if (unexplained >= UNEXPLAINED_STOP) denials.add("unexplained_runs");
   if (explore?.reason && explore.reason !== "clear") denials.add(explore.reason);
   if (denials.size > 0) {
     ex.allowed = false;
@@ -325,7 +323,7 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
     let dropIndex = -1;
     for (let i = 0; i < pairEntries.length; i += 1) {
       const c = pairEntries[i];
-      if (c.record.pair === scope.incumbent || c.record.suspended !== null) continue;
+      if (c.record.pair === scope.incumbent) continue;
       if (dropIndex === -1 || c.seen < pairEntries[dropIndex].seen || (c.seen === pairEntries[dropIndex].seen && c.record.pair < pairEntries[dropIndex].record.pair)) {
         dropIndex = i;
       }
@@ -392,29 +390,56 @@ function readPrepareConfig(env) {
 }
 
 /**
- * Validate top-level v2 state.json envelope written by push_routing_history.
+ * Whether `parsed` is an un-upgraded v2 state.json envelope for `workflow`.
+ * @param {unknown} parsed
+ * @param {string} workflow
+ */
+function isLegacyV2State(parsed, workflow) {
+  return isRecord(parsed) && parsed.v === 2 && parsed.workflow === workflow && isRecord(parsed.scopes);
+}
+
+/**
+ * Validate top-level v3 state.json envelope written by push_routing_history.
  * @param {unknown} parsed
  * @param {string} workflow
  */
 function isValidPersistedState(parsed, workflow) {
-  if (!isRecord(parsed) || parsed.v !== 2 || parsed.workflow !== workflow || !isRecord(parsed.scopes)) return false;
+  if (!isRecord(parsed) || parsed.v !== STATE_VERSION || parsed.workflow !== workflow || !isRecord(parsed.scopes)) return false;
   if (!Number.isSafeInteger(parsed.reset_after_run) || parsed.reset_after_run < 0) return false;
   if (!Number.isSafeInteger(parsed.last_run) || parsed.last_run < 0) return false;
   if (!Number.isSafeInteger(parsed.unexplained) || parsed.unexplained < 0) return false;
+  if (parsed.unexplained_window !== undefined) {
+    const win = parsed.unexplained_window;
+    const reset = parsed.reset_after_run;
+    const maxWindow = BOUNDS.unexplained_window;
+    const validAscUnique = (/** @type {unknown} */ list, /** @type {number} */ minExclusive) =>
+      Array.isArray(list) && list.length <= maxWindow && list.every((n, i) => Number.isSafeInteger(n) && n > 0 && n > minExclusive && (i === 0 || n > list[i - 1]));
+    if (!isRecord(win) || !validAscUnique(win.runs, reset) || !validAscUnique(win.charged, reset)) return false;
+    const runSet = new Set(win.runs);
+    if (!win.charged.every(n => runSet.has(n))) return false;
+    const cutoff = win.runs.length >= maxWindow ? win.runs[0] : 0;
+    let unverifiedCount = 0;
+    if (win.unverified !== undefined) {
+      if (!validAscUnique(win.unverified, reset)) return false;
+      if (!win.unverified.every(n => !runSet.has(n) && (cutoff === 0 || n >= cutoff))) return false;
+      unverifiedCount = win.unverified.length;
+    }
+    if (win.charged.length + unverifiedCount > parsed.unexplained) return false;
+  }
   if (
     parsed.generation !== null &&
     (!isRecord(parsed.generation) || typeof parsed.generation.hash !== "string" || !GENERATION_HASH_RE.test(parsed.generation.hash) || !Number.isSafeInteger(parsed.generation.since_run) || parsed.generation.since_run < 1)
   ) {
     return false;
   }
-  return Object.values(parsed.scopes).every(s => isRecord(s) && isRecord(s.pairs));
+  return Object.values(parsed.scopes).every(s => isRecord(s) && isRecord(s.pairs) && Number.isSafeInteger(s.seq) && s.seq >= 0);
 }
 
 /**
  * Read `state.json` from `memory/adaptive-routing/<workflow>` in one Contents API call.
  * Pass `ifNoneMatchSha` to revalidate after listing (HTTP 304 returns `{ status: "unchanged" }`).
  * @param {{ githubClient: any, owner: string, repo: string, branch: string, workflow: string, ifNoneMatchSha?: string }} options
- * @returns {Promise<{ status: "ok", state: import("./routing_history.cjs").HistoryState, sha: string, readMs: number } | { status: "unchanged", state: null, sha: string, readMs: number } | { status: "missing" | "unreadable", state: null, sha: string, readMs: number, error?: string }>}
+ * @returns {Promise<{ status: "ok", state: import("./routing_history.cjs").HistoryState, sha: string, readMs: number } | { status: "unchanged", state: null, sha: string, readMs: number } | { status: "legacy_v2", state: null, sha: string, readMs: number } | { status: "missing" | "unreadable", state: null, sha: string, readMs: number, error?: string }>}
  */
 async function readStateFromBranch({ githubClient, owner, repo, branch, workflow, ifNoneMatchSha }) {
   const start = Date.now();
@@ -426,10 +451,14 @@ async function readStateFromBranch({ githubClient, owner, repo, branch, workflow
       return { status: "unreadable", state: null, sha: "unreadable", readMs, error: "empty content response" };
     }
     const parsed = JSON.parse(Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
-    if (!isValidPersistedState(parsed, workflow)) {
-      return { status: "unreadable", state: null, sha: "unreadable", readMs, error: `invalid v2 state.json for ${workflow}` };
+    const sha = typeof data.sha === "string" && data.sha ? data.sha : "present";
+    if (isLegacyV2State(parsed, workflow)) {
+      return { status: "legacy_v2", state: null, sha, readMs };
     }
-    return { status: "ok", state: /** @type {any} */ parsed, sha: typeof data.sha === "string" && data.sha ? data.sha : "present", readMs };
+    if (!isValidPersistedState(parsed, workflow)) {
+      return { status: "unreadable", state: null, sha: "unreadable", readMs, error: `invalid v${STATE_VERSION} state.json for ${workflow}` };
+    }
+    return { status: "ok", state: /** @type {any} */ parsed, sha, readMs };
   } catch (error) {
     const readMs = Date.now() - start;
     const status = error && typeof error === "object" && "status" in error ? error.status : undefined;
@@ -723,10 +752,11 @@ async function main(options = {}) {
   const countedHolders = [];
   /** @type {ReturnType<typeof computeTurns>} */
   let turnResult;
-  if (stateResult.status === "missing") {
-    // First live run before the history branch exists: skip listing and revalidation so AWF
-    // receives a bound, non-exploring empty summary in a single REST call.
-    turnResult = { allowed: false, turn: false, in_flight: 0, reason: "listing_incomplete", used: [] };
+  if (stateResult.status === "missing" || stateResult.status === "legacy_v2") {
+    // First run before a v3 history is established (either missing branch in live mode or an
+    // un-upgraded v2 branch): skip listing and revalidation so AWF receives a bound,
+    // non-exploring empty v2 summary in a single REST call.
+    turnResult = { allowed: false, turn: false, in_flight: 0, reason: config.mode === "observe" ? "observe" : "listing_incomplete", used: [] };
   } else {
     const workflowFile = path.posix.basename(workflowRef.slice(0, workflowRef.lastIndexOf("@")));
     const fetched = await fetchRunsForPrepare({
@@ -756,7 +786,7 @@ async function main(options = {}) {
         workflow: config.workflow,
         ifNoneMatchSha: stateResult.sha,
       });
-      if (recheck.status === "unreadable" || recheck.status === "missing") {
+      if (recheck.status === "unreadable" || recheck.status === "missing" || recheck.status === "legacy_v2") {
         emitOmittedSummary("state_unreadable");
         return;
       }

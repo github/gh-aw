@@ -496,49 +496,20 @@ func TestValidateModelRoutingRequiresMinimumAWFVersion(t *testing.T) {
 	require.ErrorContains(t, err, "requires AWF v0.28.29 or newer")
 }
 
-func TestValidateModelRoutingCostOnlyVersion(t *testing.T) {
-	for _, tc := range []struct {
-		name            string
-		goal            string
-		firewallVersion string
-		agentVersion    string
-		wantError       bool
-	}{
-		{name: "default rejects cost-speed", goal: "cost-speed", wantError: true},
-		{name: "previous release accepts cost-speed", goal: "cost-speed", firewallVersion: "v0.29.16"},
-		{name: "boundary rejects cost-speed", goal: "cost-speed", firewallVersion: "v0.29.17", wantError: true},
-		{name: "unprefixed boundary rejects cost-speed", goal: "cost-speed", firewallVersion: "0.29.17", wantError: true},
-		{name: "newer release rejects cost-speed", goal: "cost-speed", firewallVersion: "v0.30.0", wantError: true},
-		{name: "latest rejects cost-speed", goal: "cost-speed", firewallVersion: "latest", wantError: true},
-		{name: "older agent override accepts cost-speed", goal: "cost-speed", firewallVersion: "v0.29.17", agentVersion: "v0.29.16"},
-		{name: "newer agent override rejects cost-speed", goal: "cost-speed", firewallVersion: "v0.29.16", agentVersion: "v0.29.17", wantError: true},
-		{name: "default accepts cost", goal: "cost"},
-		{name: "previous release accepts cost", goal: "cost", firewallVersion: "v0.29.16"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			data := &WorkflowData{
-				EngineConfig: &EngineConfig{
-					ID: "copilot",
-					ModelRouting: &CopilotModelRoutingConfig{
-						Goal: tc.goal, Mode: "balanced", AllowedModels: []string{"gpt-5.4-mini"},
-					},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true, Version: tc.firewallVersion},
-				},
-				SandboxConfig: &SandboxConfig{
-					Agent: &AgentSandboxConfig{Type: SandboxTypeAWF, Version: tc.agentVersion},
-				},
-			}
+func TestValidateModelRoutingRejectsCostSpeed(t *testing.T) {
+	for _, version := range []string{"", "v0.29.16"} {
+		t.Run("rejects cost-speed/"+version, func(t *testing.T) {
+			data := routedPolicyWorkflowData("copilot", version, nil, nil, []string{"gpt-5.4-mini"})
+			data.EngineConfig.ModelRouting.Goal = "cost-speed"
 			err := validateModelRouting(data, "copilot")
-			if tc.wantError {
-				require.ErrorContains(t, err, "engine.model-routing.goal")
-				require.ErrorContains(t, err, "AWF v0.29.17 and newer support only cost routing")
-				require.ErrorContains(t, err, "Set engine.model-routing.goal to cost")
-				require.ErrorContains(t, err, "not an alias")
-				return
-			}
-			require.NoError(t, err)
+			require.ErrorContains(t, err, "engine.model-routing.goal")
+			require.ErrorContains(t, err, "cost-speed model routing is no longer supported")
+			require.ErrorContains(t, err, "model: router")
+			require.ErrorContains(t, err, "not an alias")
+		})
+		t.Run("accepts cost/"+version, func(t *testing.T) {
+			data := routedPolicyWorkflowData("copilot", version, nil, nil, []string{"gpt-5.4-mini"})
+			require.NoError(t, validateModelRouting(data, "copilot"))
 		})
 	}
 }
@@ -801,7 +772,7 @@ func TestExtractEngineConfig_ModelRouting(t *testing.T) {
 		"engine": map[string]any{
 			"id": "copilot",
 			"model-routing": map[string]any{
-				"goal":           "cost-speed",
+				"goal":           "cost",
 				"mode":           "auto",
 				"allowed-models": []any{"gpt-5.4-mini"},
 			},
@@ -810,7 +781,7 @@ func TestExtractEngineConfig_ModelRouting(t *testing.T) {
 
 	require.NotNil(t, config)
 	require.Equal(t, &CopilotModelRoutingConfig{
-		Goal:          "cost-speed",
+		Goal:          "cost",
 		Mode:          "auto",
 		AllowedModels: []string{"gpt-5.4-mini"},
 	}, config.ModelRouting)

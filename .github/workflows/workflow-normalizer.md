@@ -20,6 +20,10 @@ network:
     - python
     - node
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   agentic-workflows:
   github:
     toolsets: [default]

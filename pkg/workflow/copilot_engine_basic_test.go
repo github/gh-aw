@@ -3,11 +3,11 @@
 package workflow
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCopilotEngine(t *testing.T) {
@@ -117,7 +117,7 @@ func TestCopilotEngineInstallationSteps(t *testing.T) {
 	}
 }
 
-func TestCopilotEngineInstallationSteps_WithLSPConfig(t *testing.T) {
+func TestCopilotEngineInstallationLeavesLSPToAgentSetup(t *testing.T) {
 	engine := NewCopilotEngine()
 	workflowData := &WorkflowData{
 		Name: "test-workflow",
@@ -132,19 +132,9 @@ func TestCopilotEngineInstallationSteps_WithLSPConfig(t *testing.T) {
 		},
 	}
 
-	steps := engine.GetInstallationSteps(workflowData)
-	var allLines strings.Builder
-	for _, step := range steps {
-		allLines.WriteString(strings.Join(step, "\n"))
-		allLines.WriteByte('\n')
-	}
-	allLinesStr := allLines.String()
-	if !strings.Contains(allLinesStr, "Install Python LSP dependencies") {
-		t.Fatalf("Expected Python LSP install step, got:\n%s", allLinesStr)
-	}
-	expectedInstall := fmt.Sprintf("      - name: Install Python LSP dependencies\n        run: npm install -g pyright@1.1.399\n        env:\n          NPM_CONFIG_IGNORE_SCRIPTS: 'true'\n          NPM_CONFIG_MIN_RELEASE_AGE: '%d'\n", npmDefaultCooldownDays)
-	if !strings.Contains(allLinesStr, expectedInstall) {
-		t.Fatalf("Expected pinned pyright install command with script suppression and cooldown env, got:\n%s", allLinesStr)
+	for _, command := range []string{"", "custom-copilot"} {
+		workflowData.EngineConfig = &EngineConfig{Command: command}
+		require.NotContains(t, stepsToString(engine.GetInstallationSteps(workflowData)), "Install Python LSP dependencies")
 	}
 }
 

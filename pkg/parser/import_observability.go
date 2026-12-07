@@ -14,8 +14,9 @@ import (
 // Headers are kept as any (original format: string or map) so that the workflow
 // package can later normalise both supported forms correctly.
 type observabilityImportEndpoint struct {
-	URL     string `json:"url"`
-	Headers any    `json:"headers,omitempty"`
+	URL        string `json:"url"`
+	Headers    any    `json:"headers,omitempty"`
+	MetricsURL string `json:"metrics-url,omitempty"`
 }
 
 // extractOTLPEndpointsFromObsMap reads the `otlp.endpoint` field from a raw
@@ -34,12 +35,22 @@ func extractOTLPEndpointsFromObsMap(obs map[string]any) []observabilityImportEnd
 
 	endpointRaw := otlpMap["endpoint"]
 	headersRaw := otlpMap["headers"] // only applies to the backward-compat string form
+	metricsEndpoint, _ := otlpMap["metrics-endpoint"].(string)
+	getMetricsURL := func(endpoint map[string]any) string {
+		if value, ok := endpoint["metrics-url"].(string); ok && value != "" {
+			return value
+		}
+		if value, ok := endpoint["metrics_url"].(string); ok && value != "" {
+			return value
+		}
+		return ""
+	}
 
 	var result []observabilityImportEndpoint
 	switch ep := endpointRaw.(type) {
 	case string:
 		if ep != "" {
-			entry := observabilityImportEndpoint{URL: ep}
+			entry := observabilityImportEndpoint{URL: ep, MetricsURL: metricsEndpoint}
 			if headersRaw != nil {
 				entry.Headers = headersRaw
 			}
@@ -52,6 +63,7 @@ func extractOTLPEndpointsFromObsMap(obs map[string]any) []observabilityImportEnd
 			if h, hasH := ep["headers"]; hasH {
 				entry.Headers = h
 			}
+			entry.MetricsURL = getMetricsURL(ep)
 			result = append(result, entry)
 		}
 	case []any:
@@ -68,6 +80,7 @@ func extractOTLPEndpointsFromObsMap(obs map[string]any) []observabilityImportEnd
 			if h, hasH := itemMap["headers"]; hasH {
 				entry.Headers = h
 			}
+			entry.MetricsURL = getMetricsURL(itemMap)
 			result = append(result, entry)
 		}
 	}
@@ -77,9 +90,9 @@ func extractOTLPEndpointsFromObsMap(obs map[string]any) []observabilityImportEnd
 // mergeObservabilityConfigs takes a slice of observability config JSON strings (one per
 // import), extracts all OTLP endpoint entries from each (supporting string, object, and
 // array forms), deduplicates by URL (first occurrence wins), and returns a single merged
-// observability JSON string with all endpoints expressed as an array. Custom OTLP
-// span and resource attributes are also merged across imports (first occurrence wins
-// per key).
+// observability JSON string with all endpoints expressed as an array. Per-endpoint
+// metrics URLs (including the top-level metrics-endpoint shorthand), and custom
+// span/resource attributes are also merged across imports (first occurrence wins).
 // Returns "" when no valid endpoints or attributes are found.
 func mergeObservabilityConfigs(configs []string) string {
 	seen := make(map[string]struct{})

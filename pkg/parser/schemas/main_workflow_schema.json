@@ -24,6 +24,10 @@
     }
   ],
   "properties": {
+    "constants": {
+      "type": "object",
+      "description": "Compile-time literal values. YAML anchors declared here can be referenced by aliases in this workflow and workflows that import it. Constants are resolved before validation and are not emitted as a GitHub Actions field."
+    },
     "connectors": {
       "description": "Experimental. Declare third-party endpoints, credential secret names, resource grants and capability definitions directly in AW Markdown. Import normally and select capabilities from the main workflow.",
       "type": "object",
@@ -3385,6 +3389,11 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
+        "system-prompt": {
+          "type": "string",
+          "anyOf": [{ "enum": ["eager", "lazy"] }, { "pattern": "^\\$\\{\\{[\\s\\S]+\\}\\}$" }],
+          "description": "Experimental AW system prompt mode: eager (default) or lazy. A whole GitHub Actions expression can choose the mode at runtime."
+        },
         "intentional-failure": {
           "type": "boolean",
           "default": false,
@@ -4956,7 +4965,7 @@
     },
     "max-turns": {
       "$ref": "#/$defs/templatable_integer",
-      "description": "AWF turn cap (`max_turns`) applied consistently across all agentic engines. Supports GitHub Actions expressions (e.g. '${{ inputs.max-turns }}') for reusable workflow_call workflows.",
+      "description": "AWF turn cap (`max_turns`) for supported agentic engines. Experimental Agy does not support this field. Supports GitHub Actions expressions (e.g. '${{ inputs.max-turns }}') for reusable workflow_call workflows.",
       "examples": [15, "${{ inputs.max-turns }}"]
     },
     "max-tool-denials": {
@@ -5189,25 +5198,10 @@
                   ]
                 },
                 "repos": {
-                  "description": "Deprecated. Use 'allowed-repos' instead.",
+                  "description": "Unsupported. Use 'allowed-repos' instead.",
                   "deprecated": true,
-                  "x-deprecation-message": "'tools.github.repos' is deprecated. Use 'tools.github.allowed-repos' instead. Run 'gh aw fix' to automatically migrate.",
-                  "oneOf": [
-                    {
-                      "type": "string",
-                      "enum": ["all", "public", "${{ github.repository }}"],
-                      "description": "Allow access to all repositories ('all'), only public repositories ('public'), or the current repository ('${{ github.repository }}')"
-                    },
-                    {
-                      "type": "array",
-                      "description": "Allow access to specific repositories using patterns (e.g., 'owner/repo', 'owner/*', 'owner/prefix*')",
-                      "items": {
-                        "type": "string",
-                        "description": "Repository pattern in the format 'owner/repo', 'owner/*' (all repos under owner), or 'owner/prefix*' (repos with name prefix)"
-                      },
-                      "minItems": 1
-                    }
-                  ]
+                  "not": {},
+                  "x-deprecation-message": "'tools.github.repos' is no longer supported. Use 'tools.github.allowed-repos' instead. Run 'gh aw fix' to automatically migrate."
                 },
                 "min-integrity": {
                   "type": "string",
@@ -5457,6 +5451,88 @@
             }
           ]
         },
+        "lsp": {
+          "type": "object",
+          "description": "Language Server Protocol (LSP) settings for the agent, MCP, and structural diffs",
+          "properties": {
+            "languages": {
+              "type": "array",
+              "description": "Language identifiers from the built-in LSP registry",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "agent": {
+              "type": "boolean",
+              "description": "Set to false to disable native agent LSP. Explicit true is deprecated; omit this field to keep native agent LSP enabled by default.",
+              "default": true,
+              "x-doc-example": false
+            },
+            "mcp": {
+              "type": "boolean",
+              "description": "Expose bounded symbol navigation tools through a separate MCP server",
+              "default": false
+            },
+            "refactor": {
+              "type": "boolean",
+              "description": "Opt in to guarded semantic refactoring. Does not enable MCP by itself. A configured sandbox filesystem policy or the Cloud Hypervisor runtime keeps MCP read-only.",
+              "default": false
+            },
+            "structural-diffs": {
+              "type": "boolean",
+              "description": "Use the configured language servers to generate structural diffs",
+              "default": false
+            },
+            "structural-diff": {
+              "type": "object",
+              "description": "Enable structural diffs with optional checkout-relative path filters",
+              "properties": {
+                "includes": {
+                  "type": "array",
+                  "description": "Capture only matching files. An empty or omitted list includes all eligible files.",
+                  "items": { "type": "string", "minLength": 1 }
+                },
+                "excludes": {
+                  "type": "array",
+                  "description": "Skip matching files even when included.",
+                  "items": { "type": "string", "minLength": 1 }
+                }
+              },
+              "additionalProperties": false
+            },
+            "pins": {
+              "type": "object",
+              "description": "Literal version and SHA-256 overrides for built-in language-server assets and the isolated Node image",
+              "properties": {
+                "image": { "$ref": "#/$defs/lspInstallPin" },
+                "java": { "$ref": "#/$defs/lspInstallPin" },
+                "typescript": { "$ref": "#/$defs/lspInstallPin" },
+                "markdown": {
+                  "type": "object",
+                  "properties": {
+                    "version": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+                    "sha256": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "propertyNames": { "enum": ["linux-x64", "linux-arm64", "macos"] },
+                      "additionalProperties": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+                    }
+                  },
+                  "required": ["version", "sha256"],
+                  "additionalProperties": false
+                }
+              },
+              "additionalProperties": false
+            },
+            "servers": {
+              "description": "Advanced language server overrides and custom server definitions",
+              "type": "object",
+              "allOf": [{ "$ref": "#/$defs/lspServers" }]
+            }
+          },
+          "additionalProperties": false
+        },
         "playwright": {
           "description": "Playwright CLI browser automation tool for web scraping, testing, and UI interactions",
           "oneOf": [
@@ -5557,6 +5633,12 @@
                 "worker": {
                   "type": "boolean",
                   "description": "Declare this workflow as a work-queue worker. Every pool may route Claims to it; it receives work_queue_assignment {version: 5, dispatch_id} when dispatched."
+                },
+                "schedule-pool": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                  "default": "default",
+                  "description": "Pool that receives the Work a scheduled run of this worker submits. Requires worker: true and on.schedule; the pool must be configured in aw.json work_queue.pools."
                 },
                 "issues": {
                   "description": "Workflow-level Issue projection setting; conflicts with aw.json work_queue.issues, which is preferred. Git remains authoritative; projection is best-effort.",
@@ -6478,44 +6560,8 @@
       "additionalProperties": false
     },
     "lsp": {
-      "type": "object",
-      "description": "\u26a0\ufe0f Experimental. Top-level Language Server Protocol (LSP) configuration for Copilot CLI. Each key is a language identifier and each value defines the server command, args, and file extension mappings. Using this field emits a compile-time warning.",
-      "patternProperties": {
-        "^[a-zA-Z0-9_-]+$": {
-          "type": "object",
-          "properties": {
-            "command": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Executable command for the language server"
-            },
-            "args": {
-              "type": "array",
-              "description": "Optional command-line arguments passed to the language server executable",
-              "items": {
-                "type": "string"
-              }
-            },
-            "fileExtensions": {
-              "type": "object",
-              "description": "Map of file extension to language id, for example {\".ts\": \"typescript\"}",
-              "minProperties": 1,
-              "additionalProperties": {
-                "type": "string",
-                "minLength": 1
-              }
-            },
-            "version": {
-              "type": "string",
-              "minLength": 1,
-              "description": "Package version to install for built-in language servers that support overrides. The built-in TypeScript server accepts only its bundled lockfile version. Has no effect for custom servers."
-            }
-          },
-          "required": ["command", "fileExtensions"],
-          "additionalProperties": false
-        }
-      },
-      "additionalProperties": false
+      "description": "Legacy top-level Language Server Protocol (LSP) configuration for Copilot CLI. Use tools.lsp.servers instead. Run gh aw fix to migrate.",
+      "allOf": [{ "$ref": "#/$defs/lspServers" }]
     },
     "cache": {
       "description": "Cache configuration for workflow (uses actions/cache syntax)",
@@ -8715,6 +8761,16 @@
                   "$ref": "#/$defs/github_token_same_job",
                   "description": "Optional GitHub token used only for branch writes to head-repo. Use this when the upstream PR repository and the fork head repository require different credentials."
                 },
+                "review": {
+                  "type": "object",
+                  "description": "Separate credentials used only to publish automated REQUEST_CHANGES reviews for protected files or detection cautions. Use an identity distinct from the PR author.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "github-token": { "$ref": "#/$defs/github_token_same_job" },
+                    "github-app": { "$ref": "#/$defs/github_app" }
+                  },
+                  "oneOf": [{ "required": ["github-token"] }, { "required": ["github-app"] }]
+                },
                 "head-github-app": {
                   "$ref": "#/$defs/github_app",
                   "description": "Optional GitHub App credentials to mint an ephemeral token for head-repo branch writes at runtime. When configured, the minted token takes precedence over head-github-token. The app installation must have contents: write on head-repo."
@@ -10672,6 +10728,53 @@
             }
           ],
           "description": "Enable AI agents to create hierarchical relationships between issues using GitHub's sub-issue (tasklist) feature."
+        },
+        "create-issue-artifact": {
+          "type": ["object", "null"],
+          "description": "Experimental. Create an artifact on a GitHub issue after AI threat detection. Configure max (1–5, default 1), max-size (default 1 MiB), and allowed-types (default all supported types).",
+          "properties": {
+            "authorization": { "$ref": "#/$defs/safeOutputAuthorization" },
+            "max": {
+              "description": "Maximum artifacts to create per run, from 1 to 5 (default: 1).",
+              "oneOf": [
+                { "type": "integer", "minimum": 1, "maximum": 5 },
+                { "type": "string", "pattern": "^\\$\\{\\{.*\\}\\}$" }
+              ]
+            },
+            "max-size": {
+              "type": ["integer", "string"],
+              "minimum": 1,
+              "maximum": 9007199254740991,
+              "maxLength": 64,
+              "pattern": "^\\s*[0-9]+(?:\\.[0-9]+)?\\s*(?:[bB]|[kKmMgGtT](?:[iI]?[bB])?)?\\s*$",
+              "default": 1048576,
+              "description": "Maximum UTF-8 bytes per artifact body (default: 1 MiB). The detector's aggregate agent-output budget also applies."
+            },
+            "allowed-types": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": { "enum": ["generic", "plan", "link", "embedded_html"] },
+              "description": "Allowed artifact types. Omit to allow all supported types."
+            },
+            "target": {
+              "type": "string",
+              "description": "Target issue: 'triggering' (default), '*' (agent supplies the issue number), or a fixed issue number."
+            },
+            "target-repo": {
+              "type": "string",
+              "description": "Default repository in owner/repo format."
+            },
+            "allowed-repos": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "Additional repositories the agent may target."
+            },
+            "github-token": { "$ref": "#/$defs/github_token_same_job" },
+            "github-app": { "$ref": "#/$defs/github_app" },
+            "staged": { "$ref": "#/$defs/templatable_boolean" }
+          },
+          "additionalProperties": false
         },
         "update-issue": {
           "oneOf": [
@@ -14023,6 +14126,21 @@
         "otlp_config": {
           "type": "object",
           "description": "OTLP (OpenTelemetry Protocol) trace export configuration.",
+          "allOf": [
+            {
+              "if": {
+                "required": ["metrics-endpoint"]
+              },
+              "then": {
+                "required": ["endpoint"],
+                "properties": {
+                  "endpoint": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ],
           "properties": {
             "endpoint": {
               "description": "OTLP endpoint configuration. Accepts a plain URL string (backward-compat), a single {url, headers} object, or an array of {url, headers} objects for multi-endpoint concurrent fan-out. Encoded as GH_AW_OTLP_ENDPOINTS (JSON array).",
@@ -14039,6 +14157,10 @@
                     "url": {
                       "type": "string",
                       "description": "OTLP collector endpoint URL (e.g. 'https://traces.example.com:4317'). Supports GitHub Actions expressions such as ${{ secrets.OTLP_ENDPOINT }}. When a static URL is provided, its hostname is automatically added to the network firewall allowlist."
+                    },
+                    "metrics-url": {
+                      "type": "string",
+                      "description": "Optional provider-independent OTLP metrics URL for this endpoint. Metrics are sent here instead of deriving the metrics signal URL from url."
                     },
                     "headers": {
                       "oneOf": [
@@ -14070,6 +14192,10 @@
                         "type": "string",
                         "description": "OTLP collector endpoint URL (e.g. 'https://traces.example.com:4317'). Supports GitHub Actions expressions such as ${{ secrets.OTLP_ENDPOINT }}. When a static URL is provided, its hostname is automatically added to the network firewall allowlist."
                       },
+                      "metrics-url": {
+                        "type": "string",
+                        "description": "Optional provider-independent OTLP metrics URL for this endpoint. Metrics are sent here instead of deriving the metrics signal URL from url."
+                      },
                       "headers": {
                         "oneOf": [
                           {
@@ -14090,6 +14216,10 @@
                   }
                 }
               ]
+            },
+            "metrics-endpoint": {
+              "type": "string",
+              "description": "Optional provider-independent OTLP metrics collector URL. Supports GitHub Actions expressions. When omitted, metrics continue to use each endpoint's metrics-url or the legacy trace endpoint."
             },
             "headers": {
               "description": "HTTP headers for the backward-compat string endpoint form. Only used when endpoint is a plain string; object/array endpoint entries carry their own per-endpoint headers.",
@@ -14156,12 +14286,12 @@
             },
             "workload-identity": {
               "type": "object",
-              "description": "Exchange a GitHub Actions OIDC token for a cloud access token before OTLP export. Google Workload Identity Federation is currently supported.",
-              "required": ["provider", "audience"],
+              "description": "Exchange a GitHub Actions OIDC token for a cloud access token before OTLP export.",
+              "required": ["provider"],
               "properties": {
                 "provider": {
                   "type": "string",
-                  "enum": ["google"],
+                  "enum": ["google", "azure"],
                   "description": "Cloud workload identity provider."
                 },
                 "audience": {
@@ -14171,8 +14301,55 @@
                 "service-account": {
                   "type": "string",
                   "description": "Optional Google service account email to impersonate after STS token exchange."
+                },
+                "azure-tenant-id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Azure tenant ID used for workload identity token exchange."
+                },
+                "azure-client-id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Azure application client ID used for workload identity token exchange."
+                },
+                "azure-cloud": {
+                  "description": "Azure cloud environment. Accepts public, usgovernment, or china; supports GitHub Actions expressions. Defaults to public Azure.",
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "enum": ["public", "usgovernment", "china"]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^\\$\\{\\{.*\\}\\}$"
+                    }
+                  ]
                 }
               },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "provider": { "const": "google" }
+                    },
+                    "required": ["provider"]
+                  },
+                  "then": {
+                    "required": ["audience"]
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "provider": { "const": "azure" }
+                    },
+                    "required": ["provider"]
+                  },
+                  "then": {
+                    "required": ["azure-tenant-id", "azure-client-id"]
+                  }
+                }
+              ],
               "additionalProperties": false
             }
           },
@@ -14853,6 +15030,14 @@
     }
   },
   "additionalProperties": false,
+  "not": {
+    "required": ["lsp", "tools"],
+    "properties": {
+      "tools": {
+        "required": ["lsp"]
+      }
+    }
+  },
   "allOf": [
     {
       "if": {
@@ -14942,6 +15127,54 @@
     }
   ],
   "$defs": {
+    "lspInstallPin": {
+      "type": "object",
+      "properties": {
+        "version": { "type": "string", "minLength": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      },
+      "required": ["version", "sha256"],
+      "additionalProperties": false
+    },
+    "lspServers": {
+      "type": "object",
+      "patternProperties": {
+        "^[a-zA-Z0-9_-]+$": {
+          "type": "object",
+          "properties": {
+            "command": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Executable command for the language server"
+            },
+            "args": {
+              "type": "array",
+              "description": "Optional command-line arguments passed to the language server executable",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fileExtensions": {
+              "type": "object",
+              "description": "Map of file extension to language id, for example {\".ts\": \"typescript\"}",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Package version to install for built-in language servers that support overrides. The built-in TypeScript server accepts only its bundled lockfile version. Has no effect for custom servers."
+            }
+          },
+          "required": ["command", "fileExtensions"],
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "issuePlanningStatus": {
       "description": "Native issue planning status name or positive integer ID.",
       "oneOf": [
@@ -15906,7 +16139,7 @@
               "description": "Ordered alternative models after model-specific failures, supported by engines with a built-in retry harness. Each model receives its own harness retry budget. Cannot be combined with model-routing or a custom driver or harness."
             },
             "model-routing": {
-              "description": "Deprecated. Use a router model value for cost routing, or top-level model-routing: false to opt out. The cost-speed objective requires an AWF pin older than v0.29.17 and has no equivalent cost selector. See https://github.github.com/gh-aw/reference/model-routing/.",
+              "description": "Deprecated. Use a router model value for cost routing, or top-level model-routing: false to opt out. See https://github.github.com/gh-aw/reference/model-routing/.",
               "oneOf": [
                 {
                   "type": "object",
@@ -15915,8 +16148,8 @@
                   "properties": {
                     "goal": {
                       "type": "string",
-                      "enum": ["cost", "cost-speed"],
-                      "description": "Routing objective: cost prefers the cheapest model and effort that meet the mode's target; cost-speed prefers the fastest model and effort that meet it, but requires an AWF pin older than v0.29.17."
+                      "enum": ["cost"],
+                      "description": "Routing objective: cost prefers the cheapest model and effort that meet the mode's target."
                     },
                     "mode": {
                       "type": "string",
@@ -15969,7 +16202,7 @@
             "max-turns": {
               "$ref": "#/$defs/templatable_integer",
               "deprecated": true,
-              "description": "Deprecated: use the top-level 'max-turns' field instead. This engine-level alias is kept for backward compatibility but may be removed in a future major version. Migration: move 'engine.max-turns: 15' to top-level 'max-turns: 15' so the AWF turn cap applies consistently across all agentic engines.",
+              "description": "Deprecated: use the top-level 'max-turns' field instead. This engine-level alias is kept for backward compatibility but may be removed in a future major version. Migration: move 'engine.max-turns: 15' to top-level 'max-turns: 15' for supported engines. Experimental Agy does not support either field.",
               "examples": [15, "${{ inputs.max-turns }}"]
             },
             "max-continuations": {

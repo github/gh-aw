@@ -1,0 +1,32 @@
+{
+  "thesis": "Agentic workflows earn trust here one small, checkable hand-off at a time: what merges is easy to count, what it changed is harder, and the honest slides say which is which.",
+  "motifs": [],
+  "callbacks": ["The 'unknown, not 0' counter from the instrumentation slide returns in the coda: the stage manager's held nights are its own declared reasons, so the deck shows them as self-reports, not verdicts."],
+  "pacing": "Open with the warmest, smallest hand-off (delight), deepen into a quiet irony (instrumentation), raise the stakes with verification under adversarial conditions (security), and close by turning the camera on the deck's own maintainer.",
+  "bands": [
+    {
+      "id": "continuous-improvement",
+      "arc": "Small improvers learn what a hand-off must look like before an agent finishes it, then discover that merged work and used work are different measurements.",
+      "slides": ["delight", "instrument-debug-repeat"],
+      "transitions": ["From cookies that merge once they are small enough to rings that merge every day but are rarely read: shipping is solved, so the next question is use."]
+    },
+    {
+      "id": "security",
+      "arc": "Verification before visibility: findings must survive the agent's own attempt to disprove them before anyone sees them.",
+      "slides": ["hunt-falsify-fix"],
+      "transitions": ["From improvers whose mistakes cost a review to a scanner whose mistakes cost trust: the hand-off now has to carry proof."]
+    },
+    {
+      "id": "craft",
+      "arc": "A synthetic interlude on the slide-maker's craft: the same evidence drawn three materially different ways before one is chosen.",
+      "slides": ["visual-exploration"],
+      "transitions": ["From proof that findings are real to the choice of how to draw them: an honest number still needs an encoding that keeps it exact."]
+    },
+    {
+      "id": "meta",
+      "arc": "The deck examines its own maintainer with the same honesty, including the nights it held the curtain.",
+      "slides": ["daily-cracktro-maintainer"],
+      "transitions": ["After checking other workflows' evidence, the talk checks its own: the maintainer that refreshes these slides is still an unfinished journey."]
+    }
+  ]
+}

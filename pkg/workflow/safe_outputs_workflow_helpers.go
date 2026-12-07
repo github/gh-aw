@@ -3,7 +3,7 @@ package workflow
 import (
 	"fmt"
 	"path/filepath"
-	"sort"
+	"slices"
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/stringutil"
@@ -33,7 +33,7 @@ func generateWorkflowToolDefinition(opts workflowToolDefinitionOptions) map[stri
 	}
 
 	if len(required) > 0 {
-		sort.Strings(required)
+		slices.Sort(required)
 		inputSchema["required"] = required
 		safeOutputsWorkflowHelpersLog.Printf("Workflow tool %s has %d required inputs", toolName, len(required))
 	}

@@ -2,6 +2,7 @@
 emoji: "🛡️"
 description: Daily deep-dive security audit of a rotating batch of actions/setup/* files
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 on:
   schedule: daily
@@ -17,6 +18,10 @@ max-tool-denials: 3
 strict: true
 tracker-id: daily-action-setup-security-audit
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   github:
     mode: local
     toolsets: [issues]

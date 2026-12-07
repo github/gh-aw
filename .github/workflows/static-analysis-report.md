@@ -151,6 +151,8 @@ steps:
       echo "Compile with security tools completed"
       echo "Output saved to /tmp/gh-aw/agent/compile-output.txt"
   - name: Assert static analysis output completeness
+    network:
+      allowed: []
     run: |
       set -e
       echo "Verifying all static analysis tools executed and produced output..."
@@ -186,6 +188,8 @@ steps:
 
       echo "Static analysis tool output completeness check passed."
   - name: Assert Grype image scan completeness
+    network:
+      allowed: []
     run: |
       python3 - /tmp/gh-aw/agent/compile-output.txt <<'PY'
       import collections

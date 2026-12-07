@@ -25,7 +25,7 @@ function candidate(number, { score = 30, title = `Distinct scooby task number ${
  * @param {{work_id?: string, title?: string, pool?: string}} [options]
  */
 function work(number, state, { work_id = `w-${number}-${state}`, title = `Distinct scooby task number ${number}`, pool = POOL } = {}) {
-  return { pool, graph_id: `scooby-doo:${number}`, node_key: "k", work_id, state, priority: 3, fairness_key: "", worker_profile: WORKER, payload: { issue: { number, title } }, depends_on: [], subject: { kind: "issue" } };
+  return { pool, graph_id: `scooby-doo:${number}`, node_key: "k", work_id, state, priority: 3, worker_profile: WORKER, payload: { issue: { number, title } }, depends_on: [], subject: { kind: "issue" } };
 }
 
 /**
@@ -94,9 +94,7 @@ describe("buildScoobyDooPlan", () => {
     );
     expect(result.admitted).toBe(0);
     expect(result.nodes).toHaveLength(BATCH);
-    expect(result.nodes).toEqual(
-      works.slice(0, BATCH).map(({ graph_id, node_key, pool, priority, fairness_key, worker_profile, payload, depends_on, subject }) => ({ graph_id, node_key, pool, priority, fairness_key, worker_profile, payload, depends_on, subject }))
-    );
+    expect(result.nodes).toEqual(works.slice(0, BATCH).map(({ graph_id, node_key, pool, priority, worker_profile, payload, depends_on, subject }) => ({ graph_id, node_key, pool, priority, worker_profile, payload, depends_on, subject })));
     expect(() => plan([], [])).toThrow("No schedulable scooby-snack issues");
   });
 

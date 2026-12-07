@@ -110,7 +110,7 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 	// hasRuntimeImports is true when the compiled prompt contains {{#runtime-import}} macros that
 	// must be resolved by interpolate_prompt.cjs. The compiler always emits a self-import macro in
 	// non-inline mode, so this is true even when the markdown source contains no explicit macros.
-	hasTemplates := hasTemplatePattern || hasGitHubContext || hasInlineSubAgents || hasRuntimeImports
+	hasTemplates := hasTemplatePattern || hasGitHubContext || hasInlineSubAgents || hasRuntimeImports || systemPromptMode(data) != ""
 
 	// Skip if neither interpolation nor template rendering is needed
 	if !hasExpressions && !hasTemplates {
@@ -125,6 +125,10 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 	fmt.Fprintf(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	yaml.WriteString("        env:\n")
 	fmt.Fprintf(yaml, "          GH_AW_PROMPT: %s\n", constants.AwPromptsFileExpr) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	if systemPromptMode(data) != "" {
+		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_MODE", "${{ steps.create-system-prompt.outputs.mode }}")
+		writeYAMLEnv(yaml, "          ", "GH_AW_SYSTEM_PROMPT_OPT_IN", "true")
+	}
 	if data.EngineConfig != nil && data.EngineConfig.ID != "" {
 		fmt.Fprintf(yaml, "          GH_AW_ENGINE_ID: \"%s\"\n", data.EngineConfig.ID) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
@@ -154,7 +158,14 @@ func (c *Compiler) generateInterpolationAndTemplateStep(yaml *strings.Builder, e
 	yaml.WriteString("            const { setupGlobals } = require('${{ runner.temp }}/gh-aw/actions/setup_globals.cjs');\n")
 	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
 	yaml.WriteString("            const { main } = require('${{ runner.temp }}/gh-aw/actions/interpolate_prompt.cjs');\n")
-	if options := promptInterpolationOptions(expressionMappings); options != "" {
+	options := promptInterpolationOptions(expressionMappings)
+	if systemPromptMode(data) != "" {
+		if options != "" {
+			options += ", "
+		}
+		options += "systemPromptOptIn: process.env.GH_AW_SYSTEM_PROMPT_OPT_IN === 'true'"
+	}
+	if options != "" {
 		yaml.WriteString("            await main({ " + options + " });\n")
 	} else {
 		yaml.WriteString("            await main();\n")

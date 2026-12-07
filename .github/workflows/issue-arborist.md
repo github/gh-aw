@@ -26,6 +26,10 @@ imports:
   - shared/reporting.md
   - shared/otlp.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: local
@@ -105,6 +109,8 @@ evals:
     question: Did the agent analyze recent issues and identify related issue relationships?
   - id: sub_issues_linked_or_noop
     question: Were related issues linked as sub-issues, or was noop used when no linkable relationships were found?
+features:
+  system-prompt: lazy
 ---
 
 {{#if experiments.prompt_style == 'detailed'}}

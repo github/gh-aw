@@ -58,6 +58,8 @@ steps:
         core.info(`ESLint factory cohort ${plan.date}: ${plan.nodes.length} tasks for rules ${plan.rules.join(", ")}`);
 timeout-minutes: 15
 strict: true
+features:
+  system-prompt: lazy
 ---
 
 # ESLint Factory Dispatcher
@@ -95,7 +97,7 @@ only. The pinned registry revision and date-keyed graph/node identities make
 same-day preparations idempotent, including manual runs and reruns. Do not
 change stored task payloads on retries or replace admitted Work. AW authorizes
 trusted participants; the compiled queue policy controls scheduling for pool
-`eslint-factory`, priority `3`, and accounting key `""`. A failed admission is
+`eslint-factory` and priority `3`. A failed admission is
 not permission to bypass scheduling bounds.
 Submission is a staged intent, not proof of durable admission.
 

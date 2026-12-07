@@ -34,6 +34,10 @@ imports:
 
   - shared/otlp.md
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: gh-proxy
@@ -82,6 +86,7 @@ evals:
   - id: prioritized_plan_reported
     question: Did the agent report a prioritized plan with actionable specification work items?
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

@@ -91,7 +91,8 @@ slides carries a "Research prototype" badge.
 Clicking a slide never changes it; on touch screens, swipe left/right to step, up/down to walk a column or switch bands, and pinch in to zoom out to the slide map.
 Cmd+Left/Right on macOS or Alt+Left/Right on Windows and Linux (and the dock's ‹ › buttons) move between the slides of the main line in reading
 order and wrap between bands, never through a slide's in-slide steps; Right/Space/Enter (and Left/Backspace)
-play a slide's in-slide steps first and then move on, and Page Down (or Shift+Down) moves to the
+play a slide's in-slide steps first and then move on (a faint row of pips at the bottom of the screen counts
+the current slide's steps and dims once the last one is shown, so → is about to change slide), and Page Down (or Shift+Down) moves to the
 first slide of the band below, while Page Up (or Shift+Up) moves to the band above like a text cursor:
 it keeps the horizontal position (clamped to the band's length) until
 Left/Right or a jump moves it. Shift+Home (or the first ⟪ button on small screens) returns to the
@@ -100,12 +101,12 @@ worked examples: a lit ↓ button with the example count appears in the toolbar,
 Up/Down walk down the column and back (past either end they switch bands, as
 they do on slides without a column), U goes back to the pattern, and Left/Right from an example return to
 the main line. Typing a slide number then Enter jumps to that slide, like clicking its dot. Home/End jump to the first/last slide, F for fullscreen, the notes toolbar button (or N) toggles speaker notes,
-and M to toggle sound. T (Shift+T back) switches between data-driven looks (skins: palette, background pattern,
+and M to toggle sound (with sound on, buttons answer a click with a subtle tick). T (Shift+T back) switches between data-driven looks (skins: palette, background pattern,
 typography and sound style); a link picks one with `?skin=<name>`, and the last pick is remembered. Q or the
 dock's animations button turns animations off or back on (remembered; a link turns them off with `?motion=0`):
 the deck then behaves as under the
 system reduced-motion setting, and entrances and transitions finish at once. The
-[theme skill](../.github/skills/cracktro-theme/SKILL.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
+[theme guide](../.github/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
 pick one, R rolls the die, Esc closes). G opens the slide map, whose bottom section is a keyboard manual: a full
@@ -123,16 +124,19 @@ demo and opens a panel with a short excerpt of a real gh-aw workflow, instructio
 it needs no network, its relevant lines highlighted and a link to those lines in code view at a pinned commit. Tab
 stays in the panel; Esc or Close returns to the button and the demo resumes where it stopped.
 Beside them, the spotlight tool (or Ctrl+4) dims the window except a circle that follows the pointer, and the zoom
-tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves. While zoomed, the wheel
+tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves; a click fixes the view and
+enters draw mode, so you can annotate the magnified slide. While zoomed, the wheel
 or +/- change the level; otherwise the wheel resizes the spotlight ([ and ] always do). Both work together and with
 drawing; Esc leaves them first and keeps the drawings for the next Esc.
 Ctrl+3 (ZoomIt's break timer key), the Break timer button in the slide map's top bar, or a length in its Break timer
 row (B jumps there) shows a full-screen countdown ring over the deck, in monospace digits that hold still, with the
 time you are back. Up/Down (or Right/Left, or the wheel) add or take off a minute, Space pauses, R restarts, and Esc
-or Ctrl+3 closes it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
+or Ctrl+3 closes it. It rises in and sinks away as a browser View Transition where supported, and opens and closes
+at once under reduced motion or with animations off (Q). In kiosk mode, Ctrl+3 or the timer button in the kiosk dock
+opens it without stopping kiosk mode: the rotation holds while it is open and the slide gets a full dwell after it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
 off), and at zero it beeps like a digital watch alarm, then counts the overtime up beside "Time's up"; the deck
 remembers the last length and the tick choice.
-The [speaker-notes skill](../.github/skills/cracktro-speaker-notes/SKILL.md)
+The [speaker-notes guide](../.github/skills/cracktro/speaker-notes.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
 them in a private presenter window: the live slide with the notes, a still of the next slide, the elapsed time
@@ -187,6 +191,19 @@ for manual navigation. Clicks never change slides.
 The share dialog's Link | Embed switch also copies an `<iframe>` that embeds the current slide
 (`?slide=<id>&embed=1`; Preview opens it in a new tab) as an illustration in a blog post: no toolbar, keys, clicks, swipes, hash navigation or sound; the slide plays
 its steps, holds, and replays while it is in view.
+Its PDF tab renders all slides, the current view or a tour, optionally narrowed by unticking slides in
+an expandable list of check boxes grouped by band (with a filter, All/None and Current, which ticks only the slide on screen), into one PDF in the browser (each slide at its last step; nothing is uploaded) that
+fits a LinkedIn document post (one page size; warns past 300 pages or 100 MB).
+Its Video tab records the same choice of slides playing in real time (transitions and steps, at a chosen
+pace per step) with the browser's own tab capture: share this tab when the browser asks, and the recording is cropped
+to the stage where supported (Chromium) and encoded as WebM (MP4 only where the browser cannot record WebM). Band
+sound and the recorded voice track are on by default; closed captions can be burned into the picture. With captions or
+voice each slide holds until its captions have aired and its voice has finished. Speech synthesis is not captured, so
+only slides with a recorded voice clip speak. Microphone mixes in your live narration from the input chosen under Mic
+(the browser asks for microphone permission once to list them; the choice is remembered). Chrome and controls hide during the recording; Esc or the browser's Stop
+sharing ends it early and keeps what was filmed. The finished video then plays in the dialog: Save video… asks where
+to save it (Chromium's save picker; other browsers download it to their downloads folder), Share… hands it to the
+system share sheet where supported, and Discard drops it.
 On touch screens, swipe left or right within a band, up or down between bands,
 and pinch in for the slide map. On phones the toolbar dims after a
 few idle seconds and brightens on any touch, key or focus. iPhone Safari offers no
@@ -202,7 +219,8 @@ The ordered slide list, with a one-sentence summary per slide, lives in
 The docs build (and dev server) adds it to the page's JSON-LD as `hasPart`
 entries with `#<id>` links, and inlines a `#<id>  <heading>` slide index in the
 head's `AGENT GUIDE` comment (which also explains the band/column layout,
-DOM and keys), so crawlers and agents can find a slide without running the deck; `src/lib/cracktro/` holds the parser and Astro integration.
+DOM and keys), so crawlers and agents can find a slide without running the deck; the cracktro skill's `build/` folder
+(`.github/skills/cracktro/build/`) holds the parser and Astro integration.
 
 The [daily Cracktro maintainer](../.github/workflows/daily-cracktro-maintainer.md)
 uses `copilot/claude-opus-5.5` to check for missing shipped features and outdated
@@ -242,12 +260,14 @@ a dependency-free script that sets `window.AW_OPS_VISUALS` for the deck. The
 homepage imports the same file at build time for its matching sections, so
 edit those diagrams in one place and keep them free of external references.
 The deck engine (stage, navigation dock, band headers, search, slide map, `#<id>`
-hashes, tours and animated background) lives in `public/cracktro/runtime.js`, a
+hashes, tours and animated background) lives in `public/cracktro/runtime.js` (a copy of
+the cracktro skill's `engine/runtime.js`; keep both identical), a
 talk-agnostic classic script that sets `window.CracktroDeck`. `deck.js` holds the
 talk's slides, styles, prompts, band themes and synth, and ends with
 `CracktroDeck.create({ slides, themes, bands, ... })`; another deck can reuse the
 runtime by loading `runtime.js` and calling `create` with its own slides. The
 API is declared in `public/cracktro/runtime.d.ts`; run `npm run check:cracktro`
+(it checks the skill's `engine/` copy)
 from `docs/` to type-check the runtime and its contract. The docs build runs
 this check too. The page needs no build or module loader and also works when
 opened from disk.

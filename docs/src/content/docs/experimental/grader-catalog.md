@@ -9,10 +9,11 @@ event is evidence about the observation it represents, not evidence that the
 collector saw every operation. A child invocation in the same trace is in
 scope; fetching another run is not.
 
-The [registry inventory](/gh-aw/experimental/grader-registry-inventory/) lists all 35 prior
-built-ins (10 default and 25 opt-in). It traces them to their implementation
-PRs and distinguishes documented research origins from later formula matches
-and project-defined measures. Their IDs and computations are unchanged.
+See the [Graders reference](/gh-aw/experimental/trace-graders/) for the current
+defaults and opt-ins. The [historical registry inventory](/gh-aw/experimental/grader-registry-inventory/)
+traces the 35 original built-ins to their implementation PRs and distinguishes
+documented research origins from later formula matches and project-defined
+measures.
 
 ## Reading the catalog
 
@@ -51,15 +52,10 @@ citation for a grader.
 | Persistence and effects | Conclusion records memory push outcomes. Safe-output executors can report an indeterminate outcome, staging or delegation; a request can fan out. | A saved memory is not a retrieval; a handler result is not a unique committed external effect. |
 | Lifecycle and budgets | Attempt IDs, layers and outcomes; optional start/end times; configured limits and some usage receipts; collector source counts and warnings | A configured limit is not spend. Completion claims are not verifier outcomes. A collected source count is not the number of events that occurred outside the recorder. |
 
-## Registered opt-in measurements
+## Registered recorded-session measurements
 
-These are **implementable** native built-ins. Enable by ID; for example:
-
-```yaml
-graders:
-  tool-result-coverage: {}
-  retry-duration-overhead: {}
-```
+These built-ins run by default. Results are unavailable when the required
+session evidence is missing.
 
 The shared event-type index is built once. `eventsOfSource` builds a path
 index only when needed. `sourceInventoryIssue` compares normalized rows with
@@ -77,7 +73,7 @@ metrics, specifying a threshold requires choosing a direction explicitly.
 | `subagent-fanout` / context | Count distinct observed direct child launches, requiring explicit comparable depth or a proven root relationship. Nested launches are not direct children. | Diagnostic; adapted, R3 Appendix C Table 17 (calls in a depth-one harness, now direct launches in one trace). |
 | `recursion-depth` / context | Maximum explicit comparable spawn depth on the observed launches, root = 0. No inference from elapsed time or tool nesting. | Diagnostic; inspired, R3 §4.3 Table 6 (recursion setting, not a reported achieved-depth statistic). |
 | `token-accounting-coverage` / evidence | Distinct identified agent-phase AWF proxy requests with valid recorded input **and** output counts / distinct identified recorded requests. A valid zero count is evidence. Not coverage of requests that never reached the log. | Maximize; native. |
-| `peak-context-tokens` / context | Maximum logical input tokens at dispatch among the recorded proxy requests. This is neither the configured context window nor cumulative or simultaneous usage. | Diagnostic; inspired, R3 §2 Figure 2 and Appendix C Table 18 (per-rollout input volume, not peak context). |
+| `peak-context-input-tokens` / context | Maximum logical input tokens at dispatch among the recorded proxy requests. This is neither the configured context window nor cumulative or simultaneous usage. Replaces the previous input-only definition of `peak-context-tokens`. | Diagnostic; inspired, R3 §2 Figure 2 and Appendix C Table 18 (per-rollout input volume, not peak context). |
 | `subagent-token-ratio` / context | Sum of logical input + output on explicitly child-attributed requests / sum on explicitly root- and child-attributed requests. Exclude the classifier; never add inclusive session or child totals. Shares measure caller declarations, not usefulness. | Diagnostic; adapted, R3 Appendix C Table 18 (token breakdown to a single-run share); inspired, R2 §6.4 p. 15, text accompanying Table 7 (child cost, not token share). |
 | `model-routing-call-count` / context | Count distinct recorded proxy request IDs with AWF-owned `routing_classification` purpose in a classified request population. No model is used to classify requests for the grader. | Diagnostic; inspired, R9 §§3.2–3.3: counts model-selection calls, not workflow-action choosers or gates. |
 | `model-routing-input-token-ratio` / context | Classifier logical input tokens / all logical input tokens on the classified proxy requests. A missing purpose is not generation. | Diagnostic; adapted, R9 §1 ¶2: same input-share idea, different decision and population. |
@@ -158,6 +154,9 @@ not change the behavior of the existing retry, loop or trajectory graders.
 
 ## Context and decision proposals
 
+The [Context Research Graders](/gh-aw/experimental/context-research-graders/)
+cover observed context lengths, compaction, and historical retrieval.
+
 The following are **instrumentation-required** except for the stated
 duplicates/exclusions. Volumes and structural counts are diagnostic.
 
@@ -168,7 +167,6 @@ duplicates/exclusions. Volumes and structural counts are diagnostic.
 | `root-agent-turns` | Count distinct finalized root-turn IDs in the observed root invocation chain. Copilot retains `assistant.turn_end.data.turnId` and can count unmarked root turns under its own adapter convention. The UAS extension does not affirm the root actor: changing only the producer label must not change a grade. Require explicit root invocation and turn bindings, including across resumes. `execution-step-count` counts requests. | Diagnostic; adapted, R3 Appendix C Table 16, one root instead of benchmark averages. |
 | `subtask-success-rate` | Independently verified pass verdicts / declared subtasks with known final verdict. A child process exit is not semantic success. Ground-truth benchmark scoring is excluded. | Adapted, R3 Appendix D.5 Table 19; requires a deterministic in-session criterion. |
 | `subagent-duration-ratio` | Length of union of observed child active intervals clipped to the root session interval / positive root wall duration. Avoid double-counting concurrency; terminal durations alone lack placement. | Inspired, R3 Appendix B.10 Tables 13–14 (whole rollout times, not child share). |
-| `compaction-count` | Count distinct committed compaction operation IDs. A start and end are one operation; some adapters record boundaries for both failed and completed operations. No known complete family implies no measured zero. | Inspired, R3 Appendix A.1: trigger versus applied compaction. |
 | `compaction-token-overhead` | Sum exclusive model tokens actually charged to distinct compaction requests, including charged failed attempts. Requires purpose and accounting links. Pre/post context reduction is not compute cost. | Inspired, R3 Appendix A.1; paper gives no cost formula. |
 | `decision-routing-overhead` | Cost of workflow chooser and existence-gate requests / cost of chooser, gate and generation requests, on a single recorded pricing basis. No live tariffs. | Adapted, R9 §§3.2–3.3, §4.3. |
 | `decision-call-count` | Count distinct transmitted chooser or existence-gate invocation IDs; excludes local predicates and model-selection classifiers. Needs explicit workflow invocation purpose. | Adapted, R9 §5.3. |

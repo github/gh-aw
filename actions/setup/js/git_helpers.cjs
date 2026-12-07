@@ -123,6 +123,43 @@ function execGitSyncResult(args, options = {}) {
 }
 
 /**
+ * @overload
+ * @param {string[]} args
+ * @param {import("node:child_process").ExecFileSyncOptionsWithStringEncoding} options
+ * @returns {string}
+ */
+/**
+ * @overload
+ * @param {string[]} args
+ * @param {import("node:child_process").ExecFileSyncOptionsWithBufferEncoding} [options]
+ * @returns {Buffer}
+ */
+/**
+ * Execute Git through execFileSync for callers that need Buffer output or its
+ * synchronous exception semantics. Shared defaults and non-interactive Git
+ * settings stay centralized here.
+ *
+ * @param {string[]} args
+ * @param {import("node:child_process").ExecFileSyncOptions} [options]
+ * @returns {Buffer|string}
+ */
+function execGitFileSync(args, options = {}) {
+  const env = options.env || process.env;
+  return childProcess.execFileSync("git", args, {
+    maxBuffer: gitCommandLimits.getStore()?.maxBuffer ?? 100 * 1024 * 1024,
+    timeout: gitCommandLimits.getStore()?.timeout ?? 60_000,
+    killSignal: "SIGKILL",
+    ...options,
+    env: {
+      ...env,
+      GIT_TERMINAL_PROMPT: env.GIT_TERMINAL_PROMPT ?? "0",
+      GCM_INTERACTIVE: env.GCM_INTERACTIVE ?? "Never",
+      GIT_ASKPASS: env.GIT_ASKPASS ?? "/bin/echo",
+    },
+  });
+}
+
+/**
  * Safely execute git command using spawnSync with args array to prevent shell injection.
  *
  * Hardened against indefinite hangs: always runs git with non-interactive
@@ -1027,6 +1064,7 @@ module.exports = {
   withGitRetry,
   execGitSync,
   execGitSyncResult,
+  execGitFileSync,
   execLocalGitSync,
   backfillCommitObjects,
   checkImplausibleShallowRange,

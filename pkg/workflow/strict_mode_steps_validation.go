@@ -17,7 +17,6 @@ import (
 	"os"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -97,7 +96,7 @@ func (c *Compiler) validateStepsSectionSecrets(frontmatter map[string]any, secti
 		}
 
 		unsafeSecretRefs = sliceutil.Deduplicate(unsafeSecretRefs)
-		sort.Strings(unsafeSecretRefs)
+		slices.Sort(unsafeSecretRefs)
 		return fmt.Errorf(
 			"strict mode: secrets expressions detected in '%s' section may be leaked to the agent job. Found: %s. "+
 				"Operations requiring secrets must be moved to a separate job outside the agent job, "+
@@ -108,7 +107,7 @@ func (c *Compiler) validateStepsSectionSecrets(frontmatter map[string]any, secti
 
 	// Non-strict mode: emit a warning for all secrets.
 	allSecretRefs = sliceutil.Deduplicate(allSecretRefs)
-	sort.Strings(allSecretRefs)
+	slices.Sort(allSecretRefs)
 	strictModeValidationLog.Printf("Emitting non-strict warning for %d unique secret reference(s) in %s section", len(allSecretRefs), sectionName)
 	warningMsg := fmt.Sprintf(
 		"Warning: secrets expressions detected in '%s' section may be leaked to the agent job. Found: %s. "+

@@ -5,12 +5,12 @@ Load when a change touches `runtime.js` (frame loop, background, transitions), a
 ## Run
 
 ```bash
-npm --prefix docs run perf:cracktro                      # whole deck, ~9 min, exit 0 pass / 1 budget exceeded / 2 tool error
-npm --prefix docs run perf:cracktro -- --slides security,dreaming --revisits 1   # changed slides only (ids from slides.md)
-npm --prefix docs run test:cracktro-perf                 # guard regression test on a runaway fixture deck
+node .github/skills/cracktro/perf/perf.mjs                # whole deck, ~9 min, exit 0 pass / 1 budget exceeded / 2 tool error
+node .github/skills/cracktro/perf/perf.mjs --slides security,dreaming --revisits 1   # changed slides only (ids from slides.md)
+node --test .github/skills/cracktro/perf/perf.test.mjs   # guard regression test on a runaway fixture deck (perf/fixture.html)
 ```
 
-- Dependency-free Node (`docs/scripts/cracktro-perf.mjs`): serves `docs/public`, drives the real deck in headless Chrome over the DevTools pipe at 1920x1080, DPR 1.
+- Dependency-free Node (`perf/perf.mjs`; gh-aw aliases: `npm --prefix docs run perf:cracktro`, `test:cracktro-perf`): serves the layout's `serve` and opens its deck (`--root DIR --path /page.html` override; without both, a missing or invalid `.github/cracktro.md` exits 2), drives the real deck in headless Chrome over the DevTools pipe at 1920x1080, DPR 1.
 - Browser: needs Chrome or Chromium; `--chrome PATH` or `CHROME_PATH`, else `/usr/bin/chromium-browser`, `/usr/bin/chromium`, `google-chrome`, macOS Chrome/Chromium. Extra launch flags: repeat `--chrome-arg=...` or set `CRACKTRO_PERF_CHROME_ARGS`.
 - No browser, or launch blocked (sandbox denial, crash, exit 2): stop and report the guard as not run with the error line. Never install another browser, weaken its sandbox, or retry by another route.
 - Progress: one line per slide (`ok|FAIL i/N #id ...`), one per phase and per completed revisit, and a `… <elapsed>s <phase>` heartbeat every `--heartbeat` ms (5000; 0 disables) naming slide `i/N` and revisit `r/R`. No line for well over 5 s means a hang. Each Chrome command fails after `--cdp-timeout` ms (60000); errors name the phase and elapsed time.
@@ -42,5 +42,5 @@ Thresholds are runaway bounds, not tuning targets. Change a default only with me
 - Web Animations (`el.animate`), `setInterval`, `setTimeout` chains and rAF loops are not paused: drive them from `tick` (runs only for the current slide), or stop them when `enter` runs again and keep them bounded.
 - The background canvas renders base fill and glows at quarter resolution and repaints the grid only when its size, angle or colour changes; keep any new full-screen drawing cached or low-resolution.
 - Canvas `shadowBlur` re-blurs the shape's whole bounding box on every draw, in software on the main thread. Bake static glows once into an offscreen sprite and `drawImage` it; for moving or rotating outlines draw the glow as faint wider strokes (#supply-chain-hardening does both).
-- Never loop a CSS animation of `box-shadow`, `text-shadow` or a `blur()`/`drop-shadow()` filter: every frame re-rasterizes the glow. Draw it once in its own layer (a pseudo-element, or an SVG behind or masked over the diagram) and pulse only `opacity`; cross-fade two layers when the glow changes size (#need-to-know-enclaves, #safety-and-control). `talk.spec.ts` rejects such loops.
+- Never loop a CSS animation of `box-shadow`, `text-shadow` or a `blur()`/`drop-shadow()` filter: every frame re-rasterizes the glow. Draw it once in its own layer (a pseudo-element, or an SVG behind or masked over the diagram) and pulse only `opacity`; cross-fade two layers when the glow changes size (#need-to-know-enclaves). `talk.spec.ts` rejects such loops.
 - After a fix: `node --check` edited deck files, rerun the guard on the affected slides, then the whole deck, and capture `.stage` screenshots of changed slides (SKILL.md Preview loop).

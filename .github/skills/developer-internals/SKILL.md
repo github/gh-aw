@@ -17,6 +17,10 @@ Use this reference when working on the gh-aw compiler internals, validation syst
 - [YAML Compatibility](#yaml-compatibility)
 - [MCP Logs Guardrail](#mcp-logs-guardrail)
 
+For new built-in graders or grading-semantic changes, follow
+[grader-integration](../grader-integration/SKILL.md) for JavaScript/Go wiring,
+parity tests, packaging, specification, and reference updates.
+
 ## Validation Architecture
 
 The validation system ensures workflow configurations are correct, secure, and compatible with GitHub Actions before compilation.
@@ -210,7 +214,10 @@ in-memory unified-session array. Reuse `createSessionLookups(session)` from
 `actions/setup/js/grader_session.cjs` for statistics, typed event lookups,
 correlated tool calls, scoped call indexes, and trajectory projections.
 Keep file I/O at the collection/replay boundary, never inside graders.
-Ten fast built-ins are enabled by default; expensive analyses require opt-in.
+The compiler and runtime share `actions/setup/js/default_graders.json`.
+Graders requiring reference data or workflow-specific configuration remain
+opt-in. Keep trajectory work bounded and benchmark the combined grading cost
+before enabling more expensive defaults.
 
 Custom syntax is `graders.<distinct-id>.script`, a synchronous JavaScript body
 receiving immutable `session`, `config`, and `helpers` snapshots. Ordinary IDs

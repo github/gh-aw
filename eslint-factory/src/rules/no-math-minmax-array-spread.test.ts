@@ -228,7 +228,12 @@ const largest = Math.max(...values);`,
       invalid: [
         {
           code: `const smallest = Math.min(...values);`,
-          errors: [{ messageId: "noMathMinMaxArraySpread" }],
+          errors: [
+            {
+              message:
+                "Avoid Math.min(...values) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(values).reduce((a, b) => Math.min(a, b), Infinity)` instead — the `Infinity` initializer preserves the same result as `Math.min(...values)` on an empty iterable.",
+            },
+          ],
         },
         {
           code: `const largest = Math.max(...values);`,
@@ -249,6 +254,24 @@ const largest = Math.max(...values);`,
         {
           code: `const smallest = Math.min(...runs.map(run => run.duration).filter(Boolean));`,
           errors: [{ messageId: "noMathMinMaxArraySpread" }],
+        },
+        {
+          code: `Math.min(...map.values());`,
+          errors: [
+            {
+              message:
+                "Avoid Math.min(...map.values()) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(map.values()).reduce((a, b) => Math.min(a, b), Infinity)` instead — the `Infinity` initializer preserves the same result as `Math.min(...map.values())` on an empty iterable.",
+            },
+          ],
+        },
+        {
+          code: `Math.max(...generator());`,
+          errors: [
+            {
+              message:
+                "Avoid Math.max(...generator()) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(generator()).reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max(...generator())` on an empty iterable.",
+            },
+          ],
         },
         {
           code: `const largest = Math.max(...[...values]);`,
@@ -302,11 +325,11 @@ const largest = Math.max(...values);`,
       ],
       invalid: [
         {
-          code: `Math.max(...new Set(values));`,
+          code: `Math.max(...new Set(xs));`,
           errors: [
             {
               message:
-                "Avoid Math.max(...new Set(values)) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(new Set(values)).reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max(...new Set(values))` on an empty iterable.",
+                "Avoid Math.max(...new Set(xs)) — spreading an iterable of unknown size can throw `RangeError: Maximum call stack size exceeded`. Use `Array.from(new Set(xs)).reduce((a, b) => Math.max(a, b), -Infinity)` instead — the `-Infinity` initializer preserves the same result as `Math.max(...new Set(xs))` on an empty iterable.",
             },
           ],
         },

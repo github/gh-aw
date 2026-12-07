@@ -31,6 +31,15 @@ test("published model-routing data documents observe and the boolean opt-out", (
   assert.deepEqual(generated.children.learning.enum, ["observe", false]);
 });
 
+test("engine model-routing autocomplete lists only the cost goal", () => {
+  const generated = autocompleteData.root.engine.children["model-routing"];
+  const published = publishedData.root.engine.children["model-routing"];
+
+  assert.deepEqual(published, generated, "published engine.model-routing autocomplete must match the generator");
+  assert.deepEqual(published.children.goal.enum, ["cost"]);
+  assert.doesNotMatch(published.children.goal.desc, /cost-speed/);
+});
+
 test("other safe-output entries retain shallow completion data", () => {
   assert.equal(autocompleteData.root["safe-outputs"].children["create-pull-request"].children, undefined);
 });

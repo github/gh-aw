@@ -79,6 +79,7 @@ func TestSecretsCommandStructure(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			cmd := tt.commandCreator()
 			require.NotNil(t, cmd, "Command should not be nil")
 		})

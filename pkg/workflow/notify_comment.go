@@ -223,11 +223,21 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_SAFE_JOB_NAMES: %q\n", namesJSON), buildUsageSafeJobResultsEnv(safeJobNames, data.SafeOutputs.Jobs))
 	}
 	usageEnv = append(usageEnv, buildUsageDetectionEnv(IsDetectionJobEnabled(data.SafeOutputs))...)
+	if systemPromptMode(data) != "" {
+		usageEnv = append(usageEnv, "          GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: "+systemPromptAgentMode+"\n")
+	}
+	prefix := artifactPrefixExprForDownstreamJob(data)
+	if !data.GHES {
+		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_UAS_FILE_NAME: %s%s\n", prefix, constants.UnifiedSessionArtifactName))
+	}
 	steps = append(steps, buildUsageArtifactCollectionStep()...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
-	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), c.getActionPin, usageEnv...)...)
-	steps = append(steps, buildUsageArtifactUploadStep(artifactPrefixExprForDownstreamJob(data), usesExperimentsBroker(data), c.getActionPin)...)
+	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.LSPStructuralDiffs, c.getActionPin, usageEnv...)...)
+	steps = append(steps, buildUsageArtifactUploadStep(prefix, usesExperimentsBroker(data), c.getActionPin)...)
+	if !data.GHES {
+		steps = append(steps, buildUnifiedSessionArtifactUploadStep(prefix, c.getActionPin)...)
+	}
 	if data.AdmissionEnabled {
 		if err := validateAdmissionWorkflowHashes(data); err != nil {
 			return nil, err
@@ -506,6 +516,21 @@ func buildUsageArtifactUploadStep(prefix string, broker bool, pinAction func(str
 	return steps
 }
 
+func buildUnifiedSessionArtifactUploadStep(prefix string, pinAction func(string) string) []string {
+	return []string{
+		"      - name: Upload unified agentic session artifact\n",
+		"        if: always() && steps.generate_usage.outputs.uas_path != ''\n",
+		"        continue-on-error: true\n",
+		fmt.Sprintf("        uses: %s\n", pinAction("actions/upload-artifact")),
+		"        with:\n",
+		fmt.Sprintf("          name: %s%s\n", prefix, constants.UnifiedSessionArtifactName),
+		"          path: ${{ steps.generate_usage.outputs.uas_path }}\n",
+		"          archive: false\n",
+		"          if-no-files-found: error\n",
+		"          overwrite: true\n",
+	}
+}
+
 func buildUsageArtifactUploadPathLines(prefix string, broker bool) []string {
 	lines := []string{
 		"        with:\n",
@@ -589,12 +614,13 @@ func buildUsageSafeJobResultsEnv(safeJobNames []string, jobs map[string]*SafeJob
 }
 
 func buildUsageActivityGenerationStep(hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, extraEnv ...string) []string {
-	return buildUsageActivityGenerationStepWithCondition("always()", hasAdmission, hasDailyAICGuardrail, reuseJobDurations, pinAction, extraEnv...)
+	return buildUsageActivityGenerationStepWithCondition("always()", hasAdmission, hasDailyAICGuardrail, reuseJobDurations, false, pinAction, extraEnv...)
 }
 
-func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmission, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string, extraEnv ...string) []string {
+func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmission, hasDailyAICGuardrail, reuseJobDurations, structuralDiffs bool, pinAction func(string) string, extraEnv ...string) []string {
 	steps := []string{
 		"      - name: Generate usage activity summary and unified session\n",
+		"        id: generate_usage\n",
 		"        if: " + condition + "\n",
 		"        continue-on-error: true\n",
 		fmt.Sprintf("        uses: %s\n", pinAction("actions/github-script")),
@@ -621,6 +647,9 @@ func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmissio
 			"          GH_AW_DAILY_AI_CREDITS_THRESHOLD: ${{ needs.activation.outputs.daily_ai_credits_threshold }}\n",
 		)
 	}
+	if structuralDiffs {
+		env = append(env, "          GH_AW_STRUCTURAL_DIFFS_DIRECTORY: ${{ steps.download-structural-diffs.outcome == 'success' && steps.prepare-structural-diff-download.outputs.directory || '' }}\n")
+	}
 	if len(env) > 0 {
 		steps = append(steps, "        env:\n")
 		steps = append(steps, env...)
@@ -631,8 +660,11 @@ func buildUsageActivityGenerationStepWithCondition(condition string, hasAdmissio
 		fmt.Sprintf("            const { setupGlobals } = require('%s/setup_globals.cjs');\n", SetupActionDestination),
 		"            setupGlobals(core, github, context, exec, io, getOctokit);\n",
 		fmt.Sprintf("            const { main } = require('%s/generate_usage_artifacts.cjs');\n", SetupActionDestination),
-		"            await main();\n",
 	)
+	if structuralDiffs {
+		return append(steps, "            await main({ structuralDiffs: { directory: process.env.GH_AW_STRUCTURAL_DIFFS_DIRECTORY } });\n")
+	}
+	steps = append(steps, "            await main();\n")
 	return steps
 }
 

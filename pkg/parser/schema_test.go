@@ -4,10 +4,101 @@ package parser
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"strings"
 	"testing"
 )
+
+func TestValidateMainWorkflowFrontmatterRejectsLegacyGitHubRepos(t *testing.T) {
+	schema, err := getCompiledMainWorkflowSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []any{nil, "public", []any{"owner/repo"}, true, map[string]any{}} {
+		frontmatter := map[string]any{
+			"on": "workflow_dispatch", "tools": map[string]any{
+				"github": map[string]any{"repos": value, "min-integrity": "approved"},
+			},
+		}
+		if err := schema.Validate(frontmatter); err == nil {
+			t.Errorf("repos=%v: expected raw schema rejection", value)
+		}
+		err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "workflow.md")
+		if err == nil {
+			t.Errorf("repos=%v: expected schema rejection", value)
+		}
+		if !errors.Is(err, ErrRemovedGitHubRepos) {
+			t.Errorf("repos=%v: expected migration guidance, got %v", value, err)
+		}
+		delete(frontmatter, "on")
+		if err := ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter, "shared.md"); !errors.Is(err, ErrRemovedGitHubRepos) {
+			t.Errorf("shared repos=%v: expected migration guidance, got %v", value, err)
+		}
+	}
+}
+
+func TestValidateFrontmatterRejectsCostSpeedModelRoutingGoal(t *testing.T) {
+	schema, err := getCompiledMainWorkflowSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name      string
+		engine    map[string]any
+		wantField string
+	}{
+		{
+			name: "engine.model-routing",
+			engine: map[string]any{
+				"id": "copilot",
+				"model-routing": map[string]any{
+					"goal": "cost-speed",
+					"mode": "balanced",
+				},
+			},
+			wantField: "engine.model-routing.goal",
+		},
+		{
+			name: "engine.pi.model-routing",
+			engine: map[string]any{
+				"pi": map[string]any{
+					"model-routing": map[string]any{
+						"goal": "cost-speed",
+						"mode": "balanced",
+					},
+				},
+			},
+			wantField: "engine.pi.model-routing.goal",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			frontmatter := map[string]any{"on": "workflow_dispatch", "engine": tc.engine}
+			if err := schema.Validate(frontmatter); err == nil {
+				t.Errorf("expected raw schema rejection for cost-speed")
+			}
+			err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "workflow.md")
+			if err == nil || !strings.Contains(err.Error(), tc.wantField) || !strings.Contains(err.Error(), "not an alias for cost") {
+				t.Errorf("main workflow expected migration guidance mentioning %s, got %v", tc.wantField, err)
+			}
+			delete(frontmatter, "on")
+			err = ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter, "shared.md")
+			if err == nil || !strings.Contains(err.Error(), tc.wantField) || !strings.Contains(err.Error(), "not an alias for cost") {
+				t.Errorf("shared workflow expected migration guidance mentioning %s, got %v", tc.wantField, err)
+			}
+		})
+	}
+	valid := map[string]any{
+		"on": "workflow_dispatch",
+		"engine": map[string]any{
+			"id":            "copilot",
+			"model-routing": map[string]any{"goal": "cost", "mode": "balanced"},
+		},
+	}
+	if err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(valid, "workflow.md"); err != nil {
+		t.Fatalf("expected goal: cost to remain valid, got %v", err)
+	}
+}
 
 func TestValidateMainWorkflowFrontmatter_CheckoutAllowPrivateRepos(t *testing.T) {
 	for _, value := range []any{true, false, nil, "true", 1, "${{ vars.ALLOW_PRIVATE_REPOS }}"} {
@@ -1358,6 +1449,120 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_LSPConfig(t *testi
 	}
 }
 
+func TestWorkflowLSPToolsSchema(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		fields  string
+		wantErr bool
+	}{
+		{
+			name: "structural diffs without agent access",
+			fields: `tools:
+  lsp:
+    languages: [go, typescript, javascript, markdown, yaml]
+    agent: false
+    structural-diffs: true
+`,
+		},
+		{
+			name: "server-only migration",
+			fields: `tools:
+  lsp:
+    agent: true
+    servers:
+      yaml:
+        command: yaml-language-server
+        args: [--stdio]
+        fileExtensions: {".yml": yaml}
+        version: "1.15.0"
+`,
+		},
+		{
+			name:   "language registry can grow",
+			fields: "tools: {lsp: {languages: [future-language]}}\n",
+		},
+		{
+			name:   "refactor accepts a boolean opt-in",
+			fields: "tools: {lsp: {languages: [typescript], mcp: true, refactor: true}}\n",
+		},
+		{
+			name:   "legacy with unrelated tools",
+			fields: "lsp: {}\ntools: {edit: false}\n",
+		},
+		{
+			name:    "mixed configuration",
+			fields:  "lsp: {}\ntools: {lsp: {agent: false}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "languages must be an array",
+			fields:  "tools: {lsp: {languages: go}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "languages must be strings",
+			fields:  "tools: {lsp: {languages: [go, 42]}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "agent must be boolean",
+			fields:  "tools: {lsp: {agent: 'false'}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "refactor must be boolean",
+			fields:  "tools: {lsp: {refactor: 'true'}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "structural diffs must be boolean",
+			fields:  "tools: {lsp: {structural-diffs: 'true'}}\n",
+			wantErr: true,
+		},
+		{
+			name:   "structural diff file filters",
+			fields: "tools: {lsp: {structural-diff: {includes: ['src/**/*.ts'], excludes: ['**/*.generated.ts']}}}\n",
+		},
+		{
+			name:    "structural diff file filters must be lists of strings",
+			fields:  "tools: {lsp: {structural-diff: {includes: 'src/**', excludes: [true]}}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "unknown structural diff file filter",
+			fields:  "tools: {lsp: {structural-diff: {ignore: ['generated/**']}}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "structural-diff must be an object",
+			fields:  "tools: {lsp: {structural-diff: true}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "missing server extensions",
+			fields:  "tools: {lsp: {servers: {yaml: {command: yaml-language-server}}}}\n",
+			wantErr: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			result, err := ExtractFrontmatterFromContent("---\n" + tc.fields + "---\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ValidateIncludedFileFrontmatterWithSchemaAndLocation(result.Frontmatter, "shared.md"); (err != nil) != tc.wantErr {
+				t.Errorf("included workflow validation error = %v, want error: %t", err, tc.wantErr)
+			}
+			result.Frontmatter["on"] = "push"
+			if err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(result.Frontmatter, "workflow.md"); (err != nil) != tc.wantErr {
+				t.Errorf("main workflow validation error = %v, want error: %t", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_MaxLimitsAllowExpressions(t *testing.T) {
 	t.Parallel()
 
@@ -2534,6 +2739,63 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPGitHubAppAudie
 	err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-github-app-audience-accept-schema-test.md")
 	if err != nil {
 		t.Fatalf("expected observability.otlp.github-app.audience to pass schema validation (it is the credential-less OIDC audience field), got: %v", err)
+	}
+}
+
+func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation_OTLPMetricsAndAzureIdentity(t *testing.T) {
+	frontmatter := map[string]any{
+		"name": "OTLP metrics and Azure workload identity",
+		"on": map[string]any{
+			"issues": map[string]any{"types": []any{"opened"}},
+		},
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"metrics-endpoint": "https://metrics.example.com/v1/metrics",
+				"endpoint":         "https://traces.example.com/v1/traces",
+				"workload-identity": map[string]any{
+					"provider":        "azure",
+					"azure-tenant-id": "${{ vars.AZURE_TENANT_ID }}",
+					"azure-client-id": "${{ vars.AZURE_CLIENT_ID }}",
+					"azure-cloud":     "${{ vars.AZURE_CLOUD }}",
+				},
+			},
+		},
+	}
+
+	err := ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-metrics-azure-schema-test.md")
+	if err != nil {
+		t.Fatalf("expected metrics URL and Azure workload identity configuration to pass schema validation, got: %v", err)
+	}
+
+	workloadIdentity := frontmatter["observability"].(map[string]any)["otlp"].(map[string]any)["workload-identity"].(map[string]any)
+	otlp := frontmatter["observability"].(map[string]any)["otlp"].(map[string]any)
+	delete(otlp, "metrics-endpoint")
+	otlp["endpoint"] = map[string]any{
+		"url":         "https://traces.example.com/v1/traces",
+		"metrics-url": "https://metrics.example.com/v1/metrics",
+	}
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-per-endpoint-metrics-schema-test.md")
+	if err != nil {
+		t.Fatalf("expected per-endpoint metrics-url to pass schema validation, got: %v", err)
+	}
+	otlp["metrics-endpoint"] = "https://metrics.example.com/v1/metrics"
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-metrics-endpoint-array-rejected-schema-test.md")
+	if err == nil {
+		t.Fatal("expected top-level metrics-endpoint with object endpoint form to fail schema validation")
+	}
+	delete(otlp, "metrics-endpoint")
+
+	workloadIdentity["azure-scope"] = "https://monitor.azure.com/.default"
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "otlp-azure-removed-scope-schema-test.md")
+	if err == nil {
+		t.Fatal("expected removed Azure workload identity azure-scope to fail schema validation")
+	}
+	delete(workloadIdentity, "azure-scope")
+
+	delete(workloadIdentity, "azure-client-id")
+	err = ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "/tmp/gh-aw/otlp-azure-missing-client-id-schema-test.md")
+	if err == nil {
+		t.Fatal("expected Azure workload identity without azure-client-id to fail schema validation")
 	}
 }
 

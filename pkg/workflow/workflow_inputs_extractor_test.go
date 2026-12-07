@@ -36,6 +36,29 @@ func TestExtractInputsFromParsedWorkflow_TriggerAware(t *testing.T) {
 	assert.NotContains(t, callInputs, "environment")
 }
 
+func TestExtractInputsFromMarkdown_Constants(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "defaults.md"), []byte("---\nconstants:\n  model: &model gpt-5\n---\n"), 0600))
+	path := filepath.Join(dir, "agent.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+imports: [defaults.md]
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        type: string
+        default: *model
+---
+Prompt.
+`), 0600))
+	inputs, err := extractInputsFromMarkdown(path, "workflow_dispatch")
+	require.NoError(t, err)
+	require.Equal(t, "gpt-5", inputs["model"].(map[string]any)["default"])
+	dispatch, err := mdHasWorkflowDispatch(path)
+	require.NoError(t, err)
+	require.True(t, dispatch)
+}
+
 func TestExtractInputsFromMarkdown_TriggerAware(t *testing.T) {
 	tmpDir := t.TempDir()
 	mdPath := filepath.Join(tmpDir, "worker.md")

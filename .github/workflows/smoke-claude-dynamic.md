@@ -69,7 +69,8 @@ post-steps:
       const launches = events.filter(event =>
         event.type === "tool.execution_start" &&
         event.data?.toolName === "Workflow" &&
-        event.data.input?.name === "smoke-claude-dynamic" &&
+        (event.data.input?.name === "smoke-claude-dynamic" ||
+          event.data.input?.scriptPath === script) &&
         event.data.input.args?.runId === process.env.SMOKE_RUN_ID
       );
       assert.ok(launches.length > 0, "Claude must invoke the saved script through the native Workflow tool");
@@ -89,6 +90,8 @@ post-steps:
         "Verified trusted activation packaging, recursive hidden-file restoration, " +
         "native Workflow invocation, fixture contents, and run-ID argument propagation.\n");
       NODE
+features:
+  system-prompt: lazy
 ---
 
 # Claude Dynamic Workflow Smoke Test

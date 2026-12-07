@@ -8,7 +8,7 @@ const { OPERATIONS_PER_COMMIT } = require("./work_queue_limits.cjs");
 const { dependencyStatus, resultReferences } = require("./work_queue_graph.cjs");
 const { openClaim } = require("./work_queue_replay.cjs");
 
-const DISPATCH_PARAMETERS = ["pool", "max_claims", "max_dispatches", "concurrency", "per_account_limit", "profiles"];
+const DISPATCH_PARAMETERS = ["pool", "max_claims", "max_dispatches", "concurrency", "profiles"];
 
 function fifoCompare(a, b) {
   return a.position.commit - b.position.commit || a.position.operation - b.position.operation;
@@ -20,7 +20,6 @@ function validateDispatchParameters(parameters) {
   integer(parameters.max_claims, 1, OPERATIONS_PER_COMMIT, "max_claims");
   integer(parameters.max_dispatches, 1, OPERATIONS_PER_COMMIT, "max_dispatches");
   integer(parameters.concurrency, 1, 4096, "concurrency");
-  integer(parameters.per_account_limit, 0, 4096, "per_account_limit");
   if (!parameters.profiles || typeof parameters.profiles !== "object" || Array.isArray(parameters.profiles)) throw queueError("request_invalid", "dispatch_next requires worker profiles");
 }
 
@@ -47,21 +46,11 @@ function eligibleWork(state, pool, profiles = undefined) {
   return eligible.sort((a, b) => a.priority - b.priority || fifoCompare(a, b));
 }
 
-/**
- * Occupied slots and open Claims per fairness key of one pool. Each open Claim holds exactly
- * one non-closed Dispatch, so one pass over open Claims gives both.
- */
+/** Open Claims of one pool. Each open Claim holds exactly one non-closed Dispatch. */
 function poolOccupancy(state, pool) {
   let occupied = 0;
-  const accounts = new Map();
-  for (const claim of state.claims.values()) {
-    if (claim.state !== "open") continue;
-    const work = state.works.get(claim.work_id);
-    if (work.pool !== pool) continue;
-    occupied++;
-    accounts.set(work.fairness_key, (accounts.get(work.fairness_key) ?? 0) + 1);
-  }
-  return { occupied, accounts };
+  for (const claim of state.claims.values()) if (claim.state === "open" && state.works.get(claim.work_id).pool === pool) occupied++;
+  return occupied;
 }
 
 /** Whether the pool holds any available Work, eligible or not; stops at the first. */
@@ -73,22 +62,22 @@ function hasAvailableWork(state, pool) {
 /**
  * Plan the Claims of one dispatch_next request. Pure: the projection is never mutated.
  * @param {any} state
- * @param {{pool: string, max_claims: number, max_dispatches: number, concurrency: number, per_account_limit: number, profiles: Record<string, {workflow: string}>}} parameters
+ * @param {{pool: string, max_claims: number, max_dispatches: number, concurrency: number, profiles: Record<string, {workflow: string}>}} parameters
  * @param {string} requestId
  * @returns {{operations: Array<{kind: "Claim", work_id: string, claim_id: string, dispatch_id: string, handle: string}>, dispatches: string[], reason: string}}
  */
 function planDispatch(state, parameters, requestId) {
   validateDispatchParameters(parameters);
   identity(requestId, "request ID");
-  const { pool, concurrency, per_account_limit: perAccountLimit } = parameters;
+  const { pool, concurrency } = parameters;
   const limit = Math.min(parameters.max_claims, parameters.max_dispatches);
-  const occupancy = poolOccupancy(state, pool);
+  let occupied = poolOccupancy(state, pool);
   const eligible = eligibleWork(state, pool, parameters.profiles);
   /** @type {Array<{kind: "Claim", work_id: string, claim_id: string, dispatch_id: string, handle: string}>} */
   const operations = [];
   let reason = eligible.length ? "prefix_complete" : hasAvailableWork(state, pool) ? "no_eligible_work" : "no_work";
   for (const work of eligible) {
-    if (occupancy.occupied >= concurrency) {
+    if (occupied >= concurrency) {
       reason = "capacity_blocked";
       break;
     }
@@ -96,15 +85,8 @@ function planDispatch(state, parameters, requestId) {
       reason = "claim_budget_reached";
       break;
     }
-    const held = occupancy.accounts.get(work.fairness_key) ?? 0;
-    if (perAccountLimit > 0 && held >= perAccountLimit) {
-      reason = "account_capacity_blocked";
-      continue;
-    }
     operations.push({ kind: "Claim", work_id: work.work_id, ...claimIdentity(requestId, work.work_id) });
-    occupancy.occupied++;
-    occupancy.accounts.set(work.fairness_key, held + 1);
-    if (reason === "account_capacity_blocked") reason = "prefix_complete";
+    occupied++;
   }
   log.debug("dispatch.plan.complete", { claims: operations.length, eligible: eligible.length, reason });
   return { operations, dispatches: operations.map(operation => operation.dispatch_id), reason };

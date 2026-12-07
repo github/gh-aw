@@ -963,7 +963,7 @@ func TestExternalDetectorCodexConfigModelProviderAtRoot(t *testing.T) {
 }
 
 // TestExternalDetectorCodexFirewallDomains verifies that the Codex external detection
-// path retains concrete API transport without implicitly allowing vendor auth/telemetry.
+// path uses proxy inference without inheriting direct vendor access.
 func TestExternalDetectorCodexFirewallDomains(t *testing.T) {
 	for _, tt := range []struct {
 		name, provider string
@@ -1048,15 +1048,15 @@ Test workflow`, tt.provider, network, tt.provider)
 					t.Errorf("Codex external detector must not allow vendor parent %q", domain)
 				}
 			}
-			if got := strings.Contains(allowDomainsLine, strconv.Quote("api.openai.com")); got != (tt.provider == "openai") {
+			if got := strings.Contains(allowDomainsLine, strconv.Quote("api.openai.com")); got {
 				t.Errorf("OpenAI API transport allowed=%t for provider %q", got, tt.provider)
 			}
 			if tt.provider == "github" && strings.Contains(allowDomainsLine, strconv.Quote("api.githubcopilot.com")) {
 				t.Error("GitHub-hosted detector must not grant direct Copilot API egress")
 			}
 			for _, domain := range []string{"auth.openai.com", "ab.chatgpt.com"} {
-				if got := strings.Contains(allowDomainsLine, strconv.Quote(domain)); got != tt.vendorOptIn {
-					t.Errorf("vendor host %q allowed=%t, want %t", domain, got, tt.vendorOptIn)
+				if got := strings.Contains(allowDomainsLine, strconv.Quote(domain)); got {
+					t.Errorf("detector must not allow vendor host %q", domain)
 				}
 			}
 			if tt.vendorOptIn {
@@ -1077,7 +1077,7 @@ Test workflow`, tt.provider, network, tt.provider)
 	}
 }
 
-func TestCompiledCopilotDetectionNpmRegistryOptIn(t *testing.T) {
+func TestCompiledCopilotDetectionDoesNotInheritNpmRegistry(t *testing.T) {
 	for _, optIn := range []bool{false, true} {
 		t.Run(fmt.Sprintf("opt-in=%t", optIn), func(t *testing.T) {
 			network := "  allowed: []\n"
@@ -1121,8 +1121,8 @@ Test workflow
 			for _, rule := range rules {
 				allowed = allowed || awfDomainAllowsHost(rule, "registry.npmjs.org")
 			}
-			if allowed != optIn {
-				t.Fatalf("registry allowed = %t, want %t; rules: %v", allowed, optIn, rules)
+			if allowed {
+				t.Fatalf("inline detector must not inherit registry access; rules: %v", rules)
 			}
 			if optIn && !slices.Contains(firewallDomainRules(t, job, "blockDomains"), "npmjs.org") {
 				t.Fatal("expected registry parent block in detection AWF config")
@@ -1190,8 +1190,8 @@ func TestCommittedDefaultCopilotDetectionLockfileDoesNotAllowNpmRegistry(t *test
 
 // TestDetectionAndEvalsSidecarOutputUnchanged pins the sidecar-related output for
 // detection and evals runs. These runs have no MCP sidecars, so the MCP gateway
-// host, DIFC/CLI proxy host, and AWF network section must stay on the
-// non-isolated values even though the LLM gateway URL follows the AWF topology.
+// host and DIFC/CLI proxy host must stay on the non-isolated values even though
+// the LLM gateway URL follows the AWF topology. Detector egress remains restricted.
 func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 	cliTools := func() map[string]any { return map[string]any{"github": map[string]any{"mode": "cli"}} }
 	detectionData := buildThreatDetectionWorkflowData(&WorkflowData{AI: "copilot"}, "claude")
@@ -1278,9 +1278,12 @@ func TestDetectionAndEvalsSidecarOutputUnchanged(t *testing.T) {
 		if !strings.Contains(job, `awf-config.json`) {
 			t.Errorf("%s job must write an awf-config.json", name)
 		}
-		// Current main emits no network section at all in the compiled detection and
-		// evals awf-config.json (allowed domains are passed on the awf command line).
-		for _, forbidden := range []string{`\"network\":`, "--network-isolation", "GH_AW_NETWORK_ISOLATION", "MCP_GATEWAY_DOMAIN", "awmg-mcpg", "awmg-cli-proxy", "topologyAttach"} {
+		// An explicit empty allow-list enforces the detector policy without
+		// attaching MCP sidecars or changing their network topology.
+		if rules := firewallDomainRules(t, job, "allowDomains"); len(rules) != 0 {
+			t.Errorf("%s must retain an empty detector allow-list, got %v", name, rules)
+		}
+		for _, forbidden := range []string{"--network-isolation", "GH_AW_NETWORK_ISOLATION", "MCP_GATEWAY_DOMAIN", "awmg-mcpg", "awmg-cli-proxy", "topologyAttach"} {
 			if strings.Contains(job, forbidden) {
 				t.Errorf("%s job must not contain %q", name, forbidden)
 			}

@@ -220,17 +220,15 @@ type selectionFixture struct {
 		Nodes []struct {
 			Key      string   `json:"key"`
 			Priority int      `json:"priority"`
-			Account  string   `json:"account"`
 			Profile  string   `json:"profile"`
 			After    []string `json:"after"`
 		} `json:"nodes"`
 		Open       []string `json:"open"`
 		Parameters struct {
-			MaxClaims       int      `json:"max_claims"`
-			MaxDispatches   int      `json:"max_dispatches"`
-			Concurrency     int      `json:"concurrency"`
-			PerAccountLimit int      `json:"per_account_limit"`
-			Profiles        []string `json:"profiles"`
+			MaxClaims     int      `json:"max_claims"`
+			MaxDispatches int      `json:"max_dispatches"`
+			Concurrency   int      `json:"concurrency"`
+			Profiles      []string `json:"profiles"`
 		} `json:"parameters"`
 		Expected []string `json:"expected"`
 		Reason   string   `json:"reason"`
@@ -258,7 +256,6 @@ func TestSharedSelectionFixtures(t *testing.T) {
 			for _, node := range selection.Nodes {
 				work := testWork(t, node.Key, func(work *WorkDefinition) {
 					work.Priority = node.Priority
-					work.FairnessKey = node.Account
 					work.WorkerProfile = node.Profile
 					for _, key := range node.After {
 						work.DependsOn = append(work.DependsOn, Dependency{Kind: "work", WorkID: byKey[key].WorkID})
@@ -293,7 +290,7 @@ func TestSharedSelectionFixtures(t *testing.T) {
 			state, err := Replay(log)
 			require.NoError(t, err)
 			before := serializedProjection(t, state)
-			decision, err := PlanDispatch(state, DispatchParameters{Pool: "default", MaxClaims: selection.Parameters.MaxClaims, MaxDispatches: selection.Parameters.MaxDispatches, Concurrency: selection.Parameters.Concurrency, PerAccountLimit: selection.Parameters.PerAccountLimit, Profiles: profilesFor(selection.Parameters.Profiles)}, "request:selection-fixture")
+			decision, err := PlanDispatch(state, DispatchParameters{Pool: "default", MaxClaims: selection.Parameters.MaxClaims, MaxDispatches: selection.Parameters.MaxDispatches, Concurrency: selection.Parameters.Concurrency, Profiles: profilesFor(selection.Parameters.Profiles)}, "request:selection-fixture")
 			require.NoError(t, err)
 			require.Equal(t, before, serializedProjection(t, state), "planning never mutates the projection")
 			require.Equal(t, selection.Expected, nodeKeys(state, decision))

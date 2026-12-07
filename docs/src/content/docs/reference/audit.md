@@ -35,39 +35,48 @@ Top-level fields in `--json` output are stable; nested sub-fields may be extende
 
 By default a single-run audit renders a Comparison section against an earlier run of the same workflow. Use `--no-baseline` when that baseline is unrepresentative or to avoid the extra downloads. A `--no-baseline` result is never written to the audit cache, so it cannot suppress the Comparison section of a later default audit.
 
-### CycloneDX operational inventories
+### Operational inventories
 
-Full single-run audits write a run-specific `.obom.cdx.json` operational bill of
-materials (OBOM) in the run's output directory, including when reusing a cached
-report. Job- and step-only audits do not represent a full-run inventory.
+Full single-run audits write `run.obom.agbom.json`, an operational bill of
+materials (OBOM) in native [ACS Inspect AgBOM v0.1.0](https://github.com/GenAI-Security-Project/agent-control-standard/blob/900f6d7b2aa1d39a07e8e0de3e7fb53ef423cab4/docs/spec/inspect/README.md)
+JSON, including when reusing a cached report. Job- and step-only audits do not
+export a full-run inventory. A CycloneDX SBOM still describes compile-time
+dependencies; the [Unified Agent Session (UAS)](/gh-aw/specs/unified-agent-session-specification/)
+describes execution history; the AgBOM describes runtime components and usage.
+The [ACS AgBOM implementation specification](/gh-aw/specs/acs-agbom-implementation-specification/)
+defines the producer and consumer requirements for this export.
 
-The OBOM uses the [same CycloneDX 1.7 exporter](/gh-aw/reference/compilation-process/#cyclonedx-workflow-inventories)
-as `gh aw compile --sbom`. Unified Agent Session (UAS) evidence supplies observed
-engine versions, container digests, inference endpoints, model aliases, and
-execution-environment details when recorded. Declared dependencies are not
-promoted to observed dependencies merely because they appear in a lock file.
-Missing or unsupported evidence produces an explicitly incomplete inventory.
+Audit verifies the checkpoint on the original UAS bytes before projecting the
+inventory. A missing checkpoint is `unverified`; an invalid checkpoint prevents
+export. `verified` means the recorded digest, version, and event count matched
+those bytes, not that the execution was authenticated. An attacker who can
+rewrite both the session and its embedded checkpoint can produce another
+internally consistent artifact.
 
-Configured container pins alone do not prove execution. Runner-reported MCP
-gateway observations distinguish image-configuration digests from registry
-repository digests and carry `gh-aw:evidence-integrity=unverified`. Missing
-runtime evidence leaves the observed container inventory unresolved.
-Runner-environment observations describe the metadata-producing runner, not an
-attestation of the agent's host.
+| Previous CycloneDX OBOM fields | ACS AgBOM representation |
+| --- | --- |
+| Root component and run metadata | Stable `agent.agent_id`; `generated_at`; `x-gh-aw.execution` for workflow, run, job, session, compiler, and checkpoint fields when present |
+| Runtime component IDs and dependencies | Stable logical component IDs, registration provenance, and typed MCP server-to-tool and capability references; partial records use `x-gh-aw.partial_components` when mandatory ACS fields are unknown |
+| Declared/observed inventory | Component `x-gh-aw.declared` and `available`; `x-gh-aw.usage` identifies observed or used components independently |
+| Engine versions, inference and network endpoints, image digests, runner environment | `x-gh-aw.runtime_observations`, with endpoint origins or known API routes only; image configuration and registry digests remain distinct |
+| Incomplete compositions and missing evidence | `x-gh-aw.completeness` and `missing`; absent engine data does not imply that a component is unavailable |
+| Historical SBOM BOM-Link and lock binding | `x-gh-aw.execution.sbom_ref`, `sbom_sha256`, and `lock_sha256`; the companion is still `workflow.sbom.cdx.json` |
 
-Historical recovery uses immutable execution provenance to retrieve the exact
-workflow lock and its SBOM. Missing or stale SBOMs are regenerated from that lock,
-not from today's source or compiler defaults. The OBOM references the resulting
-SBOM through a CycloneDX BOM-Link. When the executed revision cannot be
-established or retrieved, that limitation remains explicit instead of substituting
-the current checkout or assuming that the run's head SHA is the workflow revision.
-Runner-reported UAS provenance is evidence, not a cryptographic attestation;
-server-recorded reusable-workflow revisions take precedence when available.
+`agbom_hash` follows ACS: SHA-256 of the complete RFC 8785 canonical document
+with only `agbom_hash` removed. It changes with execution provenance or generation
+time. For inventory comparison, `x-gh-aw.inventory_sha256` hashes a versioned
+projection of the agent and its declared or available components, including
+partial components. It excludes run identity, checkpoint, timestamps, and usage. Neither
+hash is inserted back into the UAS or SBOM.
 
-Inventories do not introduce workflow jobs, AI calls, or package installation.
-Endpoint credentials, query strings, and fragments are not exported. The OBOM
-describes recorded observations, not proof that every dependency was exercised
-or that the run was safe.
+For CAO and other consumers, read `run.obom.agbom.json` and validate its
+`agbom_version`. ACS AgBOM is the only supported operational inventory format;
+CycloneDX is reserved for SBOMs.
+Read `x-gh-aw.execution.uas_integrity` before using checkpoint provenance and
+use the inventory hash, not `agbom_hash`, to compare graph identity across runs.
+Ignore unknown extension fields. Audit uses the historical lock revision, never
+the current checkout, and validates native documents offline against the pinned
+schemas. This does not claim conformance to an ACS protocol profile.
 
 ### Durable session continuation
 
@@ -260,8 +269,8 @@ gh aw audit 1234567890 --artifacts work-queue --json
 The Observability Insights section includes `skill_activations` when skill-invocation evidence is found. Each entry reports the skill name, `status` (`invoked`), the detection `source` (`agent_output` or `log_parse`), and provenance fields in JSON output. This distinguishes skills that were merely installed from those actually invoked.
 
 The Graders section is present when the run recorded deterministic grader results.
-Ten fast built-ins run by default in conclusion, using the redacted in-memory
-unified session. The `graders` object in JSON output lists each grader (`id`,
+The [default built-ins](/gh-aw/experimental/trace-graders/#default-graders) run in
+conclusion using the redacted in-memory unified session. The `graders` object in JSON output lists each grader (`id`,
 `name`, `status`, `value`, `unit`, `passed`, and, when declared in the manifest,
 `direction` and `threshold`) plus aggregate counts: `total`, `passed`, `failed`,
 `error_count`, and `unavailable_count`. Results are read from the compact `usage`

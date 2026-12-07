@@ -48,7 +48,7 @@ These are levels, not model names. Two runs at the same level need not use the s
 
 An authored main-agent `model: auto` or `model: copilot/auto` is deprecated: on eligible workflows using AWF v0.29.21 or newer, it routes the same way as `model: router` (preserving GitHub Copilot inference for `copilot/auto` on Claude and Codex). Where routing does not apply (for example with `model-routing: false`, `engine.fallback-models`, `engine.model-catalog: false`, an incompatible model policy, a custom engine, or an older AWF pin), `auto` emits a deprecation warning. Run `gh aw fix --write` to rewrite eligible routed workflows to `model: router`; for non-routed workflows, omit `model` (with `model-routing: false`, and set `engine.model-provider: github` on Claude or Codex if migrating from `copilot/auto` to keep GitHub Copilot inference), or pin an explicit model or alias.
 
-The deprecated nested `engine.model-routing.goal: cost-speed` requires an AWF pin older than v0.29.17. With the default firewall, choose a cost-routing level explicitly; `cost-speed` is not an alias for `cost`.
+The retired nested `engine.model-routing.goal: cost-speed` option is no longer supported. Choose a cost-routing level explicitly (`model: router`, `router/economy`, `router/balanced`, or `router/robust`); `cost-speed` is not an alias for `cost`.
 
 ## A shortlist of models
 

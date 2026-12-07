@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 
@@ -39,12 +39,12 @@ var loadDomainSets = sync.OnceValues(func() (domainSets, error) {
 
 	// Pre-sort all domain lists once so lookup functions only need to copy, not sort.
 	for key := range sets.Ecosystems {
-		sort.Strings(sets.Ecosystems[key])
+		slices.Sort(sets.Ecosystems[key])
 	}
 	for key := range sets.EngineDefaults {
-		sort.Strings(sets.EngineDefaults[key])
+		slices.Sort(sets.EngineDefaults[key])
 	}
-	sort.Strings(sets.SanitizationDefaults)
+	slices.Sort(sets.SanitizationDefaults)
 
 	domainsLog.Printf("Loaded %d ecosystem categories and %d engine default domain sets", len(sets.Ecosystems), len(sets.EngineDefaults))
 	return sets, nil
@@ -458,7 +458,7 @@ func GetDomainEcosystem(domain string) string {
 	for ecosystem := range remainingSet {
 		remaining = append(remaining, ecosystem)
 	}
-	sort.Strings(remaining)
+	slices.Sort(remaining)
 	for _, ecosystem := range remaining {
 		domains := getEcosystemDomains(ecosystem)
 		for _, ecosystemDomain := range domains {
@@ -683,11 +683,12 @@ func GetAllowedDomainsForEngine(engine constants.EngineName, network *NetworkPer
 }
 
 // GetThreatDetectionAllowedDomains returns the minimal set of domains allowed for inline Copilot
-// threat detection. The "threat-detection" engine domain set includes the Copilot API endpoints
-// needed for threat analysis. It intentionally excludes package registries and
-// raw.githubusercontent.com. Inline detection handles npm registry opt-in separately; external
-// detectors do not use this metadata-validation path.
-// Any additional user-specified network.allowed entries are merged in (typically empty for detection).
+// threat detection. Model traffic uses the API proxy, so the "threat-detection" engine
+// domain set excludes direct vendor endpoints, package registries and
+// raw.githubusercontent.com. Excluding direct vendor access adds defense in depth:
+// the detector processes untrusted agent output, so its tools must not bypass proxy controls.
+// The bundled detector stages optional npm metadata on the runner.
+// Detector policy passes nil network permissions; other callers may merge additional entries.
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag.
 func GetThreatDetectionAllowedDomains(network *NetworkPermissions) string {
 	detectionDomains := copyEngineDefaultDomainSet(engineDefaultDomainSets["threat-detection"])

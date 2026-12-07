@@ -12,8 +12,8 @@ permissions:
   pull-requests: read
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 model: copilot/mai-code-1.1-flash
 strict: true
 timeout-minutes: 60
@@ -45,6 +45,8 @@ safe-outputs:
     max-patch-files: 10
     max-patch-size: 256
   noop:
+features:
+  system-prompt: lazy
 ---
 
 # Actions and AW Linter Factory

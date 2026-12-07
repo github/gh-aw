@@ -64,6 +64,7 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 				FileExtensions: map[string]string{".ts": "typescript"},
 				Version:        version,
 			}
+
 			data := &WorkflowData{LSP: map[string]LSPServerConfig{"TypeScript": config}}
 			err := NewCompiler().validateLSPSupport(data)
 			if version == unsupported {
@@ -77,6 +78,50 @@ func TestValidateTypeScriptLSPLockedVersion(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+		})
+	}
+}
+
+func TestValidateLSPInstallVersionWithoutTypeScript(t *testing.T) {
+	data := &WorkflowData{AI: "copilot", lspAgentConfigPath: "tools.lsp.servers", LSP: map[string]LSPServerConfig{
+		"yaml": {
+			Command:        "yaml-language-server",
+			FileExtensions: map[string]string{".yaml": "yaml"},
+			Version:        "latest",
+		},
+	}}
+	require.ErrorContains(t, NewCompiler().validateLSPSupport(data), "tools.lsp.servers.yaml.version")
+}
+
+func TestValidateJavaLSPProvisioning(t *testing.T) {
+	for _, tt := range []struct {
+		name, command, runsOn, version, wantError string
+		args                                      []string
+		install                                   bool
+	}{
+		{name: "built-in", command: javaLSPCommand, runsOn: "ubuntu-latest", install: true},
+		{name: "unpinned", command: javaLSPCommand, version: "1.64.0", wantError: "tools.lsp.servers.java.version"},
+		{name: "extra arguments", command: javaLSPCommand, args: []string{"-data"}, wantError: "tools.lsp.servers.java.args"},
+		{name: "Windows", command: javaLSPCommand, runsOn: "windows-latest", wantError: "requires a Linux runner"},
+		{name: "custom", command: "other-jdtls", runsOn: "windows-latest"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{AI: "copilot", RunsOn: tt.runsOn, lspAgentConfigPath: "tools.lsp.servers", LSP: map[string]LSPServerConfig{
+				"java": {Command: tt.command, Args: tt.args, Version: tt.version, FileExtensions: map[string]string{".java": "java"}},
+			}}
+			err := NewCompiler().validateLSPSupport(data)
+			if tt.wantError != "" {
+				require.ErrorContains(t, err, tt.wantError)
+				return
+			}
+			require.NoError(t, err)
+			steps := NewLSPManager(data.LSP).GenerateInstallSteps(data)
+			if tt.install {
+				require.Len(t, steps, 1)
+			} else {
+				require.Empty(t, steps)
+				require.Equal(t, "copilot", prependJavaLSPPath(data, "copilot"))
+			}
 		})
 	}
 }

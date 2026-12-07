@@ -164,7 +164,6 @@ func workSubmitCommand() *cobra.Command {
 	cmd.Flags().String("node-key", "root", "Nonempty node identity inside its graph")
 	cmd.Flags().String("pool", "default", "Scheduling pool")
 	cmd.Flags().Int("priority", 3, "Priority 1..5 (1 is dispatched first)")
-	cmd.Flags().String("fairness-key", "", "Account key for per_account_limit (default: one shared bucket)")
 	cmd.Flags().String("worker-profile", "", "Worker profile: the worker workflow ID (required)")
 	return cmd
 }
@@ -174,7 +173,6 @@ func workRunSubmitCommand(cmd *cobra.Command, _ []string) error {
 	key, _ := cmd.Flags().GetString("node-key")
 	pool, _ := cmd.Flags().GetString("pool")
 	priority, _ := cmd.Flags().GetInt("priority")
-	fairness, _ := cmd.Flags().GetString("fairness-key")
 	profile, _ := cmd.Flags().GetString("worker-profile")
 	if cmd.Flags().Changed("graph-id") && graph == "" || key == "" {
 		return errors.New("work_invalid: graph and node identities must be nonempty; omit --graph-id for the payload-hash default")
@@ -191,7 +189,7 @@ func workRunSubmitCommand(cmd *cobra.Command, _ []string) error {
 			return err
 		}
 	}
-	work, err := workqueue.NewWork(graph, key, pool, profile, fairness, priority, payload, nil)
+	work, err := workqueue.NewWork(graph, key, pool, profile, priority, payload, nil)
 	if err != nil {
 		return err
 	}

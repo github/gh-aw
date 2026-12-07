@@ -1,6 +1,6 @@
 # Slide patterns: layouts that work
 
-The patterns are generic: they work in any cracktro deck. Load this file before designing a new slide or reworking a weak one: pick the archetype that fits the message, study a reference slide, then reuse the technique, never the content (`SKILL.md` "Talk content to write yourself"). For slides that carry numbers, also load `data-stories.md` (research-backed rules for story arc, encoding, attention, animation, honesty and accessibility, plus data story recipes). House styles with full specs live elsewhere: `concept-style.md` (manifesto rows), `guide-style.md` (usage boards), `mechanics.md` (`EDGES`/`SEQ`/`LANE` flows, bands, columns), `brand.md` (colour, type), `perf.md` (animation cost).
+The patterns are generic: they work in any cracktro deck. Load this file before designing a new slide or reworking a weak one: pick the archetype that fits the message, study a reference slide, then reuse the technique, never the content (`SKILL.md` "Talk content to write yourself"). For slides that carry numbers, also load `data-stories.md` (research-backed rules for story arc, encoding, attention, animation, honesty and accessibility, plus data story recipes). For a workflow slide, run `storytelling.md` first: the thesis, beats and selected concept choose the archetype, and the metaphor reshapes it. House styles with full specs live elsewhere: `concept-style.md` (manifesto rows), `guide-style.md` (usage boards), `mechanics.md` (`EDGES`/`SEQ`/`LANE` flows, bands, columns), `brand.md` (colour, type), `perf.md` (animation cost).
 
 ## Reference deck: gh-aw
 
@@ -8,7 +8,7 @@ Every reference slide, prefix and helper below comes from the **GitHub Agentic W
 
 - Watch it: https://github.github.com/gh-aw/cracktro/ ; open a reference as `https://github.github.com/gh-aw/cracktro/#<id>` (→/Space steps through it).
 - Read it: `docs/public/cracktro/deck.js` in https://github.com/github/gh-aw (slide list `.github/skills/cracktro/slides.md`). Grep for the `// <Title>:` comment or the anchor in backticks; never read the file whole.
-- Runtime vs deck code: `h`, `letters`, `resetIndex`, `font`, `evidence`, `CracktroDeck.now()` and `CracktroDeck.reducedMotion()` come from `runtime.js` and exist in every deck. Everything else named here (`ico`/`OCTI`, `octicon`, `pickAgent`/`agDisc`, `polishLoop`, `xSvg`/`xStage`/`xEsc`, `sfx`, the `.slide-head`/`gd-`/`fm-`/`xsv`/`tp-`/`du-grow` CSS) is gh-aw deck code: reimplement the idea in your own `deck.js` under your own prefixes.
+- Runtime vs deck code: `h`, `letters`, `resetIndex`, `font`, `evidence`, `CracktroDeck.now()`, `CracktroDeck.reducedMotion()` and the agentic workflow kit `CracktroDeck.aw` (engines, Octicons, flow nodes, processes, concept slides and the base `fm-`/`cn-` CSS) come from `runtime.js` and exist in every deck. Everything else named here (`octicon`, `polishLoop`, `xSvg`/`xStage`/`xEsc`, `sfx`, the `.slide-head`/`gd-`/`xsv`/`du-grow` CSS) is gh-aw deck code: reimplement the idea in your own `deck.js` under your own prefixes.
 - Inside gh-aw, the reference slides are also your local `slides.md` rows; link them as `#<id>`.
 
 ## What every strong slide shares
@@ -22,25 +22,31 @@ Every reference slide, prefix and helper below comes from the **GitHub Agentic W
 
 ## Pick an archetype
 
+An archetype is the slide's skeleton and step engine (`layout` in the dossier). Inside a data archetype, choose
+the chart technique, composition and animation with `visual-language.md`; the same archetype can host many
+materially different visualizations.
+
 | Message | Archetype | gh-aw references (`#id` · prefix) |
 |---|---|---|
-| "This config causes that behaviour" | Code ↔ consequence split | `#actions-basics` `gha`, `#anatomy-of-a-workflow` `an`, `#reuse-your-ci` `cwa`, `#sandboxed-steps` `sbx` |
-| "Input is transformed into output" | Transform pipeline | `#turn-intent-to-workflow` `pfx`, `#compiler-normalization` `nz`, `#safe-outputs` `so` |
+| "This config causes that behaviour" | Code ↔ consequence split | `#actions-basics` `gha`, `#anatomy-of-a-workflow` `an`, `#reuse-your-ci` `cwa`, `#sandboxed-steps` `sbx`, `#github-native-governance` `gng` (lock lines stepped through the gates they meet) |
+| "Input is transformed into output" | Transform pipeline | `#turn-intent-to-workflow` `pfx`, `#compiler-normalization` `nz`, `#safe-outputs` `so`, `#supply-chain-hardening` `ch` (authored lines wired to the hardened jobs they compile into) |
 | "One entry point picks the right path" | Router / hub fan-out | `#agentic-workflows-router` `gdr`, `#model-routing` `mr`, `#adaptive-routing` `ar` |
 | "Agents and people hand work to each other" | Swimlane hand-off loop | `#event-driven-hand-offs`, `#daily-improvers`, `#terminal-stylist`, `#delight` (`polishLoop`) |
-| "Data crosses a trust boundary only here" | Boundary map with travelling packets | `#zero-secret-agents` `zs`, `#memory-with-a-history` `mhl`, `#distributed-tracing` `dtr`, `#github-app-permissions` |
+| "Data crosses a trust boundary only here" | Boundary map with travelling packets | `#safety-and-control` `sec`, `#memory-with-a-history` `mhl`, `#distributed-tracing` `dtr`, `#github-app-permissions` |
 | "An attack is tried and stopped" | Scenario console | `#agentic-attacks` `atk`, `#integrity-filtering` `igf` |
-| "Layers protect a core" | Physical metaphor on canvas | `#supply-chain-hardening` `ch-slide`, `#safety-and-control` `sec` |
+| "Layers protect a core" | Physical metaphor on canvas | No current reference slide |
 | "This line triggers this rule and this fix" | Trace across panels | `#actions-linting` `awl` |
 | "Outcomes improve together over time" | Animated dashboard | `#turn-workflow-to-value` `tv` |
 | "Here is what the data shows" | Measured chart that animates into evidence | `#fuzzy-schedules` `fzs`, `#week-of-daily-runs` `fzw`, `#continuous-web-accessibility` `a11y`, `#how-prs-land` |
 | "The old way vs the new way" | Side-by-side race / strike-out | `#merge-fast-unslop-daily`, `#its-ok-to-noop` `nop`, Trust the process `tp` |
 | "This scales to a fleet" | Dense canvas grid | `#hyperscale-agentics` `hyp`, `#aw-maintenance` `mnt` |
-| "A large reference, toured" | Data-driven catalog with lenses | `#the-grader-catalog` `gcat` |
+| "Grade the process, not just the output" | Drillable unit chart by question | `#the-grader-catalog` `gcat` |
 | "Explore it yourself" | Clickable explorer | `#for-pms` `pm`, `#continuous-web-accessibility`, `#work-queue-modeled` |
-| "Three related facets" | Static figure + fact list series | `#opentelemetry`, `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "Related facets" | Static figure + fact list series | `ops-visuals.js` panels on the docs landing page (no deck slide uses it now) |
+| "Config scope, step by step" | Boundary map with streaming packets | `#opentelemetry` `otx` |
 | "A turning-point idea" | Concept manifesto | `concept-style.md` |
 | "How to use a tool" | Guide board | `guide-style.md` |
+| "Who uses it" (customer logos) | Brand Grid | `brand-grid.md` |
 
 ## Archetypes
 
@@ -75,7 +81,7 @@ const show = s => { stage = s; el.classList.toggle("focus", s > 0);
 ### Swimlane hand-off loop
 
 - **Layout:** 2–3 labelled lanes (schedule · agents · people), octicon nodes and pills, a measured stats strip or before/after card beside it. 1800×600 SVG.
-- **Mechanics:** `EDGES`/`SEQ`/`LANE` (see `mechanics.md`); a dot travels each edge with `getPointAtLength`, arriving lights the node and lane. gh-aw factors this into `polishLoop(cfg)` (grep `const polishLoop`); build an equivalent builder when the story is "agent files issue → Copilot fixes → a card row flips before → after": config supplies lanes, labels, rows, chips and stats; it returns `{ svg, stats, enter, tick }`.
+- **Mechanics:** `aw.lanes`, `aw.edges` and `aw.process` (see `mechanics.md`); the token travels each edge, arriving lights the node and lane. Use `aw.cues` when the cycle branches (a gate rejects, a candidate dies). gh-aw factors the card variant into `polishLoop(cfg)` (grep `const polishLoop`); build an equivalent builder when the story is "agent files issue → Copilot fixes → a card row flips before → after": config supplies lanes, labels, rows, chips and stats; it returns `{ svg, stats, enter, tick }`.
 - **Why:** asynchronous collaboration becomes a visible relay; the flipping card ties the loop to one shipped change.
 
 ### Boundary map with travelling packets
@@ -96,14 +102,14 @@ const g = gen; setTimeout(() => { if (g !== gen) return; /* stamp the layer */ }
 
 ### Physical metaphor on canvas
 
-- **Layout:** a protected core (lock file) centre, concentric rotating dashed rings for defence layers, attacks flying in, file cards flanking, per-layer hit counters in a legend.
+- **Layout:** a protected core centre, one visible shape per defence layer around it, attacks flying in and stopping at the layer that catches them; label each layer on the picture, not in a legend. Prefer gates in series (Transform pipeline) when the layers are sequential pass/fail checks rather than nested protection.
 - **Mechanics:** canvas redrawn in `tick`; **bake static glows into offscreen sprites once** (`bake(w, h, paint)`), never `shadowBlur` per frame (`perf.md`). Use `font(role)` for canvas text.
 - **Why:** "defence in depth" becomes a memorable picture rather than a list.
 
 ### Trace across panels
 
-- **Layout:** sources left, a rule card centre (fields: rule, severity, targets, why, fix), diagnostics right, footer cards.
-- **Mechanics:** `focus(k)` fills the rule card and draws one SVG wire (stage-sized `viewBox 0 0 1920 1080` overlay) from the source line through the rule to the diagnostic; restart a CSS animation with `classList.remove(c); void el.offsetWidth; classList.add(c)`.
+- **Layout:** two source files left and right with findings panels below them, a rule card centre; the peak bridges matching findings with one fix label each.
+- **Mechanics:** a stage-sized SVG overlay (`viewBox 0 0 1920 1080`) draws wires from each flagged source line through its rule to its finding; `tick` fires the rules in turn, `onNext` skips to the finished cascade, and `still()` draws the peak.
 - **Why:** static analysis reads as a traceable path from code to fix.
 
 ### Animated dashboard
@@ -130,6 +136,18 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 - **Rules:** label measured vs illustrative parts separately; add a `content-rules.md` Exception and a `refresh/<slug>.md` (`data-refresh.md`); tabular figures for numbers; regressions get a dashed orange outline, not colour alone.
 - **Story:** choose the idiom, step order and annotations with `data-stories.md` (task-to-idiom table, layer order data → reference → statistic → highlight → annotation, recipes).
 
+### Stepped timeline and crew clusters
+
+- **Timeline:** `aw.history({ events, width, height, onEvent, onProgress })` (runtime) lays dated events on a horizontally scrolling rail with month and year ticks, alternating cards, a big flipping month date and compressed gaps; wire `enter: d => hist.reset(d)`, `tick`, `onNext: () => hist.next()`, `onPrev`, `onKey: e => hist.key(e)` (A plays, `.` finishes; P, Home and End stay deck keys); `big: true` marks announcements (`#road-to-ga`).
+- **Activity grid:** `aw.activity({ start, counts, caption, unit })` (runtime) draws a GitHub Insights-style contribution card, one square per day in quartile greens with a running total; drive it from the timeline with `onProgress: (u, date) => act.show(date)` so squares fill and the newest glow as the date moves (`#road-to-ga`, measured commits per day).
+- **Crew (teams):** `aw.crew({ groups: [{ name, color, host, hostLabel, cols, members: [{ login, mascot, role, engine, weight, colors }] }], layout, stack, legend })` draws teams as floating bubbles with spring physics and pointer repulsion; people resolve through `aw.who`, so the layout's `people` mode decides mascots or GitHub avatars (starter deck `#feature-crew`).
+  - Clusters (default `layout: "clusters"`): one tinted box per group, name in the group colour and a member count pill; `weight` sizes bubbles. `stack: true` stacks consecutive one-member groups two per column to save width. A group's `cols` sets its bubble columns (default half its members, at most 4); one row (`cols` = member count) frees height for larger cells.
+  - Rows (`layout: "rows"`): one labelled row per group (tag, count, host) with members spread in a gentle zigzag, e.g. an established crew above its newcomers.
+  - Hosts: a group's `host` (an `aw.who` person or engine) shows as a chip under its name, labelled `hostLabel` (default "Hosted by"), for a lead, sponsor or owning org.
+  - Rings: each bubble spins a glowing comet ring in its group colour; a member's `colors` (up to 8) splits it into a multi-hue ring, keyed by `legend: [{ label, color }]` (top right), e.g. which repositories a person contributes to.
+  - Motion: boxes, tags and bubbles pop in staggered when the slide becomes active; reduced motion keeps everything still. Call `reset()` in `enter` and `tick(t)` in `tick`. Long group names ellipsize in narrow boxes.
+- **Rules:** a timeline of measured dates needs a `content-rules.md` Exception and a refresh plan; a crew slide is illustrative unless its sizes are measured.
+
 ### Side-by-side race / strike-out
 
 - **Layout:** two lanes (slow/old vs fast/new) on one cycle (`CYC`), each with its own timing constants; or four cases where the invented output is struck out and the honest alternative lit (`nop`).
@@ -142,11 +160,11 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 - **Mechanics:** per-cell state in typed arrays (`Uint8Array(MAX * MAX)`), waves sweep cells per phase, particles report to sinks, counters accumulate.
 - **Why:** fleet scale is felt spatially; the ruler keeps it honest.
 
-### Data-driven catalog with lenses
+### Drillable unit chart by question
 
-- **Layout:** category columns of compact cards; lens buttons (`aria-pressed`) highlight subsets; one card expands to detail.
-- **Mechanics:** data arrays define entries and taxonomy; a `STEPS` table `[lens, openedId]` turns → presses into a guided tour; lens state on `section.dataset.lens` so CSS does the filtering.
-- **Why:** a dense reference stays browsable and still has a narrative.
+- **Layout:** a schematic record strip (the thing being measured) above one cell per measurement (a `<button>`) in a single block, which morphs into one column per question over a shared baseline; direct labels under each column give count, the question in plain words, and what it reads; clicking a cell opens its detail card.
+- **Mechanics:** cells keep identity (`transform: translate()` with a per-cell `--d` delay) so the sort is visible; `section.dataset.step` drives a lit-all peak callout, then a dim-the-rest defaults ring, purely in CSS; counts are computed from the data array, never typed; a Show evidence excerpt pins the scope of the record.
+- **Why:** a large reference becomes one claim about the record (everything here reads it, and how) while every item stays one click away.
 
 ### Clickable explorer
 
@@ -162,8 +180,8 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 
 - **Build DOM** with `h(tag, attrs, ...kids)`; set CSS variables through attrs (`{ "--i": 3 }`) for staggers.
 - **Build SVG** as a markup string assigned to `svg.innerHTML` (`h()` creates HTML only), then query nodes by id. Prefix ids per slide (`${P}Lane0`) so several instances can coexist. Escape text (`xEsc`).
-- **Icons** (gh-aw deck code; bring your own icon paths): a local `ico(name, x, y, size, fill)` emitting `<g transform="translate(...) scale(size / grid)">` from `OCTI` paths; canvases use `octicon(ctx, "repo-16", …)`.
-- **Agents** (gh-aw deck code): `pickAgent()` once per slide for engine diversity, coloured with `agDisc(n)`/`agFg(n)`; nodes for the Copilot coding agent itself (assignee, PR author) keep `ico("copilot")`. **People:** only `assets/avatars/{mona,ducky}.jpg`, as an SVG `<image>` clipped to a circle.
+- **Icons:** `aw.icon(name, x, y, size, fill)` (runtime) emits `<g transform="translate(...) scale(size / grid)">` from `aw.icons` (Octicons plus engine marks; add paths there when a slide needs another); gh-aw slides alias it as `ico` and its table as `OCTI`. Canvases use the deck code `octicon(ctx, "repo-16", …)`.
+- **Agents** (runtime `aw`): draw one engine per slide from `aw.pickEngine()` (gh-aw: `pickAgent()`), calling it with the workflow's declared engine (`pick(row.engine)`): the default layout `engines: workflow` returns that engine, `engines: random` (gh-aw) a seeded draw for engine diversity; as `aw.agent({ id, x, y, w, label, engine })` (a bare disc and mark, or disc plus icon, via `aw.badge`); nodes for the Copilot coding agent itself (assignee, PR author) keep `engine: "copilot"`. **People:** `aw.developer`/`aw.maintainer`/`aw.contributor` draw only the mascots `assets/avatars/{mona,ducky}.jpg`, clipped to a circle (pass `clip` to share one `aw.avatarClip(id)`); output boxes `aw.box`, edges `aw.wire` with `aw.arrows(prefix)` markers (a single custom marker: `aw.arrow(id, fill, size)`).
 - **Travelling dot:** cache `len ||= path.getTotalLength()`, then `getPointAtLength(u * len)` each tick.
 - **Timing:** drive everything from `tick(t)` (slide clock; paused outside the slide and during tour parks). Throttle discrete changes (`if (t - last < 110) return;`). Phase tables (`PH`, `SEQ`, `STEPS`) beat nested timeouts; if you must `setTimeout`, guard with a generation counter.
 - **Typing effect:** store `{ el, text, start, n }`, and in `tick` reveal `text.slice(0, (now - start) / msPerChar)`.
@@ -171,7 +189,7 @@ onNext() { if (!t0 || done) return false; t0 = Math.min(t0, now - (START + DUR) 
 - **Sound:** one `sfx` cue per meaningful event (`sfx.pop(i)` on reveal, `sfx.block`, `sfx.review` at completion); skip sounds when the slide is not `.active`.
 - **Reduced motion:** check `CracktroDeck.reducedMotion()` and render the finished state (`still()`), never `matchMedia` directly.
 - **Accessibility:** composite visuals get `role="img"` and a full `aria-label` sentence; decorative line numbers and arrows `aria-hidden`; interactive parts are real buttons.
-- **Shared vocabularies:** build one class family per recurring element and reuse it before inventing another. gh-aw's: `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` / `mra-*` (lanes, tasks, pills, dots), `xsv` / `xcap` (staged enterprise SVG and caption), `tp-l`/`tp-r`/`tp-lo`/`tp-ro` (horizontal enter/exit keyframes), `du-grow` (bar growth).
+- **Shared vocabularies:** build one class family per recurring element and reuse it before inventing another. gh-aw's: `.slide-head` + `.kicker` (title block), `gd-*` (guide boards, wires, ✓/✗), `fm-*` (runtime base: lanes, wires, tasks, pills, outputs, dots) / `mra-*`, `xsv` / `xcap` (staged enterprise SVG and caption), `cn-l`/`cn-r`/`cn-lo`/`cn-ro` (runtime horizontal enter/exit keyframes), `du-grow` (bar growth).
 
 ## Anti-patterns
 

@@ -3,6 +3,8 @@ package workflow
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -12,6 +14,36 @@ import (
 )
 
 var compilerYamlPromptLog = logger.New("workflow:compiler_yaml:prompt")
+
+var inlineBodyImportRe = regexp.MustCompile(`(?m)^([ \t]*\{\{#runtime-import\??[ \t]+)([^{}\r\n]+?)(\}\}[ \t]*\r?)$`)
+var importSchemeRe = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*:`)
+var inlineImportRangeRe = regexp.MustCompile(`:\d+-\d+$`)
+
+func normalizeInlineBodyImportPaths(content, markdownPath string) string {
+	if markdownPath == "" {
+		return content
+	}
+	root := resolveWorkspaceRoot(markdownPath)
+	return inlineBodyImportRe.ReplaceAllStringFunc(content, func(macro string) string {
+		parts := inlineBodyImportRe.FindStringSubmatch(macro)
+		if len(parts) != 4 {
+			return macro
+		}
+		target := strings.TrimSpace(parts[2])
+		if strings.HasPrefix(target, ".github/") || strings.HasPrefix(target, ".agents/") || filepath.IsAbs(target) || strings.Contains(target, "://") || (importSchemeRe.MatchString(target) && !inlineImportRangeRe.MatchString(target)) {
+			return macro
+		}
+		resolved, err := filepath.Rel(root, filepath.Join(filepath.Dir(markdownPath), target))
+		if err != nil {
+			return macro
+		}
+		resolved = filepath.ToSlash(resolved)
+		if !strings.HasPrefix(resolved, ".github/") {
+			return macro
+		}
+		return parts[1] + resolved + parts[3]
+	})
+}
 
 func splitContentIntoChunks(content string) []string {
 	const maxChunkSize = 20900        // 21000 - 100 character buffer
@@ -48,7 +80,13 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	yaml := &strings.Builder{}
 	compilerYamlPromptLog.Printf("Generating prompt for workflow: %s (markdown size: %d bytes)", data.Name, len(data.MarkdownContent))
 
-	builtinSections := c.collectPromptSections(data)
+	if err := validateSystemPromptMode(data); err != nil {
+		return err
+	}
+	var builtinSections []PromptSection
+	if systemPromptMode(data) == "" {
+		builtinSections = c.collectPromptSections(data)
+	}
 	compilerYamlPromptLog.Printf("Collected %d built-in prompt sections", len(builtinSections))
 
 	userPromptChunks, expressionMappings, err := c.processPromptImportEntries(data)
@@ -73,7 +111,11 @@ func (c *Compiler) generatePrompt(output *strings.Builder, data *WorkflowData, p
 	// workflow has a workflow_dispatch trigger with item_number.
 	applyWorkflowDispatchFallbacks(expressionMappings, data.HasDispatchItemNumber)
 
-	allExpressionMappings, promptContent := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, userPromptChunks, expressionMappings, data)
+	activationNeeds := beforeActivationJobs
+	if preActivationJobCreated {
+		activationNeeds = slices.Concat(activationNeeds, []string{string(constants.PreActivationJobName)})
+	}
+	allExpressionMappings, promptContent := c.generateUnifiedPromptCreationStepWithContent(yaml, builtinSections, userPromptChunks, expressionMappings, data, activationNeeds...)
 
 	// Merge all known needs.* expressions for the substitution step.
 	knownNeedsExpressions := generateKnownNeedsExpressions(data, preActivationJobCreated)
@@ -153,7 +195,7 @@ func (c *Compiler) buildMainWorkflowPromptChunks(data *WorkflowData, userPromptC
 		}
 		if promptMarkdown != "" {
 			compilerYamlPromptLog.Printf("Inlining main workflow markdown (%d bytes)", len(promptMarkdown))
-			inlinedMarkdown := removeXMLComments(promptMarkdown)
+			inlinedMarkdown := normalizeInlineBodyImportPaths(removeXMLComments(promptMarkdown), c.markdownPath)
 			inlinedMarkdown = wrapExpressionsInTemplateConditionals(inlinedMarkdown)
 			inlineExtractor := NewExpressionExtractor()
 			inlineExprMappings, err := inlineExtractor.ExtractExpressions(inlinedMarkdown)
@@ -241,6 +283,9 @@ func (c *Compiler) processOrderedPromptImports(data *WorkflowData) (userPromptCh
 		workspaceRoot = resolveWorkspaceRoot(c.markdownPath)
 	}
 	for _, entry := range data.PromptImports {
+		if entry.BodyImport {
+			continue
+		}
 		if entry.Markdown != "" {
 			cleaned := removeXMLComments(entry.Markdown)
 			if hasImportInputs {
@@ -266,7 +311,7 @@ func (c *Compiler) processOrderedPromptImports(data *WorkflowData) (userPromptCh
 				continue
 			}
 			source := parser.RemoveConnectorDocumentation(string(rawContent))
-			importedBody, extractErr := parser.ExtractMarkdownContent(source)
+			importedBody, extractErr := parser.ExtractMarkdownBody(source)
 			if extractErr != nil {
 				importedBody = source
 			}

@@ -14,7 +14,7 @@ permissions:
 max-ai-credits: 250
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 timeout-minutes: 30
 tools:
@@ -33,6 +33,7 @@ imports:
 
   - shared/otlp.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

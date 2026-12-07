@@ -23,6 +23,8 @@ engine:
   id: codex
   model-provider: openai
 model: openai/gpt-5.6-sol
+features:
+  system-prompt: lazy
 ---
 
 # Example: Failure Category Filtering

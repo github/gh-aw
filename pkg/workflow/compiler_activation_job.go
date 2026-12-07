@@ -348,6 +348,12 @@ func (c *Compiler) generatePromptInActivationJob(steps *[]string, data *Workflow
 	if err := c.generatePrompt(&yaml, data, preActivationJobCreated, beforeActivationJobs); err != nil {
 		return fmt.Errorf("generate credential-free prompt steps: %w", err)
 	}
+	if systemPromptMode(data) != "" {
+		outputs["system_prompt_mode"] = "${{ steps.create-system-prompt.outputs.mode }}"
+		if lazySystemPromptSupported(data) {
+			outputs["system_prompt_manifest_sha256"] = "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}"
+		}
+	}
 
 	// Append the generated YAML content as a single string to steps
 	yamlContent, err := rewriteActivationPromptOutputs(yaml.String(), outputs)

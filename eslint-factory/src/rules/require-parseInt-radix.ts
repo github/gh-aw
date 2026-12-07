@@ -1,4 +1,4 @@
-import { ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
+import { ASTUtils, ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 const GLOBAL_PARSE_INT_OBJECTS = new Set(["Number", "globalThis", "window", "global"]);
@@ -14,7 +14,8 @@ export const requireParseIntRadixRule = createRule({
     schema: [],
     messages: {
       requireRadix: "parseInt() must be called with an explicit radix (e.g., parseInt(str, 10)) to avoid implicit base detection in gh-aw JavaScript runtime scripts.",
-      addRadix10: "Add radix 10 as a safe default, then confirm the intended base for this input (e.g., 16/8 may be correct in some contexts).",
+      invalidRadix: "parseInt() radix {{radix}} is invalid: {{reason}}. Use an explicit radix from 2 to 36.",
+      addRadix10: "Use radix 10 as a safe default, then confirm the intended base for this input (e.g., 16/8 may be correct in some contexts).",
     },
   },
   defaultOptions: [],
@@ -49,43 +50,117 @@ export const requireParseIntRadixRule = createRule({
      * @param node MemberExpression node to inspect.
      * @returns true if the property is parseInt.
      */
-    function isParseIntProperty(node: TSESTree.MemberExpression): boolean {
+    function isProperty(node: TSESTree.MemberExpression, name: string): boolean {
       const property = node.property;
-      const isDirectAccess = property.type === "Identifier" && property.name === "parseInt";
-      const isComputedAccess = property.type === "Literal" && property.value === "parseInt";
+      const isDirectAccess = !node.computed && property.type === "Identifier" && property.name === name;
+      const isComputedAccess = node.computed && ((property.type === "Literal" && property.value === name) || (property.type === "TemplateLiteral" && property.expressions.length === 0 && property.quasis[0].value.cooked === name));
 
       return isDirectAccess || isComputedAccess;
     }
 
+    function isStaticRadixExpression(node: TSESTree.Node, allowBigInt = true): boolean {
+      switch (node.type) {
+        case "Literal":
+          return !("regex" in node) && (allowBigInt || typeof node.value !== "bigint");
+        case "TemplateLiteral":
+          return node.expressions.every(expression => isStaticRadixExpression(expression, allowBigInt));
+        case "Identifier":
+          return (node.name === "undefined" || node.name === "NaN" || node.name === "Infinity") && !hasLocalBinding(node, node.name);
+        case "ChainExpression":
+          return isStaticRadixExpression(node.expression, allowBigInt);
+        case "MemberExpression":
+          return node.object.type === "Identifier" && node.object.name === "Number" && !hasLocalBinding(node, "Number") && ["NaN", "POSITIVE_INFINITY", "NEGATIVE_INFINITY"].some(name => isProperty(node, name));
+        case "UnaryExpression":
+          return node.operator !== "delete" && isStaticRadixExpression(node.argument, allowBigInt);
+        case "BinaryExpression":
+          return isStaticRadixExpression(node.left, false) && isStaticRadixExpression(node.right, false);
+        case "LogicalExpression":
+          return isStaticRadixExpression(node.left, allowBigInt) && isStaticRadixExpression(node.right, allowBigInt);
+        case "ConditionalExpression":
+          return isStaticRadixExpression(node.test, allowBigInt) && isStaticRadixExpression(node.consequent, allowBigInt) && isStaticRadixExpression(node.alternate, allowBigInt);
+        default:
+          return false;
+      }
+    }
+
     /**
-     * Returns true when the second argument is a radix value that is safe (not equivalent to "no radix").
-     * Literal 0/null and the global identifiers `undefined`/`NaN` all coerce to 0, so they are treated as
-     * invalid. Any other value — including non-literal or locally shadowed identifiers — is accepted.
+     * Reject known radices that infer the base, fall outside 2..36, or cannot be coerced.
+     * Leave dynamic expressions alone, even if a binding happens to have a constant initializer.
      */
-    function isValidSecondArg(arg: TSESTree.CallExpressionArgument): boolean {
-      // Literal 0/null are spec-equivalent to no radix
-      if (arg.type === "Literal" && (arg.value === 0 || arg.value === null)) {
-        return false;
+    function invalidRadixReason(arg: TSESTree.CallExpressionArgument): string | undefined {
+      if (!isStaticRadixExpression(arg)) {
+        return undefined;
       }
-      // The global identifiers `undefined`/`NaN` are equivalent to no radix
-      if (arg.type === "Identifier" && (arg.name === "undefined" || arg.name === "NaN") && !hasLocalBinding(arg, arg.name)) {
-        return false;
+      const result = ASTUtils.getStaticValue(arg, sourceCode.getScope(arg));
+      if (!result) {
+        return undefined;
       }
-      return true;
+      try {
+        if (typeof result.value === "bigint") {
+          return "BigInt is not coercible to a number";
+        }
+        const radix = Number(result.value) | 0;
+        if (radix === 0) {
+          return "the value causes implicit base detection";
+        }
+        return radix < 2 || radix > 36 ? "the value is outside the range 2..36" : undefined;
+      } catch {
+        return "the value is not coercible to a number";
+      }
     }
 
     return {
       CallExpression(node) {
-        if (node.arguments.length >= 2 && isValidSecondArg(node.arguments[1])) {
+        // Aliased and destructured bindings are intentionally out of scope.
+        let callee = node.callee;
+        while (callee.type === "SequenceExpression") {
+          callee = callee.expressions[callee.expressions.length - 1];
+        }
+        let invocation: "direct" | "call" | "apply" = "direct";
+        if (callee.type === "MemberExpression" && (isProperty(callee, "call") || isProperty(callee, "apply"))) {
+          invocation = isProperty(callee, "call") ? "call" : "apply";
+          callee = callee.object;
+          while (callee.type === "SequenceExpression") {
+            callee = callee.expressions[callee.expressions.length - 1];
+          }
+        }
+        const isGlobalParseInt = callee.type === "Identifier" && callee.name === "parseInt" && !hasLocalBinding(node, "parseInt");
+        const isGlobalProperty = callee.type === "MemberExpression" && callee.object.type === "Identifier" && GLOBAL_PARSE_INT_OBJECTS.has(callee.object.name) && !hasLocalBinding(node, callee.object.name) && isProperty(callee, "parseInt");
+        if (!isGlobalParseInt && !isGlobalProperty) {
           return;
         }
 
-        // Do not offer a fix when the first argument is a spread (e.g. parseInt(...args)):
-        // inserting ", 10" after a SpreadElement produces broken output.
-        const firstArg = node.arguments[0];
-        const secondArg = node.arguments[1];
+        let args: (TSESTree.CallExpressionArgument | null)[] = node.arguments;
+        let array: TSESTree.ArrayExpression | undefined;
+        if (invocation !== "direct") {
+          if (node.arguments[0]?.type === "SpreadElement") {
+            return;
+          }
+          if (invocation === "call") {
+            args = node.arguments.slice(1);
+          } else {
+            const argArray = node.arguments[1];
+            if (!argArray || argArray.type !== "ArrayExpression") {
+              return;
+            }
+            array = argArray;
+            args = argArray.elements;
+          }
+        }
+
+        if ((args[0]?.type === "SpreadElement" && (invocation !== "direct" || args.length >= 2)) || args[1]?.type === "SpreadElement") {
+          return;
+        }
+
+        const firstArg = args[0];
+        const secondArg = args[1];
+        const reason = args.length >= 2 ? (secondArg ? invalidRadixReason(secondArg) : "the value causes implicit base detection") : undefined;
+        if (args.length >= 2 && !reason) {
+          return;
+        }
+
         const suggest =
-          secondArg && !isValidSecondArg(secondArg)
+          reason && secondArg
             ? [
                 {
                   messageId: "addRadix10" as const,
@@ -94,38 +169,36 @@ export const requireParseIntRadixRule = createRule({
                   },
                 },
               ]
-            : node.arguments.length === 1 && firstArg.type !== "SpreadElement"
+            : array && args.length >= 2 && !secondArg
               ? [
                   {
                     messageId: "addRadix10" as const,
                     fix(fixer: TSESLint.RuleFixer) {
-                      return fixer.insertTextAfter(firstArg, ", 10");
+                      let delimiter = sourceCode.getTokenAfter(firstArg ?? sourceCode.getFirstToken(array)!)!;
+                      while (delimiter.value !== ",") {
+                        delimiter = sourceCode.getTokenAfter(delimiter)!;
+                      }
+                      return fixer.insertTextAfter(delimiter, " 10");
                     },
                   },
                 ]
-              : undefined;
+              : args.length === 1 && firstArg && firstArg.type !== "SpreadElement"
+                ? [
+                    {
+                      messageId: "addRadix10" as const,
+                      fix(fixer: TSESLint.RuleFixer) {
+                        const closing = sourceCode.getLastToken(array ?? node)!;
+                        let last = sourceCode.getTokenBefore(closing)!;
+                        if (last.value === ",") {
+                          last = sourceCode.getTokenBefore(last)!;
+                        }
+                        return fixer.insertTextAfter(last, ", 10");
+                      },
+                    },
+                  ]
+                : undefined;
 
-        // Report only the global parseInt binding. Aliased (const p = parseInt; p(x))
-        // and destructured (const { parseInt } = Number; parseInt(x)) bindings are
-        // intentionally out of scope: tracking them reliably requires deeper
-        // scope/alias analysis and is disproportionate to the current risk surface.
-        // Global parseInt(x) — missing radix
-        if (node.callee.type === "Identifier" && node.callee.name === "parseInt" && !hasLocalBinding(node, "parseInt")) {
-          context.report({ node, messageId: "requireRadix", suggest });
-          return;
-        }
-
-        // Accept both direct property access (Number.parseInt, globalThis.parseInt)
-        // and computed string-literal access (Number["parseInt"]).
-        if (
-          node.callee.type === "MemberExpression" &&
-          node.callee.object.type === "Identifier" &&
-          GLOBAL_PARSE_INT_OBJECTS.has(node.callee.object.name) &&
-          !hasLocalBinding(node, node.callee.object.name) &&
-          isParseIntProperty(node.callee)
-        ) {
-          context.report({ node, messageId: "requireRadix", suggest });
-        }
+        context.report({ node, messageId: reason ? "invalidRadix" : "requireRadix", data: reason ? { reason, radix: secondArg ? sourceCode.getText(secondArg) : "<empty slot>" } : undefined, suggest });
       },
     };
   },

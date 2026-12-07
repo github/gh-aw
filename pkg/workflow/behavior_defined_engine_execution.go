@@ -267,7 +267,7 @@ func (e *BehaviorDefinedEngine) allowedDomains(workflowData *WorkflowData) strin
 		var defaults []string
 		if e.usesUniversalLLMConsumer() || (behavior.Execution != nil && behavior.Execution.ProviderEnvMode == behaviorProviderEnvModeUniversalLLMConsumer) {
 			// AWF-proxied inference uses its gateway target, not direct agent egress.
-			defaults = behavior.Network.Defaults
+			defaults = expandAllowedDomains(behavior.Network.Defaults)
 		} else {
 			model := ""
 			if workflowData != nil && workflowData.EngineConfig != nil {

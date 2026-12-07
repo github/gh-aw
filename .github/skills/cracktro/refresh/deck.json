@@ -1,0 +1,31 @@
+{
+  "thesis": "Agentic workflows earn trust here one small, checkable hand-off at a time: what merges is easy to count, what it changed is harder, and the honest slides say which is which.",
+  "motifs": [],
+  "bands": [
+    {
+      "id": "process",
+      "arc": "Scheduled issue hand-offs evolve into direct pull requests, then a self-correcting documentation loop reveals where a human still needs to step in.",
+      "slides": ["daily-improvers", "docs-that-heal"],
+      "layoutRepeats": {
+        "Swimlane hand-off loop": "Legacy pair: both slides were authored before band layout diversity was enforced; the improvers lanes hand off between agents, the docs loop heals itself. Rework one when either slide is next refreshed."
+      },
+      "transitions": [
+        "From scheduled findings handed off as issues to documentation that learns from the updater: the next question is where automation needs a human."
+      ]
+    },
+    {
+      "id": "security",
+      "arc": "Verification-first scanning: findings must survive an attempt to disprove them before anyone sees them.",
+      "slides": ["hunt-falsify-fix"],
+      "transitions": []
+    },
+    {
+      "id": "continuous-improvement",
+      "arc": "Small daily changes can merge reliably; the next question is whether the work is actually used.",
+      "slides": ["instrument-debug-repeat", "delight"],
+      "transitions": [
+        "From instrumentation that merges but goes unread to a helper that lands fixes by shrinking the task: the hand-off itself becomes the measure."
+      ]
+    }
+  ]
+}

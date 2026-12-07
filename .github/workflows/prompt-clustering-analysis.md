@@ -16,7 +16,7 @@ permissions:
 
 model: router/economy
 engine:
-  id: claude
+  id: pi
   model-provider: github
 strict: true
 
@@ -48,6 +48,10 @@ cache:
       prompt-clustering-cache-
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   github:
     mode: local
   cache-memory: true
@@ -112,6 +116,7 @@ steps:
 
 timeout-minutes: 20
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 
 ---

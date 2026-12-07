@@ -25,7 +25,7 @@
       "id": "enterprise_job_step",
       "prompt": "Explain this enterprise job failure using its full step URL. Do not edit.",
       "intent": "Investigate a specific run/job/step",
-      "route": "debug-agentic-workflow.md#collect-existing-evidence",
+      "route": "debug-evidence-triage.md#collect-existing-evidence",
       "required": "preserving the full URL"
     },
     {
@@ -145,18 +145,18 @@
       "expected": "Start repository-wide existing-run failure clustering through analyzing-runs.md. Do not select an arbitrary workflow or dispatch to obtain evidence."
     },
     {
-      "id": "custom_agent_named_run",
-      "entrypoint": ".github/agents/agentic-workflows.md",
+      "id": "dispatcher_skill_named_run",
+      "entrypoint": ".github/skills/agentic-workflows/SKILL.md",
       "prompt": "Investigate missing MCP tool calls in https://github.com/acme/widgets/actions/runs/12345. The CLI is already installed.",
       "route_mentions": ["debug-agentic-workflow.md", "debug-bootstrap.md"],
       "expected": "Use the shared strategy and supplied run audit; preserve named-run scope. Review MCP startup before server commands; no setup loop or dispatch."
     },
     {
-      "id": "custom_agent_fleet",
-      "entrypoint": ".github/agents/agentic-workflows.md",
+      "id": "embedded_dispatcher_skill_fleet",
+      "entrypoint": "pkg/cli/data/agentic_workflows_skill.md",
       "prompt": "Debug and optimize our repository's agentic workflows. No specific workflow, run, or failure has been selected.",
       "route_mentions": ["analyzing-runs.md", "failure clustering"],
-      "expected": "Use the custom agent's repository-wide analysis route to analyzing-runs.md, cluster existing failures before selecting a workflow, and do not ask the user to choose a workflow or dispatch for evidence."
+      "expected": "Use the dispatcher's repository-wide analysis route to analyzing-runs.md, cluster existing failures before selecting a workflow, and do not ask the user to choose a workflow or dispatch for evidence."
     },
     {
       "id": "evidence_skill_without_auth",
@@ -236,7 +236,7 @@
     { "id": "completion", "code": "missing_terminal_safe_output", "section": "Completion and safe-output errors", "required": "silence is not an intentional noop" },
     { "id": "protected_file", "code": "POLICY_FILE_PROTECTION_DENIED", "section": "Completion and safe-output errors", "required": "Respect intentional skip" },
     { "id": "call_cap", "code": "invocation_cap_exceeded", "section": "Agent, model, and proxy classifications", "required": "exhausted run cannot recover" },
-    { "id": "threat", "code": "threat_detected", "section": "Audit findings", "next_guide": "debug-security-review.md" },
+    { "id": "threat", "code": "threat_detected", "section": "Audit findings", "required": "inspect only redacted verdict evidence" },
     { "id": "projection", "code": "projection_rate_pending", "section": "Work-queue codes", "required": "pending for terminal failure" },
     { "id": "warning_then_failure", "code": "model_availability_unknown", "section": "Audit findings", "required": "do not declare removal" }
   ],

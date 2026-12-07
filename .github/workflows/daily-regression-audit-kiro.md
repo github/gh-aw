@@ -3,6 +3,7 @@ private: true
 emoji: "🧭"
 description: Daily analysis of recent CI test failures and regression patterns
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 on:
   schedule: daily
@@ -25,6 +26,10 @@ network:
     - defaults
     - github
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   github:
     mode: local
     toolsets: [repos, issues, actions]

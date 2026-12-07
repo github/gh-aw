@@ -64,7 +64,8 @@ for (const a of Object.values(agents)) {
   a.first = a.first.slice(0, 10);
 }
 
-// 2. [doc-healer] issues and the PRs that closed them -> RULES [dayOffset, u|h|x].
+// 2. [doc-healer] issues and the PRs that closed them -> RULES [dayOffset, u|h|e|c].
+// e = closed NOT_PLANNED about 3 days after creation (the safe output's `expires: 3d`), c = any other unmerged issue.
 const iss = gh(["issue", "list", "-R", REPO, "--state", "all", "--limit", "500", "--search", '"[doc-healer]" in:title', "--json", "number,title,createdAt,closedAt,state,stateReason,closedByPullRequestsReferences"])
   .filter(i => i.title.startsWith("[doc-healer]"))
   .sort((x, y) => x.createdAt.localeCompare(y.createdAt));
@@ -79,7 +80,9 @@ const pr = n => {
 };
 const rules = iss.map(i => {
   const refs = (i.closedByPullRequestsReferences || []).map(r => pr(r.number));
-  const s = refs.some(r => r.merged && r.updater) ? "u" : refs.some(r => r.merged) ? "h" : "x";
+  const age = i.closedAt ? (Date.parse(i.closedAt) - Date.parse(i.createdAt)) / 36e5 : 0;
+  const expired = i.stateReason === "NOT_PLANNED" && age > 70 && age < 76;
+  const s = refs.some(r => r.merged && r.updater) ? "u" : refs.some(r => r.merged) ? "h" : expired ? "e" : "c";
   return [Math.round((Date.parse(i.createdAt.slice(0, 10)) - day0) / 864e5), s, i.number, i.stateReason];
 });
 
@@ -92,7 +95,8 @@ console.log(
         issues: iss.length,
         open: iss.filter(i => i.state === "OPEN").length,
         window: iss.length ? [iss[0].createdAt.slice(0, 10), iss.at(-1).createdAt.slice(0, 10)] : [],
-        merged: rules.filter(r => r[1] !== "x").length,
+        merged: rules.filter(r => r[1] === "u" || r[1] === "h").length,
+        expired: rules.filter(r => r[1] === "e").length,
         inUpdaterPrompt: rules.filter(r => r[1] === "u").length,
         RULES: rules.map(([d, s]) => [d, s]),
         detail: rules,

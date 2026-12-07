@@ -151,9 +151,7 @@ func (e *CopilotEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHu
 	if len(sdkInstallStep) > 0 {
 		npmSteps = append(npmSteps, sdkInstallStep)
 	}
-	steps := buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, true)
-
-	return appendCopilotLSPInstallSteps(steps, workflowData)
+	return buildNpmEngineInstallStepsWithAWF(npmSteps, workflowData, true)
 }
 
 func getCustomCopilotCommandInstallationSteps(workflowData *WorkflowData, inlineDriverWriteStep, sdkInstallStep GitHubActionStep) []GitHubActionStep {
@@ -167,27 +165,14 @@ func getCustomCopilotCommandInstallationSteps(workflowData *WorkflowData, inline
 
 	if isFirewallEnabled(workflowData) {
 		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping AWF runtime installation because firewall is enabled", workflowData.EngineConfig.Command)
-		return appendCopilotLSPInstallSteps(buildNpmEngineInstallStepsWithAWF(steps, workflowData, false), workflowData)
+		return buildNpmEngineInstallStepsWithAWF(steps, workflowData, false)
 	}
 	if len(sdkInstallStep) > 0 {
 		copilotInstallLog.Printf("Skipping Copilot CLI installation: custom command specified (%s); keeping Copilot SDK install step", workflowData.EngineConfig.Command)
 	} else {
 		copilotInstallLog.Printf("Skipping installation steps: custom command specified (%s)", workflowData.EngineConfig.Command)
 	}
-	return appendCopilotLSPInstallSteps(steps, workflowData)
-}
-
-func appendCopilotLSPInstallSteps(steps []GitHubActionStep, workflowData *WorkflowData) []GitHubActionStep {
-	if workflowData == nil {
-		return steps
-	}
-	manager := NewLSPManager(workflowData.LSP)
-	lspSteps := manager.GenerateInstallSteps(workflowData)
-	if len(lspSteps) == 0 {
-		return steps
-	}
-	copilotInstallLog.Printf("Adding %d LSP dependency installation step(s)", len(lspSteps))
-	return append(steps, lspSteps...)
+	return steps
 }
 
 func buildCopilotSDKInstallStep(workflowData *WorkflowData) GitHubActionStep {
@@ -491,7 +476,7 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 		version = string(constants.DefaultFirewallVersion)
 	}
 
-	installCmd := "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /bin/bash \"${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh\" " + version
+	installCmd := "/bin/bash -p \"${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh\" " + version
 	if agentConfig != nil && agentConfig.ChecksumsSHA256 != "" {
 		installCmd += " --checksums-sha256 " + agentConfig.ChecksumsSHA256
 	}
@@ -500,7 +485,7 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	step := GitHubActionStep{
 		"      - name: Install AWF binary for sandboxed run steps",
 		"        if: always()",
-		"        shell: /bin/bash --noprofile --norc -e -o pipefail {0}",
+		"        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}",
 		"        env:",
 	}
 	for _, name := range sandboxedRunStepHostStartupEnvVarNames {
@@ -508,6 +493,7 @@ func generateSandboxedRunAWFInstallationStep(version string, agentConfig *AgentS
 	}
 	return append(step,
 		"        run: |",
+		"          export PATH="+sandboxedRunStepHostPath,
 		"          test ! -e \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
 		"          test ! -L \"$RUNNER_TEMP/gh-aw-sandboxed-run-events\"",
 		"          umask 077",

@@ -46,8 +46,9 @@ func (c *Compiler) collectMarkdownMetadata(data *WorkflowData) *GHAWMarkdownMeta
 // checkout and its compiled lock headers.
 func (c *Compiler) collectMarkdownMetadataCatalogs(data *WorkflowData) (full, workflow *GHAWMarkdownMetadata) {
 	records := map[string]GHAWMarkdownMetadataRecord{}
+	includeInlineSkillDescriptions := data.EngineConfig != nil && data.EngineConfig.ID == "pi"
 	scan := func(content, documentKind string) {
-		scanMarkdownMetadata(records, content, documentKind)
+		scanMarkdownMetadata(records, content, documentKind, includeInlineSkillDescriptions)
 	}
 	scan(data.RawMarkdown, "workflow")
 	for _, content := range []string{data.MarkdownContent, data.MainWorkflowMarkdown, data.ImportedMarkdown} {
@@ -111,10 +112,16 @@ func addMarkdownMetadataRecord(records map[string]GHAWMarkdownMetadataRecord, so
 	records[key] = record
 }
 
-func scanMarkdownMetadata(records map[string]GHAWMarkdownMetadataRecord, content, documentKind string) {
+func scanMarkdownMetadata(records map[string]GHAWMarkdownMetadataRecord, content, documentKind string, includeInlineSkillDescriptions bool) {
 	content = strings.ReplaceAll(content, "\r\n", "\n")
 	for _, block := range parser.ExtractMarkdownMetadataBlocks(content) {
-		if block.Skill || (block.Document && documentKind == "skill") {
+		if block.Skill {
+			if includeInlineSkillDescriptions && block.Error == "" {
+				addInlineSkillDescription(records, block.Source)
+			}
+			continue
+		}
+		if block.Document && documentKind == "skill" {
 			continue
 		}
 		if block.Document && documentKind == "workflow" {
@@ -133,6 +140,30 @@ func scanMarkdownMetadata(records map[string]GHAWMarkdownMetadataRecord, content
 			records[key] = record
 		}
 	}
+}
+
+func addInlineSkillDescription(records map[string]GHAWMarkdownMetadataRecord, source string) {
+	// Separate skill projections from agent records even for identical frontmatter.
+	hash := sha256.Sum256([]byte("inline-skill\x00" + source))
+	digest := hex.EncodeToString(hash[:])
+	key := "artifact:" + digest
+	if _, exists := records[key]; exists {
+		return
+	}
+	value, err := parser.CompileMarkdownMetadata(source)
+	if err != nil {
+		return
+	}
+	fields, ok := value.(map[string]any)
+	if !ok {
+		return
+	}
+	description, ok := fields["description"].(string)
+	if !ok || strings.TrimSpace(description) == "" {
+		return
+	}
+	encoded, _ := json.Marshal(map[string]string{"skill_description": description}) //nolint:jsonmarshalignoredeerror // A string-only map cannot fail.
+	records[key] = GHAWMarkdownMetadataRecord{SHA256: digest, Kind: "artifact", Value: encoded}
 }
 
 func markdownMetadataRoot(markdownPath string) string {

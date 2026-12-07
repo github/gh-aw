@@ -24,9 +24,8 @@ const { getGitAuthEnv } = require("./git_auth_helpers.cjs");
 const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
-const { renderReport } = require("./report_ast.cjs");
 const { attributeRequest, routedRequests } = require("./routing_analytics.cjs");
-const { BOUNDS, applyRun, emptyState, legacyReconciliationFloor, receiptBound, trimRuns } = require("./routing_history.cjs");
+const { BOUNDS, STATE_VERSION, applyRun, emptyState, receiptBound, trimRuns } = require("./routing_history.cjs");
 const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
@@ -130,19 +129,33 @@ function readSession(file) {
   return [...readJsonlFile(file, { strict: true })];
 }
 
-// Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts.
-const PROTECTED_RECEIPT_PATHS = new Set(["sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl"]);
+// Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts
+// and positive pre-selection failure proofs; legacy sibling directories are agent-writable.
+const PROTECTED_FIREWALL_DIRS = ["sandbox/firewall/logs/api-proxy-logs/", "sandbox/firewall/audit/api-proxy-logs/"];
+const PROTECTED_ROUTING_FILES = PROTECTED_FIREWALL_DIRS.flatMap(dir => ["adaptive-selection.jsonl", "model-routing.jsonl", "token-usage.jsonl"].map(file => `${dir}${file}`));
 
-/** @param {unknown} p */
-function isProtectedReceiptPath(p) {
-  return typeof p === "string" && PROTECTED_RECEIPT_PATHS.has(p.replace(/\\/g, "/"));
+/**
+ * @param {unknown} p
+ * @param {string} file
+ */
+function isProtectedFirewallPath(p, file) {
+  if (typeof p !== "string") return false;
+  const normalized = p.replace(/\\/g, "/");
+  return PROTECTED_FIREWALL_DIRS.some(dir => normalized === `${dir}${file}`);
 }
 
 /** @param {unknown[]} events */
 function selectionReceipt(events) {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
-    if (isRecord(event) && event.type === "firewall.routing_learning" && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" && isProtectedReceiptPath(event.provenance?.path)) {
+    if (
+      isRecord(event) &&
+      event.type === "firewall.routing_learning" &&
+      isRecord(event.data) &&
+      event.provenance?.component === "firewall" &&
+      event.provenance?.phase === "agent" &&
+      isProtectedFirewallPath(event.provenance?.path, "adaptive-selection.jsonl")
+    ) {
       return event.data;
     }
   }
@@ -181,6 +194,69 @@ function servedPrimaryEvidence(routing, usage, subAgentModels) {
   return { actualPair, servedMain };
 }
 
+/** @param {unknown[]} events */
+function routingJudgeAnswers(events) {
+  const answers = new Map();
+  for (const event of events) {
+    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
+    const { id, answer } = event.data ?? {};
+    if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
+  }
+  return answers;
+}
+
+/**
+ * Request IDs whose agent-phase routing record identifies them as classifier calls.
+ * @param {Map<string, Record<string, any> | null>} routes
+ */
+const classifierIds = routes => new Set([...routes].flatMap(([id, route]) => (route?.purpose === CLASSIFIER_PURPOSE ? [id] : [])));
+
+/**
+ * Positive proof from protected AWF logs that routing failed before selecting a model.
+ * Reject unrecognized records and collector warnings that could hide routing evidence.
+ * @param {unknown[]} events
+ * @param {Record<string, any>[]} routingEvents
+ * @param {Record<string, any>[]} usageEvents
+ */
+function isPreSelectionFailure(events, routingEvents, usageEvents) {
+  let hasFailure = false;
+  for (const event of routingEvents) {
+    if (!isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl")) return false;
+    const { stage, phase, purpose } = event.data;
+    if (stage === "failure" && phase !== "primary") {
+      hasFailure = true;
+      continue;
+    }
+    if ((stage !== "classification" && stage !== "request") || purpose !== CLASSIFIER_PURPOSE) return false;
+  }
+  if (!hasFailure) return false;
+  const hasReceiptOrIncompleteLogs = events.some(event => {
+    if (!isRecord(event)) return false;
+    const { component, phase, path } = event.provenance ?? {};
+    if (component === "firewall" && phase === "agent") {
+      // The collector can preserve unrecognized rows as generic firewall events.
+      if (isProtectedFirewallPath(path, "adaptive-selection.jsonl")) return true;
+      if (isProtectedFirewallPath(path, "model-routing.jsonl")) return event.type !== "firewall.model_routing" || !isRecord(event.data);
+      if (isProtectedFirewallPath(path, "token-usage.jsonl")) return event.type !== "firewall.token_usage" || !isRecord(event.data);
+    }
+    if (event.type !== "session.collection_warning" || component !== "collector" || phase !== "conclusion") return false;
+    const source = event.data?.path;
+    if (typeof source !== "string" || !source.trim()) return true;
+    // The collector can report a skipped directory rather than the file within it.
+    const normalized = source.replace(/\\/g, "/").replace(/\/+$/, "");
+    return PROTECTED_ROUTING_FILES.some(file => file === normalized || file.startsWith(`${normalized}/`));
+  });
+  if (hasReceiptOrIncompleteLogs) return false;
+  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
+  const classifier = classifierIds(routedRequests(routing));
+  return usageEvents.every(event => {
+    if (!isProtectedFirewallPath(event.provenance?.path, "token-usage.jsonl")) return false;
+    const { purpose, requestId } = event.data;
+    if (purpose !== undefined && purpose !== null) return purpose === CLASSIFIER_PURPOSE;
+    return typeof requestId === "string" && classifier.has(requestId);
+  });
+}
+
 /**
  * What the run's session says about it: the routing verdict (contract 4), the pair AWF selected
  * (contract 1) and the run's cost from AWF's records. Only agent-phase AWF records count; threat
@@ -193,13 +269,15 @@ function sessionEvidence(events, subAgentModels) {
    * @param {string} type
    * @returns {Record<string, any>[]}
    */
-  const agentRecords = type => events.flatMap(event => (isRecord(event) && event.type === type && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" ? [event.data] : []));
+  const agentFirewallEvents = type => events.flatMap(event => (isRecord(event) && event.type === type && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" ? [event] : []));
   // T-UAS-094: only the conclusion job's collector emits the verdict; any other source is dropped.
   const verdict = events.filter(event => isRecord(event) && event.type === "routing.observation" && isRecord(event.data) && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion").at(-1);
   // routing_analytics attributes AWF's records by their raw field names.
+  const routingEvents = agentFirewallEvents("firewall.model_routing");
+  const usageEvents = agentFirewallEvents("firewall.token_usage");
   /** @type {Record<string, any>[]} */
-  const routing = agentRecords("firewall.model_routing").map(record => ({ ...record, request_id: record.requestId, requested_model: record.requestedModel }));
-  const usage = agentRecords("firewall.token_usage");
+  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
+  const usage = usageEvents.map(event => event.data);
   const rawReceipt = selectionReceipt(events);
   /** @type {Record<string, any> | null} */
   const receipt = rawReceipt
@@ -210,20 +288,18 @@ function sessionEvidence(events, subAgentModels) {
       }
     : null;
   const selection = routing.filter(record => record.stage === "selection").at(-1);
+  const preSelectionFailure = isPreSelectionFailure(events, routingEvents, usageEvents);
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedMain } = servedPrimaryEvidence(routing, usage, subAgentModels);
-  // A verdict on a pair the records do not name cannot count for any pair.
-  if (observation && !pair) observation = { outcome: "skip", reason: "unknown_evidence" };
+  const answers = routingJudgeAnswers(events);
+  // Keep the failure verdict when the judge has already excused it as environmental.
+  if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
+    observation = { outcome: "skip", reason: "unknown_evidence" };
+  }
   const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
   const fallbackReason = typeof selection?.fallbackReason === "string" ? selection.fallbackReason : null;
   const fallbackTier = typeof selection?.fallbackTier === "string" ? selection.fallbackTier : null;
-  const answers = new Map();
-  for (const event of events) {
-    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
-    const { id, answer } = event.data ?? {};
-    if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
-  }
   const execution = events.filter(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent").at(-1);
   let errors;
   try {
@@ -238,6 +314,7 @@ function sessionEvidence(events, subAgentModels) {
     ...(actualPair ? { actualPair } : {}),
     ...(receipt && servedMain ? { servedMain: true } : {}),
     ...(receipt ? { receipt } : {}),
+    ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
     ...(selectionSource ? { selectionSource } : {}),
     ...(fallbackReason ? { fallbackReason } : {}),
     ...(fallbackTier ? { fallbackTier } : {}),
@@ -304,7 +381,7 @@ function requestTokens(used, provider) {
  */
 function runCost(usage, routing, subAgentModels) {
   const routes = routedRequests(routing);
-  const classifier = new Set([...routes].flatMap(([id, route]) => (route?.purpose === CLASSIFIER_PURPOSE ? [id] : [])));
+  const classifier = classifierIds(routes);
   const seen = new Set();
   /** @type {number | null} */
   let credits = 0;
@@ -349,34 +426,44 @@ function runCost(usage, routing, subAgentModels) {
 }
 
 /**
- * A missing branch is an empty history (contract 5).
+ * A missing branch is an empty history (contract 5). An un-upgraded v2 branch restarts cleanly
+ * as an empty v3 state and clears the old v2 run log on the first successful v3 save.
  * @param {string} workspaceDir
  * @param {string} workflow
- * @returns {{state: HistoryState, runs: any[]}}
+ * @returns {{state: HistoryState, runs: any[], restartedFromV2: boolean, legacyResetAfterRun: number}}
  */
 function readHistory(workspaceDir, workflow) {
   const statePath = path.join(workspaceDir, STATE_FILE);
   const runsPath = path.join(workspaceDir, RUNS_FILE);
-  /** @type {HistoryState} */
-  let state = emptyState(workflow);
-  if (fs.existsSync(statePath)) {
-    try {
-      state = JSON.parse(fs.readFileSync(statePath, "utf8"));
-    } catch (error) {
-      throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not readable JSON: ${getErrorMessage(error)}`, { cause: error });
-    }
+  if (!fs.existsSync(statePath)) {
+    return { state: emptyState(workflow), runs: [], restartedFromV2: false, legacyResetAfterRun: 0 };
   }
-  if (!isRecord(state) || state.v !== 2 || state.workflow !== workflow || !isRecord(state.scopes)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not a version 2 routing history for ${workflow}`);
+  /** @type {any} */
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(statePath, "utf8"));
+  } catch (error) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not readable JSON: ${getErrorMessage(error)}`, { cause: error });
+  }
+  const parsed = raw;
+  if (isRecord(parsed) && parsed.v === 2 && parsed.workflow === workflow && isRecord(parsed.scopes)) {
+    const legacyResetAfterRun = Number.isSafeInteger(parsed.reset_after_run) && parsed.reset_after_run > 0 ? parsed.reset_after_run : 0;
+    return { state: emptyState(workflow), runs: [], restartedFromV2: true, legacyResetAfterRun };
+  }
+  if (!isRecord(parsed) || parsed.v !== STATE_VERSION || parsed.workflow !== workflow || !isRecord(parsed.scopes)) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not a version ${STATE_VERSION} routing history for ${workflow}`);
   }
   if (
-    state.generation !== null &&
-    (!isRecord(state.generation) || typeof state.generation.hash !== "string" || !/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(state.generation.hash) || !Number.isSafeInteger(state.generation.since_run) || state.generation.since_run < 1)
+    parsed.generation !== null &&
+    (!isRecord(parsed.generation) || typeof parsed.generation.hash !== "string" || !/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(parsed.generation.hash) || !Number.isSafeInteger(parsed.generation.since_run) || parsed.generation.since_run < 1)
   ) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid generation fence`);
   }
+  if (!Object.values(parsed.scopes).every(s => isRecord(s) && isRecord(s.pairs) && Number.isSafeInteger(s.seq) && s.seq >= 0)) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
+  }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
-  return { state, runs };
+  return { state: raw, runs, restartedFromV2: false, legacyResetAfterRun: 0 };
 }
 
 /**
@@ -500,26 +587,6 @@ function isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs) {
 }
 
 /**
- * Read the compiled `GH_AW_ROUTING_GENERATION` hash from the workflow lock file at `ref` so
- * failed saves straddling a generation edit on the default branch can be attributed to their true
- * definition. Never called for `pull_request_target` runs whose REST `head_sha` is the PR head.
- * Returns `null` when unavailable so the reducer fails closed.
- * @param {{githubClient: any, owner: string, repo: string, workflowPath: string, ref: string}} options
- */
-async function readRunGeneration({ githubClient, owner, repo, workflowPath, ref }) {
-  if (!workflowPath || !ref || typeof githubClient?.rest?.repos?.getContent !== "function") return null;
-  try {
-    const { data } = await githubClient.rest.repos.getContent({ owner, repo, path: workflowPath, ref });
-    if (!data || typeof data.content !== "string") return null;
-    const text = Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
-    const match = /\bGH_AW_ROUTING_GENERATION:\s*["']?([0-9a-f]{64}:[0-9a-f]{64})["']?/.exec(text);
-    return match ? match[1] : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Reconcile earlier eligible first attempts whose own save never landed (contract 5) using at most
  * 2 unfiltered `listWorkflowRuns` pages per invocation.
  *
@@ -531,17 +598,19 @@ async function readRunGeneration({ githubClient, owner, repo, workflowPath, ref 
  *   `pull_request_target`, and ineligible runs together), inspects jobs only for eligible non-success
  *   runs, and fails closed (`verified: false`) when the gap exceeds 200 runs or the 2-call budget is
  *   exhausted.
- * @param {{githubClient: any, owner: string, repo: string, workflowFile: string, workflowPath?: string, defaultBranch: string, runId: string, runNumber: number, state: HistoryState, runs: any[], generation: string, listBudget?: {remaining: number}}} options
+ * @param {{githubClient: any, owner: string, repo: string, workflowFile: string, defaultBranch: string, runId: string, runNumber: number, state: HistoryState, runs: any[], generation: string, listBudget?: {remaining: number}}} options
  * @returns {Promise<{listing: any[], reconciliation: import("./routing_history.cjs").ReconciliationCoverage}>}
  */
-async function listRuns({ githubClient, owner, repo, workflowFile, workflowPath = "", defaultBranch, runId, runNumber, state, runs, generation, listBudget = { remaining: MAX_LIST_CALLS } }) {
-  if (state.generation === null || runNumber <= state.reset_after_run + 1 || (state.generation.hash !== generation && runNumber <= state.generation.since_run)) {
+async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch, runId, runNumber, state, runs, generation, listBudget = { remaining: MAX_LIST_CALLS } }) {
+  // An explicit reset establishes coverage even before the first run sets a generation.
+  const hasCoverage = state.reset_after_run > 0 || typeof state.reconciled_through === "number";
+  const currentGeneration = state.generation;
+  if ((!currentGeneration && !hasCoverage) || runNumber <= state.reset_after_run + 1 || (currentGeneration && currentGeneration.hash !== generation && runNumber <= currentGeneration.since_run)) {
     return { listing: [], reconciliation: { verified: true, unresolved: [], resolved: [] } };
   }
 
   const nowMs = Date.now();
-  const legacyFloor = legacyReconciliationFloor(state, runs);
-  const baseReconciled = typeof state.reconciled_through === "number" ? state.reconciled_through : legacyFloor;
+  const baseReconciled = typeof state.reconciled_through === "number" ? state.reconciled_through : 0;
   const floor = Math.max(baseReconciled, state.reset_after_run || 0);
   // Leave tracked unresolved runs at or above this writer's number for a later writer to handle.
   const prevUnresolved = new Set((Array.isArray(state.unresolved_runs) ? state.unresolved_runs : []).filter(n => Number.isInteger(n) && n > state.reset_after_run && n < runNumber));
@@ -654,22 +723,11 @@ async function listRuns({ githubClient, owner, repo, workflowFile, workflowPath 
     }
   }
 
-  const effectiveSinceRun = state.generation.hash === generation ? state.generation.since_run : runNumber;
   const listing = [];
   /** @type {Set<number>} */
   const unresolved = new Set(verified ? unresolvedGaps : []);
   /** @type {Set<number>} */
   const resolved = new Set();
-  /** @type {Map<string, string | null>} */
-  const definitions = new Map();
-  // A pull_request_target head SHA belongs to the PR, not the base commit that supplied the workflow.
-  const definitionOf = async (/** @type {any} */ run) => {
-    if (run.event === "pull_request_target" || run.head_branch !== defaultBranch || typeof run.head_sha !== "string" || !run.head_sha) return null;
-    if (!definitions.has(run.head_sha)) {
-      definitions.set(run.head_sha, await readRunGeneration({ githubClient, owner, repo, workflowPath, ref: run.head_sha }));
-    }
-    return definitions.get(run.head_sha);
-  };
 
   for (const num of [...eligibleByNumber.keys()].sort((a, b) => a - b)) {
     const isTrackedUnresolved = prevUnresolved.has(num);
@@ -704,10 +762,12 @@ async function listRuns({ githubClient, owner, repo, workflowFile, workflowPath 
         // (both omit the history job), or by a run whose history job succeeded. A zero-job
         // startup failure is recorded as no_agent.
         if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
-        if (include && listed.agent_ran && num <= effectiveSinceRun) {
-          const runGeneration = await definitionOf(run);
-          if (runGeneration) listed.generation = runGeneration;
-        }
+      }
+      if (include && !listed.agent_ran && run.event === "pull_request_target") {
+        // head_branch is the PR source, and GitHub may omit PR metadata altogether.
+        // Uncharged entries need a confirmed default base to age out a charge.
+        const prs = run.pull_requests;
+        include = Array.isArray(prs) && prs.length > 0 && prs.every(pr => pr?.base?.ref === defaultBranch);
       }
       if (include) listing.push(listed);
       if (isTrackedUnresolved) resolved.add(num);
@@ -792,21 +852,22 @@ async function main(options = {}) {
   const initial = readHistory(workspaceDir, config.workflow);
   const workflowSpec = workflowRef.slice(0, workflowRef.lastIndexOf("@"));
   const workflowFile = path.posix.basename(workflowSpec);
-  const repoPrefix = `${owner}/${repo}/`;
-  const workflowPath = workflowSpec.startsWith(repoPrefix) ? workflowSpec.slice(repoPrefix.length) : "";
   const run = { id: runId, number: Number(ctx.runNumber), attempt };
   const listBudget = { remaining: MAX_LIST_CALLS };
   /** @type {any[]} */
   let recorded = [];
   /** @type {string[]} */
   let committedAnomalies = [];
-  /** @param {{state: HistoryState, runs: any[]}} history */
+  /** @param {{state: HistoryState, runs: any[], restartedFromV2?: boolean, legacyResetAfterRun?: number}} history */
   const record = async history => {
     if (history.runs.some(entry => entry.run === runId)) {
       recorded = [];
       committedAnomalies = [];
       return false;
     }
+    // On a clean v2->v3 restart, anchor at this run and fence off all lower run numbers so an
+    // earlier-numbered concurrent run cannot slip into or out of the restarted history.
+    const stateForApply = history.restartedFromV2 ? { ...history.state, reset_after_run: Math.max(history.legacyResetAfterRun || 0, Math.max(0, run.number - 1)) } : history.state;
     /** @type {any[]} */
     let listing = [];
     /** @type {import("./routing_history.cjs").ReconciliationCoverage} */
@@ -817,11 +878,10 @@ async function main(options = {}) {
         owner,
         repo,
         workflowFile,
-        workflowPath,
         defaultBranch,
         runId,
         runNumber: run.number,
-        state: history.state,
+        state: stateForApply,
         runs: history.runs,
         generation: config.generation,
         listBudget,
@@ -830,8 +890,6 @@ async function main(options = {}) {
       // Runs this save cannot charge stay unreconciled for the next save.
       core.warning(`Could not list earlier runs to charge unsaved ones: ${getErrorMessage(error)}`);
     }
-    /** @type {Array<[string, string]>} */
-    const outcomeEvents = [];
     const runEvidence = {
       workflow: config.workflow,
       run,
@@ -844,23 +902,21 @@ async function main(options = {}) {
       cost: evidence.cost,
       receipt: evidence.receipt ?? null,
       prepare: config.prepare,
+      quality: evidence.quality ?? null,
+      environment: evidence.environment ?? null,
+      pre_selection_failure: Boolean(evidence.preSelectionFailure),
       listing,
       reconciliation,
     };
-    const result = applyRun(history.state, history.runs, runEvidence, { events: outcomeEvents });
+    const result = applyRun(stateForApply, history.runs, runEvidence);
     const ownLine = result.lines.find(entry => entry.run === runId);
     const receipt = evidence.receipt ?? null;
     if (ownLine && ownLine.note !== "before_reset" && ownLine.note !== "older_definition") {
       const isBound = receiptBound(receipt, runEvidence) || (config.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
-      const scopeRecord = result.state.scopes[config.scope];
-      if (scopeRecord && config.mode === "live" && scopeRecord.last_role !== null) scopeRecord.last_live_role = scopeRecord.last_role;
       if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
         ownLine.reason = receipt.reason;
         const cap = receipt.concurrency?.capacity;
         if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) ownLine.capacity = cap;
-        if (scopeRecord) scopeRecord.last_reason = receipt.reason;
-      } else if (scopeRecord) {
-        delete scopeRecord.last_reason;
       }
       if (ownLine.outcome === "success" && evidence.quality) ownLine.quality = evidence.quality;
       if (ownLine.outcome === "failure") {
@@ -869,14 +925,17 @@ async function main(options = {}) {
       }
     }
     const anomalies = [];
+    if (history.restartedFromV2) anomalies.push(`restarted v2 history as v${STATE_VERSION}`);
     if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
-    const unsavedCount = result.lines.filter(entry => entry.note === "unsaved").length;
+    const unsavedCount = result.lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
     if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
-    if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
-    const prevIncumbent = history.state.scopes[config.scope]?.incumbent ?? null;
+    if (stateForApply.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
+    else if (stateForApply.unexplained >= 2 && result.state.unexplained < 2) {
+      anomalies.push(`unexplained dropped to ${result.state.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
+    }
+    const prevIncumbent = stateForApply.scopes[config.scope]?.incumbent ?? null;
     const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;
     if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
-    for (const [evPair, evKind] of outcomeEvents) anomalies.push(`${evPair} ${evKind}`);
     recorded = result.lines;
     if (result.lines.length > 0) {
       committedAnomalies = anomalies;
@@ -919,39 +978,16 @@ async function main(options = {}) {
 }
 
 /**
- * @param {ReturnType<typeof selectionReceipt> | undefined} receipt
- * @param {string} workflow
- * @returns {import("./report_ast.cjs").ReportBlock | null}
- */
-function holdNotice(receipt, workflow) {
-  if (receipt?.reason !== "all_suspended" || (receipt.role !== "serve" && receipt.role !== "observe")) return null;
-  const live = receipt.role === "serve";
-  const pair = live ? receipt.selected : receipt.would;
-  if (typeof pair !== "string" || !pair.trim()) return null;
-  const opening = live ? "Adaptive routing is holding this workflow on " : "With live learning, adaptive routing would be holding this workflow on ";
-  const cause = "because the models it would try have all failed since the workflow last succeeded. This usually means the workflow itself is broken rather than the models.";
-  const next = live ? "The hold ends after the next successful run or when the workflow is edited." : "Observe mode doesn't change which model runs.";
-  return {
-    type: "paragraph",
-    children: [
-      { type: "text", value: opening, agentTainted: false },
-      { type: "code", value: pair },
-      { type: "text", value: `${live ? ", its best-known model," : ","} ${cause} ${next} See `, agentTainted: false },
-      { type: "code", value: `gh aw routing status ${workflow}` },
-      { type: "text", value: ".", agentTainted: false },
-    ],
-    agentTainted: false,
-  };
-}
-
-/**
  * Render the Markdown run summary for `push_routing_history`.
  * @param {{ runId: string, branch: string, mode: string, own: any, evidence: ReturnType<typeof sessionEvidence>, config: ReturnType<typeof readConfig>, anomalies: string[] }} info
  */
 function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalies }) {
   const counted = own?.counted ? "counted" : `not counted${own?.note ? ` (${own.note})` : ""}`;
   const lines = [`### Routing history`, ``, `Recorded run ${runId} in \`${branch}\` (${mode}): ${own?.pair ? `\`${own.pair}\`` : "no pair"}, ${own?.outcome ?? "no outcome"}, ${counted}.`];
-  if (own?.quality) lines.push("", `Routing judge: quality ${own.quality}.`);
+  if (own?.quality) {
+    const qualityNote = own.counted && own.outcome === "success" && own.quality === "NO" ? " (counted as a failure)" : "";
+    lines.push("", `Routing judge: quality ${own.quality}${qualityNote}.`);
+  }
   if (own?.environment) lines.push("", `Routing judge: environment ${own.environment}${own.errors?.length ? ` (${own.errors.join(", ")})` : ""}.`);
   const receipt = evidence.receipt;
   const actualCredits = typeof evidence.cost?.credits === "number" ? `${evidence.cost.credits} actually spent` : null;
@@ -966,11 +1002,7 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
     if (typeof receipt.reason === "string") details.push(`reason: \`${receipt.reason}\``);
     if (config.exploreReason) details.push(`explore: \`${config.exploreReason}\``);
     if (details.length > 0) lines.push(``, details.join(", ") + ".");
-    const notice = holdNotice(receipt, config.workflow);
-    if (notice) {
-      const { body } = renderReport({ type: "report", title: "Routing history", children: [notice], agentTainted: false });
-      lines.push(``, `> **Warning:** ${body.trimEnd()}`);
-    } else if (receipt.reason === "selection_rejected") {
+    if (receipt.reason === "selection_rejected") {
       lines.push(``, `Routing learning selection was rejected by a per-model guard (\`selection_rejected\`); AWF served ordinary routing.`);
     } else if (receipt.reason === "router_fallback") {
       lines.push(``, `The router could not select a model (\`router_fallback\`); AWF served an eligible fallback pair${evidence.fallbackReason ? ` (${evidence.fallbackReason})` : ""}.`);
@@ -999,4 +1031,4 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
   return lines.join("\n") + "\n";
 }
 
-module.exports = { BRANCH_PREFIX, RUNS_FILE, checkoutHistoryBranch, formatRunSummary, holdNotice, ineligibility, listRuns, main, pairName, readConfig, readHistory, runCost, selectionReceipt, sessionEvidence };
+module.exports = { BRANCH_PREFIX, RUNS_FILE, STATE_FILE, checkoutHistoryBranch, formatRunSummary, ineligibility, listRuns, main, pairName, readConfig, readHistory, routingJudgeAnswers, runCost, selectionReceipt, sessionEvidence };

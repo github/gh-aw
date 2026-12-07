@@ -176,7 +176,7 @@ describe("OpenCode JSON session parser", () => {
       type: "opencode.compaction",
       timestamp: timestamp + 1,
       sessionID,
-      part: { id: "gh_aw_export_compaction", sessionID, messageID: "compaction", tokens: { input: 100, output: 7, reasoning: 4, cache: { read: 5, write: 6 } }, cost: 0.1 },
+      part: { id: "gh_aw_export_compaction", sessionID, messageID: "compaction", status: "completed", tokens: { input: 100, output: 7, reasoning: 4, cache: { read: 5, write: 6 } }, cost: 0.1 },
     });
     expect(JSON.stringify(steps)).not.toContain(sensitive);
     expect(isOpenCodeEvent(steps[1])).toBe(true);
@@ -203,6 +203,13 @@ describe("OpenCode JSON session parser", () => {
     expect(steps).toHaveLength(1);
     expect(steps[0].type).toBe("opencode.compaction");
     const events = parseOpenCodeLog(jsonl(steps)).logEntries;
+    expect(events.find(event => event.type === "session.compaction_end")?.data).toEqual({
+      compactionId: "settled",
+      agentId: "main",
+      conversationId: sessionID,
+      status: status === "completed" ? "success" : "failed",
+    });
+    expect(events.some(event => event.type === "context.coverage")).toBe(false);
     expect(events.at(-1).data).toEqual({ totalCostUsd: 0.1, usage: { input_tokens: 100, output_tokens: 0, reasoning_output_tokens: 0, input_tokens_include_cache: false } });
     expect(events.some(event => event.type === "opencode.step_finish" || event.type.startsWith("assistant."))).toBe(false);
     expect(JSON.stringify(events)).not.toContain("private error");
@@ -216,6 +223,7 @@ describe("OpenCode JSON session parser", () => {
     const replay = { ...compaction, timestamp: timestamp + 1, part: { ...compaction.part, id: "fresh_part", tokens: { input: 110 }, cost: 0.2 } };
     const events = parseOpenCodeLog(jsonl([compaction, compaction, replay, replay])).logEntries;
     expect(events.filter(event => event.type === "opencode.compaction")).toHaveLength(2);
+    expect(events.filter(event => event.type === "session.compaction_end")).toHaveLength(1);
     expect(events.at(-1).data).toEqual({ totalCostUsd: 0.2, usage: { input_tokens: 110, output_tokens: 5, reasoning_output_tokens: 3, input_tokens_include_cache: false } });
     expect(parseOpenCodeLog(jsonl(events)).logEntries).toEqual(events);
     const otherSession = parseOpenCodeLog(jsonl([compaction, { ...compaction, sessionID: "other_session" }])).logEntries;

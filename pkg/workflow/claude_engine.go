@@ -278,6 +278,14 @@ func (e *ClaudeEngine) buildClaudeCliArgs(workflowData *WorkflowData, toolsWithM
 	// Note: we use --allowed-tools (not the simpler --tools from v2.0.31+) because it provides
 	// fine-grained control: Bash(git:*), MCP tool prefixes, path-specific tools, etc.
 	allowedTools = e.computeAllowedClaudeToolsStringWithDynamicWorkflows(toolsWithMountedCLIs, workflowData.SafeOutputs, workflowData.CacheMemoryConfig, workflowData.DriveMemoryConfig, workflowData.MCPScripts, workflowData.SandboxConfig, dynamicWorkflowsEnabled(e, workflowData.EngineConfig))
+	if len(workflowData.lspMCPExtensions) > 0 {
+		for _, name := range lspMCPTools(workflowData) {
+			if allowedTools != "" {
+				allowedTools += ","
+			}
+			allowedTools += "mcp__" + lspMCPServerName + "__" + name
+		}
+	}
 	if usesWebFetchMCPForEngine(e, workflowData) {
 		if e.ResolveLLMProvider(workflowData) == LLMProviderGitHub {
 			tools := strings.Split(allowedTools, ",")

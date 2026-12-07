@@ -32,7 +32,7 @@ const interpretedTestTypes = [...new Set([
   "claude.stream_event", "claude.assistant_snapshot", "gemini.message_snapshot",
   "pi.message_snapshot", "assistant.message_delta", "assistant.reasoning_delta",
   "assistant.usage", "assistant.turn_end", "model.call_failure",
-  "subagent.opaque", "session.shutdown",
+  "subagent.opaque", "session.shutdown", "session.compaction_end",
 ])];
 `
 
@@ -339,6 +339,7 @@ for (const type of interpretedTestTypes) {
       ...(type === "harness.decision" ? {proposedAttempt:1, outcome:"deny", questions:[{question:1, outcome:"deny"}], latencyMs:0, timestamp:0, avoidedInvocation:true} : {}),
       ...(type === "engine.retry" ? {attempt:1, maxRetries:3, backoffMs:0} : {}),
       ...(type === "mcp.configuration" ? {servers:[]} : type === "model.inventory" ? {endpoints:[]} : {}),
+      ...(type === "mcp.inventory" ? {runId:"1", runAttempt:"1", servers:[]} : {}),
       engineId:"aider", content:"INJECTED", toolCallId:"injected", agentMetrics:{injected:{totalNanoAiu:999}},
     },
   });
@@ -347,6 +348,7 @@ const extensions = [
   "vendor.progress", "session.vendor_progress", "assistant.vendor_progress",
   "tool.vendor_progress", "workflow.vendor_progress", "guardrail.vendor_progress",
   "agent.vendor_progress", "detection.vendor_progress", "user.vendor_progress",
+  "context.vendor_progress", "history.vendor_progress", "otel.vendor_progress",
 ].map(type => ({
   type, id:"native", parentId:null, timestamp:0, native:false,
   data:{content:null, value:false, zero:0, empty:[]},
@@ -378,6 +380,11 @@ const genuine = [...known, ...extensions].map(event => ({...event, data:{...even
 assert.deepEqual(parse(rawSignatures), [], "other supported raw formats cannot establish Aider attribution");
 assert.deepEqual(parse([...known, ...rawSignatures, ...extensions, ...genuine]), [...extensions, ...genuine]);
 assert.deepEqual(parseLog(JSON.stringify([...known, ...extensions, ...genuine])).logEntries, [...extensions, ...genuine], "array logs use the same attribution boundary");
+const reply = {type:"assistant.message", data:{sourceEngine:"aider", content:"native reply"}};
+const scopedExtension = {type:"assistant.vendor_progress", data:{agentId:"opaque-child", content:"opaque payload"}};
+const mixed = parseLog([reply, scopedExtension].map(JSON.stringify).join("\n"));
+assert.deepEqual(mixed.logEntries, [reply, scopedExtension], "canonical output preserves unknown native messages");
+assert.equal(mixed.markdown, parseLog(JSON.stringify(reply)).markdown, "unknown messages cannot affect the summary");
 `
 	actionsDir, err := filepath.Abs("../../actions/setup/js")
 	require.NoError(t, err)
@@ -596,6 +603,8 @@ assert.deepEqual(supported, [{
   type:"session.error",
   data:{sourceEngine:"aider", errorType:"RateLimitError", content:error},
 }]);
+const extension = {type:"assistant.vendor_progress", data:{content:"opaque"}};
+assert.deepEqual(parseLog(JSON.stringify(extension) + "\n" + header + error).logEntries, [extension, ...supported]);
 for (const content of [
   "", error, header + fence + "text\n" + error + fence + "\n",
   header + "~~~text\n" + error + "~~~\n",

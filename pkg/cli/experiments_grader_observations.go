@@ -23,6 +23,7 @@ const (
 	exclusionDuplicateAssignment          = "duplicate assignment"
 	exclusionGraderFailed                 = "grader failed"
 	exclusionGraderMissing                = "grader missing"
+	exclusionGraderObserved               = "grader uses observed evidence"
 	exclusionGraderUnavailable            = "grader unavailable"
 	exclusionInvalidValue                 = "value invalid"
 	exclusionMalformedArtifact            = "artifact malformed"
@@ -485,6 +486,8 @@ func extractGraderObservation(artifact *graderResultsArtifact, runID, variant, g
 		return GraderMetricObservation{}, exclusionGraderFailed
 	case "unavailable":
 		return GraderMetricObservation{}, exclusionGraderUnavailable
+	case "observed":
+		return GraderMetricObservation{}, exclusionGraderObserved
 	case "pass", "fail":
 	default:
 		return GraderMetricObservation{}, exclusionMalformedArtifact

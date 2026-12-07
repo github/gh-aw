@@ -325,7 +325,7 @@ func (c *Compiler) generateUnifiedPromptCreationStep(yaml *strings.Builder, buil
 	return mappings
 }
 
-func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
+func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Builder, builtinSections []PromptSection, userPromptChunks []string, expressionMappings []*ExpressionMapping, data *WorkflowData, activationNeeds ...string) ([]*ExpressionMapping, map[string]string) { //nolint:largefunc // Existing prompt generation preserves emitted YAML ordering.
 	unifiedPromptLog.Print("Generating unified prompt creation step")
 	unifiedPromptLog.Printf("Built-in sections: %d, User prompt chunks: %d", len(builtinSections), len(userPromptChunks))
 
@@ -390,14 +390,16 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 		ConditionEnvVar string `json:"condition_env,omitempty"`
 	}
 	type promptRenderConfig struct {
-		Items             []promptRenderItem `json:"items"`
-		SystemItemCount   int                `json:"system_item_count"`
-		AuthorExpressions map[string]string  `json:"author_expressions,omitempty"`
+		Items              []promptRenderItem `json:"items"`
+		SystemItemCount    int                `json:"system_item_count"`
+		AuthorExpressions  map[string]string  `json:"author_expressions,omitempty"`
+		BodyImportsInPlace bool               `json:"body_imports_in_place,omitempty"`
 	}
 
-	renderConfig := promptRenderConfig{}
+	renderConfig := promptRenderConfig{Items: []promptRenderItem{}}
 	if data.MainWorkflowPromptPath != "" {
 		renderConfig.AuthorExpressions = promptAuthorExpressions(expressionMappings)
+		renderConfig.BodyImportsInPlace = true
 	}
 	renderContent := make(map[string]string)
 	contentIndex := 0
@@ -480,6 +482,9 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 	// Generate the step with all environment variables. Prompt text and expression
 	// values are passed as environment data and never interpolated into JavaScript.
 	yaml.WriteString("      - name: Create prompt with built-in context\n")
+	if systemPromptMode(data) != "" {
+		yaml.WriteString("        id: create-system-prompt\n")
+	}
 	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
 	yaml.WriteString("          GH_AW_ACTIONS_DIR: ${{ runner.temp }}/gh-aw/actions\n")
@@ -488,6 +493,15 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 		yaml.WriteString("          GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl\n")
 	}
 	writeYAMLEnv(yaml, "          ", "GH_AW_PROMPT_CONFIG", string(configJSON))
+	if mode := systemPromptMode(data); mode != "" {
+		checkouts, bindings := systemPromptCheckouts(data, activationNeeds)
+		features, err := json.Marshal(c.systemPromptFeatures(data, checkouts))
+		if err != nil {
+			panic(fmt.Sprintf("BUG: cannot encode system prompt features: %v", err))
+		}
+		// Keep Actions expressions in feature values inert until JSON decoding.
+		c.emitSystemPromptFeatures(yaml, data, mode, inertJSON(features), bindings)
+	}
 
 	// Add all environment variables in sorted order for consistency
 	envKeys := sliceutil.SortedKeys(allEnvVars)
@@ -568,6 +582,9 @@ func buildSafeOutputsSections(safeOutputs *SafeOutputsConfig, commentMemory *Com
 	}
 	if safeOutputs.CreateIssues != nil {
 		tools = append(tools, toolWithMaxBudget("create_issue", safeOutputs.CreateIssues.Max))
+	}
+	if safeOutputs.CreateIssueArtifact != nil {
+		tools = append(tools, toolWithMaxBudget("create_issue_artifact", safeOutputs.CreateIssueArtifact.Max))
 	}
 	if safeOutputs.CloseIssues != nil {
 		tools = append(tools, toolWithMaxBudget("close_issue", safeOutputs.CloseIssues.Max))

@@ -50,6 +50,7 @@ type WorkflowData struct {
 	FrontmatterName                string            // name field from frontmatter (for code scanning alert driver default)
 	FrontmatterEmoji               string            // emoji field from frontmatter (for display in footers and UI)
 	FrontmatterYAML                string            // raw frontmatter YAML content (rendered as comment in lock file for reference)
+	ResolvedFrontmatterYAML        string            // self-contained frontmatter for reparsing imported constant aliases
 	FrontmatterHash                string            // SHA-256 hash of frontmatter (computed before job building, used to derive stable heredoc delimiters)
 	BodyHash                       string            // SHA-256 hash of the markdown body (computed before job building)
 	FrontmatterFieldLines          map[string]int    // absolute 1-based line numbers of top-level frontmatter keys in the source file (populated by parser)
@@ -111,11 +112,19 @@ type WorkflowData struct {
 	Container                      string // container setting for the main job
 	Services                       string // services setting for the main job
 	Tools                          map[string]any
-	LSP                            map[string]LSPServerConfig // top-level LSP server configuration for Copilot CLI
-	ParsedTools                    *Tools                     // Structured tools configuration (NEW: parsed from Tools map)
-	LedgerConfig                   *LedgerToolConfig          // Standalone Git-backed ledger configuration
-	ExplicitlyDisabledTools        map[string]struct{}        // tool names explicitly set to false before default resolution mutates/removes their map entries
-	BashDisabled                   bool                       // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
+	LSP                            map[string]LSPServerConfig // resolved LSP servers for the Copilot agent
+	LSPAnalysisServers             map[string]LSPServerConfig // trusted built-in servers selected for the isolated analysis job
+	lspPins                        LSPInstallPins
+	LSPStructuralDiffs             bool
+	lspStructuralDiffFiles         *LSPStructuralDiffConfig
+	lspMCPExtensions               map[string]string
+	lspMCPBackends                 []string // sorted built-in LSP MCP backends
+	lspMCPRefactor                 bool
+	lspAgentConfigPath             string
+	ParsedTools                    *Tools              // Structured tools configuration (NEW: parsed from Tools map)
+	LedgerConfig                   *LedgerToolConfig   // Standalone Git-backed ledger configuration
+	ExplicitlyDisabledTools        map[string]struct{} // tool names explicitly set to false before default resolution mutates/removes their map entries
+	BashDisabled                   bool                // true when tools.bash was fully and explicitly refused (bash: false, or bash: []) after default-tool resolution; used by engines that can fully disable shell execution (e.g. Codex's features.shell_tool=false), see EngineCapabilities.BashDisable
 	MarkdownContent                string
 	CompiledPromptMarkdown         []string // Actual compiler-substituted prompt templates for runtime metadata provenance
 	compiledMarkdownMetadata       *GHAWMarkdownMetadata

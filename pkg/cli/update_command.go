@@ -49,7 +49,7 @@ For workflow updates, it fetches the latest version based on the current ref:
 - If the ref is a branch, it fetches the latest commit from that branch
 - If the ref is a commit SHA, it fetches the latest commit from the default branch
 
-For extension updates, action updates, agent files, and codemods, use 'gh aw upgrade'.
+For extension updates, action updates, repository setup, and codemods, use 'gh aw upgrade'.
 
 Note: In GitHub Enterprise repos, shorthand source specs resolve on your enterprise host by default.
       For github/*, githubnext/*, and microsoft/* sources, shorthand resolves on github.com.
@@ -232,6 +232,7 @@ Note: In GitHub Enterprise repos, shorthand source specs resolve on your enterpr
 	cmd.ValidArgsFunction = CompleteWorkflowNames
 	RegisterEngineFlagCompletion(cmd)
 	RegisterDirFlagCompletion(cmd, "dir")
+	cmd.Flags().BoolP("json", "j", false, "Report update events as a JSON array on stdout after completion")
 	addUpdateJSONLFlag(cmd)
 
 	return cmd

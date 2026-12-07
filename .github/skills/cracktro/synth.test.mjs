@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const RUNTIME = readFileSync(new URL("../../../docs/public/cracktro/runtime.js", import.meta.url), "utf8");
+const RUNTIME = readFileSync(new URL("./engine/runtime.js", import.meta.url), "utf8");
 
 // Load runtime.js in a bare context with a WebAudio mock that logs every node call in creation order.
 const load = (stored = {}) => {
@@ -45,6 +45,8 @@ const load = (stored = {}) => {
     resume() {}
   }
   const store = new Map(Object.entries(stored));
+  const timers = new Map();
+  let timerId = 0;
   const any = new Proxy(function () {}, { get: (_t, k) => (k === Symbol.toPrimitive ? () => "" : any), apply: () => any, construct: () => any });
   const ctx = {
     AudioContext,
@@ -60,6 +62,8 @@ const load = (stored = {}) => {
     },
     setTimeout: () => 0,
     clearTimeout() {},
+    setInterval: (fn, ms) => (timers.set(++timerId, { fn, ms }), timerId),
+    clearInterval: id => timers.delete(id),
     addEventListener() {},
     console,
   };
@@ -67,7 +71,7 @@ const load = (stored = {}) => {
   vm.createContext(ctx);
   vm.runInContext("Math.random = () => 0.25;", ctx);
   vm.runInContext(RUNTIME, ctx);
-  return { synth: ctx.CracktroDeck.synth, log, store, at: t => (clock = t) };
+  return { synth: ctx.CracktroDeck.synth, log, store, timers, at: t => (clock = t) };
 };
 
 test("declarative events play exactly the equivalent voice calls", () => {
@@ -189,4 +193,85 @@ test("mute default, saved choice, extend and unknown voices", () => {
         .x(),
     /unknown voice "kazoo"/
   );
+});
+
+test("button feedback: subtle default kinds on the ui bus, skin scale, overrides and opt-out", () => {
+  const a = load();
+  const s = a.synth({});
+  s.ui();
+  const uiBus = a.log.find(l => /^gain\d+->gain3$/.test(l))?.split("->")[0];
+  assert.ok(uiBus, "the ui bus feeds the dry bus");
+  const starts = () => a.log.filter(l => /^src\d+\.start/.test(l)).length;
+  assert.equal(starts(), 1, "a press is one soft tick");
+  assert.ok(
+    a.log.some(l => l.endsWith(`->${uiBus}`)),
+    "the tick lands on the ui bus"
+  );
+  const peaks = a.log.map(l => l.match(/\.gain\.exponentialRampToValueAtTime\(([\d.e-]+),/)?.[1]).filter(v => v && Number(v) !== 0.0001);
+  assert.ok(peaks.length && peaks.every(v => Number(v) <= 0.03), "default peaks stay subtle");
+  const n = a.log.length;
+  s.ui("on");
+  const on = a.log.slice(n);
+  assert.ok(
+    on.some(l => /osc\d+\.frequency\.exponentialRampToValueAtTime\(1760,/.test(l)),
+    "on blips up"
+  );
+  s.ui("off");
+  assert.ok(
+    a.log.slice(n + on.length).some(l => /osc\d+\.frequency\.exponentialRampToValueAtTime\(990,/.test(l)),
+    "off blips down"
+  );
+  const played = s.played;
+  s.step(1);
+  assert.equal(s.played, played + 1, "every requested sound counts, so create() can skip doubled feedback");
+
+  s.theme({ ui: 0 });
+  const before = a.log.length;
+  s.ui();
+  assert.equal(a.log.length, before, "a skin with ui: 0 silences clicks");
+
+  const b = load();
+  let kind = null;
+  const sb = b.synth(K => ({ ui: { on: (t, k) => ((kind = k), K.click(t, 500, 0.01, 2, K.ui)) } }));
+  sb.ui("on");
+  assert.equal(kind, "on");
+  sb.ui("off");
+  assert.equal(b.log.filter(l => /^src\d+\.start/.test(l)).length, 2, "a missing kind falls back to the default press");
+
+  const c = load();
+  c.synth({ ui: false }).ui();
+  assert.equal(c.log.length, 0, "ui: false drops button feedback");
+  const d = load();
+  d.synth({ muted: true }).ui();
+  assert.equal(d.log.length, 0, "muted decks stay silent");
+});
+
+test("built-in techno bed: level drives layers and tempo, stops on 0, mute and a music-free skin", () => {
+  const a = load();
+  const s = a.synth({});
+  s.techno(0);
+  assert.equal(a.log.length, 0, "level 0 never creates an AudioContext");
+  s.techno(1);
+  assert.equal(a.timers.size, 1, "one scheduler while the bed plays");
+  assert.ok(a.log.some(l => /^osc\d+\.type=sawtooth$/.test(l)), "acid line and stabs");
+  assert.ok(a.log.some(l => /frequency\.exponentialRampToValueAtTime\(48,/.test(l)), "kick pitch drop");
+  s.techno(0.5);
+  assert.equal(a.timers.size, 1, "a level change keeps the same scheduler");
+  s.techno(0);
+  assert.equal(a.timers.size, 0, "level 0 stops it");
+
+  s.techno(1);
+  s.toggle();
+  assert.equal(a.timers.size, 0, "muting stops it");
+  s.toggle();
+  s.techno(1);
+  s.theme({ music: false });
+  assert.equal(a.timers.size, 0, "a music-free skin stops it");
+  s.techno(1);
+  assert.equal(a.timers.size, 0, "and keeps it silent");
+
+  const lv = load();
+  const k = lv.synth({ extend: () => ({ techno: () => {} }) });
+  k.techno(1);
+  assert.equal(lv.timers.size, 0, "extend replaces the built-in bed");
 });

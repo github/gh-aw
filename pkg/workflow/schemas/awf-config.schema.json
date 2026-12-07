@@ -443,7 +443,7 @@
               "properties": {
                 "goal": {
                   "type": "string",
-                  "enum": ["cost", "cost-speed"]
+                  "enum": ["cost"]
                 },
                 "mode": {
                   "type": "string",

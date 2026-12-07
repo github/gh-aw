@@ -23,6 +23,10 @@ engine:
 max-tool-denials: 3
 strict: true
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   agentic-workflows: true
   bash: true
 safe-outputs:
@@ -40,6 +44,7 @@ imports:
   - shared/otlp.md
   - shared/reporting.md
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 sandbox:
   agent:

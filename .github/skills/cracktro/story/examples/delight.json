@@ -1,0 +1,325 @@
+{
+  "id": "delight",
+  "workflows": ["delight"],
+  "status": "measured",
+  "intent": {
+    "source": "inferred",
+    "provenance": [
+      ".github/workflows/delight.md front matter: description, schedule, safe-outputs create-issue (title-prefix \"[delight] \", labels delight + cookie, max 1, expires 2d), evals",
+      ".github/workflows/delight.md body: Mission (single-file improvements), Step 5 (1-2 one-file tasks), Step 6 (one issue with report and tasks)",
+      ".github/skills/cracktro/refresh/delight.md §2 generation table, including the commit subject \"Publish Delight reports as cookie issues\" (29 Nov 2026)",
+      ".github/skills/cracktro/slides.md #delight Summary and Captions",
+      "No intent: front matter; creating PR and original prompt not recovered (shallow clone, history query not permitted in this session)"
+    ],
+    "problem": "(inferred) User-facing text in gh-aw, from docs and CLI help to workflow messages and validation errors, drifts in clarity and tone with no routine review.",
+    "outcome": "(inferred) Small, reviewable single-file fixes to user-facing text land in the repository for enterprise users of gh-aw.",
+    "mechanism": "A daily Claude run reads pre-sampled docs, workflow messages, one validation file and prebuilt CLI help, then files at most one [delight] issue labelled delight and cookie, expiring in 2 days, which Issue Monster hands to the Copilot coding agent.",
+    "beneficiaries": "Enterprise users reading gh-aw docs, help and errors; maintainers, who review small coding-agent pull requests.",
+    "success": [
+      "Each run identifies specific, actionable UX findings (evals ux-issues-identified, actionable-findings)",
+      "Each task changes exactly one file, at most two tasks per run (prompt rule)",
+      "Filed tasks are fixed by merged pull requests before they expire (implicit)"
+    ],
+    "questions": [
+      "Do filed tasks get merged rather than expire?",
+      "How did the merge rate change across the issue formats Delight used?",
+      "How fast do fixes land after the issue is filed?",
+      "Do merged fixes stay as small as the one-file rule asks?"
+    ],
+    "evolution": [
+      {
+        "when": "2026-01",
+        "change": "Broad [plan] issues labelled plan + delight with Objective / Context / Approach / Files to Review sections."
+      },
+      {
+        "when": "2026-03..2026-10",
+        "change": "One-file task sub-issues labelled delight + cookie under a Delight issue-group parent, report kept outside the task."
+      },
+      {
+        "when": "2026-10-20..2026-11-29",
+        "change": "Reports published as [delight] discussions only; no task issues filed."
+      },
+      {
+        "when": "2026-11-29",
+        "change": "One [delight] cookie issue carries the report plus 1-2 one-file task checklists and an engine, model and AIC footer."
+      }
+    ]
+  },
+  "evidence": [
+    {
+      "id": "e1",
+      "level": "mechanism",
+      "claim": "Delight may file at most one [delight] issue per run, labelled delight and cookie, that expires after 2 days.",
+      "source": ".github/workflows/delight.md safe-outputs.create-issue"
+    },
+    {
+      "id": "e2",
+      "level": "mechanism",
+      "claim": "Pre-agent steps randomly sample 2 docs, 2 workflows with messages and 1 validation file; the prompt limits each run to 1-2 tasks that each change one file.",
+      "source": ".github/workflows/delight.md pre-agent-steps (shuf) and Step 5"
+    },
+    {
+      "id": "e3",
+      "level": "outcome",
+      "claim": "Generation 1 broad plan issues all closed, none by a pull request.",
+      "value": "0/4",
+      "source": "refresh/delight.md §2 baseline (gh issue list --label delight, classified by generation)",
+      "window": "2026-01",
+      "snapshot": "2026-12-04",
+      "uncertainty": "small n; closed as completed without a PR, so a fix made elsewhere is unknown, not excluded"
+    },
+    {
+      "id": "e4",
+      "level": "outcome",
+      "claim": "Generation 2 one-file task issues closed by merged Copilot pull requests.",
+      "value": "6/13",
+      "source": "refresh/delight.md §2 baseline (gh issue list --label delight; gh pr view per closing PR, merged only)",
+      "window": "2026-03..2026-10-19",
+      "snapshot": "2026-12-04",
+      "uncertainty": "small n; sub-issues counted, Delight issue-group parents excluded"
+    },
+    {
+      "id": "e5",
+      "level": "outcome",
+      "claim": "Generation 2 task issues closed as not planned, without a merged fix.",
+      "value": "7/13",
+      "source": "refresh/delight.md §2 baseline and §7 Pitfalls (short expiry)",
+      "window": "2026-03..2026-10-19",
+      "snapshot": "2026-12-04",
+      "uncertainty": "the 2-day expiry closes unfixed issues regardless of merit; not planned is not the same as rejected"
+    },
+    {
+      "id": "e6",
+      "level": "activity",
+      "claim": "Between generations 2 and 3, Delight published discussion reports and filed no task issues.",
+      "value": "21 discussions, 0 task issues",
+      "source": "node .github/skills/cracktro/refresh/terminal-stylist.mjs 2026-12-05 \"[delight] \" 2026-11-29 (.discussions, .discussionWindow); matches refresh/delight.md §2",
+      "window": "2026-10-20..2026-11-29",
+      "snapshot": "2026-12-05",
+      "uncertainty": "discussion search capped at 100 results; title-prefix filter"
+    },
+    {
+      "id": "e7",
+      "level": "outcome",
+      "claim": "Generation 3 cookie issues: every closed one was closed by a merged Copilot pull request; one, filed on the window's last day, is still open.",
+      "value": "4 of 5 merged, 0 not planned, 1 open",
+      "source": "node .github/skills/cracktro/refresh/terminal-stylist.mjs 2026-12-05 \"[delight] \" 2026-11-29 (.reports, .fixed, .notPlanned, .open; issues #82530, #82936, #83404, #83925 fixed, #84360 open)",
+      "window": "2026-11-30..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "small n over 5 days; the open issue can still expire unfixed"
+    },
+    {
+      "id": "e8",
+      "level": "outcome",
+      "claim": "Median time from a generation 3 issue to its merged fix.",
+      "value": "7 h (range 3-10 h)",
+      "source": "terminal-stylist.mjs .medianHoursToMerge (2026-12-05 run); range from refresh/delight.md §2",
+      "window": "2026-11-30..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "n = 4"
+    },
+    {
+      "id": "e9",
+      "level": "activity",
+      "claim": "The merged generation 3 pull requests each changed 2-5 files, 14 files and +114/-18 lines in total, and two titles bundle two fixes.",
+      "value": "2-5 files per PR; 14 files; +114/-18",
+      "source": "terminal-stylist.mjs .detail, .filesTouched, .additions, .deletions (2026-12-05 run; PRs #82614, #82937, #83482, #83945)",
+      "window": "2026-11-30..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "file counts may include tests or generated files; the one-file rule constrains tasks, not pull requests"
+    },
+    {
+      "id": "e10",
+      "level": "activity",
+      "claim": "Generation 3 issues assigned to the Copilot coding agent.",
+      "value": "4 of 5",
+      "source": "terminal-stylist.mjs .copilotAssigned (2026-12-05 run)",
+      "window": "2026-11-30..2026-12-04",
+      "snapshot": "2026-12-05",
+      "uncertainty": "the unassigned one is the open issue filed on 2026-12-04"
+    }
+  ],
+  "narrative": {
+    "patterns": ["evolution", "struggle", "irony", "unfinished"],
+    "thesis": "Delight's small, self-contained issue format coincided with the highest observed merge rate: broad plans had 0/4, one-file tasks 6/13 and report-plus-task issues 4/4 closed merged; the windows are not controlled.",
+    "structure": "reversal",
+    "techniques": ["extended-metaphor", "juxtaposition", "metonymy", "specificity"],
+    "limits": [
+      "Generation 3 is 5 issues over 5 days; one is still open and may expire.",
+      "Generation windows differ in length (one month, seven months, five days), so rates are not a controlled comparison.",
+      "The 2-day expiry closes unfixed issues as not planned; that is not a maintainer rejection.",
+      "Generation 1 issues closed without a PR; whether the problems were fixed elsewhere is unknown.",
+      "Tasks are one file, but the merged generation 3 PRs changed 2-5 files each.",
+      "No measure of user-facing clarity itself and no run-health data (gh aw extension not installed), so there is no impact entry.",
+      "Intent is inferred; the creating prompt and the commit history were not recovered in this session."
+    ],
+    "beats": [
+      {
+        "assertion": "Every day a UX reviewer samples a handful of docs, messages, errors and help texts and may file one cookie issue that expires in two days.",
+        "evidence": ["e1", "e2"],
+        "visual": "One oven, one tray, one cookie per day; a two-day stale timer ticks beside it."
+      },
+      {
+        "assertion": "Its first issues were broad plans, and none of the 4 closed through a pull request.",
+        "evidence": ["e3"],
+        "visual": "Batch 1: a cookie with an oversized slip spilling out; 0/4 bar in dashed orange, labelled 'closed, no PR'."
+      },
+      {
+        "assertion": "Split into one-file tasks with the report kept elsewhere, 6 of 13 merged and 7 went stale; then 21 reports passed with no tasks at all.",
+        "evidence": ["e4", "e5", "e6"],
+        "visual": "Batch 2: bare slips without shells beside a separate report; 6 eaten (blue), 7 stale (dashed orange, 'not planned'); then an empty tray marked 21 reports, 0 tasks."
+      },
+      {
+        "assertion": "Since 29 Nov one cookie issue carries the report and its tasks: all 4 closed so far merged, median 7 h, and one is still open.",
+        "evidence": ["e7", "e8", "e10"],
+        "visual": "Batch 3: whole cookies, the report as the shell and one-file slips inside; 4 blue, 1 outlined 'open'; a 7 h tick on the 48 h stale timer."
+      },
+      {
+        "assertion": "Why it matters: the issues the coding agent finished were small and self-contained, though their merged fixes still touched 2 to 5 files each.",
+        "evidence": ["e7", "e9"],
+        "visual": "Cracked batch 3 cookies show the one-file slip next to the real PR file count, an honest footnote to the one-file rule."
+      }
+    ]
+  },
+  "concepts": [
+    {
+      "stars": 5,
+      "name": "Three generations, three bars",
+      "metaphor": "none",
+      "mechanics": "Assertion-evidence slide: three issue-template cards (real title, heading skeleton) with merged/total bars, stepped left to right.",
+      "scores": {
+        "intent": 3,
+        "mapping": 3,
+        "evidence": 3,
+        "surprise": 1,
+        "comprehension": 3,
+        "originality": 1,
+        "feasibility": 3
+      },
+      "selected": false
+    },
+    {
+      "stars": 7,
+      "name": "Species of the issue",
+      "metaphor": "natural selection of issue templates",
+      "mechanics": "Templates drawn as species on a phylogeny; the 2-day expiry is the selection pressure and merged PRs are surviving offspring.",
+      "scores": {
+        "intent": 2,
+        "mapping": 1,
+        "evidence": 2,
+        "surprise": 2,
+        "comprehension": 2,
+        "originality": 2,
+        "feasibility": 3
+      },
+      "selected": false
+    },
+    {
+      "stars": 9,
+      "name": "Three batches of fortune cookies",
+      "metaphor": "fortune cookie bakery",
+      "mechanics": "A daily oven bakes one cookie per run; each batch is an issue generation; a slip is a task, the shell is the report, a cookie eaten is a merged fix, a stale cookie is an expired issue; the last step lets the audience crack any cookie to read its real slip.",
+      "scores": {
+        "intent": 3,
+        "mapping": 2,
+        "evidence": 3,
+        "surprise": 3,
+        "comprehension": 2,
+        "originality": 3,
+        "feasibility": 3
+      },
+      "selected": true,
+      "rationale": "It beats the 5-star cards (runner-up) on surprise and originality while keeping the same bars inside the cookies, and it maps Delight's own cookie label, one-per-day cap, 2-day staleness and the slip-inside-shell format; natural selection implied an unproven causal pressure."
+    },
+    {
+      "stars": 11,
+      "name": "Blind tasting panel",
+      "metaphor": "blind tasting panel",
+      "mechanics": "An exhibit where visitors read anonymised issue bodies from each generation, predict which got merged, then see the real outcomes and their own hit rate.",
+      "scores": {
+        "intent": 3,
+        "mapping": 2,
+        "evidence": 2,
+        "surprise": 3,
+        "comprehension": 2,
+        "originality": 3,
+        "feasibility": 1
+      },
+      "selected": false
+    }
+  ],
+  "metaphor": {
+    "world": "fortune cookie bakery",
+    "mapping": [
+      {
+        "source": "daily schedule and create-issue max 1",
+        "target": "one cookie baked per day"
+      },
+      {
+        "source": "random file sampling (shuf) before the agent runs",
+        "target": "the baker picks a few ingredients at random for each batch"
+      },
+      {
+        "source": "a one-file task",
+        "target": "the fortune slip"
+      },
+      {
+        "source": "the UX report",
+        "target": "the shell; in generation 2 slips were sold without shells, in generation 3 the shell holds them"
+      },
+      {
+        "source": "cookie label and Issue Monster assignment to Copilot",
+        "target": "the cookie handed to the customer who cracks it"
+      },
+      {
+        "source": "issue closed by a merged PR",
+        "target": "a cookie eaten: the slip was acted on"
+      },
+      {
+        "source": "2-day expiry closing the issue as not planned",
+        "target": "a stale cookie thrown out unopened"
+      }
+    ],
+    "mechanics": [
+      "composition: three trays left to right, one per generation, each tray's cookies are its real issues",
+      "visualization: each cookie is one issue; solid blue = closed by a merged PR, dashed orange = closed without one, outline = still open, so tray counts are the merged/total bars",
+      "revelation: each step bakes the next batch and its stale timer runs out, revealing which cookies went stale",
+      "interaction: after the last step, clicking a cookie cracks it to show its real title, heading skeleton and PR file count",
+      "evidence: the Show evidence button opens the safe-outputs block (cookie label, max 1, expires 2d)"
+    ]
+  },
+  "layout": "Side-by-side race / strike-out: before/after small multiples, three generation trays stepped left to right with a closing footnote",
+  "interaction": "Crack any cookie to read its real issue title, heading skeleton and outcome; Show evidence opens delight.md safe-outputs.",
+  "band": {
+    "id": "continuous-improvement",
+    "role": "The improver whose lesson is about the hand-off itself: how small and self-contained a filed task must be before a coding agent finishes it."
+  },
+  "review": {
+    "stage": "plan",
+    "reviewer": "self",
+    "scores": {
+      "intent": 3,
+      "mechanism": 2,
+      "grounding": 2,
+      "significance": 3,
+      "metaphor": 2,
+      "delight": 2,
+      "visual": 2,
+      "originality": 2,
+      "honesty": 2,
+      "coherence": 2
+    },
+    "notes": "Fresh read of the ledger: every number in the thesis and beats traces to e3-e10 with window and snapshot. Mechanism 2: the Issue Monster hand-off needs one visible label on the slide or newcomers miss who cracks the cookie. Grounding 2: the shipped slide still says 4/4 at the 4 Dec snapshot; the 5 Dec rerun adds an open fifth issue that must appear. Metaphor 2: fortunes are vague by nature while the story is about precise tasks; keep slip text literal so the world does not imply vagueness. Visual and delight 2: no .stage capture was reviewed (deck.js not opened here). Originality 2: Terminal Stylist files the same generation 3 cookie shape. Honesty 2: expiry-as-not-planned, the multi-file PRs and small n must be on the slide or in notes, not only in the ledger. Coherence 2: no deck.json exists yet to check the band arc.",
+    "tests": {
+      "removal": "Without cookies the story stays: 0/4, 6/13 and 4 of 4 closed merged across three dated issue formats, with expiry and small-n caveats. Pass.",
+      "substitution": "Partial: the cookie world fits any cookie-labelled workflow (Terminal Stylist shares the generation 3 format), but the three batches, slips without shells in generation 2 and the 2-day staleness are Delight's own history. Pass with that caveat; drop the concept if Terminal Stylist adopts it.",
+      "causality": "Thesis and beats use 'as', 'since' and 'after' for sequence only; no because, led to, prevented or saved; the ledger has no impact entry, so no causal claim is made. Pass."
+    }
+  },
+  "reconsider": [
+    "A generation 3 issue closes as not planned or without a merged PR.",
+    "Generation 3 median issue-to-merge exceeds 48 h, the expiry window.",
+    "delight.md safe-outputs or its report template changes (a new generation starts).",
+    "Generation 3 reaches 13 closed issues with fewer than 7 merged, at or below generation 2's rate."
+  ]
+}

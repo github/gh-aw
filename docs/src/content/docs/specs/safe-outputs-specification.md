@@ -2782,6 +2782,7 @@ The following table defines the exact `createHandlers()` function used for each 
 | `noop` | `defaultHandler("noop")` |
 | `comment_memory` | `defaultHandler("comment_memory")` |
 | `update_issue` | `updateIssueHandler` |
+| `create_issue_artifact` | `createIssueArtifactHandler` |
 | `close_issue` | `defaultHandler("close_issue")` |
 | `link_sub_issue` | `defaultHandler("link_sub_issue")` |
 | `create_discussion` | `defaultHandler("create_discussion")` |
@@ -3001,6 +3002,86 @@ A trusted custom safe-output job MAY instead read a fixed declared file from its
 For binary files or downloadable originals, use a path-based file-upload operation instead. `upload_artifact` creates a run-scoped GitHub Actions artifact with configured retention and access controls; `upload_asset` publishes a persistent repository-branch asset. A published URL MAY be referenced in an issue body or a `link` issue artifact, but an upload operation and an issue artifact remain separate resources.
 
 ---
+
+#### Type: create_issue_artifact
+
+**Purpose**: Create one new [GitHub issue artifact](https://docs.github.com/en/rest/issues/artifacts?apiVersion=2026-03-10) on an existing issue. Experimental; opt in with `safe-outputs.create-issue-artifact`.
+
+**Default Max**: 1
+
+**Cross-Repository Support**: Yes
+
+**Mandatory**: No
+
+**MCP Tool Schema**:
+
+```json
+{
+  "name": "create_issue_artifact",
+  "description": "Experimental. Attach one new artifact to an existing GitHub issue without editing the issue or its existing artifacts. Provide artifact.name and exactly one of artifact.body or artifact.path. issue_number is required only for target: '*'.",
+  "inputSchema": {
+    "type": "object",
+    "required": ["artifact"],
+    "properties": {
+      "artifact": {
+        "type": "object",
+        "required": ["name"],
+        "oneOf": [{"required": ["body"]}, {"required": ["path"]}],
+        "properties": {
+          "name": {"type": "string", "minLength": 1, "pattern": ".*\\S.*"},
+          "type": {"type": "string", "enum": ["generic", "plan", "link", "embedded_html"], "default": "generic"},
+          "body": {"type": "string", "minLength": 1},
+          "path": {"type": "string", "pattern": "^/"}
+        },
+        "additionalProperties": false
+      },
+      "issue_number": {"type": ["integer", "string"]},
+      "repo": {"type": "string"}
+    },
+    "additionalProperties": false
+  }
+}
+```
+
+> **Note**: The schema above is abbreviated; the compiled tool definition also carries descriptions, the `secrecy` and `integrity` provenance fields used by all safe output tools, and a target requirement that makes `issue_number` mandatory when `target: "*"`.
+
+**Operational Semantics**:
+
+1. A call MUST supply one `artifact` object with `name`, optional `type` (`generic` by default, otherwise `plan`, `link`, or `embedded_html`), and exactly one of `body` or `path`. The MCP backend and privileged handler MUST enforce `max` (1–5 artifacts per run, default 1), `max-size` (default 1048576 UTF-8 bytes per body), and the non-empty `allowed-types` list (all supported types when omitted). A defaulted `generic` type is subject to the same allowlist. The MCP backend MUST apply the issue artifact file rules above and persist the complete body, never a file path or offload marker. The privileged handler MUST reject unresolved paths and enforce `max-size` both before and after sanitizing name and body.
+2. `target` defaults to `triggering`. Only wildcard targets MAY use the caller's `issue_number`, including a supported temporary issue ID. An unresolved temporary selector MUST defer before configured authorization; a resolved temporary ID MUST belong to the selected repository. Fixed and triggering selectors ignore caller issue numbers. The repository MUST pass the configured repository policy. Live execution MUST verify the target is an issue rather than a pull request.
+3. The detector MUST receive the complete structured output as evidence and be instructed to inspect the destination, name, format, and content as untrusted data. It MUST NOT fetch links or execute HTML to inspect them. Missing, invalid, or oversized evidence MUST NOT yield a clean verdict by omission. The handler manager MUST require a successful detection conclusion and apply WTD3 to warnings before authorizing or invoking this operation.
+4. The privileged handler MUST use the authorized destination and configured credential with `issues: write` to call `POST /repos/{owner}/{repo}/issues/{issue_number}/artifacts` with API version `2026-03-10`. It MUST NOT edit the issue or upsert an existing artifact, and MUST NOT retry an indeterminate POST. An applied result MUST report the artifact number and its API-returned URL when provided. Staged mode MUST NOT call the write API.
+
+**Configuration Parameters**:
+
+- `max`: Artifacts per run (1–5, default 1)
+- `max-size`: Maximum UTF-8 bytes per artifact body (default 1048576)
+- `allowed-types`: Non-empty list of permitted artifact types (all supported types when omitted)
+- `target`: Target issue selector (`triggering` by default, `*`, or a fixed issue number)
+- `target-repo`: Cross-repository target
+- `allowed-repos`: Cross-repo allowlist
+- `github-token` / `github-app`: Handler credential override
+- `staged`: Staged mode override
+
+**Security Requirements**:
+
+- Artifact name and body undergo full sanitization; HTML artifacts use `allowed-only` URL filtering
+- The MCP backend enforces the issue artifact file rules (workspace or `/tmp/gh-aw/agent` only, no symbolic or hard links, no `.git` components) before recording the request
+- Body size is enforced in UTF-8 bytes before and after sanitization; oversized content is rejected, never truncated
+- Repository and target authorization precede API access; the target MUST be an issue, not a pull request
+- Threat detection MUST succeed (and WTD3 MUST be applied to warnings) before the operation is invoked; the compiler requires an AI-engine threat detection job when this output is enabled
+- Indeterminate POST requests MUST NOT be retried
+
+**Required Permissions**:
+
+*GitHub Actions Token*:
+
+- `issues: write` - Issue artifact creation
+
+*GitHub App* (if using `safe-outputs.github-app` or `safe-outputs.create-issue-artifact.github-app` configuration):
+
+- `issues: write` - Issue artifact creation
+- `metadata: read` - Repository metadata (automatically granted)
 
 #### Type: add_comment
 
@@ -3224,6 +3305,7 @@ safe-outputs:
 - `title-prefix`: Prepend to titles
 - `footer`: Footer override
 - `github-token`: Optional credential for upstream pull request creation and related upstream metadata operations
+- `review`: Optional separate caution review credentials. Exactly one of nested `github-token` or `github-app` MUST be configured. Only the automated protected-file or detection-caution `REQUEST_CHANGES` publication MUST use this identity; all other operations MUST retain their existing clients. Credentials MUST remain in the trusted safe-output job and MUST NOT appear in agent configuration. The App token MUST request only `pull-requests: write`, scope access to target repository names, and be revoked after the job. Review-only App preparation and minting failures MUST NOT prevent PR creation or unrelated safe outputs. When omitted, the existing PR client MUST remain the default. Configured unavailable credentials or a failed review MUST produce a warning without author-client or `COMMENT` fallback. Caution PR auto-merge MUST remain withheld regardless of review success.
 - `head-github-token`: Optional credential for `head-repo` branch writes. When specified, it SHOULD be limited to `contents: write` on `head-repo`
 - `head-github-app`: Optional GitHub App configuration to mint an ephemeral credential for `head-repo` branch writes at runtime. When `head-github-app` is configured, the minted token takes precedence over `head-github-token`. The app installation MUST have `contents: write` on `head-repo`
 - `allow-full-history-fetch`: Literal boolean, default `false`, independently scoped to this handler. Permits potentially unbounded bundle prerequisite recovery; does not enable downloads for optional validation baselines.
@@ -7530,6 +7612,7 @@ the same stage violate the specification.
 | `create_issue` | Body length (complete body with footer) | 65536 chars | E006 |
 | `create_issue`, `update_issue` | Issue artifacts per call | Configured `max-issue-artifacts`, default 10 | Handler validation |
 | `create_issue`, `update_issue` | Each issue artifact body | Configured `max-issue-artifact-size`, default 1048576 UTF-8 bytes | Handler validation |
+| `create_issue_artifact` | Artifacts per run / bytes per body / types | `max` (1–5, default 1), `max-size` (default 1048576 UTF-8 bytes), `allowed-types` (default all supported types) | MCP and handler validation |
 | `create_pull_request` | Title length | 256 chars | E009 |
 | `create_pull_request` | Body length (complete body with footer) | 65536 chars | E006 |
 
@@ -7583,7 +7666,7 @@ budget.
 For `route: workqueue`, the request MUST target an assignment-bound queue
 worker. The worker's finish commit MUST record the parent's `Completion` and
 one dependent successor Work in the same ledger commit. The successor MUST
-inherit the parent's graph, pool, priority, fairness key, worker profile, and
+inherit the parent's graph, pool, priority, worker profile, and
 payload, and MUST receive the continuation message as
 `assignment.claims[i].continuation`.
 
@@ -7993,6 +8076,7 @@ The current `create_pull_request` handler does not verify repository review-poli
 | Safe output type | Warn-mode failure policy |
 |---|---|
 | `create_issue` | Reviewable |
+| `create_issue_artifact` | Abort |
 | `add_comment` | Reviewable |
 | `create_pull_request` | Reviewable |
 | `noop` | Abort |

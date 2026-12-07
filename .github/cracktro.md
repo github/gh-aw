@@ -3,6 +3,9 @@ deck: docs/public/cracktro
 slides: .github/skills/cracktro/slides.md
 serve: docs/public
 url: https://github.github.com/gh-aw/cracktro/
+people: mascots
+engines: random
+visualization: editorial
 ---
 
 # Cracktro deck layout
@@ -22,10 +25,18 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 - Static deck, no build: `python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public`, then open `http://127.0.0.1:4329/cracktro/`.
 - Docs dev server, with captions and the slide index: run `npm run dev` in `docs/`, then open `http://localhost:4321/gh-aw/cracktro/`.
 
+## People
+
+`people: mascots`: every person in the deck is the mona or ducky mascot (`aw.who`, `aw.crew`, `aw.history`); no GitHub logins or avatars. `people: github` would show `@login` and `github.com/<login>.png` for people that carry a `login`. `scaffold.mjs` mirrors the value into `index.html` (`<meta name="cracktro-people">`) and a test keeps them in sync.
+
+## Engines
+
+`engines: random`: agent nodes draw a seeded engine per slide (`aw.pickEngine`, `pickAgent()` in `deck.js`) to show engine diversity, since the deck teaches gh-aw itself rather than one repository's workflows. The default `engines: workflow` would draw each workflow's declared engine. `scaffold.mjs` mirrors the value into `index.html` (`<meta name="cracktro-engines">`) and a test keeps them in sync.
+
 ## Integrations
 
-- Captions, JSON-LD and the agent-guide slide index: available. `docs/src/lib/cracktro/` is wired in through `cracktroMetadata()` in `docs/astro.config.mjs`.
-- Voice track: available (`.github/skills/cracktro-voice/`, output in `docs/public/cracktro/voice/`).
+- Captions, JSON-LD and the agent-guide slide index: available. `.github/skills/cracktro/build/integration.js` is wired in through `cracktroMetadata()` in `docs/astro.config.mjs`.
+- Voice track: available (`.github/skills/cracktro/tts/`, output in `docs/public/cracktro/voice/`).
 - Tests: available (`docs/tests/talk.spec.ts`, Playwright, run from `docs/`).
 - Evidence and data refresh: available (`.github/skills/cracktro/refresh/`).
 

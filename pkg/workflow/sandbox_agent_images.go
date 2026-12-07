@@ -18,7 +18,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -289,7 +288,7 @@ func validateSandboxAgentImages(workflowData *WorkflowData) error {
 	for role := range images {
 		roles = append(roles, role)
 	}
-	sort.Strings(roles)
+	slices.Sort(roles)
 
 	// Closed role set and literal, digest-pinned references.
 	for _, role := range roles {

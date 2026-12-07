@@ -5,6 +5,9 @@ package cli_test
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -19,6 +22,7 @@ import (
 // TestSpec_Types_NumericID validates the JSON number and string forms documented
 // in README.md, "Additional exported symbols (verified 2026-10-06)".
 func TestSpec_Types_NumericID(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		input string
@@ -31,6 +35,7 @@ func TestSpec_Types_NumericID(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			var got cli.NumericID
 			require.NoError(t, json.Unmarshal([]byte(tt.input), &got), "NumericID should accept the documented integer representation %s", tt.input)
 			assert.Equal(t, tt.want, got, "NumericID should preserve the integer identifier in %s", tt.input)
@@ -38,9 +43,39 @@ func TestSpec_Types_NumericID(t *testing.T) {
 	}
 }
 
+// TestSpec_Types_VSCodeSettings enforces the README's additional methods
+// contract: unknown JSON fields survive unmarshalling and marshaling.
+func TestSpec_Types_VSCodeSettings(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "scalar setting", input: `{"specEnforcer.customSetting":"preserved"}`},
+		{name: "nested setting", input: `{"specEnforcer.customSetting":{"enabled":true,"values":[1,"two",null]}}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var settings cli.VSCodeSettings
+			require.NoError(t, json.Unmarshal([]byte(tt.input), &settings), "VSCodeSettings should accept an unknown JSON setting")
+			encoded, err := json.Marshal(settings)
+			require.NoError(t, err, "VSCodeSettings should serialize unknown settings")
+			var original, roundTrip map[string]json.RawMessage
+			require.NoError(t, json.Unmarshal([]byte(tt.input), &original), "the supplied settings should decode")
+			require.NoError(t, json.Unmarshal(encoded, &roundTrip), "the serialized settings should decode")
+			for name, value := range original {
+				require.Contains(t, roundTrip, name, "an unknown setting should survive serialization")
+				assert.JSONEq(t, string(value), string(roundTrip[name]), "the unknown setting value should remain unchanged")
+			}
+		})
+	}
+}
+
 // TestSpec_PublicAPI_CommandConstructors validates the commands named in the
 // README's additional exported function and symbol tables.
 func TestSpec_PublicAPI_CommandConstructors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		new  func() *cobra.Command
@@ -57,6 +92,7 @@ func TestSpec_PublicAPI_CommandConstructors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			command := tt.new()
 			require.NotNil(t, command, "the constructor should return the documented %s command", tt.name)
 			assert.True(t, command.Name() == tt.name || command.HasAlias(tt.name),
@@ -69,6 +105,7 @@ func TestSpec_PublicAPI_CommandConstructors(t *testing.T) {
 // "Public API / Functions" contract: omitted defaults are allowed, while
 // explicit opt-outs of required development-compile checks are rejected.
 func TestSpec_PublicAPI_ValidateDevelopmentCompileFlags(t *testing.T) {
+	t.Parallel()
 	required := []string{"strict", "staged", "validate", "shellcheck", "models"}
 	assert.ElementsMatch(t, required, cli.DryRunRequiredBoolFlags(), "the required development-compile checks should match the documented set")
 	enabled := make(map[string]bool, len(required))
@@ -85,12 +122,14 @@ func TestSpec_PublicAPI_ValidateDevelopmentCompileFlags(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			require.NoError(t, cli.ValidateDevelopmentCompileFlags(true, tt.flags),
 				"development compilation should allow %s", tt.name)
 		})
 	}
 	for _, name := range required {
 		t.Run("explicit opt-out/"+name, func(t *testing.T) {
+			t.Parallel()
 			assert.Error(t, cli.ValidateDevelopmentCompileFlags(true, map[string]bool{name: false}),
 				"development compilation should reject explicitly disabling required check %q", name)
 		})
@@ -100,6 +139,7 @@ func TestSpec_PublicAPI_ValidateDevelopmentCompileFlags(t *testing.T) {
 // TestSpec_PublicAPI_GuidedErrorUnwrap validates the README's "Additional
 // functions and methods" contract for inspecting the underlying error chain.
 func TestSpec_PublicAPI_GuidedErrorUnwrap(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		cause     error
@@ -110,6 +150,7 @@ func TestSpec_PublicAPI_GuidedErrorUnwrap(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			guided := &cli.GuidedError{Cause: tt.cause}
 			assert.Same(t, tt.cause, guided.Unwrap(), "Unwrap should return the underlying Cause")
 			require.ErrorIs(t, guided, tt.cause, "errors.Is should find the underlying Cause")
@@ -140,6 +181,7 @@ func TestSpec_PublicAPI_ValidateWorkflowName(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			err := cli.ValidateWorkflowName(tt.input)
 			if tt.wantErr {
 				assert.Error(t, err, "ValidateWorkflowName(%q) should return an error", tt.input)
@@ -185,6 +227,7 @@ func TestSpec_PublicAPI_RPCMessageEntryEffectiveType(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tt.want, tt.entry.EffectiveType(), "EffectiveType should honor the documented compatibility rule")
 		})
 	}
@@ -204,6 +247,7 @@ func TestSpec_PublicAPI_AwInfoGetFirewallVersion(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tt.want, tt.info.GetFirewallVersion(), "GetFirewallVersion should follow documented precedence")
 		})
 	}
@@ -231,6 +275,7 @@ func TestSpec_PublicAPI_IsCommitSHA(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := cli.IsCommitSHA(tt.version)
 			assert.Equal(t, tt.want, got, "IsCommitSHA(%q) mismatch", tt.version)
 		})
@@ -414,6 +459,21 @@ func TestSpec_PublicAPI_ValidateArtifactSets(t *testing.T) {
 		err := cli.ValidateArtifactSets([]string{})
 		require.NoError(t, err, "ValidateArtifactSets should not error for empty list")
 	})
+
+	t.Run("every advertised set is valid", func(t *testing.T) {
+		for _, name := range cli.ValidArtifactSetNames() {
+			require.NoError(t, cli.ValidateArtifactSets([]string{name}), "advertised artifact set %q should be accepted", name)
+		}
+	})
+
+	t.Run("error lists unrecognized names", func(t *testing.T) {
+		unknown := []string{"spec-unknown-one", "spec-unknown-two"}
+		err := cli.ValidateArtifactSets(append([]string{"all"}, unknown...))
+		require.Error(t, err, "a mixture of known and unknown artifact sets should be rejected")
+		for _, name := range unknown {
+			assert.Contains(t, err.Error(), name, "the error should identify each unrecognized artifact set")
+		}
+	})
 }
 
 // TestSpec_PublicAPI_ExtractWorkflowDescription validates extraction of the description field.
@@ -444,6 +504,7 @@ func TestSpec_PublicAPI_ExtractWorkflowDescription(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := cli.ExtractWorkflowDescription(tt.content)
 			assert.Equal(t, tt.expected, result, "ExtractWorkflowDescription mismatch for %q", tt.name)
 		})
@@ -473,6 +534,7 @@ func TestSpec_PublicAPI_ExtractWorkflowEngine(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := cli.ExtractWorkflowEngine(tt.content)
 			assert.Equal(t, tt.expected, result, "ExtractWorkflowEngine mismatch for %q", tt.name)
 		})
@@ -507,6 +569,7 @@ func TestSpec_PublicAPI_ExtractWorkflowPrivate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := cli.ExtractWorkflowPrivate(tt.content)
 			assert.Equal(t, tt.expected, result, "ExtractWorkflowPrivate mismatch for %q", tt.name)
 		})
@@ -516,6 +579,7 @@ func TestSpec_PublicAPI_ExtractWorkflowPrivate(t *testing.T) {
 // TestSpec_PublicAPI_ResolveArtifactFilter validates that ResolveArtifactFilter expands aliases.
 // Spec: "Expands artifact set aliases to concrete artifact names"
 func TestSpec_PublicAPI_ResolveArtifactFilter(t *testing.T) {
+	t.Parallel()
 	t.Run("all returns nil meaning no filter applied", func(t *testing.T) {
 		result := cli.ResolveArtifactFilter([]string{"all"})
 		assert.Nil(t, result, "\"all\" should return nil (no filter — download all artifacts)")
@@ -543,6 +607,7 @@ func TestSpec_PublicAPI_ResolveArtifactFilter(t *testing.T) {
 // TestSpec_PublicAPI_UpdateFieldInFrontmatter validates the documented frontmatter field update.
 // Spec: "Sets a field in frontmatter YAML"
 func TestSpec_PublicAPI_UpdateFieldInFrontmatter(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		content       string
@@ -571,6 +636,7 @@ func TestSpec_PublicAPI_UpdateFieldInFrontmatter(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result, err := cli.UpdateFieldInFrontmatter(tt.content, tt.fieldName, tt.fieldValue)
 			if tt.wantErr {
 				assert.Error(t, err, "UpdateFieldInFrontmatter should return error for %q", tt.name)
@@ -585,6 +651,7 @@ func TestSpec_PublicAPI_UpdateFieldInFrontmatter(t *testing.T) {
 // TestSpec_PublicAPI_SetFieldInOnTrigger validates the documented on: trigger field update.
 // Spec: "Sets a field inside the on: trigger block"
 func TestSpec_PublicAPI_SetFieldInOnTrigger(t *testing.T) {
+	t.Parallel()
 	t.Run("sets field inside existing on: block", func(t *testing.T) {
 		content := "---\ndescription: my workflow\non:\n    push: true\n---\n\n# Content"
 		result, err := cli.SetFieldInOnTrigger(content, "schedule", "daily")
@@ -596,6 +663,7 @@ func TestSpec_PublicAPI_SetFieldInOnTrigger(t *testing.T) {
 // TestSpec_PublicAPI_RemoveFieldFromOnTrigger validates the documented on: trigger field removal.
 // Spec: "Removes a field from the on: trigger block"
 func TestSpec_PublicAPI_RemoveFieldFromOnTrigger(t *testing.T) {
+	t.Parallel()
 	t.Run("removes field from existing on: block", func(t *testing.T) {
 		content := "---\ndescription: my workflow\non:\n    schedule: daily\n    push: true\n---\n\n# Content"
 		result, err := cli.RemoveFieldFromOnTrigger(content, "schedule")
@@ -615,6 +683,7 @@ func TestSpec_PublicAPI_RemoveFieldFromOnTrigger(t *testing.T) {
 // TestSpec_PublicAPI_UpdateScheduleInOnBlock validates the documented schedule update.
 // Spec: "Updates the cron schedule in the on: block"
 func TestSpec_PublicAPI_UpdateScheduleInOnBlock(t *testing.T) {
+	t.Parallel()
 	t.Run("updates existing schedule expression", func(t *testing.T) {
 		content := "---\ndescription: my workflow\non:\n    schedule:\n    - cron: 0 9 * * 1-5\n---\n\n# Content"
 		result, err := cli.UpdateScheduleInOnBlock(content, "0 10 * * 1-5")
@@ -630,3 +699,79 @@ func TestSpec_PublicAPI_UpdateScheduleInOnBlock(t *testing.T) {
 // SPEC_AMBIGUITY: The README does not define whether frontmatter editing creates
 // missing frontmatter or on: blocks, or returns errors when they are absent.
 // Only edits inside existing frontmatter and on: blocks are asserted here.
+
+// TestSpec_PublicAPI_FileTrackerTrackDeletedRollback enforces the README's
+// Additional functions and methods contract: a tracked deletion can be restored
+// through either rollback API. TrackModified captures the original bytes.
+func TestSpec_PublicAPI_FileTrackerTrackDeletedRollback(t *testing.T) {
+	tests := []struct {
+		name     string
+		rollback func(*cli.FileTracker, bool) error
+	}{
+		{name: "modified files rollback", rollback: (*cli.FileTracker).RollbackModifiedFiles},
+		{name: "all files rollback", rollback: (*cli.FileTracker).RollbackAllFiles},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			specFileTrackerRepository(t)
+			const path = "specification.txt"
+			original := []byte("original specification evidence\n")
+			require.NoError(t, os.WriteFile(path, original, 0o600), "the original file should be created")
+			tracker := cli.NewFileTracker()
+			tracker.TrackModified(path)
+			require.NoError(t, os.Remove(path), "the tracked file should be removed")
+			tracker.TrackDeleted(path)
+
+			require.NoError(t, tt.rollback(tracker, false), "rollback should restore the tracked deleted file")
+			restored, err := os.ReadFile(path)
+			require.NoError(t, err, "the deleted file should exist after rollback")
+			assert.Equal(t, original, restored, "rollback should restore the exact original file contents")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_FileTrackerTrackDeletedStaging enforces the documented
+// TrackDeleted/StageAllFiles contract using a temporary local Git repository.
+func TestSpec_PublicAPI_FileTrackerTrackDeletedStaging(t *testing.T) {
+	git := specFileTrackerRepository(t)
+	const path = "specification.txt"
+	require.NoError(t, os.WriteFile(path, []byte("tracked specification\n"), 0o600), "the baseline file should be created")
+	git("add", "--", path)
+	git("commit", "--quiet", "-m", "Add specification fixture")
+	tracker := cli.NewFileTracker()
+	tracker.TrackModified(path)
+	require.NoError(t, os.Remove(path), "the tracked baseline file should be deleted")
+	tracker.TrackDeleted(path)
+
+	require.NoError(t, tracker.StageAllFiles(false), "StageAllFiles should stage a deletion marked with TrackDeleted")
+	assert.Equal(t, "D\tspecification.txt\n", git("diff", "--cached", "--name-status", "--", path),
+		"the local Git index should record the tracked file deletion")
+}
+
+func specFileTrackerRepository(t *testing.T) func(...string) string {
+	t.Helper()
+	root := t.TempDir()
+	t.Chdir(root)
+	hooks := filepath.Join(root, "empty-hooks")
+	require.NoError(t, os.Mkdir(hooks, 0o700), "the local repository should have an empty hooks directory")
+	git := func(args ...string) string {
+		t.Helper()
+		options := []string{
+			"-c", "core.hooksPath=" + hooks,
+			"-c", "commit.gpgsign=false",
+			"-c", "user.name=Specification Tests",
+			"-c", "user.email=spec-tests@example.invalid",
+		}
+		cmd := exec.Command("git", append(options, args...)...)
+		cmd.Dir = root
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "local git %v should succeed: %s", args, output)
+		return string(output)
+	}
+	git("-c", "init.templateDir=", "init", "--quiet")
+	return git
+}
+
+// SPEC_AMBIGUITY: TrackDeleted does not specify how original bytes are obtained
+// after removal. Tests explicitly snapshot with TrackModified before deletion;
+// they do not assume recovery from Git history or an already missing file.

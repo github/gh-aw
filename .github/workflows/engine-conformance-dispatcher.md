@@ -99,8 +99,8 @@ the winning Work, worker, revision, or target: the scheduler and compiled queue
 policy do that.
 Staged intents are not evidence of native launches or successful checks.
 
-Global scheduling for the `engine-conformance` pool, its fairness keys and its
-dispatcher `frequency` lives in `.github/workflows/aw.json` under `work_queue`.
+Global scheduling for the `engine-conformance` pool and its dispatcher
+`frequency` lives in `.github/workflows/aw.json` under `work_queue`.
 AW handles authorization, approved worker routes and actual native-run binding;
 no producer enrollment, worker-principal configuration or administrator seeding
 is required. Report only the staged submission; do not infer a grant or empty

@@ -79,7 +79,7 @@ const DefaultAgyVersion Version = "1.3.6"
 const AgyDefaultModel = "gemini-3.8-flash-medium"
 
 // DefaultPiVersion is the default version of the Pi CLI
-const DefaultPiVersion Version = "1.6.1"
+const DefaultPiVersion Version = "1.7.0"
 
 // DefaultGitHubMCPServerVersion is the default version of the GitHub MCP server Docker image
 const DefaultGitHubMCPServerVersion Version = "v2.3.0"
@@ -92,7 +92,7 @@ const DefaultGitHubMCPServerVersion Version = "v2.3.0"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultFirewallVersion Version = "v0.29.23"
+const DefaultFirewallVersion Version = "v0.29.24"
 
 // AWFOpenAIWIFMinVersion is the first AWF release whose API proxy reports
 // OIDC auth_type in /reflect and correctly refreshes short-lived OpenAI WIF tokens.
@@ -119,9 +119,6 @@ const DefaultRouterVersion Version = "0.1.3"
 // selections through /reflect and accepts apiProxy.routing.
 const AWFModelRoutingMinVersion Version = "v0.28.29"
 
-// AWFCostOnlyModelRoutingMinVersion is the first AWF release that rejects cost-speed routing goals.
-const AWFCostOnlyModelRoutingMinVersion Version = "v0.29.17"
-
 // AWFModelRoutingFallbackMinVersion is the first AWF release that supports
 // deterministic eligible-model fallback and apiProxy.routing.endpoints filtering.
 const AWFModelRoutingFallbackMinVersion Version = "v0.29.21"
@@ -129,6 +126,10 @@ const AWFModelRoutingFallbackMinVersion Version = "v0.29.21"
 // AWFRoutingSupportedEffortsMinVersion is the first AWF release that accepts
 // apiProxy.routing.supportedEfforts and allowNoEffort.
 const AWFRoutingSupportedEffortsMinVersion Version = "v0.29.22"
+
+// AWFRoutingLearningMinVersion is the first AWF release that runs the simplified
+// adaptive selector with the last_ok incumbent guard and minimal v2 summaries.
+const AWFRoutingLearningMinVersion Version = "v0.29.24"
 
 // AWFCloudHypervisorModelRoutingMinVersion is the first AWF release whose
 // primary-agent model routing supports the cloud-hypervisor runtime.
@@ -176,6 +177,10 @@ const AWFDockerHostPathPrefixMinVersion Version = "v0.25.43"
 // AWFTokenSteeringMinVersion is the minimum AWF version that supports
 // apiProxy.enableTokenSteering (mapped from frontmatter firewall.token-steering).
 const AWFTokenSteeringMinVersion Version = "v0.25.44"
+
+// AWFSteeringWithoutBudgetMinVersion is the first AWF release that enables
+// credit and timeout notices by default when no per-run credit budget is set.
+const AWFSteeringWithoutBudgetMinVersion Version = "v0.29.12"
 
 // AWFAgentTimeoutSteeringMinVersion is the minimum AWF version whose API proxy
 // sends runtime (timeout) steering notices when container.agentTimeout is set
@@ -315,7 +320,7 @@ const CopilotNoAskUserMinVersion Version = "1.0.19"
 //
 // The first recompile regenerates all lock files using the new version; the second recompile
 // refreshes the container SHA pins that were resolved during the first pass.
-const DefaultMCPGatewayVersion Version = "v0.5.17"
+const DefaultMCPGatewayVersion Version = "v0.5.18"
 
 // MCPGAzureOIDCMinVersion is the first MCPG release supporting Azure federation.
 const MCPGAzureOIDCMinVersion Version = "v0.5.12"

@@ -3,6 +3,7 @@
 package parser
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,10 +12,130 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/github/gh-aw/pkg/errorutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRemoteRepeatedDependencyWithoutCache(t *testing.T) {
+	originalFactory, originalDownload := createRESTClientForHostFunc, downloadFileViaGitFunc
+	t.Cleanup(func() {
+		createRESTClientForHostFunc, downloadFileViaGitFunc = originalFactory, originalDownload
+	})
+	createRESTClientForHostFunc = func(string) (*api.RESTClient, error) {
+		return nil, errors.New("unauthorized: authentication required")
+	}
+	files := map[string]string{
+		"dir/a.md":      "---\nimports: [shared.md]\n---\nA",
+		"dir/b.md":      "---\nimports: [shared.md]\n---\nB",
+		"dir/shared.md": "---\nconstants: {model: &model gpt-5}\n---\nShared",
+	}
+	downloads := make(map[string]int)
+	downloadFileViaGitFunc = func(_ context.Context, _, _, path, _, _ string) ([]byte, error) {
+		downloads[path]++
+		content, ok := files[path]
+		if !ok {
+			return nil, fmt.Errorf("unexpected path %s", path)
+		}
+		return []byte(content), nil
+	}
+	dir := t.TempDir()
+	frontmatter := map[string]any{"imports": []string{"owner/repo/dir/a.md", "owner/repo/dir/b.md@main", "owner/repo/dir/a.md@main"}}
+	result, err := ProcessImportsFromFrontmatterWithSource(frontmatter, dir, nil, "", "")
+	require.NoError(t, err)
+	require.Len(t, result.ImportedFiles, 3)
+	require.Equal(t, map[string]int{"dir/a.md": 1, "dir/b.md": 1, "dir/shared.md": 1}, downloads)
+
+	cache := NewImportCache(dir)
+	cache.SetReadOnly(true)
+	_, err = ProcessImportsFromFrontmatterWithSource(frontmatter, dir, cache, "", "")
+	require.ErrorContains(t, err, "offline imports require a cached pinned import")
+	require.Equal(t, map[string]int{"dir/a.md": 1, "dir/b.md": 1, "dir/shared.md": 1}, downloads)
+
+	pinned := map[string]any{"imports": []string{"owner/repo/dir/a.md@" + strings.Repeat("a", 40)}}
+	_, err = ProcessImportsFromFrontmatterWithSource(pinned, dir, cache, "", "")
+	require.ErrorContains(t, err, "is not cached")
+	cache.SetLocalOnlyRoot(dir)
+	_, err = ProcessImportsFromFrontmatterWithSource(pinned, dir, cache, "", "")
+	require.ErrorContains(t, err, "protected verification requires local dependency inputs")
+	require.Equal(t, map[string]int{"dir/a.md": 1, "dir/b.md": 1, "dir/shared.md": 1}, downloads)
+
+	files["dir/shared.md"] = "---\nimports: [a.md]\n---\nShared"
+	_, err = ProcessImportsFromFrontmatterWithSource(frontmatter, dir, nil, "", "")
+	var cycle *ImportCycleError
+	require.ErrorAs(t, err, &cycle)
+	require.Equal(t, map[string]int{"dir/a.md": 2, "dir/b.md": 2, "dir/shared.md": 2}, downloads)
+
+	conflicting := map[string]any{"imports": []any{
+		map[string]any{"path": "owner/repo/dir/a.md@main", "with": map[string]any{"value": "one"}},
+		map[string]any{"path": "owner/repo/dir/a.md@main", "with": map[string]any{"value": "two"}},
+	}}
+	_, err = ProcessImportsFromFrontmatterWithSource(conflicting, dir, nil, "", "")
+	require.ErrorContains(t, err, "different 'with' values")
+	require.Equal(t, 3, downloads["dir/a.md"])
+}
+
+func TestRemoteTraversalResolutionKey(t *testing.T) {
+	originalFactory, originalDownload := createRESTClientForHostFunc, downloadFileViaGitFunc
+	t.Cleanup(func() {
+		createRESTClientForHostFunc, downloadFileViaGitFunc = originalFactory, originalDownload
+	})
+	createRESTClientForHostFunc = func(string) (*api.RESTClient, error) {
+		return nil, errors.New("unauthorized: authentication required")
+	}
+	var downloads int
+	downloadFileViaGitFunc = func(context.Context, string, string, string, string, string) ([]byte, error) {
+		downloads++
+		return []byte("content"), nil
+	}
+	state := newImportBFSState()
+	first, err := resolveImportForTraversal("github.com/owner/repo/dir/file.md", "", nil, state)
+	require.NoError(t, err)
+	equivalent, err := resolveImportForTraversal("raw.githubusercontent.com/OWNER/REPO/dir/./file.md@main", "", nil, state)
+	require.NoError(t, err)
+	require.Equal(t, first, equivalent)
+	require.Equal(t, 1, downloads)
+	for _, spec := range []string{
+		"owner/repo/dir/file.md@main",
+		"example.ghe.com/owner/repo/dir/file.md@main",
+		"github.com/owner/repo/dir/file.md@other",
+		"github.com/owner/repo/dir/File.md@main",
+	} {
+		_, err := resolveImportForTraversal(spec, "", nil, state)
+		require.NoError(t, err)
+	}
+	require.Equal(t, 5, downloads)
+	_, err = resolveImportForTraversal("github.com/owner/repo/dir/../../file.md@main", "", nil, state)
+	require.ErrorContains(t, err, "path traversal")
+	require.Equal(t, 5, downloads)
+}
+
+func TestRemoteNestedImportPreservesHostAndDeduplicates(t *testing.T) {
+	originalFactory, originalDownload := createRESTClientForHostFunc, downloadFileViaGitFunc
+	t.Cleanup(func() {
+		createRESTClientForHostFunc, downloadFileViaGitFunc = originalFactory, originalDownload
+	})
+	createRESTClientForHostFunc = func(string) (*api.RESTClient, error) {
+		return nil, errors.New("unauthorized: authentication required")
+	}
+	downloads := make(map[string]int)
+	downloadFileViaGitFunc = func(_ context.Context, _, _, file, _, host string) ([]byte, error) {
+		downloads[host+"/"+file]++
+		if file == "dir/a.md" {
+			return []byte("---\nimports: [b.md]\n---\nA"), nil
+		}
+		return []byte("---\ndescription: B\n---\nB"), nil
+	}
+	frontmatter := map[string]any{"imports": []string{
+		"github.com/owner/repo/dir/a.md",
+		"raw.githubusercontent.com/owner/repo/dir/b.md@main",
+	}}
+	result, err := ProcessImportsFromFrontmatterWithSource(frontmatter, t.TempDir(), nil, "", "")
+	require.NoError(t, err)
+	require.Len(t, result.ImportedFiles, 2)
+	require.Equal(t, map[string]int{"github.com/dir/a.md": 1, "github.com/dir/b.md": 1}, downloads)
+}
 
 func mustParseRemoteOrigin(t *testing.T, spec string) *remoteImportOrigin {
 	t.Helper()

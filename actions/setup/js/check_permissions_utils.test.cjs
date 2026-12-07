@@ -92,6 +92,12 @@ describe("check_permissions_utils", () => {
       expect(result).toEqual(["dependabot[bot]", "renovate[bot]"]);
     });
 
+    it("should trim whitespace around bot identifiers", () => {
+      process.env.GH_AW_ALLOWED_BOTS = " dependabot[bot], renovate[bot] ";
+      const result = parseAllowedBots();
+      expect(result).toEqual(["dependabot[bot]", "renovate[bot]"]);
+    });
+
     it("should return empty array when env var is not set", () => {
       delete process.env.GH_AW_ALLOWED_BOTS;
       const result = parseAllowedBots();
@@ -174,6 +180,12 @@ describe("check_permissions_utils", () => {
 
     it("should filter out whitespace-only entries", () => {
       process.env.GH_AW_REQUIRED_ROLES = "admin, ,write";
+      const result = parseRequiredPermissions();
+      expect(result).toEqual(["admin", "write"]);
+    });
+
+    it("should trim whitespace around permission names", () => {
+      process.env.GH_AW_REQUIRED_ROLES = " admin, write ";
       const result = parseRequiredPermissions();
       expect(result).toEqual(["admin", "write"]);
     });

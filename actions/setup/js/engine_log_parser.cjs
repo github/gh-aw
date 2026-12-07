@@ -22,7 +22,7 @@ const sessionParsers = {
   custom: ["parse_custom_log.cjs", "parseCustomLog"],
 };
 
-/** @param {string} content @param {string} engine @param {{render?: boolean}} [options] @returns {any} */
+/** @param {string} content @param {string} engine @param {{render?: boolean, exitCode?: number}} [options] @returns {any} */
 function parseEngineLog(content, engine, options = {}) {
   const known = Object.hasOwn(sessionParsers, engine);
   const [moduleName, functionName] = known ? sessionParsers[engine] : sessionParsers.custom;

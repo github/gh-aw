@@ -29,7 +29,6 @@ type workQueueWorkMetadata struct {
 	WorkerProfile        string                 `json:"worker_profile"`
 	State                string                 `json:"state"`
 	Priority             int                    `json:"priority"`
-	FairnessKey          string                 `json:"fairness_key"`
 	Position             workqueue.Position     `json:"position"`
 	Attempts             int                    `json:"attempts"`
 	ClaimID              string                 `json:"claim_id,omitempty"`
@@ -95,7 +94,7 @@ func workQueueWorkMetadataOf(state workqueue.Projection, work *workqueue.WorkSta
 	return workQueueWorkMetadata{
 		WorkID: work.WorkID, GraphID: work.GraphID, NodeKey: work.NodeKey, Pool: work.Pool,
 		WorkerProfile: work.WorkerProfile, State: work.State, Priority: work.Priority,
-		FairnessKey: work.FairnessKey, Position: work.Position, Attempts: work.Attempts,
+		Position: work.Position, Attempts: work.Attempts,
 		ClaimID: work.ClaimID, CompletionID: work.CompletionID, Effects: work.Effects,
 		CancellationReason: work.CancellationReason, CancellationCommitID: work.CancellationCommitID,
 		DependsOn: append([]workqueue.Dependency{}, work.DependsOn...), Subject: work.Subject,
@@ -164,9 +163,9 @@ func workQueueInspectionText(state workqueue.Projection, inspection workQueueIns
 	work := inspection.Work
 	blocks := []string{
 		"Tip: " + workQueueText(inspection.Tip),
-		fmt.Sprintf("WORK %s\nID: %s\nGraph: %s\nPool: %s\nPriority: %d (1 is dispatched first)\nFairness key: %s\nWorker profile: %s\nState: %s | scheduling: %s\nPosition: %d/%d | attempts: %d\nCurrent/last Claim: %s\nCompletion: %s | effects: %d\nCancellation: %s",
+		fmt.Sprintf("WORK %s\nID: %s\nGraph: %s\nPool: %s\nPriority: %d (1 is dispatched first)\nWorker profile: %s\nState: %s | scheduling: %s\nPosition: %d/%d | attempts: %d\nCurrent/last Claim: %s\nCompletion: %s | effects: %d\nCancellation: %s",
 			workQueueText(work.NodeKey), workQueueText(work.WorkID), workQueueText(work.GraphID), workQueueText(work.Pool), work.Priority,
-			workQueueText(work.FairnessKey), workQueueText(work.WorkerProfile), workQueueText(work.State), workQueueText(work.Reason), work.Position.Commit, work.Position.Operation,
+			workQueueText(work.WorkerProfile), workQueueText(work.State), workQueueText(work.Reason), work.Position.Commit, work.Position.Operation,
 			work.Attempts, workQueueText(work.ClaimID), workQueueText(work.CompletionID), workQueueEffectCount(work.Effects), workQueueText(work.CancellationReason)),
 	}
 	if work.Tracker != nil {

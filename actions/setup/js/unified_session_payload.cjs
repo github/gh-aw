@@ -7,6 +7,37 @@ const { COPILOT_WORKFLOW_EVENT_FIELDS } = require("./copilot_workflow_events.cjs
 const { DYNAMIC_WORKFLOW_EVENT_TYPES } = require("./dynamic_workflow_session.cjs");
 const { isTokenCount, sessionContext } = require("./agent_session.cjs");
 const { normalizeMcpConfigurationData } = require("./mcp_configuration.cjs");
+
+/** @param {unknown} value @returns {value is string} */
+function isInventoryIdentifier(value) {
+  return typeof value === "string" && value.length <= 200 && /^[a-zA-Z0-9][a-zA-Z0-9_.:+/@-]*$(?![\s\S])/.test(value);
+}
+
+/** @param {unknown} value @returns {import("./types/unified_session").McpInventoryData | undefined} */
+function normalizeMCPInventory(value) {
+  if (!value || typeof value !== "object" || !("runId" in value) || !("runAttempt" in value) || !("servers" in value)) return undefined;
+  const { runId, runAttempt, servers } = value;
+  if (typeof runId !== "string" || !/^[1-9]\d{0,19}$(?![\s\S])/.test(runId) || typeof runAttempt !== "string" || !/^[1-9]\d{0,19}$(?![\s\S])/.test(runAttempt) || !Array.isArray(servers)) return undefined;
+  /** @type {import("./types/unified_session").McpInventoryData["servers"]} */
+  const projected = [];
+  for (const server of servers.slice(0, 1000)) {
+    if (!server || typeof server.name !== "string" || !/^[A-Za-z0-9_-]{1,100}$(?![\s\S])/.test(server.name)) continue;
+    if (server.availability === "unavailable") {
+      projected.push({ name: server.name, availability: "unavailable" });
+    } else if (server.availability === "available" && Array.isArray(server.tools)) {
+      const tools = [...new Set(server.tools.slice(0, 10000).filter(isInventoryIdentifier))].sort();
+      projected.push({
+        name: server.name,
+        availability: "available",
+        ...(isInventoryIdentifier(server.version) ? { version: server.version } : {}),
+        ...(server.endpoint === `urn:gh-aw:mcp-gateway:${server.name}` ? { endpoint: server.endpoint } : {}),
+        toolListComplete: server.toolListComplete === true && tools.length === server.tools.length,
+        tools,
+      });
+    }
+  }
+  return { runId, runAttempt, servers: projected };
+}
 const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { getMcpRateLimitHint, getRpcRateLimitHint } = require("./mcp_rate_limit.cjs");
 const { redactWebhookPayloads } = require("./webhook_context.cjs");
@@ -15,6 +46,7 @@ const { isErrorIdentifier, normalizeEngineHarness } = require("./routing_analyti
 const { projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
+const { isStructuralDiffEventType, projectStructuralDiffEvent } = require("./structural_diff_session.cjs");
 
 /** AWF failed-request origins: provider response versus AWF-originated rejection. */
 const ERROR_SOURCES = new Set(["upstream", "awf"]);
@@ -88,6 +120,14 @@ const TOOL_FIELDS = {
   parentToolCallId: ["parentToolCallId"],
   stepIndex: ["stepIndex", "step_index"],
 };
+const CONTEXT_ACTION_FIELDS = { conversationId: ["conversationId"], contextActionKind: ["contextActionKind"] };
+const CONTEXT_ACTION_KINDS = new Set(["task", "polling", "retry", "history"]);
+const CONTEXT_USAGE_FIELDS = ["inputTokens", "outputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "inputTokensIncludeCache"];
+const CONTEXT_COMPACTION_START_FIELDS = ["compactionId", "agentId", "conversationId", "beforeSegmentId", "strategy", "trigger", "preContextTokens"];
+const CONTEXT_COMPACTION_END_FIELDS = [...CONTEXT_COMPACTION_START_FIELDS, "afterSegmentId", "postContextTokens", "summaryTokens", "inferenceCallIds", "status", "durationMs"];
+
+/** @param {string[]} keys @returns {Fields} */
+const exactFields = keys => Object.fromEntries(keys.map(key => [key, [key]]));
 /** @type {Fields} */
 const RUNTIME_FIELDS = {
   event: ["event", "type", "event_name", "eventName"],
@@ -250,6 +290,7 @@ const EVENT_FIELDS = {
   "durable.restore": { engine: ["engine"], storage: ["storage"], runId: ["runId"], runAttempt: ["runAttempt"], status: ["status"], parentRunId: ["parentRunId"], artifactId: ["artifactId"] },
   "durable.session": { engine: ["engine"], storage: ["storage"], runId: ["runId"], runAttempt: ["runAttempt"], status: ["status"], parentRunId: ["parentRunId"], sessionId: ["sessionId"] },
   "model.inventory": {},
+  "mcp.inventory": {},
   "plugin.installation": {
     plugin: ["plugin"],
     repository: ["repository"],
@@ -266,6 +307,10 @@ const EVENT_FIELDS = {
   "harness.attempt": {},
   "harness.decision": {},
   "engine.retry": { sourceEngine: ["sourceEngine"], sourceType: ["sourceType"], errors: ["errors"] },
+  "session.compaction_start": exactFields(["compactionAttemptId", "trigger"]),
+  "session.compaction_summarized": exactFields(["compactionAttemptId", "applyPending", "outcome"]),
+  "session.compaction_complete": exactFields(["compactionAttemptId", "success", "outcome", "outcomeReason", "trigger", "tokenAccountingBasis"]),
+  "session.usage_record": {},
   "skill.invoked": { name: ["name"], path: ["path"], source: ["source"], trigger: ["trigger"], model: ["model"], invokedAtTurn: ["invokedAtTurn"] },
   "skill.context_delivered_ref": { interactionId: ["interactionId"], source: ["source"], contentId: ["contentId"] },
   "skill.inventory": { skills: ["skills"] },
@@ -296,7 +341,7 @@ const EVENT_FIELDS = {
   "assistant.refusal": { ...MESSAGE_FIELDS, reason: ["reason"], policyCategory: ["policyCategory"], explanation: ["explanation"] },
   "assistant.reasoning": MESSAGE_FIELDS,
   "assistant.message_update": { ...MESSAGE_FIELDS, sourceType: ["sourceType"], type: ["type"], usageSnapshot: ["usageSnapshot", "usage"] },
-  "tool.execution_start": { ...TOOL_FIELDS, input: ["input", "parameters", "arguments", "argumentText"], inputTruncated: ["inputTruncated"], command: ["command"] },
+  "tool.execution_start": { ...TOOL_FIELDS, ...CONTEXT_ACTION_FIELDS, input: ["input", "parameters", "arguments", "argumentText"], inputTruncated: ["inputTruncated"], command: ["command"] },
   "tool.execution_update": {
     ...TOOL_FIELDS,
     input: ["input", "parameters", "arguments"],
@@ -315,6 +360,7 @@ const EVENT_FIELDS = {
   },
   "tool.execution_complete": {
     ...TOOL_FIELDS,
+    ...CONTEXT_ACTION_FIELDS,
     success: ["success"],
     output: ["output"],
     outputTruncated: ["outputTruncated"],
@@ -550,6 +596,7 @@ const EVENT_FIELDS = {
   },
   "workflow.info": {
     dryRun: ["dryRun", "dry_run"],
+    systemPromptMode: ["systemPromptMode", "system_prompt_mode"],
     engineId: ["engineId", "engine_id", "engine"],
     engineHarness: ["engineHarness", "engine_harness"],
     agentVersion: ["agentVersion", "agent_version"],
@@ -592,8 +639,16 @@ const EVENT_FIELDS = {
 };
 EVENT_FIELDS["session.start"] = EVENT_FIELDS["session.init"];
 EVENT_FIELDS["usage.report"] = { ...EVENT_FIELDS["firewall.token_usage"], stepIndex: ["stepIndex", "step_index"] };
+EVENT_FIELDS["context.coverage"] = exactFields(["inference", "taskInference", "compaction", "history", "actions"]);
+EVENT_FIELDS["context.inference"] = exactFields(["callId", "agentId", "conversationId", "segmentId", "model", "provider", "contextWindowTokens", "purpose", "status", "durationMs"]);
+EVENT_FIELDS["history.retrieval"] = exactFields(["retrievalId", "agentId", "conversationId", "toolCallId", "mechanism", "status", "matchCount", "returnedTokens", "truncated", "durationMs", "sourceId", "sourceSequence"]);
 for (const type of Object.values(DYNAMIC_WORKFLOW_EVENT_TYPES)) {
   EVENT_FIELDS[type] = TASK_FIELDS;
+}
+
+/** @param {string} type */
+function hasUnifiedSessionPayload(type) {
+  return Object.hasOwn(EVENT_FIELDS, type);
 }
 
 /**
@@ -816,6 +871,11 @@ function sanitizeRoutingLearningFields(data) {
 function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   /** @type {any} */
   const source = event.data;
+  if (isStructuralDiffEventType(event.type)) {
+    const data = projectStructuralDiffEvent(event.type, source);
+    if (!data) throw new Error(`${ERR_VALIDATION}: Invalid structural diff event`);
+    return { type: event.type, data: { ...data } };
+  }
   if (event.type === "connector.azure_token_broker") {
     const name = azureBrokerEvent(source?.event);
     if (!name) throw new Error(`${ERR_VALIDATION}: Invalid Azure token broker event`);
@@ -845,8 +905,26 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
       );
     }
   }
-  const known = Object.hasOwn(EVENT_FIELDS, event.type);
-  const data = event.type === "mcp.configuration" ? normalizeMcpConfigurationData(source) : known ? selectFields(source, EVENT_FIELDS[event.type]) : structuredClone(source);
+  const known = hasUnifiedSessionPayload(event.type);
+  const compactionFields = event.type === "session.compaction_start" ? CONTEXT_COMPACTION_START_FIELDS : event.type === "session.compaction_end" ? CONTEXT_COMPACTION_END_FIELDS : undefined;
+  const data =
+    event.type === "mcp.configuration"
+      ? normalizeMcpConfigurationData(source)
+      : compactionFields && typeof source.compactionId === "string"
+        ? selectFields(source, exactFields(compactionFields))
+        : known
+          ? selectFields(source, EVENT_FIELDS[event.type])
+          : structuredClone(source);
+  if (event.type === "context.inference") data.usage = selectFields(source.usage, exactFields(CONTEXT_USAGE_FIELDS));
+  if (event.type === "history.retrieval") {
+    for (const [field, keys] of Object.entries({ attributions: ["callId", "tokens"], evidence: ["id", "sourceId", "sequence"] })) {
+      if (Array.isArray(source[field])) data[field] = source[field].map(entry => selectFields(entry, exactFields(keys)));
+    }
+  }
+  if (event.type === "tool.execution_start" || event.type === "tool.execution_complete") {
+    if (!CONTEXT_ACTION_KINDS.has(data.contextActionKind)) delete data.contextActionKind;
+    if (typeof data.conversationId !== "string") delete data.conversationId;
+  }
   if (event.type === "session.shutdown" && (copilotSource === true || (copilotSource === undefined && Object.hasOwn(source, "aiCreditsStatus")))) {
     const snapshot = copilotSource ? source.accountingSnapshot : source;
     const status = snapshot?.aiCreditsStatus;
@@ -863,6 +941,16 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     for (const field of ["agentVersion", "provider"]) {
       if (typeof data[field] !== "string") delete data[field];
     }
+    if (Array.isArray(source.tools)) {
+      data.availableTools = [...new Set(source.tools.slice(0, 10000).filter(isInventoryIdentifier))].sort();
+    } else if (Array.isArray(source.availableTools)) {
+      data.availableTools = [...new Set(source.availableTools.slice(0, 10000).filter(isInventoryIdentifier))].sort();
+    }
+  }
+  if (event.type === "mcp.inventory") {
+    const inventory = normalizeMCPInventory(source);
+    if (!inventory) throw new Error(`${ERR_VALIDATION}: Invalid MCP inventory snapshot`);
+    Object.assign(data, inventory);
   }
   if (event.type === "harness.decision") {
     const decision = normalizeHarnessDecisionData(source);
@@ -925,6 +1013,15 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     }
   }
   if (event.type === "workflow.info") {
+    if (data.systemPromptMode !== "eager" && data.systemPromptMode !== "lazy") delete data.systemPromptMode;
+    if (source.cache_memory === true || source.cacheMemory === true) data.cacheMemory = true;
+    const peers = source.sub_agent_models ?? source.subagentModels;
+    if (Array.isArray(peers)) {
+      data.subagentModels = peers.slice(0, 1000).flatMap(peer => {
+        if (!peer || !isInventoryIdentifier(peer.name)) return [];
+        return [{ name: peer.name, ...(isInventoryIdentifier(peer.model) ? { model: peer.model } : {}) }];
+      });
+    }
     if (Object.hasOwn(data, "engineHarness") && !normalizeEngineHarness(data.engineHarness)) delete data.engineHarness;
     if (Object.hasOwn(data, "workflowSha") && !(typeof data.workflowSha === "string" && [40, 64].includes(data.workflowSha.length) && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(data.workflowSha))) delete data.workflowSha;
     const environment = source.executionEnvironment ?? source.execution_environment;
@@ -1069,12 +1166,20 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     // Only non-array objects identify the normalized wrapper; otherwise preserve the raw assignment map.
     data.assignments = structuredClone(assignments && typeof assignments === "object" && !Array.isArray(assignments) ? assignments : source);
   }
-  if (event.type === "grader.manifest" && Array.isArray(source.graders)) data.graders = source.graders.map(grader => selectFields(grader, GRADER_FIELDS));
+  if (event.type === "grader.manifest" && Array.isArray(source.graders)) {
+    data.graders = source.graders.map(grader => {
+      const entry = selectFields(grader, GRADER_FIELDS);
+      const { reference, section, relationship } = grader?.research ?? {};
+      if ([reference, section, relationship].every(value => typeof value === "string" && value.trim() !== "")) entry.research = { reference, section, relationship };
+      return entry;
+    });
+  }
   if (event.type === "grader.result") {
     if (source.version !== undefined) data.version = structuredClone(source.version);
     if (source.run !== undefined) data.run = source.run === null ? null : selectFields(source.run, { id: ["id"], attempt: ["attempt"], graderCount: ["graderCount"], passed: ["passed"], failed: ["failed"], errors: ["errors"] });
     const projectResult = result => ({
       ...selectFields(result, GRADER_FIELDS),
+      ...(result?.evidence?.mode === "observed" ? { evidence: selectFields(result.evidence, exactFields(["mode", "interpretation", "sampleSize"])) } : {}),
       ...(result?.implementation !== undefined ? { implementation: result.implementation === null ? null : selectFields(result.implementation, { id: ["id"], version: ["version"], digest: ["digest"] }) } : {}),
       ...(Array.isArray(result?.metrics) ? { metrics: result.metrics.map(metric => selectFields(metric, { id: ["id"], value: ["value"] })) } : {}),
     });
@@ -1099,4 +1204,4 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   };
 }
 
-module.exports = { normalizeUnifiedSessionEvent, normalizeModelInventoryData, evalResultRunId, azureBrokerEvent };
+module.exports = { normalizeUnifiedSessionEvent, normalizeModelInventoryData, normalizeMCPInventory, evalResultRunId, azureBrokerEvent, hasUnifiedSessionPayload };

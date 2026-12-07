@@ -101,6 +101,7 @@ The method names mentioned in analyzer descriptions (such as `Err`, `Flush`, `Re
 - `timeafterleak` — reports `time.After` calls used as the channel-receive expression in a `select` case inside a `for` or `range` loop that leak a timer channel on each iteration when another case fires first.
 - `timesleepnocontext` — reports `time.Sleep` calls inside functions that already receive a `context.Context`, where a context-aware `select` should be used instead.
 - `timenowsub` — reports `time.Now().Sub(t)` calls that should be simplified to `time.Since(t)`.
+- `timeurlparseignorederror` — reports `time.Parse`, `time.ParseInLocation`, and `url.Parse` calls whose error return is discarded.
 - `tolowerequalfold` — reports case-insensitive string comparisons using `strings.ToLower`/`ToUpper` that should use `strings.EqualFold`.
 - `trimleftright` — reports `strings.TrimLeft`/`TrimRight` calls with a multi-character literal cutset where `TrimPrefix`/`TrimSuffix` was likely intended.
 - `trimspacestringbytes` — reports `strings.TrimSpace(string(b))` for byte slices and recommends considering `bytes.TrimSpace(b)`. Convert the result to `string` if needed; the returned slice aliases the input.
@@ -321,6 +322,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | `timeafterleak` | Custom `go/analysis` analyzer that flags `time.After` in `select` cases inside loops that leak a timer channel on each iteration when another case fires first |
 | `timesleepnocontext` | Custom `go/analysis` analyzer that flags `time.Sleep` calls in context-aware functions |
 | `timenowsub` | Custom `go/analysis` analyzer that flags `time.Now().Sub(t)` calls that should use `time.Since(t)` |
+| `timeurlparseignorederror` | Custom `go/analysis` analyzer that flags `time.Parse`, `time.ParseInLocation`, and `url.Parse` calls whose error return is discarded |
 | `tolowerequalfold` | Custom `go/analysis` analyzer that flags case-insensitive comparisons via `strings.ToLower`/`ToUpper` that should use `strings.EqualFold` |
 | `trimleftright` | Custom `go/analysis` analyzer that flags `strings.TrimLeft`/`TrimRight` calls with a multi-character literal cutset where `TrimPrefix`/`TrimSuffix` was likely intended |
 | `trimspacestringbytes` | Custom `go/analysis` analyzer that reports `strings.TrimSpace(string(b))` for byte slices and recommends considering `bytes.TrimSpace(b)` |
@@ -349,9 +351,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | Symbol | Description |
 |---|---|
 | `TierAll`, `TierFast`, `TierSlow` | Accepted tier names for `SelectTier` and the `GH_AW_LINT_TIER` environment variable. |
-| `Fast`, `Slow` | Return registered analyzers in the fast or slow tier. |
 | `IsSlow` | Reports whether an analyzer name belongs to the slow tier. |
-| `SlowAnalyzerReasons` | Returns a copy of the slow-tier analyzer names and their classification reasons. |
 | `SelectTier` | Selects analyzers for a tier while preserving command-line flags for excluded analyzers; rejects flags that explicitly enable an analyzer outside the selected tier. |
 
 ## Usage Examples
@@ -511,6 +511,7 @@ _ = typeassertionnil.Analyzer
 - `github.com/github/gh-aw/pkg/linters/stringssplitfirst` — strings-split-first analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/timeafterleak` — time-after-leak analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/timesleepnocontext` — time-sleep-no-context analyzer subpackage
+- `github.com/github/gh-aw/pkg/linters/timeurlparseignorederror` — time-url-parse-ignored-error analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/tolowerequalfold` — to-lower-equal-fold analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/trimleftright` — trim-left-right analyzer subpackage
 - `github.com/github/gh-aw/pkg/linters/trimspacestringbytes` — trim-space-string-bytes analyzer subpackage
@@ -543,6 +544,7 @@ _ = typeassertionnil.Analyzer
 - `typeassertionnil` is registered but excluded from CI enforcement pending a cross-platform enforcement-readiness audit.
 - `unchecked_deferredclose` is registered but excluded from CI enforcement until existing deferred `Close()` findings are remediated.
 - `walkdirignoredeerror` is registered but excluded from CI enforcement until existing discarded `WalkDir` errors in `pkg/cli/audit_threat_detection.go` and `pkg/cli/model_routing.go` are remediated.
+- `timeurlparseignorederror` is registered but excluded from CI enforcement until existing discarded parse errors are remediated.
 - `ignoredlocalerror` is registered but excluded from CI enforcement until existing ignored local errors are reviewed.
 - `excessivefuncparams` exposes a `-max-params` analyzer flag and defaults to `8` parameters (`DefaultMaxParams`).
 - `largefunc` exposes a `-max-lines` analyzer flag, defaults to `60` lines (`DefaultMaxLines`), and skips `_test.go` files.
@@ -556,9 +558,9 @@ This appendix is generated from the current non-test Go source files in this pac
 | Category | Count |
 |----------|------:|
 | Types | 0 |
-| Constants | 0 |
+| Constants | 3 |
 | Variables | 1 |
-| Functions and methods | 1 |
+| Functions and methods | 3 |
 | Additional symbols documented in this appendix | 0 |
 
 The sections above already mention every exported top-level symbol in the current source tree.

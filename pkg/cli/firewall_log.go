@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -320,8 +320,8 @@ func parseFirewallLog(logPath string, verbose bool) (*FirewallAnalysis, error) {
 	analysis.AllowedDomains = sliceutil.MapKeys(allowedDomainsSet)
 	analysis.BlockedDomains = sliceutil.MapKeys(blockedDomainsSet)
 
-	sort.Strings(analysis.AllowedDomains)
-	sort.Strings(analysis.BlockedDomains)
+	slices.Sort(analysis.AllowedDomains)
+	slices.Sort(analysis.BlockedDomains)
 
 	if firewallLogLog.Enabled() {
 		firewallLogLog.Printf("Firewall log parsed: total=%d, allowed=%d, blocked=%d, allowed_domains=%d, blocked_domains=%d",

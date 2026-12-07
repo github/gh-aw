@@ -367,16 +367,17 @@ func TestHealthFleetReviewCheckpointErrorAndEnterpriseResume(t *testing.T) {
 
 func TestHealthFleetReviewInvalidCacheEviction(t *testing.T) {
 	responses := map[string][]byte{
-		"repos/org/repo/actions/runs/1/jobs?per_page=100&page=1":                             []byte(`{`),
-		"repos/org/repo/actions/runs/2/jobs?per_page=1":                                      []byte(`{}`),
-		"repos/org/repo/actions/runs/3/jobs?per_page=1":                                      []byte(`{"jobs":[]}`),
-		"repos/org/repo/actions/runs/4/jobs?per_page=100":                                    []byte(`{"jobs":[1]}`),
-		"repos/org/repo/git/blobs/a":                                                         []byte("not json"),
-		"repos/org/repo/git/ref/heads/main\x00--jq\x00.object.sha":                           []byte("invalid"),
-		"repos/org/repo/contents/test.md?ref=main\x00--jq\x00.sha":                           []byte("invalid"),
-		"repos/org/repo/contents/.github/workflows?ref=main\x00--jq\x00map({path,sha,type})": []byte(`{}`),
-		"repos/org/repo/git/blobs/b\x00--jq\x00.content | @base64d":                          []byte("bad metadata"),
-		"repos/org/repo/git/blobs/c\x00--jq\x00.content | @base64d":                          []byte(testHealthLockHeader),
+		"repos/org/repo/actions/runs/1/jobs?per_page=100&page=1":                                  []byte(`{`),
+		"repos/org/repo/actions/runs/2/jobs?per_page=1":                                           []byte(`{}`),
+		"repos/org/repo/actions/runs/3/jobs?per_page=1":                                           []byte(`{"jobs":[]}`),
+		"repos/org/repo/actions/runs/4/jobs?per_page=100":                                         []byte(`{"jobs":[1]}`),
+		"repos/org/repo/git/blobs/a":                                                              []byte("not json"),
+		"repos/org/repo/git/ref/heads/main\x00--jq\x00.object.sha":                                []byte("invalid"),
+		"repos/org/repo/contents/test.md?ref=main\x00--jq\x00.sha":                                []byte("invalid"),
+		"repos/org/repo/contents/.github/workflows?ref=main\x00--jq\x00map({path,sha,type,size})": []byte(`{}`),
+		"repos/org/repo/git/blobs/d\x00--jq\x00.content":                                          []byte("unused source"),
+		"repos/org/repo/git/blobs/b\x00--jq\x00.content | @base64d":                               []byte("bad metadata"),
+		"repos/org/repo/git/blobs/c\x00--jq\x00.content | @base64d":                               []byte(testHealthLockHeader),
 	}
 	evictInvalidHealthFleetResponses(responses)
 	require.Len(t, responses, 3)

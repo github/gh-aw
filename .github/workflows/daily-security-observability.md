@@ -140,6 +140,8 @@ steps:
       echo "Downloaded $count firewall-enabled workflow runs"
 
   - name: Select bounded security audit candidates
+    network:
+      allowed: []
     env:
       CURRENT_RUN_ID: ${{ github.run_id }}
     run: |
@@ -163,6 +165,10 @@ steps:
         > /tmp/gh-aw/agent/security-audit-candidates.json
 
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   bash:
     - "*"
   edit:
@@ -197,6 +203,7 @@ evals:
   - id: unified_report_created
     question: Was a unified security observability report created combining both data sources?
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 ---
 

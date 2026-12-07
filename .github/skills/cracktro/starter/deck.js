@@ -139,6 +139,7 @@
     .ct-demo-status div { border-top: 2px solid #3fb950; padding-top: 12px; color: #c9d1d9; font: 500 20px/1.5 var(--mono); }
     .ct-demo-status b { display: block; color: #8cf2a6; font-size: 28px; }
     .ct-flow-board { padding: 26px 36px 30px; }
+    .ct-crew-board { display: grid; grid-template-rows: auto 1fr; gap: 30px; padding: 24px 34px 0; }
     .ct-flow-svg { display: block; width: 100%; height: 510px; }
     .ct-flow-svg .lane { fill: #151b23; stroke: #30363d; stroke-width: 2; }
     .ct-flow-svg .node { fill: #0d2118; stroke: #3fb950; stroke-width: 2; }
@@ -195,8 +196,34 @@
     .ct-data-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
     .ct-data-items .ct-card { padding: 20px; }
     .ct-code-line { display: block; }
+    .ct-vz-board { display: grid; grid-template-columns: 1000px 1fr; gap: 32px; padding: 24px 34px; }
+    .ct-vz { position: relative; height: 470px; border: 1px solid #30363d; border-radius: 16px; background: #151b23; overflow: hidden; }
+    .ct-vz-plot { position: absolute; left: 20px; top: 44px; width: 960px; height: 410px; }
+    .ct-vz-u { position: absolute; left: 0; top: 0; width: 22px; height: 22px; border-radius: 3px; background: #6e7681; transition: transform .8s cubic-bezier(.65, 0, .35, 1), border-radius .8s; transition-delay: calc(var(--r) * 45ms); }
+    .ct-vz-u.hot { background: #5fed83; }
+    .ct-vz[data-view="bar"] .ct-vz-u { transform: translate(var(--bx), var(--by)); }
+    .ct-vz[data-view="dot"] .ct-vz-u { transform: translate(var(--dx), var(--dy)) scale(1.3); border-radius: 50%; }
+    .ct-vz[data-view="unit"] .ct-vz-u { transform: translate(var(--ux), var(--uy)) scale(1.6); }
+    .ct-vz-l { position: absolute; color: #9198a1; font: 500 18px var(--mono); white-space: nowrap; opacity: 0; transition: opacity .4s; pointer-events: none; }
+    .ct-vz-l.hot { color: #bfffd1; }
+    .ct-vz-l.big { color: #e6edf3; font: 600 26px var(--mono); }
+    .ct-vz-l.rule { width: 0; height: 280px; border-left: 2px dashed #9198a1; }
+    .ct-vz-l.gap { height: 0; border-top: 2px solid #bfffd1; }
+    .ct-vz[data-view="bar"] .v-bar, .ct-vz[data-view="dot"] .v-dot, .ct-vz[data-view="unit"] .v-unit { opacity: 1; transition-delay: .5s; }
+    .ct-vz-cap { position: absolute; left: 24px; top: 16px; }
+    .ct-vz-side { display: grid; gap: 14px; align-content: start; }
+    .ct-vz-card { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 16px 22px; border: 1px solid #30363d; border-radius: 14px; background: #151b23; opacity: .4; transition: opacity .4s, border-color .4s; }
+    .ct-vz-card.cur { opacity: 1; border-color: #5fed83; }
+    .ct-vz-card b { color: #f0f6fc; font: 700 26px var(--display); }
+    .ct-vz-card code { align-self: center; color: #8cf2a6; font: 500 18px var(--mono); }
+    .ct-vz-card span { grid-column: 1 / -1; color: #c9d1d9; font-size: 22px; }
+    .ct-vz-side .ct-code { margin: 0; padding: 16px 20px; font-size: 18px; }
+    .ct .ct-vz-side .ct-code[data-at]:not(.on) { display: none; }
+    .ct-vz-side.rec .ct-vz-card { padding: 10px 22px; }
+    .ct-vz-side.rec .ct-vz-card span, .ct-vz-side.rec .ct-data-note { display: none; }
     @media (prefers-reduced-motion: reduce) {
       .ct-ring, .ct-core::after, .ct-flow-svg .packet, .slide.active .ct-chart-bar i { animation: none; }
+      .ct-vz-u, .ct-vz-l { transition: none; }
       .ct-core::after, .ct-flow-svg .packet { display: none; }
     }
   `;
@@ -224,6 +251,7 @@
           i = dir < 0 ? n : 0;
           paint();
         },
+        steps: () => [i, n],
         onNext() {
           if (i >= n) return false;
           i++;
@@ -312,6 +340,8 @@
     }
 
     {
+      // CracktroDeck.aw draws agentic workflow nodes: engine discs (aw.agent) and mascot people (aw.maintainer).
+      const { aw } = window.CracktroDeck;
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "ct-flow-svg");
       svg.setAttribute("viewBox", "0 0 1400 470");
@@ -330,9 +360,11 @@
         <rect class="node" x="390" y="194" width="500" height="82" rx="16"/>
         <rect class="node" x="390" y="314" width="500" height="82" rx="16"/>
         <text x="420" y="123">Investigate an issue</text><text x="420" y="243">Propose a fix</text><text x="420" y="363">Update the docs</text>
-        <text class="sub" x="748" y="123">RESEARCH</text><text class="sub" x="748" y="243">PATCH</text><text class="sub" x="748" y="363">DOCS</text>
+        <text class="sub" x="700" y="123">RESEARCH</text><text class="sub" x="700" y="243">PATCH</text><text class="sub" x="700" y="363">DOCS</text>
+        ${aw.agent({ x: 848, y: 115, engine: "copilot", cls: "on" })}${aw.agent({ x: 848, y: 235, engine: "claude", cls: "on" })}${aw.agent({ x: 848, y: 355, engine: "codex", cls: "on" })}
         <rect class="node" x="1065" y="180" width="290" height="110" rx="16"/>
         <text x="1092" y="226">Maintainer</text><text class="sub" x="1092" y="258">reviews the results</text>
+        ${aw.maintainer({ x: 1210, y: 120, w: 0, cls: "on" })}
         <circle class="packet upper" cx="330" cy="235" r="8" aria-hidden="true"/>
         <circle class="packet middle" cx="330" cy="235" r="8" aria-hidden="true"/>
         <circle class="packet lower" cx="330" cy="235" r="8" aria-hidden="true"/>
@@ -389,6 +421,7 @@
           "What: A simulated agent loop sends a request, runs a tool and returns a result. The terminal and three reveals echo the stepped agent-loop demonstration in the gh-aw deck; this is not a real run.\nWhy: Showing one state at a time keeps a process legible while the presenter controls its pace.\nWhen: Press → for each beat and ← to retrace it; the slide navigation buttons skip the beats.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -452,6 +485,7 @@
           st.enter(CracktroDeck.reducedMotion() ? -1 : dir);
           paint();
         },
+        steps: st.steps,
         onNext() {
           const moved = st.onNext();
           paint();
@@ -462,6 +496,143 @@
           paint();
           return moved;
         },
+      });
+    }
+
+    // Same runs, three drawings: one set of minute units morphs between three visualization concepts
+    {
+      const values = [3, 4, 5, 5, 6, 7, 8, 14];
+      const total = values.reduce((a, b) => a + b, 0);
+      const slow = values.length - 1;
+      const x = v => 60 + v * 53.75;
+      const units = [];
+      let n = 0;
+      values.forEach((value, r) => {
+        const tie = values.indexOf(value) !== r ? 1 : values.lastIndexOf(value) !== r ? -1 : 0;
+        for (let k = 0; k < value; k++, n++) {
+          const cx = 70 + r * 112;
+          const pos = { bx: cx - 11, by: 370 - (k + 1) * 24 + 2, dx: x(value) - 11, dy: 210 + tie * 20 - 11, ux: 194 + (n % 13) * 44 + 11, uy: 70 + Math.floor(n / 13) * 44 + 11 };
+          units.push(h("i", { class: `ct-vz-u${r === slow ? " hot" : ""}`, "--r": r, ...Object.fromEntries(Object.entries(pos).map(([key, v]) => [`--${key}`, `${v}px`])) }));
+        }
+      });
+      const label = (views, style, text, extra = "") => h("span", { class: `ct-vz-l ${views.split(" ").map(v => `v-${v}`).join(" ")} ${extra}`, style }, text);
+      const labels = [
+        ...values.map((value, r) => label("bar", { left: `${70 + r * 112}px`, top: `${370 - value * 24 - 28}px`, transform: "translateX(-50%)" }, String(value), r === slow ? "hot" : "")),
+        ...values.map((_, r) => label("bar", { left: `${70 + r * 112}px`, top: "380px", transform: "translateX(-50%)" }, `R${r + 1}`)),
+        ...[0, 4, 8, 12, 16].map(v => label("dot", { left: `${x(v)}px`, top: "380px", transform: "translateX(-50%)" }, v === 16 ? "16 MIN" : `${v}`)),
+        label("dot", { left: `${x(5.5)}px`, top: "70px" }, "", "rule"),
+        label("dot", { left: `${x(5.5) + 10}px`, top: "70px" }, "5.5 MIN · MEDIAN"),
+        label("dot", { left: `${x(8) + 18}px`, top: "250px", width: `${x(14) - x(8) - 36}px` }, "", "gap"),
+        label("dot", { left: `${x(11)}px`, top: "262px", transform: "translateX(-50%)" }, "6-MINUTE GAP", "hot"),
+        label("unit", { left: "194px", top: "262px" }, `${values[slow]} of ${total} minutes · ${Math.round((values[slow] / total) * 100)}% of all run time`, "big hot"),
+        label("unit", { left: "194px", top: "306px" }, "■ = 1 minute · one run of eight"),
+      ];
+      const view = h("div", { class: "ct-vz", role: "img", "data-view": "bar" }, h("div", { class: "ct-demo-label ct-vz-cap" }, "Illustrative · eight runs, minutes"), h("div", { class: "ct-vz-plot", "aria-hidden": "true" }, units, labels));
+      const concepts = [
+        ["bar", "Comparison", "bar-chart", "Which run is slow? R8 is the tallest bar."],
+        ["dot", "Distribution", "strip-plot", "How far from the rest? Six minutes past the next run."],
+        ["unit", "Part-to-whole", "unit-chart", "What does it cost? A quarter of all run time."],
+      ];
+      const cards = concepts.map(([, intent, technique, text]) => h("div", { class: "ct-vz-card" }, h("b", {}, intent), h("code", {}, technique), h("span", {}, text)));
+      const record = at(
+        3,
+        h(
+          "pre",
+          { class: "ct-code" },
+          h("i", {}, "# this slide in slides.md"),
+          "\n#### Visualization\nslide-type: data\nanalytical-intent: comparison, distribution,\n  part-to-whole\nnarrative-pattern: transformation\ntechniques: ",
+          h("b", {}, "bar-chart, strip-plot, unit-chart"),
+          "\ncomposition: sequential\nanimation: morph"
+        )
+      );
+      const side = h("div", { class: "ct-vz-side" }, cards, record, h("p", { class: "ct-data-note" }, "Illustrative data; not a measured result."));
+      const el = h(
+        "section",
+        { class: "slide ct features" },
+        head("Features · visualization", ["Same runs, ", em("three drawings")], "One synthetic dataset, three materially different concepts. Each answers a different question; press → to morph."),
+        h("div", { class: "ct-demo ct-vz-board" }, view, side)
+      );
+      const st = steps(el, 3);
+      const aria = {
+        bar: `Illustrative bar chart built from one square per minute: eight runs of ${values.join(", ")} minutes; run 8 is the tallest.`,
+        dot: "Illustrative strip plot of the same eight runs on a zero to 16 minute axis: seven runs sit between 3 and 8 minutes around a 5.5 minute median; run 8 sits alone at 14, six minutes past the next.",
+        unit: `Illustrative unit chart of the same runs: ${total} squares, one per minute; the slowest run's ${values[slow]} squares are ${Math.round((values[slow] / total) * 100)}% of all run time.`,
+      };
+      const paint = () => {
+        const step = Number(el.dataset.step);
+        const current = concepts[Math.min(step, 2)][0];
+        view.setAttribute("data-view", current);
+        view.setAttribute("aria-label", aria[current]);
+        cards.forEach((card, i) => card.classList.toggle("cur", i === Math.min(step, 2) || step === 3));
+        side.classList.toggle("rec", step === 3);
+      };
+      paint();
+      out.push({
+        id: "feature-visual-concepts",
+        group: "features",
+        notes:
+          "What: The same eight synthetic runs morph through three visualization concepts: a bar chart for comparison, a strip plot for distribution and a unit chart for part-to-whole.\nWhy: Each encoding answers a different question, so explore several materially different concepts and pick the one that carries your takeaway; a new palette is not a new concept. None of these values is measured.\nWhen: Ask the skill for a data slide; it records the concepts in the story dossier and the shipped choice in the slide's Visualization field (visual-language.md).",
+        el,
+        enter(dir) {
+          st.enter(CracktroDeck.reducedMotion() ? -1 : dir);
+          paint();
+        },
+        steps: st.steps,
+        onNext() {
+          const moved = st.onNext();
+          paint();
+          return moved;
+        },
+        onPrev() {
+          const moved = st.onPrev();
+          paint();
+          return moved;
+        },
+      });
+    }
+
+    // Crew: aw.crew teams with a host, a ring legend and multi-hue rings; people are mascots, sizes illustrative.
+    {
+      const { aw } = window.CracktroDeck;
+      const RING = { code: "#4493f8", docs: "#d2a8ff", reviews: "#ffa657" };
+      const crew = aw.crew({
+        width: 1570,
+        height: 560,
+        legend: Object.entries(RING).map(([label, color]) => ({ label, color })),
+        groups: [
+          { name: "Maintainers", color: "#4493f8", members: [{ mascot: "mona", role: "maintainer", weight: 3, colors: [RING.code, RING.reviews] }] },
+          { name: "Community", color: "#ffa657", members: [{ mascot: "ducky", role: "contributor", weight: 2, colors: [RING.docs, RING.code] }] },
+          {
+            name: "Agents",
+            color: "#d2a8ff",
+            host: { mascot: "mona", role: "maintainer" },
+            hostLabel: "Directed by",
+            cols: 3,
+            members: [
+              { engine: "copilot", role: "coding agent", weight: 3, colors: [RING.code, RING.docs] },
+              { engine: "claude", role: "engine", weight: 2, colors: [RING.code] },
+              { engine: "codex", role: "engine", weight: 2, colors: [RING.reviews] },
+            ],
+          },
+        ],
+      });
+      out.push({
+        id: "feature-crew",
+        group: "features",
+        notes:
+          "What: An illustrative crew drawn with aw.crew: maintainers, community contributors and the agents a maintainer directs. Ring colours key what each one works on; bubble sizes are synthetic, not measured shares.\nWhy: Agents join the team as contributors whose work people review; they do not replace the people.\nWhen: Move the pointer through the bubbles to scatter them. People are the Mona and Ducky mascots unless the deck layout opts into people: github.",
+        enter() {
+          crew.reset?.();
+        },
+        tick(t) {
+          crew.tick?.(t);
+        },
+        el: h(
+          "section",
+          { class: "slide ct features" },
+          head("Features · teams", ["Meet the ", em("crew")]),
+          h("div", { class: "ct-demo ct-crew-board" }, h("div", { class: "ct-demo-label" }, "Illustrative · who builds it"), crew.el)
+        ),
       });
     }
 
@@ -496,7 +667,7 @@
               h(
                 "div",
                 { class: "ct-chips" },
-                ["setup.md", "slide-patterns.md", "data-stories.md", "mechanics.md", "content-rules.md", "brand.md", "guide-style.md", "perf.md", "data-refresh.md"].map(t => h("span", {}, t))
+                ["setup.md", "slide-patterns.md", "data-stories.md", "visual-language.md", "mechanics.md", "content-rules.md", "brand.md", "guide-style.md", "perf.md", "data-refresh.md"].map(t => h("span", {}, t))
               )
             )
           ),
@@ -505,8 +676,8 @@
             h(
               "div",
               { class: "ct-tier" },
-              h("div", { class: "ct-lbl" }, "Sibling skills", h("b", {}, "one job each")),
-              h("div", { class: "ct-chips" }, h("span", {}, h("b", {}, "cracktro-theme"), " skins"), h("span", {}, h("b", {}, "cracktro-voice"), " voice track"), h("span", {}, h("b", {}, "cracktro-speaker-notes"), " notes"))
+              h("div", { class: "ct-lbl" }, "Specialist guides", h("b", {}, "one job each")),
+              h("div", { class: "ct-chips" }, h("span", {}, h("b", {}, "theme.md"), " skins"), h("span", {}, h("b", {}, "voice.md"), " voice track"), h("span", {}, h("b", {}, "speaker-notes.md"), " notes"))
             )
           ),
           at(
@@ -520,9 +691,9 @@
               " skill: add a slide after ",
               h("b", {}, "#prompt-the-skill"),
               " on our release flow.\nUse ",
-              h("b", {}, "cracktro-theme"),
+              h("b", {}, "/cracktro"),
               " to add a high-contrast skin for a bright projector.\nUse ",
-              h("b", {}, "cracktro-speaker-notes"),
+              h("b", {}, "/cracktro"),
               " to tighten the notes on ",
               h("b", {}, "#kiosk-captions-and-voice"),
               "."
@@ -535,9 +706,10 @@
         id: "prompt-the-skill",
         group: "build",
         notes:
-          "What: The /cracktro skill in three layers: a core file the agent always reads, reference guides it loads only when a task needs them, and sibling skills for themes, voice and notes.\nWhy: Small always-on rules keep every edit consistent, and lazy guides keep the agent's context free for your slides.\nWhen: Name the skill, the outcome and the slide id in your prompt; the agent picks the guide.",
+          "What: The /cracktro skill in three layers: a core file the agent always reads, reference guides it loads only when a task needs them, and specialist guides for themes, voice and notes in the same skill.\nWhy: Small always-on rules keep every edit consistent, and lazy guides keep the agent's context free for your slides.\nWhen: Name the skill, the outcome and the slide id in your prompt; the agent picks the guide.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -619,6 +791,7 @@
         tick() {
           if (!built) build();
         },
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -648,7 +821,7 @@
               "For authors",
               "A step is one return value",
               h("pre", { class: "ct-code" }, h("b", {}, "onNext"), "() {\n  if (i >= last) ", h("b", {}, "return false"), ";\n  show(++i);\n  ", h("b", {}, "return true"), "; ", h("i", {}, "// consumed"), "\n}"),
-              h("p", { class: "ct-note" }, "Return ", h("b", {}, "true"), " to keep the slide; reset the step in ", h("code", {}, "enter(dir)"), ". Kiosk mode skips steps.")
+              h("p", { class: "ct-note" }, "Return ", h("b", {}, "true"), " to keep the slide; reset the step in ", h("code", {}, "enter(dir)"), "; ", h("code", {}, "steps()"), " returns ", h("code", {}, "[done, total]"), " for the toolbar's step pips. Kiosk mode skips steps.")
             )
           )
         )
@@ -661,6 +834,7 @@
           "What: Each row lights up with one press of →; the last step shows how a slide claims a key press.\nWhy: Steps let one slide build an argument, while ⌘ or Alt with an arrow always changes slide, so a presenter never gets stuck inside a demo.\nWhen: Use steps for reveals and demos; keep each slide's state in its own closure and reset it in enter.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -934,6 +1108,7 @@
           "What: An illustrative array supplies three cards; each step highlights a source row and the card it renders.\nWhy: Keeping content in data and rendering it consistently makes repeated visuals easier to update. The code and cards use the same fields.\nWhen: Use this pattern for a catalog or chart; measured figures also need a source, time window, snapshot and refresh guide.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -985,7 +1160,7 @@
           { class: "ct-pipe" },
           at(0, card("1 · Write", "Captions", h("p", {}, "Two hosts take turns in each slide's Captions field of the slide list."))),
           at(1, card("2 · Build", "captions.js", h("p", {}, "A docs-build integration turns them into the deck's caption script."))),
-          at(2, card("3 · Record", "voice/<id>.webm", h("p", {}, "The cracktro-voice skill synthesizes one clip per slide and a table of caption hashes."))),
+          at(2, card("3 · Record", "voice/<id>.webm", h("p", {}, "The /cracktro voice guide synthesizes one clip per slide and a table of caption hashes."))),
           at(3, card("4 · Play", "V in kiosk", h("div", { class: "ct-fork" }, h("div", {}, "Hash matches: the clip plays"), h("div", {}, "Changed, missing or no track: browser speech with a local voice"))))
         ),
         at(
@@ -1005,9 +1180,10 @@
         id: "how-the-voice-works",
         group: "build",
         notes:
-          "What: The voice pipeline: written captions, a generated caption script, recorded clips keyed by a hash of their captions, and playback that checks the hash first.\nWhy: A stale recording never speaks words the slide no longer says; the browser's local speech covers anything unrecorded.\nWhen: Rebuild clips with the cracktro-voice skill in the same change as any caption edit, once your docs build generates captions.",
+          "What: The voice pipeline: written captions, a generated caption script, recorded clips keyed by a hash of their captions, and playback that checks the hash first.\nWhy: A stale recording never speaks words the slide no longer says; the browser's local speech covers anything unrecorded.\nWhen: Rebuild clips with the /cracktro voice guide in the same change as any caption edit, once your docs build generates captions.",
         el,
         enter: st.enter,
+        steps: st.steps,
         onNext: st.onNext,
         onPrev: st.onPrev,
       });
@@ -1031,7 +1207,7 @@
         id: "design-a-theme",
         group: "build",
         notes:
-          "What: A skin is one data entry: background layers, chrome colours, type and sound. The panel shows the active skin and follows T as you press it.\nWhy: Rooms differ, from bright projectors to calm kiosks, and data-only skins restyle the whole deck without touching slide code or the runtime.\nWhen: Ask the cracktro-theme skill for a new skin with a one-line brief, then check contrast and every band.",
+          "What: A skin is one data entry: background layers, chrome colours, type and sound. The panel shows the active skin and follows T as you press it.\nWhy: Rooms differ, from bright projectors to calm kiosks, and data-only skins restyle the whole deck without touching slide code or the runtime.\nWhen: Ask the /cracktro skill (its theme guide) for a new skin with a one-line brief, then check contrast and every band.",
         el: h(
           "section",
           { class: "slide ct build" },
@@ -1070,7 +1246,7 @@
               row(["tokens"], "Dock, dots, map and dialog colours (--ui-*)"),
               row(["type"], "Families, width and faces for text and canvas"),
               row(["sound"], "Wave, echo, transpose and band music"),
-              h("p", { class: "ct-note" }, "Prompt: ", h("b", {}, "Use the cracktro-theme skill"), " with a one-line brief. It checks one accent hue and text contrast of 7:1, muted 4:1.")
+              h("p", { class: "ct-note" }, "Prompt: ", h("b", {}, "Use the /cracktro skill"), " with a one-line brief. It checks one accent hue and text contrast of 7:1, muted 4:1.")
             )
           )
         ),
@@ -1121,6 +1297,7 @@
             at(2, row(["chord"], "pad · slow filtered chord")),
             at(3, row(["sweep"], "osc · one oscillator sliding up, panned right")),
             row(["voices"], "tone, bell, pad, osc, click; at, note, every, dur, vol, pan, dry"),
+            row(["techno"], "built-in bed · a slide's techno: 0..1 sets tempo and layers"),
             h("p", { class: "ct-note" }, "Sound: ", state, ". Named sounds become methods (", h("code", {}, "sound.chime()"), ") that play only in a slide's first 15 seconds; a skin's ", h("code", {}, "sound"), " restyles them all.")
           )
         )
@@ -1135,10 +1312,11 @@
         id: "sound-is-data",
         group: "build",
         notes:
-          "What: Sound as a declaration for CracktroDeck.synth: band music and named in-slide sounds as lists of voice events. Each step here plays one of them.\nWhy: Data is easy to prompt, review and restyle; the runtime owns the audio graph, mute, skin styling and the in-slide sound window.\nWhen: Add a named sound for a moment that deserves one; drop to a function of the voice kit only for loops or sequencers.",
+          "What: Sound as a declaration for CracktroDeck.synth: band music and named in-slide sounds as lists of voice events. Each step here plays one of them.\nWhy: Data is easy to prompt, review and restyle; the runtime owns the audio graph, mute, skin styling and the in-slide sound window.\nWhen: Add a named sound for a moment that deserves one; set a slide's techno level (0 to 1) for the built-in techno bed, which rolls across slides until one without it; drop to a function of the voice kit only for loops or sequencers.",
         el,
         enter: dir => (st.enter(dir), paint()),
         tick: paint,
+        steps: st.steps,
         onNext() {
           if (!st.onNext()) return false;
           sound.touch();
@@ -1303,7 +1481,7 @@
       { family: "Monaspace Neon", src: 'url("fonts/MonaspaceNeonVF.woff") format("woff")', weight: "200 800", display: "block" },
     ],
   };
-  // Data-only looks: T / Shift+T cycle them, ?skin=<name> picks one. Design new ones with the cracktro-theme skill.
+  // Data-only looks: T / Shift+T cycle them, ?skin=<name> picks one. Design new ones with the /cracktro skill (theme.md).
   const SKINS = {
     night: { title: "Night", summary: "deep canvas, drifting glows and a grid" },
     projector: {

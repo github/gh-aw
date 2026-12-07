@@ -5,6 +5,9 @@ have no verified, eligible fix. It is maintained by the daily Go dependency
 security scan. An OSV match does not by itself show that vulnerable code is
 reachable or exploitable.
 
+**Checked 2026-12-04**: All four open monitor entries state removal conditions;
+the root `go.mod` specifies Go 1.27.4 and `gonum.org/v1/gonum` v0.17.0.
+
 ## `rsc.io/pdf` v0.1.1
 
 | Field | Value |

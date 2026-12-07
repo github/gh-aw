@@ -16,8 +16,8 @@ permissions:
 tracker-id: daily-code-metrics
 model: router/economy
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 sandbox:
   agent:
     id: awf
@@ -64,6 +64,8 @@ experiments:
     issue: 1
 pre-agent-steps:
   - name: Write chart specs
+    network:
+      allowed: []
     env:
       VARIANT: ${{ env.GH_AW_EXPERIMENTS_OUTPUT_FORMAT }}
     run: |
@@ -89,6 +91,7 @@ pre-agent-steps:
       SPECS
       fi
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: metrics_collected

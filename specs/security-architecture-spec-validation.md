@@ -576,6 +576,8 @@ For each re-validation pass, reviewers MUST rerun the Detailed Validation proced
 
 **Decision: Defer — no re-validation of this report required.** The companion spec's own Divergence Audit already marked the item **Resolved**: `allowed-repos` is the canonical frontmatter key, `repos` is a documented deprecated alias for backward compatibility (`pkg/workflow/mcp_github_config.go` lines ~322-335), and `pkg/workflow/tools_validation_github.go` validates both spellings identically via the shared `AllowedRepos` field. This is a terminology/alias clarification, not a change to guard-policy *behavior*, job structure, or security guarantees. It does not affect the §3.2 Security Guarantees or §9 Threat Detection claims in `specs/security-architecture-spec.md`, so the Specification Accuracy Summary table below requires no update. `go test ./pkg/workflow/ -run TestValidateGitHubGuardPolicy` already exercises both the `repos` alias and `allowed-repos` field name (see `pkg/workflow/tools_validation_test.go`) and passes.
 
+**Subsequent change — breaking alias removal.** The preceding decision records historical behavior only. The compiler now rejects `tools.github.repos`, including when `allowed-repos` is also present, and directs authors to `allowed-repos`. This is a behavior change, not a terminology-only clarification. The parser and schema reject the removed field; raw guard-policy readers fail closed rather than widening its scope. The existing top-level security guarantees are unchanged, but this record does not claim a new full architecture re-validation.
+
 ### Failure Escalation
 
 When a re-validation pass identifies a specification claim that is no longer verifiable against the implementation:

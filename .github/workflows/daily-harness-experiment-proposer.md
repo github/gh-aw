@@ -62,6 +62,7 @@ imports:
   - shared/reporting.md
 
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 
 steps:
@@ -115,6 +116,8 @@ steps:
       echo "Summarized $(jq 'length' /tmp/gh-aw/harness-proposer/per-workflow-summary.json) workflows from 14d run history"
 
   - name: Compute eligible target-workflow candidates (deterministic filter)
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       cd "$GITHUB_WORKSPACE"
@@ -157,6 +160,8 @@ steps:
       echo "Excluded candidates: $(wc -l < /tmp/gh-aw/harness-proposer/excluded-candidates.txt)"
 
   - name: Load prior proposal ledger
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       LEDGER="/tmp/gh-aw/repo-memory/default/harness-proposals.json"
@@ -307,7 +312,7 @@ Edit **only** `workflow_target`'s `.md` file (never its `.lock.yml` by hand — 
        tags: ["harness_dimension:<primary_dimension>", "harness_subtype:<subtype>"]
    ```
    `analysis_type` guidance: use `proportion_test` for `eval:<id>`/YES-NO or binary pass/fail metrics; omit it for outcome-backed metrics so analysis selects the two-proportion test for binary per-run values or Welch's t-test for fractional values (for example, several PRs per run); use `mann_whitney` as the safe default for skewed/small-sample continuous metrics (most grader counts/durations/AIC); use `t_test` only for a well-behaved, roughly normal continuous measure with ample samples; use `bayesian_ab` only when you deliberately want a probability-of-superiority framing instead of a p-value. Express `minimum_effect`/`regression_tolerance` as **absolute primary-metric units**, matching `minimum_effect` from the Phase 3 contract; `confidence: 0.95` is the required value. The `tags` entry records `primary_dimension`/`subtype` so future runs (and Phase 1's equivalent-active-experiment check) can detect duplicate dimension/subtype coverage on this workflow.
-2. The ten fast built-in graders are already enabled by default. For an opt-in built-in, add only data configuration. A distinct custom JavaScript grader may use `session`, `config`, and `helpers.createSessionLookups(session)` in the isolated graders job. All grader evidence must already exist in the redacted unified session; no file reads, network, environment, or process access. Outcome metrics instead use CLI-time GitHub evidence. If neither an outcome metric, pure compute, nor a declared `eval:<id>` can measure correctness, reject the proposal rather than fabricating a metric.
+2. Check `actions/setup/js/default_graders.json` before adding grader configuration. For an opt-in built-in, add only data configuration. A distinct custom JavaScript grader may use `session`, `config`, and `helpers.createSessionLookups(session)` in the isolated graders job. All grader evidence must already exist in the redacted unified session; no file reads, network, environment, or process access. Outcome metrics instead use CLI-time GitHub evidence. If neither an outcome metric, pure compute, nor a declared `eval:<id>` can measure correctness, reject the proposal rather than fabricating a metric.
 3. Wrap **only** the isolated section that implements the subtype in a template conditional (see `.github/aw/experiments.md`), placing each separator on its own line, e.g.:
    ```
    {{#if experiments.<primary_dimension_subtype>_v1 == 'candidate' }}

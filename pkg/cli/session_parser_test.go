@@ -419,6 +419,7 @@ func TestParseAgentLogUsesBehaviorDefinedParser(t *testing.T) {
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
 			root := t.TempDir()
 			writeSessionTestFile(t, root, "agent-stdio.log", "unrecognized custom log format\n")
 			engine, err := workflow.NewBehaviorDefinedEngine(&workflow.EngineDefinition{

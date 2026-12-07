@@ -1,0 +1,17 @@
+{
+  "github": true,
+  "checkouts": [
+    { "path": ".", "current": true, "fetch-depth": 0 },
+    { "path": "docs", "repository": "example/docs", "sparse": true }
+  ],
+  "playwright": true,
+  "playwright-cli": true,
+  "firewall": true,
+  "mcp-cli": ["docs"],
+  "connectors": true,
+  "cache-memory": [{ "id": "notes", "path": "/tmp/gh-aw/cache-memory/notes" }],
+  "repo-memory": [{ "id": "summary", "branch": "memory/summary", "extensions": [".md"] }],
+  "drive-memory": [{ "id": "reference", "path": "/tmp/gh-aw/drive-memory/reference", "restore-only": true }],
+  "ledger": [{ "name": "observations", "type": "notes", "key": "id" }],
+  "safe-outputs": { "tools": { "create_issue": 2, "create_pull_request": 1, "ledger_note_add": 1, "ledger_note_vote": 1, "report_missing_data": 1 }, "create-pull-request": true }
+}

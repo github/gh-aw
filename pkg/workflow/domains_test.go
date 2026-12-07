@@ -417,13 +417,9 @@ func TestCopilotVendorDomainsRequireOptIn(t *testing.T) {
 func TestThreatDetectionDomains(t *testing.T) {
 	detectionDomains := engineDefaultDomainSets["threat-detection"]
 
-	// Detection domains must include every required Copilot API domain
+	// Detection domains must include the required transport domains.
 	requiredDomains := []string{
-		"api.business.githubcopilot.com",
-		"api.enterprise.githubcopilot.com",
 		"api.github.com",
-		"api.githubcopilot.com",
-		"api.individual.githubcopilot.com",
 		"github.com",
 		"host.docker.internal",
 	}
@@ -438,6 +434,10 @@ func TestThreatDetectionDomains(t *testing.T) {
 
 	// Detection domains must NOT include unnecessary downloads or vendor telemetry
 	excludedDomains := []string{
+		"api.business.githubcopilot.com",
+		"api.enterprise.githubcopilot.com",
+		"api.githubcopilot.com",
+		"api.individual.githubcopilot.com",
 		"raw.githubusercontent.com",
 		"registry.npmjs.org",
 		"telemetry.enterprise.githubcopilot.com",
@@ -458,14 +458,10 @@ func TestThreatDetectionNetworkAllowedCompatibilityAlias(t *testing.T) {
 	assert.Equal(t, engineDefaults, expanded,
 		"legacy network.allowed threat-detection alias must expand to the Copilot detection domain set")
 	assert.Equal(t, []string{
-		"api.business.githubcopilot.com",
-		"api.enterprise.githubcopilot.com",
 		"api.github.com",
-		"api.githubcopilot.com",
-		"api.individual.githubcopilot.com",
 		"github.com",
 		"host.docker.internal",
-	}, expanded, "deduplicating the alias must preserve its existing permissions")
+	}, expanded, "the alias must match the minimal detection baseline")
 	assert.NotContains(t, expanded, "telemetry.enterprise.githubcopilot.com",
 		"legacy threat-detection alias must not allow vendor telemetry")
 }
@@ -504,8 +500,7 @@ func TestGetThreatDetectionAllowedDomains(t *testing.T) {
 	result := GetThreatDetectionAllowedDomains(&NetworkPermissions{Allowed: []string{}})
 	assert.NotEmpty(t, result, "GetThreatDetectionAllowedDomains should return non-empty string")
 
-	// Must include essential Copilot API domain
-	assert.Contains(t, result, "api.githubcopilot.com", "Detection domains must include Copilot API domain")
+	assert.NotContains(t, result, "api.githubcopilot.com", "Detection model traffic must use the API proxy")
 
 	assert.NotContains(t, result, "registry.npmjs.org", "Detection domains must not include npm registry without opt-in")
 
@@ -1335,6 +1330,47 @@ func TestComputeExpandedAllowedDomainsForSanitization(t *testing.T) {
 			t.Error("Expected codecov.io from dev-tools ecosystem in result")
 		}
 	})
+
+	t.Run("github wildcard comes from network or safe outputs", func(t *testing.T) {
+		for _, test := range []struct {
+			name    string
+			network []string
+			outputs []string
+			want    bool
+		}{
+			{"literal hosts", []string{"github.com", "raw.githubusercontent.com"}, nil, false},
+			{"network github", []string{"github"}, nil, true},
+			{"safe outputs github", []string{"github.com"}, []string{"default-safe-outputs"}, true},
+		} {
+			t.Run(test.name, func(t *testing.T) {
+				data := &WorkflowData{
+					NetworkPermissions: &NetworkPermissions{Allowed: test.network},
+					SafeOutputs:        &SafeOutputsConfig{AllowedDomains: test.outputs},
+				}
+				result, err := compiler.computeExpandedAllowedDomainsForSanitization(data)
+				require.NoError(t, err)
+				assert.Equal(t, test.want, slices.Contains(strings.Split(result, ","), "*.githubusercontent.com"))
+			})
+		}
+	})
+}
+
+func TestGitHubContentNetworkCompatibility(t *testing.T) {
+	github := GetAllowedDomains(&NetworkPermissions{Allowed: []string{"github"}})
+	for _, domain := range []string{
+		"*.githubusercontent.com", "github.com", "codeload.github.com",
+		"github-cloud.githubusercontent.com", "objects.githubusercontent.com",
+		"patchdiff.githubusercontent.com", "patch-diff.githubusercontent.com", "raw.githubusercontent.com",
+	} {
+		assert.Contains(t, github, domain)
+	}
+
+	narrow := GetAllowedDomains(&NetworkPermissions{Allowed: []string{
+		"github.com", "codeload.github.com", "raw.githubusercontent.com",
+		"objects.githubusercontent.com", "release-assets.githubusercontent.com",
+	}})
+	assert.Contains(t, narrow, "release-assets.githubusercontent.com")
+	assert.NotContains(t, narrow, "*.githubusercontent.com")
 }
 
 // TestDefaultSafeOutputsEcosystem tests that the default-safe-outputs compound ecosystem

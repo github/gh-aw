@@ -4,6 +4,8 @@ package workflow
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 	"testing"
 
@@ -11,6 +13,44 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPiSystemPromptSetupFailsClosed(t *testing.T) {
+	data := &WorkflowData{
+		Features:           map[string]any{"system-prompt": "lazy"},
+		EngineConfig:       &EngineConfig{ID: "pi", Bare: true},
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	}
+	require.True(t, lazySystemPromptSupported(data))
+	for _, tc := range []struct {
+		name, setup, runtime string
+		launched             bool
+	}{
+		{"model failure", "false && ", "true", false},
+		{"runtime failure", "true && ", "false", false},
+		{"success", "true && ", "true", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			command := NewPiEngine().buildPiCommand(data, "pi", nil, tc.setup, false)
+			_, command, found := strings.Cut(command, tc.setup)
+			require.True(t, found)
+			runtime := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
+			require.Contains(t, command, runtime)
+			command = strings.Replace(command, runtime, tc.runtime, 1)
+			command, _, found = strings.Cut(command, "cat /tmp/gh-aw/aw-prompts/user.txt")
+			require.True(t, found)
+			cmd := exec.Command("bash", "-c", tc.setup+command+`printf launched`)
+			cmd.Env = append(os.Environ(), "GH_AW_SYSTEM_PROMPT_MODE=lazy", "RUNNER_TEMP=/runner")
+			output, err := cmd.CombinedOutput()
+			if tc.launched {
+				require.NoError(t, err, string(output))
+				assert.Equal(t, "launched", string(output))
+			} else {
+				require.Error(t, err)
+				assert.NotContains(t, string(output), "launched")
+			}
+		})
+	}
+}
 
 func TestNewPiEngine(t *testing.T) {
 	engine := NewPiEngine()
@@ -30,6 +70,90 @@ func TestNewPiEngine(t *testing.T) {
 func TestPiEngine_GetModelEnvVarName(t *testing.T) {
 	engine := NewPiEngine()
 	assert.Equal(t, "PI_MODEL", engine.GetModelEnvVarName(), "Model env var should be PI_MODEL")
+}
+
+func TestPiEngine_SystemPromptSetupGatesLaunch(t *testing.T) {
+	e := NewPiEngine()
+	data := &WorkflowData{
+		EngineConfig:       &EngineConfig{ID: "pi", Bare: true},
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	}
+	legacy := e.buildPiCommand(data, "stub_pi", nil, "", false)
+	assert.Contains(t, legacy, "--append-system-prompt /tmp/gh-aw/aw-prompts/system.txt")
+	assert.NotContains(t, legacy, "GH_AW_SYSTEM_PROMPT_MODE")
+	data.Features = map[string]any{systemPromptFeature: "lazy"}
+	modelSetup, _ := e.buildPiModelsJSONSetup(data, universalLLMBackendProfile{}, UniversalLLMBackendCopilot, nil, true, true, false)
+	require.NotEmpty(t, modelSetup)
+	command := e.buildPiCommand(data, "stub_pi", nil, modelSetup, false)
+	command = strings.ReplaceAll(command, `"$GH_AW_NODE_EXEC"`, "stub_node")
+	const stubs = `
+mkdir() { :; }
+cat() {
+    case "$1" in
+        */workflow-skill-args) printf '%s\n' --skill /from-eager/SKILL.md ;;
+    esac
+}
+tee() { command cat; }
+npm() { :; }
+stub_pi() {
+    while [ "$#" -gt 1 ]; do
+        case "$1" in
+            --skill) printf '%s\n' "$1" "$2"; shift ;;
+            --append-system-prompt) printf '%s\n' "$2"; return ;;
+        esac
+        shift
+    done
+    return 99
+}
+stub_node() {
+    case "$1" in
+        */pi_models_json.cjs) return "$MODEL_STATUS" ;;
+        */pi_runtime.cjs)
+            if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then printf '%s\n' --skill /from-runtime/SKILL.md; fi
+            return "$RUNTIME_STATUS" ;;
+        *) return 99 ;;
+    esac
+}
+`
+	for _, tc := range []struct {
+		name, mode             string
+		modelStatus, runStatus int
+		wantCode               int
+		wantOutput             string
+		readOnlyPrompt         bool
+	}{
+		{name: "model setup failed", mode: "lazy", modelStatus: 23, wantCode: 23},
+		{name: "runtime validation failed", mode: "lazy", runStatus: 24, wantCode: 24},
+		{name: "missing validated mode", wantCode: 1, wantOutput: "Missing validated system prompt mode in sandbox\n"},
+		{name: "prompt export failed", mode: "lazy", wantCode: 1, readOnlyPrompt: true},
+		{name: "verified lazy mode", mode: "lazy", wantOutput: "--skill\n/from-runtime/SKILL.md\n/runner/gh-aw/trusted-system-prompt/system-prompt.md\n"},
+		{name: "verified eager mode", mode: "eager", wantOutput: "--skill\n/from-eager/SKILL.md\n/tmp/gh-aw/aw-prompts/system.txt\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := stubs + command
+			if tc.readOnlyPrompt {
+				script = "readonly GH_AW_PI_SYSTEM_PROMPT\n" + script
+			}
+			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-o", "pipefail", "-c", script)
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "LC_ALL=C", "GITHUB_WORKSPACE=.", "RUNNER_TEMP=/runner", "GH_AW_NODE_BIN=/bin/bash",
+				"GH_AW_PI_SYSTEM_PROMPT=/tmp/gh-aw/aw-prompts/system.txt", "GH_AW_SYSTEM_PROMPT_MODE=" + tc.mode,
+				fmt.Sprintf("MODEL_STATUS=%d", tc.modelStatus), fmt.Sprintf("RUNTIME_STATUS=%d", tc.runStatus)}
+			output, err := cmd.CombinedOutput()
+			if tc.wantCode == 0 {
+				require.NoError(t, err, "%s", output)
+			} else {
+				var exitErr *exec.ExitError
+				require.ErrorAs(t, err, &exitErr)
+				assert.Equal(t, tc.wantCode, exitErr.ExitCode(), "%s", output)
+			}
+			if tc.readOnlyPrompt {
+				assert.Contains(t, string(output), "readonly variable")
+				assert.NotContains(t, string(output), "/tmp/gh-aw/aw-prompts/system.txt")
+			} else {
+				assert.Equal(t, tc.wantOutput, string(output))
+			}
+		})
+	}
 }
 
 func TestPiEngine_GetExecutionSteps_AutoModels(t *testing.T) {

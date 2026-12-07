@@ -37,6 +37,15 @@ describe("temporary_id.cjs", () => {
         fs.rmSync(tempDir, { recursive: true, force: true });
       }
     });
+
+    it("preserves the temporary ID producer type for target authorization", async () => {
+      const { loadTemporaryIdMapFromResolved, resolveIssueNumber } = await import("./temporary_id.cjs");
+      const map = loadTemporaryIdMapFromResolved({
+        aw_discussion: { repo: "owner/repo", number: 42, producerType: "create_discussion" },
+      });
+
+      expect(resolveIssueNumber("aw_discussion", map).resolved).toEqual({ repo: "owner/repo", number: 42, producerType: "create_discussion" });
+    });
   });
 
   describe("generateTemporaryId", () => {

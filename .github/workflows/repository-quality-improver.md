@@ -52,6 +52,8 @@ safe-outputs:
     max: 5
 steps:
   - name: Collect quality metrics
+    network:
+      allowed: []
     run: |
       mkdir -p /tmp/gh-aw/agent
       {
@@ -88,6 +90,8 @@ steps:
       echo "✅ Quality metrics collected → /tmp/gh-aw/agent/analysis-context.md"
 
 
+features:
+  system-prompt: lazy
 ---
 
 # Repository Quality Improvement Agent

@@ -38,6 +38,7 @@ Artifact names and checksums identify selected content, not whether that content
 | `prompt` | — | Legacy/back-compat | Historical standalone prompt artifact (`prompt.txt`); in current compiled workflows `prompt.txt` is included in the `activation` artifact instead |
 | `experiment` | `constants.ExperimentArtifactName` | Multi-file | A/B experiment state (`state.json`) uploaded by the activation job when experiments are declared in the frontmatter |
 | `usage` | `constants.UsageArtifactName` | Multi-file | Compact conclusion-job artifact with workflow-run metadata and token-usage files used by lightweight reporting and forecasting paths |
+| `uas.jsonl` | `constants.UnifiedSessionArtifactName` | Unarchived | Redacted unified agentic session, available as a direct download from the workflow run |
 | `graders` | `constants.GradersArtifactName` | Conditional | Combined built-in and custom JavaScript results and data-only manifest from the separate `graders` job |
 | `evals` | `constants.EvalsArtifactName` | Single-file | BinEval evaluation results (`evals.jsonl`) uploaded by the evals job when `evals` are declared in the workflow frontmatter |
 | `safe-outputs-items` | `constants.SafeOutputItemsArtifactName` | Multi-file | Safe output items manifest (`safe-output-items.jsonl`), temporary ID map (`temporary-id-map.json`), and failure diagnostics (`safe-output-errors.json`, written only when the `Process Safe Outputs` step fails) |
@@ -58,7 +59,7 @@ The `gh aw logs` and `gh aw audit` commands support `--artifacts` to download on
 
 | Set Name | Artifacts Downloaded | Use Case |
 |----------|---------------------|----------|
-| `all` | Everything | Full analysis |
+| `all` | All ZIP artifacts | Full analysis |
 | `agent` | `agent`, `agent-output-fallback` | Agent logs and outputs |
 | `activation` | `activation` | Activation data (`aw_info.json`, `prompt.txt`) |
 | `info` | `info` | Compact workflow-run information (`aw_info.json`) |
@@ -355,6 +356,12 @@ gh aw logs <run-id> --artifacts usage
 # or: gh run download <run-id> -n usage
 ```
 
+## `uas.jsonl`
+
+When the conclusion job generates a unified agentic session, it uploads `uas.jsonl` as a plain JSON Lines file, not a ZIP. Download it from the **Artifacts** section of the workflow run summary. Reusable workflows prefix the filename with `call-<activation-check-run-id>-` to distinguish invocations.
+
+The same session remains available as `aw_session.jsonl` inside the `usage` ZIP for `gh aw logs`, `gh aw audit`, and GitHub Enterprise Server, where the separate unarchived upload is not supported.
+
 ## `evals`
 
 The `evals` artifact is uploaded by the evals job only when the workflow frontmatter declares one or more `evals` entries. It is not present on runs without evals and contains:
@@ -404,7 +411,7 @@ contributes zero answers. Keep `UNKNOWN` separate from both `YES` and `NO`.
 
 ## Grader files
 
-The conclusion job computes fast built-in graders by default after collecting
+The conclusion job computes [default built-in graders](/gh-aw/experimental/trace-graders/#default-graders) after collecting
 the redacted unified session. Results live under `graders/` in the `usage`
 artifact, alongside `aw_session.jsonl`. Custom JavaScript, including reserved
 operational-value JavaScript, runs only in a separate downstream job, publishing

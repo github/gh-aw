@@ -54,8 +54,8 @@ Missing required evidence MUST produce `unavailable`, not fabricated measurement
 ## 3. Configuration model
 
 Omitting `graders`, setting it to null, or using `graders: {}` MUST enable the
-ten fast built-ins listed below. Other registered built-ins require explicit
-configuration.
+built-ins in the shared compiler and runtime allowlist. Other registered
+built-ins require explicit configuration.
 
 ```yaml
 graders:
@@ -79,29 +79,33 @@ normalization and replay. Disabling all defaults is valid.
 
 ## 4. Built-in graders
 
-The default set MUST contain only fast, linear-time metrics:
-
-| ID | Measurement |
-|---|---|
-| `tool-success-rate` | Successful tool calls / total tool calls |
-| `tool-failure-count` | Failed or unfinished tool calls |
-| `retries` | Retry observations in main-agent MCP events |
-| `loops` | Consecutive calls with identical tool names and arguments |
-| `trajectory-efficiency` | Distinct tool names / total calls |
-| `execution-step-count` | Observed model request count |
-| `execution-duration` | Observed duration in milliseconds |
-| `working-set-rebuild-factor` | Cumulative input tokens / peak invocation input tokens |
-| `context-growth` | Total tokens / first-request tokens |
-| `artifact-production` | Safe-output result count |
-
-Trajectory analyses MUST remain opt-in. Reference-dependent results MUST be
-unavailable when the unified session does not contain the required evidence.
+The default set MUST exclude graders that require workflow-specific configuration
+or reference data. Potentially quadratic trajectory analyses MAY run by default
+if their input sizes and combined work are bounded and their combined runtime is
+benchmarked on representative and near-limit sessions. Conclusion MUST cap the
+recurrence determinism, laminarity, trapping time, and LZ76 scans at 10 million
+comparisons each and 20 million across the grading batch. An analysis that
+would exceed either limit MUST report `unavailable` rather than a partial
+measurement. Conclusion applies the shared budget in manifest order. The
+limits also apply to these graders when declared explicitly.
+Single-grader CLI execution, including regrade, does not use conclusion's
+comparison budget. Reference-dependent results MUST be unavailable when the
+unified session does not contain the required evidence.
 Potentially quadratic trajectory analyses MUST retain bounded input sizes.
 The full registry is documented in the [Graders Reference](/gh-aw/experimental/trace-graders/).
 The [grader evidence catalog](/gh-aw/experimental/grader-catalog/) distinguishes
-opt-in, reference-free measurements from proposals that require instrumentation.
+reference-free measurements from proposals that require instrumentation.
 Recorded-event coverage MUST name its denominator. It MUST NOT be interpreted
 as coverage of operations the recorder did not observe.
+
+Context research graders MUST distinguish a fully
+observed empty population from unavailable evidence. Complete inference,
+compaction, history, and task-action coverage are independent assertions.
+Task-only inference coverage MUST NOT be used to compute whole-inference
+metrics or overhead denominators. Inference counts MUST be cache-inclusive
+and each scoped terminal call MUST be counted at most once. Missing,
+redacted, or conflicting evidence needed for a measurement MUST NOT be
+replaced by an estimate. See the [Context Research Graders reference](/gh-aw/experimental/context-research-graders/).
 
 ## 5. Execution and artifacts
 
@@ -130,6 +134,16 @@ Manifest and result schema version is 2. Results MUST preserve stable grader IDs
 implementation identity, numeric value or null, unit, status, and threshold
 outcome. Individual computation failures MUST be recorded as errors and surfaced
 in conclusion, not converted into successful scores.
+
+Supported [context research graders](/gh-aw/experimental/context-research-graders/#use-observed-evidence)
+MAY opt into `config.evidence-mode: observed`. This MUST use only usable,
+explicit session receipts and MUST NOT infer missing observations. Numeric
+results MUST use `status: observed` and `passed: null`; observed declarations
+MUST NOT set thresholds. Results MUST preserve a distinct observed implementation
+identity and `evidence: {mode, interpretation, sampleSize}` in artifacts, full
+result events, and offline replay. `mode` is `observed`, `interpretation` is
+`lower-bound` or `sample-statistic`, and `sampleSize` counts eligible observations,
+not their share of the run. Undefined values MUST remain `unavailable`.
 
 Conclusion MUST NOT receive or execute workflow-provided JavaScript.
 Its manifest MAY register custom grader IDs, but MUST NOT contain custom
@@ -248,6 +262,7 @@ defaults. Unknown, disabled, or empty references MUST fail validation.
 `gh aw experiments analyze` reads persisted assignments and grader results.
 Only valid numeric results count toward sampling requirements; missing,
 unavailable, and failed computations MUST NOT be treated as zero.
+Observed results MUST NOT count toward whole-run experiment comparisons.
 Direction determines whether higher or lower values are favorable.
 Execution quality metrics are not evidence of semantic task correctness.
 

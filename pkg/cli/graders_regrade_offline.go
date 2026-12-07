@@ -153,7 +153,20 @@ func regradeCheckSourcePath(path string) error {
 			return err
 		}
 		if err == nil && info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("regrading source must not contain symlinks: %s", current)
+			if !harborTrustedSymlink(current, info) {
+				return fmt.Errorf("regrading source must not contain symlinks: %s", current)
+			}
+			resolved, err := filepath.EvalSymlinks(current)
+			if err != nil {
+				return err
+			}
+			if err := regradeCheckSourcePath(resolved); err != nil {
+				return err
+			}
+			info, err = os.Stat(current)
+			if err != nil {
+				return err
+			}
 		}
 		if err == nil && info.IsDir() {
 			nativeHarbor, err := regradeNativeHarborBundle(current)
@@ -205,6 +218,19 @@ func loadOfflineGradingRuns(directory string) ([]ProcessedRun, error) {
 	}
 	if err := regradeCheckSourcePath(root); err != nil {
 		return nil, err
+	}
+	rootInfo, err := os.Lstat(root)
+	if err != nil {
+		return nil, err
+	}
+	if rootInfo.Mode()&os.ModeSymlink != 0 {
+		root, err = filepath.EvalSymlinks(root)
+		if err != nil {
+			return nil, err
+		}
+		if err := regradeCheckSourcePath(root); err != nil {
+			return nil, err
+		}
 	}
 	info, err := os.Stat(root)
 	if err != nil {

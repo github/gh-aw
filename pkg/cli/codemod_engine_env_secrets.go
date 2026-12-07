@@ -2,7 +2,7 @@ package cli
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/logger"
@@ -196,7 +196,7 @@ func getTopLevelEnvSecretsGuidedErrorCodemod() Codemod {
 				}{}
 				secretRefs = append(secretRefs, expr)
 			}
-			sort.Strings(secretRefs)
+			slices.Sort(secretRefs)
 			engineEnvSecretsCodemodLog.Printf("Found %d secret(s) in top-level env section: %v", len(secretRefs), secretRefs)
 
 			return content, false, fmt.Errorf(

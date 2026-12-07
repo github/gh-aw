@@ -69,6 +69,9 @@ func loadHealthFleetCheckpoint(config HealthConfig, host, repo string, start, en
 		(config.inputEndDate && !end.Equal(state.Scope.End))) {
 		return nil, errors.New("health checkpoint time window does not match; omit date flags to resume")
 	}
+	if err := validateHealthFeatureCheckpoint(state.Features, config.Features, config.inputFeatures); err != nil {
+		return nil, err
+	}
 	return &state, nil
 }
 
@@ -77,6 +80,7 @@ func newHealthFleetState(config HealthConfig, host, repo string, start, end time
 		Version: healthFleetCheckpointVersion, Scope: healthFleetScope{Start: start, End: end},
 		Threshold: config.Threshold, RegistryPage: 1,
 		LogsDir:   config.LogsDir,
+		Features:  config.Features,
 		Windows:   []healthFleetWindow{{Start: start.Unix(), End: end.Unix(), Page: 1}},
 		Runs:      make(map[int64]WorkflowRun),
 		Verified:  make(map[string]healthFleetWorkflowEvidence),

@@ -22,6 +22,10 @@ engine:
   id: claude
   model-provider: github
 tools:
+  work-queue:
+    worker: true
+    require-assignment: true
+    schedule-pool: daily
   cli-proxy: true
   github:
     mode: local
@@ -60,6 +64,7 @@ experiments:
     analysis_type: mann_whitney
     issue: 32335
 features:
+  system-prompt: lazy
   gh-aw-detection: true
 evals:
   - id: repair-or-optimization-path

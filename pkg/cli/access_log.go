@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -111,8 +111,8 @@ func parseSquidAccessLog(logPath string, verbose bool) (*DomainAnalysis, error) 
 	}
 
 	// Sort domains for consistent output
-	sort.Strings(analysis.AllowedDomains)
-	sort.Strings(analysis.BlockedDomains)
+	slices.Sort(analysis.AllowedDomains)
+	slices.Sort(analysis.BlockedDomains)
 
 	accessLogLog.Printf("Parsed access log: total_requests=%d, allowed=%d, blocked=%d, unique_allowed_domains=%d, unique_blocked_domains=%d",
 		analysis.TotalRequests, analysis.AllowedRequests, analysis.BlockedRequests, len(analysis.AllowedDomains), len(analysis.BlockedDomains))

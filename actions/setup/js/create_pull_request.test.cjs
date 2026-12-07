@@ -62,6 +62,23 @@ function ensureDefaultDisclosureHeaderPrompt() {
   copyPromptTemplate(promptsDir, "safe_outputs_disclosure_header.md");
 }
 
+/** @type {Promise<unknown> | undefined} */
+let pendingRetry;
+
+/** @template T @param {Promise<T>} result */
+async function runRetryTimers(result) {
+  const timers = vi.runAllTimersAsync();
+  // Vitest can cancel the test callback before the handler and timers settle.
+  pendingRetry = Promise.allSettled([result, timers]);
+  const [value] = await Promise.all([result, timers]);
+  return value;
+}
+
+async function drainRetryBeforeTeardown() {
+  await pendingRetry;
+  pendingRetry = undefined;
+}
+
 beforeEach(() => {
   cleanupCanonicalTransports();
   ensureDefaultDisclosureHeaderPrompt();
@@ -702,7 +719,8 @@ describe("create_pull_request - bundle transport shallow checkout", () => {
     delete require.cache[require.resolve("./create_pull_request.cjs")];
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await drainRetryBeforeTeardown();
     if (pushSignedSpy) {
       pushSignedSpy.mockRestore();
     }
@@ -857,10 +875,7 @@ index 0000000..abc1234
 
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ base_branch: "main", preserve_branch_name: true });
-      const resultPromise = handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {});
-
-      await vi.runAllTimersAsync();
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).not.toBe(true);
@@ -901,10 +916,7 @@ index 0000000..abc1234
 
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ base_branch: "main", preserve_branch_name: true });
-      const resultPromise = handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {});
-
-      await vi.runAllTimersAsync();
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "feature/test" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).toBe(true);
@@ -1637,11 +1649,7 @@ index 0000000..abc1234
 
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ base_branch: "main", preserve_branch_name: true });
-      const resultPromise = handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).not.toBe(true);
@@ -1680,11 +1688,7 @@ index 0000000..abc1234
 
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ base_branch: "main", preserve_branch_name: true });
-      const resultPromise = handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", branch: "autoloop/perf-comparison" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).toBe(true);
@@ -2511,6 +2515,33 @@ ${diffs}
     expect(createReviewCall.event).toBe("REQUEST_CHANGES");
   });
 
+  it("should publish protected-file reviews with separate credentials only", async () => {
+    writePatch("protected-separate-review", createPatchWithFiles(".github/aw/instructions.md"));
+    const createReview = vi.fn().mockResolvedValue({ data: { id: 88 } });
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
+    global.getOctokit = vi.fn().mockReturnValue({ rest: { pulls: { createReview } } });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        review: { "github-token": "review-token" },
+        protected_path_prefixes: [".github/"],
+        protected_files_policy: "request_review",
+        auto_merge: true,
+      });
+      const result = await handler({ title: "Test PR", body: "", branch: "protected-separate-review" }, {});
+      expect(result.success).toBe(true);
+      expect(global.getOctokit).toHaveBeenCalledWith("review-token");
+      expect(createReview).toHaveBeenCalledOnce();
+      expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ event: "REQUEST_CHANGES", owner: "test-owner", repo: "test-repo" }));
+      expect(global.github.rest.pulls.createReview).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+      expect(global.github.graphql).not.toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
+    } finally {
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
+    }
+  });
+
   it("should disable auto-merge without downgrading a rejected protected-files review to COMMENT", async () => {
     writePatch("protected-review-own-pr", createPatchWithFiles(".github/aw/instructions.md"));
     global.github.rest.pulls.createReview.mockRejectedValue(new Error("Can not request changes on your own pull request"));
@@ -3081,7 +3112,8 @@ describe("create_pull_request - configured reviewers", () => {
     delete require.cache[require.resolve("./create_pull_request.cjs")];
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await drainRetryBeforeTeardown();
     for (const key of Object.keys(process.env)) {
       if (!(key in originalEnv)) {
         delete process.env[key];
@@ -3246,12 +3278,7 @@ describe("create_pull_request - configured reviewers", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ labels: ["automation"], allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body", labels: ["automation"] }, {});
-
-      // Advance all fake timers to skip the retry delays (6s, 12s, 24s, 30s, 30s)
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", labels: ["automation"] }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).toBeUndefined();
@@ -3272,11 +3299,7 @@ describe("create_pull_request - configured reviewers", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ labels: ["automation"], allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body", labels: ["automation"] }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body", labels: ["automation"] }, {}));
 
       expect(result.success).toBe(true);
       // addLabels called twice: first attempt fails, second succeeds
@@ -4454,6 +4477,63 @@ describe("create_pull_request - threat detection caution", () => {
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("independent reviewer"));
   });
 
+  it("should leave ordinary PR creation and auto-merge unchanged with review credentials", async () => {
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
+    global.getOctokit = vi.fn();
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({ allow_empty: true, auto_merge: true, draft: false, review: { "github-token": "review-token" } });
+      const result = await handler({ title: "Test PR", body: "" }, {});
+      expect(result.success).toBe(true);
+      expect(global.getOctokit).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.createReview).not.toHaveBeenCalled();
+      expect(global.github.graphql).toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
+    } finally {
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
+    }
+  });
+
+  it.each(["success", "review failure", "empty token", "client failure"])("should isolate detection review credentials: %s", async mode => {
+    process.env.GH_AW_DETECTION_CONCLUSION = "warning";
+    process.env.GH_AW_DETECTION_REASON = "threat_detected";
+    const createReview = vi.fn().mockResolvedValue({ data: { id: 88 } });
+    if (mode === "review failure") createReview.mockRejectedValue(new Error("Review permission denied"));
+    const previousGetOctokit = Object.getOwnPropertyDescriptor(global, "getOctokit");
+    global.getOctokit = vi.fn(() => {
+      if (mode === "client failure") throw new Error("Client unavailable");
+      return { rest: { pulls: { createReview } } };
+    });
+    try {
+      const { main } = require("./create_pull_request.cjs");
+      const handler = await main({
+        allow_empty: true,
+        auto_merge: true,
+        draft: false,
+        labels: ["caution"],
+        reviewers: ["human-reviewer"],
+        review: { "github-token": mode === "empty token" ? "" : "review-token" },
+      });
+      const result = await handler({ title: "Test PR", body: "Agent body content" }, {});
+      expect(result.success).toBe(true);
+      expect(global.github.rest.pulls.create).toHaveBeenCalledOnce();
+      expect(global.github.rest.pulls.createReview).not.toHaveBeenCalled();
+      expect(global.github.rest.pulls.requestReviewers).toHaveBeenCalledOnce();
+      expect(global.github.rest.issues.addLabels).toHaveBeenCalledOnce();
+      if (mode === "success" || mode === "review failure") {
+        expect(createReview).toHaveBeenCalledOnce();
+        expect(createReview).toHaveBeenCalledWith(expect.objectContaining({ event: "REQUEST_CHANGES", owner: "test-owner", repo: "test-repo", pull_number: 42 }));
+      } else {
+        expect(createReview).not.toHaveBeenCalled();
+      }
+      if (mode !== "success") expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to create REQUEST_CHANGES review"));
+      expect(global.github.graphql).not.toHaveBeenCalledWith(expect.stringContaining("enablePullRequestAutoMerge"), expect.anything());
+    } finally {
+      if (previousGetOctokit) Object.defineProperty(global, "getOctokit", previousGetOctokit);
+      else delete global.getOctokit;
+    }
+  });
+
   it("should prepend caution alert at top of PR body when GH_AW_DETECTION_CONCLUSION is warning", async () => {
     process.env.GH_AW_DETECTION_CONCLUSION = "warning";
 
@@ -4628,7 +4708,8 @@ describe("create_pull_request - rate-limit retry", () => {
     delete require.cache[require.resolve("./create_pull_request.cjs")];
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await drainRetryBeforeTeardown();
     for (const key of Object.keys(process.env)) {
       if (!(key in originalEnv)) {
         delete process.env[key];
@@ -4655,11 +4736,7 @@ describe("create_pull_request - rate-limit retry", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.number).toBe(42);
@@ -4680,11 +4757,7 @@ describe("create_pull_request - rate-limit retry", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body" }, {}));
 
       // Should fall back to issue creation after PR retries are exhausted
       expect(result.success).toBe(true);
@@ -4709,11 +4782,7 @@ describe("create_pull_request - rate-limit retry", () => {
       const { main } = require("./create_pull_request.cjs");
       const handler = await main({ allow_empty: true });
 
-      const resultPromise = handler({ title: "Test PR", body: "Test body" }, {});
-
-      await vi.runAllTimersAsync();
-
-      const result = await resultPromise;
+      const result = await runRetryTimers(handler({ title: "Test PR", body: "Test body" }, {}));
 
       expect(result.success).toBe(true);
       expect(result.fallback_used).toBe(true);

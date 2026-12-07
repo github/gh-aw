@@ -14,7 +14,7 @@ import remarkInlineMarkdownInHtml from "./src/lib/remark/inlineMarkdownInHtml.js
 import remarkAgenticsWorkflow from "./src/lib/remark/agenticsWorkflow.js";
 import rehypeDeduplicateTitle from "./src/lib/rehype/deduplicateTitle.js";
 import rehypeTableWrapper from "./src/lib/rehype/tableWrapper.js";
-import cracktroMetadata from "./src/lib/cracktro/integration.js";
+import cracktroMetadata from "../.github/skills/cracktro/build/integration.js";
 import redirectFragments from "./src/lib/redirect-fragments.js";
 
 const agenticsWorkflowsDirectory = process.env.AGENTICS_WORKFLOWS_DIR ?? fileURLToPath(new URL("../../agentics/workflows/", import.meta.url));
@@ -531,7 +531,7 @@ export default defineConfig({
             { label: "Enterprise Configuration (Compiler Controls)", link: "/reference/compiler-enterprise-environment-controls/" },
             { label: "Environment Variables", link: "/reference/environment-variables/" },
             { label: "FAQ", link: "/reference/faq/" },
-            { label: "GH-AW Agent", link: "/reference/custom-agent-for-aw/" },
+            { label: "GH-AW Skill", link: "/reference/custom-agent-for-aw/" },
             { label: "GH-AW as MCP Server", link: "/reference/gh-aw-as-mcp-server/" },
             { label: "GitHub (Checkout)", link: "/reference/checkout/" },
             { label: "GitHub (Read Tools)", link: "/reference/github-tools/" },

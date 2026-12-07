@@ -135,6 +135,7 @@ input := types.InputDefinition{
 | `Default` | `any` | Default value; can be `string`, `number`, or `boolean` |
 | `Type` | `string` | Input type: `"string"`, `"choice"`, `"boolean"`, `"number"`, or `"environment"` |
 | `Options` | `[]string` | Valid options for `choice` type inputs |
+| `MaxLength` | `*int` | Optional maximum length for string input values |
 
 #### Method: `GetDefaultAsString() string`
 

@@ -868,13 +868,13 @@ func TestWriteGeneratedRepositoryInstructionFile_RefusesDryRun(t *testing.T) {
 	require.NoError(t, readErr)
 	assert.Equal(t, string(originalContent), string(content))
 
-	missingPath := filepath.Join(tmpDir, ".github", "agents", "nested", "agentic-workflows.md")
+	missingPath := filepath.Join(tmpDir, ".github", "skills", "nested", "SKILL.md")
 	err = writeGeneratedRepositoryInstructionFile(
 		missingPath,
 		[]byte("new content\n"),
 		false,
-		".github/agents directory",
-		"Agentic Workflows custom agent",
+		".github/skills directory",
+		"dispatcher skill",
 	)
 	require.Error(t, err)
 	assert.NoFileExists(t, missingPath)
@@ -941,7 +941,7 @@ This is a test workflow.
 	os.Stderr = w
 	t.Cleanup(func() { os.Stderr = originalStderr })
 
-	// Run fix command (which refreshes the generated skill and agent files)
+	// Run fix command in dry-run mode.
 	config := FixConfig{
 		WorkflowIDs: []string{"test-workflow"},
 		Write:       false,
@@ -965,11 +965,11 @@ This is a test workflow.
 	assert.Equal(t, originalAgent, string(agentContent))
 
 	assert.Contains(t, output, "Would update dispatcher skill: "+skillPath)
-	assert.Contains(t, output, "Would update Agentic Workflows custom agent: "+agentPath)
+	assert.NotContains(t, output, "Would update Agentic Workflows custom agent:")
 	assert.Contains(t, output, "No workflow fixes needed")
 }
 
-func TestFixCommand_WriteUpdatesPromptAndAgentFiles(t *testing.T) {
+func TestFixCommand_WriteRefreshesSkillAndRemovesLegacyAgent(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("Git not available")
 	}
@@ -1026,11 +1026,47 @@ This is a test workflow.
 	assert.Contains(t, string(skillContent), "# Agentic Workflows Router")
 	assert.NotContains(t, string(skillContent), "local skill change")
 
-	agentContent, err := os.ReadFile(agentPath)
-	require.NoError(t, err, "Expected generated agent file to exist after RunFix")
-	assert.Contains(t, string(agentContent), ".github/aw/create-agentic-workflow.md")
-	assert.NotContains(t, string(agentContent), ".github/skills/agentic-workflows/SKILL.md")
-	assert.NotContains(t, string(agentContent), "local agent change")
+	assert.NoFileExists(t, agentPath)
+}
+
+func TestFixCommand_RemovesLegacyDispatcherWithoutWorkflows(t *testing.T) {
+	for _, hasWorkflowDir := range []bool{false, true} {
+		name := "missing workflow directory"
+		if hasWorkflowDir {
+			name = "empty workflow directory"
+		}
+		t.Run(name, func(t *testing.T) {
+			chdirForTest(t, t.TempDir())
+			t.Setenv("GH_AW_WORKFLOWS_DIR", ".github/workflows")
+			require.NoError(t, exec.Command("git", "init", "--quiet").Run())
+			if hasWorkflowDir {
+				require.NoError(t, os.MkdirAll(".github/workflows", 0o755))
+			}
+			require.NoError(t, os.MkdirAll(".github/agents", 0o755))
+			paths := []string{legacyDispatcherAgentPath, legacyDispatcherAgentVariantPath}
+			const otherAgent = ".github/agents/other.agent.md"
+			for _, path := range append(paths, otherAgent) {
+				require.NoError(t, os.WriteFile(path, []byte("existing agent\n"), 0o644))
+			}
+
+			if hasWorkflowDir {
+				dryRun := NewFixCommand()
+				dryRun.SetArgs([]string{})
+				require.NoError(t, dryRun.Execute())
+				for _, path := range paths {
+					assert.FileExists(t, path)
+				}
+			}
+
+			cmd := NewFixCommand()
+			cmd.SetArgs([]string{"--write"})
+			require.NoError(t, cmd.Execute())
+			for _, path := range paths {
+				assert.NoFileExists(t, path)
+			}
+			assert.FileExists(t, otherAgent)
+		})
+	}
 }
 
 func TestFixCommand_DryRunTreatsExistingEmptyDispatcherArtifactsAsUpdates(t *testing.T) {
@@ -1090,7 +1126,7 @@ permissions:
 	output := string(outputBytes)
 
 	assert.Contains(t, output, "Would update dispatcher skill: "+skillPath)
-	assert.Contains(t, output, "Would update Agentic Workflows custom agent: "+agentPath)
+	assert.NotContains(t, output, "Would update Agentic Workflows custom agent:")
 	assert.NotContains(t, output, "Would create dispatcher skill:")
 	assert.NotContains(t, output, "Would create Agentic Workflows custom agent:")
 }

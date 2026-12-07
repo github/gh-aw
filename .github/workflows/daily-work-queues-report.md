@@ -36,6 +36,8 @@ evals:
     question: In a proposed queue report, do the Issue Monster and PR Sous Chef eligible backlogs apply their current defining workflows' exclusion rules? Return UNKNOWN when those backlogs or their defining source evidence are unavailable.
   - id: snapshot-not-history
     question: When native queue activity is reported, are claimed 24-hour state changes supported by historical evidence rather than inferred from the activation snapshot alone? Return UNKNOWN when no native activity claim is made.
+features:
+  system-prompt: lazy
 ---
 
 # Daily Work Queues Report
@@ -57,22 +59,29 @@ event log.
 
 1. Read the repository's workflow sources under `.github/workflows/` to confirm
    which queues are currently used. At minimum, cover:
-   - The native `tools.work-queue` ledger (used by `smoke-work-queue.md`).
-     Call `work_queue_read` with `{}` using the advertised `work-queue` MCP
+   - The native `tools.work-queue` ledger, with one status row per pool. The
+     pools are the keys of `work_queue.pools` in `.github/workflows/aw.json`,
+     plus `default` if it is not listed:
+     `jq -r '.work_queue.pools | keys[]' .github/workflows/aw.json`.
+     `work_queue_read` returns one pool per call and `{}` reads only `default`,
+     so call it once per pool with `{"pool":"POOL","limit":100}`, replacing
+     `POOL` with the pool name, using the advertised `work-queue` MCP
      interface. When advertised under `<mcp-clis>`, invoke
-     `work-queue work_queue_read '{}'` from bash; the tool name is a subcommand,
-     not a standalone executable. This is an activation-time snapshot, not a
-     live view. Count Work by state (available, claimed, completed, cancelled)
-     and Claims by state (open, completed, cancelled), and distinguish
-     dependency-blocked Work and dispatches by state (reserved, started, bound,
-     closed). Report Work `attempts` and cancellation reasons
-     (`attempts_exhausted`, `operator`, `related_issue_closed`,
+     `work-queue work_queue_read '{"pool":"POOL","limit":100}'` from bash; the
+     tool name is a subcommand, not a standalone executable. A pool you did
+     not read is unavailable, not empty. This is an activation-time snapshot,
+     not a live view. Count Work by state (available, claimed, completed,
+     cancelled) and Claims by state (open, completed, cancelled), and
+     distinguish dependency-blocked Work and dispatches by state (reserved,
+     started, bound, closed). Report Work `attempts` and cancellation reasons
+     (`attempts_exhausted`, `operator`, `tracker_closed`,
      `worker_contract_obsolete`). The scheduler is priority-then-FIFO and pool
-     limits come from the compiled `aw.json` settings; fairness counts open
-     Claims, not compute time. Completion records the effects the worker
+     limits come from the compiled `aw.json` settings; pool `concurrency`
+     counts open Claims, not compute time, and nothing is balanced across
+     pools. Completion records the effects the worker
      reported; it is not a ready DAG successor by itself. Causal FIFO position
      is not a timestamp; do not derive ages from it. Do not expose Work/Claim
-     identifiers, payloads, or accounting keys belonging to other principals.
+     identifiers or payloads belonging to other principals.
      Paginate the returned `works` through `next_offset` (up to 100 items),
      reconcile item totals and states with aggregate counts, and summarize
      dispatch states, attempts, cancellation reasons, and `worker_profile` from
@@ -101,6 +110,25 @@ event log.
    and label it as a sample. If counts disagree, a source is capped, or
    pagination fails, report the discrepancy and mark the count unverified, a
    lower bound, or unavailable, never as zero. Do not count PRs as issues.
+   Read GitHub state with this fixed sequence, each command once, with no
+   retry and no waiting between calls:
+   `gh issue list --label cookie --state open --limit 200 --json number,title,createdAt,labels,assignees`,
+   `gh issue list --label cookie --state all --limit 300 --json number,state,labels,createdAt,closedAt`,
+   `gh pr list --state open --limit 200 --json number,isDraft,author,labels,createdAt`,
+   `gh pr list --state all --limit 500 --json number,state,isDraft,author,labels,createdAt,mergedAt,closedAt`.
+   Derive every subset (exclusion labels, assignees, drafts, authors, ages,
+   items created, closed or merged in the window) from these results with
+   `jq`; apply the exclusion labels to closed items too. These reads do not
+   show sub-issues, linked PRs, or the superseded-topic and retry-block checks
+   that `issue-monster.md` also applies, so label the Issue Monster eligible
+   subset as label- and assignee-filtered only and mark full eligibility
+   unavailable. A list that returns exactly its `--limit` is capped: report a
+   lower bound. Then make at most two `gh api search/issues` calls, only for
+   the `total_count` of the open cookie backlog and of the open PR Sous Chef
+   backlog, to compare against the list counts. If a read fails, mark the
+   metrics that depend on it unavailable and continue. A search call that
+   fails with `DIFC policy violation: response requires resource access` is
+   an upstream search error such as rate limiting, not a policy denial.
 3. Publish one issue titled `Daily Work Queues Report - YYYY-MM-DD` (UTC).
    Include an overview and a table with each queue, source, current count by
    state, 24-hour changes when observable, oldest waiting age when available,

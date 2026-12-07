@@ -283,7 +283,9 @@ describe("parseDeepSeekLog", () => {
       const persisted = writeUnifiedSession({ rootDir: root, engine: "deepseek-harness", dailyAIC: {} });
       const jsonl = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
       expect(jsonl.endsWith("\n")).toBe(true);
-      expect(jsonl.trimEnd().split("\n").map(JSON.parse)).toEqual(persisted);
+      const persistedRecords = jsonl.trimEnd().split("\n").map(JSON.parse);
+      expect(persistedRecords.slice(0, -1)).toEqual(JSON.parse(JSON.stringify(persisted)));
+      expect(persistedRecords.at(-1)).toMatchObject({ type: "session.checkpoint", data: { eventCount: persisted.length }, provenance: { component: "collector" } });
       expect(persisted[0]).toMatchObject({ type: "session.format", data: { version: 1 } });
       expect(agent(persisted)).toEqual(agent(reparsed));
       for (const event of persisted.filter(event => event.provenance?.component === "agent")) {

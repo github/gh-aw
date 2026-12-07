@@ -221,7 +221,7 @@ async function main() {
       core.info("Output file is empty");
     }
     core.info(`Raw output content length: ${outputContent.length}`);
-    safeInfo(`[INGESTION] First 500 chars of output: ${outputContent.substring(0, 500)}`);
+    safeInfo(`[INGESTION] Output file size: ${Buffer.byteLength(outputContent, "utf8")} bytes`);
     /** @type {any} */
     let expectedOutputTypes = {};
     if (safeOutputsConfig) {
@@ -255,7 +255,7 @@ async function main() {
       const i = record.lineNumber - 1;
       const line = record.rawLine.trim();
       if (line === "") continue;
-      safeInfo(`[INGESTION] Processing line ${i + 1}: ${line.substring(0, 200)}...`);
+      safeInfo(`[INGESTION] Processing line ${i + 1}`);
       let item;
       const rejectItem = (message, code = "claim_scope_invalid") => {
         errors.push(message);

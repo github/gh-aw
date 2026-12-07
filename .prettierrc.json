@@ -12,6 +12,12 @@
   "singleAttributePerLine": false,
   "overrides": [
     {
+      "files": ["*.js", "*.mjs"],
+      "options": {
+        "parser": "babel"
+      }
+    },
+    {
       "files": "*.cjs",
       "options": {
         "singleQuote": false

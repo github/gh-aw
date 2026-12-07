@@ -52,7 +52,8 @@ const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
 const { collectUnifiedSession, isModelEndpointMismatchData } = require("./unified_session.cjs");
 const { validateSessionFileHeader } = require("./unified_session_render.cjs");
 const { isTaskCompleteRegistrationIssue, hasAgentTerminalReasonCompleted, shouldIgnoreTaskCompleteRegistrationReports } = require("./load_agent_output.cjs");
-const { holdNotice, selectionReceipt } = require("./push_routing_history.cjs");
+const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
+const { routingJudgeAnswers } = require("./push_routing_history.cjs");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
@@ -519,10 +520,19 @@ function buildModelEndpointMismatchContext(mismatch, detectionJobResult = proces
   return [{ type: "alert", kind: "WARNING", children: [nodes.paragraph([nodes.strong([nodes.text("Model/Endpoint Mismatch")])]), nodes.codeBlock(text)], agentTainted: false }];
 }
 
-/** @param {unknown[]} events @param {string} workflowID @returns {ReportBlock[]} */
-function buildAdaptiveRoutingContext(events, workflowID) {
-  const notice = holdNotice(selectionReceipt(events), workflowID);
-  return notice ? [{ type: "alert", kind: "NOTE", children: [notice], agentTainted: false }] : [];
+const [, ROUTING_ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
+const ROUTING_JUDGE_FAILURE_NOTES = Object.freeze({
+  YES: "The routing judge thinks this failure was outside the model's control, so the workflow itself probably needs a fix.",
+  NO: "The routing judge thinks this failure came from the model, not the workflow.",
+});
+
+/** @param {unknown[]} events @param {string} [agentConclusion] @returns {ReportBlock[]} */
+function buildAdaptiveRoutingContext(events, agentConclusion = "") {
+  if (agentConclusion !== "failure") return [];
+  const answer = routingJudgeAnswers(events).get(ROUTING_ENVIRONMENT_ID);
+  const sentence = answer && Object.hasOwn(ROUTING_JUDGE_FAILURE_NOTES, answer) ? ROUTING_JUDGE_FAILURE_NOTES[answer] : "";
+  if (!sentence) return [];
+  return [{ type: "alert", kind: "NOTE", children: [{ type: "paragraph", children: [{ type: "text", value: sentence, agentTainted: false }], agentTainted: false }], agentTainted: false }];
 }
 
 /**
@@ -5242,7 +5252,7 @@ async function main() {
     }
 
     const agentOutputItems = reportItems;
-    const adaptiveRoutingContext = buildAdaptiveRoutingContext(unifiedFailureEvents, workflowID);
+    const adaptiveRoutingContext = buildAdaptiveRoutingContext(unifiedFailureEvents, agentConclusion);
     const needsFailureDiagnostics =
       failureCategories.includes("agent_failure") ||
       failureCategories.includes("engine_driver_failure") ||

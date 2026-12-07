@@ -469,19 +469,6 @@ func (e *CodexEngine) codexAllowedDomains(workflowData *WorkflowData) string {
 	return allowedDomains
 }
 
-func (e *CodexEngine) defaultDomains(workflowData *WorkflowData) []string {
-	defaults := append([]string{}, CodexDefaultDomains...)
-	switch e.ResolveLLMProvider(workflowData) {
-	case LLMProviderOpenAI:
-		// External detection uses the provider API directly; normal Codex runs use the gateway.
-		defaults = append(defaults, "api.openai.com")
-	case LLMProviderGitHub:
-		// GitHub-hosted inference does not need direct OpenAI API access.
-		defaults = append(defaults, CopilotDefaultDomains...)
-	}
-	return defaults
-}
-
 func (e *CodexEngine) codexPathSetup(workflowData *WorkflowData, detectionSchemaWriteCmd string) string {
 	base := "mkdir -p \"$CODEX_HOME/logs\" && touch " + AgentStepSummaryPath
 	if workflowData.IsDetectionRun {

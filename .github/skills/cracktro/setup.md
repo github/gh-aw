@@ -26,7 +26,7 @@ folder (default `cracktro/`) and ask whether to publish it.
 
 ## 2. Find the deployment
 
-- Workflows: `grep -lE "deploy-pages|upload-pages-artifact|actions-gh-pages|gh-pages" .github/workflows/*`;
+- Workflows: `grep -rlE "deploy-pages|upload-pages-artifact|actions-gh-pages|gh-pages" .github/workflows`;
   note the build command, the uploaded directory and the trigger paths (a deck outside them never deploys).
 - Pages settings: `. <skill-dir>/refresh/repo.sh && gh api "repos/$REPO/pages" --jq '{source, build_type, html_url, cname}'`
   (404: Pages is off; say so).
@@ -47,15 +47,15 @@ folder (default `cracktro/`) and ask whether to publish it.
 
 Each is optional; mark it available only with evidence.
 
-- Captions, JSON-LD, agent-guide slide index: need gh-aw's `docs/src/lib/cracktro/` wired into the docs build.
-- Voice track: needs `../cracktro-voice/SKILL.md` and its parser import.
+- Captions, JSON-LD, agent-guide slide index: need the skill's `build/integration.js` (Astro) or `build/slides.js` wired into the docs build.
+- Voice track: needs `voice.md` and its parser import.
 - Deck tests: need Playwright and a `talk.spec.ts`.
 - Show evidence and data refresh: need `refresh/` helpers and the repository from `refresh/repo.sh`.
 
 ## 5. Write `.github/cracktro.md`
 
-Show the user the chosen `deck`, `url` and deployment, and confirm before writing. Front matter keys are
-read by `scaffold.mjs`; keep them `key: value` on one line each (paths relative to the repository root).
+Show the user the chosen `deck`, `url` and deployment, and confirm before writing. Ask whether slides may show real GitHub people: keep `people: mascots` (default; people drawn as Mona and Ducky) unless the user opts in to `people: github` (logins and avatars, only with the people's consent). Ask how agent nodes pick engines: keep `engines: workflow` (default; each workflow drawn with the engine it declares) unless the deck is about the engines themselves and should show diversity, then `engines: random` (a seeded engine per slide; gh-aw). Ask how data slides should balance precision and novelty: keep `visualization: editorial` (default; clear and memorable, varied across the deck) unless the audience needs `analytical` (quantitative precision and readability first; familiar, high-accuracy encodings, little animation) or the talk invites `experimental` (original visual metaphors, bespoke SVG visualizations, data comics, cinematic transitions; accuracy rules still apply). `visual-language.md` §6 defines each. Front matter keys are
+read by `scaffold.mjs` and `build/layout.js` (docs build, voice, performance guard); keep them `key: value` on one line each (paths relative to the repository root).
 
 ```markdown
 ---
@@ -63,6 +63,9 @@ deck: docs/public/cracktro
 slides: docs/public/cracktro/slides.md
 serve: docs/public
 url: https://OWNER.github.io/REPO/cracktro/
+people: mascots
+engines: workflow
+visualization: editorial
 ---
 
 # Cracktro deck layout

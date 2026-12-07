@@ -62,7 +62,6 @@ func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 			require.Nil(t, policy.Issues)
 			pool := policy.Pools["default"]
 			require.Equal(t, 1, pool.Concurrency)
-			require.Equal(t, 0, pool.PerAccountLimit)
 			require.Equal(t, 1, pool.MaxAttempts)
 			require.Equal(t, []string{"alpha", "beta"}, policy.Workers)
 			require.Equal(t, "owner/repo", policy.EffectScope)
@@ -89,7 +88,7 @@ func TestAWQueueDefaultOnlyCompilerPolicy(t *testing.T) {
 }
 
 func TestAWQueueSharedSchedulingAndGlobalIssues(t *testing.T) {
-	c, path := awQueueCompilerFixture(t, `{"work_queue":{"concurrency":3,"pending_limit":30,"retry":{"max_attempts":2},"pools":{"default":{},"reports":{"concurrency":2,"per_account_limit":1}},"issues":{"label":"cookie","orphaned_after_days":7}}}`)
+	c, path := awQueueCompilerFixture(t, `{"work_queue":{"concurrency":3,"pending_limit":30,"retry":{"max_attempts":2},"pools":{"default":{},"reports":{"concurrency":2}},"issues":{"label":"cookie","orphaned_after_days":7}}}`)
 	data := awQueueDispatcherFixture()
 	policy := compileAWQueuePolicy(t, c, data, path)
 	require.Equal(t, &workqueue.IssuesEnv{Label: "cookie", TitlePrefix: "[WQ]", OrphanedAfterDays: 7}, policy.Issues)
@@ -97,7 +96,6 @@ func TestAWQueueSharedSchedulingAndGlobalIssues(t *testing.T) {
 	require.Equal(t, 3, policy.Pools["default"].Concurrency)
 	require.Equal(t, 2, policy.Pools["default"].MaxAttempts)
 	require.Equal(t, 2, policy.Pools["reports"].Concurrency)
-	require.Equal(t, 1, policy.Pools["reports"].PerAccountLimit)
 	require.Len(t, policy.Pools, 2)
 }
 
@@ -123,7 +121,7 @@ func TestAWQueueDocumentedSettings(t *testing.T) {
 			policy := compileAWQueuePolicy(t, c, awQueueDispatcherFixture(), path)
 			require.Equal(t, tc.pendingLimit, policy.PendingLimit)
 			require.Nil(t, policy.Issues)
-			require.Equal(t, map[string]workqueue.PoolEnv{"default": {Concurrency: tc.concurrency, PerAccountLimit: 0, MaxAttempts: tc.maxAttempts}}, policy.Pools)
+			require.Equal(t, map[string]workqueue.PoolEnv{"default": {Concurrency: tc.concurrency, MaxAttempts: tc.maxAttempts}}, policy.Pools)
 		})
 	}
 }
@@ -135,7 +133,7 @@ func TestAWQueueConfigErrorsDoNotFallBackToDefaults(t *testing.T) {
 		`{"work_queue":{"issues":{"label":" "}}}`, `{"work_queue":{"issues":{"label":"${{ inputs.label }}"}}}`,
 		`{"work_queue":{"issues":{"orphaned_after_days":0}}}`, `{"work_queue":{"issues":{"orphaned_after_days":3651}}}`,
 		`{"work_queue":{"retry":{"backoff_seconds":30}}}`, `{"work_queue":{"accounting_weights":{"":1}}}`,
-		`{"work_queue":{"mode":"strict-priority"}}`,
+		`{"work_queue":{"mode":"strict-priority"}}`, `{"work_queue":{"pools":{"reports":{"per_account_limit":1}}}}`,
 	} {
 		t.Run(config, func(t *testing.T) {
 			c, _ := awQueueCompilerFixture(t, config)

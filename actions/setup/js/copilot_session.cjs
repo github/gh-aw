@@ -9,6 +9,21 @@ const { normalizeAgentSession, createSessionEvent, accumulateSessionUsage, isTok
 const { isDeepStrictEqual } = require("node:util");
 const { getMessageRefusal } = require("./provider_refusal.cjs");
 
+/** @type {Map<string, import("./types/agent_session").ContextInferenceData["purpose"]>} */
+const CONTEXT_PURPOSES = new Map([
+  ["conversation-agent", "task"],
+  ["conversation-user", "task"],
+  ["conversation-subagent", "task"],
+  ["conversation-compaction", "compaction"],
+  ["conversation-sampling", "auxiliary"],
+  ["conversation-background", "auxiliary"],
+]);
+
+/** @param {unknown} value @returns {value is string} */
+function hasNativeIdentity(value) {
+  return typeof value === "string" && value.length > 0 && value.trim() === value;
+}
+
 // Observed SDK runtime envelope (rte: true) in https://github.com/github/gh-aw/actions/runs/38513316902.
 // Keep this exact text load-bearing; verify runtime evidence before changing it for an SDK release.
 const COPILOT_CONTENT_FILTER_MESSAGE = "The model returned no content because the response was blocked by content filtering.";
@@ -23,6 +38,8 @@ const COPILOT_CONVERSATION_EVENT_TYPES = new Set([
   "tool.execution_start",
   "tool.execution_complete",
   "session.result",
+  "context.inference",
+  "session.compaction_end",
 ]);
 
 /**
@@ -30,7 +47,7 @@ const COPILOT_CONVERSATION_EVENT_TYPES = new Set([
  * @returns {boolean}
  */
 function hasCopilotConversation(events) {
-  return events.some(event => COPILOT_CONVERSATION_EVENT_TYPES.has(event?.type));
+  return events.some(event => COPILOT_CONVERSATION_EVENT_TYPES.has(event?.type) || (event?.type === "session.compaction_start" && hasNativeIdentity(event.data?.compactionId)));
 }
 
 /**
@@ -140,7 +157,11 @@ function normalizeCopilotSession(entries) {
     if (!event.copilotProjection && event.id !== undefined) originScopes.set(originKey, scope);
   }
   const projections = new Map();
-  const projectionKey = (label, event, scope) => JSON.stringify([scope, label, event.type, event.id, event.timestamp]);
+  const projectionKey = (label, event, scope) => {
+    if (event.type === "context.inference") return JSON.stringify([event.type, event.data.conversationId, event.data.agentId, event.data.callId]);
+    const receiptScope = event.type === "session.compaction_end" ? [event.data.conversationId, event.data.agentId] : scope;
+    return JSON.stringify([receiptScope, label, event.type, event.id, event.timestamp]);
+  };
   const projectionData = data => Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined));
   /** @param {unknown} value @returns {unknown} */
   const projectionProvenance = value => {
@@ -232,28 +253,31 @@ function normalizeCopilotSession(entries) {
       retainedSummaries.add(identity);
     }
     events.push(event);
+    const sessionId = scopeSessions.get(summaryScope);
     /**
      * @template {SessionEvent["type"]} T
      * @param {T} type
      * @param {import("./types/agent_session").SessionEventData<T>} fields
      * @param {SessionEvent["type"]} [label]
+     * @param {boolean} [retainNativeData]
      */
-    const project = (type, fields, label = event.type) => {
-      const sessionId = scopeSessions.get(summaryScope);
+    const project = (type, fields, label = event.type, retainNativeData = true) => {
       const projected = {
-        ...createSessionEvent(event, type, {
+        ...createSessionEvent(retainNativeData ? event : { ...event, data: {} }, type, {
           ...(String(type) === "session.result" ? { sourceEngine: "copilot" } : {}),
-          ...(sessionId !== undefined && !Object.hasOwn(event.data, "sessionId") ? { sessionId } : {}),
+          ...(retainNativeData && sessionId !== undefined && !Object.hasOwn(event.data, "sessionId") ? { sessionId } : {}),
           ...fields,
         }),
         copilotProjection: label,
       };
       const key = projectionKey(label, projected, summaryScope);
       const bucket = projections.get(key) ?? [];
-      const identified = event.id !== undefined;
+      const perCall = String(type) === "context.inference";
+      const identified = perCall || event.id !== undefined;
       const comparable = projectionEvidence(projected);
       const previous = bucket.find(item => {
         if (!identified && item.consumed) return false;
+        if (perCall) return isDeepStrictEqual(item.evidence.data, comparable.data);
         if (isDeepStrictEqual(item.evidence, comparable)) return true;
         // Older persisted managed projections can lack newly mapped fields.
         // Upgrade only absent additions, never replace conflicting evidence.
@@ -277,6 +301,59 @@ function normalizeCopilotSession(entries) {
         projections.set(key, bucket);
       }
     };
+
+    if (!event.copilotProjection && event.checkpoint !== true && ["session.compaction_start", "session.compaction_complete", "assistant.usage", "session.usage_record"].includes(event.type)) {
+      const { agentId, parentToolUseId } = sessionContext(event);
+      const usage = event.type === "assistant.usage" ? data : event.type === "session.usage_record" ? data.usage : undefined;
+      const conversationId = usage?.accounting?.sourceSessionId ?? sessionId;
+      const agent = agentId ?? (hasNativeIdentity(parentToolUseId) ? `parent-tool:${parentToolUseId}` : "main");
+      if (hasNativeIdentity(conversationId) && hasNativeIdentity(agent)) {
+        const scope = { agentId: agent, conversationId };
+        if (event.type === "assistant.usage" || event.type === "session.usage_record") {
+          const callId = usage?.accounting?.usageId ?? usage?.apiCallId;
+          const purpose = CONTEXT_PURPOSES.get(usage?.interactionType);
+          if (hasNativeIdentity(callId) && purpose && isTokenCount(usage?.inputTokens) && isTokenCount(usage?.outputTokens)) {
+            project(
+              "context.inference",
+              {
+                ...scope,
+                callId,
+                purpose,
+                status: "completed",
+                usage: {
+                  inputTokens: usage.inputTokens,
+                  outputTokens: usage.outputTokens,
+                  inputTokensIncludeCache: true,
+                  ...(isTokenCount(usage.cacheReadTokens) ? { cacheReadInputTokens: usage.cacheReadTokens } : {}),
+                  ...(isTokenCount(usage.cacheWriteTokens) ? { cacheCreationInputTokens: usage.cacheWriteTokens } : {}),
+                },
+                ...(hasNativeIdentity(usage.model) ? { model: usage.model } : {}),
+                ...(isMetric(usage.duration) ? { durationMs: usage.duration } : {}),
+              },
+              event.type,
+              false
+            );
+          }
+        } else if (hasNativeIdentity(data.compactionAttemptId)) {
+          const receipt = { ...scope, compactionId: data.compactionAttemptId, ...(hasNativeIdentity(data.trigger) ? { trigger: data.trigger } : {}) };
+          if (event.type === "session.compaction_start") {
+            if (!Object.hasOwn(data, "compactionId")) events[events.length - 1] = createSessionEvent(event, event.type, receipt);
+          } else {
+            // Non-application is not necessarily a failure. Unknown outcomes do not establish a boundary.
+            const status =
+              data.outcomeReason !== undefined
+                ? undefined
+                : data.success === true && (data.outcome === undefined || data.outcome === "applied")
+                  ? "success"
+                  : data.success === false && (data.outcome === undefined || data.outcome === "failed")
+                    ? "failed"
+                    : undefined;
+            const duration = data.attemptMetrics?.durationMs;
+            if (status) project("session.compaction_end", { ...receipt, status, ...(isTokenCount(duration) ? { durationMs: duration } : {}) }, event.type, false);
+          }
+        }
+      }
+    }
 
     if (event.type === "session.start") {
       if (!Object.hasOwn(data, "model") && Object.hasOwn(data, "selectedModel")) data.model = data.selectedModel;
@@ -404,4 +481,4 @@ function copilotUsage(data) {
   return usage;
 }
 
-module.exports = { COPILOT_CONTENT_FILTER_MESSAGE, hasCopilotConversation, hasMalformedJsonl, copilotSessionContext, getCopilotMessageRefusal, deduplicateCopilotFallback, normalizeCopilotSession };
+module.exports = { CONTEXT_PURPOSES, COPILOT_CONTENT_FILTER_MESSAGE, hasCopilotConversation, hasMalformedJsonl, copilotSessionContext, getCopilotMessageRefusal, deduplicateCopilotFallback, normalizeCopilotSession };

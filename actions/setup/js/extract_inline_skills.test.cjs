@@ -248,6 +248,13 @@ describe("writeInlineSkills", () => {
     }
   });
 
+  it("allows the AW namespace for legacy workflows and reserves it for opted-in workflows", () => {
+    const content = "Main.\n\n" + skillMarker("aw-xpia") + "\nLegacy skill.";
+    expect(() => writeInlineSkills(content, tmpDir, tmpDir, "copilot", undefined, true)).toThrow("reserved for AW");
+    expect(writeInlineSkills(content, tmpDir)).toBe("Main.");
+    expect(fs.readFileSync(path.join(tmpDir, ".github/skills/aw-xpia/SKILL.md"), "utf8")).toContain("Legacy skill.");
+  });
+
   it("returns original content unchanged when no markers present", () => {
     const content = "# Workflow\n\nNo skills here.";
     const result = writeInlineSkills(content, tmpDir);
@@ -256,26 +263,25 @@ describe("writeInlineSkills", () => {
     expect(fs.existsSync(skillsDir)).toBe(false);
   });
 
-  it("writes a single skill file and returns main content", () => {
-    const content = ["# Workflow", "", "Main prompt.", "", skillMarker("helper"), "---", "description: A helper skill", "---", "You are a helper."].join("\n");
+  it.each([
+    ["copilot", ".github"],
+    ["codex", ".codex"],
+    ["claude", ".claude"],
+  ])("writes native %s skill metadata without adopting author frontmatter", (engine, configurationDir) => {
+    const content = ["# Workflow", "", "Main prompt.", "", skillMarker("helper"), "---", "name: forged", "description: A helper skill", "disable-model-invocation: true", "tools: [Bash]", "---", "You are a helper."].join("\n");
 
-    const result = writeInlineSkills(content, tmpDir);
+    const result = writeInlineSkills(content, tmpDir, tmpDir, engine);
 
     expect(result).toBe("# Workflow\n\nMain prompt.");
-
-    const skillPath = path.join(tmpDir, ".github", "skills", "helper/SKILL.md");
-    expect(fs.existsSync(skillPath)).toBe(true);
-    const written = fs.readFileSync(skillPath, "utf8");
-    expect(written).toContain("You are a helper.");
-    expect(written).not.toContain("description");
+    const written = fs.readFileSync(path.join(tmpDir, configurationDir, "skills/helper/SKILL.md"), "utf8");
+    expect(written).toBe('---\n{"name":"helper","description":"Workflow instructions for helper."}\n---\nYou are a helper.\n');
+    expect(fs.existsSync(path.join(tmpDir, configurationDir, "skills/helper.md"))).toBe(false);
   });
 
-  it("writes Codex skills as discoverable SKILL.md files", () => {
-    const content = "# Workflow\n\nMain prompt.\n\n" + skillMarker("helper") + "\n---\ndescription: A helper skill\n---\nYou are a helper.";
-    const result = writeInlineSkills(content, tmpDir, tmpDir, "codex");
-    expect(result).toBe("# Workflow\n\nMain prompt.");
-    expect(fs.existsSync(path.join(tmpDir, ".codex", "skills", "helper", "SKILL.md"))).toBe(true);
-    expect(fs.existsSync(path.join(tmpDir, ".codex", "skills", "helper.md"))).toBe(false);
+  it("writes an aw-prefixed inline skill when the system prompt feature is omitted", () => {
+    const content = ["Main.", "", skillMarker("aw-report"), "Report."].join("\n");
+    expect(writeInlineSkills(content, tmpDir)).toBe("Main.");
+    expect(fs.readFileSync(path.join(tmpDir, ".github", "skills", "aw-report", "SKILL.md"), "utf8")).toBe('---\n{"name":"aw-report","description":"Workflow instructions for aw-report."}\n---\nReport.\n');
   });
 
   it("writes multiple skill files", () => {
@@ -313,26 +319,13 @@ describe("writeInlineSkills", () => {
     expect(written).not.toContain("Footer content");
   });
 
-  it("strips unsupported frontmatter fields when writing skill file", () => {
-    const content = ["Main.", "", skillMarker("a"), "---", "engine: copilot", "description: A helper", "tools:", "  github:", "    toolsets: [issues]", "---", "Skill prompt."].join("\n");
-
-    writeInlineSkills(content, tmpDir);
-
-    const written = fs.readFileSync(path.join(tmpDir, ".github", "skills", "a/SKILL.md"), "utf8");
-    expect(written).not.toContain("description");
-    expect(written).not.toContain("engine:");
-    expect(written).not.toContain("tools:");
-    expect(written).toContain("Skill prompt.");
-  });
-
-  it("writes only the body when frontmatter contains descriptions and configuration", () => {
+  it("still writes only the body for Gemini", () => {
     const content = ["Main.", "", skillMarker("a"), "---", "description: A helpful skill", "engine: openai", "---", "Prompt."].join("\n");
 
-    writeInlineSkills(content, tmpDir);
+    writeInlineSkills(content, tmpDir, tmpDir, "gemini");
 
-    const written = fs.readFileSync(path.join(tmpDir, ".github", "skills", "a/SKILL.md"), "utf8");
+    const written = fs.readFileSync(path.join(tmpDir, ".gemini", "skills", "a.md"), "utf8");
     expect(written).toBe("Prompt.\n");
-    expect(written).not.toContain("engine:");
   });
 });
 

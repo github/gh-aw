@@ -7,6 +7,8 @@ steps:
       /bin/sh -c "$(curl -fsSL https://sq.io/install.sh)"
       
   - name: Verify sq installation
+    network:
+      allowed: []
     run: |
       sq version
       echo "sq is installed and ready to use"

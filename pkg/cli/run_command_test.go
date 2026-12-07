@@ -14,6 +14,8 @@ import (
 // TestAuditSuggestionMessage tests that the audit suggestion message
 // has the expected format and includes the CLI command prefix
 func TestAuditSuggestionMessage(t *testing.T) {
+	t.Parallel()
+
 	// Sample run ID
 	runID := int64(1234567890)
 
@@ -45,6 +47,8 @@ func TestAuditSuggestionMessage(t *testing.T) {
 
 // TestAuditSuggestionMessageFormat tests the exact format of the audit suggestion
 func TestAuditSuggestionMessageFormat(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		runID    int64
@@ -69,6 +73,8 @@ func TestAuditSuggestionMessageFormat(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			// Generate the audit suggestion message
 			auditSuggestion := fmt.Sprintf("💡 To analyze this run, use: %s audit %d", string(constants.CLIExtensionPrefix), tt.runID)
 
@@ -95,6 +101,8 @@ func TestAuditSuggestionMessageFormat(t *testing.T) {
 
 // TestAuditSuggestionAgentFriendliness tests that the message is suitable for AI agents
 func TestAuditSuggestionAgentFriendliness(t *testing.T) {
+	t.Parallel()
+
 	runID := int64(1234567890)
 	auditSuggestion := fmt.Sprintf("💡 To analyze this run, use: %s audit %d", string(constants.CLIExtensionPrefix), runID)
 

@@ -22,6 +22,8 @@ engine:
   model-provider: github
 steps:
   - name: Provision disposable Go validation caches
+    network:
+      allowed: []
     run: mkdir -p /tmp/gh-aw/agent/go-build-cache /tmp/gh-aw/agent/go-mod-cache /tmp/gh-aw/agent/parallelizer-validation
 strict: true
 timeout-minutes: 60
@@ -36,6 +38,10 @@ network:
     - go
     - node
 tools:
+  lsp:
+    agent: false
+    mcp: true
+    languages: [go]
   cli-proxy: true
   github:
     mode: gh-proxy

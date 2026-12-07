@@ -22,16 +22,23 @@ var gradersDataLog = logger.New("cli:audit_report_graders")
 
 // GraderResult is a single grader outcome surfaced in the audit report.
 type GraderResult struct {
-	ID        string   `json:"id"`
-	Name      string   `json:"name,omitempty"`
-	Status    string   `json:"status"`
-	Value     *float64 `json:"value,omitempty"`
-	Unit      string   `json:"unit,omitempty"`
-	Passed    *bool    `json:"passed,omitempty"`
-	Direction string   `json:"direction,omitempty"`
-	Threshold *float64 `json:"threshold,omitempty"`
-	Message   string   `json:"message,omitempty"`
-	Error     string   `json:"error,omitempty"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name,omitempty"`
+	Status    string          `json:"status"`
+	Value     *float64        `json:"value,omitempty"`
+	Unit      string          `json:"unit,omitempty"`
+	Passed    *bool           `json:"passed,omitempty"`
+	Direction string          `json:"direction,omitempty"`
+	Threshold *float64        `json:"threshold,omitempty"`
+	Message   string          `json:"message,omitempty"`
+	Error     string          `json:"error,omitempty"`
+	Evidence  *graderEvidence `json:"evidence,omitempty"`
+}
+
+type graderEvidence struct {
+	Mode           string `json:"mode"`
+	Interpretation string `json:"interpretation"`
+	SampleSize     int    `json:"sampleSize"`
 }
 
 // GradersData aggregates the grader results recorded for a single workflow run.
@@ -40,6 +47,7 @@ type GradersData struct {
 	Results          []GraderResult `json:"results"`
 	Total            int            `json:"total"`
 	Passed           int            `json:"passed"`
+	Observed         int            `json:"observed,omitempty"`
 	Failed           int            `json:"failed"`
 	ErrorCount       int            `json:"error_count"`
 	UnavailableCount int            `json:"unavailable_count"`
@@ -49,14 +57,15 @@ type GradersData struct {
 // It extends the subset parsed for experiment observations with the display fields
 // (name, unit, passed, message, error) used by the audit report.
 type graderArtifactFullResult struct {
-	ID      string          `json:"id"`
-	Name    string          `json:"name"`
-	Status  string          `json:"status"`
-	Value   json.RawMessage `json:"value"`
-	Unit    string          `json:"unit"`
-	Passed  *bool           `json:"passed"`
-	Message string          `json:"message"`
-	Error   string          `json:"error"`
+	ID       string          `json:"id"`
+	Name     string          `json:"name"`
+	Status   string          `json:"status"`
+	Value    json.RawMessage `json:"value"`
+	Unit     string          `json:"unit"`
+	Passed   *bool           `json:"passed"`
+	Message  string          `json:"message"`
+	Error    string          `json:"error"`
+	Evidence *graderEvidence `json:"evidence,omitempty"`
 }
 
 type graderArtifactFullDocument struct {
@@ -235,6 +244,7 @@ func buildGraderResult(result graderArtifactFullResult, manifest graderManifestE
 		Passed:    result.Passed,
 		Message:   result.Message,
 		Error:     result.Error,
+		Evidence:  result.Evidence,
 		Direction: manifest.Direction,
 		Threshold: manifest.Threshold,
 	}
@@ -280,6 +290,8 @@ func countGraderStatuses(graders *GradersData) {
 		switch result.Status {
 		case "pass":
 			graders.Passed++
+		case "observed":
+			graders.Observed++
 		case "fail":
 			graders.Failed++
 		case "unavailable":

@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -129,7 +128,7 @@ func writeMCPGatewayStepEnvWithCustomGatewayEnvNames(yaml *strings.Builder, mcpE
 	}
 	// Write MCP env vars first (sorted)
 	envVarNames := sliceutil.MapKeys(mcpEnvVars)
-	sort.Strings(envVarNames)
+	slices.Sort(envVarNames)
 	for _, envVarName := range envVarNames {
 		if setutil.Contains(overriddenNames, envVarName) {
 			continue
@@ -392,6 +391,9 @@ func writeMCPGatewayExports(yaml *strings.Builder, opts writeMCPGatewayExportsOp
 		yaml.WriteString("          } >> \"$GITHUB_ENV\"\n")
 	}
 	yaml.WriteString("          export GH_AW_ENGINE=\"" + engine.GetID() + "\"\n")
+	if len(workflowData.lspMCPExtensions) > 0 {
+		yaml.WriteString("          export GH_AW_MCP_GATEWAY_WARM_LSP=1\n")
+	}
 	if usesWebFetchMCPForEngine(engine, workflowData) {
 		yaml.WriteString("          export GH_AW_WEB_FETCH_MCP=1\n")
 		if isNVXRuntime(workflowData) {
@@ -842,7 +844,7 @@ func appendMCPGatewayCustomAndHTTPEnvFlagsWithCustomGatewayEnvNames(containerCmd
 			envVarNames = append(envVarNames, envVarName)
 		}
 	}
-	sort.Strings(envVarNames)
+	slices.Sort(envVarNames)
 	for _, envVarName := range envVarNames {
 		containerCmd.WriteString(" -e " + envVarName)
 	}
