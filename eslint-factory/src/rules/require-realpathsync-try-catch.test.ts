@@ -13,6 +13,15 @@ describe("require-realpathsync-try-catch", () => {
         `const { realpathSync } = require("node:fs"); try { realpathSync(path); } catch (e) {}`,
         `mockFs.realpathSync(path);`,
         `const fs = require("mock-fs"); fs.realpathSync(path);`,
+        `const fs = require("fs"); const rp = fs.realpathSync; try { rp(path); } catch (e) {}`,
+        `const fs = require("fs"); try { fs.realpathSync.native(path); } catch (e) {}`,
+        `const fs = require("fs"); try { fs.realpathSync?.(path); } catch (e) {}`,
+        `const mockFs = require("mock-fs"); mockFs.realpathSync.native(path);`,
+        `const fs = require("fs"); let rp = fs.realpathSync; rp = other; rp(path);`,
+        `try { try {} catch (e) { fs.realpathSync(path); } } catch (e) {}`,
+        `try { try {} finally { fs.realpathSync(path); } } catch (e) {}`,
+        `try { function run() { try { fs.realpathSync(path); } catch (e) {} } } catch (e) {}`,
+        `const fs = require("fs"); const native = fs.realpathSync.native; native(path);`,
       ],
       invalid: [],
     });
@@ -26,7 +35,7 @@ describe("require-realpathsync-try-catch", () => {
           code: `fs.realpathSync(unresolved);`,
           errors: [
             {
-              message: /fs\.realpathSync\(unresolved\).*treat failure as denial: rethrow with \{ cause: err \}/,
+              message: /fs\.realpathSync\(unresolved\).*handle failure.*treat failure as denial/,
               suggestions: [
                 {
                   messageId: "wrapInTryCatch",
@@ -51,6 +60,26 @@ describe("require-realpathsync-try-catch", () => {
           code: `const { realpathSync } = require("fs"); realpathSync(directoryPath);`,
           errors: [{ messageId: "requireTryCatch", data: { arg: "directoryPath" }, suggestions: 1 }],
         },
+        {
+          code: `const fs = require("fs"); const rp = fs.realpathSync; rp(path);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "path" }, suggestions: 1 }],
+        },
+        {
+          code: `const fs = require("node:fs"); fs.realpathSync.native(path);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "path" }, suggestions: 1 }],
+        },
+        {
+          code: `fs["realpathSync"]["native"](path);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "path" }, suggestions: 1 }],
+        },
+        {
+          code: `const { realpathSync: rp } = require("fs"); rp.native(path);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "path" }, suggestions: 1 }],
+        },
+        {
+          code: `const fs = require("fs"); fs.realpathSync?.(path);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "path" }, suggestions: 1 }],
+        },
       ],
     });
   });
@@ -67,6 +96,10 @@ describe("require-realpathsync-try-catch", () => {
           code: `import { realpathSync } from "fs"; realpathSync(path);`,
           errors: [{ messageId: "requireTryCatch", data: { arg: "path" }, suggestions: 1 }],
         },
+        {
+          code: `import { realpathSync as rp } from "node:fs"; rp.native(path);`,
+          errors: [{ messageId: "requireTryCatch", data: { arg: "path" }, suggestions: 1 }],
+        },
       ],
     });
   });
@@ -81,6 +114,18 @@ describe("require-realpathsync-try-catch", () => {
         },
         {
           code: `try { fs.realpathSync(path); } finally { cleanup(); }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+        {
+          code: `try {} catch (e) { fs.realpathSync(path); }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+        {
+          code: `try {} catch (e) {} finally { fs.realpathSync(path); }`,
+          errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
+        },
+        {
+          code: `try { function run() { fs.realpathSync(path); } } catch (e) {}`,
           errors: [{ messageId: "requireTryCatch", suggestions: 1 }],
         },
       ],

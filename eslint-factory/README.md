@@ -685,17 +685,21 @@ try {
 
 Require `fs.realpathSync` calls to be wrapped in `try/catch`.
 
-Why: `realpathSync` throws synchronously when the target path is missing, permissions are denied, or a symlink cycle is encountered. Wrapping the call preserves call-site-specific error context and ensures path containment checks are not skipped on failure.
+Why: `realpathSync` throws synchronously when the target path is missing, permissions are denied, or a symlink cycle is encountered. Handle the error at the call site, either by propagating it with context or using an appropriate fallback. For path containment or symlink checks, treat failure as denial rather than using an unresolved path.
 
 **Detected forms:**
 - `fs.realpathSync(path)` — direct call on a known `require("fs")` result.
 - `fs["realpathSync"](path)` — computed string-literal property access.
+- `fs.realpathSync.native(path)` — including computed `"native"` access and named imports.
+- `const rp = fs.realpathSync; rp(path)` — stable aliases of a method on a known fs binding.
+- `fs.realpathSync?.(path)` — optional calls.
 - `const { realpathSync } = require("fs"); realpathSync(path)` — destructured binding from `require("fs")` or `require("node:fs")`.
 - ESM namespace imports: `import * as fs from "fs"; fs.realpathSync(path)`.
 - ESM named imports: `import { realpathSync } from "fs"; realpathSync(path)`.
 
 **Out of scope:**
 - Objects whose `require` source is not the Node `fs` / `node:fs` module.
+- Aliases of `realpathSync.native` and multi-step aliases such as `const rp2 = rp` are not tracked.
 - Calls already inside a `try` block with a `catch` clause.
 - `try { ... } finally { ... }` without a `catch` clause is still flagged.
 

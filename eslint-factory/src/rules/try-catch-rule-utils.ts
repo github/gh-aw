@@ -185,6 +185,7 @@ function getFsMethodFromImportBinding(definition: FsBindingDefinition, fsSyncMet
 type FsSyncMethodResolverOptions = {
   allowUnboundFsIdentifier?: boolean;
   allowInlineRequire?: boolean;
+  allowRealpathSyncNative?: boolean;
 };
 
 export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSyncMethods: ReadonlySet<string>, options: FsSyncMethodResolverOptions = {}): (node: TSESTree.CallExpression) => string | null {
@@ -286,6 +287,16 @@ export function createFsSyncMethodResolver(sourceCode: TSESLint.SourceCode, fsSy
       return resolveFsSyncCallee(callee.expressions[callee.expressions.length - 1]);
     }
     if (callee.type === AST_NODE_TYPES.MemberExpression) {
+      const isNativeProperty =
+        (!callee.computed && callee.property.type === AST_NODE_TYPES.Identifier && callee.property.name === "native") || (callee.computed && callee.property.type === AST_NODE_TYPES.Literal && callee.property.value === "native");
+      if (
+        options.allowRealpathSyncNative &&
+        isNativeProperty &&
+        (callee.object.type === AST_NODE_TYPES.Identifier || (callee.object.type === AST_NODE_TYPES.MemberExpression && getFsSyncMethodFromProperty(callee.object) === "realpathSync")) &&
+        resolveFsSyncCallee(callee.object) === "realpathSync"
+      ) {
+        return "realpathSync";
+      }
       if (options.allowInlineRequire && isRequireFsCall(callee.object) && !hasAnyBinding("require", callee.object)) return getFsSyncMethodFromProperty(callee);
       if (callee.object.type !== AST_NODE_TYPES.Identifier) return null;
       const canUseUnboundFsIdentifier = options.allowUnboundFsIdentifier === true && callee.object.name === "fs" && !hasAnyBinding(callee.object.name, callee.object);
