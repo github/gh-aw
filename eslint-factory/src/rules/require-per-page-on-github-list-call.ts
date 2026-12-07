@@ -5,6 +5,7 @@ const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh
 // Only exclude endpoints documented without pagination parameters: listLanguages
 // returns a language-to-byte-count object, not a paginated list.
 const nonPaginatedRestListMethods = new Set(["repos.listLanguages"]);
+const paginatedNonListMethods = new Set(["search.issuesAndPullRequests", "search.code", "search.commits", "search.repos", "search.users", "search.topics", "search.labels", "repos.compareCommits", "repos.compareCommitsWithBasehead"]);
 
 function memberName(member: TSESTree.MemberExpression): string | null {
   if (!member.computed && member.property.type === "Identifier") return member.property.name;
@@ -37,20 +38,21 @@ function isRest(node: TSESTree.Expression, sourceCode: TSESLint.SourceCode): boo
 }
 
 function isRestListCallee(callee: TSESTree.Node | undefined, sourceCode: TSESLint.SourceCode): string | null {
-  // Matches <client>.rest.<namespace>.list*(...)
+  // Matches paginated <client>.rest.<namespace> methods.
   if (callee?.type !== "MemberExpression") return null;
   const method = memberName(callee);
-  if (!method?.startsWith("list")) return null;
+  if (!method) return null;
   const ns = callee.object;
+  let name: string | null = null;
   if (ns.type === "MemberExpression") {
-    const name = memberName(ns);
-    return name && isRest(ns.object, sourceCode) ? `${name}.${method}` : null;
-  }
-  if (ns.type === "Identifier") {
+    name = isRest(ns.object, sourceCode) ? memberName(ns) : null;
+  } else if (ns.type === "Identifier") {
     const alias = destructuredProperty(ns, sourceCode);
-    return alias && isRest(alias.init, sourceCode) ? `${alias.name}.${method}` : null;
+    name = alias && isRest(alias.init, sourceCode) ? alias.name : null;
   }
-  return null;
+  if (!name) return null;
+  const qualified = `${name}.${method}`;
+  return method.startsWith("list") || paginatedNonListMethods.has(qualified) ? qualified : null;
 }
 
 export const requirePerPageOnGithubListCallRule = createRule({
@@ -58,12 +60,15 @@ export const requirePerPageOnGithubListCallRule = createRule({
   meta: {
     type: "problem",
     docs: {
-      description: "Require an explicit per_page on Octokit REST list* calls, otherwise only the default 30 items are returned.",
+      description: "Require an explicit per_page on paginated Octokit REST calls.",
     },
     schema: [{ type: "object", properties: { checkPaginate: { type: "boolean" } }, additionalProperties: false }],
     messages: {
       missingPerPage: "{{method}}() without per_page returns only the default 30 items. Pass per_page: 100; use a page loop or github.paginate to retrieve more results.",
+      missingSearchPerPage: "{{method}}() without per_page returns only the default 30 items. Pass an explicit per_page; search returns at most 1,000 results.",
       missingPaginatePerPage: "Paginating {{method}} without per_page requests only 30 items per page. Pass per_page: 100 to reduce requests.",
+      missingPaginateSearchPerPage: "Paginating {{method}} without per_page requests only 30 items per page. Pass an explicit per_page; search returns at most 1,000 results.",
+      missingComparePerPage: "{{method}} without per_page can return incomplete commit results. Pass an explicit per_page and account for compare endpoint pagination limits.",
     },
   },
   defaultOptions: [{ checkPaginate: false }],
@@ -158,7 +163,10 @@ export const requirePerPageOnGithubListCallRule = createRule({
         if (!arg || arg.type === "SpreadElement") return;
         const object = argumentObject(arg);
         if (object && pageSize(object) !== "possiblySet") {
-          context.report({ node: node.callee, messageId: paginate ? "missingPaginatePerPage" : "missingPerPage", data: { method } });
+          const search = method.startsWith("search.");
+          const compare = method === "repos.compareCommits" || method === "repos.compareCommitsWithBasehead";
+          const messageId = compare ? "missingComparePerPage" : paginate ? (search ? "missingPaginateSearchPerPage" : "missingPaginatePerPage") : search ? "missingSearchPerPage" : "missingPerPage";
+          context.report({ node: node.callee, messageId, data: { method } });
         }
       },
     };
