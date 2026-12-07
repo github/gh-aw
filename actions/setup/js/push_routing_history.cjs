@@ -41,8 +41,6 @@ const CLASSIFIER_PURPOSE = "routing_classification";
 const WRITER_JOB = "push_routing_history";
 // Hard ceiling on listWorkflowRuns calls across an entire save invocation (including reapply retries).
 const MAX_LIST_CALLS = 2;
-// Cap distinct workflow-definition revision reads per reconciliation scan.
-const MAX_DEFINITION_LOOKUPS = 16;
 // Gaps whose higher listed neighbour is within 5 minutes of the scan can still reflect GitHub
 // Actions run-list lag; older gaps bracketed by an atomic unfiltered page are treated as deleted.
 const RECENT_GAP_MS = 5 * 60 * 1000;
@@ -587,27 +585,6 @@ function isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs) {
 }
 
 /**
- * Read the compiled `GH_AW_ROUTING_GENERATION` hash from the workflow lock file at `ref` so
- * failed saves straddling a generation edit on the default branch can be attributed to their true
- * definition. Never called for `pull_request_target` runs whose REST `head_sha` is the PR head.
- * Returns `null` when unavailable so the reducer fails closed.
- * @param {{githubClient: any, owner: string, repo: string, workflowPath: string, ref: string}} options
- */
-async function readRunGeneration({ githubClient, owner, repo, workflowPath, ref }) {
-  if (!workflowPath || !ref || typeof githubClient?.rest?.repos?.getContent !== "function") return null;
-  try {
-    const { data } = await githubClient.rest.repos.getContent({ owner, repo, path: workflowPath, ref });
-    if (!data || typeof data.content !== "string") return null;
-    const text = Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8");
-    const match = /\bGH_AW_ROUTING_GENERATION:\s*["']?([0-9a-f]{64}:[0-9a-f]{64})["']?/.exec(text);
-    return match ? match[1] : null;
-  } catch (error) {
-    if (error && typeof error === "object" && "status" in error && error.status === 404) return null;
-    throw error;
-  }
-}
-
-/**
  * Reconcile earlier eligible first attempts whose own save never landed (contract 5) using at most
  * 2 unfiltered `listWorkflowRuns` pages per invocation.
  *
@@ -619,25 +596,10 @@ async function readRunGeneration({ githubClient, owner, repo, workflowPath, ref 
  *   `pull_request_target`, and ineligible runs together), inspects jobs only for eligible non-success
  *   runs, and fails closed (`verified: false`) when the gap exceeds 200 runs or the 2-call budget is
  *   exhausted.
- * @param {{githubClient: any, owner: string, repo: string, workflowFile: string, workflowPath?: string, defaultBranch: string, runId: string, runNumber: number, state: HistoryState, runs: any[], generation: string, listBudget?: {remaining: number}, definitionCache?: Map<string, string>, definitionBudget?: {remaining: number}}} options
+ * @param {{githubClient: any, owner: string, repo: string, workflowFile: string, defaultBranch: string, runId: string, runNumber: number, state: HistoryState, runs: any[], generation: string, listBudget?: {remaining: number}}} options
  * @returns {Promise<{listing: any[], reconciliation: import("./routing_history.cjs").ReconciliationCoverage}>}
  */
-async function listRuns({
-  githubClient,
-  owner,
-  repo,
-  workflowFile,
-  workflowPath = "",
-  defaultBranch,
-  runId,
-  runNumber,
-  state,
-  runs,
-  generation,
-  listBudget = { remaining: MAX_LIST_CALLS },
-  definitionCache = new Map(),
-  definitionBudget = { remaining: MAX_DEFINITION_LOOKUPS },
-}) {
+async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch, runId, runNumber, state, runs, generation, listBudget = { remaining: MAX_LIST_CALLS } }) {
   // An explicit reset establishes coverage even before the first run sets a generation.
   const hasCoverage = state.reset_after_run > 0 || typeof state.reconciled_through === "number";
   const currentGeneration = state.generation;
@@ -764,35 +726,6 @@ async function listRuns({
   const unresolved = new Set(verified ? unresolvedGaps : []);
   /** @type {Set<number>} */
   const resolved = new Set();
-  /** @type {Map<string, string | null | undefined>} */
-  const attemptedDefinitions = new Map();
-  // When the verified window is already full for this generation, clean runs strictly below its
-  // oldest tracked run cannot enter the window or emit a log line, so skip definition reads for them.
-  let cleanWindowCutoff = 0;
-  if (currentGeneration?.hash === generation && Array.isArray(state.unexplained_window?.runs)) {
-    const tracked = state.unexplained_window.runs.filter(n => Number.isSafeInteger(n) && n > state.reset_after_run).sort((a, b) => a - b);
-    if (tracked.length >= BOUNDS.unexplained_window) cleanWindowCutoff = tracked[tracked.length - BOUNDS.unexplained_window];
-  }
-  const hasVerifiableHeadSha = (/** @type {any} */ run) => run.event !== "pull_request_target" && run.head_branch === defaultBranch && typeof run.head_sha === "string" && Boolean(run.head_sha);
-  // A pull_request_target head SHA belongs to the PR, not the base commit that supplied the workflow.
-  const definitionOf = async (/** @type {any} */ run) => {
-    if (!hasVerifiableHeadSha(run)) return null;
-    if (definitionCache.has(run.head_sha)) return definitionCache.get(run.head_sha);
-    if (attemptedDefinitions.has(run.head_sha)) return attemptedDefinitions.get(run.head_sha);
-    if (definitionBudget.remaining <= 0) return undefined;
-    definitionBudget.remaining -= 1;
-    /** @type {string | null | undefined} */
-    let found;
-    try {
-      found = await readRunGeneration({ githubClient, owner, repo, workflowPath, ref: run.head_sha });
-    } catch (error) {
-      core.warning(`Could not read the workflow definition for earlier run ${run.run_number}: ${getErrorMessage(error)}`);
-    }
-    attemptedDefinitions.set(run.head_sha, found);
-    // Cache only positive reads across retries so transient API failures remain retryable within budget.
-    if (found) definitionCache.set(run.head_sha, found);
-    return found;
-  };
 
   for (const num of [...eligibleByNumber.keys()].sort((a, b) => a - b)) {
     const isTrackedUnresolved = prevUnresolved.has(num);
@@ -818,9 +751,8 @@ async function listRuns({
       }
       /** @type {import("./routing_history.cjs").ListedRun} */
       const listed = { id, number: num, conclusion: conclusion || "unknown" };
-      const savedConclusion = isSavedConclusion(listed.conclusion);
       let include = true;
-      if (!savedConclusion) {
+      if (!isSavedConclusion(listed.conclusion)) {
         const jobs = await githubClient.paginate(githubClient.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: 1, per_page: 100 });
         listed.agent_ran = jobs.some((/** @type {any} */ job) => job?.name === "agent" && job.conclusion !== "skipped" && Boolean(job.started_at));
         const writer = jobs.find((/** @type {any} */ job) => job?.name === WRITER_JOB);
@@ -829,19 +761,7 @@ async function listRuns({
         // startup failure is recorded as no_agent.
         if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
       }
-      if (include) {
-        if (!savedConclusion || num >= cleanWindowCutoff) {
-          const runGeneration = await definitionOf(run);
-          // Clean runs owe no save. A best-effort definition lookup must not create a
-          // coverage obligation that can outlive the Actions listing.
-          if (runGeneration === undefined && !savedConclusion) {
-            unresolved.add(num);
-            continue;
-          }
-          if (runGeneration) listed.generation = runGeneration;
-        }
-        listing.push(listed);
-      }
+      if (include) listing.push(listed);
       if (isTrackedUnresolved) resolved.add(num);
     } catch (error) {
       // Keep this run unresolved so a per-run API failure does not discard other resolved runs or verified coverage.
@@ -924,13 +844,8 @@ async function main(options = {}) {
   const initial = readHistory(workspaceDir, config.workflow);
   const workflowSpec = workflowRef.slice(0, workflowRef.lastIndexOf("@"));
   const workflowFile = path.posix.basename(workflowSpec);
-  const repoPrefix = `${owner}/${repo}/`;
-  const workflowPath = workflowSpec.startsWith(repoPrefix) ? workflowSpec.slice(repoPrefix.length) : "";
   const run = { id: runId, number: Number(ctx.runNumber), attempt };
   const listBudget = { remaining: MAX_LIST_CALLS };
-  /** @type {Map<string, string>} */
-  const definitionCache = new Map();
-  const definitionBudget = { remaining: MAX_DEFINITION_LOOKUPS };
   /** @type {any[]} */
   let recorded = [];
   /** @type {string[]} */
@@ -955,7 +870,6 @@ async function main(options = {}) {
         owner,
         repo,
         workflowFile,
-        workflowPath,
         defaultBranch,
         runId,
         runNumber: run.number,
@@ -963,8 +877,6 @@ async function main(options = {}) {
         runs: history.runs,
         generation: config.generation,
         listBudget,
-        definitionCache,
-        definitionBudget,
       }));
     } catch (error) {
       // Runs this save cannot charge stay unreconciled for the next save.
@@ -1010,7 +922,7 @@ async function main(options = {}) {
     const unsavedCount = result.lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
     if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
     if (stateForApply.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
-    else if (stateForApply.unexplained >= 2 && result.state.unexplained < 2 && stateForApply.generation?.hash === result.state.generation?.hash) {
+    else if (stateForApply.unexplained >= 2 && result.state.unexplained < 2) {
       anomalies.push(`unexplained dropped to ${result.state.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
     }
     const prevIncumbent = stateForApply.scopes[config.scope]?.incumbent ?? null;

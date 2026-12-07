@@ -57,7 +57,8 @@ type routingHistoryState struct {
 	Updated           *routingUpdated                 `json:"updated"`
 }
 
-// Runs contains verified runs even when they did not incur a charge.
+// Runs tracks the newest 50 eligible first-attempt runs above reset_after_run.
+// Unverified is read only to normalize legacy v3 states and is omitted on output.
 type routingUnexplainedWindow struct {
 	Runs       []int64 `json:"runs"`
 	Charged    []int64 `json:"charged"`
@@ -309,7 +310,49 @@ func readRoutingState(ctx context.Context, api routingAPI, head, workflowID stri
 	if (state.V != 2 && state.V != routingStateVersion) || state.Workflow != workflowID {
 		return nil, fmt.Errorf("state.json is not a version %d routing history for %s; update gh aw", routingStateVersion, workflowID)
 	}
+	if state.V == routingStateVersion && state.UnexplainedWindow != nil {
+		state.UnexplainedWindow, state.Unexplained = normalizeRoutingUnexplainedWindow(state.UnexplainedWindow, state.ResetAfterRun)
+	}
 	return &state, nil
+}
+
+// normalizeRoutingUnexplainedWindow mirrors routing_history.cjs normalizeUnexplainedWindow:
+// merges any legacy unverified entries into runs and charged, keeps the newest 50 distinct
+// positive runs strictly above resetAfterRun, and derives unexplained from surviving charges.
+func normalizeRoutingUnexplainedWindow(win *routingUnexplainedWindow, resetAfterRun int64) (*routingUnexplainedWindow, int64) {
+	runSet := make(map[int64]struct{}, len(win.Runs)+len(win.Unverified))
+	for _, n := range win.Runs {
+		if n > 0 && n > resetAfterRun {
+			runSet[n] = struct{}{}
+		}
+	}
+	chargedSet := make(map[int64]struct{}, len(win.Charged)+len(win.Unverified))
+	for _, n := range win.Charged {
+		if _, ok := runSet[n]; ok {
+			chargedSet[n] = struct{}{}
+		}
+	}
+	for _, n := range win.Unverified {
+		if n > 0 && n > resetAfterRun {
+			runSet[n] = struct{}{}
+			chargedSet[n] = struct{}{}
+		}
+	}
+	runs := append(make([]int64, 0, len(runSet)), slices.Sorted(maps.Keys(runSet))...)
+	if len(runs) > routingUnexplainedWindowSize {
+		runs = runs[len(runs)-routingUnexplainedWindowSize:]
+	}
+	kept := make(map[int64]struct{}, len(runs))
+	for _, n := range runs {
+		kept[n] = struct{}{}
+	}
+	charged := make([]int64, 0, len(chargedSet))
+	for _, n := range slices.Sorted(maps.Keys(chargedSet)) {
+		if _, ok := kept[n]; ok {
+			charged = append(charged, n)
+		}
+	}
+	return &routingUnexplainedWindow{Runs: runs, Charged: charged}, int64(len(charged))
 }
 
 func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]routingRunLine, error) {
@@ -628,11 +671,7 @@ func formatRoutingUnexplained(unexplained int64, window *routingUnexplainedWindo
 		}
 		return fmt.Sprintf("0 in last %d runs", routingUnexplainedWindowSize)
 	}
-	details := []string{fmt.Sprintf("%d/%d verified runs tracked", len(window.Runs), routingUnexplainedWindowSize)}
-	if len(window.Unverified) > 0 {
-		details = append(details, fmt.Sprintf("%d unverified-definition", len(window.Unverified)))
-	}
-	return fmt.Sprintf("%d in last %d runs (%s)", unexplained, routingUnexplainedWindowSize, strings.Join(details, ", "))
+	return fmt.Sprintf("%d in last %d runs (%d/%d runs tracked)", unexplained, routingUnexplainedWindowSize, len(window.Runs), routingUnexplainedWindowSize)
 }
 
 func formatNoTurnSkips(count int, capacities map[string]int) string {
