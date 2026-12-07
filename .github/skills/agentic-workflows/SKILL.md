@@ -144,6 +144,10 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/enclaves.md`
 - `.github/aw/evals.md`
 - `.github/aw/experiments.md`
+- `.github/aw/formal-methods-koka.md`
+- `.github/aw/formal-methods-lean.md`
+- `.github/aw/formal-methods-tla.md`
+- `.github/aw/formal-methods-typespec.md`
 - `.github/aw/formal-methods.md`
 - `.github/aw/github-agentic-workflows.md`
 - `.github/aw/github-mcp-server-pagination.md`

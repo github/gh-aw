@@ -3,7 +3,7 @@ name: Koka Installation Test
 on:
   push:
     paths:
-      - '.github/aw/formal-methods.md'
+      - '.github/aw/formal-methods-koka.md'
       - '.github/workflows/koka-install-test.yml'
       - '.github/workflows/shared/koka.md'
   workflow_dispatch:
@@ -32,9 +32,9 @@ jobs:
           import re
           import textwrap
 
-          guide = Path(".github/aw/formal-methods.md").read_text()
+          guide = Path(".github/aw/formal-methods-koka.md").read_text()
           section = guide.split("## Install Koka in GitHub Actions\n", 1)[1]
-          section = section.split("\n## Establish the model\n", 1)[0]
+          section = section.split("\n## ", 1)[0]
           setup, = re.findall(r"```yaml\n(.*?)\n```", section, re.S)
           install = textwrap.dedent(setup.split("  run: |\n", 1)[1])
           shared = Path(".github/workflows/shared/koka.md").read_text()
@@ -120,7 +120,7 @@ jobs:
             printf '## Koka installation and effect checks\n\n'
             printf 'Result: **%s**\n\n' "$JOB_STATUS"
             printf 'Runner: Ubuntu 24.04 x64; compiler: Koka 3.2.9.\n\n'
-            printf 'The job executes the installation extracted from `.github/aw/formal-methods.md` and keeps its smoke fixtures in the workflow.\n'
+            printf 'The job executes the installation extracted from `.github/aw/formal-methods-koka.md` and keeps its smoke fixtures in the workflow.\n'
             printf 'Success requires checksum verification, native C compilation, handler execution, and rejection of an unhandled effect.\n'
           } >> "$GITHUB_STEP_SUMMARY"
 

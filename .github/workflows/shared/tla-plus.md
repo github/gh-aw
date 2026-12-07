@@ -31,3 +31,5 @@ reviewed together; non-default refs skip setup instead of executing checkout-con
 -->
 
 {{#import .github/aw/formal-methods.md}}
+
+{{#import .github/aw/formal-methods-tla.md}}

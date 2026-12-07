@@ -33,3 +33,5 @@ live under the sandbox-visible /tmp/gh-aw/agent mount. Separate containers
 still need their own C compiler and headers. This fragment does not grant
 shell tools, network access, or safe outputs.
 -->
+
+{{#import .github/aw/formal-methods-koka.md}}
