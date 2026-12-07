@@ -1969,7 +1969,7 @@ ranked: 2026-12-06
 why: Thesis: topic label; the counter-intuitive point (sparse trims the tree, not the download) is only in captions.
 fix: Code ↔ consequence split with the meters as zero-based bars vs full clone and the caveat step as Peak; title 'Sparse checkout trims the tree, not the download'.
 
-### Review a component once; every workflow that imports it inherits it {#imports-and-reuse}
+### Compose workflows from shared parts: review once, reuse everywhere {#imports-and-reuse}
 
 #### Notes
 
@@ -1977,24 +1977,24 @@ illustrative
 
 #### Summary
 
-A shared component is written without a trigger and reviewed once; compiling merges it into every workflow that imports it by field rule and hashes it into each lock, importing one file twice with different inputs is a compile error, and editing it leaves every importer's lock stale until it is recompiled.
+Workflows are composed from small shared parts: each part is written without a trigger and reviewed once, and every workflow imports it instead of copying it. Compiling merges the parts by field rule and hashes them into each lock; a new workflow is a few import lines, reusing the same parts with its own typed inputs, and editing a part reaches every workflow that imports it once each is recompiled.
 
 #### Keywords
 
-imports, shared components, includes, modules, reuse, import conflict, with, merge rules, frontmatter hash, stale lock, recompile, gh aw compile, show evidence
+imports, shared components, shared parts, composition, reuse, includes, modules, uses, with, import-schema, typed inputs, cross-repo imports, merge rules, frontmatter hash, stale lock, recompile, gh aw compile, show evidence
 
 #### Captions
 
-- How do teams share the pieces they assemble? They write a shared component once, with no trigger, and review it once.
-- Compiling carries that reviewed component into every workflow that imports it, and each lock gets its own hash.
-- Import the same file twice with different inputs, and the compiler refuses: an import conflict, caught before anything runs.
-- Edit the component once, and every importer's lock goes stale until it is recompiled. So who keeps shared workflows current?
+- How do teams share the pieces they assemble? They write each part once, with no trigger, and review it once.
+- Each workflow is composed by importing those parts: nine imports, no copies, and every lock is hashed.
+- A new workflow is three import lines, reusing the same parts with its own inputs.
+- Edit one part, and all six workflows pick it up once they are recompiled. So who keeps shared workflows current?
 
 #### Visualization
 
 slide-type: diagram
 analytical-intent: flow, hierarchy
-narrative-pattern: journey, contrast
+narrative-pattern: journey, accumulation
 techniques: flow-diagram, custom:fan-out-import-graph, custom:travelling-packets
 composition: single
 animation: progressive-reveal, staged-transition
