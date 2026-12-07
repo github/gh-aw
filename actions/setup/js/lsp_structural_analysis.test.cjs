@@ -109,6 +109,21 @@ test("gives Roslyn a larger but still bounded offline sandbox", () => {
   expect(args.slice(-5)).toEqual(["--kill-after=1s", "90s", "/usr/bin/env", "/tools/csharp/dotnet/dotnet", "--stdio"]);
 });
 
+test("allows Go cold starts more time without changing sandbox resource limits", () => {
+  const budget = sandboxBudget("go");
+  expect(budget).toEqual({ ...sandboxBudget("yaml"), documentTimeoutMs: 15000 });
+});
+
+test("bounds Go document timeouts by the remaining analysis deadline", async () => {
+  const go = { extension: ".go", languageId: "go", command: "/tools/bin/gopls", args: [] };
+  const collect = vi.fn(async (/** @type {{timeoutMs: number}} */ _document) => ({}));
+  const startSession = vi.fn(() => ({ alive: () => true, stopReason: () => undefined, collect, close: async () => {} }));
+  const transfer = { status: "ready", skippedFiles: 0, changes: [{ path: "a".repeat(64), extension: ".go", before: { text: "before" }, after: { text: "after" } }] };
+  const now = vi.fn().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValueOnce(85000);
+  await analyzeTransfer(transfer, { runnerTemp: "", goRoot: "", image, languages: [go] }, { startSession, preflight: vi.fn(), warn: vi.fn(), now });
+  expect(collect.mock.calls.map(([document]) => document.timeoutMs)).toEqual([15000, 5000]);
+});
+
 test("analysis logs report aggregate coverage without identifying any edit", () => {
   const source = "const privateIdentifier = 'private source';";
   const file = "private/path/example.ts";

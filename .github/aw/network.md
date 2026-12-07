@@ -105,11 +105,11 @@ Load the sections below only when needed: engine domain sets, invalid shorthands
 
 ## Engine Domain Sets
 
-Engine domain sets are named allow-list bundles for engine CLI authentication
-and direct provider transport. They are **not** added automatically. Add the
-matching identifier to `network.allowed` only when the agent needs direct
-egress to that engine's domains; agent inference normally runs through the AWF
-API proxy.
+Engine domain sets are named allow-list bundles for gateway and GitHub transport.
+They are not globally added automatically: behavior-defined engines may include
+their shared transport baseline, and inline Copilot detection applies its own
+set. Other sets must be listed in `network.allowed`. Agent inference normally
+runs through the AWF API proxy; direct provider access requires a separate opt-in.
 
 | Engine set | Included domains |
 |---|---|
@@ -121,6 +121,7 @@ API proxy.
 | `pi` | `api.githubcopilot.com`, `github.com`, `host.docker.internal`, `raw.githubusercontent.com`; provider-scoped models replace the API host with the selected provider endpoint |
 | `pi-base` | `github.com`, `host.docker.internal`, `raw.githubusercontent.com`; applied as the provider-independent baseline before a provider prefix is resolved |
 | `threat-detection` | Applied automatically only to inline Copilot threat-detection runs and available as a compatibility alias: Copilot API hosts, `api.github.com`, `github.com`, and `host.docker.internal`. Vendor telemetry requires an explicit `copilot-vendor` opt-in. |
+| `gh-aw-native-engine` | Shared behavior-defined engine transport: `api.github.com`, `github.com`, `host.docker.internal`, `objects.githubusercontent.com`, `raw.githubusercontent.com` |
 
 Inline Copilot detection no longer automatically allows `registry.npmjs.org`, including through the compatibility alias. To retain its npm lockfile metadata validation, set `features.gh-aw-detection: false`, add `node` or `registry.npmjs.org` to `network.allowed`, and recompile. Inline detection inherits only the registry host from `node`; runtime configuration alone does not opt it in. Host access is not read-only, and explicit `network.blocked` rules take precedence. The default JavaScript detector supports `safe-outputs.threat-detection.npm-lockfile-packages` with the same explicit network grant; only the trusted metadata step contacts the registry.
 
@@ -130,7 +131,7 @@ Pi provider endpoint metadata remains model-aware, but the selectable `pi` bundl
 
 The `claude` set does not grant direct access to the default Anthropic API target, which uses the AWF API proxy. Add `api.anthropic.com` explicitly for intentional direct access. `engine.api-target` and `ANTHROPIC_BASE_URL` retain their configured-target behavior. The set also excludes certificate/OCSP services, package metadata, telemetry, and Playwright downloads; add the required domain or ecosystem explicitly, and note that configuring the Playwright tool enables its download domains.
 
-AWF treats bare domains as suffix rules, not exact-host rules. Retaining `github.com` for repository access also permits GitHub Packages subdomains. Set `network.blocked: [pkg.github.com]` to exclude them while preserving repository access; blocked domains take precedence.
+**GitHub Packages exception:** Some behavior-defined engines automatically allow `github.com` even with empty `network.allowed`, as does inline Copilot threat detection. AWF treats bare domains as suffix rules, not exact-host rules, so this permits `*.pkg.github.com` without an ecosystem opt-in. Add `pkg.github.com` to `network.blocked` alongside the existing allowlist to exclude those hosts while preserving repository access; if `network` was omitted, retain its implicit baseline with `allowed: [defaults]`. Blocks take precedence even over explicit package ecosystem opt-ins and apply to the agent firewall, not trusted services outside it. GitHub Container Registry uses `ghcr.io`, which requires a separate block when allowed, for example by `containers`.
 
 ## Invalid Shorthands
 
