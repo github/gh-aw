@@ -2270,7 +2270,7 @@ composition: juxtaposed
 animation: progressive-reveal, staged-transition
 devices: highlight, direct-labels, evidence-drill
 
-### Experiments, graders & evals {#experiments-graders-and-evals}
+### Runs pick a winner. Guardrails can veto it. {#experiments-graders-and-evals}
 
 #### Notes
 
@@ -2278,18 +2278,30 @@ illustrative
 
 #### Summary
 
-Experimental: A/B experiments assign a workflow variant to each run, graders measure every run, and evals judge which variant is better.
+Experimental: an A/B experiment assigns each run a workflow variant, a deterministic grader scores every run, and gh aw experiments analyze compares the variants on the primary metric; mandatory guardrail metrics from graders or evals can still reject a statistically clear winner, so a change that gets cheaper by breaking something else is not promoted.
 
 #### Keywords
 
-A/B testing, experiments, graders, evals, variants, grading, show evidence
+A/B testing, experiments, graders, evals, variants, guardrails, guardrail_metrics, mandatory guardrail, guardrail_failed, REJECT, PROMOTE, EXTEND, insufficient_samples, min_samples, Mann-Whitney, mann_whitney, statistical test, primary metric, execution-step-count, tool-failure-count, LLM requests, quantile dotplot, gh aw experiments analyze, prompt variants, show evidence
 
 #### Captions
 
-- From the lab, an experimental feature: running A/B tests on agentic workflows.
-- Experiments assign a workflow variant to each run, and graders measure every single run.
-- So who gets to decide which version actually wins the matchup?
-- Evals do. They judge which variant is better, so improvements are measured, not guessed.
+- How do we know a change made it better? Run both. An experiment gives each run a prompt, detailed or concise.
+- Twenty runs each, and a grader counts every run's model requests. No opinions, and no model doing the judging.
+- Concise wins. About a third fewer requests, and the statistical test says it's no fluke.
+- But guardrails get a vote. An eval still finds the fixes explained, and a grader counts failed tool calls. The cheapest concise runs are the ones whose tools failed.
+- So the analyzer rejects the winner. If a grader can veto a win, what else can a grader check?
+
+#### Visualization
+
+slide-type: data
+analytical-intent: distribution, comparison
+narrative-pattern: contrast, reveal
+techniques: quantile-dotplot, code-listing, table
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: predict-reveal, reference-line, annotation, highlight, direct-labels, evidence-drill
+continuity: frontmatter lines light as each step acts; dots keep their positions from collect through verdict, and the guardrail step only rings existing B dots, so the veto lands on the same runs that won
 
 ### Grade the session, not just the answer {#the-grader-catalog}
 

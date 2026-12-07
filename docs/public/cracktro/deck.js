@@ -3698,67 +3698,88 @@
     .ar-meter i { transition: none; }
   }
 
-  /* --- experiments, graders & evals --- */
-  .xp .slide-head h2 { font-size: 100px; }
-  /* yes/no use cyan vs orange plus fill and glyph, so they stay distinct for red-green colour blindness */
-  .xp { --lg: #d2a8ff; --a: #4493f8; --b: #ab7df8; --yes: #79c0ff; --no: #f0883e; }
-  /* the run conveyor: five station columns, two variant lanes running through them */
-  .xp-flow { position: absolute; left: 110px; top: 270px; width: 1700px; height: 250px; opacity: 0; }
-  .active .xp-flow { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
-  .xp-st { position: absolute; top: 0; width: 260px; height: 250px; border-radius: 18px; background: #0d1117d0; border: 1px solid #3d444d; transition: border-color .3s, box-shadow .3s; }
-  .xp-st.hot { border-color: var(--c); box-shadow: 0 0 40px -12px color-mix(in srgb, var(--c) 33%, transparent), inset 0 0 40px -24px color-mix(in srgb, var(--c) 33%, transparent); }
-  .xp-st i { display: block; margin: 20px 0 0 22px; font: 600 14px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--c); font-style: normal; }
-  .xp-st b { display: block; margin: 10px 0 0 22px; font: 700 34px/1 var(--sans); color: #f0f6fc; }
-  .xp-st small { display: block; margin: 8px 0 0 22px; font: 500 16px/1.2 var(--mono); color: #9198a1; }
-  .xp-lane { position: absolute; left: 0; width: 1700px; height: 0; border-top: 2px dashed var(--c); opacity: .35; }
-  .xp-ll { position: absolute; font: 600 15px/1 var(--mono); color: var(--c); letter-spacing: .06em; }
-  .xp-run { position: absolute; left: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; width: 190px; height: 46px; padding: 0 10px; box-sizing: border-box; border-radius: 10px;
-    background: #161b22; border: 2px solid #656c76; font: 600 16px/1 var(--mono); color: #d1d7e0; white-space: nowrap; transition: border-color .3s, box-shadow .3s, opacity .25s; }
-  .xp-run.a { border-color: var(--a); box-shadow: 0 0 20px -6px var(--a); }
-  .xp-run.b { border-color: var(--b); box-shadow: 0 0 20px -6px var(--b); }
-  .xp-run > b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; background: #30363d; color: #f0f6fc; font: 700 16px/1 var(--mono); }
-  .xp-run.a > b { background: var(--a); } .xp-run.b > b { background: var(--b); }
-  .xp-run em { font-style: normal; color: #f0f6fc; font-variant-numeric: tabular-nums; }
-  .xp-run em:empty, .xp-run u:empty { display: none; }
-  .xp-run em, .xp-run u { animation: mr-pop .4s cubic-bezier(.3,1.6,.4,1); }
-  .xp-run u { margin-left: auto; text-decoration: none; padding: 4px 7px; border-radius: 6px; font-weight: 700; }
-  .xp-run u.yes { color: #0d1117; background: var(--yes); } .xp-run u.no { color: var(--no); background: transparent; box-shadow: inset 0 0 0 2px var(--no); }
-  .xp-run.gone { opacity: 0; }
-  /* the workflow frontmatter: each block lights up as its stage acts on a run */
-  .xp-code { position: absolute; left: 110px; top: 550px; width: 620px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; opacity: 0; }
-  .active .xp-code { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .45s; }
-  .xp-code pre { margin: 0; padding: 12px 0 14px; font: 500 19px/24px var(--mono); color: #e6edf3; }
+  /* --- runs pick a winner, guardrails can veto it (xp-): an illustrative A/B experiment as a quantile dotplot with a guardrail veto --- */
+  .xp .slide-head h2 { font-size: 70px; white-space: nowrap; }
+  /* pass/fail use blue vs orange plus a ✓/✗ glyph or ring, so they stay distinct for red-green colour blindness */
+  .xp { --lg: #d2a8ff; --a: #4493f8; --b: #ab7df8; --yes: #79c0ff; --no: #ffa657; }
+  .xp-code, .xp-ch, .xp-gr, .xp-key { opacity: 0; }
+  .active .xp-code { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .3s; }
+  .active .xp-ch { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .45s; }
+  .active .xp-gr { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
+  .active .xp-key { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .75s; }
+  .xp.inst .xp-code, .xp.inst .xp-ch, .xp.inst .xp-gr, .xp.inst .xp-key { animation: none; opacity: 1; }
+  /* the workflow frontmatter: the lines each step acts on light up */
+  .xp-code { --c: #d2a8ff; position: absolute; left: 110px; top: 262px; width: 590px; border-radius: 16px; background: #0d1117f0; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; overflow: hidden; }
+  .xp-file { padding: 12px 22px; border-bottom: 1px solid #3d444d; font: 600 16px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .xp-code pre { margin: 0; padding: 10px 0 12px; font: 500 18px/25px var(--mono); color: #e6edf3; }
   .xp-code pre > span { display: block; padding: 0 22px; border-left: 4px solid transparent; transition: background .5s, border-color .5s; }
-  .xp-code pre > span.on { background: color-mix(in srgb, var(--c) 20%, transparent); border-left-color: var(--c); transition: none; }
+  .xp-code pre > span.on { background: color-mix(in srgb, var(--c) 18%, transparent); border-left-color: var(--c); }
   .xp-k { color: #d2a8ff; } .xp-s { color: #a5d6ff; } .xp-n { color: #79c0ff; }
-  /* the analysis: every finished run lands in its variant's row */
-  .xp-an { position: absolute; left: 770px; top: 550px; width: 1040px; height: 386px; box-sizing: border-box; padding: 0 30px; border-radius: 16px; background: #161b22e8; border: 1px solid #3d444d;
-    box-shadow: 0 30px 80px -30px #000; opacity: 0; }
-  .active .xp-an { animation: rise .8s cubic-bezier(.2,.9,.2,1) both .6s; }
-  .xp-an-h { display: flex; align-items: center; gap: 14px; height: 64px; font: 500 19px/1 var(--mono); color: #d1d7e0; }
+  /* the analysis: a quantile dotplot per variant, one dot per graded run */
+  .xp-ch { position: absolute; left: 740px; top: 262px; width: 1070px; height: 464px; border-radius: 16px; background: #161b22e8; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; }
+  .xp-an-h { display: flex; align-items: center; gap: 14px; height: 60px; padding: 0 26px; font: 500 19px/1 var(--mono); color: #d1d7e0; }
   .xp-an-h > span:first-child::before { content: "$ "; color: #9198a1; }
   .xp-pill { margin-left: auto; padding: 7px 12px; border-radius: 99px; border: 1px solid #3d444d; color: #9198a1; font: 700 15px/1 var(--mono); letter-spacing: .1em; font-variant-numeric: tabular-nums; }
   .xp-pill.ready { border-color: var(--yes); color: var(--yes); box-shadow: 0 0 20px -6px var(--yes); }
-  .xp-row { display: grid; grid-template-columns: 210px 1fr 96px; align-items: center; gap: 18px; height: 70px; }
-  .xp-row > i { font: 600 18px/1.25 var(--sans); font-style: normal; color: #f0f6fc; }
-  .xp-row > i small { display: block; font: 500 14px/1.2 var(--mono); color: #9198a1; }
-  .xp-row > i::before { content: attr(data-v); display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 10px; border-radius: 6px; background: var(--c); font: 700 15px/1 var(--mono); color: #0d1117; }
-  .xp-cells { display: grid; grid-template-columns: repeat(25, 1fr); gap: 5px; }
-  .xp-cells b { display: grid; place-items: center; height: 26px; border-radius: 5px; background: #ffffff10; font: 800 15px/1 var(--mono); }
-  .xp-cells b.yes { background: var(--yes); color: #0d1117; box-shadow: 0 0 10px -3px var(--yes); }
-  .xp-cells b.yes::after { content: "✓"; }
-  .xp-cells b.no { background: transparent; color: var(--no); box-shadow: inset 0 0 0 2px var(--no); }
-  .xp-cells b.no::after { content: "✗"; }
-  .xp-cells b.yes, .xp-cells b.no { animation: mr-pop .4s cubic-bezier(.3,1.6,.4,1); }
-  .xp-rate { font: 700 34px/1 var(--mono); color: #f0f6fc; text-align: right; font-variant-numeric: tabular-nums; }
-  .xp-m { display: flex; align-items: center; gap: 14px; height: 44px; border-top: 1px solid #3d444d; font: 500 17px/1 var(--mono); color: #9198a1; }
-  .xp-m b { color: #f0f6fc; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .xp-m .ok { color: var(--yes); font-weight: 800; }
-  .xp-m > span:last-child { margin-left: auto; }
-  .xp-dec { position: absolute; right: 30px; bottom: 22px; padding: 12px 20px; border-radius: 12px; border: 3px solid #656c76; font: 800 30px/1 var(--mono); letter-spacing: .08em; color: #9198a1; transition: color .3s, border-color .3s; }
-  .xp-dec.promote { color: var(--yes); border-color: var(--yes); box-shadow: 0 0 40px -8px var(--yes); animation: xp-stamp .5s cubic-bezier(.3,1.6,.4,1); }
+  .xp-lab { position: absolute; left: 26px; width: 150px; font: 700 24px/1.2 var(--sans); color: #f0f6fc; }
+  .xp-lab b { display: block; }
+  .xp-lab::before { content: attr(data-v); display: inline-grid; place-items: center; width: 26px; height: 26px; margin-bottom: 8px; border-radius: 6px; background: var(--c); font: 700 16px/1 var(--mono); color: #0d1117; }
+  .xp-lab small { display: block; font: 500 15px/1.3 var(--mono); color: #9198a1; }
+  .xp-dot { position: absolute; width: 30px; height: 30px; box-sizing: border-box; border-radius: 50%; background: var(--c); opacity: 0; transform: scale(.2); transition: opacity .25s, transform .35s cubic-bezier(.3,1.6,.4,1), box-shadow .4s; }
+  .xp-dot.in { opacity: 1; transform: none; }
+  .xp.inst .xp-dot { transition: none; }
+  /* ✗ ring: a cheap run whose tools failed; shown only once the guardrail votes */
+  .xp[data-step="3"] .xp-ch .xp-dot.bad { box-shadow: 0 0 0 3px #161b22, 0 0 0 6px var(--no); }
+  .xp[data-step="3"] .xp-ch .xp-dot.bad::after { content: "✗"; position: absolute; inset: 0; display: grid; place-items: center; font: 800 17px/1 var(--mono); color: #0d1117; }
+  .xp-mu { position: absolute; width: 0; height: 140px; border-left: 3px dashed var(--c); opacity: 0; transition: left .35s ease-out, opacity .3s; z-index: 1; }
+  .xp-mu.on { opacity: .9; }
+  .xp-lab .xp-mean { margin-top: 6px; color: #d1d7e0; }
+  .xp-mean em { font: 700 19px/1 var(--mono); font-style: normal; color: var(--c); font-variant-numeric: tabular-nums; }
+  .xp-d, .xp-dl { position: absolute; opacity: 0; transition: opacity .4s .2s; }
+  .xp-d { top: 237px; height: 0; border-top: 3px solid #f0f6fc; }
+  .xp-d::before { content: ""; position: absolute; left: -2px; top: -9px; border: 7.5px solid transparent; border-right: 12px solid #f0f6fc; border-left: 0; }
+  .xp-dl { top: 214px; font: 500 19px/1.2 var(--mono); color: #d1d7e0; white-space: nowrap; }
+  .xp-dl b { font: 800 26px/1.1 var(--mono); color: #f0f6fc; }
+  .xp[data-step="2"] .xp-d, .xp[data-step="2"] .xp-dl, .xp[data-step="3"] .xp-d, .xp[data-step="3"] .xp-dl { opacity: 1; }
+  .xp-ax { position: absolute; left: 0; top: 406px; width: 100%; height: 0; }
+  .xp-ax span { position: absolute; top: 0; transform: translateX(-50%); font: 500 15px/1 var(--mono); color: #9198a1; }
+  .xp-ax span::before { content: ""; position: absolute; left: 50%; top: -10px; height: 6px; border-left: 1px solid #656c76; }
+  .xp-ax::before { content: ""; position: absolute; left: 180px; right: 30px; top: -7px; border-top: 1px solid #656c76; }
+  .xp-axl { position: absolute; left: 190px; top: 432px; font: 500 16px/1 var(--mono); color: #9198a1; }
+  .xp-axl b { color: #d1d7e0; font-weight: 600; }
+  /* the guardrails: mandatory checks that can overrule the primary metric */
+  .xp-gr { position: absolute; left: 740px; top: 748px; width: 1070px; height: 196px; box-sizing: border-box; padding: 0 26px; border-radius: 16px; background: #161b22e8; border: 1px solid #3d444d; box-shadow: 0 30px 80px -30px #000; }
+  .xp-gh, .xp-gl { display: grid; grid-template-columns: 340px 150px 150px; align-items: center; }
+  .xp-gh { height: 52px; font: 600 15px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: #9198a1; }
+  .xp-gh > span[data-v] { color: var(--c); }
+  .xp-gl { height: 66px; border-top: 1px solid #3d444d; font: 500 17px/1.2 var(--mono); color: #9198a1; }
+  .xp-gl b { display: block; font: 600 19px/1.2 var(--mono); color: #f0f6fc; }
+  .xp-gv { font: 700 24px/1 var(--mono); color: #f0f6fc; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .4s; }
+  .xp-gv em { margin-left: 10px; font-style: normal; font-weight: 800; }
+  .xp-gv em.ok { color: var(--yes); }
+  .xp-gv em.ko { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; box-shadow: inset 0 0 0 3px var(--no); color: var(--no); font-size: 18px; }
+  .xp[data-step="3"] .xp-gv { opacity: 1; }
+  .xp-gv.fail { color: var(--no); }
+  .xp-dec { position: absolute; right: 26px; top: 26px; bottom: 26px; width: 330px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border-radius: 14px; border: 3px solid #3d444d; background: #161b22; }
+  .xp-dec > b { font: 800 40px/1 var(--mono); letter-spacing: .08em; color: #9198a1; }
+  .xp-dec > b:empty { display: none; }
+  .xp-dec > small { font: 600 16px/1 var(--mono); color: #9198a1; letter-spacing: .04em; }
+  .xp-pro { display: none; font: 800 40px/1 var(--mono); letter-spacing: .08em; color: var(--yes); }
+  .xp[data-step="2"] .xp-dec { border-style: dashed; border-color: var(--yes); }
+  .xp[data-step="2"] .xp-pro, .xp[data-step="3"] .xp-pro { display: block; }
+  .xp[data-step="3"] .xp-pro { font-size: 24px; color: #9198a1; text-decoration: line-through 3px #f0f6fc; }
+  .xp[data-step="3"] .xp-dec { border-color: var(--no); box-shadow: 0 0 40px -8px var(--no); }
+  .xp[data-step="3"] .xp-dec > b { color: var(--no); font-size: 48px; animation: xp-stamp .5s cubic-bezier(.3,1.6,.4,1); }
+  .xp.inst .xp-dec > b { animation: none; }
   @keyframes xp-stamp { from { transform: scale(1.8) rotate(-6deg); opacity: 0; } }
-  .xp-why { position: absolute; left: 30px; bottom: 34px; width: 640px; font: 500 18px/1.3 var(--sans); color: #9198a1; }
+  /* legend under the frontmatter */
+  .xp-key { position: absolute; left: 110px; top: 838px; width: 590px; display: grid; gap: 12px; font: 500 17px/1.2 var(--mono); color: #9198a1; }
+  .xp-key > span { display: flex; align-items: center; gap: 14px; }
+  .xp-key .xp-dot { position: static; flex: none; width: 20px; height: 20px; opacity: 1; transform: none; }
+  .xp-key .xp-dot.bad { box-shadow: 0 0 0 3px #0d1117, 0 0 0 6px var(--no); }
+  .xp-kmu { flex: none; width: 20px; height: 22px; box-sizing: border-box; border-left: 3px dashed #d1d7e0; margin-left: 9px; margin-right: -9px; }
+  .xp-ill { margin-top: 4px; font-weight: 700; letter-spacing: .12em; color: #d1d7e0; }
+  @media (prefers-reduced-motion: reduce) { .xp-dot, .xp-mu, .xp-d, .xp-dl, .xp-gv, .xp-code pre > span { transition: none; } .xp-dec > b { animation: none !important; } }
 
   /* --- the grader catalog (gcat-): a recorded agent session graded by a unit chart of built-in graders --- */
   /* one accent (blue) on neutral greys; defaults carry a white ring as the non-colour cue */
@@ -18678,223 +18699,198 @@
       el,
     });
   }
-  // Experiments, graders & evals: each run is assigned an A/B variant, graders measure it, evals judge it, and the analysis decides
+  // Runs pick a winner. Guardrails can veto it.: an illustrative A/B experiment; a grader scores every run, the concise prompt wins the primary metric, and a tool-failure guardrail rejects it
   {
     resetIndex();
-    // stations: [kicker, title, sub, colour, frontmatter lines lit when a run passes]
-    const ST = [
-      ["experiments", "Assign", "A/B · least-used", "#79c0ff", [0, 1, 2]],
-      ["agent", "Run", "same task, one variant", "#d1d7e0", [14]],
-      ["graders", "Measure", "deterministic · no LLM", "#a5d6ff", [8, 9]],
-      ["evals", "Judge", "LLM asks: focused?", "#d2a8ff", [10, 11, 12]],
-      ["gh aw experiments", "Analyze", "per variant · stats", "#c9d1d9", [3, 4, 5, 6, 7]],
-    ];
-    const CODE = [
-      [["experiments", "k"], [":"]],
-      [["  "], ["style", "k"], [":"]],
-      [["    "], ["variants", "k"], [": [detailed, concise]"]],
-      [["    "], ["metric", "k"], [": "], ["eval:focused", "s"]],
-      [["    "], ["guardrail_metrics", "k"], [":"]],
-      [["      - "], ["name", "k"], [": "], ["grader:tool-success-rate", "s"]],
-      [["        "], ["threshold", "k"], [": "], ['">=0.95"', "s"]],
-      [["    "], ["min_samples", "k"], [": "], ["25", "n"]],
-      [["graders", "k"], [":"]],
-      [["  "], ["tool-success-rate", "k"], [": { "], ["threshold", "k"], [": "], ["0.95", "n"], [" }"]],
-      [["evals", "k"], [":"]],
-      [["  - "], ["id", "k"], [": "], ["focused", "s"]],
-      [["    "], ["question", "k"], [": Is the pull request focused?"]],
-      [["---"]],
-      [["Write a "], ["${{ experiments.style }}", "s"], [" fix."]],
-    ];
-    const N = 25,
-      COL = 360,
-      CW = 186,
-      Y = [138, 204],
-      MID = 171,
-      X0 = 130,
-      X1 = 4 * COL + 130,
-      V = 0.36,
-      DWELL = 1000;
-    const lineOf = new Map();
-    ST.forEach(([, , , c, ls]) => ls.forEach(l => lineOf.set(l, c)));
-    const lines = CODE.map((parts, i) =>
-      h(
-        "span",
-        { "--c": lineOf.get(i) || "#9198a1" },
-        parts.map(([s, k]) => (k ? h("span", { class: `xp-${k}` }, s) : s))
-      )
-    );
-    const code = h("div", { class: "xp-code" }, h("pre", {}, lines));
-    const stations = ST.map(([k, b, s, c], i) => h("div", { class: "xp-st", "--c": c, style: { left: `${i * COL}px` } }, h("i", {}, k), h("b", {}, b), h("small", {}, s)));
-    const flow = h(
-      "div",
-      { class: "xp-flow" },
-      Y.map((y, v) => h("div", { class: "xp-lane", "--c": v ? "var(--b)" : "var(--a)", style: { top: `${y}px` } })),
-      stations
-    );
-
+    // illustrative, synthetic runs per variant: LLM requests (grader:execution-step-count), failed tool calls (grader:tool-failure-count), eval:explained answers
     const VAR = [
-      ["A", "detailed", "control", "var(--a)"],
-      ["B", "concise", "candidate", "var(--b)"],
+      { v: "A", name: "detailed", role: "control", c: "var(--a)", req: [27, 29, 30, 31, 31, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 38, 39, 40, 42, 45], fail: [3, 2, 2, 1, 3, 2, 1, 2, 4, 2, 1, 3, 2, 2, 1, 3, 2, 1, 2, 1], yes: 19, first: [0, 1, 2] },
+      { v: "B", name: "concise", role: "candidate", c: "var(--b)", req: [14, 15, 17, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 25, 26, 28, 30, 33], fail: [11, 10, 9, 9, 8, 8, 7, 7, 7, 6, 6, 5, 5, 4, 4, 4, 3, 3, 2, 2], yes: 18, first: [19, 18, 17] },
     ];
-    const rows = VAR.map(([v, name, role, c]) => {
-      const cells = Array.from({ length: N }, () => h("b"));
-      const rate = h("div", { class: "xp-rate" }, "—");
-      return { el: h("div", { class: "xp-row" }, h("i", { "data-v": v, "--c": c }, name, h("small", {}, role)), h("div", { class: "xp-cells" }, cells), rate), cells, rate };
-    });
-    const pill = h("span", { class: "xp-pill" }),
-      delta = h("b"),
-      pval = h("b"),
-      guard = h("span"),
-      dec = h("div", { class: "xp-dec" }),
-      why = h("div", { class: "xp-why" });
-    const an = h(
-      "div",
-      { class: "xp-an" },
-      h("div", { class: "xp-an-h" }, h("span", {}, "gh aw experiments analyze fix-bot"), pill),
-      rows.map(r => r.el),
-      h("div", { class: "xp-m" }, h("span", {}, "primary ", h("b", {}, "eval:focused"), " Δ ", delta), h("span", {}, pval)),
-      h("div", { class: "xp-m" }, h("span", {}, "guardrail ", h("b", {}, "grader:tool-success-rate ≥ 0.95")), guard),
-      why,
-      dec
-    );
-    const sec = h(
-      "section",
-      { class: "slide xp" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Is the agent getting better?"), h("h2", {}, letters("Experiments, "), letters("graders & evals", "l-grad"))),
-      flow,
-      code,
-      an
-    );
+    const N = 20,
+      FAIL = 5,
+      EXPL = 0.9,
+      LO = 10,
+      PX = 21,
+      X0 = 190,
+      DOT = 32,
+      BASE = [212, 392],
+      LAST = 3;
+    const CODE = [
+      [["graders", "k"], [":"]],
+      [["  "], ["execution-step-count", "k"], [": {}"]],
+      [["  "], ["tool-failure-count", "k"], [": {}"]],
+      [["evals", "k"], [":"]],
+      [["  - "], ["id", "k"], [": "], ["explained", "s"]],
+      [["    "], ["question", "k"], [": Does the PR explain the fix?"]],
+      [["experiments", "k"], [":"]],
+      [["  "], ["prompt_style", "k"], [":"]],
+      [["    "], ["variants", "k"], [": [detailed, concise]"]],
+      [["    "], ["metric", "k"], [": "], ["grader:execution-step-count", "s"]],
+      [["    "], ["guardrail_metrics", "k"], [":"]],
+      [["      - "], ["name", "k"], [": "], ["eval:explained", "s"]],
+      [["        "], ["threshold", "k"], [": "], ['">=0.90"', "s"]],
+      [["      - "], ["name", "k"], [": "], ["grader:tool-failure-count", "s"]],
+      [["        "], ["threshold", "k"], [": "], ['"<=5"', "s"]],
+      [["    "], ["min_samples", "k"], [": "], ["20", "n"]],
+      [["    "], ["analysis_type", "k"], [": mann_whitney"]],
+      [["---"]],
+      [["Write a "], ["${{ experiments.prompt_style }}", "s"], [" fix."]],
+    ];
+    // frontmatter lines each step acts on: assign, collect, compare, guard
+    const LIT = [
+      [6, 7, 8, 17, 18],
+      [0, 1, 9, 15],
+      [9, 16],
+      [2, 3, 4, 5, 10, 11, 12, 13, 14],
+    ];
+    const lines = CODE.map(parts => h("span", {}, parts.map(([s, k]) => (k ? h("span", { class: `xp-${k}` }, s) : s))));
+    const code = h("div", { class: "xp-code" }, h("div", { class: "xp-file" }, "fix-bot.md"), h("pre", {}, lines));
 
-    // two-sided two-proportion z-test, the analyzer's test for yes/no metrics
+    const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+    const xOf = v => X0 + (v - LO) * PX;
+    // two-sided Mann–Whitney U with tie correction (normal approximation), as the analyzer computes it
     const erf = x => {
       const s = Math.sign(x),
         a = Math.abs(x),
         k = 1 / (1 + 0.3275911 * a);
       return s * (1 - ((((1.061405429 * k - 1.453152027) * k + 1.421413741) * k - 0.284496736) * k + 0.254829592) * k * Math.exp(-a * a));
     };
-    const pTwo = (y1, n1, y2, n2) => {
-      const p = (y1 + y2) / (n1 + n2),
-        se = Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2));
-      return se ? 1 - erf(Math.abs(y2 / n2 - y1 / n1) / se / Math.SQRT2) : 1;
-    };
-    // illustrative outcomes: the totals are fixed (A 14/25, B 22/25 focused); the order is shuffled every cycle
-    const deal = yes => {
-      const a = Array.from({ length: N }, (_, i) => i < yes);
-      for (let i = N - 1; i > 0; i--) {
-        const j = (Math.random() * (i + 1)) | 0;
-        [a[i], a[j]] = [a[j], a[i]];
+    const mannWhitney = (c, v) => {
+      const r = [...c.map(x => [x, 0]), ...v.map(x => [x, 1])].sort((p, q) => p[0] - q[0]);
+      let sum = 0,
+        tie = 0;
+      for (let s = 0; s < r.length; ) {
+        let e = s + 1;
+        while (e < r.length && r[e][0] === r[s][0]) e++;
+        for (let i = s; i < e; i++) if (r[i][1]) sum += (s + 1 + e) / 2;
+        tie += (e - s) ** 3 - (e - s);
+        s = e;
       }
-      return a;
+      const n1 = c.length,
+        n2 = v.length,
+        n = n1 + n2,
+        z = (sum - (n2 * (n2 + 1)) / 2 - (n1 * n2) / 2) / Math.sqrt(((n1 * n2) / 12) * (n + 1 - tie / (n * (n - 1))));
+      return 1 - erf(Math.abs(z) / Math.SQRT2);
     };
+    const M = VAR.map(d => mean(d.req)),
+      F = VAR.map(d => mean(d.fail)),
+      E = VAR.map(d => d.yes / N),
+      P = mannWhitney(VAR[0].req, VAR[1].req),
+      REL = (M[1] - M[0]) / M[0];
 
-    let t0 = 0,
-      cycle = 0,
-      runs = [],
-      spawned = 0,
-      nextAt = 0,
-      no = 0,
-      used = [0, 0],
-      got = [[], []],
-      ts = [[], []],
-      answers = [],
-      doneAt = 0,
-      ready = false,
-      promoted = false,
-      lit = [],
-      hot = [];
-    const flash = (i, t) => {
-      hot[i] = t;
-      stations[i].classList.add("hot");
-      for (const l of ST[i][4]) {
-        lit[l] = t;
-        lines[l].classList.add("on");
-      }
-    };
-    const fmt = v => `${Math.round(v * 100)}%`;
-    const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
-    const refresh = () => {
-      const n = Math.min(got[0].length, got[1].length);
-      pill.textContent = ready ? "READY" : `COLLECTING ${n}/${N}`;
+    // arrival order: least-used assignment alternates the variants; each variant's own order is a fixed shuffle
+    const order = d => [...d.first, ...Array.from({ length: N }, (_, i) => (i * 7) % N).filter(i => !d.first.includes(i))];
+    const runs = [];
+    const stack = [{}, {}];
+    const ord = VAR.map(order);
+    for (let i = 0; i < N; i++)
+      VAR.forEach((d, v) => {
+        const k = ord[v][i],
+          val = d.req[k],
+          bin = Math.floor(val / 2),
+          s = (stack[v][bin] = (stack[v][bin] || 0) + 1) - 1,
+          x = xOf(bin * 2 + 1),
+          bad = d.fail[k] > FAIL;
+        const el = h("i", { class: `xp-dot${bad ? " bad" : ""}`, "--c": d.c, style: { left: `${x - 15}px`, top: `${BASE[v] - (s + 1) * DOT + 2}px` } });
+        runs.push({ el, v, val });
+      });
+
+    const pill = h("span", { class: "xp-pill" });
+    const mu = VAR.map((d, v) => {
+      const val = h("em");
+      return { el: h("div", { class: "xp-mu", "--c": d.c, style: { top: `${BASE[v] - 136}px` } }), val };
+    });
+    const rowLab = VAR.map((d, v) => h("div", { class: "xp-lab", "data-v": d.v, "--c": d.c, style: { top: `${BASE[v] - 128}px` } }, h("b", {}, d.name), h("small", {}, d.role), h("small", { class: "xp-mean" }, "mean ", mu[v].val)));
+    const ticks = [10, 20, 30, 40, 50].map(v => h("span", { style: { left: `${xOf(v)}px` } }, String(v)));
+    const dArrow = h("div", { class: "xp-d", style: { left: `${xOf(M[1])}px`, width: `${xOf(M[0]) - xOf(M[1])}px` } });
+    const dLab = h("div", { class: "xp-dl", style: { left: `${xOf(M[0]) + 16}px` } }, h("b", {}, `${Math.round(REL * 100)}%`.replace("-", "−"), " LLM requests"), h("br"), `Mann–Whitney p ${P < 0.001 ? "< 0.001" : `= ${P.toFixed(3)}`}`);
+    const chart = h(
+      "div",
+      { class: "xp-ch" },
+      h("div", { class: "xp-an-h" }, h("span", {}, "gh aw experiments analyze fix-bot"), pill),
+      rowLab,
+      mu.map(m => m.el),
+      runs.map(r => r.el),
+      dArrow,
+      dLab,
+      h("div", { class: "xp-ax" }, ticks),
+      h("div", { class: "xp-axl" }, "LLM requests per run · ", h("b", {}, "grader:execution-step-count"), " · fewer is better")
+    );
+
+    const ok = pass => h("em", { class: pass ? "ok" : "ko" }, pass ? "✓" : "✗");
+    const GR = [
+      ["eval:explained", "≥ 0.90 YES", E.map(e => [e.toFixed(2), e >= EXPL])],
+      ["grader:tool-failure-count", "≤ 5 per run, mean", F.map(f => [f.toFixed(1), f <= FAIL])],
+    ];
+    const verdict = h("div", { class: "xp-dec" }, h("span", { class: "xp-pro" }, "PROMOTE?"), h("b", {}), h("small", {}));
+    const guard = h(
+      "div",
+      { class: "xp-gr" },
+      h("div", { class: "xp-gh" }, h("span", {}, "mandatory guardrails"), ...VAR.map(d => h("span", { "data-v": d.v, "--c": d.c }, d.name))),
+      GR.map(([name, rule, vals]) => h("div", { class: "xp-gl" }, h("span", {}, h("b", {}, name), h("small", {}, rule)), ...vals.map(([t, pass]) => h("span", { class: `xp-gv${pass ? "" : " fail"}` }, t, ok(pass))))),
+      verdict
+    );
+    const key = h(
+      "div",
+      { class: "xp-key" },
+      h("span", {}, h("i", { class: "xp-dot", "--c": "#d1d7e0" }), "one run, scored by a grader"),
+      h("span", {}, h("i", { class: "xp-kmu" }), "variant mean, live as runs land"),
+      h("span", { class: "xp-kbad" }, h("i", { class: "xp-dot bad", "--c": "var(--b)" }), "run with more than 5 failed tool calls"),
+      h("span", { class: "xp-ill" }, "ILLUSTRATIVE · synthetic runs")
+    );
+    const sec = h(
+      "section",
+      { class: "slide xp" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "How do we know a change made it better?"), h("h2", {}, letters("Runs pick a winner. "), letters("Guardrails can veto it.", "l-grad"))),
+      code,
+      chart,
+      guard,
+      key
+    );
+
+    let st = 0,
+      landed = 0,
+      t0 = 0;
+    const counts = () => [0, 1].map(v => runs.slice(0, landed).filter(r => r.v === v).length);
+    const paint = () => {
+      const n = counts();
+      const ready = Math.min(...n) >= N;
+      pill.textContent = ready ? `READY ${N}/${N}` : `COLLECTING ${Math.min(...n)}/${N}`;
       pill.classList.toggle("ready", ready);
-      const r = got.map(g => (g.length ? g.filter(Boolean).length / g.length : null));
-      rows.forEach((row, v) => (row.rate.textContent = r[v] == null ? "—" : fmt(r[v])));
-      delta.textContent = r[0] != null && r[1] != null ? `${r[1] >= r[0] ? "+" : "−"}${Math.round(Math.abs(r[1] - r[0]) * 100)} pts` : "…";
-      pval.textContent = ready ? `p = ${pTwo(got[0].filter(Boolean).length, N, got[1].filter(Boolean).length, N).toFixed(3)} · two-proportion` : "p = …";
-      guard.replaceChildren(...VAR.map(([v], i) => (ts[i].length ? h("span", {}, `${v} `, h("b", {}, mean(ts[i]).toFixed(2)), " ", h("span", { class: "ok" }, mean(ts[i]) >= 0.95 ? "✓  " : "✗  ")) : `${v} …  `)));
+      mu.forEach((m, v) => {
+        const got = runs.slice(0, landed).filter(r => r.v === v);
+        m.el.classList.toggle("on", got.length > 0);
+        m.val.textContent = "–";
+        if (!got.length) return;
+        const a = mean(got.map(r => r.val));
+        m.el.style.left = `${xOf(a)}px`;
+        m.val.textContent = a.toFixed(1);
+      });
+      const [, b, sm] = verdict.children;
+      if (st >= LAST) ((b.textContent = "REJECT"), (sm.textContent = "guardrail_failed"));
+      else if (st === 2) ((b.textContent = ""), (sm.textContent = "primary metric alone"));
+      else if (ready) ((b.textContent = "?"), (sm.textContent = "ready to decide"));
+      else ((b.textContent = "EXTEND"), (sm.textContent = "insufficient_samples"));
     };
-    const reset = () => {
-      runs.forEach(r => r.el.remove());
-      runs = [];
-      spawned = no = doneAt = 0;
-      used = [0, 0];
-      got = [[], []];
-      ts = [[], []];
-      answers = [deal(14), deal(22)];
-      ready = promoted = false;
-      nextAt = 0;
-      rows.forEach(r => r.cells.forEach(c => (c.className = "")));
-      dec.className = "xp-dec";
-      dec.textContent = "EXTEND";
-      why.textContent = `Collecting: each variant needs ${N} usable runs.`;
-      refresh();
+    const land = (i, quiet) => {
+      runs[i].el.classList.add("in");
+      if (!quiet && i % 2 === 0 && i < 12) sfx.pop(runs[i].v ? 5 : 1);
     };
-    const spawn = (t, gap) => {
-      // least-used variant first; a tie is broken at random
-      const v = used[0] === used[1] ? (Math.random() < 0.5 ? 0 : 1) : used[0] < used[1] ? 0 : 1;
-      const k = used[v]++;
-      no += 1 + ((Math.random() * 3) | 0);
-      const em = h("em"),
-        u = h("u"),
-        el = h("div", { class: "xp-run" }, h("b", {}, "?"), h("span", {}, `#${no}`), em, u);
-      flow.append(el);
-      runs.push({ el, em, u, v, k, t, st: 0, yes: answers[v][k], g: v ? 0.94 + Math.random() * 0.06 : 0.93 + Math.random() * 0.06 });
-      flash(0, t);
-      if (gap > 500) sfx.pop(v ? 5 : 1);
-    };
-    const step = (r, t) => {
-      // each run waits at Assign for a second before it starts moving
-      const e = t - r.t,
-        x = Math.min(X1, X0 + Math.max(0, e - DWELL) * V),
-        u = Math.min(1, e / 420),
-        y = MID + (Y[r.v] - MID) * (1 - (1 - u) ** 3);
-      r.el.style.transform = `translate(${(x - CW / 2).toFixed(1)}px, ${(y - 23).toFixed(1)}px)`;
-      if (r.st < 1 && e > 120) {
-        r.st = 1;
-        r.el.classList.add(r.v ? "b" : "a");
-        r.el.firstChild.textContent = VAR[r.v][0];
-      }
-      if (r.st < 2 && x >= COL + 130) {
-        r.st = 2;
-        flash(1, t);
-      }
-      if (r.st < 3 && x >= 2 * COL + 130) {
-        r.st = 3;
-        r.em.textContent = r.g.toFixed(2);
-        flash(2, t);
-      }
-      if (r.st < 4 && x >= 3 * COL + 130) {
-        r.st = 4;
-        r.u.textContent = r.yes ? "YES" : "NO";
-        r.u.className = r.yes ? "yes" : "no";
-        flash(3, t);
-        if (cycle === 0 && no < 40) sfx.notify(!r.yes);
-      }
-      if (r.st < 5 && x >= X1) {
-        r.st = 5;
-        r.at = t;
-        r.el.classList.add("gone");
-        flash(4, t);
-        got[r.v].push(r.yes);
-        ts[r.v].push(r.g);
-        rows[r.v].cells[got[r.v].length - 1].className = r.yes ? "yes" : "no";
-        refresh();
-      }
-      return r.st < 5 || t - r.at < 300;
+    const show = (k, instant) => {
+      st = k;
+      sec.dataset.step = String(k);
+      sec.classList.toggle("inst", !!instant);
+      lines.forEach((l, i) => l.classList.toggle("on", LIT[k].includes(i)));
+      runs.forEach(r => r.el.classList.remove("in"));
+      landed = k === 0 || (k === 1 && !instant) ? 0 : runs.length;
+      for (let i = 0; i < landed; i++) land(i, true);
+      t0 = 0;
+      paint();
     };
 
     slides.push({
+      id: "experiments-graders-and-evals",
       group: "engineering",
       evidence: {
         kind: "yaml",
@@ -18917,48 +18913,42 @@
       key: "experiments",
       experimental: "experiments · graders",
       notes:
-        "What: Experimental, an illustrative, synthetic experiment: detailed versus concise prompts. Activation assigns each run a variant. Deterministic graders such as tool-success-rate score the session without a model call; JavaScript graders and model-asked evals can add more. gh aw experiments analyze waits for enough samples, runs a statistical test, checks guardrail metrics and recommends promote, reject, extend or inconclusive.\nWhy: You learn whether a change makes the agent better, not just different; promotion stays a reviewed change.\nWhen: Use it before rolling out a prompt or model change to a busy workflow.",
-      enter() {
-        t0 = cycle = 0;
-        lit = [];
-        hot = [];
-        lines.forEach(l => l.classList.remove("on"));
-        stations.forEach(s => s.classList.remove("hot"));
-        reset();
+        "What: Experimental, an illustrative, synthetic experiment that mirrors go-fan's real configuration: a detailed and a concise prompt, twenty runs each. Activation assigns each run the least-used variant; the deterministic grader execution-step-count counts its LLM requests without calling a model, so each dot is one run. gh aw experiments analyze waits for min_samples, then a Mann–Whitney test finds concise about a third cheaper. Mandatory guardrails then get a vote: the eval still finds 90% of pull requests explained, but concise averages six failed tool calls against a limit of five, and its cheapest runs are the ones whose tools failed. A failed mandatory guardrail overrides the primary win: REJECT, guardrail_failed.\nWhy: A change can win the metric you watch by breaking one you did not; guardrails turn that into a recorded rejection instead of a regression. The analyzer only recommends: promotion stays a reviewed change.\nWhen: Use it before rolling out a prompt or model change to a busy workflow; pick the primary metric for the goal and guard what must not get worse.",
+      enter(dir) {
+        show(dir < 0 ? LAST : 0, dir < 0 || CracktroDeck.reducedMotion());
+      },
+      steps: () => [st, LAST],
+      onNext() {
+        if (st >= LAST) return false;
+        // finish an unfinished collection first, so a press never skips the runs
+        if (st === 1 && landed < runs.length) {
+          show(1, true);
+          return true;
+        }
+        show(st + 1, CracktroDeck.reducedMotion());
+        if (st === 2) sfx.compile();
+        if (st === LAST) sfx.review();
+        return true;
+      },
+      onPrev() {
+        if (st <= 0) return false;
+        show(st - 1, true);
+        return true;
+      },
+      still() {
+        show(LAST, true);
       },
       tick(t) {
-        if (!t0) {
-          t0 = t;
-          nextAt = t + 900;
-        }
-        // runs start slowly so each step can be followed, then speed up
-        if (spawned < 2 * N && t >= nextAt) {
-          const gap = Math.max(480, 1800 * 0.86 ** spawned);
-          spawn(t, gap);
-          spawned++;
-          nextAt = t + gap;
-        }
-        runs = runs.filter(r => step(r, t) || (r.el.remove(), false));
-        lit.forEach((at, l) => at && t - at > 140 && ((lit[l] = 0), lines[l].classList.remove("on")));
-        hot.forEach((at, i) => at && t - at > 260 && ((hot[i] = 0), stations[i].classList.remove("hot")));
-        if (!doneAt && got[0].length + got[1].length === 2 * N) doneAt = t;
-        if (doneAt && !ready && t - doneAt > 400) {
-          ready = true;
-          refresh();
-          if (cycle === 0) sfx.touch();
-          sfx.compile();
-        }
-        if (doneAt && !promoted && t - doneAt > 1300) {
-          promoted = true;
-          dec.textContent = "PROMOTE concise";
-          dec.className = "xp-dec promote";
-          why.textContent = "The candidate wins on the primary metric and passes every guardrail.";
-          sfx.review();
-        }
-        if (doneAt && t - doneAt > 7500) {
-          cycle++;
-          reset();
-          nextAt = t + 600;
+        if (st !== 1 || landed >= runs.length) return;
+        if (!t0) t0 = t;
+        // runs land slowly enough to follow the first few, then speed up
+        const e = t - t0;
+        const due = e < 1800 ? Math.floor(e / 300) : 6 + Math.floor((e - 1800) / 90);
+        let moved = false;
+        while (landed < Math.min(runs.length, due + 1)) (land(landed, false), landed++, (moved = true));
+        if (moved) {
+          paint();
+          if (landed === runs.length) sfx.touch();
         }
       },
       el: sec,
