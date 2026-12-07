@@ -4,7 +4,7 @@ description: Build typed functional Koka models with algebraic effects and handl
 
 # Koka
 
-Read the shared rules in `.github/aw/formal-methods.md` first.
+Read the shared rules in `.github/aw/verification.md` first.
 
 Use [Koka](https://koka-lang.github.io/koka/doc/index.html) for typed functional
 models with algebraic effects/handlers, not as a substitute for model checking.

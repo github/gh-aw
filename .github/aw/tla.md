@@ -4,7 +4,7 @@ description: Run bounded TLA+/TLC model checks with the checksum-pinned runtime 
 
 # TLA+/TLC
 
-Read the shared rules in `.github/aw/formal-methods.md` first.
+Read the shared rules in `.github/aw/verification.md` first.
 
 Use TLA+/TLC for concurrency, retries, ordering, fairness, and progress. An
 exhausted finite model is not a proof of an unbounded implementation.

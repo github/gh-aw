@@ -4,7 +4,7 @@ description: Prove pure classification and algebraic properties with the pinned 
 
 # Lean 4
 
-Read the shared rules in `.github/aw/formal-methods.md` first.
+Read the shared rules in `.github/aw/verification.md` first.
 
 Use Lean 4 for classification, algebra, and unbounded predicates. Complement,
 do not replace, TLA+ for outcomes: Lean covers pure classification; TLA+ retains

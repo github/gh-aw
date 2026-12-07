@@ -318,8 +318,8 @@ name: pr-w3c-specification-writer
 description: Proposes directly affected specification updates using the repository's canonical W3C specification writer guidance
 ---
 
-Read `.github/agents/w3c-specification-writer.agent.md` from the trusted workflow
-configuration restored in the checkout and follow its W3C writing conventions.
+Read `.github/aw/specification.md` from the trusted workflow configuration
+restored in the checkout and follow its W3C specification format.
 This adapter has a distinct name so restoring it cannot overwrite that canonical
 agent file.
 Propose only the parent-approved, evidenced specification updates. Preserve

@@ -34,4 +34,4 @@ still need their own C compiler and headers. This fragment does not grant
 shell tools, network access, or safe outputs.
 -->
 
-{{#import .github/aw/formal-methods-koka.md}}
+{{#import .github/aw/koka.md}}

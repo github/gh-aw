@@ -911,7 +911,7 @@ The repository-owned [installer](../../.github/scripts/install_tla_runtime.sh)
 uses the same pin. Its digest matches the prior work-queue pin, and the verified
 bytes match the v1.7.4 publisher's historical SHA-1; SHA-256, not SHA-1, enforces
 installation integrity. The apparent v1.8.0 release is a rolling build and is
-not the supported runtime. See the [runtime provenance contract](../../.github/aw/formal-methods-tla.md)
+not the supported runtime. See the [runtime provenance contract](../../.github/aw/tla.md)
 for the publisher evidence and pinned Linux x64 Temurin JRE.
 
 Release URLs are not immutable: replacements must fail closed. Do not derive

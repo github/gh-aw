@@ -2,21 +2,22 @@
 description: Router for API contracts and reproducible formal-methods evidence with TypeSpec, Lean 4, TLA+/TLC, or Koka.
 ---
 
-# API contracts and formal methods
+# Verification
 
 Select the tool by the property, not by agent familiarity, then read only the
 matching guide:
 
 | Property | Select | Evidence boundary | Guide |
 |---|---|---|---|
-| API operations, payloads, errors, generated API surfaces | TypeSpec | Compiled contract and emitted schemas, not implementation behavior | `.github/aw/formal-methods-typespec.md` |
-| Classification, algebra, unbounded predicates | Lean 4 | Kernel proof of the model; separately test production correspondence | `.github/aw/formal-methods-lean.md` |
-| Concurrency, retries, ordering, fairness, progress | TLA+/TLC | Exhaustive finite exploration, not an unbounded implementation proof | `.github/aw/formal-methods-tla.md` |
-| Typed functional models with algebraic effects/handlers | Koka | Type/effect checks plus tested behavior, not model checking | `.github/aw/formal-methods-koka.md` |
+| API operations, payloads, errors, generated API surfaces | TypeSpec | Compiled contract and emitted schemas, not implementation behavior | `.github/aw/typespec.md` |
+| Classification, algebra, unbounded predicates | Lean 4 | Kernel proof of the model; separately test production correspondence | `.github/aw/lean.md` |
+| Concurrency, retries, ordering, fairness, progress | TLA+/TLC | Exhaustive finite exploration, not an unbounded implementation proof | `.github/aw/tla.md` |
+| Typed functional models with algebraic effects/handlers | Koka | Type/effect checks plus tested behavior, not model checking | `.github/aw/koka.md` |
 | Pure decisions in stateful protocols | Lean 4 and TLA+ | Lean decisions plus TLA+ temporal checks; no automatic bridge | Both guides |
 
 Use several tools only for distinct, complementary properties. Do not convert
 existing TLA+ temporal checks to another tool or migrate models wholesale.
+Write the prose specification these tools check per `.github/aw/specification.md`.
 
 ## Shared rules
 

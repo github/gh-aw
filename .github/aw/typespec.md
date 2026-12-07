@@ -4,7 +4,7 @@ description: Specify web APIs and data contracts in TypeSpec and generate OpenAP
 
 # TypeSpec API contracts
 
-Read the shared rules in `.github/aw/formal-methods.md` first.
+Read the shared rules in `.github/aw/verification.md` first.
 
 Use [TypeSpec](https://typespec.io/) `.tsp` files as the single source of truth
 for operations, routes, authentication, headers, inputs, outputs, and errors.
@@ -39,6 +39,10 @@ Install the locked toolchain and build from the repository root:
 npm ci --prefix specs/otel --ignore-scripts
 make spec-build
 ```
+
+Agentic workflows import `shared/typespec.md`, which runs the same locked install
+(Node.js 24) before the agent starts; consumers still allow `make spec-build`
+in `tools.bash`. Custom jobs need their own setup.
 
 `specs/otel/build_specs.mjs` discovers every `.tsp` file, compiles each
 independently with warnings as errors, and emits into `dist/specs/<path>/`:

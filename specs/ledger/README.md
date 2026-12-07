@@ -21,7 +21,7 @@ The witness reached reconciliation in six states. The finite model has no
 fairness or progress claim.
 
 From `specs/ledger`, run each configuration with the repository's
-[pinned Java and TLC tooling](../../.github/aw/formal-methods-tla.md), using a
+[pinned Java and TLC tooling](../../.github/aw/tla.md), using a
 fresh `-metadir` for each run:
 
 ```sh
@@ -99,7 +99,7 @@ and Git push behavior are tested separately and are not modeled by
 
 ## Reproduce
 
-Use the [pinned Java and TLA+ Tools v1.7.4](../../.github/aw/formal-methods-tla.md)
+Use the [pinned Java and TLA+ Tools v1.7.4](../../.github/aw/tla.md)
 installed outside the repository:
 
 ```sh
