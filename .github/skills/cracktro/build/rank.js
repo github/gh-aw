@@ -13,15 +13,19 @@ export const CRITERIA = Object.freeze({
   memorability: { weight: 1, nullable: false },
 });
 
+// Rubric version: bump it whenever the rubric (criteria, weights or anchors in story-rank.md) changes, so every stored
+// Rank judged under an older rubric stops being current without rehashing any fingerprint.
+export const RUBRIC = 1;
+
 // Field keys in canonical order; `total` is informational (rank.mjs recomputes it from `scores`).
-export const RANK_KEYS = Object.freeze(["total", "scores", "fingerprint", "ranked", "why", "fix"]);
-const REQUIRED = ["scores", "fingerprint", "ranked"];
+export const RANK_KEYS = Object.freeze(["total", "scores", "fingerprint", "rubric", "ranked", "why", "fix"]);
+const REQUIRED = ["scores", "fingerprint", "rubric", "ranked"];
 const LINE = /^\s*([a-z-]+)\s*:\s*(.*?)\s*$/;
 export const FINGERPRINT = /^[0-9a-f]{12}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * @typedef {{ total?: number, scores: Record<string, number | null>, fingerprint: string, ranked: string, why?: string, fix?: string }} Rank
+ * @typedef {{ total?: number, scores: Record<string, number | null>, fingerprint: string, rubric: number, ranked: string, why?: string, fix?: string }} Rank
  */
 
 // Weighted 0–100 score; null criteria leave the denominator.
@@ -84,10 +88,11 @@ export function parseRank(lines, { fail, heading, index }) {
   const absent = Object.keys(CRITERIA).filter(k => !(k in scores));
   if (absent.length) fail(get("scores").index, `missing Rank criteria for ${label}: ${absent.join(", ")}`);
   if (!FINGERPRINT.test(get("fingerprint").value)) fail(get("fingerprint").index, `Rank fingerprint for ${label} must be 12 lowercase hex characters (rank.mjs store writes it)`);
+  if (!/^[1-9]\d*$/.test(get("rubric").value)) fail(get("rubric").index, `Rank rubric for ${label} must be a positive integer (rank.mjs store writes it)`);
   if (!DATE.test(get("ranked").value)) fail(get("ranked").index, `Rank ranked for ${label} must be a YYYY-MM-DD date`);
 
   /** @type {Rank} */
-  const rank = { scores, fingerprint: get("fingerprint").value, ranked: get("ranked").value };
+  const rank = { scores, fingerprint: get("fingerprint").value, rubric: Number(get("rubric").value), ranked: get("ranked").value };
   if (raw.has("total")) {
     const t = Number(get("total").value);
     if (!Number.isFinite(t)) fail(get("total").index, `Rank total for ${label} must be a number`);
@@ -107,6 +112,7 @@ export function formatRank(/** @type {Rank} */ rank) {
       .map(k => `${k} ${rank.scores[k] ?? "-"}`)
       .join(", ")}`,
     `fingerprint: ${rank.fingerprint}`,
+    `rubric: ${rank.rubric}`,
     `ranked: ${rank.ranked}`,
   ];
   if (one(rank.why)) lines.push(`why: ${one(rank.why)}`);

@@ -40,6 +40,7 @@ animation: progressive-reveal
 total: 85.1
 scores: thesis 3, arc 2, focus 2, encoding 3, evidence -, voice 2, memorability 2
 fingerprint: 3f9c0a1b2d4e
+rubric: 1
 ranked: 2026-12-06
 why: One-line reason for the weakest criterion.
 fix: Recipe or technique to apply, plus a new action title.
@@ -53,7 +54,7 @@ fix: Recipe or technique to apply, plus a new action title.
 - **Captions**: the kiosk closed captions (C), also spoken by the voice (V): a short conversation between the two hosts in `tts/personas.md` (a GitHub developer-relations show: Host, then Builder) retelling the Summary, one `- ` list item per turn, at least two turns, alternating speakers (each turn a sentence or two). Public, plain text: no URLs, handles, slide numbers, real people or mascot names.
 - **Visualization** (optional, agent-only, never published): the implemented visualization as `key: value` lines with canonical ids from the skill's `visual-language.md`: `slide-type` (one), then comma lists, primary first: `analytical-intent`, `narrative-pattern`, `techniques`, `composition`, `animation`, `devices`; bespoke `techniques`, `composition` or `animation` values are `custom:<kebab-name>`; `continuity: <reason>` marks a deliberate repeat of the previous slide's technique. An indented line continues the previous key. Partial fields are allowed; a slide without the field is unclassified (unknown, not "no visualization"). The agent-guide slide index shows it as a `[viz: …]` tag, and `story/check.mjs --visuals` builds the visualization inventory from it.
 
-- **Rank** (optional, agent-only, never published): the slide's stored story rank (`story-rank.md` "Stored ranks"): `total`, `scores` (every rubric criterion 0–3, `-` for a null `evidence`), `fingerprint` (12 hex characters over the slide's `deck.js` block and its fields above), `ranked` (YYYY-MM-DD), optional `why` and `fix`. Only `story/rank.mjs store` writes it; a fingerprint that no longer matches marks the rank stale, so the next ranking judges that slide again.
+- **Rank** (optional, agent-only, never published): the slide's stored story rank (`story-rank.md` "Stored ranks"): `total`, `scores` (every rubric criterion 0–3, `-` for a null `evidence`), `fingerprint` (12 hex characters over the slide's `deck.js` block and its fields above), `rubric` (the rubric version judged under), `ranked` (YYYY-MM-DD), optional `why` and `fix`. Only `story/rank.mjs store` writes it; a fingerprint that no longer matches, or an older rubric, marks the rank stale, so the next ranking judges that slide again.
 
 A field's lines join with spaces, so long text may wrap. The skill's `build/slides.js` parses this file and fails, with the line number, on a malformed slide title, an invalid Id, an unknown, repeated, missing or out-of-order field, an empty Heading, Summary, keyword or caption turn, fewer than two caption turns, an unknown Notes value, Visualization key or id or Rank key or criterion, an out-of-range Rank score, or a duplicate. The docs build injects every slide into the talk page's JSON-LD (`hasPart`: position, name, description, keywords, `#<id>` URL); the deck's fuzzy search (`/`) reads keywords from there, and `docs/tests/talk.spec.ts` checks the deck's ids, headings and that metadata against this list. The build and dev server also generate `cracktro/captions.js` (`window.CracktroCaptions`) from the Captions fields; it is never committed, so the plain `python3 -m http.server` preview has no captions and kiosk CC falls back to each slide's notes.
 
@@ -1811,6 +1812,7 @@ agent loop, agentic loop, engine loop, tool calling, tool use, function calling,
 total: 81.8
 scores: thesis 2, arc 3, focus 1, encoding 3, evidence 3, voice 2, memorability 3
 fingerprint: 0999f455f815
+rubric: 1
 ranked: 2026-12-06
 why: Focus: ~265 words with loop code, transcript, ledger and toggles all competing at the last step; strong simulated run otherwise.
 fix: Code ↔ consequence split with progressive-reveal: reveal the cost ledger only at the Peak and mute the code; title 'Every turn resends the whole conversation, so verbose tool output is paid again'.
@@ -1841,6 +1843,7 @@ engines, Copilot, Claude, Codex, Gemini, models, providers, show evidence
 total: 68.2
 scores: thesis 2, arc 2, focus 3, encoding 2, evidence 2, voice 2, memorability 1
 fingerprint: cb23e0c76708
+rubric: 1
 ranked: 2026-12-06
 why: Memorability: repeats BYOK's engine/provider-swap message right next to it; slogan title rather than a finding.
 fix: Side-by-side race / strike-out in a Code ↔ consequence split: diff the two front-matter lines while the guardrail layers stay lit; title 'Two lines swap the agent; the guardrails don't move'.
@@ -1871,6 +1874,7 @@ BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, C
 total: 62.1
 scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: 2cce784c3c28
+rubric: 1
 ranked: 2026-12-06
 why: Focus: ~210 words across a six-layer stack, a credential flow and a code panel per scenario; four scenarios cycle without a Peak.
 fix: Boundary map with travelling packets: the key token travels secret→AWF proxy→provider and is stopped at the agent container; title 'Your key reaches the proxy, never the agent'.
@@ -1903,6 +1907,7 @@ Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist
 total: 63.6
 scores: thesis 1, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 26f5f0849593
+rubric: 1
 ranked: 2026-12-06
 why: Thesis: topic label; the finding ('every call stops here') is only a small kicker.
 fix: Boundary map with travelling packets: one allowed call, one dropped low-integrity item, one write turned into a proposal; title 'Every MCP call stops at the gateway first'.
@@ -1945,6 +1950,7 @@ devices: predict-reveal, perspective, direct-labels, highlight, evidence-drill
 total: 87.9
 scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 3, memorability 2
 fingerprint: 123a344f33b5
+rubric: 1
 ranked: 2026-12-07
 why: Evidence is the softest point: the synthetic ≈20× is labelled, but 'same answer' is asserted with no stated limit (index staleness, missed hits), and the qmd star badge and imports footer add noise around the peak.
 fix: Apply the data-stories §8 before/after recipe: add a muted 'assumes the index is current; a miss falls back to get' limit line beside ≈20×, and drop the star badge so the bar pair and big number carry the slide.
@@ -1977,6 +1983,7 @@ checkout, sparse checkout, sparse-checkout, shallow clone, fetch-depth, monorepo
 total: 69.7
 scores: thesis 1, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 0ef10f432f1d
+rubric: 1
 ranked: 2026-12-06
 why: Thesis: topic label; the counter-intuitive point (sparse trims the tree, not the download) is only in captions.
 fix: Code ↔ consequence split with the meters as zero-based bars vs full clone and the caveat step as Peak; title 'Sparse checkout trims the tree, not the download'.
@@ -2017,6 +2024,7 @@ devices: highlight, direct-labels, annotation, evidence-drill
 total: 84.8
 scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 2
 fingerprint: eb68e1b10f7b
+rubric: 1
 ranked: 2026-12-07
 why: Focus is the weakest point: the footer row of seven merge-rule chips (deep merge, union, once each, first wins, typed inputs, pinned, hash covers imports) plus six identical STALE · recompile badges compete with the Peak line '1 reviewed edit reaches 6 workflows', so the eye has ~25 small labels at the last step.
 fix: Apply the slide-patterns 'one accent, context muted' rule: move the merge-rule chips into Show evidence/notes, collapse the six STALE badges into one orange bracket on the workflow column, and retitle 'Review a part once; one edit reaches every workflow that imports it'.
@@ -2056,6 +2064,7 @@ devices: highlight, direct-labels, annotation
 total: 77.3
 scores: thesis 3, arc 3, focus 1, encoding 2, evidence 2, voice 3, memorability 2
 fingerprint: 4094c658fef0
+rubric: 1
 ranked: 2026-12-06
 why: Focus: ~230 words over stage cards, an org grid and a PR card at once.
 fix: Dense canvas grid for the --org fan-out with terse stage cards and the safe-update check as Peak; title 'One command upgrades every repository with one reviewable pull request'.
@@ -2096,6 +2105,7 @@ devices: highlight, annotation, direct-labels, evidence-drill
 total: 63.6
 scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
 fingerprint: e07f559f278a
+rubric: 1
 ranked: 2026-12-07
 why: Memorability: two dense text panels (PR timeline and session trace) read like the band's other trace slides, and the only peak, a thin wire from [/tdd] to skill.invoked, is easy to miss, so nothing surprises.
 fix: Use the visual-language highlight and staged-transition technique: dim the four unused skills to ghosts and make the wire from the review comment to the one invoked skill the single accented peak, retitled 'Five skills installed, one did the review'.
@@ -2122,6 +2132,7 @@ skills reviewer, metrics, OpenTelemetry, inventory, conflicts
 total: 57.6
 scores: thesis 1, arc 2, focus 1, encoding 2, evidence 3, voice 1, memorability 2
 fingerprint: 6db021f80a4e
+rubric: 1
 ranked: 2026-12-06
 why: Topic label; five dense panels (~211 words) compete; captions name no number although the 46% outcome is the Peak.
 fix: Funnel with evidence strip: comments → replied → code changed → resolved, accent 'any of these 46%'; title '46% of skill-cited review comments led to a reply, a change or a resolve'.
@@ -2152,6 +2163,7 @@ instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prom
 total: 66.7
 scores: thesis 1, arc 2, focus 1, encoding 3, evidence 3, voice 2, memorability 2
 fingerprint: 961efb0f39dd
+rubric: 1
 ranked: 2026-12-06
 why: Topic label; threshold chart, daily loop, monthly PR chart, totals and a prompt crowd one frame (~221 words).
 fix: Threshold story recipe alone: before bars past the 8,000-byte line tween under it, totals as an evidence strip; title 'A daily janitor pulls every contract under the 8,000-byte line'.
@@ -2182,6 +2194,7 @@ cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
 total: 86.4
 scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 3
 fingerprint: 9555d302d204
+rubric: 1
 ranked: 2026-12-06
 why: Anchor: hypothetical→measured morph with clear labels; title is a label and ~300 words crowd the All You Can Eat panel.
 fix: Hypothetical → measured morph recipe: split All You Can Eat to its own step and lead with the finding; title 'Daily schedules hash to their own off-peak minute, so runs never spike'.
@@ -2208,6 +2221,7 @@ schedule, heatmap, UTC, weekday, fleet, runs, load
 total: 86.4
 scores: thesis 2, arc 3, focus 3, encoding 3, evidence 2, voice 2, memorability 3
 fingerprint: 259c0103d9e1
+rubric: 1
 ranked: 2026-12-06
 why: Anchor: heat map with playhead, finding annotated on slide; measured label lacks the week's dates and source.
 fix: Heat map with playhead recipe: add period and source to the measured strip and say '17 per hour at most' in captions; title 'No midnight, no stampede: at most 17 of 144 daily runs in any hour'.
@@ -2238,6 +2252,7 @@ skip, gates, noop, skip-if, pre-activation, cheap checks, show evidence
 total: 72.7
 scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
 fingerprint: 0c3f5de213e3
+rubric: 1
 ranked: 2026-12-06
 why: Point-of-view title; seven gate cards read as an ordered list without volume, and 'illustrative' is not visible.
 fix: Funnel with evidence strip (labelled illustrative): events thinned at each gate so few reach the model; title 'Seven cheap gates run before any model is called'.
@@ -2268,6 +2283,7 @@ noop, no-op, hallucination, report_missing_tool, report_missing_data, report_inc
 total: 71.2
 scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 2, memorability 2
 fingerprint: 18a4873bfa02
+rubric: 1
 ranked: 2026-12-06
 why: Honest-vs-hallucinated contrast plus measured counts (n=712, period) is solid, but the surprise that report_incomplete (266) outnumbers noop (168) is never the peak and captions skip the numbers.
 fix: Side-by-side race / strike-out then Rescaled big number: strike the invented issue, then reveal the counts as a unit chart; retitle 'Two runs in three end honestly: noop or a reported gap'.
@@ -2308,6 +2324,7 @@ devices: highlight, direct-labels, evidence-drill
 total: 84.8
 scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 2
 fingerprint: 143473bb6bc0
+rubric: 1
 ranked: 2026-12-06
 why: Action title true at the end and lifetime bars encode the choice well; three text cards plus lifecycle strip crowd the last step and captions recite the cards.
 fix: Stepped timeline and crew clusters: keep the lifetime axis as the hero, fold card details into drill-ins; title 'Pick memory by how long state must live'.
@@ -2348,6 +2365,7 @@ devices: highlight, direct-labels, evidence-drill
 total: 87.7
 scores: thesis 3, arc 3, focus 2, encoding 3, evidence -, voice 2, memorability 2
 fingerprint: 0a32aaaa5a9e
+rubric: 1
 ranked: 2026-12-06
 why: Swimlane hand-off between run 41 and 42 makes the append-only rule visible; duplicated JSONL tables and captions reading the slide dilute it, and it shares the memory topic with its neighbour.
 fix: Swimlane hand-off loop: dim run 41 once run 42 replays, accent only record 4; retitle 'The agent asks, a trusted job writes, history never changes'.
@@ -2378,6 +2396,7 @@ request-continuation, request_continuation, safe outputs, durable, resume, check
 total: 61.4
 scores: thesis 2, arc 2, focus 1, encoding 2, evidence -, voice 2, memorability 2
 fingerprint: 3e7c5cad9a3b
+rubric: 1
 ranked: 2026-12-06
 why: Topic heading; run lanes, checkpoint, frontmatter, what-comes-back and audit panels all at full weight at once.
 fix: Trace across panels: step run 57 → checkpoint → run 58, demote frontmatter/audit to drill-ins; retitle 'Resume the session, not the side effects'.
@@ -2408,6 +2427,7 @@ dispatch, workflow_dispatch, chaining, orchestration, call workflow, show eviden
 total: 63.2
 scores: thesis 2, arc 2, focus 2, encoding 2, evidence -, voice 2, memorability 1
 fingerprint: 039d4af7b6d4
+rubric: 1
 ranked: 2026-12-06
 why: Three run boxes chained left-to-right mirror durable-execution's run 57→58 chain next door; no unexpected moment.
 fix: Boundary map with travelling packets: send typed inputs as packets crossing each run's token/firewall boundary; retitle 'Each hand-off crosses a boundary as data, never as instructions'.
@@ -2450,6 +2470,7 @@ devices: annotation, reference-line, evidence-drill
 total: 89.4
 scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 2
 fingerprint: d9aacaa4ca53
+rubric: 1
 ranked: 2026-12-07
 why: Focus and voice: six swimlanes, each with its own config key, plus a chart and a marker footer compete at the last step, and one caption recites the five swimlane options instead of adding perspective.
 fix: Keep the slope-contrast recipe but stage the swimlanes so each lights in turn while the blue line flattens, and replace the reciting caption with why each mechanism exists (replace, drop, expire, hide, stop).
@@ -2491,6 +2512,7 @@ devices: highlight, annotation, direct-labels
 total: 69.7
 scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
 fingerprint: 5ce336055ccf
+rubric: 1
 ranked: 2026-12-07
 why: The Peak 'Copilot, Claude, Codex or Pi: the lines look the same' is asserted, not shown: the listing has one engine (engineId copilot) and the same 139 words are on screen from step 0, so steps only shift highlights and the slide reads as a generic JSONL code listing like other band slides.
 fix: Use the visual-language small-multiples / before-after technique: start with four engine-native log snippets side by side that converge into the single aw_session.jsonl listing (the Peak), reveal the three readers last, and retitle 'Four engines, one log format: audit, graders and agents read the same lines'.
@@ -2530,6 +2552,7 @@ devices: highlight, direct-labels, evidence-drill
 total: 89.4
 scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
 fingerprint: 91a7a6152266
+rubric: 1
 ranked: 2026-12-06
 why: Concrete detective arc (logs → audit → jq finding → fix → audit-diff) with synthetic label and captions naming the cause; panels are text-dense and the run list is a table, not a drawing.
 fix: Trace across panels: draw run durations as bars so the short #1842 pops before the audit; title 'An agent traces a failed run to a one-line fix'.
@@ -2572,6 +2595,7 @@ continuity: a runs pill splits traffic 50/50 down two branches into the A and B 
 total: 95.5
 scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: 05c27cec93a2
+rubric: 1
 ranked: 2026-12-07
 why: Weakest is focus, and the heading also spoils the reveal. From step 1 the full title already says "Guardrails can veto the winner", so the predict-reveal (B WINS struck through, then REJECT) is announced before the data arrives. The 20-line fix-bot.md YAML panel (about 146 words visible) also competes with the dotplot for attention.
 fix: Apply a predict-reveal (data-stories.md §8 contrast/reveal). Show only "A/B test the agent." through the B WINS step, and add "Guardrails can veto the winner." in the accent hue at the REJECT step. Trim the YAML panel to the experiments and guardrail_metrics lines, with graders and evals folded to one line each.
@@ -2609,6 +2633,7 @@ devices: highlight, direct-labels, annotation, evidence-drill
 total: 95.5
 scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
 fingerprint: ae875cc2c442
+rubric: 1
 ranked: 2026-12-06
 why: Drillable unit chart by question with measured snapshot and a clear '0 of 77 call a model' peak; an explanatory sentence is printed on the slide.
 fix: Drillable unit chart by question: drop the printed intro sentence (voice carries it); keep title 'Grade the session, not just the answer'.
@@ -2645,6 +2670,7 @@ devices: highlight, direct-labels, annotation, evidence-drill
 total: 83.3
 scores: thesis 3, arc 2, focus 2, encoding 3, evidence 3, voice 2, memorability 2
 fingerprint: ac5a10fcb43d
+rubric: 1
 ranked: 2026-12-07
 why: Weakest is arc: step 0 already prints all seven outcome bands with their sub-labels (115 words) and the 164 ribbon is accent-blue from the start, so the four steps mostly add the callout instead of building toward the thin-ribbon Peak, and the callout repeats 164 already labelled beside the ribbon.
 fix: Apply the data-stories.md §8 progressive-reveal recipe to the sankey: step 0 shows only the 5,250 delivered bar, step 1 grows the muted rule-accepted and not-applicable flows, step 2 adds the hatched unknown, pending and rejected flows, and step 3 lights only the blue 164 ribbon with the 3.1% callout (drop the duplicate 164), under the action title “Only 3 in 100 delivered outputs were adopted by a person”.
@@ -2675,6 +2701,7 @@ value function, intent, goals, metrics, acceptance criteria, deterministic measu
 total: 71.2
 scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 2, memorability 2
 fingerprint: e3c91df9cc9f
+rubric: 1
 ranked: 2026-12-06
 why: Transform pipeline with highlighted phrases mapping to value fields is truthful and labelled illustrative, but the heading is a slogan and three panels arrive without a clear peak.
 fix: Transform pipeline: step Markdown → highlighted phrases fly to the four fields → lock icon freezes v1 as the peak; retitle 'Your workflow's own words define its value, frozen before results'.
@@ -2705,6 +2732,7 @@ attribution, pull request, acceptance, merge window, outcome measurement, surviv
 total: 66.7
 scores: thesis 2, arc 2, focus 1, encoding 2, evidence 3, voice 2, memorability 2
 fingerprint: 55e22bd36f72
+rubric: 1
 ranked: 2026-12-06
 why: Focus: 209 words; PR mock, four gate cards, daily dot chart and unit strip compete, so the 5 → 0 before/after change is small.
 fix: Before / after slope: reduce to the two windows (missing fields 5 → 0) with gates as check-marks along the PR timeline; retitle 'One pull request earns +5 only after every gate passes'.
@@ -2735,6 +2763,7 @@ historical replay, attribution window, pull requests, outcomes, survival, value 
 total: 77.3
 scores: thesis 2, arc 2, focus 2, encoding 3, evidence 3, voice 2, memorability 2
 fingerprint: f3186a209f0e
+rubric: 1
 ranked: 2026-12-06
 why: Frozen, scored for context: measured timeline with outcome line, windows and opened/merged bars is honest; topic heading and it repeats the previous slide's +5 punchline.
 fix: Milestone timeline (frozen, no remake): would retitle '44 PRs, 19 merged, but only one merge earns attributed value'.
@@ -3334,6 +3363,7 @@ pull requests, merge time, PR size, stats, Copilot, metrics
 total: 83.3
 scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 2
 fingerprint: f91432a1ebee
+rubric: 1
 ranked: 2026-12-06
 why: Anchor: measured distributions with medians by origin; heading is a label, the finding (51 min median) sits in the subtitle; captions never name it.
 fix: Distribution + median recipe: speak the 51 min peak in the caption; title 'Half of gh-aw PRs merge within 51 minutes'.

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Cracktro story rank: turns extracted slide records into review signals, validates judged rubric scores, ranks
 // slides by storytelling quality and stores the ranks in the slides file. Usage and rubric: ../story-rank.md.
-//   node rank.mjs signals --extract extract.json [--out records.json] [--slides FILE] [--deck deck.js]
+//   node rank.mjs signals --extract extract.json [--out records.json] [--fresh] [--slides FILE] [--deck deck.js]
 //   node rank.mjs rank --records records.json [--scores scores.json] [--worst 10] [--all] [--json out.json] [--slides FILE]
 //   node rank.mjs store --records records.json --scores scores.json [--date YYYY-MM-DD] [--slides FILE]
 // Exit 0 ok, 1 invalid input, 2 tool error.
@@ -12,9 +12,9 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { loadLayout } from "../build/layout.js";
 import { parseSlides } from "../build/slides.js";
-import { CRITERIA, formatRank, total } from "../build/rank.js";
+import { CRITERIA, RUBRIC, formatRank, total } from "../build/rank.js";
 
-export { CRITERIA, total };
+export { CRITERIA, RUBRIC, total };
 
 const words = t => (t ? String(t).trim().split(/\s+/).filter(Boolean).length : 0);
 const tokens = t => new Set(String(t).toLowerCase().match(/[a-z0-9]{4,}/g) || []);
@@ -52,7 +52,8 @@ export function flags(r, slide) {
   return f;
 }
 
-// Top-level slide blocks of the deck source: the two-space-indented `{` ... `}` sections that build slides.
+// Top-level slide blocks of the deck source: the two-space-indented `{` ... `}` sections that build slides. Shared
+// top-level helpers outside these blocks (repoWidget, kpi) are not hashed (story-rank.md "Stored ranks").
 export function deckBlocks(deck) {
   const blocks = [];
   let start = -1;
@@ -68,7 +69,8 @@ export function deckBlocks(deck) {
 }
 
 // The deck block holding a slide's code: the one containing most of its methods' exact source (rank-extract.js), ties
-// broken by its kicker text (remade slides share step engines). Unresolved probes fingerprint as their method source.
+// broken by its kicker text (remade slides share step engines). Null when no single block resolves: such a slide's
+// fingerprint cannot see edits to its block, so signals never marks it cached.
 export function sourceOf(blocks, probe) {
   if (!probe) return null;
   const { methods, kicker = null } = typeof probe === "object" && !Array.isArray(probe) ? probe : { methods: [probe].flat() };
@@ -76,7 +78,7 @@ export function sourceOf(blocks, probe) {
   const best = Math.max(0, ...hits);
   let found = best ? blocks.filter((_, i) => hits[i] === best) : [];
   if (found.length > 1 && kicker) found = found.filter(b => b.includes(kicker));
-  return found.length === 1 ? found[0] : methods.join("\n");
+  return found.length === 1 ? found[0] : null;
 }
 
 // A stored Rank is current while what the judge relied on is unchanged: the slide's code (sourceOf) and its slides-file
@@ -93,7 +95,9 @@ export function fingerprint(record, code) {
   return createHash("sha256").update(JSON.stringify(seen)).digest("hex").slice(0, 12);
 }
 
-export function signals(extract, slides, deck = "") {
+// `fresh` ignores every stored Rank (judge all slides again). A stored Rank is cached only when its fingerprint matches,
+// its rubric is the current RUBRIC and the slide's deck block resolved.
+export function signals(extract, slides, deck = "", { fresh = false } = {}) {
   const blocks = deckBlocks(deck);
   const byId = new Map(slides.map(s => [s.id, s]));
   const missing = slides.filter(s => !extract.some(r => r.id === s.id)).map(s => s.id);
@@ -119,8 +123,10 @@ export function signals(extract, slides, deck = "") {
       visualization: slide?.visualization ?? null,
       text: r.text,
     };
-    record.fingerprint = fingerprint(record, sourceOf(blocks, r.source));
-    record.cached = !!slide?.rank && slide.rank.fingerprint === record.fingerprint;
+    const code = sourceOf(blocks, r.source);
+    if (r.source && code === null) record.unresolved = true;
+    record.fingerprint = fingerprint(record, code);
+    record.cached = !fresh && !record.unresolved && !!slide?.rank && slide.rank.fingerprint === record.fingerprint && slide.rank.rubric === RUBRIC;
     return record;
   });
   return { records, missing };
@@ -215,19 +221,21 @@ export function main(argv = process.argv.slice(2), log = console.log) {
   const [cmd, ...rest] = argv;
   const { values: o } = parseArgs({
     args: rest,
-    options: { extract: { type: "string" }, out: { type: "string" }, records: { type: "string" }, scores: { type: "string" }, worst: { type: "string" }, json: { type: "string" }, slides: { type: "string" }, deck: { type: "string" }, all: { type: "boolean" }, date: { type: "string" } },
+    options: { extract: { type: "string" }, out: { type: "string" }, records: { type: "string" }, scores: { type: "string" }, worst: { type: "string" }, json: { type: "string" }, slides: { type: "string" }, deck: { type: "string" }, all: { type: "boolean" }, fresh: { type: "boolean" }, date: { type: "string" } },
   });
   const file = o.slides ?? loadLayout().slides;
   const load = () => parseSlides(readFileSync(file, "utf8"), String(file));
   if (cmd === "signals") {
     if (!o.extract) throw new Error("signals needs --extract FILE");
     const deck = readFileSync(o.deck ?? join(loadLayout().deck, "deck.js"), "utf8");
-    const { records, missing } = signals(read(o.extract), load(), deck);
+    const { records, missing } = signals(read(o.extract), load(), deck, { fresh: !!o.fresh });
     const out = JSON.stringify(records, null, 2);
     o.out ? writeFileSync(o.out, out + "\n") : log(out);
     const flagged = records.filter(r => r.flags.length);
     const judge = records.filter(r => r.kind === "slide" && !r.cached).map(r => r.id);
-    log(`${records.length} records, ${flagged.length} flagged, ${records.filter(r => r.cached).length} with a current stored Rank${missing.length ? `; not in the extract: ${missing.join(", ")}` : ""}`);
+    const unresolved = records.filter(r => r.unresolved).map(r => r.id);
+    log(`${records.length} records, ${flagged.length} flagged, ${records.filter(r => r.cached).length} with a current stored Rank${o.fresh ? " (--fresh: stored ranks ignored)" : ""}${missing.length ? `; not in the extract: ${missing.join(", ")}` : ""}`);
+    if (unresolved.length) log(`deck block not found (never cached): ${unresolved.join(", ")}`);
     log(judge.length ? `judge: ${judge.join(", ")}` : "judge: none (every slide has a current stored Rank)");
     return 0;
   }
@@ -251,7 +259,7 @@ export function main(argv = process.argv.slice(2), log = console.log) {
       const ranked = o.date ?? new Date().toISOString().slice(0, 10);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(ranked)) throw new Error(`--date must be YYYY-MM-DD, got ${ranked}`);
       const known = new Set(slides.map(s => s.id));
-      const ranks = new Map(fresh.filter(s => known.has(s.id)).map(s => [s.id, { scores: s.scores, fingerprint: byId.get(s.id).fingerprint, ranked, why: s.why, fix: s.fix }]));
+      const ranks = new Map(fresh.filter(s => known.has(s.id)).map(s => [s.id, { scores: s.scores, fingerprint: byId.get(s.id).fingerprint, rubric: RUBRIC, ranked, why: s.why, fix: s.fix }]));
       const text = writeRanks(readFileSync(file, "utf8"), ranks);
       parseSlides(text, String(file));
       writeFileSync(file, text);
@@ -264,7 +272,7 @@ export function main(argv = process.argv.slice(2), log = console.log) {
     if (o.json) writeFileSync(o.json, JSON.stringify(rows, null, 2) + "\n");
     return 0;
   }
-  log("usage: rank.mjs signals --extract FILE [--out FILE] [--slides FILE] [--deck FILE] | rank --records FILE [--scores FILE] [--worst N] [--all] [--json FILE] [--slides FILE] | store --records FILE --scores FILE [--date YYYY-MM-DD] [--slides FILE]");
+  log("usage: rank.mjs signals --extract FILE [--out FILE] [--fresh] [--slides FILE] [--deck FILE] | rank --records FILE [--scores FILE] [--worst N] [--all] [--json FILE] [--slides FILE] | store --records FILE --scores FILE [--date YYYY-MM-DD] [--slides FILE]");
   return cmd ? 1 : 0;
 }
 

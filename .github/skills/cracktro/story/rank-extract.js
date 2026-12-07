@@ -10,10 +10,9 @@
   const words = t => (t ? t.split(" ").length : 0);
   const NUM = /(?:^|[^\w#-])(\d[\d,.]*\s?(?:%|×|x\b|k\b|M\b|ms\b|s\b|min\b|h\b|d\b)?)/g;
   let run = null;
-  // Exact source text of the slide's first own method: rank.mjs finds the deck block containing it to fingerprint the
-  // slide's code (animated text differs between runs, code does not). Null for generated slides such as band headers.
   // Exact source of the slide's own methods plus its kicker text: rank.mjs finds the deck.js block holding them to
-  // fingerprint the slide's code
+  // fingerprint the slide's code (animated text differs between runs, code does not). Null for generated slides such
+  // as band headers.
   const probe = s => {
     const methods = [];
     for (const k of ["enter", "onNext", "onPrev", "tick", "steps", "onKey", "still"]) if (typeof s[k] === "function") methods.push(String(s[k]).slice(0, 400));
