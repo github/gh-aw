@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.19.0"
+version: "2.19.1"
 status: Draft
-publication_date: "2026-12-05"
+publication_date: "2026-12-07"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.19.0<br>
+**Version**: 2.19.1<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-05<br>
+**Publication Date**: 2026-12-07<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -488,6 +488,14 @@ supported raw logs. It MUST NOT combine these equivalent agent representations
 and count them as separate observations. Replicated firewall paths MUST select
 `sandbox/firewall/logs` before `sandbox/firewall/audit`, then supported legacy
 layouts; an existing empty authoritative file MUST suppress its older copy.
+Within each phase, dedicated proxy logs remain authoritative over
+`proxy-events.jsonl`: metadata-only `token_usage` and `model_routing` records in
+`proxy-events.jsonl` MUST NOT be promoted into `firewall.token_usage` or
+`firewall.model_routing`, and `firewall.upstream_error` records from
+`proxy-events.jsonl` MUST be suppressed whenever `upstream-errors.jsonl` is
+present in the same phase across supported firewall layouts. Unique events in
+`proxy-events.jsonl`, such as `firewall.steering` and lifecycle `firewall.event`
+records, MUST be retained.
 Distinct gateway streams and events MUST remain separate observations.
 
 For agent-phase OTel evidence, `otel.jsonl` takes precedence over
@@ -1494,11 +1502,17 @@ proxy) to `firewall.upstream_error`, retaining only `requestId`, `provider`,
 `errorType`, and `errorParam` that AWF extracted from the provider's error
 envelope. When no `upstream-errors.jsonl` exists across the agent firewall
 layouts (for example during `agent-output-fallback` recovery), the collector
-falls back to `agent/upstream-errors-fallback.jsonl`, accepting only allowlisted
-`UPSTREAM_ERROR_RESPONSE` records carrying a non-empty `request_id` and integer
-HTTP `status` (100-599); when `upstream-errors.jsonl` is present, the fallback
-file is ignored so merged downloads neither overwrite nor duplicate the full
-diagnostic. `firewall.model_routing` request records likewise retain `errorCode`,
+retains `firewall.upstream_error` events from `proxy-events.jsonl` and (outside
+protected session capture) falls back to `agent/upstream-errors-fallback.jsonl`,
+accepting only allowlisted `UPSTREAM_ERROR_RESPONSE` records carrying a
+non-empty `request_id` and integer HTTP `status` (100-599). Unmatched upstream
+errors from eligible sources are preserved, while overlapping `(request_id,
+status)` errors across `proxy-events.jsonl` and
+`agent/upstream-errors-fallback.jsonl` are emitted once from
+`proxy-events.jsonl`. When `upstream-errors.jsonl` is present in the same phase,
+both `proxy-events.jsonl` upstream errors and the fallback file are suppressed
+so merged downloads neither overwrite nor duplicate the full diagnostic.
+`firewall.model_routing` request records likewise retain `errorCode`,
 `errorType`, and `errorSource` (`upstream` or `awf`) from `error_code`,
 `error_type`, and `error_source`. Identifiers MUST match
 `^[A-Za-z0-9_.:-]{1,64}$`; other values are dropped, never truncated or recovered
@@ -3138,6 +3152,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.19.1 - Draft (2026-12-07)
+
+- Clarified per-phase firewall log source precedence over `proxy-events.jsonl` in T-UAS-058 and T-UAS-082: never promote stripped `token_usage` or `model_routing` entries from `proxy-events.jsonl`, suppress duplicate `firewall.upstream_error` entries when `upstream-errors.jsonl` is present in the same phase, preserve unique `proxy-events.jsonl` records such as `firewall.steering`, and deduplicate overlapping `(request_id, status)` entries across `proxy-events.jsonl` and `agent/upstream-errors-fallback.jsonl` when `upstream-errors.jsonl` is absent outside protected session capture.
+- Retained serialization-format version 1.
 
 ### Version 2.19.0 - Draft (2026-12-05)
 
