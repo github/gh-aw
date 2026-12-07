@@ -124,3 +124,5 @@
 {"id":"unified_report_created","question":"Was a unified security observability report created combining both data sources?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-05T16:16:48.397Z","runid":"47538744922"}
 {"id":"security_data_analyzed","question":"Did the agent analyze firewall traffic and DIFC integrity-filtered events for the reporting period?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-06T16:14:12.523Z","runid":"47669601607"}
 {"id":"unified_report_created","question":"Was a unified security observability report created combining both data sources?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-06T16:14:12.523Z","runid":"47669601607"}
+{"id":"security_data_analyzed","question":"Did the agent analyze firewall traffic and DIFC integrity-filtered events for the reporting period?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-07T16:42:41.436Z","runid":"47865569264"}
+{"id":"unified_report_created","question":"Was a unified security observability report created combining both data sources?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-07T16:42:41.436Z","runid":"47865569264"}
