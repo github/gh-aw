@@ -18,7 +18,7 @@ as validity predicates; it does not prove that the implementation refines them.
 
 Use Java 21 and the repository's checksum-pinned TLA+ Tools v1.7.4
 (TLC 2.19), following the
-[formal-methods runtime instructions](../../.github/aw/formal-methods.md).
+[formal-methods runtime instructions](../../.github/aw/tla.md).
 On macOS, the installer supports `--jar-only` with separately installed Java.
 The checker verifies the pinned jar digest before executing it.
 

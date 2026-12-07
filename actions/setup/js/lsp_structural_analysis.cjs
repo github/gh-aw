@@ -15,12 +15,13 @@ const DEADLINE_MS = 90000;
 /**
  * Roslyn needs more threads, memory, and time for a cold .NET start.
  * @typedef {{documentTimeoutMs: number, memory: string, pids: number, cpus: number, tmpfs: string}} SandboxBudget
- * @type {{default: SandboxBudget, go: SandboxBudget, typescript: SandboxBudget, csharp: SandboxBudget}}
+ * @type {{default: SandboxBudget, go: SandboxBudget, typescript: SandboxBudget, markdown: SandboxBudget, csharp: SandboxBudget}}
  */
 const SANDBOX_BUDGETS = {
   default: { documentTimeoutMs: 6000, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
   go: { documentTimeoutMs: 15000, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
   typescript: { documentTimeoutMs: 15000, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
+  markdown: { documentTimeoutMs: 15000, memory: "512m", pids: 64, cpus: 1, tmpfs: "32m" },
   csharp: { documentTimeoutMs: 29000, memory: "1536m", pids: 256, cpus: 2, tmpfs: "128m" },
 };
 /** Session hooks for servers that need protocol setup before a document is opened. */
@@ -35,6 +36,7 @@ const exec = promisify(execFile);
 function sandboxBudget(languageId) {
   if (languageId === "csharp") return SANDBOX_BUDGETS.csharp;
   if (languageId === "go") return SANDBOX_BUDGETS.go;
+  if (languageId === "markdown") return SANDBOX_BUDGETS.markdown;
   if (/^(?:typescript|javascript)(?:react)?$/.test(languageId)) return SANDBOX_BUDGETS.typescript;
   return SANDBOX_BUDGETS.default;
 }
@@ -204,30 +206,43 @@ async function analyzeTransfer(transfer, { languages, runnerTemp, goRoot, image 
   for (const batch of backends.values()) {
     /** @type {Partial<Record<"before"|"after", ReturnType<typeof startSandboxSession> | null>>} */
     const sessions = {};
+    /** @type {Partial<Record<"before"|"after", boolean>>} */
+    const retried = {};
     /** @param {"before"|"after"} phase @param {(typeof batch)[number]} entry @param {string} uri */
     const inspect = async (phase, { change, language }, uri) => {
       const side = change[phase];
       if (typeof side?.text !== "string" || !offline || change.before?.text === change.after?.text) return side;
-      const remaining = deadline - now();
-      if (remaining <= 0) {
-        exhaustedBudget = true;
-        return side;
-      }
-      const timeoutMs = Math.min(sandboxBudget(language.languageId).documentTimeoutMs, remaining);
-      if (sessions[phase] === undefined) {
-        try {
-          sessions[phase] = startSession(runnerTemp, goRoot, image, language, warn, timeoutMs);
-        } catch {
-          // A failed session does not trigger a cold start for every remaining file.
-          sessions[phase] = null;
-          warn("Offline structural analysis session could not be started; using textual fallback");
+      for (;;) {
+        const remaining = deadline - now();
+        if (remaining <= 0) {
+          exhaustedBudget = true;
+          return side;
         }
+        const timeoutMs = Math.min(sandboxBudget(language.languageId).documentTimeoutMs, remaining);
+        if (sessions[phase] === undefined) {
+          try {
+            sessions[phase] = startSession(runnerTemp, goRoot, image, language, warn, timeoutMs);
+          } catch {
+            // A failed session does not trigger a cold start for every remaining file.
+            sessions[phase] = null;
+            warn("Offline structural analysis session could not be started; using textual fallback");
+          }
+        }
+        const session = sessions[phase];
+        if (!session?.alive()) return side;
+        const evidence = await session.collect({ uri, languageId: language.languageId, text: side.text, timeoutMs });
+        if (session.alive()) return { ...side, ...evidence, uri };
+        const reason = session.stopReason() ?? "unknown reason";
+        if (reason === "LSP document deadline exceeded" && !retried[phase] && deadline - now() > 0) {
+          retried[phase] = true;
+          warn(`Offline structural analysis session timed out (${language.languageId}); retrying in a new session`);
+          await session.close();
+          sessions[phase] = undefined;
+          continue;
+        }
+        warn(`Offline structural analysis session stopped (${language.languageId}: ${reason}); using textual fallback for its remaining snapshots`);
+        return { ...side, ...evidence, uri };
       }
-      const session = sessions[phase];
-      if (!session?.alive()) return side;
-      const evidence = await session.collect({ uri, languageId: language.languageId, text: side.text, timeoutMs });
-      if (!session.alive()) warn(`Offline structural analysis session stopped (${language.languageId}: ${session.stopReason() ?? "unknown reason"}); using textual fallback for its remaining snapshots`);
-      return { ...side, ...evidence, uri };
     };
     try {
       for (const [index, entry] of batch.entries()) {

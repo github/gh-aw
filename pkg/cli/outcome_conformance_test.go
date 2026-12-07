@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,16 +16,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestOutcomeConformance(t *testing.T) {
-	var cases []struct {
-		Name      string                     `json:"name"`
-		Item      CreatedItemReport          `json:"item"`
-		Responses map[string]json.RawMessage `json:"responses"`
-		Errors    map[string]int             `json:"errors"`
-		Expected  OutcomeEvaluation          `json:"expected"`
-		ZeroTouch *bool                      `json:"zero_touch"`
-	}
+type outcomeConformanceCase struct {
+	Name      string                     `json:"name"`
+	Item      CreatedItemReport          `json:"item"`
+	Responses map[string]json.RawMessage `json:"responses"`
+	Errors    map[string]int             `json:"errors"`
+	Expected  OutcomeEvaluation          `json:"expected"`
+	ZeroTouch *bool                      `json:"zero_touch"`
+}
 
+func TestOutcomeConformance(t *testing.T) {
+	var cases []outcomeConformanceCase
 	content, err := os.ReadFile("testdata/outcome_conformance.json")
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(content, &cases))
@@ -35,6 +37,46 @@ func TestOutcomeConformance(t *testing.T) {
 	expectedCount, err := strconv.Atoi(string(countMatch[1]))
 	require.NoError(t, err)
 	require.Len(t, cases, expectedCount, "adoption fixture count must match specs/safe-output-lifecycle.md")
+	checkOutcomeConformance(t, cases)
+}
+
+// Lean remains optional for ordinary Go development; the pilot CI invokes the
+// verifier, which supplies a freshly computed oracle and requires this test.
+func TestOutcomeLeanDifferential(t *testing.T) {
+	path := os.Getenv("GH_AW_LEAN_ORACLE")
+	if path == "" {
+		t.Skip("run node specs/outcomes/lean/check.mjs to generate the Lean oracle")
+	}
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var cases []outcomeConformanceCase
+	require.NoError(t, json.Unmarshal(content, &cases))
+	require.NotEmpty(t, cases, "Lean must classify at least the shared corpus")
+	for _, tc := range cases {
+		require.NotNil(t, tc.ZeroTouch, "differential oracle must include zero-touch for %s", tc.Name)
+	}
+	checkOutcomeConformance(t, cases)
+}
+
+func TestOutcomeConformanceAPIErrors(t *testing.T) {
+	checkOutcomeConformance(t, []outcomeConformanceCase{
+		{
+			Name:     "primary 404 is deletion evidence",
+			Item:     CreatedItemReport{Type: "create_pull_request", Number: 1},
+			Errors:   map[string]int{"pulls/1": 404},
+			Expected: outcomeEvidence(OutcomeStatusRejected, EvidenceStrong, "deleted"),
+		},
+		{
+			Name:     "primary 503 is not deletion evidence",
+			Item:     CreatedItemReport{Type: "create_pull_request", Number: 1},
+			Errors:   map[string]int{"pulls/1": 503},
+			Expected: outcomeEvidence(OutcomeStatusError, EvidenceWeak, "evaluation_error"),
+		},
+	})
+}
+
+func checkOutcomeConformance(t *testing.T, cases []outcomeConformanceCase) {
+	t.Helper()
 	oldGet, oldArray := outcomeEvidenceGHAPIGet, outcomeEvidenceGHAPIGetArray
 	oldPR, oldPRArray := outcomeEvalPRGHAPIGet, outcomeEvalPRGHAPIGetArray
 	oldClose, oldCloseArray := closeStickyGHAPIGet, closeStickyGHAPIGetArray
@@ -47,11 +89,12 @@ func TestOutcomeConformance(t *testing.T) {
 		outcomeUpdateGHAPIGet, outcomeReviewGHAPIGet, outcomeReviewGHAPIGetArray = oldUpdate, oldReview, oldReviewArray
 		genericOutcomeGHAPIGet, workflowOutcomeGHAPIGet = oldGeneric, oldWorkflow
 	})
-	for _, tc := range cases {
-		t.Run(tc.Name, func(t *testing.T) {
+	for index, tc := range cases {
+		t.Run(fmt.Sprintf("fixture-%03d", index), func(t *testing.T) {
+			t.Logf("oracle fixture: %s", tc.Name)
 			read := func(endpoint string, target any) error {
 				if status := tc.Errors[endpoint]; status != 0 {
-					return fmt.Errorf("HTTP %d Not Found", status)
+					return fmt.Errorf("HTTP %d %s", status, http.StatusText(status))
 				}
 				raw, ok := tc.Responses[endpoint]
 				if !ok {
@@ -60,7 +103,7 @@ func TestOutcomeConformance(t *testing.T) {
 				return json.Unmarshal(raw, target)
 			}
 			get := func(_ context.Context, endpoint, repo string) (map[string]any, error) {
-				if repo != "acme/repo" {
+				if repo != "acme/repo" || tc.Responses["repos/"+repo+"/"+endpoint] != nil {
 					endpoint = "repos/" + repo + "/" + endpoint
 				}
 				var value map[string]any

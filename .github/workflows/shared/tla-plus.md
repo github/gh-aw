@@ -30,4 +30,6 @@ The setup runs only on the configured default branch, where the scripts and hash
 reviewed together; non-default refs skip setup instead of executing checkout-controlled copies.
 -->
 
-{{#import .github/aw/formal-methods.md}}
+{{#import .github/aw/verification.md}}
+
+{{#import .github/aw/tla.md}}
