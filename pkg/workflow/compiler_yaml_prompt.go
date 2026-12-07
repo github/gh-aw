@@ -15,7 +15,7 @@ import (
 
 var compilerYamlPromptLog = logger.New("workflow:compiler_yaml:prompt")
 
-var inlineBodyImportRe = regexp.MustCompile(`(?m)^([ \t]*\{\{#runtime-import[ \t]+)([^{}\r\n]+?)(\}\}[ \t]*\r?)$`)
+var inlineBodyImportRe = regexp.MustCompile(`(?m)^([ \t]*\{\{#runtime-import\??[ \t]+)([^{}\r\n]+?)(\}\}[ \t]*\r?)$`)
 var importSchemeRe = regexp.MustCompile(`(?i)^[a-z][a-z0-9+.-]*:`)
 var inlineImportRangeRe = regexp.MustCompile(`:\d+-\d+$`)
 
@@ -30,7 +30,7 @@ func normalizeInlineBodyImportPaths(content, markdownPath string) string {
 			return macro
 		}
 		target := strings.TrimSpace(parts[2])
-		if strings.HasPrefix(target, ".github/") || filepath.IsAbs(target) || strings.Contains(target, "://") || (importSchemeRe.MatchString(target) && !inlineImportRangeRe.MatchString(target)) {
+		if strings.HasPrefix(target, ".github/") || strings.HasPrefix(target, ".agents/") || filepath.IsAbs(target) || strings.Contains(target, "://") || (importSchemeRe.MatchString(target) && !inlineImportRangeRe.MatchString(target)) {
 			return macro
 		}
 		resolved, err := filepath.Rel(root, filepath.Join(filepath.Dir(markdownPath), target))

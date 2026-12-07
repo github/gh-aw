@@ -8,6 +8,7 @@ import substitutePlaceholders from "./substitute_placeholders.cjs";
 
 const { prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
 const { readMarkdownMetadata } = require("./markdown_metadata.cjs");
+const inlineBodyImportFixture = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, "../../../pkg/workflow/testdata/inline_body_import_paths.json"), "utf8"));
 const core = { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), setFailed: vi.fn(), setOutput: vi.fn() };
 global.core = core;
 const lazyFeaturesWithSafeOutputs = JSON.stringify({
@@ -339,26 +340,46 @@ describe("create_prompt", () => {
     await interpolatePrompt({ authorExpressions });
     expect(core.setFailed).not.toHaveBeenCalled();
     const prompt = fs.readFileSync(process.env.GH_AW_PROMPT, "utf8");
-    expect(prompt).toMatch(/# Task\nDo the task\.\n## Rules\nFollow these rules\.\nNested rule\.\n+## Output\nReport the result\./);
-    expect(prompt.match(/## Rules/g)).toHaveLength(priorImport ? 2 : 1);
+    expect(prompt.match(/## Rules/g)).toHaveLength(1);
+    if (priorImport) {
+      expect(prompt.indexOf("## Rules")).toBeLessThan(prompt.indexOf("# Task"));
+    } else {
+      expect(prompt).toMatch(/# Task\nDo the task\.\n## Rules\nFollow these rules\.\nNested rule\.\n+## Output\nReport the result\./);
+    }
     expect(prompt).not.toContain("{{#runtime-import");
   });
 
-  it("resolves a body import relative to a nested workflow", async () => {
-    const workflows = path.join(tempDir, ".github", "workflows");
-    fs.mkdirSync(path.join(workflows, "team"), { recursive: true });
-    fs.writeFileSync(path.join(workflows, "team", "main.md"), "# Task\n{{#runtime-import rules.md}}\n## Output\n");
-    fs.writeFileSync(path.join(workflows, "team", "rules.md"), "Nested rules\n");
+  it("normalizes relative and repository-root imports in a nested workflow using shared fixtures", async () => {
+    const authorPath = path.join(tempDir, inlineBodyImportFixture.workflow);
+    fs.mkdirSync(path.dirname(authorPath), { recursive: true });
+    fs.writeFileSync(authorPath, `# Task\nDo the task.\n${inlineBodyImportFixture.cases.map(testCase => testCase.source).join("\n")}\n## Output\nReport the result.\n`);
+    for (const testCase of inlineBodyImportFixture.cases) {
+      const target = path.join(tempDir, testCase.target);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, `${testCase.content}\n`);
+    }
     Object.assign(process.env, {
       RUNNER_TEMP: tempDir,
       GITHUB_WORKSPACE: tempDir,
       GH_AW_PROMPT: path.join(tempDir, "gh-aw", "aw-prompts", "prompt.txt"),
-      GH_AW_PROMPT_CONFIG: JSON.stringify({ items: [{ author_file: ".github/workflows/team/main.md" }], body_imports_in_place: true }),
+      GH_AW_PROMPT_CONFIG: JSON.stringify({ items: [{ author_file: inlineBodyImportFixture.workflow }], body_imports_in_place: true }),
     });
     await main(core);
     await interpolatePrompt();
     expect(core.setFailed).not.toHaveBeenCalled();
-    expect(fs.readFileSync(process.env.GH_AW_PROMPT, "utf8")).toMatch(/# Task\nNested rules\n+## Output/);
+    const prompt = fs.readFileSync(process.env.GH_AW_PROMPT, "utf8");
+    const taskIndex = prompt.indexOf("# Task");
+    const outputIndex = prompt.indexOf("## Output");
+    expect(taskIndex).toBeGreaterThanOrEqual(0);
+    expect(outputIndex).toBeGreaterThan(taskIndex);
+    let previousImportIndex = taskIndex;
+    for (const testCase of inlineBodyImportFixture.cases) {
+      const importIndex = prompt.indexOf(testCase.content);
+      expect(importIndex).toBeGreaterThan(previousImportIndex);
+      expect(importIndex).toBeLessThan(outputIndex);
+      previousImportIndex = importIndex;
+    }
+    expect(prompt).not.toContain("{{#runtime-import");
   });
 
   it.each(["true", "false"])("shares author bindings with bounded local nested imports (%s)", async condition => {

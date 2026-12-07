@@ -134,24 +134,21 @@ function readAuthorPrompt(filename, env, bindings, protectValue, priorContent, b
   if (bodyImportsInPlace) {
     const authorDir = path.posix.dirname(filename.replace(/\\/g, "/"));
     content = transformAuthor(text =>
-      text.replace(/^([ \t]*\{\{#runtime-import[ \t]+)([^{}\r\n]+?)(\}\}[ \t]*\r?)$/gm, (match, prefix, target, suffix) => {
+      text.replace(/^([ \t]*\{\{#runtime-import\??[ \t]+)([^{}\r\n]+?)(\}\}[ \t]*\r?)$/gm, (match, prefix, target, suffix) => {
         const importPath = target.trim();
-        if (importPath.startsWith(".github/") || importPath.startsWith("/") || importPath.includes("://") || (/^[a-z][a-z0-9+.-]*:/i.test(importPath) && !/:\d+-\d+$/.test(importPath))) return match;
+        if (importPath.startsWith(".github/") || importPath.startsWith(".agents/") || importPath.startsWith("/") || importPath.includes("://") || (/^[a-z][a-z0-9+.-]*:/i.test(importPath) && !/:\d+-\d+$/.test(importPath))) return match;
         const resolved = path.posix.normalize(path.posix.join(authorDir, importPath));
         return resolved.startsWith(".github/") ? prefix + resolved + suffix : match;
       })
     );
   }
-  // Older lock files promote body imports into earlier compiler chunks.
   const importPattern = /\{\{#(?:runtime-import|import)\??(?:[ \t]+|[ \t]*:[ \t]*)([^{}]+)\}\}/g;
   const importKey = (/** @type {string} */ target) => {
     const range = target.trim().match(/^(.+?):(\d+)-(\d+)$/);
     return range ? resolveRuntimeImportKey(range[1], workspaceDir, Number(range[2]), Number(range[3])) : resolveRuntimeImportKey(target.trim(), workspaceDir);
   };
-  if (!bodyImportsInPlace) {
-    const priorImports = new Set([...priorContent.matchAll(importPattern)].map(match => importKey(match[1])));
-    content = transformAuthor(text => text.replace(importPattern, (match, target) => (priorImports.has(importKey(target)) ? "" : match)));
-  }
+  const priorImports = new Set([...priorContent.matchAll(importPattern)].map(match => importKey(match[1])));
+  content = transformAuthor(text => text.replace(importPattern, (match, target) => (priorImports.has(importKey(target)) ? "" : match)));
   content = transformAuthor(text => bindAuthorExpressions(text, bindings, env, protectValue));
   content = content.slice(1);
   return content.endsWith("\n") ? content : content + "\n";

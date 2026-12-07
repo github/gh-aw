@@ -5,9 +5,11 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/bom"
 	"github.com/github/gh-aw/pkg/stringutil"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -452,22 +454,20 @@ Generate the daily report.`
 		t.Fatalf("Failed to read generated lock file: %v", err)
 	}
 
-	lockContent := promptRenderPlan(t, string(content))
-
-	expectedEditorialMacro := "{{#runtime-import .github/shared/editorial.md}}"
-	if strings.Contains(lockContent, expectedEditorialMacro) {
-		t.Errorf("Unexpected separate body import %q in compiled prompt:\n%s",
-			expectedEditorialMacro, extractLockFileHeader(lockContent))
+	lockContent := string(content)
+	config, _ := promptRenderConfig(t, lockContent)
+	if !config.BodyImportsInPlace {
+		t.Fatal("Expected the author prompt to render body imports in place")
 	}
-
-	expectedMainMacro := "{{#author-prompt .github/workflows/daily-report.md}}"
-	if !strings.Contains(lockContent, expectedMainMacro) {
-		t.Errorf("Expected %q in compiled lock file prompt, but not found", expectedMainMacro)
+	if !strings.Contains(promptRenderPlan(t, lockContent), "{{#author-prompt .github/workflows/daily-report.md}}") {
+		t.Fatal("Expected the prompt render plan to load the workflow author source")
 	}
-	if !strings.Contains(string(content), "body_imports_in_place") {
-		t.Error("Expected author prompt configuration to preserve body imports")
-	}
-	if !strings.Contains(string(content), "#   Includes:\n#     - .github/shared/editorial.md") {
-		t.Error("Expected body import in the Includes manifest")
+	manifest := bom.Input{}
+	collectSBOMImports(&manifest, lockContent)
+	hasEditorialInclude := slices.ContainsFunc(manifest.Entries, func(entry bom.Entry) bool {
+		return entry.Name == ".github/shared/editorial.md" && entry.Kind == "include" && entry.Type == "file"
+	})
+	if !hasEditorialInclude {
+		t.Error("Expected the body import to remain in the Includes manifest")
 	}
 }

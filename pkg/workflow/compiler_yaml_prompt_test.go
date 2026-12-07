@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,9 +16,22 @@ import (
 
 func TestNormalizeInlineBodyImportPaths(t *testing.T) {
 	markdownPath := filepath.Join(t.TempDir(), ".github", "workflows", "team", "main.md")
-	input := "{{#runtime-import rules.md:2-4}}\n{{#runtime-import .github/shared.md}}\n{{#runtime-import? optional.md}}\n"
-	expected := "{{#runtime-import .github/workflows/team/rules.md:2-4}}\n{{#runtime-import .github/shared.md}}\n{{#runtime-import? optional.md}}\n"
-	require.Equal(t, expected, normalizeInlineBodyImportPaths(input, markdownPath))
+	fixtureBytes, err := os.ReadFile(filepath.Join("testdata", "inline_body_import_paths.json"))
+	require.NoError(t, err)
+	var fixture struct {
+		Cases []struct {
+			Name     string `json:"name"`
+			Source   string `json:"source"`
+			Expected string `json:"expected"`
+		} `json:"cases"`
+	}
+	require.NoError(t, json.Unmarshal(fixtureBytes, &fixture))
+	for _, testCase := range fixture.Cases {
+		t.Run(testCase.Name, func(t *testing.T) {
+			require.Equal(t, testCase.Expected, normalizeInlineBodyImportPaths(testCase.Source, markdownPath))
+		})
+	}
+	require.Equal(t, "{{#runtime-import .github/workflows/team/rules.md:2-4}}\n", normalizeInlineBodyImportPaths("{{#runtime-import rules.md:2-4}}\n", markdownPath))
 }
 
 func TestInlinePromptImportsStripConstantReferences(t *testing.T) {
