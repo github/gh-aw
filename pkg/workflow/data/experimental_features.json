@@ -90,7 +90,7 @@
       "docs": ["/experimental/trace-graders/"],
       "docs_group": true,
       "cracktro": [
-        { "slide": "Runs pick a winner. Guardrails can veto it.", "badge": "experiments · graders" },
+        { "slide": "A/B test the agent. Guardrails can veto the winner.", "badge": "experiments · graders" },
         { "slide": "Turn Intent into Value", "badge": "operational value" },
         { "slide": "Deliver · Accept · Attribute", "badge": "operational value" },
         { "slide": "From Delivery to Value", "badge": "operational value" },
@@ -103,7 +103,7 @@
       "name": "Experiments",
       "docs": ["/reference/experiments/"],
       "cracktro": [
-        { "slide": "Runs pick a winner. Guardrails can veto it.", "badge": "experiments · graders" },
+        { "slide": "A/B test the agent. Guardrails can veto the winner.", "badge": "experiments · graders" },
         { "slide": "Workflows evolve. Runs select.", "badge": "experiments · graders" }
       ]
     },
