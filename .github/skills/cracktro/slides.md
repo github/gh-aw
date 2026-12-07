@@ -1955,7 +1955,7 @@ composition: juxtaposed
 animation: progressive-reveal, staged-transition
 devices: highlight, direct-labels, annotation
 
-### Every review comment cites the pinned skill behind it {#skills}
+### Skills install on demand and show up in the session {#skills}
 
 #### Notes
 
@@ -1963,25 +1963,25 @@ illustrative
 
 #### Summary
 
-Team know-how travels with a workflow as skills: declared in front matter, pinned to a commit and installed before the agent starts; a triage sub-agent picks the ones that fit each pull request, and every review comment is tagged with the skill behind it, so advice traces back to an exact skill version.
+Team know-how travels with a workflow as skills: marking a pull request ready for review calls the skills reviewer, whose activation job installs its commit-pinned skills on demand for that run only; the unified agent session records which skills were installed and which one the agent actually used, next to the review comment it produced, and exports every event to OpenTelemetry; the next agent or a human then fixes the comment.
 
 #### Keywords
 
-skills, SKILL.md, pinned skills, commit pin, front matter, activation job, .github/skills, sub-agent, pr-triage, recommended_skills, triage, review comments, review comment tags, [/tdd], skill provenance, Matt Pocock Skills Reviewer, show evidence
+skills, SKILL.md, on-demand install, gh skill install, pinned skills, commit pin, activation job, .github/skills, ready_for_review, slash command, Matt Pocock Skills Reviewer, unified agent session, UAS, session trace, skill.inventory, skill.invoked, safe_output.result, OpenTelemetry, OTel, OTLP log records, gh-aw.session.event_type, pull request review comment, REQUEST_CHANGES, Copilot fix, resolved conversation, show evidence
 
 #### Captions
 
-- How does team know-how travel with a workflow? As skills: five lines of front matter, each pinned to a commit.
-- The activation job installs them before the agent starts, so nothing is fetched at run time.
-- For this bug fix, a triage sub-agent picks just two: diagnosing-bugs and tdd.
-- And the comment it leaves is tagged with the skill behind it. So does that know-how show up where work is judged?
+- How does team know-how travel with a workflow? As skills. Mark a pull request ready for review, and the Matt Pocock Skills Reviewer is called.
+- Its five skills install on demand, each pinned to a commit, for this run only.
+- The session records the skill the agent used, next to the review comment it produced, and exports both to OpenTelemetry.
+- Then the next agent, or a human, fixes it. So across many reviews, does that know-how show up where work is judged?
 
 #### Visualization
 
 slide-type: diagram
 analytical-intent: flow
 narrative-pattern: journey
-techniques: code-listing, custom:trace-wire, custom:review-comment-card
+techniques: code-listing, custom:pr-timeline, custom:trace-wire
 composition: juxtaposed
 animation: progressive-reveal, ambient
 devices: highlight, annotation, direct-labels, evidence-drill
