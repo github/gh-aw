@@ -32,10 +32,7 @@ func getLSPToToolsCodemod() Codemod {
 					return errors.New("cannot migrate top-level lsp alongside tools.lsp; move the legacy server definitions to tools.lsp.servers manually")
 				}
 				lspCodemodLog.Print("Migrating top-level LSP server definitions")
-				if err := f.Move(legacyPath, []string{"tools", "lsp", "servers"}); err != nil {
-					return err
-				}
-				return f.Set([]string{"tools", "lsp", "agent"}, true)
+				return f.Move(legacyPath, []string{"tools", "lsp", "servers"})
 			})
 		},
 	}

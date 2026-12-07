@@ -427,7 +427,7 @@ func (c *Compiler) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowD
 	yaml.WriteString("        run: |\n")
 	yaml.WriteString("          bash \"${RUNNER_TEMP}/gh-aw/actions/stop_mcp_gateway.sh\" \"$GATEWAY_PID\"\n")
 	if len(data.lspMCPExtensions) > 0 {
-		yaml.WriteString("      - name: Remove read-only LSP MCP source snapshot\n")
+		yaml.WriteString("      - name: Remove LSP MCP source snapshot\n")
 		yaml.WriteString("        if: always() && steps.capture_lsp_mcp_snapshot.outcome == 'success'\n")
 		yaml.WriteString("        run: rm -f -- \"" + lspMCPSnapshot + "\"\n")
 	}

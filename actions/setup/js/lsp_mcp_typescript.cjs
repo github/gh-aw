@@ -20,6 +20,7 @@ function launchOptions(toolRoot, scratch) {
     env: { HOME: scratch, TMPDIR: scratch, PATH: `${path.dirname(process.execPath)}:/usr/local/bin:/usr/bin:/bin` },
     initializationOptions: {
       disableAutomaticTypingAcquisition: true,
+      supportsMoveToFileCodeAction: true,
       tsserver: { path: `${toolRoot}/typescript/lib/tsserver.js` },
     },
   };

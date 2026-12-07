@@ -123,6 +123,18 @@ describe("require-parseInt-radix", () => {
           errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str.trim(), 10);` }] }],
         },
         {
+          code: `parseInt((a || b));`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt((a || b), 10);` }] }],
+        },
+        {
+          code: `async function f() { parseInt((await x)); }`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `async function f() { parseInt((await x), 10); }` }] }],
+        },
+        {
+          code: `parseInt(str,);`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt(str, 10,);` }] }],
+        },
+        {
           code: `parseInt((str),);`,
           errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `parseInt((str), 10,);` }] }],
         },
@@ -137,6 +149,10 @@ describe("require-parseInt-radix", () => {
         {
           code: `Number.parseInt(str);`,
           errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt(str, 10);` }] }],
+        },
+        {
+          code: `Number.parseInt((x));`,
+          errors: [{ messageId: "requireRadix", suggestions: [{ messageId: "addRadix10", output: `Number.parseInt((x), 10);` }] }],
         },
         {
           code: `Number["parseInt"](value);`,

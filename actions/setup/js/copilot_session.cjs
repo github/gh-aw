@@ -481,4 +481,4 @@ function copilotUsage(data) {
   return usage;
 }
 
-module.exports = { COPILOT_CONTENT_FILTER_MESSAGE, hasCopilotConversation, hasMalformedJsonl, copilotSessionContext, getCopilotMessageRefusal, deduplicateCopilotFallback, normalizeCopilotSession };
+module.exports = { CONTEXT_PURPOSES, COPILOT_CONTENT_FILTER_MESSAGE, hasCopilotConversation, hasMalformedJsonl, copilotSessionContext, getCopilotMessageRefusal, deduplicateCopilotFallback, normalizeCopilotSession };

@@ -28,6 +28,7 @@ func TestHealthFleetResumesLargeInventoryAndVerification(t *testing.T) {
 	for i := range 369 {
 		registry = append(registry, GitHubWorkflow{ID: int64(i + 1), Name: fmt.Sprintf("Workflow %03d", i), Path: fmt.Sprintf(".github/workflows/test-%03d.lock.yml", i), State: "active"})
 	}
+
 	for i := range 1200 {
 		run := workflowRunAPIResponse{ID: int64(i + 1), Path: registry[i%369].Path, Status: "completed",
 			Conclusion: "success", Event: "schedule", HeadBranch: "main", HeadSHA: sha, RunAttempt: 1,
@@ -164,3 +165,56 @@ func TestHealthFleetResumesLargeInventoryAndVerification(t *testing.T) {
 }
 
 const testHealthLockHeader = `# gh-aw-metadata: {"frontmatter_hash":"front","body_hash":"body","compiler_version":"test"}`
+
+func TestCollectHealthFleetInventoryScopesFilteredWorkflows(t *testing.T) {
+	oldGH := healthRunGH
+	t.Cleanup(func() { healthRunGH = oldGH })
+	start := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC)
+
+	t.Run("empty match skips inventory", func(t *testing.T) {
+		called := false
+		healthRunGH = func(context.Context, string, ...string) ([]byte, error) {
+			called = true
+			return nil, nil
+		}
+		state := &healthFleetState{
+			Features: []string{"system-prompt=lazy"},
+			Windows:  []healthFleetWindow{{Start: start.Unix(), End: start.Add(time.Hour).Unix(), Page: 1}},
+		}
+		collection := &HealthCollection{}
+
+		require.NoError(t, collectHealthFleetInventory(state, collection))
+		require.Empty(t, state.Windows)
+		require.False(t, called)
+	})
+
+	t.Run("nonempty match inventories by workflow ID", func(t *testing.T) {
+		calls := make(map[string]bool)
+		healthRunGH = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+			u, err := url.Parse(args[3])
+			require.NoError(t, err)
+			calls[u.Path] = true
+			return []byte(`{"total_count":0,"workflow_runs":[]}`), nil
+		}
+		state := &healthFleetState{
+			Features: []string{"system-prompt=lazy"},
+			Workflows: []GitHubWorkflow{
+				{ID: 42, Path: ".github/workflows/one.lock.yml", Name: "One"},
+				{ID: 43, Path: ".github/workflows/two.lock.yml", Name: "Two"},
+			},
+			Windows: []healthFleetWindow{{Start: start.Unix(), End: start.Add(time.Hour).Unix(), Page: 1}},
+			Runs:    make(map[int64]WorkflowRun),
+		}
+		collection := &HealthCollection{
+			Host: "github.com", repoOverride: "org/repo",
+			fleetResponses: make(map[string][]byte), APIRateLimit: &GitHubAPIRateLimitState{Remaining: 4000},
+		}
+
+		require.NoError(t, collectHealthFleetInventory(state, collection))
+		require.Empty(t, state.Windows)
+		require.Equal(t, map[string]bool{
+			"repos/org/repo/actions/workflows/42/runs": true,
+			"repos/org/repo/actions/workflows/43/runs": true,
+		}, calls)
+	})
+}
