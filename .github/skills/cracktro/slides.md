@@ -2390,7 +2390,7 @@ ranked: 2026-12-06
 why: Three run boxes chained left-to-right mirror durable-execution's run 57→58 chain next door; no unexpected moment.
 fix: Boundary map with travelling packets: send typed inputs as packets crossing each run's token/firewall boundary; retitle 'Each hand-off crosses a boundary as data, never as instructions'.
 
-### Ephemerals {#ephemerals}
+### Safe outputs expire so human attention does not {#ephemerals}
 
 #### Notes
 
@@ -2398,18 +2398,30 @@ illustrative
 
 #### Summary
 
-Safe outputs carry their own end, so old reports, discussions, comments and drafts close or collapse automatically and human attention is protected.
+Safe outputs can carry their own end: close-older, deduplicate-by-title, expires, hide-older-comments and stop-after close, drop or collapse stale agent output, so the items still asking for human attention stay few instead of piling up.
 
 #### Keywords
 
-expires, expiry, close, cleanup, hide, noise, show evidence
+ephemerals, expires, expiry, cleanup, close-older-issues, close-older-discussions, deduplicate-by-title, hide-older-comments, stop-after, agentics-maintenance, noise, notifications, human attention, illustrative, show evidence
 
 #### Captions
 
-- Good news for your notifications: some safe outputs now come with an expiry date.
-- Old reports, discussions, comments and drafts close or collapse automatically when their time is up.
-- So that means less clutter in everyone's inbox, then?
-- Exactly. Safe outputs carry their own end, and human attention is protected from the noise.
+- Who cleans up what agents leave behind? Here are three illustrative weeks where no output has an end date.
+- In this synthetic replay, nineteen reports, discussions, comments and drafts all stay open, and every one of them waits on a human.
+- So what changes when the same outputs carry their own end?
+- Close-older replaces the last report, duplicates are dropped, expires closes stale discussions and drafts, older comments are hidden, and stop-after ends the schedule.
+- And on day twenty-one, only four items still ask for attention. That is fifteen fewer.
+- Exactly. Safe outputs expire so human attention does not. But with this many agents at work, how do we see what every agent did?
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison
+narrative-pattern: contrast
+techniques: swimlane, line-chart, big-number
+composition: dashboard
+animation: playhead, staged-transition
+devices: annotation, reference-line, evidence-drill
 
 #### Rank
 
