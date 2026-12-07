@@ -32,6 +32,34 @@ var githubPackageRegistryDomains = []string{
 	"rubygems.pkg.github.com",
 }
 
+var githubTransportNetworkConfigs = []struct {
+	name    string
+	allowed []string
+	blocked []string
+}{
+	{name: "empty"},
+	{name: "node", allowed: []string{"node"}},
+	{name: "dotnet", allowed: []string{"dotnet"}},
+	{name: "java", allowed: []string{"java"}},
+	{name: "ruby", allowed: []string{"ruby"}},
+	{name: "blocked despite opt-in", allowed: []string{"node"}, blocked: []string{"pkg.github.com"}},
+}
+
+func assertGitHubTransportReachability(t *testing.T, allowed, blocked []string) {
+	t.Helper()
+	for _, host := range append([]string{"github.com", "api.github.com"}, githubPackageRegistryDomains...) {
+		reachable, denied := false, false
+		for _, rule := range allowed {
+			reachable = reachable || awfDomainAllowsHost(rule, host)
+		}
+		for _, rule := range blocked {
+			denied = denied || awfDomainAllowsHost(rule, host)
+		}
+		assert.Equal(t, len(blocked) == 0 || !slices.Contains(githubPackageRegistryDomains, host), reachable && !denied,
+			"host %s; allow=%v block=%v", host, allowed, blocked)
+	}
+}
+
 // AWF treats both bare domains and leading wildcards as suffix rules. Do not use
 // matchesDomain here: that helper intentionally has different classification semantics.
 func awfDomainAllowsHost(rule, host string) bool {
@@ -331,16 +359,7 @@ func TestGitHubTransportPackageRegistryException(t *testing.T) {
 		network := &NetworkPermissions{Allowed: []string{"github"}, Blocked: []string{"pkg.github.com"}}
 		allowed := GetAllowedDomains(network)
 		blocked := GetBlockedDomains(network)
-		for _, host := range append([]string{"github.com", "api.github.com"}, githubPackageRegistryDomains...) {
-			reachable, denied := false, false
-			for _, rule := range allowed {
-				reachable = reachable || awfDomainAllowsHost(rule, host)
-			}
-			for _, rule := range blocked {
-				denied = denied || awfDomainAllowsHost(rule, host)
-			}
-			assert.Equal(t, !slices.Contains(githubPackageRegistryDomains, host), reachable && !denied, host)
-		}
+		assertGitHubTransportReachability(t, allowed, blocked)
 	})
 }
 
@@ -370,18 +389,7 @@ func TestBehaviorEngineGitHubTransportEffectiveRules(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte(parts[1]), &frontmatter))
 			engine, err := NewBehaviorDefinedEngine(&frontmatter.Engine)
 			require.NoError(t, err)
-			for _, config := range []struct {
-				name    string
-				allowed []string
-				blocked []string
-			}{
-				{name: "empty"},
-				{name: "node", allowed: []string{"node"}},
-				{name: "dotnet", allowed: []string{"dotnet"}},
-				{name: "java", allowed: []string{"java"}},
-				{name: "ruby", allowed: []string{"ruby"}},
-				{name: "blocked despite opt-in", allowed: []string{"node"}, blocked: []string{"pkg.github.com"}},
-			} {
+			for _, config := range githubTransportNetworkConfigs {
 				t.Run(config.name, func(t *testing.T) {
 					data := &WorkflowData{
 						Model:              "copilot/auto",
@@ -393,23 +401,14 @@ func TestBehaviorEngineGitHubTransportEffectiveRules(t *testing.T) {
 					if len(config.allowed) == 0 {
 						assert.ElementsMatch(t, tt.expected, allowed)
 					} else {
-						assert.Contains(t, allowed, getEcosystemDomains(config.allowed[0])[0])
+						assert.Subset(t, allowed, getEcosystemDomains(config.allowed[0]))
 					}
 					var blocked []string
 					if len(config.blocked) > 0 {
 						blocked = firewallDomainRules(t, command, "blockDomains")
 						assert.Equal(t, config.blocked, blocked)
 					}
-					for _, host := range append([]string{"github.com", "api.github.com"}, githubPackageRegistryDomains...) {
-						reachable, denied := false, false
-						for _, rule := range allowed {
-							reachable = reachable || awfDomainAllowsHost(rule, host)
-						}
-						for _, rule := range blocked {
-							denied = denied || awfDomainAllowsHost(rule, host)
-						}
-						assert.Equal(t, len(config.blocked) == 0 || !slices.Contains(githubPackageRegistryDomains, host), reachable && !denied, host)
-					}
+					assertGitHubTransportReachability(t, allowed, blocked)
 				})
 			}
 		})

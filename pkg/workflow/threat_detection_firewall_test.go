@@ -364,18 +364,7 @@ func TestCopilotDetectionNpmRegistryOptIn(t *testing.T) {
 }
 
 func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
-	for _, tt := range []struct {
-		name    string
-		allowed []string
-		blocked []string
-	}{
-		{name: "empty"},
-		{name: "node", allowed: []string{"node"}},
-		{name: "dotnet", allowed: []string{"dotnet"}},
-		{name: "java", allowed: []string{"java"}},
-		{name: "ruby", allowed: []string{"ruby"}},
-		{name: "blocked despite opt-in", allowed: []string{"node"}, blocked: []string{"pkg.github.com"}},
-	} {
+	for _, tt := range githubTransportNetworkConfigs {
 		t.Run(tt.name, func(t *testing.T) {
 			data := &WorkflowData{
 				AI:                 "copilot",
@@ -399,18 +388,7 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 					t.Fatalf("block rules = %v, want %v", blocked, tt.blocked)
 				}
 			}
-			for _, host := range append([]string{"github.com", "api.github.com"}, githubPackageRegistryDomains...) {
-				reachable, denied := false, false
-				for _, rule := range allowed {
-					reachable = reachable || awfDomainAllowsHost(rule, host)
-				}
-				for _, rule := range blocked {
-					denied = denied || awfDomainAllowsHost(rule, host)
-				}
-				if got, want := reachable && !denied, len(tt.blocked) == 0 || !slices.Contains(githubPackageRegistryDomains, host); got != want {
-					t.Errorf("%s reachable = %t, want %t; allow=%v block=%v", host, got, want, allowed, blocked)
-				}
-			}
+			assertGitHubTransportReachability(t, allowed, blocked)
 		})
 	}
 }
