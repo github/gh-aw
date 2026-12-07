@@ -685,8 +685,7 @@ func GetAllowedDomainsForEngine(engine constants.EngineName, network *NetworkPer
 // GetThreatDetectionAllowedDomains returns the minimal set of domains allowed for inline Copilot
 // threat detection. Model traffic uses the API proxy, so the "threat-detection" engine
 // domain set excludes direct vendor endpoints, package registries and
-// raw.githubusercontent.com. Inline detection handles npm registry opt-in separately; external
-// detectors do not use this metadata-validation path.
+// raw.githubusercontent.com. The bundled detector stages optional npm metadata on the runner.
 // Any additional user-specified network.allowed entries are merged in (typically empty for detection).
 // Returns a deduplicated, sorted, comma-separated string suitable for AWF's --allow-domains flag.
 func GetThreatDetectionAllowedDomains(network *NetworkPermissions) string {

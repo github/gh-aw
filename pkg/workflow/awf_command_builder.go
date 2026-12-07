@@ -70,6 +70,11 @@ var awfHostRuntimeTmpEnvVarNames = []string{
 // Returns:
 //   - string: Complete AWF command with arguments and wrapped engine command
 func BuildAWFCommand(config AWFCommandConfig) string {
+	if config.WorkflowData != nil && config.WorkflowData.IsDetectionRun {
+		// Apply the detector policy after engine-specific domain assembly so
+		// custom targets and tool defaults cannot expand the emitted allow-list.
+		config.AllowedDomains = threatDetectionAllowedDomains(config.EngineName, config.WorkflowData)
+	}
 	awfHelpersLog.Printf("Building AWF command for engine: %s", config.EngineName)
 	if err := validateAWFCommandConfig(config); err != nil {
 		return "echo " + shellEscapeArg(err.Error()) + " >&2; exit 1"

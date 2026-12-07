@@ -63,9 +63,6 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 				if detectionData.EngineConfig.APITarget != "" {
 					t.Fatal("main API target must not cross engine identities")
 				}
-				if len(getThreatDetectionAdditionalAllowedDomains(data, detectionEngine)) != 0 {
-					t.Fatal("main provider must not expand detection allowed domains")
-				}
 				if strings.Contains(strings.Join(detectionData.ModelMappings["sonnet"], ","), "main-only-model") {
 					t.Fatal("main model alias must not cross engine identities")
 				}
@@ -185,9 +182,6 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 	}
 	if detectionData.EngineConfig.APITarget != "" {
 		t.Fatal("main API target must not cross engine IDs")
-	}
-	if got := getThreatDetectionAdditionalAllowedDomains(data, engineID); len(got) != 0 {
-		t.Fatalf("main provider domains must not cross engine IDs, got %v", got)
 	}
 
 	for name, build := range map[string]func(*WorkflowData) []string{

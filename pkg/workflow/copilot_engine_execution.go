@@ -496,11 +496,7 @@ func (e *CopilotEngine) buildCopilotFirewallCommand(workflowData *WorkflowData, 
 func (e *CopilotEngine) buildCopilotAllowedDomains(workflowData *WorkflowData) string {
 	// For detection runs use the minimal detection domain list; normal agent runs use the full domain set.
 	if workflowData.IsDetectionRun {
-		allowedDomains := GetThreatDetectionAllowedDomains(workflowData.NetworkPermissions)
-		for _, copilotTarget := range GetCopilotAllowlistTargets(workflowData) {
-			allowedDomains = mergeAPITargetDomains(allowedDomains, copilotTarget)
-		}
-		return allowedDomains
+		return threatDetectionAllowedDomains(string(constants.CopilotEngine), workflowData)
 	}
 	allowedDomains := workflowData.CachedAllowedDomainsStr
 	if !workflowData.CachedAllowedDomainsComputed {

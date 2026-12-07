@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"net"
 	"path"
 	"slices"
 	"strconv"
@@ -691,9 +690,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// apiProxy.defaultAiCreditsPricing when the main workflow configures it.
 	threatDetectionData.DefaultAiCreditsPricing = data.DefaultAiCreditsPricing
 
-	threatDetectionData.NetworkPermissions = &NetworkPermissions{
-		Allowed: getThreatDetectionAdditionalAllowedDomains(data, engineID),
-	}
+	threatDetectionData.NetworkPermissions = &NetworkPermissions{ExplicitlyDefined: true}
 	if data.NetworkPermissions != nil {
 		threatDetectionData.NetworkPermissions.Blocked = slices.Clone(data.NetworkPermissions.Blocked)
 	}
@@ -723,81 +720,9 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	}
 	excludeEnvVarNames := ComputeAWFExcludeEnvVarNames(threatDetectionData, coreSecretVarNames)
 
-	// Preserve the transport hosts required by external detection.
-	// Codex authentication/telemetry is separate and requires codex-vendor opt-in;
-	// detection authenticates through the API proxy, not interactive vendor login.
-	// Primary workflow runtimes affect setup, not the detector's firewall.
-	var allowedDomains string
-	if engineID == string(constants.CodexEngine) {
-		// Codex's allowed domains depend on the resolved LLM provider (e.g. GitHub-hosted
-		// inference adds CopilotDefaultDomains), which GetAllowedDomainsForEngine's static
-		// defaults do not account for. Avoid OpenAI access for GitHub-hosted detection.
-		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(NewCodexEngine().defaultDomains(threatDetectionData), threatDetectionData.NetworkPermissions, data.Tools, nil)
-	} else if importedHarness {
-		// Imported detector inference uses the API proxy. Do not inherit provider,
-		// installation, or browsing hosts from the engine definition.
-		threatDetectionData.NetworkPermissions.Allowed = nil
-		var provider, providerHost string
-		if network := imported.behavior().Network; network != nil {
-			var err error
-			provider, err = extractProviderFromModel(threatDetectionData.Model)
-			if err == nil {
-				if provider == "" {
-					provider = network.DefaultProvider
-				}
-				providerHost = network.ProviderDomains[provider]
-			}
-		}
-		var customHosts []string
-		var envVar string
-		switch provider {
-		case "openai", "codex":
-			envVar = "OPENAI_BASE_URL"
-		case "anthropic":
-			envVar = "ANTHROPIC_BASE_URL"
-		case "copilot", "github-copilot":
-			envVar = constants.CopilotProviderBaseURL
-		}
-		if envVar != "" {
-			if host := extractLiteralEngineEnvHost(threatDetectionData, envVar); host != "" {
-				if hostname, _, err := net.SplitHostPort(host); err == nil {
-					host = hostname
-				}
-				customHosts = append(customHosts, strings.Trim(host, "[]"))
-			}
-		}
-		if data.NetworkPermissions != nil {
-			for _, entry := range data.NetworkPermissions.Allowed {
-				if entry == "" || strings.Contains(entry, "${{") || threatDetectionRuleAllowsNpmRegistry(entry) {
-					continue
-				}
-				matches := false
-				if domains := getEcosystemDomains(entry); len(domains) > 0 {
-					if strings.HasSuffix(entry, "-vendor") {
-						for _, domain := range domains {
-							matches = matches || threatDetectionRuleAllowsHost(domain, providerHost)
-						}
-					}
-				} else {
-					matches = threatDetectionRuleAllowsHost(entry, providerHost)
-					for _, host := range customHosts {
-						matches = matches || threatDetectionRuleAllowsHost(entry, host)
-					}
-				}
-				if matches {
-					threatDetectionData.NetworkPermissions.Allowed = append(threatDetectionData.NetworkPermissions.Allowed, entry)
-				}
-			}
-		}
-		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(nil, threatDetectionData.NetworkPermissions, nil, nil)
-	} else {
-		allowedDomains = GetAllowedDomainsForEngine(constants.EngineName(engineID), threatDetectionData.NetworkPermissions, data.Tools, nil)
-	}
-	// Extend the allowlist with any custom API target domains when engine.api-target
-	// is set (e.g. GHE or a custom OpenAI-compatible endpoint).
-	if threatDetectionData.EngineConfig != nil && threatDetectionData.EngineConfig.APITarget != "" {
-		allowedDomains = mergeAPITargetDomains(allowedDomains, threatDetectionData.EngineConfig.APITarget)
-	}
+	// Use only the detector transport baseline. Proxy targets remain configured
+	// separately and do not expand the compiler's network allow-list.
+	allowedDomains := threatDetectionAllowedDomains(engineID, threatDetectionData)
 
 	// The bundled harness still needs npm-installed engine CLIs inside the AWF chroot.
 	npmPathSetup := GetNpmBinPathSetup()
