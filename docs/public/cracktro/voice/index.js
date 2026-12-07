@@ -84,7 +84,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "any-agent-any-provider":["9d9d89ff",19.866],
   "bring-your-own-key":["52f9a64d",25.162],
   "mcp-through-the-gateway":["8852031d",36.93],
-  "index-and-search":["85a32d70",21.416],
+  "index-and-search":["da2b82bc",43.642],
   "precision-checkout":["88b1dbda",35.009],
   "imports-and-reuse":["70b346fc",23.259],
   "workflow-maintenance":["caf9ba5a",33.044],

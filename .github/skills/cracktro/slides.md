@@ -1860,7 +1860,7 @@ Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist
 - And the keys for those servers, where do they live?
 - The gateway adds them outside the sandbox and logs every call for audit. Writes only become proposals for the safe-outputs job.
 
-### Index & search {#index-and-search}
+### Read the hits, not the files {#index-and-search}
 
 #### Notes
 
@@ -1868,18 +1868,30 @@ illustrative
 
 #### Summary
 
-Experimental: a non-agentic job builds a search index and the agent gets read-only query access, cutting the tokens spent reading whole files.
+Experimental: a plain indexing job builds a search index outside the agent, and the agent job, with no checkout and no write tools, queries it and reads only the matching passages instead of whole files.
 
 #### Keywords
 
-search index, retrieval, tokens, query, experimental, show evidence
+QMD, search index, retrieval, RAG, BM25, vector search, embeddings, MCP, query, get, artifact, cache-memory, contents: none, checkout: false, tokens, token cost, experimental, show evidence
 
 #### Captions
 
-- The model can reach tools, but what about the code itself? An experimental answer: search for your agents.
-- A non-agentic job builds a search index, and the agent gets read-only query access to it.
-- Why not just let the agent read the files?
-- Reading whole files burns tokens. Querying the index cuts that cost while keeping the agent read-only.
+- How does it find the right code fast? Not by reading every file. In this illustrative run, whole files cost about one hundred eighty thousand tokens.
+- So an ordinary job with read access builds a search index first, then hands it to the agent job as an artifact. This search is still experimental.
+- And the agent job gets that index without a checkout?
+- Right, its contents permission is none. It runs one query, gets two passages, and reads about nine thousand tokens.
+- That's roughly twenty times fewer. Could the agent rebuild or tamper with the index?
+- No, it has no update or embed tool. Which raises a question: how little of the repository does it actually need?
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison, flow
+narrative-pattern: contrast, reveal
+techniques: bar-chart, flow-diagram, big-number
+composition: sequential, juxtaposed
+animation: progressive-reveal, staged-transition
+devices: predict-reveal, perspective, direct-labels, highlight, evidence-drill
 
 ### Precision checkout {#precision-checkout}
 

@@ -2508,39 +2508,46 @@
   .fzw-key text { fill: #9198a1; font: 500 15px var(--mono); } .fzw-key text.b { fill: #c9d1d9; font-weight: 600; }
   .fzw-cap { position: absolute; left: 150px; top: 990px; font: 500 16px/1 var(--mono); color: #6e7681; letter-spacing: .04em; visibility: hidden; } .fzw-cap.on { visibility: visible; }
 
-  /* --- index & search: a non-agentic indexing job writes the index; the agent job only searches a read-only copy --- */
-  .ix { --lg: #d2a8ff; }
-  .ix-lane, .ix-shared { position: absolute; box-sizing: border-box; border: 2px solid var(--c); background: #0d1117ee; opacity: 0; border-radius: 22px;
-    box-shadow: 0 0 50px -24px var(--c), inset 0 0 60px -50px var(--c); transition: box-shadow .5s; }
-  .active .ix-lane, .active .ix-shared { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both calc(var(--i) * 260ms + 400ms); }
-  .ix-lane.hot { box-shadow: 0 0 110px -10px color-mix(in srgb, var(--c) 33%, transparent), inset 0 0 90px -40px color-mix(in srgb, var(--c) 33%, transparent); }
-  .ix-lane { top: 300px; width: 700px; height: 540px; padding: 26px 30px; }
-  .ix-lane > i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: var(--c); font-style: normal; }
-  .ix-lane h3 { margin: 14px 0 0; font-size: 54px; line-height: 1; font-variation-settings: "wght" 700, "wdth" var(--wdth); }
-  .ix-tags { margin: 18px 0 22px; display: flex; gap: 10px; }
-  .ix-tags span { padding: 7px 12px; border-radius: 99px; border: 1px solid var(--tc); color: var(--tc); font: 600 18px/1 var(--mono); }
-  .ix-step { margin-top: 12px; padding: 14px 18px; border-radius: 12px; border: 1px solid #30363d; background: #161b22; font: 500 22px/1.25 var(--mono); color: #6e7681;
-    white-space: nowrap; transition: color .3s, border-color .3s, background .3s; }
-  .ix-step.on { color: #f0f6fc; border-color: var(--c); background: #ffffff08; }
-  .ix-step.no.on { color: #ffa657; border-color: #db6d28; background: #db6d2814; text-decoration: line-through; text-decoration-color: #db6d28; }
-  .ix-step.ok.on { color: #79c0ff; border-color: #4493f8; background: #4493f814; }
-  .ix-wall { position: absolute; left: 960px; top: 300px; height: 540px; border-left: 3px dashed #3d444d; opacity: 0; }
-  .active .ix-wall { animation: rise .6s ease-out both 1.2s; }
-  .ix-wall span { position: absolute; top: -34px; left: 0; transform: translateX(-50%); font: 600 16px/1 var(--mono); letter-spacing: .16em; color: #6e7681; white-space: nowrap; }
-  .ix-cache { position: absolute; left: 836px; top: 420px; width: 248px; box-sizing: border-box; padding: 18px 16px; border-radius: 18px; border: 2px solid #8b949e;
-    background: #0d1117; text-align: center; opacity: 0; transition: box-shadow .4s; }
-  .active .ix-cache { animation: sec-in .9s cubic-bezier(.2,.9,.2,1) both 1s; }
-  .ix-cache.hot { box-shadow: 0 0 70px -6px #8b949e55; }
-  .ix-cache > i { font: 600 16px/1 var(--mono); letter-spacing: .16em; color: #c9d1d9; font-style: normal; }
-  .ix-cache svg { display: block; width: 64px; height: 64px; margin: 14px auto 8px; }
-  .ix-cache .n { font: 600 22px/1 var(--mono); color: #f0f6fc; }
-  .ix-cache .k { margin-top: 8px; font: 500 16px/1 var(--mono); color: #9198a1; }
-  .ix-cache .io { margin-top: 12px; padding: 8px 0; border-radius: 10px; border: 1px solid #30363d; font: 600 18px/1 var(--mono); color: #6e7681; transition: color .3s, border-color .3s, background .3s; }
-  .ix-cache .io.on { color: #f0f6fc; border-color: #8b949e; background: #8b949e1a; }
-  .ix-shared { left: 110px; top: 870px; width: 1700px; height: 76px; padding: 0 30px; display: flex; align-items: center; gap: 22px; font: 500 22px/1 var(--mono); color: #9198a1; }
+  /* --- index & search: an indexing job builds the index, the agent job only queries it; illustrative before/after token bars on one scale --- */
+  .ix { --lg: #79c0ff; }
+  .ix .slide-head h2 { font-size: 100px; }
+  .ix-job { position: absolute; top: 300px; box-sizing: border-box; padding: 22px 26px; border: 2px solid #30363d; border-radius: 20px; background: #0d1117ee;
+    opacity: .38; transition: opacity .5s, border-color .5s, box-shadow .5s; }
+  .ix-job.on { opacity: 1; border-color: #4493f8; box-shadow: 0 0 80px -30px #4493f8; }
+  .ix-job > i { display: block; font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #9198a1; font-style: normal; }
+  .ix-job.on > i { color: #79c0ff; }
+  .ix-tags { margin: 14px 0 12px; display: flex; gap: 10px; }
+  .ix-tags span { padding: 7px 12px; border-radius: 99px; border: 1px solid #3d444d; color: #c9d1d9; font: 600 18px/1 var(--mono); }
+  .ix-row { margin-top: 8px; padding: 9px 14px; border-radius: 10px; border: 1px solid #21262d; font: 500 21px/1.2 var(--mono); color: #6e7681; white-space: pre;
+    transition: color .35s, border-color .35s, background .35s; transition-delay: calc(var(--d, 0) * 240ms); }
+  .ix-row.on { color: #f0f6fc; border-color: #388bfd88; background: #4493f812; }
+  .ix-row.no.on { color: #ffa657; border-color: #db6d28; background: #db6d2814; text-decoration: line-through; text-decoration-color: #db6d28; }
+  .ix-wall { position: absolute; left: 960px; top: 300px; height: 300px; border-left: 3px dashed #3d444d; }
+  .ix-wall > span { position: absolute; top: -30px; left: 0; transform: translateX(-50%); font: 600 16px/1 var(--mono); letter-spacing: .16em; color: #6e7681; white-space: nowrap; }
+  .ix-hand { position: absolute; left: 812px; width: 296px; box-sizing: border-box; padding: 12px 14px; border-radius: 14px; border: 1px solid #30363d; background: #0d1117;
+    font: 600 19px/1.2 var(--mono); color: #6e7681; text-align: center; transition: color .4s, border-color .4s, background .4s; transition-delay: calc(var(--d, 0) * 240ms); }
+  .ix-hand small { display: block; margin-top: 5px; font: 500 16px/1 var(--mono); color: #6e7681; }
+  .ix-hand.on { color: #f0f6fc; border-color: #4493f8; background: #0d1a2b; }
+  .ix-hand.on small { color: #9198a1; }
+  .ix-tok { position: absolute; left: 110px; top: 650px; width: 1700px; }
+  .ix-tok > header { display: flex; align-items: center; gap: 18px; font: 600 17px/1 var(--mono); letter-spacing: .16em; color: #9198a1; }
+  .ix-ill { padding: 6px 12px; border-radius: 99px; border: 1px solid #db6d28; color: #ffa657; letter-spacing: .1em; }
+  .ix-bar { position: relative; height: 100px; margin-top: 18px; }
+  .ix-bar > b { position: absolute; left: 0; top: 18px; width: 300px; font: 700 30px/1.1 var(--sans); color: #f0f6fc; }
+  .ix-bar > b small { display: block; margin-top: 6px; font: 500 18px/1.2 var(--mono); color: #9198a1; }
+  .ix-trk { position: absolute; left: 330px; top: 22px; width: 1200px; height: 60px; border-left: 3px solid #6e7681; }
+  .ix-fill { height: 100%; width: 0; border-radius: 0 6px 6px 0; transition: width 1.3s cubic-bezier(.2,.8,.2,1);
+    background: repeating-linear-gradient(90deg, transparent 0 calc(66.667px - 2px), #0d111788 calc(66.667px - 2px) 66.667px), var(--bc); }
+  .ix-val { position: absolute; top: 34px; font: 700 34px/1 var(--mono); color: var(--vc); transition: left 1.3s cubic-bezier(.2,.8,.2,1), opacity .4s; }
+  .ix-big { position: absolute; left: 900px; top: 140px; display: flex; align-items: baseline; gap: 22px; opacity: 0; transform: translateY(16px); transition: opacity .6s, transform .6s; }
+  .ix-big.on { opacity: 1; transform: none; }
+  .ix-big b { font: 800 124px/1 var(--sans); color: #79c0ff; font-variation-settings: "wght" 800, "wdth" var(--wdth); }
+  .ix-big span { font: 600 40px/1.2 var(--sans); color: #f0f6fc; white-space: nowrap; }
+  .ix-big span small { display: block; font: 500 19px/1.3 var(--mono); color: #9198a1; }
+  .ix-shared { position: absolute; left: 110px; top: 960px; font: 500 21px/1 var(--mono); color: #9198a1; }
   .ix-shared b { color: #79c0ff; font-weight: 600; }
-  .ix-shared i { font: 600 17px/1 var(--mono); letter-spacing: .18em; color: #79c0ff; font-style: normal; white-space: nowrap; }
   .ix-evb { position: absolute; right: 110px; top: 214px; z-index: 5; }
+  .ix-now, .ix-now * { transition: none !important; }
 
   /* --- precision checkout: a synthetic monorepo narrowed by fetch-depth, sparse-checkout, ref/fetch and path; simulated metrics --- */
   .pck { --lg: #d2a8ff; --pk: #ab7df8; }
@@ -15504,53 +15511,65 @@
     });
   }
 
-  // Index & search: a non-agentic indexing job (contents: read) writes the index; the agent job (contents: none) gets a read-only copy and a query/get-only search server; one shared import adds both
+  // Index & search: the agent reads the hits, not the files. An indexing job (contents: read) runs qmd update and embed and hands the index over (artifact this run, cache-memory next run); the agent job (contents: none, no checkout) only queries it; illustrative bars on one scale: ~180k tokens of whole files versus ~9k of query + get
   {
     resetIndex();
-    const tags = list =>
-      h(
-        "div",
-        { class: "ix-tags" },
-        list.map(([t, c]) => h("span", { "--tc": c }, t))
-      );
-    const IDX = ["$ checkout docs", "$ qmd update   # ", "$ qmd embed    # new vectors", "↑ save index to Actions cache"];
-    const AGT = ["↓ restore index from cache", "→ qmd.query  lex + vec → 2 hits", "→ qmd.get    permissions.md:40-80", "✕ qmd embed  not allowed", "✓ ~9k tokens, not ~180k"];
-    const idxSteps = IDX.map(s => h("div", { class: "ix-step" }, s));
-    const agtSteps = AGT.map((s, i) => h("div", { class: `ix-step${i === 3 ? " no" : i === 4 ? " ok" : ""}` }, s));
-    const idxChanged = h("span", {});
-    idxSteps[1].append(idxChanged);
+    const tags = list => h("div", { class: "ix-tags" }, list.map(t => h("span", {}, t)));
+    const rows = (list, cls = () => "") => list.map((s, i) => h("div", { class: `ix-row${cls(i)}`, "--d": i }, s));
+    const idxRows = rows(["$ sparse checkout  docs/", "$ qmd update       changed docs", "$ qmd embed        new vectors only", "↑ upload artifact  qmd-index"]);
+    const agtRows = rows(
+      ["→ query  lex + vec + hyde → 2 hits", "→ get    permissions.md  40 lines", "→ get    safe-outputs.md 30 lines", "✕ update · embed   not allowed tools"],
+      i => (i === 3 ? " no" : "")
+    );
     const idx = h(
       "div",
-      { class: "ix-lane", "--c": "#79c0ff", "--i": 0, style: { left: "110px" } },
-      h("i", {}, "JOB 1 · INDEXING · NO AGENT"),
-      h("h3", {}, "Index"),
-      tags([
-        ["deterministic steps", "#79c0ff"],
-        ["contents: read", "#c9d1d9"],
-        ["writes", "#f0f6fc"],
-      ]),
-      idxSteps
+      { class: "ix-job", style: { left: "110px", width: "680px" } },
+      h("i", {}, "INDEXING JOB · NO AGENT"),
+      tags(["contents: read", "deterministic steps"]),
+      idxRows
     );
     const agt = h(
       "div",
-      { class: "ix-lane", "--c": "#ab7df8", "--i": 1, style: { left: "1110px" } },
-      h("i", {}, "JOB 2 · AGENT · SANDBOXED"),
-      h("h3", {}, "Search"),
-      tags([
-        ["🔒 restore-only", "#ab7df8"],
-        ["contents: none", "#c9d1d9"],
-        ["no checkout", "#f0f6fc"],
-      ]),
-      agtSteps
+      { class: "ix-job", style: { left: "1130px", width: "680px" } },
+      h("i", {}, "AGENT JOB · SANDBOXED"),
+      tags(["contents: none", "checkout: false"]),
+      agtRows
     );
+    const hands = [
+      h("div", { class: "ix-hand", "--d": 4, style: { top: "380px" } }, "artifact →", h("small", {}, "this run's index")),
+      h("div", { class: "ix-hand", "--d": 5, style: { top: "480px" } }, "cache-memory →", h("small", {}, "the next run's start")),
+    ];
     const wall = h("div", { class: "ix-wall" }, h("span", {}, "JOB BOUNDARY"));
-    const cyl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    cyl.setAttribute("viewBox", "0 0 64 64");
-    cyl.innerHTML = '<g fill="none" stroke="#c9d1d9" stroke-width="3"><ellipse cx="32" cy="14" rx="22" ry="8"/><path d="M10 14v36c0 4.4 9.8 8 22 8s22-3.6 22-8V14"/><path d="M10 32c0 4.4 9.8 8 22 8s22-3.6 22-8"/></g>';
-    const ioSave = h("div", { class: "io" }, "→ save"),
-      ioRestore = h("div", { class: "io" }, "restore →");
-    const cache = h("div", { class: "ix-cache" }, h("i", {}, "ACTIONS CACHE"), cyl, h("div", { class: "n" }, "index.sqlite"), h("div", { class: "k" }, "key: qmd-docs"), ioSave, ioRestore);
-    const shared = h("div", { class: "ix-shared", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "SHARED AGENTIC WORKFLOW"), h("span", {}, h("b", {}, "imports"), ": [shared/qmd.md] adds both jobs · one cache key links them, run after run"));
+    // one linear scale from zero: 1200px = 180k tokens, ticks every 10k
+    const PX = 1200 / 180;
+    const bar = (title, sub, k, color, valColor) => {
+      const fill = h("div", { class: "ix-fill", "--bc": color });
+      const val = h("div", { class: "ix-val", "--vc": valColor });
+      const row = h("div", { class: "ix-bar" }, h("b", {}, title, h("small", {}, sub)), h("div", { class: "ix-trk" }, fill), val);
+      const set = on => {
+        fill.style.width = on ? `${k * PX}px` : "0px";
+        val.style.left = `${330 + (on ? k * PX : 0) + 22}px`;
+        val.textContent = on ? `≈${k}k` : "?";
+      };
+      return { row, set };
+    };
+    const whole = bar("Read whole files", "40 docs · needs a checkout", 180, "#db6d28", "#ffa657");
+    const hits = bar("Query, then get", "2 hits · 2 passages", 9, "#4493f8", "#79c0ff");
+    const big = h(
+      "div",
+      { class: "ix-big" },
+      h("b", {}, "≈20×"),
+      h("span", {}, "fewer tokens", h("small", {}, "same answer · no checkout"))
+    );
+    const tok = h(
+      "div",
+      { class: "ix-tok" },
+      h("header", {}, "TOKENS TO ANSWER ONE QUESTION", h("span", { class: "ix-ill" }, "ILLUSTRATIVE · SYNTHETIC COUNTS"), "ticks every 10k"),
+      whole.row,
+      hits.row,
+      big
+    );
+    const shared = h("div", { class: "ix-shared" }, h("b", {}, "imports: [shared/qmd.md]"), " adds the indexing job, both handoffs and the query-only search server");
     const repo = repoWidget(1112365301, "qmd", 31177, "ix-rw");
     const evb = CracktroDeck.evidence({
       kind: "yaml",
@@ -15565,67 +15584,64 @@
     evb.classList.add("ix-evb");
     const el = h(
       "section",
-      { class: "slide ix" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A plain job writes the index · the agent only reads it"), h("h2", {}, letters("Index "), letters("& search", "l-grad"))),
+      {
+        class: "slide ix",
+        "aria-label":
+          "The agent reads the hits, not the files. An indexing job with contents read builds a search index and hands it over; the agent job with contents none and no checkout can only query it and get passages. Illustrative token counts: about 180k to read whole files versus about 9k, roughly 20 times fewer.",
+      },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "The agent queries an index instead of reading files"), h("h2", {}, letters("Read the hits, "), letters("not the files", "l-grad"))),
       idx,
       wall,
-      cache,
+      ...hands,
       agt,
+      tok,
       shared,
       repo.el,
       evb
     );
-    // ms into the cycle when each indexing step, the handoff and each agent step light up
-    const IDX_AT = [700, 1500, 2300, 3100],
-      AGT_AT = [4400, 5300, 6100, 7000, 7900],
-      CYC = 12000,
-      CHANGED = [3, 7, 2, 5];
-    let t0 = 0,
-      cyc = -1,
-      seen = new Set();
-    const fire = (name, fn) => {
-      if (seen.has(name)) return;
-      seen.add(name);
-      fn();
+    // 0 whole-file cost · 1 indexing job + handoffs · 2 agent query/get, short bar revealed · 3 ≈20× and the missing write tools
+    const LAST = 3;
+    let step = 0;
+    const show = (k, instant) => {
+      step = k;
+      el.classList.toggle("ix-now", !!instant);
+      if (!instant && k === 0) {
+        whole.set(false);
+        void whole.row.offsetWidth;
+      }
+      whole.set(true);
+      hits.set(k >= 2);
+      idx.classList.toggle("on", k >= 1);
+      idxRows.forEach(r => r.classList.toggle("on", k >= 1));
+      hands.forEach(r => r.classList.toggle("on", k >= 1));
+      agt.classList.toggle("on", k >= 2);
+      agtRows.forEach((r, i) => r.classList.toggle("on", i < 3 ? k >= 2 : k >= 3));
+      big.classList.toggle("on", k >= 3);
+      if (instant) void el.offsetWidth, el.classList.remove("ix-now");
     };
     slides.push({
       group: "engineering",
       key: "index",
+      id: "index-and-search",
       experimental: "QMD search",
       notes:
-        "What: An illustrative run with synthetic files and token counts. A non-agentic job with contents: read updates a qmd search index and caches it. The agent job, with no checkout, restores the index read-only, queries it over MCP and reads only the hits. The badge shows qmd's live star count.\nWhy: Agents spend much of their budget reading whole files; the job boundary also stops the agent from rebuilding or poisoning the index.\nWhen: Use it for large docs or code that agents search repeatedly. QMD support is experimental.",
-      enter() {
+        "What: An illustrative run with synthetic docs and token counts: about 180k tokens to read 40 whole docs versus about 9k for one query plus two get passages. A plain custom job with contents: read runs qmd update and qmd embed and uploads the index as an artifact for this run; cache-memory carries it to the next run. The agent job runs with contents: none and checkout: false, and its qmd MCP server allows only query, get, multi_get and status. The badge shows qmd's live star count.\nWhy: Agents spend much of their budget reading whole files; with no update or embed tool, the agent also cannot rebuild or poison the index.\nWhen: Use it for large docs or code that agents search repeatedly. QMD support is experimental.",
+      enter(dir) {
         repo.load();
-        t0 = 0;
-        cyc = -1;
+        show(dir < 0 ? LAST : 0, dir < 0 || CracktroDeck.reducedMotion());
       },
-      tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          seen = new Set();
-          idxChanged.textContent = c === 0 ? "all 1,240 docs" : `+${CHANGED[c % CHANGED.length]} changed docs`;
-          [...idxSteps, ...agtSteps, ioSave, ioRestore].forEach(x => x.classList.remove("on"));
-        }
-        IDX_AT.forEach((ms, i) => u >= ms && fire("i" + i, () => (idxSteps[i].classList.add("on"), sfx.key(0.7))));
-        AGT_AT.forEach(
-          (ms, i) =>
-            u >= ms &&
-            fire("a" + i, () => {
-              agtSteps[i].classList.add("on");
-              if (i === 3) sfx.step(-1);
-              else if (i === 4) sfx.notify(false);
-              else sfx.key(0.7);
-            })
-        );
-        if (u >= IDX_AT[3]) fire("cs", () => (ioSave.classList.add("on"), sfx.pop(3)));
-        if (u >= AGT_AT[0]) fire("cr", () => (ioRestore.classList.add("on"), sfx.pop(5)));
-        idx.classList.toggle("hot", u >= IDX_AT[0] && u < IDX_AT[3] + 600);
-        cache.classList.toggle("hot", u >= IDX_AT[3] && u < AGT_AT[0] + 700);
-        agt.classList.toggle("hot", u >= AGT_AT[0] && u < CYC - 1500);
+      steps: () => [step, LAST],
+      onNext() {
+        if (step >= LAST) return false;
+        show(step + 1, CracktroDeck.reducedMotion());
+        step === LAST ? sfx.notify(false) : sfx.step();
+        return true;
+      },
+      onPrev() {
+        if (step <= 0) return false;
+        show(step - 1, true);
+        sfx.step(-1);
+        return true;
       },
       el,
     });
