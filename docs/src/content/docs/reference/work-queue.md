@@ -174,13 +174,20 @@ git push origin --delete work-queue
 
 ### Version 5 ledgers with fairness_key
 
-A version 5 ledger written before `fairness_key` and `per_account_limit` were removed is not converted: every job fails with `request_invalid` or `checkpoint_invalid` until it is reset. Wait for running workers to finish, archive the branch, and delete it; producers resubmit pending Work on their next run:
+A version 5 ledger written before `fairness_key` and `per_account_limit` were removed is not converted: every job fails with `request_invalid` or `checkpoint_invalid` until it is reset. Resetting discards every pending Work item, and producers do not necessarily resubmit it: a date-keyed producer such as the daily-report dispatcher stages a new cohort instead of the old one. Reset in this order:
 
-```bash
-git fetch origin work-queue
-git push origin origin/work-queue:refs/heads/work-queue-v5-fairness
-git push origin --delete work-queue
-```
+1. Pause every queue writer (producers, dispatchers, workers and `agentics-maintenance`) and wait for their in-flight runs to finish. A run still on the old revision can write old-format records into the new branch.
+2. While the old release of `gh aw` is still installed, list the pending Work with `gh aw work-queue replay` and note anything that must survive.
+3. Upgrade `gh aw`, recompile every workflow and merge the recompiled lock files.
+4. Archive and delete the branch:
+
+   ```bash
+   git fetch origin work-queue
+   git push origin origin/work-queue:refs/heads/work-queue-v5-fairness
+   git push origin --delete work-queue
+   ```
+
+5. Restage the Work you noted with `gh aw work-queue submit-work` or `submit-graph`, or let its producer stage it again, then resume the paused workflows.
 
 ## Trackers
 

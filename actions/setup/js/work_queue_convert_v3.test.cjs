@@ -54,12 +54,16 @@ const finished = (work_id, result = true) => [
   { operations: [{ kind: "Completion", work_id, claim_id: `c_${work_id.slice(0, 8)}` }] },
   ...(result ? [{ operations: [{ kind: "Result", work_id, claim_id: `c_${work_id.slice(0, 8)}` }] }] : []),
 ];
+/** Collects conversion warnings other than the aggregate dropped-fairness_key notice. */
+const unkeyed = warnings => message => message.includes("dropped their fairness_key") || warnings.push(message);
 
 describe("v3 to v5 conversion", () => {
   it("carries exactly the available v3 Work as v5 migrate commits", () => {
     const warnings = [];
     const { commits, state } = convertV3Contents(v3, administrator, policy(), message => warnings.push(message), 1);
-    expect(warnings).toEqual([]);
+    const keyed = available.filter(work => work.fairness_key).length;
+    expect(keyed).toBeGreaterThan(0);
+    expect(warnings).toEqual([`${keyed} carried v3 Work item(s) dropped their fairness_key: v5 schedules each pool by priority, then FIFO`]);
     expect(commits.every(commit => commit.version === 5 && commit.request.kind === "migrate" && commit.actor.role === "administrator")).toBe(true);
     expect(commits[0].previous).toBeNull();
     expect(available).toHaveLength(72);
@@ -76,7 +80,7 @@ describe("v3 to v5 conversion", () => {
 
   it("skips Work whose pool or worker is no longer configured, with a warning each", () => {
     const warnings = [];
-    const { state } = convertV3Contents(v3, administrator, policy(workers.filter(name => name !== "deep-report")), message => warnings.push(message), 1);
+    const { state } = convertV3Contents(v3, administrator, policy(workers.filter(name => name !== "deep-report")), unkeyed(warnings), 1);
     const skipped = available.filter(work => work.worker_profile === "deep-report").length;
     expect(skipped).toBeGreaterThan(0);
     expect(state.works.size).toBe(72 - skipped);
@@ -85,7 +89,7 @@ describe("v3 to v5 conversion", () => {
 
     const { "daily-reports": _removed, ...remaining } = POOLS;
     const unpooled = [];
-    const pooled = convertV3Contents(v3, administrator, policy(workers, remaining), message => unpooled.push(message), 1).state;
+    const pooled = convertV3Contents(v3, administrator, policy(workers, remaining), unkeyed(unpooled), 1).state;
     const dropped = available.filter(work => work.pool === "daily-reports");
     expect(dropped.length).toBeGreaterThan(0);
     expect(pooled.works.size).toBe(72 - dropped.length);
@@ -125,7 +129,7 @@ describe("v3 to v5 conversion", () => {
       "q_root"
     );
     const warnings = [];
-    const { state } = convertV3Contents(contents, administrator, policy(), message => warnings.push(message), 1795099500000);
+    const { state } = convertV3Contents(contents, administrator, policy(), unkeyed(warnings), 1795099500000);
     // Conversion reads no time: Work whose v3 deadline passed is carried, without the deadline.
     expect([...state.works.keys()]).toEqual([pending.work_id, retried.work_id, expired.work_id]);
     expect(state.works.get(pending.work_id)).toMatchObject({ state: "available", priority: 1 });
@@ -159,7 +163,7 @@ describe("v3 to v5 conversion", () => {
     const checkpointed = v3Work(verified, "after-checkpointed", [{ kind: "work", work_id: verified.work_id }]);
     const contents = v3 + chain([{ operations: [predecessor, dependent, successor, checkpointed] }, ...finished(predecessor.work_id)]);
     const warnings = [];
-    const { state } = convertV3Contents(contents, administrator, policy(), message => warnings.push(message), 1);
+    const { state } = convertV3Contents(contents, administrator, policy(), unkeyed(warnings), 1);
     expect(state.works.has(predecessor.work_id)).toBe(false);
     expect(state.works.get(dependent.work_id)).toMatchObject({ state: "available", depends_on: [] });
     expect(state.works.get(successor.work_id)).toMatchObject({ state: "available", depends_on: [after(base, "dependent")] });
@@ -189,7 +193,7 @@ describe("v3 to v5 conversion", () => {
         { operations: [{ kind: "Claim", work_id: predecessors[3].work_id }] },
       ]);
     const warnings = [];
-    const { state } = convertV3Contents(contents, administrator, policy(), message => warnings.push(message), 1);
+    const { state } = convertV3Contents(contents, administrator, policy(), unkeyed(warnings), 1);
     expect(state.works.size).toBe(72 + 1);
     expect(state.works.has(unrelated.work_id)).toBe(true);
     for (const work of [...predecessors, ...dependents, successor]) expect(state.works.has(work.work_id)).toBe(false);

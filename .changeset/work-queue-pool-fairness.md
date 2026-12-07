@@ -11,4 +11,4 @@ The work queue no longer has fairness keys or per-account limits. Scheduling ins
 - Drop `--fairness-key` from `gh aw work-queue submit-work` invocations.
 - Drop `fairness_key` from staged `work_queue_submit` nodes and from Work built by portfolio scripts.
 - `gh aw work-queue inspect --json` and the logs/audit JSON no longer include `fairness_key`; the run summary's Work table shows `Pool` in that column.
-- An existing `work-queue` ledger that holds Work with `fairness_key` fails replay with `request_invalid` or `checkpoint_invalid`. Reset it as described under "Version 5 ledgers with fairness_key" in the work-queue reference; producers resubmit pending Work on their next run.
+- An existing `work-queue` ledger that holds Work with `fairness_key` fails replay with `request_invalid` or `checkpoint_invalid`. Reset it as described under "Version 5 ledgers with fairness_key" in the work-queue reference: pause every queue writer first, and restage any pending Work you need, because a reset discards it and producers do not always resubmit it.

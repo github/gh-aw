@@ -363,7 +363,7 @@ Claims, Dispatches, completed and cancelled Work, and request history of version
 
 A version 4 ledger is not converted. Every role, the converter included, fails with `unsupported_protocol` on a version 4 head until an operator archives the queue branch and deletes it; producers then resubmit their pending Work into a new version 5 ledger.
 
-A version 5 ledger written before `fairness_key` and `per_account_limit` were removed is not converted either. Its `Work` operations, Checkpoint Work records and `dispatch_next` requests fail replay with `request_invalid` or `checkpoint_invalid` until an operator resets the queue; producers then resubmit their pending Work.
+A version 5 ledger written before `fairness_key` and `per_account_limit` were removed is not converted either. Its `Work` operations, Checkpoint Work records and `dispatch_next` requests fail replay with `request_invalid` or `checkpoint_invalid` until an operator resets the queue. A reset discards pending Work; producers are not required to resubmit it, so the operator restages what must survive. Every queue writer MUST be paused and running the new revision before the reset, or an old-revision run can write old-format records into the new ledger.
 
 ## 16. Tracker projection
 
