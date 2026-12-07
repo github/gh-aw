@@ -36,6 +36,12 @@ func TestNpmLockfileEvidence(t *testing.T) {
 			assert.Equal(t, tt.step, strings.Contains(job, "stage_npm_metadata.cjs"))
 			assert.Equal(t, tt.step, strings.Contains(job, "--npm-lockfile-evidence"))
 			assert.Equal(t, tt.requests, strings.Contains(job, "NPM_METADATA_ALLOWED: 'true'"))
+			execution := strings.Join(c.buildExternalDetectorExecutionStep(data), "")
+			if strings.Contains(execution, "allowDomains") {
+				for _, rule := range firewallDomainRules(t, execution, "allowDomains") {
+					assert.False(t, awfDomainAllowsHost(rule, "registry.npmjs.org"), "runner metadata opt-in must not grant sandbox registry access")
+				}
+			}
 			if tt.step {
 				assert.Contains(t, job, "NPM_LOCKFILE_PACKAGES: \"semver\"")
 				step := extractWorkflowStepByName(t, job, "Stage public npm metadata for lockfile verification")

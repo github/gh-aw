@@ -145,6 +145,12 @@ safe-outputs:
 | `continue-on-error` | boolean | When `true` (default), detected threats and detection engine failures apply the warn-mode policy (annotate reviewable outputs, convert branch pushes, abort non-reviewable outputs) instead of blocking all safe outputs. When `false`, they fail the detection job and safe outputs are not applied. |
 | `report-as-issue` | boolean | When `true` (default), detection warnings/failures create or update the `[aw] Detection Runs` tracking issue. Set to `false` to keep threat detection and its enforcement enabled while skipping the tracking issue; results remain visible in the GitHub Actions run logs. |
 
+### Detector network isolation
+
+Inline and bundled detector sandboxes do not inherit the main workflow’s `network.allowed` grants, vendor sets, tool domains, or runtime ecosystems. They use fixed transport policies and reach inference endpoints through AWF’s API proxy. The compiler does not add custom inference endpoints to detector allow-lists. AWF v0.29.24 independently adds custom API targets to its runtime allow-list, so complete custom-target isolation requires a firewall update. Main-workflow `network.blocked` restrictions still apply. There is no detector-specific general network allow-list.
+
+The npm metadata feature below is a separate trusted runner operation. Its network authorization does not grant the model registry access.
+
 ### npm lockfile verification
 
 To check lockfile updates for specific public packages with the default JavaScript detector, name the packages and allow the npm registry:

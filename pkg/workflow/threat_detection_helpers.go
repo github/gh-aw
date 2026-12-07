@@ -15,21 +15,6 @@ import (
 
 var threatLog = logger.New("workflow:threat_detection")
 
-func importedDetectorProviderDomains(network *EngineNetworkDefinition, model string) []string {
-	if network == nil {
-		return nil
-	}
-	// Do not inherit the definition's installation and browsing defaults.
-	provider, _, qualified := strings.Cut(model, "/")
-	if !qualified {
-		provider = network.DefaultProvider
-	}
-	if domain := network.ProviderDomains[strings.ToLower(provider)]; domain != "" {
-		return []string{domain}
-	}
-	return nil
-}
-
 const defaultThreatDetectionMaxTurns = 50
 
 // detectionStepCondition is the if condition applied to inline detection steps.
@@ -105,66 +90,24 @@ func isThreatDetectionExplicitlyDisabledInConfigs(configs []string) bool {
 	return false
 }
 
-func getThreatDetectionAdditionalAllowedDomains(data *WorkflowData, engineID string) []string {
-	if data == nil {
-		return []string{}
-	}
-
-	// Evaluate the effective detection environment so that a custom base URL configured only in
-	// safe-outputs.threat-detection.engine.env also triggers domain propagation.
-	var detectionSpecificEnv map[string]string
-	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.EngineConfig != nil {
-		detectionSpecificEnv = data.SafeOutputs.ThreatDetection.EngineConfig.Env
-	}
-	effectiveEnv := mergeThreatDetectionEngineEnv(data, engineID, detectionSpecificEnv)
-
-	hasCustomTarget := effectiveEnv["OPENAI_BASE_URL"] != "" ||
-		effectiveEnv["ANTHROPIC_BASE_URL"] != "" ||
-		effectiveEnv[constants.CopilotProviderBaseURL] != ""
-
-	additional := make([]string, 0)
-	seen := make(map[string]struct{})
-	if data.NetworkPermissions == nil {
-		return additional
-	}
-	for _, entry := range data.NetworkPermissions.Allowed {
-		if entry == "" || strings.Contains(entry, "${{") {
-			continue
+// threatDetectionAllowedDomains is the compiler's fixed detector policy. Inference,
+// including custom endpoints, goes through the API proxy. Main-agent network,
+// tool, runtime and provider settings never add detector egress permissions.
+func threatDetectionAllowedDomains(engineID string, data *WorkflowData) string {
+	switch engineID {
+	case string(constants.CopilotEngine):
+		if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+			return GetThreatDetectionAllowedDomains(nil)
 		}
-		if threatDetectionRuleAllowsNpmRegistry(entry) {
-			continue
+		return ""
+	case string(constants.CodexEngine):
+		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+			return mergeDomainsWithNetworkToolsAndRuntimes(CodexDefaultDomains, nil, nil, nil)
 		}
-		if _, exists := seen[entry]; exists {
-			continue
-		}
-		if entry == "copilot-vendor" || (entry == "codex-vendor" && engineID == string(constants.CodexEngine)) {
-			seen[entry] = struct{}{}
-			additional = append(additional, entry)
-			continue
-		}
-		if !hasCustomTarget {
-			continue
-		}
-		if len(getEcosystemDomains(entry)) > 0 {
-			continue
-		}
-		seen[entry] = struct{}{}
-		additional = append(additional, entry)
+		return ""
+	default:
+		return ""
 	}
-
-	threatLog.Printf("Computed %d additional allowed domains for threat detection", len(additional))
-	return additional
-}
-
-func threatDetectionRuleAllowsNpmRegistry(rule string) bool {
-	rule = strings.ToLower(strings.TrimSpace(rule))
-	if rule == "" {
-		return false
-	}
-	if matched, err := path.Match(rule, "registry.npmjs.org"); err == nil && matched {
-		return true
-	}
-	return !strings.ContainsAny(rule, "*?[]") && strings.HasSuffix("registry.npmjs.org", "."+rule)
 }
 
 // mergeThreatDetectionEngineEnv composes detection engine env vars from the main

@@ -190,63 +190,36 @@ func TestBuildDetectionEngineExecutionStepPropagatesAPITarget(t *testing.T) {
 	}
 }
 
-func TestBuildDetectionEngineExecutionStepPropagatesBYOKProviderHost(t *testing.T) {
+func TestBuildDetectionEngineExecutionStepDoesNotInheritBYOKProviderHost(t *testing.T) {
 	compiler := NewCompiler()
-
-	tests := []struct {
-		name         string
-		data         *WorkflowData
-		wantHost     string
-		unwantedHost string
-	}{
-		{
-			name: "detection allow-domains includes BYOK provider host",
-			data: &WorkflowData{
-				AI: "copilot",
-				EngineConfig: &EngineConfig{
-					ID: "copilot",
-					Env: map[string]string{
-						constants.CopilotProviderBaseURL: "${{ secrets.PROVIDER_BASE_URL }}",
-					},
-				},
-				SafeOutputs: &SafeOutputsConfig{
-					ThreatDetection: &ThreatDetectionConfig{},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-					Allowed:  []string{"defaults", "llm.corp.example.com"},
-				},
-			},
-			wantHost: "llm.corp.example.com",
-		},
-		{
-			name: "detection allow-domains stays minimal without BYOK provider host",
-			data: &WorkflowData{
-				AI: "copilot",
-				EngineConfig: &EngineConfig{
-					ID: "copilot",
-				},
-				SafeOutputs: &SafeOutputsConfig{
-					ThreatDetection: &ThreatDetectionConfig{},
-				},
-				NetworkPermissions: &NetworkPermissions{
-					Firewall: &FirewallConfig{Enabled: true},
-				},
-			},
-			unwantedHost: "llm.corp.example.com",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			allSteps := strings.Join(compiler.buildDetectionEngineExecutionStep(tt.data), "")
-			if tt.wantHost != "" && !strings.Contains(allSteps, tt.wantHost) {
-				t.Errorf("Expected detection steps to contain BYOK provider host %q.\nGenerated steps:\n%s", tt.wantHost, allSteps)
-			}
-			if tt.unwantedHost != "" && strings.Contains(allSteps, tt.unwantedHost) {
-				t.Errorf("Expected detection steps to exclude BYOK provider host %q.\nGenerated steps:\n%s", tt.unwantedHost, allSteps)
-			}
-		})
+	const providerHost = "llm.corp.example.com"
+	for _, baseURL := range []string{"", "${{ secrets.PROVIDER_BASE_URL }}", "https://llm.corp.example.com/v1"} {
+		for name, build := range map[string]func(*WorkflowData) []string{
+			"inline":  compiler.buildDetectionEngineExecutionStep,
+			"bundled": compiler.buildExternalDetectorExecutionStep,
+		} {
+			t.Run(name+"/"+baseURL, func(t *testing.T) {
+				data := &WorkflowData{
+					AI:                 "copilot",
+					Features:           map[string]any{string(constants.GHAWDetectionFeatureFlag): name == "bundled"},
+					EngineConfig:       &EngineConfig{ID: "copilot", Env: map[string]string{}},
+					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+					NetworkPermissions: &NetworkPermissions{Allowed: []string{"defaults", providerHost}},
+				}
+				if baseURL != "" {
+					data.EngineConfig.Env[constants.CopilotProviderBaseURL] = baseURL
+				}
+				command := strings.Join(build(data), "")
+				for _, rule := range firewallDomainRules(t, command, "allowDomains") {
+					if awfDomainAllowsHost(rule, providerHost) {
+						t.Errorf("main-agent BYOK grant must not allow detector access via %q", rule)
+					}
+				}
+				if baseURL != "" && !strings.Contains(command, baseURL) {
+					t.Error("BYOK inference configuration must remain available to the proxy")
+				}
+			})
+		}
 	}
 }
 
