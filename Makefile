@@ -628,6 +628,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	bash scripts/check-workflow-drift_test.sh ./$(BINARY_NAME)
 	bash scripts/check-cgo-cjs-workflow-purity_test.sh
 	bash scripts/update-release-pins_test.sh
+	bash scripts/resolve-copilot-manifest-sha_test.sh
 	bash scripts/update-copilot-version_test.sh
 	bash scripts/check-go-toolchain_test.sh
 	python3 scripts/test_super_linter_scope.py
