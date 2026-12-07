@@ -339,7 +339,7 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"author_file\":\".github/workflows/deepsec-security-scan.md\"}],\"system_item_count\":0,\"author_expressions\":{\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\",\"inputs.agent\":\"GH_AW_INPUTS_AGENT\",\"inputs.limit\":\"GH_AW_INPUTS_LIMIT\",\"inputs.thinking-level\":\"GH_AW_EXPR_603FF4E7\"}}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"author_file\":\".github/workflows/deepsec-security-scan.md\"}],\"system_item_count\":0,\"author_expressions\":{\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\",\"inputs.agent\":\"GH_AW_INPUTS_AGENT\",\"inputs.limit\":\"GH_AW_INPUTS_LIMIT\",\"inputs.thinking-level\":\"GH_AW_EXPR_603FF4E7\"},\"body_imports_in_place\":true}"
           GH_AW_PROMPT_CONTENT_0000: |
             {{#runtime-import .github/workflows/shared/otlp.md}}
           GH_AW_PROMPT_CONTENT_0001: |

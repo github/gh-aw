@@ -358,7 +358,7 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"author_file\":\".github/workflows/gpclean.md\"}],\"system_item_count\":0,\"author_expressions\":{\"experiments.tool_verbosity\":\"GH_AW_EXPERIMENTS_TOOL_VERBOSITY\",\"experiments.tool_verbosity == 'minimal_toolset'\":\"GH_AW_EXPR_B44C96C0\"}}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"author_file\":\".github/workflows/gpclean.md\"}],\"system_item_count\":0,\"author_expressions\":{\"experiments.tool_verbosity\":\"GH_AW_EXPERIMENTS_TOOL_VERBOSITY\",\"experiments.tool_verbosity == 'minimal_toolset'\":\"GH_AW_EXPR_B44C96C0\"},\"body_imports_in_place\":true}"
           GH_AW_PROMPT_CONTENT_0000: |
             {{#runtime-import .github/workflows/shared/reporting.md}}
           GH_AW_PROMPT_CONTENT_0001: |
