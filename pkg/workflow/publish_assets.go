@@ -190,18 +190,25 @@ func (c *Compiler) buildUploadAssetsJob(data *WorkflowData, mainJobName string, 
 
 	// Build the job condition using expression tree.
 	// When detection is expression-controlled the detection job may be skipped at runtime.
-	// Wrap the condition with always() + detection-passed so this job still runs when the
-	// caller disabled threat detection for this invocation via the expression.
+	// Allow a skipped detection job when the caller disabled it via the expression.
 	jobCondition := BuildSafeOutputType("upload_asset")
 	if IsConditionalDetection(data.SafeOutputs) {
 		jobCondition = BuildAnd(
 			BuildAnd(BuildFunctionCall("always"), BuildSafeOutputType("upload_asset")),
-			buildDetectionPassedCondition(),
+			BuildOr(buildDetectionAcceptedCondition(), BuildEquals(
+				BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.DetectionJobName)),
+				BuildStringLiteral("skipped"),
+			)),
 		)
+	} else if threatDetectionEnabled {
+		jobCondition = BuildAnd(jobCondition, buildDetectionAcceptedCondition())
 	}
 
 	// Build job dependencies — always include activation job for OTLP trace ID correlation
 	needs := []string{mainJobName, string(constants.ActivationJobName)}
+	if threatDetectionEnabled {
+		needs = append(needs, string(constants.DetectionJobName))
+	}
 
 	// In dev mode the setup action is referenced via a local path (./actions/setup), so its
 	// files live in the workspace. The upload_assets step does a git checkout to the assets
