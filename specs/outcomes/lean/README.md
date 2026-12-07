@@ -4,30 +4,23 @@ This verification-only experiment complements the retained
 [TLA+ model](../README.md). It adds no production dependency, does not generate Go
 code, and does not migrate any other model.
 
-**Verification status:** Lean installation/execution was denied during authoring.
-The [first CI run](https://github.com/github/gh-aw/actions/runs/47765787456)
-failed proof compilation because `zeroTouchAccepted` supplied an unused `result`
-simplifier argument. That argument is removed without changing the theorem,
-acceptance predicate, or audit pins; the corrected proofs, executable,
-differential run, and proof-mutation controls remain unverified locally.
-TLC's baseline passed with 18,984 generated and 16,272 distinct states, but
-`FixtureAgreement` failed: the pre-existing shared projector marked the valid
-numeric-string dispatch run ID `"123456"` as missing. That projector defect is
-now corrected; neither the fixture expectation nor the check was weakened.
+**Verification status:** On 2026-12-07, the current review changes passed the
+checksum-pinned Lean 4.24.0 kernel proof and eight theorem axiom audits, repeated
+executable classification, all 191 Go differential comparisons, and all three
+proof-mutation controls. Nine Node guard/projector tests, focused Go conformance
+tests, and the retained TLC baseline (95 fixtures and ten controls) also passed.
+The [latest CI run](https://github.com/github/gh-aw/actions/runs/47773908697)
+predates these review changes, so CI must verify the updated revision separately.
+See the [draft decision record](../../../docs/adr/lean-outcome-verification-pilot.md).
 
-The [latest CI run](https://github.com/github/gh-aw/actions/runs/47769773607)
-at `fe3dcc0` passed kernel proofs, all ten axiom audits, repeated executable
-classification, the 95 shared expectations, and the complete TLC baseline,
-fixtures, and ten controls. The Go differential failed on twelve generated
-HTTP-503 cases because the fixture mock incorrectly labeled every HTTP error
-`Not Found`, causing production to report deletion. The mock now uses the actual
-HTTP status text; production semantics and the Lean contract are unchanged.
-After the mock correction, the 95 shared Go cases, two HTTP-error regressions,
-all 191 comparisons against the hash-checked retained CI Lean oracle, and six
-Node guard tests passed locally. This replays existing CI evidence without
-executing Lean locally. The three Lean proof-mutation controls were not reached,
-so fresh full verification remains pending. See the
-[draft decision record](../../../docs/adr/lean-outcome-verification-pilot.md).
+Earlier CI runs exposed and corrected an unused Lean simplifier argument, a
+dispatch-ID projection mismatch, and an HTTP-503 mock that falsely reported
+`Not Found`. The [run before these review fixes](https://github.com/github/gh-aw/actions/runs/47773908697)
+completed successfully on `fc8292a`; its predecessor,
+[run 47769773607](https://github.com/github/gh-aw/actions/runs/47769773607),
+passed proofs, classification, and TLC but failed the generated HTTP-503 Go
+comparisons. The correction changed the test mock, not production behavior or
+the Lean contract.
 
 ## Boundary and correspondence
 
@@ -44,11 +37,14 @@ not silently mapped into the old classifier.
 The independent `AcceptanceEvidence` predicate specifies both necessary and
 sufficient acceptance evidence. It is not defined using `classify`.
 `acceptanceIff` is the substantive classification theorem: it rules out unjustified
-acceptance **and** an always-unknown/always-rejected implementation.
-Other obligations cover primary failure, open creations, strictly post-action
-human reviews, primary-404 deletion, and complete zero-touch evidence.
-Determinism, exhaustiveness, and mutual exclusivity follow from a total function
-returning one typed result; these are useful but comparatively trivial.
+acceptance **and** an always-unknown/always-rejected implementation. The audit
+also kernel-checks definitional equality between the live `AcceptanceEvidence`
+declaration and its separately pinned reviewed body. Other obligations cover
+primary failure, open creations, strictly post-action human reviews, primary-404
+deletion, and complete zero-touch evidence. The determinism, exhaustiveness, and
+mutual-exclusivity statements were removed: `classify` is a total function whose
+result uses the finite `Status` inductive type, so those properties are already
+guaranteed by the type and do not test classifier behavior.
 
 `Main.lean` accepts projected JSON records on stdin and emits typed JSON results.
 `check.mjs` runs that **same** `classify` definition twice, compares its four fields

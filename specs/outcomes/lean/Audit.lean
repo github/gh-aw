@@ -3,10 +3,35 @@ import Outcome
 open Outcome
 
 -- Exact theorem types are checked independently of proof implementations.
-example : ∀ o a b, classify o = a → classify o = b → a = b := determinism
-example : ∀ o, ∃ s : Status, (classify o).status = s := exhaustiveness
-example : ∀ o a b, (classify o).status = a → (classify o).status = b → a = b :=
-  mutualExclusivity
+def reviewedAcceptanceEvidence (o : Facts) : Prop :=
+  o.reference = true ∧ o.primary = .ok ∧
+  match o.kind with
+  | .pr => o.state = "merged"
+  | .issue => o.state = "completed"
+  | .comment =>
+    (o.supplementary = "ok" ∨ o.reactions = true) ∧
+    (o.engaged = true ∨ o.reactions = true)
+  | .close =>
+    o.state ≠ "open" ∧ o.state ≠ "merged" ∧ o.actor ≠ "unknown" ∧ o.actor ≠ "bot"
+  | .labels | .replace => o.execution = "present" ∧ o.mutation = "retained"
+  | .update =>
+    o.execution ≠ "missing" ∧ o.execution ≠ "empty" ∧ o.mutation = "retained"
+  | .milestone => o.execution ≠ "missing" ∧ o.mutation = "retained"
+  | .ready => o.engaged = true ∧ o.actor = "human" ∧ o.afterAction = true
+  | .assignment =>
+    o.execution = "present" ∧ o.actor = "agent" ∧ o.afterAction = true ∧ o.state = "merged"
+  | .requested => o.execution = "present" ∧ o.state ≠ "absent"
+  | .submitted =>
+    o.execution = "present" ∧ o.mutation = "merged" ∧
+    (o.state = "approved" ∨ (o.state = "changes" ∧ o.engaged = true))
+  | .push =>
+    o.state ≠ "open" ∧ o.state ≠ "closed" ∧ o.execution ≠ "missing" ∧ o.mutation = "retained"
+  | .dispatch => o.execution ≠ "missing" ∧ o.state = "success"
+  | .generic | .unsupported | .skipped => False
+
+theorem acceptanceEvidenceMatchesReviewedContract (o : Facts) :
+    AcceptanceEvidence o = reviewedAcceptanceEvidence o := rfl
+
 example : ∀ o, (classify o).status = .accepted ↔ AcceptanceEvidence o := acceptanceIff
 example : ∀ o, o.primary ≠ .ok → (classify o).status ≠ .accepted := primaryFailure
 example : ∀ o, o.kind = .ready → (classify o).status = .accepted →
@@ -23,9 +48,7 @@ example : ∀ o, (classify o).zeroTouch = true ↔ o.kind = .pr ∧
 example : ∀ o, (classify o).zeroTouch = true → (classify o).status = .accepted :=
   zeroTouchAccepted
 
-#print axioms Outcome.determinism
-#print axioms Outcome.exhaustiveness
-#print axioms Outcome.mutualExclusivity
+#print axioms acceptanceEvidenceMatchesReviewedContract
 #print axioms Outcome.acceptanceIff
 #print axioms Outcome.primaryFailure
 #print axioms Outcome.readyHuman

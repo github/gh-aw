@@ -89,8 +89,9 @@ func checkOutcomeConformance(t *testing.T, cases []outcomeConformanceCase) {
 		outcomeUpdateGHAPIGet, outcomeReviewGHAPIGet, outcomeReviewGHAPIGetArray = oldUpdate, oldReview, oldReviewArray
 		genericOutcomeGHAPIGet, workflowOutcomeGHAPIGet = oldGeneric, oldWorkflow
 	})
-	for _, tc := range cases {
-		t.Run(tc.Name, func(t *testing.T) {
+	for index, tc := range cases {
+		t.Run(fmt.Sprintf("fixture-%03d", index), func(t *testing.T) {
+			t.Logf("oracle fixture: %s", tc.Name)
 			read := func(endpoint string, target any) error {
 				if status := tc.Errors[endpoint]; status != 0 {
 					return fmt.Errorf("HTTP %d %s", status, http.StatusText(status))
@@ -102,7 +103,7 @@ func checkOutcomeConformance(t *testing.T, cases []outcomeConformanceCase) {
 				return json.Unmarshal(raw, target)
 			}
 			get := func(_ context.Context, endpoint, repo string) (map[string]any, error) {
-				if repo != "acme/repo" {
+				if repo != "acme/repo" || tc.Responses["repos/"+repo+"/"+endpoint] != nil {
 					endpoint = "repos/" + repo + "/" + endpoint
 				}
 				var value map[string]any

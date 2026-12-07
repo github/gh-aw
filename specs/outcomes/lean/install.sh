@@ -28,5 +28,5 @@ printf '%s  %s\n' \
   "$staging/lean.zip" | sha256sum --check --strict
 unzip -q "$staging/lean.zip" -d "$staging"
 "$staging/lean-4.24.0-linux/bin/lean" --version | grep -F 'version 4.24.0'
-mv "$staging/lean-4.24.0-linux" "$destination"
+mv -T "$staging/lean-4.24.0-linux" "$destination"
 printf 'Installed Lean 4.24.0: %s/bin/lean\n' "$destination"

@@ -107,8 +107,8 @@ pass. Run from the model directory to resolve generated modules and imports.
   Semantic changes require maintainer review across implementation and models;
   a self-modifiable CI script is not an authorization boundary.
 - Record Lean/tool/input hashes, commands, verdicts, logs, and timings. Distinguish
-  type-derived determinism from substantive invariants and finite differential
-  evidence from a production refinement proof. Report unavailable token or
+  type-derived determinism, exhaustiveness, and mutual exclusivity from substantive
+  invariants, and finite differential evidence from a production refinement proof. Report unavailable token or
   timing telemetry as unavailable, never zero. Missing tools, denied execution,
   timeouts, and unfinished proof checks are not passes.
 - Preserve counterexamples and minimize the action trace without weakening

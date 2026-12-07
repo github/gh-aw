@@ -2,7 +2,7 @@
 
 Date: 2026-12-07
 
-Status: Proposed; executable Lean validation blocked
+Status: Proposed; local verification passed, review-fix CI pending
 
 ## Context
 
@@ -15,8 +15,9 @@ production programs agree. Current production evaluation is Go.
 
 The baseline explores 2,712 abstract records. Its last recorded exhaustive run
 had 18,984 generated states, 16,272 distinct states, depth five, and zero queued
-states. Those are historical bounds, not results from this change. The current
-95-fixture corpus and ten negative controls had pending revalidation.
+states. Those are historical bounds, not results from this change. At the time
+this ADR was first drafted, the 95-fixture corpus and ten negative controls had
+pending revalidation.
 The existing Go formal tests are executable behavioral tests; formal notation
 in earlier ADRs is not a kernel-checked proof.
 
@@ -28,28 +29,31 @@ checks. It deliberately does not migrate other specifications.
 
 Trial **Lean 4 as a complement**, not a replacement, for outcome evaluation.
 Keep `OutcomeEvaluation.tla` and its configuration unchanged. Add a standard-
-library-only Lean classifier, ten theorem obligations, an exact-signature and
-axiom audit, and a differential harness that runs the production Go evaluators.
+library-only Lean classifier, seven behavioral theorem obligations, a pinned
+kernel equality check for the acceptance predicate, an axiom audit, and a
+differential harness that runs the production Go evaluators.
 Use direct checksum-pinned Lean 4.24.0 tooling; add no production runtime,
 generated Go classifier, Mathlib dependency, or new agent workflow.
 
-This is a proposed experimental decision, not authorization to merge an
-unverified proof or enable Lean as a required repository-wide gate. Authoring
-permission to install/execute Lean was denied. Consequently the Lean sources,
-proof complexity in practice, axiom output, executable correspondence, and
-three live proof-mutation failures remain **unverified**. The prepared ordinary
-CI job has not been dispatched. A missing pinned TLC JAR also prevented current
-baseline reruns. Do not convert these limitations into a passing verdict.
+This remains a proposed experiment, not authorization to make Lean a required
+repository-wide gate. The current review changes passed local pinned Lean proof
+checking, the differential harness, proof-mutation controls, and the retained
+TLC suite. The latest GitHub Actions run predates these review changes; a new CI
+result is still required. Earlier authoring-time tool-access limitations are
+historical, not the current verification state.
 
 ## Pilot design and guarantees
 
 The Lean function returns exactly one status/strength/signal/zero-touch record.
-Determinism, exhaustiveness, and mutual exclusivity are type/totality-derived
-properties with one-line proof terms. The independent acceptance predicate
-captures action-specific evidence; its equivalence theorem prevents both
-unjustified acceptance and an always-unknown classifier. Further obligations
-cover primary failures, open creations, strictly post-action human reviews,
-primary-404 deletion, complete zero-touch evidence, and zero-touch acceptance.
+Determinism, exhaustiveness, and mutual exclusivity are guaranteed by totality
+and the finite `Status` type, so the pilot does not spend theorem obligations on
+these type-derived properties. The independent acceptance predicate captures
+action-specific evidence; its equivalence theorem prevents both unjustified
+acceptance and an always-unknown classifier. The pinned audit also proves that
+the resolved predicate is definitionally equal to the reviewed predicate body.
+Further obligations cover primary failures, open creations, strictly
+post-action human reviews, primary-404 deletion, complete zero-touch evidence,
+and zero-touch acceptance.
 Proofs quantify over abstract Boolean and string facts, not concrete API
 payloads or the Go program.
 
@@ -81,7 +85,8 @@ pilot. Those limits must accompany every success report.
 
 Fresh source copies and `.olean` builds prevent stale-artifact success.
 Warnings are errors. The gate checks fixed hashes for the independent acceptance
-contract and exact-signature audit, requires every named theorem, and permits
+contract and exact-signature audit, requires all seven behavioral theorems and
+the pinned predicate-equality theorem, and permits
 only `propext`, `Classical.choice`, and `Quot.sound` in their transitive axiom
 closures. It rejects `sorryAx`, custom axioms, native proof oracles, proof escapes,
 and unreviewed imports or metaprogramming. Three deliberately broken classifiers
@@ -101,29 +106,19 @@ prerequisites for using this as an enforcement mechanism.
 
 | Dimension | Evidence from this authoring attempt | Interpretation |
 |---|---|---|
-| Proof complexity | Ten obligations authored; three are type-derived; substantive proofs use `simp`/`grind`, without external libraries | Compact intended proof surface, but elaboration success and actual proof-search cost are unknown until Lean runs |
+| Proof complexity | Seven behavioral obligations; determinism, exhaustiveness, and mutual exclusivity are derived from the `Status` type; substantive proofs use `simp`/`grind`, without external libraries | One local kernel run passed; repeatability and maintenance cost need further measurement |
 | Token consumption | Agent-session token/billing telemetry was not exposed; report field is `null` | No numerical token saving, Lean/TLA+ ratio, or cost claim is justified; source size is not consumed tokens |
-| Verification time | Node guard tests completed successfully; Lean execution was denied; current TLC runtime was not configured | Guard latency is not Lean verification time; no comparative speed claim |
+| Verification time | One local Lean/TLC run completed; per-process timing is retained in the Lean report | One run does not support a comparative speed claim |
 | Installation overhead | Publisher ZIP is 729,882,304 bytes; Linux x64 only; no zstd/Lake/Mathlib installation | Large cold download and disk overhead despite a small model; archive extracted size and install duration unmeasured |
 | Maintenance | One classifier, one independent acceptance predicate, exact-signature audit, adapter, Go bridge, negative controls, installer and scoped CI | More review obligations than TLC-only; shared adapter reduces duplication but introduces correlated failures |
 | Guarantees | Intended universal abstract-classifier proofs versus historical finite TLC state exploration | Lean can strengthen pure decision claims; TLA+ retains order/fairness/protocol checks; neither proves the Go/API implementation through fixture agreement |
 | Feedback quality | Static guard tests found no bypass in their exercised controls; source review found expectation-field and repository-identity projector defects | Concrete adapter findings, not evidence that Lean itself discovered defects |
 
-The permissions failure happened before Lean startup. No Lean proof iteration,
-successful kernel run, or Lean-generated differential result occurred. This
-attempt therefore cannot establish agent productivity, first-pass success rate,
-or maintenance cost relative to TLA+. The recommendation follows the property
-boundary and retained temporal coverage, not fabricated empirical superiority.
-
-Local checks completed five Node guard/projector tests, installer shell syntax,
-instruction-prefix validation (7,290-byte contract), and whitespace validation.
-The focused Go run emitted `ok` with 1.296 seconds of test runtime, but did not
-terminate; it was stopped and is not recorded as a clean command pass. The
-Lean-dependent test was not executed. `make fmt` could not find pinned Prettier;
-two dependency-restoration attempts and the required final
-`make agent-report-progress` gate remained unfinished and were stopped. No
-commit, push, or pull request was published. These setup/publication blockers
-are separate from mathematical counterexamples.
+Initial authoring state (superseded by the review-follow-up evidence below):
+Lean installation was denied before startup; the Lean-dependent test was not
+executed. The focused Go command did not terminate cleanly, and the final
+repository gate was unfinished. Those setup/publication blockers are separate
+from mathematical counterexamples and did not provide a verification result.
 
 On 2026-12-07, the dispatch-ID projector was corrected to accept production's
 numeric-string run IDs and normalize their API endpoint, while retaining
@@ -133,8 +128,8 @@ distinct states, zero queued), the baseline (18,984 generated/16,272 distinct,
 zero queued), and all ten named negative controls. Six Node guard/projector
 tests passed. The run used the checksum-verified v1.7.4 JAR with available
 Temurin 27.0.1.1, not CI's separately pinned JRE 21. This resolves the previously
-identified TLC fixture blocker; Lean kernel/differential verification remains
-unconfirmed. Historical authoring limitations above are not rewritten.
+identified TLC fixture blocker. Lean kernel/differential verification was still
+unconfirmed at that point; the historical record is not rewritten.
 
 The subsequent [CI run 47768610842](https://github.com/github/gh-aw/actions/runs/47768610842)
 at revision `6a5f897cc340a1e4fea123e8b3a0a740b2d491ed` completed kernel
@@ -144,7 +139,8 @@ TLC failed `FixtureAgreement` for the same pre-existing projector defect.
 The Go differential and three Lean proof-mutation controls were not reached.
 After the projector correction, six Node tests and the complete TLC baseline,
 95 fixtures, and ten controls passed locally again. Full Lean verification of
-the corrected revision remains pending; local Lean execution was not retried.
+the corrected revision remained pending at that point; local Lean execution had
+not yet been retried.
 
 The [next CI run 47769773607](https://github.com/github/gh-aw/actions/runs/47769773607)
 at `fe3dcc0ca0079383ef86c612b23193272b31464d` passed kernel proofs, all ten axiom
@@ -162,12 +158,29 @@ were not reached in this CI run. After correcting the mock, the 95 shared Go
 cases, two HTTP-error regressions, and all 191 comparisons against that run's
 retained Lean oracle passed locally, as did all six Node guard tests. The oracle
 and unchanged proof, audit, executable, checker, projector, and fixture sources
-match the retained CI hashes. This is a replay of CI evidence, not a fresh local
-Lean run. Local Lean execution and the final make gate remain denied; no
-successful full Lean verdict is claimed.
+match the retained CI hashes. This was a replay of CI evidence, not a fresh local
+Lean run; no successful full Lean verdict was claimed for that revision.
+
+## Review-follow-up verification
+
+On 2026-12-07, the current review changes passed a fresh local run using the
+checksum-verified Lean 4.24.0 installation and Go 1.27.4. Kernel compilation,
+all eight axiom audits (seven behavioral theorems plus the reviewed-predicate
+equality), repeated classification, 95 shared and 96 generated Go comparisons,
+and all three proof-mutation controls passed. The report records hashes for the
+Go toolchain inputs, including evaluator sources, fixture inputs, and the
+fixture-count specification.
+
+Nine Node guard/projector tests and focused Go conformance/API-error tests also
+passed. The retained TLC checker passed its baseline (18,984 generated/16,272
+distinct states), all 95 fixtures (455 generated/390 distinct states), and all
+ten negative controls. The `make merge-main` build/recompile steps succeeded.
+The full final `make agent-report-progress` gate and CodeQL review are still
+pending; the latest GitHub Actions run predates these review changes. No
+comparative performance or token-use claim is made.
 
 Before accepting the experiment, retain both runners' reports and complete logs
-for the same revision. Require fresh kernel checking, ten exact theorem audits,
+for the same revision. Require fresh kernel checking, eight exact theorem audits,
 191 native Go comparisons, three proof-mutation failures, current TLC baseline/
 fixture verdicts, and all ten TLC controls. Record cold installation, cold proof,
 warm proof, differential, and baseline times separately; the Lean report already

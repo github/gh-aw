@@ -188,18 +188,6 @@ def AcceptanceEvidence (o : Facts) : Prop :=
   | .dispatch => o.execution ≠ "missing" ∧ o.state = "success"
   | .generic | .unsupported | .skipped => False
 
-theorem determinism (o : Facts) (a b : Result)
-    (ha : classify o = a) (hb : classify o = b) : a = b :=
-  ha.symm.trans hb
-
-theorem exhaustiveness (o : Facts) :
-    ∃ s : Status, (classify o).status = s :=
-  ⟨(classify o).status, rfl⟩
-
-theorem mutualExclusivity (o : Facts) (a b : Status)
-    (ha : (classify o).status = a) (hb : (classify o).status = b) : a = b :=
-  ha.symm.trans hb
-
 theorem acceptanceIff (o : Facts) :
     (classify o).status = .accepted ↔ AcceptanceEvidence o := by
   cases h : o.kind <;>
