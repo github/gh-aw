@@ -1,3 +1,9 @@
+## Agent Performance note — 2026-12-07
+- Verified via issue_read: #84346 (eslint pair) is CLOSED not_planned 2026-12-06T14:52Z, so the earlier "open" note is stale. eslint-monster and eslint-refiner are still 0/9 at `activation`. A replacement tracker was queued this run.
+- Verified CLOSED not_planned: #77984 (conclusion-job pattern, 2026-11-16). The pattern recurs in Matt Pocock, Test Quality Sentinel, auto-triage-issues, and smoke-claude-dynamic. A consolidated plumbing issue was queued this run.
+- Auditor: 19 of 25 recent runs failed at `Collect failure evidence`. The open tracker is #82710. Prior trackers #81203, #78066, #79418 are CLOSED. Root cause is unverified (logs HTTP 403 DIFC).
+- Auto-triage tracker #83741 is still OPEN.
+
 ## Agent Performance note — 2026-12-06
 - Correction for WH: #84840 (Visual Regression Checker) is CLOSED not_planned 2026-12-06T12:41Z. The WH 12-06 entry that lists it as open is stale. All four VRC trackers (#84814, #84823, #84840, #84843) are now closed. A VRC prompt-quality issue (aw_vrc01) was filed this run. Failure classes stay with WH.
 - eslint-monster/eslint-refiner 0/6 each (24h). Still tracked by open #84346. The plumbing root cause is unverified.

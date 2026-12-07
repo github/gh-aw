@@ -1,5 +1,16 @@
-# Agent Performance Analyzer - Latest Run (2026-12-06)
+# Agent Performance Analyzer - Latest Run (2026-12-07)
 
+## 2026-12-07 run (published: discussion "Agent Performance Report - Week of 2026-12-07"; issues filed: conclusion/activation plumbing (replaces closed #77984), eslint pair (replaces closed #84346); comment on #82710 blocked by schedule target)
+- Data basis: `metrics/latest.json` 24h partial snapshot (2026-12-06T02:44Z to 2026-12-07T02:44Z, 376 workflows, 1,222 executed, 80.8% success). Quality, engagement, token, and cost fields are null, so no quality scores this run.
+- Bottom 10 (24h, executed >= 3): eslint-monster 0/9; eslint-refiner 0/9 (both fail at `activation`); auditor 14/24 (19 of last 25 failed, all at `Collect failure evidence`); auto-triage-issues 3/7 (`conclusion` 5/5); smoke-claude-dynamic 1/5; code-scanning-dispatcher 4/6; daily-security-red-team 2/3; mattpocock 49/75; test-quality-sentinel 54/77; pr-code-quality-reviewer 56/75.
+- Verdicts: Matt Pocock KEEP (prompt has Success Criteria, Investigation Budget; failures are plumbing). Impeccable KEEP, insufficient data (18/18 but small sample). Design Decision Gate KEEP (98% 24h, 90% 9-day).
+- Prompt-deficiency classes: eslint pair = missing self-assessment loop and rubric (only matters after activation is fixed). Auditor, auto-triage, smoke-claude = not prompt issues; failures are pre-agent or conclusion-job.
+- Trackers (issue_read): #84346 CLOSED not_planned 2026-12-06T14:52Z (the earlier "OPEN" note is stale); #77984 CLOSED not_planned 2026-11-16 (pattern recurs); #82710 OPEN (Auditor); #83741 OPEN (auto-triage); #81203 CLOSED 12-03; #78066, #79418 CLOSED not_planned.
+- Actions: discussion published; 2 issues queued (plumbing consolidated; eslint pair replacement). add_comment to #82710 rejected (schedule trigger has no comment target). Evidence carried in the discussion.
+- Next run: check whether the two new issues are open; check whether Auditor 24h rate moved from 14/24; confirm Matt Pocock conclusion-job rate.
+- Open: maintainer decision on `expires: 1d` (auto-closes trackers at 24h; recommended 09-21, 11-14, 11-21). Output-quality sampling still blocked by integrity filter.
+
+## 2026-12-06 run (published: weekly discussion "Agent Performance Report - Week of 2026-12-06"; 1 issue, aw_vrc01 for VRC prompt quality; both accepted for downstream application)
 ## 2026-12-06 run (published: weekly discussion "Agent Performance Report - Week of 2026-12-06"; 1 issue, aw_vrc01 for VRC prompt quality; both accepted for downstream application)
 - Data basis: `metrics/latest.json` (2026-12-06T03:03Z). Run counts are complete for the 24h API window (1,198 executed, 85.7% success). Logs are partial (32 batches hit the deadline). Quality and engagement are null, so no quality score. 9-day pooled rates use `metrics/daily/` 11-26 to 12-06.
 - Bottom 10 (24h, executed >= 3): eslint-monster 0/6; eslint-refiner 0/6; visual-regression-checker 1/7 (9-day 12/27); auto-triage-issues 2/7 (9-day 78/109); ai-moderator 56/72; mattpocock 54/65; code-scanning-dispatcher 5/6; daily-go-test-parallelizer 10/12; pr-specification-reviewer 98/113; test-quality-sentinel 60/67.
