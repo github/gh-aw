@@ -18280,7 +18280,7 @@
     ];
     // readers, each lit on its own step: [name, command, illustrative output, lines read]
     const READERS = [
-      ["Audit", "gh aw audit <run>", "→ run.obom.cdx.json", [1, 4, 5, 7]],
+      ["Audit", "gh aw audit <run>", "→ run.obom.agbom.json", [1, 4, 5, 7]],
       ["Graders", "built-in · no model calls", "→ tool success 2/2", [3, 4, 6]],
       ["Agents", "MCP: logs · audit · audit-diff", "→ reads every line", [0, 1, 2, 3, 4, 5, 6, 7]],
     ];
@@ -18343,7 +18343,7 @@
       "One run, one file: every source appends a line.",
       "Copilot, Claude, Codex or Pi: the same lines.",
       "Each line: what happened, from which source, secrets masked.",
-      "Audit reads its lines into a bill of materials.",
+      "Audit reads its lines into an agent bill of materials.",
       "Graders score their lines without calling a model.",
       "Can an agent read that record to fix itself?",
     ];
@@ -18408,7 +18408,7 @@
       experimental: "graders",
       key: "uas",
       notes:
-        "What: Illustrative, synthetic run. The unified agent session (UAS) is one JSON Lines file per run, usage/aw_session.jsonl: a format header, then time-ordered events from the engine, the Model Context Protocol (MCP) gateway, the Agent Workflow Firewall (AWF), safe outputs and workflow jobs. Each line carries a type, its essential data and a provenance tag naming its source; registered secrets are redacted before the file is written. Copilot, Claude, Codex, Pi and other engines map to the same event vocabulary.\nWhy: One record serves every reader. gh aw audit turns it into an operational bill of materials (OBOM) linked to the compiled software bill of materials (SBOM); experimental built-in graders score it without model calls; audit --search finds evidence in it; agents read it through the agentic-workflows MCP server's logs, audit and audit-diff tools.\nWhen: Open it whenever you audit, grade, search or compare runs, whichever engine ran them.",
+        "What: Illustrative, synthetic run. The unified agent session (UAS) is one JSON Lines file per run, usage/aw_session.jsonl: a format header, then time-ordered events from the engine, the Model Context Protocol (MCP) gateway, the Agent Workflow Firewall (AWF), safe outputs and workflow jobs. Each line carries a type, its essential data and a provenance tag naming its source; registered secrets are redacted before the file is written. Copilot, Claude, Codex, Pi and other engines map to the same event vocabulary.\nWhy: One record serves every reader. gh aw audit turns it into an OWASP Agent Control Standard (ACS) agent bill of materials (AgBOM) linked to the compiled software bill of materials (SBOM); experimental built-in graders score it without model calls; audit --search finds evidence in it; agents read it through the agentic-workflows MCP server's logs, audit and audit-diff tools.\nWhen: Open it whenever you audit, grade, search or compare runs, whichever engine ran them.",
       enter(dir) {
         now = 0;
         auto = dir > 0;

@@ -100,7 +100,7 @@ window.CracktroVoice = {"version":1,"config":"306b19ecd382","slides":{"github-ag
   "durable-execution":["3a0de8f8",21.135],
   "agents-trigger-agents":["59e9426b",18.906],
   "ephemerals":["6ffbf8ca",19.372],
-  "unified-agent-session":["ad23e840",23.756],
+  "unified-agent-session":["5ed49953",23.916],
   "agents-that-debug-agents":["ca82d0e3",26.329],
   "experiments-graders-and-evals":["c3cea13c",21.463],
   "the-grader-catalog":["be4b4253",37.948],

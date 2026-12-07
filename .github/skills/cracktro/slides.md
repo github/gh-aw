@@ -2227,18 +2227,18 @@ illustrative
 
 #### Summary
 
-Every agentic workflow run, whichever engine runs it, writes one unified agent session: a JSON Lines file where each line is one time-ordered event with its type, essential data and a provenance tag naming its source, with secrets redacted before writing; audit turns it into an operational bill of materials linked to the workflow SBOM, experimental graders score it without model calls, and agents read it through the agentic-workflows MCP server.
+Every agentic workflow run, whichever engine runs it, writes one unified agent session: a JSON Lines file where each line is one time-ordered event with its type, essential data and a provenance tag naming its source, with secrets redacted before writing; audit turns it into an agent bill of materials (AgBOM) linked to the workflow SBOM, experimental graders score it without model calls, and agents read it through the agentic-workflows MCP server.
 
 #### Keywords
 
-UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, JSON Lines, session.format, event type, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, agentic-workflows MCP, trace, telemetry
+UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, JSON Lines, session.format, event type, provenance, redaction, audit, AgBOM, agent bill of materials, OWASP ACS, run.obom.agbom.json, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, agentic-workflows MCP, trace, telemetry
 
 #### Captions
 
 - How do we see what every agent did? Each run writes one file, and every source appends a line to it.
 - Copilot, Claude, Codex or Pi: the lines look the same.
 - Each line says what happened and which source wrote it, with secrets masked.
-- Audit reads it into a bill of materials, and graders score it without calling a model.
+- Audit reads it into an agent bill of materials, and graders score it without calling a model.
 - Can an agent read that record to fix itself?
 
 #### Visualization
