@@ -1,7 +1,9 @@
 // Outcome evidence miner for Show evidence panels (refresh/evidence.md "Mine outcomes"). For one agentic workflow id
 // it finds GitHub items the workflow generated (issue, pull request, issue or pull request comment, pull request
-// review comment, discussion or discussion comment; recognised by the `workflow_id: <id>` marker gh-aw writes into
-// every body) that led to an outcome, ranks them, and picks a short verbatim excerpt of the item's body that is safe
+// review comment, discussion or discussion comment) that led to an outcome: first from execution evidence (`gh aw
+// logs <id> --adoption` reads recent runs' safe-output manifests, which name every object a run delivered), then from
+// a search for the `workflow_id: <id>` marker gh-aw writes into every body (older runs whose artifacts expired). It
+// ranks them and picks a short verbatim excerpt of the item's body that is safe
 // to publish (no URLs, handles, people, SHAs or markup). Reads only public data with `gh`; caches under $TMPDIR.
 import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -35,20 +37,20 @@ const graphql = async (key, query, vars, search = false) => {
 };
 
 const COMMENT = "databaseId url body isMinimized createdAt author { login __typename }";
-const ITEMS = `query($q: String!) { search(type: ISSUE, query: $q, first: 50) { nodes {
-  __typename
+const ITEM = `__typename
   ... on Issue { number title url body state stateReason closedAt author { login __typename }
     closedByPullRequestsReferences(first: 5, includeClosedPrs: false) { nodes { number merged author { login } } }
     timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { actor { login __typename } closer { __typename ... on PullRequest { number merged author { login } } } } } }
     comments(last: 30) { nodes { ${COMMENT} } } }
   ... on PullRequest { number title url body state merged mergedAt author { login __typename }
     comments(last: 30) { nodes { ${COMMENT} } }
-    reviewThreads(first: 60) { nodes { isResolved comments(first: 1) { nodes { ${COMMENT} pullRequestReview { body } } } } } }
-} } }`;
-const DISCUSSIONS = `query($q: String!) { search(type: DISCUSSION, query: $q, first: 30) { nodes { ... on Discussion {
-  number title url body closed stateReason isAnswered upvoteCount author { login }
-  comments(first: 40) { nodes { ${COMMENT} isAnswer upvoteCount replies(first: 20) { nodes { author { login __typename } } } } }
-} } } }`;
+    reviewThreads(first: 60) { nodes { isResolved comments(first: 1) { nodes { ${COMMENT} pullRequestReview { body } } } } } }`;
+const ITEMS = `query($q: String!) { search(type: ISSUE, query: $q, first: 50) { nodes { ${ITEM} } } }`;
+const DISCUSSION = `number title url body closed stateReason isAnswered upvoteCount author { login }
+  comments(first: 40) { nodes { ${COMMENT} isAnswer upvoteCount replies(first: 20) { nodes { author { login __typename } } } } }`;
+const DISCUSSIONS = `query($q: String!) { search(type: DISCUSSION, query: $q, first: 30) { nodes { ... on Discussion { ${DISCUSSION} } } } }`;
+const ONE = `query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { issueOrPullRequest(number: $n) { ${ITEM} } } }`;
+const ONE_DISCUSSION = `query($o: String!, $r: String!, $n: Int!) { repository(owner: $o, name: $r) { discussion(number: $n) { ${DISCUSSION} } } }`;
 // Recent merged pull requests: review threads a reviewer workflow opened (the marker sits in the review body).
 const REVIEWS = `query($q: String!, $after: String) { search(type: ISSUE, query: $q, first: 25, after: $after) { pageInfo { hasNextPage endCursor } nodes {
   ... on PullRequest { number title merged
@@ -73,24 +75,67 @@ const issueOutcome = it => {
   return null;
 };
 
+// Execution evidence: `gh aw logs <id> --adoption` over the last `runs` runs (GH_AW names a gh-aw binary; default
+// `gh aw`). Maps each object those runs created and that was not rejected to its run; empty when unavailable. Only
+// creating safe outputs attribute authorship: pushes, updates, statuses and labels touch objects others opened.
+const CREATES = new Set(["create_issue", "create_pull_request_fallback_issue", "create_pull_request", "add_comment", "create_pull_request_review_comment", "create_discussion"]);
+export const delivered = async (repo, id, runs) => {
+  if (!runs) return new Map();
+  const file = join(CACHE, `adoption-${repo}-${id}-${runs}.json`.replace(/[^\w.-]+/g, "_"));
+  let data;
+  try {
+    data = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    const [bin, ...pre] = process.env.GH_AW ? [process.env.GH_AW] : ["gh", "aw"];
+    const args = [...pre, "logs", id, "--adoption", "--json", "--artifacts", "delivery", "-c", String(runs), "--repo", repo, "--output", join(CACHE, "logs")];
+    // A non-zero exit can come from unrelated post-processing (session export) after a complete JSON report.
+    try {
+      data = JSON.parse(await sh(bin, args, { maxBuffer: 1 << 28 }).then(r => r.stdout, e => e.stdout || Promise.reject(e)));
+    } catch (e) {
+      console.error(`${id}: gh aw logs --adoption unavailable (${String(e.message).split("\n")[0]}); marker search only`);
+      return new Map();
+    }
+    writeFileSync(file, JSON.stringify({ adoption: (data.adoption || []).map(a => ({ run_id: a.run_id, items: a.items })) }));
+  }
+  const out = new Map();
+  for (const a of data.adoption || []) for (const i of a.items || []) if (i.object_url && CREATES.has(i.type) && i.adoption_status !== "rejected" && !out.has(i.object_url)) out.set(i.object_url, { run: a.run_id, type: i.type, acceptance: i.adoption?.acceptance_kind });
+  return out;
+};
+const ITEM_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(issues|pull|discussions)\/(\d+)/;
+
 const NOUN = { issue: "issue", pull: "pull request", comment: "comment", review: "review comment", discussion: "discussion" };
 const VERB = { issue: "opened", pull: "opened", comment: "posted", review: "left", discussion: "started" };
 
 // Candidate generated items with outcomes for one workflow id.
-export const candidates = async (repo, id, kinds) => {
+export const candidates = async (repo, id, kinds, runs = 0) => {
   const want = new Set(kinds),
-    out = [];
-  // The workflow must have authored the item: items opened by a person, by Copilot or by another workflow that this
-  // workflow only appended to (PR Sous Chef adds sections to pull request bodies) do not count, so the item's first
-  // marker must be this workflow's.
+    out = [],
+    ev = await delivered(repo, id, runs);
+  // The workflow must have authored the item. A run's execution evidence proves it; otherwise items opened by a
+  // person, by Copilot or by another workflow that this workflow only appended to (PR Sous Chef adds sections to pull
+  // request bodies) do not count, so the item's first marker must be this workflow's.
   const add = (kind, o, href, number, title, body, outcome, author = o.author) => {
-    if (!want.has(kind) || !outcome || !body || firstId(body) !== id || NOISE.test(title || "") || human(author) || copilot(author)) return;
-    out.push({ kind, href, number, title, body, ...outcome, name: workflowName(body) || id });
+    const run = ev.get(href)?.run;
+    if (!want.has(kind) || !outcome || !body || NOISE.test(title || "")) return;
+    if (!run && (firstId(body) !== id || human(author) || copilot(author))) return;
+    out.push({ kind, href, number, title, body, ...outcome, run, name: workflowName(body) || id });
   };
   // Run-tracking ("work in progress") and failure-report ("[aw]") issues swamp plain marker searches: query by outcome.
   const base = `repo:${repo} "workflow_id: ${id}" NOT "work in progress"`,
     queries = { issues: `${base} is:issue is:closed reason:completed`, pulls: `${base} is:pr is:merged`, comments: `${base} in:comments -in:body` };
-  const items = [];
+  // Delivered objects' parents go first so their attributed entries win the href dedupe below.
+  const items = [],
+    ds = [],
+    parents = new Set();
+  for (const url of ev.keys()) {
+    const m = ITEM_URL.exec(url);
+    if (!m || `${m[1]}/${m[2]}`.toLowerCase() !== repo.toLowerCase() || parents.has(`${m[3]}/${m[4]}`)) continue;
+    parents.add(`${m[3]}/${m[4]}`);
+    const vars = { o: m[1], r: m[2], n: Number(m[4]) };
+    if (m[3] === "discussions") {
+      if (want.has("discussion")) ds.push((await graphql(`discussion-${repo}-${m[4]}`, ONE_DISCUSSION, vars)).repository?.discussion);
+    } else items.push((await graphql(`item-${repo}-${m[4]}`, ONE, vars)).repository?.issueOrPullRequest);
+  }
   for (const [k, q] of Object.entries(queries)) {
     if (k === "issues" && !want.has("issue") && !want.has("comment")) continue;
     if (k === "pulls" && !want.has("pull") && !want.has("comment") && !want.has("review")) continue;
@@ -98,6 +143,7 @@ export const candidates = async (repo, id, kinds) => {
     items.push(...(await graphql(`items-${k}-${repo}-${id}`, ITEMS, { q }, true)).search.nodes);
   }
   for (const it of items) {
+    if (!it) continue;
     if (it.__typename === "Issue") {
       const oc = issueOutcome(it);
       add("issue", it, it.url, it.number, it.title, it.body, oc);
@@ -110,7 +156,7 @@ export const candidates = async (repo, id, kinds) => {
   }
   if (want.has("review")) for (const pr of await recentReviews(repo)) for (const t of pr.reviewThreads.nodes) reviewThread(t, pr, add);
   if (want.has("discussion")) {
-    const ds = (await graphql(`discussions-${repo}-${id}`, DISCUSSIONS, { q: `repo:${repo} "workflow_id: ${id}"` }, true)).search.nodes;
+    ds.push(...(await graphql(`discussions-${repo}-${id}`, DISCUSSIONS, { q: `repo:${repo} "workflow_id: ${id}"` }, true)).search.nodes);
     for (const d of ds) {
       if (!d?.number) continue;
       const replies = d.comments.nodes.filter(c => human(c.author)).length;
@@ -210,11 +256,12 @@ export const peopleLogins = async repo => {
   return loginCache;
 };
 
-// Ranked outcome evidence for one workflow: [{ kind, href, number, title, outcome, note, first, lines, mark, score }].
-export const mine = async (repo, id, kinds = Object.keys(NOUN)) => {
+// Ranked outcome evidence for one workflow: [{ kind, href, number, title, outcome, note, first, lines, mark, run, score }].
+// `runs` > 0 adds execution evidence from that many recent runs; attributed items rank first among equal outcomes.
+export const mine = async (repo, id, kinds = Object.keys(NOUN), runs = 0) => {
   const logins = await peopleLogins(repo);
   const ranked = [];
-  for (const c of await candidates(repo, id, kinds)) {
+  for (const c of await candidates(repo, id, kinds, runs)) {
     const ex = excerpt(c.body, logins);
     if (!ex) continue;
     let title = c.title && safe(c.title, logins) ? c.title.replace(/\s+/g, " ").trim() : "";
@@ -228,7 +275,8 @@ export const mine = async (repo, id, kinds = Object.keys(NOUN)) => {
       outcome: c.outcome,
       note: `${c.name} ${VERB[c.kind]} this ${NOUN[c.kind]}; ${c.says}.`,
       ...ex,
-      score: c.score * 10 + ex.quality,
+      run: c.run,
+      score: c.score * 10 + ex.quality + (c.run ? 1 : 0),
     });
   }
   return ranked.sort((a, b) => b.score - a.score);

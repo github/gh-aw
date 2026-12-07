@@ -3,7 +3,7 @@
 // `CracktroDeck.evidence({...})` calls) against its public source. Run from the repo root:
 //   node .github/skills/cracktro/refresh/evidence.mjs               check: JSON report, exit 1 on drift
 //   node .github/skills/cracktro/refresh/evidence.mjs repin [ref]   re-pin at ref (default origin/main)
-//   node .github/skills/cracktro/refresh/evidence.mjs mine [--apply] [--slide TEXT] [--kinds issue,pull,...] [--skip HREF|ID,...]
+//   node .github/skills/cracktro/refresh/evidence.mjs mine [--apply] [--slide TEXT] [--kinds issue,pull,...] [--skip HREF|ID,...] [--runs N]
 // repin finds each excerpt verbatim at the new commit, then rewrites only `first`, `mark` and `href` in
 // the layout's deck.js (`.github/cracktro.md` `deck`) and the matching permalinks in docs/tests/talk.spec.ts
 // when that file exists. An excerpt whose lines changed upstream is reported as "stale" and keeps its old pin:
@@ -13,8 +13,9 @@
 // A generated-item excerpt (`issue`, `pull`, `comment`, `review`, `discussion`) quotes the body of the item a
 // workflow posted (`gh api`); the item has no commit pin, so repin only re-locates its lines, then re-pins its
 // nested `source` workflow excerpt like a file excerpt.
-// mine (outcomes.mjs, refresh/evidence.md "Mine outcomes") searches, per workflow-backed file excerpt, for a
-// generated item that led to an outcome and reports the best one; --apply turns the excerpt into that item,
+// mine (outcomes.mjs, refresh/evidence.md "Mine outcomes") looks, per workflow-backed file excerpt, for a
+// generated item that led to an outcome (execution evidence of the last --runs runs via `gh aw logs --adoption`,
+// default 10, 0 to skip; then the workflow_id marker search) and reports the best one; --apply turns the excerpt into that item,
 // keeping the old file excerpt as its `source`, and adds the item link to talk.spec.ts. Each slide gets the best
 // candidate not already shown on another slide and not listed in --skip (items, or workflow ids whose slides keep
 // their file excerpt, rejected on review).
@@ -178,7 +179,7 @@ const args = process.argv.slice(2),
     return i < 0 ? undefined : args[i + 1];
   };
 if (!["check", "repin", "mine"].includes(mode)) {
-  console.error("usage: evidence.mjs [check | repin [ref] | mine [--apply] [--slide TEXT] [--kinds issue,pull,comment,review,discussion] [--skip HREF|WORKFLOW_ID,...]]");
+  console.error("usage: evidence.mjs [check | repin [ref] | mine [--apply] [--slide TEXT] [--kinds issue,pull,comment,review,discussion] [--skip HREF|WORKFLOW_ID,...] [--runs N]]");
   process.exit(2);
 }
 let deck = await readFile(DECK, "utf8");
@@ -273,6 +274,7 @@ if (mode === "check") {
     slide = opt("--slide"),
     kinds = opt("--kinds")?.split(","),
     skip = new Set(opt("--skip")?.split(",") || []),
+    runs = Number(opt("--runs") ?? 10),
     used = new Set(configs.filter(c => c.item).flatMap(c => [c.cfg.href, c.cfg.lines.join("\n")]));
   const js = v => JSON.stringify(v);
   // Workflow-backed file excerpts only: not demo-placed panels (CracktroDeck.evidence), shared imports, lock files or smoke tests.
@@ -283,7 +285,7 @@ if (mode === "check") {
     const { cfg, path, item, call } = c;
     const id = WORKFLOW.exec(path || "")?.[1];
     if (item || call || !id || skip.has(id) || (slide && !cfg.title.includes(slide))) continue;
-    const found = await mine(`${c.owner}/${c.repo}`, id, kinds);
+    const found = await mine(`${c.owner}/${c.repo}`, id, kinds, runs);
     // Not an item another slide shows, nor one whose excerpt repeats another's (boilerplate comments).
     const best = found.find(f => !skip.has(f.href) && !used.has(f.href) && !used.has(f.lines.join("\n")));
     if (best) used.add(best.href).add(best.lines.join("\n"));

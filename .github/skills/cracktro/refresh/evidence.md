@@ -59,11 +59,16 @@ node .github/skills/cracktro/refresh/evidence.mjs                     # confirm 
 ## 5. Mine outcomes (generated items)
 
 ```bash
-node .github/skills/cracktro/refresh/evidence.mjs mine [--slide TEXT] [--kinds issue,pull,comment,review,discussion]   # report
-node .github/skills/cracktro/refresh/evidence.mjs mine --apply [--slide TEXT] [--skip HREF|ID,...]                     # rewrite
+node .github/skills/cracktro/refresh/evidence.mjs mine [--slide TEXT] [--kinds issue,pull,comment,review,discussion] [--runs N]   # report
+node .github/skills/cracktro/refresh/evidence.mjs mine --apply [--slide TEXT] [--skip HREF|ID,...]                               # rewrite
 ```
 
-For each file excerpt of a workflow (`.github/workflows/<id>.md`; not `shared/`, lock files, `smoke-*` or `CracktroDeck.evidence` placements), `refresh/outcomes.mjs` searches `$REPO` (GraphQL, cached in `$TMPDIR/cracktro-outcomes`, throttled) for items whose **first** marker `workflow_id: <id>` or `gh-aw-workflow-id: <id>` is that workflow (a later marker is a section another workflow appended, as PR Sous Chef does on others' PR bodies) and whose author is neither a person nor Copilot, and ranks them by outcome, then excerpt quality:
+For each file excerpt of a workflow (`.github/workflows/<id>.md`; not `shared/`, lock files, `smoke-*` or `CracktroDeck.evidence` placements), `refresh/outcomes.mjs` collects candidates from two sources (GraphQL and `gh aw` output cached in `$TMPDIR/cracktro-outcomes`; delete it to refresh):
+
+1. Execution evidence: `gh aw logs <id> --adoption --json --artifacts delivery -c N` (`--runs N`, default 10; `--runs 0` skips it; `GH_AW=/path/to/gh-aw` uses a local build, e.g. `go build -o "$TMPDIR/gh-aw-bin" ./cmd/gh-aw`). The safe-output manifests of the last N runs name every object each run delivered; objects a run created (`create_issue`, `create_pull_request`, its fallback issue, `add_comment`, `create_pull_request_review_comment`, `create_discussion`) are attributed without guessing, even when another workflow's marker comes first. Pushes, updates, statuses and labels touch objects others opened and do not count; rejected items are dropped; attribution breaks ties. Artifacts expire, so this covers recent runs only.
+2. Marker search: `$REPO` items (throttled) whose **first** marker `workflow_id: <id>` or `gh-aw-workflow-id: <id>` is that workflow (a later marker is a section another workflow appended, as PR Sous Chef does on others' PR bodies) and whose author is neither a person nor Copilot; it covers runs whose artifacts expired.
+
+It ranks candidates by outcome, then excerpt quality:
 
 | Item | Qualifies when | Outcome pill |
 |---|---|---|
