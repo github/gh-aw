@@ -816,7 +816,7 @@ describe("privacy-preserving work queue logging", () => {
 
   it("reports no-grant scheduling without exposing pool or Work identities", () => {
     vi.stubEnv("DEBUG", "work-queue:scheduler");
-    const decision = planDispatch(newState(), { pool: "default", max_claims: 1, max_dispatches: 1, concurrency: 1, per_account_limit: 0, profiles: {} }, "request:private");
+    const decision = planDispatch(newState(), { pool: "default", max_claims: 1, max_dispatches: 1, concurrency: 1, profiles: {} }, "request:private");
     expect(decision.reason).toBe("no_work");
     expect(output()).toContain("dispatch.plan.complete claims=0 eligible=0");
     expect(output()).not.toContain("private");

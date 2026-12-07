@@ -112,7 +112,7 @@ describe("dependency readiness", () => {
 });
 
 describe("continuation Work", () => {
-  const parent = h.work("p", { payload: { task: "audit pages" }, priority: 2, fairness_key: "account", subject: issue(7), tracker: issue(8), replacement_of: { work_id: "older" } });
+  const parent = h.work("p", { payload: { task: "audit pages" }, priority: 2, subject: issue(7), tracker: issue(8), replacement_of: { work_id: "older" } });
 
   it("inherits exactly the parent's scheduling and payload behind a deterministic key", () => {
     const child = continuationChild(parent, { route: "workqueue", message: "Audit page 2", remaining: 1 });
@@ -123,7 +123,6 @@ describe("continuation Work", () => {
       node_key: `continuation:${parent.work_id}`,
       pool: "default",
       priority: 2,
-      fairness_key: "account",
       worker_profile: "worker",
       payload: { task: "audit pages" },
       subject: issue(7),

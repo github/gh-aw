@@ -12,8 +12,8 @@ permissions:
   pull-requests: read
   copilot-requests: write
 engine:
-  id: copilot
-  copilot-sdk: true
+  id: pi
+  model-provider: github
 model: copilot/mai-code-1.1-flash
 strict: true
 timeout-minutes: 60

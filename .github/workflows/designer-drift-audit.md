@@ -53,7 +53,7 @@ network:
     - defaults
 model: router/economy
 engine:
-  id: codex
+  id: pi
   model-provider: github
 ---
 

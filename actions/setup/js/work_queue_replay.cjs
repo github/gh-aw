@@ -60,7 +60,7 @@ const OP_FIELDS = {
 // Request kind -> permitted operation kinds and closed parameter fields.
 const REQUEST_KINDS = {
   submit: { operations: ["Work"], parameters: ["work_ids"] },
-  dispatch_next: { operations: ["Observation", "Claim"], parameters: ["pool", "max_claims", "max_dispatches", "concurrency", "per_account_limit", "profiles"] },
+  dispatch_next: { operations: ["Observation", "Claim"], parameters: ["pool", "max_claims", "max_dispatches", "concurrency", "profiles"] },
   launch: { operations: ["Dispatch", "Release", "WorkCancellation"], parameters: ["dispatch_id"] },
   bind: { operations: ["Bound"], parameters: ["dispatch_id"] },
   // A finish may admit one continuation Work right after each paired Completion.
@@ -209,7 +209,6 @@ function validateParameters(kind, parameters) {
       integer(parameters.max_claims, 1, OPERATIONS_PER_COMMIT, "max_claims");
       integer(parameters.max_dispatches, 1, OPERATIONS_PER_COMMIT, "max_dispatches");
       integer(parameters.concurrency, 1, 4096, "concurrency");
-      integer(parameters.per_account_limit, 0, 4096, "per_account_limit");
       const profiles = parameters.profiles;
       if (!profiles || typeof profiles !== "object" || Array.isArray(profiles) || !Object.keys(profiles).length || Object.keys(profiles).length > 256) throw queueError("request_invalid", "dispatch_next requires 1..256 worker profiles");
       for (const [name, profile] of Object.entries(profiles)) {

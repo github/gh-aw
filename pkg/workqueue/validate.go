@@ -40,15 +40,11 @@ func has(record object, key string) bool {
 }
 
 func identity(value any, name string) (string, error) {
-	return identityBounded(value, name, false, 256)
-}
-
-func identityBounded(value any, name string, allowEmpty bool, maxBytes int) (string, error) {
 	text, ok := value.(string)
 	if !ok {
 		return "", queueError("invalid_unicode", "strings must contain valid Unicode scalar values")
 	}
-	if (!allowEmpty && text == "") || len(text) > maxBytes || strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+	if text == "" || len(text) > 256 || strings.ContainsFunc(text, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
 		return "", queueError("ledger_invalid", "invalid %s", name)
 	}
 	return text, nil

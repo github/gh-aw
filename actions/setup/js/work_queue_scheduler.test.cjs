@@ -34,7 +34,7 @@ describe("priority-FIFO planning", () => {
   it("validates closed dispatch parameters", () => {
     expect(() => validateDispatchParameters({ ...h.dispatchParameters(), max_bytes: 1 })).toThrow(expect.objectContaining({ code: "request_invalid" }));
     expect(() => validateDispatchParameters({ ...h.dispatchParameters(), concurrency: 0 })).toThrow();
-    expect(() => validateDispatchParameters({ ...h.dispatchParameters(), per_account_limit: -1 })).toThrow();
+    expect(() => validateDispatchParameters({ ...h.dispatchParameters(), per_account_limit: 0 })).toThrow(expect.objectContaining({ code: "request_invalid" }));
   });
 });
 

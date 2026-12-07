@@ -540,9 +540,6 @@
                                       "priority": {
                                         "type": "integer"
                                       },
-                                      "fairness_key": {
-                                        "type": "string"
-                                      },
                                       "position": {
                                         "type": "object",
                                         "properties": {
@@ -732,7 +729,6 @@
                                       "worker_profile",
                                       "state",
                                       "priority",
-                                      "fairness_key",
                                       "position",
                                       "attempts",
                                       "depends_on",
@@ -9133,9 +9129,6 @@
                                           "priority": {
                                             "type": "integer"
                                           },
-                                          "fairness_key": {
-                                            "type": "string"
-                                          },
                                           "position": {
                                             "type": "object",
                                             "properties": {
@@ -9325,7 +9318,6 @@
                                           "worker_profile",
                                           "state",
                                           "priority",
-                                          "fairness_key",
                                           "position",
                                           "attempts",
                                           "depends_on",

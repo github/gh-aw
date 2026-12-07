@@ -52,7 +52,7 @@ func benchmarkLedger(b *testing.B, target int) ([]byte, int) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			work, err := NewWork(graph, key, pool, "worker", "", 3, payload, nil)
+			work, err := NewWork(graph, key, pool, "worker", 3, payload, nil)
 			if err != nil {
 				b.Fatal(err)
 			}

@@ -28,7 +28,7 @@ func testWork(t *testing.T, key string, mutate func(*WorkDefinition)) WorkDefini
 	t.Helper()
 	payload, err := json.Marshal(map[string]string{"task": key})
 	require.NoError(t, err)
-	work := WorkDefinition{Kind: "Work", WorkID: NodeID("graph", key), GraphID: "graph", NodeKey: key, Pool: "default", Priority: 3, FairnessKey: "", WorkerProfile: "worker", Payload: payload, DependsOn: []Dependency{}}
+	work := WorkDefinition{Kind: "Work", WorkID: NodeID("graph", key), GraphID: "graph", NodeKey: key, Pool: "default", Priority: 3, WorkerProfile: "worker", Payload: payload, DependsOn: []Dependency{}}
 	if mutate != nil {
 		mutate(&work)
 		work.WorkID = NodeID(work.GraphID, work.NodeKey)
@@ -78,7 +78,7 @@ func testSubmit(t *testing.T, log []QueueCommit, works ...WorkDefinition) []Queu
 }
 
 func testDispatchParameters(mutate func(*DispatchParameters)) DispatchParameters {
-	parameters := DispatchParameters{Pool: "default", MaxClaims: 16, MaxDispatches: 16, Concurrency: 16, PerAccountLimit: 0, Profiles: testProfiles}
+	parameters := DispatchParameters{Pool: "default", MaxClaims: 16, MaxDispatches: 16, Concurrency: 16, Profiles: testProfiles}
 	if mutate != nil {
 		mutate(&parameters)
 	}

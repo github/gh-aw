@@ -183,9 +183,9 @@ function closed(value, required, optional = [], name = "record", code = "ledger_
   }
 }
 
-function identity(value, name = "identity", allowEmpty = false, maxBytes = 256) {
+function identity(value, name = "identity", maxBytes = 256) {
   validString(value);
-  if ((!allowEmpty && !value) || Buffer.byteLength(value, "utf8") > maxBytes || /[\x00-\x1f\x7f]/.test(value)) throw queueError("ledger_invalid", `invalid ${name}`);
+  if (!value || Buffer.byteLength(value, "utf8") > maxBytes || /[\x00-\x1f\x7f]/.test(value)) throw queueError("ledger_invalid", `invalid ${name}`);
   return value;
 }
 

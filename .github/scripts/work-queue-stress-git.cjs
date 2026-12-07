@@ -46,7 +46,7 @@ function queueActor(role, runId = "100", runAttempt = 1, workflow = role === "wo
 /**
  * The compiled-policy shape a dispatcher lock carries in GH_AW_WORK_QUEUE_POLICY, checked by the
  * production validator. Only scheduling preferences are configurable; protocol bounds are constants.
- * @param {Record<string, {concurrency: number, per_account_limit: number, max_attempts: number}>} pools
+ * @param {Record<string, {concurrency: number, max_attempts: number}>} pools
  */
 function stressPolicy(pools) {
   return validatePolicyEnv({ version: 5, pending_limit: MAX_PENDING_WORK, issues: false, effect_scope: REPOSITORY, workers: [WORKER_ID], pools });
@@ -54,8 +54,8 @@ function stressPolicy(pools) {
 
 /** dispatch_next parameters as dispatchQueueIntent derives them from the policy pool and allowlist. */
 function dispatchParameters(policy, pool, maxClaims) {
-  const { concurrency, per_account_limit } = policy.pools[pool];
-  return { pool, max_claims: maxClaims, max_dispatches: maxClaims, concurrency, per_account_limit, profiles: { [WORKER_ID]: { workflow: WORKFLOW } } };
+  const { concurrency } = policy.pools[pool];
+  return { pool, max_claims: maxClaims, max_dispatches: maxClaims, concurrency, profiles: { [WORKER_ID]: { workflow: WORKFLOW } } };
 }
 
 function clientFor(call) {

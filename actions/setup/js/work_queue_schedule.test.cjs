@@ -38,7 +38,7 @@ function policy() {
     issues: false,
     effect_scope: "owner/repo",
     workers: ["worker"],
-    pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 }, daily: { concurrency: 6, per_account_limit: 0, max_attempts: 2 } },
+    pools: { default: { concurrency: 3, max_attempts: 3 }, daily: { concurrency: 6, max_attempts: 2 } },
   };
 }
 

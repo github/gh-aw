@@ -64,8 +64,8 @@ function refused(state, actor, kind, parameters, operations, codes) {
 function stressNodes(job) {
   return Array.from({ length: job.count }, (_, offset) => {
     const index = job.start + offset;
-    // Mixed priorities and a skewed account split exercise priority, FIFO and per-account limits.
-    return { graph_id: job.graph, node_key: `item-${index}`, pool: "default", priority: 1 + ((index * 7) % 5), fairness_key: index % 3 === 2 ? "beta" : "alpha", payload: { item: index } };
+    // Mixed priorities exercise priority and FIFO.
+    return { graph_id: job.graph, node_key: `item-${index}`, pool: "default", priority: 1 + ((index * 7) % 5), payload: { item: index } };
   });
 }
 

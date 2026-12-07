@@ -30,7 +30,7 @@ type requestKind struct {
 
 var requestKinds = map[string]requestKind{
 	"submit":        {[]string{"Work"}, []string{"work_ids"}},
-	"dispatch_next": {[]string{"Observation", "Claim"}, []string{"pool", "max_claims", "max_dispatches", "concurrency", "per_account_limit", "profiles"}},
+	"dispatch_next": {[]string{"Observation", "Claim"}, []string{"pool", "max_claims", "max_dispatches", "concurrency", "profiles"}},
 	"launch":        {[]string{"Dispatch", "Release", "WorkCancellation"}, []string{"dispatch_id"}},
 	"bind":          {[]string{"Bound"}, []string{"dispatch_id"}},
 	// A finish may admit one continuation Work right after each paired Completion.
@@ -194,7 +194,7 @@ func validateDispatchNextParameters(parameters object, strict bool) error {
 	for _, bound := range []struct {
 		field    string
 		min, max int64
-	}{{"max_claims", 1, OperationsPerCommit}, {"max_dispatches", 1, OperationsPerCommit}, {"concurrency", 1, 4096}, {"per_account_limit", 0, 4096}} {
+	}{{"max_claims", 1, OperationsPerCommit}, {"max_dispatches", 1, OperationsPerCommit}, {"concurrency", 1, 4096}} {
 		if _, err := integer(parameters[bound.field], bound.min, bound.max, bound.field); err != nil {
 			return err
 		}

@@ -12,7 +12,7 @@ const PROFILE_WORKFLOW = /^\.github\/workflows\/[^/]+\.lock\.yml$/;
 const WORKER_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** @typedef {{role: string, repository: string, workflow?: string, run_id?: string, run_attempt?: number}} QueueActor */
-/** @typedef {{concurrency: number, per_account_limit: number, max_attempts: number, mode?: "project"}} PolicyPool */
+/** @typedef {{concurrency: number, max_attempts: number, mode?: "project"}} PolicyPool */
 /** @typedef {{label: string, title_prefix: string, orphaned_after_days?: number}} PolicyIssues */
 /** @typedef {{version: 5, pending_limit: number, issues: PolicyIssues | false, effect_scope: string, workers: string[], pools: Record<string, PolicyPool>}} PolicyEnv */
 
@@ -98,8 +98,8 @@ function validatePolicyEnv(value) {
   policyInteger(policy.pending_limit, 1, MAX_PENDING_WORK, "pending_limit");
   if (policy.issues !== false) {
     closed(policy.issues, ["label", "title_prefix"], ["orphaned_after_days"], "work queue issues", "policy_invalid");
-    identity(policy.issues.label, "Issue label", false, 64);
-    identity(policy.issues.title_prefix, "Issue title prefix", false, 128);
+    identity(policy.issues.label, "Issue label", 64);
+    identity(policy.issues.title_prefix, "Issue title prefix", 128);
     if (Object.hasOwn(policy.issues, "orphaned_after_days")) policyInteger(policy.issues.orphaned_after_days, 1, 3650, "orphaned_after_days");
   }
   if (!REPOSITORY.test(identity(policy.effect_scope, "effect scope"))) throw queueError("policy_invalid", "effect_scope must be owner/name");
@@ -116,10 +116,9 @@ function validatePolicyEnv(value) {
   for (const name of pools) {
     identity(name, "pool");
     const pool = policy.pools[name];
-    closed(pool, ["concurrency", "per_account_limit", "max_attempts"], ["mode"], `pool ${name}`, "policy_invalid");
+    closed(pool, ["concurrency", "max_attempts"], ["mode"], `pool ${name}`, "policy_invalid");
     if (Object.hasOwn(pool, "mode") && pool.mode !== "project") throw queueError("policy_invalid", `${name}.mode must be project when set`);
     policyInteger(pool.concurrency, 1, 4096, `${name}.concurrency`);
-    policyInteger(pool.per_account_limit, 0, 4096, `${name}.per_account_limit`);
     policyInteger(pool.max_attempts, 1, 16, `${name}.max_attempts`);
   }
   return policy;

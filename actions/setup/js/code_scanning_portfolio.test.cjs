@@ -89,7 +89,7 @@ function ledger() {
       const pool = policy.pools[request.pool];
       // The dispatcher may launch only this portfolio's worker.
       const profiles = { [WORKER]: { workflow: workerWorkflow(WORKER) } };
-      log = h.dispatchNext(log, { ...request, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles }).log;
+      log = h.dispatchNext(log, { ...request, concurrency: pool.concurrency, profiles }).log;
     },
     /** @param {string} work_id */
     cancel: work_id => {
@@ -139,7 +139,7 @@ describe("code scanning work-queue portfolio", () => {
     expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThan(16384);
     for (const node of result.nodes) {
       const lead = backlog.find(candidate => candidate.number === node.payload.alerts[0].number);
-      expect(node).toMatchObject({ pool: POOL, worker_profile: WORKER, fairness_key: "", depends_on: [] });
+      expect(node).toMatchObject({ pool: POOL, worker_profile: WORKER, depends_on: [] });
       expect(node.graph_id).toMatch(/^code-scanning-cluster:[0-9a-f]{64}$/);
       expect(node.node_key).toMatch(/^[0-9a-f]{64}$/);
       expect(node.payload).toMatchObject({ cluster_id: clusterId(lead), tool: lead?.tool.name, rule_id: lead?.rule.id });
