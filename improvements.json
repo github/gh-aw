@@ -1,5 +1,5 @@
 {
-  "last_updated": "2026-12-06",
+  "last_updated": "2026-12-07",
   "pending_tasks": [
     {
       "file": "docs/src/content/docs/reference/engines/agy.md",
@@ -384,6 +384,18 @@
       "created": "2026-12-06",
       "status": "pending",
       "issue": "Task 2 in the 2026-12-06 report. Line 114 import-in-template error has no remedy, and its 'at line N' is block-relative (lineNum from regionContent split at line 108). Tests substring-match the leading phrase and file names, so appending a remedy is safe. Drop the block-relative number or compute the file line from the match offset"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-07-06-weekly-update.md",
+      "created": "2026-12-07",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-07 report. 28% headline (lines 3, 8, 23) conflicts with line 25 figures 27,299 to 11,876 characters, which is about a 56% cut. Line 39 'without any write-side effects' contradicts 'posting the full digest to a tracking issue' in the same sentence. Line 41 'June 15th failure' is not tied to the three runs in line 39. Recompute from the post's own figures and confirm against PR 43619 before editing"
+    },
+    {
+      "file": "pkg/workflow/pi_subagent_validation.go",
+      "created": "2026-12-07",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-07 report. Line 77 'unsupported thinking effort' lists no valid values; the valid list is at line 75. Line 100 'tools must be a list of tool names' omits the offending entry. Line 28 'agent marker' is undefined for users. Tests substring-match 'thinking effort', 'list of tool names' and 'marker' (pi_subagent_validation_test.go lines 32-35), so keep those phrases"
     }
   ]
 }

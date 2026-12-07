@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-07",
+  "run_id": "47845033981",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/governance.md",
+      "docs/src/content/docs/blog/2026-07-06-weekly-update.md"
+    ],
+    "cli": [
+      "gh aw (root help)",
+      "gh aw compile",
+      "gh aw run"
+    ],
+    "messages": [
+      ".github/workflows/pr-nitpick-reviewer.md",
+      ".github/workflows/delight.md"
+    ],
+    "validation": [
+      "pkg/workflow/pi_subagent_validation.go"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "governance.md lines 222-225: the quoted runtime-policy error matches actions/setup/js/safe_outputs_bootstrap.cjs:70 and is followed by the fix",
+    "governance.md lines 44-71: export, then dry-run, then apply is a clear, safe sequence for admins",
+    "run.txt lines 13-15: states what --ref does and does not do",
+    "pi_subagent_validation.go lines 61 and 68: messages state the rule and the accepted form"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/blog/2026-07-06-weekly-update.md",
+      "priority": "high",
+      "issue": "The 28% headline (lines 3, 8, 23) conflicts with line 25 figures 27,299 to 11,876 characters (about 56% cut). Line 39 says two runs succeeded 'without any write-side effects' and then says they posted a digest to a tracking issue. Line 41 'June 15th failure' is not tied to the three runs described in line 39"
+    },
+    {
+      "file": "pkg/workflow/pi_subagent_validation.go",
+      "priority": "medium",
+      "issue": "Line 77 'unsupported thinking effort' does not list valid values (they are at line 75). Line 100 'tools must be a list of tool names' omits the offending entry. Line 28 'agent marker' is undefined for users. Tests assert only the substrings 'thinking effort', 'list of tool names' and 'marker' (pi_subagent_validation_test.go lines 32-35)"
+    }
+  ],
+  "observations_not_tasked": [
+    {
+      "file": "docs/src/content/docs/reference/governance.md (lines 207-239)",
+      "note": "A repo-scope variable can override the org-wide create-pull-request disable (lines 236-238). The heading says org-wide but the section does not say the policy is unenforced, while lines 189-190 do say that for the authorization gate. Maintainer call on intended semantics before editing"
+    },
+    {
+      "file": "docs/src/content/docs/reference/governance.md (lines 126-193)",
+      "note": "Safe-output authorization has two dense paragraphs of about 75-85 words (lines 169-176, 184-190). Split into bullets with text unchanged"
+    },
+    {
+      "file": "docs/src/content/docs/reference/governance.md (lines 195, 244)",
+      "note": "Headings 'Runtime Policy Variables' and 'Compile-Time Runner Enforcement' use Title Case. Other level-2 headings use sentence case"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-07-06-weekly-update.md (lines 29, 41-43)",
+      "note": "Tone: 'The June 15th failure is the fun part' and 'took the feedback in stride' are casual for enterprise readers. Line 29 states prompt design as the cause of a plateau without evidence. Maintainer call"
+    },
+    {
+      "file": ".github/workflows/delight.md (safe-outputs.messages.run-success)",
+      "note": "'has identified targeted improvements' would also show after a noop run, per the notify_comment_error.cjs root cause recorded in improvements.json. Shared fix, not tasked here"
+    },
+    {
+      "file": ".github/workflows/pr-nitpick-reviewer.md (safe-outputs.messages)",
+      "note": "Casual messages ('Adjusting monocle...', 'Perfection awaits!', 'Lens cracked!'). Workflow is marked deprecated and slated for removal, so no task"
+    },
+    {
+      "file": "main.txt lines 42 and 61",
+      "note": "AW, ASTs (lint) and AWF (models) are undefined in root help. Already in previous observations, not tasked"
+    },
+    {
+      "file": "pkg/workflow/pi_subagent_validation.go line 50",
+      "note": "'managed delegation' is jargon, and 'built-in CLI, SDK, or RPC driver' does not name the accepted driver values. Not tasked this run to keep to two tasks"
+    }
+  ],
+  "tasks_proposed": [
+    "docs/src/content/docs/blog/2026-07-06-weekly-update.md",
+    "pkg/workflow/pi_subagent_validation.go"
+  ],
+  "caveats": "Read-only analysis. No repository files edited except delight memory. No tests run and nothing compiled. Blog arithmetic uses only the post's own figures; PR #43619 was not consulted. Error-message test coverage was read from pi_subagent_validation_test.go. The notify_comment_error.cjs noop-path mechanism comes from improvements.json and was not re-verified. push_repo_memory was not exposed, so memory validation was skipped."
+}
