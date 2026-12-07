@@ -172,7 +172,23 @@ func canonicalContentType(raw string) string {
 	mt, _, err := mime.ParseMediaType(raw)
 	if err != nil {
 		if strings.Contains(raw, ",") {
-			parts := strings.Split(raw, ",")
+			var parts []string
+			start := 0
+			quoted, escaped := false, false
+			for i := 0; i < len(raw); i++ {
+				switch {
+				case escaped:
+					escaped = false
+				case quoted && raw[i] == '\\':
+					escaped = true
+				case raw[i] == '"':
+					quoted = !quoted
+				case raw[i] == ',' && !quoted:
+					parts = append(parts, raw[start:i])
+					start = i + 1
+				}
+			}
+			parts = append(parts, raw[start:])
 			firstType, firstParams, firstErr := mime.ParseMediaType(strings.TrimSpace(parts[0]))
 			if firstErr == nil {
 				matches := true

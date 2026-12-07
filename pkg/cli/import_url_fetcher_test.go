@@ -32,6 +32,12 @@ func TestCanonicalContentType(t *testing.T) {
 		{"application/json; charset=utf-8, application/json; charset=ascii", "application/json; charset=utf-8, application/json; charset=ascii"},
 		{"application/json,", "application/json,"},
 		{`application/json; profile="a,b"`, "application/json"},
+		{`application/json; profile="a,b", application/json; profile="a,b"`, "application/json"},
+		{`application/json; profile="a\",b", application/json; profile="a\",b"`, "application/json"},
+		{`application/json; profile="a\\", application/json; profile="a\\"`, "application/json"},
+		{`application/json; profile="a,b", application/json; profile="a,c"`, `application/json; profile="a,b", application/json; profile="a,c"`},
+		{`application/json; profile="a,b", text/markdown; profile="a,b"`, `application/json; profile="a,b", text/markdown; profile="a,b"`},
+		{`application/json; profile="a,b, application/json`, `application/json; profile="a,b, application/json`},
 		{"", ""},
 		{"not-valid;;;", "not-valid"},
 	}
@@ -51,7 +57,7 @@ func TestFetchGenericURLWorkflow_DuplicatedContentType(t *testing.T) {
 					w.WriteHeader(http.StatusMethodNotAllowed)
 					return
 				}
-				w.Header().Set("Content-Type", "application/json,application/json")
+				w.Header().Set("Content-Type", `application/json; profile="a,b", application/json; profile="a,b"`)
 				if r.Method == http.MethodGet {
 					_, _ = w.Write([]byte(`{"name":"My Automation","instructions":"Do the work"}`))
 				}
