@@ -25,7 +25,7 @@ func validatePiSubagents(data *WorkflowData) error {
 		if value, ok := parsed.Frontmatter["name"]; ok {
 			explicitName, valid := value.(string)
 			if !valid || explicitName != name {
-				return fmt.Errorf("pi sub-agent %q name must match its agent marker", name)
+				return fmt.Errorf("pi sub-agent %q name must match its ## agent: heading marker", name)
 			}
 		}
 		if _, duplicate := seen[name]; duplicate {
@@ -74,7 +74,7 @@ func validatePiSubagentModel(name string, value any, provider string) error {
 		switch value {
 		case "none", "minimal", "low", "medium", "high", "xhigh", "max":
 		default:
-			return fmt.Errorf("pi sub-agent %q has unsupported thinking effort %q", name, value)
+			return fmt.Errorf("pi sub-agent %q has unsupported thinking effort %q; valid values are none, minimal, low, medium, high, xhigh, max", name, value)
 		}
 	}
 	return nil
@@ -93,11 +93,11 @@ func validatePiSubagentTools(name string, value any) error {
 	case []any:
 		tools = typed
 	default:
-		return fmt.Errorf("pi sub-agent %q tools must be a list of tool names", name)
+		return fmt.Errorf("pi sub-agent %q tools must be a list of tool names, got %T", name, value)
 	}
-	for _, tool := range tools {
+	for i, tool := range tools {
 		if toolName, ok := tool.(string); !ok || !piSubagentToolNamePattern.MatchString(toolName) {
-			return fmt.Errorf("pi sub-agent %q tools must be a list of tool names", name)
+			return fmt.Errorf("pi sub-agent %q tools must be a list of tool names; entry %d is invalid: %v", name, i+1, tool)
 		}
 	}
 	return nil
