@@ -16,7 +16,7 @@
     "pools": {
       "default": {},
       "daily": { "mode": "issue", "concurrency": 6, "retry": { "max_attempts": 2 }, "frequency": "every 30m" },
-      "smoke-work-queue": { "concurrency": 2, "frequency": "every 1h" },
+      "smoke-work-queue": { "concurrency": 3, "frequency": "every 1h" },
       "code-scanning": { "concurrency": 3, "frequency": "every 4h" },
       "daily-reports": { "concurrency": 3, "frequency": "daily around 12:00" },
       "engine-conformance": { "concurrency": 3, "frequency": "daily around 09:00" },

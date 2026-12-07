@@ -28,7 +28,7 @@ materially different visualizations.
 
 | Message | Archetype | gh-aw references (`#id` · prefix) |
 |---|---|---|
-| "This config causes that behaviour" | Code ↔ consequence split | `#actions-basics` `gha`, `#anatomy-of-a-workflow` `an`, `#reuse-your-ci` `cwa`, `#sandboxed-steps` `sbx` |
+| "This config causes that behaviour" | Code ↔ consequence split | `#actions-basics` `gha`, `#anatomy-of-a-workflow` `an`, `#reuse-your-ci` `cwa`, `#sandboxed-steps` `sbx`, `#github-native-governance` `gng` (lock lines stepped through the gates they meet) |
 | "Input is transformed into output" | Transform pipeline | `#turn-intent-to-workflow` `pfx`, `#compiler-normalization` `nz`, `#safe-outputs` `so`, `#supply-chain-hardening` `ch` (authored lines wired to the hardened jobs they compile into) |
 | "One entry point picks the right path" | Router / hub fan-out | `#agentic-workflows-router` `gdr`, `#model-routing` `mr`, `#adaptive-routing` `ar` |
 | "Agents and people hand work to each other" | Swimlane hand-off loop | `#event-driven-hand-offs`, `#daily-improvers`, `#terminal-stylist`, `#delight` (`polishLoop`) |
@@ -42,7 +42,7 @@ materially different visualizations.
 | "This scales to a fleet" | Dense canvas grid | `#hyperscale-agentics` `hyp`, `#aw-maintenance` `mnt` |
 | "Grade the process, not just the output" | Drillable unit chart by question | `#the-grader-catalog` `gcat` |
 | "Explore it yourself" | Clickable explorer | `#for-pms` `pm`, `#continuous-web-accessibility`, `#work-queue-modeled` |
-| "Related facets" | Static figure + fact list series | `#github-native-governance`, `#operator-owned-infrastructure` (`ops-visuals.js`) |
+| "Related facets" | Static figure + fact list series | `ops-visuals.js` panels on the docs landing page (no deck slide uses it now) |
 | "Config scope, step by step" | Boundary map with streaming packets | `#opentelemetry` `otx` |
 | "A turning-point idea" | Concept manifesto | `concept-style.md` |
 | "How to use a tool" | Guide board | `guide-style.md` |

@@ -5,8 +5,9 @@
 // work_queue_dispatch_smoke_work_queue job in agentics-maintenance.yml claims it, FIFO, so
 // ownership comes from that tick's own dispatch_next grant, and terminal state from each
 // granted Claim (never from the Work, which a retry can reuse). A tick that grants nothing
-// commits nothing, so dispatch that has stopped is judged by the smoke admissions waiting
-// behind the newest grant.
+// commits nothing, and a smoke dispatcher run that finds the pool busy admits nothing, so
+// dispatch that has stopped is judged by the scheduled smoke dispatcher gate checks that found
+// pending smoke Work after the newest grant.
 
 // Same revision as the queue logger, so both apply one request-ID redaction rule.
 const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../actions/setup/js/work_queue_logging.cjs");
@@ -14,11 +15,16 @@ const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../ac
 const POOL = "smoke-work-queue";
 const DISPATCHER_WORKFLOW = ".github/workflows/agentics-maintenance.yml";
 const WORKER_WORKFLOW = ".github/workflows/smoke-work-queue-worker.lock.yml";
-const ADMISSION_WORKFLOW = ".github/workflows/smoke-work-queue-dispatcher.lock.yml";
-// Smoke dispatcher runs admitted since the newest grant before dispatch counts as stalled.
-// Admission runs every six hours and dispatch every hour, so a working pool has at most one
-// waiting; three means every hourly tick across two admission cycles granted nothing.
-const STALLED_ADMISSIONS = 3;
+const ADMISSION_WORKFLOW = "smoke-work-queue-dispatcher.lock.yml";
+const GRANT_JOB = "Dispatch work queue pool smoke-work-queue";
+const JOBS_ROUTE = "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs";
+// Completed scheduled smoke dispatcher runs read, newest first.
+const GATE_RUN_WINDOW = 10;
+// Busy gate checks after the newest grant before dispatch counts as stalled. A working pool has
+// at most one: the check that found the last Claim still in flight. Anything left available is
+// granted by the next tick, and a drained pool admits instead of reporting busy. This holds while
+// the pool is dispatched at least as often as the smoke dispatcher runs.
+const STALLED_CHECKS = 2;
 const ACTIVE_RUN_STATES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 const UNBOUND_DISPATCH_STATES = new Set(["reserved", "started"]);
 const MAX_CANDIDATES = 6;
@@ -76,7 +82,7 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
   const { owner, repo } = context.repo;
   const repository = `${owner}/${repo}`;
   const serverUrl = context.serverUrl || "https://github.com";
-  const report = { dispatcher_runs: [], dispatcher: null, queue: { available: false, claims: [] }, workers: [], admissions_since_grant: 0, stalled: false, errors: [], healthy: false };
+  const report = { dispatcher_runs: [], dispatcher: null, queue: { available: false, claims: [] }, workers: [], busy_checks_since_grant: 0, stalled: false, errors: [], healthy: false };
   const recordError = (errors, operation, error) => {
     const summary = safeError(operation, error);
     errors.push(summary);
@@ -258,24 +264,35 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
     evidence = result;
   }
 
-  // A tick that grants nothing commits nothing, so dispatch that stopped shows only as smoke
-  // dispatcher admissions piling up behind the newest grant. The search above loaded every
-  // segment back to that grant unless it recorded a history error.
-  const admissionsSinceGrant = () => {
-    const runs = new Set();
-    for (const { projection } of segments) {
-      for (let index = projection.transactions.length - 1; index >= 0; index--) {
-        const commit = projection.transactions[index];
-        if (grantedClaims(commit).length > 0) return runs.size;
-        const { actor, request, operations } = commit;
-        if (request.kind === "submit" && actor.repository === repository && actor.workflow === ADMISSION_WORKFLOW && operations.some(operation => operation.kind === "Work" && operation.pool === POOL))
-          runs.add(runKey(actor.run_id, actor.run_attempt));
+  // A tick that grants nothing commits nothing, and a smoke dispatcher run that finds the pool
+  // busy admits nothing, so stopped dispatch shows only as scheduled gate checks that found
+  // pending smoke Work (pre_activation succeeded, activation skipped on attempt 1) after the
+  // newest grant. Job IDs order those checks against the grant without a clock, including a
+  // grant made by a rerun attempt. The search above loaded every segment back to that grant
+  // unless it recorded a history error; without a known grant the missing dispatcher run is
+  // already a failure and nothing is counted.
+  if (candidates.length > 0) {
+    try {
+      const grant = candidates[0];
+      const jobsOf = async (run_id, attempt_number) => (await github.request(JOBS_ROUTE, { owner, repo, run_id: Number(run_id), attempt_number, per_page: 100 })).data.jobs;
+      const { data } = await github.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: ADMISSION_WORKFLOW, event: "schedule", status: "completed", per_page: GATE_RUN_WINDOW });
+      // A run created before the granting run predates every attempt of it.
+      const later = data.workflow_runs.filter(run => BigInt(run.id) > BigInt(grant.run_id));
+      if (later.length > 0) {
+        const grantJob = (await jobsOf(grant.run_id, grant.run_attempt)).find(job => job.name === GRANT_JOB);
+        if (!grantJob) throw evidenceFailure("GRANT_JOB_MISSING");
+        for (const run of later) {
+          const jobs = await jobsOf(run.id, 1);
+          const gate = jobs.find(job => job.name === "pre_activation");
+          const activation = jobs.find(job => job.name === "activation");
+          if (gate?.conclusion === "success" && activation?.conclusion === "skipped" && BigInt(gate.id) > BigInt(grantJob.id)) report.busy_checks_since_grant++;
+        }
       }
+    } catch (error) {
+      recordError(report.errors, "read_gate_checks", error);
     }
-    return runs.size;
-  };
-  report.admissions_since_grant = admissionsSinceGrant();
-  report.stalled = report.admissions_since_grant >= STALLED_ADMISSIONS;
+  }
+  report.stalled = report.busy_checks_since_grant >= STALLED_CHECKS;
 
   if (selected) {
     report.dispatcher = { id: selected.id, run_attempt: selected.run_attempt, url: selected.url, conclusion: selected.conclusion };

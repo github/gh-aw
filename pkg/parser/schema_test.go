@@ -1484,6 +1484,10 @@ func TestWorkflowLSPToolsSchema(t *testing.T) {
 			fields: "tools: {lsp: {languages: [future-language]}}\n",
 		},
 		{
+			name:   "refactor accepts a boolean opt-in",
+			fields: "tools: {lsp: {languages: [typescript], mcp: true, refactor: true}}\n",
+		},
+		{
 			name:   "legacy with unrelated tools",
 			fields: "lsp: {}\ntools: {edit: false}\n",
 		},
@@ -1505,6 +1509,11 @@ func TestWorkflowLSPToolsSchema(t *testing.T) {
 		{
 			name:    "agent must be boolean",
 			fields:  "tools: {lsp: {agent: 'false'}}\n",
+			wantErr: true,
+		},
+		{
+			name:    "refactor must be boolean",
+			fields:  "tools: {lsp: {refactor: 'true'}}\n",
 			wantErr: true,
 		},
 		{

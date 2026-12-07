@@ -1037,12 +1037,11 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Continuous Red Teaming", "The real red-team workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L4-L9"],
   ["People stay accountable: the agent only proposes", "A real staged, screened workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24"],
   ["Infrastructure as code", "A real workflow on an Arm runner", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-copilot-arm.md?plain=1#L23-L29"],
-  ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
-  ["GitHub-native governance", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
+  ["One trace id follows a task across three repositories and a rerun", "Episode and hop attributes", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry-attributes.mdx?plain=1#L238-L245"],
+  ["Agentic jobs answer to the same rules as any other job", "A real job held by a protected environment", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/release.md?plain=1#L584-L588"],
   ["Every job runs on your runners, and the compiler enforces it", "Documented self-hosted runner enforcement", "https://github.com/github/gh-aw/blob/35a5c7d9b3196830ad3e5d90b2d5c83f30b6d949/docs/src/content/docs/reference/self-hosted-runners.md?plain=1#L15-L23"],
-  ["GitHub App permissions", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
+  ["Every gate must agree before an agent's request becomes a write", "A real shared GitHub App import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/app-config.md?plain=1#L1-L6"],
   ["OIDC token broker", "The documented broker exchange", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/token-broker.md?plain=1#L54-L61"],
-  ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   ["Hyperscale Agentics", "A real shared OTLP import", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/shared/otlp.md?plain=1#L6-L14"],
   ["One dispatcher, one repo per worker, one mission per prompt", "Real dispatcher: only the listed worker, once per run", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["AW maintenance", "Real failure triage: duplicates folded into one issue", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55"],
@@ -1050,7 +1049,9 @@ const EVIDENCE_PERMALINKS: [string, string, string][] = [
   ["Agents find your costliest workflow in one read-only query", "Real optimizer: one costly workflow per weekday", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agentic-token-optimizer.md?plain=1#L2-L6"],
   ["Connectors", "A real workflow importing a connector", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-issues.md?plain=1#L19-L23"],
   ["Entra trades OIDC for Azure tokens", "A real engine on Azure with no stored key", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/smoke-azure-codex.md?plain=1#L14-L21"],
-  ["Webhook gateway", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L42-L48"],
+  ["Outside events arrive verified, batched and untrusted", "A documented gateway subscription", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/webhook-triggers.mdx?plain=1#L44-L53"],
+  ["Your traces go to your collector", "Documented organisation-wide OTLP defaults", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110"],
+  ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   ["Issue Monster", "Real assign-to-agent gate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552"],
   ["Hunt · Falsify · Fix", "Real bounded scan scope", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83"],
   ["Instrument · Debug · Repeat", "Real manifest predicate", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63"],
@@ -1328,20 +1329,23 @@ test.describe("agentic engineering slides", () => {
 });
 
 test("places the enterprise tracing, access and event slides beside their neighbours", async ({ page }) => {
-  expect(slideNo("Distributed tracing")).toBe(slideNo("Your traces go to your collector") + 1);
-  expect(slideNo("GitHub App permissions")).toBe(slideNo("Every job runs on your runners, and the compiler enforces it") + 1);
-  expect(slideNo("Multi-repo PRs")).toBe(slideNo("GitHub App permissions") + 1);
+  expect(slideNo("One trace id follows a task across three repositories and a rerun")).toBe(slideNo("Your traces go to your collector") + 1);
+  expect(slideNo("Every gate must agree before an agent's request becomes a write")).toBe(slideNo("Every job runs on your runners, and the compiler enforces it") + 1);
+  expect(slideNo("Multi-repo PRs")).toBe(slideNo("Every gate must agree before an agent's request becomes a write") + 1);
   expect(slideNo("OIDC token broker")).toBe(slideNo("Multi-repo PRs") + 1);
   expect(slideNo("Entra trades OIDC for Azure tokens")).toBe(slideNo("Connectors") + 1);
-  expect(slideNo("Webhook gateway")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
+  expect(slideNo("Outside events arrive verified, batched and untrusted")).toBe(slideNo("Entra trades OIDC for Azure tokens") + 1);
+  expect(slideNo("Connectors")).toBe(slideNo("OIDC token broker") + 1);
+  expect(slideNo("Your traces go to your collector")).toBe(slideNo("Outside events arrive verified, batched and untrusted") + 1);
+  expect(slideNo("SBOM and AgBOM")).toBe(slideNo("One trace id follows a task across three repositories and a rerun") + 1);
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   const NEW: [string, string | null][] = [
-    ["Distributed tracing", null],
-    ["GitHub App permissions", null],
+    ["One trace id follows a task across three repositories and a rerun", null],
+    ["Every gate must agree before an agent's request becomes a write", null],
     ["Multi-repo PRs", null],
     ["OIDC token broker", "Experimental"],
-    ["Webhook gateway", "Experimental"],
+    ["Outside events arrive verified, batched and untrusted", "Experimental"],
   ];
   for (const [heading, badge] of NEW) {
     const n = slideNo(heading);
@@ -1355,10 +1359,10 @@ test("places the enterprise tracing, access and event slides beside their neighb
     else await expect(slide.locator(".xbadge")).toHaveCount(0);
   }
   // Arrow navigation reaches the slide after each new one.
-  await page.goto(`/gh-aw/cracktro/#${slideNo("Distributed tracing")}`);
-  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(slideNo("Distributed tracing")));
+  await page.goto(`/gh-aw/cracktro/#${slideNo("One trace id follows a task across three repositories and a rerun")}`);
+  await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(slideNo("One trace id follows a task across three repositories and a rerun")));
   await page.keyboard.press("Alt+ArrowRight");
-  await expect(page.locator(".slide.active h2")).toHaveText("GitHub-native governance");
+  await expect(page.locator(".slide.active h2")).toHaveText("Agentic jobs answer to the same rules as any other job");
   expect(errors).toEqual([]);
 });
 
@@ -1411,17 +1415,17 @@ test("marks every CAO slide as a research prototype", async ({ page }) => {
   );
   expect(slides.filter(s => s.badge).map(s => s.heading)).toEqual(["Central Agentic Ops", "Hyperscale Agentics", "Centralized campaigns", "AW maintenance", "Session data lake", "Agents find your costliest workflow in one read-only query"]);
   const cao = slides.filter(s => s.badge || s.cao);
-  expect(cao.map(s => s.heading)).toEqual(expect.arrayContaining(["Turn Intent into Value", "Webhook gateway"]));
+  expect(cao.map(s => s.heading)).toEqual(expect.arrayContaining(["Turn Intent into Value", "Outside events arrive verified, batched and untrusted"]));
   for (const { heading, text, badge } of cao) {
     expect(text, heading).toMatch(/research prototype/i);
-    if (badge || heading === "Webhook gateway") expect(SLIDES[slideNo(heading) - 1].summary, heading).toMatch(/research prototype/i);
+    if (badge || heading === "Outside events arrive verified, batched and untrusted") expect(SLIDES[slideNo(heading) - 1].summary, heading).toMatch(/research prototype/i);
   }
 });
 
 test("keeps the frame loop running through the routed steps of the enterprise diagrams", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
-  for (const heading of ["Distributed tracing", "Webhook gateway"]) {
+  for (const heading of ["One trace id follows a task across three repositories and a rerun", "Outside events arrive verified, batched and untrusted"]) {
     await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
     await expect(page.locator(".slide.active .xsv [data-s='7'].on").first()).toBeAttached({ timeout: 12_000 });
@@ -1527,7 +1531,7 @@ test("splits inline skills and agents, defers context and preserves step navigat
 });
 
 test.describe("slides.md metadata", () => {
-  const ORDER = ["Notes", "Summary", "Keywords", "Captions"];
+  const ORDER = ["Frozen", "Notes", "Summary", "Keywords", "Captions"];
   // One slide section: "### <title>" then "#### <Field>" sections; undefined omits a field.
   const entry = (title: string, fields: Record<string, string | undefined> = {}) => {
     const all: Record<string, string | undefined> = { Summary: "First.", Keywords: "k", Captions: "- c\n- d", ...fields };
@@ -1548,10 +1552,12 @@ test.describe("slides.md metadata", () => {
       "",
       ...entry("A {#a}", { Keywords: "one" }),
       ...entry("B {#b-2}", { Notes: "illustrative", Summary: "Second\npart.", Keywords: "two words, CI/CD ,x", Captions: "- c\n  more\n- d" }),
+      ...entry("C {#c}", { Frozen: "Measured\nrecord.", Summary: "Third.", Keywords: "three" }),
     ].join("\n");
     expect(parseSlides(text)).toEqual([
       { id: "a", heading: "A", illustrative: false, summary: "First.", keywords: ["one"], captions: ["c", "d"], line: 7 },
       { id: "b-2", heading: "B", illustrative: true, summary: "Second part.", keywords: ["two words", "CI/CD", "x"], captions: ["c more", "d"], line: 22 },
+      { id: "c", heading: "C", illustrative: false, summary: "Third.", keywords: ["three"], captions: ["c", "d"], line: 43, frozen: "Measured record." },
     ]);
     for (const slide of SLIDES) {
       expect(`${slide.heading} ${slide.summary} ${slide.keywords.join(" ")}`, slide.heading).not.toMatch(PRIVATE_REFS);
@@ -1573,6 +1579,8 @@ test.describe("slides.md metadata", () => {
       [md(entry("A {#a}", { Keywords: "k,, l" })), /:9: empty keyword for "A"/],
       [md(entry("A {#a}", { Keywords: "Key, key" })), /:9: duplicate keyword "key" for "A"/],
       [md(entry("A {#a}", { Notes: "synthetic" })), /:5: unknown Notes value "synthetic"/],
+      [md(entry("A {#a}", { Frozen: "" })), /:5: empty Frozen for "A"/],
+      [md(entry("A {#a}", { Notes: "illustrative" }), ["#### Frozen", "", "x"]), /:22: field "Frozen" for "A" must come before "Notes"/],
       [md(entry("A {#a}", { Keywords: undefined })), /:3: missing "#### Keywords" for "A"/],
       [md(entry("A {#a}", { Extra: "x" })), /:18: unknown field "Extra" for "A"/],
       [md(entry("A {#a}"), ["#### Summary", "", "Again."]), /:18: duplicate field "Summary" for "A"/],

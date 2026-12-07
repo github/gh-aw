@@ -10,6 +10,37 @@ const { readDocumentMetadata } = require("./markdown_metadata_test_adapter.cjs")
 
 const root = path.join(__dirname, "..");
 
+test("Update Astro enables system CA trust without disabling TLS verification", () => {
+  for (const filename of ["update-astro.md", "update-astro.lock.yml"]) {
+    const source = fs.readFileSync(path.join(root, ".github/workflows", filename), "utf8");
+    const content = filename.endsWith(".md") ? source.match(/^---\r?\n([\s\S]*?)\r?\n---/)[1] : source;
+    const workflow = readDocumentMetadata(content).value;
+    assert.equal(workflow.env.NODE_USE_SYSTEM_CA, "1", filename);
+    assert.doesNotMatch(source, /NODE_TLS_REJECT_UNAUTHORIZED:\s*["']?0|strict-ssl\s*=\s*false/);
+    if (filename.endsWith(".lock.yml")) {
+      const execution = workflow.jobs.agent.steps.find(step => step.id === "agentic_execution");
+      assert.match(execution.run, /--env-all\b/);
+      assert.doesNotMatch(execution.run, /--exclude-env NODE_USE_SYSTEM_CA\b/);
+      assert.notEqual(execution.env?.NODE_USE_SYSTEM_CA, "");
+    }
+  }
+});
+
+test("Update Astro allows approved npm feed tarball redirects", () => {
+  const source = fs.readFileSync(path.join(root, ".github/workflows/update-astro.md"), "utf8");
+  const workflow = readDocumentMetadata(source.match(/^---\r?\n([\s\S]*?)\r?\n---/)[1]).value;
+  const lock = fs.readFileSync(path.join(root, ".github/workflows/update-astro.lock.yml"), "utf8");
+  const compiled = readDocumentMetadata(lock).value;
+  const agentStep = compiled.jobs.agent.steps.find(step => step.env?.GH_AW_ALLOWED_DOMAINS);
+  const allowed = agentStep.env.GH_AW_ALLOWED_DOMAINS.split(",");
+  for (const hostname of ["ms-feed-25.pkgs.visualstudio.com", "*.vsblob.vsassets.io"]) {
+    assert.ok(workflow.network.allowed.includes(hostname), hostname);
+    assert.ok(allowed.includes(hostname), `compiled ${hostname}`);
+  }
+  assert.match(source, /Keep TLS verification and the configured npm registry enabled/);
+  assert.match(source, /report the failing hostname and error with `report_incomplete`/);
+});
+
 test("Update Astro fails the preliminary check when npm-check-updates fails", () => {
   const source = fs.readFileSync(path.join(root, ".github/workflows/update-astro.md"), "utf8");
   const [, frontmatter] = source.match(/^---\r?\n([\s\S]*?)\r?\n---/);

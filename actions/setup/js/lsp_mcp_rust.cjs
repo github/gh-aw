@@ -65,7 +65,7 @@ function rustProjectLayout(workspace) {
 /**
  * Inline projects prevent Cargo metadata/build-script execution. An empty PATH and environment
  * also prevent rust-analyzer's toolchain probes from finding rustup, cargo, rustc or wrappers.
- * These settings require the outer offline, read-only MCP container; they are not a sandbox.
+ * These settings require the outer offline MCP container with read-only tooling; they are not a sandbox.
  * @param {string} root @param {string[]} anchors @param {string[]} exclude @param {boolean} [reloadInlineProject]
  */
 function rustInitializationOptions(root, anchors, exclude, reloadInlineProject = false) {

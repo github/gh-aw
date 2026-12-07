@@ -60,6 +60,7 @@ func TestStatusCompiledBodyHash(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"true", "full"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			tmpDir := t.TempDir()
 			mdPath := filepath.Join(tmpDir, "test.md")
 			lockPath := filepath.Join(tmpDir, "test.lock.yml")

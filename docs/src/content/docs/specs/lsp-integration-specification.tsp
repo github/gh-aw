@@ -47,8 +47,11 @@ model LspInstallPins {
 model LspOptions {
   @doc("Built-in selectors; the permitted set depends on the selected consumers.")
   languages?: NonemptyString[];
+  @doc("Explicit true is deprecated; omit for the default or set false to disable native LSP.")
   agent?: boolean = true;
   mcp?: boolean = false;
+  @doc("Opts in to MCP source mutations. Independent of tools.edit. A configured filesystem policy or Cloud Hypervisor keeps MCP read-only.")
+  refactor?: boolean = false;
   "structural-diffs"?: boolean = false;
   @doc("Enables structural diffs with optional filters. Cannot be combined with structural-diffs: false.")
   "structural-diff"?: StructuralDiffOptions;
@@ -79,7 +82,7 @@ alias LspFrontmatter = LegacyLspFrontmatter | ToolsLspFrontmatter | NoLspFrontma
 
 @minLength(1)
 @maxLength(512)
-@doc("Primary-checkout-relative and accepted by isSourcePath; present in the snapshot for list_symbols, or in the read-only checkout for workspace results.")
+@doc("Primary-checkout-relative and accepted by isSourcePath; snapshot-backed for list_symbols and live-worktree-backed for workspace/refactoring tools.")
 scalar SourcePath extends string;
 
 @pattern("^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
@@ -143,6 +146,36 @@ model FindReferencesArguments {
   offset?: SymbolOffset = 0;
 }
 
+model RenameArguments {
+  action: "rename";
+  path: SourcePath;
+  position: Position;
+  @minLength(1)
+  @maxLength(256)
+  new_name: string;
+}
+
+model MoveArguments {
+  action: "move";
+  path: SourcePath;
+  range: Range;
+  destination: SourcePath;
+}
+
+model ExtractArguments {
+  action: "extract";
+  path: SourcePath;
+  range: Range;
+  kind: "function" | "method" | "variable" | "constant";
+}
+
+alias RefactorArguments = RenameArguments | MoveArguments | ExtractArguments;
+
+alias RefactorResult = { status: "not_supported"; } | {
+  status: "applied";
+  files: SourcePath[];
+};
+
 model ReferenceEntry {
   path: SourcePath;
   range: Range;
@@ -190,6 +223,9 @@ alias ToolCallParams = {
 } | {
   name: "find_references";
   arguments: FindReferencesArguments;
+} | {
+  name: "refactor";
+  arguments: RefactorArguments;
 };
 
 model ToolsCallRequest {

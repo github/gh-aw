@@ -5326,8 +5326,7 @@ tools:
   edit:
     {}
 
-  # Language Server Protocol (LSP) settings for the agent, read-only MCP, and
-  # structural diffs
+  # Language Server Protocol (LSP) settings for the agent, MCP, and structural diffs
   # (optional)
   lsp:
     # Language identifiers from the built-in LSP registry
@@ -5335,13 +5334,20 @@ tools:
     languages: []
       # Array of strings
 
-    # Expose the configured language servers to the agent
+    # Set to false to disable native agent LSP. Explicit true is deprecated; omit this
+    # field to keep native agent LSP enabled by default.
     # (optional)
     agent: true
 
-    # Expose bounded, read-only symbol tools through a separate MCP server
+    # Expose bounded symbol navigation tools through a separate MCP server
     # (optional)
     mcp: true
+
+    # Opt in to guarded semantic refactoring. Does not enable MCP by itself. A
+    # configured sandbox filesystem policy or the Cloud Hypervisor runtime keeps MCP
+    # read-only.
+    # (optional)
+    refactor: true
 
     # Use the configured language servers to generate structural diffs
     # (optional)
