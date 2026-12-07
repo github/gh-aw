@@ -146,6 +146,26 @@ After the projector correction, six Node tests and the complete TLC baseline,
 95 fixtures, and ten controls passed locally again. Full Lean verification of
 the corrected revision remains pending; local Lean execution was not retried.
 
+The [next CI run 47769773607](https://github.com/github/gh-aw/actions/runs/47769773607)
+at `fe3dcc0ca0079383ef86c612b23193272b31464d` passed kernel proofs, all ten axiom
+audits, both executable classifications, and the 95 shared expectations. Its
+retained TLC report verified the baseline, 95 fixtures, and ten controls using
+the pinned JRE 21. The Go differential failed on twelve generated cases with
+primary HTTP 503: Lean returned `error/weak/evaluation_error`, while Go returned
+`rejected/strong/deleted`. The inherited fixture mock formatted every status as
+`HTTP <status> Not Found`; the pilot's new 503 coverage exposed that false
+deletion signal. The mock is corrected to use the actual HTTP status text, with
+focused 404/deletion and 503/error regression cases. Production evaluators,
+fixture expectations, theorem signatures, independent acceptance predicate,
+audit pins, and controls are unchanged. The three Lean proof-mutation controls
+were not reached in this CI run. After correcting the mock, the 95 shared Go
+cases, two HTTP-error regressions, and all 191 comparisons against that run's
+retained Lean oracle passed locally, as did all six Node guard tests. The oracle
+and unchanged proof, audit, executable, checker, projector, and fixture sources
+match the retained CI hashes. This is a replay of CI evidence, not a fresh local
+Lean run. Local Lean execution and the final make gate remain denied; no
+successful full Lean verdict is claimed.
+
 Before accepting the experiment, retain both runners' reports and complete logs
 for the same revision. Require fresh kernel checking, ten exact theorem audits,
 191 native Go comparisons, three proof-mutation failures, current TLC baseline/

@@ -11,10 +11,22 @@ simplifier argument. That argument is removed without changing the theorem,
 acceptance predicate, or audit pins; the corrected proofs, executable,
 differential run, and proof-mutation controls remain unverified locally.
 TLC's baseline passed with 18,984 generated and 16,272 distinct states, but
-`FixtureAgreement` failed: the pre-existing shared projector marks the valid
+`FixtureAgreement` failed: the pre-existing shared projector marked the valid
 numeric-string dispatch run ID `"123456"` as missing. That projector defect is
-deferred to a follow-up; neither the fixture expectation nor the check is weakened.
-See the
+now corrected; neither the fixture expectation nor the check was weakened.
+
+The [latest CI run](https://github.com/github/gh-aw/actions/runs/47769773607)
+at `fe3dcc0` passed kernel proofs, all ten axiom audits, repeated executable
+classification, the 95 shared expectations, and the complete TLC baseline,
+fixtures, and ten controls. The Go differential failed on twelve generated
+HTTP-503 cases because the fixture mock incorrectly labeled every HTTP error
+`Not Found`, causing production to report deletion. The mock now uses the actual
+HTTP status text; production semantics and the Lean contract are unchanged.
+After the mock correction, the 95 shared Go cases, two HTTP-error regressions,
+all 191 comparisons against the hash-checked retained CI Lean oracle, and six
+Node guard tests passed locally. This replays existing CI evidence without
+executing Lean locally. The three Lean proof-mutation controls were not reached,
+so fresh full verification remains pending. See the
 [draft decision record](../../../docs/adr/lean-outcome-verification-pilot.md).
 
 ## Boundary and correspondence

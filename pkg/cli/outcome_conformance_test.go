@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -57,6 +58,23 @@ func TestOutcomeLeanDifferential(t *testing.T) {
 	checkOutcomeConformance(t, cases)
 }
 
+func TestOutcomeConformanceAPIErrors(t *testing.T) {
+	checkOutcomeConformance(t, []outcomeConformanceCase{
+		{
+			Name:     "primary 404 is deletion evidence",
+			Item:     CreatedItemReport{Type: "create_pull_request", Number: 1},
+			Errors:   map[string]int{"pulls/1": 404},
+			Expected: outcomeEvidence(OutcomeStatusRejected, EvidenceStrong, "deleted"),
+		},
+		{
+			Name:     "primary 503 is not deletion evidence",
+			Item:     CreatedItemReport{Type: "create_pull_request", Number: 1},
+			Errors:   map[string]int{"pulls/1": 503},
+			Expected: outcomeEvidence(OutcomeStatusError, EvidenceWeak, "evaluation_error"),
+		},
+	})
+}
+
 func checkOutcomeConformance(t *testing.T, cases []outcomeConformanceCase) {
 	t.Helper()
 	oldGet, oldArray := outcomeEvidenceGHAPIGet, outcomeEvidenceGHAPIGetArray
@@ -75,7 +93,7 @@ func checkOutcomeConformance(t *testing.T, cases []outcomeConformanceCase) {
 		t.Run(tc.Name, func(t *testing.T) {
 			read := func(endpoint string, target any) error {
 				if status := tc.Errors[endpoint]; status != 0 {
-					return fmt.Errorf("HTTP %d Not Found", status)
+					return fmt.Errorf("HTTP %d %s", status, http.StatusText(status))
 				}
 				raw, ok := tc.Responses[endpoint]
 				if !ok {
