@@ -62,6 +62,13 @@ let allPassed = true;
 
 console.log("\nRunning tests...\n");
 
+const lspOptions = output.match(/^  lsp:\n[\s\S]*?(?=^  # Playwright)/m)?.[0] ?? "";
+allPassed &= assertContains(lspOptions, "    agent: false\n", "LSP shows the explicit native opt-out");
+allPassed &= assertContains(lspOptions, "    pins:\n", "LSP includes trusted asset overrides");
+allPassed &= assertContains(lspOptions, "    servers:\n      {}", "LSP server overrides are a mapping");
+allPassed &= assertNotContains(output, "\nlsp:", "The authoring example omits legacy top-level LSP");
+allPassed &= assertContains(output, "Run `gh aw fix` to migrate the legacy top-level `lsp` map", "LSP migration remains documented");
+
 const runnerDescription = output.slice(output.indexOf("# Runner for supported framework jobs"), output.indexOf('runs-on-slim: "example-value"')).replace(/\n# ?/g, " ");
 for (const exception of ["safe-outputs.threat-detection.runs-on", "evals.runs-on", "Custom graders", "drive-memory update jobs"]) {
   allPassed &= assertContains(runnerDescription, exception, `runs-on-slim documents ${exception}`);
