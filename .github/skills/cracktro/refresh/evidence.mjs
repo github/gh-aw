@@ -125,7 +125,7 @@ const gh = async args => (await sh("gh", args, { maxBuffer: 1 << 26 })).stdout;
 const DISCUSSION = `query($owner: String!, $name: String!, $n: Int!, $after: String) { repository(owner: $owner, name: $name) { discussion(number: $n) {
   body comments(first: 50, after: $after) { pageInfo { hasNextPage endCursor } nodes { databaseId body replies(first: 50) { nodes { databaseId body } } } } } } }`;
 const discussionBody = async (owner, repo, number, id) => {
-  for (let after = null; ; ) {
+  for (let after = null; ;) {
     const vars = ["-F", `n=${number}`, "-f", `owner=${owner}`, "-f", `name=${repo}`, ...(after ? ["-f", `after=${after}`] : [])];
     const d = JSON.parse(await gh(["api", "graphql", "-f", `query=${DISCUSSION}`, ...vars])).data.repository.discussion;
     if (!id) return d.body;
@@ -188,8 +188,7 @@ const report = [];
 const hasSpec = existsSync(SPEC);
 let spec = hasSpec ? await readFile(SPEC, "utf8") : "";
 
-const drift = (lines, first, src, what) =>
-  !src ? [`${what} missing`] : lines.flatMap((l, i) => (l === src[first - 1 + i] ? [] : [`L${first + i}: deck ${JSON.stringify(l)} != source ${JSON.stringify(src[first - 1 + i] ?? null)}`]));
+const drift = (lines, first, src, what) => (!src ? [`${what} missing`] : lines.flatMap((l, i) => (l === src[first - 1 + i] ? [] : [`L${first + i}: deck ${JSON.stringify(l)} != source ${JSON.stringify(src[first - 1 + i] ?? null)}`])));
 // 1-based start of `lines` in `src` nearest `near`, or 0.
 const locate = (lines, src, near) => {
   let best = 0;
@@ -239,7 +238,7 @@ if (mode === "check") {
       const first = locate(cfg.lines, await itemBody(c), cfg.first);
       let outer = text.slice(0, s0) + "\u0000" + text.slice(s1);
       if (first) outer = rewrite(outer, cfg, first);
-      else (status = "stale"), (note = `excerpt not found verbatim in ${cfg.kind} #${number}; old lines kept`);
+      else ((status = "stale"), (note = `excerpt not found verbatim in ${cfg.kind} #${number}; old lines kept`));
       if (first && first !== cfg.first) status = "repinned";
       let newInner = inner;
       if (source) {
@@ -250,7 +249,7 @@ if (mode === "check") {
             spec = spec.replaceAll(cfg.source.href, r.href);
             if (status === "unchanged") status = "repinned";
           }
-        } else (status = r.status), (note = `source ${r.note}`);
+        } else ((status = r.status), (note = `source ${r.note}`));
       }
       text = outer.replace("\u0000", () => newInner);
     } else {

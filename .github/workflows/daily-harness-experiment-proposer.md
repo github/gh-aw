@@ -116,6 +116,8 @@ steps:
       echo "Summarized $(jq 'length' /tmp/gh-aw/harness-proposer/per-workflow-summary.json) workflows from 14d run history"
 
   - name: Compute eligible target-workflow candidates (deterministic filter)
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       cd "$GITHUB_WORKSPACE"
@@ -158,6 +160,8 @@ steps:
       echo "Excluded candidates: $(wc -l < /tmp/gh-aw/harness-proposer/excluded-candidates.txt)"
 
   - name: Load prior proposal ledger
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       LEDGER="/tmp/gh-aw/repo-memory/default/harness-proposals.json"

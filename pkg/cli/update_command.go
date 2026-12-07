@@ -232,6 +232,7 @@ Note: In GitHub Enterprise repos, shorthand source specs resolve on your enterpr
 	cmd.ValidArgsFunction = CompleteWorkflowNames
 	RegisterEngineFlagCompletion(cmd)
 	RegisterDirFlagCompletion(cmd, "dir")
+	cmd.Flags().BoolP("json", "j", false, "Report update events as a JSON array on stdout after completion")
 	addUpdateJSONLFlag(cmd)
 
 	return cmd

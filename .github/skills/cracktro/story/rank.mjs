@@ -17,7 +17,12 @@ import { CRITERIA, RUBRIC, formatRank, total } from "../build/rank.js";
 export { CRITERIA, RUBRIC, total };
 
 const words = t => (t ? String(t).trim().split(/\s+/).filter(Boolean).length : 0);
-const tokens = t => new Set(String(t).toLowerCase().match(/[a-z0-9]{4,}/g) || []);
+const tokens = t =>
+  new Set(
+    String(t)
+      .toLowerCase()
+      .match(/[a-z0-9]{4,}/g) || []
+  );
 
 // Share of the caption vocabulary already printed on the slide: high means the voice reads the slide aloud.
 export function overlap(captions, slideText) {
@@ -30,7 +35,8 @@ export function overlap(captions, slideText) {
 }
 
 // A topic label ("Cost controls") rather than an action title ("Budgets stop runaway runs"): short, verbless.
-const VERB = /\b(is|are|was|were|be|can|cannot|can't|do|does|don't|will|won't|make|makes|turn|turns|keep|keeps|stop|stops|run|runs|ship|ships|land|lands|need|needs|get|gets|find|finds|fix|fixes|meet|meets|beat|beats|cut|cuts|save|saves|let|lets|go|goes|grow|grows|become|becomes|has|have|never|always|\w+ed|\w+ing)\b/i;
+const VERB =
+  /\b(is|are|was|were|be|can|cannot|can't|do|does|don't|will|won't|make|makes|turn|turns|keep|keeps|stop|stops|run|runs|ship|ships|land|lands|need|needs|get|gets|find|finds|fix|fixes|meet|meets|beat|beats|cut|cuts|save|saves|let|lets|go|goes|grow|grows|become|becomes|has|have|never|always|\w+ed|\w+ing)\b/i;
 export function topicLabel(heading) {
   const h = String(heading || "").trim();
   return words(h) <= 4 && !VERB.test(h.replace(/\b(Actions|Workflows|Agents|Agentic|GitHub|Ops|Tools|Outputs|Skills)\b/g, ""));
@@ -212,7 +218,10 @@ export function writeRanks(text, ranks) {
 export function table(rows) {
   const keys = Object.keys(CRITERIA);
   const head = `| Rank | Slide | Total | ${keys.join(" | ")} | Flags | Why | Stored |\n|---|---|---|${keys.map(() => "---").join("|")}|---|---|---|`;
-  const esc = t => String(t ?? "").replace(/\|/g, "&#124;").replace(/\n/g, " ");
+  const esc = t =>
+    String(t ?? "")
+      .replace(/\|/g, "&#124;")
+      .replace(/\n/g, " ");
   return [head, ...rows.map((r, i) => `| ${i + 1} | \`#${r.id}\` ${esc(r.heading)} | ${r.total} | ${keys.map(k => r.scores[k] ?? "–").join(" | ")} | ${r.flags.join(", ")} | ${esc(r.why)} | ${r.cached ?? ""} |`)].join("\n");
 }
 
@@ -222,7 +231,19 @@ export function main(argv = process.argv.slice(2), log = console.log) {
   const [cmd, ...rest] = argv;
   const { values: o } = parseArgs({
     args: rest,
-    options: { extract: { type: "string" }, out: { type: "string" }, records: { type: "string" }, scores: { type: "string" }, worst: { type: "string" }, json: { type: "string" }, slides: { type: "string" }, deck: { type: "string" }, all: { type: "boolean" }, fresh: { type: "boolean" }, date: { type: "string" } },
+    options: {
+      extract: { type: "string" },
+      out: { type: "string" },
+      records: { type: "string" },
+      scores: { type: "string" },
+      worst: { type: "string" },
+      json: { type: "string" },
+      slides: { type: "string" },
+      deck: { type: "string" },
+      all: { type: "boolean" },
+      fresh: { type: "boolean" },
+      date: { type: "string" },
+    },
   });
   const file = o.slides ?? loadLayout().slides;
   const load = () => parseSlides(readFileSync(file, "utf8"), String(file));
@@ -235,7 +256,9 @@ export function main(argv = process.argv.slice(2), log = console.log) {
     const flagged = records.filter(r => r.flags.length);
     const judge = records.filter(r => r.kind === "slide" && !r.cached).map(r => r.id);
     const unresolved = records.filter(r => r.unresolved).map(r => r.id);
-    log(`${records.length} records, ${flagged.length} flagged, ${records.filter(r => r.cached).length} with a current stored Rank${o.fresh ? " (--fresh: stored ranks ignored)" : ""}${missing.length ? `; not in the extract: ${missing.join(", ")}` : ""}`);
+    log(
+      `${records.length} records, ${flagged.length} flagged, ${records.filter(r => r.cached).length} with a current stored Rank${o.fresh ? " (--fresh: stored ranks ignored)" : ""}${missing.length ? `; not in the extract: ${missing.join(", ")}` : ""}`
+    );
     if (unresolved.length) log(`deck block not found (never cached): ${unresolved.join(", ")}`);
     log(judge.length ? `judge: ${judge.join(", ")}` : "judge: none (every slide has a current stored Rank)");
     return 0;
@@ -273,7 +296,9 @@ export function main(argv = process.argv.slice(2), log = console.log) {
     if (o.json) writeFileSync(o.json, JSON.stringify(rows, null, 2) + "\n");
     return 0;
   }
-  log("usage: rank.mjs signals --extract FILE [--out FILE] [--fresh] [--slides FILE] [--deck FILE] | rank --records FILE [--scores FILE] [--worst N] [--all] [--json FILE] [--slides FILE] | store --records FILE --scores FILE [--date YYYY-MM-DD] [--slides FILE]");
+  log(
+    "usage: rank.mjs signals --extract FILE [--out FILE] [--fresh] [--slides FILE] [--deck FILE] | rank --records FILE [--scores FILE] [--worst N] [--all] [--json FILE] [--slides FILE] | store --records FILE --scores FILE [--date YYYY-MM-DD] [--slides FILE]"
+  );
   return cmd ? 1 : 0;
 }
 

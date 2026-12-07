@@ -67,10 +67,10 @@
       cls = "evd-p",
       lead = "",
       body = ln;
-    if (m) (cls = `evd-p evd-h${Math.min(m[2].length, 4)}`), (lead = m[1]), (body = m[3]);
-    else if ((m = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(ln))) (lead = `${m[1]}${m[2] === " " ? "☐" : "☑"} `), (body = m[3]);
-    else if ((m = /^(\s*)[-*+]\s+(.*)$/.exec(ln))) (lead = `${m[1]}• `), (body = m[2]);
-    else if ((m = /^(\s*)>\s?(.*)$/.exec(ln))) (cls = "evd-p evd-q"), (lead = m[1]), (body = m[2]);
+    if (m) ((cls = `evd-p evd-h${Math.min(m[2].length, 4)}`), (lead = m[1]), (body = m[3]));
+    else if ((m = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/.exec(ln))) ((lead = `${m[1]}${m[2] === " " ? "☐" : "☑"} `), (body = m[3]));
+    else if ((m = /^(\s*)[-*+]\s+(.*)$/.exec(ln))) ((lead = `${m[1]}• `), (body = m[2]));
+    else if ((m = /^(\s*)>\s?(.*)$/.exec(ln))) ((cls = "evd-p evd-q"), (lead = m[1]), (body = m[2]));
     const kids = lead ? [lead] : [];
     for (const t of body.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").split(/(\*\*[^*]+\*\*|`[^`]+`)/)) {
       if (!t) continue;
@@ -905,9 +905,7 @@
       else columns.push({ gi: [gi], cols: cols[gi] });
     });
     const totalCols = columns.reduce((a, c) => a + c.cols, 0);
-    const fitH = Math.min(
-      ...columns.map(c => (height - c.gi.reduce((a, gi) => a + heads[gi] + PAD, 0) - BOXGAP * (c.gi.length - 1)) / c.gi.reduce((a, gi) => a + rows[gi], 0) - LAB)
-    );
+    const fitH = Math.min(...columns.map(c => (height - c.gi.reduce((a, gi) => a + heads[gi] + PAD, 0) - BOXGAP * (c.gi.length - 1)) / c.gi.reduce((a, gi) => a + rows[gi], 0) - LAB));
     const maxW = Math.max(1, ...groups.flatMap(g => g.members.map(m => m.weight ?? 1)));
     const el = h("div", { class: "cw" + (rowsLayout ? " cw-rows" : ""), style: `width:${width}px;height:${height}px` });
     if (legend && legend.length)
@@ -932,10 +930,7 @@
       const face = awWho(m, n);
       const r = cell * (0.27 + 0.13 * Math.sqrt((m.weight ?? 1) / maxW));
       const ring = (m.colors && m.colors.length ? m.colors : [c]).slice(0, 8);
-      const conic =
-        ring.length > 1
-          ? `conic-gradient(${ring.map((k, i) => `${k} ${(i / ring.length) * 360}deg ${((i + 1) / ring.length) * 360}deg`).join(",")})`
-          : `conic-gradient(${ring[0]}, transparent 70%, ${ring[0]})`;
+      const conic = ring.length > 1 ? `conic-gradient(${ring.map((k, i) => `${k} ${(i / ring.length) * 360}deg ${((i + 1) / ring.length) * 360}deg`).join(",")})` : `conic-gradient(${ring[0]}, transparent 70%, ${ring[0]})`;
       const b = h(
         "div",
         { class: "cw-b", style: `width:${2 * r}px;height:${2 * r}px;--ring:${conic};--c:${c};--i:${n};--spin:${5 + (n % 4)}s`, title: [face.label, face.sub].filter(Boolean).join(" · ") },
@@ -973,15 +968,7 @@
           const g = groups[gi],
             c = g.color || "#4493f8",
             bh = hs[si];
-          el.append(
-            h(
-              "div",
-              { class: "cw-box", style: `left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${c};--i:${bi++}` },
-              h("b", {}, g.name),
-              h("span", {}, String(g.members.length)),
-              hostChip(g, gi)
-            )
-          );
+          el.append(h("div", { class: "cw-box", style: `left:${left}px;top:${top}px;width:${bw}px;height:${bh}px;--c:${c};--i:${bi++}` }, h("b", {}, g.name), h("span", {}, String(g.members.length)), hostChip(g, gi)));
           g.members.forEach((m, mi) => {
             const col = mi % cols[gi],
               row = Math.floor(mi / cols[gi]);
@@ -5815,9 +5802,7 @@
           file || outcome ? h("p", { class: "evd-f" }, outcome ? h("span", { class: "evd-o" }, `✓ ${outcome}`) : null, file ? `${file} · ${range}` : null) : null,
           excerpt(lines, first, mark, EVIDENCE_KINDS[kind], !!item),
           note ? h("p", { class: "evd-note" }, note) : null,
-          item
-            ? h("a", { class: "evd-src", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${item[1]} #${num} ↗`)
-            : pinLink(href, first, last),
+          item ? h("a", { class: "evd-src", href, target: "_blank", rel: "noopener noreferrer" }, `Open ${item[1]} #${num} ↗`) : pinLink(href, first, last),
           source
             ? h(
                 "section",
@@ -6614,14 +6599,7 @@
       shrAsEmbed = shrMode("embed"),
       shrAsPdf = shrMode("pdf"),
       shrAsVideo = shrMode("video"),
-      shrSeg = h(
-        "div",
-        { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" },
-        h("label", {}, shrAsLink, "Link"),
-        h("label", {}, shrAsEmbed, "Embed"),
-        h("label", {}, shrAsPdf, "PDF"),
-        h("label", {}, shrAsVideo, "Video")
-      );
+      shrSeg = h("div", { class: "shr-seg", role: "radiogroup", "aria-label": "Share as" }, h("label", {}, shrAsLink, "Link"), h("label", {}, shrAsEmbed, "Embed"), h("label", {}, shrAsPdf, "PDF"), h("label", {}, shrAsVideo, "Video"));
     const shrTour = h("select", { class: "shr-sel", id: "shr-tour", onchange: () => (pdfOff.clear(), shrPaint()) });
     const shrLink = h("input", { type: "text", class: "shr-in", readOnly: true, "aria-label": "Link to share", onfocus: e => e.target.select() });
     const shrCopyBtn = (field, text) => {
@@ -6715,7 +6693,15 @@
       shrVidOpts = h("div", { class: "shr-g" }, ...(config.sound ? [vidSound.el] : []), vidCc.el, vidVoice.el, ...(MIC_OK ? [vidMic.el] : [])),
       shrMic = h(
         "select",
-        { class: "shr-sel", id: "shr-mic", onchange: () => { try { localStorage.setItem(MIC_KEY, shrMic.value); } catch {} } },
+        {
+          class: "shr-sel",
+          id: "shr-mic",
+          onchange: () => {
+            try {
+              localStorage.setItem(MIC_KEY, shrMic.value);
+            } catch {}
+          },
+        },
         h("option", { value: "" }, "Default microphone")
       ),
       shrMicRow = h("label", { class: "shr-tl", for: "shr-mic" }, "Mic", shrMic),
@@ -7169,10 +7155,7 @@
         if (!ask) return;
         vidMic.input.checked = false;
         shrPaint();
-        pdfSay(
-          e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`,
-          true
-        );
+        pdfSay(e?.name === "NotAllowedError" ? "Microphone blocked: allow it in this site's browser settings to narrate the video." : `No microphone available: ${e?.message || e}`, true);
       } finally {
         for (const t of probe?.getTracks() || []) t.stop();
       }
@@ -7281,7 +7264,12 @@
           try {
             mic = await navigator.mediaDevices.getUserMedia({ audio: { ...(micId ? { deviceId: { exact: micId } } : {}), echoCancellation: true, noiseSuppression: true } });
           } catch (e) {
-            throw Object.assign(new Error(`Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`), { name: "VidMic" });
+            throw Object.assign(
+              new Error(
+                `Recording cancelled: ${e?.name === "NotAllowedError" ? "the microphone was not allowed" : e?.name === "OverconstrainedError" || e?.name === "NotFoundError" ? "the chosen microphone is not connected" : `the microphone failed (${e?.message || e})`}.`
+              ),
+              { name: "VidMic" }
+            );
           }
           const tab = stream.getAudioTracks();
           if (tab.length) {
@@ -7336,7 +7324,7 @@
           await wait(VID_IN_MS + STEP);
           for (let k = 0; k < 60 && !run.stop; k++) {
             // a timed slide (Brand Grid) reports how long its autoplay still runs: let it finish rather than skip it
-            for (let r; !run.stop && (r = slides[cur].remaining?.() || 0) > 0; ) await wait(Math.min(r, 1000));
+            for (let r; !run.stop && (r = slides[cur].remaining?.() || 0) > 0;) await wait(Math.min(r, 1000));
             if (run.stop || !slides[cur].onNext?.()) break;
             sfx.touch?.();
             sfx.step?.(1);

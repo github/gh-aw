@@ -53,6 +53,8 @@ tools:
     - "cat /tmp/gh-aw/agent/graft-recent-activity.txt"
 steps:
   - name: Collect recent repository activity
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent

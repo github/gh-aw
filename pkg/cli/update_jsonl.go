@@ -47,6 +47,7 @@ type updateJSONLReporter struct {
 	changed      int
 	changedPaths map[string]struct{}
 	worker       bool
+	json         bool
 	events       []updateJSONLEvent
 	result       *orgRolloutResult
 }
@@ -85,7 +86,7 @@ func (r *updateJSONLReporter) emit(event updateJSONLEvent) error {
 		return r.err
 	}
 	event.SchemaVersion, event.Command = 1, r.command
-	if r.worker {
+	if r.worker || r.json {
 		r.events = append(r.events, event)
 	} else {
 		data, err := json.Marshal(event)
@@ -147,14 +148,17 @@ func (s *updateJSONLCommand) args(cmd *cobra.Command, args []string) error {
 		s.usageAfterError = nil
 	}
 	jsonl, _ := cmd.Flags().GetBool("jsonl")
-	if !jsonl && s.validateArgs != nil {
+	jsonOutput := cmd.Name() == "update" && cmd.Flags().Lookup("json") != nil && cmd.Flags().Lookup("json").Value.String() == "true"
+	if !jsonl && !jsonOutput && s.validateArgs != nil {
 		return s.validateArgs(cmd, args)
 	}
 	return nil
 }
 
 func (s *updateJSONLCommand) execute(cmd *cobra.Command, args []string) (runErr error) {
-	enabled, _ := cmd.Flags().GetBool("jsonl")
+	jsonl, _ := cmd.Flags().GetBool("jsonl")
+	jsonOutput := cmd.Name() == "update" && cmd.Flags().Lookup("json") != nil && cmd.Flags().Lookup("json").Value.String() == "true"
+	enabled := jsonl || jsonOutput
 	continuation, _ := cmd.Flags().GetBool("jsonl-continuation")
 	if !enabled {
 		if continuation {
@@ -166,7 +170,7 @@ func (s *updateJSONLCommand) execute(cmd *cobra.Command, args []string) (runErr 
 	defer func() { s.restore(cmd, originalContext, originalSilenceUsage, runErr) }()
 	cmd.SilenceUsage = true
 	worker, _ := cmd.Flags().GetBool("rollout-worker")
-	reporter := &updateJSONLReporter{writer: updateJSONLWriter(cmd), command: cmd.Name(), worker: worker}
+	reporter := &updateJSONLReporter{writer: updateJSONLWriter(cmd), command: cmd.Name(), worker: worker, json: jsonOutput}
 	ctx := context.WithValue(cmd.Context(), updateJSONLKey{}, reporter)
 	if repo, _ := cmd.Flags().GetString("repo"); repo != "" {
 		ctx = withUpdateRepository(ctx, repo)
@@ -178,7 +182,14 @@ func (s *updateJSONLCommand) execute(cmd *cobra.Command, args []string) (runErr 
 			return err
 		}
 	}
-	for _, name := range []string{"interactive", "audit", "json"} {
+	if jsonl && jsonOutput {
+		return errors.New("--jsonl cannot be combined with --json")
+	}
+	incompatible := []string{"interactive", "audit"}
+	if cmd.Name() != "update" {
+		incompatible = append(incompatible, "json")
+	}
+	for _, name := range incompatible {
 		if flag := cmd.Flags().Lookup(name); flag != nil && flag.Value.String() == "true" {
 			return fmt.Errorf("--jsonl cannot be combined with --%s", name)
 		}
@@ -234,6 +245,20 @@ func (r *updateJSONLReporter) complete(ctx context.Context, continuation bool, r
 		runErr = errors.Join(runErr, emitUpdateEvent(ctx, updateJSONLEvent{
 			Event: "command_completed", Status: status, Error: message, ChangedFiles: &r.changed,
 		}))
+		if r.json && r.err == nil {
+			data, err := json.Marshal(r.events)
+			if err == nil {
+				data = append(data, '\n')
+				var written int
+				written, err = r.writer.Write(data)
+				if err == nil && written != len(data) {
+					err = io.ErrShortWrite
+				}
+			}
+			if err != nil {
+				runErr = errors.Join(runErr, fmt.Errorf("writing --json output: %w", err))
+			}
+		}
 	}
 	return errors.Join(runErr, r.err)
 }
