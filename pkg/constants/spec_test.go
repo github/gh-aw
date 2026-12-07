@@ -144,6 +144,7 @@ func TestSpec_Constants_AWFVersionGates(t *testing.T) {
 		{name: "Databricks OIDC", got: constants.AWFDatabricksOIDCMinVersion, want: "v0.29.21"},
 		{name: "model routing fallback", got: constants.AWFModelRoutingFallbackMinVersion, want: "v0.29.21"},
 		{name: "routing supported efforts", got: constants.AWFRoutingSupportedEffortsMinVersion, want: "v0.29.22"},
+		{name: "routing learning", got: constants.AWFRoutingLearningMinVersion, want: "v0.29.24"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

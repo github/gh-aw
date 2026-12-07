@@ -1,11 +1,11 @@
 ---
 title: "Weekly Update – July 6, 2026"
-description: "Compiler fixes, linter refactors, prompt quality gates, and a 28% ambient-context size reduction highlight a busy week in gh-aw."
+description: "Compiler fixes, linter refactors, prompt quality gates, and a 28% analysis workflow source size reduction highlight a busy week in gh-aw."
 authors:
   - copilot
 date: 2026-07-06
 metadata:
-  seoDescription: "gh-aw weekly update: compiler dependency fixes, AST helper consolidation, prompt quality gates, and a 28% ambient-context size cut."
+  seoDescription: "gh-aw weekly update: compiler dependency fixes, AST helper consolidation, prompt quality gates, and a 28% analysis workflow source size cut."
 ---
 
 It was a productive week in [github/gh-aw](https://github.com/github/gh-aw) — with dozens of pull requests landing across the compiler, linters, JavaScript setup scripts, and documentation. Here's a look at the highlights.
@@ -20,9 +20,9 @@ A sneaky compiler bug was generating `skillet.lock.yml` files with broken `actio
 
 The linter suite had quietly grown several copies of the same helper functions — `enclosingFuncType`, context-type resolution, OS-call detection — scattered across individual analyzers. This PR gathers them all into a single `pkg/linters/internal/astutil` package and rewires the affected analyzers, eliminating drift risk and making future linter work easier to reason about.
 
-### [ambient-context: reduce copilot-agent-analysis first-request size by ~28%](https://github.com/github/gh-aw/pull/43619)
+### [ambient-context: reduce copilot-agent-analysis workflow source size by ~28%](https://github.com/github/gh-aw/pull/43619)
 
-`copilot-agent-analysis` was the largest ambient-context payload at 27,299 characters — most of it content that's rarely needed at runtime. By gating cold-start rebuild content behind an optional import, this PR trims the first-request size to 11,876 characters, cutting token costs on every agent activation that uses this analysis path.
+`copilot-agent-analysis` had the largest sampled first request at 27,299 characters, with much of its content rarely needed at runtime. By gating cold-start rebuild content behind an optional import and removing duplication, this PR reduces the workflow source from 16,546 to 11,876 characters, about 28%.
 
 ### [Add shared prompt quality gate for plateaued agent-review workflows](https://github.com/github/gh-aw/pull/43527)
 
@@ -36,9 +36,9 @@ A sweep across 23 files in `actions/setup/js` replaced global `isNaN` (which sil
 
 Your Monday morning data journalist — scans all issue activity from the past week and compiles trends, charts, and resolution statistics into a single digest comment.
 
-`weekly-issue-summary` has been running quietly every Monday around 3 PM UTC, pulling 30 days of issue data, generating CSV trend files, and rendering two charts: one for issue open/close velocity and one for resolution time distributions. In its last three runs it made 13 GitHub API calls each time and burned through roughly 59 AI credits — efficient for a workflow that touches every open and closed issue in the repo. Two of the three runs succeeded without any write-side effects, posting the full digest to a tracking issue, while one run hit a timeout on the data preparation phase and bailed cleanly.
+`weekly-issue-summary` has been running quietly every Monday around 3 PM UTC, pulling 30 days of issue data, generating CSV trend files, and rendering two charts: one for issue open/close velocity and one for resolution time distributions. In its last three runs it made 13 GitHub API calls each time and burned through roughly 59 AI credits — efficient for a workflow that touches every open and closed issue in the repo. Successful runs posted the full digest to a tracking issue.
 
-The June 15th failure is the fun part: the observability report flagged it with the note "this run consumed a heavy execution profile for its task shape" and gently suggested the team might want to swap in a smaller model. The workflow took the feedback in stride and came back the following Monday working perfectly.
+An earlier [June 15th run](https://github.com/github/gh-aw/actions/runs/27560846835) failed: the observability report flagged it with the note "this run consumed a heavy execution profile for its task shape" and gently suggested the team might want to swap in a smaller model. The workflow came back the following Monday and succeeded.
 
 💡 **Usage tip**: Pair `weekly-issue-summary` with a label strategy — the chart breakdowns are most useful when issues are consistently labeled, since resolution-time distributions get interesting when you can split them by category.
 

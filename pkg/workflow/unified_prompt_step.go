@@ -390,14 +390,16 @@ func (c *Compiler) generateUnifiedPromptCreationStepWithContent(yaml *strings.Bu
 		ConditionEnvVar string `json:"condition_env,omitempty"`
 	}
 	type promptRenderConfig struct {
-		Items             []promptRenderItem `json:"items"`
-		SystemItemCount   int                `json:"system_item_count"`
-		AuthorExpressions map[string]string  `json:"author_expressions,omitempty"`
+		Items              []promptRenderItem `json:"items"`
+		SystemItemCount    int                `json:"system_item_count"`
+		AuthorExpressions  map[string]string  `json:"author_expressions,omitempty"`
+		BodyImportsInPlace bool               `json:"body_imports_in_place,omitempty"`
 	}
 
 	renderConfig := promptRenderConfig{Items: []promptRenderItem{}}
 	if data.MainWorkflowPromptPath != "" {
 		renderConfig.AuthorExpressions = promptAuthorExpressions(expressionMappings)
+		renderConfig.BodyImportsInPlace = true
 	}
 	renderContent := make(map[string]string)
 	contentIndex := 0

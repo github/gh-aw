@@ -31,11 +31,7 @@ engine:
         - .crush/
     network:
       defaults:
-        - host.docker.internal
-        - github.com
-        - raw.githubusercontent.com
-        - api.github.com
-        - objects.githubusercontent.com
+        - gh-aw-native-engine
         - release-assets.githubusercontent.com
       provider-domains:
         copilot: api.githubcopilot.com

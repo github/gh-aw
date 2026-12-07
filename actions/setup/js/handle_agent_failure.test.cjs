@@ -2160,8 +2160,8 @@ describe("handle_agent_failure", () => {
     });
 
     it.each([
-      { name: "live hold", role: "serve", opening: "Adaptive routing is holding this workflow on `github-copilot/model-a@low`, its best-known model" },
-      { name: "observe hold", role: "observe", reuse: true, opening: "With live learning, adaptive routing would be holding this workflow on `github-copilot/model-b@high`" },
+      { name: "legacy all_suspended receipt adds no hold notice", role: "serve", reason: "all_suspended" },
+      { name: "observe all_suspended receipt adds no hold notice", role: "observe", reuse: true, reason: "all_suspended" },
       { name: "other reason", role: "serve", reason: "no_challenger" },
       { name: "no receipt" },
       { name: "unprotected receipt", role: "serve", receiptPath: "sandbox/firewall-audit-logs/api-proxy-logs/adaptive-selection.jsonl" },
@@ -2211,16 +2211,15 @@ describe("handle_agent_failure", () => {
         evalEvents: [{ id: "routing_environment", answer: "YES" }],
       },
       {
-        name: "held workflow combines hold notice and judge sentence in one alert",
+        name: "legacy all_suspended receipt with environment YES reports only judge sentence",
         role: "serve",
         agentConclusion: "failure",
-        opening: "Adaptive routing is holding this workflow on `github-copilot/model-a@low`, its best-known model",
         evalEvents: [{ id: "routing_environment", answer: "YES" }],
         judgeSentence: "The routing judge thinks this failure was outside the model's control, so the workflow itself probably needs a fix.",
       },
     ])(
-      "reports adaptive routing holds and judge views ($name)",
-      async ({ role, reuse, opening, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", agentConclusion, evalEvents = [], judgeSentence }) => {
+      "reports adaptive routing judge views without hold notices ($name)",
+      async ({ role, reuse, reason = "all_suspended", receiptPath = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl", agentConclusion, evalEvents = [], judgeSentence }) => {
         const session = path.join(tmpDir, "aw_session.jsonl");
         /** @type {unknown[]} */
         const events = [{ type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } }];
@@ -2269,16 +2268,9 @@ describe("handle_agent_failure", () => {
           const publish = reuse ? createComment : create;
           expect(publish).toHaveBeenCalledOnce();
           const { body } = publish.mock.calls[0][0];
-          if (opening) {
-            expect(body).toContain(`> [!NOTE]\n> ${opening}`);
-            expect(body).toContain("`gh aw routing status test-workflow`");
-          } else {
-            expect(body).not.toContain("gh aw routing status");
-          }
-          if (opening && judgeSentence) {
-            expect(body).toContain(`\n>\n> ${judgeSentence}`);
-            expect(body.match(/> \[!NOTE\]/g)).toHaveLength(1);
-          } else if (judgeSentence) {
+          expect(body).not.toContain("gh aw routing status");
+          expect(body).not.toContain("Adaptive routing is holding");
+          if (judgeSentence) {
             expect(body).toContain(`> [!NOTE]\n> ${judgeSentence}`);
           } else {
             expect(body).not.toContain("The routing judge thinks this failure");

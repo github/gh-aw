@@ -87,10 +87,10 @@ network:
 
 ## Content Sanitization
 
-`network:` also controls sanitized content: URLs from domains outside the allowlist are replaced with `(redacted)` to reduce exfiltration risk through untrusted links. GitHub domains (`github.com`, `githubusercontent.com`, etc.) are always allowed.
+`network:` also contributes to the allowlist for sanitized content. URLs outside the sanitization allowlist are redacted to reduce exfiltration risk through untrusted links. `github.com` and its subdomains are always allowed for sanitization. On GitHub.com, the runtime also adds `*.githubusercontent.com` from `GITHUB_SERVER_URL`, including when only individual content hosts are configured for firewall access.
 
 > [!TIP]
-> If you see `(redacted)`, add the domain to `network.allowed`. The same allowlist governs egress and sanitization.
+> If you see `(redacted)`, adding the domain to `network.allowed` permits both firewall access and sanitized URLs. Sanitization can also allow additional domains from `safe-outputs.allowed-domains`, sanitization defaults, and runtime context.
 
 ## Ecosystem Identifiers
 
@@ -111,7 +111,7 @@ Mix ecosystem identifiers with specific domains for fine-grained control:
 | `terraform` | HashiCorp registry, apt/yum releases |
 | `bazel` | Bazel build system (`releases.bazel.build`, `bcr.bazel.build`) |
 | `clojure` | Clojure packages (`clojars.org`) |
-| `copilot`, `claude`, `codex`, `gemini`, `pi`, `pi-base`, `threat-detection`, `gh-aw-native-engine` | Engine gateway/GitHub transport sets, not added automatically ([details](#engine-domain-sets)) |
+| `copilot`, `claude`, `codex`, `gemini`, `pi`, `pi-base`, `threat-detection`, `gh-aw-native-engine` | Engine gateway/GitHub transport sets ([details](#engine-domain-sets)) |
 | `copilot-vendor`, `codex-vendor`, `gemini-vendor`, `cursor-vendor`, `kiro-vendor` | Direct provider API sets, explicit opt-in ([details](#engine-domain-sets)) |
 | `dart` | Dart/Flutter packages (`pub.dev`, `storage.googleapis.com`) |
 | `deno` | Deno runtime (`deno.land`, `jsr.io`, `googleapis.deno.dev`) |
@@ -140,6 +140,14 @@ Mix ecosystem identifiers with specific domains for fine-grained control:
 | `swift` | Swift packages (`swift.org`, `cocoapods.org`) |
 | `zig` | Zig packages (`ziglang.org`) |
 
+### GitHub content hosts
+
+The opt-in `github` set retains `*.githubusercontent.com` for compatibility. It allows the base domain and all subdomains at any depth, not just the separately listed `github-cloud.githubusercontent.com`, `objects.githubusercontent.com`, `patchdiff.githubusercontent.com`, `patch-diff.githubusercontent.com`, and `raw.githubusercontent.com`. Those entries are redundant for firewall coverage while the wildcard remains. Other observed uses include `release-assets.githubusercontent.com` for release download redirects and `media.githubusercontent.com` for media; this is not an exhaustive inventory of hosts workflows may use.
+
+Removing the wildcard would break workflows that rely on other matching hosts, so the existing bundle is unchanged. For narrower firewall access, omit `github` and `default-safe-outputs` from `network.allowed` and specify the required hosts individually (for example `github.com`, `raw.githubusercontent.com`, `objects.githubusercontent.com`, and `release-assets.githubusercontent.com`). Add other hosts as needed; a host entry also allows its subdomains. Engine, tool, or runtime configuration can add further domains.
+
+`default-safe-outputs` also includes the wildcard when used in `safe-outputs.allowed-domains`. Sanitization unions that setting with network, tool, and runtime domains, so omitting it alone does not remove a wildcard supplied by `network.allowed` or, on GitHub.com, by the runtime. This affects URLs retained in both sanitized inputs and safe outputs, separately from firewall egress.
+
 ### Defaults baseline
 
 `defaults` contains exactly these entries. Each also allows its subdomains:
@@ -157,6 +165,15 @@ The `chrome` allow-list no longer includes `*.google.com` or `*.googleapis.com`;
 ## Engine Domain Sets
 
 Engine domain sets are named bundles for gateway/GitHub transport. They are not globally added automatically; workflow engine definitions may include their shared transport baseline, while other sets must be listed in `network.allowed`. Agent inference normally runs through the AWF API proxy, so direct provider API hosts are granted separately. Workflows that relied on an engine set for direct API egress must add the matching vendor set or literal domain to `network.allowed`.
+
+> [!WARNING]
+> Some behavior-defined engines automatically allow `github.com` even with empty `network.allowed`, as do inline Copilot and bundled Codex threat detection. AWF treats it as a suffix rule, so `npm.pkg.github.com`, `nuget.pkg.github.com`, `maven.pkg.github.com`, and `rubygems.pkg.github.com` are reachable without an ecosystem opt-in. To block `*.pkg.github.com` while preserving existing GitHub repository access, add `pkg.github.com` to `network.blocked` alongside the existing allowlist. If `network` was omitted, retain its implicit baseline with `allowed: [defaults]`. Blocks take precedence even over explicit ecosystem opt-ins and apply to the agent firewall, not trusted services outside it. GitHub Container Registry uses `ghcr.io`, which requires a separate block when allowed, for example by `containers`.
+
+```yaml
+network:
+  allowed: [defaults]
+  blocked: [pkg.github.com]
+```
 
 | Engine set | Included domains |
 |---|---|
@@ -188,8 +205,6 @@ The `claude` set excludes telemetry, certificate/OCSP hosts, package mirrors, co
 The `codex` set excludes direct OpenAI API egress and the broad `openai.com` and `chatgpt.com` suffixes. Add `codex-vendor` for `api.openai.com` or optional agent-side authentication/telemetry. [OpenAI WIF](/gh-aw/reference/auth/#codex-openai-workload-identity-federation) differs: the API proxy exchanges tokens with `auth.openai.com` on its own egress path, so that host and `codex-vendor` are not needed in the agent or detection allowlist. Codex detection authenticates through the API proxy and does not inherit vendor opt-ins or grant direct `api.openai.com` access.
 
 The `gemini` set excludes `*.googleapis.com`; package downloads such as `storage.googleapis.com` require their own ecosystem opt-in.
-
-`github.com` is retained for direct repository access in the GitHub and engine bundles. AWF has no exact-host-only domain spelling: this suffix also permits GitHub Packages (`npm.pkg.github.com`, `nuget.pkg.github.com`, `maven.pkg.github.com`, and `rubygems.pkg.github.com`) without a language ecosystem opt-in. To exclude that capability while preserving repository access, set `network.blocked: [pkg.github.com]`; blocked domains take precedence over allowed domains.
 
 ### Ecosystem Identifier Validation
 
@@ -236,7 +251,7 @@ recommend using ecosystem identifiers instead of individual domain names for bet
 
 All built-in engines listed in the [AI Engines reference](/gh-aw/reference/engines/) enforce network permissions through AWF (Agent Workflow Firewall), a wrapper from [github.com/github/gh-aw-firewall](https://github.com/github/gh-aw-firewall) that applies domain-based access controls via `--allow-domains`. AWF automatically includes subdomains (for example, `github.com` allows `api.github.com`), supports wildcard patterns, and logs network activity for audit.
 
-Each engine's named domain set covers CLI authentication and model API transport. Sets expand only when listed in `network.allowed`, and none include public npm or PyPI registries (`registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`). Selecting an engine therefore does not grant registry access. GitHub Packages is the deliberate GitHub transport exception described above.
+Each engine's named domain set covers CLI authentication and model API transport. Sets expand when listed in `network.allowed` or included in a behavior-defined engine's defaults, and none include public npm or PyPI registries (`registry.npmjs.org`, `pypi.org`, `files.pythonhosted.org`). GitHub Packages is the deliberate GitHub transport exception described above.
 
 This is safe because engine CLIs and SDKs are installed on the runner before the sandboxed agent starts, and containerized `npx`/`uvx` MCP servers run in the MCP gateway outside the agent firewall. This guarantee covers only the `node` and `python` ecosystems. Engine sets also exclude container registries and OS/package mirrors such as `ghcr.io`, `packagecloud.io`, and `packages.microsoft.com`; add the ecosystem or explicit domain when the agent needs them.
 

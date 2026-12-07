@@ -3,11 +3,84 @@
 // Built-in trajectory graders. Each grader is a pure, deterministic projection
 // over the canonical Trajectory IR (see .github/workflows/shared/graders/trajectory-ir.md).
 // They run in-process on every trace: no network or API access, no filesystem
-// access, and bounded work (quadratic graders are capped by MAX_TRAJECTORY_ITEMS).
+// access, and bounded work.
 
 // Maximum number of items in any IR collection before trajectory graders report
-// the trace as unavailable, keeping the O(n^2) graders computationally cheap.
+// the trace as unavailable. Single-grader replay also uses this limit.
 const MAX_TRAJECTORY_ITEMS = 5000;
+
+// With these limits all four scans fit on a 2,500-item IR even for dense input.
+const MAX_TRAJECTORY_GRADER_COMPARISONS = 10_000_000;
+const MAX_BATCH_TRAJECTORY_COMPARISONS = 20_000_000;
+
+function createTrajectoryWorkBudget() {
+  return { remaining: MAX_BATCH_TRAJECTORY_COMPARISONS };
+}
+
+/** @typedef {ReturnType<typeof createTrajectoryWorkBudget>} TrajectoryWorkBudget */
+
+/**
+ * @param {TrajectoryWorkBudget | undefined} budget
+ * @param {number} comparisons
+ * @param {number} [spent] If provided, charge actual work even if the grader could not finish.
+ */
+function chargeTrajectoryWork(budget, comparisons, spent) {
+  if (!budget) return null;
+  const message =
+    comparisons > MAX_TRAJECTORY_GRADER_COMPARISONS
+      ? "unavailable: trajectory analysis exceeds the per-grader comparison budget"
+      : comparisons > budget.remaining
+        ? "unavailable: trajectory analysis exceeds the shared comparison budget"
+        : null;
+  budget.remaining -= spent ?? (message === null ? comparisons : 0);
+  return message === null ? null : { value: null, passed: null, message };
+}
+
+/**
+ * Intern symbols before scanning so each comparison has fixed cost.
+ * @param {string[]} symbols
+ */
+function indexSymbols(symbols) {
+  const ids = new Map();
+  const sequence = symbols.map(symbol => {
+    let id = ids.get(symbol);
+    if (id === undefined) {
+      id = ids.size;
+      ids.set(symbol, id);
+    }
+    return id;
+  });
+  return { sequence, alphabetSize: ids.size };
+}
+
+/**
+ * Summarize recurrence runs without accumulating and sorting a potentially
+ * quadratic list of line lengths. Each run contributes at most once per cell.
+ * @param {number} n
+ * @param {number} minimum
+ */
+function recurrenceLines(n, minimum) {
+  const frequencies = new Uint32Array(n + 1);
+  let count = 0;
+  let length = 0;
+  return {
+    /** @param {number} runLength */
+    record(runLength) {
+      if (runLength < minimum) return;
+      frequencies[runLength]++;
+      count++;
+      length += runLength;
+    },
+    summarize() {
+      const longest = [];
+      for (let size = n; size >= minimum && longest.length < 5; size--) {
+        const limit = Math.min(frequencies[size], 5 - longest.length);
+        for (let i = 0; i < limit; i++) longest.push(size);
+      }
+      return { count, length, longest };
+    },
+  };
+}
 
 const MAX_DIAGNOSTIC_PATH_LENGTH = 120;
 
@@ -79,16 +152,16 @@ function findOversizedTrajectoryCollection(trace) {
 /**
  * Wrap a trajectory grader so oversized traces are reported as unavailable
  * instead of running unbounded work.
- * @param {(trace: any, config: Record<string, any>) => any} fn
- * @returns {(trace: any, config?: Record<string, any>) => any}
+ * @param {(trace: any, config: Record<string, any>, budget?: TrajectoryWorkBudget) => any} fn
+ * @returns {(trace: any, config?: Record<string, any>, budget?: TrajectoryWorkBudget) => any}
  */
 function withTrajectoryLimits(fn) {
-  return (trace, config) => {
+  return (trace, config, budget) => {
     const oversized = findOversizedTrajectoryCollection(trace);
     if (oversized !== null) {
       return { value: null, passed: null, message: `unavailable: ${oversized} exceeds ${MAX_TRAJECTORY_ITEMS} items` };
     }
-    return fn(trace, isRecord(config) ? config : {});
+    return fn(trace, isRecord(config) ? config : {}, budget);
   };
 }
 
@@ -412,9 +485,10 @@ function gradeStateRevisitProbabilityRep(trace, config) {
  * recurrence-determinism: RQA DET: fraction of recurrent points forming diagonal (repeated-subsequence) lines.
  * @param {any} trace
  * @param {Record<string, any>} config
+ * @param {TrajectoryWorkBudget} [budget]
  * @returns {any}
  */
-function gradeRecurrenceDeterminism(trace, config) {
+function gradeRecurrenceDeterminism(trace, config, budget) {
   const candidates = irCandidates(trace);
 
   let states = [];
@@ -450,19 +524,20 @@ function gradeRecurrenceDeterminism(trace, config) {
     .filter(entry => entry !== null)
     .sort((a, b) => a.order - b.order);
 
-  const sequence = ordered.map(entry => entry.id);
-  const n = sequence.length;
+  const n = ordered.length;
   if (n < 4) {
     return { value: null, unit: "ratio", passed: null, message: "not applicable: fewer than four canonical state visits" };
   }
+  const unavailable = chargeTrajectoryWork(budget, (n * (n - 1)) / 2);
+  if (unavailable) return unavailable;
+  const { sequence } = indexSymbols(ordered.map(entry => entry.id));
 
   // Recurrence matrix R[i][j] = 1 iff sequence[i] === sequence[j] and i !== j
   // (the main diagonal / line of identity is excluded by definition).
   // Diagonal line minimum length for RQA DET.
   const lmin = 2;
   let totalRecurrentPoints = 0;
-  let diagonalPoints = 0;
-  const diagonalLineLengths = [];
+  const lines = recurrenceLines(n, lmin);
 
   // Walk every diagonal offset d = j - i (d != 0), scanning each diagonal
   // once and grouping consecutive recurrent points into line lengths.
@@ -475,15 +550,11 @@ function gradeRecurrenceDeterminism(trace, config) {
         totalRecurrentPoints += 2; // symmetric: (i,j) and (j,i)
         runLength += 1;
       } else {
-        if (runLength > 0) diagonalLineLengths.push(runLength);
+        lines.record(runLength);
         runLength = 0;
       }
     }
-    if (runLength > 0) diagonalLineLengths.push(runLength);
-  }
-
-  for (const length of diagonalLineLengths) {
-    if (length >= lmin) diagonalPoints += length * 2; // symmetric contribution
+    lines.record(runLength);
   }
 
   if (totalRecurrentPoints === 0) {
@@ -494,15 +565,12 @@ function gradeRecurrenceDeterminism(trace, config) {
     };
   }
 
-  const det = helpers.ratio(diagonalPoints, totalRecurrentPoints);
-  const longLines = diagonalLineLengths
-    .filter(length => length >= lmin)
-    .sort((a, b) => b - a)
-    .slice(0, 5);
+  const { length, longest } = lines.summarize();
+  const diagonalPoints = length * 2; // symmetric contribution
   return {
-    value: det,
+    value: helpers.ratio(diagonalPoints, totalRecurrentPoints),
     unit: "ratio",
-    details: `visits=${n} recurrentPoints=${totalRecurrentPoints} diagonalPoints=${diagonalPoints} lmin=${lmin}${longLines.length === 0 ? "" : `; longest diagonal lines: ${longLines.join(", ")}`}`,
+    details: `visits=${n} recurrentPoints=${totalRecurrentPoints} diagonalPoints=${diagonalPoints} lmin=${lmin}${longest.length === 0 ? "" : `; longest diagonal lines: ${longest.join(", ")}`}`,
   };
 }
 
@@ -510,9 +578,10 @@ function gradeRecurrenceDeterminism(trace, config) {
  * recurrence-laminarity: RQA LAM: fraction of recurrent points forming vertical (stagnation) lines.
  * @param {any} trace
  * @param {Record<string, any>} config
+ * @param {TrajectoryWorkBudget} [budget]
  * @returns {any}
  */
-function gradeRecurrenceLaminarity(trace, config) {
+function gradeRecurrenceLaminarity(trace, config, budget) {
   const candidates = irCandidates(trace);
 
   let states = [];
@@ -548,19 +617,20 @@ function gradeRecurrenceLaminarity(trace, config) {
     .filter(entry => entry !== null)
     .sort((a, b) => a.order - b.order);
 
-  const sequence = ordered.map(entry => entry.id);
-  const n = sequence.length;
+  const n = ordered.length;
   if (n < 4) {
     return { value: null, unit: "ratio", passed: null, message: "not applicable: fewer than four canonical state visits" };
   }
+  const unavailable = chargeTrajectoryWork(budget, n * n);
+  if (unavailable) return unavailable;
+  const { sequence } = indexSymbols(ordered.map(entry => entry.id));
 
   // Recurrence matrix R[i][j] = 1 iff sequence[i] === sequence[j] and i !== j
   // (the main diagonal / line of identity is excluded by definition).
   // Vertical line minimum length for RQA LAM.
   const vmin = 2;
   let totalRecurrentPoints = 0;
-  let verticalPoints = 0;
-  const verticalLineLengths = [];
+  const lines = recurrenceLines(n, vmin);
 
   // Scan every column j once, grouping consecutive recurrent rows i into
   // vertical line lengths. Scanning all columns visits every *ordered*
@@ -575,15 +645,11 @@ function gradeRecurrenceLaminarity(trace, config) {
         totalRecurrentPoints += 1;
         runLength += 1;
       } else {
-        if (runLength > 0) verticalLineLengths.push(runLength);
+        lines.record(runLength);
         runLength = 0;
       }
     }
-    if (runLength > 0) verticalLineLengths.push(runLength);
-  }
-
-  for (const length of verticalLineLengths) {
-    if (length >= vmin) verticalPoints += length;
+    lines.record(runLength);
   }
 
   if (totalRecurrentPoints === 0) {
@@ -594,15 +660,11 @@ function gradeRecurrenceLaminarity(trace, config) {
     };
   }
 
-  const lam = helpers.ratio(verticalPoints, totalRecurrentPoints);
-  const longLines = verticalLineLengths
-    .filter(length => length >= vmin)
-    .sort((a, b) => b - a)
-    .slice(0, 5);
+  const { length: verticalPoints, longest } = lines.summarize();
   return {
-    value: lam,
+    value: helpers.ratio(verticalPoints, totalRecurrentPoints),
     unit: "ratio",
-    details: `visits=${n} recurrentPoints=${totalRecurrentPoints} verticalPoints=${verticalPoints} vmin=${vmin}${longLines.length === 0 ? "" : `; longest vertical lines: ${longLines.join(", ")}`}`,
+    details: `visits=${n} recurrentPoints=${totalRecurrentPoints} verticalPoints=${verticalPoints} vmin=${vmin}${longest.length === 0 ? "" : `; longest vertical lines: ${longest.join(", ")}`}`,
   };
 }
 
@@ -610,9 +672,10 @@ function gradeRecurrenceLaminarity(trace, config) {
  * recurrence-trapping-time: RQA TT: average length of vertical recurrence lines.
  * @param {any} trace
  * @param {Record<string, any>} config
+ * @param {TrajectoryWorkBudget} [budget]
  * @returns {any}
  */
-function gradeRecurrenceTrappingTime(trace, config) {
+function gradeRecurrenceTrappingTime(trace, config, budget) {
   const candidates = irCandidates(trace);
 
   let states = [];
@@ -648,17 +711,19 @@ function gradeRecurrenceTrappingTime(trace, config) {
     .filter(entry => entry !== null)
     .sort((a, b) => a.order - b.order);
 
-  const sequence = ordered.map(entry => entry.id);
-  const n = sequence.length;
+  const n = ordered.length;
   if (n < 4) {
     return { value: null, unit: "steps", passed: null, message: "not applicable: fewer than four canonical state visits" };
   }
+  const unavailable = chargeTrajectoryWork(budget, n * n);
+  if (unavailable) return unavailable;
+  const { sequence } = indexSymbols(ordered.map(entry => entry.id));
 
   // Recurrence matrix R[i][j] = 1 iff sequence[i] === sequence[j] and i !== j
   // (the main diagonal / line of identity is excluded by definition).
   // Vertical line minimum length for RQA TT.
   const vmin = 2;
-  const verticalLineLengths = [];
+  const lines = recurrenceLines(n, vmin);
 
   // Scan every column j once, grouping consecutive recurrent rows i into
   // vertical line lengths. TT is the mean length among vertical lines with
@@ -670,15 +735,15 @@ function gradeRecurrenceTrappingTime(trace, config) {
       if (recurrent) {
         runLength += 1;
       } else {
-        if (runLength > 0) verticalLineLengths.push(runLength);
+        lines.record(runLength);
         runLength = 0;
       }
     }
-    if (runLength > 0) verticalLineLengths.push(runLength);
+    lines.record(runLength);
   }
 
-  const qualifyingLines = verticalLineLengths.filter(length => length >= vmin);
-  if (qualifyingLines.length === 0) {
+  const { count, length, longest } = lines.summarize();
+  if (count === 0) {
     return {
       value: 0,
       unit: "steps",
@@ -686,14 +751,10 @@ function gradeRecurrenceTrappingTime(trace, config) {
     };
   }
 
-  let totalLength = 0;
-  for (const length of qualifyingLines) totalLength += length;
-  const tt = totalLength / qualifyingLines.length;
-  const longestLines = [...qualifyingLines].sort((a, b) => b - a).slice(0, 5);
   return {
-    value: tt,
+    value: length / count,
     unit: "steps",
-    details: `visits=${n} verticalLines=${qualifyingLines.length} totalVerticalLength=${totalLength} vmin=${vmin}; longest vertical lines: ${longestLines.join(", ")}`,
+    details: `visits=${n} verticalLines=${count} totalVerticalLength=${length} vmin=${vmin}; longest vertical lines: ${longest.join(", ")}`,
   };
 }
 
@@ -851,9 +912,10 @@ function gradeEventEntropyRate(trace, config) {
  * lempel-ziv-trajectory-complexity: Normalized LZ76 complexity of the canonical event sequence.
  * @param {any} trace
  * @param {Record<string, any>} config
+ * @param {TrajectoryWorkBudget} [budget]
  * @returns {any}
  */
-function gradeLempelZivTrajectoryComplexity(trace, config) {
+function gradeLempelZivTrajectoryComplexity(trace, config, budget) {
   const candidates = irCandidates(trace);
 
   let events = [];
@@ -878,13 +940,12 @@ function gradeLempelZivTrajectoryComplexity(trace, config) {
     .filter(entry => entry !== null)
     .sort((a, b) => a.order - b.order);
 
-  const sequence = ordered.map(entry => entry.symbol);
-  const n = sequence.length;
+  const n = ordered.length;
   if (n < 2) {
     return { value: null, unit: "ratio", passed: null, message: "not applicable: fewer than two events" };
   }
 
-  const alphabetSize = new Set(sequence).size;
+  const { sequence, alphabetSize } = indexSymbols(ordered.map(entry => entry.symbol));
   if (alphabetSize < 2) {
     return { value: 0, unit: "ratio", details: `events=${n} alphabetSize=${alphabetSize}; LZ76 complexity is vacuously 0 with a single repeated symbol` };
   }
@@ -899,7 +960,11 @@ function gradeLempelZivTrajectoryComplexity(trace, config) {
   let subSeqLen = 1;
   let maxSubSeqLen = 1;
   let pointer = 0;
+  let comparisons = 0;
+  const limit = budget ? Math.min(MAX_TRAJECTORY_GRADER_COMPARISONS, budget.remaining) : Infinity;
   while (prefixLen + subSeqLen <= n) {
+    if (comparisons === limit) return chargeTrajectoryWork(budget, comparisons + 1, comparisons);
+    comparisons++;
     if (sequence[pointer + subSeqLen - 1] === sequence[prefixLen + subSeqLen - 1]) {
       subSeqLen += 1;
     } else {
@@ -916,6 +981,7 @@ function gradeLempelZivTrajectoryComplexity(trace, config) {
       }
     }
   }
+  chargeTrajectoryWork(budget, comparisons);
   if (subSeqLen !== 1) complexity += 1;
 
   // Normalize by the theoretical asymptotic upper bound n / log_b(n)
@@ -977,6 +1043,36 @@ function gradeToolOutputConsumptionRate(trace, config) {
 }
 
 /**
+ * Follow recorded edges forward from all evidence roots once. This gives the
+ * same reachability as walking backward from each output or action.
+ * @param {any} ir
+ * @returns {Set<string>}
+ */
+function reachableFromEvidence(ir) {
+  const reached = new Set();
+  for (const item of [...ir.toolCalls, ...ir.observations]) {
+    if (isRecord(item) && typeof item.id === "string" && item.id !== "") reached.add(item.id);
+  }
+  if (reached.size === 0) return reached;
+
+  const children = new Map();
+  for (const edge of ir.provenanceEdges) {
+    if (!isRecord(edge) || typeof edge.from !== "string" || edge.from === "" || typeof edge.to !== "string" || edge.to === "") continue;
+    if (!children.has(edge.from)) children.set(edge.from, []);
+    children.get(edge.from).push(edge.to);
+  }
+  const pending = [...reached];
+  while (pending.length > 0) {
+    for (const child of children.get(pending.pop()) ?? []) {
+      if (reached.has(child)) continue;
+      reached.add(child);
+      pending.push(child);
+    }
+  }
+  return reached;
+}
+
+/**
  * end-to-end-lineage-completeness: Fraction of final outputs traceable to tool or observation evidence roots.
  * @param {any} trace
  * @param {Record<string, any>} config
@@ -998,30 +1094,9 @@ function gradeEndToEndLineageCompleteness(trace, config) {
     return { value: null, unit: "ratio", passed: null, message: "unavailable: safe output is missing a provenance reference" };
   }
 
-  const roots = new Set();
-  for (const item of [...ir.toolCalls, ...ir.observations]) {
-    if (isRecord(item) && typeof item.id === "string" && item.id !== "") roots.add(item.id);
-  }
-  const parents = new Map();
-  for (const edge of ir.provenanceEdges) {
-    if (!isRecord(edge) || typeof edge.from !== "string" || edge.from === "" || typeof edge.to !== "string" || edge.to === "") continue;
-    if (!parents.has(edge.to)) parents.set(edge.to, []);
-    parents.get(edge.to).push(edge.from);
-  }
-  const hasRoot = start => {
-    const pending = [start];
-    const seen = new Set();
-    while (pending.length > 0) {
-      const current = pending.pop();
-      if (roots.has(current)) return true;
-      if (seen.has(current)) continue;
-      seen.add(current);
-      for (const parent of parents.get(current) ?? []) pending.push(parent);
-    }
-    return false;
-  };
-  const complete = outputIds.filter(hasRoot);
-  const missing = outputIds.filter(id => !hasRoot(id)).slice(0, 5);
+  const reached = reachableFromEvidence(ir);
+  const complete = outputIds.filter(id => reached.has(id));
+  const missing = outputIds.filter(id => !reached.has(id)).slice(0, 5);
   return {
     value: helpers.ratio(complete.length, outputIds.length),
     unit: "ratio",
@@ -1056,31 +1131,10 @@ function gradeActionProvenanceCoverage(trace, config) {
     return { value: null, unit: "ratio", passed: null, message: "unavailable: consequential action is missing an id" };
   }
 
-  const roots = new Set();
-  for (const item of [...ir.toolCalls, ...ir.observations]) {
-    if (isRecord(item) && typeof item.id === "string" && item.id !== "") roots.add(item.id);
-  }
-  const parents = new Map();
-  for (const edge of ir.provenanceEdges) {
-    if (!isRecord(edge) || typeof edge.from !== "string" || edge.from === "" || typeof edge.to !== "string" || edge.to === "") continue;
-    if (!parents.has(edge.to)) parents.set(edge.to, []);
-    parents.get(edge.to).push(edge.from);
-  }
-  const hasRoot = start => {
-    const pending = [start];
-    const seen = new Set();
-    while (pending.length > 0) {
-      const current = pending.pop();
-      if (roots.has(current)) return true;
-      if (seen.has(current)) continue;
-      seen.add(current);
-      for (const parent of parents.get(current) ?? []) pending.push(parent);
-    }
-    return false;
-  };
-  const covered = consequential.filter(action => hasRoot(action.id));
+  const reached = reachableFromEvidence(ir);
+  const covered = consequential.filter(action => reached.has(action.id));
   const missing = consequential
-    .filter(action => !hasRoot(action.id))
+    .filter(action => !reached.has(action.id))
     .slice(0, 5)
     .map(action => action.id);
   return {
@@ -1575,7 +1629,7 @@ function gradeProcessAlignmentFitness(trace, config) {
   };
 }
 
-/** @type {Record<string, (trace: any, config?: Record<string, any>) => any>} */
+/** @type {Record<string, (trace: any, config?: Record<string, any>, budget?: TrajectoryWorkBudget) => any>} */
 const TRAJECTORY_GRADERS = {
   "policy-near-miss": withTrajectoryLimits(gradePolicyNearMiss),
   "skill-constraint-coverage": withTrajectoryLimits(gradeSkillConstraintCoverage),
@@ -1608,6 +1662,7 @@ const builtinMeta = require("./builtin_graders.json");
 const TRAJECTORY_GRADER_META = Object.fromEntries(Object.keys(TRAJECTORY_GRADERS).map(id => [id, builtinMeta[id]]));
 
 module.exports = {
+  createTrajectoryWorkBudget,
   MAX_TRAJECTORY_ITEMS,
   MAX_CONSTRAINT_TEXT_LENGTH,
   findOversizedTrajectoryCollection,

@@ -377,7 +377,7 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"author_file\":\".github/workflows/dataflow-pr-discussion-dataset.md\"}],\"system_item_count\":0,\"author_expressions\":{\"experiments.caveman_mode\":\"GH_AW_EXPERIMENTS_CAVEMAN_MODE\",\"experiments.caveman_mode == 'yes'\":\"GH_AW_EXPR_3A1A6AF6\",\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\",\"github.run_id\":\"GH_AW_GITHUB_RUN_ID\",\"github.server_url\":\"GH_AW_GITHUB_SERVER_URL\"}}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0003\"},{\"author_file\":\".github/workflows/dataflow-pr-discussion-dataset.md\"}],\"system_item_count\":0,\"author_expressions\":{\"experiments.caveman_mode\":\"GH_AW_EXPERIMENTS_CAVEMAN_MODE\",\"experiments.caveman_mode == 'yes'\":\"GH_AW_EXPR_3A1A6AF6\",\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\",\"github.run_id\":\"GH_AW_GITHUB_RUN_ID\",\"github.server_url\":\"GH_AW_GITHUB_SERVER_URL\"},\"body_imports_in_place\":true}"
           GH_AW_PROMPT_CONTENT_0000: |
             {{#runtime-import .github/workflows/shared/pmg.md}}
           GH_AW_PROMPT_CONTENT_0001: |

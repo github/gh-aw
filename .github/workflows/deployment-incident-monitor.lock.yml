@@ -327,7 +327,7 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"author_file\":\".github/workflows/deployment-incident-monitor.md\"}],\"system_item_count\":0,\"author_expressions\":{\"github.event.deployment.environment\":\"GH_AW_GITHUB_EVENT_DEPLOYMENT_ENVIRONMENT\",\"github.event.deployment_status.state\":\"GH_AW_GITHUB_EVENT_DEPLOYMENT_STATUS_STATE\",\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\"}}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"content_env\":\"GH_AW_PROMPT_CONTENT_0000\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0001\"},{\"content_env\":\"GH_AW_PROMPT_CONTENT_0002\"},{\"author_file\":\".github/workflows/deployment-incident-monitor.md\"}],\"system_item_count\":0,\"author_expressions\":{\"github.event.deployment.environment\":\"GH_AW_GITHUB_EVENT_DEPLOYMENT_ENVIRONMENT\",\"github.event.deployment_status.state\":\"GH_AW_GITHUB_EVENT_DEPLOYMENT_STATUS_STATE\",\"github.repository\":\"GH_AW_GITHUB_REPOSITORY\"},\"body_imports_in_place\":true}"
           GH_AW_PROMPT_CONTENT_0000: |
             {{#runtime-import .github/workflows/shared/mcp-pagination.md}}
           GH_AW_PROMPT_CONTENT_0001: |

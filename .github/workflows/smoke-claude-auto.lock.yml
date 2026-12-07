@@ -296,7 +296,7 @@ jobs:
           GH_AW_OTLP_LOGS_ENABLED: ""
           GH_AW_OTLP_LOGS_MAX_BYTES: ""
           GH_AW_PROMPT: ${{ runner.temp }}/gh-aw/aw-prompts/prompt.txt
-          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"author_file\":\".github/workflows/smoke-claude-auto.md\"}],\"system_item_count\":0}"
+          GH_AW_PROMPT_CONFIG: "{\"items\":[{\"author_file\":\".github/workflows/smoke-claude-auto.md\"}],\"system_item_count\":0,\"body_imports_in_place\":true}"
           GH_AW_PROMPT_ENV: "[\"GH_AW_ACTIONS_DIR\",\"GH_AW_PROMPT\",\"GH_AW_PROMPT_CONFIG\",\"GH_AW_SAFE_OUTPUTS\",\"GH_AW_SYSTEM_PROMPT_COMMENT_ID\",\"GH_AW_SYSTEM_PROMPT_FEATURES\",\"GH_AW_SYSTEM_PROMPT_ISOLATION\",\"GH_AW_SYSTEM_PROMPT_ISSUE_STATUS\",\"GH_AW_SYSTEM_PROMPT_ITEM_NUMBER\",\"GH_AW_SYSTEM_PROMPT_ITEM_TYPE\",\"GH_AW_SYSTEM_PROMPT_MODE\"]"
           GH_AW_SAFE_OUTPUTS: ${{ runner.temp }}/gh-aw/safeoutputs/outputs.jsonl
           GH_AW_SYSTEM_PROMPT_COMMENT_ID: ${{ fromJSON(steps.generate_aw_info.outputs.aw_context || '{}').comment_id }}

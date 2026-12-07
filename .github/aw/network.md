@@ -105,11 +105,11 @@ Load the sections below only when needed: engine domain sets, invalid shorthands
 
 ## Engine Domain Sets
 
-Engine domain sets are named allow-list bundles for engine CLI authentication
-and direct provider transport. They are **not** added automatically. Add the
-matching identifier to `network.allowed` only when the agent needs direct
-egress to that engine's domains; agent inference normally runs through the AWF
-API proxy.
+Engine domain sets are named allow-list bundles for gateway and GitHub transport.
+They are not globally added automatically: behavior-defined engines may include
+their shared transport baseline, and inline Copilot detection applies its own
+set. Other sets must be listed in `network.allowed`. Agent inference normally
+runs through the AWF API proxy; direct provider access requires a separate opt-in.
 
 | Engine set | Included domains |
 |---|---|
@@ -121,6 +121,7 @@ API proxy.
 | `pi` | `api.githubcopilot.com`, `github.com`, `host.docker.internal`, `raw.githubusercontent.com`; provider-scoped models replace the API host with the selected provider endpoint |
 | `pi-base` | `github.com`, `host.docker.internal`, `raw.githubusercontent.com`; applied as the provider-independent baseline before a provider prefix is resolved |
 | `threat-detection` | Copilot detector transport baseline: `api.github.com`, `github.com`, and `host.docker.internal`. Also available as a main-agent compatibility alias; no direct provider API hosts. |
+| `gh-aw-native-engine` | Shared behavior-defined engine transport: `api.github.com`, `github.com`, `host.docker.internal`, `objects.githubusercontent.com`, `raw.githubusercontent.com` |
 
 Both inline and bundled detector sandboxes use fixed transport policies. They do not inherit main-workflow `network.allowed` entries, vendor sets, tool domains, or runtime ecosystems. Custom inference endpoints remain configured on the AWF API proxy; the compiler does not add them to detector allow-lists. AWF v0.29.24 independently adds custom API targets to its runtime allow-list, so complete custom-target isolation requires a firewall update. Main-workflow `network.blocked` rules remain enforced. Inline detection no longer receives direct npm registry access; use the bundled detector with `safe-outputs.threat-detection.npm-lockfile-packages` for offline lockfile comparison. The separate trusted runner metadata step still requires an explicit `node` or `registry.npmjs.org` allowance and respects blocking rules; it does not expand the model sandbox policy.
 
@@ -130,7 +131,7 @@ Pi provider endpoint metadata remains model-aware, but the selectable `pi` bundl
 
 The `claude` set does not grant direct access to the default Anthropic API target, which uses the AWF API proxy. Add `api.anthropic.com` explicitly for intentional direct access. `engine.api-target` and `ANTHROPIC_BASE_URL` retain their configured-target behavior. The set also excludes certificate/OCSP services, package metadata, telemetry, and Playwright downloads; add the required domain or ecosystem explicitly, and note that configuring the Playwright tool enables its download domains.
 
-AWF treats bare domains as suffix rules, not exact-host rules. Retaining `github.com` for repository access also permits GitHub Packages subdomains. Set `network.blocked: [pkg.github.com]` to exclude them while preserving repository access; blocked domains take precedence.
+**GitHub Packages exception:** Some behavior-defined engines automatically allow `github.com` even with empty `network.allowed`, as do inline Copilot and bundled Codex threat detection. AWF treats bare domains as suffix rules, not exact-host rules, so this permits `*.pkg.github.com` without an ecosystem opt-in. Add `pkg.github.com` to `network.blocked` alongside the existing allowlist to exclude those hosts while preserving repository access; if `network` was omitted, retain its implicit baseline with `allowed: [defaults]`. Blocks take precedence even over explicit package ecosystem opt-ins and apply to the agent firewall, not trusted services outside it. GitHub Container Registry uses `ghcr.io`, which requires a separate block when allowed, for example by `containers`.
 
 ## Invalid Shorthands
 
