@@ -186,7 +186,7 @@
       "name": "QMD documentation search",
       "docs": ["/experimental/qmd/"],
       "docs_group": true,
-      "cracktro": [{ "slide": "Index & search", "badge": "QMD search" }]
+      "cracktro": [{ "slide": "Read the hits, not the files", "badge": "QMD search" }]
     },
     {
       "id": "correction-ops",
