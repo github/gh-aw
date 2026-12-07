@@ -1933,18 +1933,27 @@ illustrative
 
 #### Summary
 
-Agentic workflows are maintained like software: upgrade the CLI, refresh agent files and apply codemods, merge workflows from their source, refresh action pins, recompile lock files, then review the diff and merge it. gh aw upgrade and gh aw update each combine several of these steps; gh aw fix, gh aw compile and git also run alone.
+Agentic workflows are versioned software: one gh aw upgrade refreshes the dispatcher skill and Copilot setup steps, applies codemods, refreshes action pins and recompiles lock files, checking each lock against the old lock's manifest so new secrets or actions need --approve. With --create-pull-request the result is one reviewable pull request with a summary and release highlights; --org repeats it in every repository. Shared workflows with a source: field update separately with gh aw update.
 
 #### Keywords
 
-lifecycle, maintenance, upgrade, update, gh aw upgrade, gh aw update, gh aw compile, gh aw fix, codemods, actions-lock.json, lock files, three-way merge, source field, action pins, git diff, version control
+lifecycle, maintenance, upgrade, gh aw upgrade, create-pull-request, auto-merge, org, organization, fleet, gh aw update, gh aw fix, gh aw compile, codemods, actions-lock.json, action pins, lock files, safe update, gh-aw-manifest, approve, release highlights, source field, three-way merge, version control, pull request
 
 #### Captions
 
-- Agentic workflows aren't throwaway prompts. They're software you maintain, so let's walk one repository through an upgrade.
-- First upgrade the CLI. Then gh aw upgrade refreshes agent files and applies codemods, and gh aw update merges workflows from their source.
-- And the action pins and lock files? Do I have to chase those by hand?
-- No. The CLI refreshes the pins and recompiles. You review the diff, commit Markdown and lock files together, and merge.
+- Reuse spreads one workflow across many repositories. So how do you keep all of them current when gh-aw ships a release?
+- One command. gh aw upgrade refreshes the setup, applies codemods, re-pins actions and recompiles every lock file.
+- What if the new lock file quietly adds a secret or a new action?
+- The compiler compares it with the old lock's manifest, so anything new needs your approval. Everything lands in one pull request, and with org, one per repository.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: accumulation, contextualization
+techniques: custom:stage-cards, custom:pull-request-card, custom:org-grid
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation
 
 ### Skills {#skills}
 
@@ -2093,18 +2102,28 @@ illustrative
 
 #### Summary
 
-Configured memories are restored read-only into each run, and trusted jobs persist cache, repository, comment and ledger memory afterward.
+Agents start every run empty, so pick a memory store by how long state must live: cache-memory for scratch state in the Actions cache, comment-memory for notes on one issue or pull request, repo-memory for a git branch with no expiry. In each, the agent edits a local copy and a separate step saves it after the run.
 
 #### Keywords
 
-memory, cache-memory, repo-memory, persistence, state, show evidence
+memory, agent memory, cache-memory, comment-memory, repo-memory, persistence, state, lifetime, retention, eviction, Actions cache, git branch, managed comment, update_cache_memory, push_repo_memory, comment_memory, show evidence
 
 #### Captions
 
-- Can agents remember things between runs? Let's get into the details.
-- Configured memories are restored read-only into each run, so the agent starts with what it knew before.
-- Read-only, you say? Then who saves the new memories afterward?
-- Trusted jobs persist cache, repository, comment and ledger memory after the run. The agent never writes directly.
+- Every agent run starts empty. When the job ends, its workspace is gone. So where does memory live?
+- cache-memory keeps scratch state in the Actions cache until it sits idle for seven days. comment-memory keeps notes in one comment on the issue or pull request.
+- And for state that must outlive both?
+- repo-memory commits files to a git branch with no expiry. In every store, the agent edits a local copy, and a separate step saves it after the run.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: comparison
+narrative-pattern: contrast, overview-to-detail
+techniques: bar-chart, custom:store-cards, code-listing
+composition: sequential
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
 
 ### Memory with a History {#memory-with-a-history}
 
@@ -2114,18 +2133,28 @@ illustrative
 
 #### Summary
 
-Ledgers keep append-only records on their own branch, agents read a disposable SQLite projection and request changes, and trusted jobs validate and append them.
+Ledgers keep append-only records on their own git branch, replayed each run into a read-only SQLite projection; the agent queries it and can only queue a change, which the trusted push job validates and appends for the next run, so history is never rewritten.
 
 #### Keywords
 
-ledger, SQLite, append-only, branch, history, state, show evidence
+ledger, tools.ledger, append-only, git branch, SQLite, projection, ledger_query, ledger_append, push_ledger_changes, safe outputs, history, state, compaction, show evidence
 
 #### Captions
 
-- Next up, agent memory that keeps its receipts.
-- Ledgers keep append-only records on their own branch. Agents read a disposable SQLite projection of them.
-- So can an agent quietly rewrite that history, then?
-- No. Agents only request changes, and trusted jobs validate and append them. History stays intact.
+- Agent memory with a history: ledgers keep append-only records on their own git branch, replayed each run into a read-only SQLite database.
+- The agent queries that database, and can only request a change. The write is queued, not visible in this run.
+- So who actually writes to the ledger?
+- The trusted push job validates the request and appends it. The next run replays the longer history, and nothing is ever rewritten.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: overview-to-detail
+techniques: swimlane, code-listing, custom:handoff-arrow
+composition: panels
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
 
 ### Durable execution {#durable-execution}
 
@@ -2219,18 +2248,27 @@ illustrative
 
 #### Summary
 
-The agentic-workflows MCP server exposes logs, audit and audit-diff so any agent can debug, audit and optimize other workflows from unified sessions.
+Any agent can debug a failed agentic workflow through the agentic-workflows MCP server: logs lists the workflow's runs, audit reads one run's unified session and names a key finding with a recommendation (such as a missing tool), the agent edits the front matter and calls compile, and audit-diff against the next run confirms the fix.
 
 #### Keywords
 
-debugging, logs, audit, audit-diff, MCP server, troubleshooting, show evidence
+debugging, troubleshooting, root cause, logs, audit, audit-diff, compile, MCP server, gh aw mcp-server, agentic-workflows MCP, unified session, key findings, recommendations, missing tool, report_missing_tool, report_incomplete, bash allow-list, tools, run comparison, aw-failure-investigator, show evidence
 
 #### Captions
 
-- It sounds like science fiction, but it is here: agents that debug agents.
-- The agentic-workflows MCP server exposes logs, audit and audit-diff tools to any agent.
-- So any agent can investigate another workflow's problems?
-- Exactly. It can debug, audit and optimize other workflows straight from their unified sessions.
+- A triage run stopped short overnight. Instead of reading raw logs, ask an agent to find out why.
+- Through the agentic-workflows MCP server it calls logs, spots the one run that did not finish, then audits that run's session.
+- And the audit says what went wrong?
+- It names the cause: jq was not in the bash allow-list. The agent adds it, recompiles, and audit-diff on the next run confirms the fix.
+
+#### Visualization
+
+slide-type: diagram
+narrative-pattern: journey, overview-to-detail
+techniques: custom:tool-call-bar, custom:run-list, custom:session-timeline, custom:front-matter-diff
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, evidence-drill
 
 ### Experiments, graders & evals {#experiments-graders-and-evals}
 
