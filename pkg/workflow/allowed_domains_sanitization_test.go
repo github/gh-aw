@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -733,10 +734,22 @@ Test workflow with GITHUB_COPILOT_BASE_URL in engine.env.
 	}
 }
 
-// TestAPITargetDomainsInThreatDetectionStep is a regression test verifying that when engine.api-target
-// is configured, the threat detection AWF invocation in the compiled lock file also receives
-// --copilot-api-target and includes the GHE domains in its --allow-domains list.
-// Regression test for: Threat detection AWF run missing --copilot-api-target on data residency.
+func jobFirewallAllowDomains(t *testing.T, lock, job string) []string {
+	t.Helper()
+	section := extractJobSection(lock, job)
+	require.NotEmpty(t, section, "missing job %s", job)
+	section = strings.ReplaceAll(section, `\"`, `"`)
+	_, after, found := strings.Cut(section, `"allowDomains":[`)
+	require.True(t, found, "missing firewall allowDomains in job %s", job)
+	array, _, found := strings.Cut(after, "]")
+	require.True(t, found, "unterminated firewall allowDomains in job %s", job)
+	var domains []string
+	require.NoError(t, json.Unmarshal([]byte("["+array+"]"), &domains))
+	return domains
+}
+
+// TestAPITargetDomainsInThreatDetectionStep verifies proxy target propagation
+// without granting the detector the main agent's network domains.
 func TestAPITargetDomainsInThreatDetectionStep(t *testing.T) {
 	workflow := `---
 on: push
@@ -775,57 +788,18 @@ Test workflow with GHE data residency api-target and threat detection.
 	}
 	lockStr := string(lockContent)
 
-	// Verify copilot api-target appears at least twice in the AWF JSON config:
-	// once for the main agent AWF run and once for the threat detection AWF run.
-	// API proxy settings are now expressed via --config JSON file instead of
-	// --copilot-api-target CLI flag (see BuildAWFConfigJSON).
-	// The JSON is shell-escaped in the lock file, so try both unescaped and escaped forms.
-	apiTargetUnescaped := `"copilot":{"host":"api.contoso-aw.ghe.com"}`
-	apiTargetEscaped := `\"copilot\":{\"host\":\"api.contoso-aw.ghe.com\"}`
-	apiTargetCount := strings.Count(lockStr, apiTargetUnescaped)
-	if apiTargetCount == 0 {
-		apiTargetCount = strings.Count(lockStr, apiTargetEscaped)
-	}
-	if apiTargetCount < 2 {
-		t.Errorf("Expected copilot api-target to appear in both the main agent and threat detection AWF JSON configs (at least 2 times), but found %d occurrence(s).", apiTargetCount)
+	for _, job := range []string{"agent", "detection"} {
+		section := extractJobSection(lockStr, job)
+		require.NotEmpty(t, section, "missing job %s", job)
+		section = strings.ReplaceAll(section, `\"`, `"`)
+		require.Contains(t, section, `"copilot":{"host":"api.contoso-aw.ghe.com"}`, "missing proxy target in %s", job)
 	}
 
-	// Find all allowDomains occurrences in AWF JSON config and verify each contains the GHE domains.
-	// api.contoso-aw.ghe.com triggers base-domain derivation, so both the API domain
-	// and the base domain (contoso-aw.ghe.com) must appear in each AWF invocation.
-	// The JSON is shell-escaped in the lock file, so try both unescaped and escaped key forms.
-	requiredDomains := []string{"api.contoso-aw.ghe.com", "contoso-aw.ghe.com"}
-	allowDomainsPrefix := `"allowDomains":[`
-	allowDomainsPrefixEscaped := `\"allowDomains\":[`
-	// Use whichever prefix form is present in the lock file.
-	if strings.Index(lockStr, allowDomainsPrefix) < 0 {
-		allowDomainsPrefix = allowDomainsPrefixEscaped
-	}
-	remaining := lockStr
-	occurrenceIdx := 0
-	for {
-		idx := strings.Index(remaining, allowDomainsPrefix)
-		if idx < 0 {
-			break
-		}
-		occurrenceIdx++
-		arrayStart := idx + len(allowDomainsPrefix)
-		arrayEnd := strings.Index(remaining[arrayStart:], "]")
-		if arrayEnd < 0 {
-			arrayEnd = len(remaining) - arrayStart
-		}
-		section := remaining[arrayStart : arrayStart+arrayEnd]
-		for _, domain := range requiredDomains {
-			// Handle both escaped (\"domain\") and unescaped ("domain") forms.
-			if !strings.Contains(section, `"`+domain+`"`) && !strings.Contains(section, `\"`+domain+`\"`) {
-				t.Errorf("allowDomains occurrence #%d is missing GHE domain %q.\nSection: %s", occurrenceIdx, domain, section)
-			}
-		}
-		remaining = remaining[arrayStart+arrayEnd:]
-	}
-
-	if occurrenceIdx < 2 {
-		t.Errorf("Expected at least 2 allowDomains occurrences (main agent + threat detection), found %d", occurrenceIdx)
+	agentDomains := jobFirewallAllowDomains(t, lockStr, "agent")
+	detectorDomains := jobFirewallAllowDomains(t, lockStr, "detection")
+	for _, domain := range []string{"api.contoso-aw.ghe.com", "contoso-aw.ghe.com"} {
+		require.Contains(t, agentDomains, domain)
+		require.NotContains(t, detectorDomains, domain)
 	}
 }
 
@@ -873,35 +847,8 @@ Test workflow with COPILOT_PROVIDER_BASE_URL in engine.env and provider host in 
 	lockStr := string(lockContent)
 
 	requiredDomain := "llm.corp.example.com"
-	allowDomainsPrefix := `"allowDomains":[`
-	allowDomainsPrefixEscaped := `\"allowDomains\":[`
-	if !strings.Contains(lockStr, allowDomainsPrefix) {
-		allowDomainsPrefix = allowDomainsPrefixEscaped
-	}
-
-	remaining := lockStr
-	occurrenceIdx := 0
-	for {
-		idx := strings.Index(remaining, allowDomainsPrefix)
-		if idx < 0 {
-			break
-		}
-		occurrenceIdx++
-		arrayStart := idx + len(allowDomainsPrefix)
-		arrayEnd := strings.Index(remaining[arrayStart:], "]")
-		if arrayEnd < 0 {
-			arrayEnd = len(remaining) - arrayStart
-		}
-		section := remaining[arrayStart : arrayStart+arrayEnd]
-		if !strings.Contains(section, `"`+requiredDomain+`"`) && !strings.Contains(section, `\"`+requiredDomain+`\"`) {
-			t.Errorf("allowDomains occurrence #%d is missing BYOK provider domain %q.\nSection: %s", occurrenceIdx, requiredDomain, section)
-		}
-		remaining = remaining[arrayStart+arrayEnd:]
-	}
-
-	if occurrenceIdx < 2 {
-		t.Errorf("Expected at least 2 allowDomains occurrences (main agent + threat detection), found %d", occurrenceIdx)
-	}
+	require.Contains(t, jobFirewallAllowDomains(t, lockStr, "agent"), requiredDomain)
+	require.NotContains(t, jobFirewallAllowDomains(t, lockStr, "detection"), requiredDomain)
 
 	lines := strings.Split(lockStr, "\n")
 	var domainsLine string
