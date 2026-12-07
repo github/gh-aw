@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -123,9 +124,7 @@ func applyHealthFleetFeatureFilter(state *healthFleetState, collection *HealthCo
 		return err
 	}
 	featureMatches := make(map[string]bool, len(state.FeatureMatches))
-	for workflowPath, matched := range state.FeatureMatches {
-		featureMatches[workflowPath] = matched
-	}
+	maps.Copy(featureMatches, state.FeatureMatches)
 	snapshot := healthWorkflowFiles(state.Scope.Branch, collection)
 	if snapshot.err != nil {
 		return snapshot.err
