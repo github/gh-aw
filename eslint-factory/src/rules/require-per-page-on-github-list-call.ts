@@ -54,8 +54,8 @@ function isRest(node: TSESTree.Expression, sourceCode: TSESLint.SourceCode, seen
 
 function isPaginate(callee: TSESTree.Expression): boolean {
   if (callee.type !== "MemberExpression") return false;
-  const name = memberName(callee);
-  return name === "paginate" || (name === "iterator" && callee.object.type === "MemberExpression" && memberName(callee.object) === "paginate");
+  const name = ASTUtils.getPropertyName(callee);
+  return name === "paginate" || (name === "iterator" && callee.object.type === "MemberExpression" && ASTUtils.getPropertyName(callee.object) === "paginate");
 }
 
 function isRestListCallee(callee: TSESTree.Node | undefined, sourceCode: TSESLint.SourceCode): string | null {
