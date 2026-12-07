@@ -10,6 +10,12 @@ describe("require-per-page-on-github-list-call", () => {
     expect(requirePerPageOnGithubListCallRule.meta.docs.url).toBe("https://github.com/github/gh-aw/tree/main/eslint-factory#require-per-page-on-github-list-call");
   });
 
+  it("explains search and compare pagination limits", () => {
+    expect(requirePerPageOnGithubListCallRule.meta.messages.missingSearchPerPage).toContain("1,000");
+    expect(requirePerPageOnGithubListCallRule.meta.messages.missingPaginateSearchPerPage).toContain("1,000");
+    expect(requirePerPageOnGithubListCallRule.meta.messages.missingComparePerPage).toContain("compare endpoint pagination limits");
+  });
+
   it("valid and invalid cases", () => {
     ruleTester.run("require-per-page-on-github-list-call", requirePerPageOnGithubListCallRule, {
       valid: [
@@ -23,6 +29,13 @@ describe("require-per-page-on-github-list-call", () => {
         `async function f() { const issues = other.issues; await issues.listComments({}); }`,
         `async function f() { await github.rest.actions.listWorkflowRuns({ owner, repo, per_page: MAX }); }`,
         `async function f() { await github.rest.repos.listLanguages({ owner, repo }); }`,
+        `github.rest.search.issuesAndPullRequests({ q, per_page: 1 });`,
+        `github.rest.search.topics({ q, per_page: 100 });`,
+        `github.rest.search.topicsExtra({ q });`,
+        `github.rest.other.code({ q });`,
+        `github.rest.other.compareCommits({ owner, repo, base, head });`,
+        `github.rest.repos.compareCommits({ owner, repo, base, head, per_page: 100 });`,
+        `github.rest.repos.compareCommitsExtra({ owner, repo, base, head });`,
         `async function f() { await github.rest.issues.listComments({ ...base }); }`,
         `const base = { per_page: 100 }; github.rest.issues.listComments({ per_page: undefined, ...base, ...context.repo });`,
         `const base = { ...unknown }; github.rest.issues.listComments({ ...context.repo, ...base });`,
@@ -56,6 +69,28 @@ describe("require-per-page-on-github-list-call", () => {
         `async function f() { await list.listItems({ owner }); }`,
       ],
       invalid: [
+        ...["issuesAndPullRequests", "code", "commits", "repos", "users", "topics", "labels"].map(method => ({
+          code: `github.rest.search.${method}({ q });`,
+          errors: [{ messageId: "missingSearchPerPage" as const, data: { method: `search.${method}` } }],
+        })),
+        {
+          code: `const { search: api } = github.rest; const params = { q }; api["code"](params);`,
+          errors: [{ messageId: "missingSearchPerPage", data: { method: "search.code" } }],
+        },
+        {
+          code: `github.paginate(github.rest.search.issuesAndPullRequests, { q });`,
+          options: [{ checkPaginate: true }],
+          errors: [{ messageId: "missingPaginateSearchPerPage", data: { method: "search.issuesAndPullRequests" } }],
+        },
+        ...["compareCommits", "compareCommitsWithBasehead"].map(method => ({
+          code: `github.rest.repos.${method}({ owner, repo, base, head });`,
+          errors: [{ messageId: "missingComparePerPage" as const, data: { method: `repos.${method}` } }],
+        })),
+        {
+          code: `github.paginate(github.rest.repos.compareCommitsWithBasehead, { owner, repo, basehead });`,
+          options: [{ checkPaginate: true }],
+          errors: [{ messageId: "missingComparePerPage", data: { method: "repos.compareCommitsWithBasehead" } }],
+        },
         {
           code: `github.paginate(github.rest.issues.listComments, { owner, repo });`,
           options: [{ checkPaginate: true }],
