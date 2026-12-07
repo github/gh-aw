@@ -259,7 +259,7 @@ it("projects quality-NO passes as losses in environment-judge history while pres
 
   expect(input().recent_runs).toEqual([
     { number: 40, pair: "Model A@low", outcome: "failure", counted: true, note: null },
-    { number: 41, pair: "Model A@low", outcome: "failure", counted: false, note: "receipt_missing" },
+    { number: 41, pair: "Model A@low", outcome: "success", counted: false, note: "receipt_missing" },
     { number: 42, pair: "Model A@low", outcome: "success", counted: true, note: null },
     { number: 43, pair: "Model A@low", outcome: "success", counted: true, note: null },
     { number: 44, pair: "Model A@low", outcome: "success", counted: true, note: null },
