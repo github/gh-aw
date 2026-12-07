@@ -1,41 +1,42 @@
 # ADR-85318: Add `--feature` Filter to Health Fleet Report
 
 **Date:** 2026-12-07\
-**Status:** Draft\
-**Deciders:** Not recorded in PR evidence (PR opened by pelikhan)\
+**Status:** Proposed (PR review is separate)\
+**Deciders:** [@pelikhan](https://github.com/pelikhan) (PR author; requested feature filtering for fleet health reports)\
 **Pull Request:** [#85318](https://github.com/github/gh-aw/pull/85318)
 
 ## Context
 
-The fleet report from `gh aw health` covers every active agentic workflow on the default branch. Assessing workflows that opt into a feature, such as `system-prompt: lazy`, required filtering that report by hand. The PR body describes this as a manual step that scales poorly.
+The fleet report from `gh aw health` covers active agentic workflows on the repository's default branch. Assessing only workflows that opt into a feature, such as `system-prompt: lazy`, required collecting and then manually filtering the full report. That does unnecessary run-inventory work for workflows outside the feature set.
 
-The feature is declared in each workflow's Markdown frontmatter under `features`. The health report verifies workflows at a pinned default-branch revision, so the feature lookup must read the same revision, not a working tree. Fleet collection can span several checkpoint resumes, so the filter must stay consistent across them. Features contributed only through imported files are not visible in a workflow's own frontmatter; the PR documents this limit.
+Workflows are discovered from the default-branch registry, while their feature declarations are in their Markdown source frontmatter. The health report pins collection to the default branch's commit SHA; reading feature declarations from a different revision could make the filter inconsistent with the report. Collection can span checkpoint resumes, so the selected filter and each workflow's match result must also remain consistent across resumes. This decision matches declarations in each workflow's own frontmatter; it does not resolve imported files.
 
 ## Decision
 
-Add a repeatable `--feature NAME[=VALUE]` flag to `gh aw health` fleet mode, and a matching `features` argument on the MCP `health` tool.
+Add a repeatable `--feature NAME[=VALUE]` flag to `gh aw health` fleet mode and a matching `features` argument to the MCP `health` tool. The flag is only valid when no workflow name is supplied.
 
-- After registry discovery, each workflow's Markdown source is read at the pinned default-branch SHA. The local git blob is used when available; otherwise the `git/blobs` API is called. The `features` frontmatter is then matched.
-- Multiple filters are AND-ed. `NAME` alone matches any value; `NAME=VALUE` compares the declared value.
-- Non-matching workflows are removed before run inventory, so collection cost scales with the filtered set.
-- The filter and per-workflow match results are persisted in the checkpoint. Resuming with a different filter is an error; omitting `--feature` on resume reuses the saved filter.
-- Fleet JSON adds `feature_filter` and `feature_excluded_workflows`. Text output adds a summary line.
-- `--feature` is rejected when a workflow name is given, as `--checkpoint` and `--full` already are.
+For each registered workflow, read its Markdown source from the pinned default-branch tree, using a local Git blob when available and the GitHub blobs API otherwise. Match the `features` frontmatter map: `NAME` matches a present non-null value except boolean `false`, while `NAME=VALUE` matches the declared value exactly. All repeated filters must match.
+
+Apply the filter before run inventory. Inventory only the retained workflows using their workflow IDs; exclude non-matching workflows from subsequent health verification. Report the normalized filters and number of excluded workflows in fleet JSON, and show the exclusion count in the text summary.
+
+Persist the normalized filters and per-workflow match results in the checkpoint. On resume, an explicitly supplied filter must equal the saved filter; omitting `--feature` reuses the saved filter. Bound source reads to 1 MiB per workflow and 16 MiB total for one application of the filter; return an error if either limit is exceeded.
 
 ## Alternatives Considered
 
-1. **Filter after full run inventory, in report rendering.** This is the smallest change: collection stays as it is and non-matching workflows are dropped from the output. It was not chosen because run inventory would still cover all workflows, so cost would not scale with the filtered set.
-2. **Read source blobs from the local git checkout only.** This avoids API calls. It was not chosen because the pinned SHA may not be present locally, so the lookup needs the `git/blobs` fallback to stay correct.
-3. **Resolve features through imports.** This would catch features contributed by imported files. It was deferred: the PR limits matching to each workflow's own frontmatter, which keeps each lookup to one file per workflow.
+1. **Filter only while rendering the report.** This would leave run inventory and verification unchanged, so it would not reduce work for workflows outside the requested feature set.
+2. **Read source only from the local checkout.** This avoids GitHub API calls, but the checkout may not contain the pinned default-branch commit or its blobs. The API fallback keeps the lookup tied to the report's revision in that case.
+3. **Resolve imports before matching.** This would include declarations supplied by imported files, but requires following and interpreting each workflow's import graph. The requested behavior is limited to direct frontmatter declarations, keeping the lookup bounded to one source file per workflow.
 
 ## Consequences
 
 **Positive**
-- Collection work is limited to workflows that declare the requested feature. The live run matched 183 workflows and excluded 188.
-- The checkpoint stores the filter and per-workflow matches, so resumes stay consistent and already-checked workflows are not read again.
-- The same filter is available from the CLI and the MCP `health` tool.
+
+- Run inventory and verification are limited to matching workflows, while the report exposes the filter and exclusion count.
+- Checkpoints preserve the filter and match results, so a resume cannot silently change scope and does not reread each already-matched workflow source.
+- CLI and MCP users can request the same filtering behavior.
 
 **Negative**
-- Features supplied only through imports are invisible to the filter, so matches can be under-reported.
-- Resuming a checkpoint requires the same `--feature` values or none at all; any mismatch is an error.
-- When the pinned blob is not available locally, each workflow lookup costs one GitHub API request, which adds load on large fleets.
+
+- A feature supplied only through an import is not matched, so the filtered report may omit workflows that receive the feature indirectly.
+- A checkpoint cannot resume with an explicitly different filter; omit `--feature` to retain its saved filter.
+- When source blobs are unavailable locally, lookup requires GitHub API requests. Source-size limits can also stop collection with an error.

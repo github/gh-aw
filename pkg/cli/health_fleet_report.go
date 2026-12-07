@@ -187,7 +187,7 @@ type healthFleetReport struct {
 	Scope           healthFleetScope     `json:"scope"`
 	Coverage        healthFleetCoverage  `json:"coverage"`
 	FeatureFilter   []string             `json:"feature_filter,omitempty"`
-	FeatureExcluded int                  `json:"feature_excluded_workflows,omitempty"`
+	FeatureExcluded int                  `json:"feature_excluded_workflows"`
 	TotalWorkflows  int                  `json:"total_workflows"`
 	HistoricalRuns  int                  `json:"historical_runs"`
 	Outcomes        map[string]int       `json:"historical_outcomes"`

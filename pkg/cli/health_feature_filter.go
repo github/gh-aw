@@ -11,6 +11,11 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 )
 
+const (
+	healthWorkflowSourceMaxBytes       = 1 << 20
+	healthWorkflowSourcesMaxTotalBytes = 16 << 20
+)
+
 // healthFeatureFilter matches workflows whose source frontmatter declares
 // features.<Name>, optionally with a specific Value.
 type healthFeatureFilter struct {
@@ -53,6 +58,9 @@ func healthFeaturesMatch(frontmatter map[string]any, filters []healthFeatureFilt
 		if !exists || value == nil {
 			return false
 		}
+		if enabled, isBool := value.(bool); isBool && !enabled && !filter.HasValue {
+			return false
+		}
 		if filter.HasValue && fmt.Sprint(value) != filter.Value {
 			return false
 		}
@@ -64,20 +72,29 @@ func healthWorkflowSourcePath(lockPath string) string {
 	return strings.TrimSuffix(lockPath, ".lock.yml") + ".md"
 }
 
-// readHealthWorkflowSource reads a workflow Markdown blob. The raw base64
-// projection keeps responses distinguishable from lock headers in checkpoints.
-func readHealthWorkflowSource(blobSHA string, collection *HealthCollection) ([]byte, error) {
+// readHealthWorkflowSource reads a bounded workflow Markdown blob. Source
+// responses are transient projections and are removed from the checkpoint cache.
+func readHealthWorkflowSource(blobSHA string, maxBytes int, collection *HealthCollection) ([]byte, error) {
 	if collection.localGit != nil {
 		if out, err := collection.localGit.blob(blobSHA); err == nil {
 			collection.LocalRevisionReads++
+			if len(out) > maxBytes {
+				return nil, fmt.Errorf("workflow source blob %s exceeds the %d-byte feature-filter limit", blobSHA, maxBytes)
+			}
 			return out, nil
 		}
 	}
 	endpoint := path.Join(healthRepositoryEndpoint(collection.repoOverride), "git/blobs", blobSHA)
+	cacheKey := endpoint + "\x00--jq\x00.content"
 	out, err := healthAPI(collection, endpoint, "--jq", ".content")
 	collection.RevisionLookups++
+	delete(collection.fleetResponses, cacheKey)
 	if err != nil {
 		return nil, err
+	}
+	maxEncodedBytes := base64.StdEncoding.EncodedLen(maxBytes) + 2
+	if len(out) > maxEncodedBytes {
+		return nil, fmt.Errorf("workflow source blob %s exceeds the %d-byte feature-filter limit", blobSHA, maxBytes)
 	}
 	encoded := strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\r' || r == ' ' {
@@ -87,8 +104,10 @@ func readHealthWorkflowSource(blobSHA string, collection *HealthCollection) ([]b
 	}, string(out))
 	content, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
-		delete(collection.fleetResponses, endpoint+"\x00--jq\x00.content")
 		return nil, fmt.Errorf("invalid workflow source blob %s: %w", blobSHA, err)
+	}
+	if len(content) > maxBytes {
+		return nil, fmt.Errorf("workflow source blob %s exceeds the %d-byte feature-filter limit", blobSHA, maxBytes)
 	}
 	return content, nil
 }
@@ -103,44 +122,76 @@ func applyHealthFleetFeatureFilter(state *healthFleetState, collection *HealthCo
 	if err != nil {
 		return err
 	}
-	if state.FeatureMatches == nil {
-		state.FeatureMatches = make(map[string]bool)
+	featureMatches := make(map[string]bool, len(state.FeatureMatches))
+	for workflowPath, matched := range state.FeatureMatches {
+		featureMatches[workflowPath] = matched
 	}
 	snapshot := healthWorkflowFiles(state.Scope.Branch, collection)
 	if snapshot.err != nil {
 		return snapshot.err
 	}
-	var filterErr error
-	state.Workflows = slices.DeleteFunc(state.Workflows, func(w GitHubWorkflow) bool {
-		if filterErr != nil {
-			return false
+	sourceSizes := make(map[string]int64)
+	var totalSourceBytes int64
+	for _, w := range state.Workflows {
+		if _, checked := featureMatches[w.Path]; checked {
+			continue
 		}
-		if matched, checked := state.FeatureMatches[w.Path]; checked {
-			return !matched
+		sourcePath := healthWorkflowSourcePath(w.Path)
+		blobSHA := snapshot.files[sourcePath]
+		if blobSHA == "" {
+			continue
 		}
-		matched := false
-		if blobSHA := snapshot.files[healthWorkflowSourcePath(w.Path)]; blobSHA != "" {
-			content, err := readHealthWorkflowSource(blobSHA, collection)
+		size, known := snapshot.sizes[sourcePath]
+		if !known && collection.localGit != nil {
+			var err error
+			size, err = collection.localGit.blobSize(blobSHA)
 			if err != nil {
-				filterErr = err
-				return false
+				return fmt.Errorf("cannot determine workflow source size for %q: %w", w.Path, err)
 			}
-			result, err := parser.ExtractFrontmatterFromContent(string(content))
-			if err != nil {
-				healthLog.Printf("Workflow source frontmatter unavailable for %q: %v", w.Path, err)
-			} else {
+			known = true
+		}
+		if !known {
+			return fmt.Errorf("workflow source size is unavailable for %q", w.Path)
+		}
+		if size > healthWorkflowSourceMaxBytes {
+			return fmt.Errorf("workflow source %q exceeds the %d-byte feature-filter limit", w.Path, healthWorkflowSourceMaxBytes)
+		}
+		totalSourceBytes += size
+		if totalSourceBytes > healthWorkflowSourcesMaxTotalBytes {
+			return fmt.Errorf("workflow sources exceed the %d-byte feature-filter limit", healthWorkflowSourcesMaxTotalBytes)
+		}
+		sourceSizes[w.Path] = size
+	}
+	filtered := make([]GitHubWorkflow, 0, len(state.Workflows))
+	excluded := make([]string, 0)
+	for _, w := range state.Workflows {
+		matched, checked := featureMatches[w.Path]
+		if !checked {
+			matched = false
+			if blobSHA := snapshot.files[healthWorkflowSourcePath(w.Path)]; blobSHA != "" {
+				content, err := readHealthWorkflowSource(blobSHA, int(sourceSizes[w.Path]), collection)
+				if err != nil {
+					return err
+				}
+				result, err := parser.ExtractFrontmatterFromContent(string(content))
+				if err != nil {
+					return fmt.Errorf("cannot parse workflow source frontmatter for %q: %w", w.Path, err)
+				}
 				matched = healthFeaturesMatch(result.Frontmatter, filters)
 			}
+			featureMatches[w.Path] = matched
 		}
-		state.FeatureMatches[w.Path] = matched
 		if !matched {
-			delete(state.Verified, w.Path)
+			excluded = append(excluded, w.Path)
+			continue
 		}
-		return !matched
-	})
-	if filterErr != nil {
-		return filterErr
+		filtered = append(filtered, w)
 	}
+	for _, workflowPath := range excluded {
+		delete(state.Verified, workflowPath)
+	}
+	state.FeatureMatches = featureMatches
+	state.Workflows = filtered
 	collection.workflows = state.Workflows
 	return nil
 }
