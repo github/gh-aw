@@ -44,6 +44,8 @@ imports:
   - shared/reporting.md
 pre-agent-steps:
   - name: Pre-load linter source and cache context
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent

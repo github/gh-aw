@@ -36,6 +36,8 @@ timeout-minutes: 25
 
 steps:
   - name: Prepare trajectory grader selection
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/agent

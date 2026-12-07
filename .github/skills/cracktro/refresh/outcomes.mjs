@@ -86,7 +86,10 @@ const issueOutcome = it => {
   const ev = it.timelineItems?.nodes?.[0];
   const prs = [...(it.closedByPullRequestsReferences?.nodes || []), ev?.closer?.__typename === "PullRequest" ? ev.closer : null].filter(p => p?.merged);
   const pr = prs.find(p => copilot(p.author)) || prs[0];
-  if (pr) return copilot(pr.author) ? { score: 5, outcome: `Fixed by Copilot · PR #${pr.number} merged`, says: `Copilot fixed it in a merged pull request (#${pr.number})`, of: `Copilot later fixed the issue in a merged pull request (#${pr.number})` } : { score: 4, outcome: `Fixed · PR #${pr.number} merged`, says: `a merged pull request (#${pr.number}) fixed it`, of: `a merged pull request (#${pr.number}) later fixed the issue` };
+  if (pr)
+    return copilot(pr.author)
+      ? { score: 5, outcome: `Fixed by Copilot · PR #${pr.number} merged`, says: `Copilot fixed it in a merged pull request (#${pr.number})`, of: `Copilot later fixed the issue in a merged pull request (#${pr.number})` }
+      : { score: 4, outcome: `Fixed · PR #${pr.number} merged`, says: `a merged pull request (#${pr.number}) fixed it`, of: `a merged pull request (#${pr.number}) later fixed the issue` };
   if (human(ev?.actor)) return { score: 3, outcome: "Closed as completed", says: "a maintainer closed it as completed", of: "a maintainer later closed the issue as completed" };
   return null;
 };
@@ -106,7 +109,12 @@ export const delivered = async (repo, id, runs) => {
     const args = [...pre, "logs", id, "--adoption", "--json", "--artifacts", "delivery", "-c", String(runs), "--repo", repo, "--output", join(CACHE(), "logs")];
     // A non-zero exit can come from unrelated post-processing (session export) after a complete JSON report.
     try {
-      data = JSON.parse(await sh(bin, args, { maxBuffer: 1 << 28 }).then(r => r.stdout, e => e.stdout || Promise.reject(e)));
+      data = JSON.parse(
+        await sh(bin, args, { maxBuffer: 1 << 28 }).then(
+          r => r.stdout,
+          e => e.stdout || Promise.reject(e)
+        )
+      );
     } catch (e) {
       console.error(`${id}: gh aw logs --adoption unavailable (${String(e.message).split("\n")[0]}); marker search only`);
       return new Map();
@@ -114,7 +122,8 @@ export const delivered = async (repo, id, runs) => {
     writeCache(file, { adoption: (data.adoption || []).map(a => ({ run_id: a.run_id, items: a.items })) });
   }
   const out = new Map();
-  for (const a of data.adoption || []) for (const i of a.items || []) if (i.object_url && CREATES.has(i.type) && i.adoption_status !== "rejected" && !out.has(i.object_url)) out.set(i.object_url, { run: a.run_id, type: i.type, acceptance: i.adoption?.acceptance_kind });
+  for (const a of data.adoption || [])
+    for (const i of a.items || []) if (i.object_url && CREATES.has(i.type) && i.adoption_status !== "rejected" && !out.has(i.object_url)) out.set(i.object_url, { run: a.run_id, type: i.type, acceptance: i.adoption?.acceptance_kind });
   return out;
 };
 const ITEM_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(issues|pull|discussions)\/(\d+)/;
@@ -169,7 +178,8 @@ export const candidates = async (repo, id, kinds, runs = 0) => {
       for (const c of it.comments.nodes) if (!c.isMinimized && oc && before(c, it.closedAt)) add("comment", it, c.url, it.number, it.title, c.body, { ...oc, says: oc.of }, c.author);
     } else if (it.__typename === "PullRequest") {
       if (it.merged) add("pull", it, it.url, it.number, it.title, it.body, { score: 4, outcome: "Merged", says: "a maintainer merged it" });
-      for (const c of it.comments.nodes) if (!c.isMinimized && it.merged && before(c, it.mergedAt)) add("comment", it, c.url, it.number, it.title, c.body, { score: 2, outcome: "On a merged pull request", says: "the pull request merged afterwards" }, c.author);
+      for (const c of it.comments.nodes)
+        if (!c.isMinimized && it.merged && before(c, it.mergedAt)) add("comment", it, c.url, it.number, it.title, c.body, { score: 2, outcome: "On a merged pull request", says: "the pull request merged afterwards" }, c.author);
       for (const t of it.reviewThreads.nodes) reviewThread(t, it, add);
     }
   }
@@ -179,7 +189,13 @@ export const candidates = async (repo, id, kinds, runs = 0) => {
     for (const d of ds) {
       if (!d?.number) continue;
       const replies = d.comments.nodes.filter(c => human(c.author)).length;
-      const oc = d.isAnswered ? { score: 4, outcome: "Answered", says: "the discussion was answered" } : d.closed && d.stateReason === "RESOLVED" ? { score: 3, outcome: "Closed as resolved", says: "a maintainer closed it as resolved" } : replies ? { score: 1, outcome: `${replies} maintainer ${replies === 1 ? "reply" : "replies"}`, says: "maintainers replied to it" } : null;
+      const oc = d.isAnswered
+        ? { score: 4, outcome: "Answered", says: "the discussion was answered" }
+        : d.closed && d.stateReason === "RESOLVED"
+          ? { score: 3, outcome: "Closed as resolved", says: "a maintainer closed it as resolved" }
+          : replies
+            ? { score: 1, outcome: `${replies} maintainer ${replies === 1 ? "reply" : "replies"}`, says: "maintainers replied to it" }
+            : null;
       add("discussion", d, d.url, d.number, d.title, d.body, oc, d.author);
       for (const c of d.comments.nodes) {
         if (c.isMinimized) continue;
@@ -198,7 +214,16 @@ const reviewThread = (t, pr, add) => {
   if (!c || !t.isResolved || c.isMinimized || human(c.author)) return;
   // the marker is in the comment or in the review that carries it; add() tests the comment body, so pass the review marker along
   const body = mkJoin(c.body, c.pullRequestReview?.body);
-  add("review", pr, c.url, pr.number, pr.title, body, pr.merged ? { score: 4, outcome: "Resolved · PR merged", says: "the thread was resolved and the pull request merged" } : { score: 3, outcome: "Resolved", says: "the thread was resolved" }, c.author);
+  add(
+    "review",
+    pr,
+    c.url,
+    pr.number,
+    pr.title,
+    body,
+    pr.merged ? { score: 4, outcome: "Resolved · PR merged", says: "the thread was resolved and the pull request merged" } : { score: 3, outcome: "Resolved", says: "the thread was resolved" },
+    c.author
+  );
 };
 // Keeps the comment's own lines first (the excerpt is taken from them) and appends the review's marker line.
 const REVIEW_SPLIT = "\n\u0000review\u0000\n";
@@ -240,7 +265,7 @@ export const excerpt = (body, logins) => {
   if (end < 0) end = lines.length;
   let fence = false;
   const ok = lines.map(l => {
-    if (/^\s*(?:```|~~~)/.test(l)) return (fence = !fence), false;
+    if (/^\s*(?:```|~~~)/.test(l)) return ((fence = !fence), false);
     return !fence && safe(l, logins);
   });
   const prose = l => (l.match(/[A-Za-z]{2,}/g) || []).length >= 5 && !/^\s*[\w-]+:\s|^\s*(?:\/\/|#!|\$ )|[;{}]\s*$/.test(l);
@@ -259,7 +284,18 @@ export const excerpt = (body, logins) => {
   if (!best) return null;
   const pick = best.lines.findIndex(l => /\*\*[^*]+\*\*/.test(l) && !/^\s*#/.test(l));
   const k = pick >= 0 ? pick : best.lines.findIndex(l => prose(l) && !/^\s*#/.test(l));
-  return { first: best.first, lines: best.lines, mark: [best.first + Math.max(k, best.lines.findIndex(l => l.trim()))], quality: best.score };
+  return {
+    first: best.first,
+    lines: best.lines,
+    mark: [
+      best.first +
+        Math.max(
+          k,
+          best.lines.findIndex(l => l.trim())
+        ),
+    ],
+    quality: best.score,
+  };
 };
 
 const loginCache = new Map();
@@ -271,7 +307,7 @@ export const peopleLogins = async repo => {
   try {
     logins = readCache(file);
   } catch {
-    const { stdout } = await sh("gh", ["api", `repos/${repo}/contributors?per_page=100`, "--paginate", "--jq", ".[] | select(.type == \"User\") | .login"], { maxBuffer: 1 << 24 });
+    const { stdout } = await sh("gh", ["api", `repos/${repo}/contributors?per_page=100`, "--paginate", "--jq", '.[] | select(.type == "User") | .login'], { maxBuffer: 1 << 24 });
     logins = stdout.split("\n").filter(l => l.length >= 3 && !/\[bot\]$|^copilot/i.test(l));
     writeCache(file, logins);
   }
@@ -290,7 +326,16 @@ export const mine = async (repo, id, kinds = Object.keys(NOUN), runs = 0) => {
     if (!ex) continue;
     let title = c.title && safe(c.title, logins) ? c.title.replace(/\s+/g, " ").trim() : "";
     if (title.length > 90) title = `${title.slice(0, 89).replace(/\s+\S*$/, "")}…`;
-    const label = c.kind === "comment" ? `Comment on #${c.number}` : c.kind === "review" ? `Review comment on PR #${c.number}` : c.kind === "discussion" ? (/#discussioncomment-/.test(c.href) ? `Discussion comment on #${c.number}` : `Discussion #${c.number}`) : `${c.kind === "pull" ? "PR" : "Issue"} #${c.number}`;
+    const label =
+      c.kind === "comment"
+        ? `Comment on #${c.number}`
+        : c.kind === "review"
+          ? `Review comment on PR #${c.number}`
+          : c.kind === "discussion"
+            ? /#discussioncomment-/.test(c.href)
+              ? `Discussion comment on #${c.number}`
+              : `Discussion #${c.number}`
+            : `${c.kind === "pull" ? "PR" : "Issue"} #${c.number}`;
     ranked.push({
       kind: c.kind,
       href: c.href,

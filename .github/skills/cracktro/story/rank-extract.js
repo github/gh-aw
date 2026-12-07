@@ -105,7 +105,9 @@
     if (!deck) throw new Error("CracktroRank: no deck on this page (window.CracktroDeck.deck() is null)");
     const lib = await pdf();
     const list = deck.list();
-    const W = 1920, H = 1080, saved = [];
+    const W = 1920,
+      H = 1080,
+      saved = [];
     for (const id of ids) {
       const i = list.findIndex(m => m.id === id);
       if (i < 0) throw new Error(`CracktroRank: no slide #${id}`);

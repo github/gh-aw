@@ -6081,7 +6081,7 @@
           lines: [
             "evals:",
             "  - id: module_review_completeness",
-            "    question: \"Did the agent produce a complete module review — covering the module's overview, current project usage, research findings, and at least one improvement opportunity — saved to scratchpad/mods/<module>.md, plus a matching issue?\"",
+            '    question: "Did the agent produce a complete module review — covering the module\'s overview, current project usage, research findings, and at least one improvement opportunity — saved to scratchpad/mods/<module>.md, plus a matching issue?"',
             "",
             "experiments:",
             "  prompt_tightening_v1:",
@@ -6339,12 +6339,7 @@
           kind: "yaml",
           file: ".github/workflows/objective-impact-report.md",
           first: 62,
-          lines: [
-            "### Impact Efficiency Report",
-            "",
-            "Report delivery, adoption, and measured attributed value as separate layers.",
-            "Use deterministic evidence; do not use an LLM judge or invent a combined score.",
-          ],
+          lines: ["### Impact Efficiency Report", "", "Report delivery, adoption, and measured attributed value as separate layers.", "Use deterministic evidence; do not use an LLM judge or invent a combined score."],
           mark: [64, 65],
           note: "gh-aw's own impact report keeps delivery, adoption and measured value as separate layers, built from deterministic evidence rather than an LLM judge.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/objective-impact-report.md?plain=1#L62-L65",
@@ -6946,14 +6941,7 @@
     );
     const cells = SC.map(() => WALLS.map(() => h("span", { class: "atk-c", "aria-hidden": "true" })));
     const counts = SC.map(() => h("span", { class: "atk-n", "aria-hidden": "true" }));
-    const bars = COV.map((v, c) =>
-      h(
-        "div",
-        { class: "atk-bar" + (v === MAX ? " max" : ""), style: `--v:${v / SC.length};--d:${120 + c * 70}ms`, "aria-hidden": "true" },
-        h("i"),
-        h("b", {}, `${v}/${SC.length}`)
-      )
-    );
+    const bars = COV.map((v, c) => h("div", { class: "atk-bar" + (v === MAX ? " max" : ""), style: `--v:${v / SC.length};--d:${120 + c * 70}ms`, "aria-hidden": "true" }, h("i"), h("b", {}, `${v}/${SC.length}`)));
     const mx = h(
       "div",
       {
@@ -6966,16 +6954,7 @@
       heads,
       h("div", { class: "atk-hd", style: "justify-self:center" }, "walls"),
       SC.flatMap((_, r) => [labels[r], ...cells[r], counts[r]]),
-      h(
-        "div",
-        { class: "atk-ann" },
-        "attacks each wall stopped",
-        h("br"),
-        `(dashed: all ${SC.length})`,
-        h("br"),
-        "◯ first wall hit",
-        h("b", {}, `${NAME[TOP].toLowerCase()}: ${MAX} of ${SC.length}, never first`)
-      ),
+      h("div", { class: "atk-ann" }, "attacks each wall stopped", h("br"), `(dashed: all ${SC.length})`, h("br"), "◯ first wall hit", h("b", {}, `${NAME[TOP].toLowerCase()}: ${MAX} of ${SC.length}, never first`)),
       bars,
       h("div")
     );
@@ -7704,7 +7683,13 @@
         render(step, u);
         if (!hold && step < LAST && u >= DUR[step] + HOLD) go(step + 1, false);
       },
-      el: h("section", { class: "slide zs" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Zero-secret agents · every key lives outside the agent"), h("h2", {}, letters("Nothing to "), letters("steal", "l-grad"))), glow, svg),
+      el: h(
+        "section",
+        { class: "slide zs" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Zero-secret agents · every key lives outside the agent"), h("h2", {}, letters("Nothing to "), letters("steal", "l-grad"))),
+        glow,
+        svg
+      ),
     });
   }
 
@@ -7992,12 +7977,12 @@
           lines: [
             "safe-outputs:",
             "  close-issue:",
-            "    required-title-prefix: \"[refactor] \"",
-            "    target: \"*\"",
+            '    required-title-prefix: "[refactor] "',
+            '    target: "*"',
             "    max: 10",
             "  create-issue:",
             "    expires: 2d",
-            "    title-prefix: \"[refactor] \"",
+            '    title-prefix: "[refactor] "',
             "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]",
             "    max: 1",
           ],
@@ -8089,7 +8074,16 @@
     const STEPS = [
       ["01 · BUILT IN", "Built-in handler", "GitHub writes gh-aw maintains", "🔒 gh-aw's scoped token", false, ["# safe-outputs", "create-issue: { max: 1 }"], 'create_issue({ title: "Flaky" })', "✓ issue opened"],
       ["02 · SCRIPT", "Safe script", "Your logic, once per call", "∅ no secrets", false, ["# safe-outputs.scripts", "post-status:", "  script: core.info(…)"], 'post_status({ state: "green" })', "✓ { success: true }"],
-      ["03 · JOB", "Safe job", "Any system, any steps", "🔑 secrets.HOOK", true, ["# safe-outputs.jobs", "notify-chat:", "  env:", "    HOOK: ${{ secrets.HOOK }}", "  steps: [ notify ]"], 'notify_chat({ message: "Fixed" })', "✓ chat notified"],
+      [
+        "03 · JOB",
+        "Safe job",
+        "Any system, any steps",
+        "🔑 secrets.HOOK",
+        true,
+        ["# safe-outputs.jobs", "notify-chat:", "  env:", "    HOOK: ${{ secrets.HOOK }}", "  steps: [ notify ]"],
+        'notify_chat({ message: "Fixed" })',
+        "✓ chat notified",
+      ],
     ];
     const yl = line => {
       const m = /^(\s*)([A-Za-z_-]+):(.*)$/.exec(line);
@@ -8657,19 +8651,7 @@
       ROW = 34, // authored line height
       MT = 419; // centre of the first authored line
     // authored lines; `at` is the step whose wire starts at the line
-    const src = [
-      ["---"],
-      ["on:", 1],
-      ["  issues: [opened]"],
-      ["permissions:", 2],
-      ["  issues: read"],
-      ["tools:", 2],
-      ["  github: [issues, labels]"],
-      ["safe-outputs:", 3],
-      ["  add-labels: { max: 5 }"],
-      ["---"],
-      ["Label each new issue."],
-    ];
+    const src = [["---"], ["on:", 1], ["  issues: [opened]"], ["permissions:", 2], ["  issues: read"], ["tools:", 2], ["  github: [issues, labels]"], ["safe-outputs:", 3], ["  add-labels: { max: 5 }"], ["---"], ["Label each new issue."]];
     const lines = src.map(([text, at], i) => {
       const k = /^([\w-]+)(:.*)$/.exec(text);
       return { at, y: MT + i * ROW, el: h("div", { class: "ch-ln" + (i === src.length - 1 ? " ch-pr" : "") }, ...(k ? [h("b", {}, k[1]), k[2]] : [text])) };
@@ -8690,14 +8672,7 @@
       );
     const wires = jobs.flatMap(j => j.from.map(i => ({ at: j.at, y0: lines[i].y, y1: j.top + j.ht / 2 })));
     const strip = h("div", { class: "ch-strip", style: `top:${810 - LT}px` }, h("b", {}, "rewritten throughout:"), " every action pinned to a commit SHA · ${{ }} moved into env vars");
-    const lockBox = h(
-      "div",
-      { class: "ch-lock" },
-      h("div", { class: "cm-tab" }, "triage.lock.yml", h("span", { class: "sv" }, "COMPILED")),
-      h("div", { class: "ch-empty" }, "not compiled yet"),
-      ...jobs.map(j => j.el),
-      strip
-    );
+    const lockBox = h("div", { class: "ch-lock" }, h("div", { class: "cm-tab" }, "triage.lock.yml", h("span", { class: "sv" }, "COMPILED")), h("div", { class: "ch-empty" }, "not compiled yet"), ...jobs.map(j => j.el), strip);
     const md = h("div", { class: "ch-md" }, h("div", { class: "cm-tab" }, "triage.md", h("span", { class: "sv" }, "AUTHORED")), h("div", { class: "ch-src" }, ...lines.map(l => l.el)));
     const cmd = h("div", { class: "ch-cmd" }, h("b", {}, "$"), " gh aw compile");
     const msg = h(
@@ -8792,12 +8767,7 @@
       el: h(
         "section",
         { class: "slide ch-slide" },
-        h(
-          "div",
-          { class: "slide-head" },
-          h("div", { class: "kicker" }, "Compile time · before any run"),
-          h("h2", {}, letters("Your Markdown is rewritten "), h("br"), letters("into "), letters("a hardened workflow", "l-grad"))
-        ),
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Compile time · before any run"), h("h2", {}, letters("Your Markdown is rewritten "), h("br"), letters("into "), letters("a hardened workflow", "l-grad"))),
         md,
         cmd,
         lockBox,
@@ -8855,13 +8825,7 @@
     });
     const outs = FILES.map((f, s) => {
       rowEls[s] = f.diag.map(([sev, at], k) =>
-        h(
-          "div",
-          { class: `awl-row ${sev}`, "--dx": s ? "40px" : "-40px" },
-          h("b", {}, sev === "e" ? "✗" : "⚠"),
-          h("em", {}, sev === "e" ? "error" : "warning"),
-          h("span", {}, `${RULES[k][0]} ${RULES[k][1]}`, h("small", {}, `at ${at}`))
-        )
+        h("div", { class: `awl-row ${sev}`, "--dx": s ? "40px" : "-40px" }, h("b", {}, sev === "e" ? "✗" : "⚠"), h("em", {}, sev === "e" ? "error" : "warning"), h("span", {}, `${RULES[k][0]} ${RULES[k][1]}`, h("small", {}, `at ${at}`)))
       );
       return h("div", { class: "awl-out", style: `left:${f.x}px`, "--i": s * 2 + 1 }, h("div", { class: "cm-tab" }, `${f.name} findings`, h("span", { class: "sv" }, "AST PATHS")), h("div", { style: "padding:8px 0" }, rowEls[s]));
     });
@@ -9609,7 +9573,7 @@
             "  workflow_dispatch:",
             "  schedule: every 15m",
             "  skip-if-match:",
-            "    query: \"is:pr is:open author:app/copilot-swe-agent -label:broccoli\"",
+            '    query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"',
             "    max: 5",
           ],
           mark: [4, 10],
@@ -10149,12 +10113,7 @@
       );
       const avatar = who => h("img", { class: "rcx-av", src: `assets/avatars/${who}.jpg`, alt: "" });
       const msg = (face, body, tag) =>
-        h(
-          "div",
-          { class: "rcx-msg" },
-          face,
-          h("div", { class: "b" }, h("div", { class: "t" }, body), h("div", { class: "rcx-meta" }, h("span", { class: "rcx-ev" }, "issue_comment"), h("span", { class: "rcx-tag" }, tag)))
-        );
+        h("div", { class: "rcx-msg" }, face, h("div", { class: "b" }, h("div", { class: "t" }, body), h("div", { class: "rcx-meta" }, h("span", { class: "rcx-ev" }, "issue_comment"), h("span", { class: "rcx-tag" }, tag))));
       const bot = (mark, ...body) => h("div", { class: "rcx-msg bot" }, h("div", { class: "rcx-gear", "aria-hidden": "true" }, mark), h("div", { class: "b" }, ...body));
       const mA = msg(avatar("mona"), ["Looks good, maybe ", h("b", {}, "/review"), " later?"], "skipped · not the first word");
       const mB = msg(avatar("ducky"), h("b", {}, "/review"), "skipped · read role");
@@ -10164,24 +10123,8 @@
       const posted = bot("✓", "Review posted · comment ", h("b", {}, "/review"), " to run again");
       const TALLY = ["3 COMMENTS", "3 EVENTS", "2 STILL MATCH", "1 ADMITTED", "1 RUN", "3 COMMENTS · 1 RUN"];
       const tally = h("span", { class: "rcx-tally" });
-      const thread = h(
-        "div",
-        { class: "rcx-thread" },
-        h("div", { class: "rcx-th" }, h("span", {}, "ILLUSTRATIVE · SYNTHETIC THREAD"), tally),
-        mA,
-        mB,
-        mC,
-        react,
-        started,
-        posted
-      );
-      const foot = h(
-        "div",
-        { class: "rcx-foot" },
-        "Same shape for ",
-        h("code", {}, "label_command: deploy"),
-        ": the label is removed when the run starts, so applying it again re-runs."
-      );
+      const thread = h("div", { class: "rcx-thread" }, h("div", { class: "rcx-th" }, h("span", {}, "ILLUSTRATIVE · SYNTHETIC THREAD"), tally), mA, mB, mC, react, started, posted);
+      const foot = h("div", { class: "rcx-foot" }, "Same shape for ", h("code", {}, "label_command: deploy"), ": the label is removed when the run starts, so applying it again re-runs.");
       const show = s => {
         stage = s;
         rows.forEach((r, i) => (r.classList.toggle("on", s > i), r.classList.toggle("hl", s === i + 1)));
@@ -10220,15 +10163,7 @@
             kind: "yaml",
             file: ".github/workflows/cloclo.md",
             first: 4,
-            lines: [
-              "on:",
-              "  slash_command:",
-              "    name: cloclo",
-              "    strategy: centralized",
-              "  label_command:",
-              "    name: cloclo",
-              "    strategy: decentralized",
-            ],
+            lines: ["on:", "  slash_command:", "    name: cloclo", "    strategy: centralized", "  label_command:", "    name: cloclo", "    strategy: decentralized"],
             mark: [5, 6, 8, 9],
             note: "One slash_command and one label_command entry; the compiler expands them into the real issue, comment, pull request and discussion events.",
             href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L4-L10",
@@ -10257,12 +10192,7 @@
         el: h(
           "section",
           { class: "slide rcx" },
-          h(
-            "div",
-            { class: "slide-head" },
-            h("div", { class: "kicker" }, "Repo commands · ChatOps · LabelOps"),
-            h("h2", {}, letters("Slash commands compile "), h("br"), letters("into guarded triggers", "l-grad"))
-          ),
+          h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Repo commands · ChatOps · LabelOps"), h("h2", {}, letters("Slash commands compile "), h("br"), letters("into guarded triggers", "l-grad"))),
           code,
           thread,
           foot
@@ -10845,16 +10775,7 @@
             kind: "yaml",
             file: ".github/workflows/pr-code-quality-reviewer.md",
             first: 6,
-            lines: [
-              "on:",
-              "  pull_request:",
-              "    types: [ready_for_review]",
-              "    paths-ignore:",
-              "      - '*.md'",
-              "      - 'docs/**'",
-              "      - '.changeset/**'",
-              "      - 'scratchpad/**'",
-            ],
+            lines: ["on:", "  pull_request:", "    types: [ready_for_review]", "    paths-ignore:", "      - '*.md'", "      - 'docs/**'", "      - '.changeset/**'", "      - 'scratchpad/**'"],
             mark: [7, 8],
             note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
             href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
@@ -11034,14 +10955,7 @@
             kind: "yaml",
             file: ".github/workflows/ponytail-reviewer.md",
             first: 95,
-            lines: [
-              "safe-outputs:",
-              "  create-pull-request-review-comment:",
-              "    max: 10",
-              "  submit-pull-request-review:",
-              "    max: 1",
-              "    allowed-events: [COMMENT]",
-            ],
+            lines: ["safe-outputs:", "  create-pull-request-review-comment:", "    max: 10", "  submit-pull-request-review:", "    max: 1", "    allowed-events: [COMMENT]"],
             mark: [96, 100],
             note: "The reviewer can post line comments and submit one review, but only as COMMENT, never approve or request changes.",
             href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100",
@@ -13442,12 +13356,7 @@
           kind: "yaml",
           file: ".github/workflows/daily-doc-updater.md",
           first: 40,
-          lines: [
-            "model: router/balanced",
-            "engine:",
-            "  id: codex",
-            "  model-provider: github",
-          ],
+          lines: ["model: router/balanced", "engine:", "  id: codex", "  model-provider: github"],
           mark: [40],
           note: "model: router/balanced lets the router pick the cheapest model and reasoning effort good enough for each run at balanced stakes, while the engine stays Codex.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43",
@@ -13967,12 +13876,7 @@
           kind: "yaml",
           file: ".github/workflows/daily-go-test-parallelizer.md",
           first: 14,
-          lines: [
-            "model: router/economy",
-            "model-routing:",
-            "  learning: true",
-            "engine:",
-          ],
+          lines: ["model: router/economy", "model-routing:", "  learning: true", "engine:"],
           mark: [15, 16],
           note: "learning: true under model-routing makes this routed workflow learn from its own judged runs which of the router's picks to use; learning: observe only records.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17",
@@ -14706,7 +14610,7 @@
           "",
           "- `go vet ./...` (in `.github/scripts/purelock`): passes with no findings.",
           "- `gofmt -l`: no formatting issues.",
-          "- No existing unit tests for this standalone script package (`go test ./...` reports \"no test files\").",
+          '- No existing unit tests for this standalone script package (`go test ./...` reports "no test files").',
         ],
         mark: [18],
         note: "Code Simplifier opened this issue; Copilot fixed it in a merged pull request (#53036).",
@@ -14715,13 +14619,7 @@
           kind: "yaml",
           file: ".github/workflows/code-simplifier.md",
           first: 288,
-          lines: [
-            "## agent: `simplification-scout`",
-            "---",
-            "description: Extractive scout that proposes low-risk simplification opportunities per file",
-            "model: claude-haiku-4.5",
-            "---",
-          ],
+          lines: ["## agent: `simplification-scout`", "---", "description: Extractive scout that proposes low-risk simplification opportunities per file", "model: claude-haiku-4.5", "---"],
           mark: [288, 291],
           note: "An ## agent: block in the workflow's own Markdown runs a narrow scouting job on a smaller model; the same file defers language standards to ## skill: blocks.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-simplifier.md?plain=1#L288-L292",
@@ -15859,27 +15757,17 @@
   // Index & search: the agent reads the hits, not the files. An indexing job (contents: read) runs qmd update and embed and hands the index over (artifact this run, cache-memory next run); the agent job (contents: none, no checkout) only queries it; illustrative bars on one scale: ~180k tokens of whole files versus ~9k of query + get
   {
     resetIndex();
-    const tags = list => h("div", { class: "ix-tags" }, list.map(t => h("span", {}, t)));
+    const tags = list =>
+      h(
+        "div",
+        { class: "ix-tags" },
+        list.map(t => h("span", {}, t))
+      );
     const rows = (list, cls = () => "") => list.map((s, i) => h("div", { class: `ix-row${cls(i)}`, "--d": i }, s));
     const idxRows = rows(["$ sparse checkout  docs/", "$ qmd update       changed docs", "$ qmd embed        new vectors only", "↑ upload artifact  qmd-index"]);
-    const agtRows = rows(
-      ["→ query  lex + vec + hyde → 2 hits", "→ get    permissions.md  40 lines", "→ get    safe-outputs.md 30 lines", "✕ update · embed   not allowed tools"],
-      i => (i === 3 ? " no" : "")
-    );
-    const idx = h(
-      "div",
-      { class: "ix-job", style: { left: "110px", width: "680px" } },
-      h("i", {}, "INDEXING JOB · NO AGENT"),
-      tags(["contents: read", "deterministic steps"]),
-      idxRows
-    );
-    const agt = h(
-      "div",
-      { class: "ix-job", style: { left: "1130px", width: "680px" } },
-      h("i", {}, "AGENT JOB · SANDBOXED"),
-      tags(["contents: none", "checkout: false"]),
-      agtRows
-    );
+    const agtRows = rows(["→ query  lex + vec + hyde → 2 hits", "→ get    permissions.md  40 lines", "→ get    safe-outputs.md 30 lines", "✕ update · embed   not allowed tools"], i => (i === 3 ? " no" : ""));
+    const idx = h("div", { class: "ix-job", style: { left: "110px", width: "680px" } }, h("i", {}, "INDEXING JOB · NO AGENT"), tags(["contents: read", "deterministic steps"]), idxRows);
+    const agt = h("div", { class: "ix-job", style: { left: "1130px", width: "680px" } }, h("i", {}, "AGENT JOB · SANDBOXED"), tags(["contents: none", "checkout: false"]), agtRows);
     const hands = [
       h("div", { class: "ix-hand", "--d": 4, style: { top: "380px" } }, "artifact →", h("small", {}, "this run's index")),
       h("div", { class: "ix-hand", "--d": 5, style: { top: "480px" } }, "cache-memory →", h("small", {}, "the next run's start")),
@@ -15900,20 +15788,8 @@
     };
     const whole = bar("Read whole files", "40 docs · needs a checkout", 180, "#db6d28", "#ffa657");
     const hits = bar("Query, then get", "2 hits · 2 passages", 9, "#4493f8", "#79c0ff");
-    const big = h(
-      "div",
-      { class: "ix-big" },
-      h("b", {}, "≈20×"),
-      h("span", {}, "fewer tokens", h("small", {}, "same answer · no checkout"))
-    );
-    const tok = h(
-      "div",
-      { class: "ix-tok" },
-      h("header", {}, "TOKENS TO ANSWER ONE QUESTION", h("span", { class: "ix-ill" }, "ILLUSTRATIVE · SYNTHETIC COUNTS"), "ticks every 10k"),
-      whole.row,
-      hits.row,
-      big
-    );
+    const big = h("div", { class: "ix-big" }, h("b", {}, "≈20×"), h("span", {}, "fewer tokens", h("small", {}, "same answer · no checkout")));
+    const tok = h("div", { class: "ix-tok" }, h("header", {}, "TOKENS TO ANSWER ONE QUESTION", h("span", { class: "ix-ill" }, "ILLUSTRATIVE · SYNTHETIC COUNTS"), "ticks every 10k"), whole.row, hits.row, big);
     const shared = h("div", { class: "ix-shared" }, h("b", {}, "imports: [shared/qmd.md]"), " adds the indexing job, both handoffs and the query-only search server");
     const repo = repoWidget(1112365301, "qmd", 31177, "ix-rw");
     const evb = CracktroDeck.evidence({
@@ -15962,7 +15838,7 @@
       agt.classList.toggle("on", k >= 2);
       agtRows.forEach((r, i) => r.classList.toggle("on", i < 3 ? k >= 2 : k >= 3));
       big.classList.toggle("on", k >= 3);
-      if (instant) void el.offsetWidth, el.classList.remove("ix-now");
+      if (instant) (void el.offsetWidth, el.classList.remove("ix-now"));
     };
     slides.push({
       group: "engineering",
@@ -16244,12 +16120,42 @@
     const CY = [75, 270, 465];
     // [workflow, imports as [part index, chip label, has with: inputs], lock hash]; the last row is the new workflow
     const WFS = [
-      ["triage.md", [[0, "safe-outputs"], [1, "network"]], "3f9a"],
-      ["docs-healer.md", [[0, "safe-outputs"], [1, "network"]], "b71c"],
+      [
+        "triage.md",
+        [
+          [0, "safe-outputs"],
+          [1, "network"],
+        ],
+        "3f9a",
+      ],
+      [
+        "docs-healer.md",
+        [
+          [0, "safe-outputs"],
+          [1, "network"],
+        ],
+        "b71c",
+      ],
       ["release-notes.md", [[0, "safe-outputs"]], "08de"],
-      ["dep-audit.md", [[0, "safe-outputs"], [1, "network"], [2, "serena · go", 1]], "e45b"],
+      [
+        "dep-audit.md",
+        [
+          [0, "safe-outputs"],
+          [1, "network"],
+          [2, "serena · go", 1],
+        ],
+        "e45b",
+      ],
       ["weekly-digest.md", [[0, "safe-outputs"]], "5ac2"],
-      ["py-lint.md", [[0, "safe-outputs"], [1, "network"], [2, "serena · python", 1]], "9d21"],
+      [
+        "py-lint.md",
+        [
+          [0, "safe-outputs"],
+          [1, "network"],
+          [2, "serena · python", 1],
+        ],
+        "9d21",
+      ],
     ];
     const N = WFS.length - 1;
     const WX = 940,
@@ -16421,10 +16327,10 @@
         first: 9,
         lines: [
           "DDUw's step 1c then:",
-          "1. Finds #27110 as a \"closed as completed\" documentation issue.",
+          '1. Finds #27110 as a "closed as completed" documentation issue.',
           "2. Searches for a `[docs]`-labeled PR referencing it — not found.",
           "3. Searches for any merged PR with `closes #27110` / `fixes #27110` / `resolves #27110` — not found (Copilot's PR didn't include this).",
-          "4. Proceeds to \"normal Step 2 flow\" — reads `pkg/constants/README.md`, confirms the 6 constants are now documented.",
+          '4. Proceeds to "normal Step 2 flow" — reads `pkg/constants/README.md`, confirms the 6 constants are now documented.',
           "5. Correctly skips the issue, but only after unnecessary file reads.",
           "",
           "This pattern repeated for multiple spec-librarian issues this week:",
@@ -16436,16 +16342,7 @@
           kind: "yaml",
           file: ".github/workflows/daily-doc-healer.md",
           first: 16,
-          lines: [
-            "imports:",
-            "- shared/pr-safe-output-defaults.md",
-            "- uses: shared/daily-audit-base.md",
-            "  with:",
-            "    expires: 3d",
-            "    title-prefix: \"[doc-healer] \"",
-            "- shared/otlp.md",
-            "- shared/reporting.md",
-          ],
+          lines: ["imports:", "- shared/pr-safe-output-defaults.md", "- uses: shared/daily-audit-base.md", "  with:", "    expires: 3d", '    title-prefix: "[doc-healer] "', "- shared/otlp.md", "- shared/reporting.md"],
           mark: [17, 18, 19],
           note: "Shared components are imported by path, and daily-audit-base.md takes with: inputs; the compiler merges them into this workflow.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23",
@@ -16543,14 +16440,7 @@
     const cmdT = cmd.querySelector(".wm-cmd-t");
 
     const cards = STAGES.map((s, i) =>
-      h(
-        "div",
-        { class: "wm-st", role: "listitem" },
-        h("i", { class: "wm-n" }, String(i + 1)),
-        h("div", {}, h("b", {}, s.t), h("p", {}, s.what)),
-        h("code", {}, s.alias),
-        h("span", { class: "wm-ok", "aria-hidden": "true" }, "✓")
-      )
+      h("div", { class: "wm-st", role: "listitem" }, h("i", { class: "wm-n" }, String(i + 1)), h("div", {}, h("b", {}, s.t), h("p", {}, s.what)), h("code", {}, s.alias), h("span", { class: "wm-ok", "aria-hidden": "true" }, "✓"))
     );
     const stages = h("div", { class: "wm-stages", role: "list", "aria-label": "The four stages gh aw upgrade runs" }, cards);
 
@@ -16572,13 +16462,23 @@
       h("div", { class: "wm-pr-h" }, prIc, h("b", {}, "Upgrade agentic workflows (gh aw vX.Y.Z)"), state),
       h("div", { class: "wm-pr-b" }, h("code", {}, "upgrade-agentic-workflows"), " → ", h("code", {}, "main")),
       h("div", { class: "wm-pr-s" }, "Changed workflows and artifacts"),
-      h("div", { class: "wm-fs", role: "list", "aria-label": "Files the upgrade changed, by stage" }, rows.map(x => (x.r.setAttribute("role", "listitem"), x.r))),
+      h(
+        "div",
+        { class: "wm-fs", role: "list", "aria-label": "Files the upgrade changed, by stage" },
+        rows.map(x => (x.r.setAttribute("role", "listitem"), x.r))
+      ),
       check,
       notes
     );
 
     const tiles = REPOS.map(n => h("div", { class: "wm-rp" }, h("b", {}, "acme/" + n), h("span", {}, "Upgrade agentic workflows"), h("em", {}, "PR open")));
-    const org = h("div", { class: "wm-org", "aria-label": "Synthetic organization: one upgrade pull request per repository" }, h("div", { class: "wm-org-h" }, "acme", h("small", {}, "SYNTHETIC ORG · REPOS WITH AGENTIC WORKFLOWS")), h("div", { class: "wm-grid" }, tiles), h("p", { class: "wm-org-f" }, "Each pull request carries its own summary and safe-update check; each repository reviews its own."));
+    const org = h(
+      "div",
+      { class: "wm-org", "aria-label": "Synthetic organization: one upgrade pull request per repository" },
+      h("div", { class: "wm-org-h" }, "acme", h("small", {}, "SYNTHETIC ORG · REPOS WITH AGENTIC WORKFLOWS")),
+      h("div", { class: "wm-grid" }, tiles),
+      h("p", { class: "wm-org-f" }, "Each pull request carries its own summary and safe-update check; each repository reviews its own.")
+    );
 
     const say = h("p", { class: "wm-say", "aria-live": "polite" }, SAY[0]);
 
@@ -16713,7 +16613,12 @@
     const el = h(
       "section",
       { class: "slide skl" },
-      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Matt Pocock Skills Reviewer · real workflow · synthetic pull request"), h("h2", {}, letters("Skills install on demand "), h("br"), letters("and show up in the session", "l-grad"))),
+      h(
+        "div",
+        { class: "slide-head" },
+        h("div", { class: "kicker" }, "Matt Pocock Skills Reviewer · real workflow · synthetic pull request"),
+        h("h2", {}, letters("Skills install on demand "), h("br"), letters("and show up in the session", "l-grad"))
+      ),
       labs,
       paneP,
       paneT,
@@ -16775,7 +16680,23 @@
         title: "Called when a pull request is ready for review",
         file: ".github/workflows/mattpocock-skills-reviewer.md",
         first: 28,
-        lines: ['"on":', "  pull_request:", "    paths-ignore:", '    - "*.md"', "    - docs/**", "    - .changeset/**", "    - scratchpad/**", "    types:", "    - ready_for_review", "  slash_command:", "    events:", "    - pull_request_comment", "    - pull_request_review_comment", "    name: [matt, review]", "    strategy: centralized"],
+        lines: [
+          '"on":',
+          "  pull_request:",
+          "    paths-ignore:",
+          '    - "*.md"',
+          "    - docs/**",
+          "    - .changeset/**",
+          "    - scratchpad/**",
+          "    types:",
+          "    - ready_for_review",
+          "  slash_command:",
+          "    events:",
+          "    - pull_request_comment",
+          "    - pull_request_review_comment",
+          "    name: [matt, review]",
+          "    strategy: centralized",
+        ],
         mark: [35, 36],
         note: "Marking a pull request ready for review starts the reviewer; /matt or /review in a comment calls it again. Its skills install in the activation job of that run only.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L28-L42",
@@ -17363,12 +17284,7 @@
           kind: "yaml",
           file: ".github/workflows/actions-aw-lint-rule-minter.md",
           first: 5,
-          lines: [
-            "on:",
-            "  schedule: daily",
-            "  workflow_dispatch:",
-            "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'",
-          ],
+          lines: ["on:", "  schedule: daily", "  workflow_dispatch:", "  skip-if-match: 'is:pr is:open in:title \"[aw-lint-rule]\"'"],
           mark: [6, 8],
           note: "schedule: daily compiles to a stable, scattered time for this workflow; skip-if-match skips the run while its last pull request is still open.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/actions-aw-lint-rule-minter.md?plain=1#L5-L8",
@@ -17676,12 +17592,7 @@
           kind: "yaml",
           file: ".github/workflows/daily-trajectory-grader-implementer.md",
           first: 9,
-          lines: [
-            "on:",
-            "  schedule: every 30 minutes",
-            "  workflow_dispatch:",
-            "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'",
-          ],
+          lines: ["on:", "  schedule: every 30 minutes", "  workflow_dispatch:", "  skip-if-match: 'is:open in:title \"[trajectory-grader]\"'"],
           mark: [12],
           note: "It wakes every 30 minutes, but the skip-if-match search skips the run before any agent starts while its issue is still open.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-trajectory-grader-implementer.md?plain=1#L9-L12",
@@ -17871,11 +17782,16 @@
       ["comment-memory", "lives on the issue or PR", 75, "", "a managed issue or PR comment", "one issue or pull request", "review history, follow-ups", "comment_memory safe output", ["comment-memory:", "  target: triggering"]],
       ["repo-memory", "no expiry · git history", 100, "far", "git branch memory/<id>", "any workflow naming the branch", "metrics, trends, long-lived notes", "push_repo_memory job", ["repo-memory:", "  branch-name: memory/metrics"]],
     ];
-    const bar = (name, label, w, tail, cls) =>
-      h("div", { class: "mlt-row " + cls }, h("b", {}, name), h("div", { class: "mlt-track" }, h("div", { class: "mlt-bar " + tail, style: { width: w + "%" } }, h("span", {}, label))));
+    const bar = (name, label, w, tail, cls) => h("div", { class: "mlt-row " + cls }, h("b", {}, name), h("div", { class: "mlt-track" }, h("div", { class: "mlt-bar " + tail, style: { width: w + "%" } }, h("span", {}, label))));
     const none = bar("no memory", "ends with the run", 25, "", "base in");
     const bars = STORES.map(([n, l, w, tail]) => bar(n, l, w, tail, ""));
-    const chart = h("div", { class: "mlt-chart" }, h("div", { class: "mlt-ax" }, h("span", {}, "HOW LONG STATE SURVIVES"), h("span", {}, "one run"), h("span", {}, "days"), h("span", {}, "the thread"), h("span", {}, "forever →")), none, bars);
+    const chart = h(
+      "div",
+      { class: "mlt-chart" },
+      h("div", { class: "mlt-ax" }, h("span", {}, "HOW LONG STATE SURVIVES"), h("span", {}, "one run"), h("span", {}, "days"), h("span", {}, "the thread"), h("span", {}, "forever →")),
+      none,
+      bars
+    );
     const field = (k, v) => h("div", { class: "mlt-f" }, h("small", {}, k), h("span", {}, v));
     const saved = STORES.map(s => field("SAVED BY", s[7]));
     const cards = STORES.map(([n, , , , store, scope, good, , fm], i) =>
@@ -17994,24 +17910,53 @@
       ['"update"', '"F-1"', '"triaged"'],
       ['"update"', '"F-2"', '"fixed"'],
     ];
-    const rec = (r, i, cls) =>
-      h("div", { class: "mhs-rec " + (cls || "") }, h("u", {}, String(i + 1)), "{", h("em", {}, '"op"'), ":" + r[0] + ",", h("em", {}, '"id"'), ":" + r[1] + ",", h("em", {}, '"status"'), ":", h("b", {}, r[2]), "}");
-    const branch = n => h("div", { class: "mhs-jl" }, REC.slice(0, n).map((r, i) => rec(r, i, i === 3 ? "new" : "")));
+    const rec = (r, i, cls) => h("div", { class: "mhs-rec " + (cls || "") }, h("u", {}, String(i + 1)), "{", h("em", {}, '"op"'), ":" + r[0] + ",", h("em", {}, '"id"'), ":" + r[1] + ",", h("em", {}, '"status"'), ":", h("b", {}, r[2]), "}");
+    const branch = n =>
+      h(
+        "div",
+        { class: "mhs-jl" },
+        REC.slice(0, n).map((r, i) => rec(r, i, i === 3 ? "new" : ""))
+      );
     const db = rows =>
-      h("div", { class: "mhs-db" }, h("div", { class: "hd" }, h("span", {}, "key"), h("span", {}, "status")), rows.map(([k, v, cls]) => h("div", { class: cls || "" }, h("span", {}, k), h("span", {}, v))), h("small", {}, "ledger.db · rebuilt from the branch this run"));
+      h(
+        "div",
+        { class: "mhs-db" },
+        h("div", { class: "hd" }, h("span", {}, "key"), h("span", {}, "status")),
+        rows.map(([k, v, cls]) => h("div", { class: cls || "" }, h("span", {}, k), h("span", {}, v))),
+        h("small", {}, "ledger.db · rebuilt from the branch this run")
+      );
     const call = (tool, arg, res, cls) => h("div", { class: "mhs-call " + (cls || "") }, h("code", {}, tool), h("span", {}, arg), h("i", {}, res));
-    const chips = list => h("div", { class: "mhs-chips" }, list.map(([t, c]) => h("span", { class: c || "" }, t)));
+    const chips = list =>
+      h(
+        "div",
+        { class: "mhs-chips" },
+        list.map(([t, c]) => h("span", { class: c || "" }, t))
+      );
     const lane = (name, sub) => h("div", { class: "mhs-lane" }, h("b", {}, name), h("small", {}, sub));
     const cell = (kids, r, c) => h("div", { class: "mhs-cell", style: { gridRow: r, gridColumn: c } }, kids);
     const A = [
       cell(branch(3), 2, 2),
-      cell(db([["F-1", "triaged"], ["F-2", "open"]]), 3, 2),
+      cell(
+        db([
+          ["F-1", "triaged"],
+          ["F-2", "open"],
+        ]),
+        3,
+        2
+      ),
       cell([call("ledger_query", "status of F-2", "open"), call("ledger_append", "update F-2 → fixed", "queued · not in this run's db", "q")], 4, 2),
       cell(chips([["schema ✓"], ["reconcile with branch ✓"], ["append record 4", "hot"], ["push ✓"]]), 5, 2),
     ];
     const B = [
       cell(branch(4), 2, 4),
-      cell(db([["F-1", "triaged"], ["F-2", "fixed", "new"]]), 3, 4),
+      cell(
+        db([
+          ["F-1", "triaged"],
+          ["F-2", "fixed", "new"],
+        ]),
+        3,
+        4
+      ),
       cell([call("ledger_query", "status of F-2", "fixed ✓", "ok"), h("div", { class: "mhs-note" }, "sees last run's write · history intact")], 4, 4),
       cell(chips([["nothing queued", "dim"]]), 5, 4),
     ];
@@ -18606,7 +18551,13 @@
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Ephemerals · who cleans up after agents?"), h("h2", {}, letters("Safe outputs expire "), h("br"), letters("so "), letters("human attention does not", "l-grad"))),
       board,
       side,
-      h("div", { class: "eph-foot", "--c": "#79c0ff", "--i": 2 }, h("i", {}, "MARKER"), h("span", {}, "- [", h("b", {}, "x"), "] expires <!-- gh-aw-expires: … --> · uncheck to keep it"), h("span", { class: "tag" }, "ILLUSTRATIVE · SYNTHETIC DATA"))
+      h(
+        "div",
+        { class: "eph-foot", "--c": "#79c0ff", "--i": 2 },
+        h("i", {}, "MARKER"),
+        h("span", {}, "- [", h("b", {}, "x"), "] expires <!-- gh-aw-expires: … --> · uncheck to keep it"),
+        h("span", { class: "tag" }, "ILLUSTRATIVE · SYNTHETIC DATA")
+      )
     );
     const LABELS = [
       `Illustrative, synthetic data: twenty-one days of agent safe outputs without an end; ${TOTAL} items stay open asking for human attention.`,
@@ -18912,14 +18863,7 @@
   {
     resetIndex();
     // the calls the agent makes, one per step (pkg/cli/mcp_tools_privileged.go, mcp_tools_readonly.go)
-    const CALL = [
-      "",
-      'logs { workflow_name: "triage", count: 6 }',
-      'audit { run_id: "1842" }',
-      'audit { run_id: "1842" }',
-      'compile { workflows: ["triage.md"] }',
-      'audit-diff { base_run_id: "1842", compare_run_ids: ["1851"] }',
-    ];
+    const CALL = ["", 'logs { workflow_name: "triage", count: 6 }', 'audit { run_id: "1842" }', 'audit { run_id: "1842" }', 'compile { workflows: ["triage.md"] }', 'audit-diff { base_run_id: "1842", compare_run_ids: ["1851"] }'];
     const SAY = [
       "A triage run stopped short overnight. Ask any agent to find out why.",
       "logs lists the workflow's recent runs: one of six did not finish.",
@@ -18958,7 +18902,9 @@
     );
     const p1 = panel(1, "logs", "triage · last 6 runs", h("div", { class: "dbg-runs", role: "list" }, runRows), h("p", { class: "dbg-foot" }, "Every engine's runs, one schema."));
 
-    const evRows = EV.map(([tm, k, t, st]) => h("div", { class: "dbg-ev " + st, role: "listitem" }, h("em", {}, tm), h("span", { class: "dbg-k" }, k), h("span", {}, t), h("i", { "aria-hidden": "true" }, st === "ok" ? "✓" : st === "ko" ? "✕" : "")));
+    const evRows = EV.map(([tm, k, t, st]) =>
+      h("div", { class: "dbg-ev " + st, role: "listitem" }, h("em", {}, tm), h("span", { class: "dbg-k" }, k), h("span", {}, t), h("i", { "aria-hidden": "true" }, st === "ok" ? "✓" : st === "ko" ? "✕" : ""))
+    );
     const find = h(
       "div",
       { class: "dbg-find" },
@@ -19102,8 +19048,26 @@
     resetIndex();
     // illustrative, synthetic runs per variant: LLM requests (grader:execution-step-count), failed tool calls (grader:tool-failure-count), eval:explained answers
     const VAR = [
-      { v: "A", name: "detailed", role: "control", c: "var(--a)", req: [27, 29, 30, 31, 31, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 38, 39, 40, 42, 45], fail: [3, 2, 2, 1, 3, 2, 1, 2, 4, 2, 1, 3, 2, 2, 1, 3, 2, 1, 2, 1], yes: 19, first: [0, 1, 2] },
-      { v: "B", name: "concise", role: "candidate", c: "var(--b)", req: [14, 15, 17, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 25, 26, 28, 30, 33], fail: [11, 10, 9, 9, 8, 8, 7, 7, 7, 6, 6, 5, 5, 4, 4, 4, 3, 3, 2, 2], yes: 18, first: [19, 18, 17] },
+      {
+        v: "A",
+        name: "detailed",
+        role: "control",
+        c: "var(--a)",
+        req: [27, 29, 30, 31, 31, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 38, 39, 40, 42, 45],
+        fail: [3, 2, 2, 1, 3, 2, 1, 2, 4, 2, 1, 3, 2, 2, 1, 3, 2, 1, 2, 1],
+        yes: 19,
+        first: [0, 1, 2],
+      },
+      {
+        v: "B",
+        name: "concise",
+        role: "candidate",
+        c: "var(--b)",
+        req: [14, 15, 17, 18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 25, 26, 28, 30, 33],
+        fail: [11, 10, 9, 9, 8, 8, 7, 7, 7, 6, 6, 5, 5, 4, 4, 4, 3, 3, 2, 2],
+        yes: 18,
+        first: [19, 18, 17],
+      },
     ];
     const N = 20,
       FAIL = 5,
@@ -19142,7 +19106,13 @@
       [9, 16],
       [2, 3, 4, 5, 10, 11, 12, 13, 14],
     ];
-    const lines = CODE.map(parts => h("span", {}, parts.map(([s, k]) => (k ? h("span", { class: `xp-${k}` }, s) : s))));
+    const lines = CODE.map(parts =>
+      h(
+        "span",
+        {},
+        parts.map(([s, k]) => (k ? h("span", { class: `xp-${k}` }, s) : s))
+      )
+    );
     const code = h("div", { class: "xp-code" }, h("div", { class: "xp-file" }, "fix-bot.md"), h("pre", {}, lines));
 
     const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
@@ -19158,7 +19128,7 @@
       const r = [...c.map(x => [x, 0]), ...v.map(x => [x, 1])].sort((p, q) => p[0] - q[0]);
       let sum = 0,
         tie = 0;
-      for (let s = 0; s < r.length; ) {
+      for (let s = 0; s < r.length;) {
         let e = s + 1;
         while (e < r.length && r[e][0] === r[s][0]) e++;
         for (let i = s; i < e; i++) if (r[i][1]) sum += (s + 1 + e) / 2;
@@ -19296,7 +19266,13 @@
     const land = (i, quiet) => {
       runs[i].el.classList.add("in");
       if (quiet) return;
-      toks[runs[i].v].animate([{ offsetDistance: "0%", opacity: 1 }, { offsetDistance: "100%", opacity: 1 }], { duration: 260, easing: "ease-in" });
+      toks[runs[i].v].animate(
+        [
+          { offsetDistance: "0%", opacity: 1 },
+          { offsetDistance: "100%", opacity: 1 },
+        ],
+        { duration: 260, easing: "ease-in" }
+      );
       if (i % 2 === 0 && i < 12) sfx.pop(runs[i].v ? 5 : 1);
     };
     const show = (k, instant) => {
@@ -19338,12 +19314,12 @@
           file: ".github/workflows/go-fan.md",
           first: 52,
           lines: [
-            "    metric: \"grader:execution-step-count\"",
+            '    metric: "grader:execution-step-count"',
             "    guardrail_metrics:",
-            "      - name: \"eval:module_review_completeness\"",
-            "        threshold: \">=0.90\"",
-            "      - name: \"grader:tool-failure-count\"",
-            "        threshold: \"<=5\"",
+            '      - name: "eval:module_review_completeness"',
+            '        threshold: ">=0.90"',
+            '      - name: "grader:tool-failure-count"',
+            '        threshold: "<=5"',
             "    min_samples: 20",
           ],
           mark: [52, 54],
@@ -19946,30 +19922,160 @@
       ["peak-context-tokens", "Peak Context Tokens", 0, "adapted", 0, "Maximum cached-inclusive input plus generated output across inference calls.", "tokens", "Maximum input plus output across calls, in tokens.", "§2.4.1, §5"],
       ["mean-context-tokens", "Mean Context Tokens", 0, "inspired", 0, "Arithmetic mean of cached-inclusive inference input lengths.", "tokens", "Arithmetic mean inference input, in tokens.", "§2.4.1, §3"],
       ["p95-context-tokens", "P95 Context Tokens", 0, "inspired", 0, "Nearest-rank 95th percentile of cached-inclusive inference input lengths.", "tokens", "Nearest-rank 95th percentile inference input, in tokens.", "§2.4.1, §3"],
-      ["total-conversation-tokens", "Total Conversation Tokens", 0, "adapted", 0, "Sum of final observed context lengths across task context segments.", "tokens", "Sum of the last measured call length in each distinct task segment, in tokens.", "§2.4.1, Appendix C"],
+      [
+        "total-conversation-tokens",
+        "Total Conversation Tokens",
+        0,
+        "adapted",
+        0,
+        "Sum of final observed context lengths across task context segments.",
+        "tokens",
+        "Sum of the last measured call length in each distinct task segment, in tokens.",
+        "§2.4.1, Appendix C",
+      ],
       ["context-depth-work", "Context Depth Work", 0, "inspired", 0, "Cumulative context-depth-weighted output generation.", "token²", "Sum of input × output + output × (output − 1) / 2 over calls, in token².", "§1 and §2.5"],
       ["output-weighted-context-depth", "Output-Weighted Context Depth", 0, "inspired", 0, "Context-depth work divided by total generated tokens.", "tokens", "Context-depth work divided by generated tokens, in tokens.", "§1 and §2.5"],
-      ["context-window-utilization", "Context Window Utilization", 0, "inspired", 0, "Maximum observed inference context occupancy relative to effective model capacity.", "ratio", "Maximum fraction of effective model capacity occupied by input plus output.", "§1 and §2.4.1"],
-      ["context-growth-rate", "Context Growth Rate", 0, "inspired", 0, "Mean net input context growth per consecutive task call within a segment.", "tokens/call", "Mean signed difference between consecutive input lengths within the same task segment, in tokens per transition.", "§2.4.1, §3"],
+      [
+        "context-window-utilization",
+        "Context Window Utilization",
+        0,
+        "inspired",
+        0,
+        "Maximum observed inference context occupancy relative to effective model capacity.",
+        "ratio",
+        "Maximum fraction of effective model capacity occupied by input plus output.",
+        "§1 and §2.4.1",
+      ],
+      [
+        "context-growth-rate",
+        "Context Growth Rate",
+        0,
+        "inspired",
+        0,
+        "Mean net input context growth per consecutive task call within a segment.",
+        "tokens/call",
+        "Mean signed difference between consecutive input lengths within the same task segment, in tokens per transition.",
+        "§2.4.1, §3",
+      ],
       ["compaction-count", "Compaction Count", 1, "adapted", 0, "Number of successfully applied compactions.", "events", "Successful applied compactions.", "§5, Appendix C Table 3"],
       ["compaction-failure-rate", "Compaction Failure Rate", 1, "inspired", 0, "Failed compaction attempts divided by all compaction attempts.", "ratio", "Failures divided by all compaction attempts.", "§5"],
-      ["compaction-overhead-ratio", "Compaction Overhead Ratio", 1, "inspired", 1, "Share of inference input and output tokens processed specifically for compaction.", "ratio", "Compaction inference input plus output divided by all inference input plus output.", "§4.4, §5.4"],
-      ["compaction-retention-ratio", "Compaction Retention Ratio", 1, "inspired", 0, "Sum of post-compaction sizes divided by sum of pre-compaction sizes.", "ratio", "Sum of post-sizes divided by sum of pre-sizes for successful compactions.", "§2.4.1, §5"],
-      ["compaction-tokens-reclaimed", "Compaction Tokens Reclaimed", 1, "inspired", 0, "Sum of positive pre-to-post context token reductions.", "tokens", "Sum of positive pre-to-post token reductions for successful compactions.", "§2.4.1, §5"],
+      [
+        "compaction-overhead-ratio",
+        "Compaction Overhead Ratio",
+        1,
+        "inspired",
+        1,
+        "Share of inference input and output tokens processed specifically for compaction.",
+        "ratio",
+        "Compaction inference input plus output divided by all inference input plus output.",
+        "§4.4, §5.4",
+      ],
+      [
+        "compaction-retention-ratio",
+        "Compaction Retention Ratio",
+        1,
+        "inspired",
+        0,
+        "Sum of post-compaction sizes divided by sum of pre-compaction sizes.",
+        "ratio",
+        "Sum of post-sizes divided by sum of pre-sizes for successful compactions.",
+        "§2.4.1, §5",
+      ],
+      [
+        "compaction-tokens-reclaimed",
+        "Compaction Tokens Reclaimed",
+        1,
+        "inspired",
+        0,
+        "Sum of positive pre-to-post context token reductions.",
+        "tokens",
+        "Sum of positive pre-to-post token reductions for successful compactions.",
+        "§2.4.1, §5",
+      ],
       ["actions-per-compaction", "Actions per Compaction", 1, "inspired", 0, "Completed task-tool actions divided by successful compactions.", "actions", "Completed task-tool actions divided by successful compactions.", "§2.4.1, §5"],
       ["compaction-summary-tokens", "Compaction Summary Tokens", 1, "inspired", 1, "Tokens generated specifically for compaction summaries.", "tokens", "Total tokens known to have been generated for compaction summaries.", "§3.1, §4.4"],
-      ["post-compaction-repetition-rate", "Post-Compaction Repetition Rate", 1, "inspired", 0, "Share of eligible post-compaction actions equivalent to an action before the boundary.", "ratio", "Fraction of eligible actions in the following window that match an eligible action in the preceding window for that scope.", "§3.1, §5"],
+      [
+        "post-compaction-repetition-rate",
+        "Post-Compaction Repetition Rate",
+        1,
+        "inspired",
+        0,
+        "Share of eligible post-compaction actions equivalent to an action before the boundary.",
+        "ratio",
+        "Fraction of eligible actions in the following window that match an eligible action in the preceding window for that scope.",
+        "§3.1, §5",
+      ],
       ["compaction-latency", "Compaction Latency", 1, "inspired", 0, "Total measured duration of compaction attempts.", "ms", "Sum of measured attempt durations, in milliseconds.", "§1, §2.5, §5"],
       ["history-retrieval-count", "History Retrieval Count", 2, "adapted", 1, "Number of explicitly instrumented historical retrieval attempts.", "calls", "Historical retrieval attempts.", "§3.2, §5.4"],
-      ["history-retrieval-hit-rate", "History Retrieval Hit Rate", 2, "inspired", 1, "Share of historical retrieval attempts that succeed with at least one match.", "ratio", "Successful attempts with at least one match divided by all attempts.", "§3.2, §4.4"],
+      [
+        "history-retrieval-hit-rate",
+        "History Retrieval Hit Rate",
+        2,
+        "inspired",
+        1,
+        "Share of historical retrieval attempts that succeed with at least one match.",
+        "ratio",
+        "Successful attempts with at least one match divided by all attempts.",
+        "§3.2, §4.4",
+      ],
       ["history-retrieval-failure-rate", "History Retrieval Failure Rate", 2, "inspired", 1, "Share of historical retrieval attempts that fail.", "ratio", "Failed attempts divided by all attempts.", "§3.2, Appendix B"],
       ["history-retrieval-tokens", "History Retrieval Tokens", 2, "inspired", 1, "Historical evidence tokens returned to the agent.", "tokens", "Historical evidence tokens returned to the agent.", "§3.2, §5.4"],
-      ["history-retrieval-overhead", "History Retrieval Overhead", 2, "inspired", 1, "Explicitly attributed historical evidence tokens divided by all inference input tokens.", "ratio", "Explicitly attributed evidence tokens divided by all inference input tokens.", "§4.4, §5.4"],
-      ["history-retrieval-redundancy-rate", "History Retrieval Redundancy Rate", 2, "inspired", 1, "Share of returned evidence identifiers already returned in the same agent conversation.", "ratio", "Fraction of returned evidence identifiers previously seen in the same agent conversation.", "§3.2, Appendix B"],
+      [
+        "history-retrieval-overhead",
+        "History Retrieval Overhead",
+        2,
+        "inspired",
+        1,
+        "Explicitly attributed historical evidence tokens divided by all inference input tokens.",
+        "ratio",
+        "Explicitly attributed evidence tokens divided by all inference input tokens.",
+        "§4.4, §5.4",
+      ],
+      [
+        "history-retrieval-redundancy-rate",
+        "History Retrieval Redundancy Rate",
+        2,
+        "inspired",
+        1,
+        "Share of returned evidence identifiers already returned in the same agent conversation.",
+        "ratio",
+        "Fraction of returned evidence identifiers previously seen in the same agent conversation.",
+        "§3.2, Appendix B",
+      ],
       ["history-retrieval-latency", "History Retrieval Latency", 2, "inspired", 1, "Total measured duration of historical retrieval attempts.", "ms", "Sum of measured attempt durations, in milliseconds.", "§5.3, Appendix F"],
-      ["history-retrieval-truncation-rate", "History Retrieval Truncation Rate", 2, "inspired", 1, "Share of historical retrieval attempts with explicitly truncated results.", "ratio", "Attempts with truncated results divided by all attempts.", "§3.2, Appendix B"],
-      ["post-compaction-recall-rate", "Post-Compaction Recall Rate", 2, "inspired", 1, "Share of successful compactions followed by a historical retrieval attempt within the action window.", "ratio", "Fraction of successful compactions followed by a retrieval attempt in the same scope within the action window.", "§3.1, §3.2"],
-      ["history-retrieval-depth", "History Retrieval Depth", 2, "inspired", 1, "Mean source-local event distance from retrieval to returned evidence.", "events", "Mean distance in source-local events from a retrieval to the evidence returned.", "§3.2, §5.3"],
+      [
+        "history-retrieval-truncation-rate",
+        "History Retrieval Truncation Rate",
+        2,
+        "inspired",
+        1,
+        "Share of historical retrieval attempts with explicitly truncated results.",
+        "ratio",
+        "Attempts with truncated results divided by all attempts.",
+        "§3.2, Appendix B",
+      ],
+      [
+        "post-compaction-recall-rate",
+        "Post-Compaction Recall Rate",
+        2,
+        "inspired",
+        1,
+        "Share of successful compactions followed by a historical retrieval attempt within the action window.",
+        "ratio",
+        "Fraction of successful compactions followed by a retrieval attempt in the same scope within the action window.",
+        "§3.1, §3.2",
+      ],
+      [
+        "history-retrieval-depth",
+        "History Retrieval Depth",
+        2,
+        "inspired",
+        1,
+        "Mean source-local event distance from retrieval to returned evidence.",
+        "events",
+        "Mean distance in source-local events from a retrieval to the evidence returned.",
+        "§3.2, §5.3",
+      ],
     ];
     CTX.forEach(c => G.push([c[0], c[1], 6, c[3], 0, c[5], c[6] + " · " + DIAG, c[7], CTXU[c[2]], [(c[4] ? FG : NV)[0], (c[4] ? FG : NV)[1] + " " + c[8]], CTXR[c[3]]]));
     // one column per question a grader asks of the recorded session, cheapest signals first and memory last
@@ -20013,7 +20119,7 @@
     const strip = h("div", { class: "gcat-strip", "aria-hidden": "true" }, h("span", { class: "gcat-sl" }, "one agent session, recorded (schematic)"));
     {
       let s = 7;
-      const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+      const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
       const n = 150;
       for (let i = 0; i < n; i++) {
         const r = rnd();
@@ -20051,21 +20157,10 @@
       chart.append(b);
     });
     const labels = Q.map(([q, reads], k) =>
-      h(
-        "div",
-        { class: "gcat-lab", style: `left:${colX(k)}px; top:${BASE + 16}px; width:${CW + GAP - 14}px; --i:${k}` },
-        h("b", {}, String(cols[k].length)),
-        h("span", {}, q),
-        h("small", { title: CATS[k] }, "reads " + reads)
-      )
+      h("div", { class: "gcat-lab", style: `left:${colX(k)}px; top:${BASE + 16}px; width:${CW + GAP - 14}px; --i:${k}` }, h("b", {}, String(cols[k].length)), h("span", {}, q), h("small", { title: CATS[k] }, "reads " + reads))
     );
     const base = h("div", { class: "gcat-base", style: `top:${BASE + 6}px` });
-    const callModel = h(
-      "div",
-      { class: "gcat-call peak", style: `left:${colX(0)}px; top:140px; width:${colX(4) - GAP}px` },
-      h("b", {}, `${nModel} of ${N}`),
-      h("span", {}, "graders call a model. Same session in, same scores out.")
-    );
+    const callModel = h("div", { class: "gcat-call peak", style: `left:${colX(0)}px; top:140px; width:${colX(4) - GAP}px` }, h("b", {}, `${nModel} of ${N}`), h("span", {}, "graders call a model. Same session in, same scores out."));
     const callDef = h(
       "div",
       { class: "gcat-call def", style: `left:${colX(0)}px; top:160px; width:${colX(4) - GAP}px` },
@@ -20111,14 +20206,7 @@
       const x = h("button", { type: "button", class: "gcat-x", title: "Close (Esc)", onclick: e => (e.stopPropagation(), close()) }, "Close · Esc");
       detail.replaceChildren(
         h("header", {}, h("h3", { id: "gcat-dh" }, g[1]), h("code", {}, g[0]), x),
-        h(
-          "div",
-          { class: "gcat-tags" },
-          h("span", { class: "p" }, Q[g[2]][0]),
-          h("span", {}, CATS[g[2]]),
-          g[4] ? h("span", {}, "runs by default") : null,
-          h("span", {}, "deterministic · no model call")
-        ),
+        h("div", { class: "gcat-tags" }, h("span", { class: "p" }, Q[g[2]][0]), h("span", {}, CATS[g[2]]), g[4] ? h("span", {}, "runs by default") : null, h("span", {}, "deterministic · no model call")),
         h(
           "dl",
           {},
@@ -20149,14 +20237,7 @@
       say,
       chart,
       detail,
-      h(
-        "p",
-        { class: "gcat-foot" },
-        h("b", {}, "Measured"),
-        ` · one cell = one built-in grader · snapshot 6 Dec 2026 · `,
-        h("code", {}, "builtin_graders.json"),
-        " · session strip schematic"
-      )
+      h("p", { class: "gcat-foot" }, h("b", {}, "Measured"), ` · one cell = one built-in grader · snapshot 6 Dec 2026 · `, h("code", {}, "builtin_graders.json"), " · session strip schematic")
     );
     slides.push({
       id: "the-grader-catalog",
@@ -20300,14 +20381,7 @@
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Delivery & adoption · every gh-aw workflow"), h("h2", {}, letters("Delivered is not adopted", "l-grad"))),
       wrap.firstElementChild,
       call,
-      h(
-        "p",
-        { class: "dna-foot" },
-        h("b", {}, "Measured"),
-        " · gh-aw retained deliveries 17 Nov – 3 Dec 2026 · snapshot 7 Dec 2026 · ",
-        h("code", {}, "metrics/lifecycle.json"),
-        " · partial coverage: 841 runs unavailable"
-      )
+      h("p", { class: "dna-foot" }, h("b", {}, "Measured"), " · gh-aw retained deliveries 17 Nov – 3 Dec 2026 · snapshot 7 Dec 2026 · ", h("code", {}, "metrics/lifecycle.json"), " · partial coverage: 841 runs unavailable")
     );
     slides.push({
       id: "delivered-is-not-adopted",
@@ -21463,8 +21537,8 @@
         lines: [
           "- **Added `safe-outputs.create-issue`** config:",
           "  - `max: 2` — caps issue creation at 2 per run",
-          "  - `labels: [\"security\", \"high-priority\", \"ai-generated\"]` — appropriate labels for surfaced findings",
-          "  - `title-prefix: \"[uk-ai-resilience] \"` — namespaces issues to this workflow",
+          '  - `labels: ["security", "high-priority", "ai-generated"]` — appropriate labels for surfaced findings',
+          '  - `title-prefix: "[uk-ai-resilience] "` — namespaces issues to this workflow',
           "- **Added `issues` toolset** — enables the agent to check for duplicate open issues before creating new ones",
           "- **Added Phase 6 — Create Issues for High-Priority Items** — instructs the agent to:",
           "  - Select the top 2 Tier B/C/D findings by priority (Tier C/D first, then `critical`/`high` remediation priority)",
@@ -21856,7 +21930,7 @@
         lines: [
           "- **Missing from**: `SKILL.md` (Safe Output Mapping table)",
           "- **Details**: `dismiss-pull-request-review` is a registered safe output type but has no entry in the designer Safe Output Mapping table",
-          "- **Suggested fix**: Add a row to the Safe Output Mapping table: `\"dismiss a PR review\"` → `dismiss-pull-request-review`",
+          '- **Suggested fix**: Add a row to the Safe Output Mapping table: `"dismiss a PR review"` → `dismiss-pull-request-review`',
           "",
           "#### Missing Network Ecosystem Identifiers (15)",
           "- **Source**: `.github/aw/network.md` (Ecosystem Identifiers table)",
@@ -21870,13 +21944,7 @@
           kind: "yaml",
           file: ".github/workflows/designer-drift-audit.md",
           first: 20,
-          lines: [
-            "safe-outputs:",
-            "  # Keep preview-only until independent review is enforced for protected instructions.",
-            "  staged: true",
-            "  threat-detection:",
-            "    report-as-issue: false",
-          ],
+          lines: ["safe-outputs:", "  # Keep preview-only until independent review is enforced for protected instructions.", "  staged: true", "  threat-detection:", "    report-as-issue: false"],
           mark: [22, 23],
           note: "Staged mode keeps this workflow's writes preview-only while owners review it, and threat detection still screens each proposal.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/designer-drift-audit.md?plain=1#L20-L24",
@@ -22332,7 +22400,18 @@
         h("h2", {}, letters("One trace id", "l-grad"), letters(" follows a task "), h("br"), letters("across three repositories and a rerun"))
       ),
       svg,
-      h("div", { class: "xcap" }, h("b", {}, "Carried by dispatch:"), h("span", {}, "trace id"), h("span", {}, "parent span"), h("span", {}, "episode id"), h("b", {}, "Recorded per hop:"), h("span", {}, "hop.id = run-attempt"), h("span", {}, "hop.parent_id"), h("span", {}, "gh-aw.aic"))
+      h(
+        "div",
+        { class: "xcap" },
+        h("b", {}, "Carried by dispatch:"),
+        h("span", {}, "trace id"),
+        h("span", {}, "parent span"),
+        h("span", {}, "episode id"),
+        h("b", {}, "Recorded per hop:"),
+        h("span", {}, "hop.id = run-attempt"),
+        h("span", {}, "hop.parent_id"),
+        h("span", {}, "gh-aw.aic")
+      )
     );
     slides.push({
       id: "distributed-tracing",
@@ -22582,7 +22661,14 @@
       why = svg.querySelector(".oin-why"),
       wall = svg.querySelector(".oin-wall"),
       hz = svg.querySelector(".oin-hz");
-    const legend = h("div", { class: "xcap oin-cap" }, h("b", {}, "Read it:"), h("span", {}, "✗ dashed · GitHub-hosted runner"), h("span", {}, "✓ solid · your self-hosted runner"), h("span", {}, "illustrative workflow · real compiler output"));
+    const legend = h(
+      "div",
+      { class: "xcap oin-cap" },
+      h("b", {}, "Read it:"),
+      h("span", {}, "✗ dashed · GitHub-hosted runner"),
+      h("span", {}, "✓ solid · your self-hosted runner"),
+      h("span", {}, "illustrative workflow · real compiler output")
+    );
     const owns = h("div", { class: "xcap oin-cap" }, h("b", {}, "You still own:"), h("span", {}, "Linux runners with Docker"), h("span", {}, "a clean, isolated host per job"), h("span", {}, "graders and drive memory stay GitHub-hosted"));
     let cur = 0;
     const show = k => {
@@ -23862,12 +23948,7 @@
       REPOS.map(([name, w], k) => h("div", { class: `dw-row${k >= ADMIT ? " skip" : ""}` }, h("span", {}, name), h("div", { class: "dw-bar" }, h("i", { "--w": `${w * 100}%`, "--k": k })), h("em", {}, k >= ADMIT ? "skip" : "→")))
     );
     const workers = REPOS.slice(0, ADMIT).map(([name], i) =>
-      h(
-        "div",
-        { class: "dw-card dw-wk", style: { top: `${WK0 + i * WKG}px` } },
-        h("div", { class: "dw-file" }, "sbom-auditor", role("worker")),
-        h("div", { class: "dw-tgt" }, "target_repo", h("b", {}, name), h("small", {}, "→ 1 issue"))
-      )
+      h("div", { class: "dw-card dw-wk", style: { top: `${WK0 + i * WKG}px` } }, h("div", { class: "dw-file" }, "sbom-auditor", role("worker")), h("div", { class: "dw-tgt" }, "target_repo", h("b", {}, name), h("small", {}, "→ 1 issue")))
     );
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
@@ -24006,8 +24087,24 @@
     const NAMES = ["web", "api", "docs", "cli", "sdk", "ops", "auth", "ui"];
     const TOTAL = ORGS.length * NAMES.length;
     const LOOPS = [
-      { n: 10, tag: "v1.8", ok: "v1.9", name: "gh cao update", what: "Bump gh-aw-version in cao.json · recompile every lock · ship one atomic revision", res: "+10 healthy · one revision", msg: "One version bump recompiles 10 repos in a single revision" },
-      { n: 4, tag: "drift", ok: "lock", name: "Integrity drift", what: "Compare each lock file with its source · flag and recompile what drifted", res: "+4 healthy · locks match source", msg: "A drift check puts 4 stray lock files back in sync" },
+      {
+        n: 10,
+        tag: "v1.8",
+        ok: "v1.9",
+        name: "gh cao update",
+        what: "Bump gh-aw-version in cao.json · recompile every lock · ship one atomic revision",
+        res: "+10 healthy · one revision",
+        msg: "One version bump recompiles 10 repos in a single revision",
+      },
+      {
+        n: 4,
+        tag: "drift",
+        ok: "lock",
+        name: "Integrity drift",
+        what: "Compare each lock file with its source · flag and recompile what drifted",
+        res: "+4 healthy · locks match source",
+        msg: "A drift check puts 4 stray lock files back in sync",
+      },
       { n: 4, tag: "fail", ok: "issue", name: "Failure investigator", what: "Cluster failed runs by signature · one issue per root cause", res: "+4 healthy · 4 failures, 1 issue", msg: "4 failing repos fold into one root-cause issue" },
       { n: 5, tag: "heavy", ok: "lean", name: "Token optimizer", what: "Audit spend · propose a smaller model or fewer turns", res: "+5 healthy · smaller model, fewer turns", msg: "A token audit trims the 5 heaviest workflows" },
     ];
@@ -24145,14 +24242,7 @@
           kind: "yaml",
           file: ".github/workflows/aw-failure-investigator.md",
           first: 50,
-          lines: [
-            "  close-issue:",
-            "    target: \"*\"",
-            "    required-labels: [agentic-workflows]",
-            "    required-title-prefix: \"[aw]\"",
-            "    state-reason: duplicate",
-            "    max: 100",
-          ],
+          lines: ["  close-issue:", '    target: "*"', "    required-labels: [agentic-workflows]", '    required-title-prefix: "[aw]"', "    state-reason: duplicate", "    max: 100"],
           mark: [50, 53, 54],
           note: "gh-aw's own failure investigator closes repeated [aw] failure issues as duplicates of the open tracking issue, so each root cause stays one issue; the fleet and its other loops on the slide are the illustrative gh cao prototype.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/aw-failure-investigator.md?plain=1#L50-L55",
@@ -24453,12 +24543,7 @@
     const el = h(
       "section",
       { class: "slide oql s0", "--lg": "#56d4dd" },
-      h(
-        "div",
-        { class: "slide-head" },
-        h("div", { class: "kicker" }, "gh cao · research prototype · ops data for agents"),
-        h("h2", {}, letters("Agents find your costliest workflow "), h("br"), letters("in one read-only query", "l-grad"))
-      ),
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "gh cao · research prototype · ops data for agents"), h("h2", {}, letters("Agents find your costliest workflow "), h("br"), letters("in one read-only query", "l-grad"))),
       ask,
       chart,
       h("div", { class: "oql-cap" }, h("b", {}, "ILLUSTRATIVE"), " · synthetic workflows and AI Credits · gh cao is a research prototype")
@@ -24503,7 +24588,7 @@
             "description: Daily optimizer that identifies a high-AIC agentic workflow, audits its runs, and recommends efficiency improvements including inline sub-agent refactors when warranted",
             "on:",
             "  schedule:",
-            "    - cron: \"daily around 14:00 on weekdays\"",
+            '    - cron: "daily around 14:00 on weekdays"',
             "  workflow_dispatch:",
           ],
           mark: [2, 5],
@@ -24876,12 +24961,36 @@
       `<g data-on="1"><text class="k" x="110" y="128" text-anchor="middle" style="fill:#79c0ff">id-token: write</text></g>` +
       `<g data-on="0"><rect class="bx" x="1450" y="70" width="250" height="450" rx="14"/><text class="t" x="1575" y="292" text-anchor="middle">Azure service</text><text x="1575" y="322" text-anchor="middle">model · data · tools</text></g>` +
       // federated route
-      card(300, 75, 380, 170, "GitHub OIDC token", [["iss", "GitHub Actions"], ["sub", "repo:…:ref (exact)"], ["aud", "api://AzureADTokenExchange"]], 1) +
+      card(
+        300,
+        75,
+        380,
+        170,
+        "GitHub OIDC token",
+        [
+          ["iss", "GitHub Actions"],
+          ["sub", "repo:…:ref (exact)"],
+          ["aud", "api://AzureADTokenExchange"],
+        ],
+        1
+      ) +
       `<g class="hot" data-on="2"><rect class="bx" x="740" y="75" width="330" height="170" rx="14"/><text class="t" x="762" y="115">Microsoft Entra ID</text></g>` +
       check(158, "issuer", 0.4) +
       check(190, "exact subject", 0.75) +
       check(222, "audience", 1.1) +
-      card(1120, 75, 270, 170, "Azure token", [["", "short-lived"], ["", "scope …/.default"]], 2, ' data-d="1.6"') +
+      card(
+        1120,
+        75,
+        270,
+        170,
+        "Azure token",
+        [
+          ["", "short-lived"],
+          ["", "scope …/.default"],
+        ],
+        2,
+        ' data-d="1.6"'
+      ) +
       wire("M220 160 H300", 1, 0) +
       wire("M680 160 H740", 2, 0.1) +
       wire("M1070 160 H1120", 2, 1.35) +
@@ -25088,14 +25197,18 @@
     const el = h(
       "section",
       { class: "slide whg" },
+      h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "ILLUSTRATIVE · synthetic Jira deliveries"), h("h2", {}, letters("Outside events arrive "), h("br"), letters("verified, batched and "), letters("untrusted", "l-grad"))),
+      svg,
       h(
         "div",
-        { class: "slide-head" },
-        h("div", { class: "kicker" }, "ILLUSTRATIVE · synthetic Jira deliveries"),
-        h("h2", {}, letters("Outside events arrive "), h("br"), letters("verified, batched and "), letters("untrusted", "l-grad"))
-      ),
-      svg,
-      h("div", { class: "xcap" }, h("b", {}, "gh-aw ships:"), h("span", {}, "the subscription"), h("span", {}, "the compiled route"), h("span", {}, "provenance and admission jobs"), h("b", {}, "You deploy:"), h("span", {}, "the receiver, its App, signature checks"))
+        { class: "xcap" },
+        h("b", {}, "gh-aw ships:"),
+        h("span", {}, "the subscription"),
+        h("span", {}, "the compiled route"),
+        h("span", {}, "provenance and admission jobs"),
+        h("b", {}, "You deploy:"),
+        h("span", {}, "the receiver, its App, signature checks")
+      )
     );
     slides.push({
       id: "webhook-gateway",
@@ -25300,7 +25413,6 @@
         mark: [103, 107, 110],
         note: "The OpenTelemetry reference: with GH_AW_DEFAULT_OTLP_* set at repository or organisation level, workflows without their own observability.otlp still export telemetry.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/open-telemetry.mdx?plain=1#L101-L110",
-      
       },
       notes:
         "What: An illustrative, stepped diagram with synthetic runs and credits. Every run records spans locally (otel.jsonl). An observability.otlp endpoint in one workflow's frontmatter streams its spans over OTLP/HTTP (the OpenTelemetry Protocol) to a collector you run; an organisation default, GH_AW_DEFAULT_OTLP_ENDPOINT plus GH_AW_DEFAULT_OTLP_HEADERS, covers every workflow without its own config, and otlp: false opts out. Header secrets are masked.\nWhy: Agent spans carry AI credits (gh-aw.aic), so your own backend can chart cost per workflow and alert on spikes. A collector outage never fails a run; a default endpoint without headers fails the agent job visibly. Defaults are cooperative, not locked policy.\nWhen: Set the organisation default before you scale past a handful of workflows.",
@@ -25468,7 +25580,16 @@
       { class: "slide asb" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Declared at compile · used at run · pinned to the lock that ran"), h("h2", {}, letters("SBOM and "), letters("AgBOM", "l-grad"))),
       svg,
-      h("div", { class: "xcap" }, h("b", {}, "Opt in:"), h("span", {}, "gh aw compile --sbom"), h("span", {}, "gh aw audit <run>"), h("span", {}, "CycloneDX 1.7 SBOM"), h("span", {}, "ACS Inspect AgBOM"), h("span", {}, "NIST SSDF evidence"))
+      h(
+        "div",
+        { class: "xcap" },
+        h("b", {}, "Opt in:"),
+        h("span", {}, "gh aw compile --sbom"),
+        h("span", {}, "gh aw audit <run>"),
+        h("span", {}, "CycloneDX 1.7 SBOM"),
+        h("span", {}, "ACS Inspect AgBOM"),
+        h("span", {}, "NIST SSDF evidence")
+      )
     );
     slides.push({
       group: "enterprise",
@@ -26638,15 +26759,7 @@
           kind: "yaml",
           file: ".github/workflows/issue-monster.md",
           first: 546,
-          lines: [
-            "safe-outputs:",
-            "  assign-to-agent:",
-            "    name: copilot",
-            "    allowed: [copilot]",
-            "    required-labels: [cookie]",
-            "    max: 3",
-            "    target: \"*\"",
-          ],
+          lines: ["safe-outputs:", "  assign-to-agent:", "    name: copilot", "    allowed: [copilot]", "    required-labels: [cookie]", "    max: 3", '    target: "*"'],
           mark: [547, 550, 551],
           note: "Issue Monster hands at most three cookie-labelled issues per run to Copilot.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552",
@@ -27233,8 +27346,8 @@
           "",
           "### Affected code",
           "- `pkg/parser/remote_download_file.go`",
-          "  - `downloadFileViaGit` L321: `exec.CommandContext(ctx, \"git\", \"archive\", \"--remote=\"+repoURL, ref, path)`",
-          "  - `downloadFileViaGitClone` L408: `exec.CommandContext(ctx, \"git\", \"-C\", tmpDir, \"checkout\", ref)`",
+          '  - `downloadFileViaGit` L321: `exec.CommandContext(ctx, "git", "archive", "--remote="+repoURL, ref, path)`',
+          '  - `downloadFileViaGitClone` L408: `exec.CommandContext(ctx, "git", "-C", tmpDir, "checkout", ref)`',
           "- `pkg/parser/remote_resolve_sha.go`",
         ],
         mark: [7],
@@ -27250,7 +27363,7 @@
             "          CORE=20",
             "          ROTATING=20",
             "          DAY=$((10#$(date -u +%j)))",
-            "          TOTAL=$(wc -l < \"$RANKED\")",
+            '          TOTAL=$(wc -l < "$RANKED")',
           ],
           mark: [80, 81, 82],
           note: "A deterministic step scopes each run to the 20 highest-risk files plus 20 from a window that rotates daily, so coverage accumulates across runs.",
@@ -27740,13 +27853,7 @@
           kind: "yaml",
           file: ".github/workflows/go-logger.md",
           first: 59,
-          lines: [
-            "    while IFS= read -r rel; do",
-            "      [ -f \"$rel\" ] || continue",
-            "      if ! grep -q \"var log = logger.New\" \"$rel\"; then",
-            "        echo \"$rel\" >> \"$files_needing_logger\"",
-            "      fi",
-          ],
+          lines: ["    while IFS= read -r rel; do", '      [ -f "$rel" ] || continue', '      if ! grep -q "var log = logger.New" "$rel"; then', '        echo "$rel" >> "$files_needing_logger"', "      fi"],
           mark: [61],
           note: "The Go Logger manifest flags a file as needing a logger unless it contains the literal var log = logger.New, so files with named loggers never count as logged.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63",
@@ -28104,7 +28211,7 @@
           first: 214,
           lines: [
             "Look for:",
-            "- Review comments mentioning specific Go constructs (e.g. \"forgot defer\", \"ignored error\", \"nil check\", \"context not passed\")",
+            '- Review comments mentioning specific Go constructs (e.g. "forgot defer", "ignored error", "nil check", "context not passed")',
             "- Bug reports that could have been caught by a linter",
             "- Discussions about code quality, linting, or static analysis",
             "- Repeating patterns mentioned across multiple threads",
@@ -29844,16 +29951,7 @@
           kind: "yaml",
           file: ".github/workflows/delight.md",
           first: 25,
-          lines: [
-            "safe-outputs:",
-            "  create-issue:",
-            "    title-prefix: \"[delight] \"",
-            "    expires: 2d",
-            "    labels:",
-            "    - delight",
-            "    - cookie",
-            "    max: 1",
-          ],
+          lines: ["safe-outputs:", "  create-issue:", '    title-prefix: "[delight] "', "    expires: 2d", "    labels:", "    - delight", "    - cookie", "    max: 1"],
           mark: [28, 31, 32],
           note: "At most one cookie-labelled issue per run, and it expires after two days.",
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32",
@@ -30096,7 +30194,7 @@
           first: 231,
           lines: [
             "For each device viewport, use playwright-cli to:",
-            "- Open browser with `--config \"${{ github.workspace }}/.playwright/cli.config.json\"` once per run",
+            '- Open browser with `--config "${{ github.workspace }}/.playwright/cli.config.json"` once per run',
             "- Set viewport size and navigate to `http://localhost:4321/gh-aw/`",
             "- Take screenshots and run accessibility audits",
             "- Test interactions (navigation, search, buttons)",

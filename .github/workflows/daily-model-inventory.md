@@ -358,6 +358,8 @@ steps:
       echo "Downloaded models.dev API index to $OUT/api.json"
 
   - name: Merge artifacts into combined inventory
+    network:
+      allowed: []
     shell: bash
     run: |
       INVENTORY="/tmp/gh-aw/agent/model-inventory/inventory.json"

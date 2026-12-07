@@ -140,6 +140,8 @@ steps:
       echo "Downloaded $count firewall-enabled workflow runs"
 
   - name: Select bounded security audit candidates
+    network:
+      allowed: []
     env:
       CURRENT_RUN_ID: ${{ github.run_id }}
     run: |
