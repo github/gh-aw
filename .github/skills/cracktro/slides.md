@@ -2625,6 +2625,7 @@ techniques: flow-diagram, bar-chart
 composition: single
 animation: staged-transition, ambient
 devices: annotation, highlight, direct-labels, reference-line, evidence-drill
+continuity: keeps the band's flow-diagram vocabulary but reverses direction: telemetry leaves for your collector where the webhook map showed events arriving
 
 ### One trace id follows a task across three repositories and a rerun {#distributed-tracing}
 
