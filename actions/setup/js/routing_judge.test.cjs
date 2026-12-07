@@ -12,7 +12,8 @@ const model = "gpt-6-luna";
 const systemOneModel = "microsoft-decision-1-1";
 const timestamp = "2026-12-02T18:00:00Z";
 const passingOutput = { items: [{ type: "noop", message: "ALPHA.MODEL-2" }], errors: [] };
-let root, fetch, getContent, restoreModels;
+const historyHead = "1234567890abcdef1234567890abcdef12345678";
+let root, fetch, getContent, getRef, restoreModels;
 
 const stage = (file, value) => fs.writeFileSync(path.join(root, file), typeof value === "string" ? value : JSON.stringify(value));
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
@@ -80,7 +81,8 @@ beforeEach(() => {
   });
   fetch = vi.fn(response);
   vi.stubGlobal("fetch", fetch);
-  vi.stubGlobal("github", { rest: { repos: { getContent } } });
+  getRef = vi.fn(async () => ({ data: { object: { sha: historyHead } } }));
+  vi.stubGlobal("github", { rest: { git: { getRef }, repos: { getContent } } });
   vi.stubGlobal("context", { repo: { owner: "octo", repo: "example" } });
   vi.stubGlobal("core", { info: vi.fn(), warning: vi.fn() });
   for (const [key, value] of Object.entries({
@@ -125,6 +127,7 @@ it("asks only the fake-pass question without reading history or logs on a passin
   expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/systemone");
   expect(request().model).toBe(systemOneModel);
   expect(questionOf()).toMatchObject({ name: "routing_quality", instructions: expect.stringContaining("Answer NO only for a clear fake pass") });
+  expect(getRef).not.toHaveBeenCalled();
   expect(getContent).not.toHaveBeenCalled();
   for (const file of ["agent-session.jsonl", "agent-stdio.log", "agent-errors.jsonl"]) {
     expect(fs.readFileSync).not.toHaveBeenCalledWith(`/tmp/gh-aw/${file}`, "utf8");
@@ -159,9 +162,10 @@ it("asks only the environment question on a failed job and bills one request", a
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.lastCall[0]).toBe("https://example.invalid/v1/systemone");
   expect(questionOf()).toMatchObject({ name: "routing_environment" });
+  expect(getRef).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: "heads/memory/adaptive-routing/triage" });
   expect(getContent).toHaveBeenCalledTimes(2);
-  expect(getContent).toHaveBeenNthCalledWith(1, { owner: "octo", repo: "example", ref: "memory/adaptive-routing/triage", path: "state.json" });
-  expect(getContent).toHaveBeenNthCalledWith(2, { owner: "octo", repo: "example", ref: "memory/adaptive-routing/triage", path: "runs.jsonl" });
+  expect(getContent).toHaveBeenNthCalledWith(1, { owner: "octo", repo: "example", ref: historyHead, path: "state.json" });
+  expect(getContent).toHaveBeenNthCalledWith(2, { owner: "octo", repo: "example", ref: historyHead, path: "runs.jsonl" });
   const environment = input();
   expect(environment).toMatchObject({
     instructions: expect.stringContaining("Summarize Model B and Model A."),
@@ -210,7 +214,7 @@ it("treats comparison history as empty until v3 is established when state.json i
 
   await main();
 
-  expect(getContent).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: "memory/adaptive-routing/triage", path: "state.json" });
+  expect(getContent).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: historyHead, path: "state.json" });
   expect(input().recent_runs).toEqual([]);
 });
 
@@ -393,11 +397,11 @@ it("does not ask when workflow evals already marked the job not evaluated", asyn
   expect(cost()).toBe(0);
 });
 
-it("uses no history on 404 and records a refusal as UNKNOWN", async () => {
-  getContent.mockRejectedValueOnce({ status: 404 });
+it("uses no history when the branch is absent and records a refusal as UNKNOWN", async () => {
+  getRef.mockRejectedValueOnce({ status: 404 });
   fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ model: "microsoft-decision-1.1", usage, answers: { routing_environment: { type: "refusal" } } }) });
   await main();
-  expect(getContent).toHaveBeenCalledTimes(1);
+  expect(getContent).not.toHaveBeenCalled();
   expect(input()).toMatchObject({ recent_runs: [], this_run_model: "Model A" });
   expect(rows()).toMatchObject([{ id: "routing_environment", answer: "UNKNOWN", model: systemOneModel }]);
   expect(read("evals_token_usage.jsonl")).toMatchObject({ model: systemOneModel, input_tokens: 100 });

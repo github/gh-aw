@@ -41,8 +41,9 @@ async function readRecentRuns() {
     core.warning("Cannot compare routing history without the current workflow generation");
     return [];
   }
-  const ref = BRANCH_PREFIX + workflow;
   try {
+    const { data: head } = await github.rest.git.getRef({ ...context.repo, ref: `heads/${BRANCH_PREFIX}${workflow}` });
+    const ref = head.object.sha;
     const { data: stateData } = await github.rest.repos.getContent({ ...context.repo, path: STATE_FILE, ref });
     if (!("content" in stateData) || typeof stateData.content !== "string") throw new Error("Missing routing state content");
     const state = JSON.parse(Buffer.from(stateData.content, stateData.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
