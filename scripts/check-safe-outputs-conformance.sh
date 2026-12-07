@@ -4321,6 +4321,329 @@ sys.exit(0 if re.search(pattern, block) else 1)
 }
 check_missing_terminal_suppression
 
+# TYPE-026: create_issue_artifact Handler (Section 7.3 create_issue_artifact, v1.39.4)
+# Experimental opt-in handler: registered and Abort-classified, max bounded to 1-5,
+# issue-only target (no pull requests), POST /issues/{n}/artifacts with API version
+# 2026-03-10, no retry of an indeterminate POST, and compiler-required AI threat detection.
+echo "Running TYPE-026: create_issue_artifact Handler..."
+check_create_issue_artifact_handler() {
+    local handler="actions/setup/js/create_issue_artifact.cjs"
+    local helper="actions/setup/js/issue_artifacts.cjs"
+    local manager="actions/setup/js/safe_output_handler_manager.cjs"
+    local constants="actions/setup/js/constants.cjs"
+    local validators="pkg/workflow/compiler_validators.go"
+    local failed=0
+
+    if [ ! -f "$handler" ] || [ ! -f "$helper" ]; then
+        log_high "TYPE-026: create_issue_artifact handler or helper missing ($handler, $helper)"
+        return
+    fi
+
+    if [ ! -f "$manager" ] || ! grep -qE 'create_issue_artifact: "\./create_issue_artifact\.cjs"' "$manager"; then
+        log_high "TYPE-026: create_issue_artifact is not registered in the handler manager"
+        failed=1
+    elif ! sed -n '/THREAT_WARNING_ABORT_TYPES = new Set(\[/,/\]);/p' "$manager" | grep -q '"create_issue_artifact"'; then
+        log_high "TYPE-026: create_issue_artifact is not classified as an Abort type for warn-mode threat detection"
+        failed=1
+    fi
+
+    if ! grep -qE 'max < 1 \|\| max > 5' "$helper"; then
+        log_high "TYPE-026: create_issue_artifact max is not bounded to 1-5"
+        failed=1
+    fi
+
+    if ! grep -qE 'issue\.pull_request' "$handler"; then
+        log_critical "TYPE-026: create_issue_artifact does not reject pull request targets before attaching artifacts"
+        failed=1
+    fi
+
+    if ! grep -qF 'POST /repos/{owner}/{repo}/issues/{issue_number}/artifacts' "$helper" || ! grep -qE 'X-GitHub-Api-Version.*GITHUB_API_VERSION' "$helper" || ! grep -qE 'GITHUB_API_VERSION = "2026-03-10"' "$constants"; then
+        log_high "TYPE-026: Issue artifact creation does not POST to /issues/{n}/artifacts with API version 2026-03-10"
+        failed=1
+    fi
+
+    local create_fn
+    create_fn=$(sed -n '/^async function createIssueArtifact(/,/^}/p' "$helper")
+    if [ -z "$create_fn" ] || echo "$create_fn" | grep -q 'withRetry'; then
+        log_critical "TYPE-026: Indeterminate create_issue_artifact POST may be retried"
+        failed=1
+    fi
+    if ! grep -qE 'operation_outcome: "indeterminate"' "$handler"; then
+        log_medium "TYPE-026: create_issue_artifact does not report indeterminate POST outcomes"
+        failed=1
+    fi
+
+    if [ ! -f "$validators" ] || ! grep -qF 'create-issue-artifact requires threat detection with an AI engine' "$validators"; then
+        log_high "TYPE-026: Compiler does not require AI-engine threat detection when create-issue-artifact is enabled"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-026: create_issue_artifact is registered, Abort-classified, issue-only, bounded, non-retrying, and gated on threat detection"
+    fi
+}
+check_create_issue_artifact_handler
+
+# TYPE-027: approve_workflow_run Revision-Bound Protected-File Validation (Section 7.3, v1.39.2)
+# Approval MUST require a nonempty run.head_sha, bind every associated PR head to it
+# before reading changed files, fail closed on incomplete or truncated evidence, and
+# re-fetch each PR head after reading files and before the protection decision.
+echo "Running TYPE-027: approve_workflow_run Revision-Bound Protected Files..."
+check_approve_workflow_run_revision_binding() {
+    local handler="actions/setup/js/approve_workflow_run.cjs"
+    local failed=0
+
+    if [ ! -f "$handler" ]; then
+        log_high "TYPE-027: approve_workflow_run handler missing: $handler"
+        return
+    fi
+
+    if ! grep -qE 'typeof runHeadSha !== "string" \|\| runHeadSha === ""' "$handler"; then
+        log_critical "TYPE-027: approve_workflow_run does not require a nonempty run.head_sha"
+        failed=1
+    fi
+
+    if ! grep -qE 'headSha !== runHeadSha' "$handler"; then
+        log_critical "TYPE-027: approve_workflow_run does not bind pull request heads to run.head_sha before file validation"
+        failed=1
+    fi
+
+    if ! grep -qE 'verifiedHeadSha !== runHeadSha' "$handler"; then
+        log_critical "TYPE-027: approve_workflow_run does not re-fetch pull request heads after reading files"
+        failed=1
+    fi
+
+    # Completeness: either a paginated listing checked against changed_files with
+    # rename sources, or pinned recursive trees that reject truncated results.
+    if ! { grep -qE 'previous_filename' "$handler" && grep -qE 'changed_files' "$handler"; } && ! grep -qE 'truncated !== false' "$handler"; then
+        log_critical "TYPE-027: approve_workflow_run does not fail closed on incomplete or truncated changed-file evidence"
+        failed=1
+    fi
+
+    local verify_line protect_line
+    verify_line=$(grep -nE 'verifiedHeadSha !== runHeadSha' "$handler" | head -1 | cut -d: -f1)
+    protect_line=$(grep -nE 'checkFileProtectionPostApply\(files' "$handler" | head -1 | cut -d: -f1)
+    if [ -z "$verify_line" ] || [ -z "$protect_line" ] || [ "$verify_line" -gt "$protect_line" ]; then
+        log_high "TYPE-027: approve_workflow_run head re-verification does not precede the protected-file decision"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "TYPE-027: approve_workflow_run binds protected-file validation to run.head_sha and fails closed on incomplete evidence"
+    fi
+}
+check_approve_workflow_run_revision_binding
+
+# TYPE-028: add_labels Additive Issue-Intent Mutation (Section 7.3 add_labels, v1.39.1)
+# Issue-intent label metadata MUST use the additive GraphQL addLabelsToLabelable mutation,
+# not updateIssue with label merge/recovery.
+echo "Running TYPE-028: add_labels Additive Issue-Intent Mutation..."
+check_add_labels_additive_intent() {
+    local handler="actions/setup/js/add_labels.cjs"
+
+    if [ ! -f "$handler" ]; then
+        log_high "TYPE-028: add_labels handler missing: $handler"
+        return
+    fi
+    if ! grep -qE 'addLabelsToLabelable\(input:' "$handler"; then
+        log_high "TYPE-028: add_labels issue-intent metadata does not use the additive addLabelsToLabelable mutation"
+    elif grep -qE '\bupdateIssue\(input:' "$handler"; then
+        log_high "TYPE-028: add_labels still applies labels through the non-additive updateIssue mutation"
+    else
+        log_pass "TYPE-028: add_labels issue-intent metadata uses the additive addLabelsToLabelable mutation"
+    fi
+}
+check_add_labels_additive_intent
+
+# SEC-015: Discussion Target Policy (Section 7.3 update_discussion/close_discussion, v1.39.4)
+# Only target "*" honors message discussion_number (and temporary-ID deferral);
+# triggering targets use the shared invocation-context resolver and are frozen
+# before external authorization; egress rejects triggering ops without context.
+echo "Running SEC-015: Discussion Target Policy..."
+check_discussion_target_policy() {
+    local helpers="actions/setup/js/update_context_helpers.cjs"
+    local manager="actions/setup/js/safe_output_handler_manager.cjs"
+    local backend="actions/setup/js/safe_outputs_handlers.cjs"
+    local failed=0
+
+    local resolver
+    resolver=$(sed -n '/^function resolveDiscussionTarget(/,/^}/p' "$helpers" 2>/dev/null)
+    if [ -z "$resolver" ]; then
+        log_critical "SEC-015: Shared resolveDiscussionTarget missing from $helpers"
+        return
+    fi
+
+    # discussion_number may only be read in the wildcard branch.
+    local non_wildcard
+    non_wildcard=$(echo "$resolver" | awk '/if \(target === "\*"\)/{skip=1} skip&&/^  }$/{skip=0; next} !skip{print}')
+    if echo "$non_wildcard" | grep -q 'discussion_number'; then
+        log_critical "SEC-015: Fixed or triggering discussion targets honor message discussion_number"
+        failed=1
+    fi
+    if ! echo "$resolver" | grep -q 'resolveInvocationContext(' || ! echo "$resolver" | grep -q 'discussionTarget'; then
+        log_high "SEC-015: Triggering discussion target does not use the shared invocation-context resolver and frozen snapshot"
+        failed=1
+    fi
+
+    local h
+    for h in update_discussion close_discussion; do
+        if ! grep -q 'resolveDiscussionTarget(' "actions/setup/js/$h.cjs" 2>/dev/null; then
+            log_high "SEC-015: $h does not use the shared discussion target policy"
+            failed=1
+        fi
+    done
+
+    if ! grep -qE 'if \(configuredTarget !== "\*"\) return \[\];' "$manager" || ! grep -qE 'discussion_target: discussionTarget' "$manager"; then
+        log_high "SEC-015: Handler manager does not restrict discussion temporary-ID deferral to wildcard targets or freeze triggering resolution"
+        failed=1
+    fi
+
+    if ! grep -qE "configure (update|close)-discussion: target: '\*'" "$backend"; then
+        log_medium "SEC-015: MCP egress does not reject triggering discussion operations without discussion context"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "SEC-015: Discussion handlers honor message targets only for wildcard and freeze triggering resolution"
+    fi
+}
+check_discussion_target_policy
+
+# SEC-016: dispatch_repository Destination Authorization (Section 7.3 dispatch_repository, v1.39.4)
+# Destinations MUST be concrete owner/repo slugs authorized case-insensitively against the
+# configured repository plus allowed_repositories, failing closed with E001/E004; aw_context
+# MUST be compiler-managed and not replaceable by agent inputs.
+echo "Running SEC-016: dispatch_repository Destination Authorization..."
+check_dispatch_repository_authorization() {
+    local handler="actions/setup/js/dispatch_repository.cjs"
+    local failed=0
+
+    if [ ! -f "$handler" ]; then
+        log_high "SEC-016: dispatch_repository handler missing: $handler"
+        return
+    fi
+    if ! grep -qE 'validateTargetRepo\(targetRepoSlug\.toLowerCase\(\)' "$handler"; then
+        log_critical "SEC-016: dispatch_repository does not authorize destinations case-insensitively before dispatch"
+        failed=1
+    fi
+    if ! grep -qE 'E004: \$\{repoValidation\.error\}' "$handler"; then
+        log_high "SEC-016: Unauthorized dispatch destinations do not fail with E004"
+        failed=1
+    fi
+    if ! grep -qE 'Invalid repository slug' "$handler"; then
+        log_high "SEC-016: Malformed dispatch destination slugs are not rejected with E001"
+        failed=1
+    fi
+    if ! grep -qE 'clientPayload\["aw_context"\] = buildAwContext\(\)' "$handler"; then
+        log_high "SEC-016: dispatch_repository does not inject compiler-managed aw_context over agent inputs"
+        failed=1
+    fi
+
+    local auth_line dispatch_line
+    auth_line=$(grep -nE 'validateTargetRepo\(' "$handler" | head -1 | cut -d: -f1)
+    dispatch_line=$(grep -nE 'createDispatchEvent' "$handler" | head -1 | cut -d: -f1)
+    if [ -z "$auth_line" ] || [ -z "$dispatch_line" ] || [ "$auth_line" -gt "$dispatch_line" ]; then
+        log_critical "SEC-016: dispatch_repository repository authorization does not precede createDispatchEvent"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "SEC-016: dispatch_repository authorizes concrete destinations case-insensitively and fails closed"
+    fi
+}
+check_dispatch_repository_authorization
+
+# SEC-017: Runtime Secret Publication Boundary (Section 9, v1.39.0)
+# Covered reports, manifests, summaries, and diagnostics MUST reuse redact_secrets.cjs,
+# which MUST treat GitHub App installation tokens as variable-length (classic and
+# stateless ghs_ forms with dots, underscores, and hyphens).
+echo "Running SEC-017: Runtime Secret Publication Boundary..."
+check_runtime_secret_publication_boundary() {
+    local shared="actions/setup/js/redact_secrets.cjs"
+    local failed=0
+
+    if [ ! -f "$shared" ]; then
+        log_critical "SEC-017: Shared redaction runtime missing: $shared"
+        return
+    fi
+    if ! grep -qE 'ghs_\[0-9A-Za-z\._-\]' "$shared"; then
+        log_high "SEC-017: Shared redaction does not cover stateless GitHub App installation tokens"
+        failed=1
+    fi
+
+    local consumer
+    for consumer in safe_output_manifest safe_output_summary diagnostic_sanitization pi_provider_error durable_files; do
+        if [ -f "actions/setup/js/$consumer.cjs" ] && ! grep -qF 'require("./redact_secrets.cjs")' "actions/setup/js/$consumer.cjs"; then
+            log_high "SEC-017: $consumer.cjs does not reuse the shared redact_secrets.cjs matcher"
+            failed=1
+        fi
+    done
+
+    if [ $failed -eq 0 ]; then
+        log_pass "SEC-017: Covered publication paths reuse the shared redaction runtime, including stateless installation tokens"
+    fi
+}
+check_runtime_secret_publication_boundary
+
+# INT-004: Email Autolink Neutralization (Section 9 S2-S3, v1.38.1)
+# Sanitization MUST replace @ with (at) in bare and angle-bracketed email autolinks,
+# regardless of mention mode or domain allowlist, preserving HTTPS destinations.
+echo "Running INT-004: Email Autolink Neutralization..."
+check_email_autolink_neutralization() {
+    local core="actions/setup/js/sanitize_content_core.cjs"
+    local failed=0
+
+    if [ ! -f "$core" ]; then
+        log_high "INT-004: Sanitizer core missing: $core"
+        return
+    fi
+    if ! grep -qF '"(at)"' "$core"; then
+        log_critical "INT-004: Sanitizer does not neutralize email autolinks by replacing @ with (at)"
+        failed=1
+    fi
+    if ! grep -qE 'function (isEmailAutolinkAt|angleBracketEmailStart)\(' "$core"; then
+        log_high "INT-004: Sanitizer does not detect bare and angle-bracketed GFM email autolinks"
+        failed=1
+    fi
+    if ! grep -rqE 'example\.(com|invalid)' actions/setup/js/sanitize_content*.test.cjs 2>/dev/null || ! grep -rqF '(at)' actions/setup/js/sanitize_content*.test.cjs 2>/dev/null; then
+        log_medium "INT-004: No sanitizer regression tests cover email autolink neutralization"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "INT-004: Bare and angle-bracketed email autolinks are neutralized with (at)"
+    fi
+}
+check_email_autolink_neutralization
+
+# CFG-002: create-pull-request Caution Review Credentials (Section 7.3 create_pull_request, v1.39.4)
+# Optional review credentials MUST configure exactly one of github-token or github-app and
+# be used only for the automated REQUEST_CHANGES caution review; unavailable configured
+# credentials MUST fail rather than fall back silently.
+echo "Running CFG-002: create-pull-request Caution Review Credentials..."
+check_caution_review_credentials() {
+    local validation="pkg/workflow/safe_outputs_validation.go"
+    local handler="actions/setup/js/create_pull_request.cjs"
+    local failed=0
+
+    if [ ! -f "$validation" ] || ! grep -qE 'hasToken == \(review\.GitHubApp != nil\)' "$validation"; then
+        log_high "CFG-002: Compiler does not require exactly one of review.github-token or review.github-app"
+        failed=1
+    fi
+    if [ ! -f "$handler" ] || ! grep -qF 'Configured caution review credentials are unavailable' "$handler"; then
+        log_high "CFG-002: Configured caution review credentials do not fail closed when unavailable"
+        failed=1
+    elif ! grep -qE 'reviewClient\.rest\.pulls\.createReview\(requestChangesParams\)' "$handler"; then
+        log_high "CFG-002: Caution REQUEST_CHANGES review is not published with the review identity"
+        failed=1
+    fi
+
+    if [ $failed -eq 0 ]; then
+        log_pass "CFG-002: Caution review credentials are exclusive, scoped to REQUEST_CHANGES, and fail closed"
+    fi
+}
+check_caution_review_credentials
+
 # Summary
 echo ""
 echo "=================================================="
