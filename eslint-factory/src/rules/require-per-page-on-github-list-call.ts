@@ -30,10 +30,32 @@ function destructuredProperty(identifier: TSESTree.Identifier, sourceCode: TSESL
   return name ? { name, init: def.node.init } : null;
 }
 
-function isRest(node: TSESTree.Expression, sourceCode: TSESLint.SourceCode): boolean {
+function isRest(node: TSESTree.Expression, sourceCode: TSESLint.SourceCode, seen = new Set<TSESLint.Scope.Variable>()): boolean {
+  node = unwrap(node);
   if (node.type === "MemberExpression") return memberName(node) === "rest";
   if (node.type !== "Identifier") return false;
-  return destructuredProperty(node, sourceCode)?.name === "rest";
+  if (destructuredProperty(node, sourceCode)?.name === "rest") return true;
+  const variable = ASTUtils.findVariable(sourceCode.getScope(node), node);
+  const def = variable?.defs[0];
+  if (
+    !variable ||
+    seen.has(variable) ||
+    variable.defs.length !== 1 ||
+    def?.type !== "Variable" ||
+    def.parent.kind !== "const" ||
+    def.node.id.type !== "Identifier" ||
+    !def.node.init ||
+    variable.references.some(ref => !ref.init && ref.isWrite())
+  )
+    return false;
+  seen.add(variable);
+  return isRest(def.node.init, sourceCode, seen);
+}
+
+function isPaginate(callee: TSESTree.Expression): boolean {
+  if (callee.type !== "MemberExpression") return false;
+  const name = memberName(callee);
+  return name === "paginate" || (name === "iterator" && callee.object.type === "MemberExpression" && memberName(callee.object) === "paginate");
 }
 
 function isRestListCallee(callee: TSESTree.Node | undefined, sourceCode: TSESLint.SourceCode): string | null {
@@ -139,7 +161,7 @@ export const requirePerPageOnGithubListCallRule = createRule({
           const parent = use.parent;
           if (parent?.type === "SpreadElement" && parent.parent.type === "ObjectExpression") return false;
           if (parent?.type !== "CallExpression") return true;
-          const paginate = checkPaginate && parent.callee.type === "MemberExpression" && ASTUtils.getPropertyName(parent.callee) === "paginate";
+          const paginate = checkPaginate && isPaginate(parent.callee);
           const index = paginate ? 1 : 0;
           return parent.arguments[index] !== use || !isRestListCallee(paginate ? parent.arguments[0] : parent.callee, context.sourceCode);
         })
@@ -150,7 +172,7 @@ export const requirePerPageOnGithubListCallRule = createRule({
 
     return {
       CallExpression(node: TSESTree.CallExpression) {
-        const paginate = checkPaginate && node.callee.type === "MemberExpression" && ASTUtils.getPropertyName(node.callee) === "paginate";
+        const paginate = checkPaginate && isPaginate(node.callee);
         if (!paginate && node.arguments.length === 0) return;
         const method = isRestListCallee(paginate ? node.arguments[0] : node.callee, context.sourceCode);
         if (!method || nonPaginatedRestListMethods.has(method)) return;
