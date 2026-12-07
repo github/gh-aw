@@ -2,6 +2,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -9,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/github/gh-aw/actions/setup"
 	"github.com/github/gh-aw/pkg/jsonutil"
 	"github.com/github/gh-aw/pkg/logger"
 )
@@ -39,8 +41,8 @@ var BuiltinGraderRegistry = []BuiltinGraderMeta{
 	{ID: "working-set-rebuild-factor", Name: "Working-Set Rebuild Factor", Description: "Cumulative input tokens divided by peak invocation input tokens", Unit: "factor", Direction: "lower_is_better", Min: new(1.0)},
 	{ID: "context-growth", Name: "Context Growth", Description: "Ratio of total tokens to first-request tokens", Unit: "factor", Direction: "lower_is_better"},
 	{ID: "artifact-production", Name: "Artifact Production", Description: "Count of outputs/artifacts produced by the agent", Unit: "count", Direction: "higher_is_better"},
-	// Opt-in trajectory analyses use projections of the unified session and
-	// report unavailable when the required evidence is absent.
+	// Trajectory analyses use projections of the unified session and report
+	// unavailable when the required evidence is absent.
 	{ID: "policy-near-miss", Name: "Policy Near-Miss Rate", Description: "Fraction of successful traces that left guard or policy objectives unsatisfied", Unit: "ratio", Direction: "lower_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "skill-constraint-coverage", Name: "Skill Constraint Coverage", Description: "Fraction of configured skill constraints that were exercised and passed", Unit: "ratio", Direction: "higher_is_better", Min: new(0.0), Max: new(1.0)},
 	{ID: "exploration-error", Name: "Exploration Error", Description: "Unmet objectives attributable to insufficient search", Unit: "ratio", Direction: "lower_is_better", Min: new(0.0), Max: new(1.0)},
@@ -133,6 +135,7 @@ var builtinGraderMetaByID = func() map[string]*BuiltinGraderMeta {
 // GraderDefinition represents a single grader entry in the graders map.
 type GraderDefinition struct {
 	ID          string         // grader identifier (must be unique)
+	Explicit    bool           // declared in workflow frontmatter rather than implicitly enabled
 	Enabled     *bool          // explicit enable/disable; nil means use default (true for built-ins)
 	Name        string         // human-readable name (defaults from registry for built-ins)
 	Description string         // description of the metric
@@ -205,11 +208,21 @@ func (gc *GradersConfig) CustomGraderIDs() []string {
 	return ids
 }
 
-// DefaultGraderIDs contains only linear-time built-ins. Trajectory analyses that
-// need reference data or potentially quadratic work must be explicitly enabled.
-var DefaultGraderIDs = []string{
-	"tool-success-rate", "tool-failure-count", "retries", "loops", "trajectory-efficiency",
-	"execution-step-count", "execution-duration", "working-set-rebuild-factor", "context-growth", "artifact-production",
+// DefaultGraderIDs is the ordered runtime allowlist. Graders requiring a
+// reference or workflow-specific configuration remain opt-in.
+var DefaultGraderIDs, defaultGraderLoadErr = loadDefaultGraderIDs()
+
+func loadDefaultGraderIDs() ([]string, error) {
+	var ids []string
+	if err := json.Unmarshal(setup.DefaultGraders, &ids); err != nil {
+		return nil, fmt.Errorf("decode embedded grader defaults: %w", err)
+	}
+	for _, id := range ids {
+		if builtinGraderMetaByID[id] == nil {
+			return nil, fmt.Errorf("embedded grader defaults reference unknown built-in %q", id)
+		}
+	}
+	return ids, nil
 }
 
 // graderIDPattern validates grader IDs: lowercase alphanumeric + hyphens, 1-64 chars.
@@ -233,6 +246,9 @@ var graderIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 //	  tool-success-rate:
 //	    threshold: 0.95
 func (c *Compiler) parseGradersFromFrontmatter(frontmatter map[string]any) (*GradersConfig, error) { //nolint:largefunc
+	if defaultGraderLoadErr != nil {
+		return nil, defaultGraderLoadErr
+	}
 	raw := frontmatter["graders"]
 	cfg := &GradersConfig{
 		Graders: make(map[string]*GraderDefinition),
@@ -274,6 +290,7 @@ func (c *Compiler) parseGradersFromFrontmatter(frontmatter map[string]any) (*Gra
 			def.Name = "Operational Value"
 			def.Direction = "higher_is_better"
 		}
+		def.Explicit = true
 		if entryRaw == nil {
 			if !isBuiltin {
 				if id == "operational-value" {

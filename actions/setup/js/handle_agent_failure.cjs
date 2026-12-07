@@ -53,7 +53,7 @@ const { collectUnifiedSession, isModelEndpointMismatchData } = require("./unifie
 const { validateSessionFileHeader } = require("./unified_session_render.cjs");
 const { isTaskCompleteRegistrationIssue, hasAgentTerminalReasonCompleted, shouldIgnoreTaskCompleteRegistrationReports } = require("./load_agent_output.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
-const { holdNotice, routingJudgeAnswers, selectionReceipt } = require("./push_routing_history.cjs");
+const { routingJudgeAnswers } = require("./push_routing_history.cjs");
 const fs = require("fs");
 const https = require("https");
 const path = require("path");
@@ -526,18 +526,13 @@ const ROUTING_JUDGE_FAILURE_NOTES = Object.freeze({
   NO: "The routing judge thinks this failure came from the model, not the workflow.",
 });
 
-/** @param {unknown[]} events @param {string} workflowID @param {string} [agentConclusion] @returns {ReportBlock[]} */
-function buildAdaptiveRoutingContext(events, workflowID, agentConclusion = "") {
-  /** @type {ReportBlock[]} */
-  const children = [];
-  const notice = holdNotice(selectionReceipt(events), workflowID);
-  if (notice) children.push(notice);
-  if (agentConclusion === "failure") {
-    const answer = routingJudgeAnswers(events).get(ROUTING_ENVIRONMENT_ID);
-    const sentence = answer && Object.hasOwn(ROUTING_JUDGE_FAILURE_NOTES, answer) ? ROUTING_JUDGE_FAILURE_NOTES[answer] : "";
-    if (sentence) children.push({ type: "paragraph", children: [{ type: "text", value: sentence, agentTainted: false }], agentTainted: false });
-  }
-  return children.length ? [{ type: "alert", kind: "NOTE", children, agentTainted: false }] : [];
+/** @param {unknown[]} events @param {string} [agentConclusion] @returns {ReportBlock[]} */
+function buildAdaptiveRoutingContext(events, agentConclusion = "") {
+  if (agentConclusion !== "failure") return [];
+  const answer = routingJudgeAnswers(events).get(ROUTING_ENVIRONMENT_ID);
+  const sentence = answer && Object.hasOwn(ROUTING_JUDGE_FAILURE_NOTES, answer) ? ROUTING_JUDGE_FAILURE_NOTES[answer] : "";
+  if (!sentence) return [];
+  return [{ type: "alert", kind: "NOTE", children: [{ type: "paragraph", children: [{ type: "text", value: sentence, agentTainted: false }], agentTainted: false }], agentTainted: false }];
 }
 
 /**
@@ -5257,7 +5252,7 @@ async function main() {
     }
 
     const agentOutputItems = reportItems;
-    const adaptiveRoutingContext = buildAdaptiveRoutingContext(unifiedFailureEvents, workflowID, agentConclusion);
+    const adaptiveRoutingContext = buildAdaptiveRoutingContext(unifiedFailureEvents, agentConclusion);
     const needsFailureDiagnostics =
       failureCategories.includes("agent_failure") ||
       failureCategories.includes("engine_driver_failure") ||

@@ -10,6 +10,8 @@ import (
 )
 
 func TestCollectUnifiedSteeringEventTimestamp(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name       string
 		clocks     string
@@ -34,6 +36,8 @@ func TestCollectUnifiedSteeringEventTimestamp(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
 			var event sessionSubagentEvent
 			require.NoError(t, json.Unmarshal([]byte(`{"type":"firewall.steering",`+tt.clocks+
 				`,"provenance":{"component":"firewall","phase":"agent"`+tt.provenance+

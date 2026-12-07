@@ -99,6 +99,8 @@ steps:
       ADDITIONAL_METRICS: "release,pr"
 
   - name: Save stale repos output
+    network:
+      allowed: []
     env:
       INACTIVE_REPOS: ${{ steps.stale-repos.outputs.inactiveRepos }}
     run: |

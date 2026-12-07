@@ -44,6 +44,8 @@ steps:
     with:
       python-version: "3.12"
   - name: Setup local chart workspace
+    network:
+      allowed: []
     run: |
       mkdir -p /tmp/gh-aw/token-audit/charts /tmp/gh-aw/token-audit/site-packages
   - name: Install Python chart dependencies

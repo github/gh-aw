@@ -17,6 +17,54 @@ const esmRuleTester = new RuleTester({
 });
 
 describe("require-fs-sync-try-catch", () => {
+  it("recognizes inline fs requires without flagging protected or shadowed calls", () => {
+    cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
+      valid: [
+        `try { require("fs").readFileSync(p); } catch (e) {}`,
+        `try { require("node:fs").writeFileSync(p, d); } catch (e) {}`,
+        `function f(require) { require("fs").readFileSync(p); }`,
+        `function f(require) { require("node:fs").writeFileSync(p, d); }`,
+        `require("other").readFileSync(p);`,
+      ],
+      invalid: [
+        {
+          code: `require("fs").readFileSync(p);`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              data: { method: "readFileSync", arg: "p" },
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `try {\n  require("fs").readFileSync(p);\n} catch (err) {\n  // TODO: handle I/O failure for this fs.readFileSync call.\n  throw new Error(\n    "fs.readFileSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `require("node:fs").writeFileSync(p, d);`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              data: { method: "writeFileSync", arg: "p" },
+              suggestions: [
+                {
+                  messageId: "wrapInTryCatch",
+                  output: `try {\n  require("node:fs").writeFileSync(p, d);\n} catch (err) {\n  // TODO: handle I/O failure for this fs.writeFileSync call.\n  throw new Error(\n    "fs.writeFileSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `const x = require("node:fs").readFileSync(p);`,
+          errors: [{ messageId: "requireTryCatch", data: { method: "readFileSync", arg: "p" }, suggestions: [] }],
+        },
+      ],
+    });
+  });
+
   it("valid: fs.readFileSync inside try block passes (CommonJS)", () => {
     cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
       valid: [
@@ -167,6 +215,90 @@ describe("require-fs-sync-try-catch", () => {
                   output: `try {\n  fs.readFileSync(configPath, "utf8");\n} catch (err) {\n  // TODO: handle I/O failure for this fs.readFileSync call.\n  throw new Error(\n    "fs.readFileSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}`,
                 },
               ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("suggests hoisting a used single identifier declaration", () => {
+    cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: `const content = fs.readFileSync(filePath, "utf8");\nconsume(content);`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "hoistConstInTryCatch",
+                  output: `let content;\ntry {\n  content = fs.readFileSync(filePath, "utf8");\n} catch (err) {\n  // TODO: handle I/O failure for this fs.readFileSync call.\n  throw new Error(\n    "fs.readFileSync failed: " + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n}\nconsume(content);`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: `function load() {\n  let content = fs.readFileSync(filePath, "utf8");\n  return content;\n}`,
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "hoistLetInTryCatch",
+                  output: `function load() {\n  let content;\n  try {\n    content = fs.readFileSync(filePath, "utf8");\n  } catch (err) {\n    // TODO: handle I/O failure for this fs.readFileSync call.\n    throw new Error(\n      "fs.readFileSync failed: " + (err instanceof Error ? err.message : String(err)),\n      { cause: err },\n    );\n  }\n  return content;\n}`,
+                },
+              ],
+            },
+          ],
+        },
+        {
+          code: "const result = fs.writeFileSync('out', `line1\nline2`); consume(result);",
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              suggestions: [
+                {
+                  messageId: "hoistConstInTryCatch",
+                  output:
+                    "let result;\ntry {\n  result = fs.writeFileSync('out', `line1\nline2`);\n} catch (err) {\n  // TODO: handle I/O failure for this fs.writeFileSync call.\n  throw new Error(\n    \"fs.writeFileSync failed: \" + (err instanceof Error ? err.message : String(err)),\n    { cause: err },\n  );\n} consume(result);",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("does not suggest unsafe declaration rewrites", () => {
+    esmRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        { code: `const { content } = fs.readFileSync(path); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `const content = fs.readFileSync(path), other = 1; consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `export const content = fs.readFileSync(path); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `for (let content = fs.readFileSync(path); content; ) break;`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `const content = wrap(fs.readFileSync(path)); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `const /* important */ content = fs.readFileSync(path); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+        { code: `const content = fs.readFileSync(content); consume(content);`, errors: [{ messageId: "requireTryCatch", suggestions: [] }] },
+      ],
+    });
+  });
+
+  it("uses the fs method name for aliases and truncates long arguments", () => {
+    cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
+      valid: [],
+      invalid: [
+        {
+          code: "const { appendFileSync: append } = require('fs'); const result = append(`abcdefghijklmnopqrstuvwxyz0123456789-long-path-${suffix}`, data);",
+          errors: [
+            {
+              messageId: "requireTryCatch",
+              data: { method: "appendFileSync", arg: "`abcdefghijklmnopqrstuvwxyz0123456789-l…" },
+              suggestions: [],
             },
           ],
         },

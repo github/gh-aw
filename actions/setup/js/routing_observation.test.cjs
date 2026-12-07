@@ -8,6 +8,7 @@ import { validateSession } from "./scripts/validate_session.cjs";
 const req = require;
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict } = req("./routing_observation.cjs");
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
+const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
 
 const PROXY_LOGS = "sandbox/firewall/logs/api-proxy-logs";
@@ -459,5 +460,109 @@ describe("routing.observation in the unified session", () => {
       }).events;
       expect(protectedEvents.filter(event => event.type === "firewall.upstream_error")).toEqual([]);
     });
+  });
+
+  it("produces identical routing.observation and model.baseline_estimate when AWF v0.29.24+ proxy-events.jsonl is present", () => {
+    const restorePricing = useModelOverrides({
+      "github-copilot": { models: { "claude-sonnet-4.6": { cost: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 } } } },
+    });
+    try {
+      const baseSource = fixtures.runDir(routed.id);
+      const usageRecords = proxyRecords(baseSource, "token-usage.jsonl");
+      const routingRecords = proxyRecords(baseSource, "model-routing.jsonl");
+      const classifierRecord = usageRecords.find(record => record.purpose === "routing_classification");
+      const mainRecord = usageRecords.find(record => !record.purpose && record.model === "gpt-5.6-luna");
+      const mainRequest = mainRecord.request_id;
+      // Mirror AWF persistSessionEvent: strips purpose, token counts, stage, routed, and requested_model.
+      const strippedProxyEvents = [
+        { timestamp: "2026-12-01T00:00:00.000Z", level: "info", event: "startup" },
+        ...[classifierRecord, mainRecord].map(record => ({
+          timestamp: record.timestamp,
+          level: "info",
+          event: "token_usage",
+          request_id: record.request_id,
+          provider: record.provider,
+          model: record.model,
+          status: record.status,
+        })),
+        { timestamp: mainRecord.timestamp, level: "info", event: "model_routing", request_id: mainRequest, provider: mainRecord.provider },
+        { timestamp: "2026-12-01T00:00:05.000Z", level: "info", event: "ai_credit_steering", request_id: mainRequest, provider: "copilot", threshold: 80 },
+      ];
+
+      /** @param {string} dir @param {unknown[]} extraProxyEvents */
+      const addProxyEvents = (dir, extraProxyEvents = []) => {
+        fs.writeFileSync(path.join(dir, PROXY_LOGS, "proxy-events.jsonl"), [...strippedProxyEvents, ...extraProxyEvents].map(e => JSON.stringify(e)).join("\n") + "\n");
+      };
+      /** @param {unknown} [agentOutput] */
+      const prepareConfigured = agentOutput => {
+        const dir = prepare(baseSource, agentOutput);
+        const infoPath = path.join(dir, "runtime/aw_info.json");
+        fs.mkdirSync(path.dirname(infoPath), { recursive: true });
+        fs.writeFileSync(infoPath, JSON.stringify({ ...fixtures.awInfo(routed.id), model_config: { routing: { enabled: true }, baseline_model: "claude-sonnet-4.6" } }));
+        return dir;
+      };
+      const baselineOf = events => events.filter(event => event.type === "model.baseline_estimate").map(event => event.data);
+
+      // 1. Attributable passing run: adding proxy-events.jsonl keeps outcome=success and identical baseline estimate.
+      const passDir = prepareConfigured();
+      const passWithoutEvents = collect(passDir);
+      addProxyEvents(passDir);
+      const passOut = path.join(passDir, "usage/aw_session.jsonl");
+      const passWithEvents = writeUnifiedSession({ rootDir: passDir, outputPath: passOut, warn: () => {}, dailyAIC: {}, admission: {}, jobDurations: {}, jobResults: jobResults("success"), routingObservation: true });
+      expect(validateSession(fs.readFileSync(passOut, "utf8"))).toBe(passWithEvents.length + 1);
+      expect(verdicts(passWithEvents).map(e => e.data)).toEqual([{ outcome: "success" }]);
+      expect(verdicts(passWithEvents).map(e => e.data)).toEqual(verdicts(passWithoutEvents).map(e => e.data));
+      expect(baselineOf(passWithEvents)).toEqual(baselineOf(passWithoutEvents));
+      expect(baselineOf(passWithEvents)[0]).toMatchObject({ estimated: true, baselineModel: "claude-sonnet-4.6", mainRequests: 4, pricedRequests: 4, unattributedRequests: 0, complete: true });
+      expect(passWithEvents.filter(e => e.type === "firewall.token_usage")).toHaveLength(passWithoutEvents.filter(e => e.type === "firewall.token_usage").length);
+      expect(passWithEvents.filter(e => e.type === "firewall.model_routing")).toHaveLength(passWithoutEvents.filter(e => e.type === "firewall.model_routing").length);
+      expect(passWithEvents.filter(e => e.type === "firewall.steering")).toHaveLength(1);
+      expect(passWithEvents.filter(e => e.type === "firewall.event")).toHaveLength(1);
+
+      // 2. Evidenced behavioral failure: adding proxy-events.jsonl keeps outcome=failure.
+      const failDir = prepareConfigured({ items: [], errors: [] });
+      fs.writeFileSync(path.join(failDir, "agent-session.jsonl"), JSON.stringify({ type: "assistant.refusal", data: { reason: "refusal" } }) + "\n");
+      const failWithout = verdicts(collect(failDir, { agent: "failure" })).map(e => e.data);
+      addProxyEvents(failDir);
+      const failWith = verdicts(collect(failDir, { agent: "failure" })).map(e => e.data);
+      expect(failWith).toEqual([{ outcome: "failure" }]);
+      expect(failWith).toEqual(failWithout);
+
+      // 3. Legitimate skip and incomplete baseline estimate (missing canonical routing record for main request) stay intact.
+      const skipDir = prepareConfigured();
+      fs.writeFileSync(
+        path.join(skipDir, PROXY_LOGS, "model-routing.jsonl"),
+        routingRecords
+          .filter(record => record.request_id !== mainRequest)
+          .map(r => JSON.stringify(r))
+          .join("\n") + "\n"
+      );
+      const skipWithoutEvents = collect(skipDir);
+      addProxyEvents(skipDir);
+      const skipWithEvents = collect(skipDir);
+      expect(verdicts(skipWithEvents).map(e => e.data)).toEqual([skip("unknown_evidence")]);
+      expect(baselineOf(skipWithEvents)).toEqual(baselineOf(skipWithoutEvents));
+      expect(baselineOf(skipWithEvents)[0]).toMatchObject({ complete: false, unattributedRequests: 1 });
+
+      // 4. Infrastructure skip: dedicated upstream-errors.jsonl deduplicates proxy-events.jsonl, and
+      // when absent, overlapping camelCase proxy + snake_case fallback still attributes the 503 once.
+      const outageDir = prepareConfigured({ items: [], errors: [] });
+      const upstreamErr = { timestamp: "2026-12-01T00:00:06.000Z", event: "UPSTREAM_ERROR_RESPONSE", request_id: mainRequest, provider: "copilot", status: 503 };
+      fs.writeFileSync(path.join(outageDir, PROXY_LOGS, "upstream-errors.jsonl"), JSON.stringify(upstreamErr) + "\n");
+      addProxyEvents(outageDir, [upstreamErr]);
+      const outageEvents = collect(outageDir, { agent: "failure" });
+      expect(verdicts(outageEvents).map(e => e.data)).toEqual([skip("infrastructure")]);
+      expect(outageEvents.filter(e => e.type === "firewall.upstream_error")).toHaveLength(1);
+
+      fs.rmSync(path.join(outageDir, PROXY_LOGS, "upstream-errors.jsonl"));
+      fs.mkdirSync(path.join(outageDir, "agent"), { recursive: true });
+      fs.writeFileSync(path.join(outageDir, "agent/upstream-errors-fallback.jsonl"), JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: mainRequest, status: 503 }) + "\n");
+      addProxyEvents(outageDir, [{ timestamp: "2026-12-01T00:00:06.000Z", event: "UPSTREAM_ERROR_RESPONSE", requestId: mainRequest, provider: "copilot", httpStatus: 503 }]);
+      const mixedEvents = collect(outageDir, { agent: "failure" });
+      expect(verdicts(mixedEvents).map(e => e.data)).toEqual([skip("infrastructure")]);
+      expect(mixedEvents.filter(e => e.type === "firewall.upstream_error")).toHaveLength(1);
+    } finally {
+      restorePricing();
+    }
   });
 });

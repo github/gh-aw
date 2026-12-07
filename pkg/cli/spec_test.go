@@ -5,6 +5,9 @@ package cli_test
 import (
 	"encoding/json"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
@@ -696,3 +699,79 @@ func TestSpec_PublicAPI_UpdateScheduleInOnBlock(t *testing.T) {
 // SPEC_AMBIGUITY: The README does not define whether frontmatter editing creates
 // missing frontmatter or on: blocks, or returns errors when they are absent.
 // Only edits inside existing frontmatter and on: blocks are asserted here.
+
+// TestSpec_PublicAPI_FileTrackerTrackDeletedRollback enforces the README's
+// Additional functions and methods contract: a tracked deletion can be restored
+// through either rollback API. TrackModified captures the original bytes.
+func TestSpec_PublicAPI_FileTrackerTrackDeletedRollback(t *testing.T) {
+	tests := []struct {
+		name     string
+		rollback func(*cli.FileTracker, bool) error
+	}{
+		{name: "modified files rollback", rollback: (*cli.FileTracker).RollbackModifiedFiles},
+		{name: "all files rollback", rollback: (*cli.FileTracker).RollbackAllFiles},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			specFileTrackerRepository(t)
+			const path = "specification.txt"
+			original := []byte("original specification evidence\n")
+			require.NoError(t, os.WriteFile(path, original, 0o600), "the original file should be created")
+			tracker := cli.NewFileTracker()
+			tracker.TrackModified(path)
+			require.NoError(t, os.Remove(path), "the tracked file should be removed")
+			tracker.TrackDeleted(path)
+
+			require.NoError(t, tt.rollback(tracker, false), "rollback should restore the tracked deleted file")
+			restored, err := os.ReadFile(path)
+			require.NoError(t, err, "the deleted file should exist after rollback")
+			assert.Equal(t, original, restored, "rollback should restore the exact original file contents")
+		})
+	}
+}
+
+// TestSpec_PublicAPI_FileTrackerTrackDeletedStaging enforces the documented
+// TrackDeleted/StageAllFiles contract using a temporary local Git repository.
+func TestSpec_PublicAPI_FileTrackerTrackDeletedStaging(t *testing.T) {
+	git := specFileTrackerRepository(t)
+	const path = "specification.txt"
+	require.NoError(t, os.WriteFile(path, []byte("tracked specification\n"), 0o600), "the baseline file should be created")
+	git("add", "--", path)
+	git("commit", "--quiet", "-m", "Add specification fixture")
+	tracker := cli.NewFileTracker()
+	tracker.TrackModified(path)
+	require.NoError(t, os.Remove(path), "the tracked baseline file should be deleted")
+	tracker.TrackDeleted(path)
+
+	require.NoError(t, tracker.StageAllFiles(false), "StageAllFiles should stage a deletion marked with TrackDeleted")
+	assert.Equal(t, "D\tspecification.txt\n", git("diff", "--cached", "--name-status", "--", path),
+		"the local Git index should record the tracked file deletion")
+}
+
+func specFileTrackerRepository(t *testing.T) func(...string) string {
+	t.Helper()
+	root := t.TempDir()
+	t.Chdir(root)
+	hooks := filepath.Join(root, "empty-hooks")
+	require.NoError(t, os.Mkdir(hooks, 0o700), "the local repository should have an empty hooks directory")
+	git := func(args ...string) string {
+		t.Helper()
+		options := []string{
+			"-c", "core.hooksPath=" + hooks,
+			"-c", "commit.gpgsign=false",
+			"-c", "user.name=Specification Tests",
+			"-c", "user.email=spec-tests@example.invalid",
+		}
+		cmd := exec.Command("git", append(options, args...)...)
+		cmd.Dir = root
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "local git %v should succeed: %s", args, output)
+		return string(output)
+	}
+	git("-c", "init.templateDir=", "init", "--quiet")
+	return git
+}
+
+// SPEC_AMBIGUITY: TrackDeleted does not specify how original bytes are obtained
+// after removal. Tests explicitly snapshot with TrackModified before deletion;
+// they do not assume recovery from Git history or an already missing file.

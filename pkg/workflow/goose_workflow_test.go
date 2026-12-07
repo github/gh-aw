@@ -59,14 +59,17 @@ func TestGooseSampleExecution(t *testing.T) {
 func TestGooseReleaseDownloadNetwork(t *testing.T) {
 	def := loadGooseSample(t)
 	require.Equal(t, []string{
-		"host.docker.internal", "github.com", "raw.githubusercontent.com",
-		"api.github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
+		"gh-aw-native-engine", "release-assets.githubusercontent.com",
 	}, def.Behaviors.Network.Defaults)
 	source, err := os.ReadFile("../../.github/workflows/shared/goose.md")
 	require.NoError(t, err)
-	for _, test := range []struct{ name, network string }{
-		{"engine defaults", ""},
-		{"workflow github ecosystem", "network:\n  allowed: [defaults, github]\n"},
+	for _, test := range []struct {
+		name, network    string
+		expectNoWildcard bool
+	}{
+		{"engine defaults", "", true},
+		{"empty network", "network:\n  allowed: []\n", true},
+		{"workflow github ecosystem", "network:\n  allowed: [defaults, github]\n", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -101,7 +104,7 @@ func TestGooseReleaseDownloadNetwork(t *testing.T) {
 				assert.Contains(t, awf.Network.AllowDomains, host, "both release URL and redirect destination must be explicitly allowed")
 			}
 			assert.NotContains(t, awf.Network.AllowDomains, "*")
-			if test.network == "" {
+			if test.expectNoWildcard {
 				assert.NotContains(t, awf.Network.AllowDomains, "*.githubusercontent.com")
 			}
 		})

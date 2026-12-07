@@ -61,6 +61,8 @@ sandbox:
     id: awf
 steps:
   - name: Prepare smoke report directory
+    network:
+      allowed: []
     run: mkdir -p generated_reports
 ---
 

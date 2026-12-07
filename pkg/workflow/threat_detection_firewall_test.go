@@ -363,6 +363,36 @@ func TestCopilotDetectionNpmRegistryOptIn(t *testing.T) {
 	}
 }
 
+func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
+	for _, tt := range githubTransportNetworkConfigs {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				AI:                 "copilot",
+				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				NetworkPermissions: &NetworkPermissions{Allowed: tt.allowed, Blocked: tt.blocked, ExplicitlyDefined: true},
+			}
+			command := strings.Join(NewCompiler().buildDetectionEngineExecutionStep(data), "")
+			allowed := firewallDomainRules(t, command, "allowDomains")
+			for _, host := range githubPackageRegistryDomains {
+				if slices.Contains(allowed, host) {
+					t.Errorf("detector must not inherit package ecosystem rule %q: %v", host, allowed)
+				}
+			}
+			if slices.Contains(tt.allowed, "node") && !slices.Contains(allowed, "registry.npmjs.org") {
+				t.Errorf("node opt-in must grant npm metadata host: %v", allowed)
+			}
+			var blocked []string
+			if len(tt.blocked) > 0 {
+				blocked = firewallDomainRules(t, command, "blockDomains")
+				if !slices.Equal(blocked, tt.blocked) {
+					t.Fatalf("block rules = %v, want %v", blocked, tt.blocked)
+				}
+			}
+			assertGitHubTransportReachability(t, allowed, blocked)
+		})
+	}
+}
+
 func TestExternalDetectorRuntimeOverridesDoNotChangeFirewall(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex"} {
 		t.Run(engine, func(t *testing.T) {

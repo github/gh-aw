@@ -99,6 +99,8 @@ steps:
       pattern: work-queue-formal-*
       path: /tmp/gh-aw/agent/work-queue-formal/evidence
   - name: Prepare handoff directory
+    network:
+      allowed: []
     run: mkdir -p /tmp/gh-aw/agent/work-queue-formal/handoff
 post-steps:
   - name: Upload analysis handoff

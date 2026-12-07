@@ -41,6 +41,8 @@ timeout-minutes: 20
 strict: true
 steps:
   - name: Find candidate workflows
+    network:
+      allowed: []
     run: |
       mkdir -p /tmp/gh-aw/agent
       mkdir -p /tmp/gh-aw/agent/candidates

@@ -1,7 +1,7 @@
 const { spawnSync } = require("node:child_process");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
-const { buildGradersSummaryBody, computeGraders } = require("./trace_graders.cjs");
+const { buildGraderSummaryRows, computeGraders } = require("./trace_graders.cjs");
 
 const root = { agentId: "root", conversationId: "main" };
 const event = (type, data) => ({ type, data, provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 } });
@@ -197,7 +197,7 @@ describe("context research graders", () => {
       const [value, sampleSize, interpretation] = expected[id];
       expect(result).toMatchObject({ value, status: value === null ? "unavailable" : "observed", passed: null, evidence: { mode: "observed", sampleSize, interpretation } });
     }
-    expect(buildGradersSummaryBody(results)).toContain("Observed (lower-bound, n=1)");
+    expect(buildGraderSummaryRows(results)).toContainEqual(["Observed (lower-bound, n=1)", "Peak Context Tokens", "builtin", "102", "tokens"]);
     expectGrades(session, { "peak-context-tokens": null, "compaction-count": null });
     expect(
       computeGraders([], declarations)
@@ -496,16 +496,17 @@ describe("context research graders", () => {
     expectGrades([coverage(), fullHistory[0], noCapacity], { "context-window-utilization": null, "peak-context-tokens": 1001 });
   });
 
-  it("keeps new research graders opt-in", () => {
-    const ids = computeGraders([coverage(), ...fullHistory]).manifest.graders.map(grader => grader.id);
-    expect(ids.filter(id => allGraders.includes(id))).toEqual([]);
+  it("measures context evidence by default when coverage is complete", () => {
+    const { output } = computeGraders([coverage(), ...fullHistory]);
+    expect(output.results.find(result => result.id === "peak-context-tokens")).toMatchObject({ value: 160, status: "pass" });
+    expect(output.results.find(result => result.id === "compaction-count")).toMatchObject({ value: 0, status: "pass" });
   });
 
   it("shows observations without a threshold as measured, separately from unavailable telemetry", () => {
     const { output } = computeGraders([coverage(), inference("one", 100, 1)], [{ id: "compaction-count" }, { id: "context-window-utilization" }]);
-    const summary = buildGradersSummaryBody(output.results);
-    expect(summary).toContain("| Measured | Compaction Count | builtin | 0 | events |");
-    expect(summary).toContain("| Unavailable | Context Window Utilization | builtin | — | ratio |");
+    const rows = buildGraderSummaryRows(output.results);
+    expect(rows).toContainEqual(["Measured", "Compaction Count", "builtin", "0", "events"]);
+    expect(rows).toContainEqual(["Unavailable", "Context Window Utilization", "builtin", "—", "ratio"]);
   });
 
   it("replays identical canonical evidence through the portable CLI runner", () => {

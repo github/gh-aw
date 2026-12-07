@@ -46,6 +46,8 @@ checkout:
 
 pre-agent-steps:
   - name: Remove any files added to the EGM checkout
+    network:
+      allowed: []
     run: rm -rf -- .egm
   - name: Restore the pinned EGM checkout after PR checkout
     uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

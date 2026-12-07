@@ -79,6 +79,8 @@ pre-agent-steps:
       cd "$EXPR_GITHUB_WORKSPACE/docs" || exit 1
       node ../scripts/ensure-docs-slide-pdf.js
   - name: Configure Playwright CLI launch options
+    network:
+      allowed: []
     env:
       EXPR_GITHUB_WORKSPACE: ${{ github.workspace }}
     run: |

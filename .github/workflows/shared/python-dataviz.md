@@ -32,6 +32,8 @@ safe-outputs:
 
 steps:
   - name: Setup Python environment
+    network:
+      allowed: []
     run: |
       # Create working directory for Python scripts
       mkdir -p /tmp/gh-aw/python

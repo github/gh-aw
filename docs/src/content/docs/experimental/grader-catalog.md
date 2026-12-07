@@ -9,10 +9,11 @@ event is evidence about the observation it represents, not evidence that the
 collector saw every operation. A child invocation in the same trace is in
 scope; fetching another run is not.
 
-The [registry inventory](/gh-aw/experimental/grader-registry-inventory/) lists all 35 prior
-built-ins (10 default and 25 opt-in). It traces them to their implementation
-PRs and distinguishes documented research origins from later formula matches
-and project-defined measures. Their IDs and computations are unchanged.
+See the [Graders reference](/gh-aw/experimental/trace-graders/) for the current
+defaults and opt-ins. The [historical registry inventory](/gh-aw/experimental/grader-registry-inventory/)
+traces the 35 original built-ins to their implementation PRs and distinguishes
+documented research origins from later formula matches and project-defined
+measures.
 
 ## Reading the catalog
 
@@ -51,15 +52,10 @@ citation for a grader.
 | Persistence and effects | Conclusion records memory push outcomes. Safe-output executors can report an indeterminate outcome, staging or delegation; a request can fan out. | A saved memory is not a retrieval; a handler result is not a unique committed external effect. |
 | Lifecycle and budgets | Attempt IDs, layers and outcomes; optional start/end times; configured limits and some usage receipts; collector source counts and warnings | A configured limit is not spend. Completion claims are not verifier outcomes. A collected source count is not the number of events that occurred outside the recorder. |
 
-## Registered opt-in measurements
+## Registered recorded-session measurements
 
-These are **implementable** native built-ins. Enable by ID; for example:
-
-```yaml
-graders:
-  tool-result-coverage: {}
-  retry-duration-overhead: {}
-```
+These built-ins run by default. Results are unavailable when the required
+session evidence is missing.
 
 The shared event-type index is built once. `eventsOfSource` builds a path
 index only when needed. `sourceInventoryIssue` compares normalized rows with
@@ -158,7 +154,7 @@ not change the behavior of the existing retry, loop or trajectory graders.
 
 ## Context and decision proposals
 
-The opt-in [Context Research Graders](/gh-aw/experimental/context-research-graders/)
+The [Context Research Graders](/gh-aw/experimental/context-research-graders/)
 cover observed context lengths, compaction, and historical retrieval.
 
 The following are **instrumentation-required** except for the stated

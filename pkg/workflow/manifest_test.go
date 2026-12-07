@@ -5,9 +5,11 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/bom"
 	"github.com/github/gh-aw/pkg/stringutil"
 
 	"github.com/github/gh-aw/pkg/testutil"
@@ -396,10 +398,9 @@ func extractLockFileHeader(content string) string {
 	return strings.Join(lines, "\n")
 }
 
-// TestBodyLevelRuntimeImportPromotedToMacro verifies that a body-level {{#runtime-import}} directive
-// in the workflow markdown generates an explicit {{#runtime-import}} macro in the compiled lock-file prompt,
-// making the imported content visible without having to chase the workflow file at runtime.
-func TestBodyLevelRuntimeImportPromotedToMacro(t *testing.T) {
+// TestBodyLevelRuntimeImportStaysInAuthorPrompt verifies that body imports are
+// tracked without adding a separate prompt item before the author source.
+func TestBodyLevelRuntimeImportStaysInAuthorPrompt(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "body-import-test")
 
 	// Create .github/workflows/ and .github/shared/ structure
@@ -453,25 +454,20 @@ Generate the daily report.`
 		t.Fatalf("Failed to read generated lock file: %v", err)
 	}
 
-	lockContent := promptRenderPlan(t, string(content))
-
-	// Fragment imports retain their order before the compiler-selected author source.
-	expectedEditorialMacro := "{{#runtime-import .github/shared/editorial.md}}"
-	if !strings.Contains(lockContent, expectedEditorialMacro) {
-		t.Errorf("Expected %q in compiled lock file prompt, but not found.\nContent excerpt:\n%s",
-			expectedEditorialMacro, extractLockFileHeader(lockContent))
+	lockContent := string(content)
+	config, _ := promptRenderConfig(t, lockContent)
+	if !config.BodyImportsInPlace {
+		t.Fatal("Expected the author prompt to render body imports in place")
 	}
-
-	// The main workflow file must still be imported after the editorial import
-	expectedMainMacro := "{{#author-prompt .github/workflows/daily-report.md}}"
-	if !strings.Contains(lockContent, expectedMainMacro) {
-		t.Errorf("Expected %q in compiled lock file prompt, but not found", expectedMainMacro)
+	if !strings.Contains(promptRenderPlan(t, lockContent), "{{#author-prompt .github/workflows/daily-report.md}}") {
+		t.Fatal("Expected the prompt render plan to load the workflow author source")
 	}
-
-	// editorial macro must come before the main workflow macro
-	editorialIdx := strings.Index(lockContent, expectedEditorialMacro)
-	mainIdx := strings.Index(lockContent, expectedMainMacro)
-	if editorialIdx >= mainIdx {
-		t.Errorf("Expected editorial import (%d) to appear before main workflow import (%d)", editorialIdx, mainIdx)
+	manifest := bom.Input{}
+	collectSBOMImports(&manifest, lockContent)
+	hasEditorialInclude := slices.ContainsFunc(manifest.Entries, func(entry bom.Entry) bool {
+		return entry.Name == ".github/shared/editorial.md" && entry.Kind == "include" && entry.Type == "file"
+	})
+	if !hasEditorialInclude {
+		t.Error("Expected the body import to remain in the Includes manifest")
 	}
 }

@@ -499,10 +499,10 @@ describe("require-mkdtempsync-try-catch", () => {
     });
   });
 
-  it("does not extend inline require detection to other fs rules", () => {
+  it("detects inline require calls in the fs sync rule", () => {
     cjsRuleTester.run("require-fs-sync-try-catch", requireFsSyncTryCatchRule, {
-      valid: [`require("node:fs").readFileSync(0, "utf8");`],
-      invalid: [],
+      valid: [],
+      invalid: [{ code: `require("node:fs").readFileSync(0, "utf8");`, errors: [{ messageId: "requireTryCatch", suggestions: 1 }] }],
     });
   });
 

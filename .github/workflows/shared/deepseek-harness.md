@@ -29,11 +29,7 @@ engine:
         - .dsh/
     network:
       defaults:
-        - host.docker.internal
-        - github.com
-        - raw.githubusercontent.com
-        - api.github.com
-        - objects.githubusercontent.com
+        - gh-aw-native-engine
       provider-domains:
         copilot: api.githubcopilot.com
         anthropic: api.anthropic.com

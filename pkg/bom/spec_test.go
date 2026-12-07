@@ -3,6 +3,8 @@
 package bom_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -85,7 +87,7 @@ func TestSpec_PublicAPI_Export(t *testing.T) {
 				"service endpoints should omit paths, queries, and fragments")
 			require.NotEmpty(t, document.Compositions, "inventory composition should be represented")
 			for _, composition := range document.Compositions {
-				assert.Equal(t, "incomplete", composition.Aggregate, "both inventory kinds should declare incomplete composition")
+				assert.Equal(t, "incomplete", composition.Aggregate, "SBOM inventories should declare incomplete composition")
 			}
 		})
 	}
@@ -207,3 +209,128 @@ func specInput(kind string) bom.Input {
 // SPEC_AMBIGUITY: The README does not define equivalence for reordered evidence,
 // the reference encoding, UUID namespace, or exact error messages. Tests enforce
 // identical-input determinism without prescribing these details.
+
+// TestSpec_PublicAPI_AgBOMDigest enforces Public API / Functions: RFC 8785
+// canonical JSON is hashed with SHA-256. The linked ACS document schema
+// specifies lowercase hexadecimal digests for document seals.
+func TestSpec_PublicAPI_AgBOMDigest(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		input     string
+		canonical string
+	}{
+		{
+			name:      "object member ordering and whitespace",
+			input:     ` { "z": 2, "a": 1 } `,
+			canonical: `{"a":1,"z":2}`,
+		},
+		{
+			name:      "nested members retain array order",
+			input:     `{"items":[{"z":true,"a":null},3,2,1]}`,
+			canonical: `{"items":[{"a":null,"z":true},3,2,1]}`,
+		},
+		{
+			name:      "equivalent numeric spellings",
+			input:     `{"small":0.0000010,"count":1.00,"negativeZero":-0}`,
+			canonical: `{"count":1,"negativeZero":0,"small":0.000001}`,
+		},
+		{
+			name:      "equivalent JSON string escapes",
+			input:     `{"text":"\u0061\/b","label":"caf\u00e9"}`,
+			canonical: `{"label":"café","text":"a/b"}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := bom.AgBOMDigest(json.RawMessage(tt.input))
+			require.NoError(t, err, "AgBOMDigest should accept the JSON object for %s", tt.name)
+			want := sha256.Sum256([]byte(tt.canonical))
+			assert.Equal(t, hex.EncodeToString(want[:]), got,
+				"AgBOMDigest should hash the RFC 8785 canonical bytes for %s", tt.name)
+		})
+	}
+}
+
+// TestSpec_PublicAPI_ExportAgBOM enforces the README's seal-and-validate
+// contract using documents constructed from its linked ACS schemas.
+func TestSpec_PublicAPI_ExportAgBOM(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		canonical string
+	}{
+		{
+			name:      "empty supplied inventory",
+			canonical: `{"agbom_version":"0.1.0","agent":{"agent_id":"spec-agent"},"components":[]}`,
+		},
+		{
+			name:      "caller supplied component order",
+			canonical: `{"agbom_version":"0.1.0","agent":{"agent_id":"spec-agent"},"components":[{"id":"z","knowledge_source_fields":{"source_type":"other"},"name":"Z inventory","type":"knowledge_source"},{"id":"a","knowledge_source_fields":{"source_type":"other"},"name":"A inventory","type":"knowledge_source"}]}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var document map[string]any
+			require.NoError(t, json.Unmarshal([]byte(tt.canonical), &document), "the schema-derived input should decode")
+			components, err := json.Marshal(document["components"])
+			require.NoError(t, err, "the caller supplied component array should encode")
+
+			data, err := bom.ExportAgBOM(document)
+			require.NoError(t, err, "ExportAgBOM should seal the schema-valid %s", tt.name)
+			require.NoError(t, bom.ValidateAgBOM(data), "ExportAgBOM output should pass native ACS validation")
+			var sealed struct {
+				Hash       string          `json:"agbom_hash"`
+				Components json.RawMessage `json:"components"`
+			}
+			require.NoError(t, json.Unmarshal(data, &sealed), "the sealed ACS document should decode")
+			want := sha256.Sum256([]byte(tt.canonical))
+			assert.Equal(t, hex.EncodeToString(want[:]), sealed.Hash,
+				"the document seal should hash the canonical object with agbom_hash removed")
+			assert.JSONEq(t, string(components), string(sealed.Components),
+				"export should preserve the caller supplied component inventory and array order")
+		})
+	}
+	t.Run("schema invalid input", func(t *testing.T) {
+		t.Parallel()
+		_, err := bom.ExportAgBOM(map[string]any{"agbom_version": "0.1.0"})
+		assert.Error(t, err, "ExportAgBOM should reject documents missing schema-required agent and components")
+	})
+}
+
+// TestSpec_PublicAPI_ValidateAgBOM enforces schema validation and optional
+// document-hash verification documented in Public API / Functions. The linked
+// ACS document schema supplies the wire shape and hash calculation.
+func TestSpec_PublicAPI_ValidateAgBOM(t *testing.T) {
+	t.Parallel()
+	const canonical = `{"agbom_version":"0.1.0","agent":{"agent_id":"spec-agent"},"components":[]}`
+	digest := sha256.Sum256([]byte(canonical))
+	hash := hex.EncodeToString(digest[:])
+	sealed := `{"agbom_hash":"` + hash + `",` + canonical[1:]
+	tests := []struct {
+		name    string
+		data    string
+		wantErr bool
+	}{
+		{name: "schema valid without optional hash", data: canonical},
+		{name: "independently sealed document", data: sealed},
+		{name: "schema valid mutation invalidates seal", data: strings.Replace(sealed, "spec-agent", "changed-agent", 1), wantErr: true},
+		{name: "incorrect document hash", data: strings.Replace(sealed, hash, strings.Repeat("0", 64), 1), wantErr: true},
+		{name: "missing required agent identifier", data: `{"agbom_version":"0.1.0","agent":{},"components":[]}`, wantErr: true},
+		{name: "missing required component inventory", data: `{"agbom_version":"0.1.0","agent":{"agent_id":"spec-agent"}}`, wantErr: true},
+		{name: "malformed JSON", data: "{", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := bom.ValidateAgBOM([]byte(tt.data))
+			if tt.wantErr {
+				assert.Error(t, err, "ValidateAgBOM should reject %s", tt.name)
+				return
+			}
+			require.NoError(t, err, "ValidateAgBOM should accept %s", tt.name)
+		})
+	}
+}

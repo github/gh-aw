@@ -52,6 +52,8 @@ safe-outputs:
     max: 5
 steps:
   - name: Collect quality metrics
+    network:
+      allowed: []
     run: |
       mkdir -p /tmp/gh-aw/agent
       {

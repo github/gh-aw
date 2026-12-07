@@ -149,6 +149,8 @@ pre-agent-steps:
       EXPR_GITHUB_REPOSITORY: ${{ github.repository }}
     run: node actions/setup/js/collect_lifecycle.cjs
   - name: Record metrics baseline timestamp
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       mkdir -p /tmp/gh-aw/metrics-collector

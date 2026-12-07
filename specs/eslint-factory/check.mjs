@@ -16,7 +16,7 @@ const options = Object.fromEntries(
   })
 );
 const artifacts = path.resolve(options.artifacts || path.join(root, ".eslint-factory-formal-artifacts"));
-const java = options.java || process.env.JAVA || "/opt/homebrew/opt/openjdk@21/bin/java";
+const java = options.java || process.env.JAVA || "java";
 const jar = options.jar || process.env.TLA2TOOLS_JAR;
 const pinnedJar = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
 const timeoutMs = Number(options["timeout-seconds"] || 60) * 1000;

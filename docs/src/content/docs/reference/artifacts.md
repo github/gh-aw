@@ -411,7 +411,7 @@ contributes zero answers. Keep `UNKNOWN` separate from both `YES` and `NO`.
 
 ## Grader files
 
-The conclusion job computes fast built-in graders by default after collecting
+The conclusion job computes [default built-in graders](/gh-aw/experimental/trace-graders/#default-graders) after collecting
 the redacted unified session. Results live under `graders/` in the `usage`
 artifact, alongside `aw_session.jsonl`. Custom JavaScript, including reserved
 operational-value JavaScript, runs only in a separate downstream job, publishing

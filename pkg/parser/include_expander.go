@@ -181,7 +181,7 @@ var bodyLevelRuntimeImportRe = regexp.MustCompile(`^\{\{#runtime-import(\?)?[ \t
 
 // ExtractBodyLevelImportPaths scans the markdown body (content is the body after frontmatter
 // has been stripped) for {{#runtime-import}} directives and returns them as BodyLevelImport entries
-// whose Path fields are ready to use in explicit {{#runtime-import}} macros in the compiled lock file.
+// whose Path fields are workspace-root-relative for compiler analysis and the manifest.
 //
 // Relative paths (e.g. "shared/tools.md") are converted to workspace-root-relative form
 // (e.g. ".github/workflows/shared/tools.md") using baseDir and the repo root.

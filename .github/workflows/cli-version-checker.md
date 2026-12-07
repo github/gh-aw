@@ -197,14 +197,16 @@ For each CLI tool update, install (`npm install -g <package>@<version>`), run `-
 
 After selecting a cooldown-eligible Copilot release, run `make update-copilot-version COPILOT_VERSION=VERSION` (for example, `make update-copilot-version COPILOT_VERSION=1.0.103`). This target updates `DefaultCopilotVersion` and `DefaultCopilotChecksumsSHA256` together from the reviewed pin table in `actions/setup/sh/release_integrity.sh`, then syncs the installer and compatibility metadata. It does not discover releases or enforce the cooldown, so apply the global policy first.
 
-If the release has no reviewed pin, first obtain an independently authenticated SHA256 for its `SHA256SUMS.txt`, then run:
+If the release has no reviewed pin, resolve the `SHA256SUMS.txt` digest from GitHub's HTTPS release API metadata, independently of the manifest download, then verify and add it:
 
 ```bash
-bash scripts/update-release-pins.sh github/copilot-cli VERSION SHA256SUMS.txt TRUSTED_MANIFEST_SHA256
+set -euo pipefail
+TRUSTED_MANIFEST_SHA256="$(bash scripts/resolve-copilot-manifest-sha.sh VERSION)"
+bash scripts/update-release-pins.sh github/copilot-cli VERSION SHA256SUMS.txt "$TRUSTED_MANIFEST_SHA256"
 make update-copilot-version COPILOT_VERSION=VERSION
 ```
 
-Never derive `TRUSTED_MANIFEST_SHA256` solely from a manifest downloaded alongside the executable, bypass pin validation, or change only the version constant. If independent authentication is unavailable, leave the Copilot pins unchanged, report the blocker with `report_incomplete`, and continue with other eligible updates.
+The API digest and release asset share GitHub as publisher: this is not independent publisher provenance. Include the release API URL, digest, and this trust limitation in the pull request for human review. Never derive the digest solely from a manifest downloaded alongside the executable, bypass pin validation, or change only the version constant. If release metadata or verification is unavailable, leave the Copilot pins unchanged, report the blocker with `report_incomplete`, and continue with other eligible updates.
 
 ## Pull Request Format
 

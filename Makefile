@@ -628,6 +628,7 @@ test-scripts: build test-workflow-tool-contracts test-agent-local-settings test-
 	bash scripts/check-workflow-drift_test.sh ./$(BINARY_NAME)
 	bash scripts/check-cgo-cjs-workflow-purity_test.sh
 	bash scripts/update-release-pins_test.sh
+	bash scripts/resolve-copilot-manifest-sha_test.sh
 	bash scripts/update-copilot-version_test.sh
 	bash scripts/check-go-toolchain_test.sh
 	python3 scripts/test_super_linter_scope.py
@@ -663,7 +664,7 @@ test-all: test test-js test-wasm-golden test-scripts test-guidance
 
 .PHONY: test-cracktro-voice
 test-cracktro-voice:
-	node --test .github/skills/cracktro/tts/voice.test.mjs .github/skills/cracktro/refresh/repo.test.mjs .github/skills/cracktro/refresh/brand.test.mjs .github/skills/cracktro/scaffold.test.mjs .github/skills/cracktro/synth.test.mjs .github/skills/cracktro/motion.test.mjs .github/skills/cracktro/story/check.test.mjs .github/skills/cracktro/story/rank.test.mjs .github/skills/cracktro/build/visualization.test.mjs .github/skills/cracktro/linkedin/editorial.test.mjs .github/skills/cracktro/brand-grid/brand-grid.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
+	node --test .github/skills/cracktro/tts/voice.test.mjs .github/skills/cracktro/refresh/repo.test.mjs .github/skills/cracktro/refresh/brand.test.mjs .github/skills/cracktro/refresh/outcomes.test.mjs .github/skills/cracktro/scaffold.test.mjs .github/skills/cracktro/synth.test.mjs .github/skills/cracktro/motion.test.mjs .github/skills/cracktro/story/check.test.mjs .github/skills/cracktro/story/rank.test.mjs .github/skills/cracktro/build/visualization.test.mjs .github/skills/cracktro/linkedin/editorial.test.mjs .github/skills/cracktro/brand-grid/brand-grid.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
 
 .PHONY: test-guidance
 test-guidance: test-cracktro-voice

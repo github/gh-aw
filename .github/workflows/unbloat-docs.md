@@ -96,6 +96,8 @@ timeout-minutes: 30
 # Pre-agent steps: deterministic precomputation before the AI engine starts
 pre-agent-steps:
   - name: Pre-flight checks
+    network:
+      allowed: []
     run: |
       mkdir -p /tmp/gh-aw/agent
       mkdir -p /tmp/gh-aw/cache-memory

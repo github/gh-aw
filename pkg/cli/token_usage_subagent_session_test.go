@@ -136,6 +136,8 @@ func TestSessionSubagentSDKCancelledCompletion(t *testing.T) {
 }
 
 func TestSessionSubagentModels(t *testing.T) {
+	t.Parallel()
+
 	start := `{"type":"subagent.started","agentId":"research","data":{"agentName":"research","agentDisplayName":"routing-research","model":"opus","executionMode":"background"}}`
 	config := `{"type":"subagent.configured","agentId":"research","data":{"model":"sonnet","reasoningEffort":"low"}}`
 	child := `{"type":"subagent.started","agentId":"explore","data":{"agentName":"explore","agentDisplayName":"routing-explore","parentId":"research","model":"haiku"}}`
@@ -159,6 +161,8 @@ func TestSessionSubagentModels(t *testing.T) {
 			}
 
 			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+
 				firstInit := subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"copilot","sessionId":"first"}}`)
 				finalInit := subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"copilot","sessionId":"final"}}`)
 				firstMetrics := subagentSessionRecord(`{"type":"session.result","data":{"agentMetrics":{"main":{"modelMetrics":{"opus":{"requests":{"count":41}}}},"research":{"agentName":"research","modelMetrics":{"sonnet":{"requests":{"count":45}}}}}}}`)
@@ -283,6 +287,8 @@ func TestSessionSubagentModels(t *testing.T) {
 }
 
 func TestSessionSubagentFailuresAreNotReportedAsServed(t *testing.T) {
+	t.Parallel()
+
 	content := subagentSessionHeader +
 		subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"copilot","sessionId":"failed-run"}}`) +
 		subagentSessionRecord(`{"type":"subagent.started","agentId":"failed-1","data":{"agentDisplayName":"file-summarizer","model":"claude-haiku-4.5"}}`) +
@@ -321,6 +327,8 @@ func TestSessionSubagentFailuresAreNotReportedAsServed(t *testing.T) {
 }
 
 func TestCopilotToolExecutionObjectErrorDoesNotRejectSubagentEvents(t *testing.T) {
+	t.Parallel()
+
 	content := subagentSessionHeader +
 		subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"copilot","sessionId":"parent"}}`) +
 		subagentSessionRecord(`{"type":"subagent.started","agentId":"worker","data":{"agentDisplayName":"Research","model":"opus"}}`) +
@@ -337,6 +345,8 @@ func TestCopilotToolExecutionObjectErrorDoesNotRejectSubagentEvents(t *testing.T
 }
 
 func TestSessionAgentUsageIncludesMainAndSubagents(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "aw_info.json"), []byte(`{"sub_agent_models":[{"name":"quick-checker","model":"small","patterns":["copilot/gpt-5.4-mini"]}]}`), 0600))
 	content := subagentSessionHeader +
@@ -376,6 +386,8 @@ func TestSessionAgentUsageIncludesMainAndSubagents(t *testing.T) {
 }
 
 func TestPiLegacySubagentEventsCorrelateByAgent(t *testing.T) {
+	t.Parallel()
+
 	usageEvent := subagentSessionRecord(`{"type":"pi.subagent_event","data":{"agent":"reader","event":{"message":{"model":"gpt-5.4-mini","usage":{"input":10,"output":2}}}}}`)
 	usageEvent = strings.Replace(usageEvent, `"data":`, `"timestamp":"2026-10-08T10:00:00Z","data":`, 1)
 	content := subagentSessionHeader +
@@ -410,6 +422,8 @@ func TestPiLegacySubagentEventsCorrelateByAgent(t *testing.T) {
 }
 
 func TestPiLegacyToolExecutionCorrelatesByAgent(t *testing.T) {
+	t.Parallel()
+
 	content := subagentSessionHeader +
 		subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"pi","sessionId":"parent"}}`) +
 		subagentSessionRecord(`{"type":"pi.subagent_dispatch","data":{"agent":"reader"}}`) +
@@ -427,6 +441,8 @@ func TestPiLegacyToolExecutionCorrelatesByAgent(t *testing.T) {
 }
 
 func TestCopilotSubagentUsageRetainsIncompleteOutcome(t *testing.T) {
+	t.Parallel()
+
 	content := subagentSessionHeader +
 		subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"copilot","sessionId":"parent"}}`) +
 		subagentSessionRecord(`{"type":"subagent.started","agentId":"child","data":{"agentDisplayName":"reader","model":"small"}}`)
@@ -439,6 +455,8 @@ func TestCopilotSubagentUsageRetainsIncompleteOutcome(t *testing.T) {
 }
 
 func TestPiFailedZeroTokenMessageDoesNotCountAsServed(t *testing.T) {
+	t.Parallel()
+
 	content := subagentSessionHeader +
 		subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"pi","sessionId":"parent"}}`) +
 		subagentSessionRecord(`{"type":"pi.subagent_dispatch","data":{"invocationId":"call-1","agent":"reader","requestedModel":"small","resolvedModel":"gpt-5.4-mini"}}`) +
@@ -461,6 +479,8 @@ func TestPiFailedZeroTokenMessageDoesNotCountAsServed(t *testing.T) {
 }
 
 func TestPiResponseModelAccumulatesUsageAcrossMessages(t *testing.T) {
+	t.Parallel()
+
 	message := `{"model":"gpt-5.4-mini","responseModel":"gpt-5.4-mini-2026-03-17","usage":{"input":10,"output":2}}`
 	content := subagentSessionHeader +
 		subagentSessionRecord(`{"type":"session.init","data":{"sourceEngine":"pi","sessionId":"parent"}}`) +
@@ -481,6 +501,8 @@ func TestPiResponseModelAccumulatesUsageAcrossMessages(t *testing.T) {
 }
 
 func TestSubagentGroupEffectiveModelIsIndependentOfIterationOrder(t *testing.T) {
+	t.Parallel()
+
 	for _, reverse := range []bool{false, true} {
 		metrics := subagentSessionRecord(`{"type":"session.shutdown","data":{"agentMetrics":{"completed":{"modelMetrics":{"gpt-5.4-mini":{"requests":{"count":1}}}}}}}`)
 		startFailed := subagentSessionRecord(`{"type":"pi.subagent_dispatch","data":{"invocationId":"failed","agent":"worker","requestedModel":"small"}}`)
@@ -506,6 +528,8 @@ func TestSubagentGroupEffectiveModelIsIndependentOfIterationOrder(t *testing.T) 
 }
 
 func TestCopilotUnifiedFixtureRetainsFailedCrossFamilySubagent(t *testing.T) {
+	t.Parallel()
+
 	fixture := filepath.Join("testdata", "subagent_attribution", "copilot-cross-family")
 	summary := &TokenUsageSummary{}
 	augmentSubagentModelAttribution(fixture, summary)
@@ -581,6 +605,8 @@ func TestCopilotUnifiedFixtureAttributesQualifiedCrossFamilyModels(t *testing.T)
 }
 
 func TestCopilotAgentMetricsWithoutLifecycleRetainAttribution(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(root, "usage"), 0o755))
 	content := subagentSessionHeader +
@@ -620,6 +646,8 @@ func TestCopilotAgentMetricsWithoutLifecycleRetainAttribution(t *testing.T) {
 }
 
 func TestPiUnifiedFixtureAttributesInterleavedRequestsFromFirewallEvents(t *testing.T) {
+	t.Parallel()
+
 	fixture := filepath.Join("testdata", "subagent_attribution", "pi-interleaved")
 	_, actuals, agents, found, err := readSessionSubagentModelsDetailed(fixture)
 	require.NoError(t, err)
