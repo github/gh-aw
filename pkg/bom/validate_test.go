@@ -2,21 +2,19 @@ package bom
 
 import (
 	"encoding/json"
-	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func mutateDocument(t *testing.T, data []byte, change func(map[string]any)) []byte {
 	t.Helper()
 	var d map[string]any
-	if err := json.Unmarshal(data, &d); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, json.Unmarshal(data, &d))
 	change(d)
 	result, err := json.Marshal(d)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return result
 }
 
@@ -57,15 +55,11 @@ func TestValidateOfficialSchema(t *testing.T) {
 	}
 	for name, change := range tests {
 		t.Run(name, func(t *testing.T) {
-			if err := Validate(mutateDocument(t, valid, change)); err == nil {
-				t.Fatal("official schema violation accepted")
-			}
+			assert.Error(t, Validate(mutateDocument(t, valid, change)), "official schema violation accepted")
 		})
 	}
 	for _, bad := range []string{"null", "[]", "{}", "{", string(valid) + "{}"} {
-		if err := Validate([]byte(bad)); err == nil {
-			t.Fatalf("invalid document accepted: %s", bad)
-		}
+		assert.Error(t, Validate([]byte(bad)), "invalid document accepted: %s", bad)
 	}
 	// Validation covers the full schema, not just the exporter's narrow subset.
 	enriched := mutateDocument(t, valid, func(d map[string]any) {
@@ -75,20 +69,14 @@ func TestValidateOfficialSchema(t *testing.T) {
 			},
 		}}
 	})
-	if err := Validate(enriched); err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, Validate(enriched))
 }
 
 func TestCheckBinding(t *testing.T) {
 	in := sampleInput()
 	data := mustExport(t, in)
-	if err := CheckBinding(data, []byte("wrong lock"), in.WorkflowHash); err == nil {
-		t.Fatal("wrong lock accepted")
-	}
-	if err := CheckBinding(data, []byte("lock\n"), "wrong hash"); err == nil {
-		t.Fatal("wrong workflow accepted")
-	}
+	assert.Error(t, CheckBinding(data, []byte("wrong lock"), in.WorkflowHash), "wrong lock accepted")
+	assert.Error(t, CheckBinding(data, []byte("lock\n"), "wrong hash"), "wrong workflow accepted")
 	for _, change := range []func(map[string]any){
 		func(d map[string]any) { delete(d, "metadata") },
 		func(d map[string]any) {
@@ -119,13 +107,9 @@ func TestCheckBinding(t *testing.T) {
 			}
 		},
 	} {
-		if err := CheckBinding(mutateDocument(t, data, change), []byte("lock\n"), in.WorkflowHash); err == nil {
-			t.Fatal("missing or ambiguous binding accepted")
-		}
+		assert.Error(t, CheckBinding(mutateDocument(t, data, change), []byte("lock\n"), in.WorkflowHash), "missing or ambiguous binding accepted")
 	}
-	if err := CheckBinding([]byte("invalid"), nil, ""); err == nil {
-		t.Fatal("invalid document accepted")
-	}
+	assert.Error(t, CheckBinding([]byte("invalid"), nil, ""), "invalid document accepted")
 }
 
 func TestSerialNumber(t *testing.T) {
@@ -138,27 +122,25 @@ func TestSerialNumber(t *testing.T) {
 				d["serialNumber"] = serial
 			}
 		})
-		if _, err := SerialNumber(data); err == nil {
-			t.Fatal("missing or invalid serial accepted")
-		}
+		_, err := SerialNumber(data)
+		assert.Error(t, err, "missing or invalid serial accepted")
 	}
 }
 
 func TestValidationErrorsDoNotEchoSecrets(t *testing.T) {
 	data := `{"bomFormat":"secret-token","specVersion":"1.7","secret":"password"}`
-	if err := Validate([]byte(data)); err == nil || strings.Contains(err.Error(), "secret-token") || strings.Contains(err.Error(), "password") {
-		t.Fatalf("unsafe validation error: %v", err)
-	}
+	err := Validate([]byte(data))
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "secret-token")
+	assert.NotContains(t, err.Error(), "password")
 }
 
 func TestOfflineSchemas(t *testing.T) {
-	if _, err := (offlineLoader{}).Load("https://example.com/not-embedded.schema.json"); err == nil {
-		t.Fatal("external schema loading must be disabled")
-	}
+	_, err := (offlineLoader{}).Load("https://example.com/not-embedded.schema.json")
+	assert.Error(t, err, "external schema loading must be disabled")
 	for _, path := range []string{"schema/bom-1.7.schema.json", "schema/spdx.schema.json", "schema/jsf-0.82.schema.json", "schema/cryptography-defs.schema.json"} {
-		if _, err := schemas.ReadFile(path); err != nil {
-			t.Fatal(err)
-		}
+		_, err := schemas.ReadFile(path)
+		require.NoError(t, err, path)
 	}
 }
 
@@ -166,7 +148,5 @@ func TestExternalSchemaHintDoesNotLoadNetwork(t *testing.T) {
 	data := mutateDocument(t, mustExport(t, sampleInput()), func(d map[string]any) {
 		d["$schema"] = "https://example.invalid/never-fetch-this.schema.json"
 	})
-	if err := Validate(data); err != nil {
-		t.Fatal("document schema hints must not replace the embedded validation schema:", err)
-	}
+	assert.NoError(t, Validate(data), "document schema hints must not replace the embedded validation schema")
 }
