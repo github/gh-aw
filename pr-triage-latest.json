@@ -1,52 +1,241 @@
 {
-  "generated_at": "2026-12-07T06:40:01Z",
-  "run_id": "47764717749",
+  "generated_at": "2026-12-07T12:31:52Z",
+  "run_id": "47819198850",
   "repository": "github/gh-aw",
   "source": "pr-triage",
   "open_pr_total": 16,
-  "eligible_total": 0,
-  "eligible_pr_numbers": [],
-  "selected_candidates": [],
-  "batches": [],
+  "eligible_total": 7,
+  "eligible_pr_numbers": [
+    85402,
+    85403,
+    85404,
+    85434,
+    85437,
+    85428,
+    85396
+  ],
+  "selected_candidates": [
+    {
+      "number": 85402,
+      "title": "Gate asset uploads on threat detection",
+      "category": "bug",
+      "risk": "high",
+      "priority": "high",
+      "action": "fast_track",
+      "score": 84,
+      "breakdown": {
+        "impact": 35,
+        "urgency": 25,
+        "quality": 24
+      },
+      "batch": "workflow-bugfixes",
+      "labels": [
+        "pr-type:bug",
+        "pr-risk:high",
+        "pr-priority:high",
+        "pr-action:fast_track",
+        "pr-agent:copilot",
+        "pr-batch:workflow-bugfixes"
+      ]
+    },
+    {
+      "number": 85403,
+      "title": "Resolve Copilot CLI checksum from release metadata",
+      "category": "feature",
+      "risk": "medium",
+      "priority": "high",
+      "action": "fast_track",
+      "score": 72,
+      "breakdown": {
+        "impact": 30,
+        "urgency": 20,
+        "quality": 22
+      },
+      "batch": "workflow-bugfixes",
+      "labels": [
+        "pr-type:feature",
+        "pr-risk:medium",
+        "pr-priority:high",
+        "pr-action:fast_track",
+        "pr-agent:copilot",
+        "pr-batch:workflow-bugfixes"
+      ]
+    },
+    {
+      "number": 85404,
+      "title": "Handle filtered duplicate searches in the schema consistency checker",
+      "category": "bug",
+      "risk": "medium",
+      "priority": "high",
+      "action": "fast_track",
+      "score": 74,
+      "breakdown": {
+        "impact": 30,
+        "urgency": 20,
+        "quality": 24
+      },
+      "batch": "workflow-bugfixes",
+      "labels": [
+        "pr-type:bug",
+        "pr-risk:medium",
+        "pr-priority:high",
+        "pr-action:fast_track",
+        "pr-agent:copilot",
+        "pr-batch:workflow-bugfixes"
+      ]
+    },
+    {
+      "number": 85434,
+      "title": "Detect unguarded inline fs require calls",
+      "category": "bug",
+      "risk": "medium",
+      "priority": "medium",
+      "action": "batch_review",
+      "score": 58,
+      "breakdown": {
+        "impact": 22,
+        "urgency": 18,
+        "quality": 18
+      },
+      "batch": "lint-rule-regressions",
+      "labels": [
+        "pr-type:bug",
+        "pr-risk:medium",
+        "pr-priority:medium",
+        "pr-action:batch_review",
+        "pr-agent:copilot",
+        "pr-batch:lint-rule-regressions"
+      ]
+    },
+    {
+      "number": 85437,
+      "title": "Suggest hoisting filesystem declarations into try/catch",
+      "category": "feature",
+      "risk": "medium",
+      "priority": "medium",
+      "action": "batch_review",
+      "score": 55,
+      "breakdown": {
+        "impact": 20,
+        "urgency": 15,
+        "quality": 20
+      },
+      "batch": "lint-rule-regressions",
+      "labels": [
+        "pr-type:feature",
+        "pr-risk:medium",
+        "pr-priority:medium",
+        "pr-action:batch_review",
+        "pr-agent:copilot",
+        "pr-batch:lint-rule-regressions"
+      ]
+    },
+    {
+      "number": 85428,
+      "title": "Cover realpathSync native calls and deferred declarations",
+      "category": "bug",
+      "risk": "medium",
+      "priority": "medium",
+      "action": "batch_review",
+      "score": 60,
+      "breakdown": {
+        "impact": 23,
+        "urgency": 17,
+        "quality": 20
+      },
+      "batch": "lint-rule-regressions",
+      "labels": [
+        "pr-type:bug",
+        "pr-risk:medium",
+        "pr-priority:medium",
+        "pr-action:batch_review",
+        "pr-agent:copilot",
+        "pr-batch:lint-rule-regressions"
+      ]
+    },
+    {
+      "number": 85396,
+      "title": "Add separator suffix regression coverage",
+      "category": "test",
+      "risk": "low",
+      "priority": "low",
+      "action": "auto_merge",
+      "score": 45,
+      "breakdown": {
+        "impact": 16,
+        "urgency": 12,
+        "quality": 17
+      },
+      "batch": "lint-rule-regressions",
+      "labels": [
+        "pr-type:test",
+        "pr-risk:low",
+        "pr-priority:low",
+        "pr-action:auto_merge",
+        "pr-agent:copilot",
+        "pr-batch:lint-rule-regressions"
+      ]
+    }
+  ],
+  "batches": [
+    {
+      "id": "workflow-bugfixes",
+      "numbers": [
+        85402,
+        85403,
+        85404
+      ],
+      "risk": "medium",
+      "action": "fast_track"
+    },
+    {
+      "id": "lint-rule-regressions",
+      "numbers": [
+        85434,
+        85437,
+        85428,
+        85396
+      ],
+      "risk": "medium",
+      "action": "batch_review"
+    }
+  ],
   "category_counts": {
     "docs": 0,
-    "test": 0,
+    "test": 1,
     "formatting": 0,
     "chore": 0,
     "refactor": 0,
-    "bug": 0,
-    "feature": 0
+    "bug": 4,
+    "feature": 2
   },
   "risk_counts": {
-    "low": 0,
-    "medium": 0,
-    "high": 0
+    "low": 1,
+    "medium": 5,
+    "high": 1
   },
   "priority_counts": {
-    "low": 0,
-    "medium": 0,
-    "high": 0
+    "low": 1,
+    "medium": 3,
+    "high": 3
   },
   "action_counts": {
-    "auto_merge": 0,
-    "fast_track": 0,
-    "batch_review": 0,
+    "auto_merge": 1,
+    "fast_track": 3,
+    "batch_review": 3,
     "defer": 0,
     "close": 0
   },
   "author_filter": "app/github-copilot",
   "cooldown_minutes": 60,
   "review_status": "triaged",
-  "triage_status": "no_eligible_prs",
-  "status": "no_eligible_prs",
+  "triage_status": "completed",
+  "status": "completed",
   "cooldown_skipped": 0,
-  "excluded_by_author": 16,
+  "excluded_by_author": 0,
   "notes": [
-    "No eligible app/github-copilot pull requests remained after applying the author gate and 1-hour cooldown.",
-    "16 open PRs were scanned in this run; none matched the required app/github-copilot author and freshness requirements.",
-    "No labels or comments were added because no eligible Copilot-authored PRs remained after filtering."
-  ],
-  "report_path": "/tmp/gh-aw/repo-memory/default/pr-triage-report.md",
-  "summary_path": "/tmp/gh-aw/repo-memory/default/pr-triage-summary.md",
-  "issue_output_id": "so_xzpTPL93Ruq9"
+    "Eligible agent-authored PRs were filtered by the Copilot suffix and one-hour freshness gate.",
+    "Most items cluster into quality-gate bug fixes and lint-rule regression coverage.",
+    "Highest-priority items are workflow gating and integrity-filtered schema correctness fixes."
+  ]
 }
