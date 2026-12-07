@@ -62,10 +62,10 @@ async function readRecentRuns() {
     return [...iterateJsonl(text, { strict: true })]
       .filter(row => row.generation === generation && row.note !== "before_reset" && !(typeof row.number === "number" && row.number <= resetAfterRun))
       .slice(-20)
-      .map(({ number, pair, outcome, counted, note, errors }) => ({
+      .map(({ number, pair, outcome, counted, note, quality, errors }) => ({
         number,
         pair: typeof pair === "string" ? pair.slice(pair.lastIndexOf("/") + 1) : null,
-        outcome,
+        outcome: outcome === "success" && quality === "NO" ? "failure" : outcome,
         counted,
         note: typeof note === "string" ? note : null,
         errors: Array.isArray(errors) ? errors.filter(isKnownAgentErrorCategory) : undefined,
