@@ -219,6 +219,8 @@ steps:
       echo "  community_issues_closed_in_window.json — closed during lookback"
 
   - name: Compute deterministic attributions (Tier 0, 1, 2)
+    network:
+      allowed: []
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -319,6 +321,10 @@ steps:
       echo "  tier3_candidates.json           — full list of Tier 3+ candidates (for reference)"
 
   - name: Format attribution data for agent
+    network:
+      allowed: []
+    env:
+      GITHUB_REPOSITORY: ${{ github.repository }}
     run: |
       DATA_DIR=/tmp/gh-aw/agent/community-data
 

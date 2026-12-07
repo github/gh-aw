@@ -45,6 +45,8 @@ steps:
     with:
       python-version: "3.12"
   - name: Prepare analysis workspace
+    network:
+      allowed: []
     run: |
       mkdir -p /tmp/gh-aw/ambient-context
   - name: Exclude files from recently closed PRs

@@ -64,6 +64,8 @@ experiments:
     issue: 1
 pre-agent-steps:
   - name: Write chart specs
+    network:
+      allowed: []
     env:
       VARIANT: ${{ env.GH_AW_EXPERIMENTS_OUTPUT_FORMAT }}
     run: |

@@ -101,6 +101,8 @@ steps:
       echo "" >> "$output_dir/candidate-output.txt"
       "$GITHUB_WORKSPACE/gh-aw" compile --syft --grype --grant 2>&1 | tee -a "$output_dir/candidate-output.txt" || true
   - name: Index scan logs with fixed queries
+    network:
+      allowed: []
     run: |
       set -euo pipefail
       output_dir="/tmp/gh-aw/agent/image-scan"

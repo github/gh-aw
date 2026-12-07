@@ -60,6 +60,8 @@ evals:
     question: Were three optimization issues created with evidence-backed recommendations?
 steps:
   - name: Estimate first-turn token budget
+    network:
+      allowed: []
     run: |
       PROMPT_FILE="/tmp/gh-aw/aw-prompts/prompt.txt"
       if [ -f "$PROMPT_FILE" ]; then
@@ -73,6 +75,8 @@ steps:
         fi
       fi
   - name: Trim large session logs
+    network:
+      allowed: []
     run: |
       LOG_DIR="/tmp/gh-aw/agent/session-data/logs"
       THRESHOLD=10240
