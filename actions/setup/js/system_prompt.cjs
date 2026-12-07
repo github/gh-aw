@@ -1,6 +1,10 @@
 // @ts-check
 "use strict";
 
+// @safe-outputs-exempt USE-001 — this module composes the AW system prompt and only references safe-output prompt
+// resources by filename; it never records or applies safe-output operations. Failures use SystemPromptError with
+// module-specific reason codes, so the E001-E010 handler error codes do not apply.
+
 const fs = require("node:fs");
 const path = require("node:path");
 const { createHash } = require("node:crypto");

@@ -2,7 +2,7 @@
 description: Language Server Protocol (LSP) configuration reference for GitHub Agentic Workflows — frontmatter syntax, supported servers, and file extension mapping.
 ---
 
-# LSP Configuration
+# LSP Configuration (`tools.lsp`)
 
 > ⚠️ **Experimental.** LSP emits a compile-time warning and may change. Native agent LSP requires `engine: copilot`. Symbol/refactoring MCP and structural diffs do not require Copilot.
 
@@ -14,9 +14,9 @@ tools:
     languages: [python, rust]
 ```
 
-Agent LSP is enabled by default. Explicit `tools.lsp.agent: true` is deprecated; omit it to keep native LSP enabled. `structural-diffs: true` only accepts `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml` in `languages`; these have trusted installers configured for isolated analysis. To use additional servers with the agent in the same workflow, declare them under `tools.lsp.servers`. Set `agent: false` for structural analysis without native agent LSP.
+Native LSP is enabled by default. Omit the deprecated `agent: true`; set `agent: false` to use only MCP, structural diffs, or both. Structural diffs accept `csharp`, `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml`. To add a native server without selecting it for structural analysis or MCP, declare it under `tools.lsp.servers`.
 
-Rust remains excluded from structural diffs until the standalone analyzer produces symbol-backed edits in the pinned Linux sandbox. The opt-in acceptance test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
+Rust is not selectable for structural diffs, even though a separate test checks for symbol-backed edits in the pinned Linux sandbox. The test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
 
 ```bash
 GH_AW_TEST_RUST_ANALYZER_ARCHIVE=/absolute/path/to/rust-analyzer-x86_64-unknown-linux-gnu.gz \
@@ -53,7 +53,7 @@ tools:
           ".<ext>": <language-id>     # at least one required
 ```
 
-Each key under `servers` is a server identifier (lowercase, alphanumeric, hyphens, or underscores). The legacy top-level `lsp` map accepts the same definitions but cannot be used alongside `tools.lsp`. Each server definition has:
+Each key under `tools.lsp.servers` is a server identifier (alphanumeric, hyphens, or underscores; normalized to lowercase). These definitions are native-only. Run `gh aw fix` to migrate a legacy top-level `lsp` map to `tools.lsp.servers`; the two forms cannot coexist. Each server definition has:
 
 | Field | Required | Description |
 |---|---|---|
@@ -64,7 +64,7 @@ Each key under `servers` is a server identifier (lowercase, alphanumeric, hyphen
 
 ## Built-in Servers
 
-For the server keys below, the compiler injects the install step automatically. They also serve as `tools.lsp.languages` selectors; use `javascript` to select JavaScript extensions with the same TypeScript server.
+Use `tools.lsp.languages` for built-ins. JavaScript and TypeScript select different extensions but share the same installation. The full [consumer support matrix](../../docs/src/content/docs/specs/lsp-integration-specification.md#31-frontmatter-and-migration) includes C#, which is available only to MCP and structural analysis. For native LSP, the compiler automatically installs the servers below.
 
 | Language key | Default version | Install command | Example `command` |
 |---|---|---|---|
@@ -76,15 +76,15 @@ For the server keys below, the compiler injects the install step automatically. 
 | `typescript` | `6.0.3` / `6.1.0` | `npm ci` with the compiler's bundled lockfile | `typescript-language-server` |
 | `yaml` | `1.15.0` | `npm install -g --ignore-scripts yaml-language-server@1.15.0` | `yaml-language-server` |
 
-The built-in TypeScript server does not resolve versions at runtime. To use a different version, configure a custom server and install it from your own lockfile.
+The built-in TypeScript server installs from a lockfile. Use `tools.lsp.pins.typescript` to override the language-server release by digest without changing the bundled TypeScript SDK. To change the SDK too, configure a custom server and install it from your own lockfile.
 
 The Markdown server runs `marksman server` for `.md` and `.markdown`. Installation supports glibc Linux (including WSL) and macOS on x64 and ARM64. Structural analysis uses heading evidence from each isolated snapshot without following links or examining fenced code as another language.
 
 The built-in Rust server uses the active `rustup` toolchain rather than a separate package version.
 
-The Java server uses its own JDK rather than the workflow's `JAVA_HOME` or `runtimes.java`. Java is agent-only; use `tools.lsp.servers` for Java if the same workflow requests structural diffs for other languages.
+The Java server uses its own JDK rather than the workflow's `JAVA_HOME` or `runtimes.java`. Java supports native LSP and MCP, not structural diffs. To use native Java LSP alongside structural diffs for other languages, declare the Java server under `tools.lsp.servers`.
 
-Language keys not in this table still work — the compiler skips the auto-install step. Use `pre-agent-steps:` to install the server yourself.
+Unknown `tools.lsp.languages` selectors are rejected, including the removed `bash`, `php`, and `ruby` selectors. For a custom native server, use a custom key under `tools.lsp.servers` and install it in `pre-agent-steps`.
 
 ### Rust MCP backend
 
@@ -136,16 +136,9 @@ Example intent phrasing:
 engine:
   id: copilot
 
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".ts": typescript
-      ".tsx": typescriptreact
-      ".js": javascript
-      ".cjs": javascript
-      ".mjs": javascript
+tools:
+  lsp:
+    languages: [typescript, javascript]
 ```
 
 ### Python
@@ -154,12 +147,9 @@ lsp:
 engine:
   id: copilot
 
-lsp:
-  python:
-    command: pyright-langserver
-    args: ["--stdio"]
-    fileExtensions:
-      ".py": python
+tools:
+  lsp:
+    languages: [python]
 ```
 
 ### Go
@@ -168,11 +158,9 @@ lsp:
 engine:
   id: copilot
 
-lsp:
-  go:
-    command: gopls
-    fileExtensions:
-      ".go": go
+tools:
+  lsp:
+    languages: [go]
 ```
 
 ### Multiple Languages
@@ -181,18 +169,9 @@ lsp:
 engine:
   id: copilot
 
-lsp:
-  typescript:
-    command: typescript-language-server
-    args: ["--stdio"]
-    fileExtensions:
-      ".ts": typescript
-      ".js": javascript
-  python:
-    command: pyright-langserver
-    args: ["--stdio"]
-    fileExtensions:
-      ".py": python
+tools:
+  lsp:
+    languages: [typescript, javascript, python]
 ```
 
 ## Network Requirements
@@ -216,7 +195,6 @@ network:
 
 The compiler enforces these rules at compile time:
 
-- Agent LSP requires `engine: copilot` — any other engine causes an error unless agent integration is disabled.
-- Each language entry must have a non-empty `command`.
-- Each language entry must define at least one `fileExtensions` mapping.
-- Language keys are case-insensitive and trimmed; duplicate keys that collapse to the same lowercase value are normalized deterministically with the lexicographically first original key winning, but should still be avoided because the result may be surprising.
+- Nonempty native LSP configuration requires `engine: copilot`. Set `agent: false` to disable it on other engines.
+- Each entry in `tools.lsp.servers` requires a non-empty `command` and at least one `fileExtensions` mapping.
+- Server keys are case-insensitive and trimmed; avoid duplicates that normalize to the same key.
