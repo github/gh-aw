@@ -32,6 +32,11 @@ describe("output token exhaustion", () => {
     expect(detectOutputTokenExhaustion(events)).toEqual({ outputTokens: 16000, model: "claude-haiku-5.5" });
   });
 
+  it("still detects a later empty call whose message precedes its usage record", () => {
+    const events = [inference("a", 900), message("a", "Writing the post"), toolStart(), message("b", ""), inference("b", 16000)];
+    expect(detectOutputTokenExhaustion(events)).toEqual({ outputTokens: 16000, model: "claude-haiku-5.5" });
+  });
+
   it("honors an explicit truncation finish reason on native usage records", () => {
     const events = [{ type: "assistant.usage", provenance: agent, data: { apiCallId: "a", model: "m", outputTokens: 300, finishReason: "length", numToolCalls: 0 } }, message("a", "half an answ")];
     expect(detectOutputTokenExhaustion(events)).toEqual({ outputTokens: 300, finishReason: "length", model: "m" });
@@ -44,6 +49,10 @@ describe("output token exhaustion", () => {
     ["only a sub-agent call was empty", [inference("a", 900), message("a", "Done."), inference("c", 16000, { agentId: "researcher" }), message("c", "", { agentId: "researcher" })]],
     ["a native usage record reports a normal stop", [{ type: "assistant.usage", provenance: agent, data: { apiCallId: "b", outputTokens: 16000, finishReason: "stop" } }, message("b", "")]],
     ["no model calls were recorded", [message("x", "")]],
+    ["the final answer precedes its usage record", [inference("a", 900), message("a", "Working"), toolStart(), message("b", "All done."), inference("b", 16000)]],
+    ["the final answer precedes its id-less native usage record", [message(undefined, "All done."), { type: "assistant.usage", provenance: agent, data: { outputTokens: 16000 } }]],
+    ["the final tool start precedes its usage record", [inference("a", 900), message("a", "Working"), { type: "assistant.turn_start", provenance: agent, data: {} }, toolStart(), inference("b", 16000)]],
+    ["a later turn has not reported usage", [inference("b", 16000), message("b", ""), { type: "assistant.turn_start", provenance: agent, data: {} }]],
   ])("does not report exhaustion when %s", (_name, events) => {
     expect(detectOutputTokenExhaustion(events)).toBeNull();
   });

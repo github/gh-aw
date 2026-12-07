@@ -45,6 +45,8 @@ function isTopLevel(event) {
   return context.agentId === undefined && !context.parentToolUseId;
 }
 
+/** @typedef {{ callId?: string, outputTokens?: number, finishReason?: string, model?: string, toolCalls?: number }} ModelCall */
+
 /**
  * Detect a session whose final main-agent model call ran out of output tokens.
  * Reads normalized unified-session events: `context.inference` (or native
@@ -54,48 +56,78 @@ function isTopLevel(event) {
  * @returns {{ outputTokens?: number, finishReason?: string, model?: string } | null}
  */
 function detectOutputTokenExhaustion(events) {
-  /** @type {{ callId?: string, outputTokens?: number, finishReason?: string, model?: string, toolCalls?: number } | null} */
+  /** @type {ModelCall | null} */
   let call = null;
   let content = "";
   let toolStarted = false;
+  // Response evidence (content, tool starts) may arrive before or after the usage
+  // record of its call. `claimed` marks evidence already attributed to `call`;
+  // unclaimed evidence belongs to the next usage record (or to `evidenceCallId`).
+  let claimed = false;
+  /** @type {string | undefined} */
+  let evidenceCallId;
+  let turnAwaitingUsage = false;
+  const resetEvidence = () => {
+    content = "";
+    toolStarted = false;
+    claimed = false;
+    evidenceCallId = undefined;
+  };
+  /**
+   * @param {ModelCall} next
+   * @returns {ModelCall}
+   */
+  const recordCall = next => {
+    turnAwaitingUsage = false;
+    if (call && next.callId && call.callId === next.callId) {
+      // Copilot sessions project assistant.usage into context.inference; merge rather than reset.
+      return Object.assign(call, Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined)));
+    }
+    const sameCall = !claimed && (!evidenceCallId || !next.callId || evidenceCallId === next.callId);
+    if (!sameCall) resetEvidence();
+    claimed = true;
+    evidenceCallId = next.callId;
+    return next;
+  };
   for (const event of Array.isArray(events) ? events : []) {
     if (!event || typeof event.type !== "string" || !event.data || typeof event.data !== "object") continue;
     if (event.provenance && event.provenance.component !== "agent") continue;
     const data = event.data;
     if (event.type === "context.inference") {
       if ((data.agentId !== undefined && data.agentId !== "main") || (data.purpose !== undefined && data.purpose !== "task")) continue;
-      call = {
+      call = recordCall({
         callId: typeof data.callId === "string" ? data.callId : undefined,
         outputTokens: isTokenCount(data.usage?.outputTokens) ? data.usage.outputTokens : undefined,
         finishReason: typeof data.finishReason === "string" ? data.finishReason : undefined,
         model: typeof data.model === "string" ? data.model : undefined,
-      };
-      content = "";
-      toolStarted = false;
+      });
     } else if (event.type === "assistant.usage" && isTopLevel(event)) {
-      const callId = typeof data.apiCallId === "string" ? data.apiCallId : undefined;
-      // Copilot sessions project assistant.usage into context.inference; merge rather than reset.
-      if (call && callId && call.callId === callId) {
-        if (typeof data.finishReason === "string") call.finishReason = data.finishReason;
-        if (Number.isSafeInteger(data.numToolCalls)) call.toolCalls = data.numToolCalls;
-        continue;
-      }
-      call = {
-        callId,
+      call = recordCall({
+        callId: typeof data.apiCallId === "string" ? data.apiCallId : undefined,
         outputTokens: isTokenCount(data.outputTokens) ? data.outputTokens : undefined,
         finishReason: typeof data.finishReason === "string" ? data.finishReason : undefined,
         model: typeof data.model === "string" ? data.model : undefined,
         toolCalls: Number.isSafeInteger(data.numToolCalls) ? data.numToolCalls : undefined,
-      };
-      content = "";
-      toolStarted = false;
+      });
+    } else if (event.type === "assistant.turn_start" && isTopLevel(event)) {
+      resetEvidence();
+      turnAwaitingUsage = true;
     } else if (event.type === "assistant.message" && isTopLevel(event)) {
+      const callId = typeof data.apiCallId === "string" ? data.apiCallId : undefined;
+      // A message for a call whose usage has not been seen yet starts that call's evidence.
+      if (callId && claimed && call?.callId && call.callId !== callId) {
+        resetEvidence();
+        turnAwaitingUsage = true;
+      }
+      if (callId && !claimed) evidenceCallId ??= callId;
       if (typeof data.content === "string") content += data.content;
       if (Array.isArray(data.toolRequests) && data.toolRequests.length) toolStarted = true;
     } else if (event.type === "tool.execution_start" && isTopLevel(event)) {
       toolStarted = true;
     }
   }
+  // A call started after the last usage record: the final call's usage is unknown.
+  if (turnAwaitingUsage) return null;
   if (!call || toolStarted) return null;
   if (!isOutputTokenTruncatedTurn({ ...call, content })) return null;
   return {

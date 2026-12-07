@@ -604,7 +604,12 @@ async function runCopilotSDKSession({
         }
 
         case "assistant.usage": {
-          if (topLevel) finalTurn = { finishReason: data.finishReason, outputTokens: data.outputTokens, content: "", toolCalls: Number.isSafeInteger(data.numToolCalls) ? data.numToolCalls : 0 };
+          // Update in place: the turn's assistant.message or tool start may already have arrived.
+          if (topLevel) {
+            finalTurn.finishReason = data.finishReason;
+            finalTurn.outputTokens = data.outputTokens;
+            if (Number.isSafeInteger(data.numToolCalls)) finalTurn.toolCalls = Math.max(finalTurn.toolCalls, data.numToolCalls);
+          }
           break;
         }
 

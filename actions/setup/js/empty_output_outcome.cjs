@@ -409,7 +409,7 @@ function buildEmptyOutputOutcome(errors, rootDir = "/tmp/gh-aw", session) {
             ? "request_rejection"
             : isEngineOutage
               ? "engine_outage"
-              : outputTokenExhaustion
+              : outputTokenExhaustion && !(driverExitCode > 0)
                 ? "output_token_exhaustion"
                 : reason === "missing_terminal_safe_output"
                   ? "missing_terminal_safe_output"

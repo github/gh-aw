@@ -327,6 +327,22 @@ describe("empty output outcome", () => {
     expect(outcome.details).toContain("The final model response hit the output-token limit (16000 output tokens, no finish reason)");
   });
 
+  it("keeps a nonzero driver exit ahead of a truncated final response", () => {
+    const agent = { component: "agent", phase: "agent" };
+    const session = {
+      events: [
+        { type: "agent.execution", provenance: { component: "execution", phase: "agent" }, data: { categories: [], errorTypes: [], errorCodes: [], exitCode: 1 } },
+        { type: "context.inference", provenance: agent, data: { callId: "b", agentId: "main", purpose: "task", usage: { outputTokens: 16000 } } },
+        { type: "assistant.message", provenance: agent, data: { apiCallId: "b", content: "" } },
+      ],
+      maskedValues: [],
+    };
+    const outcome = buildEmptyOutputOutcome([], rootDir, session);
+    expect(outcome).toMatchObject({ failureCause: "driver_crash", driverExitCode: 1 });
+    expect(outcome.details).toContain("Driver exit meaning: General failure");
+    expect(outcome.details).toContain("The final model response hit the output-token limit");
+  });
+
   it.each([
     [1, "General failure"],
     [126, "Command is not executable"],
