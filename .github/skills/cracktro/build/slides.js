@@ -5,12 +5,14 @@
 import { readFileSync } from "node:fs";
 import { loadLayout } from "./layout.js";
 import { parseVisualization, visualTag } from "./visualization.js";
+import { parseRank } from "./rank.js";
 
-// A slide: `### <Heading> {#<id>}`, then `#### <Field>` sections in FIELDS order (Frozen, Notes and Visualization optional).
+// A slide: `### <Heading> {#<id>}`, then `#### <Field>` sections in FIELDS order (Frozen, Notes, Visualization and Rank optional).
 // Frozen is the slide's front matter: a reason it is locked, so automatic passes (ranking, remakes, arc reorders) never select, edit or move it.
+// Rank is the agent-only stored story rank (rank.js), written by story/rank.mjs store and never published.
 const SLIDE = /^### (.*?)\s*\{#([^}]*)\}\s*$/;
 const FIELD = /^#### (.*?)\s*$/;
-const FIELDS = ["Frozen", "Notes", "Summary", "Keywords", "Captions", "Visualization"];
+const FIELDS = ["Frozen", "Notes", "Summary", "Keywords", "Captions", "Visualization", "Rank"];
 const REQUIRED = ["Summary", "Keywords", "Captions"];
 const NOTES = new Set(["illustrative"]);
 // A stable `#id` link anchor: lowercase kebab-case.
@@ -19,8 +21,9 @@ const FENCE = /^\s*(```|~~~)/;
 
 /**
  * @typedef {import("./visualization.js").Visualization} Visualization
- * @typedef {{ id: string, heading: string, illustrative: boolean, summary: string, keywords: string[], captions: string[], line: number, frozen?: string, visualization?: Visualization }} Slide
- * `frozen` (the reason) is present only when the slide has a `#### Frozen` field; `visualization` only with a `#### Visualization` field.
+ * @typedef {import("./rank.js").Rank} Rank
+ * @typedef {{ id: string, heading: string, illustrative: boolean, summary: string, keywords: string[], captions: string[], line: number, frozen?: string, visualization?: Visualization, rank?: Rank }} Slide
+ * `frozen` (the reason) is present only when the slide has a `#### Frozen` field; `visualization` only with a `#### Visualization` field; `rank` only with a `#### Rank` field.
  */
 
 /**
@@ -131,6 +134,8 @@ export function parseSlides(text, source = "slides.md") {
     if (frozen) slide.frozen = frozen;
     const visual = fields.get("Visualization");
     if (visual) slide.visualization = parseVisualization(visual.lines, { fail, heading, index: visual.index });
+    const stored = fields.get("Rank");
+    if (stored) slide.rank = parseRank(stored.lines, { fail, heading, index: stored.index });
     slides.push(slide);
   }
   return slides;

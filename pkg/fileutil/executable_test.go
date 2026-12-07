@@ -31,6 +31,21 @@ func TestValidateExecutablePath(t *testing.T) {
 		require.ErrorContains(t, err, "is a directory")
 	})
 
+	t.Run("rejects symlink target with control characters", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS == "windows" {
+			t.Skip("test uses symlinks and a filename containing a newline")
+		}
+		dir := t.TempDir()
+		target := filepath.Join(dir, "bad\npath")
+		require.NoError(t, os.WriteFile(target, []byte("#!/bin/sh\nexit 0\n"), 0o755))
+		link := filepath.Join(dir, "tool")
+		require.NoError(t, os.Symlink(target, link))
+
+		_, err := ValidateExecutablePath(link)
+		require.ErrorContains(t, err, "invalid control characters")
+	})
+
 	t.Run("rejects non-executable file on unix", func(t *testing.T) {
 		t.Parallel()
 		if runtime.GOOS == "windows" {

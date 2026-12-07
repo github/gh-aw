@@ -67,6 +67,7 @@ client, err := api.NewRESTClient(opts)
 
 **Internal**:
 - `github.com/github/gh-aw/pkg/constants` — supplies `DefaultHTTPClientTimeout`
+- `github.com/github/gh-aw/pkg/logger` — debug logging
 
 **External**:
 - `github.com/cli/go-gh/v2/pkg/api` — defines the `ClientOptions` struct

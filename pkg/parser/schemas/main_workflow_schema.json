@@ -4965,7 +4965,7 @@
     },
     "max-turns": {
       "$ref": "#/$defs/templatable_integer",
-      "description": "AWF turn cap (`max_turns`) applied consistently across all agentic engines. Supports GitHub Actions expressions (e.g. '${{ inputs.max-turns }}') for reusable workflow_call workflows.",
+      "description": "AWF turn cap (`max_turns`) for supported agentic engines. Experimental Agy does not support this field. Supports GitHub Actions expressions (e.g. '${{ inputs.max-turns }}') for reusable workflow_call workflows.",
       "examples": [15, "${{ inputs.max-turns }}"]
     },
     "max-tool-denials": {
@@ -5466,7 +5466,8 @@
             "agent": {
               "type": "boolean",
               "description": "Set to false to disable native agent LSP. Explicit true is deprecated; omit this field to keep native agent LSP enabled by default.",
-              "default": true
+              "default": true,
+              "x-doc-example": false
             },
             "mcp": {
               "type": "boolean",
@@ -5526,6 +5527,7 @@
             },
             "servers": {
               "description": "Advanced language server overrides and custom server definitions",
+              "type": "object",
               "allOf": [{ "$ref": "#/$defs/lspServers" }]
             }
           },
@@ -16200,7 +16202,7 @@
             "max-turns": {
               "$ref": "#/$defs/templatable_integer",
               "deprecated": true,
-              "description": "Deprecated: use the top-level 'max-turns' field instead. This engine-level alias is kept for backward compatibility but may be removed in a future major version. Migration: move 'engine.max-turns: 15' to top-level 'max-turns: 15' so the AWF turn cap applies consistently across all agentic engines.",
+              "description": "Deprecated: use the top-level 'max-turns' field instead. This engine-level alias is kept for backward compatibility but may be removed in a future major version. Migration: move 'engine.max-turns: 15' to top-level 'max-turns: 15' for supported engines. Experimental Agy does not support either field.",
               "examples": [15, "${{ inputs.max-turns }}"]
             },
             "max-continuations": {
