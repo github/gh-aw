@@ -476,7 +476,7 @@ Experimental sandboxed run steps put individual deterministic workflow steps ins
 
 #### Keywords
 
-sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps
+sandboxed run steps, step sandbox, experimental, AWF, network allowed, network blocked, deny all egress, egress firewall, ecosystem identifiers, memory limit, least privilege, deterministic steps, pre-steps, post-steps, shell, custom shell template
 
 #### Captions
 
