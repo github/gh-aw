@@ -226,7 +226,7 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 | `AgenticWorkflowsToolConfig` | struct | Nested agentic workflows tool config |
 | `CacheMemoryToolConfig` | struct | Cache-memory persistence tool config |
 | `CommentMemoryToolConfig` | struct | Comment-memory tool config wrapper (raw value dispatched to `comment_memory.go`) |
-| `RepoMemoryToolConfig` | struct | Repository-memory tool config wrapper (raw value dispatched to `repo_memory.go`) |
+| `RepoMemoryToolConfig` | struct | Repository-memory tool config wrapper (raw value parsed by `parseRepoMemoryTool` in `tools_parser.go`; configuration is defined in `repo_memory_config.go`) |
 | `MCPServerConfig` | struct | Generic MCP server configuration |
 | `MCPGatewayRuntimeConfig` | struct | MCP Gateway runtime configuration |
 | `GitHubToolName` | string alias | Named GitHub MCP tool (e.g., `"issue_read"`) |
@@ -779,6 +779,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 ## Dependencies
 
 **Internal**:
+- `github.com/github/gh-aw/pkg/bom` — software bill of materials models and validation
 - `github.com/github/gh-aw/pkg/parser` — frontmatter extraction and import processing
 - `github.com/github/gh-aw/pkg/connectors` — connector declarations and capability resolution
 - `github.com/github/gh-aw/pkg/constants` — engine names, feature flags, job/step IDs

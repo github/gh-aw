@@ -350,6 +350,10 @@ Import caching is crucial for performance and cycle detection. The `ImportCache`
 - `github.com/github/gh-aw/pkg/sliceutil` — slice helper utilities for validation and merging
 - `github.com/github/gh-aw/pkg/stringutil` — string normalization and ANSI/format helpers
 - `github.com/github/gh-aw/pkg/syncutil` — thread-safe one-shot caching (used for lazy JSON schema compilation)
+- `github.com/github/gh-aw/pkg/workflow/actionslanguageservice` — Actions expression parsing used in frontmatter and import processing
+- `github.com/github/gh-aw/pkg/ctxutil` — non-nil `context.Context` fallback for optional context options
+- `github.com/github/gh-aw/pkg/githubapi` — repository-standard go-gh REST client options
+- `github.com/github/gh-aw/pkg/validationerror` — structured validation errors exposed by parsing APIs
 
 **Test-only**:
 - `github.com/github/gh-aw/pkg/testutil` — shared test fixtures and assertion helpers used by parser package tests

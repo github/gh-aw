@@ -169,7 +169,7 @@ Scheduling is priority then FIFO inside one pool, bounded by pool concurrency; p
 
 ## Dependencies
 
-Core serialization and ledger logic use the Go standard library. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
+Core serialization and ledger logic use the Go standard library. Settings parsing uses `pkg/parser`. Git transport uses the `git` executable and `github.com/cli/go-gh/v2/pkg/auth` for credentials. Logging and environment helpers use `pkg/logger` and `pkg/envutil`.
 
 ## Concurrency
 
