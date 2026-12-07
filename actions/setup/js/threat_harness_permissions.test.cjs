@@ -68,7 +68,7 @@ it("confines Claude's default read root and only approves detector operations", 
   expect(values(seen.args, "--permission-mode")).toEqual(["dontAsk"]);
   expect(values(seen.args, "--tools")).toEqual(["Bash,Read,Write"]);
   const settings = JSON.parse(values(seen.args, "--settings")[0]);
-  expect(settings.permissions.allow).toEqual(["Bash(threat_detection_result:*)", `Write(/${outputDir}/threat-detection-reasons.json)`, `Read(/${artifactsDir}/**)`, "Bash(grep -noP * agent_output.json)"]);
+  expect(settings.permissions.allow).toEqual(["Bash(threat_detection_result:*)", `Write(/${outputDir}/threat-detection-reasons.json)`, `Read(/${artifactsDir}/**)`]);
 });
 
 it.each(["inline", "file", "relative file", "automatic"])("composes %s model settings through the Claude detector harness", async source => {
@@ -112,7 +112,7 @@ it.each(["inline", "file", "relative file", "automatic"])("composes %s model set
   expect(values(seen.args, "--settings")).toHaveLength(1);
   expect(JSON.parse(values(seen.args, "--settings")[0])).toEqual({
     modelOverrides: source === "automatic" ? { "claude-opus-5-5": "claude-opus-5.5", "claude-haiku-4-5": "claude-haiku-4.5" } : { custom: "chosen" },
-    permissions: { allow: ["Bash(threat_detection_result:*)", `Write(/${outputDir}/threat-detection-reasons.json)`, `Read(/${artifactsDir}/**)`, "Bash(grep -noP * agent_output.json)"] },
+    permissions: { allow: ["Bash(threat_detection_result:*)", `Write(/${outputDir}/threat-detection-reasons.json)`, `Read(/${artifactsDir}/**)`] },
   });
   expect(values(seen.args, "--permission-mode")).toEqual(["dontAsk"]);
   expect(values(seen.args, "--tools")).toEqual(["Bash,Read,Write"]);

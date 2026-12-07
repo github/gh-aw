@@ -75,8 +75,7 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
         // Claude's // prefix denotes a filesystem-absolute permission rule.
         const allow = ["Bash(threat_detection_result:*)", `Write(/${env.THREAT_DETECTION_REASONS_FILE})`];
         if (artifactsDir) {
-          // Claude may prompt on bounded regex repetitions in encoded-string scans.
-          allow.push(`Read(/${artifactsDir}/**)`, "Bash(grep -noP * agent_output.json)");
+          allow.push(`Read(/${artifactsDir}/**)`);
           args.push("--add-dir", artifactsDir);
         }
         args.push("--add-dir", path.dirname(sink), "--permission-mode", "dontAsk", "--tools", "Bash,Read,Write", "--setting-sources", "", "--strict-mcp-config", "--settings", JSON.stringify({ permissions: { allow } }));
