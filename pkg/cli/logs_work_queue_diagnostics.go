@@ -65,7 +65,7 @@ func equalWorkQueueAssignedClaimDiagnostics(left, right WorkQueueAssignedClaimDi
 
 func equalWorkQueueWorkMetadata(a, b workQueueWorkMetadata) bool {
 	return a.WorkID == b.WorkID && a.GraphID == b.GraphID && a.NodeKey == b.NodeKey && a.Pool == b.Pool &&
-		a.WorkerProfile == b.WorkerProfile && a.State == b.State && a.Priority == b.Priority && a.FairnessKey == b.FairnessKey &&
+		a.WorkerProfile == b.WorkerProfile && a.State == b.State && a.Priority == b.Priority &&
 		a.Position == b.Position && a.Attempts == b.Attempts && a.ClaimID == b.ClaimID && a.CompletionID == b.CompletionID &&
 		equalWorkQueueSlices(a.Effects, b.Effects) && a.CancellationReason == b.CancellationReason &&
 		a.CancellationCommitID == b.CancellationCommitID &&

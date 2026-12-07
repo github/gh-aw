@@ -27,7 +27,7 @@ function admit(log, plan, policy) {
 function dispatch(log, plan, policy, runId = "15") {
   const pool = policy.pools[REPORT_POOL];
   const profiles = Object.fromEntries(REPORT_PROFILES.map(profile => [profile, { workflow: workerWorkflow(profile) }]));
-  return h.dispatchNext(log, { pool: REPORT_POOL, max_claims: REPORTS_PER_DAY, max_dispatches: REPORTS_PER_DAY, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles }, { ...h.dispatcher, run_id: runId }).log;
+  return h.dispatchNext(log, { pool: REPORT_POOL, max_claims: REPORTS_PER_DAY, max_dispatches: REPORTS_PER_DAY, concurrency: pool.concurrency, profiles }, { ...h.dispatcher, run_id: runId }).log;
 }
 
 describe("bounded daily and weekly discussion-report portfolio", () => {
@@ -72,7 +72,7 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
     expect(plan).not.toHaveProperty("dispatch");
     expect(Buffer.byteLength(JSON.stringify(plan))).toBeLessThan(8192);
     for (const node of plan.nodes) {
-      expect(node).toMatchObject({ graph_id: "daily-report-cohort:2026-10-07", pool: REPORT_POOL, priority: 3, fairness_key: node.worker_profile, node_key: node.worker_profile, depends_on: [] });
+      expect(node).toMatchObject({ graph_id: "daily-report-cohort:2026-10-07", pool: REPORT_POOL, priority: 3, node_key: node.worker_profile, depends_on: [] });
       expect(node.payload).toMatchObject({ report_date: plan.date, report_profile: node.worker_profile });
       expect(frozenResourceScope(node.payload)).toEqual({ version: 1, resources: [{ host: "github.com", repository, repository_id: "7" }] });
       expect(node.payload.effect_contract.outputs).toContainEqual({ type: "create_discussion", min: 1, max: 1 });
@@ -97,7 +97,7 @@ describe("bounded daily and weekly discussion-report portfolio", () => {
   });
 
   it("uses shared scheduling and all thirteen AW worker routes without enrollment", () => {
-    expect(policy.pools[REPORT_POOL]).toEqual({ concurrency: 3, per_account_limit: 1, max_attempts: 3 });
+    expect(policy.pools[REPORT_POOL]).toEqual({ concurrency: 3, max_attempts: 3 });
     for (const profile of REPORT_PROFILES) expect(policyAllowsWorker(policy, REPORT_POOL, profile), profile).toBe(true);
     expect(policy.effect_scope).toBe(repository);
     expect(() => buildDailyReportPlan({ ...planOptions, repository: "not-a-repository" })).toThrow();

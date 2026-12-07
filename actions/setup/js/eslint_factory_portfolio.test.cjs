@@ -32,7 +32,7 @@ function dispatch(log, plan, policy, runId = "15", poolName = FACTORY_POOL, maxC
   const profiles = Object.fromEntries(ESLINT_WORKERS.map(worker => [worker, { workflow: workerWorkflow(worker) }]));
   const pool = policy.pools[poolName];
   const request = { pool: poolName, max_claims: maxClaims, max_dispatches: maxClaims };
-  return h.dispatchNext(log, { ...request, concurrency: pool.concurrency, per_account_limit: pool.per_account_limit, profiles }, { ...h.dispatcher, run_id: runId }).log;
+  return h.dispatchNext(log, { ...request, concurrency: pool.concurrency, profiles }, { ...h.dispatcher, run_id: runId }).log;
 }
 
 /** Decoded GH_AW_WORK_QUEUE_POLICY environments (chunked or not) of a compiled lock file. */
@@ -60,7 +60,7 @@ describe("ESLint factory producer and dispatcher", () => {
     expect(Object.keys(plan).sort()).toEqual(["date", "nodes", "registry_revision", "rules", "version"]);
     expect(Buffer.byteLength(JSON.stringify(plan))).toBeLessThan(16384);
     for (const node of plan.nodes) {
-      expect(node).toMatchObject({ graph_id: "eslint-factory-cohort:2026-10-08", priority: 3, fairness_key: "", pool: "eslint-factory", depends_on: [] });
+      expect(node).toMatchObject({ graph_id: "eslint-factory-cohort:2026-10-08", priority: 3, pool: "eslint-factory", depends_on: [] });
       expect(node.payload.registry_revision).toBe(registryRevision);
       expect(frozenResourceScope(node.payload)).toEqual({ version: 1, resources: [{ host: "github.com", repository, repository_id: "7" }] });
       expect(node.payload.effect_contract.version).toBe(1);

@@ -18,7 +18,7 @@ const DISPATCHER_REF = "owner/repo/.github/workflows/dispatcher.lock.yml@refs/he
 const WORKER_REF = "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main";
 
 function policy(overrides = {}) {
-  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 } }, ...overrides };
+  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } }, ...overrides };
 }
 
 function fakeCore() {
@@ -133,7 +133,7 @@ describe("dispatcher controls", () => {
     ["complete", text => ({ GH_AW_WORK_QUEUE_POLICY: text })],
     ["chunked", text => ({ GH_AW_WORK_QUEUE_POLICY_PARTS: "2", GH_AW_WORK_QUEUE_POLICY_0: text.slice(0, 40), GH_AW_WORK_QUEUE_POLICY_1: text.slice(40) })],
   ])("grants Claims only for workers in the compiled dispatch-workflow allowlist (%s policy env)", async (_, transport) => {
-    const compiled = policy({ workers: ["alpha", "beta"], pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 }, reports: { concurrency: 1, per_account_limit: 1, max_attempts: 2 } } });
+    const compiled = policy({ workers: ["alpha", "beta"], pools: { default: { concurrency: 3, max_attempts: 3 }, reports: { concurrency: 1, max_attempts: 2 } } });
     // Submission defaults to the first approved worker, alpha; only beta is on this dispatcher's allowlist.
     const [foreign, own] = normalizeSubmitParameters(
       {
@@ -171,7 +171,7 @@ describe("dispatcher controls", () => {
     expect(state.works.get(own.work_id).state).toBe("claimed");
     // The request pins only beta's workflow and the reports pool's own limits.
     const request = state.transactions.find(commit => commit.request.kind === "dispatch_next").request;
-    expect(request.parameters).toEqual({ pool: "reports", max_claims: 2, max_dispatches: 2, concurrency: 1, per_account_limit: 1, profiles: { beta: { workflow: ".github/workflows/beta.lock.yml" } } });
+    expect(request.parameters).toEqual({ pool: "reports", max_claims: 2, max_dispatches: 2, concurrency: 1, profiles: { beta: { workflow: ".github/workflows/beta.lock.yml" } } });
   });
 
   it("blocks a dispatch whose pool has no allowlisted profile without claiming or launching", async () => {
@@ -324,7 +324,7 @@ describe("dispatcher controls", () => {
     const committed = await main({ githubClient: fake.githubClient, context: { ...dispatcherContext, payload: {} }, core, policy: policy(), intentPath, role: "dispatcher" });
     expect(committed.receipts).toEqual([expect.objectContaining({ intent_id: "submit", status: "committed", commit_id: expect.stringMatching(/^q_/) })]);
     const [created] = stateOf(fake).works.values();
-    expect(created).toMatchObject({ graph_id: "g", node_key: "one", pool: "default", priority: 3, fairness_key: "", worker_profile: "worker", state: "available" });
+    expect(created).toMatchObject({ graph_id: "g", node_key: "one", pool: "default", priority: 3, worker_profile: "worker", state: "available" });
 
     stage({ intent_id: "more", kind: "submit", parameters: { nodes: [{ node_key: "two", graph_id: "g", payload: { n: 2 } }] } });
     const blocked = await main({ githubClient: fake.githubClient, context: dispatcherContext, core, policy: policy({ pending_limit: 1 }), intentPath, role: "dispatcher" });
@@ -334,7 +334,7 @@ describe("dispatcher controls", () => {
   });
 
   it("defaults a worker's child Work to its bound Claim's graph, pool and profile", async () => {
-    const parent = h.work("parent", { priority: 2, fairness_key: "team" });
+    const parent = h.work("parent", { priority: 2 });
     const planned = h.dispatchNext(h.submit([], [parent]));
     const dispatchId = planned.decision.dispatches[0];
     const log = h.bind(h.launch(planned.log, dispatchId), dispatchId, h.workerActor("200", 1));
@@ -347,7 +347,7 @@ describe("dispatcher controls", () => {
     expect(result.success).toBe(true);
     const state = stateOf(fake);
     const child = [...state.works.values()].find(work => work.node_key === "child");
-    expect(child).toMatchObject({ graph_id: parent.graph_id, pool: "default", priority: 2, fairness_key: "team", worker_profile: "worker", state: "available" });
+    expect(child).toMatchObject({ graph_id: parent.graph_id, pool: "default", priority: 2, worker_profile: "worker", state: "available" });
     expect(state.workCreators.get(child.work_id).role).toBe("worker");
   });
 
@@ -376,7 +376,7 @@ describe("dispatcher controls", () => {
         issues: { get: vi.fn(async () => ({ status: 200, data: { id: 55, number: 5, state: "closed", state_reason: "completed", closed_by: { login: "octo", id: 7, type: "User" } } })) },
       },
     };
-    const parameters = { pool: "default", max_claims: 1, max_dispatches: 1, concurrency: 3, per_account_limit: 0, profiles: { worker: { workflow: h.WORKER_WORKFLOW } } };
+    const parameters = { pool: "default", max_claims: 1, max_dispatches: 1, concurrency: 3, profiles: { worker: { workflow: h.WORKER_WORKFLOW } } };
     const observations = await refreshObservations(
       { dependencyResolver: { scopes: [{ host: "github.com", repository: "owner/repo" }], getClient: async () => reader }, core: fakeCore() },
       replayTransactionLog(h.ledgerText(log)),

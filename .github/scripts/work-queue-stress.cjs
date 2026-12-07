@@ -127,31 +127,25 @@ function optionsFor(input = {}) {
   return options;
 }
 
-/** One pool whose concurrency and per-account limit both bind while concurrent dispatchers grant. */
+/** One pool whose concurrency binds while concurrent dispatchers grant. */
 function policyFor(workers) {
   const concurrency = Math.min(64, 4 * workers);
-  return stressPolicy({ default: { concurrency, per_account_limit: concurrency / 2, max_attempts: 3 } });
+  return stressPolicy({ default: { concurrency, max_attempts: 3 } });
 }
 
 /**
  * Independent oracle for every dispatch_next commit: against the projection just before it,
- * Claims follow priority then causal FIFO among available Work, skip accounts at their
- * per-account limit, stop at pool concurrency or the request budget, and each Claim is its
- * own Dispatch. Returns how many grants the per-account limit skipped.
+ * Claims follow priority then causal FIFO among available Work, stop at pool concurrency or
+ * the request budget, and each Claim is its own Dispatch.
  */
 function assertDispatchOrder(transactions) {
   const state = newState();
-  let skips = 0;
   for (const commit of transactions) {
     if (commit.request.kind === "dispatch_next") {
       const parameters = commit.request.parameters;
-      const held = new Map();
       let occupied = 0;
       for (const claim of state.claims.values()) {
-        const work = state.works.get(claim.work_id);
-        if (claim.state !== "open" || work.pool !== parameters.pool) continue;
-        occupied++;
-        held.set(work.fairness_key, (held.get(work.fairness_key) ?? 0) + 1);
+        if (claim.state === "open" && state.works.get(claim.work_id).pool === parameters.pool) occupied++;
       }
       const candidates = [...state.works.values()]
         .filter(work => work.pool === parameters.pool && work.state === "available" && Object.hasOwn(parameters.profiles, work.worker_profile))
@@ -159,26 +153,19 @@ function assertDispatchOrder(transactions) {
       const expected = [];
       for (const work of candidates) {
         if (occupied >= parameters.concurrency || expected.length >= Math.min(parameters.max_claims, parameters.max_dispatches)) break;
-        const count = held.get(work.fairness_key) ?? 0;
-        if (parameters.per_account_limit > 0 && count >= parameters.per_account_limit) {
-          skips++;
-          continue;
-        }
         expected.push(work.work_id);
         occupied++;
-        held.set(work.fairness_key, count + 1);
       }
       const claims = commit.operations.filter(operation => operation.kind === "Claim");
       assert.deepEqual(
         claims.map(operation => operation.work_id),
         expected,
-        "Claims departed from priority/FIFO order under the pool and per-account limits"
+        "Claims departed from priority/FIFO order under the pool limit"
       );
       assert.equal(new Set(claims.map(operation => operation.dispatch_id)).size, claims.length, "a Dispatch carries exactly one Claim");
     }
     applyCommit(state, commit);
   }
-  return skips;
 }
 
 function assertLifecycle(state, host, { graph, start, count }) {
@@ -200,7 +187,7 @@ function assertLifecycle(state, host, { graph, start, count }) {
     assert.equal(receipt.claim_id, work.claim_id);
   }
   assert.equal(expected.size, 0);
-  const accountLimitSkips = assertDispatchOrder(state.transactions);
+  assertDispatchOrder(state.transactions);
   let duplicateRuns = 0;
   for (const dispatch of state.dispatches.values()) {
     const launch = host.launches.get(dispatch.dispatch_id);
@@ -227,7 +214,7 @@ function assertLifecycle(state, host, { graph, start, count }) {
       assert.ok(![...host.receipts.values()].some(record => record.run_id === runId));
     }
   }
-  return { accountLimitSkips, duplicateRuns };
+  return { duplicateRuns };
 }
 
 /**
@@ -327,7 +314,6 @@ async function runSimulator(input = {}) {
     verified_results: 0,
     closed_dispatches: 0,
     duplicate_runs: 0,
-    account_limit_skips: 0,
     dispatch_reasons: {},
     planned_branch_count: options.mode === "lifecycle" ? Math.ceil(options.items / options.queueItems) : 1,
     branch_count: 0,
@@ -461,7 +447,6 @@ async function runSimulator(input = {}) {
         report.verified_results += count;
         report.closed_dispatches += cold.history.dispatches.size;
         report.duplicate_runs += checked.duplicateRuns;
-        report.account_limit_skips += checked.accountLimitSkips;
         assert.equal(cold.selection_reason, "no_work");
         report.queues.push({
           branch,
@@ -479,7 +464,6 @@ async function runSimulator(input = {}) {
           transactions: cold.history.transactions.length,
           dispatches: cold.history.dispatches.size,
           duplicate_runs: checked.duplicateRuns,
-          account_limit_skips: checked.accountLimitSkips,
           checkpoint: cold.checkpoint,
         });
         start += count;
@@ -611,8 +595,8 @@ node .github/scripts/work-queue-stress.cjs --mode history --items 100000 --worke
 Lifecycle: independent rotating bounded branches (default 32 Work/branch, configurable
 2..256). Total 100000 is NOT support for 100000 Work on one branch. Branches run
 sequentially; workers publish concurrently within each branch through the production
-store. Concurrent dispatcher runs grant Claims under the compiled pool concurrency and
-per-account limit; each Claim is its own Dispatch. Every Dispatch gets a real POST, a
+store. Concurrent dispatcher runs grant Claims under the compiled pool concurrency; each
+Claim is its own Dispatch. Every Dispatch gets a real POST, a
 recorded launch (only that run may bind), a provenance-checked Bound, a simulated no-op
 effect receipt and a production finish Completion. A concurrent duplicate launch on the
 first branch creates a second run that is refused. Completed fixtures are cold-replayed,

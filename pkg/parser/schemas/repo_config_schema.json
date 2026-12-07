@@ -115,7 +115,6 @@
             "additionalProperties": false,
             "properties": {
               "concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
-              "per_account_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
               "retry": { "$ref": "#/definitions/workQueueRetry" },
               "mode": {
                 "type": "string",

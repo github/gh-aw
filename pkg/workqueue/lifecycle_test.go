@@ -113,18 +113,24 @@ func TestCheckpointRoundTripPreservesProjection(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestPlanDispatchHonorsPerAccountLimit(t *testing.T) {
-	works := []WorkDefinition{
-		testWork(t, "a", func(work *WorkDefinition) { work.FairnessKey = "x" }),
-		testWork(t, "b", func(work *WorkDefinition) { work.FairnessKey = "x" }),
-		testWork(t, "c", func(work *WorkDefinition) { work.FairnessKey = "y" }),
+func TestPlanDispatchCountsOpenClaimsPerPool(t *testing.T) {
+	otherPool := func(work *WorkDefinition) {
+		work.GraphID = "other"
+		work.Pool = "other"
 	}
-	state, err := Replay(testSubmit(t, nil, works...))
+	log := testSubmit(t, nil, testWork(t, "a", nil), testWork(t, "b", nil), testWork(t, "o", otherPool))
+	log, decision := testDispatchNext(t, log, testDispatchParameters(func(parameters *DispatchParameters) { parameters.Concurrency = 1 }))
+	state, err := Replay(log)
 	require.NoError(t, err)
-	decision, err := PlanDispatch(state, testDispatchParameters(func(parameters *DispatchParameters) { parameters.PerAccountLimit = 1 }), "request:test")
+	require.Equal(t, []string{"a"}, nodeKeys(state, decision))
+	other, err := PlanDispatch(state, testDispatchParameters(func(parameters *DispatchParameters) {
+		parameters.Pool = "other"
+		parameters.Concurrency = 1
+	}), "request:other")
 	require.NoError(t, err)
-	require.Equal(t, []string{"a", "c"}, nodeKeys(state, decision))
-	require.Equal(t, "prefix_complete", decision.Reason)
-	claimID, dispatchID, handle := ClaimIdentity("request:test", works[0].WorkID)
-	require.Equal(t, ClaimOperation{Kind: "Claim", WorkID: works[0].WorkID, ClaimID: claimID, DispatchID: dispatchID, Handle: handle}, decision.Operations[0])
+	require.Equal(t, []string{"o"}, nodeKeys(state, other))
+	more, err := PlanDispatch(state, testDispatchParameters(func(parameters *DispatchParameters) { parameters.Concurrency = 1 }), "request:more")
+	require.NoError(t, err)
+	require.Empty(t, more.Operations)
+	require.Equal(t, "capacity_blocked", more.Reason)
 }

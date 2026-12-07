@@ -148,7 +148,7 @@ describe("native work queue smoke verification", () => {
     const controls = lock.jobs.safe_outputs.steps.find(step => step.id === "work_queue_controls");
     const policy = compiledPolicy(controls.env);
     expect(policy.version).toBe(5);
-    expect(policy.pools["smoke-work-queue"]).toEqual({ concurrency: 2, per_account_limit: 0, max_attempts: 3 });
+    expect(policy.pools["smoke-work-queue"]).toEqual({ concurrency: 2, max_attempts: 3 });
     expect(policy.workers).toContain("smoke-work-queue-worker");
     expect(policy.effect_scope).toBe("${{ github.repository }}");
   });
@@ -1040,7 +1040,7 @@ describe("code scanning work queue regression", () => {
         }
       },
       tick: () => {
-        log = helpers.dispatchNext(log, { pool: "code-scanning", max_claims: 3, max_dispatches: 3, concurrency: 3, per_account_limit: 0, profiles }, maintenance).log;
+        log = helpers.dispatchNext(log, { pool: "code-scanning", max_claims: 3, max_dispatches: 3, concurrency: 3, profiles }, maintenance).log;
       },
     };
   }

@@ -11,7 +11,7 @@ const env = () => ({
   issues: { label: "work", title_prefix: "[work queue]", orphaned_after_days: 30 },
   effect_scope: "octo/queue",
   workers: ["alpha", "beta"],
-  pools: { default: { concurrency: 3, per_account_limit: 0, max_attempts: 3 }, reports: { concurrency: 1, per_account_limit: 1, max_attempts: 2 } },
+  pools: { default: { concurrency: 3, max_attempts: 3 }, reports: { concurrency: 1, max_attempts: 2 } },
 });
 
 describe("queue actors", () => {
@@ -83,7 +83,7 @@ describe("compiled policy environment", () => {
       [{ ...env(), workers: "alpha" }, "policy_invalid"],
       [{ ...env(), profiles: {} }, "policy_invalid"],
       [pool({ concurrency: 0 }), "policy_invalid"],
-      [pool({ per_account_limit: -1 }), "policy_invalid"],
+      [pool({ per_account_limit: 0 }), "policy_invalid"],
       [pool({ max_attempts: 17 }), "policy_invalid"],
       [pool({ logical_limit: 1 }), "policy_invalid"],
       [pool({ mode: "issue" }), "policy_invalid"],
@@ -93,7 +93,7 @@ describe("compiled policy environment", () => {
       [pool({ profiles: { alpha: { workflow: ".github/workflows/alpha.lock.yml", effect_scope: "octo/queue" } } }), "policy_invalid"],
     ])
       expect(() => validatePolicyEnv(value), JSON.stringify(value)?.slice(0, 120)).toThrow(expect.objectContaining({ code }));
-    expect(poolEnv(env(), "reports")).toEqual({ concurrency: 1, per_account_limit: 1, max_attempts: 2 });
+    expect(poolEnv(env(), "reports")).toEqual({ concurrency: 1, max_attempts: 2 });
     expect(() => poolEnv(env(), "other")).toThrow(expect.objectContaining({ code: "pool_invalid" }));
   });
 

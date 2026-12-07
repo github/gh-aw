@@ -14,7 +14,7 @@ const POLICY = {
   issues: { label: "work", title_prefix: "[WQ]", orphaned_after_days: 30 },
   effect_scope: "owner/repo",
   workers: ["worker"],
-  pools: { default: { concurrency: 1, per_account_limit: 0, max_attempts: 3 } },
+  pools: { default: { concurrency: 1, max_attempts: 3 } },
 };
 
 /** @param {string} eventName @param {string} action */

@@ -93,7 +93,7 @@ Do not call ordinary `dispatch_workflow` or target-specific dispatch tools.
 The allowlist approves routes; the compiled queue policy pins worker profiles,
 one Claim per dispatch and resource scope. AW handles authorization and binds
 the worker run to each dispatch. Scheduling overrides, including the
-`daily-reports` pool, its per-account limit and its dispatcher `frequency`,
+`daily-reports` pool and its dispatcher `frequency`,
 live in the shared `.github/workflows/aw.json` `work_queue` section.
 
 This workflow runs daily around 12:00 UTC, away from the observed 10:00 UTC

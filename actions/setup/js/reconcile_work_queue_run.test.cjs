@@ -13,7 +13,7 @@ const POLICY = {
   issues: false,
   effect_scope: "owner/repo",
   workers: ["worker"],
-  pools: { default: { concurrency: 16, per_account_limit: 0, max_attempts: 3 } },
+  pools: { default: { concurrency: 16, max_attempts: 3 } },
 };
 
 function fakeCore() {

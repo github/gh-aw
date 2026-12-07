@@ -13,7 +13,7 @@ import (
 )
 
 func TestWorkQueuePolicyEnvironmentSharedRegistryWithinActionsLimit(t *testing.T) {
-	settings, err := workqueue.ParseSettings([]byte(`{"pools":{"reports":{"concurrency":3},"engines":{"concurrency":3,"per_account_limit":1},"smoke":{},"scanning":{}}}`))
+	settings, err := workqueue.ParseSettings([]byte(`{"pools":{"reports":{"concurrency":3},"engines":{"concurrency":3},"smoke":{},"scanning":{}}}`))
 	require.NoError(t, err)
 	// Workers are listed once, so only a large approved set exceeds one Actions value.
 	workers := make([]string, 0, 256)

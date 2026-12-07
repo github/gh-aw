@@ -163,7 +163,6 @@ function v4WorkOperations(tracked, policy, warn) {
       node_key: work.node_key,
       pool: work.pool,
       priority: work.effective_priority ?? work.priority,
-      fairness_key: work.fairness_key,
       worker_profile: work.worker_profile,
       payload: work.payload,
       depends_on: work.depends_on ?? [],
@@ -198,6 +197,8 @@ function v4WorkOperations(tracked, policy, warn) {
     for (const edge of satisfied) warn(`v3 Work ${id}: predecessor ${edge.work_id} completed with a verified v3 Result; the edge is satisfied and the Result is not forwarded`);
     operations.push(satisfied.length ? { ...operation, depends_on: operation.depends_on.filter(edge => !satisfied.includes(edge)) } : operation);
   }
+  const keyed = operations.filter(operation => tracked.get(operation.work_id)?.work.fairness_key).length;
+  if (keyed) warn(`${keyed} carried v3 Work item(s) dropped their fairness_key: v5 schedules each pool by priority, then FIFO`);
   return operations;
 }
 

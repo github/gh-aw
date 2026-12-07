@@ -328,7 +328,7 @@ function renderWorkQueue(state, commit = undefined, ledger = {}) {
     "",
     "Updated nodes are shown first, followed by other unsettled Work. Identifiers are shortened for display; table order is not scheduler order. Concurrent writers can advance the ledger after this view.",
     "",
-    "| Work / node | Profile | Priority | Accounting key | Work state | Attempts | Predecessors |",
+    "| Work / node | Profile | Priority | Pool | Work state | Attempts | Predecessors |",
     "| --- | --- | ---: | --- | --- | --- | --- |",
   ];
   const claimHeader = ["| Dispatch / handle | Claim | Work | Claim state | Dispatch state | Run |", "| --- | --- | --- | --- | --- | --- |"];
@@ -346,10 +346,12 @@ function renderWorkQueue(state, commit = undefined, ledger = {}) {
   }
   const workRows = [];
   for (const work of works.values()) {
-    const key = work.fairness_key === "" ? "(default)" : work.fairness_key;
     const tracker = trackerLink(base, work);
     if (
-      !row(workRows, `| ${tracker ? `${tracker} ` : ""}${code(work.work_id, 16)} / ${code(work.node_key)} | ${code(work.worker_profile)} | ${work.priority} | ${code(key)} | ${code(work.state)} | ${work.attempts} | ${dependencies(work)} |`)
+      !row(
+        workRows,
+        `| ${tracker ? `${tracker} ` : ""}${code(work.work_id, 16)} / ${code(work.node_key)} | ${code(work.worker_profile)} | ${work.priority} | ${code(work.pool)} | ${code(work.state)} | ${work.attempts} | ${dependencies(work)} |`
+      )
     )
       break;
   }

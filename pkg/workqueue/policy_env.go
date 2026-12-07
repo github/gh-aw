@@ -47,12 +47,11 @@ type IssuesEnv struct {
 	OrphanedAfterDays int    `json:"orphaned_after_days,omitempty"`
 }
 
-// PoolEnv holds one pool's scheduling limits. PerAccountLimit 0 means unlimited.
+// PoolEnv holds one pool's scheduling limits.
 type PoolEnv struct {
-	Concurrency     int    `json:"concurrency"`
-	PerAccountLimit int    `json:"per_account_limit"`
-	MaxAttempts     int    `json:"max_attempts"`
-	Mode            string `json:"mode,omitempty"`
+	Concurrency int    `json:"concurrency"`
+	MaxAttempts int    `json:"max_attempts"`
+	Mode        string `json:"mode,omitempty"`
 }
 
 type policyEnvWire struct {
@@ -148,7 +147,7 @@ func ValidatePolicyEnv(env PolicyEnv) error {
 		if !validIdentity(name, false, 256) {
 			return fmt.Errorf("policy_invalid: invalid pool %q", name)
 		}
-		if pool.Concurrency < 1 || pool.Concurrency > 4096 || pool.PerAccountLimit < 0 || pool.PerAccountLimit > 4096 || pool.MaxAttempts < 1 || pool.MaxAttempts > 16 {
+		if pool.Concurrency < 1 || pool.Concurrency > 4096 || pool.MaxAttempts < 1 || pool.MaxAttempts > 16 {
 			return fmt.Errorf("policy_invalid: pool %s limits are out of range", name)
 		}
 		if pool.Mode != "" && pool.Mode != ModeProject {
@@ -175,7 +174,7 @@ func BuildPolicyEnv(settings Settings, repository string, workflows []string) (P
 		}
 	}
 	pool := func(preferences PoolSettings) PoolEnv {
-		env := PoolEnv{Concurrency: preferences.Concurrency, PerAccountLimit: preferences.PerAccountLimit, MaxAttempts: preferences.Retry.MaxAttempts}
+		env := PoolEnv{Concurrency: preferences.Concurrency, MaxAttempts: preferences.Retry.MaxAttempts}
 		if preferences.Mode == ModeProject {
 			env.Mode = ModeProject
 		}
