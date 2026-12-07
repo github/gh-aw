@@ -15,21 +15,6 @@ import (
 
 var threatLog = logger.New("workflow:threat_detection")
 
-func importedDetectorProviderDomains(network *EngineNetworkDefinition, model string) []string {
-	if network == nil {
-		return nil
-	}
-	// Do not inherit the definition's installation and browsing defaults.
-	provider, _, qualified := strings.Cut(model, "/")
-	if !qualified {
-		provider = network.DefaultProvider
-	}
-	if domain := network.ProviderDomains[strings.ToLower(provider)]; domain != "" {
-		return []string{domain}
-	}
-	return nil
-}
-
 const defaultThreatDetectionMaxTurns = 50
 
 // detectionStepCondition is the if condition applied to inline detection steps.

@@ -417,13 +417,9 @@ func TestCopilotVendorDomainsRequireOptIn(t *testing.T) {
 func TestThreatDetectionDomains(t *testing.T) {
 	detectionDomains := engineDefaultDomainSets["threat-detection"]
 
-	// Detection domains must include every required Copilot API domain
+	// Detection domains must include the required transport domains.
 	requiredDomains := []string{
-		"api.business.githubcopilot.com",
-		"api.enterprise.githubcopilot.com",
 		"api.github.com",
-		"api.githubcopilot.com",
-		"api.individual.githubcopilot.com",
 		"github.com",
 		"host.docker.internal",
 	}
@@ -438,6 +434,10 @@ func TestThreatDetectionDomains(t *testing.T) {
 
 	// Detection domains must NOT include unnecessary downloads or vendor telemetry
 	excludedDomains := []string{
+		"api.business.githubcopilot.com",
+		"api.enterprise.githubcopilot.com",
+		"api.githubcopilot.com",
+		"api.individual.githubcopilot.com",
 		"raw.githubusercontent.com",
 		"registry.npmjs.org",
 		"telemetry.enterprise.githubcopilot.com",
@@ -458,14 +458,10 @@ func TestThreatDetectionNetworkAllowedCompatibilityAlias(t *testing.T) {
 	assert.Equal(t, engineDefaults, expanded,
 		"legacy network.allowed threat-detection alias must expand to the Copilot detection domain set")
 	assert.Equal(t, []string{
-		"api.business.githubcopilot.com",
-		"api.enterprise.githubcopilot.com",
 		"api.github.com",
-		"api.githubcopilot.com",
-		"api.individual.githubcopilot.com",
 		"github.com",
 		"host.docker.internal",
-	}, expanded, "deduplicating the alias must preserve its existing permissions")
+	}, expanded, "the alias must match the minimal detection baseline")
 	assert.NotContains(t, expanded, "telemetry.enterprise.githubcopilot.com",
 		"legacy threat-detection alias must not allow vendor telemetry")
 }
@@ -504,8 +500,7 @@ func TestGetThreatDetectionAllowedDomains(t *testing.T) {
 	result := GetThreatDetectionAllowedDomains(&NetworkPermissions{Allowed: []string{}})
 	assert.NotEmpty(t, result, "GetThreatDetectionAllowedDomains should return non-empty string")
 
-	// Must include essential Copilot API domain
-	assert.Contains(t, result, "api.githubcopilot.com", "Detection domains must include Copilot API domain")
+	assert.NotContains(t, result, "api.githubcopilot.com", "Detection model traffic must use the API proxy")
 
 	assert.NotContains(t, result, "registry.npmjs.org", "Detection domains must not include npm registry without opt-in")
 

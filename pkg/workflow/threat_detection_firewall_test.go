@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCleanFirewallDirsStepPresent(t *testing.T) {
@@ -311,6 +312,96 @@ func firewallDomainRules(t *testing.T, command, field string) []string {
 		t.Fatalf("invalid firewall network.%s: %v", field, err)
 	}
 	return rules
+}
+
+func TestDetectorProxyFirewallVendorOptIn(t *testing.T) {
+	compiler := NewCompiler()
+	require.NoError(t, compiler.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"copilot/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"defaults":["browsing.example"],"provider-domains":{"copilot":"api.githubcopilot.com","openai":"api.openai.com"}}}}`))
+
+	vendorHosts := []string{
+		"api.business.githubcopilot.com",
+		"api.enterprise.githubcopilot.com",
+		"api.githubcopilot.com",
+		"api.individual.githubcopilot.com",
+	}
+	for _, tt := range []struct {
+		name, engine string
+		build        func(*WorkflowData) []string
+	}{
+		{"inline", "copilot", compiler.buildDetectionEngineExecutionStep},
+		{"imported", "fixture-agent", compiler.buildExternalDetectorExecutionStep},
+	} {
+		for _, optIn := range []bool{false, true} {
+			name := "baseline"
+			if optIn {
+				name = "vendor opt-in"
+			}
+			t.Run(tt.name+"/"+name, func(t *testing.T) {
+				data := &WorkflowData{
+					AI:                 tt.engine,
+					Model:              "copilot/gpt-5.2",
+					SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+					NetworkPermissions: &NetworkPermissions{},
+				}
+				if optIn {
+					data.NetworkPermissions.Allowed = []string{"copilot-vendor"}
+				}
+				command := strings.Join(tt.build(data), "")
+				require.Contains(t, command, "awf-config.json")
+				require.Contains(t, strings.ReplaceAll(command, `\"`, `"`), `"apiProxy":{"enabled":true`)
+				if tt.name == "imported" {
+					require.Contains(t, command, "http://api-proxy:10002")
+				}
+				var rules []string
+				if strings.Contains(command, "allowDomains") {
+					rules = firewallDomainRules(t, command, "allowDomains")
+				}
+				for _, host := range vendorHosts {
+					allowed := false
+					for _, rule := range rules {
+						allowed = allowed || awfDomainAllowsHost(rule, host)
+					}
+					if allowed != optIn {
+						t.Errorf("host %s allowed = %t, want %t; rules: %v", host, allowed, optIn, rules)
+					}
+				}
+				if slices.Contains(rules, "browsing.example") {
+					t.Errorf("detector inherited engine browsing defaults: %v", rules)
+				}
+			})
+		}
+	}
+	for _, tt := range []struct {
+		name    string
+		allowed []string
+		want    bool
+	}{
+		{"openai baseline", nil, false},
+		{"openai vendor opt-in", []string{"codex-vendor"}, true},
+		{"openai host opt-in", []string{"api.openai.com"}, true},
+	} {
+		t.Run("imported/"+tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				AI:                 "fixture-agent",
+				Model:              "openai/gpt-5.2",
+				SafeOutputs:        &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+				NetworkPermissions: &NetworkPermissions{Allowed: tt.allowed},
+			}
+			command := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+			require.Contains(t, command, "http://api-proxy:10000")
+			var rules []string
+			if strings.Contains(command, "allowDomains") {
+				rules = firewallDomainRules(t, command, "allowDomains")
+			}
+			allowed := false
+			for _, rule := range rules {
+				allowed = allowed || awfDomainAllowsHost(rule, "api.openai.com")
+			}
+			if allowed != tt.want {
+				t.Errorf("OpenAI host allowed = %t, want %t; rules: %v", allowed, tt.want, rules)
+			}
+		})
+	}
 }
 
 func TestCopilotDetectionNpmRegistryOptIn(t *testing.T) {

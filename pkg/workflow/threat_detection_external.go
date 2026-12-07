@@ -722,7 +722,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	}
 	excludeEnvVarNames := ComputeAWFExcludeEnvVarNames(threatDetectionData, coreSecretVarNames)
 
-	// Preserve the concrete API transport hosts required by external detection.
+	// Preserve the transport hosts required by external detection.
 	// Codex authentication/telemetry is separate and requires codex-vendor opt-in;
 	// detection authenticates through the API proxy, not interactive vendor login.
 	// Primary workflow runtimes affect setup, not the detector's firewall.
@@ -733,14 +733,26 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 		// defaults do not account for. Avoid OpenAI access for GitHub-hosted detection.
 		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(NewCodexEngine().defaultDomains(threatDetectionData), threatDetectionData.NetworkPermissions, data.Tools, nil)
 	} else if importedHarness {
-		// Keep the imported engine's inference hosts, but not package registries,
-		// primary workflow tool hosts, or primary runtimes.
-		model := threatDetectionData.Model
-		if isExpression(model) {
-			model = imported.GetDefaultDetectionModel()
+		// Imported detector inference uses the API proxy. Do not inherit provider,
+		// installation, or browsing hosts from the engine definition.
+		if data.NetworkPermissions != nil {
+			for _, entry := range data.NetworkPermissions.Allowed {
+				if threatDetectionRuleAllowsNpmRegistry(entry) {
+					continue
+				}
+				if strings.HasSuffix(entry, "-vendor") && len(getEcosystemDomains(entry)) > 0 {
+					threatDetectionData.NetworkPermissions.Allowed = append(threatDetectionData.NetworkPermissions.Allowed, entry)
+				} else if network := imported.behavior().Network; network != nil {
+					for _, domain := range network.ProviderDomains {
+						if strings.EqualFold(domain, entry) {
+							threatDetectionData.NetworkPermissions.Allowed = append(threatDetectionData.NetworkPermissions.Allowed, entry)
+							break
+						}
+					}
+				}
+			}
 		}
-		defaults := importedDetectorProviderDomains(imported.behavior().Network, model)
-		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(defaults, threatDetectionData.NetworkPermissions, nil, nil)
+		allowedDomains = mergeDomainsWithNetworkToolsAndRuntimes(nil, threatDetectionData.NetworkPermissions, nil, nil)
 	} else {
 		allowedDomains = GetAllowedDomainsForEngine(constants.EngineName(engineID), threatDetectionData.NetworkPermissions, data.Tools, nil)
 	}
