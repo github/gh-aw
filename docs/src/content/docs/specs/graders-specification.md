@@ -79,8 +79,10 @@ normalization and replay. Disabling all defaults is valid.
 
 ## 4. Built-in graders
 
-The default set MUST exclude potentially quadratic trajectory analyses and
-graders that require workflow-specific configuration or reference data.
+The default set MUST exclude graders that require workflow-specific configuration
+or reference data. Potentially quadratic trajectory analyses MAY run by default
+if their input sizes are bounded and their combined runtime is benchmarked on
+representative and near-limit sessions.
 Reference-dependent results MUST be
 unavailable when the unified session does not contain the required evidence.
 Potentially quadratic trajectory analyses MUST retain bounded input sizes.

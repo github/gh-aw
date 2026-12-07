@@ -16,8 +16,8 @@ Graders and their result format are experimental.
 ## Default graders
 
 No configuration is required. Omitting `graders` or setting `graders: {}`
-enables 64 built-ins, including recorded-session diagnostics, context and
-memory metrics, and inexpensive trajectory metrics. The original execution
+enables 70 built-ins, including recorded-session diagnostics, context and
+memory metrics, and bounded trajectory metrics. The original execution
 metrics are:
 
 | ID | Measurement |
@@ -150,15 +150,11 @@ substitute for CAO longitudinal Value.
 
 ## Opt-in trajectory graders
 
-These built-ins require configuration or reference data, or can do
-substantially more work on large trajectories. Enable them explicitly:
+These built-ins require configuration or reference data. Enable them explicitly:
 
 | Family | IDs |
 |---|---|
 | Configured constraints | `skill-constraint-coverage` |
-| Recurrence | `recurrence-determinism`, `recurrence-laminarity`, `recurrence-trapping-time` |
-| Sequence complexity | `lempel-ziv-trajectory-complexity` |
-| Provenance | `end-to-end-lineage-completeness`, `action-provenance-coverage` |
 | Reference comparison | `tool-wise-score`, `trajectory-ndtw`, `code-search-recall`, `code-read-precision`, `code-edit-precision` |
 | Process model | `process-alignment-fitness` |
 

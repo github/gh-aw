@@ -207,8 +207,8 @@ func (gc *GradersConfig) CustomGraderIDs() []string {
 	return ids
 }
 
-// DefaultGraderIDs is the ordered runtime allowlist. Costly analyses and those
-// requiring a reference or workflow-specific configuration remain opt-in.
+// DefaultGraderIDs is the ordered runtime allowlist. Graders requiring a
+// reference or workflow-specific configuration remain opt-in.
 var DefaultGraderIDs, defaultGraderLoadErr = loadDefaultGraderIDs()
 
 func loadDefaultGraderIDs() ([]string, error) {

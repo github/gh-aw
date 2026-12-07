@@ -50,6 +50,13 @@ function recurrenceSession(size) {
   return [event("trajectory.ir", { states, events: states.map((ref, index) => ({ kind: "state_change", ref, index })), reference: { states: [...states].reverse() } })];
 }
 
+function combinedSession(size) {
+  const graph = lineageSession(size)[0].data;
+  const states = Array.from({ length: size }, (_, i) => `s${Math.floor(i / 2) % 2}`);
+  const events = graph.events.map((output, index) => (index % 2 === 0 ? output : { kind: "tool_call", ref: `tool-${index}`, index }));
+  return [...contextSession(20000), event("trajectory.ir", { ...graph, events, states })];
+}
+
 function benchmark(session, enabled, samples) {
   const selected = new Set(enabled);
   const implicit = new Set(DEFAULT_GRADER_IDS);
@@ -84,6 +91,7 @@ const workloads = [
   ["lineage (5,000 nodes)", lineageSession(5000), 5],
   ["recurrence and nDTW (5,000 states)", recurrenceSession(5000), 5],
   ["LZ76 (5,000 distinct symbols)", [event("trajectory.ir", { events: Array.from({ length: 5000 }, (_, index) => ({ kind: `kind${index}`, index })) })], 5],
+  ["combined context and trajectory (20,000 calls, 5,000 IR items)", combinedSession(5000), 5],
 ];
 for (const [name, session, samples] of workloads) {
   console.log(`${name}: ${session.length} UAS events`);

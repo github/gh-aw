@@ -545,6 +545,29 @@ describe("trajectory projections", () => {
       expect(result.details).toContain("action-2");
     });
 
+    it("counts reachable nodes in cycles without counting disconnected or reversed paths", () => {
+      const targets = ["root", "reachable", "disconnected", "reversed"];
+      const cyclicTrace = {
+        trajectoryIR: {
+          events: targets.map(ref => ({ kind: "safe_output", ref })),
+          actions: targets.map(id => ({ id, consequential: true })),
+          toolCalls: [],
+          observations: [{ id: "root" }],
+          provenanceEdges: [
+            { from: "root", to: "reachable" },
+            { from: "reachable", to: "root" },
+            { from: "disconnected", to: "disconnected" },
+            { from: "reversed", to: "root" },
+          ],
+        },
+      };
+      for (const id of ["end-to-end-lineage-completeness", "action-provenance-coverage"]) {
+        const result = runBacklogGrader(id, cyclicTrace);
+        expect(result.value).toBe(0.5);
+        expect(result.details).toContain("disconnected, reversed");
+      }
+    });
+
     it.each([
       ["end-to-end-lineage-completeness", { trajectoryIR: { events: [], provenanceEdges: [] } }],
       ["action-provenance-coverage", { trajectoryIR: { actions: [{ id: "read-1", type: "read", consequential: false }], provenanceEdges: [], toolCalls: [], observations: [] } }],

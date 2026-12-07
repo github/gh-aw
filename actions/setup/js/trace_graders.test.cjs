@@ -124,26 +124,39 @@ describe("pure unified-session graders", () => {
     expect(output.results.find(r => r.id === "unconfirmed-publication-head-rate")).toMatchObject({ status: "unavailable", value: null, passed: null });
   });
 
-  it("enables only cheap graders by default, preserving disables and opt-ins", () => {
+  it("enables bounded trajectory graders by default, preserving disables and opt-ins", () => {
     const defaults = withDefaultGraders([]).map(grader => grader.id);
     expect(new Set(defaults).size).toBe(defaults.length);
     expect(defaults).toEqual(DEFAULT_GRADER_IDS);
     expect(defaults).toEqual(expect.arrayContaining(["tool-result-coverage", "event-entropy-rate", "peak-context-tokens"]));
-    expect(defaults).not.toContain("action-provenance-coverage");
-    expect(defaults).not.toContain("lempel-ziv-trajectory-complexity");
-    expect(defaults).not.toContain("process-alignment-fitness");
+    const trajectory = event("trajectory.ir", {
+      states: ["a", "a", "b", "b", "a", "a"],
+      events: [
+        { kind: "observation", ref: "root" },
+        { kind: "safe_output", ref: "action" },
+      ],
+      actions: [{ id: "action", consequential: true }],
+      toolCalls: [],
+      observations: [{ id: "root" }],
+      provenanceEdges: [{ from: "root", to: "action" }],
+    });
     const { output } = computeGraders(
-      [],
+      [trajectory],
       [
         { id: "tool-result-coverage", enabled: false },
-        { id: "recurrence-determinism", enabled: true },
+        { id: "trajectory-ndtw", enabled: true },
       ]
     );
-    expect(output.results.map(result => result.id)).not.toContain("tool-result-coverage");
-    expect(output.results.find(result => result.id === "peak-context-tokens")).toMatchObject({ status: "unavailable", value: null });
-    expect(output.results.map(result => result.id)).toContain("recurrence-determinism");
-    expect(output.results.find(result => result.id === "recurrence-determinism").status).toBe("unavailable");
-    expect(output.results.map(result => result.id)).not.toContain("trajectory-ndtw");
+    const results = new Map(output.results.map(result => [result.id, result]));
+    expect(results.has("tool-result-coverage")).toBe(false);
+    expect(results.get("peak-context-tokens")).toMatchObject({ status: "unavailable", value: null });
+    for (const id of ["recurrence-determinism", "recurrence-laminarity", "recurrence-trapping-time", "lempel-ziv-trajectory-complexity"]) {
+      expect(results.get(id)?.value).toBeGreaterThan(0);
+    }
+    expect(results.get("action-provenance-coverage")?.value).toBe(1);
+    expect(results.get("end-to-end-lineage-completeness")?.value).toBe(1);
+    expect(results.get("trajectory-ndtw")).toMatchObject({ status: "unavailable", value: null });
+    expect(results.has("process-alignment-fitness")).toBe(false);
   });
 
   it("can disable every default without re-enabling them", () => {

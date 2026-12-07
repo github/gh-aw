@@ -977,6 +977,36 @@ function gradeToolOutputConsumptionRate(trace, config) {
 }
 
 /**
+ * Follow recorded edges forward from all evidence roots once. This gives the
+ * same reachability as walking backward from each output or action.
+ * @param {any} ir
+ * @returns {Set<string>}
+ */
+function reachableFromEvidence(ir) {
+  const reached = new Set();
+  for (const item of [...ir.toolCalls, ...ir.observations]) {
+    if (isRecord(item) && typeof item.id === "string" && item.id !== "") reached.add(item.id);
+  }
+  if (reached.size === 0) return reached;
+
+  const children = new Map();
+  for (const edge of ir.provenanceEdges) {
+    if (!isRecord(edge) || typeof edge.from !== "string" || edge.from === "" || typeof edge.to !== "string" || edge.to === "") continue;
+    if (!children.has(edge.from)) children.set(edge.from, []);
+    children.get(edge.from).push(edge.to);
+  }
+  const pending = [...reached];
+  while (pending.length > 0) {
+    for (const child of children.get(pending.pop()) ?? []) {
+      if (reached.has(child)) continue;
+      reached.add(child);
+      pending.push(child);
+    }
+  }
+  return reached;
+}
+
+/**
  * end-to-end-lineage-completeness: Fraction of final outputs traceable to tool or observation evidence roots.
  * @param {any} trace
  * @param {Record<string, any>} config
@@ -998,30 +1028,9 @@ function gradeEndToEndLineageCompleteness(trace, config) {
     return { value: null, unit: "ratio", passed: null, message: "unavailable: safe output is missing a provenance reference" };
   }
 
-  const roots = new Set();
-  for (const item of [...ir.toolCalls, ...ir.observations]) {
-    if (isRecord(item) && typeof item.id === "string" && item.id !== "") roots.add(item.id);
-  }
-  const parents = new Map();
-  for (const edge of ir.provenanceEdges) {
-    if (!isRecord(edge) || typeof edge.from !== "string" || edge.from === "" || typeof edge.to !== "string" || edge.to === "") continue;
-    if (!parents.has(edge.to)) parents.set(edge.to, []);
-    parents.get(edge.to).push(edge.from);
-  }
-  const hasRoot = start => {
-    const pending = [start];
-    const seen = new Set();
-    while (pending.length > 0) {
-      const current = pending.pop();
-      if (roots.has(current)) return true;
-      if (seen.has(current)) continue;
-      seen.add(current);
-      for (const parent of parents.get(current) ?? []) pending.push(parent);
-    }
-    return false;
-  };
-  const complete = outputIds.filter(hasRoot);
-  const missing = outputIds.filter(id => !hasRoot(id)).slice(0, 5);
+  const reached = reachableFromEvidence(ir);
+  const complete = outputIds.filter(id => reached.has(id));
+  const missing = outputIds.filter(id => !reached.has(id)).slice(0, 5);
   return {
     value: helpers.ratio(complete.length, outputIds.length),
     unit: "ratio",
@@ -1056,31 +1065,10 @@ function gradeActionProvenanceCoverage(trace, config) {
     return { value: null, unit: "ratio", passed: null, message: "unavailable: consequential action is missing an id" };
   }
 
-  const roots = new Set();
-  for (const item of [...ir.toolCalls, ...ir.observations]) {
-    if (isRecord(item) && typeof item.id === "string" && item.id !== "") roots.add(item.id);
-  }
-  const parents = new Map();
-  for (const edge of ir.provenanceEdges) {
-    if (!isRecord(edge) || typeof edge.from !== "string" || edge.from === "" || typeof edge.to !== "string" || edge.to === "") continue;
-    if (!parents.has(edge.to)) parents.set(edge.to, []);
-    parents.get(edge.to).push(edge.from);
-  }
-  const hasRoot = start => {
-    const pending = [start];
-    const seen = new Set();
-    while (pending.length > 0) {
-      const current = pending.pop();
-      if (roots.has(current)) return true;
-      if (seen.has(current)) continue;
-      seen.add(current);
-      for (const parent of parents.get(current) ?? []) pending.push(parent);
-    }
-    return false;
-  };
-  const covered = consequential.filter(action => hasRoot(action.id));
+  const reached = reachableFromEvidence(ir);
+  const covered = consequential.filter(action => reached.has(action.id));
   const missing = consequential
-    .filter(action => !hasRoot(action.id))
+    .filter(action => !reached.has(action.id))
     .slice(0, 5)
     .map(action => action.id);
   return {

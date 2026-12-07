@@ -30,7 +30,7 @@ func TestParseGradersDefaults(t *testing.T) {
 		assert.Equal(t, DefaultGraderIDs, cfg.EnabledGraderIDs())
 		assert.Contains(t, cfg.EnabledGraderIDs(), "model-routing-call-count")
 		assert.Contains(t, cfg.EnabledGraderIDs(), "event-entropy-rate")
-		assert.NotContains(t, cfg.EnabledGraderIDs(), "recurrence-determinism")
+		assert.Contains(t, cfg.EnabledGraderIDs(), "recurrence-determinism")
 		assert.NotContains(t, cfg.EnabledGraderIDs(), "trajectory-ndtw")
 		assert.Empty(t, buildGraderManifest(cfg, false).Graders)
 	}
@@ -41,20 +41,20 @@ func TestParseGradersOverrides(t *testing.T) {
 		"graders": map[string]any{
 			"model-routing-call-count": map[string]any{"enabled": false},
 			"tool-success-rate":        map[string]any{"threshold": 0.95},
-			"recurrence-determinism":   nil,
+			"trajectory-ndtw":          nil,
 		},
 	})
 	require.NoError(t, err)
 	assert.NotContains(t, cfg.EnabledGraderIDs(), "model-routing-call-count")
-	assert.Contains(t, cfg.EnabledGraderIDs(), "recurrence-determinism")
+	assert.Contains(t, cfg.EnabledGraderIDs(), "trajectory-ndtw")
 	assert.InDelta(t, 0.95, *cfg.Graders["tool-success-rate"].Threshold, 1e-9)
 	assert.Len(t, cfg.EnabledGraderIDs(), len(DefaultGraderIDs))
 	manifest := buildGraderManifest(cfg, false)
 	require.Len(t, manifest.Graders, 3)
 	assert.Equal(t, "model-routing-call-count", manifest.Graders[0].ID)
 	assert.False(t, manifest.Graders[0].Enabled)
-	assert.Equal(t, "recurrence-determinism", manifest.Graders[1].ID)
-	assert.True(t, manifest.Graders[1].Enabled)
+	assert.Equal(t, "trajectory-ndtw", manifest.Graders[2].ID)
+	assert.True(t, manifest.Graders[2].Enabled)
 }
 
 func TestParseGradersRejectsExecutableConfiguration(t *testing.T) {
@@ -255,12 +255,12 @@ func TestGradersRunOnlyInConclusion(t *testing.T) {
 func TestMergeImportedGradersFrontmatter(t *testing.T) {
 	merged, err := mergeImportedGradersFrontmatter(map[string]any{"graders": map[string]any{
 		"loops": map[string]any{"threshold": 8},
-	}}, `{"loops":{"threshold":2,"enabled":true},"recurrence-determinism":{}}`)
+	}}, `{"loops":{"threshold":2,"enabled":true},"trajectory-ndtw":{}}`)
 	require.NoError(t, err)
 	cfg, err := ParseGradersFromFrontmatter(merged)
 	require.NoError(t, err)
 	assert.InDelta(t, 8.0, *cfg.Graders["loops"].Threshold, 1e-9)
-	assert.Contains(t, cfg.EnabledGraderIDs(), "recurrence-determinism")
+	assert.Contains(t, cfg.EnabledGraderIDs(), "trajectory-ndtw")
 }
 
 func TestCustomGraderManifestPartition(t *testing.T) {

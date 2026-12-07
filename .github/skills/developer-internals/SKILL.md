@@ -211,8 +211,9 @@ in-memory unified-session array. Reuse `createSessionLookups(session)` from
 correlated tool calls, scoped call indexes, and trajectory projections.
 Keep file I/O at the collection/replay boundary, never inside graders.
 The compiler and runtime share `actions/setup/js/default_graders.json`.
-Costly trajectory analyses and graders requiring reference data or
-workflow-specific configuration remain opt-in.
+Graders requiring reference data or workflow-specific configuration remain
+opt-in. Keep trajectory work bounded and benchmark the combined grading cost
+before enabling more expensive defaults.
 
 Custom syntax is `graders.<distinct-id>.script`, a synchronous JavaScript body
 receiving immutable `session`, `config`, and `helpers` snapshots. Ordinary IDs
