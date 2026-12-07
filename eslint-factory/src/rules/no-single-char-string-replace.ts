@@ -124,7 +124,14 @@ export const noSingleCharStringReplaceRule = createRule({
         const receiverType = services?.program && services.esTreeNodeToTSNodeMap ? services.program.getTypeChecker().getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(receiver)) : null;
         if (receiverType && isDefinitelyNonString(receiverType)) return;
         if (!(receiverType && isDefinitelyString(receiverType)) && !isSupportedReceiver(receiver)) return;
-        const unwrappedReceiver = unwrapReceiver(receiver);
+        let unwrappedReceiver = unwrapReceiver(receiver);
+        if (unwrappedReceiver.type === "Identifier") {
+          const variable = ASTUtils.findVariable(sourceCode.getScope(unwrappedReceiver), unwrappedReceiver);
+          const def = variable?.defs.length === 1 && !variable.references.some(ref => ref.isWrite() && !ref.init) ? variable.defs[0] : null;
+          if (def?.type === "Variable" && def.parent.kind === "const" && def.node.id.type === "Identifier" && def.node.init) {
+            unwrappedReceiver = unwrapReceiver(def.node.init);
+          }
+        }
         if (unwrappedReceiver.type === "CallExpression" && unwrappedReceiver.callee.type === "MemberExpression" && !unwrappedReceiver.callee.computed && unwrappedReceiver.callee.property.type === "Identifier") {
           const method = unwrappedReceiver.callee.property.name;
           if (firstOccurrenceAllowList.some(entry => entry.pattern === value && entry.method === method)) return;

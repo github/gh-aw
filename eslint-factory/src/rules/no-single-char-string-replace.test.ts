@@ -29,8 +29,11 @@ describe("no-single-char-string-replace", () => {
         "s.replace(`${x}`, r);",
         `s.replace("😀x", r);`,
         `d.toISOString().replace("T", " ");`,
+        `const ts = d.toISOString(); ts.replace("T", " ");`,
         `timestamp.replace("T", " ");`,
         `event.timestamp.replace("T", " ");`,
+        String.raw`event.timestamp.replace("T", " ").replace(/\.\d+Z$/, "Z");`,
+        String.raw`timestamp.replace("T", " ").replace(/\.\d+Z$/, "Z");`,
         `event["timestamp"].replace("T", "");`,
         `createdAt.slice(0, 19).replace("T", " ");`,
         `event.date.replace(/Z$/, "").slice(0, 19).replace("T", " ");`,
@@ -50,6 +53,18 @@ describe("no-single-char-string-replace", () => {
         `// eslint-disable-next-line rule-to-test/no-single-char-string-replace -- The input has exactly one separator.\ns.replace("-", "_");`,
       ],
       invalid: [
+        {
+          code: `let ts = d.toISOString(); ts.replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `let ts = d.toISOString(); ts.replaceAll("T", " ");` }] }],
+        },
+        {
+          code: `const ts = d.toISOString(); ts.replace(".", "-");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `const ts = d.toISOString(); ts.replaceAll(".", "-");` }] }],
+        },
+        {
+          code: `const ts = other(); ts.replace("T", " ");`,
+          errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `const ts = other(); ts.replaceAll("T", " ");` }] }],
+        },
         {
           code: `name.replace("T", " ");`,
           errors: [{ messageId: "singleCharReplace", suggestions: [{ messageId: "useReplaceAll", output: `name.replaceAll("T", " ");` }] }],
