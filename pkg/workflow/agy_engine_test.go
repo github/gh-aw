@@ -66,6 +66,7 @@ func TestAgyCompilerSelectionAndRestrictions(t *testing.T) {
 		{"harness watchdog", "\n  id: agy\n  harness:\n    watchdog-timeout: 1", "bash: [\"*\"]", "engine.harness"},
 		{"subdirectory", "\n  id: agy\n  cwd: packages/app", "bash: [\"*\"]", "engine.cwd"},
 		{"native turn limit", "\n  id: agy\n  max-turns: 3", "bash: [\"*\"]", "max-turns"},
+		{"top-level turn limit", "agy\nmax-turns: 3", "bash: [\"*\"]", "max-turns"},
 		{"unverified version", "\n  id: agy\n  version: \"9.9.9\"", "bash: [\"*\"]", "verified native archive"},
 		{"shell allowlist", "agy", "bash: [\"echo\"]", "allow-list"},
 		{"disabled shell", "agy", "bash: false", "bash"},
