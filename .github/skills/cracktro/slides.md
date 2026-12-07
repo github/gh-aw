@@ -2571,10 +2571,10 @@ continuity: a runs pill splits traffic 50/50 down two branches into the A and B 
 
 total: 95.5
 scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
-fingerprint: 3e33b0f3382c
+fingerprint: 05c27cec93a2
 ranked: 2026-12-07
-why: Focus is the weakest point: a 20-line frontmatter listing, the dotplot, the guardrail table, the verdict box and a legend all share the last frame in three accent hues, which is more than about four new things per step.
-fix: Use the visual-language context-muting technique: collapse the frontmatter to the three highlighted lines active at each step and grey everything except the ringed concise dots and the REJECT stamp at the veto step; keep the title.
+why: Weakest is focus, and the heading also spoils the reveal. From step 1 the full title already says "Guardrails can veto the winner", so the predict-reveal (B WINS struck through, then REJECT) is announced before the data arrives. The 20-line fix-bot.md YAML panel (about 146 words visible) also competes with the dotplot for attention.
+fix: Apply a predict-reveal (data-stories.md §8 contrast/reveal). Show only "A/B test the agent." through the B WINS step, and add "Guardrails can veto the winner." in the accent hue at the REJECT step. Trim the YAML panel to the experiments and guardrail_metrics lines, with graders and evals folded to one line each.
 
 ### Grade the session, not just the answer {#the-grader-catalog}
 
