@@ -1,7 +1,7 @@
 const { spawnSync } = require("node:child_process");
 const { readFileSync } = require("node:fs");
 const path = require("node:path");
-const { buildGradersSummaryBody, computeGraders } = require("./trace_graders.cjs");
+const { buildGraderSummaryRows, computeGraders } = require("./trace_graders.cjs");
 
 const root = { agentId: "root", conversationId: "main" };
 const event = (type, data) => ({ type, data, provenance: { component: "agent", phase: "agent", path: "agent-session.jsonl", index: 0 } });
@@ -197,7 +197,7 @@ describe("context research graders", () => {
       const [value, sampleSize, interpretation] = expected[id];
       expect(result).toMatchObject({ value, status: value === null ? "unavailable" : "observed", passed: null, evidence: { mode: "observed", sampleSize, interpretation } });
     }
-    expect(buildGradersSummaryBody(results)).toContain("Observed (lower-bound, n=1)");
+    expect(buildGraderSummaryRows(results)).toContainEqual(["Observed (lower-bound, n=1)", "Peak Context Tokens", "builtin", "102", "tokens"]);
     expectGrades(session, { "peak-context-tokens": null, "compaction-count": null });
     expect(
       computeGraders([], declarations)
@@ -504,10 +504,9 @@ describe("context research graders", () => {
 
   it("shows observations without a threshold as measured, separately from unavailable telemetry", () => {
     const { output } = computeGraders([coverage(), inference("one", 100, 1)], [{ id: "compaction-count" }, { id: "context-window-utilization" }]);
-    const summary = buildGradersSummaryBody(output.results, new Set(["context-window-utilization"]));
-    expect(summary).toContain("| Measured | Compaction Count | builtin | 0 | events |");
-    expect(summary).toContain("| Unavailable | Context Window Utilization | builtin | — | ratio |");
-    expect(summary).not.toContain("| Unavailable | Post-Compaction Recall Rate |");
+    const rows = buildGraderSummaryRows(output.results);
+    expect(rows).toContainEqual(["Measured", "Compaction Count", "builtin", "0", "events"]);
+    expect(rows).toContainEqual(["Unavailable", "Context Window Utilization", "builtin", "—", "ratio"]);
   });
 
   it("replays identical canonical evidence through the portable CLI runner", () => {

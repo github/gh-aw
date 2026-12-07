@@ -1,7 +1,22 @@
 const fs = require("fs");
 const cp = require("child_process");
 const { performance } = require("perf_hooks");
-const { computeGraders, createSessionLookups, runBuiltinGrader, withDefaultGraders, DEFAULT_GRADER_IDS, BUILTIN_GRADERS, BUILTIN_META, normalizeResult, evaluateThreshold } = require("./trace_graders.cjs");
+const { buildGraderSummaryRows, computeGraders, createSessionLookups, runBuiltinGrader, withDefaultGraders, DEFAULT_GRADER_IDS, BUILTIN_GRADERS, BUILTIN_META, normalizeResult, evaluateThreshold } = require("./trace_graders.cjs");
+
+describe("grader summary rows", () => {
+  it("escapes label text and distinguishes measurements, failed thresholds, and errors", () => {
+    const results = [
+      normalizeResult("loops", 0, { name: "<b>Loops</b> & retries\n| notes", unit: "<calls>" }),
+      normalizeResult("retries", 3, { name: "Retries", unit: "count", direction: "lower_is_better", threshold: 2 }),
+      normalizeResult("artifact-production", NaN, { name: "Artifact Production" }),
+    ];
+    expect(buildGraderSummaryRows(results).slice(1)).toEqual([
+      ["Measured", "&lt;b&gt;Loops&lt;/b&gt; &amp; retries | notes", "builtin", "0", "&lt;calls&gt;"],
+      ["Fail", "Retries", "builtin", "3", "count"],
+      ["Error", "Artifact Production", "builtin", "—", "—"],
+    ]);
+  });
+});
 
 function event(type, data, phase = "agent", source = "agent-session.jsonl") {
   return { type, data, provenance: { component: "agent", phase, path: source, index: 0 } };

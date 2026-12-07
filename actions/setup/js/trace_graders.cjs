@@ -280,40 +280,33 @@ function buildGraderOutput(results, lookups) {
 }
 
 /** @param {any} value @returns {string} */
-function sanitizeSummaryText(value) {
+function escapeSummaryCell(value) {
   return String(value ?? "")
-    .replace(/\r?\n/g, " ")
-    .replace(/\\/g, "\\\\")
-    .replace(/\|/g, "\\|")
+    .replace(/[\r\n]+/g, " ")
     .replace(/[<>&]/g, ch => (ch === "<" ? "&lt;" : ch === ">" ? "&gt;" : "&amp;"))
     .trim();
 }
 
-/** @param {GraderResult[]} results @param {ReadonlySet<string>} [configuredIds] @returns {string} */
-function buildGradersSummaryBody(results, configuredIds = new Set()) {
-  const computed = results.filter(hasComputedValue);
-  const unavailable = results.filter(result => result.status === "unavailable" && ((configuredIds.has(result.id) && result.implementation?.id === CONTEXT_RESEARCH_IMPLEMENTATION.id) || result.evidence?.mode === "observed"));
-  if (!computed.length && !unavailable.length) return "\n\nNo grader values available.\n\n";
+/** @param {GraderResult[]} results */
+function buildGraderSummaryRows(results) {
   return [
-    "",
-    "",
-    "| Status | Grader | Source | Value | Unit |",
-    "| --- | --- | --- | --- | --- |",
-    ...computed.map(result => {
-      const informational = result.implementation?.id === CONTEXT_RESEARCH_IMPLEMENTATION.id && result.passed === null;
-      const evidence = result.evidence;
-      const status = evidence ? `Observed (${evidence.interpretation}, n=${evidence.sampleSize})` : informational ? "Measured" : result.status === "fail" ? "Fail" : "Pass";
-      return `| ${status} | ${sanitizeSummaryText(result.name)} | builtin | ${Number(result.value.toFixed(4))} | ${sanitizeSummaryText(result.unit)} |`;
+    ["Status", "Grader", "Source", "Value", "Unit"].map(data => ({ data, header: true })),
+    ...results.map(result => {
+      const { evidence, status } = result;
+      let label;
+      if (status === "error") label = "Error";
+      else if (status === "unavailable") label = evidence ? `Observed unavailable (n=${evidence.sampleSize})` : "Unavailable";
+      else if (evidence) label = `Observed (${evidence.interpretation}, n=${evidence.sampleSize})`;
+      else label = result.passed === null ? "Measured" : status === "fail" ? "Fail" : "Pass";
+      return [
+        escapeSummaryCell(label),
+        escapeSummaryCell(result.name) || escapeSummaryCell(result.id),
+        escapeSummaryCell(result.source),
+        typeof result.value === "number" ? String(Number(result.value.toFixed(4))) : "—",
+        escapeSummaryCell(result.unit) || "—",
+      ];
     }),
-    ...unavailable.map(result => `| ${result.evidence ? `Observed unavailable (n=${result.evidence.sampleSize})` : "Unavailable"} | ${sanitizeSummaryText(result.name)} | builtin | — | ${sanitizeSummaryText(result.unit)} |`),
-    "",
-    "",
-  ].join("\n");
-}
-
-/** @param {GraderResult} result @returns {result is GraderResult & {value: number}} */
-function hasComputedValue(result) {
-  return typeof result.value === "number";
+  ];
 }
 
 module.exports = {
@@ -324,7 +317,7 @@ module.exports = {
   withDefaultGraders,
   normalizeResult,
   evaluateThreshold,
-  buildGradersSummaryBody,
+  buildGraderSummaryRows,
   BUILTIN_GRADERS,
   BUILTIN_META,
   DEFAULT_GRADER_IDS,

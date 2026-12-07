@@ -2,7 +2,7 @@
 
 const fs = require("fs");
 const path = require("path");
-const { computeGraders, buildGradersSummaryBody } = require("./trace_graders.cjs");
+const { computeGraders, buildGraderSummaryRows } = require("./trace_graders.cjs");
 const { normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 
 /** @param {string} [prefix] @returns {any} */
@@ -81,15 +81,25 @@ function writeGraderArtifacts(session, usageDirectory, graders, customGraderIds 
   return [...collected, ...events];
 }
 
-/** @param {import("./types/unified_session").UnifiedSession} session @param {any[]} graders */
-async function publishGraderSummary(session, graders) {
+/** @param {import("./types/unified_session").UnifiedSession} session */
+async function publishGraderSummary(session) {
   const results = session.find(event => event.type === "grader.result")?.data.results;
   if (!Array.isArray(results)) return;
   for (const result of results) {
     if (result.error) global.core.warning(`Grader ${result.id}: ${result.error}`);
   }
-  global.core.summary.addDetails("Graders", buildGradersSummaryBody(results, new Set(graders.map(grader => grader.id))));
-  await global.core.summary.write({ overwrite: false });
+  const summary = global.core.summary;
+  const available = results.filter(result => result.status !== "unavailable");
+  const unavailable = results.filter(result => result.status === "unavailable");
+  summary.addHeading("Grader results", 3);
+  if (available.length) summary.addTable(buildGraderSummaryRows(available));
+  else summary.addRaw(results.length ? "No grader values available." : "No graders ran.", true);
+  if (unavailable.length) {
+    summary.addRaw(`<details><summary>Unavailable grader results (${unavailable.length})</summary>`, true);
+    summary.addTable(buildGraderSummaryRows(unavailable));
+    summary.addRaw("</details>", true);
+  }
+  await summary.write({ overwrite: false });
 }
 
 module.exports = { readGraderManifestEnvironment, writeGraderArtifacts, publishGraderSummary };

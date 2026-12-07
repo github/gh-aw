@@ -44,9 +44,9 @@ also identifies research proposals that are **not** registered workflow IDs.
 
 The [context research graders](/gh-aw/experimental/context-research-graders/)
 measure context efficiency, compaction, and historical retrieval without
-additional inference. Results without the required evidence remain in the
-artifacts as `unavailable`; the step summary omits unavailable default metrics
-unless they have an explicit configuration.
+additional inference. The Actions step summary shows built-in grader values
+and statuses in a table. Results without the required evidence are grouped in
+a collapsed **Unavailable grader results** table and preserved in the artifacts.
 
 ## Configuration
 

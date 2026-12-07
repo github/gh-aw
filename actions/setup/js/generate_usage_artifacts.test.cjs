@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { summary as actionsSummary } from "@actions/core";
 import fs from "fs";
 import os from "os";
 import path from "path";
@@ -53,7 +54,7 @@ describe("generate_usage_artifacts.cjs", () => {
 
     const core = {
       setOutput: vi.fn(),
-      summary: { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) },
+      summary: new actionsSummary.constructor(),
       info: vi.fn(message => {
         if (!message.startsWith("=== Unified session ===")) return;
         const persisted = fs.readFileSync(sessionPath, "utf8");
@@ -92,7 +93,15 @@ describe("generate_usage_artifacts.cjs", () => {
     expect(fs.readFileSync(downloadPath)).toEqual(fs.readFileSync(sessionPath));
     const events = fs.readFileSync(sessionPath, "utf8").trim().split("\n").map(JSON.parse);
     const summary = fs.readFileSync(summaryPath, "utf8");
-    expect(summary).toBe(`\n${generateCopilotCliStyleSummary(events)}\n`);
+    expect(summary.startsWith(`\n${generateCopilotCliStyleSummary(events)}\n`)).toBe(true);
+    const graderSummary = summary.slice(summary.indexOf("<h3>Grader results</h3>"));
+    const [visible, unavailable] = graderSummary.split(/<details><summary>Unavailable grader results \(\d+\)<\/summary>/);
+    expect(visible).toContain("<h3>Grader results</h3>");
+    expect(visible).toContain("<table><tr><th>Status</th><th>Grader</th><th>Source</th><th>Value</th><th>Unit</th></tr>");
+    expect(visible).toContain("<td>Tool Success Rate</td>");
+    expect(visible).not.toContain("<td>Peak Context Tokens</td>");
+    expect(unavailable).toContain("<td>Unavailable</td><td>Peak Context Tokens</td>");
+    expect(unavailable.trimEnd()).toMatch(/<\/table>\n<\/details>$/);
     expect(summary).toContain("### Conversation");
     expect(summary).toContain("detection.result jobResult=success conclusion=warning");
     expect(summary).toContain("workflow.job_result jobId=agent result=failure durationMs=1234");
@@ -105,8 +114,6 @@ describe("generate_usage_artifacts.cjs", () => {
     expect(graderOutput.results).toContainEqual(expect.objectContaining({ id: "peak-context-tokens", status: "unavailable", value: null }));
     expect(graderOutput.results.some(result => result.id === "trajectory-ndtw")).toBe(false);
     expect(events.some(event => event.type === "grader.result" && event.provenance.phase === "conclusion")).toBe(true);
-    expect(core.summary.addDetails).toHaveBeenCalledWith("Graders", expect.stringContaining("Tool Success Rate"));
-    expect(core.summary.addDetails).toHaveBeenCalledWith("Graders", expect.not.stringContaining("Peak Context Tokens"));
   });
 
   it("warns on generator failures and still lists usage files", async () => {

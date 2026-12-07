@@ -1570,7 +1570,7 @@ describe("Unified conclusion session", () => {
     const offline = collectUnifiedSession({ rootDir: root }).events;
     expect(offline.find(event => event.type === "workflow.info").data.systemPromptMode).toBe(recordedMode);
 
-    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    global.core.summary = { addHeading: vi.fn(), addTable: vi.fn(), addRaw: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
     process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
     await main({ rootDir: root, jobDurations: {}, graders: [] });
     const published = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
@@ -1582,7 +1582,7 @@ describe("Unified conclusion session", () => {
   it("ignores an agent-claimed mode when the live activation has no mode", async () => {
     delete process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE;
     write("runtime/aw_info.json", { run_id: 123, systemPromptMode: "lazy", system_prompt_mode: "lazy" });
-    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    global.core.summary = { addHeading: vi.fn(), addTable: vi.fn(), addRaw: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
     process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
     await main({ rootDir: root, jobDurations: {} });
     const events = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
@@ -1636,7 +1636,7 @@ describe("Unified conclusion session", () => {
     expect(recordedInfo).toMatchObject({ runId: "123", runAttempt: 1, workflowId, workflowCallId: `123-1:${workflowId}` });
     expect(recorded.find(event => event.type === "grader.result").data.run).toMatchObject({ id: "123", attempt: 1 });
 
-    global.core.summary = { addDetails: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
+    global.core.summary = { addHeading: vi.fn(), addTable: vi.fn(), addRaw: vi.fn(), write: vi.fn().mockResolvedValue(undefined) };
     process.env.GITHUB_STEP_SUMMARY = path.join(root, "step-summary.md");
     await main({ rootDir: root, jobDurations: {} });
 
