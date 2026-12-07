@@ -238,7 +238,12 @@ function compiledDispatcherPolicy(name, repository) {
   // Loaded here, not at import: the repository-level adapter provisions a Go tool.
   const repositoryRoot = require("node:path").join(__dirname, "../../..");
   const { readDocumentMetadata } = require(require("node:path").join(repositoryRoot, "scripts/markdown_metadata_test_adapter.cjs"));
-  const source = require("node:fs").readFileSync(require("node:path").join(repositoryRoot, `.github/workflows/${name}.lock.yml`), "utf8");
+  let source;
+  try {
+    source = require("node:fs").readFileSync(require("node:path").join(repositoryRoot, `.github/workflows/${name}.lock.yml`), "utf8");
+  } catch (error) {
+    throw new Error(`Failed to read ${name}.lock.yml`, { cause: error });
+  }
   const steps = readDocumentMetadata(source).value?.jobs?.safe_outputs?.steps ?? [];
   const controls = steps.find(step => step?.id === "work_queue_controls");
   if (!controls?.env) throw new Error(`${name}.lock.yml has no work_queue_controls step`);
