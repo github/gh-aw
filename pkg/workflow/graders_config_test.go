@@ -57,6 +57,24 @@ func TestParseGradersOverrides(t *testing.T) {
 	assert.True(t, manifest.Graders[2].Enabled)
 }
 
+func TestGraderManifestPreservesExplicitDefaults(t *testing.T) {
+	const id = "lempel-ziv-trajectory-complexity"
+	for _, entry := range []any{nil, map[string]any{}, map[string]any{"enabled": true}} {
+		cfg, err := ParseGradersFromFrontmatter(map[string]any{
+			"graders": map[string]any{id: entry},
+		})
+		require.NoError(t, err)
+		environment, err := graderEnvironment(cfg)
+		require.NoError(t, err)
+		var manifest graderManifest
+		require.NoError(t, json.Unmarshal(graderEnvironmentPayload(environment, "GH_AW_GRADER_MANIFEST"), &manifest))
+		require.Len(t, manifest.Graders, 1)
+		assert.Equal(t, id, manifest.Graders[0].ID)
+		assert.True(t, manifest.Graders[0].Enabled)
+		assert.Empty(t, buildGraderManifest(cfg, true).Graders)
+	}
+}
+
 func TestParseGradersRejectsExecutableConfiguration(t *testing.T) {
 	for _, graders := range []map[string]any{
 		{"custom": nil},

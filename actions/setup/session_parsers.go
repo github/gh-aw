@@ -95,3 +95,8 @@ var SessionParserSources embed.FS
 //
 //go:embed js/github_notification_webhooks.json
 var GitHubNotificationWebhooks []byte
+
+// DefaultGraders is the ordered allowlist shared by compiler and runtime.
+//
+//go:embed js/default_graders.json
+var DefaultGraders []byte

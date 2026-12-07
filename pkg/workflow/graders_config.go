@@ -135,6 +135,7 @@ var builtinGraderMetaByID = func() map[string]*BuiltinGraderMeta {
 // GraderDefinition represents a single grader entry in the graders map.
 type GraderDefinition struct {
 	ID          string         // grader identifier (must be unique)
+	Explicit    bool           // declared in workflow frontmatter rather than implicitly enabled
 	Enabled     *bool          // explicit enable/disable; nil means use default (true for built-ins)
 	Name        string         // human-readable name (defaults from registry for built-ins)
 	Description string         // description of the metric
@@ -212,13 +213,8 @@ func (gc *GradersConfig) CustomGraderIDs() []string {
 var DefaultGraderIDs, defaultGraderLoadErr = loadDefaultGraderIDs()
 
 func loadDefaultGraderIDs() ([]string, error) {
-	const path = "js/default_graders.json"
-	content, err := setup.SessionParserSources.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("read embedded grader defaults: %w", err)
-	}
 	var ids []string
-	if err := json.Unmarshal(content, &ids); err != nil {
+	if err := json.Unmarshal(setup.DefaultGraders, &ids); err != nil {
 		return nil, fmt.Errorf("decode embedded grader defaults: %w", err)
 	}
 	for _, id := range ids {
@@ -294,6 +290,7 @@ func (c *Compiler) parseGradersFromFrontmatter(frontmatter map[string]any) (*Gra
 			def.Name = "Operational Value"
 			def.Direction = "higher_is_better"
 		}
+		def.Explicit = true
 		if entryRaw == nil {
 			if !isBuiltin {
 				if id == "operational-value" {

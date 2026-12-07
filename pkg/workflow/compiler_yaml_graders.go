@@ -52,7 +52,7 @@ func buildGraderManifest(cfg *GradersConfig, custom bool) *graderManifest {
 			continue
 		}
 		meta := builtinGraderMetaByID[id]
-		if slices.Contains(DefaultGraderIDs, id) && meta != nil &&
+		if !g.Explicit && slices.Contains(DefaultGraderIDs, id) && meta != nil &&
 			(g.Enabled == nil || *g.Enabled) && g.Name == meta.Name &&
 			g.Description == meta.Description && g.Unit == meta.Unit && g.Direction == meta.Direction &&
 			equalGraderNumber(g.Threshold, meta.Threshold) && equalGraderNumber(g.Min, meta.Min) &&
