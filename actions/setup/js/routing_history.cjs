@@ -621,7 +621,7 @@ function applyRun(input, runs, run, options = {}) {
   const bound = receiptBound(receipt, run);
   const promotion = live && bound ? receipt?.incumbent : null;
   const target = promotion?.after != null && promotion.after !== promotion.before ? state.scopes[run.scope]?.pairs[promotion.after] : undefined;
-  const hadOutcome = target !== undefined && memory(target.history, seconds(at)).length > 0;
+  const untriedTarget = target?.history.length === 0;
   /** @type {string | null} */
   let role = null;
   let ownUnexplained = false;
@@ -648,7 +648,7 @@ function applyRun(input, runs, run, options = {}) {
     const { before, after } = receipt.incumbent;
     if (before === after) return;
     // Use history before recording this run so a retry cannot turn an untried challenger into an incumbent.
-    if (after !== null && !hadOutcome && (before !== null || target !== undefined)) {
+    if (untriedTarget) {
       // An empty scope can recover when its ordinary pick actually passes on the new definition.
       const recovered = before === null && role === "serve" && after === receipt.ordinary && after === pairName && recordedOk;
       if (!recovered) return;
