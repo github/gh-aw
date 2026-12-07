@@ -34,6 +34,16 @@ narrative-pattern: accumulation
 techniques: unit-chart, small-multiples
 composition: sequential
 animation: progressive-reveal
+
+#### Rank
+
+total: 85.1
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence -, voice 2, memorability 2
+fingerprint: 3f9c0a1b2d4e
+rubric: 1
+ranked: 2026-12-06
+why: One-line reason for the weakest criterion.
+fix: Recipe or technique to apply, plus a new action title.
 ```
 
 - **Heading** (title before `{#`): the slide's first heading text, exactly as rendered.
@@ -44,7 +54,9 @@ animation: progressive-reveal
 - **Captions**: the kiosk closed captions (C), also spoken by the voice (V): a short conversation between the two hosts in `tts/personas.md` (a GitHub developer-relations show: Host, then Builder) retelling the Summary, one `- ` list item per turn, at least two turns, alternating speakers (each turn a sentence or two). Public, plain text: no URLs, handles, slide numbers, real people or mascot names.
 - **Visualization** (optional, agent-only, never published): the implemented visualization as `key: value` lines with canonical ids from the skill's `visual-language.md`: `slide-type` (one), then comma lists, primary first: `analytical-intent`, `narrative-pattern`, `techniques`, `composition`, `animation`, `devices`; bespoke `techniques`, `composition` or `animation` values are `custom:<kebab-name>`; `continuity: <reason>` marks a deliberate repeat of the previous slide's technique. An indented line continues the previous key. Partial fields are allowed; a slide without the field is unclassified (unknown, not "no visualization"). The agent-guide slide index shows it as a `[viz: …]` tag, and `story/check.mjs --visuals` builds the visualization inventory from it.
 
-A field's lines join with spaces, so long text may wrap. The skill's `build/slides.js` parses this file and fails, with the line number, on a malformed slide title, an invalid Id, an unknown, repeated, missing or out-of-order field, an empty Heading, Summary, keyword or caption turn, fewer than two caption turns, an unknown Notes value or Visualization key or id, or a duplicate. The docs build injects every slide into the talk page's JSON-LD (`hasPart`: position, name, description, keywords, `#<id>` URL); the deck's fuzzy search (`/`) reads keywords from there, and `docs/tests/talk.spec.ts` checks the deck's ids, headings and that metadata against this list. The build and dev server also generate `cracktro/captions.js` (`window.CracktroCaptions`) from the Captions fields; it is never committed, so the plain `python3 -m http.server` preview has no captions and kiosk CC falls back to each slide's notes.
+- **Rank** (optional, agent-only, never published): the slide's stored story rank (`story-rank.md` "Stored ranks"): `total`, `scores` (every rubric criterion 0–3, `-` for a null `evidence`), `fingerprint` (12 hex characters over the slide's `deck.js` block and its fields above), `rubric` (the rubric version judged under), `ranked` (YYYY-MM-DD), optional `why` and `fix`. Only `story/rank.mjs store` writes it; a fingerprint that no longer matches, or an older rubric, marks the rank stale, so the next ranking judges that slide again.
+
+A field's lines join with spaces, so long text may wrap. The skill's `build/slides.js` parses this file and fails, with the line number, on a malformed slide title, an invalid Id, an unknown, repeated, missing or out-of-order field, an empty Heading, Summary, keyword or caption turn, fewer than two caption turns, an unknown Notes value, Visualization key or id or Rank key or criterion, an out-of-range Rank score, or a duplicate. The docs build injects every slide into the talk page's JSON-LD (`hasPart`: position, name, description, keywords, `#<id>` URL); the deck's fuzzy search (`/`) reads keywords from there, and `docs/tests/talk.spec.ts` checks the deck's ids, headings and that metadata against this list. The build and dev server also generate `cracktro/captions.js` (`window.CracktroCaptions`) from the Captions fields; it is never committed, so the plain `python3 -m http.server` preview has no captions and kiosk CC falls back to each slide's notes.
 
 Editing: add, remove or move one slide section in the same change as `deck.js`, and rewrite the Summary, Keywords and Captions whenever the slide's message changes. Keep the Id; never renumber anything.
 
@@ -1795,6 +1807,16 @@ agent loop, agentic loop, engine loop, tool calling, tool use, function calling,
 - So what makes that affordable?
 - Prompt caching bills a matching prefix at a lower rate when it hits, though hits are never guaranteed, and real engines add compaction, permissions, hooks and subagents on top.
 
+#### Rank
+
+total: 81.8
+scores: thesis 2, arc 3, focus 1, encoding 3, evidence 3, voice 2, memorability 3
+fingerprint: 0999f455f815
+rubric: 1
+ranked: 2026-12-06
+why: Focus: ~265 words with loop code, transcript, ledger and toggles all competing at the last step; strong simulated run otherwise.
+fix: Code ↔ consequence split with progressive-reveal: reveal the cost ledger only at the Peak and mute the code; title 'Every turn resends the whole conversation, so verbose tool output is paid again'.
+
 ### Any agent, any provider {#any-agent-any-provider}
 
 #### Notes
@@ -1816,6 +1838,16 @@ engines, Copilot, Claude, Codex, Gemini, models, providers, show evidence
 - And the safety guardrails? Do they survive the switch?
 - They stay exactly the same. Any agent, any provider, one set of guardrails.
 
+#### Rank
+
+total: 68.2
+scores: thesis 2, arc 2, focus 3, encoding 2, evidence 2, voice 2, memorability 1
+fingerprint: cb23e0c76708
+rubric: 1
+ranked: 2026-12-06
+why: Memorability: repeats BYOK's engine/provider-swap message right next to it; slogan title rather than a finding.
+fix: Side-by-side race / strike-out in a Code ↔ consequence split: diff the two front-matter lines while the guardrail layers stay lit; title 'Two lines swap the agent; the guardrails don't move'.
+
 ### Bring your own key {#bring-your-own-key}
 
 #### Notes
@@ -1836,6 +1868,16 @@ BYOK, bring your own key, COPILOT_PROVIDER_BASE_URL, COPILOT_PROVIDER_API_KEY, C
 - Yes. The workflow, engine and model stay separate from the provider endpoint, the credential and the bill.
 - So where does the key live, and does the agent ever see it?
 - It lives in repository secrets or comes from keyless OIDC. Only the API proxy holds it, and the account behind the key pays.
+
+#### Rank
+
+total: 62.1
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 2, voice 2, memorability 2
+fingerprint: 2cce784c3c28
+rubric: 1
+ranked: 2026-12-06
+why: Focus: ~210 words across a six-layer stack, a credential flow and a code panel per scenario; four scenarios cycle without a Peak.
+fix: Boundary map with travelling packets: the key token travels secret→AWF proxy→provider and is stopped at the agent container; title 'Your key reaches the proxy, never the agent'.
 
 ### MCP through the gateway {#mcp-through-the-gateway}
 
@@ -1860,7 +1902,17 @@ Model Context Protocol, MCP servers, mcp-servers, tools, allowed, tool allowlist
 - And the keys for those servers, where do they live?
 - The gateway adds them outside the sandbox and logs every call for audit. Writes only become proposals for the safe-outputs job.
 
-### Index & search {#index-and-search}
+#### Rank
+
+total: 63.6
+scores: thesis 1, arc 2, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 26f5f0849593
+rubric: 1
+ranked: 2026-12-06
+why: Thesis: topic label; the finding ('every call stops here') is only a small kicker.
+fix: Boundary map with travelling packets: one allowed call, one dropped low-integrity item, one write turned into a proposal; title 'Every MCP call stops at the gateway first'.
+
+### Read the hits, not the files {#index-and-search}
 
 #### Notes
 
@@ -1868,18 +1920,40 @@ illustrative
 
 #### Summary
 
-Experimental: a non-agentic job builds a search index and the agent gets read-only query access, cutting the tokens spent reading whole files.
+Experimental: a plain indexing job builds a search index outside the agent, and the agent job, with no checkout and no write tools, queries it and reads only the matching passages instead of whole files.
 
 #### Keywords
 
-search index, retrieval, tokens, query, experimental, show evidence
+QMD, search index, retrieval, RAG, BM25, vector search, embeddings, MCP, query, get, artifact, cache-memory, contents: none, checkout: false, tokens, token cost, experimental, show evidence
 
 #### Captions
 
-- The model can reach tools, but what about the code itself? An experimental answer: search for your agents.
-- A non-agentic job builds a search index, and the agent gets read-only query access to it.
-- Why not just let the agent read the files?
-- Reading whole files burns tokens. Querying the index cuts that cost while keeping the agent read-only.
+- How does it find the right code fast? Not by reading every file. In this illustrative run, whole files cost about one hundred eighty thousand tokens.
+- So an ordinary job with read access builds a search index first, then hands it to the agent job as an artifact. This search is still experimental.
+- And the agent job gets that index without a checkout?
+- Right, its contents permission is none. It runs one query, gets two passages, and reads about nine thousand tokens.
+- That's roughly twenty times fewer. Could the agent rebuild or tamper with the index?
+- No, it has no update or embed tool. Which raises a question: how little of the repository does it actually need?
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison, flow
+narrative-pattern: contrast, reveal
+techniques: bar-chart, flow-diagram, big-number
+composition: sequential, juxtaposed
+animation: progressive-reveal, staged-transition
+devices: predict-reveal, perspective, direct-labels, highlight, evidence-drill
+
+#### Rank
+
+total: 87.9
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 3, memorability 2
+fingerprint: 123a344f33b5
+rubric: 1
+ranked: 2026-12-07
+why: Evidence is the softest point: the synthetic ≈20× is labelled, but 'same answer' is asserted with no stated limit (index staleness, missed hits), and the qmd star badge and imports footer add noise around the peak.
+fix: Apply the data-stories §8 before/after recipe: add a muted 'assumes the index is current; a miss falls back to get' limit line beside ≈20×, and drop the star badge so the bar pair and big number carry the slide.
 
 ### Precision checkout {#precision-checkout}
 
@@ -1904,7 +1978,17 @@ checkout, sparse checkout, sparse-checkout, shallow clone, fetch-depth, monorepo
 - Add a ref, extra branches to fetch, or a second repository at its own path.
 - And remember: sparse is not a security boundary, and shallow history limits log, blame and merge base.
 
-### Imports & reuse {#imports-and-reuse}
+#### Rank
+
+total: 69.7
+scores: thesis 1, arc 3, focus 2, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 0ef10f432f1d
+rubric: 1
+ranked: 2026-12-06
+why: Thesis: topic label; the counter-intuitive point (sparse trims the tree, not the download) is only in captions.
+fix: Code ↔ consequence split with the meters as zero-based bars vs full clone and the caveat step as Peak; title 'Sparse checkout trims the tree, not the download'.
+
+### Compose workflows from shared parts: review once, reuse everywhere {#imports-and-reuse}
 
 #### Notes
 
@@ -1912,18 +1996,38 @@ illustrative
 
 #### Summary
 
-Shared Markdown components are written and reviewed once, imported by path or from another repository at a ref, and merged and hashed by the compiler.
+Workflows are composed from small shared parts: each part is written without a trigger and reviewed once, and every workflow imports it instead of copying it. Compiling merges the parts by field rule and hashes them into each lock; a new workflow is a few import lines, reusing the same parts with its own typed inputs, and editing a part reaches every workflow that imports it once each is recompiled.
 
 #### Keywords
 
-imports, shared components, includes, modules, reuse, show evidence
+imports, shared components, shared parts, composition, reuse, includes, modules, uses, with, import-schema, typed inputs, cross-repo imports, merge rules, frontmatter hash, stale lock, recompile, gh aw compile, show evidence
 
 #### Captions
 
-- On reuse: agentic workflows can share building blocks instead of copying them around.
-- Right. Shared Markdown components are written and reviewed once, then imported by path or from another repository at a ref.
-- And what does the compiler do with all those pieces?
-- It merges and hashes them, so teams reuse trusted parts and know exactly what went into each workflow.
+- How do teams share the pieces they assemble? They write each part once, with no trigger, and review it once.
+- Each workflow is composed by importing those parts: nine imports, no copies, and every lock is hashed.
+- A new workflow is three import lines, reusing the same parts with its own inputs.
+- Edit one part, and all six workflows pick it up once they are recompiled. So who keeps shared workflows current?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, hierarchy
+narrative-pattern: journey, accumulation
+techniques: flow-diagram, custom:fan-out-import-graph, custom:travelling-packets
+composition: single
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+
+#### Rank
+
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 2
+fingerprint: eb68e1b10f7b
+rubric: 1
+ranked: 2026-12-07
+why: Focus is the weakest point: the footer row of seven merge-rule chips (deep merge, union, once each, first wins, typed inputs, pinned, hash covers imports) plus six identical STALE · recompile badges compete with the Peak line '1 reviewed edit reaches 6 workflows', so the eye has ~25 small labels at the last step.
+fix: Apply the slide-patterns 'one accent, context muted' rule: move the merge-rule chips into Show evidence/notes, collapse the six STALE badges into one orange bracket on the workflow column, and retitle 'Review a part once; one edit reaches every workflow that imports it'.
 
 ### Workflow Maintenance {#workflow-maintenance}
 
@@ -1955,7 +2059,17 @@ composition: juxtaposed
 animation: progressive-reveal, staged-transition
 devices: highlight, direct-labels, annotation
 
-### Skills {#skills}
+#### Rank
+
+total: 77.3
+scores: thesis 3, arc 3, focus 1, encoding 2, evidence 2, voice 3, memorability 2
+fingerprint: 4094c658fef0
+rubric: 1
+ranked: 2026-12-06
+why: Focus: ~230 words over stage cards, an org grid and a PR card at once.
+fix: Dense canvas grid for the --org fan-out with terse stage cards and the safe-update check as Peak; title 'One command upgrades every repository with one reviewable pull request'.
+
+### Skills install on demand and show up in the session {#skills}
 
 #### Notes
 
@@ -1963,18 +2077,38 @@ illustrative
 
 #### Summary
 
-Skills are declared in front matter, pinned to a commit and installed before the agent starts; a triage sub-agent picks the ones that fit each pull request and every review comment cites the skill it applied.
+Team know-how travels with a workflow as skills: marking a pull request ready for review calls the skills reviewer, whose activation job installs its commit-pinned skills on demand for that run only; the unified agent session records which skills were installed and which one the agent actually used, next to the review comment it produced, and exports every event to OpenTelemetry; the next agent or a human then fixes the comment.
 
 #### Keywords
 
-skills, SKILL.md, pinned, sub-agent, triage, review comments
+skills, SKILL.md, on-demand install, gh skill install, pinned skills, commit pin, activation job, .github/skills, ready_for_review, slash command, Matt Pocock Skills Reviewer, unified agent session, UAS, session trace, skill.inventory, skill.invoked, safe_output.result, OpenTelemetry, OTel, OTLP log records, gh-aw.session.event_type, pull request review comment, REQUEST_CHANGES, Copilot fix, resolved conversation, show evidence
 
 #### Captions
 
-- Next, let's talk about skills, and how agents pick the right ones for the job.
-- Skills are declared in front matter, pinned to a commit and installed before the agent even starts.
-- So how does the agent know which skills fit a given pull request?
-- A triage sub-agent picks the fitting ones, and every review comment cites the skill it applied.
+- How does team know-how travel with a workflow? As skills. Mark a pull request ready for review, and the Matt Pocock Skills Reviewer is called.
+- Its five skills install on demand, each pinned to a commit, for this run only.
+- The session records the skill the agent used, next to the review comment it produced, and exports both to OpenTelemetry.
+- Then the next agent, or a human, fixes it. So across many reviews, does that know-how show up where work is judged?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: journey
+techniques: code-listing, custom:pr-timeline, custom:trace-wire
+composition: juxtaposed
+animation: progressive-reveal, ambient
+devices: highlight, annotation, direct-labels, evidence-drill
+
+#### Rank
+
+total: 63.6
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
+fingerprint: e07f559f278a
+rubric: 1
+ranked: 2026-12-07
+why: Memorability: two dense text panels (PR timeline and session trace) read like the band's other trace slides, and the only peak, a thin wire from [/tdd] to skill.invoked, is easy to miss, so nothing surprises.
+fix: Use the visual-language highlight and staged-transition technique: dim the four unused skills to ghosts and make the wire from the review comment to the one invoked skill the single accented peak, retitled 'Five skills installed, one did the review'.
 
 ### Skills in review {#skills-in-review}
 
@@ -1992,6 +2126,16 @@ skills reviewer, metrics, OpenTelemetry, inventory, conflicts
 - Because every review comment cites its skill, you can track comments by skill week by week.
 - Can you also see what happened after a comment landed?
 - Yes, what authors and Copilot did next, plus skill inventory and conflict events exported to OpenTelemetry.
+
+#### Rank
+
+total: 57.6
+scores: thesis 1, arc 2, focus 1, encoding 2, evidence 3, voice 1, memorability 2
+fingerprint: 6db021f80a4e
+rubric: 1
+ranked: 2026-12-06
+why: Topic label; five dense panels (~211 words) compete; captions name no number although the 46% outcome is the Peak.
+fix: Funnel with evidence strip: comments → replied → code changed → resolved, accent 'any of these 46%'; title '46% of skill-cited review comments led to a reply, a change or a resolve'.
 
 ### Instructions Janitor {#instructions-janitor}
 
@@ -2014,6 +2158,16 @@ instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prom
 - And when the same rule lives in three files?
 - It keeps one home and links to it, splits files that grow too long, and opens a pull request, or does nothing when all is clean.
 
+#### Rank
+
+total: 66.7
+scores: thesis 1, arc 2, focus 1, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: 961efb0f39dd
+rubric: 1
+ranked: 2026-12-06
+why: Topic label; threshold chart, daily loop, monthly PR chart, totals and a prompt crowd one frame (~221 words).
+fix: Threshold story recipe alone: before bars past the 8,000-byte line tween under it, totals as an evidence strip; title 'A daily janitor pulls every contract under the 8,000-byte line'.
+
 ### Fuzzy schedules {#fuzzy-schedules}
 
 #### Notes
@@ -2035,6 +2189,16 @@ cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
 - Clever. Does every kind of schedule get scattered like that?
 - Most do, though raw cron stays fixed. The All You Can Eat pattern wakes often but skips while its last output is open.
 
+#### Rank
+
+total: 86.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 3
+fingerprint: 9555d302d204
+rubric: 1
+ranked: 2026-12-06
+why: Anchor: hypothetical→measured morph with clear labels; title is a label and ~300 words crowd the All You Can Eat panel.
+fix: Hypothetical → measured morph recipe: split All You Can Eat to its own step and lead with the finding; title 'Daily schedules hash to their own off-peak minute, so runs never spike'.
+
 ### Week of daily runs {#week-of-daily-runs}
 
 #### Summary
@@ -2051,6 +2215,16 @@ schedule, heatmap, UTC, weekday, fleet, runs, load
 - Plotted by weekday and UTC hour, the fuzzy scatter shows up at fleet scale. The earliest hours after midnight stay empty.
 - So where does the load actually land during the week?
 - The quiet early-morning UTC hours carry the most, weekends lighten, and no hour holds more than a small share.
+
+#### Rank
+
+total: 86.4
+scores: thesis 2, arc 3, focus 3, encoding 3, evidence 2, voice 2, memorability 3
+fingerprint: 259c0103d9e1
+rubric: 1
+ranked: 2026-12-06
+why: Anchor: heat map with playhead, finding annotated on slide; measured label lacks the week's dates and source.
+fix: Heat map with playhead recipe: add period and source to the measured strip and say '17 per hour at most' in captions; title 'No midnight, no stampede: at most 17 of 144 daily runs in any hour'.
 
 ### Don’t Run the Agent {#dont-run-the-agent}
 
@@ -2073,6 +2247,16 @@ skip, gates, noop, skip-if, pre-activation, cheap checks, show evidence
 - And what if those cheap gates cannot decide on their own?
 - Only then, if necessary, an experimental model-based skip decision steps in. Cheap checks first, agents last.
 
+#### Rank
+
+total: 72.7
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 2
+fingerprint: 0c3f5de213e3
+rubric: 1
+ranked: 2026-12-06
+why: Point-of-view title; seven gate cards read as an ordered list without volume, and 'illustrative' is not visible.
+fix: Funnel with evidence strip (labelled illustrative): events thinned at each gate so few reach the model; title 'Seven cheap gates run before any model is called'.
+
 ### It’s ok to say no(op) {#its-ok-to-noop}
 
 #### Notes
@@ -2093,6 +2277,16 @@ noop, no-op, hallucination, report_missing_tool, report_missing_data, report_inc
 - When there is nothing to do, the agent calls the noop safe output instead of inventing an issue or a fake finding.
 - And when a run hits a wall, say a missing tool, missing data or a crashed server?
 - It reports exactly that, missing tool, missing data or incomplete, instead of faking a result. Silence never counts as a noop.
+
+#### Rank
+
+total: 71.2
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 2, memorability 2
+fingerprint: 18a4873bfa02
+rubric: 1
+ranked: 2026-12-06
+why: Honest-vs-hallucinated contrast plus measured counts (n=712, period) is solid, but the surprise that report_incomplete (266) outnumbers noop (168) is never the peak and captions skip the numbers.
+fix: Side-by-side race / strike-out then Rescaled big number: strike the invented issue, then reveal the counts as a unit chart; retitle 'Two runs in three end honestly: noop or a reported gap'.
 
 ### Agent memory {#agent-memory}
 
@@ -2125,6 +2319,16 @@ composition: sequential
 animation: progressive-reveal, staged-transition
 devices: highlight, direct-labels, evidence-drill
 
+#### Rank
+
+total: 84.8
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 2, voice 2, memorability 2
+fingerprint: 143473bb6bc0
+rubric: 1
+ranked: 2026-12-06
+why: Action title true at the end and lifetime bars encode the choice well; three text cards plus lifecycle strip crowd the last step and captions recite the cards.
+fix: Stepped timeline and crew clusters: keep the lifetime axis as the hero, fold card details into drill-ins; title 'Pick memory by how long state must live'.
+
 ### Memory with a History {#memory-with-a-history}
 
 #### Notes
@@ -2156,6 +2360,16 @@ composition: panels
 animation: progressive-reveal, staged-transition
 devices: highlight, direct-labels, evidence-drill
 
+#### Rank
+
+total: 87.7
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence -, voice 2, memorability 2
+fingerprint: 0a32aaaa5a9e
+rubric: 1
+ranked: 2026-12-06
+why: Swimlane hand-off between run 41 and 42 makes the append-only rule visible; duplicated JSONL tables and captions reading the slide dilute it, and it shares the memory topic with its neighbour.
+fix: Swimlane hand-off loop: dim run 41 once run 42 replays, accent only record 4; retitle 'The agent asks, a trusted job writes, history never changes'.
+
 ### Durable execution {#durable-execution}
 
 #### Notes
@@ -2176,6 +2390,16 @@ request-continuation, request_continuation, safe outputs, durable, resume, check
 - When the work outgrows one run, the agent requests continuation and leaves hints for its successor.
 - So the next run does not start from scratch?
 - Right, it restores the session, reads the hints and carries on. No request, no checkpoint: the chain stops.
+
+#### Rank
+
+total: 61.4
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence -, voice 2, memorability 2
+fingerprint: 3e7c5cad9a3b
+rubric: 1
+ranked: 2026-12-06
+why: Topic heading; run lanes, checkpoint, frontmatter, what-comes-back and audit panels all at full weight at once.
+fix: Trace across panels: step run 57 → checkpoint → run 58, demote frontmatter/audit to drill-ins; retitle 'Resume the session, not the side effects'.
 
 ### Agents Trigger Agents {#agents-trigger-agents}
 
@@ -2198,7 +2422,17 @@ dispatch, workflow_dispatch, chaining, orchestration, call workflow, show eviden
 - Does that mean one giant run doing everything?
 - No, each agent runs inside its own workflow run. Orchestration without one big tangle.
 
-### Ephemerals {#ephemerals}
+#### Rank
+
+total: 63.2
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence -, voice 2, memorability 1
+fingerprint: 039d4af7b6d4
+rubric: 1
+ranked: 2026-12-06
+why: Three run boxes chained left-to-right mirror durable-execution's run 57→58 chain next door; no unexpected moment.
+fix: Boundary map with travelling packets: send typed inputs as packets crossing each run's token/firewall boundary; retitle 'Each hand-off crosses a boundary as data, never as instructions'.
+
+### Safe outputs expire so human attention does not {#ephemerals}
 
 #### Notes
 
@@ -2206,20 +2440,42 @@ illustrative
 
 #### Summary
 
-Safe outputs carry their own end, so old reports, discussions, comments and drafts close or collapse automatically and human attention is protected.
+Safe outputs can carry their own end: close-older, deduplicate-by-title, expires, hide-older-comments and stop-after close, drop or collapse stale agent output, so the items still asking for human attention stay few instead of piling up.
 
 #### Keywords
 
-expires, expiry, close, cleanup, hide, noise, show evidence
+ephemerals, expires, expiry, cleanup, close-older-issues, close-older-discussions, deduplicate-by-title, hide-older-comments, stop-after, agentics-maintenance, noise, notifications, human attention, illustrative, show evidence
 
 #### Captions
 
-- Good news for your notifications: some safe outputs now come with an expiry date.
-- Old reports, discussions, comments and drafts close or collapse automatically when their time is up.
-- So that means less clutter in everyone's inbox, then?
-- Exactly. Safe outputs carry their own end, and human attention is protected from the noise.
+- Who cleans up what agents leave behind? Here are three illustrative weeks where no output has an end date.
+- In this synthetic replay, nineteen reports, discussions, comments and drafts all stay open, and every one of them waits on a human.
+- So what changes when the same outputs carry their own end?
+- Close-older replaces the last report, duplicates are dropped, expires closes stale discussions and drafts, older comments are hidden, and stop-after ends the schedule.
+- And on day twenty-one, only four items still ask for attention. That is fifteen fewer.
+- Exactly. Safe outputs expire so human attention does not. But with this many agents at work, how do we see what every agent did?
 
-### Unified Agent Session {#unified-agent-session}
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison
+narrative-pattern: contrast
+techniques: swimlane, line-chart, big-number
+composition: dashboard
+animation: playhead, staged-transition
+devices: annotation, reference-line, evidence-drill
+
+#### Rank
+
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: d9aacaa4ca53
+rubric: 1
+ranked: 2026-12-07
+why: Focus and voice: six swimlanes, each with its own config key, plus a chart and a marker footer compete at the last step, and one caption recites the five swimlane options instead of adding perspective.
+fix: Keep the slope-contrast recipe but stage the swimlanes so each lights in turn while the blue line flattens, and replace the reciting caption with why each mechanism exists (replace, drop, expire, hide, stop).
+
+### Every engine writes one record that audit, graders and agents all read {#unified-agent-session}
 
 #### Notes
 
@@ -2227,18 +2483,39 @@ illustrative
 
 #### Summary
 
-The unified agent session records every engine, gateway, firewall, safe output and job event of a run in one time-ordered, provenance-tagged, redacted JSONL file that audit turns into an operational bill of materials linked to the workflow SBOM, experimental graders score without model calls, and search and debugging tools read.
+Every agentic workflow run, whichever engine runs it, writes one unified agent session: a JSON Lines file where each line is one time-ordered event with its type, essential data and a provenance tag naming its source, with secrets redacted before writing; audit turns it into an agent bill of materials (AgBOM) linked to the workflow SBOM, experimental graders score it without model calls, and agents read it through the agentic-workflows MCP server.
 
 #### Keywords
 
-UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, session.format, provenance, redaction, audit, OBOM, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, trace, telemetry
+UAS, unified agent session, unified agentic session, multi-agent, multi-engine, Copilot, Claude, Codex, Pi, aw_session.jsonl, JSONL, JSON Lines, session.format, event type, provenance, redaction, audit, AgBOM, agent bill of materials, OWASP ACS, run.obom.agbom.json, SBOM, CycloneDX, BOM-Link, graders, grader.result, audit --search, BM25, audit-diff, logs, agentic-workflows MCP, trace, telemetry
 
 #### Captions
 
-- Every run leaves one shared record behind: the unified agent session.
-- Whichever agent runs, Copilot, Claude, Codex or Pi, it writes the same ordered events into one file, alongside the tool gateway, the firewall, safe outputs and jobs, with secrets redacted.
-- And what reads that file?
-- Audit builds a bill of materials from it, graders score it, and search and debugging tools read the same record.
+- How do we see what every agent did? Each run writes one file, and every source appends a line to it.
+- Copilot, Claude, Codex or Pi: the lines look the same.
+- Each line says what happened and which source wrote it, with secrets masked.
+- Audit reads it into an agent bill of materials, and graders score it without calling a model.
+- Can an agent read that record to fix itself?
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow
+narrative-pattern: overview-to-detail
+techniques: code-listing, custom:record-lenses, flow-diagram
+composition: nested
+animation: progressive-reveal, staged-transition
+devices: highlight, annotation, direct-labels
+
+#### Rank
+
+total: 69.7
+scores: thesis 3, arc 2, focus 2, encoding 2, evidence 2, voice 2, memorability 1
+fingerprint: 5ce336055ccf
+rubric: 1
+ranked: 2026-12-07
+why: The Peak 'Copilot, Claude, Codex or Pi: the lines look the same' is asserted, not shown: the listing has one engine (engineId copilot) and the same 139 words are on screen from step 0, so steps only shift highlights and the slide reads as a generic JSONL code listing like other band slides.
+fix: Use the visual-language small-multiples / before-after technique: start with four engine-native log snippets side by side that converge into the single aw_session.jsonl listing (the Peak), reveal the three readers last, and retitle 'Four engines, one log format: audit, graders and agents read the same lines'.
 
 ### Agents that debug agents {#agents-that-debug-agents}
 
@@ -2270,7 +2547,17 @@ composition: juxtaposed
 animation: progressive-reveal, staged-transition
 devices: highlight, direct-labels, evidence-drill
 
-### Experiments, graders & evals {#experiments-graders-and-evals}
+#### Rank
+
+total: 89.4
+scores: thesis 3, arc 3, focus 2, encoding 2, evidence 3, voice 3, memorability 3
+fingerprint: 91a7a6152266
+rubric: 1
+ranked: 2026-12-06
+why: Concrete detective arc (logs → audit → jq finding → fix → audit-diff) with synthetic label and captions naming the cause; panels are text-dense and the run list is a table, not a drawing.
+fix: Trace across panels: draw run durations as bars so the short #1842 pops before the audit; title 'An agent traces a failed run to a one-line fix'.
+
+### A/B test the agent. Guardrails can veto the winner. {#experiments-graders-and-evals}
 
 #### Notes
 
@@ -2278,18 +2565,40 @@ illustrative
 
 #### Summary
 
-Experimental: A/B experiments assign a workflow variant to each run, graders measure every run, and evals judge which variant is better.
+Experimental: A/B test the agent like a product change: an experiment splits the runs between two workflow variants, version A and version B, a deterministic grader scores every run, and gh aw experiments analyze compares the variants on the primary metric; mandatory guardrail metrics from graders or evals can still reject a statistically clear winner, so a change that gets cheaper by breaking something else is not promoted.
 
 #### Keywords
 
-A/B testing, experiments, graders, evals, variants, grading, show evidence
+A/B testing, A/B test, traffic split, version A, version B, control, candidate, winner, experiments, graders, evals, variants, guardrails, guardrail_metrics, mandatory guardrail, guardrail_failed, REJECT, PROMOTE, EXTEND, insufficient_samples, min_samples, Mann-Whitney, mann_whitney, statistical test, primary metric, execution-step-count, tool-failure-count, LLM requests, quantile dotplot, gh aw experiments analyze, prompt variants, show evidence
 
 #### Captions
 
-- From the lab, an experimental feature: running A/B tests on agentic workflows.
-- Experiments assign a workflow variant to each run, and graders measure every single run.
-- So who gets to decide which version actually wins the matchup?
-- Evals do. They judge which variant is better, so improvements are measured, not guessed.
+- How do we know a change made it better? A/B test it. An experiment splits the runs between two prompts: A, detailed, and B, concise.
+- Twenty runs each, and a grader counts every run's model requests. No opinions, and no model doing the judging.
+- B wins. About a third fewer requests, and the statistical test says it's no fluke.
+- But guardrails get a vote. An eval still finds the fixes explained, and a grader counts failed tool calls. The cheapest concise runs are the ones whose tools failed.
+- So the analyzer rejects the winner. If a grader can veto a win, what else can a grader check?
+
+#### Visualization
+
+slide-type: data
+analytical-intent: distribution, comparison
+narrative-pattern: contrast, reveal
+techniques: quantile-dotplot, custom:ab-split, code-listing, table
+composition: juxtaposed
+animation: progressive-reveal, staged-transition
+devices: predict-reveal, reference-line, annotation, highlight, direct-labels, evidence-drill
+continuity: a runs pill splits traffic 50/50 down two branches into the A and B strips, a token rides its branch as each run lands; frontmatter lines light as each step acts; the B WINS call is struck through, not replaced, when REJECT lands; dots keep their positions from collect through verdict, and the guardrail step only rings existing B dots, so the veto lands on the same runs that won
+
+#### Rank
+
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: 05c27cec93a2
+rubric: 1
+ranked: 2026-12-07
+why: Weakest is focus, and the heading also spoils the reveal. From step 1 the full title already says "Guardrails can veto the winner", so the predict-reveal (B WINS struck through, then REJECT) is announced before the data arrives. The 20-line fix-bot.md YAML panel (about 146 words visible) also competes with the dotplot for attention.
+fix: Apply a predict-reveal (data-stories.md §8 contrast/reveal). Show only "A/B test the agent." through the B WINS step, and add "Guardrails can veto the winner." in the accent hue at the REJECT step. Trim the YAML panel to the experiments and guardrail_metrics lines, with graders and evals folded to one line each.
 
 ### Grade the session, not just the answer {#the-grader-catalog}
 
@@ -2319,6 +2628,53 @@ composition: single
 animation: morph, progressive-reveal, staged-transition
 devices: highlight, direct-labels, annotation, evidence-drill
 
+#### Rank
+
+total: 95.5
+scores: thesis 3, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
+fingerprint: ae875cc2c442
+rubric: 1
+ranked: 2026-12-06
+why: Drillable unit chart by question with measured snapshot and a clear '0 of 77 call a model' peak; an explanatory sentence is printed on the slide.
+fix: Drillable unit chart by question: drop the printed intro sentence (voice carries it); keep title 'Grade the session, not just the answer'.
+
+### Delivered is not adopted {#delivered-is-not-adopted}
+
+#### Summary
+
+Delivery and adoption are separate facts: a safe output that was applied is delivered, but most delivered outputs are accepted by rule, by automation or as bookkeeping, many have no evidence yet and some are rejected. Only a person's explicit acceptance counts toward value, so measure the thin ribbon of human adoption across the whole fleet before claiming value, and treat missing evidence as unknown, never zero.
+
+#### Keywords
+
+delivery, adoption, delivered vs adopted, adoption rate, output lifecycle, lifecycle ledger, Metrics Collector, accepted_human, explicit_human, accepted_automation, accepted_delivery_fallback, fallback delivery, rejected, pending, unknown, not applicable, partial coverage, value attribution, safe outputs, gh aw logs --adoption, sankey, flow, measured, fleet, show evidence
+
+#### Captions
+
+- Every applied safe output counts as delivered. Over two weeks, gh-aw's own workflows delivered more than five thousand.
+- Most were accepted by rule at delivery: comments, reviews and labels. Others are bookkeeping. No person was asked.
+- Hundreds have no answer yet. Missing evidence is unknown, not zero, and some outputs were rejected outright.
+- Only a person's yes counts toward value: about three in a hundred. Pull requests fared best. Measure that ribbon before you claim value.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: flow, part-to-whole
+narrative-pattern: reveal, contrast
+techniques: sankey
+composition: single
+animation: progressive-reveal, staged-transition
+devices: highlight, direct-labels, annotation, evidence-drill
+
+#### Rank
+
+total: 83.3
+scores: thesis 3, arc 2, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: ac5a10fcb43d
+rubric: 1
+ranked: 2026-12-07
+why: Weakest is arc: step 0 already prints all seven outcome bands with their sub-labels (115 words) and the 164 ribbon is accent-blue from the start, so the four steps mostly add the callout instead of building toward the thin-ribbon Peak, and the callout repeats 164 already labelled beside the ribbon.
+fix: Apply the data-stories.md §8 progressive-reveal recipe to the sankey: step 0 shows only the 5,250 delivered bar, step 1 grows the muted rule-accepted and not-applicable flows, step 2 adds the hatched unknown, pending and rejected flows, and step 3 lights only the blue 164 ribbon with the 3.1% callout (drop the duplicate 164), under the action title “Only 3 in 100 delivered outputs were adopted by a person”.
+
 ### Turn Intent into Value {#turn-intent-into-value}
 
 #### Notes
@@ -2339,6 +2695,16 @@ value function, intent, goals, metrics, acceptance criteria, deterministic measu
 - A design agent extracts the goal, what counts, how to check it and what it ships.
 - And all of that turns into one value function?
 - One deterministic value function, frozen before any results are seen, so nobody moves the goalposts later.
+
+#### Rank
+
+total: 71.2
+scores: thesis 2, arc 2, focus 2, encoding 2, evidence 3, voice 2, memorability 2
+fingerprint: e3c91df9cc9f
+rubric: 1
+ranked: 2026-12-06
+why: Transform pipeline with highlighted phrases mapping to value fields is truthful and labelled illustrative, but the heading is a slogan and three panels arrive without a clear peak.
+fix: Transform pipeline: step Markdown → highlighted phrases fly to the four fields → lock icon freezes v1 as the peak; retitle 'Your workflow's own words define its value, frozen before results'.
 
 ### Deliver · Accept · Attribute {#deliver-accept-attribute}
 
@@ -2361,6 +2727,16 @@ attribution, pull request, acceptance, merge window, outcome measurement, surviv
 - That sounds strict. What else has to happen?
 - Equal windows around the merge must show the outcome change, and its files must survive the whole window.
 
+#### Rank
+
+total: 66.7
+scores: thesis 2, arc 2, focus 1, encoding 2, evidence 3, voice 2, memorability 2
+fingerprint: 55e22bd36f72
+rubric: 1
+ranked: 2026-12-06
+why: Focus: 209 words; PR mock, four gate cards, daily dot chart and unit strip compete, so the 5 → 0 before/after change is small.
+fix: Before / after slope: reduce to the two windows (missing fields 5 → 0) with gates as check-marks along the PR timeline; retitle 'One pull request earns +5 only after every gate passes'.
+
 ### From Delivery to Value {#from-delivery-to-value}
 
 #### Frozen
@@ -2381,6 +2757,16 @@ historical replay, attribution window, pull requests, outcomes, survival, value 
 - Every opened and merged pull request lands on one timeline, with the all-author outcome line and its before and after windows.
 - So a strong outcome automatically counts as the workflow's win?
 - Not quite. Value is attributed only where every gate passes. Careful accounting, still experimental.
+
+#### Rank
+
+total: 77.3
+scores: thesis 2, arc 2, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: f3186a209f0e
+rubric: 1
+ranked: 2026-12-06
+why: Frozen, scored for context: measured timeline with outcome line, windows and opened/merged bars is honest; topic heading and it repeats the previous slide's +5 punchline.
+fix: Milestone timeline (frozen, no remake): would retitle '44 PRs, 19 merged, but only one merge earns attributed value'.
 
 ### Enterprise {#enterprise}
 
@@ -2971,6 +3357,16 @@ pull requests, merge time, PR size, stats, Copilot, metrics
 - We measured time to merge and size of pull requests, split by who started them.
 - So who are the contenders in this particular race?
 - People, Copilot and workflows, compared side by side on speed and size.
+
+#### Rank
+
+total: 83.3
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 2, memorability 2
+fingerprint: f91432a1ebee
+rubric: 1
+ranked: 2026-12-06
+why: Anchor: measured distributions with medians by origin; heading is a label, the finding (51 min median) sits in the subtitle; captions never name it.
+fix: Distribution + median recipe: speak the 51 min peak in the caption; title 'Half of gh-aw PRs merge within 51 minutes'.
 
 ### How workflows evolve {#how-workflows-evolve}
 

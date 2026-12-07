@@ -1025,12 +1025,14 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Memory with a History", "A real ledger table", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45"],
   ["Durable execution", "A real request-continuation", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91"],
   ["Agents Trigger Agents", "A real dispatch to a worker agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
-  ["Ephemerals", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69"],
-  ["Index & search", "The documented indexing job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74"],
+  ["Safe outputs expire so human attention does not", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69"],
+  ["Read the hits, not the files", "The documented indexing job", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/qmd.md?plain=1#L69-L74"],
   ["Precision checkout", "A real sparse checkout", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L31-L35"],
-  ["Imports & reuse", "Real imports with inputs", "https://github.com/github/gh-aw/issues/27191", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23"],
-  ["Experiments, graders & evals", "A real experiment scored by a grader", "https://github.com/github/gh-aw/issues/53332", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58"],
+  ["Compose workflows from shared parts: review once, reuse everywhere", "Real imports with inputs", "https://github.com/github/gh-aw/issues/27191", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L16-L23"],
+  ["Skills install on demand and show up in the session", "Called when a pull request is ready for review", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L28-L42"],
+  ["A/B test the agent. Guardrails can veto the winner.", "A real experiment scored by a grader", "https://github.com/github/gh-aw/issues/53332", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-fan.md?plain=1#L52-L58"],
   ["Grade the session, not just the answer", "Graders read one recorded session", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/grader-catalog.md?plain=1#L6-L10"],
+  ["Delivered is not adopted", "Only a person's adoption counts toward value", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/reference/delivery-adoption.md?plain=1#L85-L94"],
   ["Turn Intent into Value", "The real workflow's deterministic check", "https://github.com/github/gh-aw/pull/63949", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/schema-feature-coverage.md?plain=1#L54-L60"],
   ["Audit & Optimize", "A real audit-and-optimize agent", "https://github.com/github/gh-aw/issues/42631", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/q.md?plain=1#L65-L71"],
   ["Token efficiency is security", "Real routing on the GitHub provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24"],
@@ -1555,6 +1557,7 @@ test.describe("slides.md metadata", () => {
   };
   // Slides start on line 3; with default fields each takes 15 lines (the next starts on line 18).
   const md = (...lines: string[][]) => ["# Slides", "", ...lines.flat()].join("\n");
+  const RANK = "scores: thesis 3, arc 3, focus 3, encoding 3, evidence -, voice 3, memorability 3\nfingerprint: 0123456789ab\nranked: 2026-12-06";
 
   test("parses every slide with a unique id, a unique, public summary and keywords", () => {
     expect(SLIDES.length).toBeGreaterThan(0);
@@ -1596,6 +1599,10 @@ test.describe("slides.md metadata", () => {
       [md(entry("A {#a}", { Notes: "synthetic" })), /:5: unknown Notes value "synthetic"/],
       [md(entry("A {#a}", { Frozen: "" })), /:5: empty Frozen for "A"/],
       [md(entry("A {#a}", { Notes: "illustrative" }), ["#### Frozen", "", "x"]), /:22: field "Frozen" for "A" must come before "Notes"/],
+      [md(entry("A {#a}", { Rank: RANK.replace("evidence -", "evidence 4") })), /:20: Rank evidence for "A" must be 0–3 or -, got 4/],
+      [md(entry("A {#a}", { Rank: RANK.replace("thesis 3, ", "") })), /:20: missing Rank criteria for "A": thesis/],
+      [md(entry("A {#a}", { Rank: `${RANK}\ncolor: red` })), /:23: unknown Rank key "color" for "A"/],
+      [md(entry("A {#a}", { Rank: RANK }), ["#### Visualization", "", "intent: compare"]), /:24: field "Visualization" for "A" must come before "Rank"/],
       [md(entry("A {#a}", { Keywords: undefined })), /:3: missing "#### Keywords" for "A"/],
       [md(entry("A {#a}", { Extra: "x" })), /:18: unknown field "Extra" for "A"/],
       [md(entry("A {#a}"), ["#### Summary", "", "Again."]), /:18: duplicate field "Summary" for "A"/],
