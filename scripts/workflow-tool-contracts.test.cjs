@@ -62,6 +62,12 @@ function checkCommand(handler, command, expected) {
   assert.equal(handler({ kind: "shell", fullCommandText: command }).kind, expected, command);
 }
 
+test("Changeset Generator checks out history and base refs before the agent runs", () => {
+  const checkout = workflowLock("changeset").jobs.agent.steps.find(step => step.name === "Checkout repository (gh-aw default)");
+  assert.equal(checkout.with["fetch-depth"], 0);
+  assert.equal(checkout.with["persist-credentials"], false);
+});
+
 test("Fixer metadata alternatives succeed while the observed denied commands remain restricted", () => {
   const handler = permissionHandler("code-scanning-fixer-worker");
   for (const command of ["safeoutputs --help", "github --help", "git status --short", "git diff --binary --no-ext-diff | wc -c", `work-queue work_queue_claim_finish '{"claim_handle":"h1","outcome":"cancelled"}'`]) {

@@ -62,7 +62,7 @@ steps:
         const dispatcher = report.dispatcher ? `§${report.dispatcher.id} attempt ${report.dispatcher.run_attempt} ${report.dispatcher.conclusion}` : "not found";
         await core.summary
           .addHeading("Smoke work queue cycle", 2)
-          .addRaw(`Maintenance dispatcher tick ${dispatcher}. Queue snapshot ${report.queue.available ? "available" : "unavailable"}; tick Claims ${completed}/${report.queue.claims.length} completed, ${planned} planned fail-once failures; bound worker attempts ${succeeded}/${report.workers.length} succeeded; ${report.busy_checks_since_grant} busy smoke pool checks since the newest grant${report.stalled ? " (dispatch stalled)" : ""}; ${report.healthy ? "healthy" : "unhealthy"}.${errorSummary ? ` Read failures: ${errorSummary}.` : ""}`, true)
+          .addRaw(`Maintenance dispatcher tick ${dispatcher}. Queue snapshot ${report.queue.available ? "available" : "unavailable"}; tick Claims ${completed}/${report.queue.claims.length} completed, ${planned} planned fail-once failures; bound worker attempts ${succeeded}/${report.workers.length} succeeded; ${report.busy_checks_since_grant} dispatchable checks and ${report.blocked_checks_since_grant} capacity-blocked checks since the newest grant${report.stalled ? " (dispatch stalled)" : ""}; ${report.healthy ? "healthy" : "unhealthy"}.${errorSummary ? ` Read failures: ${errorSummary}.` : ""}`, true)
           .write();
 timeout-minutes: 15
 strict: true
@@ -97,15 +97,20 @@ values. Use the provided values as given; never infer ownership from Work graph
 IDs or current Work state.
 
 A tick that grants nothing writes nothing to the ledger, so the walk above
-cannot see dispatch that has stopped. `busy_checks_since_grant` counts, among
-the ten newest completed scheduled `smoke-work-queue-dispatcher` runs, those
-whose first-attempt pool gate found pending smoke Work (pre-activation
-succeeded, activation skipped) after the newest tick that granted smoke
-Claims; job IDs order them against that tick, including a granting rerun. That
-tick is `dispatcher_runs[0]` when the list is not empty. `stalled: true` means
-two such checks found pending Work without a new grant: scheduled dispatch
-stopped granting, and `dispatcher` is then an older tick that says nothing
-about the present. `healthy` is `false` whenever `stalled` is `true`.
+cannot see dispatch that has stopped. Among the ten newest completed scheduled
+`smoke-work-queue-dispatcher` runs, the collector reads first-attempt successful
+busy gate evidence. It verifies the recorded ledger revision and counts only
+revisions containing the newest grant and included in this activation snapshot.
+`busy_checks_since_grant` counts those with both ready Work and free claim
+capacity. Two such checks set `stalled: true`; `healthy` is then false.
+`blocked_checks_since_grant` separately counts checks with full claim capacity,
+not dispatch opportunities. Long-running or queued workers may hold slots, so
+capacity-blocked checks alone do not prove a worker failure or a dispatch stall.
+`blocked_workers` lists currently open smoke Claims, their dispatch states,
+launched run IDs and bound worker attempts, when capacity was blocked; these are
+snapshot observations, not elapsed-time judgments.
+Missing, invalid, unavailable or unanchored evidence is an error, not a healthy
+observation. The newest granting tick is `dispatcher_runs[0]` when present.
 
 1. Dispatcher run. Expected: `dispatcher` present with conclusion `success`.
    Record `dispatcher.id` as DISPATCH_RUN.
@@ -119,8 +124,10 @@ about the present. `healthy` is `false` whenever `stalled` is `true`.
    of the same run does not count. A missing run or API read error is a
    failure.
 4. Dispatch progress. Expected: `stalled: false`. Observed:
-   `busy_checks_since_grant` and the newest granting tick. `stalled: true` is a
-   failure even when checks 1 to 3 pass.
+   `busy_checks_since_grant`, `blocked_checks_since_grant` and the newest
+   granting tick. Describe capacity-blocked observations and `blocked_workers`
+   separately from a dispatch stall. `stalled: true` is a failure even when
+   checks 1 to 3 pass.
 5. Queue read. Use the read-only CLI proxy to call
    `work-queue work_queue_read '{"pool":"smoke-work-queue","limit":128}'`.
    Follow `next_offset` if present. This is the activation snapshot; never use
@@ -131,7 +138,7 @@ about the present. `healthy` is `false` whenever `stalled` is `true`.
    run, `stalled: true`, `healthy: false`, or queue read tool error is a
    failure in its own right; never treat unreadable evidence as a healthy queue.
    - No failures: call `noop` with one line:
-     `smoke-work-queue healthy: dispatcher §<DISPATCH_RUN> ok, <completed>/<claims> Claims completed, <planned> planned failures, <workers>/<workers> workers succeeded`.
+     `smoke-work-queue healthy: dispatcher §<DISPATCH_RUN> ok, <completed>/<claims> Claims completed, <planned> planned failures, <workers>/<workers> workers succeeded, <blocked_checks_since_grant> capacity-blocked checks`.
    - Otherwise create one issue titled
      `Smoke Work Queue Failures - dispatcher §<DISPATCH_RUN or "none">`, or, when
      `stalled` is `true`,
@@ -140,9 +147,12 @@ about the present. `healthy` is `false` whenever `stalled` is `true`.
      `reporting` skill. Visible first: a table with rows Dispatcher run,
      Dispatcher Claims, Bound worker runs, Dispatch progress, Queue read;
      columns Expected, Observed, Status. For a stall, add one sentence under
-     the table: how many smoke pool checks found pending Work since the last
-     grant, and that the `work_queue_dispatch_smoke_work_queue` job in later
+     the table: how many smoke pool checks found ready Work and free capacity
+     since the last grant, and that the `work_queue_dispatch_smoke_work_queue` job in later
      scheduled `agentics-maintenance.yml` runs is where dispatch stopped. Then
+     report capacity-blocked checks separately and describe `blocked_workers` as
+     current observations, never as worker failures solely because they are active.
+     Then list
      the flagged Claims: Claim ID prefix, Work ID prefix, Claim state, dispatch
      state, cancellation reason, bound run link as
      `[§RUN_ID attempt RUN_ATTEMPT](${{ github.server_url }}/${{ github.repository }}/actions/runs/RUN_ID/attempts/RUN_ATTEMPT)`.

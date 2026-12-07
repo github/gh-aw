@@ -5,9 +5,8 @@
 // work_queue_dispatch_smoke_work_queue job in agentics-maintenance.yml claims it, FIFO, so
 // ownership comes from that tick's own dispatch_next grant, and terminal state from each
 // granted Claim (never from the Work, which a retry can reuse). A tick that grants nothing
-// commits nothing, and a smoke dispatcher run that finds the pool busy admits nothing, so
-// dispatch that has stopped is judged by the scheduled smoke dispatcher gate checks that found
-// pending smoke Work after the newest grant.
+// commits nothing, and a smoke dispatcher run that finds the pool busy admits nothing. The
+// monitor therefore examines revision-anchored gate checks for ready Work and free capacity.
 
 // Same revision as the queue logger, so both apply one request-ID redaction rule.
 const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../actions/setup/js/work_queue_logging.cjs");
@@ -15,16 +14,16 @@ const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../ac
 const POOL = "smoke-work-queue";
 const DISPATCHER_WORKFLOW = ".github/workflows/agentics-maintenance.yml";
 const WORKER_WORKFLOW = ".github/workflows/smoke-work-queue-worker.lock.yml";
+// The Actions workflow runs API accepts the workflow filename as its identifier.
 const ADMISSION_WORKFLOW = "smoke-work-queue-dispatcher.lock.yml";
-const GRANT_JOB = "Dispatch work queue pool smoke-work-queue";
 const JOBS_ROUTE = "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs";
+const JOB_LOG_ROUTE = "GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs";
 // Completed scheduled smoke dispatcher runs read, newest first.
 const GATE_RUN_WINDOW = 10;
-// Busy gate checks after the newest grant before dispatch counts as stalled. A working pool has
-// at most one: the check that found the last Claim still in flight. Anything left available is
-// granted by the next tick, and a drained pool admits instead of reporting busy. This holds while
-// the pool is dispatched at least as often as the smoke dispatcher runs.
 const STALLED_CHECKS = 2;
+const MAX_GATE_LOG_BYTES = 1024 * 1024;
+const GATE_OUTPUT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z SMOKE_QUEUE_GATE_V1 (\{[^\r\n]*\})\r?$/;
+const { eligibleWork } = require("../../actions/setup/js/work_queue_scheduler.cjs");
 const ACTIVE_RUN_STATES = new Set(["queued", "in_progress", "waiting", "pending", "requested"]);
 const UNBOUND_DISPATCH_STATES = new Set(["reserved", "started"]);
 const MAX_CANDIDATES = 6;
@@ -60,6 +59,27 @@ function safeError(operation, error) {
   };
 }
 
+async function readGateLog(github, owner, repo, jobId) {
+  const { data } = await github.request(JOB_LOG_ROUTE, { owner, repo, job_id: jobId, request: { parseSuccessResponseBody: false, signal: AbortSignal.timeout(15000) } });
+  if (!data || typeof data.getReader !== "function") throw evidenceFailure("GATE_LOG_INVALID");
+  const reader = data.getReader();
+  const chunks = [];
+  let bytes = 0;
+  try {
+    for (let count = 0; count < 4096; count++) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks).toString("utf8");
+      if (!(value instanceof Uint8Array)) throw evidenceFailure("GATE_LOG_INVALID");
+      bytes += value.byteLength;
+      if (bytes > MAX_GATE_LOG_BYTES) throw evidenceFailure("GATE_LOG_INVALID");
+      chunks.push(Buffer.from(value));
+    }
+    throw evidenceFailure("GATE_LOG_INVALID");
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
 function isCheckpoint(commit) {
   return commit?.operations?.[0]?.kind === "Checkpoint";
 }
@@ -82,7 +102,7 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
   const { owner, repo } = context.repo;
   const repository = `${owner}/${repo}`;
   const serverUrl = context.serverUrl || "https://github.com";
-  const report = { dispatcher_runs: [], dispatcher: null, queue: { available: false, claims: [] }, workers: [], busy_checks_since_grant: 0, stalled: false, errors: [], healthy: false };
+  const report = { dispatcher_runs: [], dispatcher: null, queue: { available: false, claims: [] }, workers: [], busy_checks_since_grant: 0, blocked_checks_since_grant: 0, blocked_workers: [], stalled: false, errors: [], healthy: false };
   const recordError = (errors, operation, error) => {
     const summary = safeError(operation, error);
     errors.push(summary);
@@ -264,35 +284,96 @@ async function collectSmokeCycle({ github, context, core, loadSnapshot, readStat
     evidence = result;
   }
 
-  // A tick that grants nothing commits nothing, and a smoke dispatcher run that finds the pool
-  // busy admits nothing, so stopped dispatch shows only as scheduled gate checks that found
-  // pending smoke Work (pre_activation succeeded, activation skipped on attempt 1) after the
-  // newest grant. Job IDs order those checks against the grant without a clock, including a
-  // grant made by a rerun attempt. The search above loaded every segment back to that grant
-  // unless it recorded a history error; without a known grant the missing dispatcher run is
-  // already a failure and nothing is counted.
+  // Compare the actual Git revisions read by the gates, not run or job creation order.
   if (candidates.length > 0) {
     try {
       const grant = candidates[0];
-      const jobsOf = async (run_id, attempt_number) => (await github.request(JOBS_ROUTE, { owner, repo, run_id: Number(run_id), attempt_number, per_page: 100 })).data.jobs;
+      const runGrants = grants.get(runKey(grant.run_id, grant.run_attempt));
+      const newestSegment = Math.min(...runGrants.map(item => item.segment));
+      const lastGrant = runGrants.filter(item => item.segment === newestSegment).at(-1);
+      let grantSHA;
+      const readGrantSHA = async () => {
+        if (grantSHA) return grantSHA;
+        const segment = segments[lastGrant.segment];
+        const index = segment.projection.transactions.findIndex(transaction => transaction.id === lastGrant.commit_id);
+        if (index < 0 || !FULL_SHA.test(segment.sha || "") || !FULL_SHA.test(snapshot.sha || "")) throw evidenceFailure("HISTORY_UNANCHORED");
+        const commits = (await github.rest.repos.listCommits({ owner, repo, sha: segment.sha, path: LEDGER_PATH, per_page: 1, page: segment.projection.transactions.length - index })).data;
+        grantSHA = commits?.length === 1 ? commits[0].sha : null;
+        if (!FULL_SHA.test(grantSHA || "") || (await readStateAtSHA(grantSHA)).tip !== lastGrant.commit_id) throw evidenceFailure("HISTORY_UNANCHORED");
+        return grantSHA;
+      };
+      const relation = async (base, head) => {
+        if (base === head) return "identical";
+        const status = (await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${base}...${head}`, per_page: 1 })).data?.status;
+        if (!["identical", "ahead", "behind", "diverged"].includes(status)) throw evidenceFailure("HISTORY_UNANCHORED");
+        return status;
+      };
       const { data } = await github.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: ADMISSION_WORKFLOW, event: "schedule", status: "completed", per_page: GATE_RUN_WINDOW });
-      // A run created before the granting run predates every attempt of it.
-      const later = data.workflow_runs.filter(run => BigInt(run.id) > BigInt(grant.run_id));
-      if (later.length > 0) {
-        const grantJob = (await jobsOf(grant.run_id, grant.run_attempt)).find(job => job.name === GRANT_JOB);
-        if (!grantJob) throw evidenceFailure("GRANT_JOB_MISSING");
-        for (const run of later) {
-          const jobs = await jobsOf(run.id, 1);
-          const gate = jobs.find(job => job.name === "pre_activation");
-          const activation = jobs.find(job => job.name === "activation");
-          if (gate?.conclusion === "success" && activation?.conclusion === "skipped" && BigInt(gate.id) > BigInt(grantJob.id)) report.busy_checks_since_grant++;
+      if (!Array.isArray(data?.workflow_runs) || data.workflow_runs.length > GATE_RUN_WINDOW) throw evidenceFailure("GATE_RUNS_INVALID");
+      for (const run of data.workflow_runs) {
+        const jobsData = (await github.request(JOBS_ROUTE, { owner, repo, run_id: Number(run.id), attempt_number: 1, per_page: 100 })).data;
+        if (!Array.isArray(jobsData?.jobs) || jobsData.jobs.length > 100 || jobsData.total_count > 100 || (Number.isSafeInteger(jobsData.total_count) && jobsData.total_count !== jobsData.jobs.length)) throw evidenceFailure("GATE_JOBS_INVALID");
+        const gates = jobsData.jobs.filter(job => job.name === "pre_activation");
+        const activations = jobsData.jobs.filter(job => job.name === "activation");
+        if (gates.length > 1 || activations.length > 1) throw evidenceFailure("GATE_JOBS_INVALID");
+        if (gates.length === 0 || activations.length === 0) continue;
+        const [gate] = gates;
+        if (gate.conclusion !== "success" || activations[0].conclusion !== "skipped") continue;
+        const text = await readGateLog(github, owner, repo, gate.id);
+        const markers = text.split("\n").map(line => GATE_OUTPUT.exec(line)).filter(Boolean);
+        if (markers.length !== 1) throw evidenceFailure("GATE_EVIDENCE_MISSING");
+        let observed;
+        try {
+          observed = JSON.parse(markers[0][1]);
+        } catch {
+          throw evidenceFailure("GATE_EVIDENCE_INVALID");
         }
+        if (
+          !FULL_SHA.test(observed?.sha || "") ||
+          !Number.isSafeInteger(observed.ready) ||
+          observed.ready < 0 ||
+          !Number.isSafeInteger(observed.occupied) ||
+          observed.occupied < 0 ||
+          !Number.isSafeInteger(observed.concurrency) ||
+          observed.concurrency < 1 ||
+          observed.concurrency > 4096
+        )
+          throw evidenceFailure("GATE_EVIDENCE_INVALID");
+        const inSnapshot = await relation(observed.sha, snapshot.sha);
+        if (inSnapshot === "behind") continue; // Gate read a later revision than this activation.
+        if (!["identical", "ahead"].includes(inSnapshot)) throw evidenceFailure("HISTORY_UNANCHORED");
+        const afterGrant = await relation(await readGrantSHA(), observed.sha);
+        if (afterGrant === "behind") continue;
+        if (!["identical", "ahead"].includes(afterGrant)) throw evidenceFailure("HISTORY_UNANCHORED");
+        const state = await readStateAtSHA(observed.sha);
+        const ready = eligibleWork(state, POOL, { "smoke-work-queue-worker": true }).length;
+        let occupied = 0;
+        for (const claim of state.claims.values()) if (claim.state === "open" && state.works.get(claim.work_id)?.pool === POOL) occupied++;
+        if (ready !== observed.ready || occupied !== observed.occupied) throw evidenceFailure("GATE_EVIDENCE_CONFLICT");
+        if (ready > 0 && occupied < observed.concurrency) report.busy_checks_since_grant++;
+        else if (occupied >= observed.concurrency) report.blocked_checks_since_grant++;
       }
     } catch (error) {
       recordError(report.errors, "read_gate_checks", error);
     }
   }
   report.stalled = report.busy_checks_since_grant >= STALLED_CHECKS;
+
+  // Full capacity is a separate observation, not evidence that dispatch or a worker failed.
+  if (report.blocked_checks_since_grant > 0) {
+    try {
+      const open = [...snapshot.projection.claims.values()].filter(claim => claim.state === "open" && snapshot.projection.works.get(claim.work_id)?.pool === POOL);
+      if (open.length > 128) throw evidenceFailure("BLOCKED_WORKERS_LIMIT");
+      for (const claim of open) {
+        const dispatch = snapshot.projection.dispatches.get(claim.dispatch_id);
+        if (!dispatch) throw evidenceFailure("CLAIM_RECORD_MISSING");
+        const worker = dispatch.run ? await readAttempt(dispatch.run, "read_blocked_worker_run", report.errors) : null;
+        report.blocked_workers.push({ claim_id_prefix: claim.claim_id.slice(0, 12), dispatch_state: dispatch.state, launch_run_id: dispatch.launch?.run_id ?? null, worker });
+      }
+    } catch (error) {
+      recordError(report.errors, "read_blocked_workers", error);
+    }
+  }
 
   if (selected) {
     report.dispatcher = { id: selected.id, run_attempt: selected.run_attempt, url: selected.url, conclusion: selected.conclusion };

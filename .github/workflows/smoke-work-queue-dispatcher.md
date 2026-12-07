@@ -14,8 +14,14 @@ on:
         script: |
           const path = require("node:path");
           const { loadQueue } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_binding.cjs"));
-          const { state } = await loadQueue({ githubClient: github, context, role: "observer", core });
+          const { eligibleWork } = require(path.join(process.env.RUNNER_TEMP, "gh-aw/actions/work_queue_scheduler.cjs"));
+          const { sha, state } = await loadQueue({ githubClient: github, context, role: "observer", core });
           const pending = [...state.works.values()].filter(work => work.pool === "smoke-work-queue" && (work.state === "available" || work.state === "claimed")).length;
+          const ready = eligibleWork(state, "smoke-work-queue", { "smoke-work-queue-worker": true }).length;
+          const occupied = [...state.claims.values()].filter(claim => claim.state === "open" && state.works.get(claim.work_id)?.pool === "smoke-work-queue").length;
+          // Keep this in sync with the smoke pool in aw.json; the workflow test checks it.
+          const concurrency = 3;
+          core.info(`SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready, occupied, concurrency })}`);
           core.info(`Smoke pool holds ${pending} available or claimed Work`);
           core.setOutput("idle", pending === 0 ? "true" : "false");
 if: github.run_attempt == 1 && needs.pre_activation.outputs.pool_idle == 'true'

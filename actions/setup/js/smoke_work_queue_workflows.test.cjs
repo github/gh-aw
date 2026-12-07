@@ -445,6 +445,7 @@ describe("smoke work queue monitor collector", () => {
   const helpers = requireSetup("./work_queue_test_helpers.cjs");
   const { checkpointCommit, replayTransactionLog, replayTransactions } = requireSetup("./work_queue_replay.cjs");
   const { readQueueContentsAtSHA } = requireSetup("./work_queue_store.cjs");
+  const { eligibleWork } = requireSetup("./work_queue_scheduler.cjs");
   const { collectSmokeCycle } = requireSetup("../../../.github/scripts/smoke_work_queue_monitor.cjs");
   const POOL = "smoke-work-queue";
   const PROFILE = "smoke-work-queue-worker";
@@ -487,6 +488,7 @@ describe("smoke work queue monitor collector", () => {
         append(current => helpers.submit(current, works, dispatcherActor(runId, 1, SMOKE_DISPATCHER)));
         return works.map(node => node.work_id);
       },
+      submitGraph: works => append(current => helpers.submit(current, works)),
       // Each launch records the worker run that later binds: `${runPrefix}1`, `${runPrefix}2`, ...
       grant(actor, max = 3, runPrefix = "700", pool = POOL) {
         let claims = [];
@@ -551,9 +553,9 @@ describe("smoke work queue monitor collector", () => {
 
   const JOBS_ROUTE = "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs";
   // A completed scheduled smoke dispatcher run; its first-attempt gate found pending Work when `busy`.
-  const gateRun = (id, { busy = true, gate = "success", jobId = id * 10 + 1 } = {}) => ({ id, busy, gate, jobId });
+  const gateRun = (id, { busy = true, gate = "success", jobId = id * 10 + 1, sha, log, jobs, totalCount } = {}) => ({ id, busy, gate, jobId, sha, log, jobs, totalCount });
 
-  async function monitor({ ledger, attempts, latestRuns = {}, git = {}, loadSnapshot = undefined, readState = projection => projection, gateRuns = [], grantJobs = {} }) {
+  async function monitor({ ledger, attempts, latestRuns = {}, git = {}, loadSnapshot = undefined, readState = projection => projection, gateRuns = [] }) {
     const calls = [];
     const warnings = [];
     const gateQueries = [];
@@ -570,6 +572,17 @@ describe("smoke work queue monitor collector", () => {
           },
         },
         repos: {
+          compareCommitsWithBasehead: async ({ basehead }) => {
+            const [base, head] = basehead.split("...");
+            const ancestor = (first, last) => {
+              while (last) {
+                if (first === last) return true;
+                last = ledger.git.commits.get(last)?.parents[0];
+              }
+              return false;
+            };
+            return { data: { status: base === head ? "identical" : ancestor(base, head) ? "ahead" : ancestor(head, base) ? "behind" : "diverged" } };
+          },
           listCommits: async ({ owner, repo: name, sha, path, per_page, page }) => {
             calls.push({ op: "listCommits", owner, repo: name, sha, path, per_page, page });
             let current = sha;
@@ -581,28 +594,31 @@ describe("smoke work queue monitor collector", () => {
         git: { ...ledger.git.githubClient.rest.git, ...git },
       },
       request: async (route, params) => {
+        if (route === "GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs") {
+          expect(params.request.parseSuccessResponseBody).toBe(false);
+          const run = gateRuns.find(candidate => candidate.jobId === params.job_id);
+          const sha = run.sha ?? ledger.git.refs.get("work-queue");
+          const state = replayTransactionLog((await readQueueContentsAtSHA({ githubClient: ledger.git.githubClient, ...repo }, sha)).contents);
+          const ready = eligibleWork(state, POOL, { [PROFILE]: true }).length;
+          const occupied = [...state.claims.values()].filter(claim => claim.state === "open" && state.works.get(claim.work_id)?.pool === POOL).length;
+          const log = run.log ?? `2026-01-01T00:00:00.1234567Z SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready, occupied, concurrency: 3 })}\n`;
+          return { data: new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode(log)); controller.close(); } }) };
+        }
         if (route === JOBS_ROUTE) {
           jobQueries.push(`${params.run_id}/${params.attempt_number}`);
           const run = gateRuns.find(candidate => candidate.id === params.run_id);
           if (run) {
             return {
               data: {
-                jobs: [
+                jobs: run.jobs ?? [
                   { id: run.jobId, name: "pre_activation", conclusion: run.gate },
                   { id: run.jobId + 1, name: "activation", conclusion: run.busy ? "skipped" : "success" },
                 ],
+                ...(run.totalCount === undefined ? {} : { total_count: run.totalCount }),
               },
             };
           }
-          const key = `${params.run_id}/${params.attempt_number}`;
-          return {
-            data: {
-              jobs: [
-                { id: 1, name: "Dispatch work queue pool default" },
-                { id: grantJobs[key] ?? params.run_id * 10, name: "Dispatch work queue pool smoke-work-queue" },
-              ],
-            },
-          };
+          throw new Error("Unexpected gate job request");
         }
         calls.push({ op: "request", route, ...params });
         const row = attempts.get(`${params.run_id}/${params.attempt_number}`);
@@ -951,12 +967,13 @@ describe("smoke work queue monitor collector", () => {
     ["folded into a checkpoint", true],
   ])("reports dispatch that stopped granting while gate checks find pending smoke Work, %s", async (_name, checkpoint) => {
     const incident = fifoIncident();
-    // Tick 1002 is the newest grant; run 1000 was created before it and never counts.
-    const first = await monitor({ ...incident, gateRuns: [gateRun(1003), gateRun(1000)] });
+    // The old revision is before the grant, independent of the run's ID.
+    const old = [...incident.ledger.git.commits.keys()][0];
+    const first = await monitor({ ...incident, gateRuns: [gateRun(1003), gateRun(1000, { sha: old })] });
     expect(first.report).toMatchObject({ busy_checks_since_grant: 1, stalled: false, healthy: true });
-    expect(first.jobQueries).toEqual(["1002/1", "1003/1"]);
+    expect(first.jobQueries).toEqual(["1003/1", "1000/1"]);
     if (checkpoint) incident.ledger.checkpoint();
-    const { report, gateQueries } = await monitor({ ...incident, gateRuns: [gateRun(1004), gateRun(1003), gateRun(1000)] });
+    const { report, gateQueries } = await monitor({ ...incident, gateRuns: [gateRun(1004), gateRun(1003), gateRun(1000, { sha: old })] });
     expect(report).toMatchObject({ busy_checks_since_grant: 2, stalled: true, healthy: false, errors: [], dispatcher: { id: "1002", conclusion: "success" } });
     expect(report.dispatcher_runs[0].id).toBe("1002");
     expect(gateQueries).toEqual([{ owner: "owner", repo: "repo", workflow_id: "smoke-work-queue-dispatcher.lock.yml", event: "schedule", status: "completed", per_page: 10 }]);
@@ -970,6 +987,8 @@ describe("smoke work queue monitor collector", () => {
     expect((await monitor({ ...incident, gateRuns: quiet })).report).toMatchObject({ busy_checks_since_grant: 1, stalled: false, healthy: true });
     const gateRuns = [gateRun(1006), ...quiet];
     expect((await monitor({ ...incident, gateRuns })).report).toMatchObject({ busy_checks_since_grant: 2, stalled: true, healthy: false });
+    const earlier = ledger.git.refs.get("work-queue");
+    for (const run of gateRuns) run.sha = earlier;
     attempts.set("1007/1", attemptRow(1007, 1));
     ledger.grant(dispatcherActor("1007")).forEach((claim, index) => {
       ledger.bind(claim.dispatch_id, `700${index + 1}`);
@@ -979,20 +998,90 @@ describe("smoke work queue monitor collector", () => {
     expect((await monitor({ ...incident, gateRuns })).report).toMatchObject({ busy_checks_since_grant: 0, stalled: false, healthy: true, dispatcher: { id: "1007" } });
   });
 
-  it("orders a granting rerun by its dispatch job, not by its run ID", async () => {
+  it("orders gate reads against a granting rerun by ledger revision, not run or job IDs", async () => {
     const incident = fifoIncident();
     const { ledger, attempts } = incident;
-    // Runs 1003 to 1005 found the pool busy before tick 1002 was rerun and granted on attempt 2.
+    // A delayed job with a large ID reads before the rerun's grant; a job with a
+    // smaller run and job ID reads after it.
+    const before = ledger.git.refs.get("work-queue");
     attempts.set("1002/2", attemptRow(1002, 2));
     ledger.grant(dispatcherActor("1002", 2), 3, "800").forEach((claim, index) => {
       ledger.bind(claim.dispatch_id, `800${index + 1}`);
       ledger.finish(claim.dispatch_id, `800${index + 1}`);
       attempts.set(`800${index + 1}/1`, attemptRow(8001 + index, 1));
     });
-    const gateRuns = [gateRun(1005), gateRun(1004), gateRun(1003)];
-    const { report, jobQueries } = await monitor({ ...incident, gateRuns, grantJobs: { "1002/2": 20000 } });
-    expect(report).toMatchObject({ busy_checks_since_grant: 0, stalled: false, healthy: true, dispatcher: { id: "1002", run_attempt: 2 } });
-    expect(jobQueries[0]).toBe("1002/2");
+    ledger.submit("105");
+    const gateRuns = [gateRun(1005, { sha: before, jobId: 99999 }), gateRun(1004, { sha: before }), gateRun(900, { jobId: 1 })];
+    const { report } = await monitor({ ...incident, gateRuns });
+    expect(report).toMatchObject({ busy_checks_since_grant: 1, stalled: false, healthy: true, dispatcher: { id: "1002", run_attempt: 2 } });
+  });
+
+  it("separates full capacity held by queued and running workers from dispatch stalls", async () => {
+    const incident = fifoIncident();
+    const claims = incident.ledger.grant(dispatcherActor("1003"));
+    incident.attempts.set("1003/1", attemptRow(1003, 1));
+    claims.forEach((claim, index) => {
+      const id = `700${index + 1}`;
+      incident.ledger.bind(claim.dispatch_id, id);
+      incident.attempts.set(`${id}/1`, attemptRow(id, 1, null, index === 0 ? "queued" : "in_progress"));
+    });
+    const fullWithoutReady = incident.ledger.git.refs.get("work-queue");
+    incident.ledger.submit("106");
+    const gateRuns = [gateRun(11), gateRun(12), gateRun(13, { sha: fullWithoutReady })];
+    const { report } = await monitor({ ...incident, gateRuns });
+    expect(report).toMatchObject({ busy_checks_since_grant: 0, blocked_checks_since_grant: 3, stalled: false });
+    expect(report.blocked_workers).toHaveLength(3);
+    expect(report.blocked_workers.map(entry => entry.worker.status).sort()).toEqual(["in_progress", "in_progress", "queued"]);
+  });
+
+  it("does not count available Work waiting on a dependency as dispatchable", async () => {
+    const ledger = smokeLedger();
+    const root = helpers.work("root", { pool: POOL, worker_profile: PROFILE });
+    const waiting = helpers.work("waiting", { pool: POOL, worker_profile: PROFILE, depends_on: [{ kind: "work", work_id: root.work_id }] });
+    ledger.submitGraph([root, waiting]);
+    ledger.grant(dispatcherActor("1003"), 1);
+    const attempts = new Map([["1003/1", attemptRow(1003, 1, "failure")]]);
+    const { report } = await monitor({ ledger, attempts, gateRuns: [gateRun(1), gateRun(2)] });
+    expect(report).toMatchObject({ busy_checks_since_grant: 0, blocked_checks_since_grant: 0, stalled: false });
+    expect(report.errors).toEqual([]);
+  });
+
+  it.each(["", "2026-01-01T00:00:00Z SMOKE_QUEUE_GATE_V1 {}\n", `2026-01-01T00:00:00Z SMOKE_QUEUE_GATE_V1 ${"x".repeat(1024 * 1024)}`])("fails closed on missing, invalid or oversized gate evidence", async log => {
+    const { report } = await monitor({ ...fifoIncident(), gateRuns: [gateRun(1003, { log })] });
+    expect(report.healthy).toBe(false);
+    expect(report.errors).toEqual([expect.objectContaining({ operation: "read_gate_checks", category: "evidence" })]);
+  });
+
+  it("ignores a gate that read a revision newer than the activation snapshot", async () => {
+    const incident = fifoIncident();
+    const sha = incident.ledger.git.refs.get("work-queue");
+    const projection = replayTransactionLog(incident.ledger.git.contents());
+    incident.ledger.submit("106");
+    const { report } = await monitor({ ...incident, loadSnapshot: () => ({ sha, projection }), gateRuns: [gateRun(1), gateRun(2)] });
+    expect(report).toMatchObject({ busy_checks_since_grant: 0, stalled: false, healthy: true, errors: [] });
+  });
+
+  it("rejects ambiguous repeated gate evidence", async () => {
+    const incident = fifoIncident();
+    const sha = incident.ledger.git.refs.get("work-queue");
+    const marker = `2026-01-01T00:00:00.1234567Z SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready: 3, occupied: 0, concurrency: 3 })}`;
+    const { report } = await monitor({ ...incident, gateRuns: [gateRun(1, { log: `${marker}\n${marker}` })] });
+    expect(report.errors).toEqual([expect.objectContaining({ operation: "read_gate_checks", code: "GATE_EVIDENCE_MISSING" })]);
+  });
+
+  it("reads only the anchored output, not github-script's echoed script input", async () => {
+    const incident = fifoIncident();
+    const sha = incident.ledger.git.refs.get("work-queue");
+    const log = [
+      "2026-01-01T00:00:00.1234567Z ##[group]Run actions/github-script@v9.0.0",
+      "2026-01-01T00:00:00.1234567Z with:",
+      "2026-01-01T00:00:00.1234567Z   script: |",
+      '2026-01-01T00:00:00.1234567Z     core.info(`SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready, occupied, concurrency })}`);',
+      "2026-01-01T00:00:00.1234567Z ##[endgroup]",
+      `2026-01-01T00:00:01.1234567Z SMOKE_QUEUE_GATE_V1 ${JSON.stringify({ sha, ready: 3, occupied: 0, concurrency: 3 })}`,
+    ].join("\n");
+    const { report } = await monitor({ ...incident, gateRuns: [gateRun(1, { log })] });
+    expect(report).toMatchObject({ busy_checks_since_grant: 1, stalled: false, healthy: true, errors: [] });
   });
 
   it("is unhealthy when the smoke dispatcher gate checks cannot be read", async () => {
@@ -1001,19 +1090,45 @@ describe("smoke work queue monitor collector", () => {
     expect(report.errors).toEqual([{ operation: "read_gate_checks", status: 403, code: null, category: "http_4xx", short_message: "Read failed; response details withheld.", correlation_id: REQUEST_ID }]);
   });
 
+  it("ignores failed or cancelled runs without both qualifying jobs", async () => {
+    const jobs = [
+      [],
+      [{ name: "pre_activation", conclusion: "failure" }],
+      [{ name: "pre_activation", conclusion: "success" }],
+      [{ name: "activation", conclusion: "skipped" }],
+    ];
+    const { report } = await monitor({ ...fifoIncident(), gateRuns: jobs.map((entries, index) => gateRun(index + 1, { jobs: entries, totalCount: entries.length })) });
+    expect(report).toMatchObject({ busy_checks_since_grant: 0, stalled: false, healthy: true, errors: [] });
+  });
+
+  it.each([
+    [[{ name: "pre_activation" }, { name: "pre_activation" }], 2],
+    [[{ name: "activation" }, { name: "activation" }], 2],
+    [[{ name: "pre_activation", conclusion: "success" }], 2],
+    [[], 101],
+  ])("rejects duplicate or truncated gate job results", async (jobs, totalCount) => {
+    const { report } = await monitor({ ...fifoIncident(), gateRuns: [gateRun(1, { jobs, totalCount })] });
+    expect(report.healthy).toBe(false);
+    expect(report.errors).toEqual([expect.objectContaining({ operation: "read_gate_checks", code: "GATE_JOBS_INVALID" })]);
+  });
+
   it("gates smoke admission on a drained pool", async () => {
     const gate = readWorkflow("dispatcher").on.steps[0].with.script;
     const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
     const actions = "/runner/gh-aw/actions/";
     const idle = async ledger => {
       const outputs = {};
+      let evidence;
       const require = name => {
         if (name === "node:path") return path;
         if (name.startsWith(actions)) return requireSetup(`./${name.slice(actions.length)}`);
         throw new Error(`Unexpected module ${name}`);
       };
-      const core = { info() {}, setOutput: (key, value) => (outputs[key] = value) };
+      const core = { info: message => { if (message.startsWith("SMOKE_QUEUE_GATE_V1 ")) evidence = JSON.parse(message.slice("SMOKE_QUEUE_GATE_V1 ".length)); }, setOutput: (key, value) => (outputs[key] = value) };
       await new AsyncFunction("require", "github", "context", "core", "process", gate)(require, ledger.git.githubClient, { repo }, core, { env: { RUNNER_TEMP: "/runner" } });
+      const config = JSON.parse(readFileSync(new URL("../../../.github/workflows/aw.json", import.meta.url), "utf8"));
+      expect(evidence.concurrency).toBe(config.work_queue.pools[POOL].concurrency);
+      expect(evidence.sha).toBe(ledger.git.refs.get("work-queue") ?? null);
       return outputs;
     };
     const ledger = smokeLedger();

@@ -15,6 +15,8 @@ permissions:
   pull-requests: read
   issues: read
   copilot-requests: write
+checkout:
+  fetch-depth: 0
 model: router/economy
 engine:
   id: codex
