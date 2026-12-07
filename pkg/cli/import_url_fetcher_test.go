@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -80,7 +81,7 @@ func TestFetchGenericURLWorkflow_ConflictingContentType(t *testing.T) {
 
 func TestResolveSingleWorkflowSpec_URLStatusErrors(t *testing.T) {
 	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
-		t.Run(fmt.Sprint(status), func(t *testing.T) {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json,application/json")
 				w.WriteHeader(status)
@@ -88,7 +89,7 @@ func TestResolveSingleWorkflowSpec_URLStatusErrors(t *testing.T) {
 			defer srv.Close()
 
 			_, err := resolveSingleWorkflowSpec(context.Background(), &WorkflowSpec{RawURL: srv.URL}, false)
-			require.ErrorContains(t, err, fmt.Sprint(status))
+			require.ErrorContains(t, err, strconv.Itoa(status))
 			assert.NotContains(t, err.Error(), "unsupported Content-Type")
 			if status != http.StatusNotFound {
 				assert.Contains(t, err.Error(), "access denied")
