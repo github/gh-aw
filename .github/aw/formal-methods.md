@@ -12,4 +12,4 @@ property, then read only the matching guide:
 - TLA+/TLC (concurrency, ordering, progress): `.github/aw/tla.md`
 - Koka (typed effect models): `.github/aw/koka.md`
 
-Write the prose specification per `.github/aw/specification.md`.
+Write the prose specification per `.github/aw/specification-writer.md`.

@@ -50,7 +50,7 @@ class PRSpecificationReviewerTests(unittest.TestCase):
     def test_writer_adapter_cannot_overwrite_its_canonical_guidance(self):
         self.assertIn("## agent: `pr-w3c-specification-writer`", self.prompt)
         self.assertNotIn("## agent: `w3c-specification-writer`", self.prompt)
-        self.assertIn(".github/aw/specification.md", self.prompt)
+        self.assertIn(".github/aw/specification-writer.md", self.prompt)
         self.assertIn("trusted workflow configuration restored", self.text)
         base_restore = self.lock.index("Restore agent config folders from base branch")
         inline_restore = self.lock.index("Restore inline sub-agents from activation artifact")

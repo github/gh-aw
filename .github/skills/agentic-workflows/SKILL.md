@@ -188,7 +188,7 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/serena-tool.md`
 - `.github/aw/shared-safe-jobs.md`
 - `.github/aw/skills.md`
-- `.github/aw/specification.md`
+- `.github/aw/specification-writer.md`
 - `.github/aw/squad.md`
 - `.github/aw/subagents.md`
 - `.github/aw/syntax-agentic.md`

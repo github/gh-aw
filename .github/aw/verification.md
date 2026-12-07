@@ -17,7 +17,7 @@ matching guide:
 
 Use several tools only for distinct, complementary properties. Do not convert
 existing TLA+ temporal checks to another tool or migrate models wholesale.
-Write the prose specification these tools check per `.github/aw/specification.md`.
+Write the prose specification these tools check per `.github/aw/specification-writer.md`.
 
 ## Shared rules
 
