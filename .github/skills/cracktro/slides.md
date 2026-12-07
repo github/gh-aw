@@ -1120,7 +1120,7 @@ A daily agent compares each Go dependency's releases with how the code uses it a
 
 #### Keywords
 
-Go, golang, dependencies, modules, releases, upgrades, show evidence
+Go, golang, dependencies, modules, releases, upgrades, review issue, recommendations, show evidence
 
 #### Captions
 
