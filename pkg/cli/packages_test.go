@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/stretchr/testify/require"
 )
 
 // TestCollectPackageIncludesRecursive tests the recursive include dependency collection
@@ -148,6 +150,43 @@ on: push
 				if _, ok := foundPaths[expectedPath]; !ok {
 					t.Errorf("Expected to find path %s in dependencies", expectedPath)
 				}
+			}
+		})
+	}
+}
+
+func TestCopyIncludeDependenciesRejectsEscapingTargets(t *testing.T) {
+	t.Parallel()
+	for _, force := range []bool{false, true} {
+		t.Run(fmt.Sprintf("force=%t", force), func(t *testing.T) {
+			t.Parallel()
+			parent := t.TempDir()
+			target := filepath.Join(parent, "workflows")
+			require.NoError(t, os.Mkdir(target, 0755))
+			source := filepath.Join(parent, "source.md")
+			require.NoError(t, os.WriteFile(source, []byte("new content"), 0644))
+			outside := filepath.Join(parent, "outside.md")
+			require.NoError(t, os.WriteFile(outside, []byte("original"), 0644))
+			require.NoError(t, os.Symlink(parent, filepath.Join(target, "linked-dir")))
+			require.NoError(t, os.Symlink(outside, filepath.Join(target, "linked-file")))
+			require.NoError(t, os.Symlink(filepath.Join(parent, "missing.md"), filepath.Join(target, "dangling")))
+
+			for _, name := range []string{
+				"../outside.md", "sub/../../outside.md", filepath.Join(parent, "absolute.md"),
+				"linked-dir/outside.md", "linked-file", "dangling",
+			} {
+				t.Run(name, func(t *testing.T) {
+					tracker := NewFileTracker()
+					err := copyIncludeDependenciesFromPackageWithForce([]IncludeDependency{
+						{SourcePath: source, TargetPath: "safe.md"},
+						{SourcePath: source, TargetPath: name},
+					}, target, false, force, tracker)
+					require.Error(t, err)
+					data, err := os.ReadFile(outside)
+					require.NoError(t, err)
+					require.Equal(t, "original", string(data))
+					require.NoFileExists(t, filepath.Join(parent, "missing.md"))
+				})
 			}
 		})
 	}
@@ -446,6 +485,7 @@ func TestCopyIncludeDependenciesFromPackageWithForce_FileTracker(t *testing.T) {
 	if !found {
 		t.Errorf("File should be tracked as modified, got ModifiedFiles: %v", tracker2.ModifiedFiles)
 	}
+	require.Equal(t, "Content", string(tracker2.OriginalContent[targetFile]))
 }
 
 // TestIncludePattern tests the include pattern regex

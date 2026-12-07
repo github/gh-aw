@@ -169,7 +169,16 @@ func resolveWorkflowTargetDir(opts AddOptions) (gitRoot, githubWorkflowsDir stri
 	} else {
 		githubWorkflowsDir = filepath.Join(gitRoot, constants.GetWorkflowDir())
 	}
-	if err := os.MkdirAll(githubWorkflowsDir, constants.DirPermPublic); err != nil {
+	rel, err := filepath.Rel(gitRoot, githubWorkflowsDir)
+	if err != nil || !filepath.IsLocal(rel) {
+		return "", "", fmt.Errorf("workflow directory %s must be within the repository", githubWorkflowsDir)
+	}
+	root, err := os.OpenRoot(gitRoot)
+	if err != nil {
+		return "", "", fmt.Errorf("failed to open repository %s: %w", gitRoot, err)
+	}
+	defer root.Close()
+	if err := root.MkdirAll(rel, constants.DirPermPublic); err != nil {
 		return "", "", fmt.Errorf("failed to create workflow directory %s: %w", githubWorkflowsDir, err)
 	}
 	return gitRoot, githubWorkflowsDir, nil
@@ -200,10 +209,10 @@ func fetchWorkflowDependencies(ctx context.Context, workflowSpec *WorkflowSpec, 
 	sourceDir := filepath.Dir(workflowSpec.WorkflowPath)
 	includeDeps, err := collectLocalIncludeDependencies(string(sourceContent), sourceDir, opts.Verbose)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to collect include dependencies: %v", err)))
+		return fmt.Errorf("failed to collect include dependencies: %w", err)
 	}
 	if err := copyIncludeDependenciesFromPackageWithForce(includeDeps, githubWorkflowsDir, opts.Verbose, opts.Force, tracker); err != nil {
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to copy include dependencies: %v", err)))
+		return fmt.Errorf("failed to copy include dependencies: %w", err)
 	}
 	return nil
 }

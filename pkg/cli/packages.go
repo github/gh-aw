@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
+	"github.com/github/gh-aw/pkg/fileutil"
 	"github.com/github/gh-aw/pkg/setutil"
 
 	"github.com/github/gh-aw/pkg/console"
@@ -116,12 +117,27 @@ func collectLocalIncludeDependenciesRecursive(content, baseDir string, dependenc
 func copyIncludeDependenciesFromPackageWithForce(dependencies []IncludeDependency, githubWorkflowsDir string, verbose bool, force bool, tracker *FileTracker) error {
 	packagesLog.Printf("Copying %d include dependencies to %s (force=%t)", len(dependencies), githubWorkflowsDir, force)
 	for _, dep := range dependencies {
+		if !filepath.IsLocal(dep.TargetPath) {
+			return fmt.Errorf("invalid include target %q: path must be relative to the workflow directory", dep.TargetPath)
+		}
+		targetPath := filepath.Join(githubWorkflowsDir, dep.TargetPath)
+		if err := fileutil.ValidatePathWithinBase(githubWorkflowsDir, targetPath); err != nil {
+			return fmt.Errorf("invalid include target %q: %w", dep.TargetPath, err)
+		}
+	}
+
+	root, err := os.OpenRoot(githubWorkflowsDir)
+	if err != nil {
+		return fmt.Errorf("failed to open workflow directory %s: %w", githubWorkflowsDir, err)
+	}
+	defer root.Close()
+	for _, dep := range dependencies {
 		// Create the target path in .github/workflows
 		targetPath := filepath.Join(githubWorkflowsDir, dep.TargetPath)
 
 		// Create target directory if it doesn't exist
 		targetDir := filepath.Dir(targetPath)
-		if err := os.MkdirAll(targetDir, constants.DirPermPublic); err != nil {
+		if err := root.MkdirAll(filepath.Dir(dep.TargetPath), constants.DirPermPublic); err != nil {
 			return fmt.Errorf("failed to create directory %s: %w", targetDir, err)
 		}
 
@@ -141,7 +157,7 @@ func copyIncludeDependenciesFromPackageWithForce(dependencies []IncludeDependenc
 
 		// Check if target file already exists
 		fileExists := false
-		if existingContent, err := os.ReadFile(targetPath); err == nil {
+		if existingContent, err := root.ReadFile(dep.TargetPath); err == nil {
 			fileExists = true
 			// File exists, compare contents
 			if bytes.Equal(existingContent, sourceContent) {
@@ -160,20 +176,21 @@ func copyIncludeDependenciesFromPackageWithForce(dependencies []IncludeDependenc
 
 			// Force is enabled, overwrite
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Overwriting existing include file: "+dep.TargetPath))
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("failed to inspect include file %s: %w", targetPath, err)
 		}
 
-		// Track the file based on whether it existed before (if tracker is available)
-		if tracker != nil {
-			if fileExists {
-				tracker.TrackModified(targetPath)
-			} else {
-				tracker.TrackCreated(targetPath)
-			}
+		if tracker != nil && fileExists {
+			tracker.TrackModified(targetPath)
 		}
 
-		// Write to target
-		if err := os.WriteFile(targetPath, sourceContent, constants.FilePermPublic); err != nil {
+		// Write through the rooted filesystem so symlinks cannot escape the target directory.
+		if err := root.WriteFile(dep.TargetPath, sourceContent, constants.FilePermPublic); err != nil {
 			return fmt.Errorf("failed to write include file %s: %w", targetPath, err)
+		}
+
+		if tracker != nil && !fileExists {
+			tracker.TrackCreated(targetPath)
 		}
 
 		if verbose {
