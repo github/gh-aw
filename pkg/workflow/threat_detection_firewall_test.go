@@ -467,18 +467,21 @@ func TestImportedDetectorCustomTargetRule(t *testing.T) {
 	compiler := NewCompiler()
 	require.NoError(t, compiler.registerNamedEngineDefinitionFromJSON(`{"id":"fixture-agent","display-name":"Fixture","models":{"default":"openai/gpt-5.2"},"detection-engine":"fixture-agent","behaviors":{"execution":{"command-name":"fixture","provider-env-mode":"universal-llm-consumer"},"secret-strategy":"universal-llm-consumer","harness-script":"fixture","network":{"provider-domains":{"openai":"api.openai.com","copilot":"api.githubcopilot.com"}}}}`))
 	data := &WorkflowData{
-		AI:           "fixture-agent",
-		Model:        "openai/gpt-5.2",
-		EngineConfig: &EngineConfig{ID: "fixture-agent", Env: map[string]string{"OPENAI_BASE_URL": "https://router.example.com:8443/v1"}},
-		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		AI:    "fixture-agent",
+		Model: "openai/gpt-5.2",
+		EngineConfig: &EngineConfig{ID: "fixture-agent", Env: map[string]string{
+			"OPENAI_BASE_URL": "https://router.example.com:8443/v1", "ANTHROPIC_BASE_URL": "https://other.example.com/v1",
+		}},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		NetworkPermissions: &NetworkPermissions{Allowed: []string{
-			"https://router.example.com", "api.githubcopilot.com", "unrelated.example.com", "cursor-vendor",
+			"https://router.example.com", "api.githubcopilot.com", "unrelated.example.com", "other.example.com", "cursor-vendor",
 		}},
 	}
 	rules := firewallDomainRules(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), "allowDomains")
 	require.Contains(t, rules, "https://router.example.com")
 	require.NotContains(t, rules, "api.githubcopilot.com")
 	require.NotContains(t, rules, "unrelated.example.com")
+	require.NotContains(t, rules, "other.example.com")
 	require.NotContains(t, rules, "downloads.cursor.com")
 }
 

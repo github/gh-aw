@@ -737,9 +737,10 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 		// Imported detector inference uses the API proxy. Do not inherit provider,
 		// installation, or browsing hosts from the engine definition.
 		threatDetectionData.NetworkPermissions.Allowed = nil
-		var providerHost string
+		var provider, providerHost string
 		if network := imported.behavior().Network; network != nil {
-			provider, err := extractProviderFromModel(threatDetectionData.Model)
+			var err error
+			provider, err = extractProviderFromModel(threatDetectionData.Model)
 			if err == nil {
 				if provider == "" {
 					provider = network.DefaultProvider
@@ -748,7 +749,16 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 			}
 		}
 		var customHosts []string
-		for _, envVar := range []string{"OPENAI_BASE_URL", "ANTHROPIC_BASE_URL", constants.CopilotProviderBaseURL} {
+		var envVar string
+		switch provider {
+		case "openai", "codex":
+			envVar = "OPENAI_BASE_URL"
+		case "anthropic":
+			envVar = "ANTHROPIC_BASE_URL"
+		case "copilot", "github-copilot":
+			envVar = constants.CopilotProviderBaseURL
+		}
+		if envVar != "" {
 			if host := extractLiteralEngineEnvHost(threatDetectionData, envVar); host != "" {
 				if hostname, _, err := net.SplitHostPort(host); err == nil {
 					host = hostname
