@@ -73,7 +73,7 @@ When earlier runs or tracked `unresolved_runs` do need reconciliation, `push_rou
 
 Clearing the unexplained-run pause does not clear the separate save-coverage guard. If verified coverage is behind the last recorded run, even a complete short Actions listing does not clear the guard. The writer must catch up or an operator must reset the history.
 
-Each save recomputes the unexplained count from the runs charged in the 50-run window. Existing `v: 3` histories that still contain legacy unverified-definition entries are normalized identically by pre-run preparation, history saving, and `gh aw routing status` by merging those entries into the tracked runs and charges, keeping the newest 50 distinct runs above the reset boundary, and omitting the legacy bucket on subsequent saves.
+Each save recomputes the unexplained count from the runs charged in the 50-run window. A clean `pull_request_target` run without its own save advances the window only when the run listing confirms it targeted the default branch. Existing `v: 3` histories that still contain legacy unverified-definition entries are normalized identically by pre-run preparation, history saving, and `gh aw routing status` by merging those entries into the tracked runs and charges, keeping the newest 50 distinct runs above the reset boundary, and omitting the legacy bucket on subsequent saves.
 
 ### Upgrading from v2 history branches
 

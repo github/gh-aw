@@ -749,10 +749,11 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
         unresolved.add(num);
         continue;
       }
+      const clean = isSavedConclusion(conclusion);
       /** @type {import("./routing_history.cjs").ListedRun} */
       const listed = { id, number: num, conclusion: conclusion || "unknown" };
       let include = true;
-      if (!isSavedConclusion(listed.conclusion)) {
+      if (!clean) {
         const jobs = await githubClient.paginate(githubClient.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: 1, per_page: 100 });
         listed.agent_ran = jobs.some((/** @type {any} */ job) => job?.name === "agent" && job.conclusion !== "skipped" && Boolean(job.started_at));
         const writer = jobs.find((/** @type {any} */ job) => job?.name === WRITER_JOB);
@@ -760,6 +761,11 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
         // (both omit the history job), or by a run whose history job succeeded. A zero-job
         // startup failure is recorded as no_agent.
         if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
+      } else if (run.event === "pull_request_target") {
+        // head_branch is the PR source, and GitHub may omit PR metadata altogether.
+        // Only a confirmed default base can age out a charge without the run's own save.
+        const prs = run.pull_requests;
+        include = Array.isArray(prs) && prs.length > 0 && prs.every(pr => pr?.base?.ref === defaultBranch);
       }
       if (include) listing.push(listed);
       if (isTrackedUnresolved) resolved.add(num);
