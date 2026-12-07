@@ -117,7 +117,7 @@ Trial results are saved both locally (in the trials/ directory) and in the host 
 	addMinuteTimeoutFlag(cmd, 30, "Execution timeout in minutes or a whole-minute duration (e.g. 10 or 10m; 0 = no timeout)")
 	cmd.Flags().String("trigger-context", "", "Trigger context URL (e.g., GitHub issue URL) for issue-triggered workflows")
 	cmd.Flags().Int("repeat", 0, "Number of additional times to run after the initial execution (e.g., --repeat 3 runs 4 times total)")
-	cmd.Flags().Bool("auto-merge-prs", false, "Auto-merge any pull requests created during trial execution")
+	cmd.Flags().Bool("auto-merge-prs", false, "Enable auto-merge on pull requests created by the trial workflow (not a command-created pull request)")
 	addEngineFlag(cmd)
 	addJSONFlag(cmd)
 	cmd.Flags().String("append", "", "Append extra content to the end of the agentic workflow on installation")
