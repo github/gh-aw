@@ -20,6 +20,15 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `let page = 1; while (true) { api({ page }); if (done) break; page++; }`,
         `let page = 1; while (true) { api({ page }); if (done) break; page += 1; }`,
         `let page = 1; while (true) { api({ page }); if (done) break; page = page + 1; }`,
+        `let page = 1; while (true) { api(page); if (done) break; if (retry) { page++; continue; } page++; }`,
+        `let page = 1; while (true) { api(page); if (done) break; if (x) page++; else page += 2; }`,
+        `let page = 1; while (true) { api(page); if (done) break; page++; if (retry) continue; }`,
+        `let page = 1; outer: while (true) { api(page); if (done) break; for (;;) { page++; continue outer; } }`,
+        `let page = 1; while (true) { api(page); if (done) break; switch (x) { case 1: page++; break; default: page += 2; } }`,
+        `let page = 1; while (true) { api(page); if (done) break; for (const x of xs) { if (x) continue; } page++; }`,
+        ...["page = page * 2", "page *= 2", "page = page ** 2", "page **= 2", "page = page << 1", "page <<= 1", "page = page >> 1", "page >>= 1", "page ||= next", "page ??= next", "page &&= next"].map(
+          advance => `let page = 1; while (true) { api(page); if (done) break; ${advance}; }`
+        ),
         `let page = 1; while (true) { api({ page }); }`,
         `let page = 1; while (true) { api({ currentPage: 1 }); break; }`,
         `let page = 1; while (true) { const page = 1; api({ page: 1 }); break; }`,
@@ -67,6 +76,35 @@ describe("require-page-counter-increment-in-while-true-loop", () => {
         `outer: { while (condition) { let page = 1; while (true) { api(page); break outer; } } }`,
       ],
       invalid: [
+        ...[
+          `let page = 1; while (true) { api(page); if (done) break; if (retry) continue; page++; }`,
+          `let page = 1; while (true) { api(page); if (done) break; if (short) page++; }`,
+          `let page = 1; for (;;) { api(page); if (done) break; if (retry) continue; page++; }`,
+          `let page = 1; outer: while (true) { api(page); if (done) break; for (;;) { continue outer; } page++; }`,
+          `let page = 1; while (true) { api(page); if (done) break; switch (x) { case 1: page++; break; default: break; } }`,
+          `let page = 1; while (true) { api(page); if (done) break; x && page++; }`,
+          `let page = 1; while (true) { api(page); if (done) break; if (x) { page++; } else { continue; } }`,
+          `let page = 1; while (true) { api(page); if (done) break; for (const x of xs) { page++; } }`,
+          `let page = 1; while (true) { api(page); if (done) break; const increment = () => page++; if (retry) continue; work(); }`,
+          `let page = 1; while (true) { api(page); if (done) break; try { if (retry) continue; } finally { page++; } }`,
+        ].map(code => ({
+          code,
+          errors: [{ messageId: "requirePageCounterIncrement" as const, data: { name: "page", line: 1 }, suggestions: 0 }],
+        })),
+        ...[
+          `let page = 1; while (true) { api(page); if (done) break; if (retry) continue; work(); }`,
+          `let page = 1; while (true) { api(page); if (done) break; page ||= 2; }`,
+          `let page = 1; while (true) { api(page); if (done) break; page ??= 2; }`,
+        ].map(code => ({
+          code,
+          errors: [
+            {
+              messageId: "requirePageCounterIncrement" as const,
+              data: { name: "page", line: 1 },
+              suggestions: code.includes("continue") ? [] : [{ messageId: "incrementPageCounter" as const, data: { name: "page" }, output: code.replace(/ }$/, " page++; }") }],
+            },
+          ],
+        })),
         ...[
           `var page = 1; while (true) { api({ page }); if (done) break; }`,
           `var page = 1; while (true) { api({ page }); if (done) break; var page = 1; }`,

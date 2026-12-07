@@ -1,4 +1,4 @@
-import { ESLintUtils, TSESTree } from "@typescript-eslint/utils";
+import { ESLintUtils, TSESLint, TSESTree } from "@typescript-eslint/utils";
 
 const createRule = ESLintUtils.RuleCreator(name => `https://github.com/github/gh-aw/tree/main/eslint-factory#${name}`);
 
@@ -15,7 +15,7 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
     schema: [],
     messages: {
       requirePageCounterIncrement:
-        "Page counter '{{name}}', declared at line {{line}}, is used in this unconditional loop but is never incremented or reassigned. The loop can repeatedly fetch the same page; increment it (for example `page++`) before the next iteration, or derive it from the response.",
+        "Page counter '{{name}}', declared at line {{line}}, is used in this unconditional loop but is not advanced on every path to the next iteration. The loop can repeatedly fetch the same page; increment it (for example `page++`) before the next iteration, or derive it from the response.",
       incrementPageCounter: "Increment '{{name}}' at the end of the loop body.",
     },
   },
@@ -23,11 +23,18 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
   create(context) {
     const assignments: TSESTree.AssignmentExpression[] = [];
     const breaks: TSESTree.BreakStatement[] = [];
+    const continues: TSESTree.ContinueStatement[] = [];
     const functions: (TSESTree.FunctionDeclaration | TSESTree.FunctionExpression | TSESTree.ArrowFunctionExpression)[] = [];
     const identifiers: TSESTree.Identifier[] = [];
     const updates: TSESTree.UpdateExpression[] = [];
     const declarations: TSESTree.VariableDeclarator[] = [];
     const sourceCode = context.sourceCode;
+    type Segment = TSESLint.CodePathSegment;
+    const activeSegments = new Set<Segment>();
+    const segmentStack: Set<Segment>[] = [];
+    const segmentNodes = new Map<Segment, TSESTree.Node[]>();
+    const loopEntries = new Map<PaginationLoop, Segment[]>();
+    const loopBackEdges = new Map<PaginationLoop, [Segment, Segment][]>();
 
     function isWithin(node: TSESTree.Node, container: TSESTree.Node): boolean {
       return node.range[0] >= container.range[0] && node.range[1] <= container.range[1];
@@ -129,8 +136,8 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
 
     function isCounterAdvanceAssignment(node: TSESTree.AssignmentExpression, counter: TSESTree.VariableDeclarator): boolean {
       if (node.operator === "+=") return !isNonPositiveNumericLiteral(node.right);
-      if (node.operator !== "=") return false;
-      return isCounterAdvanceValue(node.right, counter);
+      if (node.operator === "=" || node.operator === "||=" || node.operator === "&&=" || node.operator === "??=") return isCounterAdvanceValue(node.right, counter);
+      return node.operator !== "-=";
     }
 
     function isCounterAdvanceValue(node: TSESTree.Expression, counter: TSESTree.VariableDeclarator): boolean {
@@ -186,18 +193,75 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       );
     }
 
+    function continueTarget(node: TSESTree.ContinueStatement): TSESTree.Node | undefined {
+      for (let parent: TSESTree.Node | undefined = node.parent; parent; parent = parent.parent) {
+        if (node.label) {
+          if (parent.type === "LabeledStatement" && parent.label.name === node.label.name) {
+            let target: TSESTree.Node = parent.body;
+            while (target.type === "LabeledStatement") target = target.body;
+            return target;
+          }
+        } else if (parent.type === "WhileStatement" || parent.type === "DoWhileStatement" || parent.type === "ForStatement" || parent.type === "ForInStatement" || parent.type === "ForOfStatement") {
+          return parent;
+        }
+      }
+      return undefined;
+    }
+
+    function recordNode(node: TSESTree.Node): void {
+      for (const segment of activeSegments) {
+        const nodes = segmentNodes.get(segment) ?? [];
+        nodes.push(node);
+        segmentNodes.set(segment, nodes);
+      }
+    }
+
+    function hasUnadvancedBackEdge(loop: PaginationLoop, counter: TSESTree.VariableDeclarator): boolean {
+      const edges = loopBackEdges.get(loop) ?? [];
+      const visited = new Set<Segment>();
+      const pending = [...(loopEntries.get(loop) ?? [])];
+      while (pending.length) {
+        const segment = pending.pop()!;
+        if (visited.has(segment)) continue;
+        visited.add(segment);
+        const nodes = segmentNodes.get(segment) ?? [];
+        if (
+          nodes.some(
+            node =>
+              (node.type === "UpdateExpression" && node.operator === "++" && node.argument.type === "Identifier" && isCounterIdentifier(node.argument, counter)) ||
+              (node.type === "AssignmentExpression" && isCounterReassignment(node, counter)) ||
+              (node.type === "VariableDeclarator" && node.parent.type === "VariableDeclaration" && node.parent.kind === "var" && node.init && patternAdvancesCounter(node.id, node.init, counter))
+          )
+        )
+          continue;
+        if (edges.some(([from]) => from === segment)) return true;
+        for (const next of segment.nextSegments) {
+          if ((segmentNodes.get(next) ?? []).some(node => isWithin(node, loop.body)) && !edges.some(([from, to]) => from === segment && to === next)) pending.push(next);
+        }
+      }
+      return false;
+    }
+
     function checkLoop(node: PaginationLoop): void {
       if (node.body.type !== "BlockStatement" || !hasBreak(node)) return;
 
       for (const counter of getCountersImmediatelyBefore(node)) {
         const name = (counter.id as TSESTree.Identifier).name;
         const reference = findCounterReference(node, counter);
-        if (reference && !hasCounterAdvance(node, counter)) {
+        const hasAdvance = hasCounterAdvance(node, counter);
+        if (reference && (!hasAdvance || hasUnadvancedBackEdge(node, counter))) {
           const body = node.body;
           const lastStatement = body.body[body.body.length - 1];
           const closingBrace = sourceCode.getLastToken(body);
           const lastToken = closingBrace && sourceCode.getTokenBefore(closingBrace, { includeComments: true });
-          const canSuggest = lastStatement && canFallThrough(lastStatement) && closingBrace && lastToken && !sourceCode.getScope(body).set.has(name);
+          const canSuggest =
+            !hasAdvance &&
+            !continues.some(continueNode => continueTarget(continueNode) === node && isWithin(continueNode, body)) &&
+            lastStatement &&
+            canFallThrough(lastStatement) &&
+            closingBrace &&
+            lastToken &&
+            !sourceCode.getScope(body).set.has(name);
           context.report({
             node: reference,
             messageId: "requirePageCounterIncrement",
@@ -226,15 +290,53 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       }
     }
 
+    const codePathListeners = {
+      onCodePathStart() {
+        segmentStack.push(new Set(activeSegments));
+        activeSegments.clear();
+      },
+      onCodePathEnd() {
+        activeSegments.clear();
+        for (const segment of segmentStack.pop() ?? []) activeSegments.add(segment);
+      },
+      onCodePathSegmentStart(segment: Segment, node: TSESTree.Node) {
+        activeSegments.add(segment);
+        recordNode(node);
+      },
+      onCodePathSegmentEnd(segment: Segment) {
+        activeSegments.delete(segment);
+      },
+      onCodePathSegmentLoop(from: Segment, to: Segment, node: TSESTree.Node) {
+        const target = node.type === "ContinueStatement" ? continueTarget(node) : node;
+        if (target?.type === "WhileStatement" || target?.type === "ForStatement") {
+          const edges = loopBackEdges.get(target) ?? [];
+          edges.push([from, to]);
+          loopBackEdges.set(target, edges);
+        }
+      },
+    } as unknown as TSESLint.RuleListener;
+
     return {
+      ...codePathListeners,
+      BlockStatement(node) {
+        if (node.parent?.type === "WhileStatement" || node.parent?.type === "ForStatement") {
+          loopEntries.set(node.parent, [...activeSegments]);
+        }
+      },
       AssignmentExpression(node) {
         assignments.push(node);
+      },
+      "AssignmentExpression:exit"(node) {
+        recordNode(node);
       },
       ArrowFunctionExpression(node) {
         functions.push(node);
       },
       BreakStatement(node) {
         breaks.push(node);
+      },
+      ContinueStatement(node) {
+        continues.push(node);
       },
       FunctionDeclaration(node) {
         functions.push(node);
@@ -248,8 +350,14 @@ export const requirePageCounterIncrementInWhileTrueLoopRule = createRule({
       UpdateExpression(node) {
         updates.push(node);
       },
+      "UpdateExpression:exit"(node) {
+        recordNode(node);
+      },
       VariableDeclarator(node) {
         declarations.push(node);
+      },
+      "VariableDeclarator:exit"(node) {
+        recordNode(node);
       },
       "WhileStatement:exit"(node) {
         if (node.test.type === "Literal" && ["boolean", "number", "string"].includes(typeof node.test.value) && Boolean(node.test.value)) checkLoop(node);
