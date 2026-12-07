@@ -312,6 +312,38 @@ describe("create_prompt", () => {
     expect(prompt).toContain("Do not bypass, weaken, test, or evade them");
   });
 
+  it.each([false, true])("expands body imports in place with prior frontmatter import: %s", async priorImport => {
+    const workflows = path.join(tempDir, ".github", "workflows");
+    fs.mkdirSync(workflows, { recursive: true });
+    fs.writeFileSync(
+      path.join(workflows, "main.md"),
+      "---\non: workflow_dispatch\n---\n# Task\nDo the task.\n{{#runtime-import .github/workflows/rules.md}}\n## Output\nReport the result.\n{{#runtime-import? .github/workflows/missing.md}}\n"
+    );
+    fs.writeFileSync(path.join(workflows, "rules.md"), "## Rules\nFollow ${{ env.RULE }}.\n{{#runtime-import .github/workflows/nested.md}}\n");
+    fs.writeFileSync(path.join(workflows, "nested.md"), "Nested rule.\n");
+    const authorExpressions = { "env.RULE": "GH_AW_ENV_RULE" };
+    Object.assign(process.env, {
+      RUNNER_TEMP: tempDir,
+      GITHUB_WORKSPACE: tempDir,
+      GH_AW_PROMPT: path.join(tempDir, "gh-aw", "aw-prompts", "prompt.txt"),
+      GH_AW_ENV_RULE: "these rules",
+      EARLIER_FRAGMENT: "{{#runtime-import .github/workflows/rules.md}}\n",
+      GH_AW_PROMPT_CONFIG: JSON.stringify({
+        items: [...(priorImport ? [{ content_env: "EARLIER_FRAGMENT" }] : []), { author_file: ".github/workflows/main.md" }],
+        body_imports_in_place: true,
+        author_expressions: authorExpressions,
+      }),
+    });
+
+    await main(core);
+    await interpolatePrompt({ authorExpressions });
+    expect(core.setFailed).not.toHaveBeenCalled();
+    const prompt = fs.readFileSync(process.env.GH_AW_PROMPT, "utf8");
+    expect(prompt).toMatch(/# Task\nDo the task\.\n## Rules\nFollow these rules\.\nNested rule\.\n+## Output\nReport the result\./);
+    expect(prompt.match(/## Rules/g)).toHaveLength(priorImport ? 2 : 1);
+    expect(prompt).not.toContain("{{#runtime-import");
+  });
+
   it.each(["true", "false"])("shares author bindings with bounded local nested imports (%s)", async condition => {
     const workflows = path.join(tempDir, ".github", "workflows");
     fs.mkdirSync(workflows, { recursive: true });

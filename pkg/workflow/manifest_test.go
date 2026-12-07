@@ -396,10 +396,9 @@ func extractLockFileHeader(content string) string {
 	return strings.Join(lines, "\n")
 }
 
-// TestBodyLevelRuntimeImportPromotedToMacro verifies that a body-level {{#runtime-import}} directive
-// in the workflow markdown generates an explicit {{#runtime-import}} macro in the compiled lock-file prompt,
-// making the imported content visible without having to chase the workflow file at runtime.
-func TestBodyLevelRuntimeImportPromotedToMacro(t *testing.T) {
+// TestBodyLevelRuntimeImportStaysInAuthorPrompt verifies that body imports are
+// tracked without adding a separate prompt item before the author source.
+func TestBodyLevelRuntimeImportStaysInAuthorPrompt(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "body-import-test")
 
 	// Create .github/workflows/ and .github/shared/ structure
@@ -455,23 +454,17 @@ Generate the daily report.`
 
 	lockContent := promptRenderPlan(t, string(content))
 
-	// Fragment imports retain their order before the compiler-selected author source.
 	expectedEditorialMacro := "{{#runtime-import .github/shared/editorial.md}}"
-	if !strings.Contains(lockContent, expectedEditorialMacro) {
-		t.Errorf("Expected %q in compiled lock file prompt, but not found.\nContent excerpt:\n%s",
+	if strings.Contains(lockContent, expectedEditorialMacro) {
+		t.Errorf("Unexpected separate body import %q in compiled prompt:\n%s",
 			expectedEditorialMacro, extractLockFileHeader(lockContent))
 	}
 
-	// The main workflow file must still be imported after the editorial import
 	expectedMainMacro := "{{#author-prompt .github/workflows/daily-report.md}}"
 	if !strings.Contains(lockContent, expectedMainMacro) {
 		t.Errorf("Expected %q in compiled lock file prompt, but not found", expectedMainMacro)
 	}
-
-	// editorial macro must come before the main workflow macro
-	editorialIdx := strings.Index(lockContent, expectedEditorialMacro)
-	mainIdx := strings.Index(lockContent, expectedMainMacro)
-	if editorialIdx >= mainIdx {
-		t.Errorf("Expected editorial import (%d) to appear before main workflow import (%d)", editorialIdx, mainIdx)
+	if !strings.Contains(string(content), "body_imports_in_place") {
+		t.Error("Expected author prompt configuration to preserve body imports")
 	}
 }

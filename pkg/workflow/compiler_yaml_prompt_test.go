@@ -138,6 +138,23 @@ func TestProcessOrderedPromptImports(t *testing.T) {
 			wantChunkSequence: []string{"# Inline Content", "{{#runtime-import .github/workflows/extra.md}}"},
 		},
 		{
+			name: "body import is tracked but not emitted before frontmatter import",
+			promptImports: []parser.PromptImportEntry{
+				{ImportPath: ".github/workflows/shared.md"},
+				{ImportPath: ".github/workflows/body.md", BodyImport: true},
+			},
+			wantChunkSequence: []string{"{{#runtime-import .github/workflows/shared.md}}"},
+		},
+		{
+			name: "body import is not emitted in inlined imports mode",
+			promptImports: []parser.PromptImportEntry{
+				{Markdown: "# Frontmatter import"},
+				{ImportPath: ".github/workflows/body.md", BodyImport: true},
+			},
+			inlinedImports:    true,
+			wantChunkSequence: []string{"# Frontmatter import"},
+		},
+		{
 			name: "markdown with import inputs substitution",
 			promptImports: []parser.PromptImportEntry{
 				{Markdown: "Hello ${{ github.aw.inputs.name }}!"},

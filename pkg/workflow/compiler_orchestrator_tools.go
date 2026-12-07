@@ -531,10 +531,10 @@ func (c *Compiler) resolveMarkdownArtifacts(
 		return nil, fmt.Errorf("failed to scan body-level runtime imports: %w", err)
 	}
 	if len(bodyImports) > 0 {
-		orchestratorToolsLog.Printf("Found %d body-level {{#runtime-import}} directive(s) to promote to lock-file macros", len(bodyImports))
+		orchestratorToolsLog.Printf("Found %d body-level {{#runtime-import}} directive(s) for analysis", len(bodyImports))
 		for _, bodyImport := range bodyImports {
 			importPaths = append(importPaths, bodyImport.Path)
-			promptImports = append(promptImports, parser.PromptImportEntry{ImportPath: bodyImport.Path})
+			promptImports = append(promptImports, parser.PromptImportEntry{ImportPath: bodyImport.Path, BodyImport: true})
 		}
 	}
 	importedMarkdown := ""

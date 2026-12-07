@@ -252,6 +252,9 @@ func (c *Compiler) processOrderedPromptImports(data *WorkflowData) (userPromptCh
 		workspaceRoot = resolveWorkspaceRoot(c.markdownPath)
 	}
 	for _, entry := range data.PromptImports {
+		if entry.BodyImport {
+			continue
+		}
 		if entry.Markdown != "" {
 			cleaned := removeXMLComments(entry.Markdown)
 			if hasImportInputs {
