@@ -62,7 +62,7 @@ steps:
         const dispatcher = report.dispatcher ? `§${report.dispatcher.id} attempt ${report.dispatcher.run_attempt} ${report.dispatcher.conclusion}` : "not found";
         await core.summary
           .addHeading("Smoke work queue cycle", 2)
-          .addRaw(`Maintenance dispatcher tick ${dispatcher}. Queue snapshot ${report.queue.available ? "available" : "unavailable"}; tick Claims ${completed}/${report.queue.claims.length} completed, ${planned} planned fail-once failures; bound worker attempts ${succeeded}/${report.workers.length} succeeded; ${report.admissions_since_grant} smoke admissions since the newest grant${report.stalled ? " (dispatch stalled)" : ""}; ${report.healthy ? "healthy" : "unhealthy"}.${errorSummary ? ` Read failures: ${errorSummary}.` : ""}`, true)
+          .addRaw(`Maintenance dispatcher tick ${dispatcher}. Queue snapshot ${report.queue.available ? "available" : "unavailable"}; tick Claims ${completed}/${report.queue.claims.length} completed, ${planned} planned fail-once failures; bound worker attempts ${succeeded}/${report.workers.length} succeeded; ${report.busy_checks_since_grant} busy smoke pool checks since the newest grant${report.stalled ? " (dispatch stalled)" : ""}; ${report.healthy ? "healthy" : "unhealthy"}.${errorSummary ? ` Read failures: ${errorSummary}.` : ""}`, true)
           .write();
 timeout-minutes: 15
 strict: true
@@ -89,7 +89,7 @@ completed attempt that did not succeed, whose evidence is missing or
 unreadable, or whose granted Claims have no worker still pending or running.
 Dispatch is FIFO, so a tick may claim Work admitted by any earlier smoke
 dispatcher run. `dispatcher` is that maintenance run attempt; `queue.claims`
-lists the Claims it granted (one up to the pool concurrency of two), each
+lists the Claims it granted (one up to the pool concurrency), each
 with its own terminal state, cancellation reason and bound worker attempt;
 `workers` contains only those bound attempts. The run conclusion covers every
 job of that maintenance run. `healthy` is the trusted verdict over these
@@ -97,13 +97,15 @@ values. Use the provided values as given; never infer ownership from Work graph
 IDs or current Work state.
 
 A tick that grants nothing writes nothing to the ledger, so the walk above
-cannot see dispatch that has stopped. `admissions_since_grant` counts the
-`smoke-work-queue-dispatcher` runs whose admitted Work entered the ledger after
-the newest tick that granted smoke Claims; that tick is `dispatcher_runs[0]`
-when the list is not empty. `stalled: true` means three or more such runs are
-waiting: scheduled dispatch stopped granting, and `dispatcher` is then an older
-tick that says nothing about the present. `healthy` is `false` whenever
-`stalled` is `true`.
+cannot see dispatch that has stopped. `busy_checks_since_grant` counts, among
+the ten newest completed scheduled `smoke-work-queue-dispatcher` runs, those
+whose first-attempt pool gate found pending smoke Work (pre-activation
+succeeded, activation skipped) after the newest tick that granted smoke
+Claims; job IDs order them against that tick, including a granting rerun. That
+tick is `dispatcher_runs[0]` when the list is not empty. `stalled: true` means
+two such checks found pending Work without a new grant: scheduled dispatch
+stopped granting, and `dispatcher` is then an older tick that says nothing
+about the present. `healthy` is `false` whenever `stalled` is `true`.
 
 1. Dispatcher run. Expected: `dispatcher` present with conclusion `success`.
    Record `dispatcher.id` as DISPATCH_RUN.
@@ -117,7 +119,7 @@ tick that says nothing about the present. `healthy` is `false` whenever
    of the same run does not count. A missing run or API read error is a
    failure.
 4. Dispatch progress. Expected: `stalled: false`. Observed:
-   `admissions_since_grant` and the newest granting tick. `stalled: true` is a
+   `busy_checks_since_grant` and the newest granting tick. `stalled: true` is a
    failure even when checks 1 to 3 pass.
 5. Queue read. Use the read-only CLI proxy to call
    `work-queue work_queue_read '{"pool":"smoke-work-queue","limit":128}'`.
@@ -138,7 +140,7 @@ tick that says nothing about the present. `healthy` is `false` whenever
      `reporting` skill. Visible first: a table with rows Dispatcher run,
      Dispatcher Claims, Bound worker runs, Dispatch progress, Queue read;
      columns Expected, Observed, Status. For a stall, add one sentence under
-     the table: how many smoke dispatcher runs admitted Work since the last
+     the table: how many smoke pool checks found pending Work since the last
      grant, and that the `work_queue_dispatch_smoke_work_queue` job in later
      scheduled `agentics-maintenance.yml` runs is where dispatch stopped. Then
      the flagged Claims: Claim ID prefix, Work ID prefix, Claim state, dispatch
