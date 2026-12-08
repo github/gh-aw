@@ -48,11 +48,7 @@ async function readRecentRuns() {
     if (!("content" in stateData) || typeof stateData.content !== "string") throw new Error("Missing routing state content");
     const state = JSON.parse(Buffer.from(stateData.content, stateData.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
     if (!state || typeof state !== "object" || state.v !== STATE_VERSION || state.workflow !== workflow) {
-      if (state && typeof state === "object" && state.v === 2) {
-        core.info(`Ignoring legacy v2 routing history for the judge until v${STATE_VERSION} is established`);
-      } else {
-        core.warning("Could not read recent routing history for the judge");
-      }
+      core.warning(`Could not read recent routing history for the judge (expected v${STATE_VERSION} state for ${workflow}); run gh aw routing reset ${workflow} or update gh aw`);
       return [];
     }
     const resetAfterRun = typeof state.reset_after_run === "number" ? state.reset_after_run : 0;

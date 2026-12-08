@@ -2253,44 +2253,9 @@ describe("routing history writer parity between full agent artifact and fallback
     }
   });
 
-  it("restarts an un-upgraded v2 branch cleanly as v3, clears old runs.jsonl, and fences out-of-order lower runs on push-conflict retry", async () => {
+  it("fails closed on an un-upgraded v2 branch on initial read without mutating the branch", async () => {
     const remote = bareRemote();
-    const seedDir = fs.mkdtempSync(path.join(root, "seed-v2-"));
-    git(seedDir, "init");
-    git(seedDir, "remote", "add", "origin", remote);
-    git(seedDir, "checkout", "-b", BRANCH);
-    const v2State = {
-      v: 2,
-      workflow: "triage",
-      seq: 20,
-      generation: { hash: GENERATION, since_run: 1 },
-      reset_after_run: 0,
-      last_run: 100,
-      reconciled_through: 100,
-      unresolved_runs: [],
-      unexplained: 2,
-      scopes: {
-        "copilot/cost/shared": {
-          incumbent: "github-copilot/model-b@high",
-          last_role: "serve",
-          last_success_seq: 20,
-          pairs: {
-            "github-copilot/model-b@high": {
-              history: [[20, "2026-11-20T00:00:00Z", true, 20, 20, null]],
-              credits: 20,
-              model_credits: 20,
-              bills: 1,
-              streak: 0,
-              tests: 0,
-              suspended: null,
-              seen: "2026-11-20T00:00:00Z",
-              summary: { runs: 1, rate: 0.916, hopeful: 0.999 },
-            },
-          },
-        },
-      },
-      updated: { run: "9100", at: "2026-11-20T00:00:00Z" },
-    };
+    const v2State = { v: 2, workflow: "triage", scopes: {} };
     const oldV2Run = {
       run: "9100",
       number: 100,
@@ -2306,104 +2271,55 @@ describe("routing history writer parity between full agent artifact and fallback
       counted: true,
       note: null,
     };
-    fs.writeFileSync(path.join(seedDir, "state.json"), `${JSON.stringify(v2State)}\n`);
-    fs.writeFileSync(path.join(seedDir, "runs.jsonl"), `${JSON.stringify(oldV2Run)}\n`);
-    git(seedDir, "add", "state.json", "runs.jsonl");
-    git(seedDir, "-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-m", "Seed v2 history");
-    git(seedDir, "push", "origin", BRANCH);
+    seedHistory(remote, v2State, [oldV2Run]);
+    const headBefore = remoteHead(remote);
+    const push = vi.fn();
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, push })).rejects.toThrow(/not a version 3 routing history for triage; run gh aw routing reset triage or update gh aw/);
+    expect(push).not.toHaveBeenCalled();
+    expect(remoteHead(remote)).toBe(headBefore);
+    expect(remoteState(remote)).toEqual(v2State);
+    expect(remoteRuns(remote)).toEqual([oldV2Run]);
+  });
 
-    const makeLiveSession = (runNum, outcome, { quality = null, before = null, after = PAIR, role = "serve" } = {}) => {
-      const file = path.join(root, `live-v3-${runNum}.jsonl`);
-      const events = [
-        { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
-        {
-          type: "firewall.routing_learning",
-          data: {
-            v: 2,
-            workflow: "triage",
-            run: { id: String(9000 + runNum), attempt: 1 },
-            generation: GENERATION,
-            mode: "live",
-            scope: "copilot/cost/shared",
-            role,
-            selected: PAIR,
-            ordinary: PAIR,
-            would: null,
-            incumbent: { before, after },
-            reason: "incumbent_chosen",
-          },
-          provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" },
-        },
-        { type: "routing.observation", data: { outcome }, provenance: { component: "collector", phase: "conclusion" } },
-      ];
-      if (quality) {
-        events.push({ type: "eval.result", data: { id: "routing_quality", answer: quality }, provenance: { component: "eval", phase: "evals" } });
-      }
-      fs.writeFileSync(file, events.map(e => `${JSON.stringify(e)}\n`).join(""));
-      return file;
+  it("fails closed on an un-upgraded v2 branch during push-conflict retry without overwriting it", async () => {
+    const remote = bareRemote();
+    const v2State = { v: 2, workflow: "triage", scopes: {} };
+    const oldV2Run = {
+      run: "9100",
+      number: 100,
+      attempt: 1,
+      at: "2026-11-20T00:00:00Z",
+      generation: GENERATION,
+      scope: "copilot/cost/shared",
+      mode: "live",
+      role: "serve",
+      pair: "github-copilot/model-b@high",
+      outcome: "success",
+      credits: 20,
+      counted: true,
+      note: null,
     };
-
-    // Simulate run #101 racing against run #102 on the v2 branch: #102 lands first (with a quality NO loss)
-    // and anchors v3 at #102 with reset_after_run: 101; #101 hits a push conflict, retries against v3,
-    // and is cleanly fenced off as before_reset without entering scopes or altering reconciled_through.
-    const session101 = makeLiveSession(101, "success");
-    const session102 = makeLiveSession(102, "success", { quality: "NO" });
-    let injected102 = false;
-    const realPush = signedPush(remote);
-    const racingPush = async opts => {
-      if (!injected102) {
-        injected102 = true;
-        await save(remote, 102, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, session: session102 });
-        throw new Error("422 Reference cannot be updated (push conflict)");
-      }
-      return realPush(opts);
-    };
-
-    await main({
-      github: fakeGitHub(remote),
-      pushSignedCommitsFn: racingPush,
-      execGetExecOutput: lsRemote,
-      sleepFn: async () => {},
-      workspaceDir: fs.mkdtempSync(path.join(root, "ws-101-")),
-      context: { repo: { owner: "octo", repo: "demo" }, runId: 9101, runNumber: 101, payload: { repository: { default_branch: "main" } } },
-      env: {
-        GH_AW_ROUTING_WORKFLOW: "triage",
-        GH_AW_ROUTING_GENERATION: GENERATION,
-        GH_AW_ROUTING_MODE: "live",
-        GH_AW_ROUTING_ENGINE: "copilot",
-        GH_AW_ROUTING_GOAL: "cost",
-        GH_AW_ROUTING_SESSION_FILE: session101,
-        GH_AW_ROUTING_EXPLORE_ALLOWED: "false",
-        GH_AW_ROUTING_EXPLORE_REASON: "listing_incomplete",
-        GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/heads/main",
-        GH_TOKEN: "test-token",
-        GITHUB_SERVER_URL: "https://github.com",
-      },
-      remoteUrl: remote,
+    let v2Head = "";
+    const conflictPush = vi.fn().mockImplementationOnce(async () => {
+      const dir = fs.mkdtempSync(path.join(root, "v2-race-"));
+      execFileSync("git", ["clone", "--quiet", "--branch", BRANCH, remote, dir]);
+      git(dir, "config", "user.name", "seed");
+      git(dir, "config", "user.email", "seed@example.com");
+      fs.writeFileSync(path.join(dir, "state.json"), `${JSON.stringify(v2State)}\n`);
+      fs.writeFileSync(path.join(dir, "runs.jsonl"), `${JSON.stringify(oldV2Run)}\n`);
+      git(dir, "add", "--", "state.json", "runs.jsonl");
+      git(dir, "commit", "-m", "Land v2 history");
+      git(dir, "push", "--quiet", remote, `HEAD:refs/heads/${BRANCH}`);
+      v2Head = remoteHead(remote);
+      throw new Error("422 Reference cannot be updated (push conflict)");
     });
-
-    const finalState = remoteState(remote);
-    const finalRuns = remoteRuns(remote);
-    expect(finalState).toMatchObject({
-      v: 3,
-      workflow: "triage",
-      generation: { hash: GENERATION, since_run: 102 },
-      reset_after_run: 101,
-      last_run: 102,
-      reconciled_through: 102,
-      unresolved_runs: [],
-      unexplained: 0,
-    });
-    // Anchor run #102 had quality NO -> counted as failure (last_ok: false), so write-time guard kept incumbent null.
-    expect(finalState.scopes["copilot/cost/shared"].incumbent).toBeNull();
-    expect(finalState.scopes["copilot/cost/shared"].seq).toBe(1);
-    expect(finalState.scopes["copilot/cost/shared"].pairs[PAIR].summary.last_ok).toBe(false);
-    expect(finalState.scopes["copilot/cost/shared"].pairs[PAIR].history).toHaveLength(1);
-    // Old v2 run #100 was cleared; only #102 (counted) and #101 (before_reset) remain.
-    expect(finalRuns.map(r => ({ number: r.number, counted: r.counted, note: r.note }))).toEqual([
-      { number: 102, counted: true, note: null },
-      { number: 101, counted: false, note: "before_reset" },
-    ]);
+    global.core.setFailed.mockClear();
+    await save(remote, 101, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, push: conflictPush });
+    expect(conflictPush).toHaveBeenCalledTimes(1);
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("not a version 3 routing history for triage; run gh aw routing reset triage or update gh aw"));
+    expect(remoteHead(remote)).toBe(v2Head);
+    expect(remoteState(remote)).toEqual(v2State);
+    expect(remoteRuns(remote)).toEqual([oldV2Run]);
   });
 
   it("rechecks last_ok after a push-conflict retry before persisting an incumbent promotion", async () => {

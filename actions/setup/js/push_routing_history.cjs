@@ -426,17 +426,16 @@ function runCost(usage, routing, subAgentModels) {
 }
 
 /**
- * A missing branch is an empty history (contract 5). An un-upgraded v2 branch restarts cleanly
- * as an empty v3 state and clears the old v2 run log on the first successful v3 save.
+ * A missing branch is an empty history (contract 5).
  * @param {string} workspaceDir
  * @param {string} workflow
- * @returns {{state: HistoryState, runs: any[], restartedFromV2: boolean, legacyResetAfterRun: number}}
+ * @returns {{state: HistoryState, runs: any[]}}
  */
 function readHistory(workspaceDir, workflow) {
   const statePath = path.join(workspaceDir, STATE_FILE);
   const runsPath = path.join(workspaceDir, RUNS_FILE);
   if (!fs.existsSync(statePath)) {
-    return { state: emptyState(workflow), runs: [], restartedFromV2: false, legacyResetAfterRun: 0 };
+    return { state: emptyState(workflow), runs: [] };
   }
   /** @type {any} */
   let raw;
@@ -446,12 +445,8 @@ function readHistory(workspaceDir, workflow) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not readable JSON: ${getErrorMessage(error)}`, { cause: error });
   }
   const parsed = raw;
-  if (isRecord(parsed) && parsed.v === 2 && parsed.workflow === workflow && isRecord(parsed.scopes)) {
-    const legacyResetAfterRun = Number.isSafeInteger(parsed.reset_after_run) && parsed.reset_after_run > 0 ? parsed.reset_after_run : 0;
-    return { state: emptyState(workflow), runs: [], restartedFromV2: true, legacyResetAfterRun };
-  }
   if (!isRecord(parsed) || parsed.v !== STATE_VERSION || parsed.workflow !== workflow || !isRecord(parsed.scopes)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not a version ${STATE_VERSION} routing history for ${workflow}`);
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not a version ${STATE_VERSION} routing history for ${workflow}; run gh aw routing reset ${workflow} or update gh aw`);
   }
   if (
     parsed.generation !== null &&
@@ -463,7 +458,7 @@ function readHistory(workspaceDir, workflow) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
   }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
-  return { state: raw, runs, restartedFromV2: false, legacyResetAfterRun: 0 };
+  return { state: raw, runs };
 }
 
 /**
@@ -858,16 +853,13 @@ async function main(options = {}) {
   let recorded = [];
   /** @type {string[]} */
   let committedAnomalies = [];
-  /** @param {{state: HistoryState, runs: any[], restartedFromV2?: boolean, legacyResetAfterRun?: number}} history */
+  /** @param {{state: HistoryState, runs: any[]}} history */
   const record = async history => {
     if (history.runs.some(entry => entry.run === runId)) {
       recorded = [];
       committedAnomalies = [];
       return false;
     }
-    // On a clean v2->v3 restart, anchor at this run and fence off all lower run numbers so an
-    // earlier-numbered concurrent run cannot slip into or out of the restarted history.
-    const stateForApply = history.restartedFromV2 ? { ...history.state, reset_after_run: Math.max(history.legacyResetAfterRun || 0, Math.max(0, run.number - 1)) } : history.state;
     /** @type {any[]} */
     let listing = [];
     /** @type {import("./routing_history.cjs").ReconciliationCoverage} */
@@ -881,7 +873,7 @@ async function main(options = {}) {
         defaultBranch,
         runId,
         runNumber: run.number,
-        state: stateForApply,
+        state: history.state,
         runs: history.runs,
         generation: config.generation,
         listBudget,
@@ -908,7 +900,7 @@ async function main(options = {}) {
       listing,
       reconciliation,
     };
-    const result = applyRun(stateForApply, history.runs, runEvidence);
+    const result = applyRun(history.state, history.runs, runEvidence);
     const ownLine = result.lines.find(entry => entry.run === runId);
     const receipt = evidence.receipt ?? null;
     if (ownLine && ownLine.note !== "before_reset" && ownLine.note !== "older_definition") {
@@ -925,15 +917,14 @@ async function main(options = {}) {
       }
     }
     const anomalies = [];
-    if (history.restartedFromV2) anomalies.push(`restarted v2 history as v${STATE_VERSION}`);
     if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
     const unsavedCount = result.lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
     if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
-    if (stateForApply.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
-    else if (stateForApply.unexplained >= 2 && result.state.unexplained < 2) {
+    if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
+    else if (history.state.unexplained >= 2 && result.state.unexplained < 2) {
       anomalies.push(`unexplained dropped to ${result.state.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
     }
-    const prevIncumbent = stateForApply.scopes[config.scope]?.incumbent ?? null;
+    const prevIncumbent = history.state.scopes[config.scope]?.incumbent ?? null;
     const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;
     if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
     recorded = result.lines;

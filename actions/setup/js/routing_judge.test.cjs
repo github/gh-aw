@@ -204,21 +204,22 @@ it.each([
   expect(getContent).toHaveBeenCalledTimes(2);
 });
 
-it("treats comparison history as empty until v3 is established when state.json is v2", async () => {
+it("warns with reset guidance and treats comparison history as empty when state.json is non-v3", async () => {
   getContent.mockImplementation(async ({ path: filePath }) => {
     if (filePath === "state.json") {
       return { data: { content: Buffer.from(JSON.stringify({ v: 2, workflow: "triage", scopes: {} })).toString("base64"), encoding: "base64" } };
     }
-    throw new Error("should not read runs.jsonl on a legacy v2 branch");
+    throw new Error("should not read runs.jsonl when state.json is non-v3");
   });
 
   await main();
 
   expect(getContent).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: historyHead, path: "state.json" });
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("run gh aw routing reset triage or update gh aw"));
   expect(input().recent_runs).toEqual([]);
 });
 
-it("excludes before_reset rows so fenced runs after a v2->v3 restart cannot hide the anchor success", async () => {
+it("excludes before_reset rows so fenced runs after a reset cannot hide newer successes", async () => {
   const runsWithFenced = [
     { number: 122, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null },
     ...Array.from({ length: 20 }, (_, i) => ({

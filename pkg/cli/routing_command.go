@@ -474,7 +474,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 			ResetAfterRun: state.ResetAfterRun,
 			Updated:       state.Updated,
 			Note: fmt.Sprintf(
-				"This history branch still uses legacy format v2 and will restart cleanly as v3 on the next upgraded run (or run gh aw routing reset %s after draining active v2 runs).",
+				"This history branch still uses legacy format v2. Runtime learning ignores non-v3 state until you drain active v2 runs and run gh aw routing reset %s to upgrade it to v3.",
 				workflowID,
 			),
 			Scopes: []RoutingScopeStatus{},
@@ -615,7 +615,7 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 	}
 	line(console.FormatInfoMessage(fmt.Sprintf("Routing history for %s (%s)", status.Workflow, status.Branch)))
 	if status.StateVersion == 2 {
-		line("  Format:      v2 (un-upgraded; restarts as v3 on next upgraded run)")
+		line("  Format:      v2 (un-upgraded)")
 		if status.Updated != nil {
 			line("  Updated:     ", status.Updated.At)
 		}
