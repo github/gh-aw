@@ -474,7 +474,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 			ResetAfterRun: state.ResetAfterRun,
 			Updated:       state.Updated,
 			Note: fmt.Sprintf(
-				"This history branch still uses legacy format v2. Runtime learning ignores non-v3 state until you drain active v2 runs and run gh aw routing reset %s to upgrade it to v3.",
+				"This history branch still uses legacy format v2. Live exploration is skipped and post-run saves fail until you drain active v2 runs and run gh aw routing reset %s to upgrade it to v3.",
 				workflowID,
 			),
 			Scopes: []RoutingScopeStatus{},

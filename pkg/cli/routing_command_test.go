@@ -288,6 +288,7 @@ func TestRoutingStatusAndResetHandleLegacyV2Branches(t *testing.T) {
 	assert.Empty(t, status.Scopes)
 	assert.Nil(t, status.Recommendation)
 	assert.Contains(t, status.Note, "legacy format v2")
+	assert.Contains(t, status.Note, "Live exploration is skipped and post-run saves fail")
 	assert.Contains(t, status.Note, "gh aw routing reset legacy-wf")
 
 	var text bytes.Buffer
