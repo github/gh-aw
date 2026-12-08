@@ -128,12 +128,13 @@ function readHistory(workspaceDir, workflow) {
     return { state: emptyState(workflow), runs: [] };
   }
   /** @type {any} */
-  let parsed;
+  let raw;
   try {
-    parsed = JSON.parse(fs.readFileSync(statePath, "utf8"));
+    raw = JSON.parse(fs.readFileSync(statePath, "utf8"));
   } catch (error) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not readable JSON: ${getErrorMessage(error)}`, { cause: error });
   }
+  const parsed = raw;
   if (!hasRoutingStateEnvelope(parsed, workflow)) {
     throw new Error(`${ERR_VALIDATION}: ${routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow)}`);
   }
@@ -144,7 +145,7 @@ function readHistory(workspaceDir, workflow) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
   }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
-  return { state: parsed, runs };
+  return { state: raw, runs };
 }
 
 /**

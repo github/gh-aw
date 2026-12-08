@@ -24,6 +24,7 @@ const {
   routingHistoryBranch,
   routingScope,
   isConcreteLevel,
+  isRoutingMode,
   readRoutingIdentity,
   hasRoutingStateEnvelope,
   hasValidGenerationFence,
@@ -110,7 +111,7 @@ function computeTurns(input, activeHoldersOut) {
     older_active_unknown: rawOlderActiveUnknown = false,
   } = input;
   if (!VALID_CONCURRENCY_MODES.has(concurrencyMode)) throw new Error(`${ERR_VALIDATION}: Invalid concurrency_mode: ${concurrencyMode}`);
-  if (!VALID_MODES.has(mode)) throw new Error(`${ERR_VALIDATION}: Invalid mode: ${mode}`);
+  if (!isRoutingMode(mode)) throw new Error(`${ERR_VALIDATION}: Invalid mode: ${mode}`);
   if (mode === "observe" && concurrencyMode === "queued") {
     return { allowed: false, turn: true, in_flight: 0, reason: "observe", used: [] };
   }

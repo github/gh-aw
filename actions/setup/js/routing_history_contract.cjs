@@ -9,7 +9,6 @@ const RUNS_FILE = "runs.jsonl";
 const WORKFLOW_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/;
 const GENERATION_HASH = /^[0-9a-f]{64}:[0-9a-f]{64}$/;
 const SCOPE_PART = /^[a-z0-9][a-z0-9-]*$/;
-const MODES = new Set(["observe", "live"]);
 const CONCRETE_LEVELS = new Set(["economy", "balanced", "robust"]);
 
 /** @param {unknown} value @returns {value is Record<string, any>} */
@@ -23,6 +22,9 @@ const routingScope = (engine, goal, level) => `${engine}/${goal}/${level}`;
 
 /** @param {string} level */
 const isConcreteLevel = level => CONCRETE_LEVELS.has(level);
+
+/** @param {unknown} mode */
+const isRoutingMode = mode => mode === "observe" || mode === "live";
 
 /** @param {unknown} value */
 const isGenerationHash = value => typeof value === "string" && GENERATION_HASH.test(value);
@@ -38,7 +40,7 @@ function readRoutingIdentity(env) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_GENERATION is not a workflow definition hash`);
   }
   const mode = env.GH_AW_ROUTING_MODE || "";
-  if (!MODES.has(mode)) {
+  if (!isRoutingMode(mode)) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_MODE must be observe or live, not ${JSON.stringify(mode)}`);
   }
   const engine = env.GH_AW_ROUTING_ENGINE || "";
@@ -94,6 +96,7 @@ module.exports = {
   routingHistoryBranch,
   routingScope,
   isConcreteLevel,
+  isRoutingMode,
   readRoutingIdentity,
   hasRoutingStateIdentity,
   hasRoutingStateEnvelope,

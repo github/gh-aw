@@ -147,10 +147,10 @@ function isPreSelectionFailure(events, routingEvents, usageEvents) {
  * (contract 1) and the run's cost from AWF's records. Only agent-phase AWF records count; threat
  * detection's are not the agent's.
  * @param {unknown[]} events
- * @param {unknown} [subAgentModels] the compiled sub-agent model declarations, as aw_info records them
- * @param {(message: string) => void} [warn]
+ * @param {unknown} subAgentModels the compiled sub-agent model declarations, as aw_info records them
+ * @param {(message: string) => void} warn
  */
-function sessionEvidence(events, subAgentModels, warn = console.warn) {
+function sessionEvidence(events, subAgentModels, warn) {
   /**
    * @param {string} type
    * @returns {Record<string, any>[]}
