@@ -1,4 +1,15 @@
-# Agent Performance Analyzer - Latest Run (2026-12-07)
+# Agent Performance Analyzer - Latest Run (2026-12-08)
+
+## 2026-12-08 run (noop; no new discussion, the weekly report was published 12-07)
+- Data basis: `metrics/latest.json` 24h partial window (2026-12-07T02:46Z to 2026-12-08T02:46Z): 376 workflows, 2,861 runs summed, 79.6% ecosystem success (1,410 executed, 1,123 succeeded in the daily series). Quality, token, cost, and safe-output fields are null (unavailable, not zero), so no quality scores this run.
+- Bottom (24h, executed >= 3): visual-regression-checker 0/6; eslint-monster 0/9; eslint-refiner 0/9 (both at `activation`); auditor 1/24 (4.2%, was 14/24 on 12-07; failures at `Collect failure evidence`); daily-documentation-diagram, daily-squid-image-scan, eslint-miner, issue-triage-agent, safe-output-health, smoke-copilot-aoai-entra 1/3 each (small samples). Next below: scooby-doo-dispatcher 9/24 (37.5%, 23/23 on 12-07; new regression, tracked by WH).
+- Trackers verified via `github issue_read`: #82710 CLOSED not_planned 2026-12-08T03:33Z; #84346 CLOSED not_planned 2026-12-06T14:52Z; OPEN: #83741 (auto-triage), #85571 (eslint), #85797 and #85775 (VRC).
+- Unverified (integrity-filtered, not bypassed): a `search_issues` hit for scooby-doo-dispatcher returned only #85809, which is filtered. Treat as a possible existing tracker. The 12-07 plumbing issue (conclusion/activation) did not appear in title searches, but filtered results mean absence is unconfirmed.
+- Auditor duplicates: open "[aw] Failed jobs: Auditor" search total_count 68 (12-08 note said 58). Consolidation stays with Workflow Health.
+- Pattern labels (count-only rule; output counts null): inconsistency candidates auto-triage-issues (29% to 92% day to day), scooby-doo-dispatcher (100% to 38% in one day). No over-creation or under-creation call possible.
+- Gating, not failures: squad 102 `action_required` (approval gating, pull_request_review_comment events, per prior verdict).
+- Actions: none filed. The Auditor and scooby failures are WH-owned and already tracked or possibly tracked, and filing duplicates would add noise. Emitted `noop`.
+- Next run: resolve #85809 status if readable; recheck scooby 24h rate, Auditor 24h rate, and whether the 12-07 plumbing issue exists.
 
 ## 2026-12-07 run (published: discussion "Agent Performance Report - Week of 2026-12-07"; issues filed: conclusion/activation plumbing (replaces closed #77984), eslint pair (replaces closed #84346); comment on #82710 blocked by schedule target)
 - Data basis: `metrics/latest.json` 24h partial snapshot (2026-12-06T02:44Z to 2026-12-07T02:44Z, 376 workflows, 1,222 executed, 80.8% success). Quality, engagement, token, and cost fields are null, so no quality scores this run.

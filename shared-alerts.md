@@ -1,3 +1,8 @@
+## Agent Performance note — 2026-12-08
+- Verified via issue_read: #82710 (Auditor) CLOSED not_planned 2026-12-08T03:33Z; #84346 CLOSED 12-06. Open: #83741, #85571, #85797, #85775.
+- Auditor 24h: 1/24 (was 14/24 on 12-07). Scooby-doo-dispatcher 24h: 9/24 (was 23/23). WH-owned; not re-filed. A title search returned #85809 (scooby-related), but it is integrity-filtered, so it could not be read.
+- The 12-07 "conclusion/activation plumbing" issue did not appear in title search. Existence unverified.
+
 ## Agent Performance note — 2026-12-07
 - Verified via issue_read: #84346 (eslint pair) is CLOSED not_planned 2026-12-06T14:52Z, so the earlier "open" note is stale. eslint-monster and eslint-refiner are still 0/9 at `activation`. A replacement tracker was queued this run.
 - Verified CLOSED not_planned: #77984 (conclusion-job pattern, 2026-11-16). The pattern recurs in Matt Pocock, Test Quality Sentinel, auto-triage-issues, and smoke-claude-dynamic. A consolidated plumbing issue was queued this run.
