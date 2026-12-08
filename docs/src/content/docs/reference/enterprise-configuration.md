@@ -100,7 +100,7 @@ Set `ghes: true` in `.github/workflows/aw.json` to apply GHES compatibility to e
 
 #### Auto-detection with `gh aw init`
 
-Running `gh aw init` inside a GHES repository automatically detects the deployment and writes `ghes: true` to `.github/workflows/aw.json`. No manual configuration is required.
+Running `gh aw init` outside CI inside a GHES repository automatically detects the deployment and writes `ghes: true` to `.github/workflows/aw.json`. In CI environments such as GitHub Actions, `init` skips this auto-configuration. Set `"ghes": true` in `.github/workflows/aw.json` manually, or run `init` from a developer checkout outside CI.
 
 #### Enable via CLI flag
 
@@ -111,7 +111,7 @@ gh aw compile --ghes my-workflow.md
 ```
 
 > [!NOTE]
-> The `--ghes` flag only affects the current compilation. Use `aw.json` to apply GHES compatibility permanently across all workflows in the repository.
+> The `--ghes` flag only affects the current compilation. Use `aw.json` to apply GHES compatibility permanently across all workflows in the repository. See [auto-detection with `gh aw init`](#auto-detection-with-gh-aw-init) for the CI limitation.
 
 ## GitHub Enterprise Server CLI Setup
 
