@@ -295,6 +295,7 @@ Fields that influence permission computation (`add-comment.discussions`, `hide-c
 - `needs:` - Additional custom workflow jobs the safe-outputs job depends on (array)
   - Example: `needs: [secrets_fetcher]`
   - Use when the safe-outputs job requires outputs from a custom job defined in `jobs:`
+  - A dependency alone is not a publication-success gate: generated status-function conditions such as `!cancelled()` may still run after a dependency fails. Require its successful result and current-attempt decision through additive `jobs.safe_outputs.if`; inspect the compiled graph and condition. See the [LabelOps publication pattern](repo-factory.md#current-attempt-publication-gate), including partial-rerun protections.
 - `environment:` - Override the GitHub deployment environment for the safe-outputs job (string)
   - Defaults to the top-level `environment:` field when not specified
   - Use when the main job and safe-outputs job need different deployment environments for protection rules

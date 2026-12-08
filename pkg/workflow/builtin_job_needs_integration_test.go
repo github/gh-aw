@@ -3,6 +3,7 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/goccy/go-yaml"
@@ -93,4 +94,41 @@ Builtin job needs augmentation validation
 	err := compiler.CompileWorkflow(workflowFile)
 	require.Error(t, err)
 	require.ErrorContains(t, err, `jobs.detection.needs: unknown job "missing_job"`)
+}
+
+func TestRepoFactoryPublicationPattern(t *testing.T) {
+	guide, err := os.ReadFile(filepath.Join("..", "..", ".github", "aw", "repo-factory.md"))
+	require.NoError(t, err)
+	_, fragment, ok := strings.Cut(string(guide), "```yaml\n")
+	require.True(t, ok)
+	fragment, _, ok = strings.Cut(fragment, "\n```")
+	require.True(t, ok)
+
+	tmpDir := testutil.TempDir(t, "repo-factory-publication")
+	workflowFile := filepath.Join(tmpDir, "labelops.md")
+	content := "---\non: workflow_dispatch\nengine: pi\npermissions:\n  contents: read\n  copilot-requests: write\nnetwork: defaults\n" + fragment + "\n---\nImplement the authorized issue as a draft PR.\n"
+	require.NoError(t, os.WriteFile(workflowFile, []byte(content), 0644))
+	require.NoError(t, NewCompiler().CompileWorkflow(workflowFile))
+	lockBytes, err := os.ReadFile(filepath.Join(tmpDir, "labelops.lock.yml"))
+	require.NoError(t, err)
+	var lock map[string]any
+	require.NoError(t, yaml.Unmarshal(lockBytes, &lock))
+	jobs := lock["jobs"].(map[string]any)
+	agent := jobs["agent"].(map[string]any)
+	recheck := jobs["publication_recheck"].(map[string]any)
+	publication := jobs["safe_outputs"].(map[string]any)
+
+	assert.Contains(t, agent["needs"], "admit")
+	assert.Contains(t, recheck["needs"], "agent")
+	assert.Contains(t, recheck["needs"], "detection")
+	assert.Contains(t, publication["needs"], "publication_recheck")
+	assert.Contains(t, recheck["if"], "needs.detection.result == 'success'")
+	for _, job := range []map[string]any{agent, publication} {
+		assert.Contains(t, job["if"], "github.run_attempt == 1")
+		assert.Contains(t, job["if"], "format('{0}', github.run_attempt)")
+	}
+	assert.Contains(t, publication["if"], "needs.publication_recheck.result == 'success'")
+	assert.Contains(t, publication["if"], "needs.publication_recheck.outputs.allowed == 'true'")
+	assert.Contains(t, publication["if"], "needs.detection.result == 'success'")
+	assert.Contains(t, publication["if"], "&&")
 }
