@@ -481,7 +481,7 @@ function collectUnifiedSession({
     sources.push({ component, phase, path: path.relative(rootDir, file), events, ...(isRunResult ? { indices } : {}), timestampUnit });
     return events.filter(event => event.type !== "agent.execution").length;
   };
-  const walk = (directory, depth = 0) => {
+  const walk = (directory, depth = 0, includeFile = name => name.endsWith(".jsonl")) => {
     if (!fs.existsSync(directory)) return [];
     let current = rootDir;
     for (const part of path.relative(rootDir, directory).split(path.sep)) {
@@ -505,8 +505,8 @@ function collectUnifiedSession({
     for (const entry of entries.sort((a, b) => (a.name === b.name ? 0 : a.name < b.name ? -1 : 1))) {
       const file = path.join(directory, entry.name);
       if (entry.isSymbolicLink()) report(file, "symlink_not_read", undefined);
-      else if (entry.isDirectory()) files.push(...walk(file, depth + 1));
-      else if (entry.isFile() && entry.name.endsWith(".jsonl")) files.push(file);
+      else if (entry.isDirectory()) files.push(...walk(file, depth + 1, includeFile));
+      else if (entry.isFile() && includeFile(entry.name)) files.push(file);
     }
     return files;
   };
@@ -1040,7 +1040,7 @@ function collectUnifiedSession({
     }
     if (file) add(file, component, phase, type);
   }
-  for (const file of walk(path.join(rootDir, "claims"))) {
+  for (const file of walk(path.join(rootDir, "claims"), 0, name => name === SAFE_OUTPUT_EXECUTIONS_PATH || name === SAFE_OUTPUT_REPORT_PATH)) {
     if (path.basename(file) === SAFE_OUTPUT_EXECUTIONS_PATH) add(file, "safe_output", "safe_outputs", "safe_output.execution");
     if (path.basename(file) === SAFE_OUTPUT_REPORT_PATH) add(file, "safe_output", "safe_outputs", "safe_output.error");
   }
