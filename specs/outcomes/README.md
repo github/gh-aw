@@ -1,5 +1,12 @@
 # Outcome evaluation: executable TLA+ specification
 
+A narrowly scoped [Lean 4 pilot](lean/README.md) adds an executable snapshot
+classifier, proof obligations, and a production differential harness. The TLA+
+module and configuration remain unchanged as the baseline; Lean is not a
+replacement for their publication, aggregation, or temporal checks. Lean
+execution was denied during authoring, so its proof and correspondence verdicts
+remain pending.
+
 `OutcomeEvaluation.tla` specifies snapshot-based outcome classification and its
 typed reporting contract. `OutcomeEvaluation.cfg` checks a finite abstraction of
 the Go CLI evidence rules, including creation, engagement, close provenance,
@@ -76,12 +83,36 @@ projections, and `report.json` with source/tool/fixture/projection hashes, comma
 arguments, state counts, Java version, and verdicts. Retain that directory for
 run-level evidence; generated artifacts are not source files.
 
-## Last recorded bounds and controls
+## Verification after dispatch-ID projection correction (2026-12-07)
+
+The checker now normalizes numeric-string dispatch run IDs with the same parser
+used for other execution identities and queries the normalized numeric endpoint.
+Numeric IDs preserve production's inclusive `2^53` bound; strings must be positive
+safe integers. Malformed, fractional, and out-of-range IDs remain missing
+execution evidence. No fixture expectations, model rules, or invariants changed.
+
+TLC 2.19 from the checksum-verified v1.7.4 JAR passed using the available
+Temurin 27.0.1.1 runtime (`--jar-only` installation). This does not validate CI's
+separately pinned JRE 21 installation.
+
+| Model | Current exhaustive result |
+|---|---|
+| Baseline | 18,984 generated states, 16,272 distinct states, zero queued states |
+| Shared fixtures | All 95 cases; 455 generated states, 390 distinct states, zero queued states |
+
+All ten negative controls below produced exit 12 and their required named
+invariant violations. Six Node tests passed, including normalized endpoint
+selection, malformed IDs, and numeric-versus-string boundary regressions.
+Complete configs, source/tool/input hashes, commands, exit statuses, and logs
+are retained in the run-level report. These are finite checks, not a Go refinement
+proof or a Lean verdict.
+
+## Historical bounds and controls
 
 The following are the last recorded TLC 2.19 results (official v1.7.4
-distribution), not verification from this update. TLC was not rerun because
+distribution) before the dispatch-ID correction. TLC was not rerun then because
 `TLA2TOOLS_JAR` was not configured. The shared corpus now contains 95 cases,
-all projected by `check.mjs`; verification of the current corpus is pending.
+all projected by `check.mjs`; verification was pending at that time.
 The controls column identifies what each positive run is paired with; mutation
 controls must fail with the exact invariant named below.
 
@@ -93,8 +124,8 @@ controls must fail with the exact invariant named below.
 These are reproducible finite bounds, not a proof over arbitrary inputs.
 
 In the last recorded run, all ten negative controls produced their required
-invariant counterexamples. They were not rerun for this update; verification
-against the current 95-case corpus and controls is pending.
+invariant counterexamples. That update did not rerun them; the current rerun is
+recorded separately above.
 
 | Deliberate defect | Required invariant violation |
 |---|---|
@@ -128,6 +159,12 @@ parsing, merge ancestry returned by GitHub, transport persistence, later CLI
 reevaluation, or economic/AIC attribution. It also does not prove unbounded
 multi-action aggregation or telemetry delivery. No TLAPS, F*, or Z3 proof is
 claimed.
+
+The checker now reads the corpus's `adoption_status` expectation field and
+projects agent-linked PRs using their recorded repository identity, rather than
+a same-number local PR. These adapter corrections are covered by the pilot's
+Node tests; they do not change the normative TLA+ classifier or its bounds.
+The dispatch-ID correction and current TLC fixture results are recorded above.
 
 ## Last synced with implementation (2026-12-05)
 

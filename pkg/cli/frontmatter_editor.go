@@ -85,18 +85,7 @@ func UpdateFieldInFrontmatter(content, fieldName, fieldValue string) (string, er
 			frontmatterEditorLog.Printf("Added new field %s at end of frontmatter", fieldName)
 		}
 
-		// Reconstruct the file with preserved formatting
-		var lines []string
-		lines = append(lines, "---")
-		lines = append(lines, newFrontmatterLines...)
-		lines = append(lines, "---")
-		if result.Markdown != "" {
-			// Add empty line before markdown content to match original format
-			lines = append(lines, "")
-			lines = append(lines, result.Markdown)
-		}
-
-		return strings.Join(lines, "\n"), nil
+		return buildFrontmatterFile(newFrontmatterLines, result.Markdown), nil
 	}
 
 	// Fallback to marshal-based approach if no raw lines are available
@@ -168,18 +157,7 @@ func addFieldToFrontmatter(content, fieldName, fieldValue string, trailingBlankL
 			frontmatterLines = append(frontmatterLines, "")
 		}
 
-		// Reconstruct the file with preserved formatting
-		var lines []string
-		lines = append(lines, "---")
-		lines = append(lines, frontmatterLines...)
-		lines = append(lines, "---")
-		if result.Markdown != "" {
-			// Add empty line before markdown content to match original format
-			lines = append(lines, "")
-			lines = append(lines, result.Markdown)
-		}
-
-		return strings.Join(lines, "\n"), nil
+		return buildFrontmatterFile(frontmatterLines, result.Markdown), nil
 	}
 
 	// Fallback to original behavior if no frontmatter lines are available
@@ -226,16 +204,7 @@ func RemoveTopLevelFieldFromFrontmatter(content, fieldName string) (string, erro
 		newFrontmatterLines = append(newFrontmatterLines, line)
 	}
 
-	var lines []string
-	lines = append(lines, "---")
-	lines = append(lines, newFrontmatterLines...)
-	lines = append(lines, "---")
-	if result.Markdown != "" {
-		lines = append(lines, "")
-		lines = append(lines, result.Markdown)
-	}
-
-	return strings.Join(lines, "\n"), nil
+	return buildFrontmatterFile(newFrontmatterLines, result.Markdown), nil
 }
 
 func isTopLevelFieldLine(line, fieldName string) bool {
@@ -395,19 +364,8 @@ func RemoveFieldFromOnTrigger(content, fieldName string) (string, error) {
 			frontmatterLines = append(frontmatterLines, line)
 		}
 
-		// Reconstruct the file with preserved formatting
-		var lines []string
-		lines = append(lines, "---")
-		lines = append(lines, frontmatterLines...)
-		lines = append(lines, "---")
-		if result.Markdown != "" {
-			// Add empty line before markdown content to match original format
-			lines = append(lines, "")
-			lines = append(lines, result.Markdown)
-		}
-
 		frontmatterEditorLog.Printf("Successfully removed field %s from 'on' trigger", fieldName)
-		return strings.Join(lines, "\n"), nil
+		return buildFrontmatterFile(frontmatterLines, result.Markdown), nil
 	}
 
 	// This should rarely happen since we already checked for frontmatter existence
@@ -448,18 +406,8 @@ func SetFieldInOnTrigger(content, fieldName, fieldValue string) (string, error) 
 			frontmatterLines = append(frontmatterLines, fmt.Sprintf("    %s: %s", fieldName, fieldValue))
 			frontmatterLines = append(frontmatterLines, result.FrontmatterLines...)
 
-			// Reconstruct the file
-			var lines []string
-			lines = append(lines, "---")
-			lines = append(lines, frontmatterLines...)
-			lines = append(lines, "---")
-			if result.Markdown != "" {
-				lines = append(lines, "")
-				lines = append(lines, result.Markdown)
-			}
-
 			frontmatterEditorLog.Printf("Successfully created 'on' block with field %s", fieldName)
-			return strings.Join(lines, "\n"), nil
+			return buildFrontmatterFile(frontmatterLines, result.Markdown), nil
 		}
 
 		// No frontmatter lines, cannot create 'on' block
@@ -563,19 +511,8 @@ func SetFieldInOnTrigger(content, fieldName, fieldValue string) (string, error) 
 			return "", fmt.Errorf("failed to set field %s in 'on' trigger", fieldName)
 		}
 
-		// Reconstruct the file with preserved formatting
-		var lines []string
-		lines = append(lines, "---")
-		lines = append(lines, frontmatterLines...)
-		lines = append(lines, "---")
-		if result.Markdown != "" {
-			// Add empty line before markdown content to match original format
-			lines = append(lines, "")
-			lines = append(lines, result.Markdown)
-		}
-
 		frontmatterEditorLog.Printf("Successfully set field %s in 'on' trigger", fieldName)
-		return strings.Join(lines, "\n"), nil
+		return buildFrontmatterFile(frontmatterLines, result.Markdown), nil
 	}
 
 	// This should rarely happen since we already checked for frontmatter existence
@@ -661,13 +598,19 @@ func UpdateScheduleInOnBlock(content, scheduleExpr string) (string, error) {
 		return "", errors.New("schedule key not found inside on: block")
 	}
 
-	var lines []string
+	return buildFrontmatterFile(frontmatterLines, result.Markdown), nil
+}
+
+// buildFrontmatterFile reassembles a workflow file from raw frontmatter lines and the
+// markdown body, separating the closing delimiter from the body with a blank line.
+func buildFrontmatterFile(frontmatterLines []string, markdown string) string {
+	lines := make([]string, 0, len(frontmatterLines)+4)
 	lines = append(lines, "---")
 	lines = append(lines, frontmatterLines...)
 	lines = append(lines, "---")
-	if result.Markdown != "" {
-		lines = append(lines, "")
-		lines = append(lines, result.Markdown)
+	if markdown != "" {
+		// Add empty line before markdown content to match original format
+		lines = append(lines, "", markdown)
 	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n")
 }

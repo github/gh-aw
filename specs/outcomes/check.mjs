@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,15 +10,7 @@ import { fileURLToPath } from "node:url";
 const directory = dirname(fileURLToPath(import.meta.url));
 const root = resolve(directory, "../..");
 const jarHash = "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88";
-const jar = process.env.TLA2TOOLS_JAR;
-const java = process.env.JAVA_BIN || "java";
-if (!jar) throw new Error("Set TLA2TOOLS_JAR to the official v1.7.4 tla2tools.jar.");
 const hash = data => createHash("sha256").update(data).digest("hex");
-if (hash(readFileSync(jar)) !== jarHash) throw new Error("TLC JAR checksum mismatch.");
-const version = spawnSync(java, ["-version"], { encoding: "utf8", timeout: 10000 });
-if (version.error || version.status !== 0) throw new Error(`Java unavailable: ${version.error || version.stderr}`);
-const output = process.argv[2] ? resolve(process.argv[2]) : mkdtempSync(join(tmpdir(), "outcome-formal-"));
-mkdirSync(output, { recursive: true });
 
 const kinds = {
   create_pull_request: "pr",
@@ -73,8 +65,27 @@ function executionID(raw) {
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
+function linkedRepository(issue) {
+  const value = issue?.repository_url;
+  if (typeof value !== "string" || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  if (url.protocol !== "https:" || !url.host || url.username || url.password) return null;
+  const marker = "/repos/";
+  const markerIndex = url.pathname.indexOf(marker);
+  if (markerIndex < 0) return null;
+  let repositoryPath;
+  try {
+    repositoryPath = decodeURIComponent(url.pathname.slice(markerIndex + marker.length));
+  } catch {
+    return null;
+  }
+  const [owner, name, ...extra] = repositoryPath.split("/");
+  if (!owner || !name || extra.length || owner === "." || owner === ".." || name === "." || name === "..") return null;
+  return `${owner}/${name}`;
+}
+
 // This adapter projects raw inputs, never expected classifications, into facts.
-function project(fixture) {
+export function project(fixture) {
   const { item, responses = {}, errors = {} } = fixture;
   const kind = kinds[item.type];
   if (!kind) throw new Error(`Unmapped fixture type: ${item.type}`);
@@ -103,8 +114,9 @@ function project(fixture) {
     endpoint = `issues/comments/${id}`;
   }
   if (kind === "dispatch") {
-    const id = item.metadata?.run_id;
-    facts.execution = Number.isSafeInteger(id) && id > 0 ? "present" : "missing";
+    const rawID = item.metadata?.run_id;
+    const id = typeof rawID === "number" && Number.isInteger(rawID) && rawID > 0 && rawID <= 2 ** 53 ? rawID : executionID(rawID);
+    facts.execution = id !== null ? "present" : "missing";
     endpoint = `actions/runs/${id}`;
   }
   if (kind === "requested") endpoint += "/reviews";
@@ -222,6 +234,7 @@ function project(fixture) {
         event.event === "cross-referenced" &&
         event.source?.issue?.pull_request &&
         event.source.issue.number > 0 &&
+        linkedRepository(event.source.issue) !== null &&
         ["copilot-swe-agent", "github-actions[bot]"].includes(String(event.source.issue.user?.login || "").toLowerCase()) &&
         after(event.created_at, item.timestamp)
     );
@@ -230,7 +243,8 @@ function project(fixture) {
     facts.afterAction = Boolean(linked) && after(linked.created_at, item.timestamp);
     if (errors[`issues/${number}/timeline`] || !Array.isArray(timeline)) facts.primary = "error";
     if (linked) {
-      const linkedEndpoint = `pulls/${linked.source.issue.number}`;
+      const repo = linkedRepository(linked.source.issue);
+      const linkedEndpoint = `repos/${repo}/pulls/${linked.source.issue.number}`;
       const pr = responses[linkedEndpoint];
       if (errors[linkedEndpoint] || !pr) facts.primary = "error";
       facts.state = pr?.merged ? "merged" : pr?.state || "open";
@@ -288,91 +302,107 @@ function tla(value) {
     .map(([key, field]) => `${key} |-> ${tla(field)}`)
     .join(", ")}]`;
 }
-const fixturePath = join(root, "pkg/cli/testdata/outcome_conformance.json");
-const fixtures = JSON.parse(readFileSync(fixturePath, "utf8"));
-const projected = fixtures;
-const pairs = projected.map(fixture => ({
-  observation: project(fixture),
-  result: {
-    status: fixture.expected.outcome_status,
-    strength: fixture.expected.evidence_strength,
-    signal: fixture.expected.signal,
-    zeroTouch: fixture.zero_touch ?? false,
-  },
-}));
-const model = readFileSync(join(directory, "OutcomeEvaluation.tla"), "utf8");
-const config = readFileSync(join(directory, "OutcomeEvaluation.cfg"), "utf8");
-writeFileSync(join(output, "OutcomeEvaluation.tla"), model);
-writeFileSync(
-  join(output, "OutcomeFixtures.tla"),
-  [
-    "------------------------- MODULE OutcomeFixtures -------------------------",
-    "EXTENDS OutcomeEvaluation",
-    `FixturePairs == ${tla(pairs)}`,
-    "FixtureObservations == {pair.observation : pair \\in FixturePairs}",
-    "=============================================================================",
-  ].join("\n")
-);
-writeFileSync(
-  join(output, "fixture-projection.json"),
-  JSON.stringify(
-    projected.map((fixture, index) => ({ name: fixture.name, ...pairs[index] })),
-    null,
-    2
-  ) + "\n"
-);
+function main() {
+  const jar = process.env.TLA2TOOLS_JAR;
+  const java = process.env.JAVA_BIN || "java";
+  if (!jar) throw new Error("Set TLA2TOOLS_JAR to the official v1.7.4 tla2tools.jar.");
+  if (hash(readFileSync(jar)) !== jarHash) throw new Error("TLC JAR checksum mismatch.");
+  const version = spawnSync(java, ["-version"], { encoding: "utf8", timeout: 10000 });
+  if (version.error || version.status !== 0) throw new Error(`Java unavailable: ${version.error || version.stderr}`);
+  const output = process.argv[2] ? resolve(process.argv[2]) : mkdtempSync(join(tmpdir(), "outcome-formal-"));
+  mkdirSync(output, { recursive: true });
+  const fixturePath = join(root, "pkg/cli/testdata/outcome_conformance.json");
+  const fixtures = JSON.parse(readFileSync(fixturePath, "utf8"));
+  const projected = fixtures;
+  const pairs = projected.map(fixture => ({
+    observation: project(fixture),
+    result: {
+      status: fixture.expected.adoption_status,
+      strength: fixture.expected.evidence_strength,
+      signal: fixture.expected.signal,
+      zeroTouch: fixture.zero_touch ?? false,
+    },
+  }));
+  const model = readFileSync(join(directory, "OutcomeEvaluation.tla"), "utf8");
+  const config = readFileSync(join(directory, "OutcomeEvaluation.cfg"), "utf8");
+  writeFileSync(join(output, "OutcomeEvaluation.tla"), model);
+  writeFileSync(
+    join(output, "OutcomeFixtures.tla"),
+    [
+      "------------------------- MODULE OutcomeFixtures -------------------------",
+      "EXTENDS OutcomeEvaluation",
+      `FixturePairs == ${tla(pairs)}`,
+      "FixtureObservations == {pair.observation : pair \\in FixturePairs}",
+      "=============================================================================",
+    ].join("\n")
+  );
+  writeFileSync(
+    join(output, "fixture-projection.json"),
+    JSON.stringify(
+      projected.map((fixture, index) => ({ name: fixture.name, ...pairs[index] })),
+      null,
+      2
+    ) + "\n"
+  );
 
-const controls = [
-  ["existence", "AcceptanceEvidence"],
-  ["bot", "OpenCreationsPending"],
-  ["execution", "AcceptanceEvidence"],
-  ["deletion", "DeletionRequiresPrimary404"],
-  ["zero_touch", "ZeroTouchRequiresCompleteEvidence"],
-  ["normalization", "TypedExportPreserved"],
-  ["summary", "SummaryReconciles"],
-  ["review", "ExecutionAttributionRequired"],
-  ["team", "ExecutionAttributionRequired"],
-  ["time", "ReviewRequiresPostActionHuman"],
-];
-const jobs = [
-  { name: "baseline", module: "OutcomeEvaluation", config, invariant: null },
-  { name: "fixtures", module: "OutcomeFixtures", invariant: null, config: config.replace("BoundedObservations", "FixtureObservations").replace("NoExpectations", "FixturePairs") },
-  ...controls.map(([bug, invariant]) => ({
-    name: bug,
-    module: "OutcomeEvaluation",
-    invariant,
-    config: config.replace('Bug = "none"', `Bug = "${bug}"`).replace(/INVARIANTS[\s\S]*?PROPERTY EventuallyPublished/, `INVARIANTS\n    TypeOK\n    ${invariant}`),
-  })),
-];
-const report = {
-  tool: { release: "v1.7.4", sha256: jarHash, java: version.stderr.trim() },
-  sha256: { model: hash(model), config: hash(config), checker: hash(readFileSync(fileURLToPath(import.meta.url))), fixtures: hash(readFileSync(fixturePath)), projection: hash(readFileSync(join(output, "fixture-projection.json"))) },
-  fixtureCoverage: { total: fixtures.length, projected: projected.length },
-  settings: { workers: 2, heap: "1GiB", seed: 1, timeoutMs: 60000 },
-  results: [],
-};
-for (const job of jobs) {
-  writeFileSync(join(output, `${job.name}.cfg`), job.config);
-  const command = ["-Xmx1g", "-XX:+UseParallelGC", "-cp", resolve(jar), "tlc2.TLC", "-workers", "2", "-seed", "1", "-metadir", join(output, `${job.name}-states`), "-config", `${job.name}.cfg`, `${job.module}.tla`];
-  const run = spawnSync(java, command, { cwd: output, encoding: "utf8", timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
-  const log = `${run.stdout || ""}${run.stderr || ""}`;
-  writeFileSync(join(output, `${job.name}.log`), log);
-  const valid =
-    !run.error &&
-    (job.invariant
-      ? run.status === 12 && log.includes(`Invariant ${job.invariant} is violated.`)
-      : run.status === 0 && log.includes("Model checking completed. No error has been found.") && /\d+ states generated, \d+ distinct states found, 0 states left on queue\./.test(log));
-  report.results.push({
-    name: job.name,
-    exitCode: run.status,
-    expectedInvariant: job.invariant,
-    verified: valid,
-    states: log.match(/\d+ states generated, \d+ distinct states found, \d+ states left on queue\./)?.[0],
-    command: [java, ...command],
-    logSHA256: hash(log),
-  });
-  writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
-  if (!valid) throw new Error(`${job.name} did not produce the expected TLC verdict: ${run.error || log}\nArtifacts: ${output}`);
-  console.log(`${job.name}: ${job.invariant ? `expected violation of ${job.invariant}` : report.results.at(-1).states}`);
+  const controls = [
+    ["existence", "AcceptanceEvidence"],
+    ["bot", "OpenCreationsPending"],
+    ["execution", "AcceptanceEvidence"],
+    ["deletion", "DeletionRequiresPrimary404"],
+    ["zero_touch", "ZeroTouchRequiresCompleteEvidence"],
+    ["normalization", "TypedExportPreserved"],
+    ["summary", "SummaryReconciles"],
+    ["review", "ExecutionAttributionRequired"],
+    ["team", "ExecutionAttributionRequired"],
+    ["time", "ReviewRequiresPostActionHuman"],
+  ];
+  const jobs = [
+    { name: "baseline", module: "OutcomeEvaluation", config, invariant: null },
+    { name: "fixtures", module: "OutcomeFixtures", invariant: null, config: config.replace("BoundedObservations", "FixtureObservations").replace("NoExpectations", "FixturePairs") },
+    ...controls.map(([bug, invariant]) => ({
+      name: bug,
+      module: "OutcomeEvaluation",
+      invariant,
+      config: config.replace('Bug = "none"', `Bug = "${bug}"`).replace(/INVARIANTS[\s\S]*?PROPERTY EventuallyPublished/, `INVARIANTS\n    TypeOK\n    ${invariant}`),
+    })),
+  ];
+  const report = {
+    tool: { release: "v1.7.4", sha256: jarHash, java: version.stderr.trim() },
+    sha256: { model: hash(model), config: hash(config), checker: hash(readFileSync(fileURLToPath(import.meta.url))), fixtures: hash(readFileSync(fixturePath)), projection: hash(readFileSync(join(output, "fixture-projection.json"))) },
+    fixtureCoverage: { total: fixtures.length, projected: projected.length },
+    settings: { workers: 2, heap: "1GiB", seed: 1, timeoutMs: 60000 },
+    results: [],
+  };
+  for (const job of jobs) {
+    writeFileSync(join(output, `${job.name}.cfg`), job.config);
+    const command = ["-Xmx1g", "-XX:+UseParallelGC", "-cp", resolve(jar), "tlc2.TLC", "-workers", "2", "-seed", "1", "-metadir", join(output, `${job.name}-states`), "-config", `${job.name}.cfg`, `${job.module}.tla`];
+    const run = spawnSync(java, command, { cwd: output, encoding: "utf8", timeout: 60000, maxBuffer: 16 * 1024 * 1024 });
+    const log = `${run.stdout || ""}${run.stderr || ""}`;
+    writeFileSync(join(output, `${job.name}.log`), log);
+    const valid =
+      !run.error &&
+      (job.invariant
+        ? run.status === 12 && log.includes(`Invariant ${job.invariant} is violated.`)
+        : run.status === 0 && log.includes("Model checking completed. No error has been found.") && /\d+ states generated, \d+ distinct states found, 0 states left on queue\./.test(log));
+    report.results.push({
+      name: job.name,
+      exitCode: run.status,
+      expectedInvariant: job.invariant,
+      verified: valid,
+      states: log.match(/\d+ states generated, \d+ distinct states found, \d+ states left on queue\./)?.[0],
+      command: [java, ...command],
+      logSHA256: hash(log),
+    });
+    writeFileSync(join(output, "report.json"), JSON.stringify(report, null, 2) + "\n");
+    if (!valid) throw new Error(`${job.name} did not produce the expected TLC verdict: ${run.error || log}\nArtifacts: ${output}`);
+    console.log(`${job.name}: ${job.invariant ? `expected violation of ${job.invariant}` : report.results.at(-1).states}`);
+  }
+  console.log(`Verified ${projected.length}/${fixtures.length} fixture projections. Report: ${join(output, "report.json")}`);
 }
-console.log(`Verified ${projected.length}/${fixtures.length} fixture projections. Report: ${join(output, "report.json")}`);
+
+export function isDirectInvocation(entrypoint, sourceFile = fileURLToPath(import.meta.url)) {
+  return Boolean(entrypoint && realpathSync(entrypoint) === realpathSync(sourceFile));
+}
+
+if (isDirectInvocation(process.argv[1])) main();

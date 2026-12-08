@@ -130,7 +130,7 @@ The gateway SHOULD log validation errors with field names.
 The gateway MAY cache validated configurations.
 ```
 
-See the [`w3c-specification-writer` agent](https://github.com/github/gh-aw/blob/main/.github/agents/w3c-specification-writer.agent.md) for a complete template and guidelines.
+See the [specification format guide](https://github.com/github/gh-aw/blob/main/.github/aw/specification-writer.md), which the [`w3c-specification-writer` agent](https://github.com/github/gh-aw/blob/main/.github/agents/w3c-specification-writer.agent.md) follows, for a complete template and guidelines.
 
 ## Semantic Versioning
 

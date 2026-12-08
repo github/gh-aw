@@ -154,6 +154,8 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/instructions.md`
 - `.github/aw/intent.md`
 - `.github/aw/jobs.md`
+- `.github/aw/koka.md`
+- `.github/aw/lean.md`
 - `.github/aw/ledger.md`
 - `.github/aw/linter-workflows.md`
 - `.github/aw/llms.md`
@@ -186,6 +188,7 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/serena-tool.md`
 - `.github/aw/shared-safe-jobs.md`
 - `.github/aw/skills.md`
+- `.github/aw/specification-writer.md`
 - `.github/aw/squad.md`
 - `.github/aw/subagents.md`
 - `.github/aw/syntax-agentic.md`
@@ -196,12 +199,15 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/syntax.md`
 - `.github/aw/test-coverage.md`
 - `.github/aw/test-expression.md`
+- `.github/aw/tla.md`
 - `.github/aw/token-optimization-caching-budgets.md`
 - `.github/aw/token-optimization-observability.md`
 - `.github/aw/token-optimization.md`
 - `.github/aw/triggers.md`
+- `.github/aw/typespec.md`
 - `.github/aw/update-agentic-workflow.md`
 - `.github/aw/upgrade-agentic-workflows.md`
+- `.github/aw/verification.md`
 - `.github/aw/visual-regression.md`
 - `.github/aw/work-queue.md`
 - `.github/aw/workflow-constraints.md`
