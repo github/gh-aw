@@ -31,7 +31,18 @@ const {
   hasValidScopeRecords,
   routingStateReadGuidance,
 } = require("./routing_history_contract.cjs");
-const { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, settledMinRunNumber } = require("./routing_save_guard.cjs");
+const {
+  LIST_PER_PAGE,
+  checkRoutingSaveCoverage,
+  epochSeconds,
+  fetchRecentWorkflowRuns,
+  isDefaultBranchWorkflowRef,
+  isEligibleRun,
+  oldestCreatedSecond,
+  runCreatedSecond,
+  settledMinRunNumber,
+  workflowRefTarget,
+} = require("./routing_save_guard.cjs");
 
 const TURN_WINDOW_SECONDS = 900;
 const STALE_SECONDS = 30 * 60;
@@ -45,9 +56,6 @@ const PRE_START_STATUSES = new Set(["requested", "pending", "queued"]);
 
 const EXPLORE_REASONS = Object.freeze(["observe", "rerun", "earlier_run_unsaved", "stale_run", "listing_incomplete", "listing_failed", "before_reset", "older_definition", "unexplained_runs"]);
 const VALID_CONCURRENCY_MODES = new Set(["queued", "overlapping"]);
-
-/** @param {string} iso */
-const epochSeconds = iso => Math.floor(Date.parse(iso) / 1000);
 
 /** @param {unknown} value */
 const sizeOf = value => Buffer.byteLength(JSON.stringify(value), "utf8");
@@ -67,8 +75,8 @@ const firstDenial = denials => EXPLORE_REASONS.find(r => denials.has(r)) || "cle
  */
 function isActiveInFlightHolder(run, nowS, lookbackS, concurrencyMode) {
   if (run.status === "completed") return false;
-  const createdS = typeof run.created_at === "string" ? epochSeconds(run.created_at) : NaN;
-  if (!Number.isFinite(createdS)) return true;
+  const createdS = runCreatedSecond(run);
+  if (createdS === null) return true;
   const ageS = nowS - createdS;
   if (concurrencyMode === "overlapping" && PRE_START_STATUSES.has(run.status) && ageS > STALE_SECONDS) return false;
   if (ageS > Math.max(MAX_IN_FLIGHT_SECONDS, lookbackS)) return false;
@@ -566,22 +574,11 @@ async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, de
   const savedFloor = Math.max(typeof state?.reconciled_through === "number" ? state.reconciled_through : 0, resetAfter);
   const pendingUnresolved = new Set(Array.isArray(state?.unresolved_runs) ? state.unresolved_runs.filter(n => Number.isSafeInteger(n) && n > resetAfter && n !== runNumber) : []);
 
-  /** @param {any[]} runs */
-  const oldestCreatedSeconds = runs => {
-    let oldest = Infinity;
-    for (const r of runs) {
-      const createdS = typeof r?.created_at === "string" ? epochSeconds(r.created_at) : NaN;
-      if (!Number.isFinite(createdS)) return NaN;
-      if (createdS < oldest) oldest = createdS;
-    }
-    return oldest;
-  };
-
   /** @param {any[]} page1Runs */
   const needsPage2 = page1Runs => {
     const byNum = new Map();
     for (const r of page1Runs) if (!byNum.has(r.run_number)) byNum.set(r.run_number, r);
-    const oldestS = oldestCreatedSeconds(page1Runs);
+    const oldestS = oldestCreatedSecond(page1Runs);
     // Require strictly older than lookbackS so runs created in the exact cutoff second cannot spill onto page 2 unseen.
     if (concurrencyMode === "overlapping" && (!Number.isFinite(oldestS) || nowS - oldestS <= lookbackS)) return true;
     if (mode !== "live") return false;
@@ -605,7 +602,7 @@ async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, de
       pagesVerified = false;
     }
     if (pagesVerified && !reachesStart && concurrencyMode === "overlapping") {
-      const oldestS = oldestCreatedSeconds(allRuns);
+      const oldestS = oldestCreatedSecond(allRuns);
       if (!Number.isFinite(oldestS) || nowS - oldestS <= lookbackS) pagesVerified = false;
     }
   } catch {
@@ -683,12 +680,11 @@ async function main(options = {}) {
       core.warning(`Could not resolve default branch for routing learning prepare: ${getErrorMessage(error)}`);
     }
   }
-  const ref = workflowRef.slice(workflowRef.lastIndexOf("@") + 1);
   const eventName = env.GITHUB_EVENT_NAME || ctx.eventName || "";
-  if (!defaultBranch || ref !== `refs/heads/${defaultBranch}` || !isEligibleRun({ event: eventName, head_branch: defaultBranch }, defaultBranch)) {
+  if (!isDefaultBranchWorkflowRef(workflowRef, defaultBranch) || !isEligibleRun({ event: eventName, head_branch: defaultBranch }, defaultBranch)) {
     removeRegularFile(config.summaryFile);
     emitOutputs({ allowed: false, reason: "ineligible", summaryFile: "" });
-    core.info(`Routing learning prepare skipped: event ${eventName || "unknown"} / ref ${ref || "unknown"} is ineligible for default branch ${defaultBranch || "unknown"}`);
+    core.info(`Routing learning prepare skipped: event ${eventName || "unknown"} / ref ${workflowRefTarget(workflowRef) || "unknown"} is ineligible for default branch ${defaultBranch || "unknown"}`);
     return;
   }
 

@@ -37,7 +37,7 @@ const {
   hasValidScopeRecords,
   routingStateReadGuidance,
 } = require("./routing_history_contract.cjs");
-const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber } = require("./routing_save_guard.cjs");
+const { fetchRecentWorkflowRuns, isDefaultBranchWorkflowRef, isEligibleRun, isSavedConclusion, runCreatedSecond, settledMinRunNumber, workflowRefTarget } = require("./routing_save_guard.cjs");
 
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
 
@@ -97,8 +97,9 @@ function readConfig(env) {
  */
 function ineligibility({ attempt, workflowRef, defaultBranch, eventName = "" }) {
   if (attempt !== 1) return `attempt ${attempt} is a re-run; only first attempts are recorded`;
-  const ref = workflowRef.slice(workflowRef.lastIndexOf("@") + 1);
-  if (!defaultBranch || ref !== `refs/heads/${defaultBranch}`) return `the workflow definition comes from ${ref || "an unknown ref"}, not the default branch`;
+  if (!isDefaultBranchWorkflowRef(workflowRef, defaultBranch)) {
+    return `the workflow definition comes from ${workflowRefTarget(workflowRef) || "an unknown ref"}, not the default branch`;
+  }
   if (eventName && !isEligibleRun({ event: eventName, head_branch: defaultBranch }, defaultBranch)) {
     return `event ${eventName} is not eligible for routing history`;
   }
@@ -195,46 +196,49 @@ async function checkoutHistoryBranch({ githubClient, owner, repo, branch, worksp
   throw new Error(`${ERR_API}: Could not check out ${branch}`);
 }
 
-/** A run's creation time in whole seconds, or null. */
-function createdSecond(run) {
-  const ms = typeof run?.created_at === "string" ? Date.parse(run.created_at) : NaN;
-  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
-}
-
 /**
- * Deduplicate and sort unfiltered runs ascending by `run_number` for gap and boundary checks.
- * @param {any[]} items
- * @param {boolean} reachedStart
+ * Index each valid non-empty fetched page with its deduplicated ascending run list and whole-second
+ * edge bounds for atomic deleted-gap confirmation.
+ * @param {Array<{ page: number, runs: any[], reachesStart: boolean, valid: boolean }>} pages
  */
-function indexRuns(items, reachedStart) {
-  /** @type {Map<number, any>} */
-  const byNumber = new Map();
-  for (const item of items) {
-    if (Number.isInteger(item?.run_number) && !byNumber.has(item.run_number)) {
-      byNumber.set(item.run_number, item);
-    }
-  }
-  const sorted = [...byNumber.values()].sort((a, b) => a.run_number - b.run_number);
-  return {
-    reachedStart,
-    sorted,
-    minNum: sorted.length > 0 ? sorted[0].run_number : Infinity,
-    maxNum: sorted.length > 0 ? sorted[sorted.length - 1].run_number : -Infinity,
-  };
+function buildAtomicPages(pages) {
+  return pages
+    .filter(p => p.valid && p.runs.length > 0)
+    .map(p => {
+      let oldest = Infinity;
+      let newest = -Infinity;
+      let timed = true;
+      /** @type {Map<number, any>} */
+      const byNumber = new Map();
+      for (const run of p.runs) {
+        const sec = runCreatedSecond(run);
+        if (sec === null) {
+          timed = false;
+        } else {
+          if (sec < oldest) oldest = sec;
+          if (sec > newest) newest = sec;
+        }
+        if (Number.isInteger(run?.run_number) && !byNumber.has(run.run_number)) {
+          byNumber.set(run.run_number, run);
+        }
+      }
+      const sorted = [...byNumber.values()].sort((a, b) => a.run_number - b.run_number);
+      return { page: p.page, reachedStart: p.reachesStart, sorted, timed, oldest, newest };
+    });
 }
 
 /**
  * Inspect whether `indexed` brackets both sides of an absent `[startNum, endNum]` range with a
  * higher listed neighbour strictly older than `RECENT_GAP_MS` (5 minutes), returning both
  * neighbours' creation seconds when confirmed or `null` otherwise.
- * @param {ReturnType<typeof indexRuns>} indexed
+ * @param {ReturnType<typeof buildAtomicPages>[number]} indexed
  * @param {number} startNum
  * @param {number} endNum
  * @param {number} nowMs
  * @returns {{ higherSec: number, lowerSec: number | null } | null}
  */
 function oldGapNeighbours(indexed, startNum, endNum, nowMs) {
-  if (!indexed || indexed.sorted.length === 0 || !(indexed.minNum < startNum)) return null;
+  if (!indexed || indexed.sorted.length === 0 || !(indexed.sorted[0].run_number < startNum)) return null;
   const higherIdx = indexed.sorted.findIndex(item => item.run_number > endNum);
   if (higherIdx <= 0) return null;
   const lower = indexed.sorted[higherIdx - 1];
@@ -242,9 +246,9 @@ function oldGapNeighbours(indexed, startNum, endNum, nowMs) {
   const higher = indexed.sorted[higherIdx];
   const neighbourCreatedMs = Date.parse(higher.created_at);
   if (!Number.isFinite(neighbourCreatedMs) || nowMs - neighbourCreatedMs <= RECENT_GAP_MS) return null;
-  const higherSec = createdSecond(higher);
+  const higherSec = runCreatedSecond(higher);
   if (higherSec === null) return null;
-  return { higherSec, lowerSec: createdSecond(lower) };
+  return { higherSec, lowerSec: runCreatedSecond(lower) };
 }
 
 /**
@@ -253,7 +257,7 @@ function oldGapNeighbours(indexed, startNum, endNum, nowMs) {
  * neighbour sits on an open same-second page edge where tied runs could spill onto an adjacent page.
  * @param {number} startNum
  * @param {number} endNum
- * @param {Array<ReturnType<typeof indexRuns> & { page: number, timed: boolean, oldest: number, newest: number }>} atomicPages
+ * @param {ReturnType<typeof buildAtomicPages>} atomicPages
  * @param {number} nowMs
  */
 function isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs) {
@@ -266,6 +270,158 @@ function isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs) {
     if (topSafe) return true;
   }
   return false;
+}
+
+/**
+ * Partition fetched workflow runs strictly between `resetAfterRun` and `runNumber` into eligible
+ * runs (first occurrence kept per run number) and ineligible run numbers.
+ * @param {any[]} fetchedRuns
+ * @param {{ resetAfterRun: number, runNumber: number, defaultBranch: string }} options
+ */
+function partitionListedRuns(fetchedRuns, { resetAfterRun, runNumber, defaultBranch }) {
+  /** @type {Map<number, any>} */
+  const eligibleByNumber = new Map();
+  /** @type {Set<number>} */
+  const ineligibleNumbers = new Set();
+  for (const run of fetchedRuns) {
+    const num = run.run_number;
+    if (!Number.isInteger(num) || num <= resetAfterRun || num >= runNumber) continue;
+    if (!isEligibleRun(run, defaultBranch)) {
+      ineligibleNumbers.add(num);
+      continue;
+    }
+    if (!eligibleByNumber.has(num)) eligibleByNumber.set(num, run);
+  }
+  return { eligibleByNumber, ineligibleNumbers };
+}
+
+/**
+ * Verify interval coverage across `(scanFloor, runNumber)` and collect any unconfirmed missing run
+ * numbers while respecting `BOUNDS.unresolved_runs`.
+ * @param {{
+ *   fetched: { runs: any[], pagesVerified: boolean, reachesStart: boolean },
+ *   floor: number,
+ *   scanFloor: number,
+ *   runNumber: number,
+ *   writtenNumbers: Set<number>,
+ *   eligibleByNumber: Map<number, any>,
+ *   ineligibleNumbers: Set<number>,
+ *   atomicPages: ReturnType<typeof buildAtomicPages>,
+ *   nowMs: number,
+ * }} options
+ * @returns {{ verified: boolean, reconciliationCeiling: number, unresolvedGaps: number[] }}
+ */
+function detectReconciliationGaps({ fetched, floor, scanFloor, runNumber, writtenNumbers, eligibleByNumber, ineligibleNumbers, atomicPages, nowMs }) {
+  const needsInterval = runNumber > scanFloor + 1;
+  const upperNeeded = runNumber - 1;
+  /** @type {Set<number>} */
+  const coveredInInterval = new Set();
+  if (needsInterval) {
+    for (const num of writtenNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+    for (const num of eligibleByNumber.keys()) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+    for (const num of ineligibleNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+  }
+  const intervalComplete = needsInterval && coveredInInterval.size === upperNeeded - scanFloor;
+
+  let verified = fetched.pagesVerified;
+  if (verified && needsInterval && !fetched.reachesStart && !intervalComplete && settledMinRunNumber(fetched.runs) > scanFloor) {
+    verified = false;
+  }
+
+  let reconciliationCeiling = verified ? runNumber : floor;
+  /** @type {number[]} */
+  const unresolvedGaps = [];
+  if (verified && needsInterval && !intervalComplete) {
+    let prev = scanFloor;
+    for (const next of [...[...coveredInInterval].sort((a, b) => a - b), upperNeeded + 1]) {
+      const gapStart = prev + 1;
+      const gapEnd = next - 1;
+      prev = next;
+      if (gapStart > gapEnd) continue;
+      if (isConfirmedDeletedGap(gapStart, gapEnd, atomicPages, nowMs)) continue;
+      if (unresolvedGaps.length + (gapEnd - gapStart + 1) > BOUNDS.unresolved_runs) {
+        if (gapStart - 1 > floor) {
+          reconciliationCeiling = gapStart - 1;
+        } else {
+          verified = false;
+          reconciliationCeiling = floor;
+          unresolvedGaps.length = 0;
+        }
+        break;
+      }
+      for (let num = gapStart; num <= gapEnd; num++) unresolvedGaps.push(num);
+    }
+  }
+
+  return { verified, reconciliationCeiling, unresolvedGaps };
+}
+
+/**
+ * Inspect one earlier eligible run's first attempt (and jobs when non-saved) to decide whether it
+ * is still incomplete, owed as a listed reconciliation entry, or cleanly settled.
+ * @param {{ githubClient: any, owner: string, repo: string, defaultBranch: string, run: any }} options
+ * @returns {Promise<{ completed: boolean, listed: import("./routing_history.cjs").ListedRun | null }>}
+ */
+async function inspectEarlierRun({ githubClient, owner, repo, defaultBranch, run }) {
+  let { status, conclusion } = run;
+  // The listing describes the latest attempt. Only the first attempt can owe a save.
+  if ((run.run_attempt || 1) > 1) {
+    const { data: firstAttempt } = await githubClient.rest.actions.getWorkflowRunAttempt({ owner, repo, run_id: run.id, attempt_number: 1 });
+    conclusion = firstAttempt.conclusion;
+    status = firstAttempt.status ?? (conclusion ? "completed" : null);
+  }
+  if (status !== "completed") {
+    return { completed: false, listed: null };
+  }
+  /** @type {import("./routing_history.cjs").ListedRun} */
+  const listed = { id: String(run.id), number: run.run_number, conclusion: conclusion || "unknown" };
+  let include = true;
+  if (!isSavedConclusion(listed.conclusion)) {
+    const jobs = await githubClient.paginate(githubClient.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: 1, per_page: 100 });
+    listed.agent_ran = jobs.some((/** @type {any} */ job) => job?.name === "agent" && job.conclusion !== "skipped" && Boolean(job.started_at));
+    const writer = jobs.find((/** @type {any} */ job) => job?.name === WRITER_JOB);
+    // Nothing is owed by a run compiled while adaptive routing was off or for a dry run
+    // (both omit the history job), or by a run whose history job succeeded. A zero-job
+    // startup failure is recorded as no_agent.
+    if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
+  }
+  if (include && !listed.agent_ran && run.event === "pull_request_target") {
+    // head_branch is the PR source, and GitHub may omit PR metadata altogether.
+    // Uncharged entries need a confirmed default base to age out a charge.
+    const prs = run.pull_requests;
+    include = Array.isArray(prs) && prs.length > 0 && prs.every(pr => pr?.base?.ref === defaultBranch);
+  }
+  return { completed: true, listed: include ? listed : null };
+}
+
+/**
+ * Resolve or retain previously tracked `unresolved_runs` that were not seen among eligible runs.
+ * @param {{
+ *   prevUnresolved: Iterable<number>,
+ *   eligibleByNumber: Map<number, any>,
+ *   resolved: Set<number>,
+ *   writtenNumbers: Set<number>,
+ *   ineligibleNumbers: Set<number>,
+ *   atomicPages: ReturnType<typeof buildAtomicPages>,
+ *   nowMs: number,
+ * }} options
+ * @returns {{ resolved: number[], unresolved: number[] }}
+ */
+function classifyAbsentUnresolved({ prevUnresolved, eligibleByNumber, resolved, writtenNumbers, ineligibleNumbers, atomicPages, nowMs }) {
+  /** @type {number[]} */
+  const newlyResolved = [];
+  /** @type {number[]} */
+  const stillUnresolved = [];
+  for (const num of prevUnresolved) {
+    if (eligibleByNumber.has(num) || resolved.has(num)) continue;
+    if (writtenNumbers.has(num) || ineligibleNumbers.has(num) || isConfirmedDeletedGap(num, num, atomicPages, nowMs)) {
+      // Written, ineligible, or confirmed old gap-only entries expire once an atomic unfiltered page brackets them absent.
+      newlyResolved.push(num);
+    } else {
+      stillUnresolved.push(num);
+    }
+  }
+  return { resolved: newlyResolved, unresolved: stillUnresolved };
 }
 
 /**
@@ -333,77 +489,23 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
     return { listing: [], reconciliation: { verified: false } };
   }
 
-  /** @type {Map<number, any>} */
-  const eligibleByNumber = new Map();
-  /** @type {Set<number>} */
-  const ineligibleNumbers = new Set();
-  for (const run of fetched.runs) {
-    const num = run.run_number;
-    if (!Number.isInteger(num) || num <= state.reset_after_run || num >= runNumber) continue;
-    if (!isEligibleRun(run, defaultBranch)) {
-      ineligibleNumbers.add(num);
-      continue;
-    }
-    if (!eligibleByNumber.has(num)) eligibleByNumber.set(num, run);
-  }
-
-  const upperNeeded = runNumber - 1;
-  /** @type {Set<number>} */
-  const coveredInInterval = new Set();
-  if (needsInterval) {
-    for (const num of writtenNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
-    for (const num of eligibleByNumber.keys()) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
-    for (const num of ineligibleNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
-  }
-  const intervalComplete = needsInterval && coveredInInterval.size === upperNeeded - scanFloor;
-
-  let verified = fetched.pagesVerified;
-  if (verified && needsInterval && !fetched.reachesStart && !intervalComplete && settledMinRunNumber(fetched.runs) > scanFloor) {
-    verified = false;
-  }
-
-  const atomicPages = fetched.pages
-    .filter(p => p.valid && p.runs.length > 0)
-    .map(p => {
-      let oldest = Infinity;
-      let newest = -Infinity;
-      let timed = true;
-      for (const run of p.runs) {
-        const sec = createdSecond(run);
-        if (sec === null) {
-          timed = false;
-        } else {
-          if (sec < oldest) oldest = sec;
-          if (sec > newest) newest = sec;
-        }
-      }
-      return { ...indexRuns(p.runs, p.reachesStart), page: p.page, timed, oldest, newest };
-    });
-
-  let reconciliationCeiling = verified ? runNumber : floor;
-  /** @type {number[]} */
-  const unresolvedGaps = [];
-  if (verified && needsInterval && !intervalComplete) {
-    let prev = scanFloor;
-    for (const next of [...[...coveredInInterval].sort((a, b) => a - b), upperNeeded + 1]) {
-      const gapStart = prev + 1;
-      const gapEnd = next - 1;
-      prev = next;
-      if (gapStart > gapEnd) continue;
-      if (isConfirmedDeletedGap(gapStart, gapEnd, atomicPages, nowMs)) continue;
-      if (unresolvedGaps.length + (gapEnd - gapStart + 1) > BOUNDS.unresolved_runs) {
-        if (gapStart - 1 > floor) {
-          reconciliationCeiling = gapStart - 1;
-        } else {
-          verified = false;
-          reconciliationCeiling = floor;
-          unresolvedGaps.length = 0;
-        }
-        break;
-      }
-      for (let num = gapStart; num <= gapEnd; num++) unresolvedGaps.push(num);
-    }
-  }
+  const { eligibleByNumber, ineligibleNumbers } = partitionListedRuns(fetched.runs, {
+    resetAfterRun: state.reset_after_run,
+    runNumber,
+    defaultBranch,
+  });
+  const atomicPages = buildAtomicPages(fetched.pages);
+  const { verified, reconciliationCeiling, unresolvedGaps } = detectReconciliationGaps({
+    fetched,
+    floor,
+    scanFloor,
+    runNumber,
+    writtenNumbers,
+    eligibleByNumber,
+    ineligibleNumbers,
+    atomicPages,
+    nowMs,
+  });
 
   const listing = [];
   /** @type {Set<number>} */
@@ -422,36 +524,12 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
       continue;
     }
     try {
-      let { status, conclusion } = run;
-      // The listing describes the latest attempt. Only the first attempt can owe a save.
-      if ((run.run_attempt || 1) > 1) {
-        const { data: firstAttempt } = await githubClient.rest.actions.getWorkflowRunAttempt({ owner, repo, run_id: run.id, attempt_number: 1 });
-        conclusion = firstAttempt.conclusion;
-        status = firstAttempt.status ?? (conclusion ? "completed" : null);
-      }
-      if (status !== "completed") {
+      const inspected = await inspectEarlierRun({ githubClient, owner, repo, defaultBranch, run });
+      if (!inspected.completed) {
         unresolved.add(num);
         continue;
       }
-      /** @type {import("./routing_history.cjs").ListedRun} */
-      const listed = { id, number: num, conclusion: conclusion || "unknown" };
-      let include = true;
-      if (!isSavedConclusion(listed.conclusion)) {
-        const jobs = await githubClient.paginate(githubClient.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: 1, per_page: 100 });
-        listed.agent_ran = jobs.some((/** @type {any} */ job) => job?.name === "agent" && job.conclusion !== "skipped" && Boolean(job.started_at));
-        const writer = jobs.find((/** @type {any} */ job) => job?.name === WRITER_JOB);
-        // Nothing is owed by a run compiled while adaptive routing was off or for a dry run
-        // (both omit the history job), or by a run whose history job succeeded. A zero-job
-        // startup failure is recorded as no_agent.
-        if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
-      }
-      if (include && !listed.agent_ran && run.event === "pull_request_target") {
-        // head_branch is the PR source, and GitHub may omit PR metadata altogether.
-        // Uncharged entries need a confirmed default base to age out a charge.
-        const prs = run.pull_requests;
-        include = Array.isArray(prs) && prs.length > 0 && prs.every(pr => pr?.base?.ref === defaultBranch);
-      }
-      if (include) listing.push(listed);
+      if (inspected.listed) listing.push(inspected.listed);
       if (isTrackedUnresolved) resolved.add(num);
     } catch (error) {
       // Keep this run unresolved so a per-run API failure does not discard other resolved runs or verified coverage.
@@ -460,17 +538,9 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
     }
   }
 
-  for (const num of prevUnresolved) {
-    if (eligibleByNumber.has(num) || resolved.has(num)) continue;
-    if (writtenNumbers.has(num) || ineligibleNumbers.has(num)) {
-      resolved.add(num);
-    } else if (isConfirmedDeletedGap(num, num, atomicPages, nowMs)) {
-      // Expire confirmed old gap-only entries once a single atomic unfiltered page covering both sides shows them absent.
-      resolved.add(num);
-    } else {
-      unresolved.add(num);
-    }
-  }
+  const absent = classifyAbsentUnresolved({ prevUnresolved, eligibleByNumber, resolved, writtenNumbers, ineligibleNumbers, atomicPages, nowMs });
+  for (const num of absent.resolved) resolved.add(num);
+  for (const num of absent.unresolved) unresolved.add(num);
 
   return {
     listing,
@@ -481,6 +551,69 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
       resolved: [...resolved].sort((a, b) => a - b),
     },
   };
+}
+
+/**
+ * Annotate the current run's line returned by `applyRun` with bound receipt metadata, judge
+ * answers, and error categories without mutating the reducer output.
+ * @param {{
+ *   lines: import("./routing_history.cjs").RunLine[],
+ *   runEvidence: import("./routing_history.cjs").RunEvidence,
+ *   errors?: string[],
+ * }} options
+ * @returns {import("./routing_history.cjs").RunLine[]}
+ */
+function annotateRecordedLines({ lines, runEvidence, errors }) {
+  const runId = runEvidence.run.id;
+  const receipt = runEvidence.receipt ?? null;
+  let annotatedOwn = false;
+  return lines.map(entry => {
+    if (annotatedOwn || entry.run !== runId) return entry;
+    annotatedOwn = true;
+    if (entry.note === "before_reset" || entry.note === "older_definition") return entry;
+    /** @type {Partial<import("./routing_history.cjs").RunLine>} */
+    const extra = {};
+    const isBound = receiptBound(receipt, runEvidence) || (runEvidence.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
+    if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
+      extra.reason = receipt.reason;
+      const cap = receipt.concurrency?.capacity;
+      if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) extra.capacity = cap;
+    }
+    if (entry.outcome === "success" && runEvidence.quality) extra.quality = runEvidence.quality;
+    if (entry.outcome === "failure") {
+      if (runEvidence.environment) extra.environment = runEvidence.environment;
+      if (errors) extra.errors = errors;
+    }
+    return Object.keys(extra).length > 0 ? { ...entry, ...extra } : entry;
+  });
+}
+
+/**
+ * Collect notable reconciliation and state transition anomalies between the previous and next
+ * history states for log lines and the step summary.
+ * @param {{
+ *   prevState: HistoryState,
+ *   nextState: HistoryState,
+ *   lines: import("./routing_history.cjs").RunLine[],
+ *   reconciliation: import("./routing_history.cjs").ReconciliationCoverage,
+ *   scope: string,
+ * }} options
+ * @returns {string[]}
+ */
+function collectTransitionAnomalies({ prevState, nextState, lines, reconciliation, scope }) {
+  /** @type {string[]} */
+  const anomalies = [];
+  if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
+  const unsavedCount = lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
+  if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
+  if (prevState.unexplained < 2 && nextState.unexplained >= 2) anomalies.push(`unexplained reached ${nextState.unexplained} (exploration paused)`);
+  else if (prevState.unexplained >= 2 && nextState.unexplained < 2) {
+    anomalies.push(`unexplained dropped to ${nextState.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
+  }
+  const prevIncumbent = prevState.scopes[scope]?.incumbent ?? null;
+  const nextIncumbent = nextState.scopes[scope]?.incumbent ?? null;
+  if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
+  return anomalies;
 }
 
 /** @param {string} serverUrl */
@@ -588,36 +721,12 @@ async function main(options = {}) {
       reconciliation,
     };
     const result = applyRun(history.state, history.runs, runEvidence);
-    const ownLine = result.lines.find(entry => entry.run === runId);
-    const receipt = evidence.receipt ?? null;
-    if (ownLine && ownLine.note !== "before_reset" && ownLine.note !== "older_definition") {
-      const isBound = receiptBound(receipt, runEvidence) || (config.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
-      if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
-        ownLine.reason = receipt.reason;
-        const cap = receipt.concurrency?.capacity;
-        if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) ownLine.capacity = cap;
-      }
-      if (ownLine.outcome === "success" && evidence.quality) ownLine.quality = evidence.quality;
-      if (ownLine.outcome === "failure") {
-        if (evidence.environment) ownLine.environment = evidence.environment;
-        if (evidence.errors) ownLine.errors = evidence.errors;
-      }
-    }
-    const anomalies = [];
-    if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
-    const unsavedCount = result.lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
-    if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
-    if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
-    else if (history.state.unexplained >= 2 && result.state.unexplained < 2) {
-      anomalies.push(`unexplained dropped to ${result.state.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
-    }
-    const prevIncumbent = history.state.scopes[config.scope]?.incumbent ?? null;
-    const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;
-    if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
-    recorded = result.lines;
-    if (result.lines.length > 0) {
+    const annotatedLines = annotateRecordedLines({ lines: result.lines, runEvidence, errors: evidence.errors });
+    const anomalies = collectTransitionAnomalies({ prevState: history.state, nextState: result.state, lines: annotatedLines, reconciliation, scope: config.scope });
+    recorded = annotatedLines;
+    if (annotatedLines.length > 0) {
       committedAnomalies = anomalies;
-      commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...result.lines]), runId);
+      commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...annotatedLines]), runId);
       return true;
     }
     committedAnomalies = [];
@@ -709,4 +818,14 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
   return lines.join("\n") + "\n";
 }
 
-module.exports = { checkoutHistoryBranch, formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory };
+module.exports = {
+  annotateRecordedLines,
+  checkoutHistoryBranch,
+  collectTransitionAnomalies,
+  formatRunSummary,
+  ineligibility,
+  listRuns,
+  main,
+  readConfig,
+  readHistory,
+};
