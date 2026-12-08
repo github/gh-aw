@@ -675,6 +675,18 @@ describe("Safe Output Handler Manager", () => {
       expect(global.core.info).toHaveBeenCalledWith(expect.stringContaining("gh workflow run agentics-maintenance.yml --repo github/gh-aw -f operation=safe_outputs -f run_url=https://github.com/github/gh-aw/actions/runs/45285172830"));
     });
 
+    it.each([
+      ["contract_patch_size", false],
+      ["ERR_API", true],
+    ])("keeps only proven contract codes from failed code handlers (%s)", async (errorCode, replayable) => {
+      const handler = async () => ({ success: false, errorCode, error: rateLimited.error });
+      const { results } = await processMessages(new Map([["create_pull_request", handler]]), [{ type: "create_pull_request" }]);
+      expect(results[0].errorCode).toBe(replayable ? undefined : errorCode);
+      logSafeOutputReplayHint(results);
+      if (replayable) expect(global.core.info).toHaveBeenCalledWith(replayCommand);
+      else expect(global.core.info).not.toHaveBeenCalledWith(replayCommand);
+    });
+
     it("includes the host in the repository selector for GitHub Enterprise Server", () => {
       global.context.serverUrl = "https://ghes.example.com";
 

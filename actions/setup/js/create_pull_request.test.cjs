@@ -2406,6 +2406,7 @@ ${diffs}
     const result = await handler({ title: "Test PR", body: "", branch: "should-reject-files-outside-the-allowed-files-allowlist" }, {});
 
     expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_file_protection");
     expect(result.error).toContain("outside the allowed-files list");
     expect(result.execution_trace).toBe("init_deny_fail");
     expect(result.error).toContain("src/index.js");
@@ -3563,6 +3564,7 @@ describe("create_pull_request - base branch override policy", () => {
     const result = await handler({ title: "Test PR", body: "Test body", base: "main" }, {});
 
     expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_target_branch");
     expect(result.error).toContain("Base branch override 'main' is not allowed");
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("does not match allowed patterns"));
   });
@@ -5645,6 +5647,7 @@ describe("create_pull_request - stacked pull requests", () => {
     const result = await handler({ title: "Test PR", body: "Test body", repo: "other-owner/other-repo", base: "release/1.0" }, {});
 
     expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_target_repo");
     expect(result.error).toContain("is not in the allowed-repos list");
     // The base-branch existence check must never run against an unvalidated repo.
     expect(global.github.rest.repos.getBranch).not.toHaveBeenCalled();

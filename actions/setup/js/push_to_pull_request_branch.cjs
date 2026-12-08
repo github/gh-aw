@@ -25,7 +25,7 @@ const { detectForkPR, checkBranchPushable } = require("./pr_helpers.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo } = require("./repo_helpers.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { checkFileProtection, checkFileProtectionPostApply } = require("./manifest_file_helpers.cjs");
-const { ERR_SYSTEM, POLICY_FILE_PROTECTION_DENIED_REASON_CODE } = require("./error_codes.cjs");
+const { ERR_SYSTEM, POLICY_FILE_PROTECTION_DENIED_REASON_CODE, SAFE_OUTPUT_CONTRACT } = require("./error_codes.cjs");
 const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
 const { buildProtectedFileBlocks, getPromptPath } = require("./messages_core.cjs");
 const { withGitHubHostToken } = require("./git_auth_helpers.cjs");
@@ -610,7 +610,7 @@ async function main(config = {}) {
     const repoResult = resolveAndValidateRepo(message, defaultTargetRepo, allowedRepos, "push to PR branch");
     if (!repoResult.success) {
       trace("repo");
-      return { success: false, error: repoResult.error };
+      return repoResult;
     }
     const itemRepo = repoResult.repo;
     const repoParts = repoResult.repoParts;
@@ -730,7 +730,7 @@ async function main(config = {}) {
     let protectedFilesForFallback = [];
     /**
      * @param {string} patchContent
-     * @returns {{ error: { success: boolean, error: string, skipped?: boolean, reasonCode?: string } | null, fallbackFiles: string[] }}
+     * @returns {{ error: { success: boolean, error: string, skipped?: boolean, reasonCode?: string, errorCode?: string } | null, fallbackFiles: string[] }}
      */
     function validatePatch(patchContent) {
       const fallbackFiles = [];
@@ -768,7 +768,7 @@ async function main(config = {}) {
         if (sizeForCheckKb > maxSizeKb) {
           trace("size");
           const msg = `Patch size (${sizeForCheckKb} KB) exceeds maximum allowed size (${maxSizeKb} KB)${mergedBaseBaselineHint}`;
-          return { error: { success: false, error: msg }, fallbackFiles };
+          return { error: { success: false, errorCode: SAFE_OUTPUT_CONTRACT.PATCH_SIZE, error: msg }, fallbackFiles };
         }
 
         core.info("Patch size validation passed");
@@ -786,7 +786,7 @@ async function main(config = {}) {
               ? `Cannot push to pull request branch: patch modifies files outside the allowed-files list (${filesStr}). Add the files to the allowed-files configuration field or remove them from the patch.`
               : `Cannot push to pull request branch: patch modifies protected files (${filesStr}). Add them to the allowed-files configuration field or set protected-files: fallback-to-issue to create a review issue instead.`;
           core.warning(msg);
-          return { error: { success: false, skipped: true, reasonCode: POLICY_FILE_PROTECTION_DENIED_REASON_CODE, error: msg }, fallbackFiles };
+          return { error: { success: false, skipped: true, reasonCode: POLICY_FILE_PROTECTION_DENIED_REASON_CODE, errorCode: SAFE_OUTPUT_CONTRACT.FILE_PROTECTION, error: msg }, fallbackFiles };
         }
         if (protection.action === "fallback") {
           trace("fall");
@@ -812,7 +812,7 @@ async function main(config = {}) {
       switch (ifNoChanges) {
         case "error":
           trace("nerr");
-          return { success: false, error: "No changes to push - failing as configured by if-no-changes: error" };
+          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.EMPTY_PATCH, error: "No changes to push - failing as configured by if-no-changes: error" };
         case "ignore":
           trace("ignr");
           return { success: false, error: msg, skipped: true };
@@ -1422,7 +1422,7 @@ async function main(config = {}) {
                     ? `Cannot push to pull request branch: bundle modifies files outside the allowed-files list (${filesStr}). Add the files to the allowed-files configuration field or remove them from the bundle.`
                     : `Cannot push to pull request branch: bundle modifies protected files (${filesStr}). Add them to the allowed-files configuration field or set protected-files: fallback-to-issue to create a review issue instead.`;
                 core.warning(msg);
-                return { success: false, skipped: true, reasonCode: POLICY_FILE_PROTECTION_DENIED_REASON_CODE, error: msg };
+                return { success: false, skipped: true, reasonCode: POLICY_FILE_PROTECTION_DENIED_REASON_CODE, errorCode: SAFE_OUTPUT_CONTRACT.FILE_PROTECTION, error: msg };
               }
               if (bundleProtection.action === "fallback") {
                 trace("bfbk");
@@ -1596,7 +1596,7 @@ async function main(config = {}) {
             core.error(msg);
             // Reset to pre-apply state
             await exec.exec("git", ["reset", "--hard", rangeBaseRef], baseGitOpts);
-            return { success: false, error: msg };
+            return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.FILE_PROTECTION, error: msg };
           }
           if (postApplyProtection.action === "fallback") {
             trace("afbk");
@@ -1613,7 +1613,7 @@ async function main(config = {}) {
             trace("blob");
             const msg = `Changed content size (${changedBlobSizeKb} KB) exceeds maximum allowed size (${maxSizeKb} KB)${mergedBaseBaselineHint}`;
             await exec.exec("git", ["reset", "--hard", rangeBaseRef], baseGitOpts);
-            return { success: false, error: msg };
+            return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.PATCH_SIZE, error: msg };
           }
         }
       }
@@ -1992,7 +1992,7 @@ async function main(config = {}) {
       switch (ifNoChanges) {
         case "error":
           trace("nerr");
-          return { success: false, error: "No changes to apply - failing as configured by if-no-changes: error" };
+          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.EMPTY_PATCH, error: "No changes to apply - failing as configured by if-no-changes: error" };
         case "ignore":
           trace("ignr");
           // Silent success

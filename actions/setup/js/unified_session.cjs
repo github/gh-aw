@@ -15,7 +15,7 @@ const { sessionTimestamp, orderSessionSources } = require("./unified_session_ord
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
 const { estimateBaseline, projectModelConfig } = require("./routing_analytics.cjs");
-const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict } = require("./routing_observation.cjs");
+const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
@@ -28,6 +28,8 @@ const SESSION_FILE_FORMAT_VERSION = 1;
 /** @typedef {{directory?: string}} StructuralDiffInput */
 // The conclusion's sanitized detection result; only it carries a trusted conclusion reason.
 const DETECTION_RESULT_PATH = "usage/detection/detection_result.json";
+const SAFE_OUTPUT_REPORT_PATH = "safe-output-errors.json";
+const SAFE_OUTPUT_EXECUTIONS_PATH = "safe-output-executions.jsonl";
 const UPSTREAM_ERROR_REQUEST_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /** @param {any} data @returns {string | undefined} */
@@ -220,12 +222,10 @@ function parseEngineSession(content, engine, options = {}) {
  * (T-UAS-094). A run that was not routed, or whose agent never made a request,
  * has none.
  * @param {SessionSource[]} sources
- * @param {unknown} subAgentModels aw_info.sub_agent_models
- * @param {unknown} output agent_output.json
- * @param {boolean} [fallbackRefused=false] minimal refusal indicator used only when no agent conversation source is present
+ * @param {{subAgentModels: unknown, output: unknown, fallbackRefused: boolean, safeOutputEvidence: (name: string) => unknown[]}} options
  * @returns {import("./types/unified_session").RoutingObservationData | undefined}
  */
-function observeRoutedRun(sources, subAgentModels, output, fallbackRefused = false) {
+function observeRoutedRun(sources, { subAgentModels, output, fallbackRefused, safeOutputEvidence }) {
   /** @param {string} component @param {string | undefined} phase @param {string} type */
   const eventsOf = (component, phase, type) => sources.filter(source => source.component === component && (phase === undefined || source.phase === phase)).flatMap(source => source.events.filter(event => event.type === type));
   /** @param {string} type */
@@ -240,10 +240,13 @@ function observeRoutedRun(sources, subAgentModels, output, fallbackRefused = fal
   const startup = harness?.startupAttemptResults?.at(-1);
   const jobResults = eventsOf("workflow", "conclusion", "workflow.job_result");
   const agentResult = jobResults.find(event => event.data?.jobId === "agent")?.data?.result;
+  const safeOutputsResult = jobResults.find(event => event.data?.jobId === "safe_outputs")?.data?.result;
   const detectionJob = jobResults.find(event => event.data?.jobId === "detection")?.data?.result;
   return routingOutcome({
     pair: run.pair,
     agentResult: typeof agentResult === "string" ? agentResult : undefined,
+    safeOutputsResult: typeof safeOutputsResult === "string" ? safeOutputsResult : undefined,
+    safeOutputsContractRejected: safeOutputsResult === "failure" && safeOutputsContractRejected(safeOutputEvidence(SAFE_OUTPUT_REPORT_PATH), safeOutputEvidence(SAFE_OUTPUT_EXECUTIONS_PATH)),
     harness: attempt ? { outcome: attempt.outcome, failureClasses: Array.isArray(attempt.failureClasses) ? attempt.failureClasses : [] } : undefined,
     startupFailed: !attempt && startup?.outcome === "failure",
     execution: { categories: Array.isArray(execution?.categories) ? execution.categories : [], errorCodes: Array.isArray(execution?.errorCodes) ? execution.errorCodes : [] },
@@ -961,8 +964,8 @@ function collectUnifiedSession({
     [["agent/awf-routing-outcome.json"], "agent", "agent", "model_routing.outcome"],
     [["safeoutputs.jsonl"], "safe_output", "agent", "safe_output.request"],
     [["safe-output-items.jsonl"], "safe_output", "safe_outputs", "safe_output.result"],
-    [["safe-output-executions.jsonl"], "safe_output", "safe_outputs", "safe_output.execution"],
-    [["safe-output-errors.json"], "safe_output", "safe_outputs", "safe_output.error"],
+    [[SAFE_OUTPUT_EXECUTIONS_PATH], "safe_output", "safe_outputs", "safe_output.execution"],
+    [[SAFE_OUTPUT_REPORT_PATH], "safe_output", "safe_outputs", "safe_output.error"],
     [["experiments/state.jsonl", "usage/experiment/state.jsonl"], "experiment", "activation", "experiment.state"],
     [["experiments/state.json", "usage/experiment/state.json"], "experiment", "activation", "experiment.state"],
     [["experiments/assignments.json", "usage/experiment/assignments.json"], "experiment", "activation", "experiment.assignment"],
@@ -1315,7 +1318,9 @@ function collectUnifiedSession({
         }
       }
     }
-    const observation = observeRoutedRun(sources, runInfo?.sub_agent_models, outputFile ? records(outputFile)[0] : undefined, fallbackRefused);
+    const safeOutputEvidence = name =>
+      incompleteSources.has(path.join(rootDir, name)) ? [] : (sources.find(source => source.component === "safe_output" && source.phase === "safe_outputs" && source.path === name)?.events.map(event => event.data) ?? []);
+    const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, safeOutputEvidence });
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
   }
   const memorySaves = require("./memory_save_results.cjs").readMemorySaveResults(memorySaveResults);

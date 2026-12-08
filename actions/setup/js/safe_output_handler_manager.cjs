@@ -14,8 +14,8 @@ const { normalizeSafeOutputConfig } = require("./safe_output_names.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { isRateLimitError } = require("./error_recovery.cjs");
 const { getStalePullRequestReason } = require("./pr_lifecycle.cjs");
-const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION, SAFE_OUTPUT_E007, SAFE_OUTPUT_E099 } = require("./error_codes.cjs");
-const { classifySafeOutputResult, computeSafeOutputsStatus, isFailedProcessingResult } = require("./safe_outputs_status.cjs");
+const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION, SAFE_OUTPUT_E007, SAFE_OUTPUT_E099, isSafeOutputContractError } = require("./error_codes.cjs");
+const { classifySafeOutputResult, computeSafeOutputsStatus, isFailedProcessingResult, isReportOnlyFailureType } = require("./safe_outputs_status.cjs");
 const { buildSafeOutputDependencyPlan, checkSafeOutputDependencies } = require("./safe_output_dependencies.cjs");
 const { projectSafeOutputData, finalizeBufferedReviewExecutions, withSafeOutputInvocation, currentSafeOutputInvocation, projectAuthorization } = require("./safe_output_execution.cjs");
 const { hasUnresolvedTemporaryIds, replaceTemporaryIdReferences, replaceArtifactUrlReferences, normalizeTemporaryId, isTemporaryId, resolveIssueNumber, resolveNumberFromTemporaryId } = require("./temporary_id.cjs");
@@ -1219,9 +1219,6 @@ function skipReviewResultsForPR(results, repo, prNumber, skipReason) {
   }
 }
 
-/** Types whose failures are surfaced as warnings rather than failing the safe_outputs job. */
-const REPORT_ONLY_FAILURE_TYPES = new Set(["assign_to_agent", "upload_artifact", "upload_code_coverage"]);
-
 /**
  * Determine whether a failed result should be reported without failing the safe_outputs job.
  * Agent assignment can fail after other safe outputs already succeeded, so those failures
@@ -1233,7 +1230,7 @@ const REPORT_ONLY_FAILURE_TYPES = new Set(["assign_to_agent", "upload_artifact",
  * @returns {boolean}
  */
 function isReportOnlyFailureResult(result) {
-  return isFailedProcessingResult(result) && !!(result?.type && REPORT_ONLY_FAILURE_TYPES.has(result.type));
+  return isFailedProcessingResult(result) && isReportOnlyFailureType(result?.type);
 }
 
 /**
@@ -1244,8 +1241,8 @@ function isReportOnlyFailureResult(result) {
  */
 function partitionFailureResults(results) {
   const failedResults = results.filter(isFailedProcessingResult);
-  const reportOnlyFailures = failedResults.filter(r => REPORT_ONLY_FAILURE_TYPES.has(r?.type ?? ""));
-  const fatalFailures = failedResults.filter(r => !REPORT_ONLY_FAILURE_TYPES.has(r?.type ?? ""));
+  const reportOnlyFailures = failedResults.filter(r => isReportOnlyFailureType(r?.type));
+  const fatalFailures = failedResults.filter(r => !isReportOnlyFailureType(r?.type));
   return { fatalFailures, reportOnlyFailures };
 }
 
@@ -2031,7 +2028,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
           messageIndex: i,
           success: false,
           error: errorMsg,
-          ...projectSafeOutputData({ execution_trace: result.execution_trace }),
+          ...projectSafeOutputData({ execution_trace: result.execution_trace, errorCode: CODE_PUSH_TYPES.has(messageType) && isSafeOutputContractError(result.errorCode) ? result.errorCode : undefined }),
           ...(messageType === "merge_pull_request" ? { result: projectMergeFailure(result) } : result.operation_outcome === "indeterminate" ? { result: { operation_outcome: "indeterminate" } } : {}),
         });
         // Track code-push failures for later comment annotations and conclusion reporting.
@@ -2261,7 +2258,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
                 success: false,
                 deferred: false,
                 error: errorMsg,
-                ...projectSafeOutputData({ execution_trace: result.execution_trace }),
+                ...projectSafeOutputData({ execution_trace: result.execution_trace, errorCode: CODE_PUSH_TYPES.has(deferred.type) && isSafeOutputContractError(result.errorCode) ? result.errorCode : undefined }),
                 result: deferred.type === "merge_pull_request" ? projectMergeFailure(result) : { ...result, success: false, deferred: false, error: errorMsg },
               };
             }
@@ -2801,7 +2798,7 @@ function recordSafeOutputFailure(report) {
 /**
  * Whether a fatal failure is a rate-limit failure that exhausted its retries.
  * Rate-limited requests are rejected before any side effect is applied, so replaying them is safe.
- * Manager-classified failures (dependency, budget, threat, claim) carry an errorCode and are never replayable.
+ * Structured manager and contract rejections carry an errorCode and are never replayable.
  * @param {any} result
  * @returns {boolean}
  */

@@ -10,6 +10,8 @@
  */
 
 const { attributeRequest, matchesDeclaredSubAgent, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
+const { SAFE_OUTPUT_E099, isSafeOutputContractError } = require("./error_codes.cjs");
+const { isReportOnlyFailureType } = require("./safe_outputs_status.cjs");
 
 /** @typedef {import("./types/unified_session").RoutingObservationData} RoutingObservationData */
 /** @typedef {import("./types/unified_session").RoutingSkipReason} RoutingSkipReason */
@@ -19,6 +21,8 @@ const { attributeRequest, matchesDeclaredSubAgent, routedRequests, usageConflict
  * @typedef {object} RunEvidence
  * @property {"match" | "mismatch" | "unknown"} pair whether the agent's requests ran the selected pair
  * @property {string | undefined} agentResult
+ * @property {string} [safeOutputsResult]
+ * @property {boolean} [safeOutputsContractRejected]
  * @property {{outcome?: string, failureClasses: string[]} | undefined} harness the final harness attempt
  * @property {boolean} startupFailed
  * @property {{categories: string[], errorCodes: Array<string | number>}} execution
@@ -179,6 +183,22 @@ function summarizeAgentOutput(value) {
 }
 
 /**
+ * E099 is written on normal fatal completion, not when the manager crashes.
+ * Match the complete fatal report against failed executions, ignoring report-only items.
+ * @param {unknown[]} reports
+ * @param {unknown[]} executions
+ */
+function safeOutputsContractRejected(reports, executions) {
+  const [report] = reports;
+  if (reports.length !== 1 || !isRecord(report) || report.status !== "failure" || report.errorCode !== SAFE_OUTPUT_E099 || !Array.isArray(report.failures) || !report.failures.length) return false;
+  const fatal = executions.filter(isRecord).filter(item => item.status === "failed" && !isReportOnlyFailureType(item.type));
+  if (fatal.length !== report.failures.length || fatal.some(item => item.staged !== false || item.operation_outcome === "indeterminate")) return false;
+  const reported = report.failures.map(item => (isRecord(item) && typeof item.type === "string" && isSafeOutputContractError(item.errorCode) ? `${item.type}:${item.errorCode}` : undefined)).sort();
+  const executed = fatal.map(item => `${item.type}:${item.errorCode}`).sort();
+  return reported.every((key, index) => key !== undefined && key === executed[index]);
+}
+
+/**
  * Threat detection's verdict: a threat found, a result it could not reach, or
  * clean. A run without detection results is clean.
  * @param {unknown[]} results detection.result data
@@ -201,7 +221,7 @@ function limitReached(e) {
 
 /** @param {RunEvidence} e */
 function cancelled(e) {
-  return e.agentResult === "cancelled" || e.harness?.outcome === "cancelled" || (e.harness?.failureClasses ?? []).some(value => CANCELLED_CLASSES.has(value));
+  return e.agentResult === "cancelled" || e.safeOutputsResult === "cancelled" || e.harness?.outcome === "cancelled" || (e.harness?.failureClasses ?? []).some(value => CANCELLED_CLASSES.has(value));
 }
 
 /** @param {RunEvidence} e */
@@ -257,14 +277,17 @@ function routingOutcome(e) {
   const skip = reason => ({ outcome: "skip", reason });
   const { output } = e;
   const outputValid = output !== undefined && output.errors === 0 && !output.agentIncomplete && output.failureCause === undefined && output.terminal.length > 0;
-  const success = e.agentResult === "success" && outputValid && e.detection === "clean";
+  const agentPhaseSucceeded = e.agentResult === "success" && outputValid && e.detection === "clean";
   if (cancelled(e)) return skip("cancelled");
-  if (!success && infrastructure(e)) return skip("infrastructure");
-  if (!success && rateLimited(e)) return skip("rate_limited");
+  if (!agentPhaseSucceeded && infrastructure(e)) return skip("infrastructure");
+  if (!agentPhaseSucceeded && rateLimited(e)) return skip("rate_limited");
   if (e.pair !== "match") return skip(e.pair === "mismatch" ? "pair_mismatch" : "unknown_evidence");
   // Output that threat detection flagged is not evidence about the model.
   if (e.detection === "threat") return skip("unknown_evidence");
-  if (success) return { outcome: "success" };
+  if (agentPhaseSucceeded) {
+    if (e.safeOutputsResult !== "failure") return { outcome: "success" };
+    return e.safeOutputsContractRejected ? { outcome: "failure" } : skip("infrastructure");
+  }
   if (behavioralFailure(e) || (output !== undefined && (output.errors > 0 || output.failureCause === "missing_terminal_safe_output"))) return { outcome: "failure" };
   return skip("unknown_evidence");
 }
@@ -272,6 +295,7 @@ function routingOutcome(e) {
 module.exports = {
   routedRun,
   summarizeAgentOutput,
+  safeOutputsContractRejected,
   detectionVerdict,
   routingOutcome,
 };

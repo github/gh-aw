@@ -1442,14 +1442,14 @@ a broad pattern. Other declared sub-agent deviations are ignored.
 | `outcome` | `success`, `failure`, or `skip`. |
 | `reason` | Present only with `skip`: `cancelled`, `infrastructure`, `rate_limited`, `pair_mismatch`, or `unknown_evidence`. |
 
-A run succeeded when the agent job succeeded, its validated safe outputs include at
+The agent phase succeeded when the agent job succeeded, its validated safe outputs include at
 least one terminal output (a valid `noop` counts; a continuation request does not)
 with no validation errors and no incomplete report, and threat detection, if it
 ran, reached a clean result. Rules apply in order:
 
-1. `skip` with `cancelled` when the agent job or its final harness attempt was
-   cancelled, including an attempt classed as cancelled or timed out.
-2. For a run that did not succeed, `skip` with `infrastructure` for platform
+1. `skip` with `cancelled` when the agent job, its final harness attempt, or the
+   `safe_outputs` job was cancelled, including an attempt classed as cancelled or timed out.
+2. For a run whose agent phase did not succeed, `skip` with `infrastructure` for platform
    failures: startup failures, interrupted harness attempts, crash signals, engine
    outages and timeouts, a safe-output gateway that registered no tools,
    authentication and policy rejections (including `model_policy_violation`),
@@ -1469,12 +1469,18 @@ ran, reached a clean result. Rules apply in order:
    `invocation_cap_exceeded`, still skip as `rate_limited`. An incomplete report
    whose reason claims an infrastructure error is neither the agent's own report
    nor platform evidence, because runtimes use that reason for budgets and
-   rate-limit waits too and the agent can file it. A run that succeeded is not
-   re-examined for transient errors it recovered from.
+   rate-limit waits too and the agent can file it. A successful agent phase is not
+   re-examined for transient errors it recovered from, even if applying outputs later failed.
 3. `skip` with `pair_mismatch` when an agent request ran another model or effort,
    and `skip` with `unknown_evidence` when the requests cannot be attributed.
 4. `skip` with `unknown_evidence` when threat detection flagged the output.
-5. `success` for a run that succeeded.
+5. If the agent phase succeeded, `success` when `safe_outputs` was absent, skipped, or
+   succeeded. If `safe_outputs` failed, `failure` only when a normal fatal completion
+   report and matching per-item execution evidence establish that every job-fatal
+   failure was a deterministic local contract rejection, such as modifying files
+   outside `allowed-files`. Otherwise `skip` with `infrastructure`, including
+   platform or mixed failures, a manager or setup crash, and missing or partial
+   evidence. Report-only item failures do not affect the verdict.
 6. `failure` when the agent reported that it could not finish or exhausted its
    prompt, the main conversation recorded a refusal or content filter and the run
    left no terminal output, the selected pair reached a step, token, credit, or

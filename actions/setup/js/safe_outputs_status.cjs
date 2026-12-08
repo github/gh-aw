@@ -4,6 +4,13 @@
  * @typedef {"delegated"|"cancelled"|"deferred"|"skipped"|"warning"|"success"|"failed"} SafeOutputOutcome
  */
 
+const REPORT_ONLY_FAILURE_TYPES = new Set(["assign_to_agent", "upload_artifact", "upload_code_coverage"]);
+
+/** @param {unknown} type */
+function isReportOnlyFailureType(type) {
+  return typeof type === "string" && REPORT_ONLY_FAILURE_TYPES.has(type);
+}
+
 /**
  * Read an outcome field from either the processing record or its nested handler result.
  *
@@ -89,5 +96,6 @@ module.exports = {
   classifySafeOutputResult,
   computeSafeOutputsStatus,
   isFailedProcessingResult,
+  isReportOnlyFailureType,
   pickOutcomeField,
 };

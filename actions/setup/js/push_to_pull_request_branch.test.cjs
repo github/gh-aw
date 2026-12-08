@@ -4333,6 +4333,7 @@ ${diffs}
       expect(result.success).toBe(false);
       expect(result.skipped).toBe(true);
       expect(result.reasonCode).toBe("POLICY_FILE_PROTECTION_DENIED");
+      expect(result.errorCode).toBe("contract_file_protection");
       expect(result.error).toContain("outside the allowed-files list");
       expect(result.error).toContain("src/index.js");
     });
