@@ -5,7 +5,7 @@ description: Inventory shipped changes in gh-aw, its firewall and MCP gateway, a
 
 # Release notes
 
-Write an original Astro release post: intro, linked highlights, [Community](#community-issues), then detailed feature and upgrade guidance. Use the [VS Code release notes](https://code.visualstudio.com/updates) for structure only. Run the [Opus review](#opus-review) before handoff.
+Write an original Astro release post: intro, linked highlights with [graduations first](#features-out-of-experimental), [Community](#community-issues), then detailed feature and upgrade guidance. Use the [VS Code release notes](https://code.visualstudio.com/updates) for structure only. Run the [Opus review](#opus-review) before handoff.
 
 ## Establish the release window
 
@@ -45,6 +45,12 @@ Write an original Astro release post: intro, linked highlights, [Community](#com
 
 <!-- instruction-prefix-end -->
 
+## Features out of experimental
+
+Compare maturity at the base and target tags. Search the shipped PR inventory for promotions and diff experimental docs, the feature registry (`pkg/workflow/data/experimental_features.json` where present), schemas, and compiler warnings. Use path moves or removed labels as leads, not proof. Confirm the same capability was experimental at base, still ships at target, and was explicitly promoted in the range. Resolve conflicting markers using the promotion PR, tagged references, and implementation. Do not count removals, replacements, or unrelated doc moves as promotions.
+
+Put confirmed graduations before all other linked highlights, and explain them in the first feature section after Community. Cite the promotion evidence. State the scope, any effect on existing configuration, and which related capabilities remain experimental. If only documentation status changed, say so; don't imply behavioral changes or broader availability guarantees. Omit the section if no graduations are verified.
+
 ## Community issues
 
 Make **Community** the first section after the intro and linked highlights/TOC, with a link to it in the TOC. Query all pages of `gh api --paginate "repos/$repo/issues?state=closed&labels=community&since=$base_published_at&per_page=100"`. Use the base and target publication timestamps (UTC): include current `community`-labeled issues with `base < closed_at <= target`, not PRs or issues closed outside the interval. `since` filters updates, not closures, so filter `closed_at` explicitly.
@@ -55,4 +61,4 @@ Link every matching issue. Group by opener, thank each author by linked login, a
 
 Start a fresh read-only subagent with model `claude-opus-5.5` after drafting, before handoff. Give it the full post path, both gh-aw tags, the inventory, and the exact component pins. Give it read access to the released references, changelog, and tagged source; do not include credentials or private run data. Tell it to check independently rather than assume the author's evidence proves the claims.
 
-Ask it to check shipped scope, defaults, maturity labels, opt-ins, citations, migrations, examples, community issue coverage and attribution, and important omissions across gh-aw and both runtimes. Check that upgrade guidance follows the playbook and distinguishes shipped codemods from operator decisions. Use a working, commit-pinned playbook link if the file is absent at the target tag; use tagged evidence for version-specific behavior. Flag conflicting sources, unsupported claims, and illustrations that could be mistaken for real results. Require findings with post line, severity, exact supporting tag/path or PR, and a suggested correction. Ask for explicit coverage gaps, even if there are no findings. Independently verify findings, fix or document each material one, and send changed claims back to Opus for recheck. Report the review outcome separately from build and link checks.
+Ask it to check shipped scope, defaults, graduations at both tags, remaining experimental labels, opt-ins, citations, migrations, examples, community issue coverage and attribution, and important omissions across gh-aw and both runtimes. Check that upgrade guidance follows the playbook and distinguishes shipped codemods from operator decisions. Use a working, commit-pinned playbook link if the file is absent at the target tag; use tagged evidence for version-specific behavior. Flag conflicting sources, unsupported claims, and illustrations that could be mistaken for real results. Require findings with post line, severity, exact supporting tag/path or PR, and a suggested correction. Ask for explicit coverage gaps, even if there are no findings. Independently verify findings, fix or document each material one, and send changed claims back to Opus for recheck. Report the review outcome separately from build and link checks.

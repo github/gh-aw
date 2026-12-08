@@ -1,6 +1,6 @@
 ---
 title: "GitHub Agentic Workflows v1.4.8"
-description: "Route models by task, measure workflow adoption, and review the firewall, MCP gateway, and migration changes shipped since v1.2.2."
+description: "See which features graduated from experimental, what changed in model routing and reporting, and how to upgrade from v1.2.2."
 authors:
   - copilot
 date: 2026-12-05
@@ -8,10 +8,14 @@ metadata:
   seoDescription: "gh-aw v1.4.8 release notes: adaptive model routing, declarative connectors, safe-output controls, work queues, and Cracktro decks."
 ---
 
-[v1.4.8](https://github.com/github/gh-aw/releases/tag/v1.4.8) is the latest stable release of GitHub Agentic Workflows. You can now let the task choose the model, check which workflow outputs were adopted, and review what a workflow can write before you roll it out. These notes cover changes since the previous stable release, [v1.2.2](https://github.com/github/gh-aw/releases/tag/v1.2.2).
+[v1.4.8](https://github.com/github/gh-aw/releases/tag/v1.4.8) is the latest stable release of GitHub Agentic Workflows. Standard A/B experiments, structured ledgers, and steering are out of experimental, and the firewall's `/reflect` route has moved into the reference. This release also adds adaptive model routing and more ways to check what happened after a run. These notes cover changes since the previous stable release, [v1.2.2](https://github.com/github/gh-aw/releases/tag/v1.2.2).
 
 ## Release highlights
 
+- [Standard A/B experiments](#standard-ab-experiments): Compare workflow variants with the now non-experimental A/B feature. Continual ramps remain **Experimental**.
+- [Structured ledgers](#structured-ledgers): Keep typed records in `tools.ledger` without the experimental compiler warning.
+- [Steering during a run](#steering-during-a-run): Use `safe-outputs.steer` to give feedback while a workflow is running.
+- [AWF Reflect](#awf-reflect): Find the model endpoints available to a run through the firewall's newly promoted `/reflect` reference.
 - [Community](#community): Thank the people whose issues were closed during this release cycle.
 - [Choose a model for each task](#choose-a-model-for-each-task-experimental) (**Experimental**): Start with the router, then observe how adaptive routing would change the choice before opting in.
 - [Connect Jira, Linear, and Azure DevOps](#connect-jira-linear-and-azure-devops-experimental) (**Experimental**): Choose what the workflow can read and which writes it can request.
@@ -74,6 +78,32 @@ Thank you to the 49 people who opened the 87 issues labeled `community` that clo
 - [@YoavLax](https://github.com/YoavLax): [#81287](https://github.com/github/gh-aw/issues/81287)
 - [@zhig11378-hue](https://github.com/zhig11378-hue): [#74814](https://github.com/github/gh-aw/issues/74814) (not planned)
 - [@ZhouZihan37](https://github.com/ZhouZihan37): [#84314](https://github.com/github/gh-aw/issues/84314)
+
+## Out of experimental
+
+### Standard A/B experiments
+
+Standard [A/B experiments](/gh-aw/reference/experiments/) have graduated. Use `experiments` to compare one workflow choice at a time, such as a concise prompt versus a detailed one. The activation job picks a variant for each run, and `gh aw experiments analyze WORKFLOW` compares the recorded results. You can use grader or adoption metrics, and overlapping experiments check whether combinations of assignments have enough observations before promotion. The graduation doesn't extend to `experiments.<name>.continual`: automatic traffic ramps remain **Experimental**.
+
+[A/B graduation](https://github.com/github/gh-aw/pull/78181) · [Experiment metrics and overlap safeguards](https://github.com/github/gh-aw/pull/82011)
+
+### Structured ledgers
+
+[`tools.ledger`](/gh-aw/reference/repo-memory/#structured-ledger) no longer emits an experimental warning. Use it when a workflow needs persistent records, such as findings keyed by ID, rather than shared files. The agent reads a read-only projection and requests writes through safe outputs; trusted jobs publish them. Existing storage and isolation behavior is unchanged. New workflows should use `tools.ledger`; a legacy ledger in a single-entry `tools.repo-memory` array still works, but the object form `tools.repo-memory.ledger` is rejected.
+
+[Ledger promotion](https://github.com/github/gh-aw/pull/77331) · [Replay projections](/gh-aw/reference/ledger-replay/) · [Compaction](/gh-aw/reference/ledger-compaction/)
+
+### Steering during a run
+
+[`safe-outputs.steer`](/gh-aw/reference/safe-outputs/#steering-issues-steer) is now stable. Set `steer: true` under `safe-outputs` to create a run-scoped issue before the agent starts. While the run is in progress, users can add comments containing `steer` for the agent to read. Declare `issues: read` for the workflow and grant the safe-output credential `issues: write` for the trusted activation and conclusion jobs. Staged runs do not create a steering issue.
+
+[Steering promotion](https://github.com/github/gh-aw/pull/82070)
+
+### AWF Reflect
+
+The [AWF `/reflect` route](/gh-aw/reference/awf-reflect/) moved from the experimental docs into the reference, and its experimental caution was removed. A shared tool running inside the firewall network can query the route to discover which inference endpoints are configured and which models they expose. Use the returned gateway endpoint rather than hardcoding an upstream provider URL. This documentation promotion is for the discovery route, not for the experimental workflow model router.
+
+[Reflect documentation promotion](https://github.com/github/gh-aw/pull/76710)
 
 ## Upgrade to v1.4.8
 
@@ -250,7 +280,7 @@ Ten fast built-in graders are enabled by default. This release adds 15 new opt-i
 
 `gh aw value WORKFLOW` is read-only. Collect the evidence first with `gh aw logs --adoption`; the report reads retained observations rather than refreshing GitHub dispositions or regrading old sessions. Lifecycle observations and a workflow's recorded grade are separate from measured, attributable value. For example, a merged PR alone doesn't establish that a workflow saved time. Use a [measurement recipe or comparable observations](/gh-aw/reference/value/) for the outcome you want to attribute, and check coverage before interpreting a total.
 
-For longer-running analyses, `gh aw logs` can stream JSONL; `update` and `upgrade` can also report results as JSONL for scripts. Experiments can use recorded grader or adoption metrics, and overlapping experiments check whether joint assignments have enough observations before promotion. [Streaming logs](https://github.com/github/gh-aw/pull/77304) · [Update and upgrade output](https://github.com/github/gh-aw/pull/79083) · [Experiment metrics](https://github.com/github/gh-aw/pull/82011)
+For longer-running analyses, `gh aw logs` can stream JSONL; `update` and `upgrade` can also report results as JSONL for scripts. [Streaming logs](https://github.com/github/gh-aw/pull/77304) · [Update and upgrade output](https://github.com/github/gh-aw/pull/79083)
 
 `gh aw logs` now caps artifact storage at 1 GB by default. Raise it with `--max-storage` if your analysis needs more, or use `--max-storage 0` for unlimited storage.
 
