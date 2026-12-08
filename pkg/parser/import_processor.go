@@ -112,8 +112,8 @@ type ImportsResult struct {
 	SubAgents                     []InlineSubAgent      // imported inline definitions for engine-specific validation
 	AgentImportSpec               string                // Original import specification for agent file (e.g., "owner/repo/path@ref")
 	RepositoryImports             []string              // List of repository imports (format: "owner/repo@ref") for .github folder merging
-	// ResolvedImportFrontmatters contains parsed Markdown imports, keyed like MetadataDocuments.
-	ResolvedImportFrontmatters map[string]map[string]any
+	// RoutingHashImports contains Markdown imports in compiler traversal order.
+	RoutingHashImports []RoutingHashImport
 	// ImportInputs uses map[string]any because input values can be different types (string, number, boolean).
 	// This is parsed from YAML frontmatter where the structure is dynamic and not known at compile time.
 	// This is an appropriate use of 'any' for dynamic YAML/JSON data.

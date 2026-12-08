@@ -26,22 +26,20 @@ func computeRoutingHashes(t *testing.T, files map[string]string) (frontmatterHas
 	require.NoError(t, err)
 	parsed := map[string]any{}
 	var importedFiles []string
-	var importedDocs map[string]string
-	var resolvedImportFrontmatters map[string]map[string]any
+	var importedDocs []RoutingHashImport
 	cache := NewImportCache(dir)
 	if res, parseErr := ExtractFrontmatterFromContent(string(raw), WithFrontmatterImports(dir, cache)); parseErr == nil {
 		parsed = res.Frontmatter
 		if importsRes, impErr := ProcessImportsFromFrontmatterWithSource(parsed, dir, cache, workflowPath, ""); impErr == nil && importsRes != nil {
 			importedFiles = importsRes.ImportedFiles
-			importedDocs = importsRes.MetadataDocuments
-			resolvedImportFrontmatters = importsRes.ResolvedImportFrontmatters
+			importedDocs = importsRes.RoutingHashImports
 		}
 	}
 
 	frontmatterHash, err = ComputeFrontmatterHashFromParsedContent(fmText, body, parsed, dir, NewImportCache(dir), DefaultFileReader)
 	require.NoError(t, err)
 
-	routingHash, err = ComputeRoutingFrontmatterHash(fmText, body, parsed, importedFiles, importedDocs, resolvedImportFrontmatters, dir, NewImportCache(dir), DefaultFileReader)
+	routingHash, err = ComputeRoutingFrontmatterHash(fmText, body, parsed, importedFiles, importedDocs, dir, NewImportCache(dir), DefaultFileReader)
 	require.NoError(t, err)
 
 	return frontmatterHash, routingHash
@@ -253,9 +251,18 @@ func TestComputeRoutingFrontmatterHashHandlesImportsAndUnresolvedAliases(t *test
 
 	t.Run("unclosed imported frontmatter cannot disappear from the hash", func(t *testing.T) {
 		_, err := ComputeRoutingFrontmatterHash("", "", nil, []string{"broken.md"},
-			map[string]string{"broken.md": "---\nmodel-routing:\n  allowed-models: [gpt-5.6-luna]"},
-			nil, t.TempDir(), nil, DefaultFileReader)
+			[]RoutingHashImport{{Path: "broken.md", Document: "---\nmodel-routing:\n  allowed-models: [gpt-5.6-luna]"}},
+			t.TempDir(), nil, DefaultFileReader)
 		require.ErrorContains(t, err, `extracting routing hash frontmatter from import "broken.md"`)
+	})
+
+	t.Run("swapping imported engine budgets changes the hash", func(t *testing.T) {
+		main := "---\non: workflow_dispatch\nengine: copilot\nimports: [first.md, second.md]\n---\nWork.\n"
+		low := "---\nengine:\n  max-turns: 5\n---\n"
+		high := "---\nengine:\n  max-turns: 10\n---\n"
+		_, hashBefore := computeRoutingHashes(t, map[string]string{"workflow.md": main, "first.md": low, "second.md": high})
+		_, hashAfter := computeRoutingHashes(t, map[string]string{"workflow.md": main, "first.md": high, "second.md": low})
+		assert.NotEqual(t, hashBefore, hashAfter, "the first import's effective engine budget changed")
 	})
 
 	t.Run("shared YAML anchors keep non-routing references intact", func(t *testing.T) {

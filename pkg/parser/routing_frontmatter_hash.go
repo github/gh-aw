@@ -11,6 +11,14 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
+// RoutingHashImport associates a document and its parsed frontmatter with its
+// stable import path, independent of the checkout and remote cache locations.
+type RoutingHashImport struct {
+	Path        string
+	Document    string
+	Frontmatter map[string]any
+}
+
 // ComputeRoutingFrontmatterHash computes a frontmatter hash for adaptive-routing
 // generations, excluding routing-only tier, goal, and learning settings while
 // keeping task-defining configuration, model allow/block lists, and the
@@ -19,8 +27,7 @@ func ComputeRoutingFrontmatterHash(
 	frontmatterText, markdownBody string,
 	parsedFrontmatter map[string]any,
 	importedFiles []string,
-	importedDocs map[string]string,
-	resolvedImportFrontmatters map[string]map[string]any,
+	importedDocs []RoutingHashImport,
 	baseDir string,
 	cache *ImportCache,
 	fileReader FileReader,
@@ -31,26 +38,23 @@ func ComputeRoutingFrontmatterHash(
 	mainMap, mainDecoded := decodeRoutingFrontmatterMap(rawMain, WithFrontmatterImports(baseDir, cache))
 
 	rawImportedFMs := make([]string, 0, len(importedDocs))
-	normalizedImportedFMs := make([]string, 0, len(importedDocs))
-	normalizedImportedBodies := make([]string, 0, len(importedDocs))
-	for docPath, doc := range importedDocs {
-		if strings.HasPrefix(docPath, BuiltinPathPrefix+"engines/") {
-			continue
-		}
-		importFMText, importBody, err := extractFrontmatterAndBodyText(doc)
+	normalizedDocs := make([]any, 0, len(importedDocs))
+	for _, doc := range importedDocs {
+		importFMText, importBody, err := extractFrontmatterAndBodyText(doc.Document)
 		if err != nil {
-			return "", fmt.Errorf("extracting routing hash frontmatter from import %q: %w", docPath, err)
+			return "", fmt.Errorf("extracting routing hash frontmatter from import %q: %w", doc.Path, err)
 		}
 		rawImport := normalizeFrontmatterText(importFMText)
 		rawImportedFMs = append(rawImportedFMs, rawImport)
 		importMap, importDecoded := decodeRoutingFrontmatterMap(rawImport)
-		if !importDecoded {
-			importMap, importDecoded = resolvedImportFrontmatters[docPath]
+		if !importDecoded && doc.Frontmatter != nil {
+			importMap, importDecoded = doc.Frontmatter, true
 		}
-		normalizedImportedFMs = append(normalizedImportedFMs, serializeRoutingFrontmatter(rawImport, importMap, importDecoded))
-		if body := normalizeFrontmatterText(importBody); body != "" {
-			normalizedImportedBodies = append(normalizedImportedBodies, body)
-		}
+		normalizedDocs = append(normalizedDocs, map[string]any{
+			"path":        doc.Path,
+			"frontmatter": serializeRoutingFrontmatter(rawImport, importMap, importDecoded),
+			"body":        normalizeFrontmatterText(importBody),
+		})
 	}
 
 	if err := validateFrontmatterHashInputSize(rawMain, rawImportedFMs); err != nil {
@@ -70,13 +74,8 @@ func ComputeRoutingFrontmatterHash(
 		slices.Sort(sortedImports)
 		canonical["imports"] = sortedImports
 	}
-	if len(normalizedImportedFMs) > 0 {
-		slices.Sort(normalizedImportedFMs)
-		canonical["imported-frontmatters"] = strings.Join(normalizedImportedFMs, "\n---\n")
-	}
-	if len(normalizedImportedBodies) > 0 {
-		slices.Sort(normalizedImportedBodies)
-		canonical["imported-bodies"] = strings.Join(normalizedImportedBodies, "\n---\n")
+	if len(normalizedDocs) > 0 {
+		canonical["imported-documents"] = normalizedDocs
 	}
 
 	if parseBoolFromFrontmatter(parsedFrontmatter, "inlined-imports") {
