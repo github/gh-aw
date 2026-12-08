@@ -15,6 +15,11 @@ permissions:
   actions: read
 engine: pi
 model: copilot/claude-opus-5.5
+skills:
+  - githubnext/cracktro/skills/cracktro@6f0d77b35ff95608bc25e9cbdce102a7bff77b2f
+pre-agent-steps:
+  - name: Prepare Cracktro preview runtime
+    run: node .github/scripts/prepare_cracktro.mjs --workflow-runtime
 strict: true
 timeout-minutes: 40
 network:
@@ -64,13 +69,13 @@ tools:
     - "jq *"
     - "cp *"
     - "mkdir *"
-    - "node .github/skills/cracktro/linkedin/editorial.mjs inventory"
-    - "node .github/skills/cracktro/linkedin/editorial.mjs list:*"
-    - "node .github/skills/cracktro/linkedin/editorial.mjs select:*"
-    - "node .github/skills/cracktro/linkedin/editorial.mjs link:*"
-    - "node .github/skills/cracktro/linkedin/editorial.mjs check:*"
-    - "node .github/skills/cracktro/linkedin/editorial.mjs propose:*"
-    - "node .github/skills/cracktro/linkedin/editorial.mjs status:*"
+    - "node .pi/skills/cracktro/linkedin/editorial.mjs inventory"
+    - "node .pi/skills/cracktro/linkedin/editorial.mjs list:*"
+    - "node .pi/skills/cracktro/linkedin/editorial.mjs select:*"
+    - "node .pi/skills/cracktro/linkedin/editorial.mjs link:*"
+    - "node .pi/skills/cracktro/linkedin/editorial.mjs check:*"
+    - "node .pi/skills/cracktro/linkedin/editorial.mjs propose:*"
+    - "node .pi/skills/cracktro/linkedin/editorial.mjs status:*"
     - "node .github/scripts/cracktro_preview.cjs background"
     - "curl http://127.0.0.1:4329/cracktro/ --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 25 --connect-timeout 2 --max-time 5"
     - "kill *"
@@ -103,7 +108,7 @@ and file one issue asking @pelikhan to review and publish it by hand.
 ## Rules
 
 - Never publish, schedule or post to LinkedIn or any other site. You have no LinkedIn access and need none.
-- Read `.github/skills/cracktro/linkedin/README.md` (helper, ledger, editorial policy, evidence) before writing.
+- Read `.pi/skills/cracktro/linkedin/README.md` (helper, ledger, editorial policy, evidence) before writing.
 - Ground every claim in `docs/src/cracktro/slides.md`, the slide's speaker notes in `docs/public/cracktro/deck.js` (grep markers; never read it whole) or files those slides cite. Never invent experiences, opinions, results, numbers or quotes; if a slide is marked illustrative, say so or omit the figure.
 - No engagement bait ("comment YES", "agree?"), no hype, no emoji walls, 0-3 hashtags, at most a few short paragraphs. Do not try to evade AI-content detection.
 - Stop at the first tool denial: call `report_incomplete` naming the denied command.
@@ -111,14 +116,14 @@ and file one issue asking @pelikhan to review and publish it by hand.
 
 ## Steps
 
-1. **Sync status.** `gh issue list --search '"linkedin-proposal:" in:body' --state all --json number,state,stateReason,body --limit 1000`. If the result hits the limit, report incomplete instead of assuming it is exhaustive. Match each issue's marker to its ledger entry (`node .github/skills/cracktro/linkedin/editorial.mjs list --ledger $L`), including entries with `issue: null`; never rely on a queued create having already returned an issue number. For each match with a missing issue number or changed status, run `node .github/skills/cracktro/linkedin/editorial.mjs status --ledger $L --id <id> --status <status> --issue <n>` and submit the printed `ledger_append` payload. Open = `proposed`; closed as completed = `published`; closed as not planned = `declined`. Do not guess for other closure reasons or ambiguous markers; report incomplete. Issues whose marker id is missing from the ledger are proposals too: treat their concepts as covered when judging novelty below.
+1. **Sync status.** `gh issue list --search '"linkedin-proposal:" in:body' --state all --json number,state,stateReason,body --limit 1000`. If the result hits the limit, report incomplete instead of assuming it is exhaustive. Match each issue's marker to its ledger entry (`node .pi/skills/cracktro/linkedin/editorial.mjs list --ledger $L`), including entries with `issue: null`; never rely on a queued create having already returned an issue number. For each match with a missing issue number or changed status, run `node .pi/skills/cracktro/linkedin/editorial.mjs status --ledger $L --id <id> --status <status> --issue <n>` and submit the printed `ledger_append` payload. Open = `proposed`; closed as completed = `published`; closed as not planned = `declined`. Do not guess for other closure reasons or ambiguous markers; report incomplete. Issues whose marker id is missing from the ledger are proposals too: treat their concepts as covered when judging novelty below.
 2. **Deck list.** Start the preview as its own command: `node .github/scripts/cracktro_preview.cjs background` (note the launcher PID and screenshot directory), then wait with `curl http://127.0.0.1:4329/cracktro/ --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 25 --connect-timeout 2 --max-time 5`. Open it with `playwright-cli open --browser=chromium http://127.0.0.1:4329/cracktro/`, run `playwright-cli eval "() => JSON.stringify(CracktroDeck.deck().list().map(s => ({ id: s.id, parent: s.parent || null })))"` and save the JSON to `$D`. The runtime drops an example slide from a view unless its pattern (`parent`) slide is selected too.
-3. **Select.** `node .github/skills/cracktro/linkedin/editorial.mjs select --ledger $L --deck-list $D --seed "${{ github.run_id }}"`. It prints an anchor concept, novelty, a slide set in deck order (examples come with their pattern slide) and `sufficient`. If `sufficient` is false, call `noop` explaining why.
+3. **Select.** `node .pi/skills/cracktro/linkedin/editorial.mjs select --ledger $L --deck-list $D --seed "${{ github.run_id }}"`. It prints an anchor concept, novelty, a slide set in deck order (examples come with their pattern slide) and `sufficient`. If `sufficient` is false, call `noop` explaining why.
 4. **Curate.** Read each candidate's `slides.md` section and speaker notes. Keep 6-12 slides (fewer only if the story is complete) that tell one self-contained story a reader understands without narration; drop weak or off-topic slides; you may add related slides from anywhere in the deck (with their pattern slide). Do not just take a consecutive run. Write `$P`: `{title, concept, summary, keywords[], related[], slides[]}` (`summary`: 1-3 sentences on the insight; `related`: adjacent concepts).
-5. **Deduplicate.** `node .github/skills/cracktro/linkedin/editorial.mjs check --ledger $L --deck-list $D --proposal $P`. Exit 1 means the concept repeats a ledger entry (shown in `duplicates`), exit 2 invalid slides: pick a genuinely different concept or fix the slides and retry at most twice, else `noop`. Also compare by hand against the issue titles from step 1. Reusing a slide is fine when the narrative differs.
-6. **Verify the deep link.** Open the `url` from `node .github/skills/cracktro/linkedin/editorial.mjs link --slides <ids> --title "<title>" --deck-list $D`, swapping the published origin and path for `http://127.0.0.1:4329/cracktro/` (keep `?slide=&view=`). Press `s`: "This view: <title>" must be selected and the PDF tab must tick exactly your slides; otherwise fix the selection and repeat.
+5. **Deduplicate.** `node .pi/skills/cracktro/linkedin/editorial.mjs check --ledger $L --deck-list $D --proposal $P`. Exit 1 means the concept repeats a ledger entry (shown in `duplicates`), exit 2 invalid slides: pick a genuinely different concept or fix the slides and retry at most twice, else `noop`. Also compare by hand against the issue titles from step 1. Reusing a slide is fine when the narrative differs.
+6. **Verify the deep link.** Open the `url` from `node .pi/skills/cracktro/linkedin/editorial.mjs link --slides <ids> --title "<title>" --deck-list $D`, swapping the published origin and path for `http://127.0.0.1:4329/cracktro/` (keep `?slide=&view=`). Press `s`: "This view: <title>" must be selected and the PDF tab must tick exactly your slides; otherwise fix the selection and repeat.
 7. **PDF (best effort).** Create `$RUNNER_TEMP/gh-aw/safeoutputs/upload-artifacts/cracktro-review/`. In that view press `s`, choose the PDF tab, keep "This view", click "Download PDF" and wait for "Downloaded". Use only the exact download path reported by this Playwright action, if it is in the browser's download directory; never search the filesystem. Verify it is a nonempty PDF with a `%PDF-` header before copying it to that staging directory as `linkedin-carousel.pdf`. Capture one `.stage` screenshot there as `cover.png`, then call `upload_artifact` with `path: "cracktro-review"`. If the download path is unavailable or any verification fails, skip the artifact and give manual export steps in the issue. Close the browser and `kill` the launcher PID.
-8. **Record.** `node .github/skills/cracktro/linkedin/editorial.mjs propose --ledger $L --proposal $P --deck-list $D` and submit its `ledger_append` payload exactly (insert). Use its `entry.id` and `link`; issue creation is deferred, so step 1 binds its number by marker on the next run.
+8. **Record.** `node .pi/skills/cracktro/linkedin/editorial.mjs propose --ledger $L --proposal $P --deck-list $D` and submit its `ledger_append` payload exactly (insert). Use its `entry.id` and `link`; issue creation is deferred, so step 1 binds its number by marker on the next run.
 9. **Issue.** Call `create_issue` with title `<proposal title>` and this body (use `###`/`####` headings per reporting rules):
    - First line: `@pelikhan — LinkedIn proposal ready for your review. Publish manually only if you approve it.`
    - Proposed title; the full copy-paste-ready post in a ```text block (hook first; one concept; concrete insight; natural keywords; 0-3 hashtags; no links needed to understand it).

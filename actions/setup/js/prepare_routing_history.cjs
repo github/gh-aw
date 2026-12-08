@@ -17,7 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { BOUNDS, STATE_VERSION, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, tokenAverages } = require("./routing_history.cjs");
+const { BOUNDS, STATE_VERSION, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, routingStateReadGuidance, tokenAverages } = require("./routing_history.cjs");
 const { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 const BRANCH_PREFIX = "memory/adaptive-routing/";
@@ -390,15 +390,6 @@ function readPrepareConfig(env) {
 }
 
 /**
- * Whether `parsed` is an un-upgraded v2 state.json envelope for `workflow`.
- * @param {unknown} parsed
- * @param {string} workflow
- */
-function isLegacyV2State(parsed, workflow) {
-  return isRecord(parsed) && parsed.v === 2 && parsed.workflow === workflow && isRecord(parsed.scopes);
-}
-
-/**
  * Validate top-level v3 state.json envelope written by push_routing_history.
  * @param {unknown} parsed
  * @param {string} workflow
@@ -439,7 +430,7 @@ function isValidPersistedState(parsed, workflow) {
  * Read `state.json` from `memory/adaptive-routing/<workflow>` in one Contents API call.
  * Pass `ifNoneMatchSha` to revalidate after listing (HTTP 304 returns `{ status: "unchanged" }`).
  * @param {{ githubClient: any, owner: string, repo: string, branch: string, workflow: string, ifNoneMatchSha?: string }} options
- * @returns {Promise<{ status: "ok", state: import("./routing_history.cjs").HistoryState, sha: string, readMs: number } | { status: "unchanged", state: null, sha: string, readMs: number } | { status: "legacy_v2", state: null, sha: string, readMs: number } | { status: "missing" | "unreadable", state: null, sha: string, readMs: number, error?: string }>}
+ * @returns {Promise<{ status: "ok", state: import("./routing_history.cjs").HistoryState, sha: string, readMs: number } | { status: "unchanged", state: null, sha: string, readMs: number } | { status: "missing" | "unreadable", state: null, sha: string, readMs: number, error?: string }>}
  */
 async function readStateFromBranch({ githubClient, owner, repo, branch, workflow, ifNoneMatchSha }) {
   const start = Date.now();
@@ -452,11 +443,9 @@ async function readStateFromBranch({ githubClient, owner, repo, branch, workflow
     }
     const parsed = JSON.parse(Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
     const sha = typeof data.sha === "string" && data.sha ? data.sha : "present";
-    if (isLegacyV2State(parsed, workflow)) {
-      return { status: "legacy_v2", state: null, sha, readMs };
-    }
     if (!isValidPersistedState(parsed, workflow)) {
-      return { status: "unreadable", state: null, sha: "unreadable", readMs, error: `invalid v${STATE_VERSION} state.json for ${workflow}` };
+      const detail = routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow);
+      return { status: "unreadable", state: null, sha: "unreadable", readMs, error: detail };
     }
     return { status: "ok", state: /** @type {any} */ parsed, sha, readMs };
   } catch (error) {
@@ -724,6 +713,7 @@ async function main(options = {}) {
   }
 
   const pathCtx = { workflow: config.workflow, runId, attempt, env };
+  // AWF uses a safe, absent path to record missing adaptive evidence without enabling exploration.
   /** @param {string} reason @param {boolean} [allowAbsentPath] */
   const emitOmittedSummary = (reason, allowAbsentPath = true) => {
     removeRegularFile(config.summaryFile);
@@ -742,7 +732,8 @@ async function main(options = {}) {
   if (stateResult.status === "unreadable" || (stateResult.status === "missing" && config.mode === "observe")) {
     const reason = stateResult.status === "missing" ? "observe" : "state_unreadable";
     emitOmittedSummary(reason);
-    core.info(
+    const log = stateResult.status === "unreadable" ? core.warning : core.info;
+    log(
       `Routing learning prepare: no summary written (mode=${config.mode}, state=${stateResult.sha}, state_read_ms=${stateResult.readMs}, prepare_ms=${Date.now() - startedAt}, reason=${reason}${stateResult.error ? `, detail=${stateResult.error}` : ""})`
     );
     return;
@@ -752,11 +743,10 @@ async function main(options = {}) {
   const countedHolders = [];
   /** @type {ReturnType<typeof computeTurns>} */
   let turnResult;
-  if (stateResult.status === "missing" || stateResult.status === "legacy_v2") {
-    // First run before a v3 history is established (either missing branch in live mode or an
-    // un-upgraded v2 branch): skip listing and revalidation so AWF receives a bound,
-    // non-exploring empty v2 summary in a single REST call.
-    turnResult = { allowed: false, turn: false, in_flight: 0, reason: config.mode === "observe" ? "observe" : "listing_incomplete", used: [] };
+  if (stateResult.status === "missing") {
+    // First live run before a v3 history exists: skip listing and revalidation so AWF receives a
+    // bound, non-exploring empty v2 summary in a single REST call.
+    turnResult = { allowed: false, turn: false, in_flight: 0, reason: "listing_incomplete", used: [] };
   } else {
     const workflowFile = path.posix.basename(workflowRef.slice(0, workflowRef.lastIndexOf("@")));
     const fetched = await fetchRunsForPrepare({
@@ -786,8 +776,11 @@ async function main(options = {}) {
         workflow: config.workflow,
         ifNoneMatchSha: stateResult.sha,
       });
-      if (recheck.status === "unreadable" || recheck.status === "missing" || recheck.status === "legacy_v2") {
+      if (recheck.status === "unreadable" || recheck.status === "missing") {
         emitOmittedSummary("state_unreadable");
+        core.warning(
+          `Routing learning prepare: no summary written (mode=${config.mode}, state=${recheck.sha}, state_read_ms=${recheck.readMs}, prepare_ms=${Date.now() - startedAt}, reason=state_unreadable${recheck.error ? `, detail=${recheck.error}` : ""})`
+        );
         return;
       }
       if (recheck.status === "ok") stateResult = recheck;

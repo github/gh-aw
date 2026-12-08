@@ -79,7 +79,7 @@ Baseline at the 2026-12-04 snapshot:
 2. **Counts:** recount lanes, distinct criteria and levels; update the tier text and the timeline title.
 3. **Latest card:** update the date, viewports, critical and warning counts, and the closing PR from `latest`.
 4. **Caption and notes:** update the window end and snapshot; keep "MEASURED ·", "loop illustrative" and the word "illustrative" in the notes.
-5. **`.github/skills/cracktro/content-rules.md`:** update the "Continuous Web Accessibility slide" Exception bullet. Do not change other bullets. Update this plan's baseline.
+5. **`docs/src/cracktro/content-rules.md`:** update the "Continuous Web Accessibility slide" Exception bullet. Do not change other bullets. Update this plan's baseline.
 
 ## 6. Validation
 

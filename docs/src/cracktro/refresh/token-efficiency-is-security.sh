@@ -9,7 +9,7 @@
 #      AFTER_START / AFTER_END (steady-state window, default 2026-11-10 / 2026-11-17, end exclusive).
 set -euo pipefail
 GH_AW="${GH_AW:-gh aw}"
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 WF="${WF:-auto-triage-issues}"
 MERGE="${MERGE:-2026-11-02T21:25:41Z}"
 COMMIT="${COMMIT:-e389756c6e283f6948e19c8c1c870d019dc9016f}"

@@ -6,7 +6,8 @@ import starlightLinksValidator from "starlight-links-validator";
 import starlightGitHubAlerts from "starlight-github-alerts";
 import starlightBlog from "starlight-blog";
 import mermaid from "astro-mermaid";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { unified } from "@astrojs/markdown-remark";
 import remarkStripEmojis from "./src/lib/remark/stripEmojis.js";
 import remarkTableDataLabels from "./src/lib/remark/tableDataLabels.js";
@@ -14,8 +15,12 @@ import remarkInlineMarkdownInHtml from "./src/lib/remark/inlineMarkdownInHtml.js
 import remarkAgenticsWorkflow from "./src/lib/remark/agenticsWorkflow.js";
 import rehypeDeduplicateTitle from "./src/lib/rehype/deduplicateTitle.js";
 import rehypeTableWrapper from "./src/lib/rehype/tableWrapper.js";
-import cracktroMetadata from "../.github/skills/cracktro/build/integration.js";
 import redirectFragments from "./src/lib/redirect-fragments.js";
+import { ensureCracktro, prepareCracktro } from "../.github/scripts/prepare_cracktro.mjs";
+
+const cracktro = ensureCracktro();
+prepareCracktro(cracktro);
+const { default: cracktroMetadata } = await import(/* @vite-ignore */ pathToFileURL(join(cracktro, "build/integration.js")).href);
 
 const agenticsWorkflowsDirectory = process.env.AGENTICS_WORKFLOWS_DIR ?? fileURLToPath(new URL("../../agentics/workflows/", import.meta.url));
 
@@ -39,6 +44,8 @@ export default defineConfig({
   site: "https://github.github.com",
   base: "/gh-aw/",
   trailingSlash: "always",
+  // Starlight 0.43 defaults to Astro's "attribute" scoping; keep the previous "where" strategy so custom CSS specificity is unchanged.
+  scopedStyleStrategy: "where",
   markdown: {
     processor: unified({
       remarkPlugins: [remarkStripEmojis, remarkTableDataLabels, remarkInlineMarkdownInHtml, [remarkAgenticsWorkflow, { sourceDirectory: agenticsWorkflowsDirectory }]],

@@ -10,7 +10,7 @@
 #      ALLOW_PARTIAL (1 = print results even when some audits failed; default fails).
 set -euo pipefail
 START="${1:?START date YYYY-MM-DD}"; END="${2:?END date YYYY-MM-DD}"; JOBS="${3:-8}"
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 GH_AW="${GH_AW:-gh aw}"
 SAMPLE="${SAMPLE:-1000}"
 umask 077

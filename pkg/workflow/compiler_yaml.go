@@ -258,6 +258,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// Using the hex-encoded SHA-256 frontmatter hash string as an HMAC key keeps
 	// the compiled lock file identical across repeated compilations of the same workflow.
 	var frontmatterHash string
+	var routingFrontmatterHash string
 	var bodyHash string
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
@@ -290,6 +291,36 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		frontmatterHash = hash
 		compilerYamlLog.Printf("Computed frontmatter hash: %s", hash)
 
+		if data.RoutingLearningMode != "" {
+			frontmatter, body := data.FrontmatterYAML, data.RawMarkdown
+			if body == "" {
+				content, err := parser.DefaultFileReader(markdownPath)
+				if err != nil {
+					return "", nil, nil, fmt.Errorf("reading workflow %q for routing generation hash: %w", markdownPath, err)
+				}
+				source, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(baseDir, cache))
+				if err != nil {
+					return "", nil, nil, fmt.Errorf("reading workflow frontmatter %q for routing generation hash: %w", markdownPath, err)
+				}
+				frontmatter, body = strings.Join(source.FrontmatterLines, "\n"), source.Markdown
+			}
+			rHash, rErr := parser.ComputeRoutingFrontmatterHash(
+				frontmatter,
+				body,
+				data.RawFrontmatter,
+				data.ImportedFiles,
+				data.routingHashImports,
+				baseDir,
+				cache,
+				parser.DefaultFileReader,
+			)
+			if rErr != nil {
+				return "", nil, nil, fmt.Errorf("workflow YAML generation requires a stable routing generation hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, rErr)
+			}
+			routingFrontmatterHash = rHash
+			compilerYamlLog.Printf("Computed routing frontmatter hash: %s", routingFrontmatterHash)
+		}
+
 		// Compute body hash to cover changes to the markdown body that are not captured
 		// by the frontmatter hash. This enables stale-check: full detection.
 		bHash, bErr := computeWorkflowHash(
@@ -301,6 +332,9 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			},
 		)
 		if bErr != nil {
+			if c.routingJudgeEnabled(data) || c.shouldPrepareRoutingLearning(data) {
+				return "", nil, nil, fmt.Errorf("computing workflow body hash %q for routing generation: %w", markdownPath, bErr)
+			}
 			compilerYamlLog.Printf("Warning: could not compute body hash for %q: %v", markdownPath, bErr)
 			// Non-fatal: continue without body hash
 		} else {
@@ -311,7 +345,11 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// Store hash on WorkflowData so job-building helpers (MCP renderers, prompt
 	// step generators, etc.) can derive stable heredoc delimiters from it.
 	data.FrontmatterHash = frontmatterHash
+	data.RoutingFrontmatterHash = routingFrontmatterHash
 	data.BodyHash = bodyHash
+	if (c.routingJudgeEnabled(data) || c.shouldPrepareRoutingLearning(data)) && routingGenerationHash(data) == "" {
+		return "", nil, nil, errors.New("model-routing.learning requires the workflow's frontmatter and body hashes, which identify its definition")
+	}
 	data.generatedActionRefs = make(map[string]struct{})
 	sourceData := data
 	data = workflowDataWithArtifactRetention(data, repoConfig)

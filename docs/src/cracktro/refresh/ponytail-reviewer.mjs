@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 
 const run = promisify(execFile);
 const DAY = 864e5;
@@ -21,7 +21,10 @@ const SKIP = /not performed|(cannot|can't|unable to) (run|review|read)|(diff|met
 const classify = items => {
   const types = items.map(i => i.type);
   if (types.includes("submit_pull_request_review") || types.includes("create_pull_request_review_comment")) return "review";
-  const msg = items.filter(i => i.type === "noop").map(i => i.message || "").join(" ");
+  const msg = items
+    .filter(i => i.type === "noop")
+    .map(i => i.message || "")
+    .join(" ");
   if (!types.includes("noop")) return "other";
   return LEAN.test(msg) ? "lean" : SKIP.test(msg) ? "skip" : "clean";
 };
@@ -69,7 +72,12 @@ const gh = async (args, tries = 5) => {
     }
   }
 };
-const pool = async (items, n, fn) => Promise.all(Array.from({ length: n }, async () => { while (items.length) await fn(items.shift()); }));
+const pool = async (items, n, fn) =>
+  Promise.all(
+    Array.from({ length: n }, async () => {
+      while (items.length) await fn(items.shift());
+    })
+  );
 const med = v => {
   v = v.filter(x => x != null).sort((x, y) => x - y);
   if (!v.length) return null;
@@ -121,7 +129,10 @@ await pool(windows, 4, async w => {
 const reviews = prs.flatMap(p => p.reviews);
 const threads = prs.flatMap(p => p.threads);
 const month = s => s.slice(0, 7);
-const lines = reviews.map(r => LINES.exec(r.body)).filter(Boolean).map(m => +m[1].replace(/,/g, ""));
+const lines = reviews
+  .map(r => LINES.exec(r.body))
+  .filter(Boolean)
+  .map(m => +m[1].replace(/,/g, ""));
 const aicByMonth = {};
 const modelByMonth = {};
 for (const r of reviews) {
@@ -144,7 +155,19 @@ const out = {
   reviewedMerged: prs.filter(p => p.merged).length,
   reviews: { total: reviews.length, byState: {}, byMonth: {} },
   linesClaimed: { reviews: lines.length, total: lines.reduce((s, x) => s + x, 0), median: med(lines) },
-  aicPerReview: { total: Math.round(reviews.map(r => AIC.exec(r.body)).filter(Boolean).reduce((s, m) => s + +m[1], 0)), medianByMonth: Object.fromEntries(Object.entries(aicByMonth).sort().map(([k, v]) => [k, med(v)])) },
+  aicPerReview: {
+    total: Math.round(
+      reviews
+        .map(r => AIC.exec(r.body))
+        .filter(Boolean)
+        .reduce((s, m) => s + +m[1], 0)
+    ),
+    medianByMonth: Object.fromEntries(
+      Object.entries(aicByMonth)
+        .sort()
+        .map(([k, v]) => [k, med(v)])
+    ),
+  },
   modelByMonth,
   findings: {
     total: threads.length,
@@ -183,7 +206,13 @@ if (N) {
       if (!existsSync(join(d, "agent_output.json"))) return void s.noArtifact++;
     } catch (e) {
       s.downloadErrors.push(r.id);
-      process.stderr.write(`sample: run ${r.id} download failed: ${String(e.stderr || e.message).trim().split("\n")[0]}\n`);
+      process.stderr.write(
+        `sample: run ${r.id} download failed: ${
+          String(e.stderr || e.message)
+            .trim()
+            .split("\n")[0]
+        }\n`
+      );
       return;
     } finally {
       if (++n % 50 === 0) process.stderr.write(`sample: ${n}/${pick.length}\n`);

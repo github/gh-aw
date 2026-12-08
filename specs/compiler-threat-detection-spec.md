@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.132
+**Version**: 1.0.133
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.132` | Unreleased |
+| `1.0.60`–`1.0.133` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -1141,7 +1141,7 @@ The compiler MUST distinguish these modes: `observe` records ordinary picks only
 - The unexplained-run window MUST track the 50 highest distinct eligible first-attempt run numbers strictly above the reset boundary, independently of run-log retention and workflow-definition edits, without fetching historical workflow files. Reconciled unsaved eligible runs whose agent ran MUST charge uniformly as `unsaved` regardless of workflow edits or `pull_request_target` triggers. Late-arriving own saves from an older definition MUST stay out of model scoring while still tracking in the window and preserving separate receipt checks. Existing `v: 3` histories containing legacy unverified-definition entries MUST be normalized identically by pre-run preparation and history saving (merging those entries into tracked runs and charges, keeping the newest 50 distinct runs above `reset_after_run`, deriving `unexplained` from surviving charges, and omitting the legacy bucket on subsequent saves).
 - A clean or no-agent `pull_request_target` run without its own save MUST NOT displace earlier charges unless the run listing confirms its base branch is the default branch. Missing base metadata MUST NOT trigger additional lookups.
 - Two or more active unexplained charges MUST pause live exploration. Newer eligible runs displace older charges, and exploration MUST resume automatically when fewer than two charges remain and the other eligibility guards pass. Each save MUST recompute `unexplained` from the charged entries in the window. A routing reset clears the window; a workflow definition change preserves active unexplained charges and does not waive independent reconciliation checks.
-- Persisted routing history uses format `v: 3`. On an un-upgraded `v: 2` branch, `prepare_routing_history` MUST emit a bound, non-exploring empty `v: 2` summary, the environment judge MUST treat comparison history as empty until `v: 3` is established, the first successful `v: 3` save MUST replace `state.json` and clear the old `v: 2` `runs.jsonl` in one commit while anchoring `reconciled_through` at that run and fencing lower run numbers via `reset_after_run` (including across push-conflict retries), and `gh aw routing reset` MUST upgrade `v: 2` to clean `v: 3` while clearing `runs.jsonl` in one commit. Before persisting an incumbent promotion or resetting a pair's test budget from a selection receipt, the writer MUST recheck `last_ok !== false` against current scope history including the current run's own counted outcome and after push-conflict retries.
+- Persisted routing history uses format `v: 3`. If `state.json` on an existing history branch fails validation, `prepare_routing_history` MUST deny exploration, omit the routing-learning summary, and warn without reconciling or mutating the branch. The environment judge MUST check the state version and workflow before reading `runs.jsonl` and warn and use empty comparison history if either check fails. The history writer MUST reject invalid state without mutating the branch, including after push-conflict retries. When reporting an unsupported version, these paths MUST point to `gh aw routing reset <workflow>` or a gh-aw update; they MUST NOT recommend reset for malformed state. `gh aw routing reset` MUST explicitly upgrade `v: 2` to clean `v: 3` while clearing `runs.jsonl` in one commit. Before persisting an incumbent promotion or resetting a pair's test budget from a selection receipt, the writer MUST recheck `last_ok !== false` against current scope history including the current run's own counted outcome and after push-conflict retries.
 
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|

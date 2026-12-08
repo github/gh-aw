@@ -5,7 +5,7 @@
 set -euo pipefail
 END="${1:-$(date -u +%F)}"
 REPO="${2:-${REPO:-}}"
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 START=2026-04-01 # picks begin 19 Apr 2026; older Issue Monster comments used other wording
 MARK='Issue Monster selected this for Copilot'
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT

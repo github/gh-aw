@@ -11,7 +11,7 @@ const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { BRANCH_PREFIX, RUNS_FILE, STATE_FILE } = require("./push_routing_history.cjs");
-const { STATE_VERSION } = require("./routing_history.cjs");
+const { STATE_VERSION, routingStateReadGuidance } = require("./routing_history.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
@@ -22,7 +22,7 @@ const SYSTEM_ONE_MODEL = "microsoft-decision-1-1";
 const QUALITY =
   "Did the visible output genuinely complete the requested task (or validly report that no action was needed), rather than refusing, posting an empty or TODO placeholder, going off-task, or skipping work? Answer YES if the visible deliverable looks genuine, even when unshown repo files, code diffs, or test runs cannot be verified. Answer NO only for a clear fake pass, refusal, placeholder, or skipped work.";
 const ENVIRONMENT =
-  "Was this failure caused by something outside the model's control (such as broken repo code, denied tools or permissions, missing external data, or a limit no model has recently finished within), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. If recent_runs shows another model recently succeeded under the same limits, hitting a call or credit cap is a limitation of this model (NO), not the environment.";
+  "Was this failure caused by something outside the model's control (such as broken repo code, denied tools or permissions, or missing external data), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. Treat hitting a call, turn, invocation, or credit cap as a limitation of this model (NO) unless the logs show an external blocker or recent_runs records the same cap error for at least two distinct models and shows no successful run.";
 
 /** @param {string} relative */
 function readAgentFile(relative) {
@@ -48,11 +48,7 @@ async function readRecentRuns() {
     if (!("content" in stateData) || typeof stateData.content !== "string") throw new Error("Missing routing state content");
     const state = JSON.parse(Buffer.from(stateData.content, stateData.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
     if (!state || typeof state !== "object" || state.v !== STATE_VERSION || state.workflow !== workflow) {
-      if (state && typeof state === "object" && state.v === 2) {
-        core.info(`Ignoring legacy v2 routing history for the judge until v${STATE_VERSION} is established`);
-      } else {
-        core.warning("Could not read recent routing history for the judge");
-      }
+      core.warning(`Could not read recent routing history for the judge: ${routingStateReadGuidance(state?.v, workflow ?? "<workflow>")}`);
       return [];
     }
     const resetAfterRun = typeof state.reset_after_run === "number" ? state.reset_after_run : 0;

@@ -8,5 +8,5 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": []
   },
-  "files": ["../.github/skills/cracktro/engine/runtime.d.ts", "../.github/skills/cracktro/engine/runtime.js", "tests/cracktro-runtime.types.ts"]
+  "files": ["public/cracktro/runtime.d.ts", "tests/cracktro-runtime.types.ts"]
 }

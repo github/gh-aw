@@ -65,7 +65,7 @@ The monthly sum must equal `total`. If it is lower, a file arrived by rename or 
 2. **Bars:** replace `MONTHS` with `monthly` (short month names; keep about 8 bars, dropping the oldest) and update the title count.
 3. **Caption:** snapshot date, window end and day count. Keep "MEASURED ·" and "flow illustrative".
 4. **Notes:** every number and date in the measured sentences. Keep "…illustrative, simplified example…" so the notes still match `/illustrative|synthetic|simulated/i`.
-5. **`.github/skills/cracktro/content-rules.md`:** update the "Decide · Draft · Record slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the "Decide · Draft · Record slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

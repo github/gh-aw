@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"3d62b060594d834d65f85cc58d4c08ba0010005e9b8cfdd88bec590d62c57763","body_hash":"a34a0050e2cc240ecc1a42dc298f900d6f59c515db5fe97de9f9a66b49908d4b","strict":true,"agent_id":"pi","agent_model":"copilot/claude-opus-5.5","engine_versions":{"pi":"1.7.0"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.24","digest":"sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.24@sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24","digest":"sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24@sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a"},{"image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24","digest":"sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1","pinned_image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24@sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.24","digest":"sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.24@sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.18","digest":"sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.18@sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"}],"mcp_servers":[{"name":"safeoutputs","tools":["create_issue","ledger_append","ledger_request_compaction","noop","report_incomplete","report_missing_data","report_missing_tool","upload_artifact"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"b77c1340878a59765185":{"skill_description":"Report formatting guidelines for gh-aw workflows (header levels, collapsible details, run-ID links)"},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"d032ca885fe5af6fad77d26ebdc182608fad329323b80d61b89430d2ae70bf1b","body_hash":"63211a42a4d87dd181df8471feeab8828c990f651d44018f626978a68c14309c","strict":true,"agent_id":"pi","agent_model":"copilot/claude-opus-5.5","engine_versions":{"pi":"1.7.0"}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_DEFAULT_OTLP_ENDPOINT","GH_AW_DEFAULT_OTLP_HEADERS","GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"}],"skills":["githubnext/cracktro/skills/cracktro@6f0d77b35ff95608bc25e9cbdce102a7bff77b2f"],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.24","digest":"sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.24@sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24","digest":"sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24@sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a"},{"image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24","digest":"sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1","pinned_image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24@sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.24","digest":"sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.24@sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.18","digest":"sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.18@sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"}],"mcp_servers":[{"name":"safeoutputs","tools":["create_issue","ledger_append","ledger_request_compaction","noop","report_incomplete","report_missing_data","report_missing_tool","upload_artifact"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"b77c1340878a59765185":{"skill_description":"Report formatting guidelines for gh-aw workflows (header levels, collapsible details, run-ID links)"},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
 # This file was automatically generated by gh-aw. DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -121,6 +121,8 @@ jobs:
       setup-parent-span-id: ${{ steps.setup.outputs.parent-span-id || steps.setup.outputs.span-id }}
       setup-span-id: ${{ steps.setup.outputs.span-id }}
       setup-trace-id: ${{ steps.setup.outputs.trace-id }}
+      skill_install_errors: ${{ steps.collect-skill-install-failures.outputs.errors || '' }}
+      skill_install_failure_count: ${{ steps.collect-skill-install-failures.outputs.failure_count || '0' }}
       stale_lock_file_failed: ${{ steps.check-lock-file.outputs.stale_lock_file_failed == 'true' }}
     steps:
       - name: Checkout actions folder
@@ -154,7 +156,7 @@ jobs:
           GH_AW_DEFAULT_ADMISSION_URL: ${{ vars.GH_AW_DEFAULT_ADMISSION_URL }}
           GH_AW_DEFAULT_ADMISSION_AUDIENCE: ${{ vars.GH_AW_DEFAULT_ADMISSION_AUDIENCE }}
           GH_AW_DEFAULT_ADMISSION_ON_OUTAGE: ${{ vars.GH_AW_DEFAULT_ADMISSION_ON_OUTAGE }}
-          GH_AW_ADMISSION_WORKFLOW_HASH: "3d62b060594d834d65f85cc58d4c08ba0010005e9b8cfdd88bec590d62c57763:a34a0050e2cc240ecc1a42dc298f900d6f59c515db5fe97de9f9a66b49908d4b"
+          GH_AW_ADMISSION_WORKFLOW_HASH: "d032ca885fe5af6fad77d26ebdc182608fad329323b80d61b89430d2ae70bf1b:63211a42a4d87dd181df8471feeab8828c990f651d44018f626978a68c14309c"
           GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
@@ -187,6 +189,7 @@ jobs:
           GH_AW_INFO_MODEL_CONFIG: '{"routing":{"enabled":false},"models":{"allowed":[],"blocked":[]},"max_ai_credits_source":"default"}'
           GH_AW_INFO_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_MAX_AI_CREDITS || '1000' }}
           GH_AW_COMPILED_STRICT: "true"
+          GH_AW_INFO_SKILLS: '["githubnext/cracktro/skills/cracktro@6f0d77b35ff95608bc25e9cbdce102a7bff77b2f"]'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
@@ -276,6 +279,37 @@ jobs:
             const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
             setupGlobals(core, github, context, exec, io, getOctokit);
             const { main } = require(path.join(actionsDir, 'check_workflow_timestamp_api.cjs'));
+            await main();
+      - name: Upgrade gh CLI for frontmatter skills
+        run: bash "${RUNNER_TEMP}/gh-aw/actions/ensure_gh_cli_min_version.sh" "2.90.0"
+      - name: "Install frontmatter skill: githubnext/cracktro/skills/cracktro"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_AW_INFO_ENGINE_ID: "pi"
+          GH_AW_GH_SKILL_AGENT_NAME: "pi"
+          GH_AW_SKILL_DIR: ".pi/skills"
+          GH_AW_SKILL_INSTALL_INDEX: "1"
+          GH_AW_FRONTMATTER_SKILLS: "githubnext/cracktro/skills/cracktro@6f0d77b35ff95608bc25e9cbdce102a7bff77b2f"
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'install_frontmatter_skills.cjs'));
+            await main();
+      - name: Collect skill install failures
+        id: collect-skill-install-failures
+        if: always()
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const path = require('path');
+            const actionsDir = path.join(process.env.RUNNER_TEMP, 'gh-aw', 'actions');
+            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));
+            setupGlobals(core, github, context, exec, io, getOctokit);
+            const { main } = require(path.join(actionsDir, 'collect_skill_install_failures.cjs'));
             await main();
       - name: Log runtime features
         if: ${{ contains(toJSON(vars), '"GH_AW_RUNTIME_FEATURES":') }}
@@ -718,6 +752,9 @@ jobs:
         env:
           GH_AW_SKILL_DIR: ".pi/skills"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
+      - name: Prepare Cracktro preview runtime
+        run: node .github/scripts/prepare_cracktro.mjs --workflow-runtime
+
       - name: Download container images
         run: bash "${RUNNER_TEMP}/gh-aw/actions/download_docker_images.sh" ghcr.io/github/gh-aw-firewall/agent:0.29.24@sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035 ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24@sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24@sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1 ghcr.io/github/gh-aw-firewall/squid:0.29.24@sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac ghcr.io/github/gh-aw-mcpg:v0.5.18@sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6
       - name: Prepare Safe Outputs Directories
@@ -1214,7 +1251,7 @@ jobs:
           GH_AW_PI_SUBAGENT_ARGS: '["--print","--mode","json","--no-session","--no-approve"]'
           GH_AW_PI_SYSTEM_PROMPT: /tmp/gh-aw/aw-prompts/system.txt
           GH_AW_PI_TOOL_BUDGET_DIR: /tmp/gh-aw/pi-agent-dir/tool-budget
-          GH_AW_PI_TOOL_POLICY: '{"bash":["echo","printf","ls","pwd","cat","head","tail","grep","wc","sort","uniq","date","yq","gh issue list *","gh issue view *","gh search *","git log *","git show *","ls *","grep *","rg *","head *","tail *","cat *","wc *","jq *","cp *","mkdir *","node .github/skills/cracktro/linkedin/editorial.mjs inventory","node .github/skills/cracktro/linkedin/editorial.mjs list:*","node .github/skills/cracktro/linkedin/editorial.mjs select:*","node .github/skills/cracktro/linkedin/editorial.mjs link:*","node .github/skills/cracktro/linkedin/editorial.mjs check:*","node .github/skills/cracktro/linkedin/editorial.mjs propose:*","node .github/skills/cracktro/linkedin/editorial.mjs status:*","node .github/scripts/cracktro_preview.cjs background","curl http://127.0.0.1:4329/cracktro/ --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 25 --connect-timeout 2 --max-time 5","kill *","safeoutputs:*","playwright-cli:*","gh:*"],"edit":true}'
+          GH_AW_PI_TOOL_POLICY: '{"bash":["echo","printf","ls","pwd","cat","head","tail","grep","wc","sort","uniq","date","yq","gh issue list *","gh issue view *","gh search *","git log *","git show *","ls *","grep *","rg *","head *","tail *","cat *","wc *","jq *","cp *","mkdir *","node .pi/skills/cracktro/linkedin/editorial.mjs inventory","node .pi/skills/cracktro/linkedin/editorial.mjs list:*","node .pi/skills/cracktro/linkedin/editorial.mjs select:*","node .pi/skills/cracktro/linkedin/editorial.mjs link:*","node .pi/skills/cracktro/linkedin/editorial.mjs check:*","node .pi/skills/cracktro/linkedin/editorial.mjs propose:*","node .pi/skills/cracktro/linkedin/editorial.mjs status:*","node .github/scripts/cracktro_preview.cjs background","curl http://127.0.0.1:4329/cracktro/ --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 --retry-max-time 25 --connect-timeout 2 --max-time 5","kill *","safeoutputs:*","playwright-cli:*","gh:*"],"edit":true}'
           GH_AW_PI_USER_PROMPT: /tmp/gh-aw/aw-prompts/user.txt
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
@@ -1524,7 +1561,8 @@ jobs:
       always() && (needs.agent.result != 'skipped' || needs.activation.result == 'failure' || needs.activation.outputs.lockdown_check_failed == 'true' ||
       needs.activation.outputs.oauth_token_check_failed == 'true' || needs.activation.outputs.stale_lock_file_failed == 'true' ||
       needs.activation.outputs.daily_ai_credits_exceeded == 'true' || needs.activation.outputs.daily_ai_credits_guardrail_status == 'structural_error' ||
-      needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error')
+      needs.activation.outputs.daily_ai_credits_guardrail_status == 'transient_error' || needs.activation.outputs.skill_install_failure_count != '' &&
+      needs.activation.outputs.skill_install_failure_count != '0')
     runs-on: ubuntu-slim
     # Permissions for the conclusion job (workflow permissions default to none).
     permissions:
@@ -1764,6 +1802,8 @@ jobs:
           GH_AW_LOCKDOWN_CHECK_FAILED: ${{ needs.activation.outputs.lockdown_check_failed }}
           GH_AW_OAUTH_TOKEN_CHECK_FAILED: ${{ needs.activation.outputs.oauth_token_check_failed }}
           GH_AW_STALE_LOCK_FILE_FAILED: ${{ needs.activation.outputs.stale_lock_file_failed }}
+          GH_AW_SKILL_INSTALL_FAILURE_COUNT: ${{ needs.activation.outputs.skill_install_failure_count || '0' }}
+          GH_AW_SKILL_INSTALL_ERRORS: ${{ needs.activation.outputs.skill_install_errors || '' }}
           GH_AW_DAILY_AI_CREDITS_EXCEEDED: ${{ needs.activation.outputs.daily_ai_credits_exceeded }}
           GH_AW_DAILY_AI_CREDITS_GUARDRAIL_STATUS: ${{ needs.activation.outputs.daily_ai_credits_guardrail_status }}
           GH_AW_DAILY_AI_CREDITS_GUARDRAIL_ERROR: ${{ needs.activation.outputs.daily_ai_credits_guardrail_error }}
@@ -1934,7 +1974,7 @@ jobs:
           GH_AW_DEFAULT_ADMISSION_URL: ${{ vars.GH_AW_DEFAULT_ADMISSION_URL }}
           GH_AW_DEFAULT_ADMISSION_AUDIENCE: ${{ vars.GH_AW_DEFAULT_ADMISSION_AUDIENCE }}
           GH_AW_DEFAULT_ADMISSION_ON_OUTAGE: ${{ vars.GH_AW_DEFAULT_ADMISSION_ON_OUTAGE }}
-          GH_AW_ADMISSION_WORKFLOW_HASH: "3d62b060594d834d65f85cc58d4c08ba0010005e9b8cfdd88bec590d62c57763:a34a0050e2cc240ecc1a42dc298f900d6f59c515db5fe97de9f9a66b49908d4b"
+          GH_AW_ADMISSION_WORKFLOW_HASH: "d032ca885fe5af6fad77d26ebdc182608fad329323b80d61b89430d2ae70bf1b:63211a42a4d87dd181df8471feeab8828c990f651d44018f626978a68c14309c"
           GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}

@@ -3,7 +3,7 @@
 # Usage: docs/src/cracktro/refresh/spec-driven-testing.sh [SINCE=2026-04-01]
 # Needs: gh (authenticated, public read), git, jq. Prints JSON to stdout.
 set -euo pipefail
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 SINCE=${1:-2026-04-01}
 git fetch -q origin main
 

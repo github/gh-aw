@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "Scan · Fix · Learn" 
 
 # Refresh: Scan · Fix · Learn
 
-Plan to recompute the slide's measured panel. Follow `.github/skills/cracktro/SKILL.md`: never read `deck.js` whole; grep the marker, then `view_range`.
+Plan to recompute the slide's measured panel. Follow the installed Cracktro skill: never read `deck.js` whole; grep the marker, then `view_range`.
 
 ## Workflows mined
 

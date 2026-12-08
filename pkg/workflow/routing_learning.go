@@ -368,6 +368,17 @@ func effectiveJobTimeoutMinutes(job *Job) int {
 	return githubActionsDefaultJobTimeout
 }
 
+// routingGenerationHash returns the workflow definition hash emitted in
+// GH_AW_ROUTING_GENERATION (<routingFrontmatterHash>:<bodyHash>). Excluding
+// routing tier, goal, and learning settings preserves learned failure history
+// across tier-only edits.
+func routingGenerationHash(data *WorkflowData) string {
+	if data == nil || !isSHA256Hex(data.RoutingFrontmatterHash) || !isSHA256Hex(data.BodyHash) {
+		return ""
+	}
+	return data.RoutingFrontmatterHash + ":" + data.BodyHash
+}
+
 // generatePrepareRoutingLearningStep emits the trusted pre-AWF step in the agent job
 // that builds the routing-learning evidence summary and exports explore outputs.
 func (c *Compiler) generatePrepareRoutingLearningStep(yaml *strings.Builder, data *WorkflowData) {
@@ -379,11 +390,11 @@ func (c *Compiler) generatePrepareRoutingLearningStep(yaml *strings.Builder, dat
 	yaml.WriteString("        id: " + prepareRoutingHistoryStepID + "\n")
 	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)                          //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_GENERATION: %q\n", data.FrontmatterHash+":"+data.BodyHash) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_MODE: %q\n", data.RoutingLearningMode)                     //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)                                   //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal)          //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)                 //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data))   //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "          GH_AW_ROUTING_MODE: %q\n", data.RoutingLearningMode)            //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)                          //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	if isModelRoutingDynamic(data) {
 		yaml.WriteString("          GH_AW_ROUTING_LEVEL: ${{ " + modelRoutingModeDownstream + " }}\n")
 		yaml.WriteString("          GH_AW_ROUTING_DYNAMIC_LEVEL: \"true\"\n")
@@ -485,9 +496,6 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("model-routing.learning requires the conclusion job, which publishes the run's unified session")
 	}
-	if !isSHA256Hex(data.FrontmatterHash) || !isSHA256Hex(data.BodyHash) {
-		return errors.New("model-routing.learning requires the workflow's frontmatter and body hashes, which identify its definition")
-	}
 	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	agentRan := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)), BuildStringLiteral("skipped"))
 	return c.jobManager.AddJob(&Job{
@@ -541,11 +549,11 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData) string 
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
 	// Quoted, so a workflow ID such as null or 1e3 stays a string.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)                          //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_GENERATION: %q\n", data.FrontmatterHash+":"+data.BodyHash) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_MODE: %q\n", data.RoutingLearningMode)                     //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)                                   //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal)          //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&step, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)                 //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&step, "          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data))   //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&step, "          GH_AW_ROUTING_MODE: %q\n", data.RoutingLearningMode)            //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&step, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)                          //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	fmt.Fprintf(&step, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	// A level chosen at run time keeps its own records; otherwise levels share them.
 	if isModelRoutingDynamic(data) {
 		step.WriteString("          GH_AW_ROUTING_LEVEL: ${{ " + modelRoutingModeDownstream + " }}\n")

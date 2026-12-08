@@ -3,7 +3,7 @@
 # Usage: merge-fast-unslop-daily.sh [END_DATE]   (END_DATE = last full UTC day, default yesterday)
 # Needs: gh (authenticated, read access to the public repo), jq. Prints JSON on stdout.
 set -euo pipefail
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 shift_day() { date -u -j -v"$2"d -f %F "$1" +%F 2>/dev/null || date -u -d "$1 $2 days" +%F; }
 END="${1:-$(shift_day "$(date -u +%F)" -1)}"
 START="$(shift_day "$END" -29)"

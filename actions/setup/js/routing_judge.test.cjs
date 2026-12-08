@@ -156,6 +156,19 @@ it("masks other known models on passing runs using the local catalog instead of 
   });
 });
 
+it("directs the environment judge to treat cap hits as model limitations without multi-model or external evidence", async () => {
+  getRef.mockRejectedValueOnce({ status: 404 });
+
+  await main();
+
+  const { name, instructions } = questionOf();
+  expect(name).toBe("routing_environment");
+  expect(instructions).not.toContain("recently finished within");
+  expect(instructions).toContain("limitation of this model (NO)");
+  expect(instructions).toContain("same cap error for at least two distinct models");
+  expect(input()).toMatchObject({ recent_runs: [], error_categories: ["invocation_cap_exceeded"], this_run_model: "Model A" });
+});
+
 it("asks only the environment question on a failed job and bills one request", async () => {
   await main();
 
@@ -204,21 +217,25 @@ it.each([
   expect(getContent).toHaveBeenCalledTimes(2);
 });
 
-it("treats comparison history as empty until v3 is established when state.json is v2", async () => {
+it.each([
+  [{ v: 2, workflow: "triage", scopes: {} }, "run gh aw routing reset triage or update gh aw"],
+  [{ v: 3, scopes: {} }, "inspect the routing history branch or restore a known-good state"],
+])("warns and treats comparison history as empty when state.json is invalid (%j)", async (state, guidance) => {
   getContent.mockImplementation(async ({ path: filePath }) => {
     if (filePath === "state.json") {
-      return { data: { content: Buffer.from(JSON.stringify({ v: 2, workflow: "triage", scopes: {} })).toString("base64"), encoding: "base64" } };
+      return { data: { content: Buffer.from(JSON.stringify(state)).toString("base64"), encoding: "base64" } };
     }
-    throw new Error("should not read runs.jsonl on a legacy v2 branch");
+    throw new Error("should not read runs.jsonl when state.json is invalid");
   });
 
   await main();
 
   expect(getContent).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: historyHead, path: "state.json" });
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining(guidance));
   expect(input().recent_runs).toEqual([]);
 });
 
-it("excludes before_reset rows so fenced runs after a v2->v3 restart cannot hide the anchor success", async () => {
+it("excludes before_reset rows so fenced runs after a reset cannot hide newer successes", async () => {
   const runsWithFenced = [
     { number: 122, generation: "current", pair: "copilot/alpha.model@low", outcome: "success", counted: true, note: null },
     ...Array.from({ length: 20 }, (_, i) => ({

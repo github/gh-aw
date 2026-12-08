@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "Grade the session, not
 
 # Refresh "Grade the session, not just the answer"
 
-Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -62,7 +62,7 @@ Slide snapshot (6 Dec 2026): registry 77, slide 77, defaults 10, opt-in 67, call
 
 - Helper exits 0; `node --check docs/public/cracktro/deck.js`.
 - Preview `#the-grader-catalog` per SKILL.md Preview loop; `.stage` screenshot at step 2 (peak) and the last step; open one cell and the evidence dialog.
-- `node .github/skills/cracktro/refresh/evidence.mjs` (Show evidence pin) and the content rules.
+- `node .github/scripts/prepare_cracktro.mjs --tool evidence` (Show evidence pin) and the content rules.
 
 ## 7. Pitfalls
 

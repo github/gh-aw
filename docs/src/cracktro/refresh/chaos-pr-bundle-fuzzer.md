@@ -78,7 +78,7 @@ If the new numbers are lower than the baseline, suspect the query first: the tit
 2. **Bars:** replace `MIX` with `strategies` (short labels: amend, staged, two, CRLF, rename, single, diverge, octopus, merge), sorted descending; update the `149` divisor to the new maximum and the `lo` threshold if needed.
 3. **Caption:** update the snapshot date, the window and its day count. Keep "MEASURED ·" and "loop illustrative".
 4. **Notes:** update the snapshot, window and every number in the measured sentence. Keep "illustrative … synthetic" so the notes still match `/illustrative|synthetic|simulated/i`.
-5. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "Chaos PR Bundle Fuzzer slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "Chaos PR Bundle Fuzzer slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

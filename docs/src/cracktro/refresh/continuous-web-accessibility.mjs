@@ -4,7 +4,7 @@
 // Needs an authenticated `gh`; makes only read queries.
 import { execFileSync } from "node:child_process";
 
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const END = process.argv[2] || new Date().toISOString().slice(0, 10);
 const gh = args => JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 }));
@@ -47,6 +47,13 @@ const out = {
   curatedMissing: CURATED.filter(n => !fixes.some(f => f.pr === n)),
   candidates: fixes.filter(f => !f.curated),
   fixes,
-  latest: { issue: last?.number, created: last?.createdAt.slice(0, 10), state: last?.state, closedBy: last?.closedByPullRequestsReferences.map(r => r.number), overview: (body.match(/(passed|warning|critical)[^\n]*/gi) || []).slice(0, 6), accessibility: section },
+  latest: {
+    issue: last?.number,
+    created: last?.createdAt.slice(0, 10),
+    state: last?.state,
+    closedBy: last?.closedByPullRequestsReferences.map(r => r.number),
+    overview: (body.match(/(passed|warning|critical)[^\n]*/gi) || []).slice(0, 6),
+    accessibility: section,
+  },
 };
 process.stdout.write(JSON.stringify(out, null, 1) + "\n");

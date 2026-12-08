@@ -79,7 +79,7 @@ If the new numbers are lower than the baseline, suspect the query, not the data:
 2. **Timeline:** replace `REPORTS`, update the `346` axis span in `TX`, and recompute the month ticks as day offsets of the 1st of each month from `window[0]` (keep about 6 labels). Update the title counts from `reports`, `site`, `tester` and `other`.
 3. **Caption:** update the snapshot date, the window end and its day count. Keep "MEASURED ·" and "loop illustrative", and keep the caption ending left of the sound button.
 4. **Notes:** update the snapshot date, the window and every number in the measured sentence, including the not-merged breakdown. Keep "…illustrative, simplified example…" so the notes still match `/illustrative|synthetic|simulated/i`.
-5. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "Multi-device tester slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "Multi-device tester slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

@@ -9,7 +9,7 @@ const iso = d => new Date(d).toISOString().slice(0, 10);
 const [, , a, b] = process.argv;
 const end = b || iso(Date.now() - DAY);
 const start = a || iso(Date.parse(end) - 29 * DAY);
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 
 // review-body footers of the three reviewer workflows
@@ -83,8 +83,7 @@ for (const p of prs) {
   if (ids.size) {
     out.reviewedPRs++;
     // threads whose first comment belongs to a footer review
-    for (const t of p.reviewThreads.nodes)
-      if (ids.has(t.comments.nodes[0]?.pullRequestReview?.id)) (out.threads++, t.isResolved && out.threadsResolved++);
+    for (const t of p.reviewThreads.nodes) if (ids.has(t.comments.nodes[0]?.pullRequestReview?.id)) (out.threads++, t.isResolved && out.threadsResolved++);
     if (Object.values(per).every(v => v <= 1)) out.singleRound++;
     const rfr = p.timelineItems.nodes[0]?.createdAt;
     if (rfr) hours.push((Date.parse(p.mergedAt) - Date.parse(rfr)) / 36e5);
