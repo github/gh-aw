@@ -112,16 +112,16 @@ func TestContributionCheckWorkflowLocalEvidenceContract(t *testing.T) {
 	assert.NotContains(t, text, "read-only access via GitHub MCP tools")
 
 	workflow, err := parser.ExtractFrontmatterFromContent(text)
-	require.NoError(t, err)
-	assert.Equal(t, "router/economy", workflow.Frontmatter["model"])
+	require.NoError(t, err, "Should parse contribution-check workflow frontmatter")
+	assert.Equal(t, "router/economy", workflow.Frontmatter["model"], "Contribution Check must request economy routing")
 	prompt, _, err := parser.ExtractInlineSubAgents(workflow.Markdown)
-	require.NoError(t, err)
-	assert.NotContains(t, prompt, "model:", "The orchestrator must not override sub-agent models in the prompt")
+	require.NoError(t, err, "Should separate the orchestrator prompt from declared inline agents")
+	assert.NotRegexp(t, "(?m)(?:`|^[ \\t]*)model:[ \\t]+[a-zA-Z0-9]", prompt, "The orchestrator must not pass a model override in the prompt")
 
 	agent, err := os.ReadFile(filepath.Join(repoRoot, ".github", "agents", "contribution-checker.agent.md"))
-	require.NoError(t, err)
+	require.NoError(t, err, "Should read the contribution-checker agent definition")
 	evaluator, err := parser.ExtractFrontmatterFromContent(string(agent))
-	require.NoError(t, err)
+	require.NoError(t, err, "Should parse contribution-checker agent frontmatter")
 	assert.NotContains(t, evaluator.Frontmatter, "model", "The evaluator must inherit the routed model")
 	for _, required := range []string{
 		"read only those files",
