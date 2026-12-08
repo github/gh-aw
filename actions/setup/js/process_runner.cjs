@@ -66,7 +66,7 @@ function sleep(ms) {
  * is written and then the stream is closed; without data the child observes immediate EOF.
  * Also collects combined stdout+stderr output for error pattern detection.
  *
- * The child process is spawned with `cwd` set to `process.env.GH_AW_ENGINE_CWD` when
+ * Unless `cwd` is supplied, the child uses `process.env.GH_AW_ENGINE_CWD` when
  * available, falling back to `process.env.GITHUB_WORKSPACE`, so that engines and their
  * skill-discovery paths resolve relative to the configured or repository checkout root
  * rather than the harness working directory.
@@ -78,6 +78,10 @@ function sleep(ms) {
  *   log: (message: string) => void,
  *   logArgs?: string[],
  *   env?: NodeJS.ProcessEnv,
+ *   cwd?: string,
+ *   stdoutStream?: NodeJS.WritableStream | null,
+ *   stderrStream?: NodeJS.WritableStream | null,
+ *   onSpawn?: () => void,
  *   stdin?: string | Buffer,
  *   onStdoutLine?: (line: string) => void,
  *   onStdoutLinePrefix?: (prefix: string) => void,
@@ -105,12 +109,15 @@ function sleep(ms) {
  *   - log       - Caller-supplied logging function (harness-specific prefix)
  *   - logArgs   - Safe arg list used only for logging; defaults to `args`.
  *                 Pass a redacted copy to avoid leaking sensitive values.
+ *   - stdoutStream/stderrStream - Forwarding destinations; null suppresses forwarding.
+ *                 The caller owns these streams and ends them after completion.
+ *   - onSpawn   - Called only after the executable successfully starts.
  *   - stallWarningIntervalMs - Interval of child-process silence after which the
  *                 driver logs a stall warning. Defaults to the value resolved from
  *                 GH_AW_HARNESS_STALL_WARNING_MS; 0 disables the warnings. An explicit
  *                 caller value is used as-is (not clamped to the environment range) so
  *                 tests can use short intervals.
- * @returns {Promise<{exitCode: number, output: string, stdout: string, stderr: string, hasOutput: boolean, durationMs: number, watchdogFired: boolean, runtimeGuardFired: boolean, runtimeGuardReason: string, cancelled: boolean}>}
+ * @returns {Promise<{exitCode: number, output: string, stdout: string, stderr: string, hasOutput: boolean, durationMs: number, watchdogFired: boolean, runtimeGuardFired: boolean, runtimeGuardReason: string, cancelled: boolean, error?: Error}>}
  */
 function runProcess({
   command,
@@ -119,6 +126,10 @@ function runProcess({
   log,
   logArgs,
   env,
+  cwd,
+  stdoutStream = process.stdout,
+  stderrStream = process.stderr,
+  onSpawn,
   stdin,
   onStdoutLine,
   onStdoutLinePrefix,
@@ -137,7 +148,8 @@ function runProcess({
     // log and resolve so callers receive a deterministic result.
     let settled = false;
     let childExited = false;
-    let spawnError = false;
+    /** @type {Error | null} */
+    let spawnError = null;
     /** @param {Awaited<ReturnType<typeof runProcess>>} result */
     function settle(result) {
       if (settled) return;
@@ -149,8 +161,8 @@ function runProcess({
       if (shutdownTimer) clearTimeout(shutdownTimer);
       if (drainTimer) clearTimeout(drainTimer);
       for (const [signal, handler] of signalHandlers) process.removeListener(signal, handler);
-      process.stdout.removeListener("drain", resumeStdout);
-      process.stderr.removeListener("drain", resumeStderr);
+      stdoutStream?.removeListener("drain", resumeStdout);
+      stderrStream?.removeListener("drain", resumeStderr);
       if (!childExited) signalTree("SIGKILL");
       resolve(result);
     }
@@ -161,10 +173,11 @@ function runProcess({
     const child = spawn(command, args, {
       stdio: ["pipe", "pipe", "pipe"],
       env: env ?? process.env,
-      cwd: process.env.GH_AW_ENGINE_CWD || process.env.GITHUB_WORKSPACE || undefined,
+      cwd: cwd ?? (process.env.GH_AW_ENGINE_CWD || process.env.GITHUB_WORKSPACE || undefined),
       // Own a process group, rather than terminating only the CLI while its tools survive.
       detached: process.platform !== "win32",
     });
+    if (onSpawn) child.once("spawn", onSpawn);
 
     // Always close stdin. When a prompt is supplied, write it before closing; otherwise
     // preserve the previous behavior where children immediately observe EOF. A child can
@@ -309,6 +322,7 @@ function runProcess({
         runtimeGuardFired,
         runtimeGuardReason,
         cancelled,
+        ...(spawnError ? { error: spawnError } : {}),
       });
     }
     /** @param {NodeJS.Signals} signal @param {number} graceMs */
@@ -399,10 +413,10 @@ function runProcess({
         stdout = collect(stdout, text);
         observeStdout(text);
         recordActivity();
-        if (!process.stdout.write(data) && !stdoutPaused) {
+        if (stdoutStream && !stdoutStream.write(data) && !stdoutPaused) {
           stdoutPaused = true;
           child.stdout.pause();
-          process.stdout.once("drain", resumeStdout);
+          stdoutStream.once("drain", resumeStdout);
         }
       }
     );
@@ -416,10 +430,10 @@ function runProcess({
         stderr = collect(stderr, text);
         observeStderr(text);
         recordActivity();
-        if (!process.stderr.write(data) && !stderrPaused) {
+        if (stderrStream && !stderrStream.write(data) && !stderrPaused) {
           stderrPaused = true;
           child.stderr.pause();
-          process.stderr.once("drain", resumeStderr);
+          stderrStream.once("drain", resumeStderr);
         }
       }
     );
@@ -566,7 +580,7 @@ function runProcess({
     });
 
     child.on("error", err => {
-      spawnError = true;
+      spawnError = err;
       const durationMs = Date.now() - startTime;
       // prettier-ignore
       const errno = /** @type {NodeJS.ErrnoException} */ (err);

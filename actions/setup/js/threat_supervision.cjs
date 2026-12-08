@@ -1,81 +1,10 @@
 // @ts-check
 "use strict";
 
-const { spawn } = require("node:child_process");
+const { PassThrough } = require("node:stream");
+const { runProcess } = require("./process_runner.cjs");
 const { streamTranscript } = require("./detection_transcript.cjs");
-const { Duplex } = require("node:stream");
 const { CATEGORIES, readSink } = require("./threat_report_result.cjs");
-
-// A dedicated Linux subreaper, not the (possibly shared) Node host, adopts
-// this attempt's orphans even across setsid/double-fork. Embedded because
-// setup distributes the .cjs files. No compiler, npm addon, or privileges.
-// Check the required kernel/procfs support *before* launching the engine.
-const REAPER = `
-import ctypes, errno, os, select, signal, subprocess, sys
-children = "/proc/thread-self/children"
-with open(children) as f:
-    f.read()
-# The PID numbers in "children" are relative to the procfs mount. Refuse a
-# mount from an ancestor PID namespace rather than signalling a different PID.
-with open("/proc/self/status") as f:
-    if not any(line.split() == ["NSpid:", str(os.getpid())] for line in f):
-        sys.exit("Detector procfs must match the current PID namespace")
-if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:  # PR_SET_CHILD_SUBREAPER
-    sys.exit("Cannot establish detector process ownership")
-signal.signal(signal.SIGCHLD, signal.SIG_DFL)
-os.close(os.pidfd_open(os.getpid()))
-
-# fd 3 is a private control socket. Parent death or a stop request gives EOF.
-if select.select([3], [], [], 0)[0]:
-    sys.exit(0)
-try:
-    engine = subprocess.Popen(sys.argv[1:], close_fds=True, start_new_session=True)
-except OSError as exc:
-    os.write(3, b"error:" + errno.errorcode.get(exc.errno, "EIO").encode() + b"\\n")
-    sys.exit(1)
-try:
-    pidfd = os.pidfd_open(engine.pid)
-    os.write(3, b"started\\n")
-    select.select([3, pidfd], [], [])
-    code = engine.poll()
-finally:
-    # Only signal our *direct* children. No other thread or signal handler
-    # reaps them, so their PIDs cannot be recycled between enumeration and
-    # kill. Each killed generation reparents the next one to this subreaper.
-    while True:
-        try:
-            pid, _ = os.waitpid(-1, os.WNOHANG)
-        except ChildProcessError:
-            break
-        if pid:
-            continue
-        with open(children) as f:
-            for pid in f.read().split():
-                os.kill(int(pid), signal.SIGKILL)
-        os.waitpid(-1, 0)
-sys.exit(0 if code is None else (code if code >= 0 else 128 - code))
-`;
-
-// Bound the stdout tail used to recognize Claude's final protocol record.
-function capture(stream) {
-  const limit = 64 * 1024;
-  const ring = Buffer.alloc(limit);
-  let length = 0;
-  let pos = 0;
-  stream.on("data", chunk => {
-    length += chunk.length;
-    const bytes = chunk.subarray(-limit);
-    const first = bytes.copy(ring, pos);
-    bytes.copy(ring, 0, first);
-    pos = (pos + bytes.length) % limit;
-  });
-  return () => {
-    const tail = length > limit ? Buffer.concat([ring.subarray(pos), ring.subarray(0, pos)]) : ring.subarray(0, length);
-    const lines = tail.toString("utf8").split("\n");
-    if (length > limit) lines.shift();
-    return lines;
-  };
-}
 
 function maxTurns(lines) {
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -101,68 +30,63 @@ function resultReady(sink) {
   }
 }
 
-function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
-  if (process.platform !== "linux") throw new Error("Detector process supervision requires Linux");
-  return new Promise(resolve => {
-    const child = spawn("/usr/bin/python3", ["-I", "-S", "-c", REAPER, launch.command, ...args], { env, cwd: launch.cwd, detached: true, stdio: ["pipe", "pipe", "pipe", "pipe"] });
-    const control = child.stdio[3];
-    if (!(control instanceof Duplex)) throw new Error("Detector control pipe is unavailable");
-    const stdout = capture(child.stdout);
-    const transcript = launch.streamTranscript === true ? streamTranscript([child.stdout, child.stderr], process.stderr).catch(err => err) : undefined;
-    if (!transcript) child.stderr.resume();
-    let controlBuffer = "";
-    let startedSeen = false;
-    let spawnError = "";
-    let reason;
-    /** @type {Error|null} */
-    let error = null;
-    const stop = why => {
-      if (reason) return;
-      reason = why;
-      control.end();
-    };
-    const abort = () => stop("cancelled");
-    const timer = timeoutMs > 0 ? setTimeout(() => stop("timeout"), timeoutMs) : undefined;
-    const poll = sink && launch.convention !== "imported" ? setInterval(() => resultReady(sink) && stop("reported"), 250) : undefined;
-    signal?.addEventListener("abort", abort, { once: true });
-    if (signal?.aborted) abort();
-    control.on("data", chunk => {
-      controlBuffer += chunk;
-      let newline;
-      while ((newline = controlBuffer.indexOf("\n")) !== -1) {
-        const message = controlBuffer.slice(0, newline);
-        controlBuffer = controlBuffer.slice(newline + 1);
-        if (message === "started") startedSeen = true;
-        else if (message.startsWith("error:")) spawnError = message.slice("error:".length);
-      }
+// Use the same process-group cleanup and bounded pipe draining as the main
+// agent harnesses. Detached descendants are left to the enclosing sandbox's
+// lifecycle; reaping every descendant is not a condition for accepting a report.
+async function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
+  if (signal?.aborted) return { timedOut: false, cancelled: true, exitCode: null, error: new Error("engine cancelled") };
+  const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
+  const stdout = launch.streamTranscript === true ? new PassThrough() : null;
+  const stderr = launch.streamTranscript === true ? new PassThrough() : null;
+  const transcript = stdout && stderr ? streamTranscript([stdout, stderr], process.stderr).catch(err => err) : undefined;
+  let started = false;
+  let run;
+  try {
+    run = await runProcess({
+      command: launch.command,
+      args,
+      env,
+      cwd: launch.cwd || process.cwd(),
+      stdin: launch.mode === "direct" ? prompt : undefined,
+      attempt: 0,
+      // Engine output must pass through the detector transcript framer. Runner
+      // diagnostics may contain private command arguments or engine output.
+      log: () => {},
+      stdoutStream: stdout,
+      stderrStream: stderr,
+      onSpawn: () => {
+        started = true;
+      },
+      maxCollectedOutputBytes: 64 * 1024,
+      shutdownGraceMs: 250,
+      runtimeGuard: {
+        pollIntervalMs: Math.min(250, timeoutMs > 0 ? timeoutMs : 250),
+        termGraceMs: 250,
+        shouldTerminate: () => {
+          if (signal?.aborted) return { terminate: true, reason: "cancelled" };
+          if (Date.now() >= deadline) return { terminate: true, reason: "timeout" };
+          if (launch.convention !== "imported" && resultReady(sink)) return { terminate: true, reason: "reported" };
+          return false;
+        },
+      },
     });
-    const pipeError = err => {
-      if (err.code !== "EPIPE" && err.code !== "ECONNRESET") error ??= err;
-    };
-    control.on("error", pipeError);
-    child.stdin.on("error", pipeError);
-    child.stdin.end(launch.mode === "direct" ? prompt : undefined);
-    child.once("error", err => (error ??= err));
-    child.once("close", async (exitCode, exitSignal) => {
-      clearTimeout(timer);
-      clearInterval(poll);
-      signal?.removeEventListener("abort", abort);
-      const streamError = await transcript;
-      if (streamError) error ??= streamError;
-      const lines = stdout();
-      const cancelled = reason === "cancelled";
-      const timedOut = reason === "timeout" || (!cancelled && launch.convention === "claude" && maxTurns(lines));
-      // Only the trusted subreaper owns fd 3. AWF needs the startup marker
-      // on nonzero exits too (a finding exits 1).
-      if (startedSeen) {
-        if (["copilot", "claude", "codex", "imported"].includes(launch.convention)) process.stderr.write(`[${launch.convention}-harness] Detection harness started\n`);
-      }
-      if (spawnError) error ??= Object.assign(new Error(`engine launch failed: ${spawnError}`), { code: spawnError });
-      if (timedOut || cancelled) error ??= new Error(timedOut ? "engine timed out" : "engine cancelled");
-      if (!reason && exitCode !== 0 && (launch.convention === "imported" || !resultReady(sink))) error ??= new Error(`engine exited with ${exitSignal || `code ${exitCode}`}`);
-      resolve({ timedOut, cancelled, exitCode, error });
-    });
-  });
+  } finally {
+    stdout?.end();
+    stderr?.end();
+  }
+  const streamError = await transcript;
+  const lines = run.stdout.split("\n");
+  // The bounded tail may start in the middle of a protocol record.
+  if (Buffer.byteLength(run.stdout) >= 64 * 1024) lines.shift();
+  const cancelled = run.cancelled || run.runtimeGuardReason === "cancelled";
+  const timedOut = run.runtimeGuardReason === "timeout" || (!cancelled && launch.convention === "claude" && maxTurns(lines));
+  // Node's spawn event attests startup independently of engine output. AWF
+  // needs this marker on nonzero exits too (a finding exits 1).
+  if (started && ["copilot", "claude", "codex", "imported"].includes(launch.convention)) process.stderr.write(`[${launch.convention}-harness] Detection harness started\n`);
+  let error = run.error || streamError || null;
+  if (timedOut || cancelled) error ??= new Error(timedOut ? "engine timed out" : "engine cancelled");
+  if (!run.runtimeGuardFired && run.exitCode !== 0 && (launch.convention === "imported" || !resultReady(sink))) error ??= new Error(`engine exited with code ${run.exitCode}`);
+  return { timedOut, cancelled, exitCode: run.exitCode, error };
 }
 
 module.exports = { supervise };

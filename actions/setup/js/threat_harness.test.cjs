@@ -4,8 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 const { runHarness } = require("./threat_harness.cjs");
-// The production supervisor requires Linux pidfds and a child subreaper.
-const linuxTest = it.runIf(process.platform === "linux");
+const posixTest = it.skipIf(process.platform === "win32");
 let dir;
 let sink;
 let capture;
@@ -31,14 +30,7 @@ function fixture(source, convention, options = {}) {
   };
 }
 
-it.skipIf(process.platform === "linux")("refuses to start an unsupervised engine", async () => {
-  const opts = fixture('fs.writeFileSync(env.CAPTURE, "started")', "codex");
-  opts.launch.awfCodexSandbox = true;
-  expect((await runHarness(opts)).error?.message).toMatch(/supervision requires Linux/);
-  expect(fs.existsSync(capture)).toBe(false);
-});
-
-linuxTest.each(["copilot", "claude", "codex"])("uses resolved argv with the %s convention and binds the CLI report sink", async convention => {
+posixTest.each(["copilot", "claude", "codex"])("uses resolved argv with the %s convention and binds the CLI report sink", async convention => {
   const reasons = path.join(dir, "threat-detection-reasons.json");
   fs.writeFileSync(reasons, "stale");
   const result = await runHarness(
@@ -84,7 +76,7 @@ linuxTest.each(["copilot", "claude", "codex"])("uses resolved argv with the %s c
   expect(JSON.parse(fs.readFileSync(sink)).reasons).toEqual(["literal ' $(not-run)"]);
 });
 
-linuxTest("uses the shell reporting shim with the staged AWF Codex policy", async () => {
+posixTest("uses the shell reporting shim with the staged AWF Codex policy", async () => {
   const opts = fixture(
     `
     fs.writeFileSync(env.CAPTURE, JSON.stringify(process.argv.slice(2)));
@@ -100,7 +92,7 @@ linuxTest("uses the shell reporting shim with the staged AWF Codex policy", asyn
   expect(JSON.parse(fs.readFileSync(sink, "utf8")).secret_leak).toBe(false);
 });
 
-linuxTest("grants Codex sandbox access to the detector input mount only", async () => {
+posixTest("grants Codex sandbox access to the detector input mount only", async () => {
   const artifactsDir = path.join(dir, "read-only inputs");
   fs.mkdirSync(artifactsDir);
   const opts = fixture(`fs.writeFileSync(env.CAPTURE, JSON.stringify(process.argv.slice(2)));`, "codex", { artifactsDir });
@@ -111,7 +103,7 @@ linuxTest("grants Codex sandbox access to the detector input mount only", async 
   expect(addDirArgs).toEqual([artifactsDir]);
 });
 
-linuxTest("streams a large direct CLI prompt and scrubs the inherited turn limit", async () => {
+posixTest("streams a large direct CLI prompt and scrubs the inherited turn limit", async () => {
   const opts = fixture(`fs.writeFileSync(env.CAPTURE, JSON.stringify({args:process.argv.slice(2), prompt:fs.readFileSync(0,"utf8"), turns:env.GH_AW_MAX_TURNS}));`, "claude");
   opts.launch.mode = "direct";
   expect((await runHarness(opts)).error).toBeNull();
@@ -122,23 +114,23 @@ linuxTest("streams a large direct CLI prompt and scrubs the inherited turn limit
   expect(observed.turns).toBeUndefined();
 });
 
-linuxTest("returns errors rather than throwing on spawn or nonzero exit", async () => {
+posixTest("returns errors rather than throwing on spawn or nonzero exit", async () => {
   const opts = fixture("process.exit(27);", "codex");
   expect(await runHarness(opts)).toMatchObject({ timedOut: false, exitCode: 27, error: expect.any(Error) });
   opts.launch.command += ".absent";
   expect(await runHarness(opts)).toMatchObject({ timedOut: false, error: expect.objectContaining({ code: "ENOENT" }) });
 });
 
-linuxTest("stops waiting when a complete (but potentially ineligible) report lands", async () => {
+posixTest("stops waiting when a complete (but potentially ineligible) report lands", async () => {
   const opts = fixture(`fs.writeFileSync(env.THREAT_DETECTION_RESULT_FILE, JSON.stringify({secret_leak:false, malicious_patch:true, prompt_injection:false, reasons:["ineligible"]})); setInterval(()=>{},1000);`, "copilot");
   expect(await runHarness(opts)).toMatchObject({ timedOut: false, cancelled: false, error: null });
 });
 
-linuxTest.each(["timeout", "cancel"])("kills nested engine process groups on %s", async reason => {
+posixTest.each(["timeout", "cancel"])("terminates the engine process group on %s", async reason => {
   const controller = new AbortController();
   const opts = fixture(
     `
-    const child = require("node:child_process").spawn(process.execPath, ["-e","setInterval(()=>{},1000)"], {detached:true,stdio:"ignore"});
+    const child = require("node:child_process").spawn(process.execPath, ["-e","setInterval(()=>{},1000)"], {stdio:"ignore"});
     fs.writeFileSync(env.CAPTURE,String(child.pid));
     setInterval(()=>{},1000);
   `,
@@ -153,7 +145,13 @@ linuxTest.each(["timeout", "cancel"])("kills nested engine process groups on %s"
     if (reason === "cancel") controller.abort();
     expect(await run).toMatchObject({ timedOut: reason === "timeout", cancelled: reason === "cancel", error: expect.any(Error) });
     // Some container init processes reap orphans lazily: zombies are no longer running.
-    await expect.poll(() => !fs.existsSync(`/proc/${pid}`) || fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(" ")[2] === "Z").toBe(true);
+    await expect
+      .poll(() => {
+        const state = require("node:child_process").spawnSync("ps", ["-p", String(pid), "-o", "stat="], { encoding: "utf8" });
+        if (state.error) throw state.error;
+        return state.status === 1 || state.stdout.trim().startsWith("Z");
+      })
+      .toBe(true);
   } finally {
     controller.abort();
     if (pid) {
