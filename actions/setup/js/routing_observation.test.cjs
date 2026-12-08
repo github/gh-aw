@@ -83,6 +83,7 @@ describe("routedRun", () => {
     expect(assess([{ ...selected, requested_effort: "low" }])).toBe("unknown");
     expect(assess([], [{ request_id: "main", model: "anthropic/claude-haiku-5.5", provider: "anthropic", status: 200 }])).toBe("match");
     expect(assess([], [{ request_id: "main", model: "claude-haiku-4.5", provider: "anthropic", status: 200 }])).toBe("unknown");
+    expect(assess([], [{ request_id: "main", model_fallback: { model: "claude-haiku-4.5" }, status: 200 }])).toBe("unknown");
     expect(
       routedRun({
         routing: [selection, { ...selected, model_fallback: { model: "claude-haiku-4.5" }, outcome: "completed", status: 200 }],
@@ -90,6 +91,19 @@ describe("routedRun", () => {
         subAgentModels: declared,
       }).pair
     ).toBe("unknown");
+  });
+
+  it.each([
+    ["gpt-5.4-mini", "github-copilot/gpt-5.4-mini-2026-03-17", "match"],
+    ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "match"],
+    ["gpt-5.4-mini-2026-03-17", "gpt-5.4-mini-2026-04-01", "unknown"],
+    ["tenant-a/model-x", "tenant-b/model-x", "unknown"],
+  ])("compares requested %s with served %s without dropping snapshot or namespace identity", (requested, served, pair) => {
+    const routing = [
+      { stage: "selection", wire_model: requested },
+      { stage: "request", request_id: "r1", routed: "as_selected", provider: "copilot", requested_model: requested },
+    ];
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider: "copilot", model: served }] }).pair).toBe(pair);
   });
 });
 

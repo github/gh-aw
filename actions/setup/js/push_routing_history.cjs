@@ -379,7 +379,7 @@ function requestTokens(used, provider) {
  * The run's cost from AWF's records (contract 4): `credits` over every agent request except the
  * router's classifier call, and `model_credits` and tokens over all `as_selected` requests,
  * even when the main agent and a sub-agent share the pair. Do not publish partial totals
- * when a completed selected request lacks usage.
+ * when a completed request lacks usage.
  * @param {Record<string, any>[]} usage firewall.token_usage data
  * @param {ReturnType<typeof routedRequests>} routes
  * @param {Record<string, any>[]} routing original request evidence, before conflicting routes are collapsed
@@ -426,11 +426,12 @@ function runCost(usage, routes, routing) {
   let missingUsage = false;
   for (const route of routing) {
     const id = route.request_id;
-    if (route.stage !== "request" || route.routed !== "as_selected" || route.purpose === CLASSIFIER_PURPOSE || classifier.has(id)) continue;
-    if (!routes.get(id) || isRecord(route.model_fallback)) incompleteSelectedEvidence = true;
-    if (route.outcome === "completed" && !seen.has(id)) missingUsage = true;
+    if (route.stage !== "request" || route.purpose === CLASSIFIER_PURPOSE || classifier.has(id)) continue;
+    const missing = route.outcome === "completed" && !seen.has(id);
+    if (missing) missingUsage = true;
+    if (route.routed === "as_selected" && (missing || !routes.get(id) || isRecord(route.model_fallback))) incompleteSelectedEvidence = true;
   }
-  const hasSelectedCost = selected > 0 && !missingUsage && !incompleteSelectedEvidence;
+  const hasSelectedCost = selected > 0 && !incompleteSelectedEvidence;
   const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
   const totalCredits = requests > 0 && !missingUsage ? round(credits) : null;
   return {

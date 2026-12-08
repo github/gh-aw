@@ -350,6 +350,7 @@ describe("push_routing_history evidence", () => {
     expect(evidenceWithRoute({ outcome: "completed", status: 200 })).toEqual({ credits: null, model_credits: null, tokens: null });
     expect(evidenceWithRoute({ outcome: "completed" })).toEqual({ credits: null, model_credits: null, tokens: null });
     expect(evidenceWithRoute({ outcome: "failed", status: 400 })).toEqual({ credits: 1, model_credits: 1, tokens: [100, 0, 0, 20, null] });
+    expect(evidenceWithRoute({ outcome: "completed", routed: "deviated", requestedModel: "sub-model" })).toEqual({ credits: null, model_credits: null, tokens: [100, 0, 0, 20, null] });
   });
 
   it("keeps total spend but not selected-pair costs when a priced request has ambiguous or fallback routing", () => {

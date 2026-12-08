@@ -12,7 +12,6 @@ const fs = require("fs");
 const path = require("path");
 const { computeInferenceAIC, findModelPricing } = require("./model_costs.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { sameModelIdentifier } = require("./model_attribution.cjs");
 const { loadModelAliasMap, resolveConfiguredCopilotModel } = require("./resolve_model_alias.cjs");
 
 /** Model IDs, aliases and policy patterns, such as `github-copilot/*haiku*`. */
@@ -298,8 +297,21 @@ function attributeRequest(route, provider, subAgentModels) {
  * @param {Record<string, any>} usage
  */
 function usageConflictsWithRequest(route, usage) {
+  if (isObject(usage.model_fallback)) return true;
   if (route.provider && usage.provider && route.provider !== usage.provider) return true;
-  return Boolean(route.requested_model && usage.model && !sameModelIdentifier(route.requested_model, usage.model));
+  if (!route.requested_model || !usage.model) return false;
+  if (!isModelIdentifier(route.requested_model) || !isModelIdentifier(usage.model)) return true;
+  const provider = route.provider ?? usage.provider;
+  const namespace = provider === "copilot" ? "github-copilot" : provider;
+  const prefix = provider === "copilot" || NATIVE_ROUTING_PROVIDERS.has(provider) ? `${namespace}/` : "";
+  const requested = route.requested_model.toLowerCase();
+  const served = usage.model.toLowerCase();
+  if (requested === served) return false;
+  // AWF uses wire IDs; usage may qualify the provider or report the dated snapshot behind a base ID.
+  const wire = prefix && requested.startsWith(prefix) ? requested.slice(prefix.length) : requested;
+  const actual = prefix && served.startsWith(prefix) ? served.slice(prefix.length) : served;
+  const snapshot = /-(?:20\d{2}-\d{2}-\d{2}|20\d{6})$/;
+  return wire !== actual && (snapshot.test(wire) || wire !== actual.replace(snapshot, ""));
 }
 
 /** @param {unknown} value @returns {number | undefined} */
