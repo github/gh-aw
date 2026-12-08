@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -174,7 +175,7 @@ func validateEvals(cfg *EvalsConfig) error {
 	seen := make(map[string]struct{}, len(cfg.Questions))
 	for i, q := range cfg.Questions {
 		switch q.ID {
-		case "routing_quality", "routing_environment":
+		case constants.RoutingJudgeQualityID, constants.RoutingJudgeEnvironmentID:
 			return fmt.Errorf("evals id %q is reserved for adaptive routing's built-in judge", q.ID)
 		}
 		if _, dup := seen[q.ID]; dup {

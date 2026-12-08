@@ -7,8 +7,8 @@
  * state.json and runs.jsonl on memory/adaptive-routing/<workflow> (routing_history.cjs).
  *
  * The job runs after the conclusion job has published the run's unified session. It reads the
- * routing verdict, the pair AWF selected and what the run cost from that session, charges earlier
- * runs whose own save never landed, and saves through repo-memory's save loop. When another run
+ * routing verdict, selected pair and cost through routing_evidence.cjs, charges earlier runs
+ * whose own save never landed, and saves through repo-memory's save loop. When another run
  * moved the branch first, the loop re-applies this run to the newest files, so concurrent runs all
  * land and none counts twice.
  */
@@ -16,27 +16,33 @@
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { ERR_API, ERR_CONFIG, ERR_SYSTEM, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { getGitAuthEnv } = require("./git_auth_helpers.cjs");
 const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
-const { attributeRequest, routedRequests } = require("./routing_analytics.cjs");
-const { BOUNDS, STATE_VERSION, applyRun, emptyState, receiptBound, routingStateReadGuidance, trimRuns } = require("./routing_history.cjs");
-const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber } = require("./routing_save_guard.cjs");
+const { sessionEvidence } = require("./routing_evidence.cjs");
+const { BOUNDS, applyRun, emptyState, receiptBound, trimRuns } = require("./routing_history.cjs");
+const {
+  RUNS_FILE,
+  STATE_FILE,
+  isRecord,
+  routingHistoryBranch,
+  routingScope,
+  isConcreteLevel,
+  readRoutingIdentity,
+  hasRoutingStateEnvelope,
+  hasValidGenerationFence,
+  hasValidScopeRecords,
+  routingStateReadGuidance,
+} = require("./routing_history_contract.cjs");
+const { fetchRecentWorkflowRuns, isDefaultBranchWorkflowRef, isEligibleRun, isSavedConclusion, runCreatedSecond, settledMinRunNumber, workflowRefTarget } = require("./routing_save_guard.cjs");
 
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
 
-const BRANCH_PREFIX = "memory/adaptive-routing/";
-const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
-const STATE_FILE = "state.json";
-const RUNS_FILE = "runs.jsonl";
 const DEFAULT_SESSION_FILE = "/tmp/gh-aw/usage/aw_session.jsonl";
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-const CLASSIFIER_PURPOSE = "routing_classification";
 // The job that runs this script, as the jobs API names it.
 const WRITER_JOB = "push_routing_history";
 // Hard ceiling on listWorkflowRuns calls across an entire save invocation (including reapply retries).
@@ -44,19 +50,7 @@ const MAX_LIST_CALLS = 2;
 // Gaps whose higher listed neighbour is within 5 minutes of the scan can still reflect GitHub
 // Actions run-list lag; older gaps bracketed by an atomic unfiltered page are treated as deleted.
 const RECENT_GAP_MS = 5 * 60 * 1000;
-const LEVELS = new Set(["economy", "balanced", "robust"]);
-const MODES = new Set(["observe", "live"]);
-const OUTCOMES = new Set(["success", "failure", "skip"]);
-const SKIP_REASONS = new Set(["cancelled", "infrastructure", "rate_limited", "pair_mismatch", "unknown_evidence"]);
-// AWF's provider keys, written as contract 1 names them.
-/** @type {Record<string, string>} */
-const PROVIDER_NAMES = { copilot: "github-copilot" };
-const WORKFLOW_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/;
-const SCOPE_PART = /^[a-z0-9][a-z0-9-]*$/;
 const BOT_IDENTITY = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"];
-
-/** @param {unknown} value @returns {value is Record<string, any>} */
-const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** Seconds precision, as the history's examples show. */
 const timestamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -66,18 +60,10 @@ const timestamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
  * @param {Record<string, string | undefined>} env
  */
 function readConfig(env) {
-  const workflow = env.GH_AW_ROUTING_WORKFLOW || "";
-  if (!WORKFLOW_ID.test(workflow) || workflow.length > 100 || workflow.endsWith(".lock")) throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_WORKFLOW is not a workflow ID: ${JSON.stringify(workflow)}`);
-  const generation = env.GH_AW_ROUTING_GENERATION || "";
-  if (!/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(generation)) throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_GENERATION is not a workflow definition hash`);
-  const mode = env.GH_AW_ROUTING_MODE || "";
-  if (!MODES.has(mode)) throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_MODE must be observe or live, not ${JSON.stringify(mode)}`);
-  const engine = env.GH_AW_ROUTING_ENGINE || "";
-  const goal = env.GH_AW_ROUTING_GOAL || "";
-  if (!SCOPE_PART.test(engine) || !SCOPE_PART.test(goal)) throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_ENGINE and GH_AW_ROUTING_GOAL must name the routing scope`);
+  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env);
   // A level chosen at run time arrives resolved; anything else shares records across levels.
   const requestedLevel = env.GH_AW_ROUTING_LEVEL || "";
-  const level = LEVELS.has(requestedLevel) ? requestedLevel : "shared";
+  const level = isConcreteLevel(requestedLevel) ? requestedLevel : "shared";
   let subAgentModels;
   if (env.GH_AW_INFO_SUB_AGENT_MODELS) {
     try {
@@ -94,8 +80,8 @@ function readConfig(env) {
     workflow,
     generation,
     mode,
-    scope: `${engine}/${goal}/${level}`,
-    branch: BRANCH_PREFIX + workflow,
+    scope: routingScope(engine, goal, level),
+    branch: routingHistoryBranch(workflow),
     sessionFile: env.GH_AW_ROUTING_SESSION_FILE || DEFAULT_SESSION_FILE,
     subAgentModels,
     prepare,
@@ -111,8 +97,9 @@ function readConfig(env) {
  */
 function ineligibility({ attempt, workflowRef, defaultBranch, eventName = "" }) {
   if (attempt !== 1) return `attempt ${attempt} is a re-run; only first attempts are recorded`;
-  const ref = workflowRef.slice(workflowRef.lastIndexOf("@") + 1);
-  if (!defaultBranch || ref !== `refs/heads/${defaultBranch}`) return `the workflow definition comes from ${ref || "an unknown ref"}, not the default branch`;
+  if (!isDefaultBranchWorkflowRef(workflowRef, defaultBranch)) {
+    return `the workflow definition comes from ${workflowRefTarget(workflowRef) || "an unknown ref"}, not the default branch`;
+  }
   if (eventName && !isEligibleRun({ event: eventName, head_branch: defaultBranch }, defaultBranch)) {
     return `event ${eventName} is not eligible for routing history`;
   }
@@ -127,302 +114,6 @@ function ineligibility({ attempt, workflowRef, defaultBranch, eventName = "" }) 
 function readSession(file) {
   if (!fs.existsSync(file)) throw new Error(`${ERR_SYSTEM}: The run's unified session is missing (${file}); the usage artifact was not published`);
   return [...readJsonlFile(file, { strict: true })];
-}
-
-// Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts
-// and positive pre-selection failure proofs; legacy sibling directories are agent-writable.
-const PROTECTED_FIREWALL_DIRS = ["sandbox/firewall/logs/api-proxy-logs/", "sandbox/firewall/audit/api-proxy-logs/"];
-const PROTECTED_ROUTING_FILES = PROTECTED_FIREWALL_DIRS.flatMap(dir => ["adaptive-selection.jsonl", "model-routing.jsonl", "token-usage.jsonl"].map(file => `${dir}${file}`));
-
-/**
- * @param {unknown} p
- * @param {string} file
- */
-function isProtectedFirewallPath(p, file) {
-  if (typeof p !== "string") return false;
-  const normalized = p.replace(/\\/g, "/");
-  return PROTECTED_FIREWALL_DIRS.some(dir => normalized === `${dir}${file}`);
-}
-
-/** @param {unknown[]} events */
-function selectionReceipt(events) {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const event = events[i];
-    if (
-      isRecord(event) &&
-      event.type === "firewall.routing_learning" &&
-      isRecord(event.data) &&
-      event.provenance?.component === "firewall" &&
-      event.provenance?.phase === "agent" &&
-      isProtectedFirewallPath(event.provenance?.path, "adaptive-selection.jsonl")
-    ) {
-      return event.data;
-    }
-  }
-  return null;
-}
-
-/** @param {string} provider */
-const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider] : provider);
-
-/**
- * Derive served request evidence for run summaries: the first served deviated primary pair (if any)
- * and whether at least one main request was served as selected. Requires a matching usage requestId
- * so guard-rejected or unserved requests are never reported as the model that ran.
- * @param {Record<string, any>[]} routing
- * @param {Record<string, any>[]} usage
- * @param {unknown} subAgentModels
- */
-function servedPrimaryEvidence(routing, usage, subAgentModels) {
-  const served = new Set(usage.flatMap(u => (typeof u.requestId === "string" && u.requestId ? [u.requestId] : [])));
-  if (served.size === 0) return { actualPair: null, servedMain: false };
-  let servedMain = false;
-  /** @type {string | null} */
-  let actualPair = null;
-  for (const r of routing) {
-    if (r.stage !== "request" || r.purpose === CLASSIFIER_PURPOSE) continue;
-    if (typeof r.requestId !== "string" || !served.has(r.requestId)) continue;
-    if (r.errorSource === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
-    const role = attributeRequest(r, r.provider, subAgentModels);
-    if (role === "main") {
-      servedMain = true;
-    } else if (role === "deviated" && actualPair === null && typeof r.requestedModel === "string" && r.requestedModel) {
-      const effort = typeof r.requestedEffort === "string" && r.requestedEffort ? r.requestedEffort : "none";
-      actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requestedModel}@${effort}` : `${r.requestedModel}@${effort}`;
-    }
-  }
-  return { actualPair, servedMain };
-}
-
-/** @param {unknown[]} events */
-function routingJudgeAnswers(events) {
-  const answers = new Map();
-  for (const event of events) {
-    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
-    const { id, answer } = event.data ?? {};
-    if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
-  }
-  return answers;
-}
-
-/**
- * Request IDs whose agent-phase routing record identifies them as classifier calls.
- * @param {Map<string, Record<string, any> | null>} routes
- */
-const classifierIds = routes => new Set([...routes].flatMap(([id, route]) => (route?.purpose === CLASSIFIER_PURPOSE ? [id] : [])));
-
-/**
- * Positive proof from protected AWF logs that routing failed before selecting a model.
- * Reject unrecognized records and collector warnings that could hide routing evidence.
- * @param {unknown[]} events
- * @param {Record<string, any>[]} routingEvents
- * @param {Record<string, any>[]} usageEvents
- */
-function isPreSelectionFailure(events, routingEvents, usageEvents) {
-  let hasFailure = false;
-  for (const event of routingEvents) {
-    if (!isProtectedFirewallPath(event.provenance?.path, "model-routing.jsonl")) return false;
-    const { stage, phase, purpose } = event.data;
-    if (stage === "failure" && phase !== "primary") {
-      hasFailure = true;
-      continue;
-    }
-    if ((stage !== "classification" && stage !== "request") || purpose !== CLASSIFIER_PURPOSE) return false;
-  }
-  if (!hasFailure) return false;
-  const hasReceiptOrIncompleteLogs = events.some(event => {
-    if (!isRecord(event)) return false;
-    const { component, phase, path } = event.provenance ?? {};
-    if (component === "firewall" && phase === "agent") {
-      // The collector can preserve unrecognized rows as generic firewall events.
-      if (isProtectedFirewallPath(path, "adaptive-selection.jsonl")) return true;
-      if (isProtectedFirewallPath(path, "model-routing.jsonl")) return event.type !== "firewall.model_routing" || !isRecord(event.data);
-      if (isProtectedFirewallPath(path, "token-usage.jsonl")) return event.type !== "firewall.token_usage" || !isRecord(event.data);
-    }
-    if (event.type !== "session.collection_warning" || component !== "collector" || phase !== "conclusion") return false;
-    const source = event.data?.path;
-    if (typeof source !== "string" || !source.trim()) return true;
-    // The collector can report a skipped directory rather than the file within it.
-    const normalized = source.replace(/\\/g, "/").replace(/\/+$/, "");
-    return PROTECTED_ROUTING_FILES.some(file => file === normalized || file.startsWith(`${normalized}/`));
-  });
-  if (hasReceiptOrIncompleteLogs) return false;
-  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
-  const classifier = classifierIds(routedRequests(routing));
-  return usageEvents.every(event => {
-    if (!isProtectedFirewallPath(event.provenance?.path, "token-usage.jsonl")) return false;
-    const { purpose, requestId } = event.data;
-    if (purpose !== undefined && purpose !== null) return purpose === CLASSIFIER_PURPOSE;
-    return typeof requestId === "string" && classifier.has(requestId);
-  });
-}
-
-/**
- * What the run's session says about it: the routing verdict (contract 4), the pair AWF selected
- * (contract 1) and the run's cost from AWF's records. Only agent-phase AWF records count; threat
- * detection's are not the agent's.
- * @param {unknown[]} events
- * @param {unknown} [subAgentModels] the compiled sub-agent model declarations, as aw_info records them
- */
-function sessionEvidence(events, subAgentModels) {
-  /**
-   * @param {string} type
-   * @returns {Record<string, any>[]}
-   */
-  const agentFirewallEvents = type => events.flatMap(event => (isRecord(event) && event.type === type && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" ? [event] : []));
-  // T-UAS-094: only the conclusion job's collector emits the verdict; any other source is dropped.
-  const verdict = events.filter(event => isRecord(event) && event.type === "routing.observation" && isRecord(event.data) && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion").at(-1);
-  // routing_analytics attributes AWF's records by their raw field names.
-  const routingEvents = agentFirewallEvents("firewall.model_routing");
-  const usageEvents = agentFirewallEvents("firewall.token_usage");
-  /** @type {Record<string, any>[]} */
-  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
-  const usage = usageEvents.map(event => event.data);
-  const rawReceipt = selectionReceipt(events);
-  /** @type {Record<string, any> | null} */
-  const receipt = rawReceipt
-    ? {
-        ...rawReceipt,
-        explore_allowed: rawReceipt.explore_allowed ?? rawReceipt.exploreAllowed,
-        ...(isRecord(rawReceipt.concurrency) ? { concurrency: { ...rawReceipt.concurrency, in_flight: rawReceipt.concurrency.in_flight ?? rawReceipt.concurrency.inFlight } } : {}),
-      }
-    : null;
-  const selection = routing.filter(record => record.stage === "selection").at(-1);
-  const preSelectionFailure = isPreSelectionFailure(events, routingEvents, usageEvents);
-  let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
-  const pair = selection ? pairName(selection) : null;
-  const { actualPair, servedMain } = servedPrimaryEvidence(routing, usage, subAgentModels);
-  const answers = routingJudgeAnswers(events);
-  // Keep the failure verdict when the judge has already excused it as environmental.
-  if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
-    observation = { outcome: "skip", reason: "unknown_evidence" };
-  }
-  const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
-  const fallbackReason = typeof selection?.fallbackReason === "string" ? selection.fallbackReason : null;
-  const fallbackTier = typeof selection?.fallbackTier === "string" ? selection.fallbackTier : null;
-  const execution = events.filter(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent").at(-1);
-  let errors;
-  try {
-    if (isAgentExecutionEvent(execution)) errors = execution.data.categories.filter(isKnownAgentErrorCategory);
-  } catch {
-    core.warning("Ignoring invalid agent execution categories in the routing history");
-  }
-  return {
-    observation,
-    pair,
-    cost: runCost(usage, routing, subAgentModels),
-    ...(actualPair ? { actualPair } : {}),
-    ...(receipt && servedMain ? { servedMain: true } : {}),
-    ...(receipt ? { receipt } : {}),
-    ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
-    ...(selectionSource ? { selectionSource } : {}),
-    ...(fallbackReason ? { fallbackReason } : {}),
-    ...(fallbackTier ? { fallbackTier } : {}),
-    ...(answers.has(QUALITY_ID) ? { quality: answers.get(QUALITY_ID) } : {}),
-    ...(answers.has(ENVIRONMENT_ID) ? { environment: answers.get(ENVIRONMENT_ID) } : {}),
-    ...(errors?.length ? { errors } : {}),
-  };
-}
-
-/** @param {unknown} data */
-function validObservation(data) {
-  if (!isRecord(data) || !OUTCOMES.has(data.outcome)) return { outcome: "skip", reason: "unknown_evidence" };
-  if (data.outcome !== "skip") return { outcome: data.outcome };
-  return { outcome: "skip", reason: SKIP_REASONS.has(data.reason) ? data.reason : "unknown_evidence" };
-}
-
-/**
- * `<provider>/<wire model>@<effort>`, as AWF names the pair it selected.
- * @param {Record<string, any>} selection
- */
-function pairName(selection) {
-  const provider = typeof selection.selectedProvider === "string" && selection.selectedProvider ? selection.selectedProvider : selection.provider;
-  const model = selection.wireModel;
-  if (typeof provider !== "string" || !provider || typeof model !== "string" || !model) return null;
-  const effort = typeof selection.selectedEffort === "string" && selection.selectedEffort ? selection.selectedEffort : "none";
-  return `${mapProviderName(provider)}/${model}@${effort}`;
-}
-
-/** @param {unknown} value @returns {number | null} */
-const count = value => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
-
-/**
- * One main request's counts as contract 4 defines them: input excluding cache, cache read, cache
- * write and output. AWF's records keep each provider's own input count, which includes cache for
- * some responses and not others. The record's flag says which when AWF provides it. Otherwise
- * Anthropic counts exclude cache, OpenAI counts include cache, and for Copilot (or any other
- * provider) an input count smaller than the cache cannot include it while any other count is taken
- * to include it, which undercounts only a request whose new input exceeds its cached input.
- * @param {Record<string, any>} used the record's usage
- * @param {unknown} [provider] the record's provider
- * @returns {number[] | null}
- */
-function requestTokens(used, provider) {
-  const input = count(used.inputTokens);
-  const cacheRead = count(used.cacheReadInputTokens);
-  const cacheWrite = count(used.cacheCreationInputTokens);
-  const output = count(used.outputTokens);
-  if (input === null || cacheRead === null || cacheWrite === null || output === null) return null;
-  const cached = cacheRead + cacheWrite;
-  const includesCache = typeof used.inputTokensIncludeCache === "boolean" ? used.inputTokensIncludeCache : provider === "anthropic" ? false : provider === "openai" ? true : input >= cached;
-  // As AWF's credit meter reads an input count that includes cache.
-  return [includesCache ? Math.max(0, input - cached) : input, cacheRead, cacheWrite, output];
-}
-
-/**
- * The run's cost from AWF's records (contract 4): `credits` over every agent request except the
- * router's classifier call, and `model_credits` and token counts over the main conversation's
- * requests. `credits` is null when any covered request lacks a price, `model_credits` is null
- * whenever `credits` is null or there are no main requests, and `tokens` is null when a main
- * request lacks a count.
- * @param {Record<string, any>[]} usage firewall.token_usage data
- * @param {Record<string, any>[]} routing firewall.model_routing data with raw request fields
- * @param {unknown} subAgentModels
- */
-function runCost(usage, routing, subAgentModels) {
-  const routes = routedRequests(routing);
-  const classifier = classifierIds(routes);
-  const seen = new Set();
-  /** @type {number | null} */
-  let credits = 0;
-  /** @type {number | null} */
-  let modelCredits = 0;
-  /** @type {number[] | null} */
-  let tokens = [0, 0, 0, 0];
-  /** @type {number | null} */
-  let reasoning = 0;
-  let requests = 0;
-  let main = 0;
-  for (const record of usage) {
-    const id = typeof record.requestId === "string" && record.requestId ? record.requestId : null;
-    if (record.purpose === CLASSIFIER_PURPOSE || (id && classifier.has(id))) continue;
-    // Count each proxy request once, even when it appears in replicated logs.
-    if (id && seen.has(id)) continue;
-    if (id) seen.add(id);
-    requests++;
-    const aic = count(record.aic);
-    credits = credits === null || aic === null ? null : credits + aic;
-    if (!id || attributeRequest(routes.get(id), record.provider, subAgentModels) !== "main") continue;
-    main++;
-    modelCredits = modelCredits === null || aic === null ? null : modelCredits + aic;
-    const used = isRecord(record.usage) ? record.usage : {};
-    const counts = requestTokens(used, record.provider);
-    if (tokens === null || counts === null) {
-      tokens = null;
-      continue;
-    }
-    const totals = tokens;
-    tokens = counts.map((value, index) => totals[index] + value);
-    const reasoned = count(used.reasoningOutputTokens);
-    reasoning = reasoning === null || reasoned === null ? null : reasoning + reasoned;
-  }
-  const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
-  const totalCredits = requests > 0 ? round(credits) : null;
-  return {
-    credits: totalCredits,
-    model_credits: totalCredits !== null && main > 0 ? round(modelCredits) : null,
-    tokens: main > 0 && tokens !== null ? [...tokens, reasoning] : null,
-  };
 }
 
 /**
@@ -445,16 +136,13 @@ function readHistory(workspaceDir, workflow) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not readable JSON: ${getErrorMessage(error)}`, { cause: error });
   }
   const parsed = raw;
-  if (!isRecord(parsed) || parsed.v !== STATE_VERSION || parsed.workflow !== workflow || !isRecord(parsed.scopes)) {
+  if (!hasRoutingStateEnvelope(parsed, workflow)) {
     throw new Error(`${ERR_VALIDATION}: ${routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow)}`);
   }
-  if (
-    parsed.generation !== null &&
-    (!isRecord(parsed.generation) || typeof parsed.generation.hash !== "string" || !/^[0-9a-f]{64}:[0-9a-f]{64}$/.test(parsed.generation.hash) || !Number.isSafeInteger(parsed.generation.since_run) || parsed.generation.since_run < 1)
-  ) {
+  if (!hasValidGenerationFence(parsed.generation)) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid generation fence`);
   }
-  if (!Object.values(parsed.scopes).every(s => isRecord(s) && isRecord(s.pairs) && Number.isSafeInteger(s.seq) && s.seq >= 0)) {
+  if (!hasValidScopeRecords(parsed.scopes)) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
   }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
@@ -508,46 +196,49 @@ async function checkoutHistoryBranch({ githubClient, owner, repo, branch, worksp
   throw new Error(`${ERR_API}: Could not check out ${branch}`);
 }
 
-/** A run's creation time in whole seconds, or null. */
-function createdSecond(run) {
-  const ms = typeof run?.created_at === "string" ? Date.parse(run.created_at) : NaN;
-  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
-}
-
 /**
- * Deduplicate and sort unfiltered runs ascending by `run_number` for gap and boundary checks.
- * @param {any[]} items
- * @param {boolean} reachedStart
+ * Index each valid non-empty fetched page with its deduplicated ascending run list and whole-second
+ * edge bounds for atomic deleted-gap confirmation.
+ * @param {Array<{ page: number, runs: any[], reachesStart: boolean, valid: boolean }>} pages
  */
-function indexRuns(items, reachedStart) {
-  /** @type {Map<number, any>} */
-  const byNumber = new Map();
-  for (const item of items) {
-    if (Number.isInteger(item?.run_number) && !byNumber.has(item.run_number)) {
-      byNumber.set(item.run_number, item);
-    }
-  }
-  const sorted = [...byNumber.values()].sort((a, b) => a.run_number - b.run_number);
-  return {
-    reachedStart,
-    sorted,
-    minNum: sorted.length > 0 ? sorted[0].run_number : Infinity,
-    maxNum: sorted.length > 0 ? sorted[sorted.length - 1].run_number : -Infinity,
-  };
+function buildAtomicPages(pages) {
+  return pages
+    .filter(p => p.valid && p.runs.length > 0)
+    .map(p => {
+      let oldest = Infinity;
+      let newest = -Infinity;
+      let timed = true;
+      /** @type {Map<number, any>} */
+      const byNumber = new Map();
+      for (const run of p.runs) {
+        const sec = runCreatedSecond(run);
+        if (sec === null) {
+          timed = false;
+        } else {
+          if (sec < oldest) oldest = sec;
+          if (sec > newest) newest = sec;
+        }
+        if (Number.isInteger(run?.run_number) && !byNumber.has(run.run_number)) {
+          byNumber.set(run.run_number, run);
+        }
+      }
+      const sorted = [...byNumber.values()].sort((a, b) => a.run_number - b.run_number);
+      return { page: p.page, reachedStart: p.reachesStart, sorted, timed, oldest, newest };
+    });
 }
 
 /**
  * Inspect whether `indexed` brackets both sides of an absent `[startNum, endNum]` range with a
  * higher listed neighbour strictly older than `RECENT_GAP_MS` (5 minutes), returning both
  * neighbours' creation seconds when confirmed or `null` otherwise.
- * @param {ReturnType<typeof indexRuns>} indexed
+ * @param {ReturnType<typeof buildAtomicPages>[number]} indexed
  * @param {number} startNum
  * @param {number} endNum
  * @param {number} nowMs
  * @returns {{ higherSec: number, lowerSec: number | null } | null}
  */
 function oldGapNeighbours(indexed, startNum, endNum, nowMs) {
-  if (!indexed || indexed.sorted.length === 0 || !(indexed.minNum < startNum)) return null;
+  if (!indexed || indexed.sorted.length === 0 || !(indexed.sorted[0].run_number < startNum)) return null;
   const higherIdx = indexed.sorted.findIndex(item => item.run_number > endNum);
   if (higherIdx <= 0) return null;
   const lower = indexed.sorted[higherIdx - 1];
@@ -555,9 +246,9 @@ function oldGapNeighbours(indexed, startNum, endNum, nowMs) {
   const higher = indexed.sorted[higherIdx];
   const neighbourCreatedMs = Date.parse(higher.created_at);
   if (!Number.isFinite(neighbourCreatedMs) || nowMs - neighbourCreatedMs <= RECENT_GAP_MS) return null;
-  const higherSec = createdSecond(higher);
+  const higherSec = runCreatedSecond(higher);
   if (higherSec === null) return null;
-  return { higherSec, lowerSec: createdSecond(lower) };
+  return { higherSec, lowerSec: runCreatedSecond(lower) };
 }
 
 /**
@@ -566,7 +257,7 @@ function oldGapNeighbours(indexed, startNum, endNum, nowMs) {
  * neighbour sits on an open same-second page edge where tied runs could spill onto an adjacent page.
  * @param {number} startNum
  * @param {number} endNum
- * @param {Array<ReturnType<typeof indexRuns> & { page: number, timed: boolean, oldest: number, newest: number }>} atomicPages
+ * @param {ReturnType<typeof buildAtomicPages>} atomicPages
  * @param {number} nowMs
  */
 function isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs) {
@@ -579,6 +270,128 @@ function isConfirmedDeletedGap(startNum, endNum, atomicPages, nowMs) {
     if (topSafe) return true;
   }
   return false;
+}
+
+/**
+ * Partition fetched workflow runs strictly between `resetAfterRun` and `runNumber` into eligible
+ * runs (first occurrence kept per run number) and ineligible run numbers.
+ * @param {any[]} fetchedRuns
+ * @param {{ resetAfterRun: number, runNumber: number, defaultBranch: string }} options
+ */
+function partitionListedRuns(fetchedRuns, { resetAfterRun, runNumber, defaultBranch }) {
+  /** @type {Map<number, any>} */
+  const eligibleByNumber = new Map();
+  /** @type {Set<number>} */
+  const ineligibleNumbers = new Set();
+  for (const run of fetchedRuns) {
+    const num = run.run_number;
+    if (!Number.isInteger(num) || num <= resetAfterRun || num >= runNumber) continue;
+    if (!isEligibleRun(run, defaultBranch)) {
+      ineligibleNumbers.add(num);
+      continue;
+    }
+    if (!eligibleByNumber.has(num)) eligibleByNumber.set(num, run);
+  }
+  return { eligibleByNumber, ineligibleNumbers };
+}
+
+/**
+ * Verify interval coverage across `(scanFloor, runNumber)` and collect any unconfirmed missing run
+ * numbers while respecting `BOUNDS.unresolved_runs`.
+ * @param {{
+ *   fetched: { runs: any[], pagesVerified: boolean, reachesStart: boolean },
+ *   floor: number,
+ *   scanFloor: number,
+ *   runNumber: number,
+ *   writtenNumbers: Set<number>,
+ *   eligibleByNumber: Map<number, any>,
+ *   ineligibleNumbers: Set<number>,
+ *   atomicPages: ReturnType<typeof buildAtomicPages>,
+ *   nowMs: number,
+ * }} options
+ * @returns {{ verified: boolean, reconciliationCeiling: number, unresolvedGaps: number[] }}
+ */
+function detectReconciliationGaps({ fetched, floor, scanFloor, runNumber, writtenNumbers, eligibleByNumber, ineligibleNumbers, atomicPages, nowMs }) {
+  const needsInterval = runNumber > scanFloor + 1;
+  const upperNeeded = runNumber - 1;
+  /** @type {Set<number>} */
+  const coveredInInterval = new Set();
+  if (needsInterval) {
+    for (const num of writtenNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+    for (const num of eligibleByNumber.keys()) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+    for (const num of ineligibleNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
+  }
+  const intervalComplete = needsInterval && coveredInInterval.size === upperNeeded - scanFloor;
+
+  let verified = fetched.pagesVerified;
+  if (verified && needsInterval && !fetched.reachesStart && !intervalComplete && settledMinRunNumber(fetched.runs) > scanFloor) {
+    verified = false;
+  }
+
+  let reconciliationCeiling = verified ? runNumber : floor;
+  /** @type {number[]} */
+  const unresolvedGaps = [];
+  if (verified && needsInterval && !intervalComplete) {
+    let prev = scanFloor;
+    for (const next of [...[...coveredInInterval].sort((a, b) => a - b), upperNeeded + 1]) {
+      const gapStart = prev + 1;
+      const gapEnd = next - 1;
+      prev = next;
+      if (gapStart > gapEnd) continue;
+      if (isConfirmedDeletedGap(gapStart, gapEnd, atomicPages, nowMs)) continue;
+      if (unresolvedGaps.length + (gapEnd - gapStart + 1) > BOUNDS.unresolved_runs) {
+        if (gapStart - 1 > floor) {
+          reconciliationCeiling = gapStart - 1;
+        } else {
+          verified = false;
+          reconciliationCeiling = floor;
+          unresolvedGaps.length = 0;
+        }
+        break;
+      }
+      for (let num = gapStart; num <= gapEnd; num++) unresolvedGaps.push(num);
+    }
+  }
+
+  return { verified, reconciliationCeiling, unresolvedGaps };
+}
+
+/**
+ * Inspect one earlier eligible run's first attempt (and jobs when non-saved) to decide whether it
+ * is still incomplete, owed as a listed reconciliation entry, or cleanly settled.
+ * @param {{ githubClient: any, owner: string, repo: string, defaultBranch: string, run: any }} options
+ * @returns {Promise<{ completed: boolean, listed: import("./routing_history.cjs").ListedRun | null }>}
+ */
+async function inspectEarlierRun({ githubClient, owner, repo, defaultBranch, run }) {
+  let { status, conclusion } = run;
+  // The listing describes the latest attempt. Only the first attempt can owe a save.
+  if ((run.run_attempt || 1) > 1) {
+    const { data: firstAttempt } = await githubClient.rest.actions.getWorkflowRunAttempt({ owner, repo, run_id: run.id, attempt_number: 1 });
+    conclusion = firstAttempt.conclusion;
+    status = firstAttempt.status ?? (conclusion ? "completed" : null);
+  }
+  if (status !== "completed") {
+    return { completed: false, listed: null };
+  }
+  /** @type {import("./routing_history.cjs").ListedRun} */
+  const listed = { id: String(run.id), number: run.run_number, conclusion: conclusion || "unknown" };
+  let include = true;
+  if (!isSavedConclusion(listed.conclusion)) {
+    const jobs = await githubClient.paginate(githubClient.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: 1, per_page: 100 });
+    listed.agent_ran = jobs.some((/** @type {any} */ job) => job?.name === "agent" && job.conclusion !== "skipped" && Boolean(job.started_at));
+    const writer = jobs.find((/** @type {any} */ job) => job?.name === WRITER_JOB);
+    // Nothing is owed by a run compiled while adaptive routing was off or for a dry run
+    // (both omit the history job), or by a run whose history job succeeded. A zero-job
+    // startup failure is recorded as no_agent.
+    if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
+  }
+  if (include && !listed.agent_ran && run.event === "pull_request_target") {
+    // head_branch is the PR source, and GitHub may omit PR metadata altogether.
+    // Uncharged entries need a confirmed default base to age out a charge.
+    const prs = run.pull_requests;
+    include = Array.isArray(prs) && prs.length > 0 && prs.every(pr => pr?.base?.ref === defaultBranch);
+  }
+  return { completed: true, listed: include ? listed : null };
 }
 
 /**
@@ -646,77 +459,23 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
     return { listing: [], reconciliation: { verified: false } };
   }
 
-  /** @type {Map<number, any>} */
-  const eligibleByNumber = new Map();
-  /** @type {Set<number>} */
-  const ineligibleNumbers = new Set();
-  for (const run of fetched.runs) {
-    const num = run.run_number;
-    if (!Number.isInteger(num) || num <= state.reset_after_run || num >= runNumber) continue;
-    if (!isEligibleRun(run, defaultBranch)) {
-      ineligibleNumbers.add(num);
-      continue;
-    }
-    if (!eligibleByNumber.has(num)) eligibleByNumber.set(num, run);
-  }
-
-  const upperNeeded = runNumber - 1;
-  /** @type {Set<number>} */
-  const coveredInInterval = new Set();
-  if (needsInterval) {
-    for (const num of writtenNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
-    for (const num of eligibleByNumber.keys()) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
-    for (const num of ineligibleNumbers) if (num > scanFloor && num <= upperNeeded) coveredInInterval.add(num);
-  }
-  const intervalComplete = needsInterval && coveredInInterval.size === upperNeeded - scanFloor;
-
-  let verified = fetched.pagesVerified;
-  if (verified && needsInterval && !fetched.reachesStart && !intervalComplete && settledMinRunNumber(fetched.runs) > scanFloor) {
-    verified = false;
-  }
-
-  const atomicPages = fetched.pages
-    .filter(p => p.valid && p.runs.length > 0)
-    .map(p => {
-      let oldest = Infinity;
-      let newest = -Infinity;
-      let timed = true;
-      for (const run of p.runs) {
-        const sec = createdSecond(run);
-        if (sec === null) {
-          timed = false;
-        } else {
-          if (sec < oldest) oldest = sec;
-          if (sec > newest) newest = sec;
-        }
-      }
-      return { ...indexRuns(p.runs, p.reachesStart), page: p.page, timed, oldest, newest };
-    });
-
-  let reconciliationCeiling = verified ? runNumber : floor;
-  /** @type {number[]} */
-  const unresolvedGaps = [];
-  if (verified && needsInterval && !intervalComplete) {
-    let prev = scanFloor;
-    for (const next of [...[...coveredInInterval].sort((a, b) => a - b), upperNeeded + 1]) {
-      const gapStart = prev + 1;
-      const gapEnd = next - 1;
-      prev = next;
-      if (gapStart > gapEnd) continue;
-      if (isConfirmedDeletedGap(gapStart, gapEnd, atomicPages, nowMs)) continue;
-      if (unresolvedGaps.length + (gapEnd - gapStart + 1) > BOUNDS.unresolved_runs) {
-        if (gapStart - 1 > floor) {
-          reconciliationCeiling = gapStart - 1;
-        } else {
-          verified = false;
-          reconciliationCeiling = floor;
-          unresolvedGaps.length = 0;
-        }
-        break;
-      }
-      for (let num = gapStart; num <= gapEnd; num++) unresolvedGaps.push(num);
-    }
-  }
+  const { eligibleByNumber, ineligibleNumbers } = partitionListedRuns(fetched.runs, {
+    resetAfterRun: state.reset_after_run,
+    runNumber,
+    defaultBranch,
+  });
+  const atomicPages = buildAtomicPages(fetched.pages);
+  const { verified, reconciliationCeiling, unresolvedGaps } = detectReconciliationGaps({
+    fetched,
+    floor,
+    scanFloor,
+    runNumber,
+    writtenNumbers,
+    eligibleByNumber,
+    ineligibleNumbers,
+    atomicPages,
+    nowMs,
+  });
 
   const listing = [];
   /** @type {Set<number>} */
@@ -735,36 +494,12 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
       continue;
     }
     try {
-      let { status, conclusion } = run;
-      // The listing describes the latest attempt. Only the first attempt can owe a save.
-      if ((run.run_attempt || 1) > 1) {
-        const { data: firstAttempt } = await githubClient.rest.actions.getWorkflowRunAttempt({ owner, repo, run_id: run.id, attempt_number: 1 });
-        conclusion = firstAttempt.conclusion;
-        status = firstAttempt.status ?? (conclusion ? "completed" : null);
-      }
-      if (status !== "completed") {
+      const inspected = await inspectEarlierRun({ githubClient, owner, repo, defaultBranch, run });
+      if (!inspected.completed) {
         unresolved.add(num);
         continue;
       }
-      /** @type {import("./routing_history.cjs").ListedRun} */
-      const listed = { id, number: num, conclusion: conclusion || "unknown" };
-      let include = true;
-      if (!isSavedConclusion(listed.conclusion)) {
-        const jobs = await githubClient.paginate(githubClient.rest.actions.listJobsForWorkflowRunAttempt, { owner, repo, run_id: run.id, attempt_number: 1, per_page: 100 });
-        listed.agent_ran = jobs.some((/** @type {any} */ job) => job?.name === "agent" && job.conclusion !== "skipped" && Boolean(job.started_at));
-        const writer = jobs.find((/** @type {any} */ job) => job?.name === WRITER_JOB);
-        // Nothing is owed by a run compiled while adaptive routing was off or for a dry run
-        // (both omit the history job), or by a run whose history job succeeded. A zero-job
-        // startup failure is recorded as no_agent.
-        if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
-      }
-      if (include && !listed.agent_ran && run.event === "pull_request_target") {
-        // head_branch is the PR source, and GitHub may omit PR metadata altogether.
-        // Uncharged entries need a confirmed default base to age out a charge.
-        const prs = run.pull_requests;
-        include = Array.isArray(prs) && prs.length > 0 && prs.every(pr => pr?.base?.ref === defaultBranch);
-      }
-      if (include) listing.push(listed);
+      if (inspected.listed) listing.push(inspected.listed);
       if (isTrackedUnresolved) resolved.add(num);
     } catch (error) {
       // Keep this run unresolved so a per-run API failure does not discard other resolved runs or verified coverage.
@@ -775,10 +510,8 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
 
   for (const num of prevUnresolved) {
     if (eligibleByNumber.has(num) || resolved.has(num)) continue;
-    if (writtenNumbers.has(num) || ineligibleNumbers.has(num)) {
-      resolved.add(num);
-    } else if (isConfirmedDeletedGap(num, num, atomicPages, nowMs)) {
-      // Expire confirmed old gap-only entries once a single atomic unfiltered page covering both sides shows them absent.
+    if (writtenNumbers.has(num) || ineligibleNumbers.has(num) || isConfirmedDeletedGap(num, num, atomicPages, nowMs)) {
+      // Gap-only entries expire only when an atomic unfiltered page confirms their absence.
       resolved.add(num);
     } else {
       unresolved.add(num);
@@ -794,6 +527,69 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
       resolved: [...resolved].sort((a, b) => a - b),
     },
   };
+}
+
+/**
+ * Annotate the current run's line returned by `applyRun` with bound receipt metadata, judge
+ * answers, and error categories without mutating the reducer output.
+ * @param {{
+ *   lines: import("./routing_history.cjs").RunLine[],
+ *   runEvidence: import("./routing_history.cjs").RunEvidence,
+ *   errors?: string[],
+ * }} options
+ * @returns {import("./routing_history.cjs").RunLine[]}
+ */
+function annotateRecordedLines({ lines, runEvidence, errors }) {
+  const runId = runEvidence.run.id;
+  const receipt = runEvidence.receipt ?? null;
+  let annotatedOwn = false;
+  return lines.map(entry => {
+    if (annotatedOwn || entry.run !== runId) return entry;
+    annotatedOwn = true;
+    if (entry.note === "before_reset" || entry.note === "older_definition") return entry;
+    /** @type {Partial<import("./routing_history.cjs").RunLine>} */
+    const extra = {};
+    const isBound = receiptBound(receipt, runEvidence) || (runEvidence.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
+    if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
+      extra.reason = receipt.reason;
+      const cap = receipt.concurrency?.capacity;
+      if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) extra.capacity = cap;
+    }
+    if (entry.outcome === "success" && runEvidence.quality) extra.quality = runEvidence.quality;
+    if (entry.outcome === "failure") {
+      if (runEvidence.environment) extra.environment = runEvidence.environment;
+      if (errors) extra.errors = errors;
+    }
+    return Object.keys(extra).length > 0 ? { ...entry, ...extra } : entry;
+  });
+}
+
+/**
+ * Collect notable reconciliation and state transition anomalies between the previous and next
+ * history states for log lines and the step summary.
+ * @param {{
+ *   prevState: HistoryState,
+ *   nextState: HistoryState,
+ *   lines: import("./routing_history.cjs").RunLine[],
+ *   reconciliation: import("./routing_history.cjs").ReconciliationCoverage,
+ *   scope: string,
+ * }} options
+ * @returns {string[]}
+ */
+function collectTransitionAnomalies({ prevState, nextState, lines, reconciliation, scope }) {
+  /** @type {string[]} */
+  const anomalies = [];
+  if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
+  const unsavedCount = lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
+  if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
+  if (prevState.unexplained < 2 && nextState.unexplained >= 2) anomalies.push(`unexplained reached ${nextState.unexplained} (exploration paused)`);
+  else if (prevState.unexplained >= 2 && nextState.unexplained < 2) {
+    anomalies.push(`unexplained dropped to ${nextState.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
+  }
+  const prevIncumbent = prevState.scopes[scope]?.incumbent ?? null;
+  const nextIncumbent = nextState.scopes[scope]?.incumbent ?? null;
+  if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
+  return anomalies;
 }
 
 /** @param {string} serverUrl */
@@ -839,7 +635,7 @@ async function main(options = {}) {
     return;
   }
 
-  const evidence = sessionEvidence(readSession(config.sessionFile), config.subAgentModels);
+  const evidence = sessionEvidence(readSession(config.sessionFile), config.subAgentModels, message => core.warning(message));
   const token = env.GH_TOKEN || "";
   const serverHost = hostOf(env.GITHUB_SERVER_URL || "https://github.com");
   const workspaceDir = options.workspaceDir || makeWorkspace(env.RUNNER_TEMP || os.tmpdir());
@@ -901,36 +697,12 @@ async function main(options = {}) {
       reconciliation,
     };
     const result = applyRun(history.state, history.runs, runEvidence);
-    const ownLine = result.lines.find(entry => entry.run === runId);
-    const receipt = evidence.receipt ?? null;
-    if (ownLine && ownLine.note !== "before_reset" && ownLine.note !== "older_definition") {
-      const isBound = receiptBound(receipt, runEvidence) || (config.mode === "observe" && isRecord(receipt) && receipt.role === "ordinary" && receiptBound({ ...receipt, role: "observe" }, runEvidence));
-      if (isBound && isRecord(receipt) && typeof receipt.reason === "string" && receipt.reason) {
-        ownLine.reason = receipt.reason;
-        const cap = receipt.concurrency?.capacity;
-        if (typeof cap === "number" && Number.isInteger(cap) && cap >= 0) ownLine.capacity = cap;
-      }
-      if (ownLine.outcome === "success" && evidence.quality) ownLine.quality = evidence.quality;
-      if (ownLine.outcome === "failure") {
-        if (evidence.environment) ownLine.environment = evidence.environment;
-        if (evidence.errors) ownLine.errors = evidence.errors;
-      }
-    }
-    const anomalies = [];
-    if (reconciliation.verified === false) anomalies.push("reconciliation_unverified");
-    const unsavedCount = result.lines.filter(entry => entry.note === "unsaved" && entry.unexplained === true).length;
-    if (unsavedCount > 0) anomalies.push(`charged ${unsavedCount} unsaved run(s)`);
-    if (history.state.unexplained < 2 && result.state.unexplained >= 2) anomalies.push(`unexplained reached ${result.state.unexplained} (exploration paused)`);
-    else if (history.state.unexplained >= 2 && result.state.unexplained < 2) {
-      anomalies.push(`unexplained dropped to ${result.state.unexplained} (unexplained-run pause cleared; exploration still requires verified save coverage)`);
-    }
-    const prevIncumbent = history.state.scopes[config.scope]?.incumbent ?? null;
-    const nextIncumbent = result.state.scopes[config.scope]?.incumbent ?? null;
-    if (prevIncumbent && nextIncumbent && prevIncumbent !== nextIncumbent) anomalies.push(`incumbent switched ${prevIncumbent} -> ${nextIncumbent}`);
-    recorded = result.lines;
-    if (result.lines.length > 0) {
+    const annotatedLines = annotateRecordedLines({ lines: result.lines, runEvidence, errors: evidence.errors });
+    const anomalies = collectTransitionAnomalies({ prevState: history.state, nextState: result.state, lines: annotatedLines, reconciliation, scope: config.scope });
+    recorded = annotatedLines;
+    if (annotatedLines.length > 0) {
       committedAnomalies = anomalies;
-      commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...result.lines]), runId);
+      commitHistory(workspaceDir, result.state, trimRuns([...history.runs, ...annotatedLines]), runId);
       return true;
     }
     committedAnomalies = [];
@@ -986,7 +758,7 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
     const details = [];
     if (typeof receipt.ordinary === "string") details.push(`ordinary: \`${receipt.ordinary}\``);
     if (typeof receipt.selected === "string") details.push(`selected: \`${receipt.selected}\``);
-    const observedPair = evidence.actualPair || (evidence.servedMain && own?.pair ? own.pair : null);
+    const observedPair = evidence.actualPair || (evidence.servedSelected ? evidence.pair : null);
     details.push(`actual: ${observedPair ? `\`${observedPair}\`` : "unknown"}`);
     if (typeof receipt.would === "string" && receipt.would) details.push(`would: \`${receipt.would}\``);
     if (typeof receipt.role === "string") details.push(`role: \`${receipt.role}\``);
@@ -1022,4 +794,14 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
   return lines.join("\n") + "\n";
 }
 
-module.exports = { BRANCH_PREFIX, RUNS_FILE, STATE_FILE, checkoutHistoryBranch, formatRunSummary, ineligibility, listRuns, main, pairName, readConfig, readHistory, routingJudgeAnswers, runCost, selectionReceipt, sessionEvidence };
+module.exports = {
+  annotateRecordedLines,
+  checkoutHistoryBranch,
+  collectTransitionAnomalies,
+  formatRunSummary,
+  ineligibility,
+  listRuns,
+  main,
+  readConfig,
+  readHistory,
+};

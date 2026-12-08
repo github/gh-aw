@@ -15,6 +15,8 @@ permissions:
 engine:
   id: copilot
   copilot-sdk: true
+model-routing:
+  learning: observe
 tracker-id: daily-ambient-context-optimizer
 strict: true
 max-daily-ai-credits: 10000

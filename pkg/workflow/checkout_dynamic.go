@@ -109,6 +109,9 @@ func buildDynamicCheckoutEnvironment(entry *resolvedCheckout, index int, keepCre
 	}
 	var env strings.Builder
 	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_INDEX", strconv.Itoa(index))
+	if entry.detectionState != "" {
+		writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_CHECKOUT_STATE", entry.detectionState)
+	}
 	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_REPOSITORIES", entry.key.repository)
 	// Expressions remain data in environment variables, never executable script text.
 	writeYAMLEnv(&env, "          ", "GH_AW_DYNAMIC_ALLOWED_REPOS", strings.Join(entry.allowedRepos, "\n"))

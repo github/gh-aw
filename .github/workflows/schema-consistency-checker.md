@@ -22,6 +22,8 @@ engine:
   model-provider: github
   # Scheduled runs have no inputs and keep economy.
   model: ${{ inputs.level || 'router/economy' }}
+model-routing:
+  learning: observe
 max-ai-credits: 1500
 tools:
   cli-proxy: true

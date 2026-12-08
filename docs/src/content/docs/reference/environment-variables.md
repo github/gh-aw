@@ -151,7 +151,7 @@ Warnings repeat each interval while the silence continues. A `stall watchdog: ou
 | `GH_AW_HARNESS_LONG_RUN_TOKEN_THRESHOLD` | Copilot | `10000` | tokens; minimum `0` | Token threshold for classifying a partial execution as `long_run_exit` rather than a generic partial. Invalid or negative values use the default. |
 | `GH_AW_HARNESS_STARTUP_RETRIES` | All engine harnesses | `1` | retry attempts; range `0`-`2` | Extra fresh-run retries for startup failures, before session progress is recorded. Invalid values use the default; out-of-range integers are clamped. `GH_AW_CLAUDE_STARTUP_RETRIES` is a fallback when this variable is unset. |
 | `GH_AW_CLAUDE_ALLOW_FRESH_RESTART` | Claude harness | `false` | exact string `true` enables | Lets replay-safe workflows restart from the original prompt when a partial run cannot resume. Filesystem changes and staged outputs are kept, so work may repeat. |
-| `CLAUDE_CODE_MAX_RETRIES` | Claude CLI | `0` for primary/evals execution | retry attempts | Native CLI transient-error retries. gh-aw disables them by default because its harness owns the retry loop. Explicit `engine.env` values override this; external detection keeps the CLI default. |
+| `CLAUDE_CODE_MAX_RETRIES` | Claude CLI | `0` for primary/evals execution | retry attempts | Native CLI transient-error retries. gh-aw disables them by default because its harness owns the retry loop. Explicit `engine.env` values override this; bundled detection keeps the CLI default. |
 
 Copilot SDK driver settings such as `COPILOT_SDK_SEND_TIMEOUT_MS` are documented in [Copilot SDK Support](/gh-aw/reference/engines/copilot/#copilot-sdk-support) and the [Copilot SDK Driver Specification](/gh-aw/specs/copilot-sdk-driver-specification/).
 
@@ -269,7 +269,7 @@ OTLP metrics are on by default when configured. Set `default_otel_metrics: false
 | `GH_AW_MODEL_DETECTION_CLAUDE` | Anthropic Claude |
 | `GH_AW_MODEL_DETECTION_CODEX` | OpenAI Codex |
 
-For inline and external detection, an explicit `safe-outputs.threat-detection.engine.model` overrides the inherited workflow model. Otherwise, detection resolves in this order: compile-time `GH_AW_DEFAULT_DETECTION_MODEL`, then `vars.GH_AW_MODEL_DETECTION_<ENGINE>`, then `vars.GH_AW_DEFAULT_MODEL_<ENGINE>`, then the engine's built-in detection default. The detection engine can differ from the main engine, and these variables follow it.
+For inline and bundled detection, an explicit `safe-outputs.threat-detection.engine.model` overrides the inherited workflow model. Otherwise, detection resolves in this order: compile-time `GH_AW_DEFAULT_DETECTION_MODEL`, then `vars.GH_AW_MODEL_DETECTION_<ENGINE>`, then `vars.GH_AW_DEFAULT_MODEL_<ENGINE>`, then the engine's built-in detection default. The detection engine can differ from the main engine, and these variables follow it.
 
 Claude and Codex have no engine-specific detection default, so they use the firewall's `detection` alias. That alias is resolved at runtime and is not pinned. Copilot's built-in fallback is cost-optimized (currently a mini model). To pin a specific model, set an explicit detection model or a model override variable. This does not change the [threat detection failure policy](/gh-aw/reference/threat-detection/).
 

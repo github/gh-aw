@@ -15,6 +15,34 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestRoutingHistoryBranchName(t *testing.T) {
+	t.Parallel()
+
+	maxID := strings.Repeat("a", 100)
+	for _, tc := range []struct {
+		name string
+		id   string
+		want string
+	}{
+		{name: "100 bytes", id: maxID, want: "memory/adaptive-routing/" + maxID},
+		{name: "101 bytes", id: maxID + "a"},
+		{name: "lock suffix", id: "triage.lock"},
+		{name: "valid dotted ID", id: "Triage-v2.daily_1", want: "memory/adaptive-routing/Triage-v2.daily_1"},
+		{name: "consecutive dots", id: "triage..daily"},
+		{name: "trailing dot", id: "triage."},
+		{name: "leading dash", id: "-triage"},
+		{name: "leading dot", id: ".triage"},
+		{name: "path", id: "ops/triage"},
+		{name: "empty"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := RoutingHistoryBranchName(tc.id)
+			assert.Equal(t, tc.want, got)
+			assert.Equal(t, tc.want != "", ok)
+		})
+	}
+}
+
 // routingLearningSource is a routed Copilot workflow (the implicit cost/auto default),
 // triggered as on gives and with extra frontmatter.
 func routingLearningSource(on, extra string) string {

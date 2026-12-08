@@ -37,7 +37,7 @@ description: Daily Go code quality analysis using Serena MCP language service pr
 emoji: 🤖
 model: router/balanced
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: claude
   model-provider: github

@@ -549,7 +549,7 @@ function safeFailureDiagnostics(value) {
  * after redaction succeeds for Claim workers), so failures of the "Process
  * Safe Outputs" step remain diagnosable without uploading raw error text.
  *
- * @param {{status?: string, errorCode?: string, message?: string, failures?: Array<{type?: string, errorCode?: string, error?: string, verifier?: string, diagnostics?: Record<string, boolean | number | string | string[]>}>}} report - Failure diagnostics
+ * @param {{status?: string, errorCode?: string, message?: string, failures?: Array<{type?: string, messageIndex?: number, errorCode?: string, error?: string, verifier?: string, diagnostics?: Record<string, boolean | number | string | string[]>}>}} report - Failure diagnostics
  * @param {string} [filePath] - Path to the output file (defaults to SAFE_OUTPUT_ERRORS_FILE_PATH)
  */
 function writeSafeOutputErrorReport(report, filePath = SAFE_OUTPUT_ERRORS_FILE_PATH) {
@@ -566,6 +566,7 @@ function writeSafeOutputErrorReport(report, filePath = SAFE_OUTPUT_ERRORS_FILE_P
     failures: Array.isArray(report?.failures)
       ? report.failures.map(f => ({
           ...(f?.type ? { type: f.type } : {}),
+          ...(typeof f?.messageIndex === "number" && Number.isSafeInteger(f.messageIndex) && f.messageIndex >= 0 ? { messageIndex: f.messageIndex } : {}),
           ...(f?.errorCode ? { errorCode: f.errorCode } : {}),
           ...(f?.error ? { error: f.error } : {}),
           ...(typeof f?.verifier === "string" && /^[a-z0-9_.-]{1,64}$/.test(f.verifier) ? { verifier: f.verifier } : {}),

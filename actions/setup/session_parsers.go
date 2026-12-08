@@ -86,6 +86,7 @@ import "embed"
 //go:embed js/harness_retry_session.cjs
 //go:embed js/engine_log_parser.cjs
 //go:embed js/routing_analytics.cjs js/routing_observation.cjs js/resolve_model_alias.cjs js/provider_names.cjs
+//go:embed js/routing_firewall_paths.cjs
 //go:embed js/parse_kiro_log.cjs
 //go:embed js/parse_deepseek_log.cjs
 //go:embed js/parse_pydantic_log.cjs

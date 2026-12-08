@@ -235,6 +235,9 @@ func (c *Compiler) addMainJobEngineErrorOutputs(outputs map[string]string, data 
 // buildMainJobOutputs builds the complete outputs map for the main agent job.
 func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	outputs := buildMainJobCoreOutputs(data)
+	if needsDetectionCheckoutState(data) {
+		outputs["checkout_state"] = "${{ steps.capture_checkout_state.outputs.state }}"
+	}
 	if checkoutError := dynamicCheckoutFailureOutput(data.CheckoutConfigs); checkoutError != "" {
 		outputs["checkout_error"] = checkoutError
 	}

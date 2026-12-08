@@ -278,7 +278,7 @@ func TestAdmissionComponentExecutionWiring(t *testing.T) {
 					SafeOutputs:      &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
 				compiler := NewCompiler()
-				evals := strings.Join(compiler.buildEvalsDecisionSteps(data), "")
+				evals := strings.Join(compiler.buildEvalsDecisionSteps(data, compiler.buildEvalsDecisionData(data)), "")
 				assert.NotContains(t, evals, "GH_AW_ADMISSION_MAX_AI_CREDITS")
 				assert.NotContains(t, evals, "GH_AW_ADMISSION_RESULT")
 				assert.NotContains(t, evals, "needs.activation.outputs.admission-max-ai-credits-threat-detection")

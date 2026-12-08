@@ -3390,6 +3390,117 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("settles the current connector without rewinding a provider transition", async ({ page }) => {
+    await page.goto("/gh-aw/cracktro/");
+    const result = await page.evaluate(() => {
+      const slide = CracktroDeck.deck()!.slides.find(s => s.key === "connectors")!;
+      slide.enter!(1);
+      for (let t = 1; t < 30000; t += 100) {
+        slide.tick!(t);
+        if (slide.el.querySelector(".cn-tab em")?.textContent === "jira") break;
+      }
+      const before = slide.el.querySelector(".cn-tab em")?.textContent;
+      slide.still!();
+      return { before, after: slide.el.querySelector(".cn-tab em")?.textContent, code: slide.el.querySelector(".cn-code")?.textContent };
+    });
+    expect(result.before).toBe("jira");
+    expect(result.after).toBe("jira");
+    expect(result.code).toContain("connectors/jira.md");
+    expect(result.code).toContain("{personal: [getJiraIssue]}");
+    expect(result.code).toContain("jira-add-comment");
+  });
+
+  test("shows register misreads only from the register beat", async ({ page }) => {
+    await page.goto("/gh-aw/cracktro/#instrument-debug-repeat");
+    const crosses = page.locator(".idr-over path");
+    await expect(crosses).toHaveAttribute("d", "");
+    await page.keyboard.press("ArrowRight");
+    await expect(crosses).toHaveAttribute("d", "");
+    await page.keyboard.press("ArrowRight");
+    await expect(crosses).not.toHaveAttribute("d", "");
+    await page.keyboard.press("ArrowLeft");
+    await expect(crosses).toHaveAttribute("d", "");
+  });
+
+  test("skips PDF settling and releases both canvases when a context is unavailable", async ({ page }) => {
+    await page.goto("/gh-aw/cracktro/tiny.html");
+    await page.addScriptTag({ url: "/gh-aw/cracktro/pdf.js" });
+    const result = await page.evaluate(async () => {
+      const source = document.createElement("canvas");
+      document.body.append(source);
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext")!;
+      const canvases: HTMLCanvasElement[] = [];
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        ...descriptor,
+        value: function (this: HTMLCanvasElement) {
+          canvases.push(this);
+          return null;
+        },
+      });
+      try {
+        await window.CracktroPdf!.picture(source, { width: 64, height: 36 });
+        return { error: "", sizes: canvases.map(c => [c.width, c.height]) };
+      } catch (error) {
+        return { error: (error as Error).message, sizes: canvases.map(c => [c.width, c.height]) };
+      } finally {
+        Object.defineProperty(HTMLCanvasElement.prototype, "getContext", descriptor);
+        source.remove();
+      }
+    });
+    expect(result.error).toBe("");
+    expect(result.sizes).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+  });
+
+  test("downloads only the selected slides with their populated final frames", async ({ page }) => {
+    await page.goto("/gh-aw/cracktro/");
+    await page.addScriptTag({ url: "/gh-aw/cracktro/pdf.js" });
+    type Frame = { title: string; content: string; hasMap: boolean };
+    const frames: Frame[] = [];
+    await page.exposeFunction("recordPdfFrame", (frame: Frame) => {
+      frames.push(frame);
+    });
+    await page.evaluate(() => {
+      const lib = window.CracktroPdf!;
+      const picture = lib.picture;
+      lib.picture = async (el, options) => {
+        if (el.classList.contains("slide")) {
+          const chart = el.querySelector(".idr-over path");
+          const code = el.querySelector(".cn-code");
+          await (window as Window & { recordPdfFrame(frame: Frame): Promise<void> }).recordPdfFrame({
+            title: el.querySelector("h2")?.textContent ?? "",
+            content: code?.textContent ?? [...el.querySelectorAll(".idr-card.on .idr-tag")].map(card => card.textContent).join(","),
+            hasMap: Boolean(chart?.getAttribute("d") && el.querySelector(".idr-wrap.b2")),
+          });
+        }
+        return picture(el, options);
+      };
+    });
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.cr-shr");
+    await dialog.getByRole("radio", { name: "PDF" }).check();
+    const pick = dialog.locator("#shr-pick");
+    await pick.locator("summary").click();
+    await pick.getByRole("button", { name: "None", exact: true }).click();
+    for (const title of ["Connectors", "Instrument · Debug · Repeat"]) {
+      await pick.getByRole("checkbox", { name: title, exact: true }).check();
+    }
+    const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download PDF" }).click()]);
+    const pdf = readFileSync(await download.path(), "latin1");
+    expect(pdf).toMatch(/\/Type \/Pages \/Kids \[[^\]]+\] \/Count 2\b/);
+    expect(pdf.match(/\/MediaBox \[0 0 960 540\]/g)).toHaveLength(2);
+    const titles = ["Instrument · Debug · Repeat", "Connectors"].sort((a, b) => slideNo(a) - slideNo(b));
+    expect(frames.map(frame => frame.title)).toEqual(titles);
+    expect(frames.find(frame => frame.title === "Instrument · Debug · Repeat")).toMatchObject({ hasMap: true, content: expect.stringContaining("RECOVERY") });
+    const code = frames.find(frame => frame.title === "Connectors")?.content;
+    expect(code).toContain("connectors/linear.md");
+    expect(code).toContain("[get-issue, list-comments]");
+    expect(code).toContain("add-comment");
+    await expect(dialog.locator(".cr-shr-pdf-s")).toContainText("(2 pages,");
+  });
+
   test("records the chosen slides into a video with burned-in captions, then restores the deck", async ({ page }) => {
     test.setTimeout(90_000);
     // the browser's share prompt and save picker can't be answered headless: a canvas stream stands in for the tab,
