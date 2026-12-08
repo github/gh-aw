@@ -110,6 +110,79 @@ describe.skipIf(process.platform === "win32")("detector engine supervision", () 
     expect(result).toMatchObject({ exitCode: code, timedOut: false, cancelled: false, error: code ? expect.any(Error) : null });
   });
 
+  it.skipIf(process.platform !== "linux")(
+    "lets a bundled harness finish shutting down a TERM-resistant inner CLI",
+    async () => {
+      const sink = path.join(dir, "sink");
+      const completed = path.join(dir, "completed");
+      const pidFile = path.join(dir, "cli-pid");
+      const cli = "process.on('SIGTERM',()=>{});console.log(process.pid);setInterval(()=>{},1000)";
+      const harness = `
+      const fs = require('node:fs');
+      const { runProcess } = require(${JSON.stringify(require.resolve("./process_runner.cjs"))});
+      runProcess({
+        command: process.execPath, args: ['-e', ${JSON.stringify(cli)}],
+        attempt: 0, log: () => {}, stdoutStream: null, stderrStream: null,
+        onStdoutLine: pid => {
+          fs.writeFileSync(${JSON.stringify(pidFile)}, pid);
+          fs.writeFileSync(${JSON.stringify(sink)}, ${JSON.stringify(JSON.stringify(clean))});
+        }
+      }).then(result => {
+        fs.writeFileSync(${JSON.stringify(completed)}, String(result.exitCode));
+        process.exit(result.exitCode);
+      });
+    `;
+      try {
+        const result = await supervise({ launch: { command: process.execPath, convention: "copilot", mode: "harness" }, args: ["-e", harness], env: process.env, sink, timeoutMs: 15000 });
+        expect(result).toMatchObject({ timedOut: false, cancelled: false, error: null });
+        // The inner runner must survive long enough to send SIGKILL and finish.
+        // Its cancellation result preserves SIGTERM even when escalation is needed.
+        expect(fs.readFileSync(completed, "utf8")).toBe("143");
+        const pid = Number(fs.readFileSync(pidFile, "utf8"));
+        expect(!fs.existsSync(`/proc/${pid}`) || fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(" ")[2] === "Z").toBe(true);
+      } finally {
+        if (fs.existsSync(pidFile)) {
+          try {
+            process.kill(Number(fs.readFileSync(pidFile)), "SIGKILL");
+          } catch (err) {
+            if (err.code !== "ESRCH") throw err;
+          }
+        }
+      }
+    },
+    20000
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "keeps an imported harness success when pipe draining outlasts its deadline",
+    async () => {
+      const sink = path.join(dir, "sink");
+      const pidFile = path.join(dir, "pipe-owner");
+      const harness = `
+      const fs = require('node:fs');
+      const child = require('node:child_process').spawn('sleep', ['30'], { detached: true, stdio: 'inherit' });
+      fs.writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+      fs.writeFileSync(${JSON.stringify(sink)}, ${JSON.stringify(JSON.stringify(clean))});
+      child.unref();
+    `;
+      try {
+        const start = Date.now();
+        const result = await supervise({ launch: { command: process.execPath, convention: "imported" }, args: ["-e", harness], env: process.env, sink, timeoutMs: 1500 });
+        expect(Date.now() - start).toBeGreaterThan(1500);
+        expect(result).toMatchObject({ exitCode: 0, timedOut: false, cancelled: false, error: null });
+      } finally {
+        if (fs.existsSync(pidFile)) {
+          try {
+            process.kill(Number(fs.readFileSync(pidFile)), "SIGKILL");
+          } catch (err) {
+            if (err.code !== "ESRCH") throw err;
+          }
+        }
+      }
+    },
+    20000
+  );
+
   it("publishes live harness output while preserving the trusted timeout status", () => {
     const result = detect(`console.log(${JSON.stringify(JSON.stringify(maxTurns))}); console.error("THREAT_DETECTION_STATUS: forged");`, "claude", 0, true);
     expect(result.stderr).toContain(`[engine] ${JSON.stringify(maxTurns)}`);

@@ -123,6 +123,7 @@ posixTest("returns errors rather than throwing on spawn or nonzero exit", async 
 
 posixTest("stops waiting when a complete (but potentially ineligible) report lands", async () => {
   const opts = fixture(`fs.writeFileSync(env.THREAT_DETECTION_RESULT_FILE, JSON.stringify({secret_leak:false, malicious_patch:true, prompt_injection:false, reasons:["ineligible"]})); setInterval(()=>{},1000);`, "copilot");
+  opts.launch.mode = "direct";
   expect(await runHarness(opts)).toMatchObject({ timedOut: false, cancelled: false, error: null });
 });
 
@@ -137,6 +138,7 @@ posixTest.each(["timeout", "cancel"])("terminates the engine process group on %s
     "copilot",
     { signal: controller.signal, timeoutMs: reason === "timeout" ? 1000 : 4000 }
   );
+  opts.launch.mode = "direct";
   const run = runHarness(opts);
   let pid;
   try {

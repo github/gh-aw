@@ -82,6 +82,7 @@ function sleep(ms) {
  *   stdoutStream?: NodeJS.WritableStream | null,
  *   stderrStream?: NodeJS.WritableStream | null,
  *   onSpawn?: () => void,
+ *   onExit?: () => void,
  *   stdin?: string | Buffer,
  *   onStdoutLine?: (line: string) => void,
  *   onStdoutLinePrefix?: (prefix: string) => void,
@@ -112,6 +113,7 @@ function sleep(ms) {
  *   - stdoutStream/stderrStream - Forwarding destinations; null suppresses forwarding.
  *                 The caller owns these streams and ends them after completion.
  *   - onSpawn   - Called only after the executable successfully starts.
+ *   - onExit    - Called when the direct child exits, before output draining completes.
  *   - stallWarningIntervalMs - Interval of child-process silence after which the
  *                 driver logs a stall warning. Defaults to the value resolved from
  *                 GH_AW_HARNESS_STALL_WARNING_MS; 0 disables the warnings. An explicit
@@ -130,6 +132,7 @@ function runProcess({
   stdoutStream = process.stdout,
   stderrStream = process.stderr,
   onSpawn,
+  onExit,
   stdin,
   onStdoutLine,
   onStdoutLinePrefix,
@@ -543,6 +546,7 @@ function runProcess({
       childExited = true;
       exitedCode = code;
       exitedSignal = signal;
+      onExit?.();
       log(`attempt ${attempt + 1}: process exit event` + ` exitCode=${code ?? exitCodeForSignal(signal) ?? 1}` + (signal ? ` signal=${signal}` : ""));
       if (!shutdownTimer) {
         drainTimer = setTimeout(

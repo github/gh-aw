@@ -36,10 +36,15 @@ function resultReady(sink) {
 async function supervise({ launch, args, env, prompt, sink, timeoutMs, signal }) {
   if (signal?.aborted) return { timedOut: false, cancelled: true, exitCode: null, error: new Error("engine cancelled") };
   const deadline = timeoutMs > 0 ? Date.now() + timeoutMs : Infinity;
+  // Bundled harnesses give their inner CLI group 5s to stop, then allow 2s
+  // for pipe draining. Leave a margin so the outer runner does not kill the
+  // harness before it can finish that cleanup. Bare CLIs have no inner runner.
+  const shutdownGraceMs = launch.mode === "direct" ? 250 : 10000;
   const stdout = launch.streamTranscript === true ? new PassThrough() : null;
   const stderr = launch.streamTranscript === true ? new PassThrough() : null;
   const transcript = stdout && stderr ? streamTranscript([stdout, stderr], process.stderr).catch(err => err) : undefined;
   let started = false;
+  let exited = false;
   let run;
   try {
     run = await runProcess({
@@ -57,12 +62,19 @@ async function supervise({ launch, args, env, prompt, sink, timeoutMs, signal })
       onSpawn: () => {
         started = true;
       },
+      onExit: () => {
+        exited = true;
+      },
       maxCollectedOutputBytes: 64 * 1024,
-      shutdownGraceMs: 250,
+      shutdownGraceMs,
       runtimeGuard: {
         pollIntervalMs: Math.min(250, timeoutMs > 0 ? timeoutMs : 250),
-        termGraceMs: 250,
+        termGraceMs: shutdownGraceMs,
         shouldTerminate: () => {
+          // The execution deadline ends with the harness, not with inherited
+          // pipes. The shared runner still bounds draining and finishes any
+          // shutdown already requested before exit.
+          if (exited) return false;
           if (signal?.aborted) return { terminate: true, reason: "cancelled" };
           if (Date.now() >= deadline) return { terminate: true, reason: "timeout" };
           if (launch.convention !== "imported" && resultReady(sink)) return { terminate: true, reason: "reported" };
