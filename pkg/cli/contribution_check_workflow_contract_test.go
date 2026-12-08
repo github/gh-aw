@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/gitutil"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -39,7 +40,6 @@ func TestContributionCheckWorkflowSafeOutputContract(t *testing.T) {
 	assert.Contains(t, text, "#<temporary_id>", "Workflow must describe item_number temporary_id reference format")
 	assert.Contains(t, text, "Never emit `add_comment` without a numeric target field", "Workflow must forbid targetless add_comment items")
 	assert.Contains(t, text, "\"issue_number\":35304", "Workflow should include a concrete add_comment issue_number example")
-	assert.Contains(t, text, "model: claude-haiku-4.5", "Workflow should require small model for contribution-checker subagent calls")
 }
 
 func TestContributionCheckWorkflowAllowsRequiredShellCommands(t *testing.T) {
@@ -111,8 +111,18 @@ func TestContributionCheckWorkflowLocalEvidenceContract(t *testing.T) {
 	assert.NotContains(t, text, "It fetches its own PR data")
 	assert.NotContains(t, text, "read-only access via GitHub MCP tools")
 
+	workflow, err := parser.ExtractFrontmatterFromContent(text)
+	require.NoError(t, err, "Should parse contribution-check workflow frontmatter")
+	assert.Equal(t, "router/economy", workflow.Frontmatter["model"], "Contribution Check must request economy routing")
+	prompt, _, err := parser.ExtractInlineSubAgents(workflow.Markdown)
+	require.NoError(t, err, "Should separate the orchestrator prompt from declared inline agents")
+	assert.NotRegexp(t, "(?m)(?:`|^[ \\t]*)model:[ \\t]+[a-zA-Z0-9]", prompt, "The orchestrator must not pass a model override in the prompt")
+
 	agent, err := os.ReadFile(filepath.Join(repoRoot, ".github", "agents", "contribution-checker.agent.md"))
-	require.NoError(t, err)
+	require.NoError(t, err, "Should read the contribution-checker agent definition")
+	evaluator, err := parser.ExtractFrontmatterFromContent(string(agent))
+	require.NoError(t, err, "Should parse contribution-checker agent frontmatter")
+	assert.NotContains(t, evaluator.Frontmatter, "model", "The evaluator must inherit the routed model")
 	for _, required := range []string{
 		"read only those files",
 		"author_association",
