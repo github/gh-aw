@@ -15,7 +15,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,14 +32,11 @@ import (
 var routingLog = logger.New("cli:routing_command")
 
 const (
-	routingHistoryBranchPrefix   = "memory/adaptive-routing/"
 	routingStateVersion          = 3
 	routingRecentRuns            = 20
 	routingUnexplainedWindowSize = 50
 	routingObserveOnlyNote       = "Observe mode records evidence without changing which model runs; set learning: true under model-routing to enable live routing learning."
 )
-
-var routingWorkflowIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
 
 // routingHistoryState is state.json, version 3 (also read for legacy v2 detection). Fields keep the history's order.
 type routingHistoryState struct {
@@ -288,10 +284,11 @@ write access to the repository.`,
 }
 
 func routingBranch(workflowID string) (string, error) {
-	if len(workflowID) > 100 || strings.HasSuffix(workflowID, ".lock") || !routingWorkflowIDPattern.MatchString(workflowID) {
+	branch, valid := workflow.RoutingHistoryBranchName(workflowID)
+	if !valid {
 		return "", fmt.Errorf("%q is not a workflow ID; use the workflow file name without .md, for example pr-sous-chef", workflowID)
 	}
-	return routingHistoryBranchPrefix + workflowID, nil
+	return branch, nil
 }
 
 func readRoutingState(ctx context.Context, api routingAPI, head, workflowID string) (*routingHistoryState, error) {
@@ -772,7 +769,7 @@ func runRoutingList(ctx context.Context, api routingAPI, out io.Writer, jsonOutp
 	}
 	entries := []RoutingHistoryListEntry{}
 	for _, branch := range branches {
-		workflowID := strings.TrimPrefix(branch, routingHistoryBranchPrefix)
+		workflowID := strings.TrimPrefix(branch, workflow.RoutingHistoryBranchPrefix)
 		if _, err := routingBranch(workflowID); err != nil {
 			routingLog.Printf("Skipping %s: not a workflow's history branch", branch)
 			continue
@@ -815,7 +812,7 @@ func runRoutingList(ctx context.Context, api routingAPI, out io.Writer, jsonOutp
 		return err
 	}
 	if len(entries) == 0 {
-		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No routing histories found (branches matching "+routingHistoryBranchPrefix+"*)."))
+		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("No routing histories found (branches matching "+workflow.RoutingHistoryBranchPrefix+"*)."))
 		return nil
 	}
 	rows := make([][]string, 0, len(entries))
@@ -987,7 +984,7 @@ func (g *ghRoutingAPI) ReadFile(ctx context.Context, ref, path string) ([]byte, 
 }
 
 func (g *ghRoutingAPI) HistoryBranches(ctx context.Context) ([]string, error) {
-	args, err := repositoryAPIArgs(g.repo, "", "git/matching-refs/heads/"+escapeEndpoint(routingHistoryBranchPrefix), "--paginate", "--jq", ".[].ref")
+	args, err := repositoryAPIArgs(g.repo, "", "git/matching-refs/heads/"+escapeEndpoint(workflow.RoutingHistoryBranchPrefix), "--paginate", "--jq", ".[].ref")
 	if err != nil {
 		return nil, err
 	}
