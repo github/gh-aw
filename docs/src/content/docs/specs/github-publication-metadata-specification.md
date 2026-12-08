@@ -15,7 +15,7 @@ sidebar:
 **Version**: 1.0.0<br>
 **Status**: Draft<br>
 **Editors**: GitHub Agentic Workflows Team<br>
-**Latest Version**: [GitHub Publication Metadata Specification](/gh-aw/specs/publication-metadata/specification/)
+**Latest Version**: [GitHub Publication Metadata Specification](/gh-aw/specs/github-publication-metadata-specification/)
 
 ## Abstract
 

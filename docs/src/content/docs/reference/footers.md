@@ -5,7 +5,7 @@ sidebar:
   order: 805
 ---
 
-Control the generated attribution on GitHub items that support it. Footers provide attribution and links to workflow runs. For exact marker formats, body placement, and surface-specific exceptions, see the [GitHub Publication Metadata Specification](/gh-aw/specs/publication-metadata/specification/).
+Control the generated attribution on GitHub items that support it. Footers provide attribution and links to workflow runs. For exact marker formats, body placement, and surface-specific exceptions, see the [GitHub Publication Metadata Specification](/gh-aw/specs/github-publication-metadata-specification/).
 
 ## Global Footer Control
 

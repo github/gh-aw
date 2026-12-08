@@ -1193,7 +1193,7 @@ Handler-specific footer fields can accept GitHub Actions expressions (e.g., `${{
 
 **Inheritance**: Type-specific `footer` parameter overrides this global setting.
 
-**Footer Composition and Conformance**: The [GitHub Publication Metadata Specification](/gh-aw/specs/publication-metadata/specification/) defines the generated attribution, configured `body-footer`, marker formats, and surface-specific publishing requirements. The `footer` setting controls generated attribution, not standalone execution provenance.
+**Footer Composition and Conformance**: The [GitHub Publication Metadata Specification](/gh-aw/specs/github-publication-metadata-specification/) defines the generated attribution, configured `body-footer`, marker formats, and surface-specific publishing requirements. The `footer` setting controls generated attribution, not standalone execution provenance.
 
 #### GP2: staged
 
