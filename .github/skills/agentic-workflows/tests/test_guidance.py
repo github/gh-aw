@@ -245,6 +245,36 @@ class GuidanceTests(unittest.TestCase):
                 with self.subTest(path=name, rule=rule):
                     self.assertIn(rule, prefix)
 
+    def test_upgrade_playbook_is_routed_from_both_dispatchers_and_legacy_entries(self):
+        for path in (
+            ".github/skills/agentic-workflows/SKILL.md",
+            "pkg/cli/data/agentic_workflows_skill.md",
+        ):
+            prefix = (ROOT / path).read_bytes()[:7500].decode("utf-8", errors="ignore")
+            route = next(line for line in prefix.splitlines() if "fix deprecations:" in line)
+            with self.subTest(dispatcher=path):
+                self.assertIn("`upgrade-playbook.md`", route)
+        for name in ("upgrade-agentic-workflows.md", "update-agentic-workflow.md"):
+            with self.subTest(entry=name):
+                entry = (ROOT / ".github/aw" / name).read_bytes()[:7500].decode("utf-8")
+                self.assertIn("](upgrade-playbook.md)", entry)
+        fallback = json.loads((ROOT / "pkg/cli/data/agentic_workflows_fallback_aw_files.json").read_text())
+        self.assertIn("upgrade-playbook.md", fallback)
+
+    def test_upgrade_playbook_preserves_migration_and_verification_gates(self):
+        data = (ROOT / ".github/aw/upgrade-playbook.md").read_bytes()
+        self.assertLessEqual(len(data), 7500)
+        contract = normalized(data.decode("utf-8"))
+        for required in (
+            "`gh aw upgrade`", "`gh aw update [workflow-or-package]`", "`gh aw fix --write`",
+            "`--skip-extension-upgrade`", "`--no-merge`", "`--no-compile`",
+            "upstream-managed", "Do not invent Jira sites", "digest-protected connector plan",
+            "`model-routing: false`", "Do not describe partial compilation",
+            "explicitly requests a dry run", "exact non-secret errors",
+        ):
+            with self.subTest(rule=required):
+                self.assertIn(required, contract)
+
     def test_connector_creation_routes_to_spec_and_skill(self):
         skill = ROOT / ".github/skills/create-connector/SKILL.md"
         spec = ROOT / "docs/src/content/docs/specs/connector-specification.md"

@@ -106,6 +106,7 @@
   "typespec.md",
   "update-agentic-workflow.md",
   "upgrade-agentic-workflows.md",
+  "upgrade-playbook.md",
   "verification.md",
   "visual-regression.md",
   "work-queue.md",
