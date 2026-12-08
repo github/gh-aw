@@ -238,7 +238,7 @@ GitHub Enterprise Server (GHES) does not support `@actions/artifact` v2.0.0+, wh
 
 When you run `gh aw init` inside a repository whose git remote points to a GHES instance,
 the CLI automatically detects the deployment and writes `ghes: true` to
-`.github/workflows/aw.json`:
+`.github/workflows/aw.json` when running outside CI:
 
 ```bash
 gh aw init
@@ -249,6 +249,10 @@ Output:
 ```
 GHES deployment detected (ghes.example.com): set ghes: true in .github/workflows/aw.json for artifact compatibility
 ```
+
+In CI environments such as GitHub Actions, `init` skips this auto-configuration.
+Set `"ghes": true` in `.github/workflows/aw.json` manually, or run `init` from a
+developer checkout outside CI.
 
 ### Manual Configuration
 
