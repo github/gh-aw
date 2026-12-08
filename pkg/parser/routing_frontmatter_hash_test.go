@@ -27,19 +27,21 @@ func computeRoutingHashes(t *testing.T, files map[string]string) (frontmatterHas
 	parsed := map[string]any{}
 	var importedFiles []string
 	var importedDocs map[string]string
+	var resolvedImportFrontmatters map[string]map[string]any
 	cache := NewImportCache(dir)
 	if res, parseErr := ExtractFrontmatterFromContent(string(raw), WithFrontmatterImports(dir, cache)); parseErr == nil {
 		parsed = res.Frontmatter
 		if importsRes, impErr := ProcessImportsFromFrontmatterWithSource(parsed, dir, cache, workflowPath, ""); impErr == nil && importsRes != nil {
 			importedFiles = importsRes.ImportedFiles
 			importedDocs = importsRes.MetadataDocuments
+			resolvedImportFrontmatters = importsRes.ResolvedImportFrontmatters
 		}
 	}
 
 	frontmatterHash, err = ComputeFrontmatterHashFromParsedContent(fmText, body, parsed, dir, NewImportCache(dir), DefaultFileReader)
 	require.NoError(t, err)
 
-	routingHash, err = ComputeRoutingFrontmatterHash(fmText, body, parsed, importedFiles, importedDocs, dir, NewImportCache(dir), DefaultFileReader)
+	routingHash, err = ComputeRoutingFrontmatterHash(fmText, body, parsed, importedFiles, importedDocs, resolvedImportFrontmatters, dir, NewImportCache(dir), DefaultFileReader)
 	require.NoError(t, err)
 
 	return frontmatterHash, routingHash
@@ -233,20 +235,27 @@ func TestComputeRoutingFrontmatterHashHandlesImportsAndUnresolvedAliases(t *test
 		assert.NotEqual(t, hashA, hashB, "parameterized nested import shortlist edits must change routing hash")
 	})
 
-	t.Run("nested import resolves workflow-root constants for tier filtering", func(t *testing.T) {
+	t.Run("nested import resolves file-relative constants for tier filtering", func(t *testing.T) {
 		constantsFile := "---\nconstants:\n  economy: &economy router/economy\n  robust: &robust router/robust\n---\n"
 		main := "---\non: workflow_dispatch\nengine: copilot\nimports:\n  - shared/routing.md\n---\nWork.\n"
 		_, hashA := computeRoutingHashes(t, map[string]string{
 			"workflow.md":         main,
-			"shared/routing.md":   "---\nimports:\n  - shared/constants.md\nmodel: *economy\n---\n",
+			"shared/routing.md":   "---\nimports:\n  - ./constants.md\nmodel: *economy\n---\n",
 			"shared/constants.md": constantsFile,
 		})
 		_, hashB := computeRoutingHashes(t, map[string]string{
 			"workflow.md":         main,
-			"shared/routing.md":   "---\nimports:\n  - shared/constants.md\nmodel: *robust\n---\n",
+			"shared/routing.md":   "---\nimports:\n  - ./constants.md\nmodel: *robust\n---\n",
 			"shared/constants.md": constantsFile,
 		})
 		assert.Equal(t, hashA, hashB, "nested import alias-to-alias tier edits must preserve routing hash")
+	})
+
+	t.Run("unclosed imported frontmatter cannot disappear from the hash", func(t *testing.T) {
+		_, err := ComputeRoutingFrontmatterHash("", "", nil, []string{"broken.md"},
+			map[string]string{"broken.md": "---\nmodel-routing:\n  allowed-models: [gpt-5.6-luna]"},
+			nil, t.TempDir(), nil, DefaultFileReader)
+		require.ErrorContains(t, err, `extracting routing hash frontmatter from import "broken.md"`)
 	})
 
 	t.Run("shared YAML anchors keep non-routing references intact", func(t *testing.T) {

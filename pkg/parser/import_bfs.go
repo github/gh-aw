@@ -64,9 +64,13 @@ func processImportsFromFrontmatterWithManifestAndSource(frontmatter map[string]a
 	parserLog.Printf("Sorted imports in topological order: %v", displayOrder)
 	result := state.acc.toImportsResult(displayOrder)
 	result.MetadataDocuments = make(map[string]string)
+	result.ResolvedImportFrontmatters = make(map[string]map[string]any)
 	for _, fullPath := range topologicalOrder {
 		if item := state.processedItems[fullPath]; len(item.content) > 0 {
 			result.MetadataDocuments[fullPath] = string(item.content)
+			if item.frontmatter != nil {
+				result.ResolvedImportFrontmatters[fullPath] = item.frontmatter
+			}
 		}
 	}
 	return result, nil

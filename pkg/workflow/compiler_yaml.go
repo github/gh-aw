@@ -292,12 +292,25 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		compilerYamlLog.Printf("Computed frontmatter hash: %s", hash)
 
 		if data.RoutingLearningMode != "" {
+			frontmatter, body := data.FrontmatterYAML, data.RawMarkdown
+			if body == "" {
+				content, err := parser.DefaultFileReader(markdownPath)
+				if err != nil {
+					return "", nil, nil, fmt.Errorf("reading workflow %q for routing generation hash: %w", markdownPath, err)
+				}
+				source, err := parser.ExtractFrontmatterFromContent(string(content), parser.WithFrontmatterImports(baseDir, cache))
+				if err != nil {
+					return "", nil, nil, fmt.Errorf("reading workflow frontmatter %q for routing generation hash: %w", markdownPath, err)
+				}
+				frontmatter, body = strings.Join(source.FrontmatterLines, "\n"), source.Markdown
+			}
 			rHash, rErr := parser.ComputeRoutingFrontmatterHash(
-				data.FrontmatterYAML,
-				data.RawMarkdown,
+				frontmatter,
+				body,
 				data.RawFrontmatter,
 				data.ImportedFiles,
 				data.ImportedMetadataDocuments,
+				data.resolvedImportFrontmatters,
 				baseDir,
 				cache,
 				parser.DefaultFileReader,
@@ -320,6 +333,9 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			},
 		)
 		if bErr != nil {
+			if c.routingJudgeEnabled(data) || c.shouldPrepareRoutingLearning(data) {
+				return "", nil, nil, fmt.Errorf("computing workflow body hash %q for routing generation: %w", markdownPath, bErr)
+			}
 			compilerYamlLog.Printf("Warning: could not compute body hash for %q: %v", markdownPath, bErr)
 			// Non-fatal: continue without body hash
 		} else {
@@ -332,6 +348,9 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	data.FrontmatterHash = frontmatterHash
 	data.RoutingFrontmatterHash = routingFrontmatterHash
 	data.BodyHash = bodyHash
+	if (c.routingJudgeEnabled(data) || c.shouldPrepareRoutingLearning(data)) && routingGenerationHash(data) == "" {
+		return "", nil, nil, errors.New("model-routing.learning requires the workflow's frontmatter and body hashes, which identify its definition")
+	}
 	data.generatedActionRefs = make(map[string]struct{})
 	sourceData := data
 	data = workflowDataWithArtifactRetention(data, repoConfig)

@@ -70,7 +70,8 @@ type WorkflowData struct {
 	ImportedFiles                  []string          // list of files imported via imports field (rendered as comment in lock file)
 	ResolvedDependencyFiles        []string          // canonical local dependency paths captured during protected verification
 	ImportedMetadataDocuments      map[string]string // compiler-resolved raw imports for JSON metadata generation
-	Skills                         []string          // skill specs from frontmatter (owner/repo@sha or owner/repo/skill/path@sha)
+	resolvedImportFrontmatters     map[string]map[string]any
+	Skills                         []string // skill specs from frontmatter (owner/repo@sha or owner/repo/skill/path@sha)
 	SkillReferences                []SkillReference
 	Plugins                        []string
 	PluginReferences               []PluginReference

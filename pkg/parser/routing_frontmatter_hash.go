@@ -3,6 +3,7 @@ package parser
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -19,6 +20,7 @@ func ComputeRoutingFrontmatterHash(
 	parsedFrontmatter map[string]any,
 	importedFiles []string,
 	importedDocs map[string]string,
+	resolvedImportFrontmatters map[string]map[string]any,
 	baseDir string,
 	cache *ImportCache,
 	fileReader FileReader,
@@ -26,7 +28,7 @@ func ComputeRoutingFrontmatterHash(
 	frontmatterHashLog.Printf("Computing routing hash from parsed content (baseDir=%s)", baseDir)
 
 	rawMain := normalizeFrontmatterText(frontmatterText)
-	mainMap, mainDecoded := decodeRoutingFrontmatterMap(rawMain, baseDir, cache)
+	mainMap, mainDecoded := decodeRoutingFrontmatterMap(rawMain, WithFrontmatterImports(baseDir, cache))
 
 	rawImportedFMs := make([]string, 0, len(importedDocs))
 	normalizedImportedFMs := make([]string, 0, len(importedDocs))
@@ -37,11 +39,14 @@ func ComputeRoutingFrontmatterHash(
 		}
 		importFMText, importBody, err := extractFrontmatterAndBodyText(doc)
 		if err != nil {
-			continue
+			return "", fmt.Errorf("extracting routing hash frontmatter from import %q: %w", docPath, err)
 		}
 		rawImport := normalizeFrontmatterText(importFMText)
 		rawImportedFMs = append(rawImportedFMs, rawImport)
-		importMap, importDecoded := decodeRoutingFrontmatterMap(rawImport, baseDir, cache)
+		importMap, importDecoded := decodeRoutingFrontmatterMap(rawImport)
+		if !importDecoded {
+			importMap, importDecoded = resolvedImportFrontmatters[docPath]
+		}
 		normalizedImportedFMs = append(normalizedImportedFMs, serializeRoutingFrontmatter(rawImport, importMap, importDecoded))
 		if body := normalizeFrontmatterText(importBody); body != "" {
 			normalizedImportedBodies = append(normalizedImportedBodies, body)
@@ -91,7 +96,7 @@ func ComputeRoutingFrontmatterHash(
 	return hex.EncodeToString(hash[:]), nil
 }
 
-func decodeRoutingFrontmatterMap(rawNormalized, baseDir string, cache *ImportCache) (map[string]any, bool) {
+func decodeRoutingFrontmatterMap(rawNormalized string, options ...FrontmatterOption) (map[string]any, bool) {
 	if rawNormalized == "" {
 		return nil, true
 	}
@@ -101,7 +106,10 @@ func decodeRoutingFrontmatterMap(rawNormalized, baseDir string, cache *ImportCac
 	if err == nil {
 		return fm, true
 	}
-	resolved, _, constErr := parseFrontmatterWithConstants(sanitized, []FrontmatterOption{WithFrontmatterImports(baseDir, cache)}, err)
+	if len(options) == 0 {
+		return nil, false
+	}
+	resolved, _, constErr := parseFrontmatterWithConstants(sanitized, options, err)
 	if constErr == nil {
 		return resolved, true
 	}

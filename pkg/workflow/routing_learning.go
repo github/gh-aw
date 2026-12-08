@@ -496,9 +496,6 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
 		return errors.New("model-routing.learning requires the conclusion job, which publishes the run's unified session")
 	}
-	if routingGenerationHash(data) == "" {
-		return errors.New("model-routing.learning requires the workflow's frontmatter and body hashes, which identify its definition")
-	}
 	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	agentRan := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)), BuildStringLiteral("skipped"))
 	return c.jobManager.AddJob(&Job{
