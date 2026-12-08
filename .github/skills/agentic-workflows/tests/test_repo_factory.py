@@ -134,6 +134,7 @@ class RepoFactoryTests(unittest.TestCase):
         contract = " ".join(prefix.split())
         for required in (
             "`engine: pi`", "provider-neutral", "maintainer-authorized",
+            "`model: router`", "not deprecated `auto`",
             "`copilot-requests: write`", "No `assign-to-agent` credential",
             "Inference grants neither assignment nor protected-workflow write authority",
             "Labels applied with `GITHUB_TOKEN` do not trigger label-event workflows",

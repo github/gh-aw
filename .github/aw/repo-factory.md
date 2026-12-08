@@ -36,7 +36,7 @@ In interactive mode only, ask about unresolved essentials: provider/credentials,
 engine, coding backend, PR authentication and Squad.
 Keep decisions separate; respect choices/conventions, otherwise prefer Pi for
 provider-neutral background work (`engine: pi`). Never hardcode model IDs; use
-GH-AW routing. Reuse Squad only with authorization; never install it automatically.
+`model: router` (or `router/economy` for routine work), not deprecated `auto`. Reuse Squad only with authorization; never install it automatically.
 
 Ordinary code defaults to native GH-AW/Pi unless repo policy differs. Use
 `create-pull-request` / `push-to-pull-request-branch`, `exclude-lock-yml: true`,
