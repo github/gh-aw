@@ -17,7 +17,7 @@ schema, gating, set-computation, staged-mode, and error invariants.
 | `rl-002-allowlist-enforcement.yaml` | Non-empty allowlists enforce matches while empty allowlists permit any non-blocked label | RL-002, T-RL-021b, T-RL-022b, T-RL-025 |
 | `rl-003-blocklist-ordering.yaml` | Blocklist evaluation occurs before allowlist evaluation (security boundary) | RL-003, T-RL-023–T-RL-024 |
 | `rl-004-error-categories.yaml` | Each §7.1 error category has one owning stage and a defined result | `SCHEMA_INVALID`, `MAX_EXCEEDED`, `TARGET_UNRESOLVABLE`, `REPO_NOT_ALLOWED`, `LABEL_BLOCKED`, `LABEL_NOT_ALLOWED`, `GATE_REQUIRED_LABELS`, `GATE_TITLE_PREFIX`, `LABEL_UPDATE_FAILED`, `RATE_LIMIT_EXHAUSTED` |
-| _Direct test (no standalone fixture file)_ | Empty mutation response fails add-presence verification (`TestFormalTransitionEdge_EmptyResponseLabels`) | RL-057, RL-058 |
+| _Direct test (no standalone fixture file)_ | Empty verified label state fails add-presence verification (`TestFormalTransitionEdge_EmptyResponseLabels`) | RL-057, RL-058 |
 | _Direct test (no standalone fixture file)_ | Self-transition is denied unless explicitly listed (`TestFormalTransitionEdge_SelfTransitionRejectedWhenNotListed`) | Transition invariants (Q2, Q4) |
 | _Direct test (no standalone fixture file)_ | Duplicate transition entries are idempotent (`TestFormalTransitionEdge_DuplicateTransitionEntriesIdempotent`) | Transition invariants (Q2) |
 
@@ -35,7 +35,7 @@ schema, gating, set-computation, staged-mode, and error invariants.
   - label changes target only the requested labels and preserve unrelated concurrent additions;
   - staged mode reports success with `staged=true` and no write side effects;
   - hard GraphQL failures return `success=false` with non-nil error;
-  - post-mutation response verification enforces RL-057/RL-058/RL-059 predicates.
+  - post-mutation label-state predicates enforce RL-057/RL-058/RL-059; the JavaScript handler tests cover the verification read and its retry behavior.
 
 Evaluation order is modeled as: blocked check → allowlist check → gates
 (required-labels/title-prefix) → staged/execute branch.
@@ -103,13 +103,13 @@ remain accepted integration-level gaps; see the evidence index below.
 | Q9 — TransitionConfigShape (single) | `TestFormalTransitionConfigShape` | `LabelTransition` unmarshals `from`/`to` YAML keys correctly |
 | Q9 — TransitionConfigShape (list) | `TestFormalTransitionConfigListShape` | `ReplaceLabelConfig.AllowedTransitions` parses a YAML list of transitions |
 | Q5 — PostMutationAddPresent | `TestFormalPostSetLabelsAddPresent` | `label_to_add` found in mutation response ⇒ success |
-| Q6 — PostMutationRemoveAbsent | `TestFormalPostSetLabelsRemoveAbsent` | `label_to_remove` still present in response ⇒ failure |
+| Q6 — PostMutationRemoveAbsent | `TestFormalPostSetLabelsRemoveAbsent` | `label_to_remove` still present in verified state ⇒ failure |
 | Q7 — PartialSuccessRejected | `TestFormalPartialSuccessRejected` | Table-driven: missing add / stale remove / both-satisfied cases |
 | Q8 — PartialSuccessNoNewErrorCode | `TestFormalPartialSuccessNoNewErrorCode` | Rejected outcome keeps the standard `{success:false, error}` shape, no new error-code field |
 | Edge: Exact glob no-wildcard | `TestFormalGlobExactNoWildcard` | Exact pattern `bug` does not match `bug-fix` |
 | Edge: Alias fields | `TestFormalItemNumberAliases` | issue_number/pr_number/pull_number resolve correctly |
 | Edge: Cross-repo restriction | `TestFormalCrossRepoRestriction` | repo not in allowed-repos is rejected |
-| Edge: empty response labels | `TestFormalTransitionEdge_EmptyResponseLabels` | Empty mutation response array fails the add-presence check |
+| Edge: empty response labels | `TestFormalTransitionEdge_EmptyResponseLabels` | Empty verified label array fails the add-presence check |
 | Edge: self-transition not implicit | `TestFormalTransitionEdge_SelfTransitionRejectedWhenNotListed` | `from == to` is not implicitly allowed unless explicitly listed |
 | Edge: duplicate transition entries | `TestFormalTransitionEdge_DuplicateTransitionEntriesIdempotent` | Duplicate entries in the list don't change the allow/deny decision |
 
@@ -239,8 +239,8 @@ accepted gap below has a rationale.
 | RL-046a | T-RL-046a | Asserts one mutation attempt, failure, and `core.error()`. |
 | RL-046b | T-RL-046b | Covers retry success for 5xx/transport timeout. |
 | RL-048 | T-RL-054 | `T-RL-054 retries rate-limit response` (403 and 429) |
-| RL-057 | T-RL-057 | `TestFormalPostSetLabelsAddPresent`, `TestFormalPostSetLabelsRemoveAbsent` |
-| RL-058 | T-RL-058 | `TestFormalPartialSuccessRejected` |
+| RL-057 | T-RL-057 | `TestFormalPostSetLabelsAddPresent`, `TestFormalPostSetLabelsRemoveAbsent`; JS stale-response and verification-retry tests |
+| RL-058 | T-RL-058 | `TestFormalPartialSuccessRejected`; JS persistent-mismatch and failed-verification tests |
 | RL-059 | T-RL-059 | `TestFormalPartialSuccessNoNewErrorCode` |
 | RL-049 | T-RL-020–025 | `TestFormalBlocklistOrdering`; JS allow/blocklist tests |
 | RL-049a | T-RL-026 | `T-RL-026 rechecks blocklist state before mutation`; `TestFormalBlockedLabelAddedViaReplaceLabelMidBlocklistChange_NoWriteAPI` |

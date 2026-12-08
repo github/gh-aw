@@ -707,6 +707,74 @@ describe("replace_label", () => {
     }
   );
 
+  it.each([
+    ["HTTP 503", { status: 503 }],
+    ["rate limit", { status: 429 }],
+    ["transport timeout", { code: "ETIMEDOUT" }],
+  ])("retries a transient %s verification failure without repeating the mutation", async (_name, properties) => {
+    const graphql = mockGithub.graphql;
+    vi.spyOn(mockGithub, "graphql").mockImplementation(async (query, variables) => {
+      const result = await graphql(query, variables);
+      if (result.addLabelsToLabelable) result.addLabelsToLabelable.labelable.labels.nodes = [{ name: "bug" }];
+      return result;
+    });
+    const getIssue = mockGithub.rest.issues.get;
+    let reads = 0;
+    vi.spyOn(mockGithub.rest.issues, "get").mockImplementation(async params => {
+      if (++reads === 3) throw Object.assign(new Error(`Temporary ${_name} verification failure`), properties);
+      return getIssue(params);
+    });
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
+
+    vi.useFakeTimers();
+    try {
+      const handler = await main({});
+      const resultPromise = handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
+      expect(result.success).toBe(true);
+      expect(result.after_state.labels).toEqual(["bug", "done"]);
+      expect(reads).toBe(4);
+      expect(setLabels).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["non-retryable", 404, 1],
+    ["retry exhaustion", 503, 6],
+  ])("reports a %s verification read failure without repeating the mutation", async (_name, status, verificationAttempts) => {
+    const graphql = mockGithub.graphql;
+    vi.spyOn(mockGithub, "graphql").mockImplementation(async (query, variables) => {
+      const result = await graphql(query, variables);
+      if (result.addLabelsToLabelable) result.addLabelsToLabelable.labelable.labels.nodes = [{ name: "bug" }];
+      return result;
+    });
+    const getIssue = mockGithub.rest.issues.get;
+    let reads = 0;
+    vi.spyOn(mockGithub.rest.issues, "get").mockImplementation(async params => {
+      if (++reads > 2) throw Object.assign(new Error("Verification unavailable"), { status });
+      return getIssue(params);
+    });
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
+
+    vi.useFakeTimers();
+    try {
+      const handler = await main({});
+      const resultPromise = handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("Verification unavailable");
+      expect(mockCore.errors).toContain(`Failed to replace label: ${result.error}`);
+      expect(reads).toBe(2 + verificationAttempts);
+      expect(setLabels).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("should reject when mutation and verification read both omit label_to_add", async () => {
     const getIssue = vi.spyOn(mockGithub.rest.issues, "get");
     mockGithub.rest.issues.setLabels = async () => ({
