@@ -43,6 +43,14 @@ async function main() {
   const eventName = context.eventName;
 
   try {
+    // Centralized slash commands arrive through workflow_dispatch; other events run independently.
+    if (process.env.GH_AW_COMMAND_CENTRALIZED === "true" && eventName !== "workflow_dispatch") {
+      core.info(`Event ${eventName} does not require centralized command position check`);
+      core.setOutput("command_position_ok", "true");
+      core.setOutput("matched_command", "");
+      return;
+    }
+
     // For labeled events (label-command triggers), skip the command position check.
     // The label name itself is the trigger, not a slash command in the body.
     // Label name matching is enforced by the workflow-level `if:` condition

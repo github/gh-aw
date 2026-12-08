@@ -35,12 +35,14 @@ const mockCore = {
   describe("check_command_position.cjs", () => {
     let checkCommandPositionScript, originalEnv;
     (beforeEach(() => {
-      (vi.clearAllMocks(), (originalEnv = { GH_AW_COMMANDS: process.env.GH_AW_COMMANDS }));
+      (vi.clearAllMocks(), (originalEnv = { GH_AW_COMMANDS: process.env.GH_AW_COMMANDS, GH_AW_COMMAND_CENTRALIZED: process.env.GH_AW_COMMAND_CENTRALIZED }));
+      delete process.env.GH_AW_COMMAND_CENTRALIZED;
       const scriptPath = path.join(__dirname, "check_command_position.cjs");
       ((checkCommandPositionScript = fs.readFileSync(scriptPath, "utf8")), (mockContext.eventName = "issues"), (mockContext.payload = {}));
     }),
       afterEach(() => {
         void 0 !== originalEnv.GH_AW_COMMANDS ? (process.env.GH_AW_COMMANDS = originalEnv.GH_AW_COMMANDS) : delete process.env.GH_AW_COMMANDS;
+        void 0 !== originalEnv.GH_AW_COMMAND_CENTRALIZED ? (process.env.GH_AW_COMMAND_CENTRALIZED = originalEnv.GH_AW_COMMAND_CENTRALIZED) : delete process.env.GH_AW_COMMAND_CENTRALIZED;
       }),
       it("should fail when GH_AW_COMMANDS is not set", async () => {
         (delete process.env.GH_AW_COMMANDS,
@@ -71,7 +73,8 @@ const mockCore = {
           expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "false"),
           expect(mockCore.warning).toHaveBeenCalledWith(expect.stringContaining("None of the commands")));
       }),
-      it("should pass for non-comment events", async () => {
+      it.each(["true", "false"])("should allow manual workflow_dispatch with centralized=%s", async centralized => {
+        process.env.GH_AW_COMMAND_CENTRALIZED = centralized;
         ((process.env.GH_AW_COMMANDS = JSON.stringify(["test-bot"])),
           (mockContext.eventName = "workflow_dispatch"),
           (mockContext.payload = {}),
@@ -79,7 +82,8 @@ const mockCore = {
           expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "true"),
           expect(mockCore.info).toHaveBeenCalledWith(expect.stringContaining("without aw_context.command_name")));
       }),
-      it("should resolve command from workflow_dispatch aw_context", async () => {
+      it.each(["true", "false"])("should resolve command from workflow_dispatch aw_context with centralized=%s", async centralized => {
+        process.env.GH_AW_COMMAND_CENTRALIZED = centralized;
         process.env.GH_AW_COMMANDS = JSON.stringify(["test-bot"]);
         mockContext.eventName = "workflow_dispatch";
         mockContext.payload = {
@@ -91,7 +95,8 @@ const mockCore = {
         expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "true");
         expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "test-bot");
       }),
-      it("should resolve wildcard command from workflow_dispatch aw_context", async () => {
+      it.each(["true", "false"])("should resolve wildcard command from workflow_dispatch aw_context with centralized=%s", async centralized => {
+        process.env.GH_AW_COMMAND_CENTRALIZED = centralized;
         process.env.GH_AW_COMMANDS = JSON.stringify(["smoke*"]);
         mockContext.eventName = "workflow_dispatch";
         mockContext.payload = {
@@ -102,6 +107,46 @@ const mockCore = {
         await eval(`(async () => { ${checkCommandPositionScript}; await main(); })()`);
         expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "true");
         expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "smoke-copilot-sdk");
+      }),
+      it.each(["true", "false"])("should reject unconfigured workflow_dispatch commands with centralized=%s", async centralized => {
+        process.env.GH_AW_COMMAND_CENTRALIZED = centralized;
+        process.env.GH_AW_COMMANDS = JSON.stringify(["review-bot"]);
+        mockContext.eventName = "workflow_dispatch";
+        mockContext.payload = { inputs: { aw_context: JSON.stringify({ command_name: "other-bot" }) } };
+        await eval(`(async () => { ${checkCommandPositionScript}; await main(); })()`);
+        expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "false");
+        expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "");
+      }),
+      it.each([
+        ["pull_request", { action: "opened", pull_request: { body: "PR body without command" } }],
+        ["pull_request", { action: "synchronize", pull_request: { body: "/review-bot should not be matched" } }],
+        ["issues", { action: "opened", issue: { body: "Issue body without command" } }],
+        ["issue_comment", { comment: { body: "Comment without command" } }],
+        ["pull_request_review_comment", { comment: { body: "Review comment without command" } }],
+        ["pull_request_review", { action: "edited", review: { body: "Review without command" } }],
+        ["discussion", { discussion: { body: "Discussion without command" } }],
+        ["discussion_comment", { comment: { body: "Discussion comment without command" } }],
+        ["push", {}],
+        ["schedule", {}],
+      ])("should skip command matching for centralized %s events with payload %j", async (eventName, payload) => {
+        process.env.GH_AW_COMMAND_CENTRALIZED = "true";
+        process.env.GH_AW_COMMANDS = JSON.stringify(["review-bot"]);
+        mockContext.eventName = eventName;
+        mockContext.payload = payload;
+        await eval(`(async () => { ${checkCommandPositionScript}; await main(); })()`);
+        expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "true");
+        expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "");
+        expect(mockCore.warning).not.toHaveBeenCalled();
+        expect(mockCore.setFailed).not.toHaveBeenCalled();
+      }),
+      it.each([undefined, "false"])("should reject pull_request opened without a command with centralized=%s", async centralized => {
+        if (centralized !== undefined) process.env.GH_AW_COMMAND_CENTRALIZED = centralized;
+        process.env.GH_AW_COMMANDS = JSON.stringify(["review-bot"]);
+        mockContext.eventName = "pull_request";
+        mockContext.payload = { action: "opened", pull_request: { body: "PR body without command" } };
+        await eval(`(async () => { ${checkCommandPositionScript}; await main(); })()`);
+        expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "false");
+        expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "");
       }),
       it("should handle pull_request event with command at start", async () => {
         ((process.env.GH_AW_COMMANDS = JSON.stringify(["review-bot"])),

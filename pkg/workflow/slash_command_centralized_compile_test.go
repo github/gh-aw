@@ -19,7 +19,7 @@ func TestCompileWorkflow_CentralizedSlashCommandWithPullRequest(t *testing.T) {
 	content := `---
 on:
   pull_request:
-    types: [ready_for_review]
+    types: [opened, ready_for_review]
   slash_command:
     name: matt
     events: [pull_request_comment, pull_request_review_comment]
@@ -41,6 +41,8 @@ tools:
 	lockContent, err := os.ReadFile(stringutil.MarkdownToLockFile(markdownPath))
 	require.NoError(t, err)
 	require.Contains(t, string(lockContent), "cancel-in-progress: ${{ github.event_name == 'pull_request' }}")
+	require.Contains(t, string(lockContent), "types:\n      - opened\n      - ready_for_review")
+	require.Contains(t, string(lockContent), "GH_AW_COMMAND_CENTRALIZED: \"true\"")
 	require.NotContains(t, string(lockContent), "queue: ${{")
 
 	require.NoError(t, GenerateCentralSlashCommandWorkflow(context.Background(), []*WorkflowData{workflowData}, tmpDir, nil))

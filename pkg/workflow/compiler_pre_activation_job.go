@@ -385,6 +385,9 @@ func (c *Compiler) appendPreActivationCommandPositionStep(data *WorkflowData, st
 	steps = append(steps, "        env:\n")
 	commandsJSON, _ := json.Marshal(data.Command) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
 	steps = append(steps, fmt.Sprintf("          GH_AW_COMMANDS: %q\n", string(commandsJSON)))
+	if data.CommandCentralized {
+		steps = append(steps, "          GH_AW_COMMAND_CENTRALIZED: \"true\"\n")
+	}
 	if data.CommandPlaceholder != "" {
 		steps = append(steps, fmt.Sprintf("          GH_AW_COMMAND_PLACEHOLDER: %q\n", data.CommandPlaceholder))
 	}
