@@ -1425,11 +1425,15 @@ source are dropped.
 The event records only the verdict: whether the run's result counts as evidence
 about the selected pair, and if not, why. The selected pair, the requests that ran
 it, and their priced usage stay in the run's `firewall.model_routing` and
-`firewall.token_usage` events, which readers attribute with the rules of T-UAS-081.
-Under those rules, the selected pair ran when at least one main request was
-observed and no request is unattributed. A request AWF recorded as
-`routed: deviated` that matches no declared sub-agent ran another model or effort.
-Requests AWF recorded without usage count as well.
+`firewall.token_usage` events. Unlike baseline repricing (T-UAS-081), this verdict
+does not need to distinguish the main agent from a sub-agent that used the same
+pair. At least one agent request must be recorded as `routed: as_selected`.
+The verdict excludes classifier requests but also considers request records
+without usage. Missing, un-ID'd, or conflicting request evidence is unattributed.
+A `routed: deviated` request matching no declared sub-agent is a pair mismatch.
+A deviation matching a declaration that also matches the selected model is
+unattributed: it could be effort drift on the same model or model drift within
+a broad pattern. Other declared sub-agent deviations are ignored.
 
 | Field | Meaning |
 | --- | --- |

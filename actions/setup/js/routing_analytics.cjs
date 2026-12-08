@@ -253,15 +253,21 @@ function matchesDeclaredSubAgent(requested, provider, declarations) {
  * AWF's per-request routing records by request ID. Conflicting records for one
  * request are ambiguous and map to null.
  * @param {unknown[]} routing firewall.model_routing records
+ * @param {{pairEvidence?: boolean}} [options] check the additional fields used to observe and report served pairs
  * @returns {Map<string, Record<string, any> | null>}
  */
-function routedRequests(routing) {
+function routedRequests(routing, { pairEvidence = false } = {}) {
   /** @type {Map<string, Record<string, any> | null>} */
   const requests = new Map();
   for (const record of routing) {
     if (!isObject(record) || record.stage !== "request" || typeof record.request_id !== "string" || !record.request_id) continue;
     const previous = requests.get(record.request_id);
-    requests.set(record.request_id, previous === undefined || (previous && previous.routed === record.routed && previous.requested_model === record.requested_model) ? record : null);
+    const agrees =
+      previous &&
+      previous.routed === record.routed &&
+      previous.requested_model === record.requested_model &&
+      (!pairEvidence || ["provider", "requested_effort", "purpose", "outcome", "status", "error_source"].every(field => (previous[field] ?? null) === (record[field] ?? null)));
+    requests.set(record.request_id, previous === undefined || agrees ? record : null);
   }
   return requests;
 }

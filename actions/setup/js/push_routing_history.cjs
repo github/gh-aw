@@ -167,31 +167,33 @@ const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? P
 
 /**
  * Derive served request evidence for run summaries: the first served deviated primary pair (if any)
- * and whether at least one main request was served as selected. Requires a matching usage requestId
+ * and whether at least one request was served as selected. Requires a matching usage requestId
  * so guard-rejected or unserved requests are never reported as the model that ran.
- * @param {Record<string, any>[]} routing
+ * @param {ReturnType<typeof routedRequests>} routes
  * @param {Record<string, any>[]} usage
  * @param {unknown} subAgentModels
  */
-function servedPrimaryEvidence(routing, usage, subAgentModels) {
-  const served = new Set(usage.flatMap(u => (typeof u.requestId === "string" && u.requestId ? [u.requestId] : [])));
-  if (served.size === 0) return { actualPair: null, servedMain: false };
-  let servedMain = false;
+function servedPrimaryEvidence(routes, usage, subAgentModels) {
+  const served = new Map();
+  for (const { requestId, status, purpose } of usage) {
+    if (typeof requestId !== "string" || !requestId || purpose === CLASSIFIER_PURPOSE) continue;
+    const successful = typeof status !== "number" || (status >= 200 && status < 300);
+    served.set(requestId, served.get(requestId) !== false && successful);
+  }
+  let servedSelected = false;
   /** @type {string | null} */
   let actualPair = null;
-  for (const r of routing) {
-    if (r.stage !== "request" || r.purpose === CLASSIFIER_PURPOSE) continue;
-    if (typeof r.requestId !== "string" || !served.has(r.requestId)) continue;
-    if (r.errorSource === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
-    const role = attributeRequest(r, r.provider, subAgentModels);
-    if (role === "main") {
-      servedMain = true;
-    } else if (role === "deviated" && actualPair === null && typeof r.requestedModel === "string" && r.requestedModel) {
-      const effort = typeof r.requestedEffort === "string" && r.requestedEffort ? r.requestedEffort : "none";
+  for (const [id, r] of routes) {
+    if (!r || !served.get(id) || r.purpose === CLASSIFIER_PURPOSE) continue;
+    if (r.error_source === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
+    if (r.routed === "as_selected") {
+      servedSelected = true;
+    } else if (actualPair === null && attributeRequest(r, r.provider, subAgentModels) === "deviated" && typeof r.requestedModel === "string" && r.requestedModel) {
+      const effort = typeof r.requested_effort === "string" && r.requested_effort ? r.requested_effort : "none";
       actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requestedModel}@${effort}` : `${r.requestedModel}@${effort}`;
     }
   }
-  return { actualPair, servedMain };
+  return { actualPair, servedSelected };
 }
 
 /** @param {unknown[]} events */
@@ -276,7 +278,8 @@ function sessionEvidence(events, subAgentModels) {
   const routingEvents = agentFirewallEvents("firewall.model_routing");
   const usageEvents = agentFirewallEvents("firewall.token_usage");
   /** @type {Record<string, any>[]} */
-  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
+  const routing = routingEvents.map(({ data }) => ({ ...data, request_id: data.requestId, requested_model: data.requestedModel, requested_effort: data.requestedEffort, error_source: data.errorSource }));
+  const routes = routedRequests(routing, { pairEvidence: true });
   const usage = usageEvents.map(event => event.data);
   const rawReceipt = selectionReceipt(events);
   /** @type {Record<string, any> | null} */
@@ -291,7 +294,7 @@ function sessionEvidence(events, subAgentModels) {
   const preSelectionFailure = isPreSelectionFailure(events, routingEvents, usageEvents);
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
-  const { actualPair, servedMain } = servedPrimaryEvidence(routing, usage, subAgentModels);
+  const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, subAgentModels);
   const answers = routingJudgeAnswers(events);
   // Keep the failure verdict when the judge has already excused it as environmental.
   if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
@@ -310,9 +313,9 @@ function sessionEvidence(events, subAgentModels) {
   return {
     observation,
     pair,
-    cost: runCost(usage, routing, subAgentModels),
+    cost: runCost(usage, routes),
     ...(actualPair ? { actualPair } : {}),
-    ...(receipt && servedMain ? { servedMain: true } : {}),
+    ...(receipt && servedSelected ? { servedSelected: true } : {}),
     ...(receipt ? { receipt } : {}),
     ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
     ...(selectionSource ? { selectionSource } : {}),
@@ -347,7 +350,7 @@ function pairName(selection) {
 const count = value => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
 
 /**
- * One main request's counts as contract 4 defines them: input excluding cache, cache read, cache
+ * One selected request's counts as contract 4 defines them: input excluding cache, cache read, cache
  * write and output. AWF's records keep each provider's own input count, which includes cache for
  * some responses and not others. The record's flag says which when AWF provides it. Otherwise
  * Anthropic counts exclude cache, OpenAI counts include cache, and for Copilot (or any other
@@ -371,16 +374,13 @@ function requestTokens(used, provider) {
 
 /**
  * The run's cost from AWF's records (contract 4): `credits` over every agent request except the
- * router's classifier call, and `model_credits` and token counts over the main conversation's
- * requests. `credits` is null when any covered request lacks a price, `model_credits` is null
- * whenever `credits` is null or there are no main requests, and `tokens` is null when a main
- * request lacks a count.
+ * router's classifier call, and `model_credits` and tokens over all `as_selected` requests,
+ * even when the main agent and a sub-agent share the pair. `credits` is null if any covered
+ * request lacks a price; `tokens` is null if a selected request lacks a count.
  * @param {Record<string, any>[]} usage firewall.token_usage data
- * @param {Record<string, any>[]} routing firewall.model_routing data with raw request fields
- * @param {unknown} subAgentModels
+ * @param {ReturnType<typeof routedRequests>} routes
  */
-function runCost(usage, routing, subAgentModels) {
-  const routes = routedRequests(routing);
+function runCost(usage, routes) {
   const classifier = classifierIds(routes);
   const seen = new Set();
   /** @type {number | null} */
@@ -392,7 +392,7 @@ function runCost(usage, routing, subAgentModels) {
   /** @type {number | null} */
   let reasoning = 0;
   let requests = 0;
-  let main = 0;
+  let selected = 0;
   for (const record of usage) {
     const id = typeof record.requestId === "string" && record.requestId ? record.requestId : null;
     if (record.purpose === CLASSIFIER_PURPOSE || (id && classifier.has(id))) continue;
@@ -402,8 +402,8 @@ function runCost(usage, routing, subAgentModels) {
     requests++;
     const aic = count(record.aic);
     credits = credits === null || aic === null ? null : credits + aic;
-    if (!id || attributeRequest(routes.get(id), record.provider, subAgentModels) !== "main") continue;
-    main++;
+    if (!id || routes.get(id)?.routed !== "as_selected") continue;
+    selected++;
     modelCredits = modelCredits === null || aic === null ? null : modelCredits + aic;
     const used = isRecord(record.usage) ? record.usage : {};
     const counts = requestTokens(used, record.provider);
@@ -420,8 +420,8 @@ function runCost(usage, routing, subAgentModels) {
   const totalCredits = requests > 0 ? round(credits) : null;
   return {
     credits: totalCredits,
-    model_credits: totalCredits !== null && main > 0 ? round(modelCredits) : null,
-    tokens: main > 0 && tokens !== null ? [...tokens, reasoning] : null,
+    model_credits: totalCredits !== null && selected > 0 ? round(modelCredits) : null,
+    tokens: selected > 0 && tokens !== null ? [...tokens, reasoning] : null,
   };
 }
 
@@ -986,7 +986,7 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
     const details = [];
     if (typeof receipt.ordinary === "string") details.push(`ordinary: \`${receipt.ordinary}\``);
     if (typeof receipt.selected === "string") details.push(`selected: \`${receipt.selected}\``);
-    const observedPair = evidence.actualPair || (evidence.servedMain && own?.pair ? own.pair : null);
+    const observedPair = evidence.actualPair || (evidence.servedSelected ? evidence.pair : null);
     details.push(`actual: ${observedPair ? `\`${observedPair}\`` : "unknown"}`);
     if (typeof receipt.would === "string" && receipt.would) details.push(`would: \`${receipt.would}\``);
     if (typeof receipt.role === "string") details.push(`role: \`${receipt.role}\``);
@@ -1022,4 +1022,4 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
   return lines.join("\n") + "\n";
 }
 
-module.exports = { BRANCH_PREFIX, RUNS_FILE, STATE_FILE, checkoutHistoryBranch, formatRunSummary, ineligibility, listRuns, main, pairName, readConfig, readHistory, routingJudgeAnswers, runCost, selectionReceipt, sessionEvidence };
+module.exports = { BRANCH_PREFIX, RUNS_FILE, STATE_FILE, checkoutHistoryBranch, formatRunSummary, ineligibility, listRuns, main, pairName, readConfig, readHistory, routingJudgeAnswers, selectionReceipt, sessionEvidence };
