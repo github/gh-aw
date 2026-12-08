@@ -3593,18 +3593,19 @@ describe("create_pull_request - base branch override policy", () => {
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch repository default branch"));
   });
 
-  it("does not classify an override rejected against a same-number PR in a different repository", async () => {
+  it("classifies an override rejected against the verified cross-repository default branch", async () => {
     delete process.env.GITHUB_BASE_REF;
     global.context.eventName = "issue_comment";
     global.context.payload.issue = { number: 42, pull_request: {} };
-    global.github.rest.pulls.get = vi.fn().mockResolvedValue({ data: { base: { ref: "staging" } } });
+    global.github.rest.pulls.get = vi.fn().mockResolvedValue({ data: { base: { ref: "main" } } });
+    global.github.rest.repos.get.mockResolvedValue({ data: { default_branch: "staging" } });
     const { main } = require("./create_pull_request.cjs");
     const handler = await main({ allow_empty: true, stacked: false, allowed_repos: ["other-owner/other-repo"] });
     const result = await handler({ title: "Test PR", body: "Test body", repo: "other-owner/other-repo", base: "main" }, {});
 
-    expect(global.github.rest.pulls.get).toHaveBeenCalledWith({ owner: "other-owner", repo: "other-repo", pull_number: 42 });
+    expect(global.github.rest.pulls.get).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
-    expect(result).not.toHaveProperty("errorCode");
+    expect(result.errorCode).toBe("contract_target_branch");
   });
 });
 
