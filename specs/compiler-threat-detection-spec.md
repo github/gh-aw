@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.131
+**Version**: 1.0.132
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -22,7 +22,7 @@ The gh-aw maintainers revise this Candidate Recommendation using security-review
 
 ## 1. Scope and Conformance
 
-This specification covers `pkg/workflow/`, related `pkg/parser/` and `actions/setup/` validation, compiler-generated safe-output publishing identity, the host-side MCP compilation boundary in `pkg/cli/`, and the daily optimizer. It excludes runtime detection-job internals, external scanner ecosystems, and non-compiler repositories.
+This specification covers `pkg/workflow/`, related `pkg/parser/` and `actions/setup/` validation, compiler-generated safe-output publishing identity, host-side MCP compilation and local workflow installation boundaries in `pkg/cli/`, and the daily optimizer. It excludes runtime detection-job internals, external scanner ecosystems, and non-compiler repositories.
 
 A conforming implementation satisfies every MUST in Sections 2–8. Rules are specification-first, secure by default, mapped bidirectionally to implementation, and auditable through version history.
 
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.131` | Unreleased |
+| `1.0.60`–`1.0.132` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -55,6 +55,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | CTR-006 heredoc and MCP expression boundaries | `pkg/workflow/template_injection_utils.go`, `pkg/workflow/mcp_expression_transport.go` | `pkg/workflow/template_injection_heredoc_test.go`, `pkg/workflow/mcp_expression_transport_test.go` | 2026-11-04 |
 | CTR-019 cache-memory publication | `pkg/workflow/cache_memory.go`, `pkg/workflow/cache_integrity.go` | `pkg/workflow/cache_memory_threat_detection_test.go`, `pkg/workflow/cache_access_test.go` | 2026-11-04 |
 | Host-side MCP compilation | `pkg/cli/mcp_server.go`, `pkg/cli/compile_pipeline.go` | `pkg/cli/mcp_server_compile_test.go`, `pkg/cli/compile_validation_no_emit_test.go` | 2026-11-04 |
+| Local workflow include installation | `pkg/cli/packages.go`, `pkg/cli/add_workflow_content.go`, `pkg/cli/add_command_orchestrator.go`, `pkg/cli/file_tracker.go` | `pkg/cli/packages_test.go`, `pkg/cli/add_workflow_dependencies_test.go`, `pkg/cli/file_tracker_test.go` | 2026-12-08 |
 | Actions/AW AST lint subsets | `pkg/workflow/lint/` | `pkg/workflow/lint/rule_contract_test.go`, `pkg/workflow/lint/repository_workflows_test.go` | 2026-11-04 |
 | Proxy diagnostic privacy | `actions/setup/js/redact_cli_proxy_diagnostics.cjs`, `actions/setup/js/start_mcp_gateway.cjs` | `actions/setup/js/redact_cli_proxy_diagnostics.test.cjs`, `actions/setup/js/start_mcp_gateway.test.cjs` | 2026-11-04 |
 | Secret-safe agent step-summary publication | `pkg/workflow/compiler_yaml_ai_execution.go`, `actions/setup/js/redact_secrets.cjs`, `actions/setup/js/append_agent_step_summary.cjs`, `actions/setup/sh/append_agent_step_summary.sh` | `pkg/workflow/redaction_upload_gating_test.go`, `actions/setup/js/redact_secrets.test.cjs`, `actions/setup/js/append_agent_step_summary.test.cjs` | 2026-11-11 |
@@ -68,6 +69,15 @@ The following implementation snapshot complements the detailed mapping in Sectio
 ## 3. Threat Model Overview
 
 Generated workflows run with elevated permissions and consume untrusted content (issues, PRs, comments, external tool output). The catalog in Section 5 groups the threats a conforming compiler MUST detect into five classes: unauthorized privilege or scope expansion, unsafe or bypassed sandboxing, injection (template, shell, or subprocess argument), unsafe output and supply-chain routes (including forged execution attribution), and compile-time drift between manifests, mappings, and the rules that reference them. Each class maps to one or more `CTR-*` rules with a stable trigger and compiler action.
+
+Local workflow installation is a separate host-side boundary. An attacker who
+controls a repository can place a workflow deep enough that an `@include`
+path reads a file in that repository but, if copied relative to the workflow
+destination without containment checks, writes outside it. Running `gh aw add`
+on that local workflow can create an attacker-controlled file with the user's
+permissions; `--force` can also overwrite an existing file. A later program
+may interpret that file as configuration or code. Section 5.2.5 specifies the
+local installation control; it is not a generated-workflow `CTR-*` lint rule.
 
 Invocation decision models for `skip-if-decision` run inside the AWF agent
 sandbox, not on the Actions host or in activation, detection, evals, or
@@ -573,6 +583,43 @@ defines the publication contract and its limits. Evidence includes
 `pi_provider_error.test.cjs`, and `unified_session_payload.test.cjs`.
 This runtime control introduces no new `CTR-*` rejection, permission, or
 proof that all secret encodings and arbitrary output channels are covered.
+
+### 5.2.5 Local Workflow Include Installation
+
+When `gh aw add` installs a local workflow, include paths are untrusted host
+filesystem input. Nested `@include` directives MUST resolve relative to their
+containing source file; their copy destinations MUST be normalized relative
+to the top-level workflow source directory. The complete collected destination
+list MUST be validated before copying: an empty, absolute, or escaping target,
+or a target resolving outside the workflow destination, MUST cause an error.
+Safe normalized paths such as `sub/../shared.md` remain valid.
+
+The workflow destination, including a custom `--dir`, MUST be repository
+relative and opened through a repository `os.Root`. Local include directory
+creation, destination inspection, reads, and writes, as well as the workflow
+file write, MUST use the retained destination root. Final-component symlinks
+observed during destination inspection, including dangling links, MUST be
+rejected for these writes; `--force` MUST NOT bypass containment. Required
+include collection, extraction, and copy errors MUST be returned. Unreadable optional includes MAY be skipped;
+if extraction of a readable optional include fails, its file remains eligible
+for copying but its nested includes are not collected.
+
+When a file tracker is present, new files MUST be tracked before writing and
+original contents of modified files MUST be captured through the destination
+root. Rollback of these files MUST use rooted repository operations and report
+failures; a replaced parent symlink MUST NOT redirect restoration outside the
+repository. Without `--force`, existing include files with different content
+are left unchanged. This control does not introduce a `CTR-*` rule, compliance
+test identifier, generated-workflow permission, or lock-file schema change.
+
+This boundary covers the local include-copy and workflow-file writes, not all
+operations of `gh aw add`, remote dependency fetching, or later compilation
+and lock-file writes. Source files are read through ordinary source paths; this
+is not a source-read confidentiality boundary. `os.Root` does not prevent
+hard-link effects, filesystem mount traversal, or all races involving directory
+renames and in-root symlinks. Rollback is confined to the repository, not a
+retained destination-directory identity, and a failed rollback can leave
+partial changes. Concrete regression evidence is mapped in Section 7.23.
 
 ### 5.3 Candidacy and Lifecycle
 
@@ -1200,6 +1247,18 @@ The compiler MUST reject `safe-outputs.create-issue-artifact` without runnable A
 For workflows enabling this output, both detector paths MUST require the entire serialized agent-output file to fit within a fixed 64 KiB detector-context budget. Exceeding that limit MUST make the complete output uninspectable and block publication; the detector MUST NOT authorize publication based on partial evidence. This limit does not raise budgets for other evidence channels. The compiler MUST NOT export that file's contents as an Actions agent job output.
 
 The handler manager MUST deny the operation before authorization on a warning, failure, skipped, or missing conclusion. This operation publishes directly to an existing issue and has no review-first warning fallback. Authorization, repository and issue resolution, sanitization, and staged suppression remain independent gates. [`SafeOutputTargetAuthorization.tla`](workflow-security/SafeOutputTargetAuthorization.tla) models the issue-artifact publication gate separately from the content classifier; it does not prove detection accuracy or GitHub API behavior.
+
+### 7.23 Local Workflow Include Installation
+
+| Boundary | Implementation | Regression evidence |
+|---|---|---|
+| Nested source resolution, normalized targets, required errors, optional missing files, and long lines | `pkg/cli/packages.go` | `TestCollectPackageIncludesRecursive`, `TestCollectLocalIncludeDependenciesNestedTargetsAreWorkflowRelative`, `TestCollectLocalIncludeDependenciesPropagatesRequiredNestedReadErrors`, `TestCollectLocalIncludeDependenciesAcceptsLongMarkdownLines`, `TestCopyIncludeDependenciesCleansTargetPathBeforeValidation`, `TestCopyIncludeDependenciesPropagatesRequiredReadErrors`, `TestCopyIncludeDependenciesFromPackageWithForce` |
+| Traversal, symlink, force, and repository destination containment | `pkg/cli/packages.go`, `pkg/cli/add_workflow_content.go`, `pkg/cli/add_command_orchestrator.go` | `TestCopyIncludeDependenciesRejectsEscapingTargets`, `TestAddWorkflowRejectsLocalIncludeTraversal`, `TestResolveWorkflowTargetDirRejectsSymlinkEscape`, `TestAddWorkflowKeepsDestinationRootedAfterDirectoryReplacement` |
+| Rooted tracking and rollback | `pkg/cli/file_tracker.go` | `TestCopyIncludeDependenciesFromPackageWithForce_FileTracker`, `TestFileTracker_RootedRollbackDoesNotFollowReplacedParentSymlink` |
+
+These local tests do not establish protection against every concurrent
+filesystem mutation or prove that partial-write failures can always be
+rolled back.
 
 ## 8. Compliance Testing
 
