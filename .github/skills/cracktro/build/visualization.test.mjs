@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { loadLayout } from "./layout.js";
 import { parseSlides, renderSlideIndex, slideParts } from "./slides.js";
 import { KEYS, TECHNIQUES, THRESHOLDS, renderVisualInventory, visualInventory, visualTag } from "./visualization.js";
 
@@ -71,7 +72,7 @@ test("rejects malformed Visualization metadata with the offending line", () => {
 });
 
 test("slides without Visualization parse and index exactly as before", () => {
-  const source = readFileSync(here("../slides.md"), "utf8");
+  const source = readFileSync(loadLayout().slides, "utf8");
   const slides = parseSlides(source);
   assert.ok(slides.length > 0);
   const firstSlide = source.split("\n").slice(0, slides[0].line - 1).join("\n").length;

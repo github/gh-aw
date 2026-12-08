@@ -1,6 +1,6 @@
 ---
 deck: docs/public/cracktro
-slides: .github/skills/cracktro/slides.md
+slides: docs/src/cracktro/slides.md
 serve: docs/public
 url: https://github.github.com/gh-aw/cracktro/
 people: mascots
@@ -18,7 +18,7 @@ Astro 5 with Starlight in `docs/` (`docs/astro.config.mjs`). Static files live i
 
 ## Deployment
 
-The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run build` in `docs/`, uploads `docs/dist` with `actions/upload-pages-artifact` and deploys with `actions/deploy-pages`. It runs on pushes to `main`, releases and a daily schedule. Its trigger paths include `docs/**` and `.github/skills/cracktro/slides.md`.
+The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run build` in `docs/`, uploads `docs/dist` with `actions/upload-pages-artifact` and deploys with `actions/deploy-pages`. It runs on pushes to `main`, releases and a daily schedule. Its trigger paths include `docs/**` and `docs/src/cracktro/slides.md`.
 
 ## Preview
 
@@ -38,7 +38,7 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 - Captions, JSON-LD and the agent-guide slide index: available. `.github/skills/cracktro/build/integration.js` is wired in through `cracktroMetadata()` in `docs/astro.config.mjs`.
 - Voice track: available (`.github/skills/cracktro/tts/`, output in `docs/public/cracktro/voice/`).
 - Tests: available (`docs/tests/talk.spec.ts`, Playwright, run from `docs/`).
-- Evidence and data refresh: available (`.github/skills/cracktro/refresh/`).
+- Evidence and data refresh: available (shared helpers in `.github/skills/cracktro/refresh/`; per-slide plans, helpers and the deck story inventory `deck.json` in `docs/src/cracktro/refresh/`).
 
 ## Before publishing
 

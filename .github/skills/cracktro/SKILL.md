@@ -13,7 +13,7 @@ A dependency-free deck of horizontal bands, published at the layout's `url`. The
 
 - Read `.github/cracktro.md` at the repository root: front matter `deck` (deck folder), `slides` (slide list), `serve` (preview root), `url` (published deck), then docs system, deployment, preview, integrations and publishing steps.
 - Missing: this is the first run here. Follow `setup.md` to explore the docs system and deployment and write it (confirm with the user) before any other step; never assume a layout.
-- Paths in these skills are gh-aw's layout (`deck` = `docs/public/cracktro`, `slides` = `.github/skills/cracktro/slides.md`, `serve` = `docs/public`, Astro docs in `docs/`); substitute yours. Skip steps for integrations the layout marks unavailable.
+- Paths in these skills are gh-aw's layout (`deck` = `docs/public/cracktro`, `slides` = `docs/src/cracktro/slides.md`, `serve` = `docs/public`, Astro docs in `docs/`); substitute yours. Skip steps for integrations the layout marks unavailable.
 
 ## Repository context (mandatory)
 
@@ -43,7 +43,7 @@ gh-aw's layout shown; substitute your `deck` and `slides`.
 - `docs/public/cracktro/runtime.js`: talk-agnostic `window.CracktroDeck` runtime (stage, chrome, band headers, navigation, search, map, background), vendored from `engine/`; edit both identically (test-enforced). Keep talk content out.
 - `docs/public/cracktro/deck.js`: about 950 KB: deck CSS, slides, prompts, themes, bands, synth. **Never read it whole.** `grep -n` `// ---------- <section> ----------` and `// <Slide title>` markers, then `view_range`.
 - `docs/public/cracktro/assets/avatars/{mona,ducky}.jpg` and `mona-full.png` (full-body Mona): the only assets a test allows. Diagrams are inline SVG in `deck.js`.
-- `.github/skills/cracktro/slides.md`: ordered slides: Heading, optional Frozen (lock reason), Notes (`illustrative` or empty), Summary, Keywords, Captions, optional agent-only Visualization and Rank (stored story rank); band headers included.
+- `docs/src/cracktro/slides.md`: ordered slides: Heading, optional Frozen (lock reason), Notes (`illustrative` or empty), Summary, Keywords, Captions, optional agent-only Visualization and Rank (stored story rank); band headers included.
 
 Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`deck.js` markers, helpers, `create` options), `## Slide object` (fields, hooks; test-enforced `experimental` labels).
 

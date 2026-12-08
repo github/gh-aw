@@ -12,7 +12,6 @@ on:
     paths:
       - 'docs/**'
       - '!docs/adr/**'
-      - '.github/skills/cracktro/slides.md'
       - '.github/skills/cracktro/build/**'
       - '.github/skills/cracktro/engine/runtime.*'
       - '.github/workflows/docs.yml'
@@ -24,7 +23,6 @@ on:
       - '!docs/adr/**'
       - 'cmd/gh-aw-wasm/**'
       - 'scripts/bundle-wasm-docs.sh'
-      - '.github/skills/cracktro/slides.md'
       - '.github/skills/cracktro/build/**'
       - '.github/skills/cracktro/engine/runtime.*'
       - '.github/workflows/docs.yml'

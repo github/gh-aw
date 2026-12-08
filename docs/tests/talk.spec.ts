@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../../.github/skills/cracktro/build/slides.js";
 import { readVoiceFingerprint } from "../../.github/skills/cracktro/build/voiceFingerprint.js";
 
-// The ordered slide list lives in .github/skills/cracktro/slides.md; a slide's number is its position, its link the stable #id.
+// The ordered slide list lives in docs/src/cracktro/slides.md; a slide's number is its position, its link the stable #id.
 const SLIDES = loadSlides();
 const PAGE_URL = "https://github.github.com/gh-aw/cracktro/";
 const SOURCE_HTML = readFileSync(new URL("../public/cracktro/index.html", import.meta.url), "utf8");

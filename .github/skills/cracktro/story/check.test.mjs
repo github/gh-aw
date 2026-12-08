@@ -323,8 +323,8 @@ test("persisted Markdown story blocks are extracted", () => {
 });
 
 test("shipped examples and persisted refresh stories pass", () => {
-  for (const dir of ["./examples/", "../refresh/"]) {
-    const loaded = load([here(dir)]);
+  for (const dir of [here("./examples/"), ...defaultPaths()]) {
+    const loaded = load([dir]);
     const res = checkStories(loaded.dossiers, loaded.deck);
     assert.deepEqual([...loaded.errors, ...res.errors], [], dir);
   }

@@ -9,7 +9,7 @@ For a slide with a `## Story` section, read that section for its thesis and reco
 
 - **Files:**
   - Plan: `refresh/<slug>.md`, where the slug is the kebab-case slide heading with no slide number (for example `scan-fix-learn`).
-  - Location: gh-aw keeps them in the skill's `refresh/`. An installed skill is overwritten by `gh skill update`, so other repositories keep their plans and helpers in a `refresh/` folder next to the `slides` file (for example `.github/cracktro/refresh/<slug>.md`) and source the helpers from the installed skill.
+  - Location: a `refresh/` folder next to the `slides` file (gh-aw: `docs/src/cracktro/refresh/`), never the skill folder: an installed skill is overwritten by `gh skill update`. Other repositories likewise keep their plans and helpers in a `refresh/` folder next to the `slides` file (for example `.github/cracktro/refresh/<slug>.md`) and source the helpers from the installed skill.
   - Optional helper: `refresh/<slug>.sh` or `.mjs`. It must be read-only (gh, git and jq only), use no secrets, and print JSON. Run it once and confirm it reproduces the baseline.
 - **Repository:** never hard-code the slug. Commands write `-R "$REPO"`, `repos/$REPO/...` and `repo:$REPO` (double-quoted so it expands) after `. .github/skills/cracktro/refresh/repo.sh`; `.sh` helpers source `repo.sh`, `.mjs` helpers `import { repo } from "./repo.mjs"` and call `repo()` only on paths that need it (importing has no side effects). Both resolve `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, then the `origin` remote. The `Repo` column says `$REPO`; name another repository only when the slide measures it (`scan-fix-learn`).
 - **Front matter:**
@@ -37,6 +37,8 @@ For a slide with a `## Story` section, read that section for its thesis and reco
 
 The wizard is not a slide: refresh it with `refresh/wizard.md`.
 Show evidence excerpts are not measured data: add, check and re-pin them with `refresh/evidence.md`.
+
+gh-aw paths below are relative to `docs/src/cracktro/` (the folder holding its `slides` file).
 
 | Slide | Refresh skill |
 |---|---|

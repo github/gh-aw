@@ -7,8 +7,8 @@
     "provenance": [
       ".github/workflows/delight.md front matter: description, schedule, safe-outputs create-issue (title-prefix \"[delight] \", labels delight + cookie, max 1, expires 2d), evals",
       ".github/workflows/delight.md body: Mission (single-file improvements), Step 5 (1-2 one-file tasks), Step 6 (one issue with report and tasks)",
-      ".github/skills/cracktro/refresh/delight.md §2 generation table, including the commit subject \"Publish Delight reports as cookie issues\" (29 Nov 2026)",
-      ".github/skills/cracktro/slides.md #delight Summary and Captions",
+      "docs/src/cracktro/refresh/delight.md §2 generation table, including the commit subject \"Publish Delight reports as cookie issues\" (29 Nov 2026)",
+      "docs/src/cracktro/slides.md #delight Summary and Captions",
       "No intent: front matter; creating PR and original prompt not recovered (shallow clone, history query not permitted in this session)"
     ],
     "problem": "(inferred) User-facing text in gh-aw, from docs and CLI help to workflow messages and validation errors, drifts in clarity and tone with no routine review.",
@@ -93,7 +93,7 @@
       "level": "activity",
       "claim": "Between generations 2 and 3, Delight published discussion reports and filed no task issues.",
       "value": "21 discussions, 0 task issues",
-      "source": "node .github/skills/cracktro/refresh/terminal-stylist.mjs 2026-12-05 \"[delight] \" 2026-11-29 (.discussions, .discussionWindow); matches refresh/delight.md §2",
+      "source": "node docs/src/cracktro/refresh/terminal-stylist.mjs 2026-12-05 \"[delight] \" 2026-11-29 (.discussions, .discussionWindow); matches refresh/delight.md §2",
       "window": "2026-10-20..2026-11-29",
       "snapshot": "2026-12-05",
       "uncertainty": "discussion search capped at 100 results; title-prefix filter"
@@ -103,7 +103,7 @@
       "level": "outcome",
       "claim": "Generation 3 cookie issues: every closed one was closed by a merged Copilot pull request; one, filed on the window's last day, is still open.",
       "value": "4 of 5 merged, 0 not planned, 1 open",
-      "source": "node .github/skills/cracktro/refresh/terminal-stylist.mjs 2026-12-05 \"[delight] \" 2026-11-29 (.reports, .fixed, .notPlanned, .open; issues #82530, #82936, #83404, #83925 fixed, #84360 open)",
+      "source": "node docs/src/cracktro/refresh/terminal-stylist.mjs 2026-12-05 \"[delight] \" 2026-11-29 (.reports, .fixed, .notPlanned, .open; issues #82530, #82936, #83404, #83925 fixed, #84360 open)",
       "window": "2026-11-30..2026-12-04",
       "snapshot": "2026-12-05",
       "uncertainty": "small n over 5 days; the open issue can still expire unfixed"

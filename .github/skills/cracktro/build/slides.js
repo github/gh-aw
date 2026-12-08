@@ -1,4 +1,4 @@
-// Canonical Cracktro slide list (the layout's `slides`, gh-aw: .github/skills/cracktro/slides.md): parser, talk-page metadata injection and the
+// Canonical Cracktro slide list (the layout's `slides`, gh-aw: docs/src/cracktro/slides.md): parser, talk-page metadata injection and the
 // generated kiosk closed-captions script (captions.js).
 // Dependency-free so the Astro config, the dev server and the Playwright tests share one implementation.
 

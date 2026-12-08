@@ -116,7 +116,7 @@ test("loadLayout resolves deck, slides, serve and page against the repository ro
   assert.throws(() => loadLayout(dir), /people "logins" is not one of mascots, github/);
   writeFileSync(join(dir, LAYOUT), "---\ndeck: talk\nserve: site\n---\n");
   assert.throws(() => loadLayout(dir), /not inside serve/);
-  assert.equal(loadLayout(ROOT).slides, join(ROOT, ".github/skills/cracktro/slides.md"));
+  assert.equal(loadLayout(ROOT).slides, join(ROOT, "docs/src/cracktro/slides.md"));
 });
 
 // The layout's people mode reaches the runtime (aw.people, aw.who) through the deck page's cracktro-people meta.

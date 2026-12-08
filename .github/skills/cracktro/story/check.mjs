@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Validates cracktro story dossiers (storytelling.md) and the deck-wide story inventory.
 // Usage: node .github/skills/cracktro/story/check.mjs [--inventory] [--slides FILE] [--tours FILE] [--mode MODE] [--json] [dir-or-file ...];
-// include deck.json for deck-wide checks. Defaults to the skill's refresh/ folder, where shipped slides keep a ```json story block.
+// include deck.json for deck-wide checks. Defaults to the refresh/ folder next to the layout's `slides` file, where shipped slides keep a ```json story block.
 //   --inventory      print the dossier inventory table, then the visualization inventory of the slides file
 //   --visuals        print only the visualization inventory (no dossiers are loaded)
 //   --slides FILE    slides file for the visualization inventory (default: the layout's `slides`)
@@ -11,7 +11,7 @@
 //                    (the dossier table and summary go to stderr)
 // Visualization inventory warnings print as "warning: visual: ..." and never fail the run.
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadLayout } from "../build/layout.js";
 import { loadSlides } from "../build/slides.js";
@@ -348,8 +348,9 @@ export function load(paths) {
   return { dossiers, deck, errors };
 }
 
-export function defaultPaths() {
-  return [fileURLToPath(new URL("../refresh/", import.meta.url))];
+// The refresh/ folder next to the layout's slides file (gh-aw: docs/src/cracktro/refresh/); the skill ships no talk content.
+export function defaultPaths(layout = loadLayout()) {
+  return [join(dirname(layout.slides), "refresh")];
 }
 
 const AUTHORITATIVE = "slides.md Visualization is authoritative for the implemented slide; update it or the dossier";

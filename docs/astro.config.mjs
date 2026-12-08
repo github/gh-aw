@@ -294,7 +294,7 @@ export default defineConfig({
         },
       },
     },
-    // Adds the slide list from .github/skills/cracktro/slides.md to the talk page's JSON-LD.
+    // Adds the slide list from docs/src/cracktro/slides.md to the talk page's JSON-LD.
     cracktroMetadata(),
     redirectFragments(),
     sitemap(),
