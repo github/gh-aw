@@ -24,6 +24,8 @@ concurrency:
 engine:
   id: copilot
   copilot-sdk: true
+model-routing:
+  learning: observe
 timeout-minutes: 20
 
 network:

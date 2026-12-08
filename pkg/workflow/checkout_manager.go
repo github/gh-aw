@@ -153,6 +153,8 @@ type checkoutKey struct {
 
 // resolvedCheckout is an internal merged checkout entry used by CheckoutManager.
 type resolvedCheckout struct {
+	// detectionState supplies pre-agent checkout SHAs to runtime-list replay only.
+	detectionState    string
 	key               checkoutKey
 	ref               string           // last non-empty ref wins
 	dataOnly          bool             // every merged entry must explicitly acknowledge data-only use

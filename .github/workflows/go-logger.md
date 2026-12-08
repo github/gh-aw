@@ -148,7 +148,7 @@ description: Analyzes and enhances Go logging practices across the codebase for 
 emoji: 📝
 model: router/balanced
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: claude
   model-provider: github

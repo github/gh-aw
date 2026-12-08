@@ -119,9 +119,9 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		steps = append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 	}
 
-	// Conditionally checkout the target repository so the detection engine can
-	// analyze patches in the context of the surrounding codebase.
-	steps = append(steps, c.buildWorkspaceCheckoutForDetectionStep(data)...)
+	// Restore the agent's prepared repositories for offline bundle inspection.
+	checkoutSteps := c.buildWorkspaceCheckoutForDetectionStep(data)
+	steps = append(steps, checkoutSteps...)
 
 	// Add all threat detection steps
 	detectionStepsContent := c.buildDetectionJobSteps(data, steps...)
@@ -149,6 +149,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	}
 	effectiveDetectionEnv := mergeThreatDetectionEngineEnv(data, detectionEngineID, detectionSpecificEnv)
 	var engineConfigBuilder strings.Builder
+	engineConfigBuilder.WriteString(strings.Join(checkoutSteps, ""))
 	for _, envValue := range effectiveDetectionEnv {
 		engineConfigBuilder.WriteByte('\n')
 		engineConfigBuilder.WriteString(envValue)

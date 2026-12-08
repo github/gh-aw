@@ -72,6 +72,7 @@ function buildDailyReportPlan({ date, repository, repositoryId }) {
       priority: 3,
       worker_profile: profile,
       payload: {
+        title: `${profile} (${date})`,
         plan: "Run this workflow's existing discussion-report mission for the immutable report date. Publish at most one discussion; do not dispatch other reports.",
         report_date: date,
         report_profile: profile,

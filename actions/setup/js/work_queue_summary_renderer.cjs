@@ -19,7 +19,7 @@ const GIT_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const BRANCH = /^[A-Za-z0-9._/-]+$/;
 const HOST = /^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$/;
 
-// Task words of the tracking Issue cards.
+// Task status words of the step summary.
 const STATUS = { available: "Pending", claimed: "Running", completed: "Completed", cancelled: "Cancelled" };
 
 const REASONS = {
@@ -418,4 +418,4 @@ async function writeWorkQueueUpdateSummary(coreApi, state, commit, ledger = {}) 
   }
 }
 
-module.exports = { MAX_SUMMARY_BYTES, MAX_SUMMARY_ROWS, MAX_UPDATE_SUMMARIES, renderWorkQueue, writeWorkQueueUpdateSummary };
+module.exports = { MAX_SUMMARY_BYTES, MAX_SUMMARY_ROWS, MAX_UPDATE_SUMMARIES, REASONS, renderWorkQueue, writeWorkQueueUpdateSummary };

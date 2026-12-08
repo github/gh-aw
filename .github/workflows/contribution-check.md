@@ -18,7 +18,7 @@ env:
 
 model: router/economy
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: copilot
   # GPT delegates need Responses while the auto-selected Claude main uses Chat Completions.
@@ -203,8 +203,6 @@ Read the contents of `contributing-guidelines-truncated.md` from the workspace r
 The pre-agent step also collected `pr-evidence/<number>-metadata.json` and `pr-evidence/<number>-files.json` for every selected PR, sequentially using REST JSON endpoints. File evidence includes all pages, file paths, additions/deletions, and available `patch` fields. If `pr-evidence/<number>-error.txt` exists, record that PR as `❓` / `triage:error` with the error in the report and an empty `comment`; do not dispatch or retry that PR.
 
 Call the contribution-checker subagent for each PR with this prompt:
-
-Use `model: claude-haiku-4.5` for every contribution-checker subagent call.
 
 ```
 The CONTRIBUTING.md content for this repository is attached below (already truncated to 2000 chars by the pre-agent step).

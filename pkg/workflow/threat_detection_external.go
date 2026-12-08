@@ -849,6 +849,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	// Pass context as environment variables: AWF's --env-all forwards them to
 	// threat-detect without interpolating user-controlled prompt text into a command.
 	steps = append(steps, c.buildThreatDetectionContextEnvVars(data, continueOnError, continueOnErrorExpr)...)
+	steps = append(steps, "          GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}\n")
 	if engineID == "copilot" {
 		inputDir := constants.ThreatDetectionInputDir
 		if isArcDindTopology(threatDetectionData) {
@@ -1067,27 +1068,5 @@ func (c *Compiler) buildExternalDetectorConcludeStep(data *WorkflowData) []strin
 		fmt.Sprintf("          bash \"${RUNNER_TEMP}/gh-aw/actions/conclude_threat_detection.sh\" %s\n", shellEscapeArg(constants.ThreatDetectionResultPath)),
 	}...)
 
-	return steps
-}
-
-// buildWorkspaceCheckoutForDetectionStep creates a checkout step for the detection job.
-// It runs only when the agent job produced a patch, so the detection engine can
-// analyze code changes in the context of the surrounding codebase.
-func (c *Compiler) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []string {
-	checkoutPin := getActionPin("actions/checkout")
-	if checkoutPin == "" {
-		threatLog.Print("No action pin found for actions/checkout, skipping workspace checkout step")
-		return nil
-	}
-
-	steps := []string{
-		"      - name: Checkout repository for patch context\n",
-		fmt.Sprintf("        if: needs.%s.outputs.has_patch == 'true'\n", constants.AgentJobName),
-		fmt.Sprintf("        uses: %s\n", checkoutPin),
-		"        with:\n",
-		"          persist-credentials: false\n",
-	}
-
-	threatLog.Print("Added conditional workspace checkout step for patch context")
 	return steps
 }

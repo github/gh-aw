@@ -411,6 +411,8 @@ When routing records are available, single-run `audit --json` includes `model_ro
 
 For a routed run whose agent made requests, `model_routing` in `audit --json` and in each run of `logs --json` also includes `observation`: whether the run's result counts as evidence about the model and effort AWF selected (`outcome` is `success` or `failure`), or why it does not (`skip` with a `reason`: `cancelled`, `infrastructure`, `rate_limited`, `pair_mismatch`, or `unknown_evidence`). The console report prints it as an `observation` line in the model routing details. Older sessions and unrouted runs have no observation. The [Unified Agent Session Specification](/gh-aw/specs/unified-agent-session-specification/#routing-analytics) defines the rules.
 
+Even with successful agent output, a failed `safe_outputs` job can yield `failure` for confirmed contract rejections (such as a disallowed file edit) or `skip: infrastructure` for platform, mixed, or unclassified failures. Look at safe-output execution records and the failure report in the unified session to diagnose the difference.
+
 ## `gh aw logs --format <fmt>`
 
 Generates a cross-run security and performance audit report across recent runs, built into `gh aw logs`.

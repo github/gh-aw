@@ -51,6 +51,8 @@ safe-outputs:
     report-as-issue: false
 timeout-minutes: 60
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: codex
   model-provider: github

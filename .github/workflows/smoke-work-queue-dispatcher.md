@@ -166,6 +166,7 @@ steps:
           pool: "smoke-work-queue",
           worker_profile: "smoke-work-queue-worker",
           payload: {
+            title: `Smoke task ${node_key.slice("smoke-".length)}`,
             task: "Complete the synthetic work queue smoke task.",
             smoke: "work-queue-v1",
             resource_scope: {
@@ -200,8 +201,9 @@ with `{"pool":"smoke-work-queue","limit":8}`. An absent queue is empty. A tool
 error is a failure, not an empty backlog.
 
 The trusted preparation step stages the submission of three fresh synthetic
-Work (`node_key` `smoke-1` to `smoke-3`, identical payloads except that
-`smoke-1` carries `smoke_mode: "fail-once"`). This run only admits Work: it
+Work (`node_key` `smoke-1` to `smoke-3`, identical payloads except for their
+`title` (`Smoke task 1` to `Smoke task 3`) and `smoke-1`'s
+`smoke_mode: "fail-once"`). This run only admits Work: it
 never claims Work or launches workers. Explain the staged plan; do not submit
 again, choose a winner, dispatch, or emit `noop`. Work identity is stable for
 this activation, and whole-run reruns are disabled. Never release capacity or
