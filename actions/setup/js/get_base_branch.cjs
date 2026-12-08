@@ -45,14 +45,17 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
     return { branch: process.env.GH_AW_CUSTOM_BASE_BRANCH, resolved: true };
   }
 
+  // A triggering PR's base is not authoritative for a cross-repo target.
+  const triggerRepo = process.env.GITHUB_REPOSITORY || (typeof context !== "undefined" ? context.payload?.repository?.full_name : undefined);
+  const sameRepo = !targetRepo || `${targetRepo.owner}/${targetRepo.repo}`.toLowerCase() === triggerRepo?.toLowerCase();
   // 2. github.base_ref - set by GitHub Actions for pull_request/pull_request_target events
   if (process.env.GITHUB_BASE_REF) {
-    return { branch: process.env.GITHUB_BASE_REF, resolved: true };
+    return { branch: process.env.GITHUB_BASE_REF, resolved: sameRepo };
   }
 
   // 3. From pull request payload (pull_request_review, pull_request_review_comment events)
   if (typeof context !== "undefined" && context.payload?.pull_request?.base?.ref) {
-    return { branch: context.payload.pull_request.base.ref, resolved: true };
+    return { branch: context.payload.pull_request.base.ref, resolved: sameRepo };
   }
 
   // 4. For issue_comment events on PRs - must call API since base ref not in payload
@@ -83,7 +86,7 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
           repo: repoName,
           pull_number: issue.number,
         });
-        return { branch: pr.base.ref, resolved: Boolean(pr.base.ref) };
+        return { branch: pr.base.ref, resolved: sameRepo && Boolean(pr.base.ref) };
       }
     } catch (/** @type {any} */ error) {
       // Fall through to default if API call fails

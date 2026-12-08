@@ -2412,6 +2412,17 @@ ${diffs}
     expect(result.error).toContain("src/index.js");
   });
 
+  it.each([
+    ["empty", "", { if_no_changes: "error" }, "contract_empty_patch"],
+    ["oversized", "x".repeat(2048), { max_patch_size: 1 }, "contract_patch_size"],
+  ])("classifies a rejected %s patch", async (branch, content, config, errorCode) => {
+    writePatch(branch, content);
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main(config);
+    const result = await handler({ title: "Test PR", body: "", branch }, {});
+    expect(result).toMatchObject({ success: false, errorCode });
+  });
+
   it("should reject a mixed patch where some files are outside the allowlist", async () => {
     const patchPath = writePatch("should-reject-a-mixed-patch-where-some-files-are-outside-the", createPatchWithFiles(".github/aw/github-agentic-workflows.md", "src/index.js"));
 
@@ -3580,6 +3591,20 @@ describe("create_pull_request - base branch override policy", () => {
     expect(result.error).toContain("trunk");
     expect(result).not.toHaveProperty("errorCode");
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch repository default branch"));
+  });
+
+  it("does not classify an override rejected against a same-number PR in a different repository", async () => {
+    delete process.env.GITHUB_BASE_REF;
+    global.context.eventName = "issue_comment";
+    global.context.payload.issue = { number: 42, pull_request: {} };
+    global.github.rest.pulls.get = vi.fn().mockResolvedValue({ data: { base: { ref: "staging" } } });
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, stacked: false, allowed_repos: ["other-owner/other-repo"] });
+    const result = await handler({ title: "Test PR", body: "Test body", repo: "other-owner/other-repo", base: "main" }, {});
+
+    expect(global.github.rest.pulls.get).toHaveBeenCalledWith({ owner: "other-owner", repo: "other-repo", pull_number: 42 });
+    expect(result.success).toBe(false);
+    expect(result).not.toHaveProperty("errorCode");
   });
 });
 
@@ -5467,6 +5492,7 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     const result = await handler({ title: "Data refresh PR", body: "Daily update", branch: "data/refresh" }, {});
 
     expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_patch_files");
     expect(result.error).toContain("E003");
 
     // No fallback issue should have been created

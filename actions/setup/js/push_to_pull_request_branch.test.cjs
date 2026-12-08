@@ -3093,7 +3093,7 @@ new file mode 100644
 
       expect(result.success).toBe(false);
       expect(result.error).toContain("exceeds maximum");
-      expect(result.errorCode).toBe("contract_patch_size");
+      expect(result).not.toHaveProperty("errorCode");
     });
 
     it("should accept patches within max size", async () => {

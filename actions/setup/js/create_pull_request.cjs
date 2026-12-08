@@ -2338,7 +2338,7 @@ async function main(config = {}) {
                 const filesStr = postApplyProtection.files.join(", ");
                 const msg = `SECURITY: Post-apply file-protection check failed. ` + `The patch applied files that were not detected by the pre-apply parser: ${filesStr}. ` + `This may indicate a patch-parser bypass attempt. Aborting.`;
                 core.error(msg);
-                return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, error: msg };
+                return { success: false, error: msg };
               }
               if (postApplyProtection.action === "fallback") {
                 trace("afbk");
