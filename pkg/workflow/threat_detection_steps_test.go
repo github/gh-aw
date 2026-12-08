@@ -94,6 +94,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 				} else {
 					assert.Contains(t, execution, "if: "+detectionExecutionCondition)
 				}
+				assert.Contains(t, execution, detectionCredentialsCondition)
 				assert.Contains(t, steps, "if: always()\n", "conclusion and evidence must remain available after setup fails")
 			})
 		}
@@ -357,6 +358,7 @@ func TestCustomThreatDetectionStepsGuardCondition(t *testing.T) {
 		if strings.Contains(stepsStr, detectionStepCondition) {
 			t.Error("Expected detection guard condition NOT to be injected when user provides if:")
 		}
+		assert.Contains(t, stepsStr, detectionCredentialsCondition)
 		if !strings.Contains(stepsStr, userCondition) {
 			t.Errorf("Expected user if: condition %q to be preserved, got:\n%s", userCondition, stepsStr)
 		}

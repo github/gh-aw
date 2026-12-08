@@ -560,13 +560,15 @@ func (c *Compiler) buildResultsParsingScriptRequire() string {
 // buildCustomThreatDetectionSteps builds YAML steps from user-configured threat detection steps.
 // It injects the detection guard and preparation-success condition into each step unless an
 // explicit if: condition is already set, ensuring default custom steps only run when detection
-// should proceed and its inputs were prepared. Explicit if: conditions (e.g. cleanup) are kept.
+// should proceed and its inputs were prepared. Explicit if: conditions are kept,
+// but every custom step requires verified credential cleanup.
 func (c *Compiler) buildCustomThreatDetectionSteps(steps []any) []string {
 	var result []string
 	for _, step := range steps {
 		if stepMap, ok := step.(map[string]any); ok {
 			// Inject the guard and preparation condition unless the user already provided an if: condition.
-			if _, hasIf := stepMap["if"]; !hasIf {
+			_, hasIf := stepMap["if"]
+			if !hasIf {
 				// Clone the map to avoid mutating the original config.
 				injected := make(map[string]any, typeutil.SafeAllocationCapacity(len(stepMap), 1))
 				maps.Copy(injected, stepMap)
@@ -574,7 +576,11 @@ func (c *Compiler) buildCustomThreatDetectionSteps(steps []any) []string {
 				stepMap = injected
 			}
 			if stepYAML, err := ConvertStepToYAML(stepMap); err == nil {
-				result = append(result, stepYAML)
+				if hasIf {
+					result = append(result, injectStepCondition([]string{stepYAML}, &ExpressionNode{Expression: detectionCredentialsCondition})...)
+				} else {
+					result = append(result, stepYAML)
+				}
 			}
 		}
 	}
