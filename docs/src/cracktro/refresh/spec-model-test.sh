@@ -3,7 +3,7 @@
 # Usage: bash docs/src/cracktro/refresh/spec-model-test.sh [SINCE=YYYY-MM-DD]
 # Needs: git, gh (authenticated, read access), jq, python3. Prints one JSON object.
 set -euo pipefail
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 SINCE="${1:-2026-10-02}"
 WF="daily-work-queue-formal-verification.lock.yml"
 cd "$(git rev-parse --show-toplevel)/specs/work-queue"

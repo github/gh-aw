@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "Merge fast, unslop dai
 
 # Refresh: Merge fast, unslop daily
 
-Plan for recomputing this slide's measured data. Load `.github/skills/cracktro/SKILL.md` first. Never read `deck.js` whole: grep, then `view_range`.
+Plan for recomputing this slide's measured data. Load the installed Cracktro skill first. Never read `deck.js` whole: grep, then `view_range`.
 
 ## Workflows mined
 
@@ -76,7 +76,7 @@ Output shape:
 Manual equivalents:
 
 ```bash
-. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
+. docs/src/cracktro/refresh/repo.sh   # sets $REPO from context
 # 30-day window: slice into <=8-day ranges (gh search returns at most 1000 results), merge, dedupe by .number
 gh pr list -R "$REPO" --state merged --search "merged:2026-10-15..2026-10-22" --limit 1000 \
   --json number,title,createdAt,mergedAt,additions,deletions,author
@@ -105,7 +105,7 @@ For context only (do not put it on the slide unless asked): about 25k PRs have e
 4. Update the `mfu-win` dates (`D Mon – D Mon YYYY · snapshot D Mon YYYY`), `mfu-big` (comma thousands, per_day), `mfu-row` (median lines, minutes as `XhYYm`) and `mfu-leg` (`unslop_days of 30`).
 5. Update the `us-meas` caption: first–last dates, merged count, `+additions −deletions` (U+2212 minus). Keep `lanes illustrative`.
 6. Update the speaker notes: every number and date, both windows, the snapshot date. They must still say the lanes are illustrative and match `/illustrative|synthetic|simulated/i`.
-7. Update the slide's `Exception:` bullet in `.github/skills/cracktro/content-rules.md` with the new numbers and windows.
+7. Update the slide's `Exception:` bullet in `docs/src/cracktro/content-rules.md` with the new numbers and windows.
 8. Update the baseline in section 4 of this file.
 
 ## 6. Validation

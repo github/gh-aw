@@ -3,7 +3,7 @@
 // Needs `gh auth login`. Usage: node delivered-is-not-adopted.mjs
 // Reads metrics/lifecycle.json (memory/meta-orchestrators) and lifecycle.jsonl (memory/output-lifecycle) and prints one JSON object.
 import { execFileSync } from "node:child_process";
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 
 const REPO = repo();
 const raw = (path, ref) =>

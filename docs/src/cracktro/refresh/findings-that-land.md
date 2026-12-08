@@ -82,7 +82,7 @@ Multi-device (61/39/35) and doc-healer (13 fixed) must agree with `multi-device-
 2. **KPIs:** `filed`; `fixed` with `copilotFix`; `assignedFixed/copilotAssigned` as a %; `(fixed-assignedFixed)/(filed-copilotAssigned)` as a %. Keep the auditor count in "by N docs auditors".
 3. **Caption:** update the snapshot date, the window end and its day count. Keep "MEASURED ·" and "cards illustrative".
 4. **Notes:** update the snapshot date, the window and every number in the measured sentences. Keep "…illustrative, simplified example." so the notes still match `/illustrative|synthetic|simulated/i`, and keep the correlation caveat.
-5. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "Findings that land slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "Findings that land slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

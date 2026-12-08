@@ -4,7 +4,7 @@
 // Needs an authenticated `gh`; makes only read queries.
 import { execFileSync } from "node:child_process";
 
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const START = "2025-10-01";
 const END = process.argv[2] || new Date().toISOString().slice(0, 10);

@@ -11,7 +11,7 @@ const iso = d => new Date(d).toISOString().slice(0, 10);
 const [, , a, b] = process.argv;
 const start = a || "2026-05-04";
 const end = b || iso(Date.now() - DAY);
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const FOOTER = "🧠 *Reviewed using Matt Pocock";
 const TAG = /^\s*\*\*\\?\[\/([a-z0-9-]+)\\?\]\*\*/; // the safe output escapes brackets: **\[/tdd\]**

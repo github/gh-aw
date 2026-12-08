@@ -6,7 +6,7 @@
 // Needs an authenticated `gh`; makes only read queries.
 import { execFileSync } from "node:child_process";
 
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const END = process.argv[2] || new Date().toISOString().slice(0, 10);
 const PREFIX = process.argv[3] || "[terminal-stylist] ";
@@ -19,7 +19,20 @@ const median = a => {
 };
 
 // 1. Report issues. The search also matches bodies and other titles, so filter on the exact title prefix.
-const issues = gh(["issue", "list", "-R", REPO, "--state", "all", "--limit", "1000", "--search", `"${PREFIX.trim()}" in:title created:<=${END}`, "--json", "number,title,createdAt,closedAt,state,stateReason,assignees,closedByPullRequestsReferences"])
+const issues = gh([
+  "issue",
+  "list",
+  "-R",
+  REPO,
+  "--state",
+  "all",
+  "--limit",
+  "1000",
+  "--search",
+  `"${PREFIX.trim()}" in:title created:<=${END}`,
+  "--json",
+  "number,title,createdAt,closedAt,state,stateReason,assignees,closedByPullRequestsReferences",
+])
   .filter(i => i.title.startsWith(PREFIX) && i.createdAt.slice(0, 10) >= SINCE)
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
@@ -50,8 +63,16 @@ for (const i of issues) {
 }
 // 3. Earlier audit reports posted as discussions under the same title prefix.
 const discussions = [];
-for (let after = null; ; ) {
-  const page = gh(["api", "graphql", "-f", `query=query($q:String!,$a:String){search(query:$q,type:DISCUSSION,first:100,after:$a){pageInfo{hasNextPage endCursor} nodes{... on Discussion{title createdAt}}}}`, "-f", `q=repo:${REPO} in:title "${PREFIX.trim()}" created:<=${END}`, ...(after ? ["-f", `a=${after}`] : [])]).data.search;
+for (let after = null; ;) {
+  const page = gh([
+    "api",
+    "graphql",
+    "-f",
+    `query=query($q:String!,$a:String){search(query:$q,type:DISCUSSION,first:100,after:$a){pageInfo{hasNextPage endCursor} nodes{... on Discussion{title createdAt}}}}`,
+    "-f",
+    `q=repo:${REPO} in:title "${PREFIX.trim()}" created:<=${END}`,
+    ...(after ? ["-f", `a=${after}`] : []),
+  ]).data.search;
   discussions.push(...page.nodes.filter(d => d.title.startsWith(PREFIX)));
   if (!page.pageInfo.hasNextPage) break;
   after = page.pageInfo.endCursor;

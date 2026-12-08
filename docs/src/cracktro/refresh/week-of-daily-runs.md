@@ -68,7 +68,7 @@ A non-zero `at_00_01` means a fixed cron slipped into the selection or the algor
 
 1. **Data:** replace `WD`, `WE`, `W` and `WKD`.
 2. **Caption and notes:** update the snapshot date in both; check the notes' wording ("busiest", "weekends drop") still matches the data.
-3. **`.github/skills/cracktro/content-rules.md`:** update the numbers and date in the "Week of daily runs" Exception bullet. Do not change other bullets.
+3. **`docs/src/cracktro/content-rules.md`:** update the numbers and date in the "Week of daily runs" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

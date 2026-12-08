@@ -4,7 +4,7 @@
 # Usage: research-assign-observe.sh [owner/repo]   (default: the current repository)
 set -euo pipefail
 REPO="${1:-${REPO:-}}"
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 PREFIX='[performance] Regression in'
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 

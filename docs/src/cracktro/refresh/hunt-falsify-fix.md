@@ -90,7 +90,7 @@ If the new numbers are lower than the baseline, suspect the query first: the tit
 2. **Grid:** set `DAYS`, rebuild `FIND` from `detail` (day offset from `D0`, kind, first CWE number; add a class for `n`) and `FAIL` from the FAIL-days query. Check the grid total equals `reports`.
 3. **Caption:** update the snapshot date, the window end and its day count. Keep "MEASURED ·" and "loop illustrative", and keep it left of the sound button.
 4. **Notes:** update the snapshot, window and every number in the measured sentences. Keep "…are illustrative and simplified." so the notes still match `/illustrative|synthetic|simulated/i`.
-5. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "Hunt · Falsify · Fix slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "Hunt · Falsify · Fix slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

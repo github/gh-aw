@@ -7,7 +7,7 @@
 # Env: REPO (default: the current repository, see repo.sh).
 set -euo pipefail
 END="${1:-$(date -u +%F)}"
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 
 gh pr list -R "$REPO" --state all --limit 1000 \
   --search "\"[instructions]\" in:title created:<=$END" \

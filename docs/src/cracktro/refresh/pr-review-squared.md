@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "PR Review²" slide and
 
 # Refresh "PR Review²"
 
-Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -29,7 +29,7 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
      - Comment above it: `// measured on gh-aw merged PRs, 15 Oct to 13 Nov 2026; ...`
   2. Caption `<text class="prq-cap" ...>MEASURED · only PRs merged 15 Oct – 13 Nov 2026 (30 days), snapshot 14 Nov · flow above is illustrative</text>`.
   3. `notes:` string starting `"Pull Request Review squared.`: repeats every number plus `660 of the 682 reviewed pull requests` (single round) and the window/snapshot dates.
-- Elsewhere: `.github/skills/cracktro/content-rules.md` Exception bullet "the Pull Request Review² slide (`prq-` classes)". `1,263` also appears on the "Merge fast, unslop daily" slide (`mfu-big`); keep both consistent if the windows match.
+- Elsewhere: `docs/src/cracktro/content-rules.md` Exception bullet "the Pull Request Review² slide (`prq-` classes)". `1,263` also appears on the "Merge fast, unslop daily" slide (`mfu-big`); keep both consistent if the windows match.
 - The open-thread counter in the flow is synthetic; do not touch it.
 
 ## 2. Window & snapshot

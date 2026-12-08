@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "From Delivery to Value
 
 # Refresh "From Delivery to Value"
 
-Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`. The same helper output feeds Deliver · Accept · Attribute (`refresh/deliver-accept-attribute.md`); refresh both together.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`. The same helper output feeds Deliver · Accept · Attribute (`refresh/deliver-accept-attribute.md`); refresh both together.
 
 ## Workflows mined
 

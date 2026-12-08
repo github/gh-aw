@@ -54,7 +54,7 @@ Sanity baseline at the 2026-12-02 snapshot: total 42, first 2025-11-29, last 202
 3. **Fitness list:** match the current `graders`, `evals` and `experiments` frontmatter.
 4. **Caption:** snapshot date and window. Keep "MEASURED ·" and "prompt and loop illustrative".
 5. **Notes:** every number and date; keep "illustrative" so they match `/illustrative|synthetic|simulated/i`.
-6. **`.github/skills/cracktro/content-rules.md`:** update the "Workflows evolve. Runs select. slide" Exception bullet. Do not change other bullets.
+6. **`docs/src/cracktro/content-rules.md`:** update the "Workflows evolve. Runs select. slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 
