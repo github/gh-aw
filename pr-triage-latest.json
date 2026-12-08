@@ -3,76 +3,38 @@
   "repository": "github/gh-aw",
   "author_filter": "app/github-copilot",
   "cooldown_hours": 1,
-  "run_id": "48001904944",
-  "generated_at": "2026-12-08T06:30:38Z",
-  "open_pr_total": 24,
-  "eligible_total": 3,
-  "eligible_pr_numbers": [
-    85794,
-    85770,
-    85761
-  ],
-  "selected_candidates": [
-    {
-      "item_number": 85794,
-      "category": "bug",
-      "risk": "high",
-      "priority": "high",
-      "action": "fast_track",
-      "score": 78,
-      "quality": 13,
-      "impact": 42,
-      "urgency": 23
-    },
-    {
-      "item_number": 85770,
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "batch_review",
-      "score": 34,
-      "quality": 10,
-      "impact": 15,
-      "urgency": 9
-    },
-    {
-      "item_number": 85761,
-      "category": "docs",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 28,
-      "quality": 15,
-      "impact": 10,
-      "urgency": 3
-    }
-  ],
+  "run_id": "48058700807",
+  "generated_at": "2026-12-08T12:27:23Z",
+  "open_pr_total": 18,
+  "eligible_total": 0,
+  "eligible_pr_numbers": [],
+  "selected_candidates": [],
   "batches": [],
   "category_counts": {
-    "bug": 1,
+    "bug": 0,
     "chore": 0,
-    "docs": 2,
+    "docs": 0,
     "feature": 0,
     "formatting": 0,
     "refactor": 0,
     "test": 0
   },
   "risk_counts": {
-    "high": 1,
+    "high": 0,
     "medium": 0,
-    "low": 2
+    "low": 0
   },
   "priority_counts": {
-    "high": 1,
+    "high": 0,
     "medium": 0,
-    "low": 2
+    "low": 0
   },
   "action_counts": {
-    "auto_merge": 1,
-    "batch_review": 1,
+    "auto_merge": 0,
+    "batch_review": 0,
     "close": 0,
     "defer": 0,
-    "fast_track": 1
+    "fast_track": 0
   },
-  "notes": "Eligible app/github-copilot PRs older than the one-hour cooldown were triaged. No close candidates or 3+ batch clusters were present."
+  "notes": "No open app/github-copilot PRs met the 1-hour cooldown threshold in this run."
 }

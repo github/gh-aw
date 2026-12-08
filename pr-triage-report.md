@@ -1,8 +1,9 @@
 ### Executive Summary
 
-- Scanned 24 open PRs in `github/gh-aw`.
-- Filtered to `app/github-copilot`: 0 eligible PRs remained after the 1-hour freshness cooldown.
-- Result: no PRs were triaged, labeled, or commented on in this run.
+- Open PRs scanned: 18
+- Open PRs authored by `app/github-copilot`: 0
+- Eligible PRs after 1-hour cooldown: 0
+- Result: no labels or comments were added because no eligible agent-authored PRs were present in this run.
 
 ### Distribution
 
@@ -33,13 +34,23 @@
 
 ### Key Trends and Next Actions
 
-- No eligible Copilot-authored PRs were present during this run.
-- Re-run triage after the 1-hour cooldown or when new `app/github-copilot` PRs appear.
-- Continue to monitor the repo for qualifying agent-authored changes and keep the cooldown gate consistent.
+- No open `app/github-copilot` PRs were present after the one-hour cooldown gate.
+- No agent-created PRs currently require triage action.
+- Re-run when a fresh Copilot-authored PR appears or after the cooldown window for newly updated PRs.
 
 <details>
 <summary>Open PRs reviewed</summary>
 
+- #85905 — Bump fonttools from 4.68.0 to 4.69.1 in /.github/workflows (dependabot[bot])
+- #85904 — Bump botocore from 1.44.9 to 1.44.19 in /.github/workflows (dependabot[bot])
+- #85903 — Bump library/alpine from 3.24 to 3.25 (dependabot[bot])
+- #85902 — Bump huggingface-hub from 1.33.0 to 2.6.0 in /.github/workflows (dependabot[bot])
+- #85901 — Bump golang.org/x/crypto from 0.59.0 to 0.60.0 (dependabot[bot])
+- #85900 — Bump mvdan.cc/sh/v3 from 3.14.1 to 3.15.0 (dependabot[bot])
+- #85899 — Bump filelock from 4.3.0 to 4.3.3 in /.github/workflows (dependabot[bot])
+- #85898 — Bump geo-optimizer-skill from 4.19.10 to 4.31.2 in /.github/workflows (dependabot[bot])
+- #85897 — Bump github.com/cli/go-gh/v2 from 2.17.0 to 2.17.1 (dependabot[bot])
+- #85854 — Accept canonical session checkpoints during ATIF export (pelikhan)
 - #85634 — [testify-expert] Improve Test Quality: pkg/bom/validate_test.go (github-actions[bot])
 - #85623 — Complete daily SPDD specification maintenance (gh-aw-bot)
 - #85621 — [test-parallel] Parallelize independent token usage tests (batch 433) (github-actions[bot])
@@ -49,20 +60,6 @@
 - #85599 — Handle duplicated Content-Type in automation imports (pelikhan)
 - #85575 — Document GitHub content wildcard compatibility (gh-aw-bot)
 - #85567 — Restrict detector firewall access to direct model APIs (gh-aw-bot)
-- #85416 — Trial Lean 4 for outcome evaluation alongside TLA+ (pelikhan)
-- #85413 — Sandbox offline workflow preparation steps with deny-all network policies (pelikhan)
-- #85402 — Gate asset uploads on threat detection (pelikhan)
-- #84258 — Dispatch the smoke work queue pool every hour (elefthei)
-- #82879 — Bump anchore/sbom-action from 0.24.3 to 0.24.4 (dependabot[bot])
-- #82878 — Bump actions/create-github-app-token from 3.3.0 to 3.4.0 (dependabot[bot])
-- #82877 — Bump actions/setup-go from 7.0.0 to 7.1.0 (dependabot[bot])
-- #82873 — Bump github.com/charmbracelet/x/ansi from 0.11.10 to 0.12.0 (dependabot[bot])
-- #82872 — Bump charm.land/bubbletea/v2 from 2.1.1 to 2.2.0 (dependabot[bot])
-- #80701 — Bump actions/setup-java from 6.2.0 to 6.3.0 (dependabot[bot])
-- #80696 — Bump botocore from 1.44.9 to 1.44.13 in /.github/workflows (dependabot[bot])
-- #80692 — Bump fonttools from 0.68.0 to 0.69.1 in /.github/workflows (dependabot[bot])
-- #80691 — Bump huggingface-hub from 1.33.0 to 2.4.0 in /.github/workflows (dependabot[bot])
-- #85626 — Simplify adaptive routing history to v3 with per-scope decay and last_ok guard (rabeckett)
-- #85600 — Expand workflow body runtime imports in place (pelikhan)
 
 </details>
+
