@@ -157,13 +157,24 @@ func validateWorkflowSecurity(resolved *ResolvedWorkflow, opts AddOptions) error
 }
 
 func resolveWorkflowTargetDir(opts AddOptions) (gitRoot, githubWorkflowsDir string, err error) {
+	gitRoot, githubWorkflowsDir, targetRoot, err := resolveWorkflowTargetRoot(opts)
+	if err != nil {
+		return "", "", err
+	}
+	if err := targetRoot.Close(); err != nil {
+		return "", "", fmt.Errorf("failed to close workflow directory: %w", err)
+	}
+	return gitRoot, githubWorkflowsDir, nil
+}
+
+func resolveWorkflowTargetRoot(opts AddOptions) (gitRoot, githubWorkflowsDir string, targetRoot *os.Root, err error) {
 	gitRoot, err = gitutil.FindGitRoot()
 	if err != nil {
-		return "", "", fmt.Errorf("add workflow requires being in a git repository: %w", err)
+		return "", "", nil, fmt.Errorf("add workflow requires being in a git repository: %w", err)
 	}
 	if opts.WorkflowDir != "" {
 		if filepath.IsAbs(opts.WorkflowDir) {
-			return "", "", fmt.Errorf("workflow directory is absolute: %s. Expected a relative path from the repository root. Example: --dir .github/workflows", opts.WorkflowDir)
+			return "", "", nil, fmt.Errorf("workflow directory is absolute: %s. Expected a relative path from the repository root. Example: --dir .github/workflows", opts.WorkflowDir)
 		}
 		githubWorkflowsDir = filepath.Join(gitRoot, filepath.Clean(opts.WorkflowDir))
 	} else {
@@ -171,20 +182,33 @@ func resolveWorkflowTargetDir(opts AddOptions) (gitRoot, githubWorkflowsDir stri
 	}
 	rel, err := filepath.Rel(gitRoot, githubWorkflowsDir)
 	if err != nil || !filepath.IsLocal(rel) {
-		return "", "", fmt.Errorf("workflow directory %s must be within the repository", githubWorkflowsDir)
+		return "", "", nil, fmt.Errorf("workflow directory %s must be within the repository", githubWorkflowsDir)
 	}
-	root, err := os.OpenRoot(gitRoot)
+	repositoryRoot, err := os.OpenRoot(gitRoot)
 	if err != nil {
-		return "", "", fmt.Errorf("failed to open repository %s: %w", gitRoot, err)
+		return "", "", nil, fmt.Errorf("failed to open repository %s: %w", gitRoot, err)
 	}
-	defer root.Close()
-	if err := root.MkdirAll(rel, constants.DirPermPublic); err != nil {
-		return "", "", fmt.Errorf("failed to create workflow directory %s: %w", githubWorkflowsDir, err)
+	defer repositoryRoot.Close()
+	if err := repositoryRoot.MkdirAll(rel, constants.DirPermPublic); err != nil {
+		return "", "", nil, fmt.Errorf("failed to create workflow directory %s: %w", githubWorkflowsDir, err)
 	}
-	return gitRoot, githubWorkflowsDir, nil
+	targetRoot, err = repositoryRoot.OpenRoot(rel)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("failed to open workflow directory %s within repository: %w", githubWorkflowsDir, err)
+	}
+	return gitRoot, githubWorkflowsDir, targetRoot, nil
 }
 
 func fetchWorkflowDependencies(ctx context.Context, workflowSpec *WorkflowSpec, sourceInfo *FetchedWorkflow, sourceContent []byte, githubWorkflowsDir string, tracker *FileTracker, opts AddOptions) error {
+	root, err := os.OpenRoot(githubWorkflowsDir)
+	if err != nil {
+		return fmt.Errorf("failed to open workflow directory %s: %w", githubWorkflowsDir, err)
+	}
+	defer root.Close()
+	return fetchWorkflowDependenciesAtRoot(ctx, workflowSpec, sourceInfo, sourceContent, githubWorkflowsDir, root, tracker, opts)
+}
+
+func fetchWorkflowDependenciesAtRoot(ctx context.Context, workflowSpec *WorkflowSpec, sourceInfo *FetchedWorkflow, sourceContent []byte, githubWorkflowsDir string, root *os.Root, tracker *FileTracker, opts AddOptions) error {
 	// For remote workflows, fetch and save all dependencies (includes, imports, dispatch workflows, resources)
 	if workflowSpec.RawURL != "" {
 		// Generic URL imports carry no GitHub repo context; dependency fetching is skipped.
@@ -211,7 +235,7 @@ func fetchWorkflowDependencies(ctx context.Context, workflowSpec *WorkflowSpec, 
 	if err != nil {
 		return fmt.Errorf("failed to collect include dependencies: %w", err)
 	}
-	if err := copyIncludeDependenciesFromPackageWithForce(includeDeps, githubWorkflowsDir, opts.Verbose, opts.Force, tracker); err != nil {
+	if err := copyIncludeDependenciesFromPackageWithForceAtRoot(includeDeps, githubWorkflowsDir, root, opts.Verbose, opts.Force, tracker); err != nil {
 		return fmt.Errorf("failed to copy include dependencies: %w", err)
 	}
 	return nil
@@ -387,21 +411,25 @@ func applyStopAfterModifications(content string, opts AddOptions) (string, error
 	return updatedContent, nil
 }
 
-func trackAndWriteWorkflowFile(destFile string, content string, fileExists bool, opts AddOptions, tracker *FileTracker) error {
+func trackAndWriteWorkflowFileAtRoot(destFile, targetPath, content string, fileExists bool, root *os.Root, opts AddOptions, tracker *FileTracker) error {
 	if tracker != nil {
 		if fileExists {
-			tracker.TrackModified(destFile)
+			if err := tracker.TrackModifiedAtRoot(destFile, root, targetPath); err != nil {
+				return fmt.Errorf("failed to track existing workflow file %s: %w", destFile, err)
+			}
 		} else {
-			tracker.TrackCreated(destFile)
+			if err := tracker.TrackCreatedAtRoot(destFile, targetPath); err != nil {
+				return fmt.Errorf("failed to track new workflow file %s: %w", destFile, err)
+			}
 		}
 	}
-	if err := os.WriteFile(destFile, []byte(content), constants.FilePermSensitive); err != nil {
+	if err := root.WriteFile(targetPath, []byte(content), constants.FilePermSensitive); err != nil {
 		return fmt.Errorf("failed to write destination file '%s': %w", destFile, err)
 	}
 
 	// Read back the just-written file to ensure downstream processing (including
 	// frontmatter hash computation) uses the exact bytes on disk and avoids parity drift.
-	writtenContent, err := os.ReadFile(destFile)
+	writtenContent, err := root.ReadFile(targetPath)
 	if err != nil {
 		return fmt.Errorf("failed to read back destination file '%s': %w", destFile, err)
 	}

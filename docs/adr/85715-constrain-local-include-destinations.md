@@ -1,56 +1,63 @@
 # ADR-85715: Constrain local include destinations with rooted filesystem writes
 
-- **Status:** Draft
-- **Date:** 2026-12-07
-- **PR:** #85715
-- **Deciders:** Unknown (generated from the PR #85715 diff and PR body)
+**Date**: 2026-12-07
+**Status**: Draft
+**PR**: #85715
+**Deciders**: Unknown (generated from PR #85715 diff and PR body)
 
-## Context
+---
 
-- `gh aw add` copies the local `@include` dependencies of a workflow into the destination workflow directory (`.github/workflows` by default, or the `--dir` target). Before this change, `copyIncludeDependenciesFromPackageWithForce` in `pkg/cli/packages.go` joined each include target onto the destination directory and then used `os.MkdirAll`, `os.ReadFile`, and `os.WriteFile`, without checking that the result stayed inside that directory.
-- Include targets containing `..`, absolute paths, or symlinks already present in the destination could therefore resolve outside the destination. With `--force`, the escaped write could overwrite an existing file. The PR body describes this as local includes resolving outside the intended destination during `gh aw add`.
-- `fetchWorkflowDependencies` in `pkg/cli/add_workflow_content.go` reported include collection and copy failures as warnings and still returned success.
-- `resolveWorkflowTargetDir` created the `--dir` destination with `os.MkdirAll` without checking that it stays within the repository.
-- Related: ADR-48318 adds a similar `fileutil.ValidatePathWithinBase` boundary for remote includes in `fetchAndSaveRemoteIncludes`. This decision covers the local-include path used by `gh aw add`.
+### Context
 
-## Decision
+`gh aw add` copies local `@include` dependencies into the workflow destination (`.github/workflows` by default, or the `--dir` target). Before this change, `copyIncludeDependenciesFromPackageWithForce` joined each include target to the destination and used ordinary filesystem operations without checking that the result remained inside the destination. Relative traversal, absolute targets, or destination symlinks could therefore redirect writes; with `--force`, an escaped write could overwrite an existing file.
 
-We will constrain local include writes in four layers:
+The add flow also logged required include collection and copy failures as warnings and could still report success with an incomplete installation. Likewise, `resolveWorkflowTargetDir` created a relative `--dir` destination with `os.MkdirAll` without enforcing that it remained within the repository. The PR body describes the local-include issue as resolving outside the intended destination during `gh aw add`.
 
-1. **Validate before writing.** Every include target must satisfy `filepath.IsLocal` and `fileutil.ValidatePathWithinBase` against the destination directory. Validation runs over all dependencies before any include file is written, so an invalid target aborts the add.
-2. **Write through `os.Root`.** Directory creation, existence checks, reads, and writes for include files go through an `os.Root` opened on the destination directory. Symlinks inside the destination cannot redirect writes outside it, including under `--force`.
-3. **Fail closed.** Include collection and copy errors are returned to the caller instead of being logged as warnings. The `--dir` destination must be within the repository, and it is created through an `os.Root` on the repository root.
-4. **Document the constraints.** `docs/src/content/docs/setup/cli.md` states that copied `@include` paths must stay within the destination workflow directory and that `--dir` must stay within the repository.
+Related: [ADR-48318](48318-harden-secret-delivery-and-include-write-boundaries.md) adds a `fileutil.ValidatePathWithinBase` boundary for remote includes. This decision covers local includes and the workflow destination used by `gh aw add`.
 
-## Alternatives Considered
+### Decision
 
-#### Alternative 1: Lexical validation only
+The implementation constrains local include installation at the path-validation, filesystem, and error-handling layers:
 
-Clean the path and check its prefix before calling `os.WriteFile`. This is cheap and blocks `..` traversal, but it cannot see symlinks already inside the destination (the `linked-dir`, `linked-file`, and `dangling` cases in the PR tests) or a symlink swapped in between the check and the write. It is kept as the first layer but is not sufficient alone.
+1. **Validate all destinations before writing.** Each cleaned include target must pass `filepath.IsLocal` and `fileutil.ValidatePathWithinBase` against the workflow destination. The complete dependency list is checked before any include is copied, so an invalid target aborts the add without partially copying includes.
+2. **Use rooted destination operations.** Directory creation, target inspection, existing-content reads, and writes use an `os.Root` opened on the destination directory. The final target is checked with `Lstat` and symlink targets are rejected. Rooted operations prevent links in destination path components from redirecting operations outside the opened root, including when `--force` is used. Source files are still read from their package paths.
+3. **Fail on required dependency errors.** Collection and copy errors for required includes are returned to the caller instead of being downgraded to warnings. Missing optional includes remain skippable; when an optional include is readable but its Markdown cannot be extracted, the file is still copied and nested includes from it are skipped. The workflow destination is validated as repository-relative, created through a root opened on the repository, and then opened as its own root.
+4. **Preserve rollback and document the contract.** File tracking records root-relative paths for rooted writes so rollback can act through the same confined root. `docs/src/content/docs/setup/cli.md` documents that copied `@include` paths must stay within the workflow destination and that `--dir` must stay within the repository.
+
+### Alternatives Considered
+
+#### Alternative 1: Keep only lexical path validation
+
+Cleaning the target and checking it against the destination before using ordinary file operations is inexpensive and blocks direct `..` traversal. It does not constrain later filesystem operations through symlinks or protect against a path component changing between validation and use. Lexical validation is retained as a first layer, but is insufficient on its own.
 
 #### Alternative 2: Resolve symlinks with `filepath.EvalSymlinks` before writing
 
-Resolve each target and compare it with the resolved destination before writing. This handles existing symlinks, but it leaves a check-then-use window and needs separate handling for dangling links, which do not resolve. Rejected in favor of `os.Root`, which confines operations, including symlink resolution, to the opened directory.
+Resolving each target and comparing it with the destination would detect existing links that escape the destination. It leaves a check-then-use window and requires special handling for dangling links. Rooted operations enforce containment at the point of filesystem access, so this approach was not selected.
 
-#### Alternative 3: Keep warning-and-continue behavior
+#### Alternative 3: Preserve warning-and-continue behavior
 
-Leave the dependency errors as warnings so that `gh aw add` still succeeds with a partial install. Rejected because a skipped include produces a workflow that fails later with a less direct error, and a containment failure should not be silently downgraded.
+The add command could continue to succeed after a required include failed, preserving the previous partial-install behavior. That leaves users with a workflow missing a required dependency and a later, less direct failure. The implementation therefore returns required collection and copy errors; optional includes remain skippable.
 
-#### Alternative 4: Reject any include path containing `..`
+#### Alternative 4: Reject every include path containing `..`
 
-This is simpler to state but stricter than necessary. Once the resolved path is checked for containment, paths such as `sub/../shared.md` that stay inside the destination can be allowed. Rejected as an overly broad syntactic rule.
+A blanket textual rejection would be simple, but would also reject paths such as `sub/../shared.md` whose cleaned destination remains inside the workflow directory. Validating the normalized destination and then confining filesystem operations avoids that unnecessary restriction.
 
-## Consequences
+### Consequences
 
-### Positive
+#### Positive
 
-- Local include writes cannot leave the destination through `..`, absolute paths, or symlinks, including with `--force`.
-- Invalid includes fail the add with an explicit error instead of silently producing a workflow with missing dependencies.
-- Regression tests cover traversal, nested includes, symlinked directories, files, and dangling links, forced overwrites, and a symlinked `.github/workflows`.
+- Local include writes remain within the workflow destination despite traversal attempts or symlinks, including when `--force` is used.
+- Invalid destinations and failures to install required includes return explicit errors rather than silently producing an incomplete workflow.
+- Regression tests cover traversal, nested targets, symlinked directories and files, dangling links, forced overwrites, and a `.github/workflows` symlink that escapes the repository.
 
-### Negative
+#### Negative
 
-- This is a behavior change. Commands that previously printed a warning and succeeded will now return an error, and this may surprise users who relied on the partial-install path.
-- A `--dir` destination reached through a symlink, or located outside the repository, is now rejected.
-- The guarantee depends on `os.Root` semantics from the Go standard library (Go 1.24+). The module targets Go 1.27.4, so the requirement is met, but the containment behavior is tied to that implementation.
-- Validation is split between `resolveWorkflowTargetDir` and `copyIncludeDependenciesFromPackageWithForce`. The two checks must stay in sync as the add flow changes.
+- Commands that previously warned and continued after required include failures now return an error; users relying on partial installation must address the missing dependency.
+- A `--dir` path outside the repository, including one that escapes through a symlink, is rejected.
+- Confinement relies on Go's `os.Root` filesystem semantics (available from Go 1.24); the module's Go 1.27.4 requirement satisfies that API dependency.
+- Validation and rooted operations are split between workflow-target resolution and include copying, so both paths must remain aligned as the add flow changes.
+
+#### Neutral
+
+- Missing optional includes and optional include parsing failures retain their skip behavior; a readable optional file is still copied if its Markdown cannot be parsed for nested includes.
+- `@include` source files continue to be read from the package source; rooted operations apply to the installation destination.

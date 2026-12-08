@@ -209,10 +209,11 @@ func addWorkflowWithTracking(ctx context.Context, resolved *ResolvedWorkflow, tr
 	if err := validateWorkflowSecurity(resolved, opts); err != nil {
 		return err
 	}
-	gitRoot, githubWorkflowsDir, err := resolveWorkflowTargetDir(opts)
+	gitRoot, githubWorkflowsDir, workflowRoot, err := resolveWorkflowTargetRoot(opts)
 	if err != nil {
 		return err
 	}
+	defer workflowRoot.Close()
 
 	// For package manifest entries WorkflowName is derived from the entry's install
 	// destination, so mapped entries install under their declared destination name.
@@ -234,12 +235,20 @@ func addWorkflowWithTracking(ctx context.Context, resolved *ResolvedWorkflow, tr
 	if skip {
 		return nil
 	}
-	if err := fetchWorkflowDependencies(ctx, workflowSpec, sourceInfo, sourceContent, githubWorkflowsDir, tracker, opts); err != nil {
+	if err := fetchWorkflowDependenciesAtRoot(ctx, workflowSpec, sourceInfo, sourceContent, githubWorkflowsDir, workflowRoot, tracker, opts); err != nil {
 		return err
 	}
 
 	destFile := filepath.Join(githubWorkflowsDir, workflowName+".md")
-	fileExists := fileutil.FileExists(destFile)
+	workflowTarget := workflowName + ".md"
+	workflowInfo, statErr := workflowRoot.Lstat(workflowTarget)
+	fileExists := statErr == nil
+	if statErr != nil && !os.IsNotExist(statErr) {
+		return fmt.Errorf("failed to inspect workflow destination %s: %w", destFile, statErr)
+	}
+	if fileExists && workflowInfo.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("invalid workflow destination %q: symlink targets are not allowed", workflowName)
+	}
 	if fileExists && !opts.showInteractiveProgress() {
 		fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Overwriting existing file: "+destFile))
 	}
@@ -250,7 +259,7 @@ func addWorkflowWithTracking(ctx context.Context, resolved *ResolvedWorkflow, tr
 	if err != nil {
 		return err
 	}
-	if err := trackAndWriteWorkflowFile(destFile, content, fileExists, opts, tracker); err != nil {
+	if err := trackAndWriteWorkflowFileAtRoot(destFile, workflowTarget, content, fileExists, workflowRoot, opts, tracker); err != nil {
 		return err
 	}
 	compileAddedWorkflow(ctx, destFile, workflowSpec, githubWorkflowsDir, tracker, opts)

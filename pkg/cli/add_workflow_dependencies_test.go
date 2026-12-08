@@ -101,11 +101,50 @@ func TestAddWorkflowRejectsLocalIncludeTraversal(t *testing.T) {
 func TestResolveWorkflowTargetDirRejectsSymlinkEscape(t *testing.T) {
 	parent := t.TempDir()
 	repo := filepath.Join(parent, "repo")
+	outside := filepath.Join(parent, "outside")
+	outsideWorkflowDir := filepath.Join(outside, "workflows")
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".git"), 0755))
 	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".github"), 0755))
-	require.NoError(t, os.Symlink(parent, filepath.Join(repo, ".github", "workflows")))
+	require.NoError(t, os.Mkdir(outside, 0755))
+	if err := os.Symlink(outsideWorkflowDir, filepath.Join(repo, ".github", "workflows")); err != nil {
+		t.Skipf("symlink creation is unavailable: %v", err)
+	}
 	t.Chdir(repo)
 
 	_, _, err := resolveWorkflowTargetDir(AddOptions{})
-	require.Error(t, err)
+	require.ErrorContains(t, err, "failed to create workflow directory")
+	require.NoDirExists(t, outsideWorkflowDir)
+	require.NoFileExists(t, filepath.Join(outsideWorkflowDir, "workflow.md"))
+}
+
+func TestAddWorkflowKeepsDestinationRootedAfterDirectoryReplacement(t *testing.T) {
+	parent := t.TempDir()
+	repo := filepath.Join(parent, "repo")
+	workflows := filepath.Join(repo, ".github", "workflows")
+	outside := filepath.Join(parent, "outside")
+	require.NoError(t, os.MkdirAll(filepath.Join(repo, ".git"), 0755))
+	require.NoError(t, os.MkdirAll(workflows, 0755))
+	require.NoError(t, os.Mkdir(outside, 0755))
+	outsideFile := filepath.Join(outside, "workflow.md")
+	require.NoError(t, os.WriteFile(outsideFile, []byte("outside original"), 0644))
+	t.Chdir(repo)
+
+	_, targetDir, root, err := resolveWorkflowTargetRoot(AddOptions{})
+	require.NoError(t, err)
+	defer root.Close()
+	movedWorkflows := workflows + "-moved"
+	require.NoError(t, os.Rename(workflows, movedWorkflows))
+	if err := os.Symlink(outside, workflows); err != nil {
+		t.Skipf("symlink creation is unavailable: %v", err)
+	}
+
+	err = trackAndWriteWorkflowFileAtRoot(filepath.Join(targetDir, "workflow.md"), "workflow.md",
+		"inside original directory", false, root, AddOptions{Quiet: true}, nil)
+	require.NoError(t, err)
+	content, err := os.ReadFile(filepath.Join(movedWorkflows, "workflow.md"))
+	require.NoError(t, err)
+	require.Equal(t, "inside original directory", string(content))
+	outsideContent, err := os.ReadFile(outsideFile)
+	require.NoError(t, err)
+	require.Equal(t, "outside original", string(outsideContent))
 }

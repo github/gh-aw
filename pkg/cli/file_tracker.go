@@ -26,6 +26,7 @@ type FileTracker struct {
 	OriginalMode    map[string]os.FileMode
 	gitRoot         string
 	deletedFiles    map[string]bool
+	rootedPaths     map[string]string
 }
 
 // NewFileTracker creates a new file tracker
@@ -63,6 +64,18 @@ func (ft *FileTracker) TrackCreated(filePath string) {
 	ft.CreatedFiles = append(ft.CreatedFiles, absPath)
 }
 
+func (ft *FileTracker) TrackCreatedAtRoot(filePath, rootRelativePath string) error {
+	absPath, err := filepath.Abs(filePath)
+	if err != nil {
+		return err
+	}
+	if err := ft.recordRootedPath(absPath, rootRelativePath); err != nil {
+		return err
+	}
+	ft.CreatedFiles = append(ft.CreatedFiles, absPath)
+	return nil
+}
+
 // TrackModified adds a file to the modified files list and stores its original content
 func (ft *FileTracker) TrackModified(filePath string) {
 	absPath, err := filepath.Abs(filePath)
@@ -81,6 +94,49 @@ func (ft *FileTracker) TrackModified(filePath string) {
 	}
 
 	ft.ModifiedFiles = append(ft.ModifiedFiles, absPath)
+}
+
+func (ft *FileTracker) TrackModifiedAtRoot(filePath string, root *os.Root, rootRelativePath string) error {
+	absPath, err := filepath.Abs(filePath)
+	if err != nil {
+		return err
+	}
+	if _, exists := ft.OriginalContent[absPath]; !exists {
+		content, err := root.ReadFile(rootRelativePath)
+		if err != nil {
+			return err
+		}
+		info, err := root.Stat(rootRelativePath)
+		if err != nil {
+			return err
+		}
+		ft.OriginalContent[absPath] = content
+		ft.OriginalMode[absPath] = info.Mode().Perm()
+		fileTrackerLog.Printf("Tracking modified file through rooted filesystem: %s (stored %d bytes)", absPath, len(content))
+	}
+	if err := ft.recordRootedPath(absPath, rootRelativePath); err != nil {
+		return err
+	}
+	ft.ModifiedFiles = append(ft.ModifiedFiles, absPath)
+	return nil
+}
+
+func (ft *FileTracker) recordRootedPath(absPath, rootRelativePath string) error {
+	if err := ft.ensureGitRoot(); err != nil {
+		return err
+	}
+	relativeToRepo, err := filepath.Rel(ft.gitRoot, absPath)
+	if err != nil || !filepath.IsLocal(relativeToRepo) {
+		return fmt.Errorf("cannot track file outside repository: %s", absPath)
+	}
+	if !filepath.IsLocal(rootRelativePath) {
+		return fmt.Errorf("cannot track non-local rooted path: %s", rootRelativePath)
+	}
+	if ft.rootedPaths == nil {
+		ft.rootedPaths = make(map[string]string)
+	}
+	ft.rootedPaths[absPath] = relativeToRepo
+	return nil
 }
 
 // TrackDeleted keeps a removed file available for rollback and stages tracked deletions.
@@ -179,7 +235,13 @@ func (ft *FileTracker) RollbackCreatedFiles(verbose bool) error {
 	var errors []string
 	for _, file := range ft.CreatedFiles {
 		console.LogVerbose(verbose, "  - Deleting "+file)
-		if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+		var err error
+		if relative, rooted := ft.rootedPaths[file]; rooted {
+			err = ft.removeRootedPath(relative)
+		} else {
+			err = os.Remove(file)
+		}
+		if err != nil && !os.IsNotExist(err) {
 			fileTrackerLog.Printf("Failed to delete %s: %v", file, err)
 			errors = append(errors, fmt.Sprintf("failed to delete %s: %v", file, err))
 		}
@@ -207,16 +269,7 @@ func (ft *FileTracker) RollbackModifiedFiles(verbose bool) error {
 
 		// Restore original content if we have it
 		if originalContent, exists := ft.OriginalContent[file]; exists {
-			// Use owner-only read/write permissions (0600) for security best practices
-			var err error
-			if mode := ft.OriginalMode[file]; mode != 0 {
-				err = ft.restoreFileWithParents(file, originalContent, mode)
-			} else {
-				err = os.WriteFile(file, originalContent, constants.FilePermSensitive)
-				if os.IsNotExist(err) {
-					err = ft.restoreFileWithParents(file, originalContent, 0)
-				}
-			}
+			err := ft.restoreFileWithParents(file, originalContent, ft.OriginalMode[file])
 			if err != nil {
 				errors = append(errors, fmt.Sprintf("failed to restore %s: %v", file, err))
 			}
@@ -232,6 +285,18 @@ func (ft *FileTracker) RollbackModifiedFiles(verbose bool) error {
 	}
 
 	return nil
+}
+
+func (ft *FileTracker) removeRootedPath(relative string) error {
+	if err := ft.ensureGitRoot(); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(ft.gitRoot)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return root.Remove(relative)
 }
 
 func (ft *FileTracker) restoreFileWithParents(file string, content []byte, mode os.FileMode) error {

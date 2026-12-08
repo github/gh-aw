@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"os"
@@ -44,9 +43,12 @@ func collectLocalIncludeDependencies(content, packagePath string, verbose bool) 
 // collectLocalIncludeDependenciesRecursive recursively processes @include directives in package content
 func collectLocalIncludeDependenciesRecursive(content, baseDir string, dependencies *[]IncludeDependency, seen map[string]struct {
 }, verbose bool) error {
-	scanner := bufio.NewScanner(strings.NewReader(content))
-	for scanner.Scan() {
-		line := scanner.Text()
+	return collectLocalIncludeDependenciesAtRoot(content, baseDir, baseDir, dependencies, seen, verbose)
+}
+
+func collectLocalIncludeDependenciesAtRoot(content, rootSourceDir, currentSourceDir string, dependencies *[]IncludeDependency, seen map[string]struct {
+}, verbose bool) error {
+	for line := range strings.SplitSeq(content, "\n") {
 		if matches := includePattern.FindStringSubmatch(line); matches != nil {
 			isOptional := matches[1] == "?"
 			includePath := strings.TrimSpace(matches[2])
@@ -60,78 +62,96 @@ func collectLocalIncludeDependenciesRecursive(content, baseDir string, dependenc
 				filePath = includePath
 			}
 
-			// Resolve the full source path relative to base directory
-			fullSourcePath := filepath.Join(baseDir, filePath)
+			// Resolve each include relative to the file that contains it.
+			fullSourcePath := filepath.Clean(filepath.Join(currentSourceDir, filePath))
 
 			// Skip if we've already processed this file
 			if setutil.Contains(seen, fullSourcePath) {
 				continue
 			}
-			seen[fullSourcePath] = struct {
-			}{}
 
-			// Add dependency
+			targetPath, err := filepath.Rel(rootSourceDir, fullSourcePath)
+			if err != nil {
+				return fmt.Errorf("failed to resolve include target %s relative to %s: %w", fullSourcePath, rootSourceDir, err)
+			}
+
+			// Preserve the include's path relative to the workflow's source directory.
 			dep := IncludeDependency{
 				SourcePath: fullSourcePath,
-				TargetPath: filePath, // Keep relative path for target
+				TargetPath: targetPath,
 				IsOptional: isOptional,
 			}
 			*dependencies = append(*dependencies, dep)
 
 			if verbose {
-				fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Found include dependency: %s -> %s", fullSourcePath, filePath)))
+				fmt.Fprintln(os.Stderr, console.FormatInfoMessage(fmt.Sprintf("Found include dependency: %s -> %s", fullSourcePath, targetPath)))
 			}
 
 			// Read the included file and process its includes recursively
 			includedContent, err := os.ReadFile(fullSourcePath)
 			if err != nil {
+				if isOptional {
+					continue
+				}
 				if verbose {
 					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Could not read include file %s: %v", fullSourcePath, err)))
 				}
-				continue
+				return fmt.Errorf("could not read required include file %s: %w", fullSourcePath, err)
 			}
 
 			// Extract markdown content from the included file
 			markdownContent, err := parser.ExtractMarkdownContent(string(includedContent))
 			if err != nil {
+				if isOptional {
+					continue
+				}
 				if verbose {
 					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Could not extract markdown from %s: %v", fullSourcePath, err)))
 				}
-				continue
+				return fmt.Errorf("could not extract markdown from required include file %s: %w", fullSourcePath, err)
 			}
+
+			seen[fullSourcePath] = struct{}{}
 
 			// Recursively process includes in the included file
 			includedDir := filepath.Dir(fullSourcePath)
-			if err := collectLocalIncludeDependenciesRecursive(markdownContent, includedDir, dependencies, seen, verbose); err != nil {
-				if verbose {
-					fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Error processing includes in %s: %v", fullSourcePath, err)))
-				}
+			if err := collectLocalIncludeDependenciesAtRoot(markdownContent, rootSourceDir, includedDir, dependencies, seen, verbose); err != nil {
+				return fmt.Errorf("failed to process includes in %s: %w", fullSourcePath, err)
 			}
 		}
 	}
-
-	return scanner.Err()
+	return nil
 }
 
 // copyIncludeDependenciesFromPackageWithForce copies include dependencies from package filesystem with force option
 func copyIncludeDependenciesFromPackageWithForce(dependencies []IncludeDependency, githubWorkflowsDir string, verbose bool, force bool, tracker *FileTracker) error {
+	root, err := os.OpenRoot(githubWorkflowsDir)
+	if err != nil {
+		return fmt.Errorf("failed to open workflow directory %s: %w", githubWorkflowsDir, err)
+	}
+	defer root.Close()
+	return copyIncludeDependenciesFromPackageWithForceAtRoot(dependencies, githubWorkflowsDir, root, verbose, force, tracker)
+}
+
+func copyIncludeDependenciesFromPackageWithForceAtRoot(dependencies []IncludeDependency, githubWorkflowsDir string, root *os.Root, verbose bool, force bool, tracker *FileTracker) error {
 	packagesLog.Printf("Copying %d include dependencies to %s (force=%t)", len(dependencies), githubWorkflowsDir, force)
-	for _, dep := range dependencies {
-		if !filepath.IsLocal(dep.TargetPath) {
+	normalizedDependencies := make([]IncludeDependency, len(dependencies))
+	for i, dep := range dependencies {
+		if dep.TargetPath == "" {
+			return fmt.Errorf("invalid include target %q: path must be relative to the workflow directory", dep.TargetPath)
+		}
+		dep.TargetPath = filepath.Clean(dep.TargetPath)
+		if dep.TargetPath == "." || !filepath.IsLocal(dep.TargetPath) {
 			return fmt.Errorf("invalid include target %q: path must be relative to the workflow directory", dep.TargetPath)
 		}
 		targetPath := filepath.Join(githubWorkflowsDir, dep.TargetPath)
 		if err := fileutil.ValidatePathWithinBase(githubWorkflowsDir, targetPath); err != nil {
 			return fmt.Errorf("invalid include target %q: %w", dep.TargetPath, err)
 		}
+		normalizedDependencies[i] = dep
 	}
 
-	root, err := os.OpenRoot(githubWorkflowsDir)
-	if err != nil {
-		return fmt.Errorf("failed to open workflow directory %s: %w", githubWorkflowsDir, err)
-	}
-	defer root.Close()
-	for _, dep := range dependencies {
+	for _, dep := range normalizedDependencies {
 		// Create the target path in .github/workflows
 		targetPath := filepath.Join(githubWorkflowsDir, dep.TargetPath)
 
@@ -151,14 +171,23 @@ func copyIncludeDependenciesFromPackageWithForce(dependencies []IncludeDependenc
 				}
 				continue
 			}
-			fmt.Fprintln(os.Stderr, console.FormatWarningMessage(fmt.Sprintf("Failed to read include file %s: %v", dep.SourcePath, err)))
-			continue
+			return fmt.Errorf("failed to read required include file %s: %w", dep.SourcePath, err)
 		}
 
 		// Check if target file already exists
-		fileExists := false
-		if existingContent, err := root.ReadFile(dep.TargetPath); err == nil {
-			fileExists = true
+		info, err := root.Lstat(dep.TargetPath)
+		fileExists := err == nil
+		if err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("failed to inspect include file %s: %w", targetPath, err)
+		}
+		if fileExists && info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("failed to inspect include file %s: symlink targets are not allowed", targetPath)
+		}
+		if fileExists {
+			existingContent, err := root.ReadFile(dep.TargetPath)
+			if err != nil {
+				return fmt.Errorf("failed to read existing include file %s: %w", targetPath, err)
+			}
 			// File exists, compare contents
 			if bytes.Equal(existingContent, sourceContent) {
 				// Contents are the same, skip
@@ -176,21 +205,21 @@ func copyIncludeDependenciesFromPackageWithForce(dependencies []IncludeDependenc
 
 			// Force is enabled, overwrite
 			fmt.Fprintln(os.Stderr, console.FormatInfoMessage("Overwriting existing include file: "+dep.TargetPath))
-		} else if !os.IsNotExist(err) {
-			return fmt.Errorf("failed to inspect include file %s: %w", targetPath, err)
 		}
 
-		if tracker != nil && fileExists {
-			tracker.TrackModified(targetPath)
+		if tracker != nil {
+			if fileExists {
+				if err := tracker.TrackModifiedAtRoot(targetPath, root, dep.TargetPath); err != nil {
+					return fmt.Errorf("failed to track existing include file %s: %w", targetPath, err)
+				}
+			} else if err := tracker.TrackCreatedAtRoot(targetPath, dep.TargetPath); err != nil {
+				return fmt.Errorf("failed to track new include file %s: %w", targetPath, err)
+			}
 		}
 
 		// Write through the rooted filesystem so symlinks cannot escape the target directory.
 		if err := root.WriteFile(dep.TargetPath, sourceContent, constants.FilePermPublic); err != nil {
 			return fmt.Errorf("failed to write include file %s: %w", targetPath, err)
-		}
-
-		if tracker != nil && !fileExists {
-			tracker.TrackCreated(targetPath)
 		}
 
 		if verbose {
