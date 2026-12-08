@@ -132,7 +132,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 - `.github/skills/cracktro/tts/`: the voice generator (`voice.mjs`, `voice.py`, `voice.json`, `personas.md`, `voices/` reference clips); see `voice.md`.
 - `docs/tests/talk.spec.ts`: Playwright tests of the deck, runtime, parser and built JSON-LD against `slides.md`.
 - Skill folder, everything `gh skill install` ships (run from the checkout root; paths resolve from `.github/cracktro.md` via `build/layout.js`):
-  - `engine.mjs`: verifies and stages the pinned v0.0.3 runtime, types, PDF writer, fonts and mascot avatars. `engine/` and the generated files in the deck are not tracked. Mona Sans for the gh-aw talk still comes from `docs/public/fonts/`.
+  - `engine.mjs`: verifies and stages the pinned v0.0.3 runtime, types, PDF writer, fonts and mascot avatars into an immutable `.engine-releases/<revision>/`, then updates the local `engine` link. `engine`, `.engine-releases/` and the generated files in the deck are not tracked. Mona Sans for the gh-aw talk still comes from `docs/public/fonts/`.
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
   - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: shared data and evidence helpers (per-slide plans live beside the layout's `slides`); `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).

@@ -206,7 +206,8 @@ test-inline-*.lock.yml
 !docs/public/.well-known/ai.txt
 !.github/workflows/requirements-agentrx.txt
 # Generated from the pinned Cracktro release (engine.mjs).
-/.github/skills/cracktro/engine/
+/.github/skills/cracktro/engine
+/.github/skills/cracktro/.engine-*
 /docs/public/cracktro/runtime.js
 /docs/public/cracktro/runtime.d.ts
 /docs/public/cracktro/pdf.js

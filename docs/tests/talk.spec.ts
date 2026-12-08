@@ -2489,7 +2489,7 @@ test.describe("reusable runtime", () => {
           rowBubbles: rows.el.querySelectorAll(".cw-b").length,
           rowBoxes: rows.el.querySelectorAll(".cw-box").length,
         },
-        hist: { start, first, keys, atEnd, play, all, label: hist.el.getAttribute("aria-label"), who: hist.el.querySelector(".hs-who")?.textContent, rising: progress[0] === 0 && Math.max(...(cr - progress)) === 1 },
+        hist: { start, first, keys, atEnd, play, all, label: hist.el.getAttribute("aria-label"), who: hist.el.querySelector(".hs-who")?.textContent, rising: progress[0] === 0 && Math.max(...progress) === 1 },
         grid,
         mid,
         before,

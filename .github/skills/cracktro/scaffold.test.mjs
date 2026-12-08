@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { runInNewContext } from "node:vm";
-import { ENGINE, ENGINE_DIR } from "./engine.mjs";
+import { ENGINE, ENGINE_DIR, stageEngine } from "./engine.mjs";
 import { LAYOUT, loaderBody, loaderHead, readLayout, starterDeck, starterIndex, starterSlides, syncMeta, syncPeopleMeta } from "./scaffold.mjs";
 import { loadLayout } from "./build/layout.js";
 import { parseSlides } from "./build/slides.js";
@@ -59,6 +59,86 @@ test("scaffold writes a valid starter deck and keeps existing talk files", () =>
   assert.match(run(), /new: none/);
   assert.equal(readFileSync(join(dir, "deck/deck.js"), "utf8"), "// my talk\n");
   assert.equal(parseSlides(starterSlides("Talk"))[0].heading, "Talk");
+});
+
+const ENGINE_MJS = fileURLToPath(new URL("./engine.mjs", import.meta.url));
+const FAKE_FILES = ["runtime.js", "fonts/x.woff"];
+const fakeFill = tag => dir => {
+  for (const file of FAKE_FILES) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), tag.repeat(1 << 16));
+  }
+};
+const assertEngine = (root, revision, tag) => {
+  assert.ok(lstatSync(join(root, "engine")).isSymbolicLink());
+  assert.equal(realpathSync(join(root, "engine")), realpathSync(join(root, ".engine-releases", revision)));
+  const stamps = readdirSync(join(root, "engine")).filter(name => name.startsWith(".release-"));
+  assert.deepEqual(stamps, [`.release-${revision}`]);
+  for (const file of FAKE_FILES) assert.equal(readFileSync(join(root, "engine", file), "utf8"), tag.repeat(1 << 16), file);
+  const leftovers = readdirSync(root).filter(name => name.startsWith(".engine-") && name !== ".engine-releases");
+  assert.deepEqual(leftovers, []);
+};
+
+test("concurrent engine staging publishes one complete release and migrates the legacy directory", { skip: process.platform === "win32" }, async t => {
+  const root = mkdtempSync(join(tmpdir(), "cracktro-engine-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const A = "a".repeat(40);
+  // Legacy layout: a real engine/ directory whose stamp claims A but whose files are stale.
+  mkdirSync(join(root, "engine", "fonts"), { recursive: true });
+  writeFileSync(join(root, "engine", `.release-${A}`), "");
+  for (const file of FAKE_FILES) writeFileSync(join(root, "engine", file), "stale");
+  const script = `import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { stageEngine } from ${JSON.stringify(pathToFileURL(ENGINE_MJS).href)};
+const files = ${JSON.stringify(FAKE_FILES)};
+process.stdout.write(stageEngine(process.argv[1], ${JSON.stringify(A)}, dir => {
+  for (const f of files) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    writeFileSync(join(dir, f), "A".repeat(1 << 16));
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+}, files));`;
+  const run = () => new Promise((done, fail) => execFile("node", ["--input-type=module", "-e", script, root], (err, out, errOut) => (err ? fail(new Error(errOut || err.message)) : done(out))));
+  const outs = await Promise.all(Array.from({ length: 8 }, run));
+  assert.equal(new Set(outs).size, 1);
+  assertEngine(root, A, "A");
+  assert.deepEqual(readdirSync(join(root, ".engine-releases")), [A]);
+});
+
+test("switching engine pins A -> B -> A never reuses another revision's files", t => {
+  const root = mkdtempSync(join(tmpdir(), "cracktro-engine-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const A = "a".repeat(40);
+  const B = "b".repeat(40);
+  const fills = [];
+  const fill = tag => dir => {
+    fills.push(tag);
+    fakeFill(tag)(dir);
+  };
+  const stage = (revision, tag) => stageEngine(root, revision, fill(tag), FAKE_FILES);
+  const engineA = stage(A, "A");
+  assertEngine(root, A, "A");
+  stage(A, "A");
+  assert.deepEqual(fills, ["A"], "a complete release is reused for the same pin");
+  stage(B, "B");
+  assertEngine(root, B, "B");
+  for (const file of FAKE_FILES) assert.equal(readFileSync(join(engineA, file), "utf8"), "A".repeat(1 << 16), file);
+  assert.equal(stage(A, "A"), engineA);
+  assertEngine(root, A, "A");
+  assert.deepEqual(fills, ["A", "B"], "rolling back reuses only A's own complete cache");
+});
+
+test("an incomplete install leaves the current engine intact and can be retried", t => {
+  const root = mkdtempSync(join(tmpdir(), "cracktro-engine-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const A = "a".repeat(40);
+  const B = "b".repeat(40);
+  stageEngine(root, A, fakeFill("A"), FAKE_FILES);
+  assert.throws(() => stageEngine(root, B, dir => writeFileSync(join(dir, FAKE_FILES[0]), "partial"), FAKE_FILES), /did not stage all required files/);
+  assertEngine(root, A, "A");
+  assert.deepEqual(readdirSync(join(root, ".engine-releases")), [A]);
+  stageEngine(root, B, fakeFill("B"), FAKE_FILES);
+  assertEngine(root, B, "B");
 });
 
 test("scaffold defaults the starter title to the repository name", () => {
