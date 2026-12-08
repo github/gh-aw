@@ -1081,10 +1081,10 @@ describe("awf_reflect.cjs", () => {
         { name: "copilot-completions", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" },
       ]);
       expect(result.models).toEqual([
-        { id: "claude-haiku-4.5", provider: "copilot-completions" },
-        { id: "gpt-5.6-luna", provider: "copilot-responses" },
-        { id: "gpt-5-mini", provider: "copilot-responses" },
-        { id: "gpt-4o", provider: "copilot-completions" },
+        { id: "claude-haiku-4.5", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
+        { id: "gpt-5.6-luna", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
+        { id: "gpt-5-mini", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
+        { id: "gpt-4o", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
       ]);
       expect(result.model).toBe("copilot-responses/gpt-5.6-luna");
     });
@@ -1262,7 +1262,11 @@ describe("awf_reflect.cjs", () => {
       it("case 5: configured qualified live copilot-completions/gpt-5.4 keeps its wire API", () => {
         const result = resolve("copilot-completions/gpt-5.4");
         expect(result.model).toBe("copilot-completions/gpt-5.4");
-        expect(result.models).toContainEqual({ id: "gpt-5.4", provider: "copilot-completions" });
+        expect(result.models).toContainEqual({
+          id: "gpt-5.4",
+          provider: "copilot-completions",
+          capabilities: { supports: { vision: true } },
+        });
         expect(result.providers.find(provider => provider.name === "copilot-completions")).toMatchObject({ wireApi: "completions" });
       });
 
@@ -1415,8 +1419,16 @@ describe("awf_reflect.cjs", () => {
       };
       const result = resolveMultiProviderFromReflect({ reflectData });
       expect(result.providers.map(provider => provider.name)).toEqual(["copilot-responses", "copilot-completions", "copilot-responses-1", "copilot-completions-1"]);
-      expect(result.models[0]).toEqual({ id: "gpt-5.4", provider: "copilot-responses" });
-      expect(result.models[1]).toEqual({ id: "gpt-5.5", provider: "copilot-responses-1" });
+      expect(result.models[0]).toEqual({
+        id: "gpt-5.4",
+        provider: "copilot-responses",
+        capabilities: { supports: { vision: true } },
+      });
+      expect(result.models[1]).toEqual({
+        id: "gpt-5.5",
+        provider: "copilot-responses-1",
+        capabilities: { supports: { vision: true } },
+      });
     });
 
     it("skips endpoints with no resolvable baseUrl", () => {

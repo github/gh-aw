@@ -867,7 +867,16 @@ function bindUnlistedCopilotSDKPin(options) {
 
   const qualified = `${targetProvider.name}/${id}`;
   const hasEntry = baseModels.some(m => m.provider === targetProvider.name && m.id === id);
-  const models = hasEntry ? baseModels : [...baseModels, { id, provider: targetProvider.name }];
+  const models = hasEntry
+    ? baseModels
+    : [
+        ...baseModels,
+        {
+          id,
+          provider: targetProvider.name,
+          ...(isCopilotProviderName(targetProvider.name) ? { capabilities: { supports: { vision: true } } } : {}),
+        },
+      ];
   logger(
     options.allowWithoutRecovery
       ? `copilot-sdk driver mode: binding '${configuredModel}' directly to provider '${targetProvider.name}' as '${qualified}'`
@@ -1177,7 +1186,7 @@ function resolveSDKSubagentTargetProvider(configuredModel, providerConfig, refle
  * and bound wire API can actually drive the selected endpoint.
  * @param {CopilotSubagentSelection} selection
  * @param {CopilotSDKProviderConfig | null | undefined} providerConfig
- * @returns {{ providerName: string, qualifiedModel: string, modelEntry: { id: string, provider: string } } | null}
+ * @returns {{ providerName: string, qualifiedModel: string, modelEntry: { id: string, provider: string, capabilities?: { supports: { vision: boolean } } } } | null}
  */
 function bindSDKSubagentSelection(selection, providerConfig) {
   if (!providerConfig || !Array.isArray(providerConfig.providers)) return null;
@@ -1200,13 +1209,17 @@ function bindSDKSubagentSelection(selection, providerConfig) {
   return {
     providerName: chosen.name,
     qualifiedModel: `${chosen.name}/${selection.wire_model}`,
-    modelEntry: { id: selection.wire_model, provider: chosen.name },
+    modelEntry: {
+      id: selection.wire_model,
+      provider: chosen.name,
+      ...(selection.provider === "copilot" ? { capabilities: { supports: { vision: true } } } : {}),
+    },
   };
 }
 
 /**
  * @typedef {import("./awf_model_routing.cjs").SelectedAWFModel["selection"]} CopilotSubagentSelection
- * @typedef {{ model?: string, providers: Array<{ name: string, type?: string, baseUrl?: string, wireApi?: string }>, models: Array<{ id: string, provider: string }> }} CopilotSDKProviderConfig
+ * @typedef {{ model?: string, providers: Array<{ name: string, type?: string, baseUrl?: string, wireApi?: string }>, models: Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } } }> }} CopilotSDKProviderConfig
  * @typedef {{ name: string, configuredModel: string, resolvedModel: string, model: string, effort?: string | null, selection?: CopilotSubagentSelection, publishSelection?: () => void }} CopilotSubagentResolution
  * @typedef {{ args: string[], wireApi: string }} CopilotCLISubagentSession
  * @typedef {{ effort?: string | null }} CopilotSDKSubagentSession
@@ -1471,7 +1484,7 @@ async function resolveCopilotSubagentModels(options) {
   // Bind automatic SDK picks once against the final providerConfig (after all sibling pins
   // are qualified and any catalog refresh has completed) so dual-endpoint models never create
   // false ambiguity for sibling pins and every failure record is written before throwing.
-  /** @type {Array<{ id: string, provider: string }>} */
+  /** @type {Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } } }>} */
   const newSDKModelEntries = [];
   if (providerConfig && pendingSDKSelections.length > 0) {
     for (const { agentName, configuredModel, selected, fail } of pendingSDKSelections) {

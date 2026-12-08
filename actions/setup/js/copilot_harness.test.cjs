@@ -6313,8 +6313,8 @@ process.stdout.write("done\\n");`
     );
     expect(session.inference.models).toEqual(
       expect.arrayContaining([
-        { id: "gpt-5.6-luna", provider: "copilot-responses" },
-        { id: "claude-haiku-4.5", provider: "copilot-completions" },
+        { id: "gpt-5.6-luna", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
+        { id: "claude-haiku-4.5", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
       ])
     );
     const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));
@@ -6402,8 +6402,8 @@ process.stdout.write("done\\n");`
     const session = await captureHarnessSDKSession(run);
     expect(session.inference.models).toEqual(
       expect.arrayContaining([
-        { id: "gpt-5.3-codex", provider: "copilot-responses" },
-        { id: "gpt-5.3-codex", provider: "copilot-completions" },
+        { id: "gpt-5.3-codex", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
+        { id: "gpt-5.3-codex", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
       ])
     );
     const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));
@@ -6591,7 +6591,11 @@ process.stdout.write("done\\n");`
       logger: () => {},
     });
     expect(resolutions[0].model).toBe("copilot-responses-1/gpt-5.3-codex");
-    expect(providerConfig.models).toContainEqual({ id: "gpt-5.3-codex", provider: "copilot-responses-1" });
+    expect(providerConfig.models).toContainEqual({
+      id: "gpt-5.3-codex",
+      provider: "copilot-responses-1",
+      capabilities: { supports: { vision: true } },
+    });
 
     // Unlisted model across two distinct endpoints is ambiguous and fails closed.
     await expect(
@@ -6899,7 +6903,11 @@ describe("Copilot non-routed AWF POST /select-model and unlisted-pin recovery ha
       logger: () => {},
     });
     expect(handedOff.model).toBe("copilot-completions/retired-model");
-    expect(handedOff.models).toContainEqual({ id: "retired-model", provider: "copilot-completions" });
+    expect(handedOff.models).toContainEqual({
+      id: "retired-model",
+      provider: "copilot-completions",
+      capabilities: { supports: { vision: true } },
+    });
 
     // Unlisted native OpenAI pin with explicit wireApi carries wireApi into the SDK provider entry.
     const openaiReflect = {

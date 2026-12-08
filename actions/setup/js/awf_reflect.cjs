@@ -932,7 +932,7 @@ function resolveOpenAICompatibleEndpointFromReflect(options) {
  * @returns {{
  *   model: string,
  *   providers: Array<{ name: string, type: "openai" | "azure" | "anthropic", baseUrl: string, wireApi?: "completions" | "responses" }>,
- *   models: Array<{ id: string, provider: string }>,
+ *   models: Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } } }>,
  *   configuredModelNotFound?: boolean,
  * } | null}
  */
@@ -957,7 +957,7 @@ function resolveMultiProviderFromReflect(options) {
 
   /** @type {Array<{ name: string, type: "openai" | "azure" | "anthropic", baseUrl: string, wireApi?: "completions" | "responses" }>} */
   const providers = [];
-  /** @type {Array<{ id: string, provider: string }>} */
+  /** @type {Array<{ id: string, provider: string, capabilities?: { supports: { vision: boolean } } }>} */
   const models = [];
 
   // Track used provider names to avoid duplicates when multiple endpoints share the same
@@ -1031,7 +1031,7 @@ function resolveMultiProviderFromReflect(options) {
           }
           mappedConfiguredModel = `copilot-${wireApi}${suffix}/${modelId}`;
         }
-        models.push({ id: modelId, provider: `copilot-${wireApi}${suffix}` });
+        models.push({ id: modelId, provider: `copilot-${wireApi}${suffix}`, capabilities: { supports: { vision: true } } });
       }
       logger(`sdk-mode(multi): split provider="${providerName}" into responses/completions modelCount=${endpointModels.length} baseUrl="${baseUrl}"`);
       continue;
