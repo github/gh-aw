@@ -1,7 +1,75 @@
 {
-  "generated_at": "2026-11-30T12:27:16Z",
-  "run_id": "46417857571",
-  "report": "pr-triage-report.md",
-  "status": "no_eligible_prs",
-  "eligible_total": 0
+  "summary": {
+    "repository": "github/gh-aw",
+    "run_id": "48001904944",
+    "generated_at": "2026-12-08T06:30:38Z",
+    "eligible_prs": 3,
+    "category_distribution": {
+      "bug": 1,
+      "docs": 2,
+      "feature": 0,
+      "test": 0,
+      "formatting": 0,
+      "chore": 0,
+      "refactor": 0
+    },
+    "risk_distribution": {
+      "high": 1,
+      "medium": 0,
+      "low": 2
+    },
+    "priority_distribution": {
+      "high": 1,
+      "medium": 0,
+      "low": 2
+    },
+    "action_distribution": {
+      "auto_merge": 1,
+      "fast_track": 1,
+      "batch_review": 1,
+      "defer": 0,
+      "close": 0
+    }
+  },
+  "top_priority_prs": [
+    {
+      "item_number": 85794,
+      "title": "fix(cli): cap response body size for GitHub API and Go proxy reads",
+      "score": 78,
+      "risk": "high",
+      "action": "fast_track"
+    },
+    {
+      "item_number": 85770,
+      "title": "[docs] Update Astro dependencies - 2026-12-08",
+      "score": 34,
+      "risk": "low",
+      "action": "batch_review"
+    },
+    {
+      "item_number": 85761,
+      "title": "[community] Update community contributions in README",
+      "score": 28,
+      "risk": "low",
+      "action": "auto_merge"
+    }
+  ],
+  "auto_merge_candidates": [
+    85761
+  ],
+  "fast_track_items": [
+    85794
+  ],
+  "batch_opportunities": [],
+  "close_candidates": [],
+  "key_trends": [
+    "Most eligible agent PRs were docs- or metadata-only updates.",
+    "One security-adjacent bug fix is a clear high-priority candidate due to memory exhaustion risk in response handling.",
+    "No stale or superseded PRs appeared in the eligible window."
+  ],
+  "next_actions": [
+    "Review PR #85794 promptly and confirm the memory guard is enforced across all affected HTTP clients.",
+    "Keep docs automation PRs in the regular batch stream unless maintainers want expedited review.",
+    "Continue to monitor for new app/github-copilot PRs after the cooldown window."
+  ]
 }
