@@ -767,8 +767,9 @@ httpx2==2.16.2 \
     --hash=sha256:f05c13aade4c45dbf1c9060647a1058f0acad62398fad96e741269edb33d46f5
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten' \
     --hash=sha256:cb916b707601e69a07721aabc8f3f6659be3a6893bc1ff5c6f9e02241df2da32
-huggingface-hub==1.33.0 \
-    --hash=sha256:04e434b06e100eddbce9a6e817d72693a7884b10a79bd67ab48080d5c07eb899
+huggingface-hub==2.6.0 \
+    --hash=sha256:791b73d55fb6f9a9472398f85d95497934d4c9edf22ac100dbd6053ba5fa6dcb \
+    --hash=sha256:d3b9bd106a477dc45cff89c2dff8877ea5bb6938c0b8427dba02a8a7f6fcbe79
 hyperframe==6.1.0 \
     --hash=sha256:b03380493a519fce58ea5af42e4a42317bf9bd425596f7a0835ffce80f1a42e5
 idna==3.20 \
