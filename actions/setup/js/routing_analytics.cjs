@@ -253,15 +253,22 @@ function matchesDeclaredSubAgent(requested, provider, declarations) {
  * AWF's per-request routing records by request ID. Conflicting records for one
  * request are ambiguous and map to null.
  * @param {unknown[]} routing firewall.model_routing records
+ * @param {{pairEvidence?: boolean}} [options] check the additional fields used to observe and report served pairs
  * @returns {Map<string, Record<string, any> | null>}
  */
-function routedRequests(routing) {
+function routedRequests(routing, { pairEvidence = false } = {}) {
   /** @type {Map<string, Record<string, any> | null>} */
   const requests = new Map();
   for (const record of routing) {
     if (!isObject(record) || record.stage !== "request" || typeof record.request_id !== "string" || !record.request_id) continue;
     const previous = requests.get(record.request_id);
-    requests.set(record.request_id, previous === undefined || (previous && previous.routed === record.routed && previous.requested_model === record.requested_model) ? record : null);
+    const agrees =
+      previous &&
+      previous.routed === record.routed &&
+      previous.requested_model === record.requested_model &&
+      (!pairEvidence ||
+        (Boolean(previous.model_fallback) === Boolean(record.model_fallback) && ["provider", "requested_effort", "purpose", "outcome", "status", "error_source"].every(field => (previous[field] ?? null) === (record[field] ?? null))));
+    requests.set(record.request_id, previous === undefined || agrees ? record : null);
   }
   return requests;
 }
@@ -281,6 +288,30 @@ function attributeRequest(route, provider, subAgentModels) {
   const declared = typeof requested === "string" && matchesDeclaredSubAgent(requested, route?.provider ?? provider, subAgentModels);
   if (route?.routed === "deviated") return declared ? "subagent" : "deviated";
   return route?.routed === "as_selected" && !declared ? "main" : "unattributed";
+}
+
+/**
+ * A usage record can contradict what AWF observed on the incoming request,
+ * for example when recovery sends the request to a different model.
+ * @param {Record<string, any>} route
+ * @param {Record<string, any>} usage
+ */
+function usageConflictsWithRequest(route, usage) {
+  if (isObject(usage.model_fallback)) return true;
+  if (route.provider && usage.provider && route.provider !== usage.provider) return true;
+  if (!route.requested_model || !usage.model) return false;
+  if (!isModelIdentifier(route.requested_model) || !isModelIdentifier(usage.model)) return true;
+  const provider = route.provider ?? usage.provider;
+  const namespace = provider === "copilot" ? "github-copilot" : provider;
+  const prefix = provider === "copilot" || NATIVE_ROUTING_PROVIDERS.has(provider) ? `${namespace}/` : "";
+  const requested = route.requested_model.toLowerCase();
+  const served = usage.model.toLowerCase();
+  if (requested === served) return false;
+  // AWF uses wire IDs; usage may qualify the provider or report the dated snapshot behind a base ID.
+  const wire = prefix && requested.startsWith(prefix) ? requested.slice(prefix.length) : requested;
+  const actual = prefix && served.startsWith(prefix) ? served.slice(prefix.length) : served;
+  const snapshot = /-(?:20\d{2}-\d{2}-\d{2}|20\d{6})$/;
+  return wire !== actual && (snapshot.test(wire) || wire !== actual.replace(snapshot, ""));
 }
 
 /** @param {unknown} value @returns {number | undefined} */
@@ -380,5 +411,6 @@ module.exports = {
   matchesDeclaredSubAgent,
   routedRequests,
   attributeRequest,
+  usageConflictsWithRequest,
   estimateBaseline,
 };

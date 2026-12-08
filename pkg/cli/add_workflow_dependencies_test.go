@@ -40,8 +40,11 @@ func TestFetchWorkflowDependencies_UsesResolvedCommitWithoutChangingSourceRef(t 
 		RepoSpec:     RepoSpec{RepoSlug: "owner/repo", Version: "main"},
 		WorkflowPath: ".github/workflows/triage.md",
 	}
-	err := fetchWorkflowDependencies(context.Background(), spec, &FetchedWorkflow{CommitSHA: resolvedSHA},
-		[]byte("---\nimports:\n  - shared/helper.md\n---\n# Triage\n"), dir, nil, AddOptions{})
+	root, err := os.OpenRoot(dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, root.Close()) })
+	err = fetchWorkflowDependenciesAtRoot(context.Background(), spec, &FetchedWorkflow{CommitSHA: resolvedSHA},
+		[]byte("---\nimports:\n  - shared/helper.md\n---\n# Triage\n"), dir, root, nil, AddOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, "main", spec.Version, "dependency pinning must preserve the branch-tracking source ref")
 	assert.Equal(t, []string{
@@ -98,7 +101,7 @@ func TestAddWorkflowRejectsLocalIncludeTraversal(t *testing.T) {
 	}
 }
 
-func TestResolveWorkflowTargetDirRejectsSymlinkEscape(t *testing.T) {
+func TestResolveWorkflowTargetRootRejectsSymlinkEscape(t *testing.T) {
 	parent := t.TempDir()
 	repo := filepath.Join(parent, "repo")
 	outside := filepath.Join(parent, "outside")
@@ -111,7 +114,10 @@ func TestResolveWorkflowTargetDirRejectsSymlinkEscape(t *testing.T) {
 	}
 	t.Chdir(repo)
 
-	_, _, err := resolveWorkflowTargetDir(AddOptions{})
+	_, _, root, err := resolveWorkflowTargetRoot(AddOptions{})
+	if root != nil {
+		t.Cleanup(func() { require.NoError(t, root.Close()) })
+	}
 	require.ErrorContains(t, err, "failed to create workflow directory")
 	require.NoDirExists(t, outsideWorkflowDir)
 	require.NoFileExists(t, filepath.Join(outsideWorkflowDir, "workflow.md"))

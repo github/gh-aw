@@ -65,6 +65,46 @@ describe("routedRun", () => {
     const claude = fixtures.runDir(routedClaude.id);
     expect(routedRun({ tokenUsage: proxyRecords(claude, "token-usage.jsonl"), routing: proxyRecords(claude, "model-routing.jsonl") })).toEqual({ routed: true, started: false, pair: "unknown", statuses: [] });
   });
+
+  it("counts endpoint-only telemetry as selected even when its model matches a sub-agent declaration", () => {
+    const selection = { stage: "selection", provider: "anthropic", wire_model: "claude-haiku-5.5" };
+    const selected = { stage: "request", request_id: "main", routed: "as_selected", provider: "anthropic", requested_model: "claude-haiku-5.5", requested_effort: "xhigh", deviations: ["endpoint"] };
+    const declared = [{ model: "small", patterns: ["*haiku*"] }, { model: "gpt-6-luna" }];
+    const distinct = { ...selected, request_id: "subagent", routed: "deviated", requested_model: "gpt-6-luna" };
+    const assess = (extraRoutes = [], extraUsage = []) => routedRun({ routing: [selection, selected, ...extraRoutes], tokenUsage: [{ request_id: "main", provider: "anthropic" }, ...extraUsage], subAgentModels: declared }).pair;
+    expect(assess()).toBe("match");
+    expect(assess([distinct], [{ request_id: "subagent" }])).toBe("match");
+    expect(assess([{ ...selected, request_id: "drift", routed: "deviated", requested_effort: "low" }])).toBe("unknown");
+    expect(assess([{ ...selected, request_id: "drift", routed: "deviated", requested_model: "claude-haiku-4.5" }])).toBe("unknown");
+    expect(assess([{ ...distinct, requested_model: "undeclared-model" }])).toBe("mismatch");
+    expect(assess([], [{ request_id: "missing-route" }])).toBe("unknown");
+    expect(assess([], [{ provider: "anthropic" }])).toBe("unknown");
+    expect(assess([{ ...selected, request_id: undefined }])).toBe("unknown");
+    expect(assess([{ ...selected, requested_effort: "low" }])).toBe("unknown");
+    expect(assess([], [{ request_id: "main", model: "anthropic/claude-haiku-5.5", provider: "anthropic", status: 200 }])).toBe("match");
+    expect(assess([], [{ request_id: "main", model: "claude-haiku-4.5", provider: "anthropic", status: 200 }])).toBe("unknown");
+    expect(assess([], [{ request_id: "main", model_fallback: { model: "claude-haiku-4.5" }, status: 200 }])).toBe("unknown");
+    expect(
+      routedRun({
+        routing: [selection, { ...selected, model_fallback: { model: "claude-haiku-4.5" }, outcome: "completed", status: 200 }],
+        tokenUsage: [],
+        subAgentModels: declared,
+      }).pair
+    ).toBe("unknown");
+  });
+
+  it.each([
+    ["gpt-5.4-mini", "github-copilot/gpt-5.4-mini-2026-03-17", "match"],
+    ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "match"],
+    ["gpt-5.4-mini-2026-03-17", "gpt-5.4-mini-2026-04-01", "unknown"],
+    ["tenant-a/model-x", "tenant-b/model-x", "unknown"],
+  ])("compares requested %s with served %s without dropping snapshot or namespace identity", (requested, served, pair) => {
+    const routing = [
+      { stage: "selection", wire_model: requested },
+      { stage: "request", request_id: "r1", routed: "as_selected", provider: "copilot", requested_model: requested },
+    ];
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider: "copilot", model: served }] }).pair).toBe(pair);
+  });
 });
 
 describe("routingOutcome", () => {
@@ -217,6 +257,27 @@ describe("routing.observation in the unified session", () => {
     expect(rest).toEqual([]);
     expect(verdict.data).toEqual({ outcome: "success" });
     expect(verdict.provenance).toMatchObject({ component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl" });
+  });
+
+  it("counts an overlapping selected pair without repricing it or overriding threat detection", () => {
+    const root = prepare(fixtures.runDir(routed.id));
+    const info = fixtures.awInfo(routed.id);
+    fs.mkdirSync(path.join(root, "runtime"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "runtime/aw_info.json"),
+      JSON.stringify({
+        ...info,
+        sub_agent_models: [...info.sub_agent_models, { model: "luna", patterns: ["*luna*"] }],
+        model_config: { routing: { enabled: true }, baseline_model: "claude-sonnet-4.6" },
+      })
+    );
+    const events = collect(root);
+    expect(verdicts(events).map(event => event.data)).toEqual([{ outcome: "success" }]);
+    expect(events.find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({ mainRequests: 0, pricedRequests: 0, unattributedRequests: 4, complete: false });
+
+    fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
+    fs.writeFileSync(path.join(root, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected" }));
+    expect(verdicts(collect(root)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
   });
 
   it("judges the same AWF evidence the same way for every engine", () => {
