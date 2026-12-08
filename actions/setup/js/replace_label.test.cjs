@@ -636,6 +636,35 @@ describe("replace_label", () => {
     expect(mockCore.errors).toContain(`Failed to replace label: ${result.error}`);
   });
 
+  it("T-RL-046c fails hard without mutation when the pre-write REST reread fails", async () => {
+    let readCalls = 0;
+    let setLabelsCalls = 0;
+    const getIssue = mockGithub.rest.issues.get;
+    mockGithub.rest.issues.get = async params => {
+      readCalls++;
+      if (readCalls === 2) {
+        const error = new Error("REST permission denied");
+        error.status = 404;
+        throw error;
+      }
+      return getIssue(params);
+    };
+    mockGithub.rest.issues.setLabels = async ({ labels }) => {
+      setLabelsCalls++;
+      return { data: labels.map(name => ({ name })) };
+    };
+
+    const handler = await main({});
+    const result = await handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
+
+    expect(readCalls).toBe(2);
+    expect(setLabelsCalls).toBe(0);
+    expect(result.success).toBe(false);
+    expect(result.skipped).not.toBe(true);
+    expect(result.error).toContain("Original error: REST permission denied");
+    expect(mockCore.errors).toContain(`Failed to replace label: ${result.error}`);
+  });
+
   it.each([
     [
       "HTTP 503",

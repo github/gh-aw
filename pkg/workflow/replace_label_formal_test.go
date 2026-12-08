@@ -11,14 +11,14 @@
 //  2. Formal spec model – helper functions (formalMatch*, formalCompute*, …)
 //     that re-implement the semantics described in the spec and used to
 //     exercise the invariants at the spec level.
-//  3. Production JavaScript handler – REST failure handling (P15).
+//  3. Production JavaScript handler – covered by replace_label.test.cjs.
 //
 // The formal helpers are NOT wrappers around the production JavaScript handler
 // (actions/setup/js/replace_label.cjs).  Regressions in the JS handler are
 // detected by the JavaScript test suite (replace_label.test.cjs) and
-// integration tests, plus the P15 handler bridge below. When matching semantics
-// differ from the JS runtime (e.g. glob case-sensitivity), the helper is
-// documented to match the production default so the spec invariants stay accurate.
+// integration tests. When matching semantics differ from the JS runtime (e.g.
+// glob case-sensitivity), the helper is documented to match the production
+// default so the spec invariants stay accurate.
 package workflow
 
 import (
@@ -26,7 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -714,58 +713,6 @@ func TestFormalAddDeduplication(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, count)
-}
-
-func TestFormalHardErrorOnRESTFail(t *testing.T) {
-	cmd := exec.Command("node", "-e", `
-const { main } = require("./replace_label.cjs");
-const errors = [];
-let readCalls = 0;
-let writeCalls = 0;
-global.core = { info() {}, warning() {}, debug() {}, error(message) { errors.push(message); } };
-global.context = {
-  eventName: "issues",
-  repo: { owner: "test-owner", repo: "test-repo" },
-  payload: { issue: { number: 42 } },
-};
-global.github = {
-  rest: { issues: { get: async () => {
-    readCalls++;
-    if (readCalls > 1) {
-      throw Object.assign(new Error("REST permission denied"), { status: 404 });
-    }
-    return { data: { title: "Test issue", labels: [{ name: "in-progress" }], node_id: "I_42" } };
-  } } },
-  graphql: async () => { writeCalls++; throw new Error("Unexpected mutation"); },
-};
-(async () => {
-  const handler = await main({});
-  const outcome = await handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
-  process.stdout.write(JSON.stringify({ outcome, errors, readCalls, writeCalls }));
-})().catch(error => { console.error(error); process.exitCode = 1; });
-`)
-	cmd.Dir = filepath.Join(formalRepoRoot(t), "actions", "setup", "js")
-	cmd.Env = append(os.Environ(), "GH_AW_SAFE_OUTPUTS_STAGED=false")
-	output, err := cmd.CombinedOutput()
-	require.NoError(t, err, "production handler bridge failed: %s", output)
-
-	var result struct {
-		Outcome struct {
-			Success bool   `json:"success"`
-			Skipped bool   `json:"skipped"`
-			Error   string `json:"error"`
-		} `json:"outcome"`
-		Errors     []string `json:"errors"`
-		ReadCalls  int      `json:"readCalls"`
-		WriteCalls int      `json:"writeCalls"`
-	}
-	require.NoError(t, json.Unmarshal(output, &result), "handler output: %s", output)
-	assert.Equal(t, 2, result.ReadCalls, "must reach the immediate pre-write REST reread")
-	assert.Zero(t, result.WriteCalls, "a failed REST read must prevent mutations")
-	assert.False(t, result.Outcome.Success)
-	assert.False(t, result.Outcome.Skipped, "REST failures must not be downgraded to skips")
-	assert.Contains(t, result.Outcome.Error, "Original error: REST permission denied")
-	assert.Contains(t, result.Errors, "Failed to replace label: "+result.Outcome.Error)
 }
 
 func TestFormalGlobExactNoWildcard(t *testing.T) {
