@@ -14,8 +14,8 @@ const { normalizeSafeOutputConfig } = require("./safe_output_names.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { isRateLimitError } = require("./error_recovery.cjs");
 const { getStalePullRequestReason } = require("./pr_lifecycle.cjs");
-const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION, SAFE_OUTPUT_E007, SAFE_OUTPUT_E099 } = require("./error_codes.cjs");
-const { classifySafeOutputResult, computeSafeOutputsStatus, isFailedProcessingResult } = require("./safe_outputs_status.cjs");
+const { ERR_CONFIG, ERR_PARSE, ERR_SYSTEM, ERR_VALIDATION, SAFE_OUTPUT_CONTRACT_TARGET_REPO, SAFE_OUTPUT_E007, SAFE_OUTPUT_E099 } = require("./error_codes.cjs");
+const { classifySafeOutputResult, computeSafeOutputsStatus, isFailedProcessingResult, isReportOnlyFailureType, isSafeOutputContractError } = require("./safe_outputs_status.cjs");
 const { buildSafeOutputDependencyPlan, checkSafeOutputDependencies } = require("./safe_output_dependencies.cjs");
 const { projectSafeOutputData, finalizeBufferedReviewExecutions, withSafeOutputInvocation, currentSafeOutputInvocation, projectAuthorization } = require("./safe_output_execution.cjs");
 const { hasUnresolvedTemporaryIds, replaceTemporaryIdReferences, replaceArtifactUrlReferences, normalizeTemporaryId, isTemporaryId, resolveIssueNumber, resolveNumberFromTemporaryId } = require("./temporary_id.cjs");
@@ -1219,9 +1219,6 @@ function skipReviewResultsForPR(results, repo, prNumber, skipReason) {
   }
 }
 
-/** Types whose failures are surfaced as warnings rather than failing the safe_outputs job. */
-const REPORT_ONLY_FAILURE_TYPES = new Set(["assign_to_agent", "upload_artifact", "upload_code_coverage"]);
-
 /**
  * Determine whether a failed result should be reported without failing the safe_outputs job.
  * Agent assignment can fail after other safe outputs already succeeded, so those failures
@@ -1233,7 +1230,7 @@ const REPORT_ONLY_FAILURE_TYPES = new Set(["assign_to_agent", "upload_artifact",
  * @returns {boolean}
  */
 function isReportOnlyFailureResult(result) {
-  return isFailedProcessingResult(result) && !!(result?.type && REPORT_ONLY_FAILURE_TYPES.has(result.type));
+  return isFailedProcessingResult(result) && isReportOnlyFailureType(result?.type);
 }
 
 /**
@@ -1244,8 +1241,8 @@ function isReportOnlyFailureResult(result) {
  */
 function partitionFailureResults(results) {
   const failedResults = results.filter(isFailedProcessingResult);
-  const reportOnlyFailures = failedResults.filter(r => REPORT_ONLY_FAILURE_TYPES.has(r?.type ?? ""));
-  const fatalFailures = failedResults.filter(r => !REPORT_ONLY_FAILURE_TYPES.has(r?.type ?? ""));
+  const reportOnlyFailures = failedResults.filter(r => isReportOnlyFailureType(r?.type));
+  const fatalFailures = failedResults.filter(r => !isReportOnlyFailureType(r?.type));
   return { fatalFailures, reportOnlyFailures };
 }
 
@@ -1285,6 +1282,12 @@ function buildSkippedResult(type, messageIndex, result) {
     error: message,
     result,
   };
+}
+
+/** @param {string} type @param {Record<string, unknown>} result @param {boolean} trustedRepoSelector */
+function projectFailedHandlerEvidence(type, { execution_trace, errorCode }, trustedRepoSelector) {
+  const contractCode = (CODE_PUSH_TYPES.has(type) && isSafeOutputContractError(errorCode)) || (trustedRepoSelector && errorCode === SAFE_OUTPUT_CONTRACT_TARGET_REPO);
+  return projectSafeOutputData({ execution_trace, errorCode: contractCode ? errorCode : undefined });
 }
 
 /** @param {string} type @param {any} result @param {number} messageIndex */
@@ -1376,6 +1379,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
   const permissions = new Map();
   const actionTypes = loadCustomSafeOutputActionHandlers();
   const scriptTypes = loadCustomSafeOutputScriptHandlers();
+  const trustedRepoSelector = (type, index) => authorizations.get(index)?.reason_code === "target_selector_invalid" || (type === "create_issue" && !scriptTypes.has(type) && !actionTypes.has(type));
   const authorizationConfigured = hasAuthorization(trustedConfig);
   const protocol = require("./safe_output_authorization.cjs");
   const sourceBatch = authorizationBatchContexts.get(messages);
@@ -1485,7 +1489,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       const repository = resolveAndValidateRepo(preparedMessage, defaultTargetRepo, allowedRepos, type);
       if (!repository.success) {
         authorizations.set(index, { state: "not_requested", reason_code: "target_selector_invalid" });
-        return { success: false, error: repository.error };
+        return repository;
       }
       if (repository.success && isExactRepoSlug(repository.repoParts)) {
         refs.push(`validated-repository-selector:${repository.repo}`);
@@ -2031,7 +2035,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
           messageIndex: i,
           success: false,
           error: errorMsg,
-          ...projectSafeOutputData({ execution_trace: result.execution_trace }),
+          ...projectFailedHandlerEvidence(messageType, result, trustedRepoSelector(messageType, i)),
           ...(messageType === "merge_pull_request" ? { result: projectMergeFailure(result) } : result.operation_outcome === "indeterminate" ? { result: { operation_outcome: "indeterminate" } } : {}),
         });
         // Track code-push failures for later comment annotations and conclusion reporting.
@@ -2261,7 +2265,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
                 success: false,
                 deferred: false,
                 error: errorMsg,
-                ...projectSafeOutputData({ execution_trace: result.execution_trace }),
+                ...projectFailedHandlerEvidence(deferred.type, result, trustedRepoSelector(deferred.type, deferred.messageIndex)),
                 result: deferred.type === "merge_pull_request" ? projectMergeFailure(result) : { ...result, success: false, deferred: false, error: errorMsg },
               };
             }
@@ -2788,7 +2792,7 @@ async function processSyntheticUpdates(github, context, trackedOutputs, temporar
  * machine-readable diagnostics even after the job logs expire. Writing the
  * report must never mask the original failure, so errors are swallowed.
  *
- * @param {{errorCode?: string, message?: string, failures?: Array<{type?: string, errorCode?: string, error?: string}>}} report
+ * @param {{errorCode?: string, message?: string, failures?: Array<{type?: string, messageIndex?: number, errorCode?: string, error?: string}>}} report
  */
 function recordSafeOutputFailure(report) {
   try {
@@ -2801,7 +2805,7 @@ function recordSafeOutputFailure(report) {
 /**
  * Whether a fatal failure is a rate-limit failure that exhausted its retries.
  * Rate-limited requests are rejected before any side effect is applied, so replaying them is safe.
- * Manager-classified failures (dependency, budget, threat, claim) carry an errorCode and are never replayable.
+ * Structured manager and contract rejections carry an errorCode and are never replayable.
  * @param {any} result
  * @returns {boolean}
  */
@@ -2989,7 +2993,7 @@ async function runOutputBatch(options, activationCommentLinks) {
   const isStaged = isStagedMode();
   /** @type {string | null} */
   let failedOutputsMessage = null;
-  /** @type {Array<{type?: string, errorCode?: string, error?: string}>} */
+  /** @type {Array<{type?: string, messageIndex?: number, errorCode?: string, error?: string}>} */
   let failureDetails = [];
   let statusOutputsSet = false;
   /** @type {any[]} */
@@ -3237,6 +3241,7 @@ async function runOutputBatch(options, activationCommentLinks) {
       failedOutputsMessage = `${failureCount} safe output(s) failed:\n${failedItems}`;
       failureDetails = fatalFailures.map(r => ({
         type: r.type,
+        messageIndex: r.messageIndex,
         ...(r.errorCode ? { errorCode: r.errorCode } : {}),
         error: r.error || "Unknown error",
       }));

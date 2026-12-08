@@ -10,10 +10,9 @@ const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_ID
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
-const { BRANCH_PREFIX, RUNS_FILE, STATE_FILE } = require("./push_routing_history.cjs");
-const { STATE_VERSION, routingStateReadGuidance } = require("./routing_history.cjs");
+const { RUNS_FILE, STATE_FILE, hasRoutingStateIdentity, routingHistoryBranch, routingStateReadGuidance } = require("./routing_history_contract.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
-const { summarizeAgentOutput } = require("./routing_observation.cjs");
+const { hasValidTerminalOutput, summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
 const { stripFrameworkSystemBlock } = require("./setup_threat_detection.cjs");
 
@@ -42,12 +41,12 @@ async function readRecentRuns() {
     return [];
   }
   try {
-    const { data: head } = await github.rest.git.getRef({ ...context.repo, ref: `heads/${BRANCH_PREFIX}${workflow}` });
+    const { data: head } = await github.rest.git.getRef({ ...context.repo, ref: `heads/${routingHistoryBranch(workflow)}` });
     const ref = head.object.sha;
     const { data: stateData } = await github.rest.repos.getContent({ ...context.repo, path: STATE_FILE, ref });
     if (!("content" in stateData) || typeof stateData.content !== "string") throw new Error("Missing routing state content");
     const state = JSON.parse(Buffer.from(stateData.content, stateData.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
-    if (!state || typeof state !== "object" || state.v !== STATE_VERSION || state.workflow !== workflow) {
+    if (!hasRoutingStateIdentity(state, workflow)) {
       core.warning(`Could not read recent routing history for the judge: ${routingStateReadGuidance(state?.v, workflow ?? "<workflow>")}`);
       return [];
     }
@@ -222,7 +221,7 @@ async function buildQuestion() {
   const instructions = stripFrameworkSystemBlock(prompt) ?? prompt;
   const summary = summarizeAgentOutput(output);
   const agentResult = process.env.GH_AW_AGENT_RESULT;
-  if (agentResult === "success" && summary && summary.errors === 0 && !summary.agentIncomplete && summary.failureCause === undefined && summary.terminal.length > 0) {
+  if (agentResult === "success" && hasValidTerminalOutput(summary)) {
     const reflect = parseEvidenceJson(readAgentFile("sandbox/firewall/awf-reflect.json"), "AWF model catalog");
     const labels = modelLabels(buildCatalogFromReflect(reflect), outcome.wire_model);
     return {

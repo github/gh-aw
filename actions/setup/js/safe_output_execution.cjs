@@ -1,7 +1,7 @@
 // @ts-check
 
 const { ERR_PERMISSION } = require("./error_codes.cjs");
-const { classifySafeOutputResult, pickOutcomeField } = require("./safe_outputs_status.cjs");
+const { classifySafeOutputResult, isSafeOutputExecutionStatus, pickOutcomeField } = require("./safe_outputs_status.cjs");
 const { parseRepoSlug, isExactRepoSlug } = require("./repo_helpers.cjs");
 const { AsyncLocalStorage } = require("node:async_hooks");
 
@@ -52,7 +52,6 @@ function projectAuthorization(source) {
   return result;
 }
 
-const EXECUTION_STATUSES = new Set(["success", "failed", "skipped", "warning", "cancelled", "deferred", "delegated", "staged", "failure"]);
 const RESULT_URL_FIELDS = [
   "url",
   "html_url",
@@ -126,7 +125,7 @@ function projectSafeOutputData(source, includeRevision = false) {
   }
   if (typeof source.output_id === "string" && /^so_[A-Za-z0-9_-]{12}$/.test(source.output_id)) data.output_id = source.output_id;
   if (source.identifier === null) data.identifier = null;
-  if (EXECUTION_STATUSES.has(source.status)) data.status = source.status;
+  if (isSafeOutputExecutionStatus(source.status) || source.status === "failure") data.status = source.status;
   if (typeof source.staged === "boolean") data.staged = source.staged;
   if (typeof source.execution_trace === "string" && source.execution_trace.length <= 1024 && /^[A-Za-z]{4}(?:_[A-Za-z]{4})*$/.test(source.execution_trace)) data.execution_trace = source.execution_trace;
   if (source.operation_outcome === "indeterminate") data.operation_outcome = "indeterminate";

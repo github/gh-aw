@@ -308,8 +308,7 @@ func TestTokenBrokerTaskOnlyDoesNotInvalidateEvalsCredentials(t *testing.T) {
 		Evals: &EvalsConfig{Questions: []EvalDefinition{{ID: "result", Question: "Done?"}}},
 	}
 	require.True(t, usesTokenBrokerTasks(data))
-	authData, _ := compiler.buildEvalsJobPermissions(data)
-	assert.False(t, usesTokenBrokerTasks(authData))
+	assert.False(t, usesTokenBrokerTasks(compiler.buildEvalsDecisionData(data)))
 	assert.NotNil(t, data.SafeOutputs)
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
