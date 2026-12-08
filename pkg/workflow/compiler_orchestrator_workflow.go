@@ -320,6 +320,17 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
+		var validationErr *WorkflowValidationError
+		if errors.As(err, &validationErr) && strings.HasPrefix(validationErr.Field, "tools.repo-memory") {
+			fieldPath := strings.NewReplacer(".", "/", "[", "/", "]", "").Replace(validationErr.Field)
+			location := parser.LocateJSONPathInYAML(strings.Join(ctx.frontmatter.FrontmatterLines, "\n"), fieldPath)
+			if location.Found {
+				validationErr.File = ctx.cleanPath
+				validationErr.Line = ctx.frontmatter.FrontmatterStart + location.Line - 1
+				validationErr.Column = location.Column
+			}
+			return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
+		}
 		return err
 	}
 	if err := validateSkipIfDecisionEngine(ctx.engineSetup.agenticEngine, ctx.workflowData); err != nil {

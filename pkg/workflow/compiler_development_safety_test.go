@@ -179,7 +179,7 @@ func TestDryRunCustomJobsAreInert(t *testing.T) {
 					assert.Empty(t, job.Uses)
 					assert.False(t, job.SecretsInherit)
 					assert.Empty(t, job.Env)
-					assert.Equal(t, "${{ '' }}", job.Outputs["result"])
+					assert.Equal(t, "''", job.Outputs["result"])
 					assert.NotContains(t, strings.Join(job.Steps, ""), "gh issue close")
 					assert.Nil(t, job.Actions)
 				} else {

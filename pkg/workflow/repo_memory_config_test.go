@@ -979,7 +979,7 @@ func TestRepoMemoryWikiCustomBranchName(t *testing.T) {
 	toolsMap := map[string]any{
 		"repo-memory": map[string]any{
 			"wiki":        true,
-			"branch-name": "custom-branch",
+			"branch-name": "wiki/custom-branch",
 		},
 	}
 
@@ -993,7 +993,86 @@ func TestRepoMemoryWikiCustomBranchName(t *testing.T) {
 
 	memory := config.Memories[0]
 	assert.True(t, memory.Wiki, "Expected wiki to be true")
-	assert.Equal(t, "custom-branch", memory.BranchName, "Wiki mode should respect explicit branch-name")
+	assert.Equal(t, "wiki/custom-branch", memory.BranchName, "Wiki mode should respect explicit branch-name")
+}
+
+func TestRepoMemoryBranchNameValidation(t *testing.T) {
+	for _, test := range []struct {
+		name, branch, target string
+		wiki                 bool
+		wantErr              bool
+	}{
+		{name: "default"},
+		{name: "reported invalid branch", branch: "repo-memory", wantErr: true},
+		{name: "reported fix", branch: "memory/cracktro-a11y"},
+		{name: "custom namespace", branch: "tracking/metrics"},
+		{name: "nested suffix", branch: "my_prefix-1/team/notes"},
+		{name: "empty suffix", branch: "memory/", wantErr: true},
+		{name: "empty namespace", branch: "/notes", wantErr: true},
+		{name: "invalid namespace", branch: "my.prefix/notes", wantErr: true},
+		{name: "main non-wiki", branch: "main", wantErr: true},
+		{name: "master non-wiki", branch: "master", wantErr: true},
+		{name: "gh-pages non-wiki", branch: "gh-pages", wantErr: true},
+		{name: "wiki default", wiki: true},
+		{name: "wiki main", branch: "main", wiki: true},
+		{name: "wiki master", branch: "master", wiki: true},
+		{name: "wiki gh-pages", branch: "gh-pages", wiki: true},
+		{name: "wiki unknown bare branch", branch: "notes", wiki: true, wantErr: true},
+		{name: "explicit wiki target", branch: "main", target: "owner/repo.wiki"},
+		{name: "dynamic target deferred", branch: "main", target: "${{ inputs.memory_repo }}"},
+		{name: "dynamic branch deferred", branch: "${{ inputs.memory_branch }}"},
+		{name: "dynamic suffix deferred", branch: "memory/${{ github.run_id }}"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			for _, array := range []bool{false, true} {
+				entry := map[string]any{"wiki": test.wiki, "target-repo": test.target}
+				if test.branch != "" {
+					entry["branch-name"] = test.branch
+				}
+				var raw any = entry
+				field := "tools.repo-memory.branch-name"
+				if array {
+					raw = []any{map[string]any{"id": "first"}, entry}
+					field = "tools.repo-memory[1].branch-name"
+				}
+				config, err := NewCompiler().extractRepoMemoryConfig(&ToolsConfig{
+					RepoMemory: &RepoMemoryToolConfig{Raw: raw},
+				}, "test-workflow")
+				if test.wantErr {
+					var validationErr *WorkflowValidationError
+					require.ErrorAs(t, err, &validationErr)
+					assert.Equal(t, field, validationErr.Field)
+					assert.Equal(t, test.branch, validationErr.Value)
+					assert.Contains(t, validationErr.Suggestion, "branch-name: memory/default")
+					assert.Nil(t, config)
+				} else {
+					require.NoError(t, err)
+					require.NotNil(t, config)
+				}
+			}
+		})
+	}
+}
+
+func TestRepoMemoryBranchNameCompileDiagnostic(t *testing.T) {
+	for _, test := range []struct {
+		name, memory, field string
+		line                int
+	}{
+		{"object", "    branch-name: repo-memory\n", "tools.repo-memory.branch-name", 8},
+		{"array", "    - id: valid\n    - id: invalid\n      branch-name: repo-memory\n", "tools.repo-memory[1].branch-name", 10},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := "---\non: workflow_dispatch\nengine: copilot\npermissions:\n  contents: read\ntools:\n  repo-memory:\n" + test.memory + "---\nAnalyze the repository.\n"
+			_, err := NewCompiler().ParseWorkflowString(source, "memory.md")
+			var validationErr *WorkflowValidationError
+			require.ErrorAs(t, err, &validationErr)
+			assert.Equal(t, test.field, validationErr.Field)
+			assert.Equal(t, "memory.md", validationErr.File)
+			assert.Equal(t, test.line, validationErr.Line)
+			assert.Contains(t, err.Error(), "branch-name: memory/default")
+		})
+	}
 }
 
 // TestRepoMemoryFormatJSONObjectConfig tests that format-json is parsed in object notation

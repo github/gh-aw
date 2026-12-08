@@ -66,6 +66,8 @@ tools:
 
 `branch-prefix` must be 4-32 alphanumeric, hyphen, or underscore characters and cannot be `copilot`. `max-patch-size` caps the diff size per push, `validation.json-schemas` enforces per-file JSON/JSONL checks, and `validation.script` runs an optional JavaScript domain validator (see [Custom validation](#custom-validation)).
 
+Literal `branch-name` values must be namespaced, such as `memory/cracktro-a11y` or `tracking/metrics`, with an alphanumeric, hyphen, or underscore prefix and a nonempty suffix. Bare names such as `repo-memory` are rejected during compilation. The bare names `master`, `main`, and `gh-pages` are allowed only for wiki repositories (`wiki: true` or a `target-repo` ending in `.wiki`). Expressions are checked after resolution at runtime.
+
 Branches under `memory/adaptive-routing/` are reserved for [adaptive routing](/gh-aw/reference/adaptive-routing/) histories, which only gh-aw writes. A repo-memory entry that uses that branch or a branch under it fails to compile, and a branch-name expression that resolves to one fails at run time. Adaptive routing does not require `tools.repo-memory`.
 
 ## GitHub App authentication
