@@ -10,7 +10,7 @@
 //   --json           print the visualization inventory as JSON instead of Markdown; stdout holds only that JSON
 //                    (the dossier table and summary go to stderr)
 // Visualization inventory warnings print as "warning: visual: ..." and never fail the run.
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadLayout } from "../build/layout.js";
@@ -348,9 +348,9 @@ export function load(paths) {
   return { dossiers, deck, errors };
 }
 
-// The refresh/ folder next to the layout's slides file; the skill ships no talk content.
+// The refresh/ folder next to the layout's slides file, when it exists; the skill ships no talk content.
 export function defaultPaths(layout = loadLayout()) {
-  return [join(dirname(layout.slides), "refresh")];
+  return [join(dirname(layout.slides), "refresh")].filter(p => existsSync(p));
 }
 
 const AUTHORITATIVE = "slides.md Visualization is authoritative for the implemented slide; update it or the dossier";
@@ -452,10 +452,11 @@ function main(argv) {
     return 0;
   }
   const paths = opts.paths.length ? opts.paths : defaultPaths();
+  if (!paths.length) console.warn("note: no refresh/ folder next to the layout's slides file; no dossiers to check");
   const loaded = load(paths.map(p => resolve(p)));
   const res = checkStories(loaded.dossiers, loaded.deck);
   const errors = [...loaded.errors, ...res.errors];
-  if (!loaded.deck) errors.push("deck.json is required for deck-wide checks; include it in the input paths");
+  if (!loaded.deck && paths.length) errors.push("deck.json is required for deck-wide checks; include it in the input paths");
   // Slides are read only for --inventory, an explicit --slides, or dossiers that record a visualization exploration.
   let source = null;
   if (opts.inventory || opts.slides || loaded.dossiers.some(d => d.story?.visualization !== undefined)) {
