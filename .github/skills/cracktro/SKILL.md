@@ -19,7 +19,7 @@ A dependency-free deck of horizontal bands, published at the layout's `url`. The
 ## Repository context (mandatory)
 
 - Never hard-code the repository slug, owner, Pages URL or base path in commands, scripts or skill text; resolve them from context.
-- Repository: shell `. .github/skills/cracktro/refresh/repo.sh`, Node `import { repo } from "./repo.mjs"` then `repo()` where the slug is needed (order: `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, `origin` remote). Write `-R "$REPO"`, `repos/$REPO/...`, `repo:$REPO`.
+- Repository: shell `. .github/skills/cracktro/refresh/repo.sh`, per-slide Node helpers `import { repo } from "<path from helper to skill>/refresh/repo.mjs"` then `repo()` where the slug is needed (order: `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, `origin` remote). Write `-R "$REPO"`, `repos/$REPO/...`, `repo:$REPO`.
 - Skill paths: `.github/skills/<skill>/` means that skill's directory (`.agents/skills/<skill>/` after `gh skill install`); run scripts from your checkout root, which they resolve with `git`.
 - Published URL: the layout's `url` (gh-aw: `site` + `base` in `docs/astro.config.mjs`, from which the docs integration builds absolute slide URLs).
 - Name another repository's slug only when a slide measures or credits that repository (Scan · Fix · Learn: `dotnet/runtime`; wizard: `githubnext/gh-aw-wizard`).
