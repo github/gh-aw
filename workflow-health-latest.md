@@ -1,18 +1,13 @@
-# Workflow Health Manager — 2026-12-06 (metrics snapshot 2026-12-06T03:03Z)
+# Workflow Health Manager — 2026-12-08 (metrics snapshot 2026-12-08T02:46Z)
 
-- Window: 2026-12-05T02:37Z–2026-12-06T02:37Z. `collection_status: partial`. Logs HTTP 403 (DIFC). Compile status unavailable (install-only).
-- Inventory: 375 executable, 375 locks, 0 missing. Metrics 375 entries.
-- Non-command cohort 306: Critical 5, Warning 1, Healthy 20, Low-sample 148, Inactive 132. Sum 306. Recomputed from `metrics/latest.json`.
-- Command/mention 69 (activated-run scoring): Critical 1 (smoke-copilot 0/2, covered by open Smoke Copilot trackers), Healthy 8, Low-sample 37, Inactive 23 (command gating for 5 with no activated runs). Sum 69.
-- Non-comparable to 2026-12-05 (window and cohort differ). Daily snapshots 12-03 and 12-04 missing, so 7/30-day trends are unavailable.
-- Critical non-command, with tracker status:
-  - eslint-monster 0/6 and eslint-refiner 0/6. Still fail on workflow_dispatch at 12-05 10:58–10:59Z (runs 47512091362, 47512085025). #83896 closed NOT_PLANNED 12-05 14:40Z, so the stale attribution is removed. Only open tracker: #84346 (agent-performance). Comment via add_comment rejected (schedule trigger). Evidence folded into the 12-06 dashboard.
-  - daily-safeoutputs-git-simulator 0/2 snapshot. Covered by #84903 (open).
-  - visual-regression-checker 1/7. Covered by open #84840, #84823, #84843, #84814.
-  - auto-triage-issues 2/7. Covered by #83741 (open).
-- Warning: ai-moderator 56/72. P1 #84560 (open).
-- Self-workflow (workflow-health-manager) failed 12-04 and 12-05 scheduled runs. Covered by group #84561 (open).
-- Dashboard: "Workflow Health Dashboard - 2026-12-06" published this run. Supersedes 2026-12-05 (#84563).
+- Window: 2026-12-07T02:46Z–2026-12-08T02:46Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, and cost metrics unavailable (not zero). Compile status unavailable (install-only).
+- Inventory: 376 executable, 376 locks, 0 missing. Metrics 376 entries, none extra.
+- Non-command cohort 309: Critical 17, Warning 7, Healthy 50, Low-sample 145, Inactive 90. Sum 309.
+- Command/mention 67 (activated-run scoring): Critical 8, Healthy 11, Low-sample 28, Inactive 20. Sum 67.
+- Non-comparable to 2026-12-06 (window and cohort differ). Daily snapshots 12-03 and 12-04 missing, so 7/30-day trends are unavailable.
+- New untracked P1: scooby-doo-dispatcher (hourly schedule) 17 consecutive failures 2026-12-07T12:42Z to 2026-12-08T04:39Z. Failed jobs `agent :: Prepare scooby-snack issue work` and `safe_outputs :: Process trusted work queue controls`. Latest run [47988266849](https://github.com/github/gh-aw/actions/runs/47988266849).
+- Stale trackers replaced: #84346 closed → current eslint tracker #85571. VRC trackers #84814, #84823, #84840, #84843 closed → open #85797, #85775. Auditor #82710 closed 12-08 03:33Z; 58 open "[aw] Failed jobs: Auditor" duplicates (`--limit 500`).
+- Prior dashboards: 12-06 (#84905, closed 12-07), 12-05 (#84563, closed 12-06). Superseded by the 12-08 dashboard.
 
 ## Prior run (2026-12-05, metrics snapshot 2026-12-05T03:01Z), superseded
 
@@ -74,25 +69,3 @@
 - Trends: 7-day and 30-day rates unavailable. Daily snapshots missing for Nov 10, 21 and 24; most others partial.
 - Dashboard: material delta (recovery, snapshot artifact). `add_comment` on tracker #82082 was rejected (scheduled event has no triggering target). Published as new dashboard via `create_issue` (so_M5Jle1mJRc-r). Supersedes #82083.
 - Labels `priority-p0`, `priority-p1`, `type-failure`, `type-maintenance`, `workflow-health` are present.
-
-## Prior run (2026-11-29T03:02Z), superseded
-
-- Snapshot: 2026-11-28T03:08Z; window 2026-11-27T02:52Z–2026-11-28T02:52Z. Collection partial: run counts from GitHub API fallback; logs, safe outputs, cost and tokens unavailable.
-- Copilot Session Insights: 8 consecutive scheduled failures Nov 20–27 (last 06:45Z, SHA ca7ccb770f). Tracker #81538 closed. Fix PR #81699 merged 2026-11-27T17:25Z, after the last failing run. Fix unverified until the next scheduled run. No new P1 filed; comment on dashboard #81539.
-- Architecture Guardian (#81536): latest run succeeded 11-27 14:14Z after 5 failures. Keep open until another green window.
-- Daily Documentation Diagram (#81537): latest run succeeded 11-27 04:54Z after 7 failures. Keep open.
-- smoke-work-queue-dispatcher (#81440): 3 consecutive successes since 11-27 12:31Z. Keep open.
-- Expiry: `[aw]` failure trackers (e.g. #81495) auto-close NOT_PLANNED at 24h expiry. This is not a fix; maintainer decision pending.
-- Stale attributions removed: #81205, #81181, #81201, #80956, #79686 are closed; do not cite as open fixes.
-- Labels `priority-p1` and `type-failure` exist (earlier note was wrong).
-
-## Prior run (2026-11-27T04:31Z), superseded
-- Snapshot: 2026-11-27T02:53:28Z; 24h window 2026-11-26T02:50:11Z–2026-11-27T02:50:11Z. Collection partial: run counts use full-window paginated Actions API fallback; logs, safe outputs, engagement, cost and tokens are incomplete or unavailable.
-- Inventory: 371 executable workflows, 371 corresponding locks, no missing locks. `compile-validate.txt` only reports installation; compilation success and warnings are unavailable, not inferred from locks.
-- Measured non-command workflows: 304. Healthy 15, Warning 3, Critical 2, Low-sample 160, Inactive 124 (sum 304). Command/mention workflows: 67 unavailable for activated-run scoring; raw runs include expected command gating and do not identify activated runs. Prior dashboard is non-comparable because the measured cohort differs.
-- Critical: auto-triage-issues 4/8 successful, tracker #81455; smoke-work-queue-dispatcher 2/4, tracker #81440. Warning: auditor 17/24 (#81203), daily-go-test-parallelizer 8/12, visual-regression-checker 3/4. These are execution-rate tiers, not root-cause diagnoses.
-- Repeated failures despite low snapshot samples: Copilot Session Insights 7/7 scheduled failures Nov 20–26, activation `Check workflow lock file`; Daily Documentation Diagram 7/7 Nov 20–26, conclusion `Handle agent failure`; Architecture Guardian 5/5 weekday runs Nov 20 and 23–26, engine step failures. Three separate P1 issue creation requests accepted this run; actual issue numbers assigned on publication.
-- Other repeated failures are tracked: security audit 8/8 Nov 20–27 (#81495); model inventory 6/7 Nov 20–26 (#81470); workflow audit 7/7 (#81459); issue clustering 7/7, prior different failed job #81001; BYOK Ollama 5/5 (#81463); cache analyzer 7/7 (#81436); ecosystem explorer 7/7 (#81395); formal verifier 7/7 (#81401). Failure boundaries do not prove common cause.
-- code-scanning-dispatcher: 6/6 in snapshot, seven successes since 2026-11-26T04:16Z; previous tracker #80956 closed NOT_PLANNED. Do not retain old failure attribution. #81205 and #81181 are closed; current trackers above. #81201 closed, #81203 and cascade tracker #80251 open. #79686 is closed; ongoing parallelizer failures are not evidence its fix remains pending.
-- 7-day and 30-day trends unavailable: Nov 21 and 24 daily snapshots missing; Nov 10 also missing for 30-day window, and several snapshots partial. MTBF unavailable without complete timestamped failure history. Failed-log access HTTP 403; error types and shared causation remain unverified. Safe-output quota, API usage and weekly runtime unavailable.
-- Labels `priority-p1` and `type-failure` were not found in the enumerated labels; new issues use `workflow-health` and state priority in body. No repo source changes.
