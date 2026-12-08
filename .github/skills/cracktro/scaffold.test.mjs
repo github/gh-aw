@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { ENGINE, ENGINE_DIR, LAYOUT, loaderBody, loaderHead, readLayout, starterDeck, starterIndex, starterSlides, syncMeta, syncPeopleMeta } from "./scaffold.mjs";
@@ -12,6 +12,7 @@ import { parseSlides } from "./build/slides.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const SCAFFOLD = fileURLToPath(new URL("./scaffold.mjs", import.meta.url));
+const SKILL = fileURLToPath(new URL("./", import.meta.url));
 
 test("scaffold writes a valid starter deck and keeps existing talk files", () => {
   const dir = mkdtempSync(join(tmpdir(), "cracktro-scaffold-"));
@@ -116,7 +117,11 @@ test("loadLayout resolves deck, slides, serve and page against the repository ro
   assert.throws(() => loadLayout(dir), /people "logins" is not one of mascots, github/);
   writeFileSync(join(dir, LAYOUT), "---\ndeck: talk\nserve: site\n---\n");
   assert.throws(() => loadLayout(dir), /not inside serve/);
-  assert.equal(loadLayout(ROOT).slides, join(ROOT, ".github/skills/cracktro/slides.md"));
+  const { slides } = loadLayout(ROOT);
+  const fm = readLayout(readFileSync(join(ROOT, LAYOUT), "utf8"));
+  assert.equal(slides, fm.slides ? resolve(ROOT, fm.slides) : join(resolve(ROOT, fm.deck), "slides.md"), "the layout resolves the slides file its front matter names");
+  assert.ok(existsSync(slides), "the repository layout names an existing slides file");
+  assert.ok(relative(SKILL, slides).startsWith(".."), "the slides file lives outside the skill, which ships no talk content");
 });
 
 // The layout's people mode reaches the runtime (aw.people, aw.who) through the deck page's cracktro-people meta.

@@ -48,7 +48,7 @@ tools:
     - "wc *"
     - "jq *"
     - "node *"
-    - "bash .github/skills/cracktro/refresh/*"
+    - "bash docs/src/cracktro/refresh/*"
     - "curl *"
     - "kill *"
 imports:
@@ -66,11 +66,11 @@ safe-outputs:
       - docs/public/cracktro/deck.js
       - docs/public/cracktro/index.html
       - docs/public/cracktro/og-image.png
-      - .github/skills/cracktro/slides.md
+      - docs/src/cracktro/slides.md
       - .github/skills/cracktro/content-rules.md
       - .github/skills/cracktro/workflow-prompts.md
       - .github/skills/cracktro/data-refresh.md
-      - .github/skills/cracktro/refresh/**
+      - docs/src/cracktro/refresh/**
   upload-artifact:
     allowed-paths: ["cracktro-review/**"]
     max-uploads: 1
@@ -94,7 +94,7 @@ Read `AGENTS.md`, `CONTRIBUTING.md` if present, and
 `.github/skills/cracktro/SKILL.md`. Follow its content, mascot, navigation, and
 validation rules. Load `content-rules.md` for public text, `mechanics.md` for
 layout/navigation/animation, `workflow-prompts.md` for prompt lines, and
-`data-refresh.md` plus the matching `refresh/<slug>.md` for measured data, and
+`data-refresh.md` plus the matching `docs/src/cracktro/refresh/<slug>.md` for measured data, and
 `storytelling.md` (then only the stage guides it names) for workflow stories.
 For a history or team story, consider the timeline, activity grid, and crew
 patterns in `slide-patterns.md` only when evidence and the story support them.
@@ -136,12 +136,12 @@ old data as current or invent numbers from incomplete queries.
      narrative while it holds; revise it when new evidence changes it.
    Correct false claims first. No redesign or exhaustive feature coverage.
 4. Edit only `safe-outputs.create-pull-request.allowed-files`: the listed files
-   under `docs/public/cracktro/` and supporting `.github/skills/cracktro/` paths.
+   under `docs/public/cracktro/`, `docs/src/cracktro/` and supporting `.github/skills/cracktro/` paths.
    All other paths are read-only. Never expand the allowlist.
    Before editing, inspect `docs/tests/talk.spec.ts` and
    `pkg/workflow/data/experimental_features.json`; preserve test-coupled headings,
    ordering, and badge mappings. Choose another task if those need outside edits.
-   Update `slides.md` for additions, removals, moves, renames, or changed messages.
+   Update `docs/src/cracktro/slides.md` for additions, removals, moves, renames, or changed messages.
    Keep notes and refresh/prompt provenance consistent. If other files are
    needed, choose another candidate or call `noop`.
 

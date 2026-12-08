@@ -1,7 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseSlides } from "../build/slides.js";
 import { checkDossier, checkStories, checkVisualConsistency, defaultPaths, extractStories, load } from "./check.mjs";
@@ -317,14 +319,23 @@ test("inventory tolerates malformed narrative patterns and defaults include a de
   assert.ok(defaults.dossiers.length > 0, "default inputs load persisted dossiers");
 });
 
+test("default inputs skip a missing refresh/ folder next to the slides file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "cracktro-refresh-"));
+  const layout = { slides: join(dir, "slides.md") };
+  assert.deepEqual(defaultPaths(layout), []);
+  assert.deepEqual(load(defaultPaths(layout)), { dossiers: [], deck: null, errors: [] });
+  mkdirSync(join(dir, "refresh"));
+  assert.deepEqual(defaultPaths(layout), [join(dir, "refresh")]);
+});
+
 test("persisted Markdown story blocks are extracted", () => {
   const md = '# Refresh\n\n## Story\n\n```json story\n{"id":"x"}\n```\n\n```json\n{"id":"ignored"}\n```\n';
   assert.deepEqual(extractStories(md), ['{"id":"x"}\n']);
 });
 
 test("shipped examples and persisted refresh stories pass", () => {
-  for (const dir of ["./examples/", "../refresh/"]) {
-    const loaded = load([here(dir)]);
+  for (const dir of [here("./examples/"), ...defaultPaths()]) {
+    const loaded = load([dir]);
     const res = checkStories(loaded.dossiers, loaded.deck);
     assert.deepEqual([...loaded.errors, ...res.errors], [], dir);
   }

@@ -215,7 +215,7 @@ open the full prompt in a phone-style dialog (or press P; Escape or Done closes 
 Link previews (Open Graph, Slack, X) use `public/cracktro/og-image.png`, a
 1200x630 render of the title slide; regenerate it if the title slide changes.
 The ordered slide list, with a one-sentence summary per slide, lives in
-[`.github/skills/cracktro/slides.md`](../.github/skills/cracktro/slides.md).
+[`docs/src/cracktro/slides.md`](src/cracktro/slides.md).
 The docs build (and dev server) adds it to the page's JSON-LD as `hasPart`
 entries with `#<id>` links, and inlines a `#<id>  <heading>` slide index in the
 head's `AGENT GUIDE` comment (which also explains the band/column layout,
