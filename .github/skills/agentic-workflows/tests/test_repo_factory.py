@@ -149,6 +149,7 @@ class RepoFactoryTests(unittest.TestCase):
     def test_factory_contract_survives_prefix_read(self):
         prefix = self.guide.split("<!-- instruction-prefix-end -->", 1)[0]
         self.assertLessEqual(len(prefix.encode()) + len("<!-- instruction-prefix-end -->"), 7500)
+        self.assertNotIn("publication_recheck", self.guide)
         contract = " ".join(prefix.split())
         for required in (
             "`engine: pi`", "provider-neutral", "maintainer-authorized",
