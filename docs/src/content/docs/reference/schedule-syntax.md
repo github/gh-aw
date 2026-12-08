@@ -11,7 +11,7 @@ This reference documents the schedule syntax: fuzzy schedules (recommended), tim
 
 Schedule expressions convert to cron format. There are two types:
 
-- **Fuzzy schedules** (recommended) scatter execution times across workflows to prevent load spikes. Each workflow's time is based on its file path and does not change across recompiles.
+- **Fuzzy schedules** (recommended) scatter execution times across workflows to prevent load spikes. Each workflow's time is derived from the repository (`owner/repo`) and the workflow file path, and does not change across recompiles. The same file in a different repository or fork can get a different time. Use `--schedule-seed` to override the repository used for scattering.
 - **Fixed schedules** run at specific times. Many workflows that share a fixed time create server load.
 
 > [!NOTE]
@@ -197,26 +197,25 @@ on:
 ```yaml
 on: daily
 
-# Expands to:
+# Expands to (before scattering):
 on:
   schedule:
     - cron: "FUZZY:DAILY * * *"
   workflow_dispatch:
 ```
 
+The compiler replaces the placeholder with a concrete cron expression, for example `43 5 * * *`.
+
 ## Validation & Warnings
 
 The compiler warns about patterns that create load spikes:
 
 ```text
-⚠ Schedule uses fixed daily time (0:0 UTC). Consider using fuzzy
-  schedule 'daily' instead to distribute workflow execution times.
+⚠ Schedule uses fixed daily time (00:00 UTC). Consider using fuzzy schedule 'daily' instead to distribute workflow execution times and reduce load spikes.
 
-⚠ Schedule uses hourly interval with fixed minute offset (0).
-  Consider using fuzzy schedule 'every 2h' instead.
+⚠ Schedule uses hourly interval with fixed minute offset (0). Consider using fuzzy schedule 'every 2h' instead to distribute workflow execution times and reduce load spikes.
 
-⚠ Schedule uses fixed weekly time (Monday 6:30 UTC). Consider using
-  fuzzy schedule 'weekly on monday' instead.
+⚠ Schedule uses fixed weekly time (Monday 06:30 UTC). Consider using fuzzy schedule 'weekly on monday' instead to distribute workflow execution times and reduce load spikes.
 ```
 
 ## Learn More
