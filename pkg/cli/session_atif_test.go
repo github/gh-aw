@@ -5,6 +5,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -187,6 +188,23 @@ func TestLogsATIFCachedRun(t *testing.T) {
 	require.NoError(t, *collector.opts.atifError)
 	assertATIFFile(t, filepath.Join(runDir, "usage", "aw_session.atif"))
 	require.Equal(t, 1, collector.acceptedCount)
+}
+
+func TestLogsATIFCanonicalCheckpoint(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	runDir := filepath.Join(root, "run-123")
+	prefix := sessionTestHeader + sessionTestAgentEvent
+	digest := sha256.Sum256([]byte(prefix))
+	footer := fmt.Sprintf(
+		`{"data":{"algorithm":"sha256","digest":"%x","eventCount":2,"version":1},"provenance":{"component":"collector","index":2,"path":"usage/aw_session.jsonl","phase":"conclusion"},"type":"session.checkpoint"}`+"\n", digest)
+	writeSessionTestFile(t, runDir, "usage/aw_session.jsonl", prefix+footer)
+	collector := newOrderedLogsRunCollector(t.Context(), 0, 1, processWorkflowRunBatchOptions{outputDir: root, count: 1})
+	collector.recordResult(0, DownloadResult{CachedRun: &RunData{RunID: 123, LogsPath: runDir}})
+	require.NoError(t, *collector.opts.atifError)
+	require.Equal(t, 1, collector.acceptedCount)
+	assertATIFFile(t, filepath.Join(runDir, "usage", "aw_session.atif"))
 }
 
 func TestLogsATIFFreshRunBeforeCountCancellation(t *testing.T) {

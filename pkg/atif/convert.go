@@ -216,7 +216,17 @@ func Convert(ctx context.Context, input io.Reader) (*Trajectory, error) {
 					return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
 				}
 				encoded, err := json.Marshal(checkpoint)
-				if err != nil || !bytes.Equal(raw, encoded) {
+				canonical, canonicalErr := json.Marshal(map[string]any{
+					"data": checkpoint.Data,
+					"provenance": map[string]any{
+						"component": checkpoint.Provenance.Component,
+						"index":     checkpoint.Provenance.Index,
+						"path":      checkpoint.Provenance.Path,
+						"phase":     checkpoint.Provenance.Phase,
+					},
+					"type": checkpoint.Type,
+				})
+				if err != nil || canonicalErr != nil || (!bytes.Equal(raw, encoded) && !bytes.Equal(raw, canonical)) {
 					return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
 				}
 				if !conversion.headerSeen || sourceHasBlankLine ||

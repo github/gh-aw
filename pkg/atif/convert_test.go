@@ -41,6 +41,25 @@ func TestConvertCollectorCheckpoint(t *testing.T) {
 	require.Equal(t, "hello", trajectory.Steps[0].Message)
 	require.Equal(t, 1, trajectory.FinalMetrics.TotalSteps)
 
+	t.Run("accepts canonical collector checkpoint", func(t *testing.T) {
+		prefix := header + events
+		digest := sha256.Sum256([]byte(prefix))
+		footer := fmt.Sprintf(
+			`{"data":{"algorithm":"sha256","digest":"%s","eventCount":2,"version":1},"provenance":{"component":"collector","index":2,"path":"usage/aw_session.jsonl","phase":"conclusion"},"type":"session.checkpoint"}`+"\n",
+			hex.EncodeToString(digest[:]),
+		)
+		canonical := prefix + footer
+		trajectory, err := Convert(t.Context(), strings.NewReader(canonical))
+		require.NoError(t, err)
+		require.Len(t, trajectory.Steps, 1)
+		require.Equal(t, "hello", trajectory.Steps[0].Message)
+
+		_, err = Convert(t.Context(), strings.NewReader(strings.Replace(canonical, "hello", "tampered", 1)))
+		require.ErrorContains(t, err, "invalid unified session checkpoint")
+		_, err = Convert(t.Context(), strings.NewReader(strings.Replace(canonical, `"index":2`, `"index":2,"index":2`, 1)))
+		require.ErrorContains(t, err, "invalid unified session checkpoint")
+	})
+
 	t.Run("rejects a changed prefix", func(t *testing.T) {
 		_, err := Convert(t.Context(), strings.NewReader(strings.Replace(input, "hello", "tampered", 1)))
 		require.ErrorContains(t, err, "invalid unified session checkpoint")
