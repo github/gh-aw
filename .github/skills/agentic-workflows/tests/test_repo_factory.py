@@ -131,6 +131,7 @@ class RepoFactoryTests(unittest.TestCase):
     def test_factory_contract_survives_prefix_read(self):
         prefix = self.guide.split("<!-- instruction-prefix-end -->", 1)[0]
         self.assertLessEqual(len(prefix.encode()) + len("<!-- instruction-prefix-end -->"), 7500)
+        self.assertNotIn("publication_recheck", self.guide)
         contract = " ".join(prefix.split())
         for required in (
             "`engine: pi`", "provider-neutral", "maintainer-authorized",
@@ -142,7 +143,7 @@ class RepoFactoryTests(unittest.TestCase):
             "not an arbitrary bot label", "`opened`, `synchronize`, and `reopened`",
             "**approval-required**", "**Approve workflows to run**",
             "**final PR head SHA**", "An App/PAT is not the only CI path",
-            "Missing CI is unknown", "current attempt",
+            "Missing CI is unknown", "earlier attempts",
             "`report-failure-as-issue` and `report-failed-jobs` (both default `true`)",
             "detection's `report-as-issue`", "Do not dispatch at bootstrap",
             "explicit dry-run authorization",
@@ -157,7 +158,7 @@ class RepoFactoryTests(unittest.TestCase):
             headings = re.findall(r"^## (.+)$", self.guide, re.M)
             self.assertIn(anchor, [heading.lower().replace(" ", "-") for heading in headings])
 
-    def test_pattern_documents_trust_race_and_recovery_boundaries(self):
+    def test_pattern_documents_trust_and_recovery_boundaries(self):
         pattern = " ".join(self.guide.split("## LabelOps admission and publication pattern", 1)[1].split())
         for required in (
             "not a generic factory service or a ready-to-dispatch workflow",
@@ -165,15 +166,13 @@ class RepoFactoryTests(unittest.TestCase):
             "bot-applied label alone is insufficient", "Persist a trusted claim",
             "even with the same run ID", "TTL expiry alone does not release capacity",
             "new run", "one attempt per run", "failed-job and individual-job reruns",
-            "both** `safe-outputs.needs` and `jobs.safe_outputs.if`",
-            "failed/skipped/cancelled rechecks", "not atomic with the subsequent API write",
-            "Cancellation does not roll back a PR", "claim write/readback failure",
+            "claim write/readback failure",
             "absent inference/assignment/publication credentials",
         ):
             with self.subTest(required=required):
                 self.assertIn(required, pattern)
         runtime = (ROOT / ".github/aw/safe-outputs-runtime.md").read_text()
-        self.assertIn("repo-factory.md#current-attempt-publication-gate", runtime)
+        self.assertIn("repo-factory.md#labelops-admission-and-publication-pattern", runtime)
 
     def test_factory_local_links_resolve(self):
         for link in re.findall(r"\]\(([^)]+)\)", self.guide):

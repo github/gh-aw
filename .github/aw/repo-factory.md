@@ -96,8 +96,8 @@ and repairs to existing sessions remain active on weekends.
 
 Apply the [admission/publication pattern](#labelops-admission-and-publication-pattern)
 to every backend: count all producers, fail closed on unknown capacity/CI, retain
-durable claims and recheck publication in the current attempt. Deduplicate repairs
-by PR SHA/feedback key; one per unchanged key, two rounds max, then escalate.
+durable claims and reject reruns from earlier attempts. Deduplicate repairs by PR
+SHA/feedback key; one per unchanged key, two rounds max, then escalate.
 Prompt/output limits are not locks.
 
 ## 4. Make Dreamer evidence-driven
@@ -246,87 +246,6 @@ def factory_allows(snapshot, phase):
             and own[0]["state"] == "claimed" and len(active) <= 3)
 ```
 
-### Current-attempt publication gate
-
-Recheck authorization, claim ownership, capacity, duplicates and CI **after** the
-agent/detection and immediately before publication. Emit `allowed=true` and
-`attempt` only after a successful fresh check. Add **both** `safe-outputs.needs`
-and `jobs.safe_outputs.if`: generated status-function conditions such as
-`!cancelled()` can otherwise allow publication after a failed dependency.
-
-This frontmatter fragment deliberately fails closed until trusted adapters replace
-the two `exit 1` steps. Adapters output `allowed` and `attempt` via `$GITHUB_OUTPUT`;
-never interpolate issue text into scripts. Keep the agent read-only, scope
-`create-pull-request` to a draft with narrow `allowed-files` and
-`exclude-lock-yml: true`, and retain the factory's three-item concurrency policy.
-
-```yaml
-safe-outputs:
-  needs: [publication_recheck]
-  create-pull-request:
-    draft: true
-    allowed-files: [src/**, tests/**]
-    exclude-lock-yml: true
-jobs:
-  admit:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
-      actions: read
-      checks: read
-    outputs:
-      allowed: ${{ steps.check.outputs.allowed }}
-      attempt: ${{ steps.check.outputs.attempt }}
-    steps:
-      - id: check
-        run: exit 1 # Replace with trusted admission and durable claim adapter.
-  agent:
-    needs: [admit]
-    if: >-
-      github.run_attempt == 1 &&
-      needs.admit.result == 'success' &&
-      needs.admit.outputs.allowed == 'true' &&
-      needs.admit.outputs.attempt == format('{0}', github.run_attempt)
-  publication_recheck:
-    needs: [admit, agent]
-    if: ${{ !cancelled() && github.run_attempt == 1 && needs.agent.result == 'success' }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
-      actions: read
-      checks: read
-    outputs:
-      allowed: ${{ steps.check.outputs.allowed }}
-      attempt: ${{ steps.check.outputs.attempt }}
-    steps:
-      - id: check
-        run: exit 1 # Replace with trusted fresh publication recheck adapter.
-  safe_outputs:
-    if: >-
-      github.run_attempt == 1 &&
-      needs.publication_recheck.result == 'success' &&
-      needs.publication_recheck.outputs.allowed == 'true' &&
-      needs.publication_recheck.outputs.attempt == format('{0}', github.run_attempt)
-```
-
-Compile and inspect the **generated** graph: `admit → agent → detection →
-publication_recheck → safe_outputs`. Confirm detection is a dependency of the
-recheck, all compiler detection/publication conditions remain ANDed with the
-custom gate, and every enabled publication path is gated. Disable unnecessary
-outputs; extra upload/custom publication jobs need equivalent guards. Do not edit
-generated locks to inject a gate. Leave conclusion/failure reporting separate.
-If the installed compiler cannot express this graph/condition, stop and upgrade
-or propose only; adding `needs` alone is not a workaround.
-
-Rechecks are not atomic with the subsequent API write: approval, capacity or CI
-can change in that window. Cancellation does not roll back a PR or prove remote
-work stopped. Keep claims and reconcile actual state; never promise exactly-once
-publication, a hard global cap or cancellation-based capacity recovery.
-
 ### Validation cases
 
 Test locally with synthetic snapshots and compiled locks before any live test:
@@ -334,7 +253,6 @@ authorized/unauthorized and bot-only labels; scheduled/manual recovery; absent
 inference/assignment/publication credentials; three active work items with
 duplicate producers; draft/fork PR associations (including ambiguity); missing CI
 or an obsolete green SHA; duplicate/same-run claims; claim write/readback failure;
-cancelled workers; and failed/skipped/cancelled rechecks. Full, failed-job and
-individual-job reruns must block both inference and publication at attempt 2,
-including when admission or recheck outputs from attempt 1 survive. Verify
+cancelled workers. Full, failed-job and individual-job reruns must block both
+inference and publication at attempt 2, including when earlier outputs survive. Verify
 approval-required CI and final-SHA checks separately under authorized live gates.
