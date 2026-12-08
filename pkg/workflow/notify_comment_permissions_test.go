@@ -82,7 +82,8 @@ func TestIssueOnlyAddCommentPermissions(t *testing.T) {
 		target      string
 		wantPRReads bool
 	}{
-		{"reusable explicit issue", "on: workflow_call", "${{ inputs.issue_number }}", false},
+		{"reusable explicit issue", "on: workflow_call", "${{ inputs.issue_number }}", true},
+		{"issue event or reusable", "on:\n  issues:\n  workflow_call:", "triggering", true},
 		{"issue event", "on: issues", "triggering", false},
 		{"dispatch explicit issue", "on: workflow_dispatch", "123", false},
 		{"reusable unknown target", "on: workflow_call", "triggering", true},
@@ -125,6 +126,40 @@ func TestIssueOnlyAddCommentPermissions(t *testing.T) {
 				require.True(t, ok)
 				require.Equal(t, PermissionWrite, level, "independent PR outputs must retain their permissions")
 			}
+		})
+	}
+}
+
+func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
+	disabled := false
+	for _, withPROutput := range []bool{false, true} {
+		t.Run(strconv.FormatBool(withPROutput), func(t *testing.T) {
+			data := &WorkflowData{
+				On: "on: workflow_dispatch",
+				SafeOutputs: &SafeOutputsConfig{
+					TokenBroker: true,
+					AddComments: &AddCommentsConfig{Target: "123", PullRequests: &disabled},
+				},
+			}
+			if withPROutput {
+				data.SafeOutputs.ClosePullRequests = &ClosePullRequestsConfig{}
+			}
+
+			require.Equal(t, !withPROutput, addCommentHasKnownIssueTarget(data))
+			require.True(t, data.SafeOutputs.TokenBroker)
+			level, ok := computeConclusionJobPermissions(data).Get(PermissionPullRequests)
+			require.Equal(t, withPROutput, ok)
+			if ok {
+				require.Equal(t, PermissionRead, level)
+			}
+			compiler := NewCompiler()
+			env := map[string]string{}
+			compiler.addJobLevelSafeOutputConfig(env, data)
+			_, issueOnly := env["GH_AW_ISSUE_ONLY"]
+			require.Equal(t, !withPROutput, issueOnly)
+			steps, err := compiler.buildAgentFailureStep(data, "agent", "", "", false)
+			require.NoError(t, err)
+			require.Equal(t, !withPROutput, strings.Contains(strings.Join(steps, ""), "GH_AW_ISSUE_ONLY"))
 		})
 	}
 }

@@ -321,19 +321,25 @@ func TestCompileIssueOnlyAddCommentAppPermissions(t *testing.T) {
 		extra       string
 		wantPR      bool
 		wantPRWrite bool
+		reusable    bool
 	}{
-		{"issue only", "    pull-requests: false\n", "", false, false},
-		{"issue only without reporting", "    pull-requests: false\n", "  report-issues: false\n", false, false},
-		{"per-handler issue app", "    pull-requests: false\n    github-app:\n      client-id: ${{ secrets.ISSUE_APP_ID }}\n      private-key: ${{ secrets.ISSUE_APP_KEY }}\n", "", false, false},
-		{"default PR comments", "", "", true, true},
-		{"explicit PR comments", "    pull-requests: true\n", "", true, true},
-		{"independent PR output", "    pull-requests: false\n", "  close-pull-request:\n", true, true},
-		{"independent staged PR output", "    pull-requests: false\n", "  close-pull-request:\n    staged: true\n", true, false},
+		{"issue only", "    pull-requests: false\n", "", false, false, false},
+		{"issue only without reporting", "    pull-requests: false\n", "  report-issues: false\n", false, false, false},
+		{"per-handler issue app", "    pull-requests: false\n    github-app:\n      client-id: ${{ secrets.ISSUE_APP_ID }}\n      private-key: ${{ secrets.ISSUE_APP_KEY }}\n", "", false, false, false},
+		{"reusable explicit issue", "    pull-requests: false\n", "", true, false, true},
+		{"default PR comments", "", "", true, true, false},
+		{"explicit PR comments", "    pull-requests: true\n", "", true, true, false},
+		{"independent PR output", "    pull-requests: false\n", "  close-pull-request:\n", true, true, false},
+		{"independent staged PR output", "    pull-requests: false\n", "  close-pull-request:\n    staged: true\n", true, false, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			trigger := "workflow_dispatch"
+			if tt.reusable {
+				trigger = "workflow_call"
+			}
 			lock := compileWorkflowAndReadLock(t, `---
 on:
-  workflow_call:
+  `+trigger+`:
     inputs:
       issue_number:
         type: string
@@ -397,6 +403,9 @@ Comment on the supplied issue.
 					}
 				}
 				require.True(t, minted, name)
+			}
+			if tt.wantPR {
+				require.NotContains(t, compiled.Jobs["safe_outputs"].Env, "GH_AW_ISSUE_ONLY")
 			}
 			if !tt.wantPR {
 				for name, job := range compiled.Jobs {

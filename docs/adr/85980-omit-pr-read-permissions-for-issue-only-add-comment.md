@@ -12,7 +12,7 @@ A workflow that sets `safe-outputs.add-comment.pull-requests: false` and targets
 Forces:
 
 - Least-privilege App tokens should carry only the permissions the configured outputs need.
-- PR reads must stay when a PR can still be the target or when another output needs them. That covers `target: "*"`, a reusable workflow's `"triggering"` target, PR-capable or `issue_comment` triggers, and independent PR outputs such as `close-pull-request` or `create-pull-request`.
+- PR reads must stay when a PR can still be the target or when another output needs them. That covers `target: "*"`, reusable workflows, PR-capable or `issue_comment` triggers, and independent PR outputs such as `close-pull-request` or `create-pull-request`.
 - Runtime lifecycle and failure checks (`pr_lifecycle.cjs`, `handle_agent_failure.cjs`) call `pulls.get` and PR search. In issue-only mode they need the Issues API, and optional PR metadata lookups must be skipped without weakening fail-closed state checks.
 - The issue-or-PR question is answerable at compile time only for explicit targets and `issues`-triggered workflows. An unknown target must keep PR reads.
 
@@ -22,8 +22,8 @@ Add `addCommentHasKnownIssueTarget` in `pkg/workflow/add_comment.go`. It returns
 
 - `pull-requests` is explicitly `false`, `issues` is not disabled, and `discussions` is not enabled;
 - no other safe output resolves to a PR read or write permission;
-- no PR-capable trigger (`pull_request`, `pull_request_target`, `pull_request_review`, `pull_request_review_comment`) or `issue_comment` trigger is declared;
-- the target is an explicit value other than `"*"`, or is `""`/`"triggering"` on an `issues`-triggered workflow that is not also `workflow_call`.
+- no PR-capable trigger (`pull_request`, `pull_request_target`, `pull_request_review`, `pull_request_review_comment`), `issue_comment`, or `workflow_call` trigger is declared;
+- the target is an explicit value other than `"*"`, or is `""`/`"triggering"` on an `issues`-triggered workflow.
 
 When it returns true, the compiler:
 
@@ -35,7 +35,7 @@ In issue-only mode, `pr_lifecycle.cjs` and `handle_agent_failure.cjs` read state
 ## Alternatives Considered
 
 1. **Add an explicit configuration field** (for example `target-type: issue`). This is unambiguous, but the existing `pull-requests: false` plus an explicit target already expresses the intent, so the PR adds no new field.
-2. **Drop PR reads whenever `pull-requests: false` is set.** This is simpler, but it would break `target: "*"`, reusable-workflow `"triggering"` targets, PR-capable triggers, and independent PR outputs that still need PR access.
+2. **Drop PR reads whenever `pull-requests: false` is set.** This is simpler, but it would break `target: "*"`, reusable workflows, PR-capable triggers, and independent PR outputs that still need PR access.
 3. **Keep PR reads and document the App permission requirement.** This needs no compiler change, but least-privilege Apps stay unusable for issue-only comments.
 
 ## Consequences
