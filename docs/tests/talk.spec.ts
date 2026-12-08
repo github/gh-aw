@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../../.github/skills/cracktro/build/slides.js";
-import { readVoiceFingerprint } from "../../.github/skills/cracktro/build/voiceFingerprint.js";
+import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../../.agents/skills/cracktro/build/slides.js";
+import { readVoiceFingerprint } from "../../.agents/skills/cracktro/build/voiceFingerprint.js";
 
-// The ordered slide list lives in .github/skills/cracktro/slides.md; a slide's number is its position, its link the stable #id.
+// The ordered slide list lives in .github/cracktro/slides.md; a slide's number is its position, its link the stable #id.
 const SLIDES = loadSlides();
 const PAGE_URL = "https://github.github.com/gh-aw/cracktro/";
 const SOURCE_HTML = readFileSync(new URL("../public/cracktro/index.html", import.meta.url), "utf8");
@@ -923,19 +923,19 @@ test("generates the kiosk closed captions from slides.md, in deck order, as one 
 });
 
 test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
-  const voiceSetup = ".github/skills/cracktro/voice.md#setup-once-per-machine";
+  const voiceSetup = ".agents/skills/cracktro/voice.md#setup-once-per-machine";
   const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
   const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
   new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
   const voice = scope.CracktroVoice!;
-  // stale entries mean captions or voice.json changed; see .github/skills/cracktro/voice.md#setup-once-per-machine, then run:
-  // node .github/skills/cracktro/tts/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
+  // stale entries mean captions or voice.json changed; see the installed skill's voice.md, then run:
+  // node .agents/skills/cracktro/tts/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
   const { refs, fingerprint } = readVoiceFingerprint();
   const missing = Object.values(refs)
     .filter(ref => ref.sha === "missing")
     .map(ref => ref.file);
-  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro/tts/voice.mjs voices ${voicePython}`).toEqual([]);
+  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .agents/skills/cracktro/tts/voice.mjs voices ${voicePython}`).toEqual([]);
   expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
   const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();
@@ -983,7 +983,7 @@ test("publishes a social card for link previews", async ({ page, request }) => {
 });
 
 // Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink or generated-item
-// link, then a generated item's pinned source permalink]. Regenerate with .github/skills/cracktro/refresh/evidence.mjs
+// link, then a generated item's pinned source permalink]. Regenerate with .agents/skills/cracktro/refresh/evidence.mjs
 // (repin rewrites these permalinks; mine --apply adds item links).
 const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["GitHub Actions, in five steps", "A real plain Actions workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15"],

@@ -25,7 +25,9 @@ go.work
 dist/
 build/
 run-*/
-!.github/skills/cracktro/build/
+/.agents/skills/cracktro/
+/.pi/skills/cracktro/
+/.cracktro-upstream/
 
 # IDE files
 .idea/
@@ -205,7 +207,6 @@ test-inline-*.lock.yml
 !docs/public/robots.txt
 !docs/public/.well-known/ai.txt
 !.github/workflows/requirements-agentrx.txt
-!.github/skills/cracktro/engine/fonts/*-LICENSE.txt
 conclusion/
 detection/
 

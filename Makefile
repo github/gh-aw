@@ -662,12 +662,18 @@ test-agent-dev-loop:
 .PHONY: test-all
 test-all: test test-js test-wasm-golden test-scripts test-guidance
 
+.PHONY: install-cracktro-skill
+install-cracktro-skill:
+	@bash scripts/install-cracktro-skill.sh
+
 .PHONY: test-cracktro-voice
 test-cracktro-voice:
-	node --test .github/skills/cracktro/tts/voice.test.mjs .github/skills/cracktro/refresh/repo.test.mjs .github/skills/cracktro/refresh/brand.test.mjs .github/skills/cracktro/refresh/outcomes.test.mjs .github/skills/cracktro/scaffold.test.mjs .github/skills/cracktro/synth.test.mjs .github/skills/cracktro/motion.test.mjs .github/skills/cracktro/story/check.test.mjs .github/skills/cracktro/story/rank.test.mjs .github/skills/cracktro/build/visualization.test.mjs .github/skills/cracktro/linkedin/editorial.test.mjs .github/skills/cracktro/brand-grid/brand-grid.test.mjs .github/skills/brand-guidelines-research/registry.test.mjs
+	node --test docs/tests/cracktro-build.test.mjs
+	node .agents/skills/cracktro/tts/voice.mjs check
 
 .PHONY: test-guidance
-test-guidance: test-cracktro-voice
+test-guidance:
+	node --test .github/skills/brand-guidelines-research/registry.test.mjs
 	python3 -m unittest discover -s .github/skills/agentic-workflows/tests -p 'test_*.py'
 	python3 -m unittest discover -s .github/skills/native-session-validation/scripts -p 'test_*.py'
 

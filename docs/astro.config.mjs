@@ -6,6 +6,7 @@ import starlightLinksValidator from "starlight-links-validator";
 import starlightGitHubAlerts from "starlight-github-alerts";
 import starlightBlog from "starlight-blog";
 import mermaid from "astro-mermaid";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { unified } from "@astrojs/markdown-remark";
 import remarkStripEmojis from "./src/lib/remark/stripEmojis.js";
@@ -14,8 +15,16 @@ import remarkInlineMarkdownInHtml from "./src/lib/remark/inlineMarkdownInHtml.js
 import remarkAgenticsWorkflow from "./src/lib/remark/agenticsWorkflow.js";
 import rehypeDeduplicateTitle from "./src/lib/rehype/deduplicateTitle.js";
 import rehypeTableWrapper from "./src/lib/rehype/tableWrapper.js";
-import cracktroMetadata from "../.github/skills/cracktro/build/integration.js";
 import redirectFragments from "./src/lib/redirect-fragments.js";
+
+const cracktroInstalled = existsSync(new URL("../.agents/skills/cracktro/", import.meta.url));
+if (!cracktroInstalled && process.env.CRACKTRO_REQUIRE_SKILL === "1") {
+  throw new Error("The pinned Cracktro skill is required. Run make install-cracktro-skill.");
+}
+if (!cracktroInstalled) {
+  console.warn("Cracktro skill not installed; building the static deck without generated metadata or captions.");
+}
+const cracktro = cracktroInstalled ? [(await import("../.agents/skills/cracktro/build/integration.js")).default()] : [];
 
 const agenticsWorkflowsDirectory = process.env.AGENTICS_WORKFLOWS_DIR ?? fileURLToPath(new URL("../../agentics/workflows/", import.meta.url));
 
@@ -294,8 +303,7 @@ export default defineConfig({
         },
       },
     },
-    // Adds the slide list from .github/skills/cracktro/slides.md to the talk page's JSON-LD.
-    cracktroMetadata(),
+    ...cracktro,
     redirectFragments(),
     sitemap(),
     mermaid({

@@ -12,9 +12,9 @@ on:
     paths:
       - 'docs/**'
       - '!docs/adr/**'
-      - '.github/skills/cracktro/slides.md'
-      - '.github/skills/cracktro/build/**'
-      - '.github/skills/cracktro/engine/runtime.*'
+      - '.github/cracktro.md'
+      - '.github/cracktro/**'
+      - 'scripts/install-cracktro-skill.sh'
       - '.github/workflows/docs.yml'
   push:
     branches:
@@ -24,9 +24,9 @@ on:
       - '!docs/adr/**'
       - 'cmd/gh-aw-wasm/**'
       - 'scripts/bundle-wasm-docs.sh'
-      - '.github/skills/cracktro/slides.md'
-      - '.github/skills/cracktro/build/**'
-      - '.github/skills/cracktro/engine/runtime.*'
+      - '.github/cracktro.md'
+      - '.github/cracktro/**'
+      - 'scripts/install-cracktro-skill.sh'
       - '.github/workflows/docs.yml'
       - 'Makefile'
 
@@ -82,11 +82,18 @@ jobs:
       - name: Test redirect fragment rewriting
         run: make test-docs-redirect-fragments
 
+      - name: Install pinned Cracktro skill
+        if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')
+        env:
+          GH_TOKEN: ${{ secrets.CRACKTRO_READ_TOKEN }}
+        run: make install-cracktro-skill
+
       - name: Build documentation
         working-directory: ./docs
         env:
           AGENTICS_WORKFLOWS_DIR: ${{ github.workspace }}/.agentics/workflows
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CRACKTRO_REQUIRE_SKILL: ${{ (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]')) && '1' || '0' }}
         run: npm run build
 
       - name: Upload build artifacts

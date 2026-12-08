@@ -43,3 +43,7 @@ pkg/cli/testdata/harbor/*.json
 
 # Byte-exact upstream ACS AgBOM schemas and reference fixture
 pkg/bom/acs/**/*.json
+
+# Byte-exact Cracktro runtime and generated brand registry
+docs/public/cracktro/runtime.js
+.github/skills/brand-guidelines-research/registry.js

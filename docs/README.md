@@ -54,12 +54,17 @@ check out those sources and point the build at their `workflows` directory:
 
 ```sh
 git clone --depth 1 https://github.com/githubnext/agentics.git "$TMPDIR/gh-aw-docs-agentics"
+make install-cracktro-skill
 npm --prefix docs ci
 AGENTICS_WORKFLOWS_DIR="$TMPDIR/gh-aw-docs-agentics/workflows" npm --prefix docs run build
 ```
 
 An existing checkout can be used instead. Set the same environment variable
-when starting the development server.
+when starting the development server. The Cracktro installer uses your GitHub
+CLI credentials; they need read access to the private `githubnext/cracktro`
+repository. Without access, skip `make install-cracktro-skill`. The build
+and dev server use the checked-in deck without generated metadata or captions
+when the skill is absent. Publishing requires the skill.
 
 ### Install through the 1ES feed
 
@@ -105,8 +110,9 @@ and M to toggle sound (with sound on, buttons answer a click with a subtle tick)
 typography and sound style); a link picks one with `?skin=<name>`, and the last pick is remembered. Q or the
 dock's animations button turns animations off or back on (remembered; a link turns them off with `?motion=0`):
 the deck then behaves as under the
-system reduced-motion setting, and entrances and transitions finish at once. The
-[theme guide](../.github/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
+system reduced-motion setting, and entrances and transitions finish at once.
+The installed Cracktro skill's `theme.md` explains how to design new skins. W
+(or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
 pick one, R rolls the die, Esc closes). G opens the slide map, whose bottom section is a keyboard manual: a full
@@ -136,7 +142,7 @@ at once under reduced motion or with animations off (Q). In kiosk mode, Ctrl+3 o
 opens it without stopping kiosk mode: the rotation holds while it is open and the slide gets a full dwell after it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
 off), and at zero it beeps like a digital watch alarm, then counts the overtime up beside "Time's up"; the deck
 remembers the last length and the tick choice.
-The [speaker-notes guide](../.github/skills/cracktro/speaker-notes.md)
+The installed Cracktro skill's `speaker-notes.md`
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
 them in a private presenter window: the live slide with the notes, a still of the next slide, the elapsed time
@@ -215,12 +221,13 @@ open the full prompt in a phone-style dialog (or press P; Escape or Done closes 
 Link previews (Open Graph, Slack, X) use `public/cracktro/og-image.png`, a
 1200x630 render of the title slide; regenerate it if the title slide changes.
 The ordered slide list, with a one-sentence summary per slide, lives in
-[`.github/skills/cracktro/slides.md`](../.github/skills/cracktro/slides.md).
+[`.github/cracktro/slides.md`](../.github/cracktro/slides.md).
 The docs build (and dev server) adds it to the page's JSON-LD as `hasPart`
 entries with `#<id>` links, and inlines a `#<id>  <heading>` slide index in the
 head's `AGENT GUIDE` comment (which also explains the band/column layout,
-DOM and keys), so crawlers and agents can find a slide without running the deck; the cracktro skill's `build/` folder
-(`.github/skills/cracktro/build/`) holds the parser and Astro integration.
+DOM and keys), so crawlers and agents can find a slide without running the deck.
+The pinned Cracktro skill supplies the parser and Astro integration; see the
+[deck layout](../.github/cracktro.md) for configuration and maintenance.
 
 The [daily Cracktro maintainer](../.github/workflows/daily-cracktro-maintainer.md)
 uses `copilot/claude-opus-5.5` to check for missing shipped features and outdated
@@ -267,7 +274,7 @@ talk's slides, styles, prompts, band themes and synth, and ends with
 `CracktroDeck.create({ slides, themes, bands, ... })`; another deck can reuse the
 runtime by loading `runtime.js` and calling `create` with its own slides. The
 API is declared in `public/cracktro/runtime.d.ts`; run `npm run check:cracktro`
-(it checks the skill's `engine/` copy)
+(it checks the checked-in runtime)
 from `docs/` to type-check the runtime and its contract. The docs build runs
 this check too. The page needs no build or module loader and also works when
 opened from disk.
