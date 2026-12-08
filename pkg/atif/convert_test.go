@@ -32,6 +32,13 @@ func checkpointedSession(t *testing.T, events string, eventCount int) string {
 	return prefix + footer
 }
 
+func TestCanonicalCheckpointJSON(t *testing.T) {
+	encoded := []byte(`{"z":9007199254740993,"nested":{"z":1,"a":2},"a":3}`)
+	canonical, err := canonicalCheckpointJSON(encoded)
+	require.NoError(t, err)
+	require.True(t, bytes.Equal([]byte(`{"a":3,"nested":{"a":2,"z":1},"z":9007199254740993}`), canonical))
+}
+
 func TestConvertCollectorCheckpoint(t *testing.T) {
 	events := `{"type":"assistant.message","data":{"content":"hello"}}` + "\n"
 	input := checkpointedSession(t, events, 2)
@@ -57,6 +64,8 @@ func TestConvertCollectorCheckpoint(t *testing.T) {
 		_, err = Convert(t.Context(), strings.NewReader(strings.Replace(canonical, "hello", "tampered", 1)))
 		require.ErrorContains(t, err, "invalid unified session checkpoint")
 		_, err = Convert(t.Context(), strings.NewReader(strings.Replace(canonical, `"index":2`, `"index":2,"index":2`, 1)))
+		require.ErrorContains(t, err, "invalid unified session checkpoint")
+		_, err = Convert(t.Context(), strings.NewReader(strings.Replace(canonical, `"index":2`, `"index":2,"extra":true`, 1)))
 		require.ErrorContains(t, err, "invalid unified session checkpoint")
 	})
 

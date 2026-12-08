@@ -79,6 +79,16 @@ type checkpointProvenance struct {
 	Index     int    `json:"index"`
 }
 
+func canonicalCheckpointJSON(encoded []byte) ([]byte, error) {
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil, err
+	}
+	return json.Marshal(value)
+}
+
 type lastByteReader struct {
 	reader io.Reader
 	last   byte
@@ -216,16 +226,8 @@ func Convert(ctx context.Context, input io.Reader) (*Trajectory, error) {
 					return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
 				}
 				encoded, err := json.Marshal(checkpoint)
-				canonical, canonicalErr := json.Marshal(map[string]any{
-					"data": checkpoint.Data,
-					"provenance": map[string]any{
-						"component": checkpoint.Provenance.Component,
-						"index":     checkpoint.Provenance.Index,
-						"path":      checkpoint.Provenance.Path,
-						"phase":     checkpoint.Provenance.Phase,
-					},
-					"type": checkpoint.Type,
-				})
+				canonical, canonicalErr := canonicalCheckpointJSON(encoded)
+				// Canonical checkpoints sort object keys; legacy checkpoints use struct field order.
 				if err != nil || canonicalErr != nil || (!bytes.Equal(raw, encoded) && !bytes.Equal(raw, canonical)) {
 					return nil, fmt.Errorf("invalid unified session checkpoint at line %d", line)
 				}
