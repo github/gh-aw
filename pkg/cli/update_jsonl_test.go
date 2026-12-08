@@ -117,6 +117,8 @@ func TestUpdateJSONOutput(t *testing.T) {
 }
 
 func TestUpdateJSONOutputWriterError(t *testing.T) {
+	t.Parallel()
+
 	cmd := NewUpdateCommand(validateEngineStub)
 	cmd.SetOut(&failUpdateJSONLWriter{fail: 1})
 	cmd.SetErr(io.Discard)
@@ -288,6 +290,8 @@ func (w *failUpdateJSONLWriter) Write(data []byte) (int, error) {
 }
 
 func TestUpdateJSONLWriterFailure(t *testing.T) {
+	t.Parallel()
+
 	for _, fail := range []int{1, 2} {
 		cmd := NewUpdateCommand(validateEngineStub)
 		writer := &failUpdateJSONLWriter{fail: fail}
@@ -350,6 +354,8 @@ func TestUpdateJSONLSnapshotsWithoutGitAndExternalTargets(t *testing.T) {
 }
 
 func TestUpdateJSONLChangedFilesDeduplicatePaths(t *testing.T) {
+	t.Parallel()
+
 	var output bytes.Buffer
 	reporter := &updateJSONLReporter{writer: &output, command: "update"}
 	ctx := context.WithValue(context.Background(), updateJSONLKey{}, reporter)
@@ -424,6 +430,8 @@ func TestUpdateJSONLWorkerCommandAndAggregation(t *testing.T) {
 }
 
 func TestUpdateJSONLRelaunchForwarding(t *testing.T) {
+	t.Parallel()
+
 	for _, invalid := range []string{"not json\n", `{"schema_version":2,"command":"upgrade","event":"change"}` + "\n",
 		`{"schema_version":1,"command":"upgrade","event":"command_completed"}` + "\n"} {
 		forwarder := &updateJSONLForwarder{ctx: context.Background()}
@@ -452,6 +460,8 @@ func TestUpdateJSONLRelaunchForwarding(t *testing.T) {
 }
 
 func TestUpdateJSONLCreatedIssueResponse(t *testing.T) {
+	t.Parallel()
+
 	var output bytes.Buffer
 	ctx := context.WithValue(context.Background(), updateJSONLKey{}, &updateJSONLReporter{writer: &output, command: "update"})
 	require.NoError(t, reportCreatedOrgIssue(ctx, "acme/repo", []byte(`{"html_url":"https://github.com/acme/repo/issues/42"}`)))
@@ -611,6 +621,8 @@ func TestUpdateJSONLWorkerSubprocess(t *testing.T) {
 }
 
 func TestOrgRolloutOutputPreservesLargeResultFrame(t *testing.T) {
+	t.Parallel()
+
 	const limit = 1024
 	payload := strings.Repeat("x", 8*1024*1024+1)
 	resultData, err := json.Marshal(orgRolloutResult{
@@ -629,6 +641,8 @@ func TestOrgRolloutOutputPreservesLargeResultFrame(t *testing.T) {
 }
 
 func TestUpdateJSONLCommandReuseRestoresContext(t *testing.T) {
+	t.Parallel()
+
 	var calls int
 	cmd := &cobra.Command{Use: "update", RunE: func(cmd *cobra.Command, _ []string) error {
 		calls++

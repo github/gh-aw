@@ -398,6 +398,8 @@ Local modification that should be preserved during merge.
 
 // TestParseSourceSpec_Integration verifies source spec parsing for various formats.
 func TestParseSourceSpec_Integration(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name         string
 		source       string
@@ -430,6 +432,7 @@ func TestParseSourceSpec_Integration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			spec, err := parseSourceSpec(tt.source)
 			require.NoError(t, err, "Should parse source spec: %s", tt.source)
 
@@ -442,6 +445,8 @@ func TestParseSourceSpec_Integration(t *testing.T) {
 
 // TestIsCommitSHA_Integration tests commit SHA identification with real-world examples.
 func TestIsCommitSHA_Integration(t *testing.T) {
+	t.Parallel()
+
 	tests := []struct {
 		name     string
 		ref      string
@@ -459,6 +464,7 @@ func TestIsCommitSHA_Integration(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tt.expected, IsCommitSHA(tt.ref), "IsCommitSHA(%q)", tt.ref)
 		})
 	}
