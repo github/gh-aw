@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 const req = require;
-const { checkRoutingSaveCoverage } = req("./routing_save_guard.cjs");
+const { checkRoutingSaveCoverage, epochSeconds, isDefaultBranchWorkflowRef, oldestCreatedSecond, runCreatedSecond, settledMinRunNumber, workflowRefTarget } = req("./routing_save_guard.cjs");
 
 const run = (run_number, overrides = {}) => ({ run_number, event: "push", head_branch: "main", status: "completed", conclusion: "success", ...overrides });
 const running = { status: "in_progress", conclusion: null };
@@ -78,5 +78,38 @@ describe("live routing save coverage", () => {
     expect(check(through(9), [rerun, run(9)], { activeRuns: [success] })).toEqual(clear);
     expect(check(through(9), [success, run(9)], { activeRuns: [rerun] })).toEqual(clear);
     expect(check(through(9), [success, run(9)], { activeRuns: [{ ...rerun, first_attempt_conclusion: "failure" }] })).toEqual({ ...clear, hasUnsaved: true });
+  });
+});
+
+describe("shared save-guard timestamp and workflow-ref helpers", () => {
+  it("converts whole-second timestamps, computes oldest second, and settles runs strictly above the oldest second", () => {
+    expect(epochSeconds("2026-11-25T10:00:00.999Z")).toBe(1795600800);
+    expect(runCreatedSecond({ created_at: "2026-11-25T10:00:00.999Z" })).toBe(1795600800);
+    expect(runCreatedSecond({ created_at: "not-a-date" })).toBeNull();
+    expect(runCreatedSecond({})).toBeNull();
+
+    const runs = [
+      { run_number: 12, created_at: "2026-11-25T10:00:02.100Z" },
+      { run_number: 11, created_at: "2026-11-25T10:00:01.900Z" },
+      { run_number: 10, created_at: "2026-11-25T10:00:01.100Z" },
+    ];
+    expect(oldestCreatedSecond([])).toBe(Infinity);
+    expect(oldestCreatedSecond(runs)).toBe(1795600801);
+    expect(oldestCreatedSecond([...runs, { run_number: 9 }])).toBeNaN();
+    expect(settledMinRunNumber(runs)).toBe(12);
+    expect(settledMinRunNumber([...runs, { run_number: 9 }])).toBe(Infinity);
+  });
+
+  it("extracts workflow ref targets and checks default-branch workflow refs", () => {
+    expect(workflowRefTarget("octo/repo/.github/workflows/triage.lock.yml@refs/heads/main")).toBe("refs/heads/main");
+    expect(workflowRefTarget("octo/repo@org/.github/workflows/triage.lock.yml@refs/heads/main")).toBe("refs/heads/main");
+    expect(workflowRefTarget("refs/heads/main")).toBe("refs/heads/main");
+    expect(workflowRefTarget("")).toBe("");
+
+    expect(isDefaultBranchWorkflowRef("octo/repo/.github/workflows/triage.lock.yml@refs/heads/main", "main")).toBe(true);
+    expect(isDefaultBranchWorkflowRef("octo/repo/.github/workflows/triage.lock.yml@refs/heads/feature", "main")).toBe(false);
+    expect(isDefaultBranchWorkflowRef("octo/repo/.github/workflows/triage.lock.yml@refs/pull/7/merge", "main")).toBe(false);
+    expect(isDefaultBranchWorkflowRef("octo/repo/.github/workflows/triage.lock.yml@refs/heads/main", "")).toBe(false);
+    expect(isDefaultBranchWorkflowRef("", "main")).toBe(false);
   });
 });
