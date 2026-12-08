@@ -1185,6 +1185,7 @@ async function updateProject(output, temporaryIdMap = new Map(), githubClient = 
         await applyFieldUpdates(github, projectId, itemId, resolvedFields1);
       }
 
+      // Register title-resolved IDs only after field updates succeed.
       if (resolvedByTitle && resolvedTemporaryId) {
         temporaryIdMap.set(resolvedTemporaryId, { ...temporaryIdMap.get(resolvedTemporaryId), draftItemId: itemId });
         core.info(`✓ Stored temporary_id mapping: ${resolvedTemporaryId} -> ${itemId}`);
