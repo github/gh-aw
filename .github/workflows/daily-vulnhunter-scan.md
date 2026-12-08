@@ -12,6 +12,8 @@ permissions:
   copilot-requests: write
   issues: read
 model: router/balanced
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github

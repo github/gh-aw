@@ -12,7 +12,7 @@ permissions:
 
 model: router/economy
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: copilot
   bare: true

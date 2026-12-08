@@ -148,23 +148,24 @@ describe("getBaseBranch", () => {
     expect(result).toBe("master");
   });
 
-  it("should use repos.get() for targetRepo (cross-repo) even when payload has default_branch", async () => {
+  it("uses the target default branch rather than a same-numbered pull request in another repository", async () => {
     const mockGetRepo = vi.fn().mockResolvedValue({ data: { default_branch: "develop" } });
+    const mockGetPull = vi.fn().mockResolvedValue({ data: { base: { ref: "unrelated" } } });
     global.github = {
-      rest: { repos: { get: mockGetRepo } },
+      rest: { repos: { get: mockGetRepo }, pulls: { get: mockGetPull } },
     };
     global.context = {
       repo: { owner: "workflow-owner", repo: "workflow-repo" },
       eventName: "issue_comment",
-      payload: { repository: { default_branch: "main" } },
+      payload: { repository: { default_branch: "main" }, issue: { number: 42, pull_request: {} } },
     };
 
-    const { getBaseBranch } = await import("./get_base_branch.cjs");
-    // targetRepo differs from the workflow repo - must use API, not payload
-    const result = await getBaseBranch({ owner: "target-owner", repo: "target-repo" });
+    const { resolveBaseBranch } = await import("./get_base_branch.cjs");
+    const result = await resolveBaseBranch({ owner: "target-owner", repo: "target-repo" });
 
+    expect(mockGetPull).not.toHaveBeenCalled();
     expect(mockGetRepo).toHaveBeenCalledWith({ owner: "target-owner", repo: "target-repo" });
-    expect(result).toBe("develop");
+    expect(result).toEqual({ branch: "develop", resolved: true });
   });
 
   it("should use targetRepo for API default branch lookup", async () => {

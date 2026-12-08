@@ -25,6 +25,8 @@ engine:
   model-provider: github
   # Scheduled runs have no inputs and keep balanced.
   model: ${{ inputs.level || 'router/balanced' }}
+model-routing:
+  learning: observe
 network:
   allowed: [defaults, go]
 tools:

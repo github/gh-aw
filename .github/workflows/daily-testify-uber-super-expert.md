@@ -21,6 +21,8 @@ emoji: 🧪
 engine:
   id: copilot
   copilot-sdk: true
+model-routing:
+  learning: observe
 max-tool-denials: 3
 name: Daily Testify Uber Super Expert
 strict: true

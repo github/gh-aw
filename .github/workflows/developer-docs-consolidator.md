@@ -33,7 +33,7 @@ description: Consolidates and organizes developer documentation from multiple so
 emoji: 📝
 model: router/balanced
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: claude
   model-provider: github

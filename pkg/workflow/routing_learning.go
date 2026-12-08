@@ -33,6 +33,8 @@ const (
 	// routingHistoryBranchRoot is reserved for the routing histories; no repo-memory
 	// entry may write it, so the agent can never edit its own record.
 	routingHistoryBranchRoot = "memory/adaptive-routing"
+	// RoutingHistoryBranchPrefix is the prefix of per-workflow routing history branches.
+	RoutingHistoryBranchPrefix = routingHistoryBranchRoot + "/"
 
 	prepareRoutingHistoryStepID          = "prepare_routing_history"
 	routingLearningMaxRunTimePlaceholder = "__GH_AW_ROUTING_MAX_RUN_TIME_MINUTES__"
@@ -41,6 +43,15 @@ const (
 
 // The workflow ID names the history branch, so it must be a valid ref component.
 var routingHistoryWorkflowIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$`)
+
+// RoutingHistoryBranchName returns the history branch for a valid workflow ID.
+// The second result is false when the ID cannot name a history branch.
+func RoutingHistoryBranchName(workflowID string) (string, bool) {
+	if len(workflowID) > 100 || strings.HasSuffix(workflowID, ".lock") || !routingHistoryWorkflowIDPattern.MatchString(workflowID) {
+		return "", false
+	}
+	return RoutingHistoryBranchPrefix + workflowID, true
+}
 
 // routingLearningSetting is the effective model-routing.learning value. explicit marks a value
 // from the workflow or an import, where an unsupported workflow is an error; a
@@ -131,13 +142,24 @@ func routingLearningIneligibility(data *WorkflowData) string {
 	if excluded, hasOther := routingLearningPullRequestTriggers(data.On); len(excluded) > 0 && !hasOther {
 		return fmt.Sprintf("pull request triggers (%s) run from the pull request branch and are excluded from routing history", strings.Join(excluded, ", "))
 	}
-	if id := data.WorkflowID; len(id) > 100 || strings.HasSuffix(id, ".lock") || !routingHistoryWorkflowIDPattern.MatchString(id) {
-		return fmt.Sprintf("the workflow ID %q cannot name a history branch", id)
+	if _, valid := RoutingHistoryBranchName(data.WorkflowID); !valid {
+		return fmt.Sprintf("the workflow ID %q cannot name a history branch", data.WorkflowID)
 	}
 	if data.SafeOutputs == nil {
 		return "the workflow has no conclusion job to publish the run's unified session"
 	}
 	return ""
+}
+
+func routingLearningRequiredReads(data *WorkflowData, mode string) (scopes []PermissionScope, workflowDeniesAll bool) {
+	if strings.TrimSpace(data.Permissions) == "permissions: {}" {
+		return nil, true
+	}
+	scopes = []PermissionScope{PermissionContents}
+	if mode == routingLearningLive || routingLearningConcurrencyMode(data) == "overlapping" {
+		scopes = append(scopes, PermissionActions)
+	}
+	return scopes, false
 }
 
 // routingLearningPermissionConflict reports when a workflow explicitly denies read
@@ -147,20 +169,17 @@ func routingLearningPermissionConflict(data *WorkflowData, mode string) string {
 	if data == nil || !apiProxySupportsRoutingLearning(data) {
 		return ""
 	}
-	if strings.TrimSpace(data.Permissions) == "permissions: {}" {
+	requiredReads, workflowDeniesAll := routingLearningRequiredReads(data, mode)
+	if workflowDeniesAll {
 		return "permissions: {} denies contents: read required by routing learning"
 	}
-	needsActions := mode == routingLearningLive || routingLearningConcurrencyMode(data) == "overlapping"
 	checkPerms := func(perms *Permissions, source string) string {
 		if perms == nil {
 			return ""
 		}
-		if level, exists := perms.Get(PermissionContents); exists && level == PermissionNone {
-			return source + ".contents: none conflicts with routing learning (requires contents: read)"
-		}
-		if needsActions {
-			if level, exists := perms.Get(PermissionActions); exists && level == PermissionNone {
-				return source + ".actions: none conflicts with routing learning (requires actions: read)"
+		for _, scope := range requiredReads {
+			if level, exists := perms.Get(scope); exists && level == PermissionNone {
+				return fmt.Sprintf("%s.%s: none conflicts with routing learning (requires %s: read)", source, scope, scope)
 			}
 		}
 		return ""
@@ -379,22 +398,26 @@ func routingGenerationHash(data *WorkflowData) string {
 	return data.RoutingFrontmatterHash + ":" + data.BodyHash
 }
 
+func writeRoutingLearningCoreEnv(yaml *strings.Builder, data *WorkflowData, engineID string) {
+	// Quoted, so a workflow ID such as null or 1e3 stays a string.
+	writeFormattedYAML(yaml, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)
+	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data))
+	writeFormattedYAML(yaml, "          GH_AW_ROUTING_MODE: %q\n", data.RoutingLearningMode)
+	writeFormattedYAML(yaml, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)
+	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal)
+}
+
 // generatePrepareRoutingLearningStep emits the trusted pre-AWF step in the agent job
 // that builds the routing-learning evidence summary and exports explore outputs.
 func (c *Compiler) generatePrepareRoutingLearningStep(yaml *strings.Builder, data *WorkflowData) {
 	if !c.shouldPrepareRoutingLearning(data) {
 		return
 	}
-	engineID := strings.ToLower(data.EngineConfig.ID)
 	yaml.WriteString("      - name: Prepare routing learning summary\n")
 	yaml.WriteString("        id: " + prepareRoutingHistoryStepID + "\n")
 	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)                 //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data))   //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_MODE: %q\n", data.RoutingLearningMode)            //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)                          //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	writeRoutingLearningCoreEnv(yaml, data, strings.ToLower(data.EngineConfig.ID))
 	if isModelRoutingDynamic(data) {
 		yaml.WriteString("          GH_AW_ROUTING_LEVEL: ${{ " + modelRoutingModeDownstream + " }}\n")
 		yaml.WriteString("          GH_AW_ROUTING_DYNAMIC_LEVEL: \"true\"\n")
@@ -442,18 +465,15 @@ func (c *Compiler) augmentPermissionsForRoutingLearning(data *WorkflowData, perm
 	if !c.shouldPrepareRoutingLearning(data) {
 		return permissions
 	}
-	if strings.TrimSpace(data.Permissions) == "permissions: {}" {
+	requiredReads, workflowDeniesAll := routingLearningRequiredReads(data, data.RoutingLearningMode)
+	if workflowDeniesAll {
 		return permissions
 	}
 	parsed := NewPermissionsParser(permissions).ToPermissions()
 	changed := false
-	if _, exists := parsed.Get(PermissionContents); !exists {
-		parsed.Set(PermissionContents, PermissionRead)
-		changed = true
-	}
-	if data.RoutingLearningMode == routingLearningLive || routingLearningConcurrencyMode(data) == "overlapping" {
-		if _, exists := parsed.Get(PermissionActions); !exists {
-			parsed.Set(PermissionActions, PermissionRead)
+	for _, scope := range requiredReads {
+		if _, exists := parsed.Get(scope); !exists {
+			parsed.Set(scope, PermissionRead)
 			changed = true
 		}
 	}
@@ -473,15 +493,16 @@ func validateRepoMemoryBranchesNotReserved(config *RepoMemoryConfig) error {
 		if memory.Wiki {
 			continue
 		}
-		if memory.BranchName == routingHistoryBranchRoot || strings.HasPrefix(memory.BranchName, routingHistoryBranchRoot+"/") {
-			return NewValidationError("tools.repo-memory.branch-name", memory.BranchName, routingHistoryBranchRoot+"/ is reserved for adaptive routing histories",
+		if memory.BranchName == routingHistoryBranchRoot || strings.HasPrefix(memory.BranchName, RoutingHistoryBranchPrefix) {
+			return NewValidationError("tools.repo-memory.branch-name", memory.BranchName, RoutingHistoryBranchPrefix+" is reserved for adaptive routing histories",
 				"Choose another branch name or branch-prefix for this repo-memory entry.")
 		}
 	}
 	return nil
 }
 
-func (c *Compiler) routingJudgeEnabled(data *WorkflowData) bool {
+// routingLearningActive gates post-run grading and history writes even when AWF cannot prepare a summary.
+func (c *Compiler) routingLearningActive(data *WorkflowData) bool {
 	return data.RoutingLearningMode != "" && !data.DryRun && !c.dryRun && !data.UseSamples && !c.useSamples
 }
 
@@ -490,7 +511,7 @@ func (c *Compiler) routingJudgeEnabled(data *WorkflowData) bool {
 // and writes through repo-memory's save loop with its own contents: write token.
 // No concurrency group: the save loop converges concurrent writers itself.
 func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
-	if !c.routingJudgeEnabled(data) {
+	if !c.routingLearningActive(data) {
 		return nil
 	}
 	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
@@ -548,12 +569,7 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData) string 
 	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
-	// Quoted, so a workflow ID such as null or 1e3 stays a string.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)                 //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data))   //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_MODE: %q\n", data.RoutingLearningMode)            //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)                          //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	fmt.Fprintf(&step, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	writeRoutingLearningCoreEnv(&step, data, engineID)
 	// A level chosen at run time keeps its own records; otherwise levels share them.
 	if isModelRoutingDynamic(data) {
 		step.WriteString("          GH_AW_ROUTING_LEVEL: ${{ " + modelRoutingModeDownstream + " }}\n")
@@ -569,10 +585,7 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData) string 
 	writeSubagentModelDeclarations(&step, data, engineID)
 	step.WriteString("        with:\n")
 	step.WriteString("          script: |\n")
-	step.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
-	step.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
-	step.WriteString("            const { main } = require('" + SetupActionDestination + "/push_routing_history.cjs');\n")
-	step.WriteString("            await main();\n")
+	step.WriteString(generateGitHubScriptWithRequire("push_routing_history.cjs"))
 	return step.String()
 }
 

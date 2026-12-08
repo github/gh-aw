@@ -16,6 +16,8 @@ permissions:
   pull-requests: read
 
 model: router/economy
+model-routing:
+  learning: observe
 engine:
   id: claude
   model-provider: github
