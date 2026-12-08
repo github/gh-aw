@@ -66,12 +66,13 @@ Paths below are relative to `.github/skills/`; load only the matching `SKILL.md`
 | Error handling/recovery | `error-recovery-patterns` |
 | GitHub MCP usage | `github-mcp-server` |
 | Issue/PR/workflow/discussion/label queries | matching `github-*-query` |
+| Stable release notes and Astro blog posts | `release-notes` |
 | Verify or merge Dependabot npm updates through 1ES | `dependabot-1es` |
 | Workflow review: compile/scans/audit/optimization | `review-agentic-workflows` |
 | Documentation | `documentation` |
 | Issue/comment/review Markdown | `issue-markdown` |
 | Docs-site layout, spacing, colour, navigation | `docs-design` |
-| Cracktro talk deck (`docs/public/cracktro/`) | `cracktro` |
+| Cracktro talk deck (`docs/public/cracktro/`) | `cracktro-setup` |
 | Git/gh checkout operations: credentials, sparse/shallow, credential-free MCP | `checkout-credential-review` |
 | Canvas extensions: actions, inputs, rendering, state, themes | `create-canvas` |
 | Instruction/skill wording and 8,000-byte prefix packing | `prompt-token-efficiency` |
