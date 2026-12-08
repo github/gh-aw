@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-08",
+  "run_id": "48084504419",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/schedule-syntax.md",
+      "docs/src/content/docs/specs/fuzzy-schedule-specification.md (section 6.2.2 only)",
+      "docs/src/content/docs/reference/triggers.md (lines 762-860, read while verifying examples)"
+    ],
+    "cli": [
+      "gh aw compile"
+    ],
+    "messages": [
+      ".github/workflows/smoke-copilot.md",
+      ".github/workflows/smoke-project.md"
+    ],
+    "validation": [
+      "pkg/workflow/pi_subagent_validation_test.go"
+    ]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "schedule-syntax.md lines 98-108 state interval limits, monthly step reset and one-time recompile shift honestly",
+    "compile help action-mode block defines each value and flag exclusivity",
+    "compile help --schedule-seed now explains fuzzy schedules in place (earlier pending item appears resolved)"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/triggers.md",
+      "priority": "high",
+      "issue": "Lines 779-780, 808-809, 813-814, 850-851 use 'on: <schedule string>' followed by an indented key, which is invalid YAML. Correct form (on: / schedule: / key) is used at lines 765-766 and 827-828"
+    },
+    {
+      "file": "docs/src/content/docs/reference/schedule-syntax.md",
+      "priority": "medium",
+      "issue": "Line 14 says time is based on file path; spec 6.2.2 says repo slug + file path. Warning samples (lines 211-220) omit trailing 'and reduce load spikes' present in schedule_preprocessing.go:515,537,572. Lines 198-205 show internal FUZZY:DAILY placeholder as the expansion"
+    }
+  ],
+  "observations_not_tasked": [
+    {
+      "file": "cmd/gh-aw/main.go lines 913-917",
+      "note": "--runner-guard, --syft, --grype, --grant, --yamllint help embeds full image refs with sha256 digests; consider 'uses a pinned Docker image'. main.go already has several pending items"
+    },
+    {
+      "file": ".github/workflows/smoke-copilot.md",
+      "note": "Output step 4 says aw_discuss 'from step 11' but it is created in test 10. run-success fires on noop (shared root cause). run-failure renders 'reports failed'. Recompile after editing"
+    },
+    {
+      "file": "pkg/cli compile --schedule-seed",
+      "note": "2026-12-01 Task 2 (jargon 'fuzzy schedule scattering') appears resolved in compile help output; --models 'active model inventory' still open"
+    }
+  ],
+  "tasks_proposed": [
+    "docs/src/content/docs/reference/triggers.md",
+    "docs/src/content/docs/reference/schedule-syntax.md"
+  ],
+  "caveats": "Read-only analysis. Nothing compiled or run. YAML invalidity of triggers.md examples judged by reading and comparison with working workflows, not parser. Spec file was only checked at section 6.2.2. push_repo_memory was not called by this agent beyond the file edits."
+}

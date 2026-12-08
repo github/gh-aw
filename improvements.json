@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-07",
+  "last_updated": "2026-12-08",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/triggers.md",
+      "created": "2026-12-08",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-08 report. Lines 779-780, 808-809, 813-814, 850-851 use 'on: <schedule>' then an indented key (invalid YAML). Rewrite as on: / schedule: / key, as at lines 765-766 and 827-828. Docs-only change"
+    },
+    {
+      "file": "docs/src/content/docs/reference/schedule-syntax.md",
+      "created": "2026-12-08",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-08 report. Line 14 should say time derives from repo slug plus file path (spec 6.2.2). Warning samples lines 211-220 omit 'and reduce load spikes' (schedule_preprocessing.go:515,537,572). Lines 198-205 show internal FUZZY:DAILY placeholder; label as intermediate form. Docs-only change"
+    },
+    {
+      "file": "cmd/gh-aw/main.go",
+      "created": "2026-12-08",
+      "status": "pending",
+      "issue": "Lines 913-917 scanner flag help (runner-guard, syft, grype, grant, yamllint) embeds full image refs with sha256 digests; shorten to 'uses a pinned Docker image'. Not tasked. Also, 2026-12-01 --schedule-seed jargon item appears resolved in current compile help"
+    },
     {
       "file": "docs/src/content/docs/reference/engines/agy.md",
       "created": "2026-12-02",
