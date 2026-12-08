@@ -1065,6 +1065,11 @@ describe("awf_reflect.cjs", () => {
       configured: true,
       port: 10002,
       models: ["claude-haiku-4.5", "gpt-5.6-luna", "gpt-5-mini", "gpt-4o", "unsupported"],
+      model_metadata: [
+        { id: "claude-haiku-4.5", capabilities: { supports: { vision: true } } },
+        { id: "gpt-5.6-luna", capabilities: { supports: { vision: true } } },
+        { id: "gpt-5-mini", capabilities: { supports: { vision: false } } },
+      ],
       routing_models: [
         { model_id: "claude-haiku-4.5", supported_endpoints: ["/chat/completions", "/v1/messages"] },
         { model_id: "gpt-5.6-luna", supported_endpoints: ["/responses", "ws:/responses"] },
@@ -1083,10 +1088,34 @@ describe("awf_reflect.cjs", () => {
       expect(result.models).toEqual([
         { id: "claude-haiku-4.5", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
         { id: "gpt-5.6-luna", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
-        { id: "gpt-5-mini", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
-        { id: "gpt-4o", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
+        { id: "gpt-5-mini", provider: "copilot-responses" },
+        { id: "gpt-4o", provider: "copilot-completions" },
       ]);
       expect(result.model).toBe("copilot-responses/gpt-5.6-luna");
+    });
+
+    it("uses explicit catalog vision only when reflect does not contradict it", () => {
+      const modelsJson = {
+        providers: {
+          "github-copilot": {
+            models: {
+              "gpt-4o": { capabilities: { supports: { vision: true } } },
+              "gpt-5-mini": { capabilities: { supports: { vision: true } } },
+            },
+          },
+        },
+      };
+      const result = resolveMultiProviderFromReflect({ reflectData: { endpoints: [splitEndpoint] }, modelsJson });
+      expect(result.models).toContainEqual({ id: "gpt-4o", provider: "copilot-completions", capabilities: { supports: { vision: true } } });
+      expect(result.models).toContainEqual({ id: "gpt-5-mini", provider: "copilot-responses" });
+    });
+
+    it("does not advertise vision for embeddings in legacy reflect data", () => {
+      const reflectData = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "test_data/awf_reflect/run-29812420778-legacy-awf-reflect.json"), "utf8"));
+      const result = resolveMultiProviderFromReflect({ reflectData });
+      const embeddings = result.models.filter(model => model.id.startsWith("text-embedding-"));
+      expect(embeddings.length).toBe(3);
+      expect(embeddings.every(model => !model.capabilities)).toBe(true);
     });
 
     it.each(["gpt-5.6-luna", "copilot/gpt-5.6-luna", "copilot-responses/gpt-5.6-luna"])("rejects an unsupported endpoint override for %s", model => {
@@ -1265,7 +1294,6 @@ describe("awf_reflect.cjs", () => {
         expect(result.models).toContainEqual({
           id: "gpt-5.4",
           provider: "copilot-completions",
-          capabilities: { supports: { vision: true } },
         });
         expect(result.providers.find(provider => provider.name === "copilot-completions")).toMatchObject({ wireApi: "completions" });
       });
@@ -1422,12 +1450,10 @@ describe("awf_reflect.cjs", () => {
       expect(result.models[0]).toEqual({
         id: "gpt-5.4",
         provider: "copilot-responses",
-        capabilities: { supports: { vision: true } },
       });
       expect(result.models[1]).toEqual({
         id: "gpt-5.5",
         provider: "copilot-responses-1",
-        capabilities: { supports: { vision: true } },
       });
     });
 

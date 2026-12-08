@@ -570,6 +570,7 @@ describe("copilot_sdk_session runtime configuration", () => {
             configured: true,
             port: 10002,
             models: ["claude-sonnet-5.5", "claude-haiku-4.5", "gpt-6-luna"],
+            model_metadata: [{ id: "claude-haiku-4.5", capabilities: { supports: { vision: true } } }],
             routing_models: [
               { model_id: "claude-sonnet-5.5", supported_endpoints: ["/v1/messages", "/chat/completions"] },
               { model_id: "claude-haiku-4.5", supported_endpoints: ["/chat/completions", "/v1/messages"] },

@@ -85,6 +85,8 @@ const {
   fetchAWFReflect,
   fetchModelsFromUrl,
   getCatalogModelEntry,
+  copilotModelCapabilities,
+  findCopilotModelMetadata,
   inferProviderTypeForModel,
   inferWireApiForModel,
   resolveMultiProviderFromReflect,
@@ -874,7 +876,7 @@ function bindUnlistedCopilotSDKPin(options) {
         {
           id,
           provider: targetProvider.name,
-          ...(isCopilotProviderName(targetProvider.name) ? { capabilities: { supports: { vision: true } } } : {}),
+          ...copilotModelCapabilities(targetProvider.name, findCopilotModelMetadata(reflectData, targetProvider.baseUrl, id), getCatalogModelEntry(options.modelsJson ?? null, id, "github-copilot", true)),
         },
       ];
   logger(
@@ -1186,9 +1188,11 @@ function resolveSDKSubagentTargetProvider(configuredModel, providerConfig, refle
  * and bound wire API can actually drive the selected endpoint.
  * @param {CopilotSubagentSelection} selection
  * @param {CopilotSDKProviderConfig | null | undefined} providerConfig
+ * @param {object | null | undefined} modelsJson
+ * @param {any} reflectData
  * @returns {{ providerName: string, qualifiedModel: string, modelEntry: { id: string, provider: string, capabilities?: { supports: { vision: boolean } } } } | null}
  */
-function bindSDKSubagentSelection(selection, providerConfig) {
+function bindSDKSubagentSelection(selection, providerConfig, modelsJson, reflectData) {
   if (!providerConfig || !Array.isArray(providerConfig.providers)) return null;
   const matching = providerConfig.providers.filter(provider => sdkProviderCanonicalName(provider.name) === selection.provider && sdkProviderEndpoint(provider) === selection.endpoint);
   if (matching.length === 0) return null;
@@ -1206,13 +1210,21 @@ function bindSDKSubagentSelection(selection, providerConfig) {
     if (matchingByEndpoint.length !== 1) return null;
     chosen = matchingByEndpoint[0];
   }
+  const sourceEntry = providerConfig.models.find(entry => {
+    const origin = providerConfig.providers.find(provider => provider.name === entry.provider);
+    return entry.id === selection.wire_model && origin && sdkProviderCanonicalName(origin.name) === "copilot" && (origin.name === chosen.name || (origin.baseUrl && origin.baseUrl === chosen.baseUrl));
+  });
   return {
     providerName: chosen.name,
     qualifiedModel: `${chosen.name}/${selection.wire_model}`,
     modelEntry: {
       id: selection.wire_model,
       provider: chosen.name,
-      ...(selection.provider === "copilot" ? { capabilities: { supports: { vision: true } } } : {}),
+      ...copilotModelCapabilities(
+        chosen.name,
+        sourceEntry || findCopilotModelMetadata(reflectData, chosen.baseUrl, selection.wire_model),
+        sourceEntry ? null : getCatalogModelEntry(modelsJson ?? null, selection.wire_model, "github-copilot", true)
+      ),
     },
   };
 }
@@ -1248,6 +1260,7 @@ function bindSDKSubagentSelection(selection, providerConfig) {
  *   reflectData: any,
  *   refetchReflectData?: () => Promise<any>,
  *   providerConfig?: CopilotSDKProviderConfig | null,
+ *   modelsJson?: object | null,
  *   refreshProviderConfig?: (reflectData: any) => Promise<CopilotSDKProviderConfig | null>,
  *   aliasMap?: Record<string, string[]> | null,
  *   cliSession?: CopilotCLISubagentSession,
@@ -1488,7 +1501,7 @@ async function resolveCopilotSubagentModels(options) {
   const newSDKModelEntries = [];
   if (providerConfig && pendingSDKSelections.length > 0) {
     for (const { agentName, configuredModel, selected, fail } of pendingSDKSelections) {
-      const bound = bindSDKSubagentSelection(selected.selection, providerConfig);
+      const bound = bindSDKSubagentSelection(selected.selection, providerConfig, options.modelsJson, reflectData);
       if (!bound) {
         fail(selected.recordFailure("unsupported_endpoint", `No Copilot SDK provider registration binds '${selected.selection.provider}' endpoint '${selected.selection.endpoint}'.`), "", "tier_fallback", { record: false });
         continue;
@@ -2549,6 +2562,7 @@ async function main() {
         reflectData: awfReflectData,
         refetchReflectData,
         providerConfig: multiProvider,
+        modelsJson,
         sdkSession: { effort: resolveRoutingReasoningEffort(process.env) || null },
         refreshProviderConfig: async reflectData => {
           const previous = multiProvider || { model: "", providers: [], models: [] };
