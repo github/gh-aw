@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.19.1"
+version: "2.19.2"
 status: Draft
-publication_date: "2026-12-07"
+publication_date: "2026-12-08"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.19.1<br>
+**Version**: 2.19.2<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-07<br>
+**Publication Date**: 2026-12-08<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.19.1 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.19.2 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -3164,6 +3164,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.19.2 - Draft (2026-12-08)
+
+- Updated T-UAS-094 to skip cancelled safe-output jobs and count failed safe-output jobs as model failures only when the agent phase succeeded, the selected pair is verified, and all fatal items have matching contract-rejection evidence.
+- Retained serialization-format version 1.
 
 ### Version 2.19.1 - Draft (2026-12-07)
 
