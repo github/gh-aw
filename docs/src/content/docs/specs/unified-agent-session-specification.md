@@ -1430,6 +1430,8 @@ does not need to distinguish the main agent from a sub-agent that used the same
 pair. At least one agent request must be recorded as `routed: as_selected`.
 The verdict excludes classifier requests but also considers request records
 without usage. Missing, un-ID'd, or conflicting request evidence is unattributed.
+A request marked `as_selected` is also unattributed when AWF records model
+recovery or its usage identifies a different model or provider.
 A `routed: deviated` request matching no declared sub-agent is a pair mismatch.
 A deviation matching a declaration that also matches the selected model is
 unattributed: it could be effort drift on the same model or model drift within

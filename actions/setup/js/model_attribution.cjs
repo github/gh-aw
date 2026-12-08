@@ -687,6 +687,7 @@ function recordFallbackModelFromUsage(content, env = process.env, infoPath = `${
 
 module.exports = {
   validateModelIdentifier,
+  sameModelIdentifier,
   getFallbackModel,
   recordFallbackModelFromUsage,
   recordModelRouting,

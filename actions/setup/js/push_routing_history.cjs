@@ -24,7 +24,7 @@ const { getGitAuthEnv } = require("./git_auth_helpers.cjs");
 const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
-const { attributeRequest, routedRequests } = require("./routing_analytics.cjs");
+const { attributeRequest, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { BOUNDS, STATE_VERSION, applyRun, emptyState, receiptBound, routingStateReadGuidance, trimRuns } = require("./routing_history.cjs");
 const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
@@ -175,10 +175,13 @@ const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? P
  */
 function servedPrimaryEvidence(routes, usage, subAgentModels) {
   const served = new Map();
-  for (const { requestId, status, purpose } of usage) {
+  for (const record of usage) {
+    const { requestId, status, purpose } = record;
     if (typeof requestId !== "string" || !requestId || purpose === CLASSIFIER_PURPOSE) continue;
+    const route = routes.get(requestId);
+    if (!route) continue;
     const successful = typeof status !== "number" || (status >= 200 && status < 300);
-    served.set(requestId, served.get(requestId) !== false && successful);
+    served.set(requestId, served.get(requestId) !== false && successful && !usageConflictsWithRequest(route, record));
   }
   let servedSelected = false;
   /** @type {string | null} */
@@ -188,9 +191,9 @@ function servedPrimaryEvidence(routes, usage, subAgentModels) {
     if (r.error_source === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
     if (r.routed === "as_selected") {
       servedSelected = true;
-    } else if (actualPair === null && attributeRequest(r, r.provider, subAgentModels) === "deviated" && typeof r.requestedModel === "string" && r.requestedModel) {
+    } else if (actualPair === null && attributeRequest(r, r.provider, subAgentModels) === "deviated" && typeof r.requested_model === "string" && r.requested_model) {
       const effort = typeof r.requested_effort === "string" && r.requested_effort ? r.requested_effort : "none";
-      actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requestedModel}@${effort}` : `${r.requestedModel}@${effort}`;
+      actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requested_model}@${effort}` : `${r.requested_model}@${effort}`;
     }
   }
   return { actualPair, servedSelected };
@@ -375,8 +378,8 @@ function requestTokens(used, provider) {
 /**
  * The run's cost from AWF's records (contract 4): `credits` over every agent request except the
  * router's classifier call, and `model_credits` and tokens over all `as_selected` requests,
- * even when the main agent and a sub-agent share the pair. `credits` is null if any covered
- * request lacks a price; `tokens` is null if a selected request lacks a count.
+ * even when the main agent and a sub-agent share the pair. Do not publish partial totals
+ * when a completed selected request lacks usage.
  * @param {Record<string, any>[]} usage firewall.token_usage data
  * @param {ReturnType<typeof routedRequests>} routes
  */
@@ -393,16 +396,19 @@ function runCost(usage, routes) {
   let reasoning = 0;
   let requests = 0;
   let selected = 0;
+  let conflictingUsage = false;
   for (const record of usage) {
     const id = typeof record.requestId === "string" && record.requestId ? record.requestId : null;
     if (record.purpose === CLASSIFIER_PURPOSE || (id && classifier.has(id))) continue;
+    const route = id ? routes.get(id) : null;
+    if (route?.routed === "as_selected" && usageConflictsWithRequest(route, record)) conflictingUsage = true;
     // Count each proxy request once, even when it appears in replicated logs.
     if (id && seen.has(id)) continue;
     if (id) seen.add(id);
     requests++;
     const aic = count(record.aic);
     credits = credits === null || aic === null ? null : credits + aic;
-    if (!id || routes.get(id)?.routed !== "as_selected") continue;
+    if (route?.routed !== "as_selected") continue;
     selected++;
     modelCredits = modelCredits === null || aic === null ? null : modelCredits + aic;
     const used = isRecord(record.usage) ? record.usage : {};
@@ -416,12 +422,14 @@ function runCost(usage, routes) {
     const reasoned = count(used.reasoningOutputTokens);
     reasoning = reasoning === null || reasoned === null ? null : reasoning + reasoned;
   }
+  const missingUsage = [...routes].some(([id, route]) => route?.routed === "as_selected" && route.purpose !== CLASSIFIER_PURPOSE && route.outcome === "completed" && route.status >= 200 && route.status < 300 && !seen.has(id));
+  const hasSelectedCost = selected > 0 && !missingUsage && !conflictingUsage;
   const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
-  const totalCredits = requests > 0 ? round(credits) : null;
+  const totalCredits = requests > 0 && !missingUsage ? round(credits) : null;
   return {
     credits: totalCredits,
-    model_credits: totalCredits !== null && selected > 0 ? round(modelCredits) : null,
-    tokens: selected > 0 && tokens !== null ? [...tokens, reasoning] : null,
+    model_credits: totalCredits !== null && hasSelectedCost ? round(modelCredits) : null,
+    tokens: hasSelectedCost && tokens !== null ? [...tokens, reasoning] : null,
   };
 }
 

@@ -81,6 +81,15 @@ describe("routedRun", () => {
     expect(assess([], [{ provider: "anthropic" }])).toBe("unknown");
     expect(assess([{ ...selected, request_id: undefined }])).toBe("unknown");
     expect(assess([{ ...selected, requested_effort: "low" }])).toBe("unknown");
+    expect(assess([], [{ request_id: "main", model: "anthropic/claude-haiku-5.5", provider: "anthropic", status: 200 }])).toBe("match");
+    expect(assess([], [{ request_id: "main", model: "claude-haiku-4.5", provider: "anthropic", status: 200 }])).toBe("unknown");
+    expect(
+      routedRun({
+        routing: [selection, { ...selected, model_fallback: { model: "claude-haiku-4.5" }, outcome: "completed", status: 200 }],
+        tokenUsage: [],
+        subAgentModels: declared,
+      }).pair
+    ).toBe("unknown");
   });
 });
 

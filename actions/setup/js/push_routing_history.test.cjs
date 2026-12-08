@@ -338,6 +338,18 @@ describe("push_routing_history evidence", () => {
       tokens: [600, 400, 0, 200, null],
     });
   });
+
+  it("does not publish partial selected-pair costs when a completed request has no token usage", () => {
+    const firewall = (type, data) => ({ type, data, provenance: { component: "firewall", phase: "agent" } });
+    const selected = { stage: "request", routed: "as_selected", provider: "copilot", requestedModel: "model-a" };
+    const events = [
+      firewall("firewall.model_routing", { ...selected, requestId: "r-priced", outcome: "completed", status: 200 }),
+      firewall("firewall.token_usage", { requestId: "r-priced", provider: "copilot", model: "model-a", aic: 1, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } }),
+    ];
+    const evidenceWithRoute = data => sessionEvidence([...events, firewall("firewall.model_routing", { ...selected, requestId: "r-unpriced", ...data })], [{ model: "model-a" }]).cost;
+    expect(evidenceWithRoute({ outcome: "completed", status: 200 })).toEqual({ credits: null, model_credits: null, tokens: null });
+    expect(evidenceWithRoute({ outcome: "failed", status: 400 })).toEqual({ credits: 1, model_credits: 1, tokens: [100, 0, 0, 20, null] });
+  });
 });
 
 describe("push_routing_history configuration", () => {
@@ -2064,7 +2076,7 @@ describe("routing history writer parity between full agent artifact and fallback
       },
       {
         type: "firewall.model_routing",
-        data: { stage: "request", requestId: "r1", routed: "as_selected", requestedModel: "model-a" },
+        data: { stage: "request", requestId: "r1", routed: "as_selected", requestedModel: "model-a", provider: "copilot" },
         provenance: { component: "firewall", phase: "agent" },
       },
       {
@@ -2128,6 +2140,8 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(overlappingSummary(events, [{ ...request, data: { ...request.data, requestedEffort: "low" } }])).toContain("actual: unknown");
     expect(overlappingSummary([selection, { ...request, data: { ...request.data, status: 400, errorSource: "awf" } }, usage, receipt, verdict])).toContain("actual: unknown");
     expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, status: 429 } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, model: "model-b", status: 200 } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, provider: "anthropic", status: 200 } }])).toContain("actual: unknown");
 
     // Rejects spoofed receipt from agent-writable sandbox/firewall-audit-logs and displays actual pair & bill on pair_mismatch with empty costs.
     const mismatchEvents = [

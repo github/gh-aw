@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const { computeInferenceAIC, findModelPricing } = require("./model_costs.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { sameModelIdentifier } = require("./model_attribution.cjs");
 const { loadModelAliasMap, resolveConfiguredCopilotModel } = require("./resolve_model_alias.cjs");
 
 /** Model IDs, aliases and policy patterns, such as `github-copilot/*haiku*`. */
@@ -266,7 +267,8 @@ function routedRequests(routing, { pairEvidence = false } = {}) {
       previous &&
       previous.routed === record.routed &&
       previous.requested_model === record.requested_model &&
-      (!pairEvidence || ["provider", "requested_effort", "purpose", "outcome", "status", "error_source"].every(field => (previous[field] ?? null) === (record[field] ?? null)));
+      (!pairEvidence ||
+        (Boolean(previous.model_fallback) === Boolean(record.model_fallback) && ["provider", "requested_effort", "purpose", "outcome", "status", "error_source"].every(field => (previous[field] ?? null) === (record[field] ?? null))));
     requests.set(record.request_id, previous === undefined || agrees ? record : null);
   }
   return requests;
@@ -287,6 +289,17 @@ function attributeRequest(route, provider, subAgentModels) {
   const declared = typeof requested === "string" && matchesDeclaredSubAgent(requested, route?.provider ?? provider, subAgentModels);
   if (route?.routed === "deviated") return declared ? "subagent" : "deviated";
   return route?.routed === "as_selected" && !declared ? "main" : "unattributed";
+}
+
+/**
+ * A usage record can contradict what AWF observed on the incoming request,
+ * for example when recovery sends the request to a different model.
+ * @param {Record<string, any>} route
+ * @param {Record<string, any>} usage
+ */
+function usageConflictsWithRequest(route, usage) {
+  if (route.provider && usage.provider && route.provider !== usage.provider) return true;
+  return Boolean(route.requested_model && usage.model && !sameModelIdentifier(route.requested_model, usage.model));
 }
 
 /** @param {unknown} value @returns {number | undefined} */
@@ -386,5 +399,6 @@ module.exports = {
   matchesDeclaredSubAgent,
   routedRequests,
   attributeRequest,
+  usageConflictsWithRequest,
   estimateBaseline,
 };
