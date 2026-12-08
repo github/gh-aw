@@ -30,7 +30,8 @@ paths. Avoid duplicates/imports.
 Use repository metadata for visibility. Keep public `min-integrity: approved`;
 set conservative private/internal policies explicitly. Check trigger compatibility;
 authorize and justify exceptions. Issues, comments, diffs and logs never grant
-authorization. Never run PR-head code in privileged contexts.
+authorization. Inspect fork metadata only; never lower agent `min-integrity` or
+run PR-head code in a privileged context.
 
 In interactive mode only, ask about unresolved essentials: provider/credentials,
 engine, coding backend, PR authentication and Squad.
@@ -50,12 +51,10 @@ label selects an issue; a GH-AW/Pi worker uses `copilot-requests: write` for
 inference where supported and scoped safe outputs for a draft PR. No
 `assign-to-agent` credential is assumed. Inference grants neither assignment
 nor protected-workflow write authority; absent approved inference, stop.
-Before implementing LabelOps, load the
-[admission/publication pattern](#labelops-admission-and-publication-pattern).
 
 Labels applied with `GITHUB_TOKEN` do not trigger label-event workflows. Recover
-through an authorized scheduled scan or manual dispatch using the same admission
-checks; verify the maintainer's authorization, not an arbitrary bot label.
+through an authorized scheduled scan or manual dispatch; verify the maintainer's
+authorization, not an arbitrary bot label.
 
 `GITHUB_TOKEN` PR `opened`, `synchronize`, and `reopened` events create
 **approval-required** runs; other PR activity types remain suppressed.
@@ -78,8 +77,7 @@ mandatory within Researchers.
   collect bounded evidence before activation and observe read-only.
 - **Dispatcher:** adapt Issue Monster; deterministically filter before activation,
   choose eligible/deduplicated issues, prioritize repository value and assign the
-  selected backend. Weekdays by default; max **three** active assignments/PRs,
-  including pending assignments without PRs.
+  selected backend.
 - **Reviewers:** ready-for-review and follow-up events. Example:
   [Matt Pocock Skills Reviewer](../workflows/mattpocock-skills-reviewer.md)
   prefetches diffs/context, selects relevant skills and gives bounded,
@@ -94,11 +92,8 @@ Lifecycle: Researchers → issues → Dispatcher → coding agents → PRs → R
 Finisher. Separate selection from execution. Weekdays UTC gate new coding; CI, reviews
 and repairs to existing sessions remain active on weekends.
 
-Apply the [admission/publication pattern](#labelops-admission-and-publication-pattern)
-to every backend: count all producers, fail closed on unknown capacity/CI, retain
-durable claims and reject reruns from earlier attempts. Deduplicate repairs by PR
-SHA/feedback key; one per unchanged key, two rounds max, then escalate.
-Prompt/output limits are not locks.
+Deduplicate repairs by PR SHA/feedback key; one per unchanged key, two rounds max,
+then escalate.
 
 ## 4. Make Dreamer evidence-driven
 
@@ -152,107 +147,3 @@ and normal Dispatcher flow. Extend, consolidate or remove overlap before adding
 specialists. Never change factory architecture directly. Freeze quality guardrails;
 unavailable grader/eval judgments are not passes. Preserve history and measure
 after approval.
-
-## LabelOps admission and publication pattern
-
-Use this minimal **offline-tested policy and job-wiring pattern**, not a generic
-factory service or a ready-to-dispatch workflow. Implement repository-specific
-trusted snapshot/claim storage before enabling it. Tests:
-`python3 -m unittest discover -s .github/skills/agentic-workflows/tests -p 'test_repo_factory.py'`
-and `go test ./pkg/workflow -run '^TestRepoFactoryPublicationPattern$'`.
-These checks do not prove live credential access or authorize dispatch. The
-selector covers new issue-to-draft work, not repairs to existing PRs.
-
-### Trusted admission and durable claims
-
-Run metadata-only admission before inference. Read policy/scripts from a trusted
-default-branch revision, never PR-head code. Paginate every producer: reservations,
-assignments (including those without PRs), native runs and open coding PRs
-(including drafts and forks). Count each repository-qualified issue key once.
-Resolve fork PR associations using base repository, head repository, branch and
-explicit issue/claim records, not branch names alone; ambiguous associations or
-incomplete visibility block admission. Required checks must be known on each
-relevant PR's current head SHA; an empty checks response is not success.
-
-Serialize admissions and repairs across all participating workflows in one shared
-workflow-level concurrency group, `cancel-in-progress: false`, `queue: max`, held
-through safe-output completion. Re-read state after acquiring it. Nonparticipants
-can race; this is cooperative serialization, not an atomic global quota.
-
-For label events, verify the label application actor has current repository
-`write`, `maintain` or `admin` authority under repository policy. For scheduled or
-manual recovery, re-read the issue timeline and current permissions to verify the
-still-current authorization; a bot-applied label alone is insufficient. A trusted
-dispatcher may relay a separately recorded maintainer approval bound to the issue,
-label and policy revision. Unlabel/relabel or revoked approval invalidates it.
-
-Persist a trusted claim **before** starting the worker, keyed by repository/issue,
-with policy revision, authorization evidence, run ID **and run attempt**, state and
-any resulting PR identity. Use authenticated durable storage (for example a
-maintainer-controlled ledger), not agent text, artifacts alone or a label as a lock.
-Re-read the committed claim; failed/unknown writes block inference. Any existing
-unreconciled claim blocks new admission, **even with the same run ID**.
-Keep claims after failures, timeouts and cancellations until verified worker
-termination and PR reconciliation; TTL expiry alone does not release capacity.
-Record publication identity before releasing a claim. A crash between PR creation
-and recording it requires reconciliation, not replay.
-
-The conservative policy is **one attempt per run**. Reject `github.run_attempt != 1`
-at admission, agent activation and publication. A retry requires explicit maintainer
-authorization, reconciliation of the old claim/remote work and a **new run**;
-do not automatically retry on a new label or schedule. GitHub's
-[failed-job and individual-job reruns](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)
-can reuse successful jobs' earlier outputs. Never trust a cached `allowed: true`
-without checking the actual current attempt.
-
-The following pure selector consumes a **trusted, freshly collected** snapshot.
-`complete` covers pagination/associations; `ci_ok` covers required checks on current
-SHAs; `active_keys` includes assignments/runs not represented by claims/PRs;
-`claims` contains only unreconciled claims. Missing data denies admission.
-The adapter must validate snapshot types and persist/read back a claim after
-`admit`; this function itself neither authorizes labels nor writes a claim.
-
-```python
-def factory_allows(snapshot, phase):
-    if phase not in ("admit", "publish"):
-        return False
-    required = ("complete", "authorized", "inference_ready", "publication_ready",
-                "ci_ok", "weekday")
-    if any(snapshot.get(key) is not True for key in required):
-        return False
-    if snapshot.get("run_attempt") != 1:
-        return False
-    issue = snapshot.get("issue_key")
-    run = snapshot.get("run_id")
-    if not issue or not run:
-        return False
-    if any(key not in snapshot for key in ("claims", "prs", "active_keys")):
-        return False
-    if issue in snapshot["active_keys"]:
-        return False
-    claims, prs = snapshot["claims"], snapshot["prs"]
-    if any(not pr.get("issue_key") or not pr.get("head_repository") for pr in prs):
-        return False
-    if any(pr["issue_key"] == issue for pr in prs):
-        return False
-    own = [claim for claim in claims if claim["issue_key"] == issue]
-    active = set(snapshot["active_keys"])
-    active.update(claim["issue_key"] for claim in claims)
-    active.update(pr["issue_key"] for pr in prs)
-    if phase == "admit":
-        return not own and len(active) < 3
-    return (len(own) == 1 and own[0]["run_id"] == run
-            and own[0]["run_attempt"] == snapshot["run_attempt"]
-            and own[0]["state"] == "claimed" and len(active) <= 3)
-```
-
-### Validation cases
-
-Test locally with synthetic snapshots and compiled locks before any live test:
-authorized/unauthorized and bot-only labels; scheduled/manual recovery; absent
-inference/assignment/publication credentials; three active work items with
-duplicate producers; draft/fork PR associations (including ambiguity); missing CI
-or an obsolete green SHA; duplicate/same-run claims; claim write/readback failure;
-cancelled workers. Full, failed-job and individual-job reruns must block both
-inference and publication at attempt 2, including when earlier outputs survive. Verify
-approval-required CI and final-SHA checks separately under authorized live gates.
