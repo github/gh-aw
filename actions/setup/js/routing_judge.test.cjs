@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -105,6 +106,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   fs.rmSync(root, { recursive: true, force: true });
+});
+
+it("loads the routing judge and failure reporting without the history writer", () => {
+  execFileSync(
+    process.execPath,
+    [
+      "-e",
+      `
+        const assert = require("node:assert/strict");
+        require("./routing_judge.cjs");
+        require("./handle_agent_failure.cjs");
+        assert.equal(require.cache[require.resolve("./push_routing_history.cjs")], undefined, "read-only routing consumers must not load the history writer");
+      `,
+    ],
+    { cwd: __dirname }
+  );
 });
 
 function cost() {

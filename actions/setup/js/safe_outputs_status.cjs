@@ -1,8 +1,46 @@
 // @ts-check
 
+const {
+  SAFE_OUTPUT_CONTRACT_FILE_PROTECTION,
+  SAFE_OUTPUT_CONTRACT_PATCH_SIZE,
+  SAFE_OUTPUT_CONTRACT_PATCH_FILES,
+  SAFE_OUTPUT_CONTRACT_EMPTY_PATCH,
+  SAFE_OUTPUT_CONTRACT_TARGET_REPO,
+  SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
+} = require("./error_codes.cjs");
+
 /**
  * @typedef {"delegated"|"cancelled"|"deferred"|"skipped"|"warning"|"success"|"failed"} SafeOutputOutcome
  */
+
+/** @type {Set<unknown>} */
+const EXECUTION_STATUSES = new Set(["delegated", "cancelled", "deferred", "skipped", "warning", "success", "failed", "staged"]);
+
+/** @param {unknown} status */
+function isSafeOutputExecutionStatus(status) {
+  return EXECUTION_STATUSES.has(status);
+}
+
+const REPORT_ONLY_FAILURE_TYPES = new Set(["assign_to_agent", "upload_artifact", "upload_code_coverage"]);
+/** @type {Set<string>} */
+const CONTRACT_ERROR_CODES = new Set([
+  SAFE_OUTPUT_CONTRACT_FILE_PROTECTION,
+  SAFE_OUTPUT_CONTRACT_PATCH_SIZE,
+  SAFE_OUTPUT_CONTRACT_PATCH_FILES,
+  SAFE_OUTPUT_CONTRACT_EMPTY_PATCH,
+  SAFE_OUTPUT_CONTRACT_TARGET_REPO,
+  SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
+]);
+
+/** @param {unknown} code @returns {code is string} */
+function isSafeOutputContractError(code) {
+  return typeof code === "string" && CONTRACT_ERROR_CODES.has(code);
+}
+
+/** @param {unknown} type */
+function isReportOnlyFailureType(type) {
+  return typeof type === "string" && REPORT_ONLY_FAILURE_TYPES.has(type);
+}
 
 /**
  * Read an outcome field from either the processing record or its nested handler result.
@@ -89,5 +127,8 @@ module.exports = {
   classifySafeOutputResult,
   computeSafeOutputsStatus,
   isFailedProcessingResult,
+  isReportOnlyFailureType,
+  isSafeOutputContractError,
+  isSafeOutputExecutionStatus,
   pickOutcomeField,
 };

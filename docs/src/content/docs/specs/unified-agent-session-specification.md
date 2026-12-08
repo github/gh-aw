@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.19.1"
+version: "2.19.2"
 status: Draft
-publication_date: "2026-12-07"
+publication_date: "2026-12-08"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.19.1<br>
+**Version**: 2.19.2<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-07<br>
+**Publication Date**: 2026-12-08<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.19.1 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.19.2 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -1442,14 +1442,14 @@ a broad pattern. Other declared sub-agent deviations are ignored.
 | `outcome` | `success`, `failure`, or `skip`. |
 | `reason` | Present only with `skip`: `cancelled`, `infrastructure`, `rate_limited`, `pair_mismatch`, or `unknown_evidence`. |
 
-A run succeeded when the agent job succeeded, its validated safe outputs include at
+The agent phase succeeded when the agent job succeeded, its validated safe outputs include at
 least one terminal output (a valid `noop` counts; a continuation request does not)
 with no validation errors and no incomplete report, and threat detection, if it
 ran, reached a clean result. Rules apply in order:
 
-1. `skip` with `cancelled` when the agent job or its final harness attempt was
-   cancelled, including an attempt classed as cancelled or timed out.
-2. For a run that did not succeed, `skip` with `infrastructure` for platform
+1. `skip` with `cancelled` when the agent job, its final harness attempt, or the
+   `safe_outputs` job was cancelled, including an attempt classed as cancelled or timed out.
+2. For a run whose agent phase did not succeed, `skip` with `infrastructure` for platform
    failures: startup failures, interrupted harness attempts, crash signals, engine
    outages and timeouts, a safe-output gateway that registered no tools,
    authentication and policy rejections (including `model_policy_violation`),
@@ -1469,12 +1469,18 @@ ran, reached a clean result. Rules apply in order:
    `invocation_cap_exceeded`, still skip as `rate_limited`. An incomplete report
    whose reason claims an infrastructure error is neither the agent's own report
    nor platform evidence, because runtimes use that reason for budgets and
-   rate-limit waits too and the agent can file it. A run that succeeded is not
-   re-examined for transient errors it recovered from.
+   rate-limit waits too and the agent can file it. A successful agent phase is not
+   re-examined for transient errors it recovered from, even if applying outputs later failed.
 3. `skip` with `pair_mismatch` when an agent request ran another model or effort,
    and `skip` with `unknown_evidence` when the requests cannot be attributed.
 4. `skip` with `unknown_evidence` when threat detection flagged the output.
-5. `success` for a run that succeeded.
+5. If the agent phase succeeded, `success` when `safe_outputs` was absent, skipped, or
+   succeeded. If `safe_outputs` failed, `failure` only when a normal fatal completion
+   report and matching per-item execution evidence establish that every job-fatal
+   failure was a deterministic local contract rejection, such as modifying files
+   outside `allowed-files`. Otherwise `skip` with `infrastructure`, including
+   platform or mixed failures, a manager or setup crash, and missing or partial
+   evidence. Report-only item failures do not affect the verdict.
 6. `failure` when the agent reported that it could not finish or exhausted its
    prompt, the main conversation recorded a refusal or content filter and the run
    left no terminal output, the selected pair reached a step, token, credit, or
@@ -3158,6 +3164,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.19.2 - Draft (2026-12-08)
+
+- Updated T-UAS-094 to skip cancelled safe-output jobs and count failed safe-output jobs as model failures only when the agent phase succeeded, the selected pair is verified, and all fatal items have matching contract-rejection evidence.
+- Retained serialization-format version 1.
 
 ### Version 2.19.1 - Draft (2026-12-07)
 

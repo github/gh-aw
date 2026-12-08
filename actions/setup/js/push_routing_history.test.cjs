@@ -8,8 +8,10 @@ import { writeUnifiedSession } from "./unified_session.cjs";
 const req = require;
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
-const { applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
-const { formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory, sessionEvidence } = req("./push_routing_history.cjs");
+const { sessionEvidence: extractSessionEvidence } = req("./routing_evidence.cjs");
+const { BOUNDS, applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
+const { annotateRecordedLines, collectTransitionAnomalies, formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory } = req("./push_routing_history.cjs");
+const sessionEvidence = (events, subAgentModels) => extractSessionEvidence(events, subAgentModels, global.core.warning);
 
 const BRANCH = "memory/adaptive-routing/triage";
 const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
@@ -2595,5 +2597,305 @@ describe("routing history writer parity between full agent artifact and fallback
     await save(remote, 1, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, session: file });
     expect(remoteState(remote).unexplained).toBe(0);
     expect(remoteRuns(remote)).toMatchObject([{ run: "9001", note, counted: false, unexplained: false }]);
+  });
+});
+
+describe("reconciliation phase boundaries and pure post-reducer annotation", () => {
+  it("enforces the strict millisecond 5-minute deleted-gap boundary, same-second page edges, and gap ceiling clamp through listRuns", async () => {
+    vi.useFakeTimers();
+    const higherCreated = "2026-11-25T10:00:00.500Z";
+    const higherMs = Date.parse(higherCreated);
+    const fiveMinMs = 5 * 60 * 1000;
+
+    // 100-run non-start page 1: #103 is missing between #104 (higherCreated) and #102; #101 is missing
+    // between #102 and bottom edge #100 (oldest second on a non-start page).
+    const page1 = [
+      paginationRun(105, { created_at: "2026-11-25T10:04:00.000Z" }),
+      paginationRun(104, { created_at: higherCreated }),
+      paginationRun(102, { created_at: "2026-11-25T09:59:00.000Z" }),
+      paginationRun(100, { created_at: "2026-11-25T09:58:00.000Z" }),
+    ];
+    for (let n = 99; n >= 4; n--) page1.push(paginationRun(n, { created_at: "2026-11-25T09:58:00.000Z" }));
+    const nonStartListing = [...page1, paginationRun(3, { created_at: "2026-11-25T09:57:00.000Z" })];
+
+    // Just below, exactly at, and 1ms above the 5-minute threshold (all in the same whole second 10:05:00).
+    for (const [deltaMs, expectedUnresolved] of [
+      [fiveMinMs - 1, [101, 103]],
+      [fiveMinMs, [101, 103]],
+      [fiveMinMs + 1, [101]],
+    ]) {
+      vi.setSystemTime(new Date(higherMs + deltaMs));
+      const res = await reconcilePagination(fakeGitHub(null, { runs: nonStartListing }), 100, 105);
+      expect(res.reconciliation.verified).toBe(true);
+      expect(res.reconciliation.unresolved).toEqual(expectedUnresolved);
+    }
+
+    // Reaching workflow start makes the bottom edge safe so #101 is confirmed deleted too.
+    vi.setSystemTime(new Date(higherMs + fiveMinMs + 1));
+    const startListing = [
+      paginationRun(105, { created_at: "2026-11-25T10:04:00.000Z" }),
+      paginationRun(104, { created_at: higherCreated }),
+      paginationRun(102, { created_at: "2026-11-25T09:59:00.000Z" }),
+      paginationRun(100, { created_at: "2026-11-25T09:58:00.000Z" }),
+    ];
+    const startRes = await reconcilePagination(fakeGitHub(null, { runs: startListing }), 100, 105);
+    expect(startRes.reconciliation.unresolved).toEqual([]);
+
+    // On page 2, a higher neighbour (#104) tied with page 2's newest second cannot confirm #103 deleted.
+    const page2TiedTop = [];
+    for (let n = 204; n >= 105; n--) page2TiedTop.push(paginationRun(n, { created_at: new Date(higherMs + (n - 104) * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z") }));
+    page2TiedTop.push(paginationRun(104, { created_at: higherCreated }));
+    page2TiedTop.push(paginationRun(102, { created_at: "2026-11-25T09:59:00.000Z" }));
+    page2TiedTop.push(paginationRun(100, { created_at: "2026-11-25T09:58:00.000Z" }));
+    vi.setSystemTime(new Date(higherMs + 200 * 60_000));
+    const page2Res = await reconcilePagination(fakeGitHub(null, { runs: page2TiedTop }), 100, 204);
+    expect(page2Res.reconciliation.verified).toBe(true);
+    expect(page2Res.reconciliation.unresolved).toEqual([103]);
+
+    // Oversized recent gap starting after floor clamps reconciliation ceiling to the last covered run before overflow.
+    vi.setSystemTime(new Date("2026-11-25T10:15:00.000Z"));
+    const clampedRes = await listRuns({
+      githubClient: fakeGitHub(null, {
+        runs: [
+          paginationRun(300, { created_at: "2026-11-25T10:14:00Z" }),
+          paginationRun(12, { created_at: "2026-11-25T10:13:00Z" }),
+          paginationRun(11, { created_at: "2026-11-25T10:12:00Z" }),
+          paginationRun(10, { created_at: "2026-11-25T10:11:00Z" }),
+        ],
+      }),
+      owner: "octo",
+      repo: "repo",
+      workflowFile: "triage.lock.yml",
+      defaultBranch: "main",
+      runId: "9300",
+      runNumber: 300,
+      state: { ...emptyState("triage"), generation: { hash: GENERATION, since_run: 1 }, last_run: 10, reconciled_through: 10, unresolved_runs: [] },
+      runs: [],
+      generation: GENERATION,
+    });
+    expect(clampedRes.reconciliation).toEqual({ verified: true, ceiling: 12, unresolved: [], resolved: [] });
+  });
+
+  it("annotates own run lines purely without mutating inputs, preserving observe ordinary-receipt binding and judge fields", () => {
+    const baseEvidence = (mode, overrides = {}) => ({
+      workflow: "triage",
+      run: { id: "9042", number: 42, attempt: 1 },
+      at: "2026-11-25T10:00:00Z",
+      generation: GENERATION,
+      mode,
+      scope: "copilot/cost/shared",
+      observation: { outcome: "success" },
+      pair: PAIR,
+      receipt: null,
+      quality: null,
+      environment: null,
+      ...overrides,
+    });
+    const baseLine = (overrides = {}) => ({
+      run: "9042",
+      number: 42,
+      attempt: 1,
+      at: "2026-11-25T10:00:00Z",
+      generation: GENERATION,
+      scope: "copilot/cost/shared",
+      mode: "live",
+      role: "test",
+      pair: PAIR,
+      outcome: "success",
+      credits: 12,
+      counted: true,
+      unexplained: false,
+      note: null,
+      ...overrides,
+    });
+
+    // Bound live receipt + quality on success: returns new array & object without mutating original.
+    const originalLine = baseLine();
+    const otherLine = baseLine({ run: "9041", number: 41, note: "unsaved", outcome: null, counted: false });
+    const inputLines = [otherLine, originalLine];
+    const liveReceipt = {
+      v: 2,
+      workflow: "triage",
+      run: { id: "9042", attempt: 1 },
+      generation: GENERATION,
+      mode: "live",
+      scope: "copilot/cost/shared",
+      role: "test",
+      selected: PAIR,
+      incumbent: { before: null, after: null },
+      reason: "challenger_hopeful_clears_need",
+      concurrency: { turn: true, in_flight: 0, capacity: 1 },
+    };
+    const annotatedLive = annotateRecordedLines({
+      lines: inputLines,
+      runEvidence: baseEvidence("live", { receipt: liveReceipt, quality: "YES", environment: "NO" }),
+      errors: ["timeout"],
+    });
+    expect(annotatedLive).not.toBe(inputLines);
+    expect(annotatedLive[0]).toBe(otherLine);
+    expect(annotatedLive[1]).not.toBe(originalLine);
+    expect(originalLine).not.toHaveProperty("reason");
+    expect(originalLine).not.toHaveProperty("quality");
+    expect(annotatedLive[1]).toMatchObject({ reason: "challenger_hopeful_clears_need", capacity: 1, quality: "YES" });
+    expect(annotatedLive[1]).not.toHaveProperty("environment");
+    expect(annotatedLive[1]).not.toHaveProperty("errors");
+    expect(Object.keys(annotatedLive[1]).slice(-3)).toEqual(["reason", "capacity", "quality"]);
+
+    // Observe mode with role="ordinary" receipt still binds and annotates reason/capacity, and failure attaches environment + errors (not quality).
+    const observeOrdinaryReceipt = {
+      v: 2,
+      workflow: "triage",
+      run: { id: "9042", attempt: 1 },
+      generation: GENERATION,
+      mode: "observe",
+      scope: "copilot/cost/shared",
+      role: "ordinary",
+      selected: PAIR,
+      reason: "router_fallback",
+      concurrency: { capacity: 0 },
+    };
+    const annotatedObserve = annotateRecordedLines({
+      lines: [baseLine({ mode: "observe", role: "observe", outcome: "failure" })],
+      runEvidence: baseEvidence("observe", { receipt: observeOrdinaryReceipt, quality: "NO", environment: "YES" }),
+      errors: ["network"],
+    });
+    expect(annotatedObserve[0]).toMatchObject({ reason: "router_fallback", capacity: 0, environment: "YES", errors: ["network"] });
+    expect(annotatedObserve[0]).not.toHaveProperty("quality");
+    expect(Object.keys(annotatedObserve[0]).slice(-4)).toEqual(["reason", "capacity", "environment", "errors"]);
+
+    // Fenced lines (before_reset, older_definition) and unbound receipts are not annotated.
+    for (const note of ["before_reset", "older_definition"]) {
+      const fenced = annotateRecordedLines({
+        lines: [baseLine({ note })],
+        runEvidence: baseEvidence("live", { receipt: liveReceipt, quality: "YES" }),
+      });
+      expect(fenced[0]).not.toHaveProperty("reason");
+      expect(fenced[0]).not.toHaveProperty("quality");
+    }
+    const unbound = annotateRecordedLines({
+      lines: [baseLine()],
+      runEvidence: baseEvidence("live", { receipt: { ...liveReceipt, run: { id: "9999", attempt: 1 } } }),
+    });
+    expect(unbound[0]).not.toHaveProperty("reason");
+    expect(unbound[0]).not.toHaveProperty("capacity");
+  });
+
+  it("annotates the own run line before 512 KiB byte pruning and writes exact raw JSONL bytes", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-25T10:00:00Z"));
+    const remote = bareRemote();
+    const expectedUnannotated = {
+      run: "9003",
+      number: 3,
+      attempt: 1,
+      at: "2026-11-25T10:00:00Z",
+      generation: GENERATION,
+      scope: "copilot/cost/shared",
+      mode: "live",
+      role: "test",
+      pair: PAIR,
+      outcome: "success",
+      credits: 2,
+      counted: true,
+      unexplained: false,
+      note: null,
+    };
+    const expectedAnnotated = { ...expectedUnannotated, reason: "challenger_hopeful_clears_need", capacity: 1, quality: "YES" };
+    const unannotatedBytes = Buffer.byteLength(JSON.stringify(expectedUnannotated), "utf8") + 1;
+    const annotatedBytes = Buffer.byteLength(JSON.stringify(expectedAnnotated), "utf8") + 1;
+    expect(annotatedBytes).toBeGreaterThan(unannotatedBytes);
+
+    const row1 = { ...expectedUnannotated, run: "9001", number: 1 };
+    const row1Bytes = Buffer.byteLength(JSON.stringify(row1), "utf8") + 1;
+    const row2Base = { ...expectedUnannotated, run: "9002", number: 2, note: "" };
+    const row2BaseBytes = Buffer.byteLength(JSON.stringify(row2Base), "utf8") + 1;
+    // Pad row 2 so [row1, row2, unannotated row3] fits within 512 KiB, while [row1, row2, annotated row3] exceeds it.
+    const padLen = BOUNDS.runs_bytes - row1Bytes - row2BaseBytes - unannotatedBytes;
+    const row2 = { ...row2Base, note: "x".repeat(padLen) };
+    const row2Bytes = Buffer.byteLength(JSON.stringify(row2), "utf8") + 1;
+    expect(row1Bytes + row2Bytes + unannotatedBytes).toBe(BOUNDS.runs_bytes);
+    expect(row1Bytes + row2Bytes + annotatedBytes).toBeGreaterThan(BOUNDS.runs_bytes);
+
+    seedHistory(remote, { ...emptyState("triage"), generation: { hash: GENERATION, since_run: 1 }, last_run: 2, reconciled_through: 2, unresolved_runs: [] }, [row1, row2]);
+
+    const file = path.join(root, "byte-cap-annotated.jsonl");
+    fs.writeFileSync(
+      file,
+      [
+        { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
+        { type: "firewall.model_routing", data: { stage: "request", requestId: "r1", routed: "as_selected", requestedModel: "model-a" }, provenance: { component: "firewall", phase: "agent" } },
+        {
+          type: "firewall.token_usage",
+          data: { requestId: "r1", provider: "copilot", aic: 2, usage: { inputTokens: 100, cacheReadInputTokens: 900, cacheCreationInputTokens: 0, outputTokens: 50 } },
+          provenance: { component: "firewall", phase: "agent" },
+        },
+        {
+          type: "firewall.routing_learning",
+          data: {
+            v: 2,
+            workflow: "triage",
+            run: { id: "9003", attempt: 1 },
+            generation: GENERATION,
+            mode: "live",
+            scope: "copilot/cost/shared",
+            role: "test",
+            selected: PAIR,
+            ordinary: PAIR,
+            would: null,
+            incumbent: { before: null, after: null },
+            concurrency: { turn: true, in_flight: 0, capacity: 1 },
+            reason: "challenger_hopeful_clears_need",
+          },
+          provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" },
+        },
+        { type: "routing.observation", data: { outcome: "success" }, provenance: { component: "collector", phase: "conclusion" } },
+        { type: "eval.result", data: { id: "routing_quality", answer: "YES" }, provenance: { component: "eval", phase: "evals" } },
+      ]
+        .map(e => `${JSON.stringify(e)}\n`)
+        .join("")
+    );
+
+    await save(remote, 3, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: file });
+    const rawRuns = remoteFile(remote, "runs.jsonl");
+    expect(Buffer.byteLength(`${rawRuns}\n`, "utf8")).toBeLessThanOrEqual(BOUNDS.runs_bytes);
+    const rawLines = rawRuns.split("\n");
+    expect(rawLines).toHaveLength(2);
+    expect(JSON.parse(rawLines[0]).run).toBe("9002");
+    expect(rawLines[1]).toBe(JSON.stringify(expectedAnnotated));
+  });
+
+  it("collects reconciliation, unexplained pause transitions, and incumbent switch anomalies purely", () => {
+    const scope = "copilot/cost/shared";
+    const mkState = (unexplained, incumbent) => ({
+      ...emptyState("triage"),
+      unexplained,
+      scopes: incumbent !== undefined ? { [scope]: { incumbent, seq: 1, pairs: {} } } : {},
+    });
+    const modelB = "github-copilot/model-b@high";
+
+    expect(
+      collectTransitionAnomalies({
+        prevState: mkState(1, PAIR),
+        nextState: mkState(2, modelB),
+        lines: [
+          { note: "unsaved", unexplained: true },
+          { note: "unsaved", unexplained: false },
+          { note: "unsaved", unexplained: true },
+        ],
+        reconciliation: { verified: false },
+        scope,
+      })
+    ).toEqual(["reconciliation_unverified", "charged 2 unsaved run(s)", "unexplained reached 2 (exploration paused)", `incumbent switched ${PAIR} -> ${modelB}`]);
+
+    // Clearing the unexplained pause and initial incumbent assignment (null -> pair does not count as switch).
+    expect(
+      collectTransitionAnomalies({
+        prevState: mkState(2, null),
+        nextState: mkState(1, PAIR),
+        lines: [],
+        reconciliation: { verified: true },
+        scope,
+      })
+    ).toEqual(["unexplained dropped to 1 (unexplained-run pause cleared; exploration still requires verified save coverage)"]);
   });
 });

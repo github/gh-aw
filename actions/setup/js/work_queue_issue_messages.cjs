@@ -7,6 +7,7 @@ const { buildFooterBlocks, getAgenticWorkflowMetadata } = require("./messages_fo
 const { stripExecutionProvenance } = require("./execution_provenance.cjs");
 const { renderPool } = require("./work_queue_render.cjs");
 const { REASONS } = require("./work_queue_summary_renderer.cjs");
+const { normalizeReportTitle } = require("./report_ast.cjs");
 
 const ISSUE_MARKER = /<!-- gh-aw-work-queue-issue:([^\s>]+) -->/;
 const BOARD_MARKER = /<!-- gh-aw-work-queue-board:([^\s>]+) -->/;
@@ -53,9 +54,15 @@ function subjectLabel(subject) {
   return `${subject.repository}#${subject.number}`;
 }
 
-/** @param {string} text @param {number} max @returns {string} `text`, cut to at most `max` characters with an ellipsis */
+/** @param {string} text @param {number} max @returns {string} `text`, cut to at most `max` code points with an ellipsis */
 function clip(text, max) {
-  return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+  const chars = Array.from(text);
+  return chars.length <= max
+    ? text
+    : `${chars
+        .slice(0, max - 1)
+        .join("")
+        .trimEnd()}…`;
 }
 
 /** English ordinal of a positive integer (1st, 2nd, 3rd, 11th, 21st). @param {number} n */
@@ -83,6 +90,7 @@ function parentId(work) {
 /**
  * Task Issue title: `<prefix> <name>`, the name being the payload title, else the subject, else
  * `<pool>: <node key>`; a continuation adds `(follow-up)`. Only immutable Work fields are used.
+ * Normalized as publication normalizes it, so the projector's title comparison is stable.
  * @param {any} work @param {{title_prefix: string}} config
  */
 function issueTitle(work, config) {
@@ -92,7 +100,7 @@ function issueTitle(work, config) {
   const named = !followUp && work.node_key !== "root" ? `${inline(work.pool)}: ${inline(work.node_key)}` : "";
   const base = clip(title || subject || named, 200);
   const name = base ? (followUp ? `${base} (follow-up)` : base) : `${inline(work.pool)} ${followUp ? "follow-up" : "task"} ${work.work_id.slice(0, 8)}`;
-  return `${config.title_prefix} ${name}`.slice(0, 256);
+  return normalizeReportTitle(`${config.title_prefix} ${name}`);
 }
 
 /** Board Issue title of one pool. @param {string} pool @param {{title_prefix: string}} config */
@@ -159,7 +167,8 @@ function runLink(repository, run, text) {
 
 /** @param {string} repository @param {string} branch @returns {import("./report_ast.cjs").ReportInline} */
 function ledgerLink(repository, branch) {
-  return { type: "link", url: `https://github.com/${repository}/blob/${branch}/work-queue.jsonl`, children: [literal("work-queue.jsonl", "code")], agentTainted: false };
+  const path = branch.split("/").map(encodeURIComponent).join("/");
+  return { type: "link", url: `https://github.com/${repository}/blob/${path}/work-queue.jsonl`, children: [literal("work-queue.jsonl", "code")], agentTainted: false };
 }
 
 /** @param {string} word @returns {import("./report_ast.cjs").ReportInline} */

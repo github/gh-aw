@@ -4,6 +4,26 @@
 /** @typedef {{run_number: number, event: string, head_branch: string | null, status: string, run_attempt?: number, conclusion?: string | null, first_attempt_conclusion?: string | null}} WorkflowRun */
 
 /**
+ * Extract the git ref suffix after `@` from a `GITHUB_WORKFLOW_REF` value.
+ * @param {string | undefined} workflowRef
+ * @returns {string}
+ */
+function workflowRefTarget(workflowRef) {
+  const raw = workflowRef || "";
+  return raw.slice(raw.lastIndexOf("@") + 1);
+}
+
+/**
+ * Whether `workflowRef` resolves to the repository's default branch (`refs/heads/<defaultBranch>`).
+ * @param {string | undefined} workflowRef
+ * @param {string | undefined} defaultBranch
+ * @returns {boolean}
+ */
+function isDefaultBranchWorkflowRef(workflowRef, defaultBranch) {
+  return Boolean(defaultBranch) && workflowRefTarget(workflowRef) === `refs/heads/${defaultBranch}`;
+}
+
+/**
  * GitHub lists pull_request_target runs under the PR branch even though their definition
  * comes from the default branch. Other PR events do not qualify.
  * @param {Pick<WorkflowRun, "event" | "head_branch">} run @param {string} defaultBranch
@@ -69,20 +89,43 @@ const LIST_PER_PAGE = 100;
 const epochSeconds = iso => Math.floor(Date.parse(iso) / 1000);
 
 /**
+ * A run's creation time in whole seconds, or `null` when missing or unparseable.
+ * @param {{ created_at?: unknown } | null | undefined} run
+ * @returns {number | null}
+ */
+function runCreatedSecond(run) {
+  if (typeof run?.created_at !== "string") return null;
+  const s = epochSeconds(run.created_at);
+  return Number.isFinite(s) ? s : null;
+}
+
+/**
+ * Oldest whole-second creation timestamp across `runs`, `Infinity` for an empty list, or `NaN`
+ * when any run lacks a valid `created_at`.
+ * @param {any[]} runs
+ */
+function oldestCreatedSecond(runs) {
+  let oldest = Infinity;
+  for (const r of runs) {
+    const s = runCreatedSecond(r);
+    if (s === null) return NaN;
+    if (s < oldest) oldest = s;
+  }
+  return oldest;
+}
+
+/**
  * Lowest `run_number` created strictly after the listing's oldest second. Runs sharing the oldest
  * second can spill onto the next page, so only runs strictly above it are settled by the page.
  * @param {any[]} runs
  */
 function settledMinRunNumber(runs) {
-  let oldest = Infinity;
-  for (const r of runs) {
-    const s = typeof r?.created_at === "string" ? epochSeconds(r.created_at) : NaN;
-    if (!Number.isFinite(s)) return Infinity;
-    if (s < oldest) oldest = s;
-  }
+  const oldest = oldestCreatedSecond(runs);
+  if (!Number.isFinite(oldest)) return Infinity;
   let settled = Infinity;
   for (const r of runs) {
-    if (epochSeconds(r.created_at) > oldest && Number.isInteger(r.run_number) && r.run_number < settled) settled = r.run_number;
+    const s = runCreatedSecond(r);
+    if (s !== null && s > oldest && Number.isInteger(r.run_number) && r.run_number < settled) settled = r.run_number;
   }
   return settled;
 }
@@ -174,4 +217,16 @@ async function fetchRecentWorkflowRuns({ githubClient, owner, repo, workflowFile
   return { runs: allRuns, pages, pagesVerified, reachesStart, fetchFailed, ...(page2Error !== undefined ? { page2Error } : {}) };
 }
 
-module.exports = { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber };
+module.exports = {
+  LIST_PER_PAGE,
+  checkRoutingSaveCoverage,
+  epochSeconds,
+  fetchRecentWorkflowRuns,
+  isDefaultBranchWorkflowRef,
+  isEligibleRun,
+  isSavedConclusion,
+  oldestCreatedSecond,
+  runCreatedSecond,
+  settledMinRunNumber,
+  workflowRefTarget,
+};
