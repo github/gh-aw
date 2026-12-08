@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/github/gh-aw/pkg/gitutil"
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
@@ -39,7 +40,6 @@ func TestContributionCheckWorkflowSafeOutputContract(t *testing.T) {
 	assert.Contains(t, text, "#<temporary_id>", "Workflow must describe item_number temporary_id reference format")
 	assert.Contains(t, text, "Never emit `add_comment` without a numeric target field", "Workflow must forbid targetless add_comment items")
 	assert.Contains(t, text, "\"issue_number\":35304", "Workflow should include a concrete add_comment issue_number example")
-	assert.Contains(t, text, "model: claude-haiku-4.5", "Workflow should require small model for contribution-checker subagent calls")
 }
 
 func TestContributionCheckWorkflowAllowsRequiredShellCommands(t *testing.T) {
@@ -111,8 +111,18 @@ func TestContributionCheckWorkflowLocalEvidenceContract(t *testing.T) {
 	assert.NotContains(t, text, "It fetches its own PR data")
 	assert.NotContains(t, text, "read-only access via GitHub MCP tools")
 
+	workflow, err := parser.ExtractFrontmatterFromContent(text)
+	require.NoError(t, err)
+	assert.Equal(t, "router/economy", workflow.Frontmatter["model"])
+	prompt, _, err := parser.ExtractInlineSubAgents(workflow.Markdown)
+	require.NoError(t, err)
+	assert.NotContains(t, prompt, "model:", "The orchestrator must not override sub-agent models in the prompt")
+
 	agent, err := os.ReadFile(filepath.Join(repoRoot, ".github", "agents", "contribution-checker.agent.md"))
 	require.NoError(t, err)
+	evaluator, err := parser.ExtractFrontmatterFromContent(string(agent))
+	require.NoError(t, err)
+	assert.NotContains(t, evaluator.Frontmatter, "model", "The evaluator must inherit the routed model")
 	for _, required := range []string{
 		"read only those files",
 		"author_association",

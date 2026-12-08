@@ -204,8 +204,6 @@ The pre-agent step also collected `pr-evidence/<number>-metadata.json` and `pr-e
 
 Call the contribution-checker subagent for each PR with this prompt:
 
-Use `model: claude-haiku-4.5` for every contribution-checker subagent call.
-
 ```
 The CONTRIBUTING.md content for this repository is attached below (already truncated to 2000 chars by the pre-agent step).
 Skip Step 1 — do not fetch CONTRIBUTING.md again.
