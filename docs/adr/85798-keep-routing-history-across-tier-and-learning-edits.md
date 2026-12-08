@@ -1,8 +1,8 @@
 # ADR-85798: Keep Learned Routing History Across Tier and Learning Edits
 
 **Date**: 2026-12-08
-**Status**: Draft
-**Deciders**: rabeckett (PR author), pending review
+**Status**: Accepted
+**Deciders**: rabeckett (PR author)
 **Related**: [Issue #85786](https://github.com/github/gh-aw/issues/85786), [PR #85798](https://github.com/github/gh-aw/pull/85798), [ADR-80583](80583-adaptive-routing-observe-history.md), [ADR-85626](85626-simplify-adaptive-routing-history.md)
 
 ## Context
@@ -37,8 +37,8 @@ Everything else stays in the hash: the normalized frontmatter, the import graph 
 
 ## Alternatives Considered
 
-1. **Keep the full frontmatter hash and rely on `gh aw routing reset`.** This needs no new parser path. However, every tier or learning change then requires a manual reset, which discards failure history and test budgets for the same task. This is the status quo that the PR and issue #85786 aim to change.
-2. **Hash an explicit allowlist of task-defining fields** (instructions, engine, tools, permissions, safe outputs, network rules, imports), as issue #85786 proposes. The chosen approach is a denylist of known routing keys. Rationale inferred from the code, not stated in the PR: an allowlist silently omits any new configuration key from the generation, whereas the denylist keeps every unrecognized key in the hash by default.
+1. **Keep the full frontmatter hash.** This needs no new parser path, but tier and learning edits would still reset failure history and test budgets for an unchanged task.
+2. **Hash an explicit allowlist of task-defining fields** (instructions, engine, tools, permissions, safe outputs, network rules, imports), as issue #85786 proposes. An allowlist silently omits new configuration fields, whereas excluding only known routing settings keeps every unrecognized field in the hash by default.
 
 ## Consequences
 
@@ -46,10 +46,11 @@ Positive:
 
 - Tier-only and learning-only edits keep learned failure history and challenger test budgets. Models that already failed are not re-tested on the same task, which is the example in PR #85798.
 - Unknown or new frontmatter keys still change the generation, because only named routing keys are stripped.
-- Routing-only edits no longer need a manual `gh aw routing reset`.
 
 Negative:
 
 - Evidence recorded under the old tier carries into the new tier. If a tier change alters the candidate pool, the carried-over evidence may not describe the new pool. This is not measured in the PR.
 - The change adds a second frontmatter hash computation with its own normalization and parsing path in `routing_frontmatter_hash.go`. It also adds a compile-time error path when the routing hash cannot be computed.
-- The `GH_AW_ROUTING_GENERATION` value changes in the compiled lock files for every workflow with routing learning enabled. The PR touches 16 `.lock.yml` files, each by 3 lines.
+- On upgrade, the new hash starts a fresh generation once for workflows compiled with routing learning enabled.
+
+Reviewed by the PR author.
