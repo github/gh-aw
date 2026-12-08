@@ -202,6 +202,12 @@ const EvalsStatusFilename Filename = "evals_status.json"
 // EvalsBranchPrefix is the branch prefix used for durable eval result storage.
 const EvalsBranchPrefix = "evals"
 
+// RoutingJudgeQualityID and RoutingJudgeEnvironmentID are the built-in routing judge question IDs.
+const (
+	RoutingJudgeQualityID     = "routing_quality"
+	RoutingJudgeEnvironmentID = "routing_environment"
+)
+
 // LegacyDetectionArtifactName is the old artifact name used before the rename.
 // Kept for backward compatibility when downloading artifacts from older workflow runs.
 const LegacyDetectionArtifactName ArtifactName = "threat-detection.log"

@@ -17,7 +17,7 @@ func evalsBranchName(workflowID string) string {
 }
 
 func (c *Compiler) hasEvalsJob(data *WorkflowData) bool {
-	return data.Evals.HasEvals() || c.routingJudgeEnabled(data)
+	return data.Evals.HasEvals() || c.routingLearningActive(data)
 }
 
 func evalsAgentSucceeded() ConditionNode {
@@ -36,10 +36,11 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	}
 	evalsJobLog.Print("Building evals job")
 
+	decisionsData := c.buildEvalsDecisionData(data)
 	steps := c.buildEvalsPreparationSteps(data)
 
 	// Add the standalone Decisions invocation and result publication steps.
-	steps = append(steps, c.buildEvalsJobSteps(data)...)
+	steps = append(steps, c.buildEvalsJobSteps(data, decisionsData)...)
 
 	if c.actionMode.IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
@@ -55,7 +56,7 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	evalsJobLog.Printf("Evals job dependencies resolved: needs=%v", needs)
 
 	agentResult := evalsAgentSucceeded()
-	if c.routingJudgeEnabled(data) {
+	if c.routingLearningActive(data) {
 		agentResult = BuildOr(agentResult, BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
 	}
 	jobCondition := RenderCondition(BuildAnd(BuildFunctionCall("always"), agentResult))
@@ -66,8 +67,8 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 		runsOn = normalizeRunsOnSnippet(data.Evals.RunsOn)
 	}
 
-	evalsAuthData, permissions := c.buildEvalsJobPermissions(data)
-	steps = append(steps, c.buildTokenBrokerInvalidationStep(evalsAuthData)...)
+	permissions := buildEvalsJobPermissions(data, decisionsData)
+	steps = append(steps, c.buildTokenBrokerInvalidationStep(decisionsData)...)
 
 	job := &Job{
 		Name:        string(constants.EvalsJobName),
@@ -113,10 +114,9 @@ func (c *Compiler) buildEvalsPreparationSteps(data *WorkflowData) []string {
 	return append(steps, buildExperimentArtifactDownloadSteps(data, c.getActionPin)...)
 }
 
-func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData) (*WorkflowData, string) {
-	evalsAuthData := c.buildEvalsDecisionData(data)
-	brokeredInference := usesTokenBrokerInference(evalsAuthData)
-	copilotRequestsEnabled := evalsAuthData.AI == "copilot" && hasCopilotRequestsWritePermission(data) && !brokeredInference
+func buildEvalsJobPermissions(data, decisionsData *WorkflowData) string {
+	brokeredInference := usesTokenBrokerInference(decisionsData)
+	copilotRequestsEnabled := decisionsData.AI == "copilot" && hasCopilotRequestsWritePermission(data) && !brokeredInference
 	perms := NewPermissionsContentsRead()
 	if copilotRequestsEnabled {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
@@ -127,7 +127,7 @@ func (c *Compiler) buildEvalsJobPermissions(data *WorkflowData) (*WorkflowData, 
 	if hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
-	return evalsAuthData, perms.RenderToYAML()
+	return perms.RenderToYAML()
 }
 
 // buildPushEvalsStateJob creates a job that downloads the evals artifact and commits it to a
@@ -183,7 +183,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	notCancelled := &NotNode{Child: BuildFunctionCall("cancelled")}
 	jobCondition := BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), evalsFinished)
 	needs := []string{string(constants.EvalsJobName), string(constants.ActivationJobName)}
-	if c.routingJudgeEnabled(data) {
+	if c.routingLearningActive(data) {
 		jobCondition = BuildAnd(jobCondition, evalsAgentSucceeded())
 		needs = append(needs, string(constants.AgentJobName))
 	}
