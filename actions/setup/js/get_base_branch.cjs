@@ -19,9 +19,8 @@ const { execGitSync } = require("./git_helpers.cjs");
  * 7. Fallback to DEFAULT_BRANCH env var or "main"
  *
  * @param {{owner: string, repo: string}|null} [targetRepo] - Optional target repository.
- *   If provided, the issue_comment PR lookup (step 4) and repository default-branch
- *   lookup (step 6b) use this instead of context.repo, which is needed for
- *   cross-repo scenarios where the target repo differs from the workflow repository.
+ *   The issue_comment PR lookup (step 4) applies only in the triggering repository.
+ *   The repository default-branch lookup (step 6b) uses the target when provided.
  * @param {{preferLocalDefaultBranchMetadata?: boolean, preferCheckedOutBranch?: boolean, cwd?: string}|null} [options] - Optional resolution hints.
  *   When preferLocalDefaultBranchMetadata is true and cwd is set, git is queried for
  *   refs/remotes/origin/HEAD in that repository to derive the repository default branch
@@ -46,7 +45,7 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
   }
 
   // A triggering PR's base is not authoritative for a cross-repo target.
-  const triggerRepo = process.env.GITHUB_REPOSITORY || (typeof context !== "undefined" ? context.payload?.repository?.full_name : undefined);
+  const triggerRepo = process.env.GITHUB_REPOSITORY || (typeof context !== "undefined" && context.repo ? `${context.repo.owner}/${context.repo.repo}` : undefined);
   const sameRepo = !targetRepo || `${targetRepo.owner}/${targetRepo.repo}`.toLowerCase() === triggerRepo?.toLowerCase();
   // 2. github.base_ref - set by GitHub Actions for pull_request/pull_request_target events
   if (process.env.GITHUB_BASE_REF) {
@@ -59,8 +58,7 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
   }
 
   // 4. For issue_comment events on PRs - must call API since base ref not in payload
-  // Use targetRepo if provided (cross-repo scenarios), otherwise fall back to context.repo
-  const issue = typeof context !== "undefined" && context.eventName === "issue_comment" ? context.payload?.issue : undefined;
+  const issue = sameRepo && typeof context !== "undefined" && context.eventName === "issue_comment" ? context.payload?.issue : undefined;
   if (issue?.pull_request) {
     try {
       if (typeof github !== "undefined") {
@@ -86,7 +84,7 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
           repo: repoName,
           pull_number: issue.number,
         });
-        return { branch: pr.base.ref, resolved: sameRepo && Boolean(pr.base.ref) };
+        return { branch: pr.base.ref, resolved: Boolean(pr.base.ref) };
       }
     } catch (/** @type {any} */ error) {
       // Fall through to default if API call fails
