@@ -1,8 +1,9 @@
 ---
 /**
  * Grid of GitHub contributor avatars. Contributions are github/gh-aw issue
- * numbers. Each avatar links to the contributor's first listed issue; any
- * further issues are linked below the login.
+ * numbers. Each avatar links to the contributor's first listed issue as a
+ * mouse shortcut; it is hidden from assistive tech and the tab order because
+ * the login and #N links below it cover the same targets.
  */
 interface Contribution {
   number: number
@@ -40,7 +41,7 @@ const items = contributors
       const primaryLabel = `@${login}: #${primary.number}${primary.note ? ` (${primary.note})` : ''}`
       return (
         <li class="avatar-grid__item">
-          <a class="avatar-grid__avatar" href={contributionUrl(primary.number)} aria-label={primaryLabel} title={primaryLabel}>
+          <a class="avatar-grid__avatar" href={contributionUrl(primary.number)} title={primaryLabel} aria-hidden="true" tabindex="-1">
             <img src={`https://github.com/${login}.png?size=96`} alt="" width="48" height="48" loading="lazy" decoding="async" />
           </a>
           <a class="avatar-grid__login" href={`https://github.com/${login}`}>
@@ -100,11 +101,6 @@ const items = contributors
 
   .avatar-grid__avatar:hover {
     transform: translateY(-1px);
-  }
-
-  .avatar-grid__avatar:focus-visible {
-    outline: 2px solid var(--aw-color-accent);
-    outline-offset: 2px;
   }
 
   .avatar-grid__login {
