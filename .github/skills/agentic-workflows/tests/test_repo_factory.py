@@ -121,6 +121,13 @@ class RepoFactoryTests(unittest.TestCase):
         self.assertFalse(self.allows(snapshot, "publish"))
         self.assertFalse(self.allows(snapshot, "unknown"))
 
+    def test_existing_unclaimed_work_blocks_duplicate_issue(self):
+        snapshot = self.snapshot()
+        snapshot["active_keys"] = [snapshot["issue_key"]]
+        self.assertFalse(self.allows(snapshot, "admit"))
+        snapshot["claims"] = [self.claim()]
+        self.assertFalse(self.allows(snapshot, "publish"))
+
     def test_factory_contract_survives_prefix_read(self):
         prefix = self.guide.split("<!-- instruction-prefix-end -->", 1)[0]
         self.assertLessEqual(len(prefix.encode()) + len("<!-- instruction-prefix-end -->"), 7500)

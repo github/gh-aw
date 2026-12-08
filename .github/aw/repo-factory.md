@@ -228,6 +228,8 @@ def factory_allows(snapshot, phase):
         return False
     if any(key not in snapshot for key in ("claims", "prs", "active_keys")):
         return False
+    if issue in snapshot["active_keys"]:
+        return False
     claims, prs = snapshot["claims"], snapshot["prs"]
     if any(not pr.get("issue_key") or not pr.get("head_repository") for pr in prs):
         return False
