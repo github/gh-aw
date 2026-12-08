@@ -23,7 +23,6 @@ metadata:
 - [Review firewall and gateway changes](#review-firewall-and-gateway-changes): Check hosted web policy, remote MCP authentication, and runner fixes.
 - [See what happened after a run](#see-what-happened-after-a-run): Separate delivery from adoption, and grade the recorded agent session (**Experimental**).
 - [Track queued work in Issues](#track-queued-work-in-issues-experimental) (**Experimental**): Show task Issues in your project without giving the queue a Projects API token.
-- [Build a Cracktro deck](#build-a-cracktro-deck): Turn a workflow into a walkthrough with diagrams, stepped examples, and source evidence.
 
 ## Community
 
@@ -148,7 +147,7 @@ The promotion changed the warning, not storage or isolation. New workflows shoul
 
 ![A findings ledger is replayed into read-only SQLite. The agent requests an update, and a trusted job appends it for the next run.](/gh-aw/images/releases/v1.4.8/structured-ledger.webp)
 
-*This v1.4.8 frame uses illustrative data and simplified schema and record syntax. See the [current Cracktro walkthrough](https://github.github.com/gh-aw/cracktro/#memory-with-a-history).*
+*This diagram uses illustrative data and simplified schema and record syntax.*
 
 [Ledger promotion](https://github.com/github/gh-aw/pull/77331) · [Replay projections](/gh-aw/reference/ledger-replay/) · [Compaction](/gh-aw/reference/ledger-compaction/)
 
@@ -218,7 +217,7 @@ In live mode, the workflow can keep a proven model even when ordinary routing wo
 
 ![Three candidate models and their verdicts over 12 simulated runs, alongside a chart comparing adaptive and static routing.](/gh-aw/images/releases/v1.4.8/adaptive-routing.webp)
 
-*The runs and results in this [Cracktro slide](https://github.github.com/gh-aw/cracktro/#adaptive-routing) are illustrative, not a benchmark.*
+*These simulated runs illustrate the routing process; they are not a benchmark.*
 
 [Adaptive routing guide](/gh-aw/reference/adaptive-routing/) · [Live learning](https://github.com/github/gh-aw/pull/81962) · [Quality verdicts](https://github.com/github/gh-aw/pull/84417)
 
@@ -251,7 +250,7 @@ For Azure integrations, Microsoft Entra workload identity can also authenticate 
 
 The upgrade adds connector imports for supported legacy safe outputs. Replace any legacy native readers with declared read capabilities, and supply explicit resource grants that match the workflow's scope. If the workflow starts on a provider webhook, configure the [webhook gateway and provider receiver](/gh-aw/reference/connectors/#connector-triggers-and-the-webhook-gateway) separately; importing a connector does not install a webhook.
 
-[Explore the illustrative connectors slide](https://github.github.com/gh-aw/cracktro/#connectors) · [Declarative connectors](https://github.com/github/gh-aw/pull/74077) · [Azure workload identity](https://github.com/github/gh-aw/pull/80825)
+[Declarative connectors](https://github.com/github/gh-aw/pull/74077) · [Azure workload identity](https://github.com/github/gh-aw/pull/80825)
 
 ### Use Azure AI Gateway for inference or remote MCP
 
@@ -355,7 +354,7 @@ Scripts that invoke the CLI or read its output need to follow the [reporting mig
 
 Ten fast built-in graders are enabled by default. This release adds 15 new opt-in [session graders](/gh-aw/experimental/grader-catalog/), alongside the 25 existing opt-in graders. Built-in graders compute over the redacted unified session in conclusion. Custom JavaScript graders run with read-only inputs in a separate restricted job. The old `graders.operational-value.run` command must be rewritten as `graders.operational-value.script`, which returns an ordered array of metrics. The first metric is the primary value; later entries provide diagnostics.
 
-[Explore the delivery-to-value slide](https://github.github.com/gh-aw/cracktro/#from-delivery-to-value) · [Delivery and adoption reference](/gh-aw/reference/delivery-adoption/) · [Session graders](https://github.com/github/gh-aw/pull/83579) · [Operational value report](https://github.com/github/gh-aw/pull/79042)
+[Delivery and adoption reference](/gh-aw/reference/delivery-adoption/) · [Session graders](https://github.com/github/gh-aw/pull/83579) · [Operational value report](https://github.com/github/gh-aw/pull/79042)
 
 ### Compare retained observations before claiming value (Experimental)
 
@@ -394,14 +393,6 @@ Version 4 ledgers fail with `unsupported_protocol` until reset. Let workers fini
 [Work queue reference](/gh-aw/reference/work-queue/) · [Protocol v5](https://github.com/github/gh-aw/pull/84123) · [Task Issues](https://github.com/github/gh-aw/pull/84205) · [Run provenance](https://github.com/github/gh-aw/pull/84491)
 
 If you're setting up several workflows together, the [Repo Factory guide](/gh-aw/guides/repo-factory/) provides a recipe for profiling a repository, reusing its existing workflows, and preparing a bootstrap PR. It's a recipe for a coding agent, not a new CLI command.
-
-## Build a Cracktro deck
-
-Use the new Cracktro skill to tell the story of a repository or workflow in a standalone browser deck. The starter deck teaches navigation and presentation controls. In your own deck, reveal steps as you talk through a workflow, show activity over time, or use an evidence panel so the audience can inspect the source behind a diagram.
-
-For instance, the routing slide builds up a run history step by step before drawing a cost comparison. The connectors slide pairs a small declaration with the path a read or write takes. These examples explain the design; the simulated data does not measure production performance. Use the linked slide when you want readers to step through the scenario rather than infer behavior from a static screenshot.
-
-[Open the gh-aw interactive deck](https://github.github.com/gh-aw/cracktro/) · [Cracktro setup guide](https://github.com/github/gh-aw/blob/v1.4.8/.github/skills/cracktro/SKILL.md) · [Starter deck](https://github.com/github/gh-aw/pull/84394) · [Timeline and activity grid](https://github.com/github/gh-aw/pull/84503)
 
 ## Full change list
 
