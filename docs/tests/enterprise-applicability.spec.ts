@@ -3,6 +3,23 @@ import { test, expect } from "@playwright/test";
 const summary = "/gh-aw/reference/enterprise-configuration/#deployment-and-runner-applicability";
 const awf = "https://github.com/github/gh-aw-firewall/blob/main/docs/";
 
+test("using at scale maps self-hosted routing for each job group", async ({ page }) => {
+  const response = await page.goto("/gh-aw/guides/using-at-scale/#self-hosted-runners");
+  expect(response?.status()).toBe(200);
+
+  const content = page.locator(".sl-markdown-content");
+  const routing = content.locator("ul").filter({ hasText: "runs-on-slim:" });
+  await expect(routing).toContainText("runs-on: selects only the main agent job");
+  await expect(routing).toContainText("runs-on-slim: selects framework job runners, including safe-output jobs");
+  await expect(routing).toContainText("safe-outputs.runs-on: overrides the runner for safe-output jobs");
+  await expect(routing).toContainText("safe-outputs.threat-detection.runs-on: selects the detection job runner");
+  await expect(content.getByRole("link", { name: "Configuring the framework job runner", exact: true })).toHaveAttribute("href", "/gh-aw/reference/self-hosted-runners/#configuring-the-framework-job-runner");
+  await expect(content.getByRole("link", { name: "require_self_hosted_runners", exact: true })).toHaveAttribute("href", "/gh-aw/reference/self-hosted-runners/");
+  await expect(content).toContainText("fail compilation if any generated job selects a GitHub-hosted runner");
+  await expect(content).toContainText("GitHub-hosted runners are not available on GHES");
+  await expect(content.locator(`a[href="${summary}"]`)).toBeVisible();
+});
+
 test("enterprise reference separates deployment, topology, and support evidence", async ({ page }) => {
   const response = await page.goto(summary);
   expect(response?.status()).toBe(200);

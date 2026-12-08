@@ -25,9 +25,13 @@ which do not count toward eligible backlog coverage.
 AW discussions updated in the last 14 days, including closed reports and every
 deep-report briefing, supplement the issue evidence. Older discussions explicitly
 linked from open AW issues are also fetched. Full dossiers stay on disk; the
-collector produces deterministic TF-IDF/medoid seeds and four compact review
-shards, collapsing exact repeated title/body evidence while retaining every issue
-number. Inline readers write bounded shard results; full dossiers remain available
+collector produces deterministic TF-IDF/medoid seeds and at least four compact
+review shards, each containing at most 20 issue groups and reports combined.
+Exact repeated title/body evidence is collapsed while retaining every issue
+number. At most four inline readers run concurrently and checkpoint results after
+each batch of at most five dossiers. Incomplete shards stop the run with
+`report_incomplete` rather than triggering retries or partial publication.
+Full dossiers remain available
 for ambiguous evidence and deep reports. Seeds and repeated text are hypotheses,
 not proof that issues share a fix.
 Nonexistent linked discussions generate an explicit warning and cannot be cited;

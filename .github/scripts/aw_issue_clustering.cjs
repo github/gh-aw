@@ -108,7 +108,7 @@ function compact(item) {
 }
 
 function reviewShards(issues, reports, seeds, count = 4) {
-  const shards = Array.from({ length: count }, () => ({ seeds: [], reports: [], issueCount: 0 }));
+  const groupedSeeds = [];
   const byNumber = new Map(issues.map(item => [item.number, item]));
   for (const seed of seeds) {
     const groups = new Map();
@@ -119,9 +119,16 @@ function reviewShards(issues, reports, seeds, count = 4) {
       if (!groups.has(key)) groups.set(key, { members: [], title: item.title, excerpt: body.slice(0, 600), truncated: body.length > 600 });
       groups.get(key).members.push(number);
     }
+    groupedSeeds.push({ terms: seed.terms, groups: [...groups.values()] });
+  }
+  const reviewItems = groupedSeeds.reduce((sum, seed) => sum + seed.groups.length, reports.length);
+  const shards = Array.from({ length: Math.max(count, Math.ceil(reviewItems / 20)) }, () => ({ seeds: [], reports: [], issueCount: 0 }));
+  const loads = new Map(shards.map(shard => [shard, 0]));
+  const nextShard = () => shards.reduce((best, candidate) => (loads.get(candidate) < loads.get(best) ? candidate : best));
+  for (const seed of groupedSeeds) {
     const partitions = new Map();
-    for (const group of groups.values()) {
-      const shard = shards.reduce((best, candidate) => (candidate.issueCount < best.issueCount ? candidate : best));
+    for (const group of seed.groups) {
+      const shard = nextShard();
       if (!partitions.has(shard)) {
         const partition = { terms: seed.terms, groups: [] };
         partitions.set(shard, partition);
@@ -129,10 +136,13 @@ function reviewShards(issues, reports, seeds, count = 4) {
       }
       partitions.get(shard).groups.push(group);
       shard.issueCount += group.members.length;
+      loads.set(shard, loads.get(shard) + 1);
     }
   }
-  for (const [index, report] of [...reports].sort((a, b) => a.number - b.number).entries()) {
-    shards[index % count].reports.push({ ...report, excerpt: (report.excerpt || "").slice(0, 600) });
+  for (const report of [...reports].sort((a, b) => a.number - b.number)) {
+    const shard = nextShard();
+    shard.reports.push({ ...report, excerpt: (report.excerpt || "").slice(0, 600) });
+    loads.set(shard, loads.get(shard) + 1);
   }
   return shards;
 }
