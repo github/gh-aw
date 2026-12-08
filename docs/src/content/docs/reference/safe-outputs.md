@@ -543,6 +543,8 @@ safe-outputs:
 
 Posts comments on issues, PRs, or discussions. Defaults to triggering item; use `target: "*"` for any, or number for specific items. When combined with `create-issue`, `create-discussion`, or `create-pull-request`, includes "Related Items" section.
 
+For issue-only comments, set `pull-requests: false` and provide an explicit issue `target` (a number or expression), or use the triggering item of an `issues` workflow. With issues enabled and discussions disabled (the defaults), the generated jobs and GitHub App tokens omit Pull requests permissions unless another output or a declared PR-capable trigger requires them. Reusable workflows can pass an issue number and repository through `target` and `target-repo`. Ambiguous targets (`"*"` or a reusable workflow's `"triggering"` target) retain PR reads. Issue-only failure reports retain Actions and Checks reads and issue-reporting permissions, but omit optional PR metadata enrichment.
+
 For machine-readable state such as an incremental review's baseline commit, use [`safe-outputs.data`](#structured-data-data). HTML comments in the agent-provided body are stripped; structured data is published as fenced JSON. Set `collapse-data: true` to collapse the JSON without changing its values.
 The `add_comment` tool rejects obvious placeholder bodies such as `test` and `test body` before recording the output or consuming the comment budget. Intent checks also recognize `test ` followed by the corresponding field name, such as `test title` for issue or pull request titles. Matching ignores case and repeated whitespace, but preserves substantive content such as `Test coverage improved`. Rejected calls return a validation error so the agent can submit the real comment.
 

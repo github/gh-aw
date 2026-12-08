@@ -304,7 +304,7 @@ func computeConclusionJobPermissions(data *WorkflowData) *Permissions {
 	}
 	// The agent-failure handler checks the PR state and agent job steps before
 	// reporting a failed PR merge-ref checkout; Actions access is already granted above.
-	if conclusionReportFailureAsIssueEnabled(data) {
+	if conclusionReportFailureAsIssueEnabled(data) && !addCommentHasKnownIssueTarget(data) {
 		if level, ok := conclusionPerms.Get(PermissionPullRequests); !ok || level == PermissionNone {
 			conclusionPerms.Set(PermissionPullRequests, PermissionRead)
 		}
@@ -344,7 +344,7 @@ func limitConclusionIssuePermissions(data *WorkflowData, permissions *Permission
 	// annotations. PR lifecycle checks run for PR events, including callers of
 	// reusable workflows.
 	scopes := []PermissionScope{PermissionChecks}
-	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "workflow_call") {
+	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "workflow_call") && !addCommentHasKnownIssueTarget(data) {
 		scopes = append(scopes, PermissionIssues, PermissionPullRequests)
 	}
 	for _, scope := range scopes {
