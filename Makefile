@@ -668,6 +668,7 @@ test-cracktro-voice:
 
 .PHONY: test-guidance
 test-guidance: test-cracktro-voice
+	node --test .github/skills/release-notes/inventory.test.mjs
 	python3 -m unittest discover -s .github/skills/agentic-workflows/tests -p 'test_*.py'
 	python3 -m unittest discover -s .github/skills/native-session-validation/scripts -p 'test_*.py'
 

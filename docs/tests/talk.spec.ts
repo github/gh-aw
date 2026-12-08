@@ -3371,6 +3371,70 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("settles the current connector without rewinding a provider transition", async ({ page }) => {
+    await page.goto("/gh-aw/cracktro/");
+    const result = await page.evaluate(() => {
+      const slide = CracktroDeck.deck()!.slides.find(s => s.key === "connectors")!;
+      slide.enter!(1);
+      for (let t = 1; t < 30000; t += 100) {
+        slide.tick!(t);
+        if (slide.el.querySelector(".cn-tab em")?.textContent === "jira") break;
+      }
+      const before = slide.el.querySelector(".cn-tab em")?.textContent;
+      slide.still!();
+      return { before, after: slide.el.querySelector(".cn-tab em")?.textContent, code: slide.el.querySelector(".cn-code")?.textContent };
+    });
+    expect(result.before).toBe("jira");
+    expect(result.after).toBe("jira");
+    expect(result.code).toContain("connectors/jira.md");
+    expect(result.code).toContain("{personal: [getJiraIssue]}");
+    expect(result.code).toContain("jira-add-comment");
+  });
+
+  test("shows register misreads only from the register beat", async ({ page }) => {
+    await page.goto("/gh-aw/cracktro/#instrument-debug-repeat");
+    const crosses = page.locator(".idr-over path");
+    await expect(crosses).toHaveAttribute("d", "");
+    await page.keyboard.press("ArrowRight");
+    await expect(crosses).toHaveAttribute("d", "");
+    await page.keyboard.press("ArrowRight");
+    await expect(crosses).not.toHaveAttribute("d", "");
+    await page.keyboard.press("ArrowLeft");
+    await expect(crosses).toHaveAttribute("d", "");
+  });
+
+  test("fails PDF picture capture and releases both canvases when a context is unavailable", async ({ page }) => {
+    await page.goto("/gh-aw/cracktro/tiny.html");
+    await page.addScriptTag({ url: "/gh-aw/cracktro/pdf.js" });
+    const result = await page.evaluate(async () => {
+      const source = document.createElement("canvas");
+      document.body.append(source);
+      const descriptor = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "getContext")!;
+      const canvases: HTMLCanvasElement[] = [];
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        ...descriptor,
+        value: function (this: HTMLCanvasElement) {
+          canvases.push(this);
+          return null;
+        },
+      });
+      try {
+        await window.CracktroPdf!.picture(source, { width: 64, height: 36 });
+        return { error: "", sizes: canvases.map(c => [c.width, c.height]) };
+      } catch (error) {
+        return { error: (error as Error).message, sizes: canvases.map(c => [c.width, c.height]) };
+      } finally {
+        Object.defineProperty(HTMLCanvasElement.prototype, "getContext", descriptor);
+        source.remove();
+      }
+    });
+    expect(result.error).toContain("no canvas memory left to settle");
+    expect(result.sizes).toEqual([
+      [0, 0],
+      [0, 0],
+    ]);
+  });
+
   test("downloads only the selected slides with their populated final frames", async ({ page }) => {
     await page.goto("/gh-aw/cracktro/");
     await page.addScriptTag({ url: "/gh-aw/cracktro/pdf.js" });

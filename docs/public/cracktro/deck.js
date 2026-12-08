@@ -24876,6 +24876,13 @@
       packets(0);
       card.classList.add("lit");
     };
+    const still = () => {
+      phase = "hold";
+      typed = target(PV[cur]);
+      paint();
+      packets(holdAt);
+      card.classList.add("lit");
+    };
     slides.push({
       group: "enterprise",
       key: "connectors",
@@ -24893,7 +24900,7 @@
       notes:
         "What: Experimental: a synthetic workflow and illustrative request flow; capability names come from real declarations. A connector is a Markdown file declaring one service's endpoint, separate reader and writer secret names, grants, triggers, read tools and writes. A workflow imports it and selects only what it needs; importing alone grants nothing.\nWhy: The agent sees only the chosen readers and holds no writer secret; a separate safe-outputs job performs the write, here staged as a preview.\nWhen: Use one when a workflow must work with a tracker outside GitHub, such as Jira, Linear or GitLab.",
       enter: reset,
-      still: reset,
+      still,
       tick(t) {
         if (!since) since = holdAt = t;
         const e = t - since;
@@ -27714,7 +27721,7 @@
       over = layer("idr-cv idr-over"),
       marks = [path(base, "#3d444d"), path(base, "#79c0ff"), path(base, "#4493f826", "#4493f8", 1.6), path(base, "#79c0ff", "#4493f8", 1.6), path(base, "#f0f6fc")],
       crosses = path(over, "none", "#ffa657", 2);
-    crosses.setAttribute("d", pos.map(([x, y], j) => (lc[j] === "b" ? `M${x - 6} ${y + 6}l12 -12` : "")).join(""));
+    const crossPath = pos.map(([x, y], j) => (lc[j] === "b" ? `M${x - 6} ${y + 6}l12 -12` : "")).join("");
     const dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
     const draw = beat => {
       const d = ["", "", "", "", ""];
@@ -27728,6 +27735,7 @@
         else d[4] += `M${x - 5} ${y - 5}h10v10h-10Z`;
       }
       marks.forEach((p, j) => p.setAttribute("d", d[j]));
+      crosses.setAttribute("d", beat >= 2 ? crossPath : "");
     };
     const ping = D.latest.map(j => h("div", { class: "idr-ping", style: `left:${pos[j][0]}px;top:${pos[j][1]}px` }));
     const tip = h("div", { class: "idr-tip" });
