@@ -436,6 +436,8 @@ func TestReconcileManifestManagedAssets_WarnsWhenUpstreamRemovesSkillOrAgent(t *
 }
 
 func TestResolveManifestAssetEngine(t *testing.T) {
+	t.Parallel()
+
 	tmpDir := testutil.TempDir(t, "manifest-assets-engine-*")
 	workflowPath := filepath.Join(tmpDir, "existing.md")
 	require.NoError(t, os.WriteFile(workflowPath, []byte("---\nengine: claude\nsource: owner/repo@main\n---\n\n# Existing\n"), 0o644))
