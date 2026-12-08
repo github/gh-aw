@@ -156,6 +156,19 @@ it("masks other known models on passing runs using the local catalog instead of 
   });
 });
 
+it("directs the environment judge to treat cap hits as model limitations without multi-model or external evidence", async () => {
+  getRef.mockRejectedValueOnce({ status: 404 });
+
+  await main();
+
+  const { name, instructions } = questionOf();
+  expect(name).toBe("routing_environment");
+  expect(instructions).not.toContain("recently finished within");
+  expect(instructions).toContain("limitation of this model (NO)");
+  expect(instructions).toContain("same cap error for at least two distinct models");
+  expect(input()).toMatchObject({ recent_runs: [], error_categories: ["invocation_cap_exceeded"], this_run_model: "Model A" });
+});
+
 it("asks only the environment question on a failed job and bills one request", async () => {
   await main();
 
