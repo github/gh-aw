@@ -1,0 +1,325 @@
+// @ts-check
+"use strict";
+
+const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
+const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
+const { attributeRequest, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
+const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS } = require("./routing_firewall_paths.cjs");
+const { isRecord } = require("./routing_history_contract.cjs");
+
+const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
+const CLASSIFIER_PURPOSE = "routing_classification";
+const OUTCOMES = new Set(["success", "failure", "skip"]);
+const SKIP_REASONS = new Set(["cancelled", "infrastructure", "rate_limited", "pair_mismatch", "unknown_evidence"]);
+const PROTECTED_ROUTING_FILES = [...PROTECTED_RECEIPT_PATHS, ...PROTECTED_MODEL_ROUTING_LOG_PATHS, ...PROTECTED_TOKEN_USAGE_PATHS];
+// AWF's provider keys, written as contract 1 names them.
+/** @type {Record<string, string>} */
+const PROVIDER_NAMES = { copilot: "github-copilot" };
+
+/**
+ * @param {unknown} source
+ * @param {readonly string[]} paths
+ */
+function isProtectedFirewallPath(source, paths) {
+  return typeof source === "string" && paths.includes(source.replace(/\\/g, "/"));
+}
+
+/** @param {unknown[]} events */
+function selectionReceipt(events) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i];
+    if (
+      isRecord(event) &&
+      event.type === "firewall.routing_learning" &&
+      isRecord(event.data) &&
+      event.provenance?.component === "firewall" &&
+      event.provenance?.phase === "agent" &&
+      isProtectedFirewallPath(event.provenance?.path, PROTECTED_RECEIPT_PATHS)
+    ) {
+      return event.data;
+    }
+  }
+  return null;
+}
+
+/** @param {string} provider */
+const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? PROVIDER_NAMES[provider] : provider);
+
+/**
+ * Derive served request evidence for run summaries: the first served deviated primary pair (if any)
+ * and whether at least one request was served as selected. Requires a matching usage requestId
+ * so guard-rejected or unserved requests are never reported as the model that ran.
+ * @param {ReturnType<typeof routedRequests>} routes
+ * @param {Record<string, any>[]} usage
+ * @param {unknown} subAgentModels
+ */
+function servedPrimaryEvidence(routes, usage, subAgentModels) {
+  const served = new Map();
+  for (const record of usage) {
+    const { requestId, status, purpose } = record;
+    if (typeof requestId !== "string" || !requestId || purpose === CLASSIFIER_PURPOSE) continue;
+    const route = routes.get(requestId);
+    if (!route) continue;
+    const successful = typeof status !== "number" || (status >= 200 && status < 300);
+    served.set(requestId, served.get(requestId) !== false && successful && !usageConflictsWithRequest(route, record));
+  }
+  let servedSelected = false;
+  /** @type {string | null} */
+  let actualPair = null;
+  for (const [id, r] of routes) {
+    if (!r || !served.get(id) || r.purpose === CLASSIFIER_PURPOSE) continue;
+    if (r.error_source === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
+    if (r.routed === "as_selected") {
+      servedSelected = true;
+    } else if (actualPair === null && attributeRequest(r, r.provider, subAgentModels) === "deviated" && typeof r.requested_model === "string" && r.requested_model) {
+      const effort = typeof r.requested_effort === "string" && r.requested_effort ? r.requested_effort : "none";
+      actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requested_model}@${effort}` : `${r.requested_model}@${effort}`;
+    }
+  }
+  return { actualPair, servedSelected };
+}
+
+/** @param {unknown[]} events */
+function routingJudgeAnswers(events) {
+  const answers = new Map();
+  for (const event of events) {
+    if (!isRecord(event) || event.type !== "eval.result" || event.provenance?.component !== "eval" || event.provenance?.phase !== "evals") continue;
+    const { id, answer } = event.data ?? {};
+    if (ROUTING_JUDGE_IDS.includes(id) && ["YES", "NO", "UNKNOWN"].includes(answer)) answers.set(id, answer);
+  }
+  return answers;
+}
+
+/**
+ * Request IDs whose agent-phase routing record identifies them as classifier calls.
+ * @param {Map<string, Record<string, any> | null>} routes
+ */
+const classifierIds = routes => new Set([...routes].flatMap(([id, route]) => (route?.purpose === CLASSIFIER_PURPOSE ? [id] : [])));
+
+/**
+ * Positive proof from protected AWF logs that routing failed before selecting a model.
+ * Reject unrecognized records and collector warnings that could hide routing evidence.
+ * @param {unknown[]} events
+ * @param {Record<string, any>[]} routingEvents
+ * @param {Record<string, any>[]} usageEvents
+ */
+function isPreSelectionFailure(events, routingEvents, usageEvents) {
+  let hasFailure = false;
+  for (const event of routingEvents) {
+    if (!isProtectedFirewallPath(event.provenance?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS)) return false;
+    const { stage, phase, purpose } = event.data;
+    if (stage === "failure" && phase !== "primary") {
+      hasFailure = true;
+      continue;
+    }
+    if ((stage !== "classification" && stage !== "request") || purpose !== CLASSIFIER_PURPOSE) return false;
+  }
+  if (!hasFailure) return false;
+  const hasReceiptOrIncompleteLogs = events.some(event => {
+    if (!isRecord(event)) return false;
+    const { component, phase, path } = event.provenance ?? {};
+    if (component === "firewall" && phase === "agent") {
+      // The collector can preserve unrecognized rows as generic firewall events.
+      if (isProtectedFirewallPath(path, PROTECTED_RECEIPT_PATHS)) return true;
+      if (isProtectedFirewallPath(path, PROTECTED_MODEL_ROUTING_LOG_PATHS)) return event.type !== "firewall.model_routing" || !isRecord(event.data);
+      if (isProtectedFirewallPath(path, PROTECTED_TOKEN_USAGE_PATHS)) return event.type !== "firewall.token_usage" || !isRecord(event.data);
+    }
+    if (event.type !== "session.collection_warning" || component !== "collector" || phase !== "conclusion") return false;
+    const source = event.data?.path;
+    if (typeof source !== "string" || !source.trim()) return true;
+    // The collector can report a skipped directory rather than the file within it.
+    const normalized = source.replace(/\\/g, "/").replace(/\/+$/, "");
+    return PROTECTED_ROUTING_FILES.some(file => file === normalized || file.startsWith(`${normalized}/`));
+  });
+  if (hasReceiptOrIncompleteLogs) return false;
+  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
+  const classifier = classifierIds(routedRequests(routing));
+  return usageEvents.every(event => {
+    if (!isProtectedFirewallPath(event.provenance?.path, PROTECTED_TOKEN_USAGE_PATHS)) return false;
+    const { purpose, requestId } = event.data;
+    if (purpose !== undefined && purpose !== null) return purpose === CLASSIFIER_PURPOSE;
+    return typeof requestId === "string" && classifier.has(requestId);
+  });
+}
+
+/**
+ * What the run's session says about it: the routing verdict (contract 4), the pair AWF selected
+ * (contract 1) and the run's cost from AWF's records. Only agent-phase AWF records count; threat
+ * detection's are not the agent's.
+ * @param {unknown[]} events
+ * @param {unknown} [subAgentModels] the compiled sub-agent model declarations, as aw_info records them
+ * @param {(message: string) => void} [warn]
+ */
+function sessionEvidence(events, subAgentModels, warn = console.warn) {
+  /**
+   * @param {string} type
+   * @returns {Record<string, any>[]}
+   */
+  const agentFirewallEvents = type => events.flatMap(event => (isRecord(event) && event.type === type && isRecord(event.data) && event.provenance?.component === "firewall" && event.provenance?.phase === "agent" ? [event] : []));
+  // T-UAS-094: only the conclusion job's collector emits the verdict; any other source is dropped.
+  const verdict = events.filter(event => isRecord(event) && event.type === "routing.observation" && isRecord(event.data) && event.provenance?.component === "collector" && event.provenance?.phase === "conclusion").at(-1);
+  // routing_analytics attributes AWF's records by their raw field names.
+  const routingEvents = agentFirewallEvents("firewall.model_routing");
+  const usageEvents = agentFirewallEvents("firewall.token_usage");
+  /** @type {Record<string, any>[]} */
+  const routing = routingEvents.map(({ data }) => ({ ...data, request_id: data.requestId, requested_model: data.requestedModel, requested_effort: data.requestedEffort, error_source: data.errorSource }));
+  const routes = routedRequests(routing, { pairEvidence: true });
+  const usage = usageEvents.map(event => event.data);
+  const rawReceipt = selectionReceipt(events);
+  /** @type {Record<string, any> | null} */
+  const receipt = rawReceipt
+    ? {
+        ...rawReceipt,
+        explore_allowed: rawReceipt.explore_allowed ?? rawReceipt.exploreAllowed,
+        ...(isRecord(rawReceipt.concurrency) ? { concurrency: { ...rawReceipt.concurrency, in_flight: rawReceipt.concurrency.in_flight ?? rawReceipt.concurrency.inFlight } } : {}),
+      }
+    : null;
+  const selection = routing.filter(record => record.stage === "selection").at(-1);
+  const preSelectionFailure = isPreSelectionFailure(events, routingEvents, usageEvents);
+  let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
+  const pair = selection ? pairName(selection) : null;
+  const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, subAgentModels);
+  const answers = routingJudgeAnswers(events);
+  // Keep the failure verdict when the judge has already excused it as environmental.
+  if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
+    observation = { outcome: "skip", reason: "unknown_evidence" };
+  }
+  const selectionSource = typeof selection?.selectionSource === "string" ? selection.selectionSource : null;
+  const fallbackReason = typeof selection?.fallbackReason === "string" ? selection.fallbackReason : null;
+  const fallbackTier = typeof selection?.fallbackTier === "string" ? selection.fallbackTier : null;
+  const execution = events.filter(event => isRecord(event) && event.type === "agent.execution" && event.provenance?.component === "execution" && event.provenance?.phase === "agent").at(-1);
+  let errors;
+  try {
+    if (isAgentExecutionEvent(execution)) errors = execution.data.categories.filter(isKnownAgentErrorCategory);
+  } catch {
+    warn("Ignoring invalid agent execution categories in the routing history");
+  }
+  return {
+    observation,
+    pair,
+    cost: runCost(usage, routes, routing),
+    ...(actualPair ? { actualPair } : {}),
+    ...(receipt && servedSelected ? { servedSelected: true } : {}),
+    ...(receipt ? { receipt } : {}),
+    ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
+    ...(selectionSource ? { selectionSource } : {}),
+    ...(fallbackReason ? { fallbackReason } : {}),
+    ...(fallbackTier ? { fallbackTier } : {}),
+    ...(answers.has(QUALITY_ID) ? { quality: answers.get(QUALITY_ID) } : {}),
+    ...(answers.has(ENVIRONMENT_ID) ? { environment: answers.get(ENVIRONMENT_ID) } : {}),
+    ...(errors?.length ? { errors } : {}),
+  };
+}
+
+/** @param {unknown} data */
+function validObservation(data) {
+  if (!isRecord(data) || !OUTCOMES.has(data.outcome)) return { outcome: "skip", reason: "unknown_evidence" };
+  if (data.outcome !== "skip") return { outcome: data.outcome };
+  return { outcome: "skip", reason: SKIP_REASONS.has(data.reason) ? data.reason : "unknown_evidence" };
+}
+
+/**
+ * `<provider>/<wire model>@<effort>`, as AWF names the pair it selected.
+ * @param {Record<string, any>} selection
+ */
+function pairName(selection) {
+  const provider = typeof selection.selectedProvider === "string" && selection.selectedProvider ? selection.selectedProvider : selection.provider;
+  const model = selection.wireModel;
+  if (typeof provider !== "string" || !provider || typeof model !== "string" || !model) return null;
+  const effort = typeof selection.selectedEffort === "string" && selection.selectedEffort ? selection.selectedEffort : "none";
+  return `${mapProviderName(provider)}/${model}@${effort}`;
+}
+
+/** @param {unknown} value @returns {number | null} */
+const count = value => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+
+/**
+ * One selected request's counts as contract 4 defines them: input excluding cache, cache read, cache
+ * write and output. AWF's records keep each provider's own input count, which includes cache for
+ * some responses and not others. The record's flag says which when AWF provides it. Otherwise
+ * Anthropic counts exclude cache, OpenAI counts include cache, and for Copilot (or any other
+ * provider) an input count smaller than the cache cannot include it while any other count is taken
+ * to include it, which undercounts only a request whose new input exceeds its cached input.
+ * @param {Record<string, any>} used the record's usage
+ * @param {unknown} [provider] the record's provider
+ * @returns {number[] | null}
+ */
+function requestTokens(used, provider) {
+  const input = count(used.inputTokens);
+  const cacheRead = count(used.cacheReadInputTokens);
+  const cacheWrite = count(used.cacheCreationInputTokens);
+  const output = count(used.outputTokens);
+  if (input === null || cacheRead === null || cacheWrite === null || output === null) return null;
+  const cached = cacheRead + cacheWrite;
+  const includesCache = typeof used.inputTokensIncludeCache === "boolean" ? used.inputTokensIncludeCache : provider === "anthropic" ? false : provider === "openai" ? true : input >= cached;
+  // As AWF's credit meter reads an input count that includes cache.
+  return [includesCache ? Math.max(0, input - cached) : input, cacheRead, cacheWrite, output];
+}
+
+/**
+ * The run's cost from AWF's records (contract 4): `credits` over every agent request except the
+ * router's classifier call, and `model_credits` and tokens over all `as_selected` requests,
+ * even when the main agent and a sub-agent share the pair. Do not publish partial totals
+ * when a completed request lacks usage.
+ * @param {Record<string, any>[]} usage firewall.token_usage data
+ * @param {ReturnType<typeof routedRequests>} routes
+ * @param {Record<string, any>[]} routing original request evidence, before conflicting routes are collapsed
+ */
+function runCost(usage, routes, routing) {
+  const classifier = classifierIds(routes);
+  const seen = new Set();
+  /** @type {number | null} */
+  let credits = 0;
+  /** @type {number | null} */
+  let modelCredits = 0;
+  /** @type {number[] | null} */
+  let tokens = [0, 0, 0, 0];
+  /** @type {number | null} */
+  let reasoning = 0;
+  let requests = 0;
+  let selected = 0;
+  let incompleteSelectedEvidence = false;
+  for (const record of usage) {
+    const id = typeof record.requestId === "string" && record.requestId ? record.requestId : null;
+    if (record.purpose === CLASSIFIER_PURPOSE || (id && classifier.has(id))) continue;
+    const route = id ? routes.get(id) : null;
+    if (route?.routed === "as_selected" && usageConflictsWithRequest(route, record)) incompleteSelectedEvidence = true;
+    // Count each proxy request once, even when it appears in replicated logs.
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+    requests++;
+    const aic = count(record.aic);
+    credits = credits === null || aic === null ? null : credits + aic;
+    if (route?.routed !== "as_selected") continue;
+    selected++;
+    modelCredits = modelCredits === null || aic === null ? null : modelCredits + aic;
+    const used = isRecord(record.usage) ? record.usage : {};
+    const counts = requestTokens(used, record.provider);
+    if (tokens === null || counts === null) {
+      tokens = null;
+      continue;
+    }
+    const totals = tokens;
+    tokens = counts.map((value, index) => totals[index] + value);
+    const reasoned = count(used.reasoningOutputTokens);
+    reasoning = reasoning === null || reasoned === null ? null : reasoning + reasoned;
+  }
+  let missingUsage = false;
+  for (const route of routing) {
+    const id = route.request_id;
+    if (route.stage !== "request" || route.purpose === CLASSIFIER_PURPOSE || classifier.has(id)) continue;
+    const missing = route.outcome === "completed" && !seen.has(id);
+    if (missing) missingUsage = true;
+    if (route.routed === "as_selected" && (missing || !routes.get(id) || isRecord(route.model_fallback))) incompleteSelectedEvidence = true;
+  }
+  const hasSelectedCost = selected > 0 && !incompleteSelectedEvidence;
+  const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
+  const totalCredits = requests > 0 && !missingUsage ? round(credits) : null;
+  return {
+    credits: totalCredits,
+    model_credits: totalCredits !== null && hasSelectedCost ? round(modelCredits) : null,
+    tokens: hasSelectedCost && tokens !== null ? [...tokens, reasoning] : null,
+  };
+}
+
+module.exports = { routingJudgeAnswers, sessionEvidence };

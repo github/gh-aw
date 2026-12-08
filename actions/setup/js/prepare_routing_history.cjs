@@ -17,11 +17,21 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { BOUNDS, STATE_VERSION, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, routingStateReadGuidance, tokenAverages } = require("./routing_history.cjs");
+const { BOUNDS, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, tokenAverages } = require("./routing_history.cjs");
+const {
+  STATE_FILE,
+  isRecord,
+  routingHistoryBranch,
+  routingScope,
+  isConcreteLevel,
+  readRoutingIdentity,
+  hasRoutingStateEnvelope,
+  hasValidGenerationFence,
+  hasValidScopeRecords,
+  routingStateReadGuidance,
+} = require("./routing_history_contract.cjs");
 const { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
-const BRANCH_PREFIX = "memory/adaptive-routing/";
-const STATE_FILE = "state.json";
 const TURN_WINDOW_SECONDS = 900;
 const STALE_SECONDS = 30 * 60;
 const MAX_IN_FLIGHT_SECONDS = 24 * 60 * 60;
@@ -33,16 +43,7 @@ const MAX_RERUN_ATTEMPT_LOOKUPS = 16;
 const PRE_START_STATUSES = new Set(["requested", "pending", "queued"]);
 
 const EXPLORE_REASONS = Object.freeze(["observe", "rerun", "earlier_run_unsaved", "stale_run", "listing_incomplete", "listing_failed", "before_reset", "older_definition", "unexplained_runs"]);
-const VALID_MODES = new Set(["live", "observe"]);
 const VALID_CONCURRENCY_MODES = new Set(["queued", "overlapping"]);
-const VALID_LEVELS = new Set(["economy", "balanced", "robust", "auto"]);
-const CONCRETE_LEVELS = new Set(["economy", "balanced", "robust"]);
-const WORKFLOW_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*$/;
-const SCOPE_PART = /^[a-z0-9][a-z0-9-]*$/;
-const GENERATION_HASH_RE = /^[0-9a-f]{64}:[0-9a-f]{64}$/;
-
-/** @param {unknown} value @returns {value is Record<string, any>} */
-const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /** @param {string} iso */
 const epochSeconds = iso => Math.floor(Date.parse(iso) / 1000);
@@ -346,26 +347,10 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
  * @param {Record<string, string | undefined>} env
  */
 function readPrepareConfig(env) {
-  const workflow = env.GH_AW_ROUTING_WORKFLOW || "";
-  if (!WORKFLOW_ID.test(workflow) || workflow.length > 100 || workflow.endsWith(".lock")) {
-    throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_WORKFLOW is not a workflow ID: ${JSON.stringify(workflow)}`);
-  }
-  const generation = env.GH_AW_ROUTING_GENERATION || "";
-  if (!GENERATION_HASH_RE.test(generation)) {
-    throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_GENERATION is not a workflow definition hash`);
-  }
-  const mode = env.GH_AW_ROUTING_MODE || "";
-  if (!VALID_MODES.has(mode)) {
-    throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_MODE must be observe or live, not ${JSON.stringify(mode)}`);
-  }
-  const engine = env.GH_AW_ROUTING_ENGINE || "";
-  const goal = env.GH_AW_ROUTING_GOAL || "";
-  if (!SCOPE_PART.test(engine) || !SCOPE_PART.test(goal)) {
-    throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_ENGINE and GH_AW_ROUTING_GOAL must name the routing scope`);
-  }
+  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env);
   const rawLevel = (env.GH_AW_ROUTING_LEVEL || "auto").trim();
-  const level = VALID_LEVELS.has(rawLevel) ? rawLevel : "auto";
-  const scopeLevel = env.GH_AW_ROUTING_DYNAMIC_LEVEL === "true" && CONCRETE_LEVELS.has(level) ? level : "shared";
+  const level = isConcreteLevel(rawLevel) ? rawLevel : "auto";
+  const scopeLevel = env.GH_AW_ROUTING_DYNAMIC_LEVEL === "true" && level !== "auto" ? level : "shared";
   const concurrencyMode = env.GH_AW_ROUTING_CONCURRENCY_MODE || "overlapping";
   if (!VALID_CONCURRENCY_MODES.has(concurrencyMode)) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_CONCURRENCY_MODE must be queued or overlapping, not ${JSON.stringify(concurrencyMode)}`);
@@ -380,9 +365,9 @@ function readPrepareConfig(env) {
     workflow,
     generation,
     mode,
-    scope: `${engine}/${goal}/${scopeLevel}`,
+    scope: routingScope(engine, goal, scopeLevel),
     level,
-    branch: BRANCH_PREFIX + workflow,
+    branch: routingHistoryBranch(workflow),
     concurrencyMode,
     maxRunTimeMinutes: Math.ceil(parsedMaxRunTime),
     summaryFile,
@@ -395,7 +380,7 @@ function readPrepareConfig(env) {
  * @param {string} workflow
  */
 function isValidPersistedState(parsed, workflow) {
-  if (!isRecord(parsed) || parsed.v !== STATE_VERSION || parsed.workflow !== workflow || !isRecord(parsed.scopes)) return false;
+  if (!hasRoutingStateEnvelope(parsed, workflow)) return false;
   if (!Number.isSafeInteger(parsed.reset_after_run) || parsed.reset_after_run < 0) return false;
   if (!Number.isSafeInteger(parsed.last_run) || parsed.last_run < 0) return false;
   if (!Number.isSafeInteger(parsed.unexplained) || parsed.unexplained < 0) return false;
@@ -417,13 +402,7 @@ function isValidPersistedState(parsed, workflow) {
     }
     if (win.charged.length + unverifiedCount > parsed.unexplained) return false;
   }
-  if (
-    parsed.generation !== null &&
-    (!isRecord(parsed.generation) || typeof parsed.generation.hash !== "string" || !GENERATION_HASH_RE.test(parsed.generation.hash) || !Number.isSafeInteger(parsed.generation.since_run) || parsed.generation.since_run < 1)
-  ) {
-    return false;
-  }
-  return Object.values(parsed.scopes).every(s => isRecord(s) && isRecord(s.pairs) && Number.isSafeInteger(s.seq) && s.seq >= 0);
+  return hasValidGenerationFence(parsed.generation) && hasValidScopeRecords(parsed.scopes);
 }
 
 /**
