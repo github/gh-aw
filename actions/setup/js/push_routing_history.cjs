@@ -395,36 +395,6 @@ async function inspectEarlierRun({ githubClient, owner, repo, defaultBranch, run
 }
 
 /**
- * Resolve or retain previously tracked `unresolved_runs` that were not seen among eligible runs.
- * @param {{
- *   prevUnresolved: Iterable<number>,
- *   eligibleByNumber: Map<number, any>,
- *   resolved: Set<number>,
- *   writtenNumbers: Set<number>,
- *   ineligibleNumbers: Set<number>,
- *   atomicPages: ReturnType<typeof buildAtomicPages>,
- *   nowMs: number,
- * }} options
- * @returns {{ resolved: number[], unresolved: number[] }}
- */
-function classifyAbsentUnresolved({ prevUnresolved, eligibleByNumber, resolved, writtenNumbers, ineligibleNumbers, atomicPages, nowMs }) {
-  /** @type {number[]} */
-  const newlyResolved = [];
-  /** @type {number[]} */
-  const stillUnresolved = [];
-  for (const num of prevUnresolved) {
-    if (eligibleByNumber.has(num) || resolved.has(num)) continue;
-    if (writtenNumbers.has(num) || ineligibleNumbers.has(num) || isConfirmedDeletedGap(num, num, atomicPages, nowMs)) {
-      // Written, ineligible, or confirmed old gap-only entries expire once an atomic unfiltered page brackets them absent.
-      newlyResolved.push(num);
-    } else {
-      stillUnresolved.push(num);
-    }
-  }
-  return { resolved: newlyResolved, unresolved: stillUnresolved };
-}
-
-/**
  * Reconcile earlier eligible first attempts whose own save never landed (contract 5) using at most
  * 2 unfiltered `listWorkflowRuns` pages per invocation.
  *
@@ -538,9 +508,15 @@ async function listRuns({ githubClient, owner, repo, workflowFile, defaultBranch
     }
   }
 
-  const absent = classifyAbsentUnresolved({ prevUnresolved, eligibleByNumber, resolved, writtenNumbers, ineligibleNumbers, atomicPages, nowMs });
-  for (const num of absent.resolved) resolved.add(num);
-  for (const num of absent.unresolved) unresolved.add(num);
+  for (const num of prevUnresolved) {
+    if (eligibleByNumber.has(num) || resolved.has(num)) continue;
+    if (writtenNumbers.has(num) || ineligibleNumbers.has(num) || isConfirmedDeletedGap(num, num, atomicPages, nowMs)) {
+      // Gap-only entries expire only when an atomic unfiltered page confirms their absence.
+      resolved.add(num);
+    } else {
+      unresolved.add(num);
+    }
+  }
 
   return {
     listing,
