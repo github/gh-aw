@@ -2406,9 +2406,21 @@ ${diffs}
     const result = await handler({ title: "Test PR", body: "", branch: "should-reject-files-outside-the-allowed-files-allowlist" }, {});
 
     expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_file_protection");
     expect(result.error).toContain("outside the allowed-files list");
     expect(result.execution_trace).toBe("init_deny_fail");
     expect(result.error).toContain("src/index.js");
+  });
+
+  it.each([
+    ["empty", "", { if_no_changes: "error" }, "contract_empty_patch"],
+    ["oversized", "x".repeat(2048), { max_patch_size: 1 }, "contract_patch_size"],
+  ])("classifies a rejected %s patch", async (branch, content, config, errorCode) => {
+    writePatch(branch, content);
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main(config);
+    const result = await handler({ title: "Test PR", body: "", branch }, {});
+    expect(result).toMatchObject({ success: false, errorCode });
   });
 
   it("should reject a mixed patch where some files are outside the allowlist", async () => {
@@ -3563,8 +3575,37 @@ describe("create_pull_request - base branch override policy", () => {
     const result = await handler({ title: "Test PR", body: "Test body", base: "main" }, {});
 
     expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_target_branch");
     expect(result.error).toContain("Base branch override 'main' is not allowed");
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("does not match allowed patterns"));
+  });
+
+  it("does not classify an override rejected against a fallback base after a lookup outage", async () => {
+    delete process.env.GITHUB_BASE_REF;
+    global.github.rest.repos.get.mockRejectedValue(new Error("HTTP 503"));
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, stacked: false });
+    const result = await handler({ title: "Test PR", body: "Test body", base: "trunk" }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("trunk");
+    expect(result).not.toHaveProperty("errorCode");
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch repository default branch"));
+  });
+
+  it("classifies an override rejected against the verified cross-repository default branch", async () => {
+    delete process.env.GITHUB_BASE_REF;
+    global.context.eventName = "issue_comment";
+    global.context.payload.issue = { number: 42, pull_request: {} };
+    global.github.rest.pulls.get = vi.fn().mockResolvedValue({ data: { base: { ref: "main" } } });
+    global.github.rest.repos.get.mockResolvedValue({ data: { default_branch: "staging" } });
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, stacked: false, allowed_repos: ["other-owner/other-repo"] });
+    const result = await handler({ title: "Test PR", body: "Test body", repo: "other-owner/other-repo", base: "main" }, {});
+
+    expect(global.github.rest.pulls.get).not.toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_target_branch");
   });
 });
 
@@ -5452,6 +5493,7 @@ describe("create_pull_request - E003 file-limit fallback-to-issue", () => {
     const result = await handler({ title: "Data refresh PR", body: "Daily update", branch: "data/refresh" }, {});
 
     expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_patch_files");
     expect(result.error).toContain("E003");
 
     // No fallback issue should have been created
@@ -5645,6 +5687,7 @@ describe("create_pull_request - stacked pull requests", () => {
     const result = await handler({ title: "Test PR", body: "Test body", repo: "other-owner/other-repo", base: "release/1.0" }, {});
 
     expect(result.success).toBe(false);
+    expect(result.errorCode).toBe("contract_target_repo");
     expect(result.error).toContain("is not in the allowed-repos list");
     // The base-branch existence check must never run against an unvalidated repo.
     expect(global.github.rest.repos.getBranch).not.toHaveBeenCalled();

@@ -912,10 +912,7 @@ async function main(config = {}) {
     const repoResult = resolveAndValidateRepo(message, defaultTargetRepo, allowedRepos, "issue");
     if (!repoResult.success) {
       core.warning(`Skipping issue: ${repoResult.error}`);
-      return {
-        success: false,
-        error: repoResult.error,
-      };
+      return repoResult;
     }
     const { repo: qualifiedItemRepo, repoParts } = repoResult;
     let planningStatus;
