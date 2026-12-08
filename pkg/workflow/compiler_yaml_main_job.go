@@ -45,6 +45,7 @@ func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Phase 4: Agent execution and immediate post-agent steps
+	yaml.WriteString(c.buildCaptureDetectionCheckoutStateStep(data))
 	artifactPaths, logFileFull, err := c.generateAgentRunSteps(yaml, data, engine, needsGitConfig)
 	if err != nil {
 		return err
