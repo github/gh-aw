@@ -8,6 +8,9 @@ disable-agentic-editing: true
 
 GitHub Agentic Workflows includes automatic threat detection to analyze agent output and code changes for potential security issues before they are applied. When safe outputs are configured, a threat detection job automatically runs to identify prompt injection attempts, secret leaks, and malicious code patches.
 
+> [!NOTE]
+> **External detector deprecated:** [github/gh-aw-threat-detection](https://github.com/github/gh-aw-threat-detection) is no longer used by workflows compiled with gh-aw [v1.4.1](https://github.com/github/gh-aw/releases/tag/v1.4.1) or later. Threat detection now uses the JavaScript detector bundled with the gh-aw setup action. Recompile existing workflows to replace the separately downloaded `threat-detect` binary.
+
 ## How It Works
 
 Threat detection provides an additional security layer by analyzing agent output for malicious content, scanning code changes for suspicious patterns, using workflow context to distinguish legitimate actions from threats, and running automatically after the main job completes but before safe outputs are applied.
