@@ -15,7 +15,7 @@ func TestDefaultCLIMCPVersions(t *testing.T) {
 		got  Version
 		want Version
 	}{
-		{"Claude Code", DefaultClaudeCodeVersion, "2.1.332"},
+		{"Claude Code", DefaultClaudeCodeVersion, "2.1.333"},
 		{"Copilot CLI", DefaultCopilotVersion, "1.0.115"},
 		{"Copilot SDK", DefaultCopilotSDKVersion, "1.0.16"},
 		{"Codex", DefaultCodexVersion, "0.172.0"},
