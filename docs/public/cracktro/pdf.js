@@ -268,7 +268,7 @@
     try {
       const g = c.getContext("2d"),
         sg = s.getContext("2d", { willReadFrequently: true });
-      if (!g || !sg) throw new Error("this browser has no canvas memory left to settle the slide picture");
+      if (!g || !sg) return; // no canvas memory left: keep the picture unsettled rather than fail the whole PDF
       const sum = () => {
         g.clearRect(0, 0, width, height);
         g.drawImage(img, 0, 0, width, height);
