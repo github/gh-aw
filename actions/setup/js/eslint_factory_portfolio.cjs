@@ -101,7 +101,7 @@ function buildESLintFactoryPlan({ date, repository, repositoryId, registryRevisi
     pool: FACTORY_POOL,
     priority: 3,
     worker_profile: profile,
-    payload: { ...payload, factory_date: date, factory_profile: profile, registry_revision: registryRevision, resource_scope: resourceScope(), effect_contract: factoryContract(profile) },
+    payload: { title: `${nodeKey} (${date})`, ...payload, factory_date: date, factory_profile: profile, registry_revision: registryRevision, resource_scope: resourceScope(), effect_contract: factoryContract(profile) },
     depends_on: [],
   });
   const nodes = [node("eslint-miner", "eslint-miner", { plan: `Run this workflow's existing ESLint mission for the immutable factory date. ${SAFETY_CLAUSE}` })];

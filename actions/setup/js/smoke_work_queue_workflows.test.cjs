@@ -116,6 +116,7 @@ describe("native work queue smoke verification", () => {
       const { nodes } = plan;
       expect(nodes.map(node => node.node_key)).toEqual(["smoke-1", "smoke-2", "smoke-3"]);
       expect(nodes.every(node => node.graph_id === "smoke-work-queue:123" && node.pool === "smoke-work-queue" && node.payload.smoke === "work-queue-v1")).toBe(true);
+      expect(nodes.map(node => node.payload.title)).toEqual(["Smoke task 1", "Smoke task 2", "Smoke task 3"]);
       expect(nodes[0].payload.smoke_mode).toBe("fail-once");
       expect(nodes.slice(1).every(node => !Object.hasOwn(node.payload, "smoke_mode"))).toBe(true);
 

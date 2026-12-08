@@ -1,7 +1,7 @@
 // @ts-check
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { projectIssues } from "./work_queue_issues.cjs";
-import { issueBody } from "./work_queue_issue_messages.cjs";
+import { issueBody, issueTitle } from "./work_queue_issue_messages.cjs";
 import { redactReport } from "./report_redaction.cjs";
 import { renderSizedReport } from "./report_size.cjs";
 import { checkpointCommit, replayTransactions } from "./work_queue_replay.cjs";
@@ -188,7 +188,7 @@ describe("projectIssues", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   it("keeps ledger values tainted and renders a sanitized subject reference", () => {
-    const view = { repository: "owner/repo", ordinal: 1, total: 1, maxAttempts: 3, ready: true };
+    const view = { repository: "owner/repo", branch: "work-queue", maxAttempts: 3 };
     const config = { title_prefix: "[WQ]" };
     const base = { state: "available", attempts: 0, priority: 3, worker_profile: "worker" };
     const blocks = issueBody({ ...base, pool: "sensitive", graph_id: "graph", node_key: "node", work_id: "w_1", subject: { repository: "owner/repo", number: 42 } }, view, config);
@@ -199,6 +199,54 @@ describe("projectIssues", () => {
     expect(renderSizedReport(redacted).body).toContain("Content redacted.");
     const invalid = issueBody({ ...base, pool: "p", graph_id: "g", node_key: "n", work_id: "w_1", subject: { repository: "evil`\n@all", number: 42 } }, view, config);
     expect(renderSizedReport({ type: "report", title: "Work", children: invalid }).body).not.toContain("evil`\n");
+  });
+
+  it("names a task by its payload title, else its subject, else its node, and marks follow-ups", () => {
+    const config = { title_prefix: "[WQ]" };
+    const id = "0123456789abcdef".repeat(4);
+    const base = { pool: "default", work_id: id, node_key: "root" };
+    const followUp = { ...base, node_key: `continuation:${"f".repeat(64)}` };
+    expect(issueTitle({ ...base, payload: { title: "Fix the flaky test" } }, config)).toBe("[WQ] Fix the flaky test");
+    expect(issueTitle({ ...followUp, payload: { title: "Fix the flaky test" } }, config)).toBe("[WQ] Fix the flaky test (follow-up)");
+    expect(issueTitle({ ...base, subject: { repository: "owner/repo", number: "42" } }, config)).toBe("[WQ] owner/repo#42");
+    expect(issueTitle({ ...base, node_key: "lint" }, config)).toBe("[WQ] default: lint");
+    expect(issueTitle(base, config)).toBe("[WQ] default task 01234567");
+    expect(issueTitle(followUp, config)).toBe("[WQ] default follow-up 01234567");
+    const long = issueTitle({ ...followUp, payload: { title: "x".repeat(300) } }, config);
+    expect(long.length).toBeLessThanOrEqual(256);
+    expect(long.endsWith("x… (follow-up)")).toBe(true);
+  });
+
+  it("shows a continuation's parent and its handoff message", () => {
+    const parent = "a".repeat(64);
+    const view = { repository: "owner/repo", branch: "work-queue", maxAttempts: 3 };
+    const item = {
+      state: "available",
+      attempts: 0,
+      priority: 3,
+      pool: "default",
+      worker_profile: "worker",
+      graph_id: "graph",
+      node_key: `continuation:${parent}`,
+      work_id: "w_1",
+      payload: { title: "Port the files", task: "Port the remaining files." },
+      continuation: { route: "workqueue", message: "Two files left: a.go and b.go", remaining: 1 },
+    };
+    const body = renderSizedReport({ type: "report", title: "Work", children: issueBody(item, view, { title_prefix: "[WQ]" }) }).body;
+    expect(body).toContain("Port the remaining files.");
+    expect(body).toContain(`Follows up on task \`${parent.slice(0, 8)}\`.`);
+    expect(body).toContain("<summary>Handoff from the previous run</summary>");
+    expect(body).toMatch(/```text\nTwo files left: a\.go and b\.go\n```/);
+    expect(body.indexOf("Port the remaining files.")).toBeLessThan(body.indexOf("<summary>Technical details</summary>"));
+    expect(body.indexOf("<summary>Technical details</summary>")).toBeLessThan(body.indexOf("Work: `w_1`"));
+  });
+
+  it("places queued cards in dispatch order and names the task a blocked card waits for", async () => {
+    const { project, card } = setup([work("a"), work("c"), work("b", { depends_on: [{ kind: "work", work_id: work("a").work_id }] })]);
+    expect((await project()).warnings).toEqual([]);
+    expect(card("a").body).toContain("🕒 **Queued** · next in line · priority 3");
+    expect(card("c").body).toContain("🕒 **Queued** · 2nd in line · priority 3");
+    expect(card("b").body).toContain(`⏸️ **Waiting** · for #${card("a").number} to finish`);
   });
 
   it("does not publish forged execution markers from ledger identifiers", async () => {
@@ -217,18 +265,22 @@ describe("projectIssues", () => {
     const { issues, writes, state, project, card, board } = setup();
     expect(await project()).toEqual({ ...NONE, created: 2, updated: 1 });
     const issue = card();
-    expect(issue.title).toBe(`[work queue] default ${work("a").work_id.slice(0, 8)}`);
+    expect(issue.title).toBe("[work queue] default: a");
     expect(issue.labels).toEqual(["work"]);
-    expect(issue.body).toContain("**Pending**");
-    expect(issue.body).toContain(`Task 1 of 1 in pool`);
-    expect(issue.body).toContain(`board #${board().number}`);
+    expect(issue.body).toContain("🕒 **Queued** · next in line · priority 3");
+    expect(issue.body).toContain(`[View the default board](https://github.com/owner/repo/issues/${board().number})`);
     expect(issue.body).toContain(`Submitted by: \`.github/workflows/producer.lock.yml\``);
+    expect(issue.body).toContain("<summary>Technical details</summary>");
+    expect(issue.body).toContain("https://github.com/owner/repo/blob/work-queue/work-queue.jsonl");
+    expect(issue.body).not.toContain("Task 1 of 1");
+    expect(issue.body).not.toContain("View the work queue ledger");
     expect(issue.body).toContain(`<!-- gh-aw-work-queue-issue:${work("a").work_id} -->`);
     expectAttribution(issue.body);
     expect(board()).toMatchObject({ title: "[work queue] default board", labels: ["work", "wq-board"] });
     expect(board().body.startsWith("| Todo (1) | In progress (0) | Done (0) | Not planned (0) |\n")).toBe(true);
     expect(board().body).toContain(`#${issue.number} \`${work("a").work_id.slice(0, 8)}\` P3`);
     expectAttribution(board().body);
+    expect(board().body).toContain("Ledger: [`work-queue.jsonl`](https://github.com/owner/repo/blob/work-queue/work-queue.jsonl)");
     const linked = state().works.get(work("a").work_id).tracker;
     expect(linked).toMatchObject({ kind: "issue", repository: "owner/repo", repository_id: "77", resource_id: String(issue.id), number: String(issue.number) });
     const before = writes.count;
@@ -253,8 +305,9 @@ describe("projectIssues", () => {
     const dispatchId = decision.dispatches[0];
     queue.install(ledgerText(bind(launch(claimed, dispatchId), dispatchId)));
     expect(await project()).toMatchObject({ created: 0, commented: 1, closed: 0, updated: 2 });
-    expect(card().body).toContain("**Running** (attempt 1 of 3)");
-    expect(card().body).toContain("Current run: [run 200](https://github.com/owner/repo/actions/runs/200/attempts/1)");
+    expect(card().body).toContain("🏃 **Running** · attempt 1 of 3 · [watch the run](https://github.com/owner/repo/actions/runs/200/attempts/1)");
+    expect(card().comments.at(-1).body).toContain("**Attempt 1 of 3 started**");
+    expect(card().comments.at(-1).body).toContain("[watch the worker run](https://github.com/owner/repo/actions/runs/200/attempts/1)");
     expect(board().body).toContain("| Todo (0) | In progress (1) | Done (0) | Not planned (0) |");
     expect(state().claims.get(state().works.get(work("a").work_id).claim_id).tracker_update).toBeDefined();
     expect(await project()).toMatchObject({ commented: 0, updated: 0 });
@@ -263,7 +316,8 @@ describe("projectIssues", () => {
     expect(await project()).toMatchObject({ commented: 1, closed: 1, warnings: [] });
     const issue = card();
     expect(issue.state).toBe("closed");
-    expect(issue.body).toContain("**Completed**");
+    expect(issue.body).toContain("🎉 **Done** · finished on the first try");
+    expect(issue.comments.at(-1).body).toContain("🎉 **Done\\!** Finished on the first try.");
     expect(issue.comments.at(-1).body).toContain(`<!-- gh-aw-work-queue:${work("a").work_id}:completed -->`);
     expectAttribution(issue.comments[0].body);
     expectAttribution(issue.comments[1].body);
@@ -425,6 +479,8 @@ describe("projectIssues", () => {
     expect(await project({ policy: projectPolicy })).toEqual({ ...NONE, created: 1 });
     expect(issues.size).toBe(1);
     expect(card().labels).toEqual(["work", "work:default"]);
+    expect(card().body).toContain("https://github.com/owner/repo/issues?q=is%3Aissue%20label%3A%22work%3Adefault%22");
+    expect(card().body).not.toMatch(/\]\(https:\/\/github\.com\/owner\/repo\/issues\/\d+\)/);
     const before = writes.count;
     expect(await project({ policy: projectPolicy })).toEqual(NONE);
     expect(writes.count).toBe(before);
@@ -470,7 +526,7 @@ describe("projectIssues", () => {
     queue.install(ledgerText(commit(log(), producer, "cancel_work", { work_ids: [id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: id, reason: "operator" }])));
     expect((await project()).warnings).toEqual([]);
     expect(card()).toMatchObject({ state: "closed", state_reason: "not_planned", status: { name: "Not planned" } });
-    expect(card().body).toContain("**Cancelled**");
+    expect(card().body).toContain("🚫 **Not planned** · a maintainer or operator requested it");
   });
 
   it("closes Issues with the outcome as the reason where issue statuses are unavailable", async () => {
