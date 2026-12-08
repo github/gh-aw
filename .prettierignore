@@ -11,8 +11,8 @@ build/
 *.min.js
 
 # Generated files
-.github/skills/cracktro/engine
-.github/skills/cracktro/.engine-*
+.cracktro/
+.github/skills/brand-guidelines-research/registry.js
 docs/public/cracktro/runtime.js
 docs/public/cracktro/runtime.d.ts
 docs/public/cracktro/pdf.js

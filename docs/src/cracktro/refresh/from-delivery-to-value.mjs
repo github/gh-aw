@@ -6,7 +6,7 @@
 //   node docs/src/cracktro/refresh/from-delivery-to-value.mjs [END] [REF] [WITNESSES] [EARLY_END]
 //   defaults: 2026-11-17 origin/main 63949,72028,74061 2026-06-30
 import { execFileSync } from "node:child_process";
-import { repo, repoRoot } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo, repoRoot } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 
 const [, , END = "2026-11-17", REF = "origin/main", WITNESSES = "63949,72028,74061", EARLY_END = "2026-06-30"] = process.argv;

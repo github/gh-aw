@@ -85,7 +85,7 @@ Use these steps only to correct the fixed historical snapshot when its evidence 
 2. **Timeline:** replace `DAYS` and `CLS` with the two lines in `deck` (open reports are emitted as `x`); update the `160` axis span in `TX` and the month ticks (day offsets from `window[0]`, about 6 labels). Update the title counts from `reports`, `guidance` and `other`.
 3. **Caption:** update the snapshot date, the window end and its day count. Keep "MEASURED ·" and "loop illustrative", and keep the caption ending left of the sound button.
 4. **Notes:** update the snapshot date, the window, the persona count, the agent-file size and every number in the measured sentence. Keep "…illustrative, simplified example…" so the notes still match `/illustrative|synthetic|simulated/i`.
-5. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "Personas · Probe · Patch slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "Personas · Probe · Patch slide" Exception bullet. Do not change other bullets.
 6. **Guide row slide `persona-optimization`** (`gdp-` classes): update its KPI values, the prefix bar (`17,035 B`, percentage), the caption snapshot/window and the notes, plus its "Personas test the guide" Exception bullet in `content-rules.md`.
 
 ## 6. Validation

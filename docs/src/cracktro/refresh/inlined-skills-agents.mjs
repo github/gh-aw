@@ -2,7 +2,7 @@
 // Read-only source inventory and Actions run counts; no workflow dispatches or artifact downloads.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 
 const require = createRequire(import.meta.url);

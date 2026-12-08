@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const sh = promisify(execFile);
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const CAP = +(process.env.CAP || 15);
 const DAYS = +(process.env.DAYS || 7);

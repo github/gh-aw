@@ -48,7 +48,7 @@ Replace `D` in the slide with `grid.codes`, `grid.dirs`, `grid.sections`, `grid.
 
 ## 6. Validation
 
-`node --check docs/public/cracktro/deck.js`; `node .github/skills/cracktro/story/check.mjs`; `node .github/skills/cracktro/refresh/evidence.mjs`; `.stage` screenshots of each beat (arrow keys step them); content rules (no PR numbers, people or URLs on the slide).
+`node --check docs/public/cracktro/deck.js`; `node .github/scripts/prepare_cracktro.mjs --tool story`; `node .github/scripts/prepare_cracktro.mjs --tool evidence`; `.stage` screenshots of each beat (arrow keys step them); content rules (no PR numbers, people or URLs on the slide).
 
 ## 7. Pitfalls
 

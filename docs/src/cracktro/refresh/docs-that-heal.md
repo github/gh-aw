@@ -97,7 +97,7 @@ If the new numbers are lower than the baseline, suspect the query, not the data:
 2. **Timeline:** replace `RULES` with `healer.RULES`, update the `250` axis span in `TX`, and recompute the month ticks as day offsets of the 1st of each month from `healer.window[0]` (keep about 5 labels). Update the title counts from `issues`, `merged` and `inUpdaterPrompt`.
 3. **Caption:** update the snapshot date, the PR window end and its day count, and the healer window and its day count. Keep "MEASURED ·" and "loop illustrative". Keep the caption ending left of the sound button (about x=1700 at 1920 wide); shorten it before you shrink the font.
 4. **Notes:** update the snapshot date, the windows and every number in the measured sentences, including the phase split and the not-merged breakdown, which you get from `detail` plus reading the issue titles. Never call expired issues "declined" or "rejected": the bot closed them at expiry. A later PR that mentions an expired issue is not proof of a fix. Keep "…illustrative, simplified example…" so the notes still match `/illustrative|synthetic|simulated/i`.
-5. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "Docs that heal slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "Docs that heal slide" Exception bullet. Do not change other bullets.
 6. **Story:** recheck the `## Story` dossier below against its `reconsider` conditions; update evidence values and snapshots, and rework the thesis if one fires.
 
 ## 6. Validation
@@ -105,7 +105,7 @@ If the new numbers are lower than the baseline, suspect the query, not the data:
 ```bash
 node --check docs/public/cracktro/deck.js
 python3 -m http.server 4339 --bind 127.0.0.1 --directory docs/public   # async; open http://127.0.0.1:4339/cracktro/#docs-that-heal in the browser canvas
-node .github/skills/cracktro/story/check.mjs docs/src/cracktro/refresh/docs-that-heal.md
+node .github/scripts/prepare_cracktro.mjs --tool story docs/src/cracktro/refresh/docs-that-heal.md
 git diff -U0 docs/public/cracktro/deck.js | grep '^+' | grep -nE '[0-9a-f]{40}|github/[a-z]|https?://|who:'   # must print nothing
 cd docs && npx playwright test tests/talk.spec.ts
 ```

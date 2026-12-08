@@ -55,7 +55,7 @@ node docs/src/cracktro/refresh/terminal-stylist.mjs 2026-12-05 "[delight] " 2026
 Gens 1 and 2 are closed windows; re-check them only if a number looks wrong:
 
 ```bash
-. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
+. docs/src/cracktro/refresh/repo.sh   # sets $REPO from context
 gh issue list --repo "$REPO" --label delight --state all --limit 500 \
   --json number,title,labels,createdAt,closedAt,stateReason,closedByPullRequestsReferences > "$TMPDIR/dl-issues.json"
 gh pr view N --repo "$REPO" --json author,headRefName,mergedAt   # per closing PR; only merged PRs count
@@ -71,7 +71,7 @@ Classify each issue by generation (step 2), filter discussions with `startsWith(
 2. **STATS:** gen-2 merged/total, gap discussions, gen-3 merged/total with the open count (say "all" only when equal), gen-3 median.
 3. **Caption, notes and `aria-label`:** update windows, the snapshot date and every number.
 4. **`docs/src/cracktro/slides.md`:** only if the story changes (a new generation); then rebuild the voice (`voice.md`).
-5. **`.github/skills/cracktro/content-rules.md`:** update the "Delight slide" Exception bullet only.
+5. **`docs/src/cracktro/content-rules.md`:** update the "Delight slide" Exception bullet only.
 
 ## 6. Validation
 

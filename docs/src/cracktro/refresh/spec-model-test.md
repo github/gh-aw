@@ -45,7 +45,7 @@ One-shot (read-only; prints JSON): `bash docs/src/cracktro/refresh/spec-model-te
 Manual equivalents, from `specs/work-queue`:
 
 ```bash
-. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
+. docs/src/cracktro/refresh/repo.sh   # sets $REPO from context
 ls *.tla | wc -l; ls *.cfg | wc -l; ls Broken*.cfg | wc -l; ls *Witness*.cfg | wc -l   # 16 218 99 55
 git log --since=2026-10-02 --format=%s -- . | grep -oE '\(#[0-9]+\)$' | sort -u | wc -l  # 35
 gh api --paginate "repos/$REPO/actions/workflows/daily-work-queue-formal-verification.lock.yml/runs?per_page=100" \
@@ -66,7 +66,7 @@ Baseline (14 Nov 2026): FairDAGGitHub passed, exhausted, 1,055,182 distinct, dep
 3. `tick()`: replace `1055182`, depth cap, `735`, `756`.
 4. Caption `smt-cap`: record date and daily run date.
 5. Notes: update every number and date; keep the "Illustrative:" sentence (must match `/illustrative|synthetic|simulated/i`).
-6. `.github/skills/cracktro/content-rules.md`: update the Spec · Model · Test "Exception:" bullet numbers and window.
+6. `docs/src/cracktro/content-rules.md`: update the Spec · Model · Test "Exception:" bullet numbers and window.
 7. Keep invariant/mutant names in sync with `WorkQueue.tla` if renamed.
 
 ## 6. Validation

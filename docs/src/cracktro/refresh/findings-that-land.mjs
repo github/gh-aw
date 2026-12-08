@@ -4,7 +4,7 @@
 // Needs an authenticated `gh`; makes only read queries.
 import { execFileSync } from "node:child_process";
 
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const END = process.argv[2] || new Date().toISOString().slice(0, 10);
 const CUTOFF = Date.parse(END + "T23:59:59Z");
@@ -89,7 +89,10 @@ for (const [id, phrase, test] of AUDITORS) {
 }
 rows.sort((a, b) => b.rate - a.rate || b.fixed - a.fixed);
 const sum = k => rows.reduce((s, r) => s + r[k], 0);
-const firstAll = rows.map(r => r.window[0]).filter(Boolean).sort()[0];
+const firstAll = rows
+  .map(r => r.window[0])
+  .filter(Boolean)
+  .sort()[0];
 const out = {
   snapshot: END,
   window: [firstAll, END],

@@ -46,7 +46,7 @@ Research incrementally: only the brands the deck needs, reusing existing records
 
 ```bash
 node .github/skills/brand-guidelines-research/registry.mjs validate
-node .github/skills/brand-guidelines-research/registry.mjs compile   # writes .github/skills/cracktro/brand-grid/registry.js
+node .github/skills/brand-guidelines-research/registry.mjs compile   # writes registry.js next to registry.mjs
 ```
 
 8. Report to the author: the brands still unknown or restricted, each open issue, and that permission to show a logo as a customer is a human decision.
@@ -63,4 +63,4 @@ node .github/skills/brand-guidelines-research/registry.mjs compile   # writes .g
 
 ## Other slide types
 
-Any slide that shows third-party logos uses the same records: load the compiled registry (`window.CracktroBrandRegistry` or `import` in Node) and `CracktroBrandGrid.resolve(ids, catalog, { compliance })` for the enforceable constraints. See `.github/skills/cracktro/brand-grid.md`.
+Any slide that shows third-party logos uses the same records: load the compiled registry (`window.CracktroBrandRegistry` or `import` in Node) and `CracktroBrandGrid.resolve(ids, catalog, { compliance })` for the enforceable constraints. See the [Cracktro Brand Grid guide](https://github.com/githubnext/cracktro/blob/v0.0.3/skills/cracktro/brand-grid.md).

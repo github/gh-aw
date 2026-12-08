@@ -11,7 +11,7 @@ on:
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
-      - '.github/skills/cracktro/**'
+      - '.github/scripts/prepare_cracktro*.mjs'
       - 'docs/src/cracktro/**'
       - 'docs/public/fonts/MonaSans*'
   pull_request:
@@ -24,7 +24,7 @@ on:
       - 'Makefile'
       - '.github/workflows/ci.yml'
       - '.github/workflows/cjs.yml'
-      - '.github/skills/cracktro/**'
+      - '.github/scripts/prepare_cracktro*.mjs'
       - 'docs/src/cracktro/**'
       - 'docs/public/fonts/MonaSans*'
   workflow_dispatch:
@@ -111,7 +111,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v6
         with:
           node-version: "24"
-      - name: Run Cracktro skill tests (voice, scaffold, and release assets)
+      - name: Check Cracktro preparation, story dossiers, and recorded voice sync
         run: make test-cracktro-voice
 
   otlp-protobuf:

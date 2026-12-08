@@ -5,7 +5,7 @@ description: Recompute the measured cards on the cracktro "Token efficiency is s
 
 # Refresh "Token efficiency is security"
 
-Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -41,5 +41,5 @@ Runs that `gh aw logs` skips with "no artifacts found" never started the agent a
 
 ## 4. Verify
 
-- `node .github/skills/cracktro/tts/voice.mjs check` (captions unchanged by a pure data refresh).
+- `node .github/scripts/prepare_cracktro.mjs --tool voice check` (captions unchanged by a pure data refresh).
 - `cd docs && npx playwright test tests/talk.spec.ts`.

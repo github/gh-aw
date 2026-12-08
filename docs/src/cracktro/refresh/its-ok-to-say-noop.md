@@ -73,7 +73,7 @@ The published baseline audited the first 1,747 listed runs (109 workflows) befor
 
 1. **Data:** set `M` and the `runs` column of `ROWS` from `agent_runs` and `runs_with`. Format with `toLocaleString("en-US")`-style commas in the source strings.
 2. **Caption and notes:** update the window, snapshot and numbers. Keep "scenarios illustrative" in the caption and "illustrative" in the notes so they still match `/illustrative|synthetic|simulated/i`.
-3. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "It’s ok to say no(op) slide" Exception bullet. Do not change other bullets.
+3. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "It’s ok to say no(op) slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

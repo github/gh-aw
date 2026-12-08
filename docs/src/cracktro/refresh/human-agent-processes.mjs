@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const DAY = 864e5;
 const iso = t => new Date(t).toISOString().slice(0, 10);
@@ -51,7 +51,10 @@ function triggers() {
     if (i < 0) continue;
     let j = i + 1;
     while (j < lines.length && !/^[^\s#]/.test(lines[j])) j++;
-    const on = lines.slice(i, j).map(l => l.replace(/(^|\s)(#|\/\/).*$/, "")).join("\n");
+    const on = lines
+      .slice(i, j)
+      .map(l => l.replace(/(^|\s)(#|\/\/).*$/, ""))
+      .join("\n");
     if (/^\s*issues:[\s\S]*?opened/m.test(on)) t.issues_opened++;
     if (/^on:\s*"?(daily|weekly|hourly|every)|^\s*schedule:/m.test(on)) t.schedule++;
     if (/ready_for_review/.test(on)) t.ready_for_review++;
@@ -60,11 +63,17 @@ function triggers() {
   return t;
 }
 
-console.log(JSON.stringify({
-  window: { start: START, end: END, days: DAYS },
-  issueops: { workflow: "auto-triage-issues", ...ok("auto-triage-issues.lock.yml", "issues") },
-  dailyops: { workflow: "daily-cli-tools-tester", ...issuesByPrefix("[cli-tools-test]") },
-  reviewops: { workflow: "pr-code-quality-reviewer", ...ok("pr-code-quality-reviewer.lock.yml", "pull_request") },
-  labelops: { workflow: "changeset", ...ok("changeset.lock.yml", "pull_request") },
-  triggers: triggers(),
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      window: { start: START, end: END, days: DAYS },
+      issueops: { workflow: "auto-triage-issues", ...ok("auto-triage-issues.lock.yml", "issues") },
+      dailyops: { workflow: "daily-cli-tools-tester", ...issuesByPrefix("[cli-tools-test]") },
+      reviewops: { workflow: "pr-code-quality-reviewer", ...ok("pr-code-quality-reviewer.lock.yml", "pull_request") },
+      labelops: { workflow: "changeset", ...ok("changeset.lock.yml", "pull_request") },
+      triggers: triggers(),
+    },
+    null,
+    2
+  )
+);

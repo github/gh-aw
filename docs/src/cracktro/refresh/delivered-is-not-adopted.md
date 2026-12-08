@@ -5,7 +5,7 @@ description: Recompute the measured fleet-wide delivery and adoption data on the
 
 # Refresh "Delivered is not adopted"
 
-Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -74,7 +74,7 @@ Coverage `partial`, 841 unavailable runs, 3,749 deferred.
 - Helper prints no warning; buckets sum to `delivered`.
 - `node --check docs/public/cracktro/deck.js`.
 - Preview `#delivered-is-not-adopted` per SKILL.md Preview loop; check the labels do not overlap at every step and capture the last step (`.stage`).
-- `node .github/skills/cracktro/refresh/evidence.mjs` (Show evidence pin) and the content rules.
+- `node .github/scripts/prepare_cracktro.mjs --tool evidence` (Show evidence pin) and the content rules.
 
 ## 7. Pitfalls
 

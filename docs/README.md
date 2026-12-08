@@ -106,7 +106,7 @@ typography and sound style); a link picks one with `?skin=<name>`, and the last 
 dock's animations button turns animations off or back on (remembered; a link turns them off with `?motion=0`):
 the deck then behaves as under the
 system reduced-motion setting, and entrances and transitions finish at once. The
-[theme guide](../.github/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
+[theme guide](https://github.com/githubnext/cracktro/blob/v0.0.3/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
 pick one, R rolls the die, Esc closes). G opens the slide map, whose bottom section is a keyboard manual: a full
@@ -136,7 +136,7 @@ at once under reduced motion or with animations off (Q). In kiosk mode, Ctrl+3 o
 opens it without stopping kiosk mode: the rotation holds while it is open and the slide gets a full dwell after it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
 off), and at zero it beeps like a digital watch alarm, then counts the overtime up beside "Time's up"; the deck
 remembers the last length and the tick choice.
-The [speaker-notes guide](../.github/skills/cracktro/speaker-notes.md)
+The [speaker-notes guide](https://github.com/githubnext/cracktro/blob/v0.0.3/skills/cracktro/speaker-notes.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
 them in a private presenter window: the live slide with the notes, a still of the next slide, the elapsed time
@@ -220,7 +220,7 @@ The docs build (and dev server) adds it to the page's JSON-LD as `hasPart`
 entries with `#<id>` links, and inlines a `#<id>  <heading>` slide index in the
 head's `AGENT GUIDE` comment (which also explains the band/column layout,
 DOM and keys), so crawlers and agents can find a slide without running the deck; the cracktro skill's `build/` folder
-(`.github/skills/cracktro/build/`) holds the parser and Astro integration.
+is installed on demand and provides the parser and Astro integration.
 
 The [daily Cracktro maintainer](../.github/workflows/daily-cracktro-maintainer.md)
 uses `copilot/claude-opus-5.5` to check for missing shipped features and outdated
@@ -264,6 +264,8 @@ The docs build verifies the pinned source archive and stages the runtime and its
 assets beside `deck.js`, which holds the talk's slides, styles, prompts, themes
 and sound. For a static preview or to open the deck from disk, run
 `make prepare-cracktro` first. The deck loads the runtime locally, not from a CDN.
+See [the deck layout](../.github/cracktro.md) for the optional interactive skill
+install and the voice, story, and evidence commands.
 Run `npm run check:cracktro` from `docs/` to check the deck's TypeScript contract
 against the release declarations.
 Mona Sans reuses `public/fonts/`; Monaspace Neon and its SIL Open Font License

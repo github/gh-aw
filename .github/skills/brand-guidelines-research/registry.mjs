@@ -8,7 +8,7 @@
 //   node .github/skills/brand-guidelines-research/registry.mjs status [--brands a,b,c]     state + open issues per brand
 //   node .github/skills/brand-guidelines-research/registry.mjs compile [--out FILE]        write the runtime registry
 //
-// compile writes .github/skills/cracktro/brand-grid/registry.js (UMD global CracktroBrandRegistry): every record
+// compile writes registry.js (UMD global CracktroBrandRegistry): every record
 // without evidence quotations, for brand-grid.js resolve() and the picker. Run validate first; compile refuses
 // invalid records.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SCHEMA = JSON.parse(readFileSync(join(HERE, "schema.json"), "utf8"));
 export const REGISTRY_DIR = join(HERE, "registry");
-export const COMPILED = join(HERE, "..", "cracktro", "brand-grid", "registry.js");
+export const COMPILED = join(HERE, "registry.js");
 
 const typeOf = v => (Array.isArray(v) ? "array" : v === null ? "null" : Number.isInteger(v) ? "integer" : typeof v);
 
@@ -95,8 +95,7 @@ export function semantic(rec, { file, today } = {}) {
       errs.push(`${p}.transforms: verified must not leave a rule unknown (set the block to unknown and add an issue)`);
   });
   if (rec.status === "verified") {
-    const complete = v =>
-      v.approved === "verified" && v.background === "verified" && ["minSize", "clearSpace", "colors", "transforms"].every(k => v[k]?.status === "verified");
+    const complete = v => v.approved === "verified" && v.background === "verified" && ["minSize", "clearSpace", "colors", "transforms"].every(k => v[k]?.status === "verified");
     if (!(rec.variants || []).some(complete)) errs.push("$.status: verified needs one variant whose approval, background, minSize, clearSpace, colors and transforms are all verified");
   }
   if (rec.usage?.status === "restricted" && rec.status !== "restricted") errs.push(`$.status: usage is restricted, so the record must be restricted (not ${rec.status})`);
@@ -120,9 +119,7 @@ export function validate(entries, { today } = {}) {
 const addDays = (date, days) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
 
 export function stale(entries, today) {
-  return entries
-    .map(({ record: r }) => ({ id: r.id, verified: r.verified, due: addDays(r.verified, r.revalidateDays) }))
-    .filter(r => r.due <= today);
+  return entries.map(({ record: r }) => ({ id: r.id, verified: r.verified, due: addDays(r.verified, r.revalidateDays) })).filter(r => r.due <= today);
 }
 
 export function missing(entries, ids) {
@@ -131,7 +128,15 @@ export function missing(entries, ids) {
 }
 
 const strip = v =>
-  Array.isArray(v) ? v.map(strip) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([k]) => !isEvidenceKey(k) && k !== "$schema").map(([k, x]) => [k, strip(x)])) : v;
+  Array.isArray(v)
+    ? v.map(strip)
+    : v && typeof v === "object"
+      ? Object.fromEntries(
+          Object.entries(v)
+            .filter(([k]) => !isEvidenceKey(k) && k !== "$schema")
+            .map(([k, x]) => [k, strip(x)])
+        )
+      : v;
 
 /** The runtime registry: id -> record without evidence quotations. */
 export function compile(entries) {
@@ -157,7 +162,10 @@ const arg = (args, name, dflt) => {
 function main([cmd, ...args]) {
   const entries = load();
   const day = arg(args, "--today", today());
-  const ids = (arg(args, "--brands", "") || "").split(",").map(s => s.trim()).filter(Boolean);
+  const ids = (arg(args, "--brands", "") || "")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean);
   if (cmd === "validate") {
     const files = args.filter(a => !a.startsWith("--") && a !== day);
     const sel = files.length ? files.map(f => ({ file: resolve(f), record: JSON.parse(readFileSync(f, "utf8")) })) : entries;

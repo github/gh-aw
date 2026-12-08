@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "Spec-driven testing" s
 
 # Refresh: Spec-driven testing
 
-Plan only. Follow `.github/skills/cracktro/SKILL.md` (grep markers, never read deck.js whole).
+Plan only. Follow the installed Cracktro skill (grep markers, never read deck.js whole).
 
 ## Workflows mined
 
@@ -59,7 +59,7 @@ docs/src/cracktro/refresh/spec-driven-testing.sh            # default SINCE=2026
 Equivalent manual commands:
 
 ```bash
-. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
+. docs/src/cracktro/refresh/repo.sh   # sets $REPO from context
 # PRs by exact title prefix (repeat for "[spec-enforcer]", "[spec-review]")
 gh pr list -R "$REPO" --state all --limit 1000 --search '"[spec-extractor]" in:title' \
   --json title,state,additions | jq '[.[]|select(.title|startswith("[spec-extractor]"))]
