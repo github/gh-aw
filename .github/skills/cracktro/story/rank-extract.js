@@ -63,7 +63,7 @@
         steps,
         stepped: typeof s.onNext === "function" || typeof s.onKey === "function",
         animated: typeof s.tick === "function",
-        evidence: !!s.evidence || !!s.el.querySelector(".evb"),
+        evidence: !!s.evidence || !!s.el.querySelector('button[aria-label="Show evidence"]'),
         experimental: s.experimental || null,
         notesIllustrative: /illustrative|synthetic|simulated/i.test(s.notes || ""),
         labelIllustrative: /illustrative|synthetic|simulated/i.test(last),
@@ -126,7 +126,7 @@
           if (a.effect && a.effect.getComputedTiming().endTime !== Infinity) a.finish();
         } catch {}
       await wait(step);
-      const img = await lib.picture(s.el, { width: W, height: H, skip: el => el.classList && el.classList.contains("evb-slot") });
+      const img = await lib.picture(s.el, { width: W, height: H, skip: el => el.classList?.contains("cr-evb-slot") });
       const c = document.createElement("canvas");
       c.width = W;
       c.height = H;

@@ -5,6 +5,7 @@ Load when a change touches `runtime.js` (frame loop, background, transitions), a
 ## Run
 
 ```bash
+make prepare-cracktro                                  # materialize the pinned runtime on a clean checkout
 node .github/skills/cracktro/perf/perf.mjs                # whole deck, ~9 min, exit 0 pass / 1 budget exceeded / 2 tool error
 node .github/skills/cracktro/perf/perf.mjs --slides security,dreaming --revisits 1   # changed slides only (ids from slides.md)
 node --test .github/skills/cracktro/perf/perf.test.mjs   # guard regression test on a runaway fixture deck (perf/fixture.html)

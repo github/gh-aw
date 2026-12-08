@@ -2,8 +2,7 @@
 // Starts a cracktro deck in the current repository, wherever this skill is installed (`gh skill install`).
 // Run from the root of your checkout:
 //   node <skill-dir>/scaffold.mjs [--dir DIR] [--title TEXT]
-// Engine files (engine/: runtime.js, runtime.d.ts, fonts, mascot avatars) are copied from this skill's folder, so the
-// installed skill version is the engine version; rerun after `gh skill update` to update them. Talk files (index.html,
+// Engine files come from the pinned Cracktro release. Talk files (index.html,
 // deck.js, slides.md) are written only when missing; deck.js and slides.md start as the self-teaching tutorial in
 // starter/ (a cracktro about cracktro).
 // The layout's `people` (mascots|github) and `engines` (workflow|random) modes are mirrored into index.html's
@@ -11,32 +10,17 @@
 // Paths come from the repository's deck layout, LAYOUT front matter (`deck`, `slides`, `serve`), written on first
 // run per setup.md; --dir overrides `deck` (slides.md then sits beside it). No layout and no --dir is an error:
 // the layout differs per repository, so it is discovered, never assumed.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { enginesMode, LAYOUT, peopleMode, readLayout } from "./build/layout.js";
+import { installEngine } from "./engine.mjs";
 import { repo as repositorySlug, repoRoot } from "./refresh/repo.mjs";
 
 export { LAYOUT, readLayout };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const ENGINE_DIR = join(HERE, "engine");
-
-// Engine files, at the same path under engine/ and inside the deck directory.
-export const ENGINE = [
-  "runtime.js",
-  "runtime.d.ts",
-  // PDF export (share dialog, PDF tab): loaded by runtime.js from beside it on first use.
-  "pdf.js",
-  "fonts/MonaspaceNeonVF.woff",
-  "fonts/Monaspace-LICENSE.txt",
-  "fonts/MonaSansVF.woff2",
-  "fonts/MonaSans-LICENSE.txt",
-  // Mascot avatars drawn by CracktroDeck.aw person nodes (aw.developer, aw.maintainer, aw.contributor).
-  "assets/avatars/mona.jpg",
-  "assets/avatars/ducky.jpg",
-];
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
@@ -166,10 +150,7 @@ if (isMain) {
     }
   }
 
-  for (const file of ENGINE) {
-    mkdirSync(dirname(join(dir, file)), { recursive: true });
-    copyFileSync(join(ENGINE_DIR, file), join(dir, file));
-  }
+  installEngine(dir);
   const wrote = [];
   for (const [file, text] of [
     [join(dir, "index.html"), starterIndex(title, people, engines)],
@@ -185,6 +166,6 @@ if (isMain) {
   const html = readFileSync(index, "utf8");
   const synced = syncMeta(syncPeopleMeta(html, people), "engines", engines);
   if (synced !== html) writeFileSync(index, synced);
-  console.log(`cracktro: engine from ${relative(root, ENGINE_DIR) || ENGINE_DIR} in ${relative(root, dir)}/; new: ${wrote.join(", ") || "none (kept existing talk files)"}`);
+  console.log(`cracktro: pinned engine in ${relative(root, dir)}/; new: ${wrote.join(", ") || "none (kept existing talk files)"}`);
   console.log(`preview: python3 -m http.server 4329 --bind 127.0.0.1 --directory ${relative(root, serve) || "."}  then open http://127.0.0.1:4329/${relative(serve, dir)}/`);
 }

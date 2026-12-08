@@ -22,7 +22,7 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 
 ## Preview
 
-- Static deck, no build: `python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public`, then open `http://127.0.0.1:4329/cracktro/`.
+- Static deck, no docs build: run `make prepare-cracktro`, then `python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public` and open `http://127.0.0.1:4329/cracktro/`.
 - Docs dev server, with captions and the slide index: run `npm run dev` in `docs/`, then open `http://localhost:4321/gh-aw/cracktro/`.
 
 ## People
@@ -35,7 +35,8 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 
 ## Integrations
 
-- Captions, JSON-LD and the agent-guide slide index: available. `.github/skills/cracktro/build/integration.js` is wired in through `cracktroMetadata()` in `docs/astro.config.mjs`.
+- Runtime: generated locally from the pinned [Cracktro v0.0.3 release](https://github.com/githubnext/cracktro/releases/tag/v0.0.3). The docs build and dev commands fetch and verify its source archive on first use; the published deck serves its own copy.
+- Captions, reading metadata, JSON-LD and the agent-guide slide index: available. `.github/skills/cracktro/build/integration.js` is wired in through `cracktroMetadata()` in `docs/astro.config.mjs`.
 - Voice track: available (`.github/skills/cracktro/tts/`, output in `docs/public/cracktro/voice/`).
 - Tests: available (`docs/tests/talk.spec.ts`, Playwright, run from `docs/`).
 - Evidence and data refresh: available (shared helpers in `.github/skills/cracktro/refresh/`; per-slide plans, helpers and the deck story inventory `deck.json` in `docs/src/cracktro/refresh/`).

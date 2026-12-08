@@ -11,10 +11,10 @@ Start in the root of a Git repository. You need Git, Node.js, a GitHub CLI versi
 Install the skill into the repository where you want the deck:
 
 ```bash
-gh skill install github/gh-aw cracktro --allow-hidden-dirs --pin main --agent github-copilot --scope project
+gh skill install githubnext/cracktro cracktro --pin v0.0.3 --agent github-copilot --scope project
 ```
 
-This installs the skill for GitHub Copilot under `.agents/skills/cracktro/`. The source is in a hidden directory, so `--allow-hidden-dirs` is required. For another agent, see `gh skill install --help`.
+This installs the upstream skill for GitHub Copilot under `.agents/skills/cracktro/`. For another agent, see `gh skill install --help`. For gh-aw's existing deck, run `make prepare-cracktro` instead.
 
 ## Get started
 
@@ -46,6 +46,6 @@ Keep the slide list described in `.github/cracktro.md` in sync with the deck. Wh
 
 ## Update
 
-Skills installed with `--pin` are skipped by `gh skill update`. To refresh from `main`, rerun the install command with `--force`, then rerun the scaffold. The install overwrites local edits to the installed skill; the scaffold replaces engine files but preserves existing talk files.
+Skills installed with `--pin` are skipped by `gh skill update`. To move to a newer release, rerun the install command with the new tag and `--force`, then rerun the scaffold. The install overwrites local edits to the installed skill; the scaffold replaces engine files but preserves existing talk files. For gh-aw, update the commit and checksum in `engine.mjs` together.
 
 For slide design, themes, speaker notes, and verification, see [SKILL.md](SKILL.md).

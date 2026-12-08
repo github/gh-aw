@@ -259,18 +259,13 @@ operator-owned infrastructure diagrams come from `public/cracktro/ops-visuals.js
 a dependency-free script that sets `window.AW_OPS_VISUALS` for the deck. The
 homepage imports the same file at build time for its matching sections, so
 edit those diagrams in one place and keep them free of external references.
-The deck engine (stage, navigation dock, band headers, search, slide map, `#<id>`
-hashes, tours and animated background) lives in `public/cracktro/runtime.js` (a copy of
-the cracktro skill's `engine/runtime.js`; keep both identical), a
-talk-agnostic classic script that sets `window.CracktroDeck`. `deck.js` holds the
-talk's slides, styles, prompts, band themes and synth, and ends with
-`CracktroDeck.create({ slides, themes, bands, ... })`; another deck can reuse the
-runtime by loading `runtime.js` and calling `create` with its own slides. The
-API is declared in `public/cracktro/runtime.d.ts`; run `npm run check:cracktro`
-(it checks the skill's `engine/` copy)
-from `docs/` to type-check the runtime and its contract. The docs build runs
-this check too. The page needs no build or module loader and also works when
-opened from disk.
+The deck uses [Cracktro v0.0.3](https://github.com/githubnext/cracktro/releases/tag/v0.0.3).
+The docs build verifies the pinned source archive and stages the runtime and its
+assets beside `deck.js`, which holds the talk's slides, styles, prompts, themes
+and sound. For a static preview or to open the deck from disk, run
+`make prepare-cracktro` first. The deck loads the runtime locally, not from a CDN.
+Run `npm run check:cracktro` from `docs/` to check the deck's TypeScript contract
+against the release declarations.
 Mona Sans reuses `public/fonts/`; Monaspace Neon and its SIL Open Font License
 are in `public/cracktro/fonts/`.
 

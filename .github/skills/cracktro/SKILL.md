@@ -7,7 +7,7 @@ description: Edit, preview, and verify a standalone interactive cracktro talk de
 
 Use Claude Opus 5.5 (`claude-opus-5.5`) for deck work, including subagents.
 
-A dependency-free deck of horizontal bands, published at the layout's `url`. The engine is repository-agnostic; to start a deck in your repository, see Install in another repository.
+A deck of horizontal bands, published at the layout's `url`. The engine now lives in [Cracktro](https://github.com/githubnext/cracktro); for other repositories, see Install in another repository.
 
 ## Deck layout (mandatory, first)
 
@@ -41,12 +41,20 @@ gh-aw's layout shown; substitute your `deck` and `slides`.
 
 - `docs/public/cracktro/index.html`: loads `ops-visuals.js`, `runtime.js`, `deck.js` (classic `defer` scripts; `file://` works); paints the inline loader `#cracktro-loader` before scripts run (HTML/CSS only; `--ld-*` per `theme.md`; `create({ loader })`; matches `scaffold.mjs`, test-enforced); holds SEO/Open Graph/Twitter meta (absolute published-deck URLs) and an `AGENT GUIDE` head comment (grid, `#<id>`, DOM, keys, generated slide index; never the literal JSON-LD script tag): update it when navigation changes.
 - `docs/public/cracktro/og-image.png`: 1200x630 title-slide social card, UI hidden; keep it outside `assets/` (avatars only).
-- `docs/public/cracktro/runtime.js`: talk-agnostic `window.CracktroDeck` runtime (stage, chrome, band headers, navigation, search, map, background), vendored from `engine/`; edit both identically (test-enforced). Keep talk content out.
+- `docs/public/cracktro/runtime.js`: `window.CracktroDeck` from the pinned release (`engine.mjs`). Run `make prepare-cracktro`; do not edit generated files.
 - `docs/public/cracktro/deck.js`: about 950 KB: deck CSS, slides, prompts, themes, bands, synth. **Never read it whole.** `grep -n` `// ---------- <section> ----------` and `// <Slide title>` markers, then `view_range`.
 - `docs/public/cracktro/assets/avatars/{mona,ducky}.jpg` and `mona-full.png` (full-body Mona): the only assets a test allows. Diagrams are inline SVG in `deck.js`.
 - The layout's `slides` file: ordered slides: Heading, optional Frozen (lock reason), Notes (`illustrative` or empty), Summary, Keywords, Captions, optional agent-only Visualization and Rank (stored story rank); band headers included.
 
 Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`deck.js` markers, helpers, `create` options), `## Slide object` (fields, hooks; test-enforced `experimental` labels).
+
+## Verify and publish
+
+Use the layout's Preview and Integrations entries. In gh-aw, run `make prepare-cracktro` before a static preview and `node --check` on edited deck scripts. Validate the deck with `docs/tests/talk.spec.ts`. See [Preview loop](#preview-loop) for navigation checks and stage captures, [Tests](#tests) for build and browser requirements, and [Pull requests](#pull-requests) for changed-slide screenshots. For runtime upgrades or new motion, follow [perf.md](perf.md).
+
+Keep private data and real people's identities out of public slides, notes and comments. Follow [People and mascots](#people-and-mascots) and the task-specific [reference files](#reference-files-load-only-what-the-task-needs) before editing.
+
+<!-- instruction-prefix-end -->
 
 ## Reference files (load only what the task needs)
 
@@ -71,7 +79,7 @@ Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`dec
 | `asset-generator.md` | Setting up or using the `asset-generator` MCP (og/social cards, wallpapers, charts, `create_slide_deck`); where outputs may live. |
 | `voice.md` | Adding, removing or renaming a slide, changing Captions or voices (mandatory); rebuild the voice track. |
 | `theme.md` | Adding or changing a skin (T looks) or fonts (`TYPE`). |
-| `perf.md` | Changing `runtime.js` rendering or adding slide animations, timers, `tick` work or runtime DOM; run the performance guard before and after. |
+| `perf.md` | Upgrading the runtime or adding animations, timers or `tick` work; run the performance guard before and after. |
 
 ## People and mascots
 
@@ -92,6 +100,7 @@ Colour accessibility: never use red/green alone for opposing states (pass/fail, 
 No build step (no injected JSON-LD or slide index). Serve the layout's `serve` folder, then open the deck in the browser canvas:
 
 ```bash
+make prepare-cracktro   # gh-aw; the docs build and dev server do this automatically
 python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public   # <serve>; run async + detached
 # open http://127.0.0.1:4329/cracktro/#security   (/<deck relative to serve>/#<id>, id = slides.md Id)
 ```
@@ -114,8 +123,6 @@ Use the layout's Integrations entry; without tests there, report them as not run
 
 A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (Preview loop) of each changed slide, at the step carrying its message (often the last), into the PR description so it renders inline. Never commit screenshots. If you cannot upload images, say so there and ask the author to attach one.
 
-<!-- instruction-prefix-end -->
-
 ## More files
 
 - `docs/public/cracktro/fonts/`: Monaspace Neon plus its OFL licence. Mona Sans comes from `docs/public/fonts/`.
@@ -125,7 +132,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 - `.github/skills/cracktro/tts/`: the voice generator (`voice.mjs`, `voice.py`, `voice.json`, `personas.md`, `voices/` reference clips); see `voice.md`.
 - `docs/tests/talk.spec.ts`: Playwright tests of the deck, runtime, parser and built JSON-LD against `slides.md`.
 - Skill folder, everything `gh skill install` ships (run from the checkout root; paths resolve from `.github/cracktro.md` via `build/layout.js`):
-  - `engine/`: canonical runtime (`runtime.js`, `runtime.d.ts`), `pdf.js` (`window.CracktroPdf`, the dependency-free PDF writer the share dialog's PDF tab lazy-loads: DOM pictures, JPEG pages, LinkedIn document-post limits; the PDF and Video tabs pick slides with an expandable check-box list grouped by band, with a filter, All/None and a Current button that ticks the slide on screen; the share dialog's Video tab records slides with `getDisplayMedia` and `MediaRecorder` in `runtime.js`, with optional sound, burned-in captions, the recorded voice and a chosen microphone's live narration mixed in through Web Audio), Monaspace and Mona Sans fonts with licences, mascot avatars; `scaffold.mjs` copies it into `deck`. gh-aw vendors it in `docs/public/cracktro/` (Mona Sans in `docs/public/fonts/`); `scaffold.test.mjs` fails when a copy drifts.
+  - `engine.mjs`: verifies and stages the pinned v0.0.3 runtime, types, PDF writer, fonts and mascot avatars. `engine/` and the generated files in the deck are not tracked. Mona Sans for the gh-aw talk still comes from `docs/public/fonts/`.
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
   - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: shared data and evidence helpers (per-slide plans live beside the layout's `slides`); `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
@@ -140,10 +147,10 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 
 ## Install in another repository
 
-Install the skill into your repository (`.agents/skills/`; `.github/skills` is hidden, so pass `--allow-hidden-dirs`; pin `main` until a release ships it; `gh skill update` refreshes it). Themes, voice and speaker notes are reference guides inside it (`theme.md`, `voice.md`, `speaker-notes.md`):
+Install the upstream skill into your repository (`.agents/skills/`). Themes, voice and speaker notes are reference guides inside it (`theme.md`, `voice.md`, `speaker-notes.md`):
 
 ```bash
-gh skill install github/gh-aw cracktro --allow-hidden-dirs --pin main
+gh skill install githubnext/cracktro cracktro --pin v0.0.3
 ```
 
 Then, from the repository root:

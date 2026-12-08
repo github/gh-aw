@@ -17,6 +17,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFi
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureEngine } from "../engine.mjs";
 
 export const PACKAGE = "simple-icons-font";
 export const VERSION = "16.38.1";
@@ -64,9 +65,15 @@ export function glyphBoxes(buf) {
       }
     } else if (fmt === 4 && !map.size) {
       const segs = u16(sub + 6) / 2;
-      const ends = sub + 14, starts = ends + segs * 2 + 2, deltas = starts + segs * 2, offs = deltas + segs * 2;
+      const ends = sub + 14,
+        starts = ends + segs * 2 + 2,
+        deltas = starts + segs * 2,
+        offs = deltas + segs * 2;
       for (let s = 0; s < segs; s++) {
-        const end = u16(ends + s * 2), start = u16(starts + s * 2), delta = i16(deltas + s * 2), ro = u16(offs + s * 2);
+        const end = u16(ends + s * 2),
+          start = u16(starts + s * 2),
+          delta = i16(deltas + s * 2),
+          ro = u16(offs + s * 2);
         for (let c = start; c <= end && c !== 0xffff; c++) {
           let gid;
           if (!ro) gid = (c + delta) & 0xffff;
@@ -93,7 +100,10 @@ export function glyphBoxes(buf) {
 export function buildIndex(pkg) {
   const icons = JSON.parse(readFileSync(join(pkg, "font/simple-icons.json"), "utf8"));
   const { upm, boxes } = glyphBoxes(readFileSync(join(pkg, "font/SimpleIcons.ttf")));
-  const clean = s => String(s).replace(/[|\n;]/g, " ").trim();
+  const clean = s =>
+    String(s)
+      .replace(/[|\n;]/g, " ")
+      .trim();
   const rows = [];
   for (const ic of icons) {
     const box = boxes.get(parseInt(ic.code, 16));
@@ -127,6 +137,7 @@ export const DECK_FILES = [
 
 /** Copy the Brand Grid engine, the searchable index and the compiled registry into DIR, plus the font unless `noFont`. */
 export function install(dir, pkg, { noFont = false } = {}) {
+  ensureEngine();
   dir = resolve(dir);
   mkdirSync(dir, { recursive: true });
   for (const [from, to] of DECK_FILES) copyFileSync(join(HERE, from), join(dir, to));
@@ -155,12 +166,12 @@ async function main(argv) {
     const noFont = args.includes("--no-font");
     console.log(`installed Brand Grid into ${install(dir, noFont ? null : fetchPackage(arg(args, "--from")), { noFont })}`);
   } else if (cmd === "search") {
+    ensureEngine();
     const BG = (await import("../engine/brand-grid.js")).default;
     const index = (await import(INDEX_FILE)).default;
     const registry = existsSync(join(HERE, "registry.js")) ? (await import(join(HERE, "registry.js"))).default : {};
     const cat = BG.catalog({ upstream: index, registry });
-    for (const b of cat.search(args.filter(a => !a.startsWith("--") && a !== arg(args, "--limit")).join(" "), +arg(args, "--limit", 20)))
-      console.log(`${b.id.padEnd(28)} ${b.name.padEnd(32)} ${b.source.padEnd(12)} ${b.status}`);
+    for (const b of cat.search(args.filter(a => !a.startsWith("--") && a !== arg(args, "--limit")).join(" "), +arg(args, "--limit", 20))) console.log(`${b.id.padEnd(28)} ${b.name.padEnd(32)} ${b.source.padEnd(12)} ${b.status}`);
   } else if (cmd === "info") {
     const pkg = fetchPackage(arg(args, "--from"));
     const icons = JSON.parse(readFileSync(join(pkg, "font/simple-icons.json"), "utf8"));

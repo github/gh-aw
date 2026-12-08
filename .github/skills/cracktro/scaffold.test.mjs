@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { ENGINE, ENGINE_DIR, LAYOUT, loaderBody, loaderHead, readLayout, starterDeck, starterIndex, starterSlides, syncMeta, syncPeopleMeta } from "./scaffold.mjs";
+import { ENGINE, ENGINE_DIR } from "./engine.mjs";
+import { LAYOUT, loaderBody, loaderHead, readLayout, starterDeck, starterIndex, starterSlides, syncMeta, syncPeopleMeta } from "./scaffold.mjs";
 import { loadLayout } from "./build/layout.js";
 import { parseSlides } from "./build/slides.js";
 
@@ -179,19 +180,21 @@ test("deck pages paint the first-paint loader before deferred scripts", () => {
     assert.doesNotMatch(html, /<script src=/, "classic scripts must be deferred so the loader paints first");
   }
   assert.ok(starter.includes(loaderBody("My <talk>")));
-  const title = /<p class="ld-title">([^<]*)<\/p>/.exec(page)[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  const title = /<p class="ld-title">([^<]*)<\/p>/
+    .exec(page)[1]
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&amp;/g, "&");
   const home = /<p class="ld-error">[^<]*<a href="([^"]*)"/.exec(page)?.[1] ?? "";
   assert.ok(page.includes(loaderBody(title, home)), "index.html loader differs from scaffold.mjs loaderBody; edit both");
 });
 
-// This repository's deck vendors the engine (scaffold.mjs); engine/ is what `gh skill install` ships, so the copies
-// must stay identical. A file absent from the deck may sit in `serve` (gh-aw's Mona Sans: docs/public/fonts/).
-test("engine/ matches the engine vendored in this repository's deck", () => {
+test("the deck serves the pinned release assets locally and reuses the site's Mona Sans", () => {
   const { deck, serve } = loadLayout(ROOT);
   for (const file of ENGINE) {
-    const copy = [join(deck, file), join(serve, file)].find(existsSync);
-    assert.ok(copy, `${file}: not vendored in ${deck} or ${serve}`);
-    assert.ok(readFileSync(copy).equals(readFileSync(join(ENGINE_DIR, file))), `${copy} differs from ${join(ENGINE_DIR, file)}; edit both (or rerun scaffold.mjs) so they match`);
+    const copy = join(file.startsWith("fonts/MonaSans") ? serve : deck, file);
+    assert.deepEqual(readFileSync(copy), readFileSync(join(ENGINE_DIR, file)), copy);
   }
 });
 

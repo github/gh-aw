@@ -13,7 +13,7 @@ on:
       - 'docs/**'
       - '!docs/adr/**'
       - '.github/skills/cracktro/build/**'
-      - '.github/skills/cracktro/engine/runtime.*'
+      - '.github/skills/cracktro/engine.mjs'
       - '.github/workflows/docs.yml'
   push:
     branches:
@@ -24,7 +24,7 @@ on:
       - 'cmd/gh-aw-wasm/**'
       - 'scripts/bundle-wasm-docs.sh'
       - '.github/skills/cracktro/build/**'
-      - '.github/skills/cracktro/engine/runtime.*'
+      - '.github/skills/cracktro/engine.mjs'
       - '.github/workflows/docs.yml'
       - 'Makefile'
 
