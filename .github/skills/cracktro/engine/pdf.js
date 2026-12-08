@@ -265,9 +265,10 @@
     c.height = height;
     s.width = Math.ceil(width / 8);
     s.height = Math.ceil(height / 8);
-    const g = c.getContext("2d"),
-      sg = s.getContext("2d", { willReadFrequently: true });
-    if (g && sg) {
+    try {
+      const g = c.getContext("2d"),
+        sg = s.getContext("2d", { willReadFrequently: true });
+      if (!g || !sg) throw new Error("this browser has no canvas memory left to settle the slide picture");
       const sum = () => {
         g.clearRect(0, 0, width, height);
         g.drawImage(img, 0, 0, width, height);
@@ -284,8 +285,9 @@
         same = h === prev ? same + 1 : 0;
         prev = h;
       }
+    } finally {
+      c.width = c.height = s.width = s.height = 0; // WebKit frees a canvas's memory lazily unless it is emptied
     }
-    c.width = c.height = s.width = s.height = 0; // WebKit frees a canvas's memory lazily unless it is emptied
   }
 
   /** @param {HTMLCanvasElement} canvas @returns {Promise<Uint8Array>} */

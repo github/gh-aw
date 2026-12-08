@@ -24867,6 +24867,15 @@
       boxes[2].classList.toggle("hot", near(SEG[1][1]));
       boxes[0].classList.toggle("hot", near(SEG[2][1]));
     };
+    const reset = () => {
+      phase = "hold";
+      since = holdAt = 0;
+      setProvider(0);
+      typed = target(PV[0]);
+      paint();
+      packets(0);
+      card.classList.add("lit");
+    };
     slides.push({
       group: "enterprise",
       key: "connectors",
@@ -24883,15 +24892,8 @@
       },
       notes:
         "What: Experimental: a synthetic workflow and illustrative request flow; capability names come from real declarations. A connector is a Markdown file declaring one service's endpoint, separate reader and writer secret names, grants, triggers, read tools and writes. A workflow imports it and selects only what it needs; importing alone grants nothing.\nWhy: The agent sees only the chosen readers and holds no writer secret; a separate safe-outputs job performs the write, here staged as a preview.\nWhen: Use one when a workflow must work with a tracker outside GitHub, such as Jira, Linear or GitLab.",
-      enter() {
-        phase = "hold";
-        since = 0;
-        holdAt = 0;
-        setProvider(0);
-        typed = target(PV[0]);
-        paint();
-        card.classList.add("lit");
-      },
+      enter: reset,
+      still: reset,
       tick(t) {
         if (!since) since = holdAt = t;
         const e = t - since;
@@ -27690,56 +27692,42 @@
     }
     const lc = D.codes.toLowerCase(),
       LATEST = new Set(D.latest);
-    const mkCanvas = cls => {
-      const c = h("canvas", { class: cls, width: GW * 2, height: GH * 2 });
-      c.style.width = GW + "px";
-      c.style.height = GH + "px";
-      return c;
+    const ns = "http://www.w3.org/2000/svg";
+    const layer = cls => {
+      const el = document.createElementNS(ns, "svg");
+      el.setAttribute("class", cls);
+      el.setAttribute("width", String(GW));
+      el.setAttribute("height", String(GH));
+      el.setAttribute("aria-hidden", "true");
+      return el;
     };
-    const base = mkCanvas("idr-cv"),
-      over = mkCanvas("idr-cv idr-over");
+    const path = (el, fill, stroke = "none", width = 0) => {
+      const p = document.createElementNS(ns, "path");
+      p.setAttribute("fill", fill);
+      p.setAttribute("stroke", stroke);
+      p.setAttribute("stroke-width", String(width));
+      el.append(p);
+      return p;
+    };
+    // Batched SVG paths keep the file map sharp without large canvas backing stores.
+    const base = layer("idr-cv"),
+      over = layer("idr-cv idr-over"),
+      marks = [path(base, "#3d444d"), path(base, "#79c0ff"), path(base, "#4493f826", "#4493f8", 1.6), path(base, "#79c0ff", "#4493f8", 1.6), path(base, "#f0f6fc")],
+      crosses = path(over, "none", "#ffa657", 2);
+    crosses.setAttribute("d", pos.map(([x, y], j) => (lc[j] === "b" ? `M${x - 6} ${y + 6}l12 -12` : "")).join(""));
+    const dot = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
     const draw = beat => {
-      const x = base.getContext("2d");
-      x.setTransform(2, 0, 0, 2, 0, 0);
-      x.clearRect(0, 0, GW, GH);
+      const d = ["", "", "", "", ""];
       for (let j = 0; j < N; j++) {
-        const [px, py] = pos[j],
+        const [x, y] = pos[j],
           ch = D.codes[j],
           k = lc[j],
           hit = (ch !== k && beat >= 1) || LATEST.has(j);
-        if (k === "a") {
-          x.fillStyle = hit ? "#79c0ff" : "#3d444d";
-          x.beginPath();
-          x.arc(px, py, hit ? 4.5 : 2.2, 0, 7);
-          x.fill();
-        } else if (k === "b") {
-          x.strokeStyle = "#4493f8";
-          x.lineWidth = 1.6;
-          x.fillStyle = hit ? "#79c0ff" : "#4493f826";
-          x.beginPath();
-          x.arc(px, py, 5, 0, 7);
-          x.fill();
-          x.stroke();
-        } else {
-          x.fillStyle = "#f0f6fc";
-          x.fillRect(px - 5, py - 5, 10, 10);
-        }
+        if (k === "a") d[hit ? 1 : 0] += dot(x, y, hit ? 4.5 : 2.2);
+        else if (k === "b") d[hit ? 3 : 2] += dot(x, y, 5);
+        else d[4] += `M${x - 5} ${y - 5}h10v10h-10Z`;
       }
-      const o = over.getContext("2d");
-      o.setTransform(2, 0, 0, 2, 0, 0);
-      o.clearRect(0, 0, GW, GH);
-      if (beat >= 2) {
-        o.strokeStyle = "#ffa657";
-        o.lineWidth = 2;
-        o.beginPath();
-        for (let j = 0; j < N; j++)
-          if (lc[j] === "b") {
-            const [px, py] = pos[j];
-            o.moveTo(px - 6, py + 6);
-            o.lineTo(px + 6, py - 6);
-          }
-        o.stroke();
-      }
+      marks.forEach((p, j) => p.setAttribute("d", d[j]));
     };
     const ping = D.latest.map(j => h("div", { class: "idr-ping", style: `left:${pos[j][0]}px;top:${pos[j][1]}px` }));
     const tip = h("div", { class: "idr-tip" });
@@ -27867,6 +27855,9 @@
         manual = false;
         beat = -1;
         show(0);
+      },
+      still() {
+        show(LAST);
       },
       tick(t) {
         if (!t0) t0 = t;

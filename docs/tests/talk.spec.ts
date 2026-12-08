@@ -3371,6 +3371,53 @@ test.describe("reusable runtime", () => {
     expect(errors).toEqual([]);
   });
 
+  test("downloads only the selected slides with their populated final frames", async ({ page }) => {
+    await page.goto("/gh-aw/cracktro/");
+    await page.addScriptTag({ url: "/gh-aw/cracktro/pdf.js" });
+    type Frame = { title: string; content: string; hasMap: boolean };
+    const frames: Frame[] = [];
+    await page.exposeFunction("recordPdfFrame", (frame: Frame) => {
+      frames.push(frame);
+    });
+    await page.evaluate(() => {
+      const lib = window.CracktroPdf!;
+      const picture = lib.picture;
+      lib.picture = async (el, options) => {
+        if (el.classList.contains("slide")) {
+          const chart = el.querySelector(".idr-over path");
+          const code = el.querySelector(".cn-code");
+          await (window as Window & { recordPdfFrame(frame: Frame): Promise<void> }).recordPdfFrame({
+            title: el.querySelector("h2")?.textContent ?? "",
+            content: code?.textContent ?? [...el.querySelectorAll(".idr-card.on .idr-tag")].map(card => card.textContent).join(","),
+            hasMap: Boolean(chart?.getAttribute("d") && el.querySelector(".idr-wrap.b2")),
+          });
+        }
+        return picture(el, options);
+      };
+    });
+    await page.keyboard.press("s");
+    const dialog = page.locator("dialog.shr");
+    await dialog.getByRole("radio", { name: "PDF" }).check();
+    const pick = dialog.locator("#shr-pick");
+    await pick.locator("summary").click();
+    await pick.getByRole("button", { name: "None", exact: true }).click();
+    for (const title of ["Connectors", "Instrument · Debug · Repeat"]) {
+      await pick.getByRole("checkbox", { name: title, exact: true }).check();
+    }
+    const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("button", { name: "Download PDF" }).click()]);
+    const pdf = readFileSync(await download.path(), "latin1");
+    expect(pdf).toMatch(/\/Type \/Pages \/Kids \[[^\]]+\] \/Count 2\b/);
+    expect(pdf.match(/\/MediaBox \[0 0 960 540\]/g)).toHaveLength(2);
+    const titles = ["Instrument · Debug · Repeat", "Connectors"].sort((a, b) => slideNo(a) - slideNo(b));
+    expect(frames.map(frame => frame.title)).toEqual(titles);
+    expect(frames.find(frame => frame.title === "Instrument · Debug · Repeat")).toMatchObject({ hasMap: true, content: expect.stringContaining("RECOVERY") });
+    const code = frames.find(frame => frame.title === "Connectors")?.content;
+    expect(code).toContain("connectors/linear.md");
+    expect(code).toContain("[get-issue, list-comments]");
+    expect(code).toContain("add-comment");
+    await expect(dialog.locator(".shr-pdf-s")).toContainText("(2 pages,");
+  });
+
   test("records the chosen slides into a video with burned-in captions, then restores the deck", async ({ page }) => {
     test.setTimeout(90_000);
     // the browser's share prompt and save picker can't be answered headless: a canvas stream stands in for the tab,
