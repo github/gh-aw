@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-10-23",
-    "workflow_name": "Daily Go Test Parallelizer",
-    "workflow_file": "daily-go-test-parallelizer",
-    "total_aic_analyzed": 107.622,
-    "runs_audited": 2,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 25
-  },
-  {
     "date": "2026-10-26",
     "workflow_name": "PureLock",
     "workflow_file": "purelock",
@@ -301,5 +291,16 @@
     "recommendations_count": 4,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 55.8
+  },
+  {
+    "date": "2026-12-08",
+    "workflow_name": "Daily AWF Spec Compiler Surfacing Review",
+    "workflow_file": "daily-awf-spec-compiler-surfacing",
+    "total_aic_analyzed": 418.97,
+    "total_tokens_analyzed": 22357038,
+    "runs_audited": 7,
+    "recommendations_count": 4,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 10
   }
 ]
