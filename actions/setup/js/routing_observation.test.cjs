@@ -283,15 +283,24 @@ describe("routing.observation in the unified session", () => {
       ["a manager crash after detecting a contract rejection", "failure", { ...fatalReport, errorCode: "ERR_VALIDATION" }, [execution], skip("infrastructure")],
       ["a pre-handler failure with no evidence", "failure", undefined, [], skip("infrastructure")],
       ["a report without execution evidence", "failure", fatalReport, [], skip("infrastructure")],
+      ["a complete claim-scoped rejection", "failure", { ...fatalReport, claim_handle: "h1" }, [execution], { outcome: "failure" }, "h1", "h1"],
+      ["a different claim cannot supply matching executions", "failure", { ...fatalReport, claim_handle: "h1" }, [execution], skip("infrastructure"), "h1", "h2"],
       ["an execution without an error report", "failure", undefined, [execution], skip("infrastructure")],
       ["a truncated execution log", "failure", fatalReport, [execution, "{truncated"], skip("infrastructure")],
+      ["an execution with no status", "failure", fatalReport, [execution, { ...reportOnly, status: undefined }], skip("infrastructure")],
+      ["an execution with an unrecognized status", "failure", fatalReport, [execution, { ...reportOnly, status: "unexpected" }], skip("infrastructure")],
       ["an incomplete report missing another fatal item", "failure", fatalReport, [execution, { ...reportOnly, type: apiFailure.type }], skip("infrastructure")],
       ["a passing job with a report-only failure", "success", undefined, [reportOnly], { outcome: "success" }],
       ["a skipped safe-outputs job", "skipped", undefined, [], { outcome: "success" }],
-    ])("%s", (_name, result, report, executions, expected) => {
+    ])("%s", (_name, result, report, executions, expected, reportClaim, executionClaim) => {
       const root = prepare(fixtures.runDir(routed.id), { items: [{ type: "create_pull_request" }], errors: [] });
-      if (report) fs.writeFileSync(path.join(root, "safe-output-errors.json"), JSON.stringify(report));
-      if (executions.length) fs.writeFileSync(path.join(root, "safe-output-executions.jsonl"), executions.map(item => (typeof item === "string" ? item : JSON.stringify(item))).join("\n") + "\n");
+      const evidencePath = (name, claim) => {
+        const directory = claim ? path.join(root, "claims", claim) : root;
+        fs.mkdirSync(directory, { recursive: true });
+        return path.join(directory, name);
+      };
+      if (report) fs.writeFileSync(evidencePath("safe-output-errors.json", reportClaim), JSON.stringify(report));
+      if (executions.length) fs.writeFileSync(evidencePath("safe-output-executions.jsonl", executionClaim), executions.map(item => (typeof item === "string" ? item : JSON.stringify(item))).join("\n") + "\n");
       const events = collectUnifiedSession({
         rootDir: root,
         warn: () => {},

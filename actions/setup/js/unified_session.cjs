@@ -1041,7 +1041,8 @@ function collectUnifiedSession({
     if (file) add(file, component, phase, type);
   }
   for (const file of walk(path.join(rootDir, "claims"))) {
-    if (path.basename(file) === "safe-output-executions.jsonl") add(file, "safe_output", "safe_outputs", "safe_output.execution");
+    if (path.basename(file) === SAFE_OUTPUT_EXECUTIONS_PATH) add(file, "safe_output", "safe_outputs", "safe_output.execution");
+    if (path.basename(file) === SAFE_OUTPUT_REPORT_PATH) add(file, "safe_output", "safe_outputs", "safe_output.error");
   }
   const executionFile = path.join(rootDir, "agent-errors.jsonl");
   if (!protectedSessionCapture) add(executionFile, "agent", "agent", undefined);
@@ -1316,8 +1317,18 @@ function collectUnifiedSession({
         }
       }
     }
-    const safeOutputEvidence = name =>
-      incompleteSources.has(path.join(rootDir, name)) ? [] : (sources.find(source => source.component === "safe_output" && source.phase === "safe_outputs" && source.path === name)?.events.map(event => event.data) ?? []);
+    const verdictSources = sources.filter(source => source.component === "safe_output" && source.phase === "safe_outputs" && [SAFE_OUTPUT_REPORT_PATH, SAFE_OUTPUT_EXECUTIONS_PATH].includes(path.basename(source.path)));
+    const evidenceDirectories = new Set(verdictSources.map(source => path.dirname(source.path)));
+    const [evidenceDirectory] = evidenceDirectories;
+    const claimPath = evidenceDirectory?.split(path.sep);
+    const claimHandle = claimPath?.length === 2 && claimPath[0] === "claims" ? claimPath[1] : undefined;
+    const safeOutputEvidence = name => {
+      if (evidenceDirectories.size !== 1 || (evidenceDirectory !== "." && !claimHandle)) return [];
+      const sourcePath = path.join(evidenceDirectory, name);
+      if (incompleteSources.has(path.join(rootDir, sourcePath))) return [];
+      const records = verdictSources.find(source => source.path === sourcePath)?.events.map(event => event.data) ?? [];
+      return name === SAFE_OUTPUT_REPORT_PATH && claimHandle && records.some(record => record?.claim_handle !== claimHandle) ? [] : records;
+    };
     const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, safeOutputEvidence });
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
   }

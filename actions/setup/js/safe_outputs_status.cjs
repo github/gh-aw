@@ -13,6 +13,14 @@ const {
  * @typedef {"delegated"|"cancelled"|"deferred"|"skipped"|"warning"|"success"|"failed"} SafeOutputOutcome
  */
 
+/** @type {Set<unknown>} */
+const EXECUTION_STATUSES = new Set(["delegated", "cancelled", "deferred", "skipped", "warning", "success", "failed", "staged"]);
+
+/** @param {unknown} status */
+function isSafeOutputExecutionStatus(status) {
+  return EXECUTION_STATUSES.has(status);
+}
+
 const REPORT_ONLY_FAILURE_TYPES = new Set(["assign_to_agent", "upload_artifact", "upload_code_coverage"]);
 /** @type {Set<string>} */
 const CONTRACT_ERROR_CODES = new Set([
@@ -121,5 +129,6 @@ module.exports = {
   isFailedProcessingResult,
   isReportOnlyFailureType,
   isSafeOutputContractError,
+  isSafeOutputExecutionStatus,
   pickOutcomeField,
 };

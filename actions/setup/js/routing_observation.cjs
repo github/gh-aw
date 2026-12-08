@@ -11,7 +11,7 @@
 
 const { attributeRequest, matchesDeclaredSubAgent, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { SAFE_OUTPUT_E099 } = require("./error_codes.cjs");
-const { isReportOnlyFailureType, isSafeOutputContractError } = require("./safe_outputs_status.cjs");
+const { isReportOnlyFailureType, isSafeOutputContractError, isSafeOutputExecutionStatus } = require("./safe_outputs_status.cjs");
 
 /** @typedef {import("./types/unified_session").RoutingObservationData} RoutingObservationData */
 /** @typedef {import("./types/unified_session").RoutingSkipReason} RoutingSkipReason */
@@ -196,7 +196,9 @@ function hasValidTerminalOutput(output) {
 function safeOutputsContractRejected(reports, executions) {
   const [report] = reports;
   if (reports.length !== 1 || !isRecord(report) || report.status !== "failure" || report.errorCode !== SAFE_OUTPUT_E099 || !Array.isArray(report.failures) || !report.failures.length) return false;
-  const fatal = executions.filter(isRecord).filter(item => item.status === "failed" && !isReportOnlyFailureType(item.type));
+  const records = executions.filter(isRecord);
+  if (records.length !== executions.length || records.some(item => !isSafeOutputExecutionStatus(item.status) || typeof item.type !== "string" || !item.type)) return false;
+  const fatal = records.filter(item => item.status === "failed" && !isReportOnlyFailureType(item.type));
   const byIndex = new Map(fatal.map(item => [item.messageIndex, item]));
   if (fatal.length !== report.failures.length || byIndex.size !== fatal.length) return false;
   for (const item of report.failures) {
