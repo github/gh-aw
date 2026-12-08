@@ -668,6 +668,7 @@ install-cracktro-skill:
 
 .PHONY: test-cracktro-voice
 test-cracktro-voice:
+	@test -f .agents/skills/cracktro/SKILL.md || { echo "Run make install-cracktro-skill first." >&2; exit 1; }
 	node --test docs/tests/cracktro-build.test.mjs
 	node .agents/skills/cracktro/tts/voice.mjs check
 

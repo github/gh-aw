@@ -48,12 +48,11 @@ tools:
     - "wc *"
     - "jq *"
     - "node *"
-    - "bash .pi/skills/cracktro/refresh/*"
+    - "bash .agents/skills/cracktro/refresh/*"
     - "curl *"
     - "kill *"
 imports:
   - shared/reporting.md
-  - shared/cracktro-skill.md
 safe-outputs:
   create-pull-request:
     title-prefix: "[cracktro] "
@@ -91,9 +90,12 @@ content correction, or data refresh. Never invent work.
 
 ## Rules and context
 
-Read `AGENTS.md`, `CONTRIBUTING.md` if present, `.github/cracktro.md`, and
-`.pi/skills/cracktro/SKILL.md`. Follow the installed skill's mascot, navigation,
-and validation rules. Load `mechanics.md` for layout/navigation/animation and
+Read `AGENTS.md`, `CONTRIBUTING.md` if present, and `.github/cracktro.md`.
+If `.agents/skills/cracktro/SKILL.md` is absent, call `report_incomplete` and
+tell the maintainer to install the pinned skill with `make install-cracktro-skill`
+in their local checkout. Stop; do not attempt installation on the runner.
+Read that skill and follow its mascot, navigation, and validation rules.
+Load `mechanics.md` for layout/navigation/animation and
 `storytelling.md` (then only the stage guides it names) for workflow stories from
 the installed skill. Under `.github/cracktro/`, load `content-rules.md` for public
 text, `workflow-prompts.md` for prompt lines, and `data-refresh.md` plus the
@@ -151,7 +153,7 @@ old data as current or invent numbers from incomplete queries.
 ## Validate and publish
 
 Run `node --check docs/public/cracktro/deck.js`,
-`node .pi/skills/cracktro/story/check.mjs .github/cracktro/refresh` and `git diff --check`; review
+`node .agents/skills/cracktro/story/check.mjs .github/cracktro/refresh` and `git diff --check`; review
 the complete diff. Use provisioned Playwright; no build or installation.
 Run `node .github/scripts/cracktro_preview.cjs background` as a standalone Bash call.
 It serves `docs/public` on `127.0.0.1:4329` and creates

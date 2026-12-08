@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-# githubnext/cracktro v0.0.1. Keep in sync with .github/workflows/shared/cracktro-skill.md.
+# githubnext/cracktro v0.0.1.
 revision=6a76e3de52a7b2bb297e7106e85bc86d3f70adb1
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/gh-aw-cracktro.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT

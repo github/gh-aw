@@ -64,7 +64,9 @@ when starting the development server. The Cracktro installer uses your GitHub
 CLI credentials; they need read access to the private `githubnext/cracktro`
 repository. Without access, skip `make install-cracktro-skill`. The build
 and dev server use the checked-in deck without generated metadata or captions
-when the skill is absent. Publishing requires the skill.
+when the skill is absent. CI and Pages build the static deck without installing
+the skill. To check deck metadata, voice, and asset sync locally after installing
+the skill, run `make test-cracktro-voice`.
 
 ### Install through the 1ES feed
 
@@ -222,7 +224,7 @@ Link previews (Open Graph, Slack, X) use `public/cracktro/og-image.png`, a
 1200x630 render of the title slide; regenerate it if the title slide changes.
 The ordered slide list, with a one-sentence summary per slide, lives in
 [`.github/cracktro/slides.md`](../.github/cracktro/slides.md).
-The docs build (and dev server) adds it to the page's JSON-LD as `hasPart`
+With the skill installed, the docs build and dev server add it to the page's JSON-LD as `hasPart`
 entries with `#<id>` links, and inlines a `#<id>  <heading>` slide index in the
 head's `AGENT GUIDE` comment (which also explains the band/column layout,
 DOM and keys), so crawlers and agents can find a slide without running the deck.

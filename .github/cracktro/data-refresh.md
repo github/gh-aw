@@ -9,7 +9,7 @@ For a slide with a `## Story` section, read that section for its thesis and reco
 
 - **Files:**
   - Plan: `refresh/<slug>.md`, where the slug is the kebab-case slide heading with no slide number (for example `scan-fix-learn`).
-  - Location: gh-aw keeps its plans in `.github/cracktro/refresh/` beside the slide list. Run existing helper scripts from the installed skill's `refresh/` directory, using `.agents/skills/cracktro/` locally or `.pi/skills/cracktro/` in Pi workflows.
+  - Location: gh-aw keeps its plans in `.github/cracktro/refresh/` beside the slide list. Run existing helper scripts from `.agents/skills/cracktro/refresh/` after installing the pinned skill locally.
   - Optional helper: `refresh/<slug>.sh` or `.mjs`. It must be read-only (gh, git and jq only), use no secrets, and print JSON. Run it once and confirm it reproduces the baseline.
 - **Repository:** never hard-code the slug. Commands write `-R "$REPO"`, `repos/$REPO/...` and `repo:$REPO` (double-quoted so it expands) after `. .agents/skills/cracktro/refresh/repo.sh`; `.sh` helpers source `repo.sh`, `.mjs` helpers `import { repo } from "./repo.mjs"` and call `repo()` only on paths that need it (importing has no side effects). Both resolve `$REPO`, `$GH_REPO`, `$GITHUB_REPOSITORY`, `gh repo view`, then the `origin` remote. The `Repo` column says `$REPO`; name another repository only when the slide measures it (`scan-fix-learn`).
 - **Front matter:**

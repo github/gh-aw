@@ -26,8 +26,6 @@ dist/
 build/
 run-*/
 /.agents/skills/cracktro/
-/.pi/skills/cracktro/
-/.cracktro-upstream/
 
 # IDE files
 .idea/

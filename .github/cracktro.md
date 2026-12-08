@@ -12,10 +12,10 @@ visualization: editorial
 
 Deck-specific content lives in `.github/cracktro/`. The external
 [Cracktro skill v0.0.1](https://github.com/githubnext/cracktro/releases/tag/v0.0.1)
-is installed with `make install-cracktro-skill` into `.agents/skills/cracktro/`.
-The agentic workflows check out the same release into `.pi/skills/cracktro/`
-on the agent runner, outside the public activation artifact.
-Update these pins together when upgrading.
+is installed locally with `make install-cracktro-skill` into `.agents/skills/cracktro/`.
+Use GitHub CLI credentials with read access to the upstream repository.
+GitHub Actions does not install the private skill. Maintenance workflows report
+incomplete if the skill is absent on their runner.
 
 ## Docs system
 
@@ -24,15 +24,13 @@ Astro 5 with Starlight in `docs/` (`docs/astro.config.mjs`). Static files live i
 ## Deployment
 
 The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run build` in `docs/`, uploads `docs/dist` with `actions/upload-pages-artifact` and deploys with `actions/deploy-pages`. It runs on pushes to `main`, releases and a daily schedule. Its trigger paths include `docs/**` and `.github/cracktro/**`.
-The upstream repository is private. Configure `CRACKTRO_READ_TOKEN` as a
-repository Actions secret with read-only contents access to `githubnext/cracktro`.
-Fork and Dependabot pull requests build the public docs and static deck without the metadata
-integration; deploys always require the pinned skill.
+CI and Pages build the checked-in static deck without generated slide metadata
+or captions. Local docs builds and previews generate both when the skill is installed.
 
 ## Preview
 
 - Static deck, no build: `python3 -m http.server 4329 --bind 127.0.0.1 --directory docs/public`, then open `http://127.0.0.1:4329/cracktro/`.
-- Docs dev server, with captions and the slide index: run `npm run dev` in `docs/`, then open `http://localhost:4321/gh-aw/cracktro/`.
+- Docs dev server, with captions and the slide index: install the skill, run `npm run dev` in `docs/`, then open `http://localhost:4321/gh-aw/cracktro/`.
 
 ## People
 
@@ -54,4 +52,4 @@ integration; deploys always require the pinned skill.
 
 ## Before publishing
 
-Merge to `main`; the docs workflow builds and deploys. The canonical, Open Graph, Twitter and JSON-LD URLs in `docs/public/cracktro/index.html` must match `url` above, and the build checks the JSON-LD URL.
+Merge to `main`; the docs workflow builds and deploys. The canonical, Open Graph, Twitter and JSON-LD URLs in `docs/public/cracktro/index.html` must match `url` above. A local build with the skill installed checks the JSON-LD URL.

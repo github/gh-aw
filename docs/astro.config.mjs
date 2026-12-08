@@ -18,11 +18,8 @@ import rehypeTableWrapper from "./src/lib/rehype/tableWrapper.js";
 import redirectFragments from "./src/lib/redirect-fragments.js";
 
 const cracktroInstalled = existsSync(new URL("../.agents/skills/cracktro/", import.meta.url));
-if (!cracktroInstalled && process.env.CRACKTRO_REQUIRE_SKILL === "1") {
-  throw new Error("The pinned Cracktro skill is required. Run make install-cracktro-skill.");
-}
 if (!cracktroInstalled) {
-  console.warn("Cracktro skill not installed; building the static deck without generated metadata or captions.");
+  console.warn("Building the static Cracktro deck without generated metadata or captions. Run make install-cracktro-skill to enable them locally.");
 }
 const cracktro = cracktroInstalled ? [(await import("../.agents/skills/cracktro/build/integration.js")).default()] : [];
 
