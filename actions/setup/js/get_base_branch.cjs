@@ -57,8 +57,8 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
 
   // 4. For issue_comment events on PRs - must call API since base ref not in payload
   // Use targetRepo if provided (cross-repo scenarios), otherwise fall back to context.repo
-  const needsPRBase = typeof context !== "undefined" && context.eventName === "issue_comment" && context.payload?.issue?.pull_request;
-  if (needsPRBase) {
+  const issue = typeof context !== "undefined" && context.eventName === "issue_comment" ? context.payload?.issue : undefined;
+  if (issue?.pull_request) {
     try {
       if (typeof github !== "undefined") {
         const repoOwner = targetRepo?.owner ?? context.repo.owner;
@@ -81,7 +81,7 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
         const { data: pr } = await github.rest.pulls.get({
           owner: repoOwner,
           repo: repoName,
-          pull_number: context.payload.issue.number,
+          pull_number: issue.number,
         });
         return { branch: pr.base.ref, resolved: Boolean(pr.base.ref) };
       }
@@ -107,7 +107,7 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
         suppressLogs: true,
       }).trim();
       if (symbolicRef.startsWith("refs/remotes/origin/")) {
-        return { branch: symbolicRef.slice("refs/remotes/origin/".length), resolved: !needsPRBase };
+        return { branch: symbolicRef.slice("refs/remotes/origin/".length), resolved: !issue?.pull_request };
       }
     } catch (/** @type {any} */ error) {
       if (typeof core !== "undefined" && typeof core.debug === "function") {
@@ -128,7 +128,7 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
 
     // If no targetRepo override, check the payload first (free - no API call)
     if (!targetRepo && typeof context !== "undefined" && context.payload?.repository?.default_branch) {
-      return { branch: context.payload.repository.default_branch, resolved: !needsPRBase };
+      return { branch: context.payload.repository.default_branch, resolved: !issue?.pull_request };
     }
 
     // Otherwise fall back to repos.get() API call
@@ -152,7 +152,7 @@ async function resolveBaseBranch(targetRepo = null, options = null) {
           owner: repoOwner,
           repo: repoName,
         });
-        return { branch: repoData.default_branch, resolved: !needsPRBase && Boolean(repoData.default_branch) };
+        return { branch: repoData.default_branch, resolved: !issue?.pull_request && Boolean(repoData.default_branch) };
       } catch (/** @type {any} */ error) {
         // Fall through to default if API call fails
         if (typeof core !== "undefined") {
