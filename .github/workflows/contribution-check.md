@@ -18,7 +18,7 @@ env:
 
 model: router/economy
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: copilot
   # GPT delegates need Responses while the auto-selected Claude main uses Chat Completions.

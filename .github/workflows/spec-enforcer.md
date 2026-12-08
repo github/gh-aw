@@ -38,7 +38,7 @@ emoji: 📋
 max-turns: 100
 model: router/balanced
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: codex
   model-provider: github
