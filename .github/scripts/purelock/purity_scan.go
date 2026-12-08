@@ -806,15 +806,20 @@ func writeSummary(path string, report Report) error {
 }
 
 func writeReport(path string, data []byte) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	file, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
+	tempPath := file.Name()
+	defer os.Remove(tempPath)
 	if err := file.Chmod(0o600); err != nil {
 		return errors.Join(err, file.Close())
 	}
-	_, err = file.Write(data)
-	return errors.Join(err, file.Close())
+	_, writeErr := file.Write(data)
+	if err := errors.Join(writeErr, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, path)
 }
 
 func ensureDir(path string) error {

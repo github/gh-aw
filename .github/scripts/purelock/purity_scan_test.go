@@ -50,7 +50,7 @@ func TestReportWriters(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if runtime.GOOS != "windows" && info.Mode().Perm()&0o177 != 0 {
+				if runtime.GOOS != "windows" && info.Mode().Perm()&0o077 != 0 {
 					t.Fatalf("report permissions %o allow access beyond the owner", info.Mode().Perm())
 				}
 			})
@@ -65,5 +65,55 @@ func TestReportWriters(t *testing.T) {
 				t.Fatal("expected an error when the parent is not a directory")
 			}
 		})
+	}
+}
+
+func TestWriteReportReplacesSymlinkWithoutChangingTarget(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlink permissions vary by Windows environment")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	report := filepath.Join(dir, "report")
+	if err := os.WriteFile(target, []byte("target contents"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, report); err != nil {
+		t.Skipf("symlinks are unavailable: %v", err)
+	}
+
+	if err := writeReport(report, []byte("report contents")); err != nil {
+		t.Fatal(err)
+	}
+	targetContents, err := os.ReadFile(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(targetContents) != "target contents" {
+		t.Fatalf("symlink target was changed: %q", targetContents)
+	}
+	targetInfo, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if targetInfo.Mode().Perm() != 0o644 {
+		t.Fatalf("symlink target permissions %o, want 644", targetInfo.Mode().Perm())
+	}
+	reportInfo, err := os.Lstat(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reportInfo.Mode()&os.ModeSymlink != 0 {
+		t.Fatal("report path still points to a symlink")
+	}
+	if reportInfo.Mode().Perm() != 0o600 {
+		t.Fatalf("report permissions %o, want 600", reportInfo.Mode().Perm())
+	}
+	reportContents, err := os.ReadFile(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(reportContents) != "report contents" {
+		t.Fatalf("report contents %q, want %q", reportContents, "report contents")
 	}
 }

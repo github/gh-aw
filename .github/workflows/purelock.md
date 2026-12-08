@@ -70,6 +70,7 @@ jobs:
           set -euo pipefail
           BUNDLE=/tmp/purelock
           mkdir -p "$BUNDLE" "$BUNDLE/ci-coverage"
+          go test ./.github/scripts/purelock/ -count=1
           COVERAGE_SOURCE=none
 
           # Prefer coverage already computed by CI over re-running the suite.
