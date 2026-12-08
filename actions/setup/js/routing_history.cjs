@@ -25,7 +25,7 @@ const STATE_VERSION = 3;
  */
 function routingStateReadGuidance(version, workflow) {
   if (typeof version === "number" && Number.isSafeInteger(version) && version > 0 && version !== STATE_VERSION) {
-    return `unsupported routing history version ${version} (expected v${STATE_VERSION}) for ${workflow}; run gh aw routing reset ${workflow} or update gh aw`;
+    return `unsupported routing history version ${version} (expected v${STATE_VERSION}) for ${workflow}; run gh aw routing reset ${workflow} or update gh aw. Before resetting, drain all active and queued runs using the old format`;
   }
   return `invalid v${STATE_VERSION} state.json for ${workflow}; inspect the routing history branch or restore a known-good state`;
 }

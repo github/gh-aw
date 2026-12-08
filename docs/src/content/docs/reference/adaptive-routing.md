@@ -77,7 +77,7 @@ Each save recomputes the unexplained count from the runs charged in the 50-run w
 
 ### Upgrading from v2 history branches
 
-Drain all active and queued runs on a workflow's old `v: 2` lockfile before deploying a recompiled workflow using `v: 3` history, then run `gh aw routing reset <workflow>` to upgrade `state.json` to clean `v: 3` and clear the old `v: 2` `runs.jsonl` in one commit. At run time, `prepare_routing_history`, `push_routing_history`, and the routing environment judge reject non-`v: 3` state files: pre-run preparation omits the summary file (serving ordinary routing without live exploration) and logs a warning pointing to `gh aw routing reset <workflow>`, the environment judge warns and treats comparison history as empty, and the post-run save fails with validation guidance pointing to `gh aw routing reset <workflow>`.
+Drain all active and queued runs on a workflow's old `v: 2` lockfile before deploying a recompiled workflow using `v: 3` history, then run `gh aw routing reset <workflow>` to upgrade `state.json` to clean `v: 3` and clear the old `v: 2` `runs.jsonl` in one commit. At run time, `prepare_routing_history`, `push_routing_history`, and the routing environment judge reject non-`v: 3` state files: pre-run preparation omits the summary file (serving ordinary routing without live exploration), the environment judge treats comparison history as empty, and the post-run save fails without updating the branch. Unsupported versions prompt you to upgrade or reset. If `v: 3` state is malformed, inspect the branch or restore known-good state rather than resetting it.
 
 ## What the judge asks
 

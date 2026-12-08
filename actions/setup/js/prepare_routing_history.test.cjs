@@ -1132,9 +1132,13 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(listWorkflowRuns).not.toHaveBeenCalled();
     expect(outputs.routing_learning_explore_allowed).toBe("false");
     expect(outputs.routing_learning_explore_reason).toBe("state_unreadable");
+    expect(outputs.routing_learning_summary_file).toBeTruthy();
+    expect(fs.existsSync(outputs.routing_learning_summary_file)).toBe(false);
     expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: mode, GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "state_unreadable" });
     expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(warnings).toEqual([expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw")]);
+    expect(warnings).toEqual([
+      expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw. Before resetting, drain all active and queued runs using the old format"),
+    ]);
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 

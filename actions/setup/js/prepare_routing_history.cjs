@@ -713,6 +713,7 @@ async function main(options = {}) {
   }
 
   const pathCtx = { workflow: config.workflow, runId, attempt, env };
+  // AWF uses a safe, absent path to record missing adaptive evidence without enabling exploration.
   /** @param {string} reason @param {boolean} [allowAbsentPath] */
   const emitOmittedSummary = (reason, allowAbsentPath = true) => {
     removeRegularFile(config.summaryFile);
