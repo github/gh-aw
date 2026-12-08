@@ -5,11 +5,11 @@ sidebar:
   order: 805
 ---
 
-Control whether AI-generated footers are added to created and updated GitHub items (issues, pull requests, discussions, releases). Footers provide attribution and links to workflow runs, but you may want to omit them for cleaner content or when using custom branding.
+Control the generated attribution on GitHub items that support it. Footers provide attribution and links to workflow runs. For exact marker formats, body placement, and surface-specific exceptions, see the [GitHub Publication Metadata Specification](/gh-aw/specs/publication-metadata/specification/).
 
 ## Global Footer Control
 
-Set `footer: false` at the safe-outputs level to hide footers for all output types:
+Set `footer: false` at the safe-outputs level to hide generated attribution on handlers that support the setting:
 
 ```yaml wrap
 safe-outputs:
@@ -20,11 +20,7 @@ safe-outputs:
     title-prefix: "[ai] "
 ```
 
-When `footer: false` is set, visible attribution text is omitted from item bodies but hidden XML markers remain for searchability:
-- `<!-- gh-aw-workflow-id: WORKFLOW_NAME -->` — for search and tracking
-- `<!-- gh-aw-tracker-id: unique-id -->` — for issue/discussion tracking
-
-Applies to all output types: create-issue, create-pull-request, create-discussion, update-issue, update-pull-request, update-discussion, and update-release.
+When `footer: false` is set, applicable grouping markers remain. For example, new issues, pull requests, and discussions retain `<!-- gh-aw-workflow-id: WORKFLOW_ID -->` for search. A tracker marker is included when a tracker ID is configured. Discussion body updates don't generate a visible attribution block.
 
 ### Work Queue Attribution
 
@@ -38,7 +34,7 @@ The IDs come from the trusted per-Claim execution context, not agent-supplied co
 
 ### Execution Provenance
 
-Issue, pull request, comment, and discussion bodies also contain an always-on `<!-- gh-aw-execution: JSON -->` marker. Disabling the visible footer or customizing `messages.footer` and `body-footer` does not remove this marker or the existing combined metadata marker. Reserved execution markers in supplied content are replaced with trusted runtime metadata. Publishing fails explicitly if required runtime metadata is missing or invalid.
+Standard issue, PR description, conversation comment, and discussion publication paths add an always-on `<!-- gh-aw-execution: JSON -->` marker. Disabling the visible footer or customizing `messages.footer` and `body-footer` does not remove this marker or the combined metadata marker. Reserved execution markers in supplied content are replaced with trusted runtime metadata. Publishing fails explicitly if required runtime metadata is missing or invalid. PR reviews, inline review comments, and release updates do not emit the execution JSON marker.
 
 The version 1 JSON payload contains:
 
@@ -122,7 +118,7 @@ safe-outputs:
     footer: "if-body"         # conditional footer based on review body
 ```
 
-The `footer` field accepts `"always"` (default), `"none"`, or `"if-body"` (footer only when the review has body text). Booleans are accepted: `true` → `"always"`, `false` → `"none"`. Use `"if-body"` for clean approval reviews — approvals without body text appear without a footer, while reviews with comments include it.
+The `footer` field accepts `"always"` (default), `"none"`, or `"if-body"` (footer only when the submitted review has nonblank body text). Booleans are accepted: `true` → `"always"`, `false` → `"none"`. Inline comments alone do not count as review body text. A detection warning can force attribution; configured body footers and caller markers are independent of these modes.
 
 ## Backward Compatibility
 
