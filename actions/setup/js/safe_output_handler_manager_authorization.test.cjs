@@ -1116,6 +1116,14 @@ describe("remove_labels authorization-to-execution consistency", () => {
     expect(results[0]).toMatchObject({ success: false, authorization: { state: "denied" } });
   });
 
+  it("preserves the contract code when an authorized pull request targets a disallowed repository", async () => {
+    const authorize = deny();
+    const handlers = await loadHandlers({ create_pull_request: { authorization: requirement, allowed_repos: ["other/allowed"] } });
+    const { results } = await processMessages(handlers, [{ type: "create_pull_request", title: "Test PR", repo: "other/denied" }]);
+    expect(authorize).not.toHaveBeenCalled();
+    expect(results[0]).toMatchObject({ success: false, errorCode: "contract_target_repo", authorization: { state: "not_requested", reason_code: "target_selector_invalid" } });
+  });
+
   it.each([
     ["global", { remove_labels: { target: "*" }, authorization: { ...requirement, source: "global" } }, true],
     ["per-output", { remove_labels: { authorization: requirement, target: "*", staged: true } }, false],

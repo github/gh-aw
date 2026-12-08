@@ -1487,7 +1487,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       const repository = resolveAndValidateRepo(preparedMessage, defaultTargetRepo, allowedRepos, type);
       if (!repository.success) {
         authorizations.set(index, { state: "not_requested", reason_code: "target_selector_invalid" });
-        return { success: false, error: repository.error };
+        return repository;
       }
       if (repository.success && isExactRepoSlug(repository.repoParts)) {
         refs.push(`validated-repository-selector:${repository.repo}`);
