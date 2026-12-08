@@ -159,7 +159,7 @@
       "issues/1/timeline": [
         { "event": "cross-referenced", "created_at": "2026-01-02T00:00:00Z", "source": { "issue": { "number": 2, "repository_url": "https://api.github.com/repos/acme/repo", "pull_request": {}, "user": { "login": "copilot-swe-agent" } } } }
       ],
-      "pulls/2": { "merged": true }
+      "repos/acme/repo/pulls/2": { "merged": true }
     },
     "expected": { "adoption_status": "accepted", "evidence_strength": "strong", "signal": "merged" }
   },

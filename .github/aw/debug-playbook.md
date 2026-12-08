@@ -53,7 +53,7 @@ Keep codes/severity; advisory/pending/skipped/policy-denied may be intentional.
 | `agentic_delegated_context_present`|Delegation/context.|Deduplicate; advisory, not always error.|
 | `workflow_succeeded`|Downstream effect.|Verify effect; conclusion alone insufficient.|
 
-Look up the code or symptom in the sections below only when needed: agent, model and proxy classifications, model availability (inspect cached models, same-run inventory, compare one success), completion and safe-output errors, merge guard codes, parser and ledger diagnostics, work-queue codes, and unmapped codes. Report an unmapped code instead of guessing.
+When needed, look up the code or symptom below: agent/model/proxy; model availability (cached models, same-run inventory, one success); completion/safe outputs; merge guards; parser/ledger; work queue; unmapped codes. Report unmapped codes; don't guess.
 
 <!-- instruction-prefix-end -->
 
@@ -65,8 +65,8 @@ Prose != native error.
 | Codes|Check|Remedy|
 | ---|---|---|
 | `inference_access_error`, `inference_access_denied`, `authentication_failed`|Native 401/403, credential names, permissions/policy/guards.|Fix access/config; budget/policy denial != credential rotation.|
-| `copilot_authentication_failed`|Terminal Copilot inference HTTP 401; inspect `agent-stdio.log`, sanitized session evidence and the upstream error artifact for the rejected request.|HTTP 401 confirms credential rejection, not expiry. Verify the configured source (default `COPILOT_GITHUB_TOKEN`, or its explicit override) for expiry/revocation; replace or reauthorize it. Do not change the prompt or `model: auto`, or retry unchanged credentials.|
-| `copilot_models_authentication_failed`|Copilot GET `/models` HTTP 401 before agent execution; inspect `agent-stdio.log`, sanitized session evidence and the upstream error artifact.|HTTP 401 confirms the catalogue credential was rejected, not that it expired. Verify the configured source (default `COPILOT_GITHUB_TOKEN`, or its explicit override) for expiry/revocation; replace or reauthorize it. Do not change the prompt or `model: auto`, or retry unchanged credentials.|
+| `copilot_authentication_failed`|Terminal Copilot inference HTTP 401; inspect `agent-stdio.log`, sanitized session evidence and upstream error artifact for the rejected request.|401 confirms rejection, not expiry. Check configured source (default `COPILOT_GITHUB_TOKEN` or explicit override) for expiry/revocation; replace or reauthorize. Don't change prompt or `model: auto`, or retry unchanged credentials.|
+| `copilot_models_authentication_failed`|Copilot GET `/models` HTTP 401 before execution; inspect `agent-stdio.log`, sanitized session evidence and upstream error artifact.|401 confirms catalogue credential rejection, not expiry. Check configured source (default `COPILOT_GITHUB_TOKEN` or explicit override) for expiry/revocation; replace or reauthorize. Don't change prompt or `model: auto`, or retry unchanged credentials.|
 | `mcp_policy_error`|Blocked MCP server; organization policy.|Use approved tool/authorized policy correction; no bypass.|
 | `model_not_supported_error`, `model_endpoint_mismatch_error`, `model_endpoint_mismatch`|Model, API, tool protocol, same-run inventory/routes.|Follow [model/engine guide](debug-model-engine-misconfiguration.md); endpoint change != availability.|
 | `http_400_response_error`|Provider diagnostic, endpoint, feature/schema.|Fix unsupported request; 400 alone != model removal.|
@@ -142,7 +142,7 @@ gh aw audit "$BASE_RUN_ID" "$RUN_ID" --repo "$REPO" \
   --output "$EVIDENCE" --json
 ```
 
-First run = reference. Compare model/provider, credential source (names only), revision/runtimes/inventory; success != identity. Different inventories at same AWF version: not proof of regression/retirement; removal time/cause needs evidence.
+First run = reference. Compare model/provider, credential source (names only), revision/runtimes/inventory; success != identity. Different inventories at the same AWF version: not proof of regression/retirement; removal time/cause needs evidence.
 Pins: `git log -S 'model: PROVIDER/MODEL' -- WORKFLOW.md`.
 
 Absent pin: verify provider/API/capabilities/policy.
