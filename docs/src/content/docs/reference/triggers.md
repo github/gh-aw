@@ -776,7 +776,8 @@ on:
 Automatically disable workflow triggering after a deadline to control costs.
 
 ```yaml wrap
-on: weekly on monday
+on:
+  schedule: weekly on monday
   stop-after: "+25h"  # 25 hours from compilation time
 ```
 
@@ -805,12 +806,14 @@ Environment approval or a maintainer command does not by itself bind a later che
 Conditionally skip workflow execution when a GitHub search query has matches. Useful for preventing duplicate scheduled runs or waiting for prerequisites.
 
 ```yaml wrap
-on: daily
+on:
+  schedule: daily
   skip-if-match: 'is:issue is:open in:title "[daily-report]"'  # Skip if any match
 ```
 
 ```yaml wrap
-on: weekly on monday
+on:
+  schedule: weekly on monday
   skip-if-match:
     query: "is:pr is:open label:urgent"
     max: 3  # Skip if 3 or more PRs match
@@ -847,7 +850,8 @@ on:
 Conditionally skip workflow execution when a GitHub search query has **no matches** (or fewer than the minimum required). This is the opposite of `skip-if-match`.
 
 ```yaml wrap
-on: weekly on monday
+on:
+  schedule: weekly on monday
   skip-if-no-match: 'is:pr is:open label:ready-to-deploy'  # Skip if no matches
 ```
 
