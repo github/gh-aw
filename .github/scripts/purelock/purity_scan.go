@@ -781,7 +781,7 @@ func writeJSON(path string, report Report) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o644)
+	return os.WriteFile(path, append(data, '\n'), 0o600)
 }
 
 func writeSummary(path string, report Report) error {
@@ -801,7 +801,7 @@ func writeSummary(path string, report Report) error {
 	if err := ensureDir(path); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(b.String()), 0o644)
+	return os.WriteFile(path, []byte(b.String()), 0o600)
 }
 
 func ensureDir(path string) error {

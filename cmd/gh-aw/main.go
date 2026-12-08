@@ -102,18 +102,24 @@ Common Tasks:
 
 For detailed help on any command, use:
   ` + string(constants.CLIExtensionPrefix) + ` [command] --help`,
-	PersistentPreRun: func(cmd *cobra.Command, args []string) {
+	PersistentPreRun: func(_ *cobra.Command, _ []string) {
 		cli.ConfigureProjectTimezone()
 		if bannerFlag {
 			console.PrintBanner()
 		}
 	},
-	RunE: func(cmd *cobra.Command, args []string) error {
-		if versionFlag, _ := cmd.Flags().GetBool("version"); versionFlag {
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		versionFlag, err := cmd.Flags().GetBool("version")
+		if err != nil {
+			return err
+		}
+		if versionFlag {
 			// Reset the flag's value immediately so repeated in-process
 			// executions (e.g. tests reusing rootCmd) don't keep printing
 			// the version after a run that didn't pass --version.
-			_ = cmd.Flags().Set("version", "false")
+			if err := cmd.Flags().Set("version", "false"); err != nil {
+				return err
+			}
 			printVersion(os.Stdout)
 			return nil
 		}
@@ -144,10 +150,22 @@ When called with a workflow name, creates a template file with comprehensive exa
   ` + string(constants.CLIExtensionPrefix) + ` new my-workflow --engine copilot  # Create template with specific engine`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		forceFlag, _ := cmd.Flags().GetBool("force")
-		verbose, _ := cmd.Flags().GetBool("verbose")
-		interactiveFlag, _ := cmd.Flags().GetBool("interactive")
-		engineOverride, _ := cmd.Flags().GetString("engine")
+		forceFlag, err := cmd.Flags().GetBool("force")
+		if err != nil {
+			return err
+		}
+		verbose, err := cmd.Flags().GetBool("verbose")
+		if err != nil {
+			return err
+		}
+		interactiveFlag, err := cmd.Flags().GetBool("interactive")
+		if err != nil {
+			return err
+		}
+		engineOverride, err := cmd.Flags().GetString("engine")
+		if err != nil {
+			return err
+		}
 
 		if engineOverride != "" {
 			if err := validateEngine(engineOverride); err != nil {
@@ -196,10 +214,19 @@ by any workflow. Use --no-remove-orphans to skip this cleanup.`,
 		if len(args) > 0 {
 			pattern = args[0]
 		}
-		keepOrphans, _ := cmd.Flags().GetBool("keep-orphans")
-		noRemoveOrphans, _ := cmd.Flags().GetBool("no-remove-orphans")
+		keepOrphans, err := cmd.Flags().GetBool("keep-orphans")
+		if err != nil {
+			return err
+		}
+		noRemoveOrphans, err := cmd.Flags().GetBool("no-remove-orphans")
+		if err != nil {
+			return err
+		}
 		keepOrphans = keepOrphans || noRemoveOrphans
-		workflowDir, _ := cmd.Flags().GetString("dir")
+		workflowDir, err := cmd.Flags().GetString("dir")
+		if err != nil {
+			return err
+		}
 		return cli.RemoveWorkflows(pattern, keepOrphans, workflowDir)
 	},
 }
@@ -1086,6 +1113,10 @@ func init() {
 }
 
 func main() {
+	os.Exit(run(rootCmd))
+}
+
+func run(cmd *cobra.Command) int {
 	// Set version information in the CLI package
 	cli.SetVersionInfo(version)
 
@@ -1100,13 +1131,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	if err := rootCmd.ExecuteContext(ctx); err != nil {
+	if err := cmd.ExecuteContext(ctx); err != nil {
 		// ExitCodeError signals an intentional exit with a specific code (e.g.
 		// after relaunching the upgraded binary). Honour it without printing an
 		// error message.
 		var exitCodeErr *cli.ExitCodeError
 		if errors.As(err, &exitCodeErr) {
-			os.Exit(exitCodeErr.Code)
+			return exitCodeErr.Code
 		}
 
 		errMsg := fixCommandPathInError(err.Error())
@@ -1118,13 +1149,15 @@ func main() {
 			strings.HasPrefix(errMsg, "✗") ||
 			strings.Contains(errMsg, ":") && (strings.Contains(errMsg, "error:") || strings.Contains(errMsg, "warning:"))
 
-		if isAlreadyFormatted {
+		switch {
+		case isAlreadyFormatted:
 			fmt.Fprintln(os.Stderr, errMsg)
-		} else if errMsg != err.Error() {
+		case errMsg != err.Error():
 			fmt.Fprintln(os.Stderr, console.FormatErrorChain(errors.New(errMsg)))
-		} else {
+		default:
 			fmt.Fprintln(os.Stderr, console.FormatErrorChain(err))
 		}
-		os.Exit(1)
+		return 1
 	}
+	return 0
 }

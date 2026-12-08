@@ -1,0 +1,55 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestReportWriters(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		write func(string, Report) error
+		want  string
+	}{
+		{name: "JSON", write: writeJSON, want: `"functions_analyzed": 3`},
+		{name: "summary", write: writeSummary, want: "Analyzed 3 functions"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "nested", "report")
+			for _, count := range []int{1, 3} {
+				if err := tt.write(path, Report{FunctionsAnalyzed: count}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(data), tt.want) || !strings.HasSuffix(string(data), "\n") {
+				t.Fatalf("unexpected report content: %q", data)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if runtime.GOOS != "windows" && info.Mode().Perm()&0o177 != 0 {
+				t.Fatalf("report permissions %o allow access beyond the owner", info.Mode().Perm())
+			}
+		})
+		t.Run(tt.name+"/invalid-parent", func(t *testing.T) {
+			t.Parallel()
+			parent := filepath.Join(t.TempDir(), "file")
+			if err := os.WriteFile(parent, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.write(filepath.Join(parent, "report"), Report{}); err == nil {
+				t.Fatal("expected an error when the parent is not a directory")
+			}
+		})
+	}
+}
