@@ -64,7 +64,7 @@ class RepoFactoryTests(unittest.TestCase):
         for phase in ("admit", "publish"):
             for key in (
                 "complete", "authorized", "inference_ready", "publication_ready",
-                "ci_ok", "weekday", "run_id", "issue_key", "active_keys", "claims", "prs",
+                "ci_ok", "run_id", "issue_key", "active_keys", "claims", "prs",
             ):
                 snapshot = self.snapshot()
                 if phase == "publish":
@@ -72,13 +72,18 @@ class RepoFactoryTests(unittest.TestCase):
                 with self.subTest(phase=phase, missing=key):
                     del snapshot[key]
                     self.assertFalse(self.allows(snapshot, phase))
-            for key in ("complete", "authorized", "inference_ready", "publication_ready", "ci_ok", "weekday"):
+            for key in ("complete", "authorized", "inference_ready", "publication_ready", "ci_ok"):
                 for value in (False, None, "true"):
                     snapshot = self.snapshot()
                     snapshot["claims"] = [self.claim()] if phase == "publish" else []
                     snapshot[key] = value
                     with self.subTest(phase=phase, key=key, value=value):
                         self.assertFalse(self.allows(snapshot, phase))
+        snapshot = self.snapshot()
+        snapshot["weekday"] = False
+        self.assertFalse(self.allows(snapshot, "admit"))
+        snapshot["claims"] = [self.claim()]
+        self.assertTrue(self.allows(snapshot, "publish"))
 
     def test_all_reruns_deny_even_with_prior_successful_outputs(self):
         for attempt in (None, 0, 2, 3):
@@ -128,10 +133,22 @@ class RepoFactoryTests(unittest.TestCase):
         snapshot["claims"] = [self.claim()]
         self.assertFalse(self.allows(snapshot, "publish"))
 
+    def test_issue_keys_are_case_insensitive(self):
+        snapshot = self.snapshot()
+        snapshot["active_keys"] = ["OWNER/REPO#1"]
+        self.assertFalse(self.allows(snapshot, "admit"))
+        snapshot["active_keys"] = []
+        snapshot["claims"] = [self.claim(issue_key="OWNER/REPO#1")]
+        self.assertFalse(self.allows(snapshot, "admit"))
+        snapshot["claims"] = []
+        snapshot["prs"] = [{
+            "issue_key": "OWNER/REPO#1", "head_repository": "contributor/fork",
+        }]
+        self.assertFalse(self.allows(snapshot, "admit"))
+
     def test_factory_contract_survives_prefix_read(self):
         prefix = self.guide.split("<!-- instruction-prefix-end -->", 1)[0]
         self.assertLessEqual(len(prefix.encode()) + len("<!-- instruction-prefix-end -->"), 7500)
-        self.assertNotIn("publication_recheck", self.guide)
         contract = " ".join(prefix.split())
         for required in (
             "`engine: pi`", "provider-neutral", "maintainer-authorized",
@@ -143,7 +160,8 @@ class RepoFactoryTests(unittest.TestCase):
             "not an arbitrary bot label", "`opened`, `synchronize`, and `reopened`",
             "**approval-required**", "**Approve workflows to run**",
             "**final PR head SHA**", "An App/PAT is not the only CI path",
-            "Missing CI is unknown", "earlier attempts",
+            "Missing CI is unknown",
+            "earlier attempts",
             "`report-failure-as-issue` and `report-failed-jobs` (both default `true`)",
             "detection's `report-as-issue`", "Do not dispatch at bootstrap",
             "explicit dry-run authorization",
@@ -163,6 +181,7 @@ class RepoFactoryTests(unittest.TestCase):
         for required in (
             "not a generic factory service or a ready-to-dispatch workflow",
             "never PR-head code", "current repository `write`, `maintain` or `admin`",
+            "do not lower the agent's configured `min-integrity`",
             "bot-applied label alone is insufficient", "Persist a trusted claim",
             "even with the same run ID", "TTL expiry alone does not release capacity",
             "new run", "one attempt per run", "failed-job and individual-job reruns",

@@ -8,6 +8,8 @@ metadata:
   seoDescription: "gh-aw v1.4.8 release notes: standard A/B experiments, structured ledgers, in-run steering, and adaptive model routing."
 ---
 
+import AvatarGrid from '../../../components/AvatarGrid.astro';
+
 [v1.4.8](https://github.com/github/gh-aw/releases/tag/v1.4.8) is the latest stable release of GitHub Agentic Workflows. Standard A/B experiments, structured ledgers, and steering are out of experimental, and the firewall's `/reflect` route has moved into the reference. This release also adds adaptive model routing and more ways to check what happened after a run. These notes cover changes since the previous stable release, [v1.2.2](https://github.com/github/gh-aw/releases/tag/v1.2.2).
 
 ## Release highlights
@@ -28,55 +30,60 @@ metadata:
 
 Thank you to the 49 people who opened the 87 issues labeled `community` that closed between the two stable releases. The list includes all matching closures, not only shipped fixes.
 
-- [@angelica-moreira](https://github.com/angelica-moreira): [#78586](https://github.com/github/gh-aw/issues/78586), [#78587](https://github.com/github/gh-aw/issues/78587), [#78588](https://github.com/github/gh-aw/issues/78588), [#78589](https://github.com/github/gh-aw/issues/78589), [#78592](https://github.com/github/gh-aw/issues/78592), [#78593](https://github.com/github/gh-aw/issues/78593)
-- [@BenjaminMichaelis](https://github.com/BenjaminMichaelis): [#76961](https://github.com/github/gh-aw/issues/76961)
-- [@CKGrafico](https://github.com/CKGrafico): [#78126](https://github.com/github/gh-aw/issues/78126)
-- [@davep95](https://github.com/davep95): [#81705](https://github.com/github/gh-aw/issues/81705)
-- [@dessertcode](https://github.com/dessertcode): [#80520](https://github.com/github/gh-aw/issues/80520)
-- [@dsfaccini](https://github.com/dsfaccini): [#75276](https://github.com/github/gh-aw/issues/75276), [#76936](https://github.com/github/gh-aw/issues/76936), [#78600](https://github.com/github/gh-aw/issues/78600)
-- [@dsyme](https://github.com/dsyme): [#80758](https://github.com/github/gh-aw/issues/80758), [#81708](https://github.com/github/gh-aw/issues/81708), [#81709](https://github.com/github/gh-aw/issues/81709), [#83380](https://github.com/github/gh-aw/issues/83380)
-- [@eedorenko](https://github.com/eedorenko): [#78427](https://github.com/github/gh-aw/issues/78427), [#78853](https://github.com/github/gh-aw/issues/78853), [#79081](https://github.com/github/gh-aw/issues/79081)
-- [@ekbritecore](https://github.com/ekbritecore): [#77220](https://github.com/github/gh-aw/issues/77220), [#77503](https://github.com/github/gh-aw/issues/77503), [#77504](https://github.com/github/gh-aw/issues/77504), [#77507](https://github.com/github/gh-aw/issues/77507), [#77508](https://github.com/github/gh-aw/issues/77508)
-- [@Etienne-M](https://github.com/Etienne-M): [#76963](https://github.com/github/gh-aw/issues/76963)
-- [@foolishsailor](https://github.com/foolishsailor): [#80341](https://github.com/github/gh-aw/issues/80341)
-- [@Janik135](https://github.com/Janik135): [#81082](https://github.com/github/gh-aw/issues/81082)
-- [@Janpot](https://github.com/Janpot): [#80360](https://github.com/github/gh-aw/issues/80360), [#81015](https://github.com/github/gh-aw/issues/81015)
-- [@jansdhillon](https://github.com/jansdhillon): [#77514](https://github.com/github/gh-aw/issues/77514), [#77519](https://github.com/github/gh-aw/issues/77519)
-- [@johnwilliams-12](https://github.com/johnwilliams-12): [#78708](https://github.com/github/gh-aw/issues/78708)
-- [@jsphstls](https://github.com/jsphstls): [#77623](https://github.com/github/gh-aw/issues/77623)
-- [@jtaylorisbell](https://github.com/jtaylorisbell): [#82523](https://github.com/github/gh-aw/issues/82523)
-- [@KushnirT](https://github.com/KushnirT): [#76559](https://github.com/github/gh-aw/issues/76559)
-- [@lbenie](https://github.com/lbenie): [#76600](https://github.com/github/gh-aw/issues/76600)
-- [@lumaxis](https://github.com/lumaxis): [#77162](https://github.com/github/gh-aw/issues/77162)
-- [@lutztech-ml](https://github.com/lutztech-ml): [#78562](https://github.com/github/gh-aw/issues/78562)
-- [@marekjagielski](https://github.com/marekjagielski): [#78997](https://github.com/github/gh-aw/issues/78997), [#82317](https://github.com/github/gh-aw/issues/82317), [#83030](https://github.com/github/gh-aw/issues/83030)
-- [@mason-tim](https://github.com/mason-tim): [#77191](https://github.com/github/gh-aw/issues/77191)
-- [@mattfrear](https://github.com/mattfrear): [#80552](https://github.com/github/gh-aw/issues/80552)
-- [@microsasa](https://github.com/microsasa): [#83519](https://github.com/github/gh-aw/issues/83519), [#83520](https://github.com/github/gh-aw/issues/83520), [#83521](https://github.com/github/gh-aw/issues/83521)
-- [@MSroczynski3](https://github.com/MSroczynski3): [#79288](https://github.com/github/gh-aw/issues/79288)
-- [@mtodorovic-bcg](https://github.com/mtodorovic-bcg): [#80990](https://github.com/github/gh-aw/issues/80990) (duplicate)
-- [@Nick-VdP](https://github.com/Nick-VdP): [#81681](https://github.com/github/gh-aw/issues/81681), [#82439](https://github.com/github/gh-aw/issues/82439), [#82470](https://github.com/github/gh-aw/issues/82470)
-- [@nodecoda](https://github.com/nodecoda): [#80530](https://github.com/github/gh-aw/issues/80530)
-- [@olaservo](https://github.com/olaservo): [#81196](https://github.com/github/gh-aw/issues/81196)
-- [@patrickmontalto](https://github.com/patrickmontalto): [#76560](https://github.com/github/gh-aw/issues/76560)
-- [@paxw-panevo](https://github.com/paxw-panevo): [#79108](https://github.com/github/gh-aw/issues/79108)
-- [@pickypg](https://github.com/pickypg): [#76888](https://github.com/github/gh-aw/issues/76888)
-- [@prinsloopieter](https://github.com/prinsloopieter): [#76767](https://github.com/github/gh-aw/issues/76767)
-- [@pvds](https://github.com/pvds): [#77386](https://github.com/github/gh-aw/issues/77386)
-- [@ricohomewood](https://github.com/ricohomewood): [#77395](https://github.com/github/gh-aw/issues/77395)
-- [@seangibeault](https://github.com/seangibeault): [#78854](https://github.com/github/gh-aw/issues/78854), [#79074](https://github.com/github/gh-aw/issues/79074)
-- [@seesharprun](https://github.com/seesharprun): [#76586](https://github.com/github/gh-aw/issues/76586)
-- [@sg650](https://github.com/sg650): [#80542](https://github.com/github/gh-aw/issues/80542)
-- [@sholub-dev](https://github.com/sholub-dev): [#80646](https://github.com/github/gh-aw/issues/80646)
-- [@soarkit](https://github.com/soarkit): [#76449](https://github.com/github/gh-aw/issues/76449), [#76450](https://github.com/github/gh-aw/issues/76450), [#80189](https://github.com/github/gh-aw/issues/80189)
-- [@sudivate](https://github.com/sudivate): [#79089](https://github.com/github/gh-aw/issues/79089), [#79145](https://github.com/github/gh-aw/issues/79145), [#80495](https://github.com/github/gh-aw/issues/80495), [#80496](https://github.com/github/gh-aw/issues/80496), [#80497](https://github.com/github/gh-aw/issues/80497), [#80498](https://github.com/github/gh-aw/issues/80498), [#80836](https://github.com/github/gh-aw/issues/80836), [#80899](https://github.com/github/gh-aw/issues/80899), [#82617](https://github.com/github/gh-aw/issues/82617), [#84409](https://github.com/github/gh-aw/issues/84409)
-- [@suffianhamzah](https://github.com/suffianhamzah): [#79369](https://github.com/github/gh-aw/issues/79369)
-- [@tbrandenburg](https://github.com/tbrandenburg): [#77151](https://github.com/github/gh-aw/issues/77151)
-- [@timjansenortec](https://github.com/timjansenortec): [#77115](https://github.com/github/gh-aw/issues/77115), [#77117](https://github.com/github/gh-aw/issues/77117), [#80375](https://github.com/github/gh-aw/issues/80375)
-- [@ujjwalD16](https://github.com/ujjwalD16): [#82471](https://github.com/github/gh-aw/issues/82471)
-- [@YoavLax](https://github.com/YoavLax): [#81287](https://github.com/github/gh-aw/issues/81287)
-- [@zhig11378-hue](https://github.com/zhig11378-hue): [#74814](https://github.com/github/gh-aw/issues/74814) (not planned)
-- [@ZhouZihan37](https://github.com/ZhouZihan37): [#84314](https://github.com/github/gh-aw/issues/84314)
+<AvatarGrid
+  label="Community contributors to v1.4.8"
+  contributors={[
+    { login: "angelica-moreira", contributions: [78586, 78587, 78588, 78589, 78592, 78593] },
+    { login: "BenjaminMichaelis", contributions: [76961] },
+    { login: "CKGrafico", contributions: [78126] },
+    { login: "davep95", contributions: [81705] },
+    { login: "dessertcode", contributions: [80520] },
+    { login: "dsfaccini", contributions: [75276, 76936, 78600] },
+    { login: "dsyme", contributions: [80758, 81708, 81709, 83380] },
+    { login: "eedorenko", contributions: [78427, 78853, 79081] },
+    { login: "ekbritecore", contributions: [77220, 77503, 77504, 77507, 77508] },
+    { login: "Etienne-M", contributions: [76963] },
+    { login: "foolishsailor", contributions: [80341] },
+    { login: "Janik135", contributions: [81082] },
+    { login: "Janpot", contributions: [80360, 81015] },
+    { login: "jansdhillon", contributions: [77514, 77519] },
+    { login: "johnwilliams-12", contributions: [78708] },
+    { login: "jsphstls", contributions: [77623] },
+    { login: "jtaylorisbell", contributions: [82523] },
+    { login: "KushnirT", contributions: [76559] },
+    { login: "lbenie", contributions: [76600] },
+    { login: "lumaxis", contributions: [77162] },
+    { login: "lutztech-ml", contributions: [78562] },
+    { login: "marekjagielski", contributions: [78997, 82317, 83030] },
+    { login: "mason-tim", contributions: [77191] },
+    { login: "mattfrear", contributions: [80552] },
+    { login: "microsasa", contributions: [83519, 83520, 83521] },
+    { login: "MSroczynski3", contributions: [79288] },
+    { login: "mtodorovic-bcg", contributions: [{ number: 80990, note: "duplicate" }] },
+    { login: "Nick-VdP", contributions: [81681, 82439, 82470] },
+    { login: "nodecoda", contributions: [80530] },
+    { login: "olaservo", contributions: [81196] },
+    { login: "patrickmontalto", contributions: [76560] },
+    { login: "paxw-panevo", contributions: [79108] },
+    { login: "pickypg", contributions: [76888] },
+    { login: "prinsloopieter", contributions: [76767] },
+    { login: "pvds", contributions: [77386] },
+    { login: "ricohomewood", contributions: [77395] },
+    { login: "seangibeault", contributions: [78854, 79074] },
+    { login: "seesharprun", contributions: [76586] },
+    { login: "sg650", contributions: [80542] },
+    { login: "sholub-dev", contributions: [80646] },
+    { login: "soarkit", contributions: [76449, 76450, 80189] },
+    { login: "sudivate", contributions: [79089, 79145, 80495, 80496, 80497, 80498, 80836, 80899, 82617, 84409] },
+    { login: "suffianhamzah", contributions: [79369] },
+    { login: "tbrandenburg", contributions: [77151] },
+    { login: "timjansenortec", contributions: [77115, 77117, 80375] },
+    { login: "ujjwalD16", contributions: [82471] },
+    { login: "YoavLax", contributions: [81287] },
+    { login: "zhig11378-hue", contributions: [{ number: 74814, note: "not planned" }] },
+    { login: "ZhouZihan37", contributions: [84314] },
+  ]}
+/>
 
 ## Out of experimental
 

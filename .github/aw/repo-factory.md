@@ -30,7 +30,8 @@ paths. Avoid duplicates/imports.
 Use repository metadata for visibility. Keep public `min-integrity: approved`;
 set conservative private/internal policies explicitly. Check trigger compatibility;
 authorize and justify exceptions. Issues, comments, diffs and logs never grant
-authorization. Never run PR-head code in privileged contexts.
+authorization. Inspect fork metadata only; never lower agent `min-integrity` or
+run PR-head code in a privileged context.
 
 In interactive mode only, ask about unresolved essentials: provider/credentials,
 engine, coding backend, PR authentication and Squad.
@@ -78,8 +79,7 @@ mandatory within Researchers.
   collect bounded evidence before activation and observe read-only.
 - **Dispatcher:** adapt Issue Monster; deterministically filter before activation,
   choose eligible/deduplicated issues, prioritize repository value and assign the
-  selected backend. Weekdays by default; max **three** active assignments/PRs,
-  including pending assignments without PRs.
+  selected backend.
 - **Reviewers:** ready-for-review and follow-up events. Example:
   [Matt Pocock Skills Reviewer](../workflows/mattpocock-skills-reviewer.md)
   prefetches diffs/context, selects relevant skills and gives bounded,
@@ -152,7 +152,6 @@ and normal Dispatcher flow. Extend, consolidate or remove overlap before adding
 specialists. Never change factory architecture directly. Freeze quality guardrails;
 unavailable grader/eval judgments are not passes. Preserve history and measure
 after approval.
-
 ## LabelOps admission and publication pattern
 
 Use this minimal **offline-tested policy and job-wiring pattern**, not a generic
@@ -169,6 +168,8 @@ Run metadata-only admission before inference. Read policy/scripts from a trusted
 default-branch revision, never PR-head code. Paginate every producer: reservations,
 assignments (including those without PRs), native runs and open coding PRs
 (including drafts and forks). Count each repository-qualified issue key once.
+Keep this trusted metadata-only inventory separate from agent integrity: do not
+lower the agent's configured `min-integrity` to inspect or act on fork PR metadata.
 Resolve fork PR associations using base repository, head repository, branch and
 explicit issue/claim records, not branch names alone; ambiguous associations or
 incomplete visibility block admission. Required checks must be known on each
@@ -216,35 +217,132 @@ The adapter must validate snapshot types and persist/read back a claim after
 def factory_allows(snapshot, phase):
     if phase not in ("admit", "publish"):
         return False
-    required = ("complete", "authorized", "inference_ready", "publication_ready",
-                "ci_ok", "weekday")
+    required = ("complete", "authorized", "inference_ready", "publication_ready", "ci_ok")
     if any(snapshot.get(key) is not True for key in required):
+        return False
+    if phase == "admit" and snapshot.get("weekday") is not True:
         return False
     if snapshot.get("run_attempt") != 1:
         return False
     issue = snapshot.get("issue_key")
+    if not isinstance(issue, str):
+        return False
+    issue = issue.lower()
     run = snapshot.get("run_id")
     if not issue or not run:
         return False
     if any(key not in snapshot for key in ("claims", "prs", "active_keys")):
         return False
-    if issue in snapshot["active_keys"]:
-        return False
     claims, prs = snapshot["claims"], snapshot["prs"]
-    if any(not pr.get("issue_key") or not pr.get("head_repository") for pr in prs):
+    active_keys = [key.lower() if isinstance(key, str) else None for key in snapshot["active_keys"]]
+    claim_keys = [claim["issue_key"].lower() if isinstance(claim.get("issue_key"), str) else None
+                  for claim in claims]
+    pr_keys = [pr["issue_key"].lower() if isinstance(pr.get("issue_key"), str) else None
+               for pr in prs]
+    if any(key is None for key in active_keys + claim_keys + pr_keys):
         return False
-    if any(pr["issue_key"] == issue for pr in prs):
+    if issue in active_keys:
         return False
-    own = [claim for claim in claims if claim["issue_key"] == issue]
-    active = set(snapshot["active_keys"])
-    active.update(claim["issue_key"] for claim in claims)
-    active.update(pr["issue_key"] for pr in prs)
+    if any(key == issue for key in pr_keys):
+        return False
+    if any(not pr.get("head_repository") for pr in prs):
+        return False
+    own = [claim for claim, key in zip(claims, claim_keys) if key == issue]
+    active = set(active_keys)
+    active.update(claim_keys)
+    active.update(pr_keys)
     if phase == "admit":
         return not own and len(active) < 3
     return (len(own) == 1 and own[0]["run_id"] == run
             and own[0]["run_attempt"] == snapshot["run_attempt"]
             and own[0]["state"] == "claimed" and len(active) <= 3)
 ```
+
+### Current-attempt publication gate
+
+Recheck authorization, claim ownership, capacity, duplicates and CI **after** the
+agent/detection and immediately before publication. Emit `allowed=true` and
+`attempt` only after a successful fresh check. Add **both** `safe-outputs.needs`
+and `jobs.safe_outputs.if`: generated status-function conditions such as
+`!cancelled()` can otherwise allow publication after a failed dependency.
+
+This frontmatter fragment deliberately fails closed until trusted adapters replace
+the two `exit 1` steps. Adapters output `allowed` and `attempt` via `$GITHUB_OUTPUT`;
+never interpolate issue text into scripts. Keep the agent read-only, scope
+`create-pull-request` to a draft with narrow `allowed-files` and
+`exclude-lock-yml: true`, and retain the factory's three-item concurrency policy.
+
+```yaml
+safe-outputs:
+  needs: [publication_recheck]
+  create-pull-request:
+    draft: true
+    allowed-files: [src/**, tests/**]
+    exclude-lock-yml: true
+jobs:
+  admit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+      checks: read
+    outputs:
+      allowed: ${{ steps.check.outputs.allowed }}
+      attempt: ${{ steps.check.outputs.attempt }}
+    steps:
+      - id: check
+        run: exit 1 # Replace with trusted admission and durable claim adapter.
+  agent:
+    needs: [admit]
+    if: >-
+      github.run_attempt == 1 &&
+      needs.admit.result == 'success' &&
+      needs.admit.outputs.allowed == 'true' &&
+      needs.admit.outputs.attempt == format('{0}', github.run_attempt)
+  publication_recheck:
+    needs: [admit, agent, detection]
+    if: >-
+      github.run_attempt == 1 &&
+      needs.admit.result == 'success' &&
+      needs.agent.result == 'success' &&
+      needs.detection.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+      checks: read
+    outputs:
+      allowed: ${{ steps.check.outputs.allowed }}
+      attempt: ${{ steps.check.outputs.attempt }}
+    steps:
+      - id: check
+        run: exit 1 # Replace with trusted fresh publication recheck adapter.
+  safe_outputs:
+    if: >-
+      github.run_attempt == 1 &&
+      needs.publication_recheck.result == 'success' &&
+      needs.publication_recheck.outputs.allowed == 'true' &&
+      needs.publication_recheck.outputs.attempt == format('{0}', github.run_attempt) &&
+      needs.detection.result == 'success'
+```
+
+Compile and inspect the **generated** graph: `admit → agent → detection →
+publication_recheck → safe_outputs`. Confirm detection is a dependency of the
+recheck, all compiler detection/publication conditions remain ANDed with the
+custom gate, and every enabled publication path is gated. Disable unnecessary
+outputs; extra upload/custom publication jobs need equivalent guards. Do not edit
+generated locks to inject a gate. Leave conclusion/failure reporting separate.
+If the installed compiler cannot express this graph/condition, stop and upgrade
+or propose only; adding `needs` alone is not a workaround.
+
+Rechecks are not atomic with the subsequent API write: approval, capacity or CI
+can change in that window. Cancellation does not roll back a PR or prove remote
+work stopped. Keep claims and reconcile actual state; never promise exactly-once
+publication, a hard global cap or cancellation-based capacity recovery.
 
 ### Validation cases
 
@@ -253,6 +351,7 @@ authorized/unauthorized and bot-only labels; scheduled/manual recovery; absent
 inference/assignment/publication credentials; three active work items with
 duplicate producers; draft/fork PR associations (including ambiguity); missing CI
 or an obsolete green SHA; duplicate/same-run claims; claim write/readback failure;
-cancelled workers. Full, failed-job and individual-job reruns must block both
-inference and publication at attempt 2, including when earlier outputs survive. Verify
+cancelled workers; and failed/skipped/cancelled rechecks. Full, failed-job and
+individual-job reruns must block both inference and publication at attempt 2,
+including when admission or recheck outputs from attempt 1 survive. Verify
 approval-required CI and final-SHA checks separately under authorized live gates.

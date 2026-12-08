@@ -111,7 +111,7 @@ Behavior:
 - A `base` that names a branch from a PR created earlier in the same run is accepted without `allowed-base-branches`. It resolves to the branch actually pushed, which is salted unless `preserve-branch-name: true` is set. Any other `base` override requires `allowed-base-branches`.
 - The base branch must exist before the PR is created, or the output fails.
 - Circular dependencies are rejected.
-- The PR body records the stack: a `Depends on #N` reference for each same-run dependency, and a `<!-- gh-aw-stack: ... -->` comment holding `base`, `stack_position`, `stack_root`, and `dependencies`.
+- The PR body records the stack: a `Depends on #N` reference for each same-run PR dependency, and a `<!-- gh-aw-stack: ... -->` comment. Its JSON keys are `base`, `position`, `root`, `dependencies`, and `depends_on`, when applicable. The output fields `stack_position` and `stack_root` become `position` and `root` in the marker.
 
 #### Disabling stacked pull requests (GitHub Enterprise Server)
 
