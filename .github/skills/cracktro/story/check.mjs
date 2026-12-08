@@ -348,7 +348,7 @@ export function load(paths) {
   return { dossiers, deck, errors };
 }
 
-// The refresh/ folder next to the layout's slides file (gh-aw: docs/src/cracktro/refresh/); the skill ships no talk content.
+// The refresh/ folder next to the layout's slides file; the skill ships no talk content.
 export function defaultPaths(layout = loadLayout()) {
   return [join(dirname(layout.slides), "refresh")];
 }

@@ -7,7 +7,7 @@ The patterns are generic: they work in any cracktro deck. Load this file before 
 Every reference slide, prefix and helper below comes from the **GitHub Agentic Workflows (gh-aw) talk deck**, not from your deck:
 
 - Watch it: https://github.github.com/gh-aw/cracktro/ ; open a reference as `https://github.github.com/gh-aw/cracktro/#<id>` (→/Space steps through it).
-- Read it: `docs/public/cracktro/deck.js` in https://github.com/github/gh-aw (slide list `docs/src/cracktro/slides.md`). Grep for the `// <Title>:` comment or the anchor in backticks; never read the file whole.
+- Read it: `docs/public/cracktro/deck.js` in https://github.com/github/gh-aw (slide list: the `slides` path in its `.github/cracktro.md`). Grep for the `// <Title>:` comment or the anchor in backticks; never read the file whole.
 - Runtime vs deck code: `h`, `letters`, `resetIndex`, `font`, `evidence`, `CracktroDeck.now()`, `CracktroDeck.reducedMotion()` and the agentic workflow kit `CracktroDeck.aw` (engines, Octicons, flow nodes, processes, concept slides and the base `fm-`/`cn-` CSS) come from `runtime.js` and exist in every deck. Everything else named here (`octicon`, `polishLoop`, `xSvg`/`xStage`/`xEsc`, `sfx`, the `.slide-head`/`gd-`/`xsv`/`du-grow` CSS) is gh-aw deck code: reimplement the idea in your own `deck.js` under your own prefixes.
 - Inside gh-aw, the reference slides are also your local `slides.md` rows; link them as `#<id>`.
 

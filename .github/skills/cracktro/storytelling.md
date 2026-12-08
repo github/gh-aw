@@ -68,7 +68,7 @@ JSON, validated by `node .github/skills/cracktro/story/check.mjs <dir-or-file>â€
 - Persisted: when the slide ships with measured data, copy the dossier into its `refresh/<slug>.md` as a
   `## Story` section holding one fenced block with info string `json story`; keep it after the refresh
   procedure (see `data-refresh.md`). Persist the matching deck-wide metadata as
-  `docs/src/cracktro/refresh/deck.json` alongside those blocks. Maintain its thesis, motif exemptions,
+  `refresh/deck.json` (beside the layout's `slides` file) alongside those blocks. Maintain its thesis, motif exemptions,
   band arcs and ordered slide ids whenever the stories or deck order change. The checker scans the `refresh/` folder next to the `slides` file
   by default and loads this `deck.json`, so normal checks retain the inventory context.
 

@@ -13,7 +13,8 @@ A dependency-free deck of horizontal bands, published at the layout's `url`. The
 
 - Read `.github/cracktro.md` at the repository root: front matter `deck` (deck folder), `slides` (slide list), `serve` (preview root), `url` (published deck), then docs system, deployment, preview, integrations and publishing steps.
 - Missing: this is the first run here. Follow `setup.md` to explore the docs system and deployment and write it (confirm with the user) before any other step; never assume a layout.
-- Paths in these skills are gh-aw's layout (`deck` = `docs/public/cracktro`, `slides` = `docs/src/cracktro/slides.md`, `serve` = `docs/public`, Astro docs in `docs/`); substitute yours. Skip steps for integrations the layout marks unavailable.
+- Talk sources live wherever the layout's `slides` names; never assume a folder. `slides.md` in these skills means that file and `refresh/<slug>.*` the `refresh/` folder beside it (shared helpers `refresh/{repo,brand,evidence,outcomes}.*` stay in the skill).
+- Deck paths in these skills are gh-aw's layout (`deck` = `docs/public/cracktro`, `serve` = `docs/public`, Astro docs in `docs/`); substitute yours. Skip steps for integrations the layout marks unavailable.
 
 ## Repository context (mandatory)
 
@@ -43,7 +44,7 @@ gh-aw's layout shown; substitute your `deck` and `slides`.
 - `docs/public/cracktro/runtime.js`: talk-agnostic `window.CracktroDeck` runtime (stage, chrome, band headers, navigation, search, map, background), vendored from `engine/`; edit both identically (test-enforced). Keep talk content out.
 - `docs/public/cracktro/deck.js`: about 950 KB: deck CSS, slides, prompts, themes, bands, synth. **Never read it whole.** `grep -n` `// ---------- <section> ----------` and `// <Slide title>` markers, then `view_range`.
 - `docs/public/cracktro/assets/avatars/{mona,ducky}.jpg` and `mona-full.png` (full-body Mona): the only assets a test allows. Diagrams are inline SVG in `deck.js`.
-- `docs/src/cracktro/slides.md`: ordered slides: Heading, optional Frozen (lock reason), Notes (`illustrative` or empty), Summary, Keywords, Captions, optional agent-only Visualization and Rank (stored story rank); band headers included.
+- The layout's `slides` file: ordered slides: Heading, optional Frozen (lock reason), Notes (`illustrative` or empty), Summary, Keywords, Captions, optional agent-only Visualization and Rank (stored story rank); band headers included.
 
 Optional tail: `## More files` (fonts, tests, parser, README), `## Layout` (`deck.js` markers, helpers, `create` options), `## Slide object` (fields, hooks; test-enforced `experimental` labels).
 
@@ -126,7 +127,7 @@ A PR that adds or changes a slide must show it: upload a 16:9 `.stage` capture (
 - Skill folder, everything `gh skill install` ships (run from the checkout root; paths resolve from `.github/cracktro.md` via `build/layout.js`):
   - `engine/`: canonical runtime (`runtime.js`, `runtime.d.ts`), `pdf.js` (`window.CracktroPdf`, the dependency-free PDF writer the share dialog's PDF tab lazy-loads: DOM pictures, JPEG pages, LinkedIn document-post limits; the PDF and Video tabs pick slides with an expandable check-box list grouped by band, with a filter, All/None and a Current button that ticks the slide on screen; the share dialog's Video tab records slides with `getDisplayMedia` and `MediaRecorder` in `runtime.js`, with optional sound, burned-in captions, the recorded voice and a chosen microphone's live narration mixed in through Web Audio), Monaspace and Mona Sans fonts with licences, mascot avatars; `scaffold.mjs` copies it into `deck`. gh-aw vendors it in `docs/public/cracktro/` (Mona Sans in `docs/public/fonts/`); `scaffold.test.mjs` fails when a copy drifts.
   - `build/`: `layout.js` reads the layout; `slides.js` parses `slides.md` and renders JSON-LD, captions and the agent-guide slide index; `integration.js` (Astro) applies them; `voiceFingerprint.js` stamps the voice track. gh-aw's `docs/astro.config.mjs` and `talk.spec.ts` import them from here.
-  - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: data and evidence helpers; `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
+  - `tts/`: voice generator; `perf/`: slide performance guard (`perf.md`); `refresh/`: shared data and evidence helpers (per-slide plans live beside the layout's `slides`); `story/`: story dossier checker and examples (`storytelling.md`); `starter/`: starter talk.
 - `docs/README.md` "Interactive talk": user-facing description (keys, public-content rules).
 - `linkedin/`: `editorial.mjs` helper (concept selection, conceptual deduplication against a `tools.ledger` table, deterministic view deep links) behind `.github/workflows/linkedin-editorial-agent.md`, which proposes LinkedIn carousel posts for human review; `README.md` holds its editorial policy and publishing evidence.
 
