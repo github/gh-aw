@@ -1060,7 +1060,8 @@ func TestRepoMemoryBranchNameCompileDiagnostic(t *testing.T) {
 		line                int
 	}{
 		{"object", "    branch-name: repo-memory\n", "tools.repo-memory.branch-name", 8},
-		{"array", "    - id: valid\n    - id: invalid\n      branch-name: repo-memory\n", "tools.repo-memory[1].branch-name", 10},
+		{"array", "    - id: valid\n      branch-name: memory/valid\n    - id: invalid\n      branch-name: repo-memory\n", "tools.repo-memory[1].branch-name", 11},
+		{"flow object", "    {branch-name: repo-memory}\n", "tools.repo-memory.branch-name", 8},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			source := "---\non: workflow_dispatch\nengine: copilot\npermissions:\n  contents: read\ntools:\n  repo-memory:\n" + test.memory + "---\nAnalyze the repository.\n"

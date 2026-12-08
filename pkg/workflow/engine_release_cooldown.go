@@ -239,6 +239,7 @@ func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string)
 	if err != nil {
 		return time.Time{}, err
 	}
+	// Abbreviated npm install metadata omits the publication timestamps.
 	request.Header.Set("Accept", "application/json")
 	// Never inherit GH_HOST, registry configuration, or caller/runner credentials.
 	client := &http.Client{Timeout: 5 * time.Second}
