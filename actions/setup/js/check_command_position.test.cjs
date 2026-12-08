@@ -120,12 +120,6 @@ const mockCore = {
       it.each([
         ["pull_request", { action: "opened", pull_request: { body: "PR body without command" } }],
         ["pull_request", { action: "synchronize", pull_request: { body: "/review-bot should not be matched" } }],
-        ["issues", { action: "opened", issue: { body: "Issue body without command" } }],
-        ["issue_comment", { comment: { body: "Comment without command" } }],
-        ["pull_request_review_comment", { comment: { body: "Review comment without command" } }],
-        ["pull_request_review", { action: "edited", review: { body: "Review without command" } }],
-        ["discussion", { discussion: { body: "Discussion without command" } }],
-        ["discussion_comment", { comment: { body: "Discussion comment without command" } }],
         ["push", {}],
         ["schedule", {}],
       ])("should skip command matching for centralized %s events with payload %j", async (eventName, payload) => {
@@ -138,6 +132,33 @@ const mockCore = {
         expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "");
         expect(mockCore.warning).not.toHaveBeenCalled();
         expect(mockCore.setFailed).not.toHaveBeenCalled();
+      }),
+      it.each(["issue_comment", "pull_request_review_comment", "discussion_comment"])("should require a command for centralized %s events", async eventName => {
+        process.env.GH_AW_COMMAND_CENTRALIZED = "true";
+        process.env.GH_AW_COMMANDS = JSON.stringify(["review-bot"]);
+        mockContext.eventName = eventName;
+        mockContext.payload = { comment: { body: "Comment without command" } };
+        await eval(`(async () => { ${checkCommandPositionScript}; await main(); })()`);
+        expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "false");
+        expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "");
+        mockCore.setOutput.mockClear();
+        mockContext.payload.comment.body = "/review-bot please review";
+        await eval(`(async () => { ${checkCommandPositionScript}; await main(); })()`);
+        expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "true");
+        expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "review-bot");
+      }),
+      it.each([
+        ["issues", { issue: { body: "Issue body without command" } }],
+        ["pull_request_review", { action: "edited", review: { body: "Review without command" } }],
+        ["discussion", { discussion: { body: "Discussion without command" } }],
+      ])("should require a command for centralized %s events", async (eventName, payload) => {
+        process.env.GH_AW_COMMAND_CENTRALIZED = "true";
+        process.env.GH_AW_COMMANDS = JSON.stringify(["review-bot"]);
+        mockContext.eventName = eventName;
+        mockContext.payload = payload;
+        await eval(`(async () => { ${checkCommandPositionScript}; await main(); })()`);
+        expect(mockCore.setOutput).toHaveBeenCalledWith("command_position_ok", "false");
+        expect(mockCore.setOutput).toHaveBeenCalledWith("matched_command", "");
       }),
       it.each([undefined, "false"])("should reject pull_request opened without a command with centralized=%s", async centralized => {
         if (centralized !== undefined) process.env.GH_AW_COMMAND_CENTRALIZED = centralized;

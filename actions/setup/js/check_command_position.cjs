@@ -43,8 +43,8 @@ async function main() {
   const eventName = context.eventName;
 
   try {
-    // Centralized slash commands arrive through workflow_dispatch; other events run independently.
-    if (process.env.GH_AW_COMMAND_CENTRALIZED === "true" && eventName !== "workflow_dispatch") {
+    // Pull request events run independently of centralized slash-command dispatches.
+    if (process.env.GH_AW_COMMAND_CENTRALIZED === "true" && eventName === "pull_request") {
       core.info(`Event ${eventName} does not require centralized command position check`);
       core.setOutput("command_position_ok", "true");
       core.setOutput("matched_command", "");
