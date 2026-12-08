@@ -5,7 +5,7 @@ description: Inventory shipped changes in gh-aw, its firewall and MCP gateway, a
 
 # Release notes
 
-Write one self-contained Astro blog post that serves as the release notes page. Use the editorial structure of the [VS Code release notes](https://code.visualstudio.com/updates): a brief welcome, linked highlights, task-oriented sections, concrete examples, screenshots where useful, and upgrade guidance. Write original copy; do not reuse their wording or branding.
+Write an original Astro release post: intro, linked highlights, [Community](#community-issues), then detailed feature and upgrade guidance. Use the [VS Code release notes](https://code.visualstudio.com/updates) for structure only. Run the [Opus review](#opus-review) before handoff.
 
 ## Establish the release window
 
@@ -29,7 +29,7 @@ Write one self-contained Astro blog post that serves as the release notes page. 
 ## Write and illustrate
 
 - Put the post in the existing Astro blog collection (`docs/src/content/docs/blog/` in gh-aw), following nearby frontmatter and filename conventions. Use the target's publication date unless an editorial date is supplied. Use the product name and target version in the title, and link the tag-to-tag comparison.
-- Lead with what readers can do now. Add a short linked **Release highlights** list, then group by user task. Use concrete headings, direct verbs, and minimal copyable commands or config. Mark experimental or opt-in behavior inline. Put actionable breaking changes near the top, with before/after guidance or links. Link selected PRs and references, and finish with upgrade steps or the full comparison rather than dumping PR titles.
+- Explain each significant change, defaults, scope, and how to try or verify it. Use copyable examples and tagged evidence. Mark **Experimental** in highlights and headings or first mentions for confirmed experimental features. Mark opt-ins separately. Route upgrades to the [upgrade playbook](../../aw/upgrade-playbook.md) and `gh aw upgrade`; cover only remaining manual decisions in context.
 - If a Cracktro slide clarifies a feature, read [the deck layout](../../cracktro.md) and load the [Cracktro skill](../cracktro/SKILL.md). Read the layout and slide index **at the target tag**, preview the tagged deck in isolation, and jump by stable `#id`. Use the PDF export's finished-slide render from the share dialog, or its `CracktroPdf.picture` function on the active slide after advancing all steps and letting its content settle. For older tags, the current first-party `pdf.js` can render the tagged slide without replacing its content. Verify diagrams, timelines, and code are fully populated. Export a 16:9 image without page chrome, optimize it into `docs/public/images/releases/`, add descriptive alt text and link to the interactive slide. Label synthetic screenshots and data as illustrative. If capture is unavailable, link the slide instead.
 
 ## Export the LinkedIn carousel
@@ -40,5 +40,19 @@ Write one self-contained Astro blog post that serves as the release notes page. 
 
 ## Verify and hand off
 
-- Check highlights and migration instructions against the tagged sources, all PR links against the inventory, and post anchors and image references against the rendered site. Run the repository's Astro build with its documented dependencies and confirm the blog route appears in the output. Report any verification or capture blocker without implying success.
-- Save the post and blog assets; keep inventories, raw captures, and the carousel PDF out of Git. Do not publish a GitHub release, tag changes, or deploy the site as part of this skill.
+- Run the independent read-only Opus review on the complete draft. Resolve evidence-backed findings and recheck material corrections. If Opus is unavailable or leaves material claims unverified, report that and mark review incomplete; don't substitute a self-review.
+- Check PR links against the inventory, and anchors and images against the rendered site. Run the documented Astro build and verify the blog route. Report blockers. Save the post and assets, not scratch or the PDF. Do not publish a release, tag, or site.
+
+<!-- instruction-prefix-end -->
+
+## Community issues
+
+Make **Community** the first section after the intro and linked highlights/TOC, with a link to it in the TOC. Query all pages of `gh api --paginate "repos/$repo/issues?state=closed&labels=community&since=$base_published_at&per_page=100"`. Use the base and target publication timestamps (UTC): include current `community`-labeled issues with `base < closed_at <= target`, not PRs or issues closed outside the interval. `since` filters updates, not closures, so filter `closed_at` explicitly.
+
+Link every matching issue. Group by opener, thank each author by linked login, and order authors and issue numbers consistently. Note duplicate, not-planned, or unknown closure reasons so closure is not mistaken for a shipped fix. If the query succeeds with no matches, say so; if evidence is unavailable, report the gap, not zero.
+
+## Opus review
+
+Start a fresh read-only subagent with model `claude-opus-5.5` after drafting, before handoff. Give it the full post path, both gh-aw tags, the inventory, and the exact component pins. Give it read access to the released references, changelog, and tagged source; do not include credentials or private run data. Tell it to check independently rather than assume the author's evidence proves the claims.
+
+Ask it to check shipped scope, defaults, maturity labels, opt-ins, citations, migrations, examples, community issue coverage and attribution, and important omissions across gh-aw and both runtimes. Check that upgrade guidance follows the playbook and distinguishes shipped codemods from operator decisions. Use a working, commit-pinned playbook link if the file is absent at the target tag; use tagged evidence for version-specific behavior. Flag conflicting sources, unsupported claims, and illustrations that could be mistaken for real results. Require findings with post line, severity, exact supporting tag/path or PR, and a suggested correction. Ask for explicit coverage gaps, even if there are no findings. Independently verify findings, fix or document each material one, and send changed claims back to Opus for recheck. Report the review outcome separately from build and link checks.
