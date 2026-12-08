@@ -1227,7 +1227,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_ROUTING_WORKFLOW: "contribution-check"
-          GH_AW_ROUTING_GENERATION: "01d8895baad80c09259e6a3d1bb79b7df5f860bd10c74d6d1c98fa8b0d5ce7eb:3cb41be57753e21aaaa19d78ac616f6da80222db224861b75693521d8e27f7a5"
+          GH_AW_ROUTING_GENERATION: "e3723fbd18b75cc8249a5232294f171bd92afbf4a731be813418383804e43a63:3cb41be57753e21aaaa19d78ac616f6da80222db224861b75693521d8e27f7a5"
           GH_AW_ROUTING_MODE: "observe"
           GH_AW_ROUTING_ENGINE: "copilot"
           GH_AW_ROUTING_GOAL: "cost"
@@ -2630,7 +2630,7 @@ jobs:
           GH_AW_DECISIONS_PROVIDER: github-copilot
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_ROUTING_WORKFLOW: "contribution-check"
-          GH_AW_ROUTING_GENERATION: "01d8895baad80c09259e6a3d1bb79b7df5f860bd10c74d6d1c98fa8b0d5ce7eb:3cb41be57753e21aaaa19d78ac616f6da80222db224861b75693521d8e27f7a5"
+          GH_AW_ROUTING_GENERATION: "e3723fbd18b75cc8249a5232294f171bd92afbf4a731be813418383804e43a63:3cb41be57753e21aaaa19d78ac616f6da80222db224861b75693521d8e27f7a5"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
         with:
           script: |
@@ -2850,7 +2850,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_AW_ROUTING_WORKFLOW: "contribution-check"
-          GH_AW_ROUTING_GENERATION: "01d8895baad80c09259e6a3d1bb79b7df5f860bd10c74d6d1c98fa8b0d5ce7eb:3cb41be57753e21aaaa19d78ac616f6da80222db224861b75693521d8e27f7a5"
+          GH_AW_ROUTING_GENERATION: "e3723fbd18b75cc8249a5232294f171bd92afbf4a731be813418383804e43a63:3cb41be57753e21aaaa19d78ac616f6da80222db224861b75693521d8e27f7a5"
           GH_AW_ROUTING_MODE: "observe"
           GH_AW_ROUTING_ENGINE: "copilot"
           GH_AW_ROUTING_GOAL: "cost"

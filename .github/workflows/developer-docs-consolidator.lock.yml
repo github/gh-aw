@@ -1226,7 +1226,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_ROUTING_WORKFLOW: "developer-docs-consolidator"
-          GH_AW_ROUTING_GENERATION: "b1e8913a344259d3aa54115a40310f0bd5793600e6f23fad8a1a257ba4d1a690:0c4f49034c9de55389bd4c17c7506eaae3fac1ef947453c794b034d489628150"
+          GH_AW_ROUTING_GENERATION: "46c4d8f0cab9d7cd95298c39a084b12ef2f23a9bfba14cfbd3ff36fe147a6f3a:0c4f49034c9de55389bd4c17c7506eaae3fac1ef947453c794b034d489628150"
           GH_AW_ROUTING_MODE: "observe"
           GH_AW_ROUTING_ENGINE: "claude"
           GH_AW_ROUTING_GOAL: "cost"
@@ -2770,7 +2770,7 @@ jobs:
           GH_AW_DECISIONS_PROVIDER: github-copilot
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_ROUTING_WORKFLOW: "developer-docs-consolidator"
-          GH_AW_ROUTING_GENERATION: "b1e8913a344259d3aa54115a40310f0bd5793600e6f23fad8a1a257ba4d1a690:0c4f49034c9de55389bd4c17c7506eaae3fac1ef947453c794b034d489628150"
+          GH_AW_ROUTING_GENERATION: "46c4d8f0cab9d7cd95298c39a084b12ef2f23a9bfba14cfbd3ff36fe147a6f3a:0c4f49034c9de55389bd4c17c7506eaae3fac1ef947453c794b034d489628150"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
         with:
           script: |
@@ -3103,7 +3103,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_AW_ROUTING_WORKFLOW: "developer-docs-consolidator"
-          GH_AW_ROUTING_GENERATION: "b1e8913a344259d3aa54115a40310f0bd5793600e6f23fad8a1a257ba4d1a690:0c4f49034c9de55389bd4c17c7506eaae3fac1ef947453c794b034d489628150"
+          GH_AW_ROUTING_GENERATION: "46c4d8f0cab9d7cd95298c39a084b12ef2f23a9bfba14cfbd3ff36fe147a6f3a:0c4f49034c9de55389bd4c17c7506eaae3fac1ef947453c794b034d489628150"
           GH_AW_ROUTING_MODE: "observe"
           GH_AW_ROUTING_ENGINE: "claude"
           GH_AW_ROUTING_GOAL: "cost"
