@@ -30,7 +30,7 @@ description: Packs instruction execution contracts into the first 7500 UTF-8 byt
 emoji: 🧹
 model: router/balanced
 model-routing:
-  learning: observe
+  learning: true
 engine:
   id: claude
   model-provider: github
