@@ -3568,6 +3568,19 @@ describe("create_pull_request - base branch override policy", () => {
     expect(result.error).toContain("Base branch override 'main' is not allowed");
     expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("does not match allowed patterns"));
   });
+
+  it("does not classify an override rejected against a fallback base after a lookup outage", async () => {
+    delete process.env.GITHUB_BASE_REF;
+    global.github.rest.repos.get.mockRejectedValue(new Error("HTTP 503"));
+    const { main } = require("./create_pull_request.cjs");
+    const handler = await main({ allow_empty: true, stacked: false });
+    const result = await handler({ title: "Test PR", body: "Test body", base: "trunk" }, {});
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("trunk");
+    expect(result).not.toHaveProperty("errorCode");
+    expect(global.core.warning).toHaveBeenCalledWith(expect.stringContaining("Failed to fetch repository default branch"));
+  });
 });
 
 describe("create_pull_request - patch apply fallback to original base commit", () => {

@@ -2790,7 +2790,7 @@ async function processSyntheticUpdates(github, context, trackedOutputs, temporar
  * machine-readable diagnostics even after the job logs expire. Writing the
  * report must never mask the original failure, so errors are swallowed.
  *
- * @param {{errorCode?: string, message?: string, failures?: Array<{type?: string, errorCode?: string, error?: string}>}} report
+ * @param {{errorCode?: string, message?: string, failures?: Array<{type?: string, messageIndex?: number, errorCode?: string, error?: string}>}} report
  */
 function recordSafeOutputFailure(report) {
   try {
@@ -2991,7 +2991,7 @@ async function runOutputBatch(options, activationCommentLinks) {
   const isStaged = isStagedMode();
   /** @type {string | null} */
   let failedOutputsMessage = null;
-  /** @type {Array<{type?: string, errorCode?: string, error?: string}>} */
+  /** @type {Array<{type?: string, messageIndex?: number, errorCode?: string, error?: string}>} */
   let failureDetails = [];
   let statusOutputsSet = false;
   /** @type {any[]} */
@@ -3239,6 +3239,7 @@ async function runOutputBatch(options, activationCommentLinks) {
       failedOutputsMessage = `${failureCount} safe output(s) failed:\n${failedItems}`;
       failureDetails = fatalFailures.map(r => ({
         type: r.type,
+        messageIndex: r.messageIndex,
         ...(r.errorCode ? { errorCode: r.errorCode } : {}),
         error: r.error || "Unknown error",
       }));

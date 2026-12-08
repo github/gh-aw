@@ -768,7 +768,8 @@ async function main(config = {}) {
         if (sizeForCheckKb > maxSizeKb) {
           trace("size");
           const msg = `Patch size (${sizeForCheckKb} KB) exceeds maximum allowed size (${maxSizeKb} KB)${mergedBaseBaselineHint}`;
-          return { error: { success: false, errorCode: SAFE_OUTPUT_CONTRACT_PATCH_SIZE, error: msg }, fallbackFiles };
+          // A bundle comparison can include upstream changes when trusted base metadata is unavailable.
+          return { error: { success: false, ...(!hasBundleFile ? { errorCode: SAFE_OUTPUT_CONTRACT_PATCH_SIZE } : {}), error: msg }, fallbackFiles };
         }
 
         core.info("Patch size validation passed");
@@ -1596,7 +1597,7 @@ async function main(config = {}) {
             core.error(msg);
             // Reset to pre-apply state
             await exec.exec("git", ["reset", "--hard", rangeBaseRef], baseGitOpts);
-            return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, error: msg };
+            return { success: false, ...(!hasBundleFile ? { errorCode: SAFE_OUTPUT_CONTRACT_FILE_PROTECTION } : {}), error: msg };
           }
           if (postApplyProtection.action === "fallback") {
             trace("afbk");
@@ -1613,7 +1614,7 @@ async function main(config = {}) {
             trace("blob");
             const msg = `Changed content size (${changedBlobSizeKb} KB) exceeds maximum allowed size (${maxSizeKb} KB)${mergedBaseBaselineHint}`;
             await exec.exec("git", ["reset", "--hard", rangeBaseRef], baseGitOpts);
-            return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_PATCH_SIZE, error: msg };
+            return { success: false, ...(!hasBundleFile ? { errorCode: SAFE_OUTPUT_CONTRACT_PATCH_SIZE } : {}), error: msg };
           }
         }
       }

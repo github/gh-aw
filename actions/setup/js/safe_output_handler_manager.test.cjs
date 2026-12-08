@@ -458,7 +458,7 @@ describe("Safe Output Handler Manager", () => {
         const report = JSON.parse(fs.readFileSync("/tmp/gh-aw/safe-output-errors.json", "utf8"));
         expect(report.errorCode).toBe("E099");
         expect(report.message).toContain("custom_fail");
-        expect(report.failures).toEqual([{ type: "custom_fail", error: "script failure" }]);
+        expect(report.failures).toEqual([{ type: "custom_fail", messageIndex: 0, error: "script failure" }]);
       });
 
       it("logs the replay hint only for rate-limited runs with no applied outputs", async () => {

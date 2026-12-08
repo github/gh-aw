@@ -3076,6 +3076,7 @@ new file mode 100644
       const result = await handler({ branch, diff_size: 0 }, {});
       expect(result.success).toBe(false);
       expect(result.error).toContain("Patch size");
+      expect(result).not.toHaveProperty("errorCode");
       expect(mockCore.warning).toHaveBeenCalledWith("Unable to resolve trusted PR base metadata; using PR-head validation");
       expect(JSON.stringify(mockCore.warning.mock.calls)).not.toContain("synthetic");
       expect(mockExec.exec.mock.calls.some(([, args]) => args[0] === "update-ref" && args[1] === "refs/heads/feature-branch")).toBe(false);
@@ -3092,6 +3093,7 @@ new file mode 100644
 
       expect(result.success).toBe(false);
       expect(result.error).toContain("exceeds maximum");
+      expect(result.errorCode).toBe("contract_patch_size");
     });
 
     it("should accept patches within max size", async () => {

@@ -35,7 +35,7 @@ const { pushExtraEmptyCommit } = require("./extra_empty_commit.cjs");
 const { createCheckoutManager } = require("./dynamic_checkout.cjs");
 const { closeOlderPullRequests } = require("./close_older_pull_requests.cjs");
 const { findRepoCheckout } = require("./find_repo_checkout.cjs");
-const { getBaseBranch } = require("./get_base_branch.cjs");
+const { resolveBaseBranch } = require("./get_base_branch.cjs");
 const { createAuthenticatedGitHubClient } = require("./handler_auth.cjs");
 const { buildWorkflowRunUrl } = require("./workflow_metadata_helpers.cjs");
 const { checkFileProtection, checkFileProtectionPostApply } = require("./manifest_file_helpers.cjs");
@@ -606,10 +606,13 @@ function enforcePullRequestLimits(patchContent, maxFiles = MAX_FILES) {
 
   // Check file count - max limit exceeded check
   if (fileCount > limit) {
-    throw new Error(
-      `E003: Cannot create pull request with more than ${limit} files (received ${fileCount}). ` +
-        `To increase the limit, set \`max-patch-files: ${fileCount}\` (or higher) under ` +
-        `\`safe-outputs.create-pull-request\` in your workflow frontmatter.`
+    throw Object.assign(
+      new Error(
+        `E003: Cannot create pull request with more than ${limit} files (received ${fileCount}). ` +
+          `To increase the limit, set \`max-patch-files: ${fileCount}\` (or higher) under ` +
+          `\`safe-outputs.create-pull-request\` in your workflow frontmatter.`
+      ),
+      { code: SAFE_OUTPUT_CONTRACT_PATCH_FILES }
     );
   }
 }
@@ -1069,8 +1072,8 @@ async function main(config = {}) {
     // Dynamic resolution is needed for issue_comment events on PRs where the base branch
     // is not available in GitHub Actions expressions and requires an API call
     // NOTE: Must be resolved before checkout so cross-repo checkout uses the correct branch
-    let baseBranch = configBaseBranch || (await getBaseBranch(repoParts));
-    const defaultBaseBranch = baseBranch;
+    const { branch: defaultBaseBranch, resolved: baseResolved } = configBaseBranch ? { branch: configBaseBranch, resolved: true } : await resolveBaseBranch(repoParts);
+    let baseBranch = defaultBaseBranch;
 
     // Stacked pull request metadata declared by the agent (position/root/dependencies).
     const stackMetadata = parseStackMetadata(pullRequestItem);
@@ -1084,6 +1087,7 @@ async function main(config = {}) {
     // base branch belongs to a pull request created earlier in this same run (a stacked pull request).
     if (typeof pullRequestItem.base === "string" && pullRequestItem.base.trim() !== "") {
       trace("base");
+      const branchRejection = baseResolved ? { errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH } : {};
       const requestedBaseBranchRaw = pullRequestItem.base.trim();
       const requestedBaseBranchForLog = JSON.stringify(requestedBaseBranchRaw);
       core.info(`Base branch override requested: ${requestedBaseBranchForLog}`);
@@ -1096,7 +1100,7 @@ async function main(config = {}) {
         const isStackedRequest = requestedBaseBranchRaw !== defaultBaseBranch;
         if (isStackedRequest && !stackedPullRequestsEnabled) {
           core.warning(`Rejecting base branch override ${requestedBaseBranchForLog}: stacked pull requests are disabled`);
-          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH, error: stackedDisabledError(requestedBaseBranchRaw, defaultBaseBranch) };
+          return { success: false, ...branchRejection, error: stackedDisabledError(requestedBaseBranchRaw, defaultBaseBranch) };
         }
 
         // Branch created by an earlier pull request in this run: the branch name may have been
@@ -1111,7 +1115,7 @@ async function main(config = {}) {
           core.warning(`Rejecting base branch override ${requestedBaseBranchForLog}: allowed-base-branches is not configured`);
           return {
             success: false,
-            errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
+            ...branchRejection,
             error: "Base branch override is not allowed. Configure safe-outputs.create-pull-request.allowed-base-branches to allow per-run base overrides.",
           };
         } else {
@@ -1120,7 +1124,7 @@ async function main(config = {}) {
             core.warning(`Rejecting base branch override ${requestedBaseBranchForLog}: sanitization resulted in empty branch name`);
             return {
               success: false,
-              errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
+              ...branchRejection,
               error: `Invalid base branch override: sanitization resulted in empty string (original: "${requestedBaseBranchRaw}")`,
             };
           }
@@ -1128,7 +1132,7 @@ async function main(config = {}) {
             core.warning(`Rejecting base branch override ${requestedBaseBranchForLog}: sanitized value '${requestedBaseBranch}' does not match original`);
             return {
               success: false,
-              errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
+              ...branchRejection,
               error: `Invalid base branch override: contains invalid characters (original: "${requestedBaseBranchRaw}", normalized: "${requestedBaseBranch}")`,
             };
           }
@@ -1137,7 +1141,7 @@ async function main(config = {}) {
             core.warning(`Rejecting base branch override ${requestedBaseBranchSafeForLog}: does not match allowed patterns (${Array.from(allowedBaseBranches).join(", ")})`);
             return {
               success: false,
-              errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
+              ...branchRejection,
               error: `Base branch override '${requestedBaseBranch}' is not allowed. Allowed patterns: ${Array.from(allowedBaseBranches).join(", ")}`,
             };
           }
@@ -1360,7 +1364,8 @@ async function main(config = {}) {
         }
 
         if (!fallbackAsIssue) {
-          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_PATCH_FILES, error: errorMessage };
+          const isFileLimit = error instanceof Error && "code" in error && error.code === SAFE_OUTPUT_CONTRACT_PATCH_FILES;
+          return { success: false, ...(isFileLimit ? { errorCode: SAFE_OUTPUT_CONTRACT_PATCH_FILES } : {}), error: errorMessage };
         }
 
         // Surface the limit error in a fallback issue so it appears in the agent failure

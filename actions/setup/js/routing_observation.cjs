@@ -192,10 +192,15 @@ function safeOutputsContractRejected(reports, executions) {
   const [report] = reports;
   if (reports.length !== 1 || !isRecord(report) || report.status !== "failure" || report.errorCode !== SAFE_OUTPUT_E099 || !Array.isArray(report.failures) || !report.failures.length) return false;
   const fatal = executions.filter(isRecord).filter(item => item.status === "failed" && !isReportOnlyFailureType(item.type));
-  if (fatal.length !== report.failures.length || fatal.some(item => item.operation_outcome === "indeterminate")) return false;
-  const reported = report.failures.map(item => (isRecord(item) && typeof item.type === "string" && isSafeOutputContractError(item.errorCode) ? `${item.type}:${item.errorCode}` : undefined)).sort();
-  const executed = fatal.map(item => `${item.type}:${item.errorCode}`).sort();
-  return reported.every((key, index) => key !== undefined && key === executed[index]);
+  const byIndex = new Map(fatal.map(item => [item.messageIndex, item]));
+  if (fatal.length !== report.failures.length || byIndex.size !== fatal.length) return false;
+  for (const item of report.failures) {
+    if (!isRecord(item) || !Number.isSafeInteger(item.messageIndex) || item.messageIndex < 0 || typeof item.type !== "string" || !isSafeOutputContractError(item.errorCode)) return false;
+    const execution = byIndex.get(item.messageIndex);
+    if (!execution || execution.type !== item.type || execution.errorCode !== item.errorCode || execution.operation_outcome === "indeterminate") return false;
+    byIndex.delete(item.messageIndex);
+  }
+  return true;
 }
 
 /**

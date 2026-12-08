@@ -267,15 +267,18 @@ describe("routing.observation in the unified session", () => {
   });
 
   describe("safe-outputs application evidence", () => {
-    const rejection = { type: "create_pull_request", errorCode: "contract_file_protection", error: "Patch modifies two files outside the allowed-files list" };
+    const rejection = { type: "create_pull_request", messageIndex: 0, errorCode: "contract_file_protection", error: "Patch modifies two files outside the allowed-files list" };
     const execution = { type: rejection.type, errorCode: rejection.errorCode, messageIndex: 0, status: "failed", staged: false };
     const reportOnly = { type: "assign_to_agent", messageIndex: 1, status: "failed", staged: false };
     const fatalReport = { status: "failure", errorCode: "E099", failures: [rejection] };
-    const apiFailure = { type: "add_comment", error: "GitHub API rate limit exceeded after retries" };
+    const apiFailure = { type: "add_comment", messageIndex: 1, error: "GitHub API rate limit exceeded after retries" };
+    const multipleRejections = { ...fatalReport, failures: [rejection, { ...rejection, messageIndex: 1 }] };
 
     it.each([
       ["instructions-janitor run 48020251806: disallowed files", "failure", fatalReport, [execution], { outcome: "failure" }],
       ["contract rejection alongside a report-only failure", "failure", fatalReport, [execution, reportOnly], { outcome: "failure" }],
+      ["two separately evidenced rejections", "failure", multipleRejections, [execution, { ...execution, messageIndex: 1 }], { outcome: "failure" }],
+      ["duplicate execution evidence for one item cannot stand in for another", "failure", multipleRejections, [execution, execution], skip("infrastructure")],
       ["mixed contract and API failures", "failure", { ...fatalReport, failures: [rejection, apiFailure] }, [execution, { ...reportOnly, type: apiFailure.type }], skip("infrastructure")],
       ["a manager crash after detecting a contract rejection", "failure", { ...fatalReport, errorCode: "ERR_VALIDATION" }, [execution], skip("infrastructure")],
       ["a pre-handler failure with no evidence", "failure", undefined, [], skip("infrastructure")],
@@ -299,6 +302,7 @@ describe("routing.observation in the unified session", () => {
       }).events;
       expect(verdicts(events).map(event => event.data)).toEqual([expected]);
       if (executions.includes(execution)) expect(events.find(event => event.type === "safe_output.execution")?.data).toMatchObject(execution);
+      if (report?.failures.includes(rejection)) expect(events.find(event => event.type === "safe_output.error")?.data.errors[0]).toMatchObject({ messageIndex: 0, errorCode: rejection.errorCode });
     });
   });
 
