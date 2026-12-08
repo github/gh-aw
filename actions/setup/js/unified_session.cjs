@@ -15,6 +15,7 @@ const { sessionTimestamp, orderSessionSources } = require("./unified_session_ord
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
 const { estimateBaseline, projectModelConfig } = require("./routing_analytics.cjs");
+const { PROTECTED_RECEIPT_PATHS } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
@@ -182,13 +183,10 @@ function normalizeRuntimeEvent(component, record, relativePath = "") {
     if (Object.hasOwn(kinds, kind)) type = kinds[kind];
   } else if (component === "firewall") {
     const normalizedPath = relativePath.split(path.sep).join("/");
-    // Only canonical AWF-masked firewall log/audit directories are trusted for selection receipts;
-    // legacy sibling directories such as sandbox/firewall-audit-logs are agent-writable under /tmp/gh-aw.
-    const isProtectedReceiptPath = normalizedPath === "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" || normalizedPath === "sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl";
     if (kind === "http_access" || record.decision !== undefined) type = "firewall.http_access";
     else if (kind === "token_usage") type = "firewall.token_usage";
     else if (kind === "model_routing") type = "firewall.model_routing";
-    else if (kind === "adaptive_selection" && isProtectedReceiptPath) type = "firewall.routing_learning";
+    else if (kind === "adaptive_selection" && PROTECTED_RECEIPT_PATHS.includes(normalizedPath)) type = "firewall.routing_learning";
     else if (kind === "upstream_error_response") type = "firewall.upstream_error";
     else if (kind === "steering" || kind.endsWith("_steering")) type = "firewall.steering";
   }

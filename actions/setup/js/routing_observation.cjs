@@ -182,6 +182,11 @@ function summarizeAgentOutput(value) {
   };
 }
 
+/** @param {AgentOutputSummary | undefined} output */
+function hasValidTerminalOutput(output) {
+  return output !== undefined && output.errors === 0 && !output.agentIncomplete && output.failureCause === undefined && output.terminal.length > 0;
+}
+
 /**
  * E099 is written on normal fatal completion, not when the manager crashes.
  * Match the complete fatal report against failed executions, ignoring report-only items.
@@ -281,8 +286,7 @@ function routingOutcome(e) {
   /** @param {RoutingSkipReason} reason @returns {RoutingObservationData} */
   const skip = reason => ({ outcome: "skip", reason });
   const { output } = e;
-  const outputValid = output !== undefined && output.errors === 0 && !output.agentIncomplete && output.failureCause === undefined && output.terminal.length > 0;
-  const agentPhaseSucceeded = e.agentResult === "success" && outputValid && e.detection === "clean";
+  const agentPhaseSucceeded = e.agentResult === "success" && hasValidTerminalOutput(output) && e.detection === "clean";
   if (cancelled(e)) return skip("cancelled");
   if (!agentPhaseSucceeded && infrastructure(e)) return skip("infrastructure");
   if (!agentPhaseSucceeded && rateLimited(e)) return skip("rate_limited");
@@ -301,6 +305,7 @@ module.exports = {
   routedRun,
   summarizeAgentOutput,
   safeOutputsContractRejected,
+  hasValidTerminalOutput,
   detectionVerdict,
   routingOutcome,
 };
