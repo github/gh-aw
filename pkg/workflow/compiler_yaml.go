@@ -332,7 +332,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			},
 		)
 		if bErr != nil {
-			if c.routingLearningActive(data) || c.shouldPrepareRoutingLearning(data) {
+			if c.routingLearningActive(data) {
 				return "", nil, nil, fmt.Errorf("computing workflow body hash %q for routing generation: %w", markdownPath, bErr)
 			}
 			compilerYamlLog.Printf("Warning: could not compute body hash for %q: %v", markdownPath, bErr)
@@ -347,7 +347,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	data.FrontmatterHash = frontmatterHash
 	data.RoutingFrontmatterHash = routingFrontmatterHash
 	data.BodyHash = bodyHash
-	if (c.routingLearningActive(data) || c.shouldPrepareRoutingLearning(data)) && routingGenerationHash(data) == "" {
+	if c.routingLearningActive(data) && routingGenerationHash(data) == "" {
 		return "", nil, nil, errors.New("model-routing.learning requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
 	data.generatedActionRefs = make(map[string]struct{})

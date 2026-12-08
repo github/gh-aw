@@ -18,9 +18,6 @@ const (
 
 // Evals use a standalone Decisions client, not an agent engine or MCP tools.
 func (c *Compiler) buildEvalsJobSteps(data, decisionsData *WorkflowData) []string {
-	if !c.hasEvalsJob(data) {
-		return nil
-	}
 	steps := generateComponentExecutionEvidenceStep("evals", "not_started", evalsExecutionEvidencePath, "always()")
 	judge := c.routingLearningActive(data)
 	var workflowEvalsCondition ConditionNode
@@ -140,9 +137,6 @@ func (c *Compiler) buildRoutingJudgeStep(data, decisionsData *WorkflowData) []st
 }
 
 func (c *Compiler) buildParseEvalsResultsStep(data *WorkflowData, model string) []string {
-	if data.Evals == nil {
-		return nil
-	}
 	steps := []string{
 		"      - name: Parse BinEval results\n",
 		"        if: always()\n",
