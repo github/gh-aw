@@ -316,7 +316,7 @@ function sessionEvidence(events, subAgentModels) {
   return {
     observation,
     pair,
-    cost: runCost(usage, routes),
+    cost: runCost(usage, routes, routing),
     ...(actualPair ? { actualPair } : {}),
     ...(receipt && servedSelected ? { servedSelected: true } : {}),
     ...(receipt ? { receipt } : {}),
@@ -382,8 +382,9 @@ function requestTokens(used, provider) {
  * when a completed selected request lacks usage.
  * @param {Record<string, any>[]} usage firewall.token_usage data
  * @param {ReturnType<typeof routedRequests>} routes
+ * @param {Record<string, any>[]} routing original request evidence, before conflicting routes are collapsed
  */
-function runCost(usage, routes) {
+function runCost(usage, routes, routing) {
   const classifier = classifierIds(routes);
   const seen = new Set();
   /** @type {number | null} */
@@ -396,12 +397,12 @@ function runCost(usage, routes) {
   let reasoning = 0;
   let requests = 0;
   let selected = 0;
-  let conflictingUsage = false;
+  let incompleteSelectedEvidence = false;
   for (const record of usage) {
     const id = typeof record.requestId === "string" && record.requestId ? record.requestId : null;
     if (record.purpose === CLASSIFIER_PURPOSE || (id && classifier.has(id))) continue;
     const route = id ? routes.get(id) : null;
-    if (route?.routed === "as_selected" && usageConflictsWithRequest(route, record)) conflictingUsage = true;
+    if (route?.routed === "as_selected" && usageConflictsWithRequest(route, record)) incompleteSelectedEvidence = true;
     // Count each proxy request once, even when it appears in replicated logs.
     if (id && seen.has(id)) continue;
     if (id) seen.add(id);
@@ -422,8 +423,14 @@ function runCost(usage, routes) {
     const reasoned = count(used.reasoningOutputTokens);
     reasoning = reasoning === null || reasoned === null ? null : reasoning + reasoned;
   }
-  const missingUsage = [...routes].some(([id, route]) => route?.routed === "as_selected" && route.purpose !== CLASSIFIER_PURPOSE && route.outcome === "completed" && route.status >= 200 && route.status < 300 && !seen.has(id));
-  const hasSelectedCost = selected > 0 && !missingUsage && !conflictingUsage;
+  let missingUsage = false;
+  for (const route of routing) {
+    const id = route.request_id;
+    if (route.stage !== "request" || route.routed !== "as_selected" || route.purpose === CLASSIFIER_PURPOSE || classifier.has(id)) continue;
+    if (!routes.get(id) || isRecord(route.model_fallback)) incompleteSelectedEvidence = true;
+    if (route.outcome === "completed" && !seen.has(id)) missingUsage = true;
+  }
+  const hasSelectedCost = selected > 0 && !missingUsage && !incompleteSelectedEvidence;
   const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
   const totalCredits = requests > 0 && !missingUsage ? round(credits) : null;
   return {

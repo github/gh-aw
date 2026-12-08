@@ -348,7 +348,20 @@ describe("push_routing_history evidence", () => {
     ];
     const evidenceWithRoute = data => sessionEvidence([...events, firewall("firewall.model_routing", { ...selected, requestId: "r-unpriced", ...data })], [{ model: "model-a" }]).cost;
     expect(evidenceWithRoute({ outcome: "completed", status: 200 })).toEqual({ credits: null, model_credits: null, tokens: null });
+    expect(evidenceWithRoute({ outcome: "completed" })).toEqual({ credits: null, model_credits: null, tokens: null });
     expect(evidenceWithRoute({ outcome: "failed", status: 400 })).toEqual({ credits: 1, model_credits: 1, tokens: [100, 0, 0, 20, null] });
+  });
+
+  it("keeps total spend but not selected-pair costs when a priced request has ambiguous or fallback routing", () => {
+    const firewall = (type, data) => ({ type, data, provenance: { component: "firewall", phase: "agent" } });
+    const selected = { stage: "request", routed: "as_selected", provider: "copilot", requestedModel: "model-a" };
+    const route = (requestId, data = {}) => firewall("firewall.model_routing", { ...selected, requestId, ...data });
+    const usage = requestId => firewall("firewall.token_usage", { requestId, provider: "copilot", model: "model-a", aic: 1, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } });
+    const events = [route("clean"), usage("clean"), usage("uncertain")];
+    const cost = (...routes) => sessionEvidence([...events, ...routes]).cost;
+    const unknownSelected = { credits: 2, model_credits: null, tokens: null };
+    expect(cost(route("uncertain"), route("uncertain", { requestedEffort: "low" }))).toEqual(unknownSelected);
+    expect(cost(route("uncertain", { model_fallback: { model: "model-b" } }))).toEqual(unknownSelected);
   });
 });
 
