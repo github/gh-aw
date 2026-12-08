@@ -97,7 +97,7 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
  * @returns {{routed: boolean, started: boolean, pair: RunEvidence["pair"], statuses: number[]}}
  */
 function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels }) {
-  const selection = routing.filter(isRecord).findLast(record => record.stage === "selection");
+  const selection = routing.filter(isRecord).filter(record => record.stage === "selection").at(-1);
   const selectedModel = selection?.wire_model;
   const overlapping = typeof selectedModel === "string" && Array.isArray(subAgentModels) ? subAgentModels.filter(entry => matchesDeclaredSubAgent(selectedModel, selection?.selected_provider ?? selection?.provider, [entry])) : [];
   const routes = routedRequests(routing, { pairEvidence: true });
