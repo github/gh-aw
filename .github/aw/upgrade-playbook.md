@@ -35,16 +35,19 @@ It can bump action major versions. Review its cooldown and version options;
 2. Record the current version when known. Review release notes and migration
    guidance through the target for breaking changes, permissions, defaults, and
    removed configuration.
-3. Prefer an official stable `github/gh-aw` release binary for upgrades; use
-   the exact version when requested. Download the platform asset and verify its
-   published checksum. Configure `gh aw` to use that binary and check
-   `gh aw --version`. A checksum from the same release checks integrity, not
-   independent provenance. Isolate the extension when needed; never substitute
-   a development build when a release was requested or change the user's
-   installed version without authorization.
-4. `gh aw upgrade` may upgrade and relaunch the extension. To retain a selected
-   release, use `--skip-extension-upgrade` only if supported by that release.
-   Verify the version before and after; stop if it cannot be retained.
+3. Choose the requested `github/gh-aw` release tag or the latest stable tag.
+   Verify the platform asset against that release's `checksums.txt` (integrity,
+   not independent provenance). `gh extension install github/gh-aw --pin "$tag"`
+   does not check it. Instead, save the verified binary as `gh-aw/gh-aw` under
+   `$TMPDIR`, make it executable, and run `gh extension install .` from its
+   `gh-aw` directory. Keep that directory until done. Use fresh `$TMPDIR` paths
+   for `XDG_DATA_HOME` and `XDG_STATE_HOME` for installation and all runs;
+   `GH_CONFIG_DIR` alone does not isolate extensions.
+4. Match `gh aw --version` to the tag before and after upgrade. Use
+   `--skip-extension-upgrade` to prevent self-upgrade only if the tag's source
+   confirms support (the flag may be hidden). Do not proceed unless the release
+   is verified and can be retained. Never change the user's install without
+   authorization.
 
 Work in the authorized checkout or `$TMPDIR` and respect sandbox restrictions.
 Check remote side effects: PR flows can create branches, push, or close existing
