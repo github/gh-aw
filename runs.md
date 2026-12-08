@@ -50,3 +50,4 @@
 2026-11-17: discovery (repo search, 4 queries; 4 unreviewed low-star hits queued); reviewed crane (7), autoloop (6, archived), goal (5, archived); no blog (none >=8 unblogged); backlog 7.
 2026-11-18: discovery (repo search, 4 queries; 3 gh-aw-relevant hits queued); reviewed garnet-labs/ghaw-garnet-reference (6), hivecommons/hive (5), AkashAi7/octoshop-agentic-CI (4); workflow sources policy-filtered for all three; no blog (none >=8 unblogged); backlog 7.
 2026-11-28: backlog-driven (backlog 7, no discovery); reviewed microsoft/neuro-formal-verification (7), rodush/grait (6), Dennis-Otto/issue-assistant (6; README-level); no blog (none >=8 unblogged); backlog 4.
+2026-12-06: backlog-driven (backlog 4, no discovery); reviewed spiralgang/agentic-workflows (2, opaque binaries), shin-akuma/agentic-workflows-demo (4), PlainConceptsPlatform/agentic-workflows (7); no blog (none >=8 unblogged); backlog 1.

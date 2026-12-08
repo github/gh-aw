@@ -1,23 +1,5 @@
 [
  {
-  "id": "spiralgang/agentic-workflows",
-  "kind": "other",
-  "source": "discovery repo search 2026-11-17",
-  "discovered": "2026-11-17"
- },
- {
-  "id": "shin-akuma/agentic-workflows-demo",
-  "kind": "other",
-  "source": "discovery repo search 2026-11-17",
-  "discovered": "2026-11-17"
- },
- {
-  "id": "PlainConceptsPlatform/agentic-workflows",
-  "kind": "workflow-collection",
-  "source": "discovery repo search 2026-11-18",
-  "discovered": "2026-11-18"
- },
- {
   "id": "Suv4o/charge-line-data",
   "kind": "other",
   "source": "discovery repo search 2026-11-18",
