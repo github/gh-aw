@@ -221,7 +221,7 @@ func TestDetectionJobPermissionsIndentation(t *testing.T) {
 
 // TestWorkspaceCheckoutForDetectionStep verifies that a conditional checkout step
 // is added to the detection job when threat detection is enabled, allowing the
-// engine to see patches in the context of the full repository.
+// bundled reader to resolve prerequisites from the prepared repository.
 func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 	compiler := NewCompiler()
 
@@ -244,7 +244,7 @@ func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 	stepsString := strings.Join(job.Steps, "")
 
 	// Workspace checkout step should be present
-	if !strings.Contains(stepsString, "Checkout repository for patch context") {
+	if !strings.Contains(stepsString, "Checkout repository (gh-aw default)") {
 		t.Error("Detection job should include workspace checkout step")
 	}
 
@@ -325,7 +325,7 @@ func TestWorkspaceCheckoutPresentWithCustomSteps(t *testing.T) {
 	}
 
 	stepsString := strings.Join(job.Steps, "")
-	if !strings.Contains(stepsString, "Checkout repository for patch context") {
+	if !strings.Contains(stepsString, "Checkout repository (gh-aw default)") {
 		t.Error("Detection job with custom steps should still include workspace checkout step")
 	}
 }
@@ -354,14 +354,14 @@ func TestWorkspaceCheckoutStepOrdering(t *testing.T) {
 	stepsString := strings.Join(job.Steps, "")
 
 	downloadIdx := strings.Index(stepsString, "Download agent output artifact")
-	checkoutIdx := strings.Index(stepsString, "Checkout repository for patch context")
+	checkoutIdx := strings.Index(stepsString, "Checkout repository (gh-aw default)")
 	guardIdx := strings.Index(stepsString, "Check if detection needed")
 
 	if downloadIdx < 0 {
 		t.Fatal("Expected 'Download agent output artifact' step in detection job")
 	}
 	if checkoutIdx < 0 {
-		t.Fatal("Expected 'Checkout repository for patch context' step in detection job")
+		t.Fatal("Expected 'Checkout repository (gh-aw default)' step in detection job")
 	}
 	if guardIdx < 0 {
 		t.Fatal("Expected 'Check if detection needed' step in detection job")

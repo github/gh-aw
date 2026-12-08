@@ -87,6 +87,25 @@ describe("runtime repository checkout", () => {
     expect(JSON.stringify(entries)).not.toContain("secret-token");
   });
 
+  it("replays captured repository selections and SHAs without relaxing checkout policy", async () => {
+    vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_STATE", JSON.stringify([{ repository: "org/a", path: "targets/org/a", sha: "b".repeat(40) }]));
+    const entries = await prepare(runtime);
+    expect(entries).toHaveLength(1);
+    const action = JSON.parse(fs.readFileSync(path.join(workspace, ".gh-aw/checkouts/0/action.yml"), "utf8"));
+    expect(action.runs.steps[0].with.ref).toBe("b".repeat(40));
+    expect(action.runs.steps[0].with.repository).toBe("org/a");
+    expect(action.runs.steps[0].with["persist-credentials"]).toBe("${{ env.GH_AW_DYNAMIC_PERSIST }}");
+  });
+
+  it.each([
+    { repository: "outside/repo", path: "targets/outside/repo", sha: "b".repeat(40) },
+    { repository: "org/a", path: "wrong/path", sha: "b".repeat(40) },
+    { repository: "org/a", path: "targets/org/a", sha: "main" },
+  ])("rejects captured checkouts outside the configured policy: %j", async entry => {
+    vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_STATE", JSON.stringify([entry]));
+    await expect(prepare(runtime)).rejects.toThrow();
+  });
+
   it("handles an empty scheduled batch without expanding to all allowed repositories", async () => {
     vi.stubEnv("GH_AW_DYNAMIC_REPOSITORIES", "\n");
     expect(await prepare(runtime)).toEqual([]);
