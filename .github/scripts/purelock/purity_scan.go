@@ -20,7 +20,9 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -28,7 +30,7 @@ import (
 	"go/types"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -201,15 +203,14 @@ func main() {
 		report.Candidates = append(report.Candidates, candidate)
 	}
 
-	sort.Slice(report.Candidates, func(i, j int) bool {
-		a, b := report.Candidates[i], report.Candidates[j]
+	slices.SortFunc(report.Candidates, func(a, b Candidate) int {
 		if a.Score != b.Score {
-			return a.Score > b.Score
+			return cmp.Compare(b.Score, a.Score)
 		}
 		if a.File != b.File {
-			return a.File < b.File
+			return cmp.Compare(a.File, b.File)
 		}
-		return a.Line < b.Line
+		return cmp.Compare(a.Line, b.Line)
 	})
 	if *limit > 0 && len(report.Candidates) > *limit {
 		report.Candidates = report.Candidates[:*limit]
@@ -781,7 +782,7 @@ func writeJSON(path string, report Report) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(data, '\n'), 0o600)
+	return writeReport(path, append(data, '\n'))
 }
 
 func writeSummary(path string, report Report) error {
@@ -801,7 +802,19 @@ func writeSummary(path string, report Report) error {
 	if err := ensureDir(path); err != nil {
 		return err
 	}
-	return os.WriteFile(path, []byte(b.String()), 0o600)
+	return writeReport(path, []byte(b.String()))
+}
+
+func writeReport(path string, data []byte) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := file.Chmod(0o600); err != nil {
+		return errors.Join(err, file.Close())
+	}
+	_, err = file.Write(data)
+	return errors.Join(err, file.Close())
 }
 
 func ensureDir(path string) error {

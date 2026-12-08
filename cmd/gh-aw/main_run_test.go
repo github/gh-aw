@@ -25,19 +25,20 @@ func TestRunCancelsContext(t *testing.T) {
 		{name: "wrapped intentional exit", err: fmt.Errorf("relaunch: %w", &cli.ExitCodeError{Code: 3}), code: 3},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var commandContext context.Context
+			commandContexts := make(chan context.Context, 1)
 			cmd := &cobra.Command{
 				Use:           "test",
 				SilenceErrors: true,
 				SilenceUsage:  true,
 				RunE: func(cmd *cobra.Command, _ []string) error {
-					commandContext = cmd.Context()
-					require.NoError(t, commandContext.Err())
+					commandContexts <- cmd.Context()
+					require.NoError(t, cmd.Context().Err())
 					return tt.err
 				},
 			}
 			cmd.SetArgs([]string{})
 			require.Equal(t, tt.code, run(cmd))
+			commandContext := <-commandContexts
 			require.NotNil(t, commandContext)
 			require.ErrorIs(t, commandContext.Err(), context.Canceled)
 		})

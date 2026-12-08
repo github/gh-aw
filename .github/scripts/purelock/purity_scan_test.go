@@ -18,29 +18,43 @@ func TestReportWriters(t *testing.T) {
 		{name: "JSON", write: writeJSON, want: `"functions_analyzed": 3`},
 		{name: "summary", write: writeSummary, want: "Analyzed 3 functions"},
 	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			path := filepath.Join(t.TempDir(), "nested", "report")
-			for _, count := range []int{1, 3} {
-				if err := tt.write(path, Report{FunctionsAnalyzed: count}); err != nil {
+		for _, existing := range []bool{false, true} {
+			name := tt.name + "/new"
+			if existing {
+				name = tt.name + "/existing"
+			}
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				path := filepath.Join(t.TempDir(), "nested", "report")
+				if existing {
+					if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte("old report"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, count := range []int{1, 3} {
+					if err := tt.write(path, Report{FunctionsAnalyzed: count}); err != nil {
+						t.Fatal(err)
+					}
+				}
+				data, err := os.ReadFile(path)
+				if err != nil {
 					t.Fatal(err)
 				}
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(string(data), tt.want) || !strings.HasSuffix(string(data), "\n") {
-				t.Fatalf("unexpected report content: %q", data)
-			}
-			info, err := os.Stat(path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if runtime.GOOS != "windows" && info.Mode().Perm()&0o177 != 0 {
-				t.Fatalf("report permissions %o allow access beyond the owner", info.Mode().Perm())
-			}
-		})
+				if !strings.Contains(string(data), tt.want) || !strings.HasSuffix(string(data), "\n") {
+					t.Fatalf("unexpected report content: %q", data)
+				}
+				info, err := os.Stat(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if runtime.GOOS != "windows" && info.Mode().Perm()&0o177 != 0 {
+					t.Fatalf("report permissions %o allow access beyond the owner", info.Mode().Perm())
+				}
+			})
+		}
 		t.Run(tt.name+"/invalid-parent", func(t *testing.T) {
 			t.Parallel()
 			parent := filepath.Join(t.TempDir(), "file")
