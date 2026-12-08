@@ -63,4 +63,4 @@ node .github/skills/brand-guidelines-research/registry.mjs compile   # writes re
 
 ## Other slide types
 
-Any slide that shows third-party logos uses the same records: load the compiled registry (`window.CracktroBrandRegistry` or `import` in Node) and `CracktroBrandGrid.resolve(ids, catalog, { compliance })` for the enforceable constraints. See the [Cracktro Brand Grid guide](https://github.com/githubnext/cracktro/blob/v0.0.3/skills/cracktro/brand-grid.md).
+Any slide that shows third-party logos uses the same records: load the compiled registry (`window.CracktroBrandRegistry` or `import` in Node) and `CracktroBrandGrid.resolve(ids, catalog, { compliance })` for the enforceable constraints. See the [Cracktro Brand Grid guide](https://github.com/githubnext/cracktro/blob/v0.1.0/skills/cracktro/brand-grid.md).

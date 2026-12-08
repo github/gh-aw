@@ -106,7 +106,7 @@ typography and sound style); a link picks one with `?skin=<name>`, and the last 
 dock's animations button turns animations off or back on (remembered; a link turns them off with `?motion=0`):
 the deck then behaves as under the
 system reduced-motion setting, and entrances and transitions finish at once. The
-[theme guide](https://github.com/githubnext/cracktro/blob/v0.0.3/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
+[theme guide](https://github.com/githubnext/cracktro/blob/v0.1.0/skills/cracktro/theme.md) designs new ones. W (or the book button in the toolbar) opens a choose-your-own-workflow wizard: a
 gamebook replay of the gh-aw wizard whose chapters pick a quest, trigger, outputs, extras and engine, then
 copy a workflow generator prompt (in the wizard, Left/Right turn pages, Up/Down move between choices, 1-9
 pick one, R rolls the die, Esc closes). G opens the slide map, whose bottom section is a keyboard manual: a full
@@ -123,11 +123,9 @@ Some slides carry a subtle **Show evidence** icon button (Patch to PR lights it 
 demo and opens a panel with a short excerpt of a real gh-aw workflow, instruction or docs file, bundled with the deck so
 it needs no network, its relevant lines highlighted and a link to those lines in code view at a pinned commit. Tab
 stays in the panel; Esc or Close returns to the button and the demo resumes where it stopped.
-Beside them, the spotlight tool (or Ctrl+4) dims the window except a circle that follows the pointer, and the zoom
-tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves; a click fixes the view and
-enters draw mode, so you can annotate the magnified slide. While zoomed, the wheel
-or +/- change the level; otherwise the wheel resizes the spotlight ([ and ] always do). Both work together and with
-drawing; Esc leaves them first and keeps the drawings for the next Esc.
+The zoom tool (or Ctrl+1, as in ZoomIt) magnifies the slide around the pointer, panning as it moves.
+Click to fix the view and enter draw mode. While zoomed, use the wheel or +/- to change the level.
+Esc exits zoom and clears its annotations.
 Ctrl+3 (ZoomIt's break timer key), the Break timer button in the slide map's top bar, or a length in its Break timer
 row (B jumps there) shows a full-screen countdown ring over the deck, in monospace digits that hold still, with the
 time you are back. Up/Down (or Right/Left, or the wheel) add or take off a minute, Space pauses, R restarts, and Esc
@@ -136,7 +134,7 @@ at once under reduced motion or with animations off (Q). In kiosk mode, Ctrl+3 o
 opens it without stopping kiosk mode: the rotation holds while it is open and the slide gets a full dwell after it. With sound on (M) it ticks like a mechanical clock, tick-tock, every second (T turns the ticking
 off), and at zero it beeps like a digital watch alarm, then counts the overtime up beside "Time's up"; the deck
 remembers the last length and the tick choice.
-The [speaker-notes guide](https://github.com/githubnext/cracktro/blob/v0.0.3/skills/cracktro/speaker-notes.md)
+The [speaker-notes guide](https://github.com/githubnext/cracktro/blob/v0.1.0/skills/cracktro/speaker-notes.md)
 sets the research-informed authoring tone. Notes are public and appear on the
 same screen as the slides; while kiosk mode runs, P (or the presenter button in the kiosk dock) also opens
 them in a private presenter window: the live slide with the notes, a still of the next slide, the elapsed time
@@ -259,7 +257,7 @@ operator-owned infrastructure diagrams come from `public/cracktro/ops-visuals.js
 a dependency-free script that sets `window.AW_OPS_VISUALS` for the deck. The
 homepage imports the same file at build time for its matching sections, so
 edit those diagrams in one place and keep them free of external references.
-The deck uses [Cracktro v0.0.3](https://github.com/githubnext/cracktro/releases/tag/v0.0.3).
+The deck uses [Cracktro v0.1.0](https://github.com/githubnext/cracktro/releases/tag/v0.1.0).
 The docs build verifies the pinned source archive and stages the runtime and its
 assets beside `deck.js`, which holds the talk's slides, styles, prompts, themes
 and sound. For a static preview or to open the deck from disk, run

@@ -4,9 +4,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpat
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-// https://github.com/githubnext/cracktro/releases/tag/v0.0.3
-const REVISION = "817bda5d2aeb5ce9aee9b37075e7140180c19058";
-const SHA256 = "3a58289c4919b9d958ad7ed8ee6a99843b6005d7caed6cec9f752c5488ee0c80";
+// https://github.com/githubnext/cracktro/releases/tag/v0.1.0
+const REVISION = "6f0d77b35ff95608bc25e9cbdce102a7bff77b2f";
+const SHA256 = "c3cf32d40dd6a744782fb34ff2ec1ccaab00e1afc24b82649189e03f0fd49a77";
 const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISION}`;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const WORKFLOW_SKILL = join(ROOT, ".pi/skills/cracktro");

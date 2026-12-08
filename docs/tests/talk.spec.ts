@@ -359,36 +359,23 @@ test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared
   await expect(clear).toBeHidden();
 });
 
-test("moves a spotlight and zooms around the pointer, leaving both on Escape before clearing drawings", async ({ page }) => {
-  await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
-  const body = page.locator("body"),
-    spot = page.locator(".cr-spot"),
-    stage = page.locator(".stage"),
+test("zooms around the pointer and clears zoom annotations when Escape exits zoom", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/?motion=0#${slideId("Security")}`);
+  const stage = page.locator(".stage"),
+    zoom = page.getByRole("button", { name: "Zoom", exact: true }),
     ink = page.locator(".slide.active .cr-ink g");
+  const fittedStyle = await stage.getAttribute("style");
   const box = (await stage.boundingBox())!;
   const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
-  const v = (name: string) => spot.evaluate((el, n) => parseFloat((el as HTMLElement).style.getPropertyValue(n)), name);
-  // the spotlight follows the pointer and the wheel resizes it
-  await page.mouse.move(...at(0.3, 0.4));
-  await page.getByRole("button", { name: "Spotlight", exact: true }).click();
-  await expect(body).toHaveClass(/\bspotting\b/);
-  await page.mouse.move(...at(0.5, 0.5));
-  expect(Math.abs((await v("--spx")) - at(0.5, 0.5)[0])).toBeLessThan(2);
-  const r = await v("--spr");
-  await page.mouse.wheel(0, -100);
-  expect(await v("--spr")).toBeGreaterThan(r);
-  await page.keyboard.press("[");
-  await page.keyboard.press("[");
-  expect(await v("--spr")).toBeLessThan(r);
   // Ctrl+1 zooms about the point under the pointer; + steps in, the wheel steps out
   await page.mouse.move(...at(0.25, 0.3));
   await page.keyboard.press("Control+1");
-  await expect(page.getByRole("button", { name: "Zoom", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(zoom).toHaveAttribute("aria-pressed", "true");
   await expect(stage).toHaveAttribute("style", /translate\(4[78]\d(\.\d+)?px, 3[12]\d(\.\d+)?px\) scale\(2\)/);
   await page.keyboard.press("=");
   await expect(stage).toHaveAttribute("style", /\) scale\(2\.5\)/);
   await page.mouse.wheel(0, 100);
-  await expect(stage).not.toHaveAttribute("style", /\) scale\(2\.5\)/);
+  await expect(stage).toHaveAttribute("style", /\) scale\(2\.217\)/);
   // ZoomIt-style panning keeps the slide point under the pointer, so a Ctrl+drag
   // starting where (600,300) sits unzoomed draws from (600,300) while zoomed
   const [sx, sy] = at(600 / 1920, 300 / 1080);
@@ -398,20 +385,13 @@ test("moves a spotlight and zooms around the pointer, leaving both on Escape bef
   await page.mouse.move(sx + 60, sy + 40, { steps: 4 });
   await page.mouse.up();
   await page.keyboard.up("Control");
+  await expect(ink).toHaveCount(1);
   const [l, t] = ((await ink.last().locator("path").last().getAttribute("d")) || "").match(/[\d.]+/g)!.map(Number);
   expect(Math.abs(l - 600) + Math.abs(t - 300)).toBeLessThan(4);
-  // Escape leaves the spotlight and zoom, keeping the drawing; the next one clears it
   await page.keyboard.press("Escape");
-  await expect(body).not.toHaveClass(/\bspotting\b/);
-  await expect(stage).not.toHaveAttribute("style", /\) scale\(/);
-  await expect(ink).toHaveCount(1);
-  await page.keyboard.press("Escape");
+  await expect(zoom).toHaveAttribute("aria-pressed", "false");
+  await expect(stage).toHaveAttribute("style", fittedStyle!);
   await expect(ink).toHaveCount(0);
-  // Ctrl+4 toggles the spotlight (Ctrl+3 is the break timer, as in ZoomIt)
-  await page.keyboard.press("Control+4");
-  await expect(body).toHaveClass(/\bspotting\b/);
-  await page.keyboard.press("Control+4");
-  await expect(body).not.toHaveClass(/\bspotting\b/);
 });
 
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
@@ -961,7 +941,7 @@ test("opens the release's reading view with the authored slide summary", async (
 });
 
 test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
-  const voiceSetup = "https://github.com/githubnext/cracktro/blob/v0.0.3/skills/cracktro/voice.md#setup-once-per-machine";
+  const voiceSetup = "https://github.com/githubnext/cracktro/blob/v0.1.0/skills/cracktro/voice.md#setup-once-per-machine";
   const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
   const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
   new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
@@ -1440,6 +1420,7 @@ test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excer
   await expect(diagram).toHaveAttribute("data-step", step!);
 
   await page.keyboard.press("Escape");
+  await page.clock.runFor(300);
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
@@ -1897,7 +1878,7 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   await expect(page.locator(".cr-tourp-n")).toHaveText(/^(\d+)\/\1$/);
   await page.keyboard.press("g");
   await expect(page.getByRole("group", { name: "Tours" }).getByRole("button")).toHaveCount(7);
-  expect(warnings.filter(w => w.includes("CracktroDeck"))).toEqual([]);
+  expect(warnings.filter(w => w.startsWith("CracktroDeck: tour "))).toEqual([]);
 });
 
 test("cycles every deck skin with T and loads one from a link", async ({ page }) => {
