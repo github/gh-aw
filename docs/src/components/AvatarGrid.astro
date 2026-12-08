@@ -1,7 +1,8 @@
 ---
 /**
- * Grid of GitHub contributor avatars. Each avatar links to the contributor's
- * first listed contribution; any further contributions are linked below the login.
+ * Grid of GitHub contributor avatars. Contributions are github/gh-aw issue
+ * numbers. Each avatar links to the contributor's first listed issue; any
+ * further issues are linked below the login.
  */
 interface Contribution {
   number: number
@@ -16,17 +17,13 @@ interface Contributor {
 
 interface Props {
   contributors: Contributor[]
-  /** Repository that owns the contributions, as `owner/name`. */
-  repo?: string
-  /** Contribution kind in the URL path: `issues` or `pull`. */
-  kind?: 'issues' | 'pull'
   /** Accessible name for the list. */
   label?: string
 }
 
-const { contributors, repo = 'github/gh-aw', kind = 'issues', label = 'Contributors' } = Astro.props
+const { contributors, label = 'Contributors' } = Astro.props
 
-const contributionUrl = (number: number) => `https://github.com/${repo}/${kind}/${number}`
+const contributionUrl = (number: number) => `https://github.com/github/gh-aw/issues/${number}`
 
 const items = contributors
   .map(({ login, contributions }) => ({
@@ -36,7 +33,7 @@ const items = contributors
   .filter(({ contributions }) => contributions.length > 0)
 ---
 
-<ul class="avatar-grid not-content" aria-label={label}>
+<ul class="avatar-grid not-content" role="list" aria-label={label}>
   {
     items.map(({ login, contributions }) => {
       const [primary] = contributions

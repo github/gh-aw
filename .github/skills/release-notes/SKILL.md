@@ -55,7 +55,7 @@ Put confirmed graduations first in the linked highlights and in the first featur
 
 Make **Community** the first section after the intro and linked highlights/TOC, with a link to it in the TOC. Query all pages of `gh api --paginate "repos/$repo/issues?state=closed&labels=community&since=$base_published_at&per_page=100"`. Use the base and target publication timestamps (UTC): include current `community`-labeled issues with `base < closed_at <= target`, not PRs or issues closed outside the interval. `since` filters updates, not closures, so filter `closed_at` explicitly.
 
-Link every matching issue. Group by opener, thank each author by linked login, and order authors and issue numbers consistently. Render the list with `docs/src/components/AvatarGrid.astro` in an `.mdx` post: pass `contributors={[{ login, contributions: [number | { number, note }] }]}`; each avatar links to the author's first contribution. Note duplicate, not-planned, or unknown closure reasons so closure is not mistaken for a shipped fix. If the query succeeds with no matches, say so; if evidence is unavailable, report the gap, not zero.
+Link every matching issue. Group by opener, thank each author by linked login, and order authors and issue numbers consistently. Render the list with `docs/src/components/AvatarGrid.astro` in an `.mdx` post: pass `contributors={[{ login, contributions: [number | { number, note }] }]}` with gh-aw issue numbers; each avatar links to the author's first issue. Note duplicate, not-planned, or unknown closure reasons so closure is not mistaken for a shipped fix. If the query succeeds with no matches, say so; if evidence is unavailable, report the gap, not zero.
 
 ## Opus review
 
