@@ -9,7 +9,7 @@
  * job results and validated safe outputs.
  */
 
-const { attributeRequest, routedRequests } = require("./routing_analytics.cjs");
+const { attributeRequest, matchesDeclaredSubAgent, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 
 /** @typedef {import("./types/unified_session").RoutingObservationData} RoutingObservationData */
 /** @typedef {import("./types/unified_session").RoutingSkipReason} RoutingSkipReason */
@@ -91,38 +91,60 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 /**
  * Whether AWF routed the run, whether its agent made requests, whether they
  * ran the selected pair, and the HTTP statuses AWF recorded for the ones that
- * failed. Requests are attributed exactly as routing analytics attributes them;
- * the router's own classifier call is not the agent's.
+ * failed. Unlike baseline repricing, this only needs to know which pair ran,
+ * not whether the selected pair served the main agent or a sub-agent.
  * @param {{tokenUsage: unknown[], routing: unknown[], upstreamErrors?: unknown[], subAgentModels?: unknown}} records agent-phase AWF records
  * @returns {{routed: boolean, started: boolean, pair: RunEvidence["pair"], statuses: number[]}}
  */
 function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels }) {
-  const routes = routedRequests(routing);
+  const selection = routing
+    .filter(isRecord)
+    .filter(record => record.stage === "selection")
+    .at(-1);
+  const selectedModel = selection?.wire_model;
+  const overlapping = typeof selectedModel === "string" && Array.isArray(subAgentModels) ? subAgentModels.filter(entry => matchesDeclaredSubAgent(selectedModel, selection?.selected_provider ?? selection?.provider, [entry])) : [];
+  const routes = routedRequests(routing, { pairEvidence: true });
   const classifier = new Set(tokenUsage.flatMap(record => (isRecord(record) && record.purpose === CLASSIFIER_PURPOSE ? [record.request_id] : [])));
   for (const [id, route] of routes) if (route?.purpose === CLASSIFIER_PURPOSE) classifier.add(id);
-  const counts = { main: 0, subagent: 0, deviated: 0, unattributed: 0 };
+  let selected = false;
+  let mismatch = false;
+  let unknown = routing.some(record => isRecord(record) && record.stage === "request" && record.purpose !== CLASSIFIER_PURPOSE && (typeof record.request_id !== "string" || !record.request_id));
+  /** @param {Record<string, any> | null | undefined} route @param {unknown} provider */
+  const assessRequest = (route, provider) => {
+    if (route?.routed === "as_selected" && !isRecord(route.model_fallback)) {
+      selected = true;
+      return;
+    }
+    const role = attributeRequest(route, provider, subAgentModels);
+    if (role === "deviated") mismatch = true;
+    // A deviation within an overlapping declaration could be the main agent drifting.
+    else if (role !== "subagent" || matchesDeclaredSubAgent(route?.requested_model, route?.provider ?? provider, overlapping)) unknown = true;
+  };
   const seen = new Set();
   for (const record of tokenUsage) {
     if (!isRecord(record) || record.purpose === CLASSIFIER_PURPOSE) continue;
     const id = record.request_id;
     if (typeof id !== "string" || !id) {
-      counts.unattributed++;
+      unknown = true;
       continue;
     }
+    const route = routes.get(id);
+    if (route?.purpose === CLASSIFIER_PURPOSE) continue;
+    if (route?.routed === "as_selected" && usageConflictsWithRequest(route, record)) unknown = true;
     if (seen.has(id)) continue;
     seen.add(id);
-    counts[attributeRequest(routes.get(id), record.provider, subAgentModels)]++;
+    assessRequest(route, record.provider);
   }
   // Requests AWF routed but recorded no usage for, such as ones rejected upstream.
   for (const [id, route] of routes) {
     if (seen.has(id) || classifier.has(id)) continue;
     seen.add(id);
-    counts[attributeRequest(route, route?.provider, subAgentModels)]++;
+    assessRequest(route, route?.provider);
   }
   return {
-    routed: routing.some(record => isRecord(record) && record.stage === "selection"),
-    started: counts.main + counts.subagent + counts.deviated + counts.unattributed > 0,
-    pair: counts.deviated > 0 ? "mismatch" : counts.main > 0 && counts.unattributed === 0 ? "match" : "unknown",
+    routed: Boolean(selection),
+    started: seen.size > 0 || unknown,
+    pair: mismatch ? "mismatch" : selected && !unknown ? "match" : "unknown",
     // Only requests attributed to the agent; a failed classifier call may have no other record.
     statuses: upstreamErrors.flatMap(record => {
       if (!isRecord(record)) return [];

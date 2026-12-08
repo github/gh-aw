@@ -9,7 +9,7 @@ const req = require;
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
 const { applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
-const { formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory, runCost, sessionEvidence } = req("./push_routing_history.cjs");
+const { formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory, sessionEvidence } = req("./push_routing_history.cjs");
 
 const BRANCH = "memory/adaptive-routing/triage";
 const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
@@ -236,6 +236,8 @@ describe("push_routing_history evidence", () => {
       pair: "github-copilot/gpt-5.6-luna@max",
       cost: { credits: 3.180764, model_credits: 0.652539, tokens: [12, 56302, 19159, 506, null] },
     });
+    const overlapping = [...fixtures.awInfo("39508154330").sub_agent_models, { model: "luna", patterns: ["*luna*"] }];
+    expect(sessionEvidence(events, overlapping).cost).toEqual({ credits: 3.180764, model_credits: 0.652539, tokens: [12, 56302, 19159, 506, null] });
   });
 
   it("derives run 39147795806's pair and cost, counting only new input where its records' input includes the cache", () => {
@@ -322,20 +324,45 @@ describe("push_routing_history evidence", () => {
   });
 
   it("emits null model_credits when an unpriced sub-agent makes total credits null, while preserving main tokens", () => {
-    const routing = [
-      { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" },
-      { stage: "request", request_id: "r-main", routed: "as_selected", requested_model: "model-a" },
-      { stage: "request", request_id: "r-sub", routed: "deviated", requested_model: "sub-model" },
+    const firewall = (type, data) => ({ type, data, provenance: { component: "firewall", phase: "agent" } });
+    const events = [
+      firewall("firewall.model_routing", { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }),
+      firewall("firewall.model_routing", { stage: "request", requestId: "r-main", routed: "as_selected", requestedModel: "model-a" }),
+      firewall("firewall.model_routing", { stage: "request", requestId: "r-sub", routed: "deviated", requestedModel: "sub-model" }),
+      firewall("firewall.token_usage", { requestId: "r-main", provider: "copilot", aic: 30, usage: { inputTokens: 1000, cacheReadInputTokens: 400, cacheCreationInputTokens: 0, outputTokens: 200 } }),
+      firewall("firewall.token_usage", { requestId: "r-sub", provider: "copilot", usage: { inputTokens: 500, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 100 } }),
     ];
-    const usage = [
-      { requestId: "r-main", provider: "copilot", aic: 30, usage: { inputTokens: 1000, cacheReadInputTokens: 400, cacheCreationInputTokens: 0, outputTokens: 200 } },
-      { requestId: "r-sub", provider: "copilot", usage: { inputTokens: 500, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 100 } },
-    ];
-    expect(runCost(usage, routing, ["sub-model"])).toEqual({
+    expect(sessionEvidence(events, [{ model: "sub-model" }]).cost).toEqual({
       credits: null,
       model_credits: null,
       tokens: [600, 400, 0, 200, null],
     });
+  });
+
+  it("does not publish partial selected-pair costs when a completed request has no token usage", () => {
+    const firewall = (type, data) => ({ type, data, provenance: { component: "firewall", phase: "agent" } });
+    const selected = { stage: "request", routed: "as_selected", provider: "copilot", requestedModel: "model-a" };
+    const events = [
+      firewall("firewall.model_routing", { ...selected, requestId: "r-priced", outcome: "completed", status: 200 }),
+      firewall("firewall.token_usage", { requestId: "r-priced", provider: "copilot", model: "model-a", aic: 1, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } }),
+    ];
+    const evidenceWithRoute = data => sessionEvidence([...events, firewall("firewall.model_routing", { ...selected, requestId: "r-unpriced", ...data })], [{ model: "model-a" }]).cost;
+    expect(evidenceWithRoute({ outcome: "completed", status: 200 })).toEqual({ credits: null, model_credits: null, tokens: null });
+    expect(evidenceWithRoute({ outcome: "completed" })).toEqual({ credits: null, model_credits: null, tokens: null });
+    expect(evidenceWithRoute({ outcome: "failed", status: 400 })).toEqual({ credits: 1, model_credits: 1, tokens: [100, 0, 0, 20, null] });
+    expect(evidenceWithRoute({ outcome: "completed", routed: "deviated", requestedModel: "sub-model" })).toEqual({ credits: null, model_credits: null, tokens: [100, 0, 0, 20, null] });
+  });
+
+  it("keeps total spend but not selected-pair costs when a priced request has ambiguous or fallback routing", () => {
+    const firewall = (type, data) => ({ type, data, provenance: { component: "firewall", phase: "agent" } });
+    const selected = { stage: "request", routed: "as_selected", provider: "copilot", requestedModel: "model-a" };
+    const route = (requestId, data = {}) => firewall("firewall.model_routing", { ...selected, requestId, ...data });
+    const usage = requestId => firewall("firewall.token_usage", { requestId, provider: "copilot", model: "model-a", aic: 1, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } });
+    const events = [route("clean"), usage("clean"), usage("uncertain")];
+    const cost = (...routes) => sessionEvidence([...events, ...routes]).cost;
+    const unknownSelected = { credits: 2, model_credits: null, tokens: null };
+    expect(cost(route("uncertain"), route("uncertain", { requestedEffort: "low" }))).toEqual(unknownSelected);
+    expect(cost(route("uncertain", { model_fallback: { model: "model-b" } }))).toEqual(unknownSelected);
   });
 });
 
@@ -2063,7 +2090,7 @@ describe("routing history writer parity between full agent artifact and fallback
       },
       {
         type: "firewall.model_routing",
-        data: { stage: "request", requestId: "r1", routed: "as_selected", requestedModel: "model-a" },
+        data: { stage: "request", requestId: "r1", routed: "as_selected", requestedModel: "model-a", provider: "copilot" },
         provenance: { component: "firewall", phase: "agent" },
       },
       {
@@ -2103,7 +2130,7 @@ describe("routing history writer parity between full agent artifact and fallback
     ];
     const ev = sessionEvidence(events);
     expect(ev.receipt).toMatchObject({ role: "test", explore_allowed: true, reason: "challenger_hopeful_clears_need" });
-    const summary = formatRunSummary({
+    const summaryInfo = {
       runId: "9042",
       branch: BRANCH,
       mode: "live",
@@ -2111,13 +2138,24 @@ describe("routing history writer parity between full agent artifact and fallback
       evidence: ev,
       config: { exploreReason: "clear" },
       anomalies: ["incumbent switched github-copilot/model-b@high -> github-copilot/model-a@high"],
-    });
+    };
+    const summary = formatRunSummary(summaryInfo);
     expect(summary).toContain("ordinary: `github-copilot/model-b@high`");
     expect(summary).toContain("selected: `github-copilot/model-a@high`");
     expect(summary).toContain("actual: `github-copilot/model-a@high`");
     expect(summary).toContain("estimated 12 credits at selection");
     expect(summary).toContain("15.3 actually spent");
     expect(summary).toContain("Transitions and anomalies:");
+
+    const overlappingSummary = (input, extra = []) => formatRunSummary({ ...summaryInfo, evidence: sessionEvidence([...input, ...extra], [{ model: "small", patterns: ["model-*"] }]) });
+    const [selection, request, usage, receipt, verdict] = events;
+    expect(overlappingSummary(events)).toContain("actual: `github-copilot/model-a@high`");
+    expect(overlappingSummary([selection, request, receipt, verdict])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...request, data: { ...request.data, requestedEffort: "low" } }])).toContain("actual: unknown");
+    expect(overlappingSummary([selection, { ...request, data: { ...request.data, status: 400, errorSource: "awf" } }, usage, receipt, verdict])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, status: 429 } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, model: "model-b", status: 200 } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, provider: "anthropic", status: 200 } }])).toContain("actual: unknown");
 
     // Rejects spoofed receipt from agent-writable sandbox/firewall-audit-logs and displays actual pair & bill on pair_mismatch with empty costs.
     const mismatchEvents = [
@@ -2200,7 +2238,7 @@ describe("routing history writer parity between full agent artifact and fallback
       { type: "routing.observation", data: { outcome: "skip", reason: "pair_mismatch" }, provenance: { component: "collector", phase: "conclusion" } },
     ];
     expect(sessionEvidence(unservedDevEvents).actualPair).toBeUndefined();
-    expect(sessionEvidence(unservedDevEvents).servedMain).toBeUndefined();
+    expect(sessionEvidence(unservedDevEvents).servedSelected).toBeUndefined();
     const unknownActualSummary = formatRunSummary({
       runId: "9042",
       branch: BRANCH,
