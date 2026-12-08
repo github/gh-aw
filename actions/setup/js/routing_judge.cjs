@@ -22,7 +22,7 @@ const SYSTEM_ONE_MODEL = "microsoft-decision-1-1";
 const QUALITY =
   "Did the visible output genuinely complete the requested task (or validly report that no action was needed), rather than refusing, posting an empty or TODO placeholder, going off-task, or skipping work? Answer YES if the visible deliverable looks genuine, even when unshown repo files, code diffs, or test runs cannot be verified. Answer NO only for a clear fake pass, refusal, placeholder, or skipped work.";
 const ENVIRONMENT =
-  "Was this failure caused by something outside the model's control (such as broken repo code, denied tools or permissions, or missing external data), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. Treat hitting a call, turn, invocation, or credit cap as a limitation of this model (NO) unless the logs show an external blocker or recent_runs shows at least two distinct models hitting the same cap with no model succeeding.";
+  "Was this failure caused by something outside the model's control (such as broken repo code, denied tools or permissions, or missing external data), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. Treat hitting a call, turn, invocation, or credit cap as a limitation of this model (NO) unless the logs show an external blocker or recent_runs records the same cap error for at least two distinct models and shows no successful run.";
 
 /** @param {string} relative */
 function readAgentFile(relative) {

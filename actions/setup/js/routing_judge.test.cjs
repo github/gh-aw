@@ -164,9 +164,8 @@ it("directs the environment judge to treat cap hits as model limitations without
   const { name, instructions } = questionOf();
   expect(name).toBe("routing_environment");
   expect(instructions).not.toContain("recently finished within");
-  expect(instructions).toContain(
-    "Treat hitting a call, turn, invocation, or credit cap as a limitation of this model (NO) unless the logs show an external blocker or recent_runs shows at least two distinct models hitting the same cap with no model succeeding."
-  );
+  expect(instructions).toContain("limitation of this model (NO)");
+  expect(instructions).toContain("same cap error for at least two distinct models");
   expect(input()).toMatchObject({ recent_runs: [], error_categories: ["invocation_cap_exceeded"], this_run_model: "Model A" });
 });
 
