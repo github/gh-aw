@@ -8,8 +8,10 @@ import { writeUnifiedSession } from "./unified_session.cjs";
 const req = require;
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
+const { sessionEvidence: extractSessionEvidence } = req("./routing_evidence.cjs");
 const { applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
-const { formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory, sessionEvidence } = req("./push_routing_history.cjs");
+const { formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory } = req("./push_routing_history.cjs");
+const sessionEvidence = (events, subAgentModels) => extractSessionEvidence(events, subAgentModels, global.core.warning);
 
 const BRANCH = "memory/adaptive-routing/triage";
 const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;

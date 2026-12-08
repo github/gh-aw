@@ -178,6 +178,11 @@ function summarizeAgentOutput(value) {
   };
 }
 
+/** @param {AgentOutputSummary | undefined} output */
+function hasValidTerminalOutput(output) {
+  return output !== undefined && output.errors === 0 && !output.agentIncomplete && output.failureCause === undefined && output.terminal.length > 0;
+}
+
 /**
  * Threat detection's verdict: a threat found, a result it could not reach, or
  * clean. A run without detection results is clean.
@@ -256,8 +261,7 @@ function routingOutcome(e) {
   /** @param {RoutingSkipReason} reason @returns {RoutingObservationData} */
   const skip = reason => ({ outcome: "skip", reason });
   const { output } = e;
-  const outputValid = output !== undefined && output.errors === 0 && !output.agentIncomplete && output.failureCause === undefined && output.terminal.length > 0;
-  const success = e.agentResult === "success" && outputValid && e.detection === "clean";
+  const success = e.agentResult === "success" && hasValidTerminalOutput(output) && e.detection === "clean";
   if (cancelled(e)) return skip("cancelled");
   if (!success && infrastructure(e)) return skip("infrastructure");
   if (!success && rateLimited(e)) return skip("rate_limited");
@@ -272,6 +276,7 @@ function routingOutcome(e) {
 module.exports = {
   routedRun,
   summarizeAgentOutput,
+  hasValidTerminalOutput,
   detectionVerdict,
   routingOutcome,
 };
