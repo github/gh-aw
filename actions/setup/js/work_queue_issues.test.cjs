@@ -214,7 +214,7 @@ describe("projectIssues", () => {
     expect(issueTitle(followUp, config)).toBe("[WQ] default follow-up 01234567");
     const long = issueTitle({ ...followUp, payload: { title: "x".repeat(300) } }, config);
     expect(long.length).toBeLessThanOrEqual(256);
-    expect(long.endsWith("x… (follow-up)")).toBe(true);
+    expect(long.endsWith("x... (follow-up)")).toBe(true);
   });
 
   it("shows a continuation's parent and its handoff message", () => {
@@ -247,6 +247,22 @@ describe("projectIssues", () => {
     expect(card("a").body).toContain("🕒 **Queued** · next in line · priority 3");
     expect(card("c").body).toContain("🕒 **Queued** · 2nd in line · priority 3");
     expect(card("b").body).toContain(`⏸️ **Waiting** · for #${card("a").number} to finish`);
+  });
+
+  it("publishes a payload title as normalized and leaves the unchanged card alone on rerun", async () => {
+    const { writes, project, card } = setup([work("a", { payload: { task: "a", title: "Fix  flaky\ttest" } })]);
+    await project();
+    expect(card().title).toBe("[work queue] Fix flaky test");
+    const before = writes.count;
+    expect(await project()).toEqual(NONE);
+    expect(writes.count).toBe(before);
+  });
+
+  it("links the ledger on a branch whose name needs URL encoding", () => {
+    const item = { state: "available", attempts: 0, priority: 3, pool: "default", worker_profile: "worker", graph_id: "graph", node_key: "a", work_id: "w_1" };
+    const view = { repository: "owner/repo", branch: "queues/wq#1", maxAttempts: 3 };
+    const body = renderSizedReport({ type: "report", title: "Work", children: issueBody(item, view, { title_prefix: "[WQ]" }) }).body;
+    expect(body).toContain("(https://github.com/owner/repo/blob/queues/wq%231/work-queue.jsonl)");
   });
 
   it("does not publish forged execution markers from ledger identifiers", async () => {
