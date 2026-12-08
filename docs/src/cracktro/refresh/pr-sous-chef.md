@@ -64,7 +64,7 @@ Sanity baseline (window 2026-05-13..2026-11-16, run 17 Nov 2026):
 2. **Bars:** replace `MONTHS` with `months[*].nudges` (short month names; keep about 7 bars, dropping the oldest).
 3. **Caption:** snapshot date, window end and day count. Keep "MEASURED ·" and "flow illustrative".
 4. **Notes:** every number and date in the measured sentences (prep lists use `prepLists`, `prepItems.review`, `prepItems.check`). Keep "…illustrative, synthetic example." so the notes still match `/illustrative|synthetic|simulated/i`.
-5. **`.github/skills/cracktro/content-rules.md`:** update the "PR Sous Chef slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the "PR Sous Chef slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const [FROM = "2026-10-20", TO = new Date().toISOString().slice(0, 10)] = process.argv.slice(2);
 const REPO = repo();
 const gh = args => JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 }));
@@ -18,7 +18,9 @@ const nums = execFileSync("gh", ["api", "-X", "GET", "search/issues", "--paginat
 const prs = nums.map(n => {
   const p = gh(["api", `repos/${REPO}/pulls/${n}`]);
   if (!/gh-aw-workflow-id: go-logger/.test(p.body || "")) throw new Error(`#${n} lacks the go-logger footer`);
-  const files = execFileSync("gh", ["api", "--paginate", `repos/${REPO}/pulls/${n}/files`, "--jq", ".[].filename"], { encoding: "utf8" }).split("\n").filter(Boolean);
+  const files = execFileSync("gh", ["api", "--paginate", `repos/${REPO}/pulls/${n}/files`, "--jq", ".[].filename"], { encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean);
   return { n, created: p.created_at, merged: p.merged, mergedAt: p.merged_at, files, additions: p.additions };
 });
 prs.sort((a, b) => a.created.localeCompare(b.created));
@@ -40,7 +42,12 @@ const code = f => {
 const BIG = ["workflow", "cli", "linters"];
 const sec = f => (BIG.includes(f.split("/")[1]) ? f.split("/")[1] : "other");
 const order = [...BIG, "other"];
-const dir = f => f.split("/").slice(1, -1).join("/").replace(/\/testdata\/.*/, "/testdata");
+const dir = f =>
+  f
+    .split("/")
+    .slice(1, -1)
+    .join("/")
+    .replace(/\/testdata\/.*/, "/testdata");
 const sorted = order.flatMap(s => files.filter(f => sec(f) === s).sort((a, b) => dir(a).localeCompare(dir(b)) || a.localeCompare(b)));
 const codes = sorted.map(code).join("");
 const dirs = [];
@@ -62,7 +69,13 @@ console.log(
       uniqueFiles: touched.size,
       additions: prs.reduce((s, p) => s + p.additions, 0),
       sessions: prs.map(p => [p.created.slice(0, 10), p.merged ? 1 : 0, p.files.length]),
-      latest: latest && { mergedAt: latest.mergedAt, files: latest.files, additions: latest.additions, logCalls: (diff.match(/^\+.*\.Printf\(/gm) || []).length, namespaces: [...diff.matchAll(/^\+var \w+ = logger\.New\("([^"]+)"\)/gm)].map(m => m[1]) },
+      latest: latest && {
+        mergedAt: latest.mergedAt,
+        files: latest.files,
+        additions: latest.additions,
+        logCalls: (diff.match(/^\+.*\.Printf\(/gm) || []).length,
+        namespaces: [...diff.matchAll(/^\+var \w+ = logger\.New\("([^"]+)"\)/gm)].map(m => m[1]),
+      },
       grid: {
         files: files.length,
         declared: count("bc"),

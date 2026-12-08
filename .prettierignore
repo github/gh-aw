@@ -11,6 +11,11 @@ build/
 *.min.js
 
 # Generated files
+.cracktro/
+.github/skills/brand-guidelines-research/registry.js
+docs/public/cracktro/runtime.js
+docs/public/cracktro/runtime.d.ts
+docs/public/cracktro/pdf.js
 *.lock.yml
 schemas/audit.schema.json
 schemas/logs.schema.json

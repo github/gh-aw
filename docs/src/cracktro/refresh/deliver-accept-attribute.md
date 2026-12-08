@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "Deliver · Accept · A
 
 # Refresh "Deliver · Accept · Attribute"
 
-Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`. This slide is the excerpt of From Delivery to Value: run that plan's helper first (`refresh/from-delivery-to-value.md`, section 4) and reuse `$TMPDIR/dtv.json`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`. This slide is the excerpt of From Delivery to Value: run that plan's helper first (`refresh/from-delivery-to-value.md`, section 4) and reuse `$TMPDIR/dtv.json`.
 
 ## Workflows mined
 
@@ -34,7 +34,7 @@ Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/
 ## 4. Queries
 
 ```bash
-. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
+. docs/src/cracktro/refresh/repo.sh   # sets $REPO from context
 jq -c '.windows[] | select(.label == "Sep 28") | {delivered: .delivered[0][0:16], accepted: .first[0:16], parent: .before, samples, end, survival}' "$TMPDIR/dtv.json"
 jq -r '.merges[].merged' "$TMPDIR/dtv.json"
 gh api repos/$REPO/pulls/63949 --jq '{title, labels: [.labels[].name], additions, deletions, changed_files, created_at, merged_at, by: .merged_by.type}'

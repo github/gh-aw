@@ -1,0 +1,102 @@
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// https://github.com/githubnext/cracktro/releases/tag/v0.1.0
+const REVISION = "6f0d77b35ff95608bc25e9cbdce102a7bff77b2f";
+const SHA256 = "c3cf32d40dd6a744782fb34ff2ec1ccaab00e1afc24b82649189e03f0fd49a77";
+const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISION}`;
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const WORKFLOW_SKILL = join(ROOT, ".pi/skills/cracktro");
+const RUNTIME = ["runtime.js", "runtime.d.ts", "pdf.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"];
+const REQUIRED = [
+  "SKILL.md",
+  "LICENSE",
+  ...RUNTIME.map(file => `engine/${file}`),
+  "build/integration.js",
+  "build/slides.js",
+  "build/voiceFingerprint.js",
+  "tts/voices/host.flac",
+  "tts/voices/builder.flac",
+  "refresh/repo.mjs",
+  "refresh/repo.sh",
+];
+
+// Publish only complete directories. Use immutable paths rather than a mutable symlink,
+// so concurrent readers and builds on different pins cannot select each other's files.
+export function stageRelease(cache, revision, fill, files = REQUIRED) {
+  const release = join(cache, revision);
+  const complete = () => existsSync(join(release, ".complete")) && files.every(file => existsSync(join(release, file)));
+  if (!existsSync(release)) {
+    mkdirSync(cache, { recursive: true });
+    const staging = mkdtempSync(join(cache, ".staging-"));
+    try {
+      fill(staging);
+      if (!files.every(file => existsSync(join(staging, file)))) throw new Error(`Cracktro ${revision} did not stage all required files`);
+      writeFileSync(join(staging, ".complete"), "");
+      try {
+        renameSync(staging, release);
+      } catch (error) {
+        if (!complete()) throw error;
+      }
+    } finally {
+      rmSync(staging, { recursive: true, force: true });
+    }
+  }
+  if (!complete()) throw new Error(`Cracktro cache is incomplete; remove ${release} and rerun preparation`);
+  return release;
+}
+
+export function ensureCracktro() {
+  return stageRelease(join(ROOT, ".cracktro"), REVISION, staging => {
+    const archive = join(staging, "cracktro.tar.gz");
+    execFileSync("curl", ["--disable", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--max-time", "120", "--output", archive, ARCHIVE]);
+    if (createHash("sha256").update(readFileSync(archive)).digest("hex") !== SHA256) throw new Error(`Cracktro archive checksum mismatch: ${ARCHIVE}`);
+    execFileSync("tar", ["-xzf", archive, "-C", staging, "--strip-components=3", `cracktro-${REVISION}/skills/cracktro`]);
+    rmSync(archive);
+  });
+}
+
+export function refreshSkill() {
+  if (!process.env.GH_AW_WORKFLOW_ID_SANITIZED) return ensureCracktro();
+  if (!existsSync(join(WORKFLOW_SKILL, "SKILL.md"))) throw new Error(`The workflow did not restore Cracktro to ${WORKFLOW_SKILL}`);
+  return WORKFLOW_SKILL;
+}
+
+export function prepareCracktro(skill = ensureCracktro(), deck = join(ROOT, "docs/public/cracktro")) {
+  for (const [source, target] of [...RUNTIME.map(file => [`engine/${file}`, file]), ["LICENSE", "cracktro-LICENSE.txt"]]) {
+    const dest = join(deck, target);
+    mkdirSync(dirname(dest), { recursive: true });
+    const partial = `${dest}.${process.pid}-${randomBytes(6).toString("hex")}.partial`;
+    try {
+      copyFileSync(join(skill, source), partial);
+      renameSync(partial, dest);
+    } finally {
+      rmSync(partial, { force: true });
+    }
+  }
+}
+
+if (process.argv[1] && existsSync(process.argv[1]) && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  const [command, ...args] = process.argv.slice(2);
+  if (command === undefined) prepareCracktro();
+  else if (command === "--workflow-runtime" && !args.length) prepareCracktro(WORKFLOW_SKILL);
+  else if (command === "--refresh-skill" && !args.length) console.log(refreshSkill());
+  else if (command === "--tool" && args[0]) {
+    const tools = new Map([
+      ["perf", "perf/perf.mjs"],
+      ["test-perf", "perf/perf.test.mjs"],
+      ["voice", "tts/voice.mjs"],
+      ["story", "story/check.mjs"],
+      ["evidence", "refresh/evidence.mjs"],
+    ]);
+    const entry = tools.get(args[0]);
+    if (!entry) throw new Error(`Unknown Cracktro tool: ${args[0]}`);
+    const skill = refreshSkill();
+    if (args[0] === "perf" || args[0] === "test-perf") prepareCracktro(skill);
+    const nodeArgs = args[0] === "test-perf" ? ["--test"] : [];
+    execFileSync(process.execPath, [...nodeArgs, join(skill, entry), ...args.slice(1)], { cwd: ROOT, stdio: "inherit" });
+  } else throw new Error("Use prepare_cracktro.mjs [--workflow-runtime | --refresh-skill | --tool TOOL [ARGS...]]");
+}

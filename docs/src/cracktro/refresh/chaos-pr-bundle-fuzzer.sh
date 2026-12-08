@@ -4,7 +4,7 @@
 # PR titles are untrusted: they are read only by the jq strategy regexes below and never emitted.
 # The output holds numbers, dates and fixed strategy keys only.
 set -euo pipefail
-. "$(dirname "${BASH_SOURCE[0]}")/../../../../.github/skills/cracktro/refresh/repo.sh" # REPO from context (env, gh, origin)
+. "$(dirname "${BASH_SOURCE[0]}")/./repo.sh" # REPO from context (env, gh, origin)
 END="${1:-$(date -u +%F)}"
 WF="chaos-pr-bundle-fuzzer.lock.yml"
 # Merge date of the PR that cut the cadence from every 4 hours to every 7 days.

@@ -38,7 +38,7 @@ Recompute the milestone dates and daily commit counts from git, then patch `deck
 Run from a full clone (tags fetched: `git fetch --tags origin`).
 
 ```bash
-. .github/skills/cracktro/refresh/repo.sh
+. docs/src/cracktro/refresh/repo.sh
 git log --reverse --format=%ad --date=short | head -1                                    # first commit
 git log --diff-filter=A --format=%ad --date=short -- docs/astro.config.mjs | tail -1     # docs site
 for t in v0.0.21 v0.10.0 v0.20.0 v0.30.0 v0.40.0 v0.50.0 v1.0.0; do

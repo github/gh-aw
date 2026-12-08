@@ -4,7 +4,7 @@
 // Needs an authenticated `gh`; makes only read queries.
 import { execFileSync } from "node:child_process";
 
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const END = process.argv[2] || new Date().toISOString().slice(0, 10);
 const gh = args => JSON.parse(execFileSync("gh", args, { encoding: "utf8", maxBuffer: 1 << 28 }));
@@ -15,7 +15,20 @@ const median = a => {
 };
 
 // 1. Daily report issues. The search tokenises the emoji and matches bodies, so filter on the title.
-const issues = gh(["issue", "list", "-R", REPO, "--state", "all", "--limit", "1000", "--search", `"Multi-Device" in:title created:<=${END}`, "--json", "number,title,createdAt,closedAt,state,stateReason,assignees,closedByPullRequestsReferences"])
+const issues = gh([
+  "issue",
+  "list",
+  "-R",
+  REPO,
+  "--state",
+  "all",
+  "--limit",
+  "1000",
+  "--search",
+  `"Multi-Device" in:title created:<=${END}`,
+  "--json",
+  "number,title,createdAt,closedAt,state,stateReason,assignees,closedByPullRequestsReferences",
+])
   .filter(i => /^🔍 Multi-Device Doc/.test(i.title))
   .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 

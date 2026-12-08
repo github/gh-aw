@@ -33092,7 +33092,7 @@
       `<circle class="hero" r="11" cx="${pts[0][0]}" cy="${pts[0][1]}"/>`;
     const path = trail.querySelector("path"),
       hero = trail.querySelector(".hero");
-    const open = () => document.querySelector(".wzb")?.click();
+    const open = () => document.querySelector('button[aria-keyshortcuts="W"]')?.click();
     const go = h("button", { class: "cyo-go", type: "button", title: "Open the wizard (W)", onclick: e => (e.stopPropagation(), open()) }, "Open the book", h("kbd", {}, "W"));
     const root = h(
       "div",

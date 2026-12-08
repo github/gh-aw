@@ -82,7 +82,7 @@ If the new numbers are lower than the baseline, suspect the query first: the com
 2. **Months:** replace `MONTHS` (short month names), rescale `BH` to the largest `picked`, and move or drop the token bracket.
 3. **Sources:** if the top prefixes change, update the five pill labels.
 4. **Caption and notes:** update the snapshot, both windows and every measured number. Keep "MEASURED ·", "loop illustrative", and "…are illustrative and simplified." so the notes still match `/illustrative|synthetic|simulated/i`.
-5. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "Issue Monster slide" Exception bullet. Do not change other bullets.
+5. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "Issue Monster slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

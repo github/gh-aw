@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "Skills in review" slid
 
 # Refresh "Skills in review"
 
-Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 
@@ -60,7 +60,7 @@ node docs/src/cracktro/refresh/skills-in-review.mjs 2026-05-04 END > /tmp/sir.js
 OTel skill events (downloads artifacts; stops at the local storage limit, ~430 runs):
 
 ```bash
-. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
+. docs/src/cracktro/refresh/repo.sh   # sets $REPO from context
 gh aw logs mattpocock-skills-reviewer --repo "$REPO" --start-date S --end-date E -c 600 --json -o /tmp/sirlogs/out > /tmp/sirlogs/runs.json
 cd /tmp/sirlogs/out
 ls -d run-*/usage/aw_session.jsonl | wc -l                                   # run sessions (419)

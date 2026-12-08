@@ -41,7 +41,7 @@ Recompute with `instructions-janitor.sh` (gh and jq) plus the latest janitor pul
 ## 4. Queries
 
 ```bash
-. .github/skills/cracktro/refresh/repo.sh   # sets $REPO from context
+. docs/src/cracktro/refresh/repo.sh   # sets $REPO from context
 docs/src/cracktro/refresh/instructions-janitor.sh 2026-12-03 > "$TMPDIR/ij.json"
 gh pr view "$(jq .latest.number "$TMPDIR/ij.json")" -R "$REPO" --json body --jq .body   # read the before → after table
 python3 scripts/check-instruction-prefixes.py .github/aw/*.md; ls .github/aw/*.md | wc -l     # exit 0 = all files pass
@@ -69,7 +69,7 @@ Baseline (end 2026-12-03, snapshot 3 Dec 2026):
 
 1. **Data:** set `FILES`, `RUN`, `MONTH`, `MS` and `TOT`. Format numbers with commas.
 2. **Caption and notes:** update the window, latest run date, snapshot and numbers. Keep "daily loop illustrative" in the caption and "illustrative" in the notes so they still match `/illustrative|synthetic|simulated/i`.
-3. **`.github/skills/cracktro/content-rules.md`:** update the numbers and dates in the "Instructions Janitor slide" Exception bullet. Do not change other bullets.
+3. **`docs/src/cracktro/content-rules.md`:** update the numbers and dates in the "Instructions Janitor slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

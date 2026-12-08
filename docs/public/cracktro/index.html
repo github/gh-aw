@@ -36,14 +36,14 @@
       pairing id is <sid>; P opens it in kiosk mode).
 
       DOM (after scripts run): `.stage` holds one `section.slide` per slide in
-      deck order; the visible one has class `active`. `.dots` holds one
-      `.drow` per band and one button per slide, `aria-label="Slide <N>"`; the
+      deck order; the visible one has class `active`. `.cr-dots` holds one
+      `.cr-drow` per band and one button per slide, `aria-label="Slide <N>"`; the
       current button has class `on`. Speaker notes: `aside#speaker-notes`.
       Band-header tiles carry `data-go="<index>"` (0-based). A slide's
-      `button.evb` (icon only, accessible name "Show evidence";
-      `.evb-slot` top right when set by the slide's `evidence` field) opens
-      `dialog.evd`, a bundled source excerpt (`mark.evd-l` highlighted lines,
-      `a.evd-src` pinned `?plain=1` permalink) that holds the slide until Esc
+      `button.cr-evb` (icon only, accessible name "Show evidence";
+      `.cr-evb-slot` top right when set by the slide's `evidence` field) opens
+      `dialog.cr-evd`, a bundled source excerpt (`mark.cr-evd-l` highlighted lines,
+      `a.cr-evd-src` pinned `?plain=1` permalink) that holds the slide until Esc
       or Close.
 
       Script API: `CracktroDeck.deck()` returns the running deck; `.list()`
@@ -59,7 +59,7 @@
       digits+Enter = jump to slide N; U = up to column head; / = search
       (matches headings, summaries, keywords, notes); G = slide map;
       Ctrl+3 = break timer on/off (also the slide map's Break timer button and row,
-      and the kiosk dock's .tmb button; kiosk mode keeps running under it);
+      and the kiosk dock's .cr-tmb button; kiosk mode keeps running under it);
       N = speaker notes; C = captions; V = voice; K = kiosk; P = presenter
       window (kiosk); H/Shift+H = pause or resume/reset the presenter window's
       elapsed time; M = sound;
@@ -67,11 +67,11 @@
       leaves it too, and B then resumes it at the same slide and in-slide step;
       T/Shift+T = next/previous skin (look); `?skin=<name>` or `#<id>&skin=<name>`
       picks one, and <html data-skin> names the current one. Q or the dock's
-      .mob button = animations off/on (`?motion=0` turns them off;
+      Accessibility settings opens the low-vision reading view and animation
+      controls. Q toggles animations (`?motion=0` turns them off;
       <html class="motion-off"> while off). Ctrl+2 = draw mode (Ctrl+drag box,
       Ctrl+Shift+drag arrow); Ctrl+1 = zoom around the pointer (body .stage
-      transform; +/- or wheel = level); Ctrl+4 = spotlight (<body class="spotting">,
-      [/] or wheel = size); Esc leaves zoom and spotlight, then clears drawings.
+      transform; +/- or wheel = level); Esc exits zoom and clears its annotations.
 
       Content per slide: heading text in the slide, speaker notes (N), and
       kiosk captions (captions.js, keyed by slide id). Scripts: runtime.js is

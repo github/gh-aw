@@ -85,7 +85,7 @@ A non-zero `at_00_01` or `on_quarter_minutes` means the selection picked up a no
 
 1. **Data:** replace `HOURS` and `MINS`; check the bar and dot scales above. Re-derive each `SYN` cron; if one changed, update the table and its row in the notes.
 2. **Caption and notes:** update the snapshot date and every measured number (111, 45, 98). Keep "spike and plates illustrative" in the caption and "The spike is illustrative" / "illustrative All You Can Eat loop" in the notes so they still match `/illustrative|synthetic|simulated/i`.
-3. **`.github/skills/cracktro/content-rules.md`:** update the numbers and date in the "Fuzzy schedules slide" Exception bullet. Do not change other bullets.
+3. **`docs/src/cracktro/content-rules.md`:** update the numbers and date in the "Fuzzy schedules slide" Exception bullet. Do not change other bullets.
 
 ## 6. Validation
 

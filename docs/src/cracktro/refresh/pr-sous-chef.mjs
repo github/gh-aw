@@ -9,7 +9,7 @@ const iso = d => new Date(d).toISOString().slice(0, 10);
 const [, , a, b] = process.argv;
 const start = a || "2026-05-13";
 const end = b || iso(Date.now() - DAY);
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 const REPO = repo(); // from context (env, gh, origin)
 const MARK = `gh-aw-workflow-call-id: ${REPO}/pr-sous-chef`;
 const BOTS = new Set(["gh-aw-bot", "github-actions"]);
@@ -37,17 +37,18 @@ const search = (q, after) => {
 // PRs whose comments carry the Sous Chef marker, partitioned by PR creation date (7-day windows stay below the 1,000-result search cap)
 const prs = new Map();
 if (process.env.IN) for (const n of JSON.parse((await import("node:fs")).readFileSync(process.env.IN, "utf8"))) prs.set(n.number, n);
-else for (let t = Date.parse("2026-05-01"); t <= Date.parse(end); t += 7 * DAY) {
-  const w = `${iso(t)}..${iso(Math.min(t + 6 * DAY, Date.parse(end)))}`;
-  let after = null;
-  do {
-    const s = search(`repo:${REPO} is:pr "${MARK}" in:comments created:${w}`, after);
-    if (s.issueCount >= 1000) throw new Error(`window ${w} hits the search cap`);
-    for (const n of s.nodes) if (n.number) prs.set(n.number, n);
-    after = s.pageInfo.hasNextPage ? s.pageInfo.endCursor : null;
-  } while (after);
-  process.stderr.write(`${w}: ${prs.size}\n`);
-}
+else
+  for (let t = Date.parse("2026-05-01"); t <= Date.parse(end); t += 7 * DAY) {
+    const w = `${iso(t)}..${iso(Math.min(t + 6 * DAY, Date.parse(end)))}`;
+    let after = null;
+    do {
+      const s = search(`repo:${REPO} is:pr "${MARK}" in:comments created:${w}`, after);
+      if (s.issueCount >= 1000) throw new Error(`window ${w} hits the search cap`);
+      for (const n of s.nodes) if (n.number) prs.set(n.number, n);
+      after = s.pageInfo.hasNextPage ? s.pageInfo.endCursor : null;
+    } while (after);
+    process.stderr.write(`${w}: ${prs.size}\n`);
+  }
 if (process.env.RAW && !process.env.IN) (await import("node:fs")).writeFileSync(process.env.RAW, JSON.stringify([...prs.values()]));
 
 const inWin = c => c.createdAt.slice(0, 10) >= start && c.createdAt.slice(0, 10) <= end;
@@ -97,8 +98,7 @@ for (const p of prs.values()) {
     if (/"kind":\s*"ci-follow-up"|Sous-chef ci-follow-up:/.test(body)) out.ciFollowUps++;
     if (body.includes(PREP)) {
       out.prepLists++;
-      for (const l of body.split("\n").filter(l => /^\d+\. /.test(l)))
-        out.prepItems[/^\d+\. Update this branch/.test(l) ? "branch" : /^\d+\. Review \(/.test(l) ? "review" : /^\d+\. Fix failing check/.test(l) ? "check" : "other"]++;
+      for (const l of body.split("\n").filter(l => /^\d+\. /.test(l))) out.prepItems[/^\d+\. Update this branch/.test(l) ? "branch" : /^\d+\. Review \(/.test(l) ? "review" : /^\d+\. Fix failing check/.test(l) ? "check" : "other"]++;
     }
     // answered: the Copilot coding agent (copilot-swe-agent) comments after this nudge and before the next one
     const next = nudges[i + 1]?.createdAt || "9999";

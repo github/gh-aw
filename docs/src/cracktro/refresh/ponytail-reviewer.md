@@ -5,7 +5,7 @@ description: Recompute the measured data on the cracktro "Ponytail Reviewer" sli
 
 # Refresh "Ponytail Reviewer"
 
-Load `.github/skills/cracktro/SKILL.md` first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
+Load the installed Cracktro skill first. Never read `docs/public/cracktro/deck.js` whole; `grep -n`, then `view_range`.
 
 ## Workflows mined
 

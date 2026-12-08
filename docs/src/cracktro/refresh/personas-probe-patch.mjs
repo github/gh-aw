@@ -4,7 +4,7 @@
 // Needs an authenticated `gh` and a checkout of the repository; makes only read queries.
 import { execFileSync } from "node:child_process";
 
-import { repo } from "../../../../.github/skills/cracktro/refresh/repo.mjs";
+import { repo } from "./repo.mjs";
 if (process.argv.length > 2) throw new Error("The historical snapshot is fixed at 2026-11-15; no date argument is accepted.");
 const END = "2026-11-15";
 const WORKFLOW_REV = "85e84e1b1056fa0aab725ac0f88270c95d3f47ed";

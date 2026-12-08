@@ -1,7 +1,12 @@
 import { test, expect, type Page } from "@playwright/test";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } from "../../.github/skills/cracktro/build/slides.js";
-import { readVoiceFingerprint } from "../../.github/skills/cracktro/build/voiceFingerprint.js";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { ensureCracktro } from "../../.github/scripts/prepare_cracktro.mjs";
+
+const cracktro = pathToFileURL(join(ensureCracktro(), "build/"));
+const { captionHash, injectSlideMetadata, loadSlides, parseSlides, renderCaptions, serializeJsonLd, slideParts } = await import(new URL("slides.js", cracktro).href);
+const { readVoiceFingerprint } = await import(new URL("voiceFingerprint.js", cracktro).href);
 
 // The ordered slide list lives in docs/src/cracktro/slides.md; a slide's number is its position, its link the stable #id.
 const SLIDES = loadSlides();
@@ -18,7 +23,7 @@ const slideNo = (heading: string) => {
 };
 const slideId = (heading: string) => SLIDES[slideNo(heading) - 1].id;
 // the current slide is the active dot of the slide mini-map (the deck shows no slide counter)
-const CURRENT = '.dots button.on[aria-label^="Slide "]';
+const CURRENT = '.cr-dots button.on[aria-label^="Slide "]';
 const at = (n: number) => `Slide ${n}`;
 const SECURITY = slideNo("Security");
 const HANDOFFS = slideNo("Event-driven Hand-offs");
@@ -40,7 +45,7 @@ test("presents the slides listed in slides.md in bands without the removed secti
     await page.getByRole("button", { name: `Slide ${index + 1}`, exact: true }).click();
     await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(index + 1));
     await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText(heading);
-    await expect(page.locator(".notes .cue")).toHaveText([/^What: \S/, /^Why: \S/, /^When: \S/]);
+    await expect(page.locator(".cr-notes .cue")).toHaveText([/^What: \S/, /^Why: \S/, /^When: \S/]);
     await page.evaluate(() => new Promise(requestAnimationFrame));
   }
   expect(errors).toEqual([]);
@@ -50,10 +55,10 @@ test("preserves navigation, slide links, speaker notes, and sound controls", asy
   await page.goto(`/gh-aw/cracktro/#${HANDOFFS}`);
   await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(HANDOFFS));
   await page.keyboard.press("n");
-  await expect(page.locator(".notes")).toBeVisible();
-  await expect(page.locator(".notes")).toContainText("LabelOps");
+  await expect(page.locator(".cr-notes")).toBeVisible();
+  await expect(page.locator(".cr-notes")).toContainText("LabelOps");
   await page.keyboard.press("n");
-  await expect(page.locator(".notes")).toBeHidden();
+  await expect(page.locator(".cr-notes")).toBeHidden();
 
   await page.getByRole("button", { name: "Toggle sound (M)", exact: true }).click();
   expect(await page.evaluate(() => localStorage.getItem("aw-mute"))).toBe("1");
@@ -79,9 +84,9 @@ test("preserves navigation, slide links, speaker notes, and sound controls", asy
 test("keeps the arrow cursor across controls, dialogs, drawing, and idle kiosk mode", async ({ page }) => {
   await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
   await expect(page.locator(".slide.active")).toHaveCSS("cursor", "default");
-  await expect(page.locator(".snd")).toHaveCSS("cursor", "default");
+  await expect(page.locator(".cr-snd")).toHaveCSS("cursor", "default");
   await page.getByRole("button", { name: "Draw arrows", exact: true }).click();
-  await expect(page.locator(".ink-pad")).toHaveCSS("cursor", "default");
+  await expect(page.locator(".cr-ink-pad")).toHaveCSS("cursor", "default");
   await page.keyboard.press("Control+2");
   await page.getByRole("button", { name: "Search slides (/)", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "Search slides" })).toHaveCSS("cursor", "default");
@@ -134,7 +139,7 @@ test("keeps speaker notes and compact toolbar controls usable on a phone", async
   await toggle.click();
   const notes = page.getByRole("complementary", { name: "Speaker notes" });
   await expect(notes).toBeVisible();
-  const boxes = await page.locator(".arrows button, .ntb, .smb, .fzb, .snd, .vnb.on").evaluateAll(els =>
+  const boxes = await page.locator(".cr-arrows button, .cr-ntb, .cr-smb, .cr-fzb, .cr-snd, .cr-vnb.on").evaluateAll(els =>
     els.map(el => {
       const { x, y, width, height } = el.getBoundingClientRect();
       return { x, y, width, height };
@@ -172,7 +177,7 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   await expect(dialog).toBeHidden();
 
   // the search button sits just left of the sound toggle
-  const [search, sound] = await Promise.all([page.locator(".fzb").boundingBox(), page.locator(".snd").boundingBox()]);
+  const [search, sound] = await Promise.all([page.locator(".cr-fzb").boundingBox(), page.locator(".cr-snd").boundingBox()]);
   expect(search!.x + search!.width).toBeLessThanOrEqual(sound!.x);
   expect(Math.abs(search!.y - sound!.y)).toBeLessThan(1);
 
@@ -183,7 +188,7 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   await expect(options).toHaveCount(TOTAL);
   await input.fill("nothng steal");
   await expect(options.first()).toContainText("Nothing to steal");
-  await expect(options.first().locator(".fz-t mark")).toHaveText(["Nothing", "steal"]);
+  await expect(options.first().locator(".cr-fz-t mark")).toHaveText(["Nothing", "steal"]);
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   await expect(count).toHaveAttribute("aria-label", at(slideNo("Nothing to steal")));
@@ -204,8 +209,8 @@ test("fuzzy-searches slide titles, keywords, summaries and text from the dock's 
   // slides.md keywords match even when the slide never shows the word, and the matched keyword is displayed
   await input.fill("dogfooding");
   await expect(options).toHaveCount(1);
-  await expect(options.first().locator(".fz-t")).toContainText("AW factory");
-  await expect(options.first().locator(".fz-k mark")).toHaveText("dogfooding");
+  await expect(options.first().locator(".cr-fz-t")).toContainText("AW factory");
+  await expect(options.first().locator(".cr-fz-k mark")).toHaveText("dogfooding");
   await input.fill("no such slide qqqzzz");
   await expect(options).toHaveCount(0);
   await expect(dialog).toContainText("No slides match");
@@ -230,10 +235,10 @@ test("jumps to any slide from the dock's full-screen slide map", async ({ page }
   const count = page.locator(CURRENT);
   const dialog = page.getByRole("dialog", { name: "Slide map" });
   const tiles = dialog.getByRole("button", { name: /^Go to slide \d+:/ });
-  const button = page.getByRole("button", { name: "Slide map (G)", exact: true });
+  const button = page.getByRole("button", { name: "Slide map", exact: true });
   await page.goto("/gh-aw/cracktro/#3");
   await expect(dialog).toBeHidden();
-  await expect(button).toHaveAttribute("title", "Slide map (G)");
+  await expect(button).toHaveAttribute("aria-keyshortcuts", "G");
 
   // the map lists every slide, marks and focuses the current one, and a click jumps there
   await button.click();
@@ -311,7 +316,7 @@ test("moves down to the start of the next band and up keeping the horizontal pos
 
 test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared", async ({ page }) => {
   await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
-  const ink = page.locator(".slide.active .ink g");
+  const ink = page.locator(".slide.active .cr-ink g");
   const clear = page.getByRole("button", { name: "Clear drawings", exact: true });
   const stage = (await page.locator(".stage").boundingBox())!;
   const at = (fx: number, fy: number) => [stage.x + stage.width * fx, stage.y + stage.height * fy] as const;
@@ -354,36 +359,23 @@ test("draws ZoomIt-style arrows and boxes that stay on their slide until cleared
   await expect(clear).toBeHidden();
 });
 
-test("moves a spotlight and zooms around the pointer, leaving both on Escape before clearing drawings", async ({ page }) => {
-  await page.goto(`/gh-aw/cracktro/#${slideId("Security")}`);
-  const body = page.locator("body"),
-    spot = page.locator(".spot"),
-    stage = page.locator(".stage"),
-    ink = page.locator(".slide.active .ink g");
+test("zooms around the pointer and clears zoom annotations when Escape exits zoom", async ({ page }) => {
+  await page.goto(`/gh-aw/cracktro/?motion=0#${slideId("Security")}`);
+  const stage = page.locator(".stage"),
+    zoom = page.getByRole("button", { name: "Zoom", exact: true }),
+    ink = page.locator(".slide.active .cr-ink g");
+  const fittedStyle = await stage.getAttribute("style");
   const box = (await stage.boundingBox())!;
   const at = (fx: number, fy: number) => [box.x + box.width * fx, box.y + box.height * fy] as const;
-  const v = (name: string) => spot.evaluate((el, n) => parseFloat((el as HTMLElement).style.getPropertyValue(n)), name);
-  // the spotlight follows the pointer and the wheel resizes it
-  await page.mouse.move(...at(0.3, 0.4));
-  await page.getByRole("button", { name: "Spotlight", exact: true }).click();
-  await expect(body).toHaveClass(/\bspotting\b/);
-  await page.mouse.move(...at(0.5, 0.5));
-  expect(Math.abs((await v("--spx")) - at(0.5, 0.5)[0])).toBeLessThan(2);
-  const r = await v("--spr");
-  await page.mouse.wheel(0, -100);
-  expect(await v("--spr")).toBeGreaterThan(r);
-  await page.keyboard.press("[");
-  await page.keyboard.press("[");
-  expect(await v("--spr")).toBeLessThan(r);
   // Ctrl+1 zooms about the point under the pointer; + steps in, the wheel steps out
   await page.mouse.move(...at(0.25, 0.3));
   await page.keyboard.press("Control+1");
-  await expect(page.getByRole("button", { name: "Zoom", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(zoom).toHaveAttribute("aria-pressed", "true");
   await expect(stage).toHaveAttribute("style", /translate\(4[78]\d(\.\d+)?px, 3[12]\d(\.\d+)?px\) scale\(2\)/);
   await page.keyboard.press("=");
   await expect(stage).toHaveAttribute("style", /\) scale\(2\.5\)/);
   await page.mouse.wheel(0, 100);
-  await expect(stage).not.toHaveAttribute("style", /\) scale\(2\.5\)/);
+  await expect(stage).toHaveAttribute("style", /\) scale\(2\.217\)/);
   // ZoomIt-style panning keeps the slide point under the pointer, so a Ctrl+drag
   // starting where (600,300) sits unzoomed draws from (600,300) while zoomed
   const [sx, sy] = at(600 / 1920, 300 / 1080);
@@ -393,29 +385,22 @@ test("moves a spotlight and zooms around the pointer, leaving both on Escape bef
   await page.mouse.move(sx + 60, sy + 40, { steps: 4 });
   await page.mouse.up();
   await page.keyboard.up("Control");
+  await expect(ink).toHaveCount(1);
   const [l, t] = ((await ink.last().locator("path").last().getAttribute("d")) || "").match(/[\d.]+/g)!.map(Number);
   expect(Math.abs(l - 600) + Math.abs(t - 300)).toBeLessThan(4);
-  // Escape leaves the spotlight and zoom, keeping the drawing; the next one clears it
   await page.keyboard.press("Escape");
-  await expect(body).not.toHaveClass(/\bspotting\b/);
-  await expect(stage).not.toHaveAttribute("style", /\) scale\(/);
-  await expect(ink).toHaveCount(1);
-  await page.keyboard.press("Escape");
+  await expect(zoom).toHaveAttribute("aria-pressed", "false");
+  await expect(stage).toHaveAttribute("style", fittedStyle!);
   await expect(ink).toHaveCount(0);
-  // Ctrl+4 toggles the spotlight (Ctrl+3 is the break timer, as in ZoomIt)
-  await page.keyboard.press("Control+4");
-  await expect(body).toHaveClass(/\bspotting\b/);
-  await page.keyboard.press("Control+4");
-  await expect(body).not.toHaveClass(/\bspotting\b/);
 });
 
 test("gives every navigation button a keyboard shortcut", async ({ page }) => {
   const count = page.locator(CURRENT);
   await page.goto("/gh-aw/cracktro/#3");
-  for (const name of ["First slide of the band", "Previous band", "Previous slide", "Next slide", "Next band", "Slide map (G)", "Search slides (/)", "Toggle sound (M)"])
+  for (const name of ["First slide of the band", "Previous band", "Previous slide", "Next slide", "Next band", "Slide map", "Search slides (/)", "Toggle sound (M)"])
     await expect(page.getByRole("button", { name, exact: true })).toHaveAttribute("aria-keyshortcuts", /\S/);
   // every button (chrome, map tiles, header tiles, in-slide controls) has a title naming its shortcut
-  const untitled = await page.locator("button:not(.vnb), [data-go]").evaluateAll(els => els.filter(el => !/\(.+\)/.test(el.getAttribute("title") || "")).map(el => el.className));
+  const untitled = await page.locator("button:not(.cr-vnb, .cracktro-reader button), [data-go]").evaluateAll(els => els.filter(el => !/\(.+\)/.test(el.getAttribute("title") || "")).map(el => el.className));
   expect(untitled).toEqual([]);
   // Shift+Down switches bands even on a column head, landing on the next band's first slide; Shift+Up returns to where it started
   await page.keyboard.press("Shift+ArrowDown");
@@ -449,11 +434,11 @@ test("hangs CI reuse below workflow anatomy", async ({ page }) => {
   await expect(page.locator(".slide.active").getByRole("heading").first()).toHaveText("Reuse your CI");
   await page.keyboard.press("ArrowUp");
   await expect(count).toHaveAttribute("aria-label", at(parent));
-  await page.locator(".vnb").click();
+  await page.locator(".cr-vnb").click();
   await expect(count).toHaveAttribute("aria-label", at(child));
   await page.getByRole("button", { name: "Back to the pattern", exact: true }).click();
   await expect(count).toHaveAttribute("aria-label", at(parent));
-  await page.getByRole("button", { name: "Slide map (G)", exact: true }).click();
+  await page.getByRole("button", { name: "Slide map", exact: true }).click();
   const kids = page.getByRole("group", { name: "Anatomy of a workflow examples", exact: true });
   await expect(kids.getByRole("button", { name: new RegExp(`^Go to slide ${child}:`) })).toBeVisible();
 });
@@ -467,7 +452,7 @@ test("keeps the CI reuse workflow inside its code panel", async ({ page }) => {
 
 test("walks a pattern's column of examples with up/down and hints at it from the toolbar", async ({ page }) => {
   const count = page.locator(CURRENT);
-  const vnb = page.locator(".vnb");
+  const vnb = page.locator(".cr-vnb");
   const head = slideNo("Daily Improvers");
   const first = slideNo("Repo Assist");
   const last = slideNo("Go Fan");
@@ -580,8 +565,8 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
         return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
       })
     );
-  const arrowBoxes = await rects(".arrows button");
-  const toolBoxes = await rects(".ntb, .smb, .fzb, .snd");
+  const arrowBoxes = await rects(".cr-arrows button");
+  const toolBoxes = await rects(".cr-ntb, .cr-smb, .cr-fzb, .cr-snd");
   expect(arrowBoxes).toHaveLength(5);
   expect(toolBoxes).toHaveLength(4);
   for (let i = 1; i < 5; i++) expect(arrowBoxes[i].left).toBeGreaterThan(arrowBoxes[i - 1].right);
@@ -592,9 +577,9 @@ test("jumps between bands with the compact track buttons", async ({ page }) => {
   expect(Math.min(...arrowBoxes.map(b => b.top))).toBeGreaterThanOrEqual(Math.max(...toolBoxes.map(b => b.bottom)));
   // kiosk and the column button extend that row to the left, inside the screen and clear of every dock control and each other
   await page.goto(`/gh-aw/cracktro/#${slideNo("Daily Improvers")}`);
-  await expect(page.locator(".vnb")).toBeVisible();
+  await expect(page.locator(".cr-vnb")).toBeVisible();
   const raised = await page.evaluate(() =>
-    [".ksb", ".vnb", ".arrows button", ".ntb", ".smb", ".fzb", ".snd"]
+    [".cr-ksb", ".cr-vnb", ".cr-arrows button", ".cr-ntb", ".cr-smb", ".cr-fzb", ".cr-snd"]
       .flatMap(s => [...document.querySelectorAll(s)])
       .map(e => {
         const r = e.getBoundingClientRect();
@@ -613,7 +598,7 @@ test("animates the compact arrows into the right-aligned dock unless motion is r
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 600, height: 720 });
   await page.goto("/gh-aw/cracktro/#1");
-  const arrows = page.locator(".arrows");
+  const arrows = page.locator(".cr-arrows");
   const transition = () =>
     arrows.evaluate(el => {
       const cs = getComputedStyle(el);
@@ -621,7 +606,7 @@ test("animates the compact arrows into the right-aligned dock unless motion is r
       return props.includes("transform") ? cs.transitionDuration.split(", ")[props.indexOf("transform")] : "none";
     });
   await expect.poll(transition).toBe("0.45s");
-  await expect(page.locator(".snd")).toHaveCSS("transition-property", /bottom/);
+  await expect(page.locator(".cr-snd")).toHaveCSS("transition-property", /bottom/);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(transition).toBe("none");
 });
@@ -656,13 +641,13 @@ test.describe("compact navigation on touch screens", () => {
         fire("touchstart");
         prevented.push(fire("touchend"));
       }
-      return { prevented, seen, count: document.querySelector('.dots button.on[aria-label^="Slide "]')!.getAttribute("aria-label") };
+      return { prevented, seen, count: document.querySelector('.cr-dots button.on[aria-label^="Slide "]')!.getAttribute("aria-label") };
     });
     expect(result.prevented).toEqual([true, true]);
     expect(result.seen).toEqual([]);
     expect(result.count).toBe(at(1));
     await expect(count).toHaveAttribute("aria-label", at(1));
-    await expect(page.locator(".arrows")).toHaveCSS("touch-action", "manipulation");
+    await expect(page.locator(".cr-arrows")).toHaveCSS("touch-action", "manipulation");
   });
 
   test("never moves on a click, swipes between slides, opens band-header tiles on tap and pinches to the map", async ({ page }) => {
@@ -708,7 +693,7 @@ test.describe("compact navigation on touch screens", () => {
       el.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, touches: two(40), changedTouches: two(40) }));
       el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: two(40) }));
     });
-    await expect(page.locator("dialog.smp")).toBeVisible();
+    await expect(page.locator("dialog.cr-smp")).toBeVisible();
   });
 
   test("claims WebKit's two-finger pinch before the map opens, without blocking native zoom elsewhere", async ({ page }) => {
@@ -730,7 +715,7 @@ test.describe("compact navigation on touch screens", () => {
       const start = gesture("gesturestart");
       const beforeThreshold = send("touchmove", [touch(0, 70), touch(1, 250)]);
       const change = gesture("gesturechange");
-      const openedEarly = document.querySelector<HTMLDialogElement>("dialog.smp")!.open;
+      const openedEarly = document.querySelector<HTMLDialogElement>("dialog.cr-smp")!.open;
       send("touchcancel", []);
       const afterCancel = gesture("gesturechange");
       const mixed = send("touchstart", [touch(0, 60, input), pair[1]]);
@@ -742,7 +727,7 @@ test.describe("compact navigation on touch screens", () => {
       send("touchstart", pair);
       const inward = send("touchmove", [touch(0, 120), touch(1, 200)]);
       const afterOpen = send("touchmove", [touch(0, 130), touch(1, 190)]);
-      send("touchend", [], document.querySelector("dialog.smp")!);
+      send("touchend", [], document.querySelector("dialog.cr-smp")!);
       const afterEnd = gesture("gesturechange");
       return { first, second, start, beforeThreshold, change, openedEarly, afterCancel, mixed, zoomed, inward, afterOpen, afterEnd };
     });
@@ -760,13 +745,13 @@ test.describe("compact navigation on touch screens", () => {
       afterOpen: true,
       afterEnd: false,
     });
-    await expect(page.locator("dialog.smp")).toBeVisible();
+    await expect(page.locator("dialog.cr-smp")).toBeVisible();
   });
 
   test("dims the idle toolbar without swallowing the first tap or hiding keyboard focus", async ({ page }) => {
     const count = page.locator(CURRENT);
-    const arrows = page.locator(".arrows");
-    const sound = page.locator(".snd");
+    const arrows = page.locator(".cr-arrows");
+    const sound = page.locator(".cr-snd");
     await page.goto("/gh-aw/cracktro/#3");
     await expect(count).toHaveAttribute("aria-label", at(3));
     await expect(arrows).toHaveCSS("opacity", "1");
@@ -794,7 +779,7 @@ test("draws edge to edge on phones and keeps the wide-screen dock opaque", async
   await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute("content", "black-translucent");
   // the dim only applies to the compact (phone) toolbar
   await page.evaluate(() => document.body.classList.add("nav-idle"));
-  await expect(page.locator(".snd")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".cr-snd")).toHaveCSS("opacity", "1");
 });
 
 test("gives button clicks subtle feedback without doubling navigation sounds", async ({ page }) => {
@@ -862,7 +847,7 @@ test("walks the choose-your-own-workflow wizard from the dock to a generated pro
   const errors: string[] = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(`/gh-aw/cracktro/#${SLIDES[0].id}`);
-  await expect(page.locator(".wzb")).toHaveAttribute("title", /\(W\)/);
+  await expect(page.locator(".cr-wzb")).toHaveAttribute("title", /\(W\)/);
   await page.keyboard.press("w");
   const dlg = page.locator("dialog.wz");
   await expect(dlg).toBeVisible();
@@ -896,7 +881,22 @@ test("ships local assets with the docs and links to the talk from the footer", a
   await page.locator(".site-footer").getByRole("link", { name: "Interactive talk", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/gh-aw/cracktro/#${SLIDES[0].id}$`));
 
-  const assets = ["runtime.js", "captions.js", "voice/index.js", "voice/finale.webm", "wizard-data.js", "wizard.js", "deck.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "../fonts/MonaSansVF.woff2"];
+  const assets = [
+    "runtime.js",
+    "pdf.js",
+    "cracktro-LICENSE.txt",
+    "captions.js",
+    "voice/index.js",
+    "voice/finale.webm",
+    "wizard-data.js",
+    "wizard.js",
+    "deck.js",
+    "fonts/MonaspaceNeonVF.woff",
+    "fonts/Monaspace-LICENSE.txt",
+    "../fonts/MonaSansVF.woff2",
+    "assets/avatars/mona.jpg",
+    "assets/avatars/ducky.jpg",
+  ];
   for (const asset of assets) {
     const response = await request.get(`/gh-aw/cracktro/${asset}`);
     expect(response.ok(), asset).toBe(true);
@@ -909,33 +909,51 @@ test("ships local assets with the docs and links to the talk from the footer", a
 
 test("generates the kiosk closed captions from slides.md, in deck order, as one inert script", () => {
   const run = (source: string) => {
-    const scope: { CracktroCaptions?: { scripts: Record<string, string[]> } } = {};
+    const scope: { CracktroCaptions?: { scripts: Record<string, string[]>; reading: CracktroDeck.ReadingIndex } } = {};
     new Function("window", source)(scope);
-    return scope.CracktroCaptions!.scripts;
+    return scope.CracktroCaptions!;
   };
-  const scripts = run(renderCaptions(SLIDES));
+  const { scripts, reading } = run(renderCaptions(SLIDES));
   expect(Object.keys(scripts)).toEqual(SLIDES.map(slide => slide.id));
-  for (const slide of SLIDES) expect(scripts[slide.id], slide.id).toEqual(slide.captions);
+  for (const { id, heading, summary, captions } of SLIDES) {
+    expect(scripts[id], id).toEqual(captions);
+    expect(reading[id], id).toMatchObject({ heading, summary: summary.replace(/^Band header \([^)]*\):\s*/, "") });
+  }
   const hostile = parseSlides(["### A {#a}", "#### Summary", "First.", "#### Keywords", "k", "#### Captions", "- </script>\u2028x", '- `${x}` & "q"'].join("\n"));
   const source = renderCaptions(hostile);
   expect(source).not.toMatch(/<\/script|\u2028/);
-  expect(run(source)).toEqual({ a: ["</script>\u2028x", '`${x}` & "q"'] });
+  expect(run(source).scripts).toEqual({ a: ["</script>\u2028x", '`${x}` & "q"'] });
+});
+
+test("opens the release's reading view with the authored slide summary", async ({ page }) => {
+  const slide = SLIDES[0];
+  await page.goto(`/gh-aw/cracktro/#${slide.id}`);
+  await page.getByRole("button", { name: "Accessibility settings", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "Accessibility settings" }).getByRole("button", { name: "Low vision reading view" }).click();
+  const reader = page.getByRole("main", { name: "Low vision reading view" });
+  await expect(reader.getByRole("heading", { name: slide.heading, exact: true })).toBeFocused();
+  await expect(reader).toContainText(slide.summary);
+  await expect(page.locator(".stage")).toBeHidden();
+  await reader.getByRole("button", { name: "Back to stage" }).click();
+  await expect(reader).toBeHidden();
+  await expect(page.locator(".stage")).toBeVisible();
 });
 
 test("keeps the recorded voice track in sync with slides.md and voice.json", () => {
-  const voiceSetup = ".github/skills/cracktro/voice.md#setup-once-per-machine";
+  const voiceSetup = "https://github.com/githubnext/cracktro/blob/v0.1.0/skills/cracktro/voice.md#setup-once-per-machine";
   const voicePython = '--python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"';
   const scope: { CracktroVoice?: { config: string; slides: Record<string, [string, number]> } } = {};
   new Function("window", readFileSync(new URL("../public/cracktro/voice/index.js", import.meta.url), "utf8"))(scope);
   const voice = scope.CracktroVoice!;
-  // stale entries mean captions or voice.json changed; see .github/skills/cracktro/voice.md#setup-once-per-machine, then run:
-  // node .github/skills/cracktro/tts/voice.mjs build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
+  // Stale entries mean captions or voice.json changed; see the setup guide, then run:
+  // node .github/scripts/prepare_cracktro.mjs --tool voice build --python "${VOICE_VENV:?set VOICE_VENV to the existing trusted venv}/bin/python"
   // the persona reference clips define the cloned voices, so their bytes are part of the fingerprint
   const { refs, fingerprint } = readVoiceFingerprint();
   const missing = Object.values(refs)
     .filter(ref => ref.sha === "missing")
     .map(ref => ref.file);
-  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/skills/cracktro/tts/voice.mjs voices ${voicePython}`).toEqual([]);
+  expect(missing, `persona reference clips missing; see ${voiceSetup}; run: node .github/scripts/prepare_cracktro.mjs --tool voice voices ${voicePython}`).toEqual([]);
   expect(voice.config).toBe(fingerprint);
   expect(Object.keys(voice.slides)).toEqual(SLIDES.map(slide => slide.id));
   const files = readdirSync(new URL("../public/cracktro/voice/", import.meta.url)).sort();
@@ -983,7 +1001,7 @@ test("publishes a social card for link previews", async ({ page, request }) => {
 });
 
 // Show evidence panels in deck.js source order: [slide heading, panel title, pinned code-view permalink or generated-item
-// link, then a generated item's pinned source permalink]. Regenerate with .github/skills/cracktro/refresh/evidence.mjs
+// link, then a generated item's pinned source permalink]. Regenerate with prepare_cracktro.mjs --tool evidence.
 // (repin rewrites these permalinks; mine --apply adds item links).
 const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["GitHub Actions, in five steps", "A real plain Actions workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-local-settings-security.yml?plain=1#L6-L15"],
@@ -1280,7 +1298,7 @@ test("publishes synthetic examples without profile assets or private source refe
   await page.keyboard.press("n");
   for (const slide of SLIDES.flatMap((s, i) => (s.illustrative ? [i + 1] : []))) {
     await page.getByRole("button", { name: `Slide ${slide}`, exact: true }).click();
-    await expect(page.locator(".notes")).toContainText(/illustrative|synthetic|simulated/i);
+    await expect(page.locator(".cr-notes")).toContainText(/illustrative|synthetic|simulated/i);
   }
   expect(errors).toEqual([]);
   expect(externalRequests).toEqual([]);
@@ -1344,11 +1362,11 @@ test("each slide's Evidence button opens its bundled excerpt with a code-view pe
     await trigger.click();
     const panel = page.getByRole("dialog", { name: title });
     await expect(panel).toBeVisible();
-    await expect(panel.locator("mark.evd-l").first()).toBeVisible();
+    await expect(panel.locator("mark.cr-evd-l").first()).toBeVisible();
     await expect(panel.getByRole("link", { name: evidencePin(href).link })).toHaveAttribute("href", href);
     if (src) {
-      await expect(panel.locator(".evd-o")).toBeVisible();
-      await expect(panel.locator(".evd-gen").getByRole("link", { name: evidencePin(src).link })).toHaveAttribute("href", src);
+      await expect(panel.locator(".cr-evd-o")).toBeVisible();
+      await expect(panel.locator(".cr-evd-gen").getByRole("link", { name: evidencePin(src).link })).toHaveAttribute("href", src);
     }
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
@@ -1380,13 +1398,13 @@ test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excer
   await page.keyboard.press("Enter");
   const panel = page.getByRole("dialog", { name: "A real create-pull-request config" });
   await expect(panel).toBeVisible();
-  await expect(panel.locator(".evd-code")).toContainText("create-pull-request:");
-  await expect(panel.locator(".evd-code")).toContainText("protected-files: fallback-to-issue");
-  await expect(panel.locator("mark.evd-l")).toHaveText([/excluded-files:/, /\.lock\.yml/, /protected-files: fallback-to-issue/]);
+  await expect(panel.locator(".cr-evd-code")).toContainText("create-pull-request:");
+  await expect(panel.locator(".cr-evd-code")).toContainText("protected-files: fallback-to-issue");
+  await expect(panel.locator("mark.cr-evd-l")).toHaveText([/excluded-files:/, /\.lock\.yml/, /protected-files: fallback-to-issue/]);
   // Lines 6-8 of the excerpt (excluded-files, its lock-file glob, protected-files) are highlighted, wherever the pin puts them.
   const href = EVIDENCE_PERMALINKS.find(([heading]) => heading === "Patch to PR")![2];
   const pin = evidencePin(href);
-  expect(await panel.locator("mark.evd-l").evaluateAll(marks => marks.map(m => (m as HTMLElement).dataset.line))).toEqual([5, 6, 7].map(k => String(pin.first + k)));
+  expect(await panel.locator("mark.cr-evd-l").evaluateAll(marks => marks.map(m => (m as HTMLElement).dataset.line))).toEqual([5, 6, 7].map(k => String(pin.first + k)));
   const source = panel.getByRole("link", { name: pin.link });
   await expect(source).toHaveAttribute("href", href);
   await expect(source).toHaveAttribute("rel", "noopener noreferrer");
@@ -1402,6 +1420,7 @@ test("Show evidence holds the Patch to PR demo over a bundled, pinned YAML excer
   await expect(diagram).toHaveAttribute("data-step", step!);
 
   await page.keyboard.press("Escape");
+  await page.clock.runFor(300);
   await expect(panel).toBeHidden();
   await expect(trigger).toBeFocused();
   await expect(page.locator(".slide.active h2")).toHaveText("Patch to PR");
@@ -1440,9 +1459,9 @@ test.describe("agentic engineering slides", () => {
     await expect(page.locator(".dra-svg .dra-out.on")).toHaveCount(7);
     await expect(page.locator("#draE")).toHaveClass(/\bon\b/);
     await page.keyboard.press("n");
-    await expect(page.locator(".notes")).toContainText("Any deny skips that invocation");
-    await expect(page.locator(".notes")).toContainText("abstain as unknown");
-    await expect(page.locator(".notes")).toContainText("Cost management");
+    await expect(page.locator(".cr-notes")).toContainText("Any deny skips that invocation");
+    await expect(page.locator(".cr-notes")).toContainText("abstain as unknown");
+    await expect(page.locator(".cr-notes")).toContainText("Cost management");
     expect(errors).toEqual([]);
   });
 
@@ -1512,8 +1531,8 @@ test("places the enterprise tracing, access and event slides beside their neighb
     await expect(slide.locator("h2")).toHaveText(heading);
     await expect(slide.locator(".xsv")).toBeVisible();
     await expect(slide.locator(".xsv [data-s]").first()).toBeAttached();
-    if (badge) await expect(slide.locator(".xbadge")).toContainText(badge);
-    else await expect(slide.locator(".xbadge")).toHaveCount(0);
+    if (badge) await expect(slide.locator(".cr-xbadge")).toContainText(badge);
+    else await expect(slide.locator(".cr-xbadge")).toHaveCount(0);
   }
   // Arrow navigation reaches the slide after each new one.
   await page.goto(`/gh-aw/cracktro/#${slideNo("One trace id follows a task across three repositories and a rerun")}`);
@@ -1540,10 +1559,10 @@ test("labels exactly the slides that show experimental features", async ({ page 
   await page.goto("/gh-aw/cracktro/");
   const labelled = await page.evaluate(() =>
     [...document.querySelectorAll("section.slide")]
-      .filter(s => s.querySelector(":scope > .xbadge"))
+      .filter(s => s.querySelector(":scope > .cr-xbadge"))
       .map(s => ({
         heading: (s.querySelector("h2")?.textContent || "").replace(/\s+/g, " ").trim(),
-        badge: (s.querySelector(":scope > .xbadge > span")?.textContent || "").trim(),
+        badge: (s.querySelector(":scope > .cr-xbadge > span")?.textContent || "").trim(),
       }))
   );
   expect(labelled.map(l => l.heading)).toEqual(expected);
@@ -1559,7 +1578,7 @@ test("marks every CAO slide as a research prototype", async ({ page }) => {
     [...document.querySelectorAll("section.slide")].map(s => {
       const own = s.cloneNode(true) as Element;
       own.querySelectorAll(".bh-map").forEach(m => m.remove());
-      const badge = own.querySelector(":scope > .proto");
+      const badge = own.querySelector(":scope > .cr-proto");
       const text = (own.textContent || "").replace(/\s+/g, " ");
       badge?.remove();
       return {
@@ -1837,7 +1856,7 @@ test("opens every slide from its metadata #id link", async ({ page, request }) =
 
 test("names every slide with its slides.md id and rewrites legacy #N links", async ({ page }) => {
   await page.goto("/gh-aw/cracktro/");
-  const ids = await page.locator(".dots button").evaluateAll(dots =>
+  const ids = await page.locator(".cr-dots button").evaluateAll(dots =>
     dots.map(dot => {
       (dot as HTMLElement).click();
       return location.hash.slice(1);
@@ -1855,11 +1874,11 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   const warnings: string[] = [];
   page.on("console", msg => msg.type() === "warning" && warnings.push(msg.text()));
   await page.goto("/gh-aw/cracktro/#finale&tour=overview");
-  await expect(page.locator(".tourp")).toContainText("Overview");
-  await expect(page.locator(".tourp-n")).toHaveText(/^(\d+)\/\1$/);
+  await expect(page.locator(".cr-tourp")).toContainText("Overview");
+  await expect(page.locator(".cr-tourp-n")).toHaveText(/^(\d+)\/\1$/);
   await page.keyboard.press("g");
   await expect(page.getByRole("group", { name: "Tours" }).getByRole("button")).toHaveCount(7);
-  expect(warnings.filter(w => w.includes("CracktroDeck"))).toEqual([]);
+  expect(warnings.filter(w => w.startsWith("CracktroDeck: tour "))).toEqual([]);
 });
 
 test("cycles every deck skin with T and loads one from a link", async ({ page }) => {
@@ -1887,25 +1906,25 @@ test("ends the slide map with a keyboard manual of every shortcut and touch gest
   await page.goto("/gh-aw/cracktro/");
   await page.keyboard.press("g");
   const keys = page.getByRole("region", { name: "Keyboard" });
-  await expect(page.locator(".smp-body > :last-child")).toHaveClass(/smp-keys/);
+  await expect(page.locator(".cr-smp-body > :last-child")).toHaveClass(/smp-keys/);
   for (const group of ["Move", "Jump", "Show", "Slide map", "Design a view"]) await expect(keys.getByRole("heading", { name: group, exact: true })).toBeVisible();
   await expect(keys.locator("dt", { hasText: "Shift+Home" })).toHaveCount(1);
   await expect(keys).toContainText("First slide of the band");
   await expect(keys).toContainText("Previous or next slide, skipping in-slide steps");
   await expect(keys).toContainText("In the map: previous or next tile, in slide order");
-  await expect(keys.locator(".kb-k")).toHaveCount(102);
+  await expect(keys.locator(".cr-kb-k")).toHaveCount(102);
   await expect(keys).toContainText("Closed captioning (CC) in kiosk mode");
-  await expect(keys.locator('.kb-k.on[data-k="G"]')).toHaveCount(1);
-  await expect(keys.locator('.kb-arc[data-parts="Shift Home"]')).toHaveCount(1);
-  await keys.locator('.kb-k[data-k="G"]').hover();
-  await expect(keys.locator(".smp-kcap")).toContainText("Slide map");
+  await expect(keys.locator('.cr-kb-k.on[data-k="G"]')).toHaveCount(1);
+  await expect(keys.locator('.cr-kb-arc[data-parts="Shift Home"]')).toHaveCount(1);
+  await keys.locator('.cr-kb-k[data-k="G"]').hover();
+  await expect(keys.locator(".cr-smp-kcap")).toContainText("Slide map");
   await expect(keys.getByRole("button")).toHaveCount(0);
-  const touch = keys.locator(".smp-ph");
+  const touch = keys.locator(".cr-smp-ph");
   await expect(touch.getByRole("img", { name: /touch gestures/ })).toBeVisible();
   for (const g of ["Swipe ←", "Swipe →", "Swipe ↑", "Swipe ↓", "Tap a tile", "Pinch in"]) await expect(touch.locator("dt", { hasText: g })).toHaveCount(1);
   await touch.locator("dt", { hasText: "Pinch in" }).hover();
   await expect(touch).toHaveClass(/solo/);
-  await expect(touch.locator(".ph-g.on .ph-lb")).toHaveText("Slide map");
+  await expect(touch.locator(".cr-ph-g.on .cr-ph-lb")).toHaveText("Slide map");
 });
 
 test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ page }) => {
@@ -1918,7 +1937,7 @@ test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ pa
   await lengths.getByRole("button", { name: /^5 min/ }).click();
   const timer = page.getByRole("dialog", { name: "Break timer" }),
     time = timer.getByRole("timer");
-  await expect(page.locator("dialog.smp")).not.toHaveAttribute("open");
+  await expect(page.locator("dialog.cr-smp")).not.toHaveAttribute("open");
   await expect(time).toHaveText("5:00");
   await expect(timer).toContainText(/Back at/);
   await page.keyboard.press("ArrowUp");
@@ -1948,7 +1967,7 @@ test("runs a ZoomIt-style break timer from the slide map or Ctrl+3", async ({ pa
   await page.keyboard.press("g");
   await expect(lengths.getByRole("button", { name: /^6 min/ })).toHaveAttribute("aria-pressed", "true");
   // the map's top bar starts it at the remembered length too
-  await page.locator("dialog.smp .smp-bar").getByRole("button", { name: "Break timer" }).click();
+  await page.locator("dialog.cr-smp .cr-smp-bar").getByRole("button", { name: "Break timer" }).click();
   await expect(time).toHaveText("6:00");
   await expect(timer).toBeFocused();
 });
@@ -1960,7 +1979,7 @@ test("animates the break timer in and out as a view transition unless motion is 
   const press = () =>
     page.evaluate(() => {
       dispatchEvent(new KeyboardEvent("keydown", { key: "3", code: "Digit3", ctrlKey: true, bubbles: true }));
-      return { open: (document.querySelector("dialog.tmr") as HTMLDialogElement).open, vt: document.documentElement.classList.contains("tmr-vt") };
+      return { open: (document.querySelector("dialog.cr-tmr") as HTMLDialogElement).open, vt: document.documentElement.classList.contains("tmr-vt") };
     });
   // the dialog opens in the transition's update, after the old state is captured
   expect(await press()).toEqual({ open: false, vt: true });
@@ -1983,9 +2002,9 @@ test("animates the break timer in and out as a view transition unless motion is 
 test("keeps an example in a view only together with its pattern slide", async ({ page }) => {
   const view = (s: string[]) => Buffer.from(JSON.stringify({ s })).toString("base64url");
   await page.goto(`/gh-aw/cracktro/#github-agentic-workflows&view=${view(["github-agentic-workflows", "repo-assist"])}`);
-  await expect(page.locator(".tourp-n")).toHaveText("1/1");
+  await expect(page.locator(".cr-tourp-n")).toHaveText("1/1");
   await page.evaluate(h => (location.hash = h), `#daily-improvers&view=${view(["daily-improvers", "repo-assist"])}`);
-  await expect(page.locator(".tourp-n")).toHaveText("1/2");
+  await expect(page.locator(".cr-tourp-n")).toHaveText("1/2");
   await page.keyboard.press("ArrowDown");
   await expect(page).toHaveURL(/#repo-assist&view=/);
 
@@ -2115,10 +2134,10 @@ test.describe("reusable runtime", () => {
     await expect(page.locator(".slide")).toHaveCount(5);
     await expect(page.locator(CURRENT)).toHaveAttribute("aria-label", at(2));
     await expect(heading(page)).toHaveText("Part one");
-    await expect(page.locator(".snd")).toHaveCount(0);
-    await expect(page.locator(".wzb")).toHaveCount(0);
+    await expect(page.locator(".cr-snd")).toHaveCount(0);
+    await expect(page.locator(".cr-wzb")).toHaveCount(0);
     await expect(page.locator(".stage")).not.toContainText(/agentic|github/i);
-    expect(await page.locator(".dots .drow").evaluateAll(rows => rows.map(r => r.getAttribute("title")))).toEqual(["intro", "Part one", "outro"]);
+    expect(await page.locator(".cr-dots .cr-drow").evaluateAll(rows => rows.map(r => r.getAttribute("title")))).toEqual(["intro", "Part one", "outro"]);
     expect(requests.filter(p => /\/(?:deck|ops-visuals)\.js$/.test(p))).toEqual([]);
     expect(await page.evaluate(() => typeof (window as unknown as { sfx?: unknown }).sfx)).toBe("undefined");
 
@@ -2586,7 +2605,7 @@ test.describe("reusable runtime", () => {
 
   test("shows a slide's in-slide steps in a subtle indicator so → reads as step or slide", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?reveal#hello");
-    const stp = page.locator(".stp");
+    const stp = page.locator(".cr-stp");
     // slides without steps() show nothing
     await expect(stp).not.toHaveClass(/\bon\b/);
     await page.evaluate(() => (location.hash = "#goodbye"));
@@ -2622,7 +2641,7 @@ test.describe("reusable runtime", () => {
 
     await page.keyboard.press("t");
     await expect(root).toHaveAttribute("data-skin", "ink");
-    await expect(page.locator(".skt")).toContainText("Ink");
+    await expect(page.locator(".cr-skt")).toContainText("Ink");
     expect(await css("--ui-accent")).toBe("#4493f8");
     expect(await css("--tiny")).toBe("ink");
     expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { font(role?: string): string } }).CracktroDeck.font("display"))).toBe('"Tiny Mono", monospace');
@@ -2664,7 +2683,7 @@ test.describe("reusable runtime", () => {
   test("embeds always name their skin and keep it across a reload without saving it", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?skins#hello");
     await page.keyboard.press("s");
-    const dialog = page.locator("dialog.shr");
+    const dialog = page.locator("dialog.cr-shr");
     await dialog.getByRole("radio", { name: "Embed" }).check();
     // the default skin is named too, so a reader's own saved pick cannot restyle the frame
     await expect(dialog.locator("textarea[readonly]")).toHaveValue(/\?slide=hello&amp;skin=plain&amp;embed=1"/);
@@ -2715,10 +2734,10 @@ test.describe("reusable runtime", () => {
   test("walks a tour from the hash and leaves it on a jump outside", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#goodbye&tour=ends");
     await expect(heading(page)).toHaveText("Goodbye");
-    await expect(page.locator(".tourp")).toBeVisible();
-    await expect(page.locator(".tourp")).toContainText("Both ends");
-    await expect(page.locator(".tourp")).toContainText("2/2");
-    await expect(page.locator(".dots button:visible")).toHaveCount(2);
+    await expect(page.locator(".cr-tourp")).toBeVisible();
+    await expect(page.locator(".cr-tourp")).toContainText("Both ends");
+    await expect(page.locator(".cr-tourp")).toContainText("2/2");
+    await expect(page.locator(".cr-dots button:visible")).toHaveCount(2);
     await page.keyboard.press("Alt+ArrowLeft");
     await expect(heading(page)).toHaveText("Hello");
     await expect(page).toHaveURL(/#hello&tour=ends$/);
@@ -2733,13 +2752,13 @@ test.describe("reusable runtime", () => {
     // a hash slide outside the tour opens the tour's first slide; an unknown or empty tour shows every slide
     await page.evaluate(() => (location.hash = "#alpha&tour=part"));
     await expect(heading(page)).toHaveText("Alpha");
-    await expect(page.locator(".tourp")).toContainText("Just the part");
+    await expect(page.locator(".cr-tourp")).toContainText("Just the part");
     await page.evaluate(() => (location.hash = "#hello&tour=part"));
     await expect(heading(page)).toHaveText("Part one");
     await expect(page).toHaveURL(/#part-one&tour=part$/);
     await page.evaluate(() => (location.hash = "#alpha&tour=ghost"));
     await expect(page).toHaveURL(/#alpha$/);
-    await expect(page.locator(".tourp")).toBeHidden();
+    await expect(page.locator(".cr-tourp")).toBeHidden();
 
     // jumping to a slide outside the tour (map, search, header tile) leaves it; the pill stays as the way back
     await page.evaluate(() => (location.hash = "#alpha&tour=ends"));
@@ -2748,7 +2767,7 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page).toHaveURL(/#alpha$/);
     await expect(page.locator("body")).not.toHaveClass(/\btouring\b/);
-    await expect(page.locator(".tourp")).toContainText("Back to");
+    await expect(page.locator(".cr-tourp")).toContainText("Back to");
     expect(errors).toEqual([]);
   });
 
@@ -2769,7 +2788,7 @@ test.describe("reusable runtime", () => {
     // away longer than the remaining steps take: the parked slide neither ticks nor re-enters
     await page.waitForTimeout(2500);
     expect(await shown()).toBe(left);
-    await page.locator(".tourp-b").click();
+    await page.locator(".cr-tourp-b").click();
     await expect(heading(page)).toHaveText("Goodbye");
     await expect(page).toHaveURL(/#goodbye&tour=ends$/);
 
@@ -2794,7 +2813,7 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page).toHaveURL(/#alpha$/);
     await expect(back).toHaveAttribute("aria-keyshortcuts", "B");
-    await expect(page.locator(".tourp-n")).toHaveText("2/2");
+    await expect(page.locator(".cr-tourp-n")).toHaveText("2/2");
 
     // more jumps (search, then a map tile) keep the first return point
     await page.keyboard.press("/");
@@ -2810,8 +2829,8 @@ test.describe("reusable runtime", () => {
     await page.keyboard.press("b");
     await expect(heading(page)).toHaveText("Goodbye");
     await expect(page).toHaveURL(/#goodbye&tour=ends$/);
-    await expect(page.locator(".tourp-b")).toHaveAttribute("aria-keyshortcuts", "G");
-    await expect(page.locator(".tourp-n")).toHaveText("2/2");
+    await expect(page.locator(".cr-tourp-b")).toHaveAttribute("aria-keyshortcuts", "G");
+    await expect(page.locator(".cr-tourp-n")).toHaveText("2/2");
     await expect.poll(shown).toBe(2);
     await page.keyboard.press("ArrowRight");
     await expect.poll(shown).toBe(3);
@@ -2824,7 +2843,7 @@ test.describe("reusable runtime", () => {
     await page.keyboard.press("End");
     await expect(heading(page)).toHaveText("Goodbye");
     await expect(page).toHaveURL(/#goodbye&tour=ends$/);
-    await expect(page.locator(".tourp-b")).toHaveAttribute("aria-keyshortcuts", "G");
+    await expect(page.locator(".cr-tourp-b")).toHaveAttribute("aria-keyshortcuts", "G");
     expect(await shown()).toBe(2);
 
     // X forgets the way back
@@ -2832,7 +2851,7 @@ test.describe("reusable runtime", () => {
     await page.keyboard.press("Enter");
     await expect(back).toBeVisible();
     await page.keyboard.press("x");
-    await expect(page.locator(".tourp")).toBeHidden();
+    await expect(page.locator(".cr-tourp")).toBeHidden();
     await page.keyboard.press("b");
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page).toHaveURL(/#alpha$/);
@@ -2846,20 +2865,20 @@ test.describe("reusable runtime", () => {
     await expect(tours.getByRole("button")).toHaveText([/^All slides\s*5 slides$/, /^Both ends\s*2 slides · first and last$/, /^Just the part\s*3 slides$/, /^Design a view/]);
     await expect(tours.getByRole("button", { name: /^All slides/ })).toHaveAttribute("aria-pressed", "true");
     await tours.getByRole("button", { name: /^Both ends/ }).click();
-    await expect(page.locator(".smp")).toBeHidden();
+    await expect(page.locator(".cr-smp")).toBeHidden();
     await expect(heading(page)).toHaveText("Hello");
     await expect(page).toHaveURL(/#hello&tour=ends$/);
     await page.keyboard.press("g");
-    await expect(page.locator(".smp-t.out")).toHaveCount(3);
+    await expect(page.locator(".cr-smp-t.out")).toHaveCount(3);
     await tours.getByRole("button", { name: /^All slides/ }).click();
     await expect(page).toHaveURL(/#hello$/);
-    await expect(page.locator(".tourp")).toBeHidden();
+    await expect(page.locator(".cr-tourp")).toBeHidden();
     // X leaves a tour from the keyboard
     await page.evaluate(() => (location.hash = "#goodbye&tour=ends"));
-    await expect(page.locator(".tourp")).toBeVisible();
+    await expect(page.locator(".cr-tourp")).toBeVisible();
     await page.keyboard.press("x");
     await expect(page).toHaveURL(/#goodbye$/);
-    await expect(page.locator(".tourp")).toBeHidden();
+    await expect(page.locator(".cr-tourp")).toBeHidden();
     expect(errors).toEqual([]);
   });
 
@@ -2890,9 +2909,9 @@ test.describe("reusable runtime", () => {
     expect(JSON.parse(Buffer.from(payload, "base64url").toString())).toEqual({ t: "Part and outro", b: ["outro"], s: ["part-one", "alpha"] });
 
     await bar.getByRole("button", { name: "Apply view" }).click();
-    await expect(page.locator(".smp")).toBeHidden();
+    await expect(page.locator(".cr-smp")).toBeHidden();
     await expect(heading(page)).toHaveText("Part one");
-    await expect(page.locator(".tourp")).toContainText("Part and outro");
+    await expect(page.locator(".cr-tourp")).toContainText("Part and outro");
     await page.keyboard.press("End");
     await expect(heading(page)).toHaveText("Goodbye");
     await expect(page).toHaveURL(new RegExp(`#goodbye&view=${payload}$`));
@@ -2900,7 +2919,7 @@ test.describe("reusable runtime", () => {
     // the shared link reopens the same view in a fresh page
     await page.goto(link);
     await expect(heading(page)).toHaveText("Part one");
-    await expect(page.locator(".tourp")).toContainText("Part and outro");
+    await expect(page.locator(".cr-tourp")).toContainText("Part and outro");
     await page.keyboard.press("Alt+ArrowLeft");
     await expect(heading(page)).toHaveText("Part one");
     await page.getByRole("button", { name: "Leave the tour and show all slides" }).click();
@@ -2949,7 +2968,7 @@ test.describe("reusable runtime", () => {
     await page.clock.runFor(4 * KIOSK_MS);
     await expect(heading(page)).toHaveText("Hello");
     await expect(page.locator("body")).not.toHaveClass(/\bkiosk\b/);
-    const kiosk = page.locator(".ksb");
+    const kiosk = page.locator(".cr-ksb");
     await expect(kiosk).toHaveAttribute("aria-pressed", "false");
     await expect(kiosk).toHaveAttribute("title", "Start kiosk mode: rotate slides in fullscreen (K)");
     await expect(kiosk).toHaveAttribute("aria-keyshortcuts", "K");
@@ -2970,7 +2989,7 @@ test.describe("reusable runtime", () => {
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
     expect(await fsCalls(page)).toEqual(["request"]);
     // the presentation chrome hides; only the stop button stays
-    for (const chrome of [".dots", ".progress", ".fzb", ".smb", ".ntb"]) await expect(page.locator(chrome)).toBeHidden();
+    for (const chrome of [".cr-dots", ".cr-progress", ".cr-fzb", ".cr-smb", ".cr-ntb"]) await expect(page.locator(chrome)).toBeHidden();
     await expect(kiosk).toBeVisible();
 
     await page.clock.runFor(KIOSK_MS - 1000);
@@ -2991,10 +3010,10 @@ test.describe("reusable runtime", () => {
 
     // the rotation holds while a dialog is open; Escape closes the dialog without stopping kiosk mode
     await page.keyboard.press("g");
-    await expect(page.locator(".smp")).toBeVisible();
+    await expect(page.locator(".cr-smp")).toBeVisible();
     await page.clock.runFor(2 * KIOSK_MS);
     await page.keyboard.press("Escape");
-    await expect(page.locator(".smp")).toBeHidden();
+    await expect(page.locator(".cr-smp")).toBeHidden();
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
 
@@ -3022,7 +3041,7 @@ test.describe("reusable runtime", () => {
     await expect(page.getByRole("button", { name: "Start kiosk mode: rotate slides in fullscreen (K)" })).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator("body")).not.toHaveClass(/\bkiosk\b/);
     expect(await fsCalls(page)).toEqual(["request", "exit"]);
-    await expect(page.locator(".dots")).toBeVisible();
+    await expect(page.locator(".cr-dots")).toBeVisible();
     await page.clock.runFor(4 * KIOSK_MS);
     await expect(heading(page)).toHaveText("Alpha");
     expect(errors).toEqual([]);
@@ -3035,7 +3054,7 @@ test.describe("reusable runtime", () => {
     await expect(heading(page)).toHaveText("Alpha example");
     await page.keyboard.press("k");
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
-    await expect(page.locator(".tourp")).toBeHidden();
+    await expect(page.locator(".cr-tourp")).toBeHidden();
     // starting on an example continues along the main line after it
     for (const title of ["Beta", "Part one", "Alpha", "Beta", "Part one"]) {
       await page.clock.runFor(KIOSK_MS);
@@ -3046,7 +3065,7 @@ test.describe("reusable runtime", () => {
     // Escape in real fullscreen never reaches the page: the browser leaves fullscreen, which ends kiosk mode
     await page.evaluate(() => document.exitFullscreen());
     await expect(page.locator("body")).not.toHaveClass(/\bkiosk\b/);
-    await expect(page.locator(".tourp")).toBeVisible();
+    await expect(page.locator(".cr-tourp")).toBeVisible();
     await page.clock.runFor(4 * KIOSK_MS);
     await expect(heading(page)).toHaveText("Part one");
     expect(await fsCalls(page)).toEqual(["request", "exit"]);
@@ -3067,7 +3086,7 @@ test.describe("reusable runtime", () => {
       await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
       await page.keyboard.press("Escape");
       await expect(page.locator("body")).not.toHaveClass(/\bkiosk\b/);
-      await expect(page.locator(".ksb")).toHaveAttribute("aria-pressed", "false");
+      await expect(page.locator(".cr-ksb")).toHaveAttribute("aria-pressed", "false");
       await page.clock.runFor(4 * KIOSK_MS);
       await expect(heading(page)).toHaveText("Part one");
       expect(await fsCalls(page)).toEqual(fs === "deny" ? ["request"] : []);
@@ -3085,7 +3104,7 @@ test.describe("reusable runtime", () => {
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
     expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks)).toContain("unlock");
     await expect(sound).toBeVisible();
-    const [stop, toggle] = await Promise.all([page.locator(".ksb").boundingBox(), sound.boundingBox()]);
+    const [stop, toggle] = await Promise.all([page.locator(".cr-ksb").boundingBox(), sound.boundingBox()]);
     expect(stop && toggle).toBeTruthy();
     expect(toggle!.left).toBeGreaterThan(stop!.right);
     expect(toggle!.left - stop!.right).toBeLessThanOrEqual(8);
@@ -3136,13 +3155,13 @@ test.describe("reusable runtime", () => {
     await other.goto("/gh-aw/cracktro/tiny.html?fs=none#hello");
     const panel = presenter.getByRole("complementary", { name: "Presenter view" });
     await expect(panel).toBeVisible();
-    await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
+    await expect(presenter.locator(".cr-prv-st")).toHaveText("Audience connected");
     await expect(button).toHaveAttribute("aria-pressed", "true");
-    await expect(presenter.locator(".prv-notes")).toContainText("Hello notes");
-    await expect(presenter.locator(".prv-nt")).toHaveText("Part one");
+    await expect(presenter.locator(".cr-prv-notes")).toContainText("Hello notes");
+    await expect(presenter.locator(".cr-prv-nt")).toHaveText("Part one");
     // the audience stays clean: no notes, no presenter panel
-    await expect(page.locator(".prv")).toHaveCount(0);
-    await expect(page.locator(".notes")).toBeHidden();
+    await expect(page.locator(".cr-prv")).toHaveCount(0);
+    await expect(page.locator(".cr-notes")).toBeHidden();
 
     // either window moves both, and kiosk rotation holds while linked
     await presenter.keyboard.press("Alt+ArrowRight");
@@ -3152,14 +3171,14 @@ test.describe("reusable runtime", () => {
     await other.close();
     await page.keyboard.press("Alt+ArrowLeft");
     await expect(heading(presenter)).toHaveText("Hello");
-    await expect(presenter.locator(".prv-notes")).toContainText("Hello notes");
+    await expect(presenter.locator(".cr-prv-notes")).toContainText("Hello notes");
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
 
     // a tour started or left in the audience window is the presenter's too: its next-slide still follows
     await page.evaluate(() => (window as any).deck.tour("ends"));
-    await expect(presenter.locator(".prv-nt")).toHaveText("Goodbye");
+    await expect(presenter.locator(".cr-prv-nt")).toHaveText("Goodbye");
     await page.keyboard.press("Shift+X");
-    await expect(presenter.locator(".prv-nt")).toHaveText("Part one");
+    await expect(presenter.locator(".cr-prv-nt")).toHaveText("Part one");
 
     // an arrow drawn in the presenter shows on the audience slide; Clear empties both
     await panel.getByRole("button", { name: "Draw arrows (Ctrl+2)" }).click();
@@ -3168,10 +3187,10 @@ test.describe("reusable runtime", () => {
     await presenter.mouse.down();
     await presenter.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 4 });
     await presenter.mouse.up();
-    await expect(presenter.locator(".slide.active svg.ink g")).toHaveCount(1);
-    await expect(page.locator(".slide.active svg.ink g")).toHaveCount(1);
+    await expect(presenter.locator(".slide.active svg.cr-ink g")).toHaveCount(1);
+    await expect(page.locator(".slide.active svg.cr-ink g")).toHaveCount(1);
     await panel.getByRole("button", { name: "Clear drawings (Esc)" }).click();
-    await expect(page.locator(".slide.active svg.ink g")).toHaveCount(0);
+    await expect(page.locator(".slide.active svg.cr-ink g")).toHaveCount(0);
 
     await presenter.close({ runBeforeUnload: true });
     await expect(button).toHaveAttribute("aria-pressed", "false");
@@ -3187,7 +3206,7 @@ test.describe("reusable runtime", () => {
     const [presenter] = await Promise.all([page.waitForEvent("popup"), page.keyboard.press("p")]);
     const pErrors: string[] = [];
     presenter.on("pageerror", error => pErrors.push(error.message));
-    await expect(presenter.locator(".prv-st")).toHaveText("Audience connected");
+    await expect(presenter.locator(".cr-prv-st")).toHaveText("Audience connected");
     await expect(heading(presenter)).toHaveText("Beta");
     // opened in the presenter window: the audience sees the same panel and stays in kiosk mode
     await presenter.locator(".slide.active").getByRole("button", { name: "Show evidence" }).click();
@@ -3216,7 +3235,7 @@ test.describe("reusable runtime", () => {
     await fakeFullscreen(page);
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?sound=off&cc&fs=grant#alpha");
     await page.keyboard.press("s");
-    const dialog = page.locator("dialog.shr");
+    const dialog = page.locator("dialog.cr-shr");
     await expect(dialog).toBeVisible();
     const link = dialog.locator("input[readonly]");
     const cc = dialog.getByRole("checkbox", { name: /Captions/ });
@@ -3241,13 +3260,13 @@ test.describe("reusable runtime", () => {
     // a fresh page waits in the lobby, paused and chrome-free, until the Start gesture
     await page.goto("about:blank");
     await page.goto(url);
-    const lobby = page.locator(".lby");
+    const lobby = page.locator(".cr-lby");
     await expect(lobby).toBeVisible();
     await expect(lobby).toContainText("sound on");
     await expect(heading(page)).toHaveText("Alpha");
     await expect(page).toHaveURL(/#alpha$/);
     await expect(page.locator("body")).toHaveClass(/\blobby\b/);
-    await expect(page.locator(".dots")).toBeHidden();
+    await expect(page.locator(".cr-dots")).toBeHidden();
     await page.clock.runFor(2 * KIOSK_MS);
     await expect(heading(page)).toHaveText("Alpha");
     expect(await fsCalls(page)).toEqual([]);
@@ -3267,7 +3286,7 @@ test.describe("reusable runtime", () => {
     await page.keyboard.press("Escape");
     await expect(lobby).toBeHidden();
     await expect(page.locator("body")).not.toHaveClass(/\b(kiosk|lobby)\b/);
-    await expect(page.locator(".dots")).toBeVisible();
+    await expect(page.locator(".cr-dots")).toBeVisible();
     expect(errors).toEqual([]);
   });
 
@@ -3276,7 +3295,7 @@ test.describe("reusable runtime", () => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?sound#hello");
     expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { embed: boolean } }).CracktroDeck.embed)).toBe(false);
     await page.keyboard.press("s");
-    const dialog = page.locator("dialog.shr");
+    const dialog = page.locator("dialog.cr-shr");
     await expect(dialog.locator("textarea[readonly]")).toBeHidden();
     await dialog.getByRole("radio", { name: "Embed" }).check();
     await expect(dialog.getByRole("heading", { name: "Embed a slide" })).toBeVisible();
@@ -3292,13 +3311,13 @@ test.describe("reusable runtime", () => {
     await expect(page).toHaveURL(/#hello&embed=1$/);
     await expect(page.locator("body")).toHaveClass(/\bembed\b/);
     expect(await page.evaluate(() => (window as unknown as { CracktroDeck: { embed: boolean } }).CracktroDeck.embed)).toBe(true);
-    for (const chrome of [".dots", ".arrows", ".shb", ".ksb", ".progress"]) await expect(page.locator(chrome)).toBeHidden();
+    for (const chrome of [".cr-dots", ".cr-arrows", ".cr-shb", ".cr-ksb", ".cr-progress"]) await expect(page.locator(chrome)).toBeHidden();
     await expect(page.locator(".stage")).toHaveJSProperty("inert", true);
     // no key, hash change or dialog moves it: it is an illustration, not a deck
     for (const key of ["Meta+ArrowRight", "Alt+ArrowRight", "ArrowRight", "End", "g", "s", "k", "/"]) await page.keyboard.press(key);
     await page.evaluate(() => (location.hash = "#beta"));
     await expect(heading(page)).toHaveText("Hello");
-    await expect(page.locator("dialog[open], .lby")).toHaveCount(0);
+    await expect(page.locator("dialog[open], .cr-lby")).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as { hooks: string[] }).hooks)).toEqual(["enter:1"]);
     // it runs the slide's step, holds, then replays the slide from its entrance
     await page.clock.runFor(KIOSK_MS / 4);
@@ -3312,7 +3331,7 @@ test.describe("reusable runtime", () => {
   test("picks PDF slides by title with check boxes, a band box and a filter instead of page numbers", async ({ page }) => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#beta");
     await page.keyboard.press("s");
-    const dialog = page.locator("dialog.shr");
+    const dialog = page.locator("dialog.cr-shr");
     await dialog.getByRole("radio", { name: "PDF" }).check();
     const pick = dialog.locator("#shr-pick");
     const summary = pick.locator("summary");
@@ -3329,7 +3348,7 @@ test.describe("reusable runtime", () => {
     await expect(summary).toHaveText("Slides2 of 5");
     await alpha.check();
     await expect(band).toHaveJSProperty("indeterminate", true);
-    await expect(dialog.locator(".shr-note:visible")).toHaveText(/^3 of 5 slides/);
+    await expect(dialog.locator(".cr-shr-note:visible")).toHaveText(/^3 of 5 slides/);
     // the filter narrows the list; None clears only what it shows
     await pick.getByRole("searchbox", { name: "Filter slides" }).fill("bye");
     await expect(alpha).toBeHidden();
@@ -3341,10 +3360,10 @@ test.describe("reusable runtime", () => {
     await expect(summary).toHaveText("Slides0 of 5");
     await expect(pick).toHaveAttribute("aria-invalid", "true");
     await expect(download).toBeDisabled();
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText("No slide is ticked: choose at least one slide.");
+    await expect(dialog.locator(".cr-shr-pdf-s")).toHaveText("No slide is ticked: choose at least one slide.");
     await pick.getByRole("button", { name: "All", exact: true }).click();
     await expect(download).toBeEnabled();
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText("");
+    await expect(dialog.locator(".cr-shr-pdf-s")).toHaveText("");
     // Current ticks the slide the deck shows and nothing else
     await pick.getByRole("button", { name: "Current", exact: true }).click();
     await expect(summary).toHaveText("Slides1 of 5");
@@ -3399,12 +3418,12 @@ test.describe("reusable runtime", () => {
     });
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc#beta");
     await page.keyboard.press("s");
-    const dialog = page.locator("dialog.shr");
+    const dialog = page.locator("dialog.cr-shr");
     await dialog.getByRole("radio", { name: "Video" }).check();
     await expect(dialog.getByRole("heading", { name: "Record a video" })).toBeVisible();
     // no recorded voice track: the voice option stays off, since speech synthesis never reaches a tab capture
     await expect(dialog.getByRole("checkbox", { name: /^Voice/ })).toBeDisabled();
-    const note = dialog.locator(".shr-note:visible");
+    const note = dialog.locator(".cr-shr-note:visible");
     await dialog.locator("#shr-pick summary").click();
     await dialog.getByRole("button", { name: "None", exact: true }).click();
     for (const name of ["Hello", "Goodbye"]) await dialog.getByRole("checkbox", { name, exact: true }).check();
@@ -3419,7 +3438,7 @@ test.describe("reusable runtime", () => {
 
     await page.evaluate(() => ((window as unknown as { share: string }).share = "NotAllowedError"));
     await dialog.getByRole("button", { name: "Record video" }).click();
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recording cancelled/);
+    await expect(dialog.locator(".cr-shr-pdf-s")).toHaveText(/^Recording cancelled/);
     await expect(page).toHaveURL(/#beta$/);
 
     await page.evaluate(() => ((window as unknown as { share: string }).share = "ok"));
@@ -3427,9 +3446,9 @@ test.describe("reusable runtime", () => {
     await expect(page.locator("body")).toHaveClass(/\brec\b/);
     await expect(page.locator("body")).toHaveClass(/\bcc-on\b/);
     await expect(heading(page)).toHaveText("Hello");
-    await expect(page.locator(".dots")).toBeHidden();
+    await expect(page.locator(".cr-dots")).toBeHidden();
     // the captions air on the stage itself, inside the cropped picture
-    await expect(page.locator(".cc-box")).toContainText("GOOD EVENING", { timeout: 15_000 });
+    await expect(page.locator(".cr-cc-box")).toContainText("GOOD EVENING", { timeout: 15_000 });
     // the chrome is off camera and keys can't move the recording
     await page.keyboard.press("Meta+ArrowRight");
     await expect(heading(page)).toHaveText("Hello");
@@ -3437,12 +3456,12 @@ test.describe("reusable runtime", () => {
     await expect(page).toHaveTitle(/^● REC 2\/2 · Tiny deck$/);
     await expect(dialog).toBeVisible({ timeout: 30_000 });
     // the recording waits in the dialog, playable, until Save video… writes it where the reader chooses
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - 2 of 5 slides\.webm \(2 slides, .*Save video… to choose where it goes/);
-    await expect(dialog.locator("video.shr-vid")).toHaveAttribute("src", /^blob:/);
+    await expect(dialog.locator(".cr-shr-pdf-s")).toHaveText(/^Recorded Tiny deck - 2 of 5 slides\.webm \(2 slides, .*Save video… to choose where it goes/);
+    await expect(dialog.locator("video.cr-shr-vid")).toHaveAttribute("src", /^blob:/);
     await expect(dialog.getByRole("button", { name: "Save video…" })).toBeFocused();
     expect(await page.evaluate(() => (window as unknown as { saved: unknown }).saved)).toBeNull();
     await dialog.getByRole("button", { name: "Save video…" }).click();
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Saved Tiny deck - 2 of 5 slides.webm in the folder you chose.");
+    await expect(dialog.locator(".cr-shr-pdf-s")).toHaveText("Saved Tiny deck - 2 of 5 slides.webm in the folder you chose.");
     const saved = await page.waitForFunction(() => (window as unknown as { saved: unknown }).saved).then(h => h.jsonValue() as Promise<{ name: string; size: number; type: string }>);
     expect(saved.name).toBe("Tiny deck - 2 of 5 slides.webm");
     expect(saved.type).toBe("video/webm");
@@ -3455,8 +3474,8 @@ test.describe("reusable runtime", () => {
     await expect(page.locator("body")).not.toHaveClass(/\b(rec|cc-on|kiosk)\b/);
     await expect(dialog.getByRole("radio", { name: "Video" })).toBeChecked();
     await dialog.getByRole("button", { name: "Discard" }).click();
-    await expect(dialog.locator(".shr-vo")).toBeHidden();
-    await expect(dialog.locator("video.shr-vid")).not.toHaveAttribute("src");
+    await expect(dialog.locator(".cr-shr-vo")).toBeHidden();
+    await expect(dialog.locator("video.cr-shr-vid")).not.toHaveAttribute("src");
     expect(errors).toEqual([]);
   });
 
@@ -3514,7 +3533,7 @@ test.describe("reusable runtime", () => {
     });
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html#beta");
     await page.keyboard.press("s");
-    const dialog = page.locator("dialog.shr");
+    const dialog = page.locator("dialog.cr-shr");
     await dialog.getByRole("radio", { name: "Video" }).check();
     const mic = dialog.getByRole("checkbox", { name: /^Microphone/ });
     const pick = dialog.locator("#shr-mic");
@@ -3532,12 +3551,12 @@ test.describe("reusable runtime", () => {
 
     await page.evaluate(() => ((window as unknown as { mic: string }).mic = "NotAllowedError"));
     await dialog.getByRole("button", { name: "Record video" }).click();
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText("Recording cancelled: the microphone was not allowed.");
+    await expect(dialog.locator(".cr-shr-pdf-s")).toHaveText("Recording cancelled: the microphone was not allowed.");
     await expect(page.locator("body")).not.toHaveClass(/\brec\b/);
 
     await page.evaluate(() => ((window as unknown as { mic: string }).mic = "ok"));
     await dialog.getByRole("button", { name: "Record video" }).click();
-    await expect(dialog.locator(".shr-pdf-s")).toHaveText(/^Recorded Tiny deck - Hello\.webm/, { timeout: 30_000 });
+    await expect(dialog.locator(".cr-shr-pdf-s")).toHaveText(/^Recorded Tiny deck - Hello\.webm/, { timeout: 30_000 });
     const w = await page.evaluate(() => {
       const v = window as unknown as { asked: unknown[]; mics: MediaStreamTrack[]; recorded: number };
       return { asked: v.asked.at(-1), recorded: v.recorded, live: v.mics.filter(t => t.readyState === "live").length };
@@ -3553,8 +3572,8 @@ test.describe("reusable runtime", () => {
     await page.clock.install();
     await fakeFullscreen(page);
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc&fs=none#hello");
-    const cc = page.locator(".ccb");
-    const box = page.locator(".cc-box");
+    const cc = page.locator(".cr-ccb");
+    const box = page.locator(".cr-cc-box");
     await expect(cc).toBeHidden();
     await page.keyboard.press("k");
     await expect(page.locator("body")).toHaveClass(/\bkiosk\b/);
@@ -3594,7 +3613,7 @@ test.describe("reusable runtime", () => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc&fs=none#hello");
     await page.keyboard.press("k");
     await page.clock.runFor(8000);
-    const box = page.locator(".cc-box");
+    const box = page.locator(".cr-cc-box");
     const stageBottom = async () => {
       const s = (await page.locator(".stage").boundingBox())!;
       return s.y + s.height;
@@ -3659,7 +3678,7 @@ test.describe("reusable runtime", () => {
       });
     });
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc&fs=none#hello");
-    const voice = page.locator(".vcb");
+    const voice = page.locator(".cr-vcb");
     const spoken = () => page.evaluate(() => (window as unknown as { spoken: string[] }).spoken);
     await expect(voice).toBeHidden();
     // voice is off by default: kiosk mode alone starts silent
@@ -3742,7 +3761,7 @@ test.describe("reusable runtime", () => {
     const state = () => page.evaluate(() => (({ played, spoken }) => ({ played, spoken }))(window as unknown as Fake));
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc&vt&fs=none#hello");
     await page.keyboard.press("v");
-    await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".cr-vcb")).toHaveAttribute("aria-pressed", "true");
     expect(await state()).toEqual({ played: [["voice/tiny-hello.webm", 0]], spoken: [] });
     // the slide holds past its dwell until the file ends
     await page.clock.runFor(20000);
@@ -3757,17 +3776,17 @@ test.describe("reusable runtime", () => {
     // captions edited since the track was generated: never play stale audio, speak the live lines instead
     await page.goto("/gh-aw/cracktro/tiny.html?cc&vt=stale&fs=none#hello");
     await page.keyboard.press("v");
-    await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".cr-vcb")).toHaveAttribute("aria-pressed", "true");
     expect(await state()).toEqual({ played: [], spoken: ["Good evening, the top story.", "Thanks, glad to be here."] });
     // no captions.js (a bare static preview): the recorded file still plays, never the robotic "Now showing" fallback
     await page.goto("/gh-aw/cracktro/tiny.html?vt&fs=none#hello");
     await page.keyboard.press("v");
-    await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".cr-vcb")).toHaveAttribute("aria-pressed", "true");
     expect(await state()).toEqual({ played: [["voice/tiny-hello.webm", 0]], spoken: [] });
     // an interrupted start (AbortError) retries the same file instead of falling back to speech synthesis
     await page.goto("/gh-aw/cracktro/tiny.html?cc&vt&abort&fs=none#hello");
     await page.keyboard.press("v");
-    await expect(page.locator(".vcb")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".cr-vcb")).toHaveAttribute("aria-pressed", "true");
     await expect.poll(state).toEqual({
       played: [
         ["voice/tiny-hello.webm", 0],
@@ -3816,7 +3835,7 @@ test.describe("reusable runtime", () => {
     await fakeFullscreen(page);
     await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", { configurable: true, value: undefined }));
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc&fs=none#hello");
-    const voice = page.locator(".vcb");
+    const voice = page.locator(".cr-vcb");
     await page.keyboard.press("v");
     await expect(page.locator("body")).not.toHaveClass(/\bkiosk\b/);
     await page.keyboard.press("k");
@@ -3832,7 +3851,7 @@ test.describe("reusable runtime", () => {
     await page.clock.install();
     await fakeFullscreen(page);
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html?cc=long&fs=none#hello");
-    const box = page.locator(".cc-box");
+    const box = page.locator(".cr-cc-box");
     await page.keyboard.press("k");
     await expect(page.locator("body")).toHaveClass(/\bcc-on\b/);
     await page.clock.runFor(1500);

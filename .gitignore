@@ -25,7 +25,6 @@ go.work
 dist/
 build/
 run-*/
-!.github/skills/cracktro/build/
 
 # IDE files
 .idea/
@@ -205,7 +204,17 @@ test-inline-*.lock.yml
 !docs/public/robots.txt
 !docs/public/.well-known/ai.txt
 !.github/workflows/requirements-agentrx.txt
-!.github/skills/cracktro/engine/fonts/*-LICENSE.txt
+# Generated from the pinned Cracktro release.
+/.cracktro/
+/.agents/skills/cracktro/
+/.pi/skills/cracktro/
+/docs/public/cracktro/runtime.js
+/docs/public/cracktro/runtime.d.ts
+/docs/public/cracktro/pdf.js
+/docs/public/cracktro/cracktro-LICENSE.txt
+/docs/public/cracktro/fonts/Monaspace*
+/docs/public/cracktro/assets/avatars/mona.jpg
+/docs/public/cracktro/assets/avatars/ducky.jpg
 conclusion/
 detection/
 
