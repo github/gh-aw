@@ -10,8 +10,8 @@
  */
 
 const { attributeRequest, matchesDeclaredSubAgent, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
-const { SAFE_OUTPUT_E099, isSafeOutputContractError } = require("./error_codes.cjs");
-const { isReportOnlyFailureType } = require("./safe_outputs_status.cjs");
+const { SAFE_OUTPUT_E099 } = require("./error_codes.cjs");
+const { isReportOnlyFailureType, isSafeOutputContractError } = require("./safe_outputs_status.cjs");
 
 /** @typedef {import("./types/unified_session").RoutingObservationData} RoutingObservationData */
 /** @typedef {import("./types/unified_session").RoutingSkipReason} RoutingSkipReason */
@@ -192,7 +192,7 @@ function safeOutputsContractRejected(reports, executions) {
   const [report] = reports;
   if (reports.length !== 1 || !isRecord(report) || report.status !== "failure" || report.errorCode !== SAFE_OUTPUT_E099 || !Array.isArray(report.failures) || !report.failures.length) return false;
   const fatal = executions.filter(isRecord).filter(item => item.status === "failed" && !isReportOnlyFailureType(item.type));
-  if (fatal.length !== report.failures.length || fatal.some(item => item.staged !== false || item.operation_outcome === "indeterminate")) return false;
+  if (fatal.length !== report.failures.length || fatal.some(item => item.operation_outcome === "indeterminate")) return false;
   const reported = report.failures.map(item => (isRecord(item) && typeof item.type === "string" && isSafeOutputContractError(item.errorCode) ? `${item.type}:${item.errorCode}` : undefined)).sort();
   const executed = fatal.map(item => `${item.type}:${item.errorCode}`).sort();
   return reported.every((key, index) => key !== undefined && key === executed[index]);

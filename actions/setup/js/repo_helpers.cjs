@@ -7,7 +7,7 @@
  */
 
 const { globPatternToRegex } = require("./glob_pattern_helpers.cjs");
-const { ERR_VALIDATION, SAFE_OUTPUT_CONTRACT } = require("./error_codes.cjs");
+const { ERR_VALIDATION, SAFE_OUTPUT_CONTRACT_TARGET_REPO } = require("./error_codes.cjs");
 
 // ============================================================================
 // Type Definitions
@@ -291,7 +291,7 @@ function resolveAndValidateRepo(item, defaultTargetRepo, allowedRepos, operation
   // Determine target repository for this operation, allowing item.repo to override
   const rawItemRepo = item && item.repo != null ? String(item.repo).trim() : "";
   const itemRepo = rawItemRepo || trimmedDefaultTargetRepo;
-  const overrideFailure = rawItemRepo && rawItemRepo !== trimmedDefaultTargetRepo ? { errorCode: SAFE_OUTPUT_CONTRACT.TARGET_REPO } : {};
+  const overrideFailure = rawItemRepo && rawItemRepo !== trimmedDefaultTargetRepo ? { errorCode: SAFE_OUTPUT_CONTRACT_TARGET_REPO } : {};
 
   // If we still don't have a repo after considering overrides, treat as configuration/environment issue
   if (!itemRepo) {

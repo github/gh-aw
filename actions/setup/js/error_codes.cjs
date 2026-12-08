@@ -93,22 +93,12 @@ const CONFIG_HASH_MISMATCH = "CONFIG_HASH_MISMATCH";
 /** @type {string} Named code for rate limit retry exhaustion */
 const RATE_LIMIT_EXCEEDED = "RATE_LIMIT_EXCEEDED";
 
-const SAFE_OUTPUT_CONTRACT = Object.freeze({
-  FILE_PROTECTION: "contract_file_protection",
-  PATCH_SIZE: "contract_patch_size",
-  PATCH_FILES: "contract_patch_files",
-  EMPTY_PATCH: "contract_empty_patch",
-  TARGET_REPO: "contract_target_repo",
-  TARGET_BRANCH: "contract_target_branch",
-});
-
-/** @type {Set<string>} */
-const safeOutputContractCodes = new Set(Object.values(SAFE_OUTPUT_CONTRACT));
-
-/** @param {unknown} code @returns {code is string} */
-function isSafeOutputContractError(code) {
-  return typeof code === "string" && safeOutputContractCodes.has(code);
-}
+const SAFE_OUTPUT_CONTRACT_FILE_PROTECTION = "contract_file_protection";
+const SAFE_OUTPUT_CONTRACT_PATCH_SIZE = "contract_patch_size";
+const SAFE_OUTPUT_CONTRACT_PATCH_FILES = "contract_patch_files";
+const SAFE_OUTPUT_CONTRACT_EMPTY_PATCH = "contract_empty_patch";
+const SAFE_OUTPUT_CONTRACT_TARGET_REPO = "contract_target_repo";
+const SAFE_OUTPUT_CONTRACT_TARGET_BRANCH = "contract_target_branch";
 
 /**
  * Named code for handler results that are skipped because a policy-driven
@@ -143,7 +133,11 @@ module.exports = {
   SAFE_OUTPUT_E099,
   CONFIG_HASH_MISMATCH,
   RATE_LIMIT_EXCEEDED,
-  SAFE_OUTPUT_CONTRACT,
-  isSafeOutputContractError,
+  SAFE_OUTPUT_CONTRACT_FILE_PROTECTION,
+  SAFE_OUTPUT_CONTRACT_PATCH_SIZE,
+  SAFE_OUTPUT_CONTRACT_PATCH_FILES,
+  SAFE_OUTPUT_CONTRACT_EMPTY_PATCH,
+  SAFE_OUTPUT_CONTRACT_TARGET_REPO,
+  SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
   POLICY_FILE_PROTECTION_DENIED_REASON_CODE,
 };

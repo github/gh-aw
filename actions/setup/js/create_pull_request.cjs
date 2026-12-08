@@ -18,7 +18,7 @@ const { removeDuplicateTitleFromDescription } = require("./remove_duplicate_titl
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { SAFE_OUTPUT_CONTRACT } = require("./error_codes.cjs");
+const { SAFE_OUTPUT_CONTRACT_TARGET_BRANCH, SAFE_OUTPUT_CONTRACT_PATCH_FILES, SAFE_OUTPUT_CONTRACT_PATCH_SIZE, SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, SAFE_OUTPUT_CONTRACT_EMPTY_PATCH } = require("./error_codes.cjs");
 const { replaceTemporaryIdReferences, replaceTemporaryIdReferencesInPatch, getOrGenerateTemporaryId } = require("./temporary_id.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo, resolveFailureIssueRepo } = require("./repo_helpers.cjs");
 const { addExpirationToFooter } = require("./ephemerals.cjs");
@@ -1096,7 +1096,7 @@ async function main(config = {}) {
         const isStackedRequest = requestedBaseBranchRaw !== defaultBaseBranch;
         if (isStackedRequest && !stackedPullRequestsEnabled) {
           core.warning(`Rejecting base branch override ${requestedBaseBranchForLog}: stacked pull requests are disabled`);
-          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.TARGET_BRANCH, error: stackedDisabledError(requestedBaseBranchRaw, defaultBaseBranch) };
+          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH, error: stackedDisabledError(requestedBaseBranchRaw, defaultBaseBranch) };
         }
 
         // Branch created by an earlier pull request in this run: the branch name may have been
@@ -1111,7 +1111,7 @@ async function main(config = {}) {
           core.warning(`Rejecting base branch override ${requestedBaseBranchForLog}: allowed-base-branches is not configured`);
           return {
             success: false,
-            errorCode: SAFE_OUTPUT_CONTRACT.TARGET_BRANCH,
+            errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
             error: "Base branch override is not allowed. Configure safe-outputs.create-pull-request.allowed-base-branches to allow per-run base overrides.",
           };
         } else {
@@ -1120,7 +1120,7 @@ async function main(config = {}) {
             core.warning(`Rejecting base branch override ${requestedBaseBranchForLog}: sanitization resulted in empty branch name`);
             return {
               success: false,
-              errorCode: SAFE_OUTPUT_CONTRACT.TARGET_BRANCH,
+              errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
               error: `Invalid base branch override: sanitization resulted in empty string (original: "${requestedBaseBranchRaw}")`,
             };
           }
@@ -1128,7 +1128,7 @@ async function main(config = {}) {
             core.warning(`Rejecting base branch override ${requestedBaseBranchForLog}: sanitized value '${requestedBaseBranch}' does not match original`);
             return {
               success: false,
-              errorCode: SAFE_OUTPUT_CONTRACT.TARGET_BRANCH,
+              errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
               error: `Invalid base branch override: contains invalid characters (original: "${requestedBaseBranchRaw}", normalized: "${requestedBaseBranch}")`,
             };
           }
@@ -1137,7 +1137,7 @@ async function main(config = {}) {
             core.warning(`Rejecting base branch override ${requestedBaseBranchSafeForLog}: does not match allowed patterns (${Array.from(allowedBaseBranches).join(", ")})`);
             return {
               success: false,
-              errorCode: SAFE_OUTPUT_CONTRACT.TARGET_BRANCH,
+              errorCode: SAFE_OUTPUT_CONTRACT_TARGET_BRANCH,
               error: `Base branch override '${requestedBaseBranch}' is not allowed. Allowed patterns: ${Array.from(allowedBaseBranches).join(", ")}`,
             };
           }
@@ -1360,7 +1360,7 @@ async function main(config = {}) {
         }
 
         if (!fallbackAsIssue) {
-          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.PATCH_FILES, error: errorMessage };
+          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_PATCH_FILES, error: errorMessage };
         }
 
         // Surface the limit error in a fallback issue so it appears in the agent failure
@@ -1463,7 +1463,7 @@ async function main(config = {}) {
             return { success: true, staged: true };
           }
 
-          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.PATCH_SIZE, error: message };
+          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_PATCH_SIZE, error: message };
         }
 
         core.info("Patch size validation passed");
@@ -1489,7 +1489,7 @@ async function main(config = {}) {
               ? `Cannot create pull request: patch modifies files outside the allowed-files list (${filesStr}). Add the files to the allowed-files configuration field or remove them from the patch.`
               : `Cannot create pull request: patch modifies protected files (${filesStr}). Add them to the allowed-files configuration field or set protected-files: fallback-to-issue to create a review issue instead.`;
           core.error(message);
-          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.FILE_PROTECTION, error: message };
+          return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, error: message };
         }
         if (protection.action === "fallback") {
           trace("fall");
@@ -1510,7 +1510,7 @@ async function main(config = {}) {
         switch (ifNoChanges) {
           case "error":
             trace("nerr");
-            return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.EMPTY_PATCH, error: "No changes to push - failing as configured by if-no-changes: error" };
+            return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_EMPTY_PATCH, error: "No changes to push - failing as configured by if-no-changes: error" };
 
           case "ignore":
             trace("ignr");
@@ -2333,7 +2333,7 @@ async function main(config = {}) {
                 const filesStr = postApplyProtection.files.join(", ");
                 const msg = `SECURITY: Post-apply file-protection check failed. ` + `The patch applied files that were not detected by the pre-apply parser: ${filesStr}. ` + `This may indicate a patch-parser bypass attempt. Aborting.`;
                 core.error(msg);
-                return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.FILE_PROTECTION, error: msg };
+                return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_FILE_PROTECTION, error: msg };
               }
               if (postApplyProtection.action === "fallback") {
                 trace("afbk");
@@ -2592,7 +2592,7 @@ async function main(config = {}) {
             switch (ifNoChanges) {
               case "error":
                 trace("nerr");
-                return { success: false, errorCode: SAFE_OUTPUT_CONTRACT.EMPTY_PATCH, error: "No changes to apply - failing as configured by if-no-changes: error" };
+                return { success: false, errorCode: SAFE_OUTPUT_CONTRACT_EMPTY_PATCH, error: "No changes to apply - failing as configured by if-no-changes: error" };
 
               case "ignore":
                 trace("ignr");
