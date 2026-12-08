@@ -11,7 +11,7 @@ const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { BRANCH_PREFIX, RUNS_FILE, STATE_FILE } = require("./push_routing_history.cjs");
-const { STATE_VERSION } = require("./routing_history.cjs");
+const { STATE_VERSION, routingStateReadGuidance } = require("./routing_history.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
@@ -48,11 +48,7 @@ async function readRecentRuns() {
     if (!("content" in stateData) || typeof stateData.content !== "string") throw new Error("Missing routing state content");
     const state = JSON.parse(Buffer.from(stateData.content, stateData.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
     if (!state || typeof state !== "object" || state.v !== STATE_VERSION || state.workflow !== workflow) {
-      if (state && typeof state === "object" && state.v === 2) {
-        core.info(`Ignoring legacy v2 routing history for the judge until v${STATE_VERSION} is established`);
-      } else {
-        core.warning("Could not read recent routing history for the judge");
-      }
+      core.warning(`Could not read recent routing history for the judge: ${routingStateReadGuidance(state?.v, workflow ?? "<workflow>")}`);
       return [];
     }
     const resetAfterRun = typeof state.reset_after_run === "number" ? state.reset_after_run : 0;

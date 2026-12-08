@@ -541,6 +541,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       workflow: "triage",
     });
     expect(nestedRes.status).toBe("unreadable");
+    expect(nestedRes).toMatchObject({ error: "invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state" });
   });
 
   it("stands aside cleanly when activation bypassed model routing (GH_AW_ROUTING_ENABLED=false)", async () => {
@@ -1114,40 +1115,12 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it.each([
-    ["live", "listing_incomplete"],
-    ["observe", "observe"],
-  ])("emits a bound non-exploring empty v2 summary in 1 REST call on an un-upgraded v2 branch (%s mode)", async (mode, expectedReason) => {
+  it.each(["live", "observe"])("fails closed with state_unreadable and reset guidance in 1 REST call on a non-v3 branch (%s mode)", async mode => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-legacy-v2-"));
     const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
-    const { outputs, exported } = stubCore();
-    const legacyV2State = {
-      v: 2,
-      workflow: "triage",
-      seq: 20,
-      generation: { hash: GEN_A, since_run: 1 },
-      reset_after_run: 0,
-      last_run: 100,
-      reconciled_through: 100,
-      unexplained: 0,
-      scopes: {
-        "copilot/cost/shared": {
-          incumbent: "github-copilot/model-b@high",
-          last_role: "serve",
-          last_success_seq: 20,
-          pairs: {
-            "github-copilot/model-b@high": {
-              history: [[20, "2026-11-26T00:00:00Z", true, 10, 10, null]],
-              streak: 0,
-              tests: 0,
-              suspended: null,
-              seen: "2026-11-26T00:00:00Z",
-            },
-          },
-        },
-      },
-    };
-    const getContent = vi.fn().mockResolvedValue({ data: { sha: "legacy-sha", encoding: "utf8", content: JSON.stringify(legacyV2State) } });
+    fs.writeFileSync(summaryFile, "stale-summary");
+    const { outputs, exported, warnings } = stubCore();
+    const getContent = vi.fn().mockResolvedValue({ data: { sha: "legacy-sha", encoding: "utf8", content: JSON.stringify({ v: 2, workflow: "triage", scopes: {} }) } });
     const listWorkflowRuns = vi.fn();
     await main({
       github: { rest: { repos: { getContent }, actions: { listWorkflowRuns } } },
@@ -1158,22 +1131,14 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(getContent).toHaveBeenCalledTimes(1);
     expect(listWorkflowRuns).not.toHaveBeenCalled();
     expect(outputs.routing_learning_explore_allowed).toBe("false");
-    expect(outputs.routing_learning_explore_reason).toBe(expectedReason);
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: mode, GH_AW_ROUTING_LEARNING_EXPLORE_REASON: expectedReason });
-    const written = JSON.parse(fs.readFileSync(outputs.routing_learning_summary_file, "utf8"));
-    expect(written).toEqual({
-      v: 2,
-      workflow: "triage",
-      run: { id: "5102", number: 102, attempt: 1 },
-      generation: GEN_A,
-      mode,
-      scope: "copilot/cost/shared",
-      level: "balanced",
-      explore: { allowed: false, reason: expectedReason, mode: "queued", turn: false, in_flight: 0 },
-      incumbent: null,
-      pairs: [],
-    });
-    fs.rmSync(outputs.routing_learning_summary_file, { force: true });
+    expect(outputs.routing_learning_explore_reason).toBe("state_unreadable");
+    expect(outputs.routing_learning_summary_file).toBeTruthy();
+    expect(fs.existsSync(outputs.routing_learning_summary_file)).toBe(false);
+    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: mode, GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "state_unreadable" });
+    expect(fs.existsSync(summaryFile)).toBe(false);
+    expect(warnings).toEqual([
+      expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw. Before resetting, drain all active and queued runs using the old format"),
+    ]);
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
