@@ -5,19 +5,17 @@ sidebar:
   order: 750
 ---
 
-The [`mcp-scripts:`](/gh-aw/reference/glossary/#mcp-scripts) element allows you to define custom [MCP](/gh-aw/reference/glossary/#mcp-model-context-protocol) (Model Context Protocol) tools directly in your workflow [frontmatter](/gh-aw/reference/glossary/#frontmatter) using JavaScript, shell scripts, or Python. These tools are generated at runtime and run as an HTTP MCP server **on the GitHub Actions runner, outside the agent container**. The agent reaches the server via `host.docker.internal`, keeping tool execution isolated from the AI sandbox while still providing controlled secret access.
-
-The server rejects requests that include an `Origin` header. See [HTTP Transport Limits](#http-transport-limits) for authentication and method requirements.
+The [`mcp-scripts:`](/gh-aw/reference/glossary/#mcp-scripts) element allows you to define custom [MCP](/gh-aw/reference/glossary/#mcp-model-context-protocol) (Model Context Protocol) tools directly in your workflow [frontmatter](/gh-aw/reference/glossary/#frontmatter) using JavaScript, shell, Python, or Go. Tools are generated at runtime and run as an HTTP MCP server **on the GitHub Actions runner, outside the agent container**, which the agent reaches via `host.docker.internal`. This keeps tool execution isolated from the AI sandbox while still allowing controlled secret access. For authentication and method requirements, see [HTTP Transport Limits](#http-transport-limits).
 
 > [!WARNING]
 > **MCP Scripts run outside the agent sandbox and must only implement READ-ONLY operations.**
 >
-> Because MCP Scripts execute directly on the GitHub Actions runner host — not inside the isolated agent container — they can access the runner's file system, network, and environment without the safety constraints of the sandbox. Implementing **write operations** (creating files, pushing commits, calling mutating APIs, etc.) in MCP Scripts bypasses the audit trail and approval gates that protect your repository.
+> Because MCP Scripts run on the runner host rather than in the isolated agent container, they can reach the runner's file system, network, and environment without sandbox constraints. **Write operations** (creating files, pushing commits, calling mutating APIs) bypass the audit trail and approval gates that protect your repository.
 >
 > - ✅ **Use MCP Scripts for**: reading data, querying APIs, fetching information, performing calculations.
 > - ❌ **Do not use MCP Scripts for**: writing files, creating issues/PRs, modifying repository content, or any other mutating action.
 >
-> For write operations, use [Safe Output Jobs](/gh-aw/reference/safe-outputs/) or [Custom Safe Output Jobs](/gh-aw/reference/custom-safe-outputs/) instead. These run in a controlled, auditable step that is separate from the AI agent's execution.
+> For write operations, use [Safe Output Jobs](/gh-aw/reference/safe-outputs/) or [Custom Safe Output Jobs](/gh-aw/reference/custom-safe-outputs/), which run in a separate, auditable step.
 
 ## Quick Start
 
@@ -39,7 +37,7 @@ The agent can now call `greet-user` with a `name` parameter.
 
 Generated workflows create a per-run API key and configure the MCP gateway to send it verbatim in the `Authorization` header. The HTTP server requires `GH_AW_MCP_SCRIPTS_API_KEY` at startup and rejects MCP requests with missing or incorrect credentials with HTTP 401.
 
-Requests with an `Origin` header return HTTP 403 before method or authentication checks. Without an `Origin` header, `GET /health` does not require authentication, and `OPTIONS` returns HTTP 405.
+Requests with an `Origin` header return HTTP 403 before method or authentication checks. Without one, `GET /health` needs no authentication and `OPTIONS` returns HTTP 405.
 
 Request bodies are limited to 1 MiB, including chunked uploads. Oversized requests return HTTP 413; malformed JSON returns HTTP 400. Headers and body uploads each have a 30-second timeout. The upload deadline does not limit tool execution time.
 
@@ -129,16 +127,8 @@ mcp-scripts:
     py: |
       import json
 
-      numbers_str = inputs.get('numbers', '')
-      numbers = [float(x.strip()) for x in numbers_str.split(',') if x.strip()]
-
-      result = {
-          "count": len(numbers),
-          "sum": sum(numbers),
-          "average": sum(numbers) / len(numbers) if numbers else 0
-      }
-
-      print(json.dumps(result))
+      numbers = [float(x) for x in inputs.get('numbers', '').split(',') if x.strip()]
+      print(json.dumps({"count": len(numbers), "sum": sum(numbers)}))
 ```
 
 Python 3.10+ is available with standard library modules. For third-party packages, use the `dependencies:` field with exact version pins (for example, `requests==2.32.3`) so gh-aw installs them before first tool invocation.
@@ -168,9 +158,7 @@ mcp-scripts:
       json.NewEncoder(os.Stdout).Encode(result)
 ```
 
-Your Go code receives `inputs map[string]any` from stdin and should output JSON to stdout. The code is wrapped in a `package main` with a `main()` function that handles input parsing.
-
-Access secrets via `os.Getenv("VAR_NAME")` (see [Environment Variables](#environment-variables-env) for the `env:` field).
+Your code receives `inputs map[string]any` from stdin, writes JSON to stdout, and is wrapped in a `package main` with a generated `main()`. Read secrets via `os.Getenv("VAR_NAME")` (see [Environment Variables](#environment-variables-env)).
 
 ## Input Parameters
 
@@ -179,16 +167,8 @@ Define typed parameters with validation:
 ```yaml wrap
 mcp-scripts:
   example-tool:
-    description: "Example with all input options"
+    description: "Example with array and enum inputs"
     inputs:
-      required-param:
-        type: string
-        required: true
-        description: "This parameter is required"
-      optional-param:
-        type: number
-        default: 42
-        description: "This has a default value"
       args:
         type: array
         items:
@@ -200,48 +180,19 @@ mcp-scripts:
         description: "Limited to specific values"
 ```
 
-Array parameters accept an optional `items: { type: string }` declaration to
-validate every element. Item types support `string`, `number`, `boolean`, `array`,
-and `object`; only the item `type` is supported. Omitting `items` leaves element
-types unrestricted. `items` requires the parameter's `type` to be `array`.
+An `items: { type: ... }` declaration on an `array` parameter validates every element.
+Supported item types are `string`, `number`, `boolean`, `array`, and `object`; only `type` is allowed.
+Omitting `items` leaves element types unrestricted.
 
 ## Timeout Configuration
 
-Set execution timeout with `timeout:` field (default: 60 seconds):
-
-```yaml wrap
-mcp-scripts:
-  slow-processing:
-    description: "Process large dataset"
-    timeout: 300  # 5 minutes (default: 60)
-    py: |
-      import json
-      import time
-      time.sleep(120)
-      print(json.dumps({"status": "complete"}))
-```
-
-Enforced for shell (`run:`) and Python (`py:`) tools. JavaScript (`script:`) tools run in-process without timeout enforcement.
+Set `timeout:` (in seconds, default 60) to bound a tool's execution. It is enforced for shell (`run:`) and Python (`py:`) tools; JavaScript (`script:`) tools run in-process without timeout enforcement.
 
 ## Environment Variables (`env:`)
 
-Pass secrets and configuration via `env:` (available in JavaScript via `process.env`, shell via `$VAR_NAME`):
+Pass secrets and configuration via `env:` (available in JavaScript via `process.env`, shell via `$VAR_NAME`). Secrets using `${{ secrets.* }}` are masked in logs.
 
-```yaml wrap
-mcp-scripts:
-  secure-tool:
-    description: "Tool with multiple secrets"
-    script: |
-      const { API_KEY, API_SECRET } = process.env;
-      // Use secrets...
-    env:
-      API_KEY: "${{ secrets.SERVICE_API_KEY }}"
-      API_SECRET: "${{ secrets.SERVICE_API_SECRET }}"
-```
-
-Secrets using `${{ secrets.* }}` are masked in logs.
-
-Each JavaScript, shell, Python, or Go invocation receives only its own declared bindings. Two tools can use the same variable name, such as `API_KEY`, with different secret expressions without overwriting or exposing each other's values. The compiler gives each binding a distinct server-side transport name; handlers receive the original declared names, not those transport names or the server's authentication key. Tool bindings are supplied only to the MCP scripts server startup step, not to the agent or gateway environment.
+Each invocation receives only its own declared bindings. Tools can reuse a name such as `API_KEY` with different secrets without exposing each other's values. The compiler maps each binding to a distinct server-side transport name that handlers never see, and bindings reach only the server startup step, not the agent or gateway.
 
 Handlers also retain ordinary runtime variables: `PATH`, `HOME`, `TMPDIR`, `TMP`, `TEMP`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `GITHUB_WORKSPACE`, `RUNNER_TEMP`, `GOROOT`, `GOPATH`, `GOCACHE`, and `GOMODCACHE`. Other ambient variables, including job-level credentials and interpreter startup options, are not inherited.
 
@@ -283,48 +234,18 @@ imports:
   - shared/github-tools.md
 ```
 
-## Complete Example
-
-```yaml wrap
----
-on: workflow_dispatch
-engine: copilot
-imports:
-  - shared/pr-data-mcp-script.md
-mcp-scripts:
-  analyze-text:
-    description: "Analyze text and return statistics"
-    inputs:
-      text:
-        type: string
-        required: true
-    script: |
-      const words = text.split(/\s+/).filter(w => w.length > 0);
-      return {
-        word_count: words.length,
-        char_count: text.length,
-        avg_word_length: (text.length / words.length).toFixed(2)
-      };
-safe-outputs:
-  create-discussion:
-    category: "General"
----
-
-Analyze provided text using the `analyze-text` tool and create a discussion with results.
-```
-
 ## Security Considerations
 
-MCP Scripts tools run on the GitHub Actions **runner host** — outside the agent container — so they can access the runner's file system and environment but are isolated from the AI's own execution environment. Tools also provide secret isolation (only specified env vars are forwarded), process isolation (separate execution), and output sanitization (large outputs saved to files). Only predefined tools are available to agents.
+Tools run on the runner host, outside the agent container. They can reach the runner's file system and environment, but only declared `env:` bindings are forwarded, each tool runs in a separate process, and only predefined tools are exposed to agents. Large outputs are saved to files.
 
-MCP script arguments are withheld from server logs, step summaries, and recent-tool-call diagnostics. Output payloads and error details are also withheld from server logs because they may echo arguments. Handlers receive the original inputs, and tool responses remain unchanged. Do not return secrets to the agent.
+Arguments are withheld from server logs, step summaries, and recent-tool-call diagnostics. Output payloads and error details are withheld from server logs because they may echo arguments. Handlers still receive the original inputs, and tool responses are unchanged. Do not return secrets to the agent.
 
 ## Troubleshooting
 
-- **Tool Not Found**: The tool name the agent calls must exactly match the key under `mcp-scripts:` in frontmatter (case-sensitive). Check the agent's tool list in the run logs against your `mcp-scripts:` block.
-- **Script Errors**: Check the tool's error response for details. The `MCP Scripts` step logs tool names and execution status, but redacts payloads and error details that may contain secrets.
-- **Secret Not Available**: Confirm the secret referenced in `env:` (e.g., `${{ secrets.API_KEY }}`) is defined at the repository or organization level under **Settings > Secrets and variables > Actions**, and that its name matches exactly.
-- **Large Output**: When output exceeds 500 characters, the agent receives a file path instead of inline content (see [Large Output Handling](#large-output-handling)); read that file if the agent's response looks truncated.
+- **Tool Not Found**: The agent's tool name must exactly match the `mcp-scripts:` key (case-sensitive). Compare the agent's tool list in the run logs with your frontmatter.
+- **Script Errors**: Check the tool's error response. The `MCP Scripts` step logs tool names and status but redacts payloads and error details.
+- **Secret Not Available**: Confirm the secret in `env:` (for example `${{ secrets.API_KEY }}`) exists at repository or organization level under **Settings > Secrets and variables > Actions**, with an exact name match.
+- **Large Output**: If the agent's response looks truncated, read the file path it received (see [Large Output Handling](#large-output-handling)).
 
 ## Learn More
 
