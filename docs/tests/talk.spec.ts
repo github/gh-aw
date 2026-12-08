@@ -3422,7 +3422,7 @@ test.describe("reusable runtime", () => {
     await expect(crosses).toHaveAttribute("d", "");
   });
 
-  test("fails PDF picture capture and releases both canvases when a context is unavailable", async ({ page }) => {
+  test("skips PDF settling and releases both canvases when a context is unavailable", async ({ page }) => {
     await page.goto("/gh-aw/cracktro/tiny.html");
     await page.addScriptTag({ url: "/gh-aw/cracktro/pdf.js" });
     const result = await page.evaluate(async () => {
@@ -3447,7 +3447,7 @@ test.describe("reusable runtime", () => {
         source.remove();
       }
     });
-    expect(result.error).toContain("no canvas memory left to settle");
+    expect(result.error).toBe("");
     expect(result.sizes).toEqual([
       [0, 0],
       [0, 0],
@@ -3479,7 +3479,7 @@ test.describe("reusable runtime", () => {
       };
     });
     await page.keyboard.press("s");
-    const dialog = page.locator("dialog.shr");
+    const dialog = page.locator("dialog.cr-shr");
     await dialog.getByRole("radio", { name: "PDF" }).check();
     const pick = dialog.locator("#shr-pick");
     await pick.locator("summary").click();
@@ -3498,7 +3498,7 @@ test.describe("reusable runtime", () => {
     expect(code).toContain("connectors/linear.md");
     expect(code).toContain("[get-issue, list-comments]");
     expect(code).toContain("add-comment");
-    await expect(dialog.locator(".shr-pdf-s")).toContainText("(2 pages,");
+    await expect(dialog.locator(".cr-shr-pdf-s")).toContainText("(2 pages,");
   });
 
   test("records the chosen slides into a video with burned-in captions, then restores the deck", async ({ page }) => {
