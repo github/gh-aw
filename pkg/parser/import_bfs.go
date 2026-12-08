@@ -67,6 +67,11 @@ func processImportsFromFrontmatterWithManifestAndSource(frontmatter map[string]a
 	for _, fullPath := range topologicalOrder {
 		if item := state.processedItems[fullPath]; len(item.content) > 0 {
 			result.MetadataDocuments[fullPath] = string(item.content)
+			if !strings.HasPrefix(fullPath, BuiltinPathPrefix+"engines/") {
+				result.RoutingHashImports = append(result.RoutingHashImports, RoutingHashImport{
+					Path: item.importPath, Document: string(item.content), Frontmatter: item.frontmatter,
+				})
+			}
 		}
 	}
 	return result, nil
