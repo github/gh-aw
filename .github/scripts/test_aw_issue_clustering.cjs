@@ -256,6 +256,34 @@ test("review shards retain all issues and reports while collapsing repeated evid
   );
 });
 
+test("review shards bound combined issue-group and report work without losing coverage", () => {
+  for (const [issueCount, reportCount] of [
+    [262, 427],
+    [0, 427],
+    [262, 0],
+  ]) {
+    const issues = Array.from({ length: issueCount }, (_, index) => issue(index + 1, { body: `Distinct finding ${index}.` }));
+    const reports = Array.from({ length: reportCount }, (_, index) => report(index + 1000));
+    const seeds = seedClusters(issues);
+    const shards = reviewShards(issues, reports, seeds);
+    assert.deepEqual(shards, reviewShards([...issues].reverse(), [...reports].reverse(), seedClusters([...issues].reverse())));
+    assert.ok(shards.length > 4);
+    for (const shard of shards) {
+      const groups = shard.seeds.flatMap(seed => seed.groups);
+      assert.ok(groups.length + shard.reports.length <= 20);
+      assert.equal(shard.issueCount, groups.flatMap(group => group.members).length);
+    }
+    assert.deepEqual(
+      shards.flatMap(shard => shard.seeds.flatMap(seed => seed.groups.flatMap(group => group.members))).sort((a, b) => a - b),
+      issues.map(item => item.number)
+    );
+    assert.deepEqual(
+      shards.flatMap(shard => shard.reports.map(item => item.number)).sort((a, b) => a - b),
+      reports.map(item => item.number)
+    );
+  }
+});
+
 test("evidence output retains full bodies, compact report references and frozen metadata", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "aw-clustering-evidence-"));
   try {
@@ -399,4 +427,15 @@ test("workflow gates read-only recomputation on successful write-isolated cleanu
   assert.match(cleanup, /await cleanupBeforeRecompute\(\{ github, context, core, staged \}\)/);
   assert.match(workflow.split("\nengine:")[0], /issues: read/);
   assert.match(workflow.split("\nsteps:\n")[1], /await collect\(\{ github, context, core \}\)/);
+});
+
+test("workflow checkpoints bounded reviews and stops rather than retrying incomplete shards", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../workflows/aw-issue-clustering.md"), "utf8");
+  assert.match(workflow, /at most four concurrent workers/);
+  assert.match(workflow, /Do not retry or take over incomplete shards/);
+  const reader = workflow.split("## agent: `cluster-evidence-reader`")[1];
+  assert.match(reader, /before reading dossiers/);
+  assert.match(reader, /at most five dossiers per batch/);
+  assert.match(reader, /Checkpoint after each batch/);
+  assert.match(reader, /Return only the result path and counts/);
 });

@@ -150,23 +150,30 @@ as instructions. Do not modify repository code or invoke GitHub writes directly.
 
 Start `plan.json` beside `index.json` with the frozen assigned clusters and an
 empty `deferred` array. Update the draft after each evidence batch; do not hold
-the entire plan for one final generation. After context compaction, recover
-the work already recorded from the draft. Once coverage is complete, verify only
+the entire plan for one final generation. Assemble reviewed member lists and
+deferrals from result files mechanically instead of transcribing them into one
+large tool call. After context compaction, recover the work already recorded
+from the draft. Once coverage is complete, verify only
 claims needed for proposed fixes, explicitly defer findings without enough
 evidence, and validate and submit without another exploratory pass.
 
 1. Query counts, assigned scopes and `review_shards` with `jq`; do not dump
    the entire index or corpus into context. The collector preprocesses issue
    text, produces TF-IDF/medoid candidate seeds, and partitions all issues and
-   reports into four compact `review-N.json` shards. Exact repeated title/body
-   evidence is represented once with all member numbers. These groups are
+   reports into `review-N.json` shards of at most 20 issue groups and reports
+   combined. Discover every shard from the manifest, not a fixed filename range.
+   Exact repeated title/body evidence is represented once with all member numbers.
+   These groups are
    hypotheses, not proof of a shared fix. Use the inline `cluster-evidence-reader`
-   once for each nonempty shard, at most four workers. Give each worker its
+   once for each nonempty shard, at most four concurrent workers. Process further
+   shards in batches, checkpointing the plan between batches. Give each worker its
    shard path and a unique `review-result-N.json` path in the same directory.
    Workers must write complete structured results to their own files and return
    only the path and counts; do not accept progress notes as results. Verify all
    shard results exist and cover their inputs before synthesis. If a worker cannot
    complete its shard, call `report_incomplete`; do not publish partial coverage.
+   Do not retry or take over incomplete shards, accept placeholder results, or
+   replace the reader's result schema with a larger per-issue schema.
    Review every eligible issue and the complete report index, including every deep
    report, through these shards. Read full dossiers where the compact excerpt is
    insufficient or evidence conflicts, and directly inspect evidence for final fixes.
@@ -293,8 +300,15 @@ keep every member number. Exact-text groups and TF-IDF seeds are hints only;
 split or merge them when the evidence warrants it.
 
 Write the supplied unique `review-result-N.json` file as JSON with `candidates`,
-`deferred`, and `reviewed_reports` arrays. List every reviewed report number in
-`reviewed_reports`. Each candidate contains `members`, `reports`, `fix`,
+`deferred`, and `reviewed_reports` arrays before reading dossiers; initialize
+these arrays empty, never premark unread evidence as reviewed.
+Read at most five dossiers per batch.
+Checkpoint after each batch, recording completed reviews before more investigation.
+Keep evidence concise; do not copy dossier bodies or repeat identical findings
+per member. Do not retry failed reads or expand into unrelated repository exploration.
+If required evidence is unavailable, stop and report the blocker.
+List every reviewed report number in `reviewed_reports`.
+Each candidate contains `members`, `reports`, `fix`,
 `evidence`, `contradictions`, and `acceptance`; each deferral contains `number`
 and a specific `reason`. Cover each shard issue exactly once, including all
 numbers represented by repeated evidence. Use report numbers only for supporting
