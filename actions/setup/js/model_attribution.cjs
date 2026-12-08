@@ -3,7 +3,7 @@
 const { iterateJsonl, readJsonlFile, readJsonlFileEvents } = require("./jsonl_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { ERR_SYSTEM } = require("./error_codes.cjs");
-const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS } = require("./routing_firewall_paths.cjs");
+const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS } = require("./routing_firewall_paths.cjs");
 
 const ROUTING_STATUSES = new Set(["selected", "pending", "failed", "rejected", "unavailable"]);
 const ROUTING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max", "off"]);
@@ -51,7 +51,8 @@ const ROUTING_LEARNING_EXPLORE_REASONS = new Set([
   "summary_write_failed",
 ]);
 // Same candidates as ai_credits_context.cjs; these files ship in the agent artifact.
-const TOKEN_USAGE_LOG_PATHS = ["sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", "sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl", "sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl"];
+const [proxyTokenUsagePath, auditTokenUsagePath] = PROTECTED_TOKEN_USAGE_PATHS;
+const TOKEN_USAGE_LOG_PATHS = [proxyTokenUsagePath, "sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl", auditTokenUsagePath];
 
 /** @typedef {{ status: string, mode: string, router_version: string, failure_code?: string, objective: string, task_type: string, scope: string, complexity: string, degraded?: boolean, classifier_aic?: number, deviated_requests?: number, selection_source?: string, fallback_reason?: string }} ModelRoutingSummary */
 

@@ -99,11 +99,9 @@ const classifierIds = routes => new Set([...routes].flatMap(([id, route]) => (ro
 /**
  * Positive proof from protected AWF logs that routing failed before selecting a model.
  * Reject unrecognized records and collector warnings that could hide routing evidence.
- * @param {unknown[]} events
- * @param {Record<string, any>[]} routingEvents
- * @param {Record<string, any>[]} usageEvents
+ * @param {{events: unknown[], routingEvents: Record<string, any>[], usageEvents: Record<string, any>[], routing: unknown[]}} evidence
  */
-function isPreSelectionFailure(events, routingEvents, usageEvents) {
+function isPreSelectionFailure({ events, routingEvents, usageEvents, routing }) {
   let hasFailure = false;
   for (const event of routingEvents) {
     if (!isProtectedFirewallPath(event.provenance?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS)) return false;
@@ -132,7 +130,6 @@ function isPreSelectionFailure(events, routingEvents, usageEvents) {
     return PROTECTED_ROUTING_FILES.some(file => file === normalized || file.startsWith(`${normalized}/`));
   });
   if (hasReceiptOrIncompleteLogs) return false;
-  const routing = routingEvents.map(event => ({ ...event.data, request_id: event.data.requestId, requested_model: event.data.requestedModel }));
   const classifier = classifierIds(routedRequests(routing));
   return usageEvents.every(event => {
     if (!isProtectedFirewallPath(event.provenance?.path, PROTECTED_TOKEN_USAGE_PATHS)) return false;
@@ -175,7 +172,7 @@ function sessionEvidence(events, subAgentModels, warn) {
       }
     : null;
   const selection = routing.filter(record => record.stage === "selection").at(-1);
-  const preSelectionFailure = isPreSelectionFailure(events, routingEvents, usageEvents);
+  const preSelectionFailure = isPreSelectionFailure({ events, routingEvents, usageEvents, routing });
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, subAgentModels);
