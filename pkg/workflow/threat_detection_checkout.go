@@ -83,6 +83,7 @@ func (c *Compiler) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []
 	}
 	// Also verifies cleanup for additional repositories and submodules. No checkout
 	// token is placed in job-level env or the detector execution environment.
-	steps = append(steps, generateCheckoutCredentialsCleanupStep())
+	cleanup := strings.Replace(generateCheckoutCredentialsCleanupStep(), "name: Clean git credentials after checkout", "name: Verify detection checkout credentials", 1)
+	steps = append(steps, cleanup)
 	return injectStepCondition(steps, condition)
 }

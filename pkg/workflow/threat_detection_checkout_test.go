@@ -42,7 +42,7 @@ func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 }
 
 func TestDetectionCheckoutStateAndCleanupOrdering(t *testing.T) {
-	lock := compileWorkflowAndReadLock(t, "---\non: workflow_dispatch\nengine: copilot\ncheckout:\n  ref: development\nsafe-outputs:\n  create-pull-request:\n---\nMake a change.\n")
+	lock := compileWorkflowAndReadLock(t, "---\non: workflow_dispatch\nengine: copilot\ncheckout:\n  ref: development\n  force-clean-git-credentials: true\nsafe-outputs:\n  create-pull-request:\n---\nMake a change.\n")
 	var workflow struct {
 		Jobs map[string]struct {
 			Steps   []map[string]any  `yaml:"steps"`
@@ -65,15 +65,20 @@ func TestDetectionCheckoutStateAndCleanupOrdering(t *testing.T) {
 	require.Greater(t, execution, capture)
 	detection := workflow.Jobs["detection"]
 	cleanup, execution := -1, -1
+	checkoutCleanup := -1
 	for i, step := range detection.Steps {
 		if step["name"] == "Clean git credentials after checkout" {
+			checkoutCleanup = i
+		}
+		if step["name"] == "Verify detection checkout credentials" {
 			cleanup = i
 		}
 		if step["id"] == "detection_agentic_execution" {
 			execution = i
 		}
 	}
-	require.GreaterOrEqual(t, cleanup, 0)
+	require.GreaterOrEqual(t, checkoutCleanup, 0)
+	require.Greater(t, cleanup, checkoutCleanup)
 	require.Greater(t, execution, cleanup)
 	require.Contains(t, lock, "GH_AW_DETECTION_CHECKOUT_PATHS:")
 }

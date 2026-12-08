@@ -99,7 +99,7 @@ func TestCompileSingleCheckoutExpression(t *testing.T) {
 				}
 			}
 		}
-		assert.Equal(t, 2, validations, "agent and safe-output jobs must both validate single-repo expressions")
+		assert.Equal(t, 3, validations, "agent, detection and safe-output jobs must all validate single-repo expressions")
 		assert.NotContains(t, compiled, "GH_AW_DYNAMIC_ALLOWED_REPOS")
 		assert.Contains(t, compiled, "repository: ${{ vars.REPO }}")
 	}
