@@ -95,7 +95,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 			assert.NotContains(t, before, "needs.agent.result")
 
 			data.RoutingLearningMode = routingLearningObserve
-			data.FrontmatterHash, data.BodyHash = strings.Repeat("a", 64), strings.Repeat("b", 64)
+			data.FrontmatterHash, data.RoutingFrontmatterHash, data.BodyHash = strings.Repeat("a", 64), strings.Repeat("c", 64), strings.Repeat("b", 64)
 			var steps []struct {
 				Name string            `yaml:"name"`
 				If   string            `yaml:"if"`
@@ -121,7 +121,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 				assert.Equal(t, execute.Env[name], judge.Env[name], name)
 			}
 			assert.NotContains(t, judge.Env, "GH_AW_EVALS_QUESTIONS")
-			assert.Equal(t, data.FrontmatterHash+":"+data.BodyHash, judge.Env["GH_AW_ROUTING_GENERATION"])
+			assert.Equal(t, data.RoutingFrontmatterHash+":"+data.BodyHash, judge.Env["GH_AW_ROUTING_GENERATION"])
 		})
 	}
 }

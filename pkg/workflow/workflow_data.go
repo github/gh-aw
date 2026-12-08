@@ -52,6 +52,7 @@ type WorkflowData struct {
 	FrontmatterYAML                string            // raw frontmatter YAML content (rendered as comment in lock file for reference)
 	ResolvedFrontmatterYAML        string            // self-contained frontmatter for reparsing imported constant aliases
 	FrontmatterHash                string            // SHA-256 hash of frontmatter (computed before job building, used to derive stable heredoc delimiters)
+	RoutingFrontmatterHash         string            // SHA-256 hash of task-defining frontmatter excluding routing tier, goal, and learning settings
 	BodyHash                       string            // SHA-256 hash of the markdown body (computed before job building)
 	FrontmatterFieldLines          map[string]int    // absolute 1-based line numbers of top-level frontmatter keys in the source file (populated by parser)
 	RawMarkdown                    string            // raw markdown body before include expansion, used for frontmatter hash computation without re-reading the file

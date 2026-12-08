@@ -258,6 +258,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// Using the hex-encoded SHA-256 frontmatter hash string as an HMAC key keeps
 	// the compiled lock file identical across repeated compilations of the same workflow.
 	var frontmatterHash string
+	var routingFrontmatterHash string
 	var bodyHash string
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
@@ -290,6 +291,24 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		frontmatterHash = hash
 		compilerYamlLog.Printf("Computed frontmatter hash: %s", hash)
 
+		if data.RoutingLearningMode != "" {
+			rHash, rErr := parser.ComputeRoutingFrontmatterHash(
+				data.FrontmatterYAML,
+				data.RawMarkdown,
+				data.RawFrontmatter,
+				data.ImportedFiles,
+				data.ImportedMetadataDocuments,
+				baseDir,
+				cache,
+				parser.DefaultFileReader,
+			)
+			if rErr != nil {
+				return "", nil, nil, fmt.Errorf("workflow YAML generation requires a stable routing generation hash for %q; ensure the workflow file is readable and frontmatter parses correctly: %w", markdownPath, rErr)
+			}
+			routingFrontmatterHash = rHash
+			compilerYamlLog.Printf("Computed routing frontmatter hash: %s", routingFrontmatterHash)
+		}
+
 		// Compute body hash to cover changes to the markdown body that are not captured
 		// by the frontmatter hash. This enables stale-check: full detection.
 		bHash, bErr := computeWorkflowHash(
@@ -311,6 +330,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	// Store hash on WorkflowData so job-building helpers (MCP renderers, prompt
 	// step generators, etc.) can derive stable heredoc delimiters from it.
 	data.FrontmatterHash = frontmatterHash
+	data.RoutingFrontmatterHash = routingFrontmatterHash
 	data.BodyHash = bodyHash
 	data.generatedActionRefs = make(map[string]struct{})
 	sourceData := data

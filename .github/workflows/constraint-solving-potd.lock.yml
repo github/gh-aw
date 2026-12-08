@@ -941,7 +941,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           GH_AW_ROUTING_WORKFLOW: "constraint-solving-potd"
-          GH_AW_ROUTING_GENERATION: "82957425214762785f7ed9c7fa4afec45db143cb75e4b4e73e35343d2504c846:e97be8e21e47400589d1c6c0083872adcae7fa03f6a4937eeb1066d756ec6f29"
+          GH_AW_ROUTING_GENERATION: "54680959baab6ca2f2739b766fbfd47bb2c6597eed898ede297040b47473a0e2:e97be8e21e47400589d1c6c0083872adcae7fa03f6a4937eeb1066d756ec6f29"
           GH_AW_ROUTING_MODE: "observe"
           GH_AW_ROUTING_ENGINE: "copilot"
           GH_AW_ROUTING_GOAL: "cost"
@@ -2367,7 +2367,7 @@ jobs:
           GH_AW_DECISIONS_PROVIDER: github-copilot
           GH_AW_EVALS_MODEL: "copilot/gpt-6-luna-decisions"
           GH_AW_ROUTING_WORKFLOW: "constraint-solving-potd"
-          GH_AW_ROUTING_GENERATION: "82957425214762785f7ed9c7fa4afec45db143cb75e4b4e73e35343d2504c846:e97be8e21e47400589d1c6c0083872adcae7fa03f6a4937eeb1066d756ec6f29"
+          GH_AW_ROUTING_GENERATION: "54680959baab6ca2f2739b766fbfd47bb2c6597eed898ede297040b47473a0e2:e97be8e21e47400589d1c6c0083872adcae7fa03f6a4937eeb1066d756ec6f29"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
         with:
           script: |
@@ -2587,7 +2587,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_AW_ROUTING_WORKFLOW: "constraint-solving-potd"
-          GH_AW_ROUTING_GENERATION: "82957425214762785f7ed9c7fa4afec45db143cb75e4b4e73e35343d2504c846:e97be8e21e47400589d1c6c0083872adcae7fa03f6a4937eeb1066d756ec6f29"
+          GH_AW_ROUTING_GENERATION: "54680959baab6ca2f2739b766fbfd47bb2c6597eed898ede297040b47473a0e2:e97be8e21e47400589d1c6c0083872adcae7fa03f6a4937eeb1066d756ec6f29"
           GH_AW_ROUTING_MODE: "observe"
           GH_AW_ROUTING_ENGINE: "copilot"
           GH_AW_ROUTING_GOAL: "cost"

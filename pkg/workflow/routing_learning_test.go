@@ -158,7 +158,7 @@ func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 	assert.NotContains(t, env, "GH_AW_ROUTING_LEVEL", "a compile-time level shares records across levels")
 	assert.Equal(t, "/tmp/gh-aw/usage/aw_session.jsonl", env["GH_AW_ROUTING_SESSION_FILE"])
 	assert.Regexp(t, `^[0-9a-f]{64}:[0-9a-f]{64}$`, env["GH_AW_ROUTING_GENERATION"])
-	assert.Equal(t, on.data.FrontmatterHash+":"+on.data.BodyHash, env["GH_AW_ROUTING_GENERATION"])
+	assert.Equal(t, on.data.RoutingFrontmatterHash+":"+on.data.BodyHash, env["GH_AW_ROUTING_GENERATION"])
 }
 
 func TestRoutingLearningRunTimeLevelHasItsOwnScope(t *testing.T) {
@@ -806,6 +806,101 @@ func TestPushRoutingHistoryOTLPConclusionWiring(t *testing.T) {
 
 			cleanIdx, _ := findStep(t, steps, "Clean Scripts")
 			assert.Equal(t, -1, cleanIdx, "action mode must not emit script-mode Clean Scripts")
+		})
+	}
+}
+
+func TestRoutingLearningGenerationHashExcludesTierAndLearning(t *testing.T) {
+	generationFromLock := func(t *testing.T, lock string) string {
+		t.Helper()
+		jobs := lockJobs(t, lock)
+		prepareGen := stepEnv(t, jobs["agent"], prepareRoutingHistoryStepID)["GH_AW_ROUTING_GENERATION"].(string)
+		pushGen := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")["GH_AW_ROUTING_GENERATION"].(string)
+		judgeGen := stepEnv(t, jobs["evals"], "routing_judge")["GH_AW_ROUTING_GENERATION"].(string)
+		require.Regexp(t, `^[0-9a-f]{64}:[0-9a-f]{64}$`, prepareGen)
+		assert.Equal(t, prepareGen, pushGen, "prepare and push steps must share GH_AW_ROUTING_GENERATION")
+		assert.Equal(t, prepareGen, judgeGen, "prepare and judge steps must share GH_AW_ROUTING_GENERATION")
+		return prepareGen
+	}
+
+	base := compileRoutingLearning(t,
+		routingLearningSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  learning: observe\n"),
+		"", nil)
+	require.NoError(t, base.err)
+	baseGen := generationFromLock(t, base.lock)
+
+	for _, tc := range []struct {
+		name       string
+		source     string
+		repoConfig string
+	}{
+		{
+			name:   "upgrade economy to balanced",
+			source: routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: observe\n"),
+		},
+		{
+			name:   "upgrade economy to robust and enable live learning",
+			source: routingLearningSource(" workflow_dispatch", "model: router/robust\nmodel-routing:\n  learning: true\n"),
+		},
+		{
+			name:   "switch to router auto tier",
+			source: routingLearningSource(" workflow_dispatch", "model: router\nmodel-routing:\n  learning: true\n"),
+		},
+		{
+			name:       "implicit routing with repo-default observe",
+			source:     routingLearningSource(" workflow_dispatch", ""),
+			repoConfig: `{"model_routing":{"learning":"observe"}}`,
+		},
+		{
+			name:   "engine.model router tier",
+			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: copilot\n  model: router/balanced\nmodel-routing:\n  learning: true\n---\nTriage the newest issue.\n",
+		},
+	} {
+		t.Run("preserves generation on "+tc.name, func(t *testing.T) {
+			compiled := compileRoutingLearning(t, tc.source, tc.repoConfig, nil)
+			require.NoError(t, compiled.err)
+			assert.Equal(t, baseGen, generationFromLock(t, compiled.lock))
+			assert.NotEqual(t, base.data.FrontmatterHash, compiled.data.FrontmatterHash, "lockfile frontmatter hash must still change")
+		})
+	}
+
+	for _, tc := range []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "prompt body edit",
+			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\nTriage the newest issue and label bugs.\n",
+		},
+		{
+			name:   "permissions edit",
+			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\n  issues: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\nTriage the newest issue.\n",
+		},
+		{
+			name:   "tools edit",
+			source: routingLearningSource(" workflow_dispatch", "tools:\n  bash: [\"echo\"]\nmodel: router/economy\nmodel-routing:\n  learning: observe\n"),
+		},
+		{
+			name:   "safe-outputs edit",
+			source: routingLearningSource(" workflow_dispatch", "safe-outputs:\n  add-comment: {}\nmodel: router/economy\nmodel-routing:\n  learning: observe\n"),
+		},
+		{
+			name:   "engine edit",
+			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: claude\n  model-provider: github\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\nTriage the newest issue.\n",
+		},
+		{
+			name:   "model-routing.allowed-models edit",
+			source: routingLearningSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  learning: observe\n  allowed-models: [gpt-5.6-luna]\n"),
+		},
+		{
+			name:   "models.blocked edit",
+			source: routingLearningSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  learning: observe\nmodels:\n  blocked: [claude-opus-*]\n"),
+		},
+	} {
+		t.Run("starts new generation on "+tc.name, func(t *testing.T) {
+			compiled := compileRoutingLearning(t, tc.source, "", nil)
+			require.NoError(t, compiled.err)
+			assert.NotEqual(t, baseGen, generationFromLock(t, compiled.lock))
 		})
 	}
 }
