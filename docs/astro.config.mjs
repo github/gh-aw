@@ -39,6 +39,8 @@ export default defineConfig({
   site: "https://github.github.com",
   base: "/gh-aw/",
   trailingSlash: "always",
+  // Starlight 0.43 defaults to Astro's "attribute" scoping; keep the previous "where" strategy so custom CSS specificity is unchanged.
+  scopedStyleStrategy: "where",
   markdown: {
     processor: unified({
       remarkPlugins: [remarkStripEmojis, remarkTableDataLabels, remarkInlineMarkdownInHtml, [remarkAgenticsWorkflow, { sourceDirectory: agenticsWorkflowsDirectory }]],
