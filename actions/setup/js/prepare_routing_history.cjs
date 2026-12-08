@@ -17,7 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { BOUNDS, STATE_VERSION, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, tokenAverages } = require("./routing_history.cjs");
+const { BOUNDS, STATE_VERSION, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, routingStateReadGuidance, tokenAverages } = require("./routing_history.cjs");
 const { LIST_PER_PAGE, checkRoutingSaveCoverage, fetchRecentWorkflowRuns, isEligibleRun, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 const BRANCH_PREFIX = "memory/adaptive-routing/";
@@ -444,10 +444,7 @@ async function readStateFromBranch({ githubClient, owner, repo, branch, workflow
     const parsed = JSON.parse(Buffer.from(data.content, data.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
     const sha = typeof data.sha === "string" && data.sha ? data.sha : "present";
     if (!isValidPersistedState(parsed, workflow)) {
-      const detail =
-        isRecord(parsed) && parsed.v !== STATE_VERSION
-          ? `unsupported routing history version ${String(parsed.v)} (expected v${STATE_VERSION}) for ${workflow}; run gh aw routing reset ${workflow} or update gh aw`
-          : `invalid v${STATE_VERSION} state.json for ${workflow}; run gh aw routing reset ${workflow}`;
+      const detail = routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow);
       return { status: "unreadable", state: null, sha: "unreadable", readMs, error: detail };
     }
     return { status: "ok", state: /** @type {any} */ parsed, sha, readMs };

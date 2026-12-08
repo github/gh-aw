@@ -541,6 +541,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       workflow: "triage",
     });
     expect(nestedRes.status).toBe("unreadable");
+    expect(nestedRes).toMatchObject({ error: "invalid v3 state.json for triage; inspect the routing history branch or restore a known-good state" });
   });
 
   it("stands aside cleanly when activation bypassed model routing (GH_AW_ROUTING_ENABLED=false)", async () => {

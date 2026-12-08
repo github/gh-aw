@@ -2243,6 +2243,16 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(githubClient.rest.git.createCommit).not.toHaveBeenCalled();
   });
 
+  it("rejects a malformed v3 envelope without recommending a reset", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-badstate-"));
+    try {
+      fs.writeFileSync(path.join(dir, "state.json"), JSON.stringify({ ...emptyState("triage"), scopes: [] }));
+      expect(() => readHistory(dir, "triage")).toThrow(/invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("rejects a persisted state.json with a malformed generation hash", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-badgen-"));
     try {
@@ -2274,7 +2284,9 @@ describe("routing history writer parity between full agent artifact and fallback
     seedHistory(remote, v2State, [oldV2Run]);
     const headBefore = remoteHead(remote);
     const push = vi.fn();
-    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, push })).rejects.toThrow(/not a version 3 routing history for triage; run gh aw routing reset triage or update gh aw/);
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, push })).rejects.toThrow(
+      /unsupported routing history version 2 \(expected v3\) for triage; run gh aw routing reset triage or update gh aw/
+    );
     expect(push).not.toHaveBeenCalled();
     expect(remoteHead(remote)).toBe(headBefore);
     expect(remoteState(remote)).toEqual(v2State);
@@ -2316,7 +2328,7 @@ describe("routing history writer parity between full agent artifact and fallback
     global.core.setFailed.mockClear();
     await save(remote, 101, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, push: conflictPush });
     expect(conflictPush).toHaveBeenCalledTimes(1);
-    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("not a version 3 routing history for triage; run gh aw routing reset triage or update gh aw"));
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw"));
     expect(remoteHead(remote)).toBe(v2Head);
     expect(remoteState(remote)).toEqual(v2State);
     expect(remoteRuns(remote)).toEqual([oldV2Run]);

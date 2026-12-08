@@ -25,7 +25,7 @@ const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
 const { attributeRequest, routedRequests } = require("./routing_analytics.cjs");
-const { BOUNDS, STATE_VERSION, applyRun, emptyState, receiptBound, trimRuns } = require("./routing_history.cjs");
+const { BOUNDS, STATE_VERSION, applyRun, emptyState, receiptBound, routingStateReadGuidance, trimRuns } = require("./routing_history.cjs");
 const { fetchRecentWorkflowRuns, isEligibleRun, isSavedConclusion, settledMinRunNumber } = require("./routing_save_guard.cjs");
 
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
@@ -446,7 +446,7 @@ function readHistory(workspaceDir, workflow) {
   }
   const parsed = raw;
   if (!isRecord(parsed) || parsed.v !== STATE_VERSION || parsed.workflow !== workflow || !isRecord(parsed.scopes)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} is not a version ${STATE_VERSION} routing history for ${workflow}; run gh aw routing reset ${workflow} or update gh aw`);
+    throw new Error(`${ERR_VALIDATION}: ${routingStateReadGuidance(isRecord(parsed) ? parsed.v : undefined, workflow)}`);
   }
   if (
     parsed.generation !== null &&

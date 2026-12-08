@@ -18,6 +18,17 @@
 const { isSavedConclusion } = require("./routing_save_guard.cjs");
 
 const STATE_VERSION = 3;
+
+/**
+ * @param {unknown} version
+ * @param {string} workflow
+ */
+function routingStateReadGuidance(version, workflow) {
+  if (typeof version === "number" && Number.isSafeInteger(version) && version > 0 && version !== STATE_VERSION) {
+    return `unsupported routing history version ${version} (expected v${STATE_VERSION}) for ${workflow}; run gh aw routing reset ${workflow} or update gh aw`;
+  }
+  return `invalid v${STATE_VERSION} state.json for ${workflow}; inspect the routing history branch or restore a known-good state`;
+}
 const DAY_SECONDS = 86400;
 const MEMORY_RUNS = 50;
 const MEMORY_SECONDS = 60 * DAY_SECONDS;
@@ -682,6 +693,7 @@ module.exports = {
   BOUNDS,
   NOTES,
   STATE_VERSION,
+  routingStateReadGuidance,
   applyRun,
   averages,
   counts,

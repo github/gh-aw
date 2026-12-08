@@ -204,18 +204,21 @@ it.each([
   expect(getContent).toHaveBeenCalledTimes(2);
 });
 
-it("warns with reset guidance and treats comparison history as empty when state.json is non-v3", async () => {
+it.each([
+  [{ v: 2, workflow: "triage", scopes: {} }, "run gh aw routing reset triage or update gh aw"],
+  [{ v: 3, scopes: {} }, "inspect the routing history branch or restore a known-good state"],
+])("warns and treats comparison history as empty when state.json is invalid (%j)", async (state, guidance) => {
   getContent.mockImplementation(async ({ path: filePath }) => {
     if (filePath === "state.json") {
-      return { data: { content: Buffer.from(JSON.stringify({ v: 2, workflow: "triage", scopes: {} })).toString("base64"), encoding: "base64" } };
+      return { data: { content: Buffer.from(JSON.stringify(state)).toString("base64"), encoding: "base64" } };
     }
-    throw new Error("should not read runs.jsonl when state.json is non-v3");
+    throw new Error("should not read runs.jsonl when state.json is invalid");
   });
 
   await main();
 
   expect(getContent).toHaveBeenCalledExactlyOnceWith({ owner: "octo", repo: "example", ref: historyHead, path: "state.json" });
-  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("run gh aw routing reset triage or update gh aw"));
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining(guidance));
   expect(input().recent_runs).toEqual([]);
 });
 
