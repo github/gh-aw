@@ -15,7 +15,7 @@ function checkoutObjectDirectories(workspace) {
   if (!workspace) throw new Error("Incremental bundle requires a local base checkout");
   const root = fs.realpathSync(workspace);
   const paths = process.env.GH_AW_DETECTION_CHECKOUT_PATHS === undefined ? ["."] : JSON.parse(process.env.GH_AW_DETECTION_CHECKOUT_PATHS);
-  if (!Array.isArray(paths) || paths.length > 100) throw new Error("Invalid detection checkout paths");
+  if (!Array.isArray(paths)) throw new Error("Invalid detection checkout paths");
   return [
     ...new Set(
       paths.map(relative => {

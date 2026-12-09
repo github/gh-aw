@@ -50,10 +50,11 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 				require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+content), &parsed))
 				positions := map[string]int{}
 				outcomes := map[string]string{
-					"steps.redact_detection_logs.outcome":         "success",
-					"steps.redact_detection_artifacts.outcome":    "success",
-					"steps.detection_guard.outputs.run_detection": "true",
-					"steps.detection_prepare.outcome":             "success",
+					"steps.redact_detection_logs.outcome":          "success",
+					"steps.redact_detection_artifacts.outcome":     "success",
+					"steps.detection_guard.outputs.run_detection":  "true",
+					"steps.detection_prepare.outcome":              "success",
+					"steps.detection_checkout_credentials.outcome": "success",
 				}
 				if external {
 					outcomes["steps.detection_staging_reset.outcome"] = "success"

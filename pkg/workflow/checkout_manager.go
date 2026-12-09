@@ -163,6 +163,7 @@ type resolvedCheckout struct {
 	safeOutputApp     *GitHubAppConfig // safe_outputs-only GitHub App config (first non-nil wins)
 	fetchDepth        *int             // nil means use default (1)
 	sparsePatterns    []string         // merged sparse-checkout patterns
+	sparseConeMode    *bool            // authored action override; nil preserves the action default
 	submodules        string
 	lfs               bool
 	current           bool     // true if this checkout is the logical current repository

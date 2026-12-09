@@ -53,6 +53,9 @@ func writeCheckoutDepthAndSparse(sb *strings.Builder, entry *resolvedCheckout) {
 	if entry.fetchDepth != nil {
 		fmt.Fprintf(sb, "          fetch-depth: %d\n", *entry.fetchDepth)
 	}
+	if entry.sparseConeMode != nil {
+		fmt.Fprintf(sb, "          sparse-checkout-cone-mode: %t\n", *entry.sparseConeMode)
+	}
 	if len(entry.sparsePatterns) > 0 {
 		sb.WriteString("          sparse-checkout: |\n")
 		for _, pattern := range entry.sparsePatterns {
