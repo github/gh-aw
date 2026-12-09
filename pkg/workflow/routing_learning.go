@@ -582,7 +582,7 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData) string 
 		step.WriteString("          GH_AW_ROUTING_EXPLORE_REASON: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_explore_reason }}\n")
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
-	writeSubagentModelDeclarations(&step, data, engineID)
+	writeSubagentModelDeclarations(&step, data, engineID, false)
 	step.WriteString("        with:\n")
 	step.WriteString("          script: |\n")
 	step.WriteString(generateGitHubScriptWithRequire("push_routing_history.cjs"))

@@ -217,7 +217,7 @@ func applyMainModelResolutionAttribution(result *effectiveModelAttribution, info
 		}
 		return
 	}
-	if !hasObservedModel && (result.Model == "" || strings.EqualFold(result.Model, "auto") || mainResolution.SelectionSource == "tier_fallback" || mainResolution.ConfiguredModel == "") {
+	if !hasObservedModel && (result.Model == "" || strings.EqualFold(result.Model, "auto") || isValidModelResolutionSelectionSource(mainResolution.SelectionSource) || mainResolution.ConfiguredModel == "") {
 		result.Model = mainResolution.ResolvedModel
 	}
 	// Only attach resolution provenance (effort, tier, selection_source) when it

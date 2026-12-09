@@ -790,3 +790,38 @@ func TestTierFallbackOverridesActivationPlaceholderModelInSession(t *testing.T) 
 		assert.Empty(t, omittedConfig.RequestedModel)
 	})
 }
+
+func TestRouterSelectionSourceModelResolutionInAuditAndLogs(t *testing.T) {
+	runDir := t.TempDir()
+	session := strings.Join([]string{
+		`{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}`,
+		`{"type":"model.resolution","data":{"engine":"copilot","role":"main","configured_model":"router/economy","resolved_model":"claude-haiku-5.5","provider":"copilot","status":"resolved","cause":null,"effort":"medium","tier":"lightweight","selection_source":"router"},"provenance":{"component":"model_resolution","phase":"agent","path":"agent/model-resolution.json","index":0}}`,
+		`{"type":"model.resolution","data":{"engine":"copilot","role":"failure-classifier","configured_model":"router/economy","resolved_model":"claude-haiku-5.5","provider":"copilot","status":"resolved","cause":null,"effort":"medium","tier":"lightweight","selection_source":"router"},"provenance":{"component":"model_resolution","phase":"agent","path":"agent/model-resolution.json","index":1}}`,
+	}, "\n") + "\n"
+	writeModelAvailabilityEvidence(t, runDir, filepath.Join("usage", "aw_session.jsonl"), session)
+
+	engineConfig := extractEngineConfigWithInferredEngine(runDir, "")
+	require.NotNil(t, engineConfig)
+	assert.Equal(t, "claude-haiku-5.5", engineConfig.Model)
+	assert.Equal(t, "router/economy", engineConfig.RequestedModel)
+	assert.Equal(t, "medium", engineConfig.ModelEffort)
+	assert.Equal(t, "lightweight", engineConfig.ModelTier)
+	assert.Equal(t, "router", engineConfig.ModelSelectionSource)
+
+	failedDir := t.TempDir()
+	failedSession := strings.Join([]string{
+		`{"type":"session.format","data":{"version":1},"provenance":{"component":"collector","phase":"conclusion","path":"usage/aw_session.jsonl","index":0}}`,
+		`{"type":"model.resolution","data":{"engine":"copilot","role":"failure-classifier","configured_model":"router/economy","resolved_model":null,"provider":"copilot","status":"failed","cause":"no_eligible_candidate","selection_source":"router"},"provenance":{"component":"model_resolution","phase":"agent","path":"agent/model-resolution.json","index":0}}`,
+		`{"type":"agent.execution","data":{"exitCode":1,"categories":["model_not_supported_error"]},"provenance":{"component":"execution","phase":"agent","path":"agent_execution.json","index":0}}`,
+	}, "\n") + "\n"
+	writeModelAvailabilityEvidence(t, failedDir, filepath.Join("usage", "aw_session.jsonl"), failedSession)
+	writeModelAvailabilityEvidence(t, failedDir, "agent-stdio.log",
+		"copilot sub-agent 'failure-classifier': no eligible model available; Refusing to start Copilot with a different sub-agent model.\n")
+
+	findings := generateModelAvailabilityFindings(WorkflowRun{
+		DatabaseID: 205, WorkflowName: "Router Subagent Failure", Status: "completed", Conclusion: "failure", LogsPath: failedDir,
+	})
+	require.Len(t, findings, 1)
+	assert.Equal(t, AuditFindingNoEligibleModelCandidate, findings[0].Code)
+	assert.Contains(t, findings[0].Description, "selection_source router")
+}
