@@ -31,6 +31,25 @@ function withEarlierAttempts(githubClient, conclusions) {
   return githubClient;
 }
 
+/**
+ * The fake queue client, with this scheduled run and the previous one created at the given times.
+ * @param {any} githubClient
+ * @param {string} current
+ * @param {string} previous
+ */
+function withScheduledRuns(githubClient, current, previous) {
+  githubClient.rest.actions.getWorkflowRun = vi.fn(async ({ run_id }) => ({ data: { id: run_id, workflow_id: 7, created_at: current } }));
+  githubClient.rest.actions.listWorkflowRuns = vi.fn(async () => ({
+    data: {
+      workflow_runs: [
+        { id: 4242, created_at: current },
+        { id: 4241, created_at: previous },
+      ],
+    },
+  }));
+  return githubClient;
+}
+
 function policy() {
   return {
     version: 5,
@@ -46,7 +65,7 @@ function fakeCore() {
   return { info: vi.fn(), warning: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn() };
 }
 
-const ENV_KEYS = ["GITHUB_WORKFLOW_REF", "GITHUB_REF", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_WORK_QUEUE_POLICY", "GH_AW_WORKFLOW_ID", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", "GH_AW_SAFE_OUTPUTS_STAGED"];
+const ENV_KEYS = ["GITHUB_WORKFLOW_REF", "GITHUB_REF", "GH_AW_WORK_QUEUE_ROLE", "GH_AW_WORK_QUEUE_POLICY", "GH_AW_WORKFLOW_ID", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", "GH_AW_SAFE_OUTPUTS_STAGED", "GH_AW_WORK_QUEUE_BACKOFF"];
 /** @type {Record<string, string | undefined>} */
 const savedEnv = {};
 
@@ -147,5 +166,50 @@ describe("work_queue_schedule", () => {
 
     expect(result).toEqual({ work_id: "", submitted: false });
     expect(fake.contents()).toBeUndefined();
+  });
+
+  describe("producer backoff", () => {
+    /** Two Work submitted by earlier scheduled runs of this worker. */
+    async function backedOffQueue() {
+      const fake = h.fakeQueueGitHub();
+      await main({ githubClient: fake.githubClient, context: scheduleContext({ runId: 4240 }), core: fakeCore(), policy: policy(), worker: "worker" });
+      await main({ githubClient: fake.githubClient, context: scheduleContext({ runId: 4241 }), core: fakeCore(), policy: policy(), worker: "worker" });
+      return fake;
+    }
+    const taskCount = async fake => (await readTasks({ githubClient: fake.githubClient, context: scheduleContext() })).tasks.length;
+
+    it("does not submit while the doubled schedule has not fired since the previous scheduled run", async () => {
+      const fake = await backedOffQueue();
+      process.env.GH_AW_WORK_QUEUE_BACKOFF = JSON.stringify({ size: 2, schedules: ["23 4 */2 * *"] });
+      const githubClient = withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
+
+      const result = await main({ githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
+
+      expect(result).toEqual({ work_id: "", submitted: false });
+      expect(await taskCount(fake)).toBe(2);
+    });
+
+    it("submits once the doubled schedule fired since the previous scheduled run", async () => {
+      const fake = await backedOffQueue();
+      process.env.GH_AW_WORK_QUEUE_BACKOFF = JSON.stringify({ size: 2, schedules: ["23 4 */2 * *"] });
+      const githubClient = withScheduledRuns(fake.githubClient, "2026-03-05T12:00:00Z", "2026-03-04T12:00:00Z");
+
+      const result = await main({ githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
+
+      expect(result.submitted).toBe(true);
+      expect(await taskCount(fake)).toBe(3);
+    });
+
+    it("submits without reading run history below backoff-size", async () => {
+      const fake = await backedOffQueue();
+      process.env.GH_AW_WORK_QUEUE_BACKOFF = JSON.stringify({ size: 3, schedules: ["23 4 */2 * *"] });
+      const githubClient = withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
+
+      const result = await main({ githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
+
+      expect(result.submitted).toBe(true);
+      expect(githubClient.rest.actions.listWorkflowRuns).not.toHaveBeenCalled();
+      expect(await taskCount(fake)).toBe(3);
+    });
   });
 });

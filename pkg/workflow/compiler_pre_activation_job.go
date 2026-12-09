@@ -104,6 +104,14 @@ func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupAction
 		}
 		perms.Set(PermissionActions, PermissionRead)
 	}
+	// The work-queue backoff gate reads run history and the queue branch.
+	if usesPreActivationWorkQueueBackoff(data) {
+		if perms == nil {
+			perms = NewPermissions()
+		}
+		perms.Set(PermissionActions, PermissionRead)
+		perms.Set(PermissionContents, PermissionRead)
+	}
 	// Auto-grant pull-requests: read when check_membership.cjs may call the pulls API
 	// to verify PR provenance.
 	if (data.CommandCentralized && len(data.Command) > 0) ||
@@ -151,6 +159,9 @@ func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []stri
 	}
 	if data.Cooldown > 0 {
 		steps = c.generateCooldownCheck(data, steps)
+	}
+	if usesPreActivationWorkQueueBackoff(data) {
+		steps = c.generateWorkQueueBackoffCheck(data, steps)
 	}
 	if data.StopTime == "" {
 		return steps
@@ -437,7 +448,8 @@ func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPerm
 	}
 	conditions = appendPreActivationCondition(conditions, data.StopTime != "", constants.CheckStopTimeStepID, constants.StopTimeOkOutput)
 	conditions = appendPreActivationCondition(conditions, data.RateLimit != nil, constants.CheckRateLimitStepID, constants.RateLimitOkOutput)
-	return appendPreActivationCondition(conditions, data.Cooldown > 0, constants.CheckCooldownStepID, constants.CooldownOkOutput)
+	conditions = appendPreActivationCondition(conditions, data.Cooldown > 0, constants.CheckCooldownStepID, constants.CooldownOkOutput)
+	return appendPreActivationCondition(conditions, usesPreActivationWorkQueueBackoff(data), constants.CheckWorkQueueBackoffStepID, constants.WorkQueueBackoffOkOutput)
 }
 
 func buildPreActivationSkipAndCommandConditions(data *WorkflowData) []ConditionNode {
