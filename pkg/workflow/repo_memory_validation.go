@@ -33,6 +33,28 @@ import (
 
 var repoMemoryLedgerSchemaPathPattern = regexp.MustCompile(`^[a-zA-Z0-9._/-]+$`)
 var repoMemoryLedgerIDPattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
+var repoMemoryBranchNamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]+/.+`)
+
+func validateRepoMemoryBranchName(entry RepoMemoryEntry) error {
+	if strings.Contains(entry.BranchName, "${{") {
+		return nil // Resolved names are validated by push_repo_memory.cjs.
+	}
+	switch entry.BranchName {
+	case "master", "main", "gh-pages":
+		if entry.Wiki || strings.HasSuffix(entry.TargetRepo, ".wiki") || strings.Contains(entry.TargetRepo, "${{") {
+			return nil
+		}
+		return NewValidationError("tools.repo-memory.branch-name", entry.BranchName,
+			"bare branch names master, main, and gh-pages are only valid for wiki repositories",
+			"Use a namespaced branch, for example branch-name: memory/default, or set wiki: true for wiki storage.")
+	}
+	if !repoMemoryBranchNamePattern.MatchString(entry.BranchName) {
+		return NewValidationError("tools.repo-memory.branch-name", entry.BranchName,
+			"branch name must be namespaced with an alphanumeric, hyphen, or underscore prefix and a nonempty suffix",
+			"Use a namespaced branch, for example branch-name: memory/default. Bare master, main, and gh-pages are allowed only for wiki repositories.")
+	}
+	return nil
+}
 
 const (
 	maxRepoMemoryLedgerShards      = 1024

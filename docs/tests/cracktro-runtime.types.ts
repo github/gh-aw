@@ -83,7 +83,11 @@ const { aw } = CracktroDeck;
 const pick: () => string = aw.pickEngine(7, aw.engines);
 const flow: SVGSVGElement = aw.svg(
   { viewBox: "0 0 800 200", label: "Hand-off" },
-  aw.arrows("hf") + aw.agent({ id: "t1", x: 60, y: 60, w: 220, engine: "claude" }) + aw.maintainer({ x: 60, y: 150, avatar: "ducky" }) + aw.box({ x: 400, y: 60, icon: "pr" }) + aw.wire({ d: "M96 60H364", prefix: "hf" })
+  aw.arrows("hf"),
+  aw.agent({ id: "t1", x: 60, y: 60, w: 220, engine: "claude" }),
+  aw.maintainer({ x: 60, y: 150, avatar: "ducky" }),
+  aw.box({ x: 400, y: 60, icon: "pr" }),
+  aw.wire({ d: "M96 60H364", prefix: "hf" })
 );
 const claude: CracktroDeck.Brand = aw.brands.claude;
 void [pick, flow, claude, aw.icon("merge", 0, 0, 24), aw.icon("pr", 0, 0, 24, null), aw.badge({ x: 0, y: 0, engine: "codex", icon: "pr" }), aw.arrow("hfX", "#fff", 6), aw.esc("<b>")];
@@ -92,14 +96,14 @@ aw.developer({ x: 0, y: 0, avatar: "octocat" });
 // @ts-expect-error engines are the known agentic engines
 aw.agent({ x: 0, y: 0, engine: "gpt" });
 
-const lanes: string = aw.lanes(
+const lanes: DocumentFragment = aw.lanes(
   [
     [0, 600, "AGENTS"],
     [600, 1200, "PEOPLE"],
   ],
   { id: "hfLane", width: 1200, height: 400 }
 );
-const edges: string = aw.edges(
+const edges: DocumentFragment = aw.edges(
   [
     ["hfE1", "M96 60H364", "p", ["files", "issue"], 230, 40],
     ["hfE2", "M400 96V150", "b"],

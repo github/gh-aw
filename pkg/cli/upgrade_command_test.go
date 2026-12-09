@@ -293,6 +293,8 @@ func TestUpgradeCommandRepoDispatchWithPR(t *testing.T) {
 }
 
 func TestRelaunchUpgradeWithContextRejectsRelativeExecutableOverride(t *testing.T) {
+	t.Parallel()
+
 	err := relaunchUpgradeWithContext(context.Background(), "--skip-extension-upgrade", "relative/gh-aw")
 	require.Error(t, err)
 	require.ErrorContains(t, err, "invalid executable path")
@@ -346,6 +348,8 @@ func TestRelaunchUpgradeWithContextPassesShellMetacharactersLiterally(t *testing
 }
 
 func TestRelaunchUpgradeWithContextRejectsUnknownExtraFlag(t *testing.T) {
+	t.Parallel()
+
 	err := relaunchUpgradeWithContext(context.Background(), "--unknown-flag", "/bin/echo")
 	require.Error(t, err)
 	require.ErrorContains(t, err, "invalid relaunch flag")

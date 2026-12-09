@@ -136,6 +136,14 @@ tools:
 
 The CLI proxy waits up to 30 seconds for readiness. Diagnostics are captured outside artifact upload roots (1 MiB input limit). On failure, the last 20 lines are printed after redacting credentials, including a custom `GH_TOKEN`; unrelated workflow secrets are not forwarded. If capture exceeds the limit or redaction fails, the diagnostics are withheld and a fixed error is reported. Timeout diagnostics keep the readiness failure reason, and a cleanup failure fails the step.
 
+### Unavailable pull request patches
+
+A successful read is not proof that patch data is available. If a diff request returns a JSON pull request object instead of a patch, report a response-format/content-negotiation mismatch. If a file-list read is empty but PR metadata reports changed files, report inconsistent, unavailable file data rather than an empty diff.
+
+Explicit `DIFC_FILTERED` events or an `integrity_below_minimum` guard error identify integrity filtering. An empty successful response alone does not establish filtering. Inspect the run's gateway/proxy diagnostics; `gh aw logs --filtered-integrity` selects runs with recorded integrity-filtered events. Current diagnostics do not capture successful HTTP response headers or validate patch content, so they cannot confirm a negotiation failure or hosted recovery.
+
+Report the requested operation, response shape, and any explicit filtering signal without credentials or raw PR content. The external CLI proxy owns HTTP negotiation; do not lower integrity policy or bypass a blocked read. A workflow can explicitly select `mode: local` with `read-only: true` for GitHub MCP reads under the same access policy, but that configuration change does not verify that hosted proxy behavior is fixed.
+
 ## Additional Authentication for GitHub Tools
 
 Some workflows need a GitHub PAT or GitHub App to read more than the default scope allows: org or user information, other private repositories, projects, or [remote mode](#github-tools-access-modes). This authentication is for **reading** only; writes are configured through [Safe Outputs](/gh-aw/reference/safe-outputs/).
