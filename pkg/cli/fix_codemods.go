@@ -24,6 +24,9 @@ type Codemod struct {
 	// preference to Apply when a file path is available. When ApplyWithContext is nil, Apply is
 	// used as the sole handler.
 	ApplyWithContext func(content string, frontmatter map[string]any, filePath string) (string, bool, error)
+	// ApplyWithContextAndOptions optionally receives the import-resolution mode used by format.
+	// It takes precedence over ApplyWithContext when formatting a workflow.
+	ApplyWithContextAndOptions func(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error)
 }
 
 // GuidedError is returned when a codemod with Guided: true emits an error.

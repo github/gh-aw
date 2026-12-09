@@ -4,7 +4,7 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.19.3"
+version: "2.19.4"
 status: Draft
 publication_date: "2026-12-09"
 editors:
@@ -14,7 +14,7 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.19.3<br>
+**Version**: 2.19.4<br>
 **Status**: Draft<br>
 **Publication Date**: 2026-12-09<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.19.2 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.19.4 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -284,6 +284,14 @@ JSON-escaped, not trimmed or emitted as additional physical lines. Existing
 usage files MUST remain compatible.
 Collection MUST follow available downstream result downloads and conclusion
 handlers; setup cleanup MUST follow publication.
+
+In the compiled `.lock.yml`, the conclusion job's `Upload usage artifact` step
+includes `aw_session.jsonl` in the `usage` ZIP. On GitHub.com, the `Upload unified
+agentic session artifact` step also publishes a copy as `uas.jsonl`, an
+unarchived download from the workflow run's **Artifacts** section. Reusable
+workflow calls prefix both artifact names with `call-<activation-check-run-id>-`;
+the filename inside the ZIP remains `aw_session.jsonl`. GitHub Enterprise Server
+publishes only the ZIP.
 
 The loss-preserving parser requirements apply to `logEntries` and
 `agent-session.jsonl`. The unified artifact is an essential-payload projection:
@@ -3180,9 +3188,14 @@ Native IDs can collide, timestamps can be out of order, and a trace can contain 
 
 ## 13. Change Log (Informative)
 
-### Version 2.19.3 - Draft (2026-12-09)
+### Version 2.19.4 - Draft (2026-12-09)
 
 - Added the `agent_time_limit_exceeded` execution category for positively confirmed workflow agent time-budget expiry (exit code 124 on a non-cancelled execution failure corroborated by an AWF supervisor timeout message, or an explicit harness soft-timeout budget expiry, excluding SDK session idle timeouts) and updated T-UAS-094 so confirmed time-budget expiry disambiguates `cancelled_or_timed_out` and records `failure` (with or without output, including under `agent-output-fallback` recovery) while keeping explicit cancellations, genuine platform/outage/rate-limit vetoes, and legacy or ambiguous `agentic_engine_timeout` runs skipped.
+- Retained serialization-format version 1.
+
+### Version 2.19.3 - Draft (2026-12-09)
+
+- **Changed**: Clarified under T-UAS-054 that `aw_session.jsonl` is retained inside the `usage` ZIP, GitHub.com additionally publishes unarchived `uas.jsonl`, reusable workflow artifact names use the `call-<activation-check-run-id>-` prefix while the ZIP member remains `aw_session.jsonl`, and GitHub Enterprise Server publishes only the ZIP.
 - Retained serialization-format version 1.
 
 ### Version 2.19.2 - Draft (2026-12-08)

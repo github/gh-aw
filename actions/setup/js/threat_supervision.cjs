@@ -94,7 +94,7 @@ async function supervise({ launch, args, env, prompt, sink, timeoutMs, signal })
   const timedOut = run.runtimeGuardReason === "timeout" || (!cancelled && launch.convention === "claude" && maxTurns(lines));
   // Node's spawn event attests startup independently of engine output. AWF
   // needs this marker on nonzero exits too (a finding exits 1).
-  if (started && ["copilot", "claude", "codex", "imported"].includes(launch.convention)) process.stderr.write(`[${launch.convention}-harness] Detection harness started\n`);
+  if (started && ["copilot", "claude", "codex", "pi", "imported"].includes(launch.convention)) process.stderr.write(`[${launch.convention}-harness] Detection harness started\n`);
   let error = run.error || streamError || null;
   if (timedOut || cancelled) error ??= new Error(timedOut ? "engine timed out" : "engine cancelled");
   if (!run.runtimeGuardFired && run.exitCode !== 0 && (launch.convention === "imported" || !resultReady(sink))) error ??= new Error(`engine exited with code ${run.exitCode}`);
