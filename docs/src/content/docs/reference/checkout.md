@@ -264,21 +264,9 @@ Set `GH_AW_GIT_CREDENTIALS_DEBUG: "true"` on a credential-configuration step (or
 
 Detection replays the agent's recorded checkout identities, paths, commits, and fetched refs. Preparation uses checkout-scoped credentials with `persist-credentials: false`. A separate credential cleanup and verification step uses `if: always()`; built-in and custom detectors require its successful outcome. Preparation failure does not bypass this gate.
 
-The credential-free regression checks are:
-
-```bash
-go test ./pkg/workflow -run '^TestDetectionCheckout(CleanupLifecycle|RollbackReadiness)$' -count=1 -v
-```
-
-The lifecycle check runs the generated cleanup command and real cleanup/verifier helpers against synthetic credentials in root, additional, and submodule checkout configs, including checkout credential include files. It checks success, failed preparation, SIGTERM-interrupted preparation, cleanup failure, residual credentials, and repeated cleanup. The rollback check times a local Git restore of a baseline workflow source and generated lock together, verifies both byte-for-byte, and retains detection and credential gates. Neither check uses remote Git operations or real credentials.
-
-Recorded local evidence on **2026-12-09**: both checks passed; restoring and byte-verifying the generated fixture source/lock pair took **5.72 ms**. Existing credential-verifier, fail-closed cleanup, checkout-ordering, replay, and custom detector-gate regression checks also passed. This timing excludes compilation, deployment, and hosted-runner recovery.
-
-These are local regression checks, not proof of GitHub Actions cancellation scheduling, runner teardown, or production recovery time. `always()` cannot guarantee cleanup after forced termination, runner loss, or a job timeout. Missing cleanup evidence requires maintainer review; do not reuse an affected runner until its workspace and temporary credential files have been inspected and removed.
+`always()` cannot guarantee cleanup after forced termination, runner loss, or a job timeout. Missing cleanup evidence requires maintainer review; do not reuse an affected runner until its workspace and temporary credential files have been inspected and removed.
 
 For rollout recovery, stop new runs for the affected workflow, select a previously reviewed source/lock revision with its compiler and runtime pins, and restore the pair through maintainer review. Do not disable threat detection or remove credential verification as a workaround. Record the revision, restore command, elapsed time through verification, cleanup results, and reviewer acceptance. A local fixture baseline is not an approved production rollback target.
-
-For [checkout resilience issue #86404](https://github.com/github/gh-aw/issues/86404), compiler/security review nominee **@dsyme** requires maintainer confirmation by **2026-12-11**; controlled cleanup and timed rollback evidence are due **2026-12-16**. Hold expansion until the reviewer accepts the evidence, including hosted cancellation and the selected production rollback target. Nomination is not assignment or acceptance. Escalate missing evidence or regressions through maintainer review; use the repository's [security policy](https://github.com/github/gh-aw/security/policy) for coordinated disclosure of a confirmed vulnerability, without posting credentials.
 
 :::note[Shallow checkout and push-to-pull-request-branch]
 `push-to-pull-request-branch` compares `origin/<branch>..<branch>` to detect merge commits. With the default shallow clone, `origin/<branch>` has no traversable ancestry, so the range covers the entire local history. In large repositories this can select the wrong transport. When the range is implausibly large, merge-commit detection returns false with a warning. If the range reaches the signed-push linearization step, that step refuses with an error. Set `fetch-depth: 0` for the correct range.

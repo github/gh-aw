@@ -20,11 +20,11 @@ Forces:
 
 ## Decision
 
-Keep detection-checkout credential cleanup as a separately scheduled `always()` verifier gate, and require credential-free regression tests to cover its lifecycle and a source/lock rollback.
+Keep detection-checkout credential cleanup as a separately scheduled `always()` verifier gate. Require credential-free lifecycle regression tests and record a local source/lock rollback drill separately.
 
 1. The `detection_checkout_credentials` step runs with `if: always()`, sets no `continue-on-error`, and gates detector execution.
-2. `TestDetectionCheckoutCleanupLifecycle` runs the generated cleanup command against the real cleanup and verifier helpers, using synthetic credentials across root, additional, and submodule checkouts. It covers success, failed preparation, SIGTERM-interrupted preparation, cleanup failure, residual credentials, and idempotent re-run.
-3. `TestDetectionCheckoutRollbackReadiness` restores a compiled fixture source/lock pair with local Git and verifies both files byte-for-byte.
+2. `TestDetectionCheckoutCleanupLifecycle` runs the generated cleanup command against the real cleanup and verifier helpers, using synthetic credentials across root, additional, submodule, and temporary-directory checkouts. It models success, failed preparation, a SIGTERM-interrupted preparation stub, cleanup failure, residual credentials, and idempotent re-run.
+3. A one-off local drill restored a compiled fixture source/lock pair with local Git and verified both files byte-for-byte; it is not a regression test or a production recovery measurement.
 4. Production recovery stops new runs for the affected workflow and restores a previously reviewed source/lock revision through maintainer review. Expansion stays on hold until the reviewer accepts the evidence.
 
 ## Alternatives Considered
@@ -39,11 +39,11 @@ Keep detection-checkout credential cleanup as a separately scheduled `always()` 
 Positive:
 
 - Cleanup success, failure, interruption, residual-credential, and idempotency paths are regression-tested locally without real credentials.
-- A known-good source/lock pair restores and verifies byte-for-byte; the local fixture took 5.72 ms, excluding compilation and hosted recovery.
+- A one-off local fixture source/lock restore and byte verification took 5.72 ms, excluding compilation and hosted recovery; this machine-specific observation is not a reproducible performance bound.
 - Detection gating and credential verification remain in place during recovery.
 
 Negative:
 
 - `always()` does not guarantee cleanup after forced termination, runner loss, or timeout. Affected runners must have their workspace and temporary credential files inspected and removed before reuse.
 - Local evidence does not prove hosted cancellation behavior or production recovery time. Expansion stays on hold until the reviewer accepts hosted evidence and an approved rollback target is recorded.
-- The new tests depend on helper script paths (`../../actions/setup/sh`) and a `find` wrapper, so refactors of those helpers must keep the tests in sync.
+- The lifecycle test depends on helper script paths (`../../actions/setup/sh`) and a `find` wrapper, so refactors of those helpers must keep the test in sync.
