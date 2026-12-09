@@ -936,15 +936,24 @@ describe("sendOTLPSpan", () => {
 
   it("uses curl when a proxy is configured", async () => {
     process.env.HTTPS_PROXY = "http://proxy.internal:3128";
-    spawnSyncSpy.mockReturnValue({ error: undefined, status: 0, stdout: "200", stderr: "" });
+    /** @type {{ file: string, contents: string } | undefined} */
+    let headerFile;
+    spawnSyncSpy.mockImplementation((_command, args) => {
+      const file = args[args.indexOf("--header") + 1].slice(1);
+      headerFile = { file, contents: fs.readFileSync(file, "utf8") };
+      return { error: undefined, status: 0, stdout: "200", stderr: "" };
+    });
 
-    await sendOTLPSpan("https://traces.example.com", { resourceSpans: [] });
+    await sendOTLPSpan("https://traces.example.com", { resourceSpans: [] }, { headersOverride: "Authorization=Bearer secret-token" });
 
     expect(fetch).not.toHaveBeenCalled();
     expect(spawnSyncSpy).toHaveBeenCalledOnce();
     const [command, args, options] = spawnSyncSpy.mock.calls[0];
     expect(command).toBe("curl");
     expect(args).toContain("https://traces.example.com/v1/traces");
+    expect(args.join(" ")).not.toContain("secret-token");
+    expect(headerFile?.contents).toContain("Authorization: Bearer secret-token\n");
+    expect(fs.existsSync(headerFile?.file ?? "")).toBe(false);
     expect(options.input).toBe(JSON.stringify({ resourceSpans: [] }));
   });
 

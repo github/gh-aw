@@ -6,6 +6,7 @@ const childProcess = require("child_process");
 const { randomBytes } = require("crypto");
 const fs = require("fs");
 const { isIP } = require("net");
+const os = require("os");
 const { buildWorkflowCallId, resolveParentHopId } = require("./aw_context.cjs");
 const path = require("path");
 const { nowMs } = require("./performance_now.cjs");
@@ -1095,17 +1096,39 @@ function sendOTLPViaCurl(url, headers, body, allowRedirects = true, timeoutMs = 
     "@-",
   ];
 
+  // Headers may carry credentials, so pass them through a private file rather
+  // than argv, which other processes can read. stdin already carries the body.
+  const headerLines = [];
   for (const [key, value] of Object.entries(headers)) {
-    args.push("--header", `${key}: ${value}`);
+    if (/[\r\n]/.test(key) || /[\r\n]/.test(String(value))) {
+      throw new Error("OTLP header contains a line break");
+    }
+    headerLines.push(`${key}: ${value}\n`);
   }
-  args.push(url);
-
-  const result = childProcess.spawnSync("curl", args, {
-    input: body,
-    stdio: ["pipe", "pipe", "pipe"],
-    maxBuffer: MAX_OTLP_RESPONSE_BYTES + 4096,
-    timeout: timeoutMs,
-  });
+  const headerDir = headerLines.length > 0 ? fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-otlp-")) : "";
+  /** @type {ReturnType<typeof childProcess.spawnSync>} */
+  let result;
+  try {
+    if (headerDir) {
+      const headerFile = path.join(headerDir, "headers");
+      const fd = fs.openSync(headerFile, "wx", 0o600);
+      try {
+        fs.writeSync(fd, headerLines.join(""));
+      } finally {
+        fs.closeSync(fd);
+      }
+      args.push("--header", `@${headerFile}`);
+    }
+    args.push(url);
+    result = childProcess.spawnSync("curl", args, {
+      input: body,
+      stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: MAX_OTLP_RESPONSE_BYTES + 4096,
+      timeout: timeoutMs,
+    });
+  } finally {
+    if (headerDir) fs.rmSync(headerDir, { recursive: true, force: true });
+  }
 
   const interrupted = result.error && "code" in result.error && (result.error.code === "ENOBUFS" || result.error.code === "ETIMEDOUT");
   if (result.error && !interrupted) {
