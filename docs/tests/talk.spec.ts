@@ -30,6 +30,42 @@ const HANDOFFS = slideNo("Event-driven Hand-offs");
 
 test.use({ reducedMotion: "reduce" });
 
+test("Fuzzy schedules runs the queue comparison only while its simulation is open", async ({ page }) => {
+  const instance = () => page.evaluate(() => Reflect.get(window, "CracktroSim").find("fuzzy-schedules/runners")?.instanceId ?? null);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Fuzzy schedules")}`);
+  const active = page.locator(".slide.active");
+  const toggle = active.getByRole("button", { name: "Try runner simulation" });
+  const measured = active.locator(".fzs-cap");
+  await expect(measured).toBeVisible();
+  expect(await instance()).toBeNull();
+
+  await toggle.press("Enter");
+  const sim = active.getByRole("region", { name: "Runner queue simulation" });
+  const slots = sim.getByRole("slider", { name: "Runner slots" });
+  const fixed = sim.getByRole("status", { name: "Fixed schedule peak waiting" });
+  const staggered = sim.getByRole("status", { name: "Staggered schedule peak waiting" });
+  await expect(measured).toBeHidden();
+  await expect(fixed).toHaveText("8");
+  await expect(staggered).toHaveText("0");
+  const first = await instance();
+  expect(first).not.toBeNull();
+
+  await slots.press("ArrowLeft");
+  await expect(slots).toHaveValue("3");
+  await expect(fixed).toHaveText("9");
+  await expect(staggered).toHaveText("3");
+  await expect(page).toHaveURL(/#fuzzy-schedules$/);
+
+  await active.getByRole("button", { name: "Back to schedules" }).click();
+  await expect(measured).toBeVisible();
+  await expect.poll(instance).toBeNull();
+  await toggle.click();
+  await expect(fixed).toHaveText("8");
+  expect(await instance()).not.toBe(first);
+  await page.getByRole("button", { name: at(slideNo("Fuzzy schedules") + 1), exact: true }).click();
+  await expect.poll(instance).toBeNull();
+});
+
 test("presents the slides listed in slides.md in bands without the removed sections", async ({ page }) => {
   test.slow();
   const errors: string[] = [];

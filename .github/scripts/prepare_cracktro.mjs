@@ -12,11 +12,12 @@ const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISI
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const require = createRequire(import.meta.url);
 const WORKFLOW_SKILL = join(ROOT, ".pi/skills/cracktro");
-const RUNTIME = ["runtime.js", "runtime.d.ts", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"];
+const RUNTIME = ["runtime.js", "runtime.d.ts", "sim.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"];
 const REQUIRED = [
   "SKILL.md",
   "LICENSE",
   "release.mjs",
+  "sim.mjs",
   ...RUNTIME.map(file => `engine/${file}`),
   "build/integration.js",
   "build/slides.js",

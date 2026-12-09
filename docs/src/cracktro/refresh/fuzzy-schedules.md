@@ -97,6 +97,7 @@ cd docs && npx playwright test tests/talk.spec.ts
 ```
 
 - Screenshot after ~1.5 s (spike) and ~8 s (fuzzy). Check that the tallest hour count clears the band labels, that the minute legend clears the hour labels, and that the foot and caption do not collide.
+- **Try runner simulation** opens a separate illustrative comparison (12 synthetic runs, four minutes each). Do not feed snapshot counts or observed cron times into this model. At four slots, simultaneous arrivals peak at eight waiting and staggered arrivals do not queue; at three slots, both queue.
 - Mona is the only person; no real names, issue or PR numbers, or URLs.
 - Stop the server afterwards.
 

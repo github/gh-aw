@@ -2176,11 +2176,11 @@ illustrative
 
 #### Summary
 
-Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
+Fuzzy schedules such as daily hash each workflow to a stable, off-peak time to spread load. The illustrative runner simulation compares simultaneous and staggered arrivals at the same runner capacity: spreading the work can shorten the queue, but too few slots still cause a backlog. Hourly, every N hours or minutes, and weekly forms scatter too; every N days and raw cron stay fixed. All You Can Eat uses skip-if-match to serve one item at a time.
 
 #### Keywords
 
-cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
+cron, schedule, daily, hourly, off-peak, scatter, runner queue, capacity, simulation, all you can eat, show evidence
 
 #### Captions
 

@@ -210,6 +210,7 @@ test-inline-*.lock.yml
 /.pi/skills/cracktro/
 /docs/public/cracktro/runtime.js
 /docs/public/cracktro/runtime.d.ts
+/docs/public/cracktro/sim.js
 /docs/public/cracktro/pdf.js
 /docs/public/cracktro/debug.js
 /docs/public/cracktro/diagnose.js

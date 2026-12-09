@@ -2506,6 +2506,31 @@
   .fzs-tick.now circle { stroke-width: 4; }
   .fzs-cap { position: absolute; left: 150px; top: 990px; font: 500 16px/1 var(--mono); color: #6e7681; letter-spacing: .04em; opacity: 0; }
   .active .fzs-cap { animation: rise .6s ease-out both 2s; }
+  .fzs-sim-toggle { position: absolute; top: 118px; right: 150px; padding: 14px 22px; border: 1px solid var(--lg);
+    border-radius: 10px; background: #d2a8ff18; color: #f0f6fc; font: 600 22px var(--mono); cursor: pointer !important; }
+  .fzs-sim-toggle:hover { background: #d2a8ff33; }
+  .fzs-sim-toggle:focus-visible, .fzs-sim input:focus-visible { outline: 3px solid var(--lg); outline-offset: 6px; }
+  .fzs-sim { position: absolute; top: 294px; left: 150px; right: 150px; font-size: 26px; color: #c9d1d9; }
+  .fzs-sim-top, .fzs-sim-cards, .fzs-sim-card header { display: flex; justify-content: space-between; align-items: center; gap: 30px; }
+  .fzs-sim-cards[hidden] { display: none; }
+  .fzs-sim h3, .fzs-sim h4, .fzs-sim p { margin: 0; }
+  .fzs-sim-label { color: var(--lg); font: 600 18px var(--mono); letter-spacing: .12em; }
+  .fzs-sim h3 { margin-top: 8px; color: #f0f6fc; font-size: 44px; }
+  .fzs-sim label { display: flex; align-items: center; gap: 18px; font: 600 23px var(--mono); white-space: nowrap; }
+  .fzs-sim input { width: 220px; accent-color: var(--lg); }
+  .fzs-sim input:enabled { cursor: pointer !important; }
+  .fzs-sim label b { min-width: 2ch; color: #f0f6fc; }
+  .fzs-sim .fzs-sim-assumptions { margin: 14px 0 24px; }
+  .fzs-sim-card { min-width: 0; flex: 1; padding: 24px 28px 16px; border: 1px solid #3d444d; border-radius: 16px; background: #151b23; }
+  .fzs-sim-card h4 { color: #f0f6fc; font-size: 32px; }
+  .fzs-sim-card p { margin-top: 6px; }
+  .fzs-sim-peak { color: #f0f6fc; text-align: right; white-space: nowrap; font: 600 19px var(--mono); }
+  .fzs-sim-peak output { display: block; color: var(--lg); font: 700 46px/1 var(--mono); }
+  .fzs-sim-chart { display: block; width: 100%; margin-top: 12px; }
+  .fzs-sim-chart text { fill: #9198a1; font: 500 18px var(--mono); }
+  .fzs-sim-chart line { stroke: #3d444d; }
+  .fzs-sim-chart path { stroke: var(--lg); stroke-width: 4; fill: none; }
+  .fzs-sim .fzs-sim-status { margin-top: 18px; color: #f0f6fc; }
   /* Week of daily runs: measured heat map of daily workflows by weekday and UTC hour */
   .fzw { --lg: #d2a8ff; }
   .fzw-lbl { fill: #9198a1; font: 600 16px var(--mono); letter-spacing: .14em; }
@@ -17290,6 +17315,126 @@
       svg.querySelectorAll(".on, .run, .skip, .now, .done").forEach(x => x.classList.remove("on", "run", "skip", "now", "done"));
       svg.querySelectorAll(".fzs-tick text").forEach(x => (x.textContent = ""));
     };
+    const scheduleView = h(
+      "div",
+      {},
+      svg,
+      h("div", { class: "aex-foot" }, h("b", {}, "Spread the load, serve on demand"), " · daily → a stable hashed time · skip-if-match → one open plate"),
+      h("div", { class: "fzs-cap" }, `MEASURED · gh-aw .github/workflows · snapshot 17 Nov 2026 · ${N} fuzzy daily workflows by compiled UTC hour and minute · spike and plates illustrative`)
+    );
+    const toggleSim = h("button", { class: "fzs-sim-toggle", type: "button", "aria-expanded": "false", "aria-controls": "fzs-sim" }, "Try runner simulation");
+    const slots = h("input", { type: "range", disabled: "" });
+    const capacity = h("b", { "aria-hidden": "true" }, "–");
+    const assumptions = h("p", { class: "fzs-sim-assumptions" });
+    const status = h("p", { class: "fzs-sim-status", role: "status" });
+    const queueCard = (title, description) => {
+      const peak = h("output", { "aria-label": `${title} peak waiting` }, "–");
+      const path = svgElement("path", {});
+      const labels = svgElement("g", {});
+      const chart = svgElement("svg", { class: "fzs-sim-chart", viewBox: "0 0 700 264", "aria-hidden": "true" }, labels, path);
+      return {
+        el: h("div", { class: "fzs-sim-card" }, h("header", {}, h("div", {}, h("h4", {}, title), h("p", {}, description)), h("div", { class: "fzs-sim-peak" }, peak, "peak waiting")), chart),
+        draw(history, runs) {
+          const minutes = history.length - 1;
+          const x = t => 55 + (620 * t) / minutes;
+          const y = n => 204 - (168 * n) / runs;
+          if (!labels.hasChildNodes()) {
+            for (const fraction of [0, 1 / 3, 2 / 3, 1]) {
+              const n = Math.round(runs * fraction);
+              labels.append(svgElement("line", { x1: x(0), x2: x(minutes), y1: y(n), y2: y(n) }), svgElement("text", { x: 42, y: y(n) + 6, "text-anchor": "end" }, n));
+            }
+            for (const fraction of [0, 1 / 4, 1 / 2, 3 / 4, 1]) {
+              const t = Math.round(minutes * fraction);
+              labels.append(svgElement("text", { x: x(t), y: 228, "text-anchor": "middle" }, t));
+            }
+            labels.append(svgElement("text", { x: 0, y: 18 }, "Runs waiting"), svgElement("text", { x: 365, y: 255, "text-anchor": "middle" }, "Elapsed minutes"));
+          }
+          path.setAttribute("d", history.map((n, t) => (t ? `H${x(t)}V${y(n)}` : `M${x(0)} ${y(n)}`)).join(" "));
+          peak.textContent = String(Math.max(...history));
+        },
+      };
+    };
+    const fixed = queueCard("Fixed schedule", "All runs arrive at once");
+    const staggered = queueCard("Staggered schedule", "One run arrives each minute");
+    const comparison = h("div", { class: "fzs-sim-cards", hidden: "" }, fixed.el, staggered.el);
+    const simulationView = h(
+      "div",
+      { class: "fzs-sim", id: "fzs-sim", role: "region", "aria-label": "Runner queue simulation", hidden: "" },
+      h("div", { class: "fzs-sim-top" }, h("div", {}, h("p", { class: "fzs-sim-label" }, "ILLUSTRATIVE SIMULATION · NOT RUNNER TELEMETRY"), h("h3", {}, "Same work. Different arrivals.")), h("label", {}, "Runner slots", slots, capacity)),
+      assumptions,
+      comparison,
+      status
+    );
+    let sim = null;
+    let unwireSlots = null;
+    const setSimulation = show => {
+      scheduleView.hidden = show;
+      simulationView.hidden = !show;
+      toggleSim.setAttribute("aria-expanded", String(show));
+      toggleSim.textContent = show ? "Back to schedules" : "Try runner simulation";
+    };
+    const stopSimulation = () => {
+      const current = sim;
+      sim = null;
+      unwireSlots?.();
+      unwireSlots = null;
+      slots.disabled = true;
+      current?.close();
+    };
+    const startSimulation = async () => {
+      setSimulation(true);
+      comparison.hidden = true;
+      capacity.textContent = "–";
+      assumptions.textContent = "";
+      status.textContent = "Loading runner simulation…";
+      const fail = error => {
+        stopSimulation();
+        console.error("Fuzzy schedules simulation:", error);
+        status.textContent = "Runner simulation unavailable. Return to schedules and try again.";
+        comparison.hidden = true;
+      };
+      let current;
+      try {
+        current = window.CracktroSim.create({
+          slide: "fuzzy-schedules",
+          name: "runners",
+          model: new URL("./sim/fuzzy-schedules.js", window.location.href).href,
+          onError: error => {
+            if (sim === current) fail(error);
+          },
+        });
+        sim = current;
+        await current.ready;
+        if (sim !== current) return;
+        unwireSlots = current.control(slots, "slots");
+        current.onFrame(snapshot => {
+          if (sim !== current) return;
+          if (snapshot.error) {
+            fail(snapshot.error);
+            return;
+          }
+          const { runs, duration, fixed: syncQueue, staggered: spreadQueue } = snapshot.state;
+          capacity.textContent = String(snapshot.inputs.slots);
+          assumptions.textContent = `${runs} runs per schedule, ${duration} minutes each. How many slots does the staggered schedule need to avoid a queue?`;
+          fixed.draw(syncQueue, runs);
+          staggered.draw(spreadQueue, runs);
+          comparison.hidden = false;
+          slots.disabled = false;
+          status.textContent = "";
+        });
+      } catch (error) {
+        if (!current || sim === current) fail(error);
+      }
+    };
+    toggleSim.addEventListener("click", () => {
+      if (simulationView.hidden) startSimulation();
+      else {
+        stopSimulation();
+        setSimulation(false);
+        t0 = 0;
+        cyc = -1;
+      }
+    });
     slides.push({
       group: "engineering",
       evidence: {
@@ -17323,12 +17468,17 @@
       },
       key: "schedules",
       notes:
-        "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes each workflow's path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Write daily, weekly or daily around 14:00 instead of a raw cron, unless a run must happen at an exact time.",
+        "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes each workflow's path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Use daily, weekly or daily around 14:00 unless an exact time matters. Open Try runner simulation for an illustrative comparison, not telemetry: 12 four-minute runs arrive either all at once or one per minute. At four slots only the fixed schedule queues. Try three: staggering still helps, but it doesn't replace capacity.",
       enter() {
         t0 = 0;
         cyc = -1;
       },
+      leave() {
+        stopSimulation();
+        setSimulation(false);
+      },
       tick(t) {
+        if (!simulationView.hidden) return;
         if (!t0) t0 = t;
         const e = t - t0,
           c = Math.floor(e / CYC),
@@ -17411,9 +17561,9 @@
         "section",
         { class: "slide fzs" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "schedule: daily · hashed scatter · skip-if-match · All You Can Eat"), h("h2", {}, letters("Fuzzy "), letters("schedules", "l-grad"))),
-        svg,
-        h("div", { class: "aex-foot" }, h("b", {}, "Spread the load, serve on demand"), " · daily → a stable hashed time · skip-if-match → one open plate"),
-        h("div", { class: "fzs-cap" }, `MEASURED · gh-aw .github/workflows · snapshot 17 Nov 2026 · ${N} fuzzy daily workflows by compiled UTC hour and minute · spike and plates illustrative`)
+        toggleSim,
+        scheduleView,
+        simulationView
       ),
     });
   }
