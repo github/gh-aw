@@ -14,7 +14,7 @@ const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseEngineLog 
 const { sessionTimestamp, orderSessionSources } = require("./unified_session_order.cjs");
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
-const { estimateBaseline, projectModelConfig } = require("./routing_analytics.cjs");
+const { attributeRequest, estimateBaseline, projectModelConfig, routedRequests } = require("./routing_analytics.cjs");
 const { PROTECTED_RECEIPT_PATHS } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
@@ -1065,20 +1065,23 @@ function collectUnifiedSession({
   const exitCode = observedExit ?? nativeExit?.exitCode ?? nativeExit?.exit_code;
   const agentExecutionEvents = executionAgentSources.flatMap(source => source.events);
   const modelCatalogRecovered = hasCopilotModelCatalogRecovery(stdioContent);
+  const infoSource = metadata ? sources.find(source => source.component === "workflow" && source.path === path.relative(rootDir, metadata)) : undefined;
+  const runInfo = infoSource?.events[0]?.type === "workflow.info" ? infoSource.events[0].data : undefined;
   // Classify only the identifier-only projection of firewall evidence, never bodies or headers.
   const isCopilotProviderName = provider => typeof provider === "string" && /^(?:copilot|github[-_ ]copilot)$/i.test(provider);
   const agentFirewallEvents = sources.filter(source => source.component === "firewall" && source.phase === "agent").flatMap(source => source.events);
-  /** @type {Map<string, { provider?: string, timestamp?: number }>} */
+  /** @type {Map<string, { provider?: string, timestamp?: number, classifier: boolean }>} */
   const requestMeta = new Map();
   for (const event of agentFirewallEvents) {
     if (event.type !== "firewall.model_routing" && event.type !== "firewall.token_usage") continue;
-    const { requestId, provider } = normalizeUnifiedSessionEvent(event).data;
+    const { requestId, provider, purpose } = normalizeUnifiedSessionEvent(event).data;
     if (typeof requestId !== "string" || !requestId) continue;
-    const existing = requestMeta.get(requestId) ?? {};
+    const existing = requestMeta.get(requestId);
     const timestamp = sessionTimestamp(event);
     requestMeta.set(requestId, {
-      provider: existing.provider ?? (typeof provider === "string" && provider ? provider : undefined),
-      timestamp: existing.timestamp ?? timestamp,
+      provider: existing?.provider ?? (typeof provider === "string" && provider ? provider : undefined),
+      timestamp: existing?.timestamp ?? timestamp,
+      classifier: existing?.classifier === true || purpose === "routing_classification",
     });
   }
   const copilotUpstreamErrors = agentFirewallEvents
@@ -1094,9 +1097,15 @@ function collectUnifiedSession({
   });
   const terminalCopilotError = copilotUpstreamErrors.at(-1);
   const terminalErrorTimestamp = terminalCopilotError?.timestamp;
-  const laterCopilotInferenceSuccess =
+  const routes = routedRequests(
+    agentFirewallEvents.filter(event => event.type === "firewall.model_routing").map(event => event.data),
+    { pairEvidence: true }
+  );
+  /** @param {unknown} requestId */
+  const isMainRequest = requestId => typeof requestId === "string" && !requestMeta.get(requestId)?.classifier && attributeRequest(routes.get(requestId), "copilot", runInfo?.sub_agent_models) === "main";
+  const laterAgentOutcome =
     terminalErrorTimestamp !== undefined &&
-    (sources
+    sources
       .filter(source => source.component === "agent")
       .flatMap(source => source.events)
       .some(event => {
@@ -1113,15 +1122,20 @@ function collectUnifiedSession({
           timestamp !== undefined &&
           timestamp > terminalErrorTimestamp
         );
-      }) ||
-      agentFirewallEvents.some(event => {
-        if (event.type !== "firewall.model_routing") return false;
-        const data = normalizeUnifiedSessionEvent(event).data;
-        const timestamp = sessionTimestamp(event);
-        const status = Number(data.status);
-        const succeeded = data.outcome === "completed" || (status >= 200 && status < 300);
-        return data.stage === "request" && isCopilotProviderName(data.provider) && data.endpoint !== "/models" && succeeded && timestamp !== undefined && timestamp > terminalErrorTimestamp;
-      }));
+      });
+  const laterMainProxySuccess =
+    !laterAgentOutcome &&
+    terminalErrorTimestamp !== undefined &&
+    isMainRequest(terminalCopilotError?.data.requestId) &&
+    agentFirewallEvents.some(event => {
+      if (event.type !== "firewall.model_routing") return false;
+      const data = normalizeUnifiedSessionEvent(event).data;
+      const timestamp = sessionTimestamp(event);
+      const status = Number(data.status);
+      const succeeded = data.outcome === "completed" || (status >= 200 && status < 300);
+      return data.stage === "request" && isMainRequest(data.requestId) && isCopilotProviderName(data.provider) && data.endpoint !== "/models" && succeeded && timestamp !== undefined && timestamp > terminalErrorTimestamp;
+    });
+  const laterCopilotInferenceSuccess = laterAgentOutcome || laterMainProxySuccess;
   const copilotAuthErrors =
     terminalCopilotError?.data.httpStatus === 401 && !laterCopilotInferenceSuccess && !(modelCatalogRecovered && terminalCopilotError.event.data.method === "GET" && terminalCopilotError.event.data.endpoint === "/models")
       ? [terminalCopilotError.event]
@@ -1194,8 +1208,6 @@ function collectUnifiedSession({
   }
   /** @type {SessionEvent[]} */
   const routingEstimates = [];
-  const infoSource = metadata ? sources.find(source => source.component === "workflow" && source.path === path.relative(rootDir, metadata)) : undefined;
-  const runInfo = infoSource?.events[0]?.type === "workflow.info" ? infoSource.events[0].data : undefined;
   if (metadata && infoSource && runInfo && Object.hasOwn(runInfo, "model_config")) {
     // Older sessions without runner-written configuration keep routing analytics unknown.
     const admissionData = sources.find(source => source.component === "guardrail" && source.phase === "admission")?.events[0]?.data;

@@ -542,6 +542,21 @@ describe("routing.observation in the unified session", () => {
     const mainRequest = mainRequests[0];
     const lastMainRequest = mainRequests.at(-1);
 
+    it.each([
+      ["classifier", { routed: "as_selected", requested_model: "gpt-5.6-luna", purpose: "routing_classification" }],
+      ["sub-agent", { routed: "deviated", requested_model: "claude-haiku-4.5" }],
+    ])("keeps a terminal main-agent 401 after a later successful %s request", (_role, route) => {
+      const { full, fallback } = buildFullAndFallback({
+        upstreamError: { event: "UPSTREAM_ERROR_RESPONSE", request_id: lastMainRequest, status: 401, provider: "copilot" },
+        agentExecution: { categories: ["agent_time_limit_exceeded"], errorCodes: [], errorTypes: [], exitCode: 124 },
+      });
+      const later = { ...route, stage: "request", request_id: "later-request", timestamp: "2026-10-20T22:30:20.000Z", provider: "copilot", outcome: "completed", status: 200 };
+      for (const dir of [full, fallback]) {
+        fs.appendFileSync(path.join(dir, PROXY_LOGS, "model-routing.jsonl"), `${JSON.stringify(later)}\n`);
+        expect(verdicts(collect(dir, { agent: "failure" })).map(event => event.data)).toEqual([skip("infrastructure")]);
+      }
+    });
+
     it.each(LAYOUTS)("matches full-artifact verdicts in fallback-only recovery across layout %s", layout => {
       const scenarios = [
         {
