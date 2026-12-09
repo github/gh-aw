@@ -2254,7 +2254,7 @@ jobs:
           ref: "${{ fromJSON(steps.detection_checkout_state.outputs.state || '{}').checkout_0[0].sha }}"
           path: gh-aw-side-repo
           token: ${{ secrets.GH_AW_SIDE_REPO_PAT }}
-      - name: Clean git credentials after checkout
+      - name: Verify detection checkout credentials
         if: needs.agent.outputs.has_patch == 'true'
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_checkout.sh"

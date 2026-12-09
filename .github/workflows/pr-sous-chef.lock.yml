@@ -4238,7 +4238,7 @@ jobs:
         run: |
           git config --local --unset-all remote.origin.promisor || true
           git config --local --unset-all remote.origin.partialclonefilter || true
-      - name: Clean git credentials after checkout
+      - name: Verify detection checkout credentials
         if: needs.agent.outputs.has_patch == 'true'
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_checkout.sh"

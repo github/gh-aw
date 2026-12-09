@@ -2366,7 +2366,7 @@ jobs:
               if [ "$status" -ne 2 ]; then exit "$status"; fi
             fi
           done
-      - name: Clean git credentials after checkout
+      - name: Verify detection checkout credentials
         if: needs.agent.outputs.has_patch == 'true'
         run: |
           bash "${RUNNER_TEMP}/gh-aw/actions/clean_git_credentials_checkout.sh"
