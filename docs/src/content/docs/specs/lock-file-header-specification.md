@@ -45,9 +45,9 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 
 ## 3. Header framing
 
-An emitter with headers enabled and a frontmatter hash available MUST write `# gh-aw-metadata: ` as the first line's prefix and `# gh-aw-manifest: ` as the second line's prefix. Each prefix includes one ASCII space after the colon and is followed by exactly one compact [JSON](https://www.rfc-editor.org/rfc/rfc8259) object and a line feed. There MUST NOT be a BOM, blank line, or decorative comment before or between these lines. JSON member order is not significant.
+When headers are enabled and metadata serialization succeeds, an emitter with a frontmatter hash available MUST write `# gh-aw-metadata: ` as the first line's prefix and `# gh-aw-manifest: ` as the second line's prefix. Each prefix includes one ASCII space after the colon and is followed by exactly one compact [JSON](https://www.rfc-editor.org/rfc/rfc8259) object and a line feed. There MUST NOT be a BOM, blank line, or decorative comment before or between these lines. JSON member order is not significant.
 
-With headers enabled but no frontmatter hash, the emitter MUST omit `gh-aw-metadata` and write `gh-aw-manifest` first. If metadata serialization fails, the compiler falls back to `# frontmatter-hash: ` followed by the digest on the first line. If manifest generation or serialization fails, compilation MUST fail rather than publish a lock without the manifest. Header-suppressed output, such as editor previews, omits both comments.
+With headers enabled but no frontmatter hash, the emitter MUST omit `gh-aw-metadata` and write `gh-aw-manifest` first. If metadata serialization fails, the compiler falls back to `# frontmatter-hash: ` followed by the digest on the first line and writes `gh-aw-manifest` on the second line. If manifest generation or serialization fails, compilation MUST fail rather than publish a lock without the manifest. Header-suppressed output, such as editor previews, omits both comments.
 
 In the serialized manifest, the emitter MUST encode the dollar sign in each literal `${{` as `\u0024`. Readers MUST decode the JSON normally: the escaping does not change the decoded value.
 
@@ -59,7 +59,7 @@ For current output, `schema_version` MUST be the string `"v4"` and `frontmatter_
 | --- | --- | --- |
 | `schema_version` | string | Lock metadata schema identifier, not the compiler release. |
 | `frontmatter_hash` | string | Lowercase 64-digit hexadecimal SHA-256 digest from the [frontmatter hash algorithm](/gh-aw/specs/frontmatter-hash-specification/). |
-| `body_hash` | string | Lowercase 64-digit hexadecimal SHA-256 digest of the normalized workflow body and transitive imported bodies, when computed. Used for full stale checking. |
+| `body_hash` | string | Lowercase 64-digit hexadecimal SHA-256 digest of the workflow body and the collected bodies of transitive imports, when computed. Used for full stale checking. |
 | `stop_time` | string | Compiled workflow stop time, when configured. |
 | `compiler_version` | string | Compiler version recorded for a release or action-tagged build when available. |
 | `docs` | string | Workflow documentation location. |
@@ -69,6 +69,8 @@ For current output, `schema_version` MUST be the string `"v4"` and `frontmatter_
 | `engine_versions` | object of strings | Engine identifiers mapped to their recorded version strings. |
 | `engine_base_url_customized` | boolean | `true` when Copilot uses custom provider or base-URL routing; otherwise omitted. |
 | `agent_image_runner` | string | Trimmed scalar `runs-on` value, or compact JSON **inside a string** for a structured `runs-on` value. |
+
+To compute `body_hash`, normalize each body by replacing CRLF with LF and trimming leading and trailing whitespace. Place the normalized workflow body first, then the collected import bodies sorted by normalized text. Hash the UTF-8 bytes of these parts joined with `\n---\n`. The import collector visits each resolved path once and skips imports it cannot read or whose frontmatter and body it cannot extract.
 
 ## 5. Lock manifest
 
@@ -101,13 +103,13 @@ The emitter MUST include `version`, `secrets`, `actions`, `mcp_servers`, `admiss
 
 ### 5.2 Markdown metadata projection
 
-The emitter MUST use lowercase hexadecimal SHA-256 source hash prefixes as `agent_metadata` keys. Each prefix MUST be at least 20 digits, extended only as far as needed to distinguish it from all other source digests in the catalog. The corresponding keys in `metadata_refs` and `metadata_errors` MUST be `artifact:<prefix>`. An artifact can appear only in the references or errors map when there is no inline value. Empty object and null projections are not emitted inline. The compiler's internal `markdown_metadata` catalog is not a wire member.
+The emitter MUST use lowercase hexadecimal SHA-256 source hash prefixes as `agent_metadata` keys. Each prefix MUST be at least 20 digits, extended only as far as needed to distinguish it from all other source digests in the catalog. The corresponding keys in `metadata_refs` and `metadata_errors` MUST be `artifact:<prefix>`. An artifact with no inline value can still appear in `metadata_refs` or `metadata_errors`. Empty object and null projections are not emitted inline. The compiler's internal `markdown_metadata` catalog is not a wire member.
 
 A reference destination is an [RFC 6901 JSON Pointer](https://www.rfc-editor.org/rfc/rfc6901) into the artifact's value; `""` addresses the entire value. The source is a JSON Pointer under `/metadata/` or `/manifest/`, rooted at the two decoded headers. The emitter MUST NOT reference either header root or the manifest's projection maps. The emitter omits referenced object members and uses `null` placeholders for referenced array elements. A reader that reconstructs the projection MUST resolve the pointers against the same lock's headers and reject missing sources, overlapping destinations, or references that would overwrite inline data.
 
 ## 6. Reader compatibility
 
-Readers MUST distinguish `gh-aw-metadata.schema_version` from `gh-aw-manifest.version` and MUST NOT assume that the presence of one object implies the presence of the other. Readers SHOULD ignore unrecognized members in supported wire versions and MUST NOT silently interpret an unsupported version as a supported one.
+Readers MUST distinguish `gh-aw-metadata.schema_version` from `gh-aw-manifest.version` and MUST NOT assume that the presence of one object implies the presence of the other. Readers SHOULD ignore unrecognized members in supported wire versions. A reader interpreting a versioned payload MUST NOT treat an unsupported version as supported; extracting an object does not establish version support.
 
 The following behaviors describe existing gh-aw readers:
 
