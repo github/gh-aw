@@ -30,17 +30,17 @@ function fixture(source, convention, options = {}) {
   };
 }
 
-posixTest.each(["copilot", "claude", "codex"])("uses resolved argv with the %s convention and binds the CLI report sink", async convention => {
+posixTest.each(["copilot", "claude", "codex", "pi"])("uses resolved argv with the %s convention and binds the CLI report sink", async convention => {
   const reasons = path.join(dir, "threat-detection-reasons.json");
   fs.writeFileSync(reasons, "stale");
   const result = await runHarness(
     fixture(
       `
     const args = process.argv.slice(2);
-    const file = args[args.indexOf("--prompt-file")+1];
+    const file = ${JSON.stringify(convention)} === "pi" ? env.GH_AW_PROMPT : args[args.indexOf("--prompt-file")+1];
     fs.writeFileSync(env.CAPTURE, JSON.stringify({
       args, file, cwd:process.cwd(), prompt: fs.readFileSync(file, "utf8"), mode: fs.statSync(file).mode & 511,
-      model: env.COPILOT_MODEL, turns: env.GH_AW_MAX_TURNS, eligible: [env.THREAT_DETECTION_ELIGIBLE_PROMPT_INJECTION, env.THREAT_DETECTION_ELIGIBLE_SECRET_LEAK, env.THREAT_DETECTION_ELIGIBLE_MALICIOUS_PATCH],
+      model: env.COPILOT_MODEL, piModel: env.GH_AW_PI_MODEL, turns: env.GH_AW_MAX_TURNS, eligible: [env.THREAT_DETECTION_ELIGIBLE_PROMPT_INJECTION, env.THREAT_DETECTION_ELIGIBLE_SECRET_LEAK, env.THREAT_DETECTION_ELIGIBLE_MALICIOUS_PATCH],
       reasons: env.THREAT_DETECTION_REASONS_FILE, stale: fs.existsSync(env.THREAT_DETECTION_REASONS_FILE)
     }));
     require("node:child_process").execFileSync("threat_detection_result", ["--result-file", env.CAPTURE + ".wrong", "--secret-leak=true", "--prompt-injection=false", "--malicious-patch=false", "--reason", "literal ' $(not-run)"], {
@@ -65,6 +65,11 @@ posixTest.each(["copilot", "claude", "codex"])("uses resolved argv with the %s c
     expect(observed.args).toEqual(expect.arrayContaining(["sandbox_workspace_write.writable_roots=[]", "sandbox_workspace_write.exclude_slash_tmp=true", "sandbox_workspace_write.exclude_tmpdir_env_var=true"]));
   }
   if (convention === "claude") expect(observed.args.slice(-6, -2)).toEqual(["--model", "fixture-model", "--max-turns", "7"]);
+  if (convention === "pi") {
+    expect(observed.piModel).toBe("fixture-model");
+    expect(observed.cwd).toBe(path.dirname(sink));
+    expect(observed.args).toEqual(["one arg with spaces"]);
+  }
   if (convention === "copilot") {
     expect(observed.model).toBe("fixture-model");
     expect(observed.args).toContain("--disable-builtin-mcps");

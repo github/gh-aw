@@ -386,8 +386,9 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		// After Pi->Copilot normalization, the model must be extracted from the
 		// "pi/model-name" form so the Copilot CLI receives a bare model ID.
 		data := &WorkflowData{
-			AI:    "copilot",
-			Model: "copilot/gpt-5.4",
+			AI:       "copilot",
+			Model:    "copilot/gpt-5.4",
+			Features: map[string]any{"gh-aw-detection": false},
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{
 					EngineConfig: &EngineConfig{

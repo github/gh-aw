@@ -301,6 +301,9 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 		engineID = "claude"
 	}
 	threatLog.Printf("Resolved base threat detection engine: %s", engineID)
+	if hasExplicitEngine && engineID == "pi" && isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+		return engineID
+	}
 	if def := c.engineCatalog.Get(engineID); def != nil && def.DetectionEngine == engineID &&
 		def.Behaviors != nil && !isThreatDetectionCapableEngineID(engineID) && isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
 		return engineID
@@ -315,8 +318,8 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 		}
 	}
 
-	// Threat detection currently does not support the Pi engine backend. If Pi's
-	// provider has no matching detector, fall back to Copilot.
+	// Preserve legacy and automatic engine selection. Pi is an explicit opt-in
+	// on the bundled path, which can reuse its provider configuration and SDK.
 	if engineID == "pi" {
 		threatLog.Print("Normalizing pi engine to copilot for threat detection")
 		return "copilot"
@@ -356,7 +359,7 @@ const defaultThreatDetectionEngineID = "copilot"
 // isThreatDetectionCapableEngineID reports whether the threat detection analyzer can run
 // with the given engine ID.
 func isThreatDetectionCapableEngineID(engineID string) bool {
-	return slices.Contains(declarableDetectionEngineIDs, engineID)
+	return engineID == "pi" || slices.Contains(declarableDetectionEngineIDs, engineID)
 }
 
 // declarableDetectionEngineIDs are the engine IDs accepted for the engine definition's
@@ -682,7 +685,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 		data.SafeOutputs.ThreatDetection.EngineConfig.ID != "" {
 		originalEngineID = data.SafeOutputs.ThreatDetection.EngineConfig.ID
 	}
-	if originalEngineID == "pi" {
+	if originalEngineID == "pi" && engineID != "pi" {
 		resolvedDetectionModel = extractPiModelID(resolvedDetectionModel)
 	}
 	threatDetectionData.Model = resolvedDetectionModel
@@ -696,7 +699,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	}
 	// Keep the final publication directory outside the candidate-producing shell's write policy.
 	threatDetectionData.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)
-	threatDetectionData.hostPublishesDetectorCandidate = importedHarness || threatDetectionData.codexDetectorAWFSandbox
+	threatDetectionData.hostPublishesDetectorCandidate = importedHarness || engineID == "pi" || threatDetectionData.codexDetectorAWFSandbox
 	if !threatDetectionData.hostPublishesDetectorCandidate {
 		threatDetectionData.SandboxConfig.Agent.Mounts = appendThreatDetectionRWMount(threatDetectionData.SandboxConfig.Agent.Mounts)
 	}

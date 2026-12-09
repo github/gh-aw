@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/github/gh-aw/pkg/jsonutil"
@@ -95,7 +96,7 @@ func parseEngineDefinitionFromJSON(engineJSON string) (*EngineDefinition, error)
 	if def.RuntimeID == "" {
 		def.RuntimeID = def.ID
 	}
-	if id := def.DetectionEngine; id != "" && !isThreatDetectionCapableEngineID(id) {
+	if id := def.DetectionEngine; id != "" && !slices.Contains(declarableDetectionEngineIDs, id) {
 		if id != def.ID || def.Behaviors == nil || def.Behaviors.Execution == nil || def.Behaviors.Execution.CommandName == "" || def.Behaviors.HarnessScript == "" {
 			return nil, fmt.Errorf("detection-engine %q must be copilot, claude, codex, or the definition's own id with behaviors.execution.command-name and behaviors.harness-script", id)
 		}

@@ -174,6 +174,33 @@ assert.equal(report(false).status, 0);
   expect(fs.readFileSync(output, "utf8").split("\n")).toEqual(expect.arrayContaining(["reason=threat_detected", "threat_kinds=secret_leak"]));
 });
 
+it.skipIf(process.platform === "win32")("stages and runs Pi detection with its provider-qualified model and reporting tool", () => {
+  const root = fixture();
+  const actions = path.join(root, "gh-aw/actions");
+  fs.mkdirSync(actions, { recursive: true });
+  fs.writeFileSync(
+    path.join(actions, "threat_pi.cjs"),
+    `
+    const fs = require("node:fs");
+    if (process.env.GH_AW_PI_MODEL !== "openrouter/vendor/model") throw new Error("Model was changed");
+    if (process.env.GH_AW_LLM_PROVIDER !== "openai") throw new Error("Provider was changed");
+    if (!fs.readFileSync(process.env.GH_AW_PROMPT, "utf8").includes("threat_detection_result")) throw new Error("Wrong prompt");
+    require("node:child_process").execFileSync("threat_detection_result", ["--prompt-injection=false", "--secret-leak=false", "--malicious-patch=false"]);
+  `
+  );
+  const env = { ...process.env, RUNNER_TEMP: root, GH_AW_PI_MODEL: "openrouter/vendor/model", GH_AW_LLM_PROVIDER: "openai" };
+  const stage = run(root, process.execPath, [path.join(__dirname, "stage_threat_detection_runtime.cjs"), "pi"], env);
+  expect(stage.status, stage.stderr).toBe(0);
+  const launch = JSON.parse(fs.readFileSync(path.join(root, "gh-aw/threat-detection-runtime/launch.json"), "utf8"));
+  expect(launch.convention).toBe("pi");
+  expect(launch.args).toEqual([path.join(actions, "threat_pi.cjs")]);
+  expect(launch.model).toBe("openrouter/vendor/model");
+  const detect = run(root, process.execPath, [path.join(__dirname, "detect_threats.cjs"), "--launch-config", "gh-aw/threat-detection-runtime/launch.json", "--output", "verdict.json", "artifacts"], env);
+  expect(detect.status, detect.stderr).toBe(0);
+  expect(detect.stderr).toContain("[pi-harness] Detection harness started");
+  expect(JSON.parse(fs.readFileSync(path.join(root, "verdict.json"), "utf8")).secret_leak).toBe(false);
+});
+
 it("does not publish an imported report when the engine exits unsuccessfully", () => {
   const root = fixture();
   const actions = path.join(root, "gh-aw/actions");
