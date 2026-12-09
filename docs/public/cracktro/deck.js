@@ -7646,8 +7646,7 @@
           build();
         }
         hold = false;
-        if (dir < 0 || CracktroDeck.reducedMotion()) go(LAST, true);
-        else go(0, false);
+        go(dir < 0 ? LAST : 0, dir < 0 || CracktroDeck.reducedMotion());
       },
       onNext() {
         if (step >= LAST) return false;
