@@ -76,6 +76,7 @@ type Compiler struct {
 	repositorySlugLocked     bool                     // If true, repositorySlug was set via --schedule-seed and must not be overridden by per-file detection
 	artifactManager          *ArtifactManager         // Tracks artifact uploads/downloads for validation
 	scheduleFriendlyFormats  map[int]string           // Maps schedule item index to friendly format string for current workflow
+	scheduleSources          []scheduleSource         // on.schedule entries of the workflow being parsed, in order
 	gitRoot                  string                   // Git repository root directory (if set, used for action cache path)
 	repoConfig               *RepoConfig              // Cached repository-level aw.json config
 	repoConfigErr            error                    // Cached repo config load error

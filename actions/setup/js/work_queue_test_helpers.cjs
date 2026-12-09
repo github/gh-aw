@@ -228,6 +228,27 @@ function fakeQueueGitHub(initialContents = undefined, { branch = "work-queue", r
 }
 
 /**
+ * Fake Actions run history of a scheduled producer: this run, created at `current`, and the
+ * workflow's preceding scheduled run, created at `previous` (omitted: there is none).
+ * @param {any} githubClient
+ * @param {string} current
+ * @param {string} [previous]
+ * @returns {unknown[]} the recorded listWorkflowRuns requests
+ */
+function withScheduledRuns(githubClient, current, previous) {
+  /** @type {unknown[]} */
+  const listed = [];
+  githubClient.rest.actions.getWorkflowRun = async ({ run_id }) => ({ data: { id: run_id, workflow_id: 7, created_at: current } });
+  githubClient.rest.actions.listWorkflowRuns = async request => {
+    listed.push(request);
+    const runs = [{ id: 4242, created_at: current }];
+    if (previous !== undefined) runs.push({ id: 4241, created_at: previous });
+    return { data: { workflow_runs: runs } };
+  };
+  return listed;
+}
+
+/**
  * The policy a checked-in dispatcher lock compiles into its trusted controls step, with
  * `${{ github.repository }}` bound to `repository` and decoded by the real runtime reader.
  * @param {string} name dispatcher workflow ID
@@ -276,6 +297,7 @@ module.exports = {
   repository,
   submit,
   work,
+  withScheduledRuns,
   workerActor,
   workflowRun,
 };

@@ -5508,6 +5508,18 @@ tools:
     # Format 2: object
     issues:
       # Label applied to projected Issues; at most 33 bytes.
+    # Producer backoff threshold. While this workflow has at least this many pending
+    # (available or claimed) Work items it submitted in the queue, its scheduled runs
+    # produce on the schedule with twice the interval. Requires exactly one fuzzy
+    # on.schedule entry and a scheduled worker or dispatcher.
+    # (optional)
+    backoff-size: 1
+
+    # Pending Work beyond backoff-size per further doubling of the schedule interval.
+    # Requires backoff-size; without it the interval doubles once.
+    # (optional)
+    backoff-step: 1
+
       # (optional)
       label: "example-value"
 
