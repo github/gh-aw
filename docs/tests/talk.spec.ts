@@ -30,40 +30,65 @@ const HANDOFFS = slideNo("Event-driven Hand-offs");
 
 test.use({ reducedMotion: "reduce" });
 
-test("Fuzzy schedules runs the queue comparison only while its simulation is open", async ({ page }) => {
-  const instance = () => page.evaluate(() => Reflect.get(window, "CracktroSim").find("fuzzy-schedules/runners")?.instanceId ?? null);
+test("Fuzzy schedules runs the queue comparison on its secondary slide", async ({ page }) => {
+  const instance = () => page.evaluate(() => Reflect.get(window, "CracktroSim").find("runner-queue-simulation/runners")?.instanceId ?? null);
   await page.goto(`/gh-aw/cracktro/#${slideId("Fuzzy schedules")}`);
   const active = page.locator(".slide.active");
-  const toggle = active.getByRole("button", { name: "Try runner simulation" });
   const measured = active.locator(".fzs-cap");
   await expect(measured).toBeVisible();
   expect(await instance()).toBeNull();
 
-  await toggle.press("Enter");
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/#runner-queue-simulation$/);
+  await expect(active.getByRole("heading", { name: "Staggering cuts the queue" })).toBeVisible();
   const sim = active.getByRole("region", { name: "Runner queue simulation" });
   const slots = sim.getByRole("slider", { name: "Runner slots" });
+  const selectedStop = sim.locator(".fzs-sim-ticks .on");
   const fixed = sim.getByRole("status", { name: "Fixed schedule peak waiting" });
   const staggered = sim.getByRole("status", { name: "Staggered schedule peak waiting" });
   await expect(measured).toBeHidden();
   await expect(fixed).toHaveText("8");
   await expect(staggered).toHaveText("0");
+  await expect(selectedStop).toHaveText("4");
+  await expect(sim.getByText("Only the fixed schedule queues.")).toBeVisible();
   const first = await instance();
   expect(first).not.toBeNull();
 
   await slots.press("ArrowLeft");
   await expect(slots).toHaveValue("3");
+  await expect(selectedStop).toHaveText("3");
   await expect(fixed).toHaveText("9");
   await expect(staggered).toHaveText("3");
-  await expect(page).toHaveURL(/#fuzzy-schedules$/);
+  await expect(sim.getByText("Both schedules queue.")).toBeVisible();
+  await slots.press("End");
+  await expect(slots).toHaveValue("12");
+  await expect(selectedStop).toHaveText("12");
+  await expect(sim.getByText("Neither schedule queues.")).toBeVisible();
+  await expect(page).toHaveURL(/#runner-queue-simulation$/);
 
-  await active.getByRole("button", { name: "Back to schedules" }).click();
+  await slots.blur();
+  await page.keyboard.press("ArrowUp");
+  await expect(page).toHaveURL(/#fuzzy-schedules$/);
   await expect(measured).toBeVisible();
   await expect.poll(instance).toBeNull();
-  await toggle.click();
+  await page.keyboard.press("ArrowDown");
   await expect(fixed).toHaveText("8");
   expect(await instance()).not.toBe(first);
-  await page.getByRole("button", { name: at(slideNo("Fuzzy schedules") + 1), exact: true }).click();
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/#week-of-daily-runs$/);
   await expect.poll(instance).toBeNull();
+});
+
+test("explains how to recover when the runner simulation cannot load", async ({ page }) => {
+  const model = "**/sim/fuzzy-schedules.js";
+  await page.context().route(model, route => route.abort());
+  await page.goto(`/gh-aw/cracktro/#${slideId("Staggering cuts the queue")}`);
+  const sim = page.locator(".slide.active").getByRole("region", { name: "Runner queue simulation" });
+  await expect(sim.getByRole("status")).toHaveText("Could not load the runner simulation. Reload this slide to try again. If you’re using a local preview, restart its server before reloading.");
+  await expect(sim.getByRole("slider", { name: "Runner slots" })).toBeDisabled();
+  await page.context().unroute(model);
+  await page.reload();
+  await expect(sim.getByRole("status", { name: "Fixed schedule peak waiting" })).toHaveText("8");
 });
 
 test("presents the slides listed in slides.md in bands without the removed sections", async ({ page }) => {
@@ -2331,7 +2356,7 @@ test.describe("reusable runtime", () => {
       const dot = svg.querySelector(".fm-dot") as SVGElement;
       const at = (ms: number) => (flow.tick(1 + ms), { on: [...svg.querySelectorAll(".on")].map(e => e.id).join(), hot: [...svg.querySelectorAll(".hot")].map(e => e.id).join(), dot: dot.style.opacity });
       flow.reset();
-      const s = [at(0), at(500), at(950), at(1300), at(2000), at(2500), at(2700)];
+      const snapshots = [at(0), at(500), at(950), at(1300), at(2000), at(2500), at(2700)];
       const wrapped = at(flow.cycle + 10);
       const cues = aw.cues({ svg, pop: (k: number) => log.push(`fly ${k}`) });
       const { at: cue, flight } = cues.clear();
@@ -2356,7 +2381,7 @@ test.describe("reusable runtime", () => {
           1000
         ),
         cycle: flow.cycle,
-        s,
+        snapshots,
         wrapped,
         flying,
         landed: { hot: svg.querySelector("#e2")!.classList.contains("hot"), dot: dot.style.opacity },
@@ -2364,7 +2389,7 @@ test.describe("reusable runtime", () => {
       };
     });
     expect(got).toMatchObject({ lanes: "pL0:AGENTS,pL1:PEOPLE", dividers: 1, label: "opensPR", tspans: 2, unlabelled: false, marker: "url(#pB)", timeline: { at: [100, 1100], end: 1600 }, cycle: 3000 });
-    expect(got.s).toEqual([
+    expect(got.snapshots).toEqual([
       { on: "pL0,n0", hot: "", dot: "0" },
       { on: "pL0,n0", hot: "e1", dot: "1" },
       { on: "pL0,n0,n1", hot: "e1", dot: "1" },

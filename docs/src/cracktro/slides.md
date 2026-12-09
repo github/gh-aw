@@ -2176,11 +2176,11 @@ illustrative
 
 #### Summary
 
-Fuzzy schedules such as daily hash each workflow to a stable, off-peak time to spread load. The illustrative runner simulation compares simultaneous and staggered arrivals at the same runner capacity: spreading the work can shorten the queue, but too few slots still cause a backlog. Hourly, every N hours or minutes, and weekly forms scatter too; every N days and raw cron stay fixed. All You Can Eat uses skip-if-match to serve one item at a time.
+Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
 
 #### Keywords
 
-cron, schedule, daily, hourly, off-peak, scatter, runner queue, capacity, simulation, all you can eat, show evidence
+cron, schedule, daily, hourly, off-peak, scatter, all you can eat, show evidence
 
 #### Captions
 
@@ -2198,6 +2198,44 @@ rubric: 1
 ranked: 2026-12-06
 why: Anchor: hypothetical→measured morph with clear labels; title is a label and ~300 words crowd the All You Can Eat panel.
 fix: Hypothetical → measured morph recipe: split All You Can Eat to its own step and lead with the finding; title 'Daily schedules hash to their own off-peak minute, so runs never spike'.
+
+### Staggering cuts the queue {#runner-queue-simulation}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An illustrative runner simulation compares simultaneous and staggered arrivals at the same runner capacity. Spreading the work can shorten the queue, but too few runner slots still cause a backlog.
+
+#### Keywords
+
+fuzzy schedules, runner queue, capacity, simulation, staggered arrivals
+
+#### Captions
+
+- Same jobs, same runners. Can changing the start times really clear the queue?
+- Yes. With four slots, staggered runs start right away. Try one fewer slot: now both schedules queue. Spreading starts helps, but it doesn’t add capacity.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison
+narrative-pattern: reveal
+techniques: line-chart
+composition: juxtaposed
+animation: none
+devices: direct-labels, predict-reveal
+
+#### Rank
+
+total: 90.9
+scores: thesis 3, arc 2, focus 3, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 657574cb487c
+rubric: 1
+ranked: 2026-12-09
+fix: Predict-and-reveal variant: prompt a three-slot prediction before the viewer changes capacity; title: At four slots, staggered jobs start right away.
 
 ### Week of daily runs {#week-of-daily-runs}
 
