@@ -25,6 +25,8 @@ on:
     - '.github/workflows/cgo.yml'
     - '.github/workflows/requirements-pageindex.txt'
     - '.github/workflows/shared/pageindex.md'
+    - '.github/workflows/requirements-langgraph.txt'
+    - '.github/workflows/shared/langgraph.md'
     - '.github/workflows/CWI.yml'
     - '.github/workflows/license-check.yml'
     - '.github/aw/releases.json'
@@ -58,6 +60,8 @@ on:
     - '.github/workflows/cgo.yml'
     - '.github/workflows/requirements-pageindex.txt'
     - '.github/workflows/shared/pageindex.md'
+    - '.github/workflows/requirements-langgraph.txt'
+    - '.github/workflows/shared/langgraph.md'
     - '.github/workflows/CWI.yml'
     - '.github/workflows/license-check.yml'
     - '.github/aw/releases.json'
@@ -3461,6 +3465,7 @@ jobs:
     - front-door-decision
     - front-door-conformance
     - test-pageindex-workflow
+    - langgraph-smoke
     - checkout-cache
     - verify-integration-build
     - test
