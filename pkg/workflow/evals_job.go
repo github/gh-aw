@@ -57,7 +57,16 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 
 	agentResult := evalsAgentSucceeded()
 	if c.routingLearningActive(data) {
-		agentResult = BuildOr(agentResult, BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
+		agentFailed := ConditionNode(BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
+		if prCond := c.routingLearningPullRequestDownstreamCondition(data); prCond != nil {
+			if data.Evals.HasEvals() {
+				agentResult = BuildOr(agentResult, BuildAnd(agentFailed, prCond))
+			} else {
+				agentResult = BuildAnd(BuildOr(agentResult, agentFailed), prCond)
+			}
+		} else {
+			agentResult = BuildOr(agentResult, agentFailed)
+		}
 	}
 	jobCondition := RenderCondition(BuildAnd(BuildFunctionCall("always"), agentResult))
 

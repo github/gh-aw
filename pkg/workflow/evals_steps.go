@@ -36,7 +36,13 @@ func (c *Compiler) buildEvalsJobSteps(data, decisionsData *WorkflowData) []strin
 		}, workflowEvalsCondition)...)
 	}
 	if judge {
-		steps = append(steps, c.buildRoutingJudgeStep(data, decisionsData)...)
+		judgeSteps := c.buildRoutingJudgeStep(data, decisionsData)
+		if hasWorkflowEvals {
+			if prCond := c.routingLearningPullRequestDownstreamCondition(data); prCond != nil {
+				judgeSteps = injectStepCondition([]string{strings.Join(judgeSteps, "")}, prCond)
+			}
+		}
+		steps = append(steps, judgeSteps...)
 	}
 	steps = append(steps, c.buildRedactEvalsSecretsStep(data, decisionsData.Model)...)
 	steps = append(steps, c.buildRenderEvalsSummaryStep(data)...)
