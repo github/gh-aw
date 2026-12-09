@@ -5,6 +5,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -40,9 +41,7 @@ func connectorAzureSourceWith(t *testing.T, extra map[string]map[string]string) 
 			"azure-tenant-id": "12345678-1234-1234-1234-123456789012",
 			"azure-scope":     "https://api.example.com/.default",
 		}
-		for key, value := range extra[name] {
-			azure[key] = value
-		}
+		maps.Copy(azure, extra[name])
 		credential["azure-oidc"] = azure
 	}
 	tracker["mcp-servers"] = map[string]any{"remote": map[string]any{
