@@ -84,7 +84,7 @@ const INFRASTRUCTURE_CLASSES = new Set([
 ]);
 const RATE_LIMIT_CATEGORIES = new Set(["ai_credits_rate_limit_error", "capi_quota_exceeded_error"]);
 const RATE_LIMIT_CLASSES = new Set(["capi_quota_exceeded", "rate_limit_error", "rate_limit_wait_exceeded", "token_per_minute_rate_limit"]);
-const CANCELLED_CLASSES = new Set(["cancelled", "cancelled_or_timed_out"]);
+const CONFIRMED_TIMEOUT_CATEGORY = "agent_time_limit_exceeded";
 // Limits the selected pair reached on its own: steps, tokens, credits, tool denials or a content filter.
 const BEHAVIOR_CATEGORIES = new Set(["effective_tokens_limit_exceeded", "invocation_cap_exceeded", "max_ai_credits_exceeded", "permission_denied_limit_exceeded"]);
 const BEHAVIOR_CLASSES = new Set(["ai_credits_exhausted", "content_filter", "invocation_cap_exceeded", "max_turns"]);
@@ -106,7 +106,7 @@ function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels })
     .filter(record => record.stage === "selection")
     .at(-1);
   const selectedModel = selection?.wire_model;
-  const overlapping = typeof selectedModel === "string" && Array.isArray(subAgentModels) ? subAgentModels.filter(entry => matchesDeclaredSubAgent(selectedModel, selection?.selected_provider ?? selection?.provider, [entry])) : [];
+  const overlapping = typeof selectedModel === "string" && Array.isArray(subAgentModels) ? subAgentModels.filter(entry => matchesDeclaredSubAgent(selectedModel, selection?.selected_provider ?? selection?.provider, [entry], true)) : [];
   const routes = routedRequests(routing, { pairEvidence: true });
   const classifier = new Set(tokenUsage.flatMap(record => (isRecord(record) && record.purpose === CLASSIFIER_PURPOSE ? [record.request_id] : [])));
   for (const [id, route] of routes) if (route?.purpose === CLASSIFIER_PURPOSE) classifier.add(id);
@@ -145,17 +145,24 @@ function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels })
     seen.add(id);
     assessRequest(route, route?.provider);
   }
+  // Only requests attributed to the agent; a failed classifier call may have no other record.
+  const upstreamStatuses = upstreamErrors.flatMap(record => {
+    if (!isRecord(record)) return [];
+    const id = typeof record.request_id === "string" ? record.request_id : record.requestId;
+    const status = Number.isInteger(record.status) ? record.status : record.httpStatus;
+    return seen.has(id) && Number.isInteger(status) && status >= 100 && status <= 599 ? [status] : [];
+  });
+  const routeStatuses = [];
+  for (const [id, route] of routes) {
+    if (!route || !seen.has(id) || classifier.has(id) || (route.error_source ?? route.errorSource) === "awf") continue;
+    const status = Number.isInteger(route.status) ? route.status : route.httpStatus;
+    if (Number.isInteger(status) && (status === 429 || (status >= 500 && status <= 599))) routeStatuses.push(status);
+  }
   return {
     routed: Boolean(selection),
     started: seen.size > 0 || unknown,
     pair: mismatch ? "mismatch" : selected && !unknown ? "match" : "unknown",
-    // Only requests attributed to the agent; a failed classifier call may have no other record.
-    statuses: upstreamErrors.flatMap(record => {
-      if (!isRecord(record)) return [];
-      const id = typeof record.request_id === "string" ? record.request_id : record.requestId;
-      const status = Number.isInteger(record.status) ? record.status : record.httpStatus;
-      return seen.has(id) && Number.isInteger(status) && status >= 100 && status <= 599 ? [status] : [];
-    }),
+    statuses: [...upstreamStatuses, ...routeStatuses],
   };
 }
 
@@ -227,27 +234,33 @@ function detectionVerdict(results) {
 const statuses = e => [...e.execution.errorCodes.map(code => (typeof code === "number" ? code : /^\d{3}$/.test(code) ? Number(code) : NaN)).filter(Number.isInteger), ...e.proxyStatuses];
 
 /** @param {RunEvidence} e */
+const confirmedTimeout = e => (e.harness?.failureClasses ?? []).includes(CONFIRMED_TIMEOUT_CATEGORY);
+
+/** @param {RunEvidence} e */
 function limitReached(e) {
   return e.execution.categories.some(value => BEHAVIOR_CATEGORIES.has(value)) || (e.harness?.failureClasses ?? []).some(value => BEHAVIOR_CLASSES.has(value));
 }
 
 /** @param {RunEvidence} e */
 function cancelled(e) {
-  return e.agentResult === "cancelled" || e.safeOutputsResult === "cancelled" || e.harness?.outcome === "cancelled" || (e.harness?.failureClasses ?? []).some(value => CANCELLED_CLASSES.has(value));
+  if (e.agentResult === "cancelled" || e.safeOutputsResult === "cancelled" || e.harness?.outcome === "cancelled") return true;
+  const classes = e.harness?.failureClasses ?? [];
+  return classes.includes("cancelled") || (!confirmedTimeout(e) && classes.includes("cancelled_or_timed_out"));
 }
 
 /** @param {RunEvidence} e */
 function infrastructure(e) {
   const limit = limitReached(e);
+  const timeout = confirmedTimeout(e);
   /** @param {string} value */
-  const platform = value => !(limit && YIELD_TO_LIMIT.has(value));
+  const platform = value => !(limit && !timeout && YIELD_TO_LIMIT.has(value));
   return (
     e.output?.infrastructure === true ||
-    (e.output?.failureCause !== undefined && INFRASTRUCTURE_FAILURE_CAUSES.has(e.output.failureCause)) ||
+    (e.output?.failureCause !== undefined && INFRASTRUCTURE_FAILURE_CAUSES.has(e.output.failureCause) && !(timeout && e.output.failureCause === "engine_outage")) ||
     e.startupFailed ||
     // The harness marks an attempt interrupted when its runner itself failed.
     e.harness?.outcome === "interrupted" ||
-    e.execution.categories.some(value => INFRASTRUCTURE_CATEGORIES.has(value) && platform(value)) ||
+    e.execution.categories.some(value => INFRASTRUCTURE_CATEGORIES.has(value) && platform(value) && !(timeout && value === "agentic_engine_timeout")) ||
     statuses(e).some(status => status >= 500 && status <= 599) ||
     (e.harness?.failureClasses ?? []).some(value => INFRASTRUCTURE_CLASSES.has(value) && platform(value))
   );
@@ -275,7 +288,7 @@ function rateLimited(e) {
 function behavioralFailure(e) {
   // A refusal ends the task only when the run left no terminal output; one the agent recovered from is not its result.
   const refusedTask = (e.refused || e.execution.errorCodes.includes("content_filter")) && !(e.output && e.output.terminal.length > 0);
-  return e.output?.agentIncomplete === true || ["prompt_exhaustion", "output_token_exhaustion"].includes(e.output?.failureCause ?? "") || refusedTask || limitReached(e);
+  return e.output?.agentIncomplete === true || ["prompt_exhaustion", "output_token_exhaustion"].includes(e.output?.failureCause ?? "") || refusedTask || limitReached(e) || confirmedTimeout(e);
 }
 
 /**

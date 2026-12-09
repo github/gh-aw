@@ -47,7 +47,7 @@ func isValidModelResolutionTier(value string) bool {
 }
 
 func isValidModelResolutionSelectionSource(value string) bool {
-	return value == "tier_fallback"
+	return value == "tier_fallback" || value == "router"
 }
 
 // sessionModelResolutionRecord is one validated model.resolution record from

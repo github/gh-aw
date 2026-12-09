@@ -85,7 +85,7 @@ import "embed"
 //go:embed js/agent_execution.cjs js/provider_auth.cjs js/agent_error_patterns.cjs js/harness_error_patterns.cjs js/harness_crash_signals.cjs js/harness_retry_record.cjs
 //go:embed js/harness_retry_session.cjs
 //go:embed js/engine_log_parser.cjs
-//go:embed js/routing_analytics.cjs js/routing_observation.cjs js/resolve_model_alias.cjs js/provider_names.cjs
+//go:embed js/routing_analytics.cjs js/routing_observation.cjs js/resolve_model_alias.cjs js/provider_names.cjs js/awf_wire_model.cjs
 //go:embed js/routing_firewall_paths.cjs
 //go:embed js/parse_kiro_log.cjs
 //go:embed js/parse_deepseek_log.cjs
