@@ -72,8 +72,8 @@ function isDefaultBranchWorkflowRef(workflowRef, defaultBranch) {
 
 /**
  * Whether a listed `pull_request` run has confirmed same-repository metadata and is neither
- * triggered by a bot account nor known from run-list metadata to target a non-default branch.
- * @param {Pick<WorkflowRun, "event" | "head_branch"> & Partial<Pick<WorkflowRun, "actor" | "triggering_actor" | "repository" | "head_repository" | "pull_requests">>} run
+ * originally triggered by a bot account nor known from run-list metadata to target a non-default branch.
+ * @param {Pick<WorkflowRun, "event" | "head_branch"> & Partial<Pick<WorkflowRun, "actor" | "repository" | "head_repository" | "pull_requests">>} run
  * @param {string} defaultBranch
  * @returns {boolean}
  */
@@ -89,7 +89,7 @@ function isEligiblePullRequestRun(run, defaultBranch) {
   if (hasId ? !sameById : !sameByName) {
     return false;
   }
-  if (isBotAccount(run.actor) || isBotAccount(run.triggering_actor)) {
+  if (isBotAccount(run.actor)) {
     return false;
   }
   if (defaultBranch && Array.isArray(run.pull_requests) && run.pull_requests.length > 0 && run.pull_requests.every(pr => typeof pr?.base?.ref === "string" && pr.base.ref !== defaultBranch)) {
@@ -102,7 +102,7 @@ function isEligiblePullRequestRun(run, defaultBranch) {
  * GitHub lists pull_request_target runs under the PR branch even though their definition
  * comes from the default branch. Same-repository non-bot pull_request runs are also
  * eligible; pull_request_review and pull_request_review_comment remain excluded.
- * @param {Pick<WorkflowRun, "event" | "head_branch"> & Partial<Pick<WorkflowRun, "actor" | "triggering_actor" | "repository" | "head_repository" | "pull_requests">>} run
+ * @param {Pick<WorkflowRun, "event" | "head_branch"> & Partial<Pick<WorkflowRun, "actor" | "repository" | "head_repository" | "pull_requests">>} run
  * @param {string} defaultBranch
  */
 function isEligibleRun(run, defaultBranch) {

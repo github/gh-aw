@@ -326,10 +326,12 @@ func routingLearningPullRequestPrepareCondition(data *WorkflowData) ConditionNod
 	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
 		return nil
 	}
-	return BuildOr(
-		BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request")),
-		routingLearningPullRequestBaseEligibility(),
-	)
+	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
+	if data.ActivationContextCurrent {
+		// The lockfile does not pin activation inputs loaded from the PR commit.
+		return notPR
+	}
+	return BuildOr(notPR, routingLearningPullRequestBaseEligibility())
 }
 
 // routingLearningPullRequestDownstreamCondition gates judge-only evals and

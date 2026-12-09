@@ -151,8 +151,12 @@ describe("shared save-guard timestamp and workflow-ref helpers", () => {
     expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, pull_requests: [{ base: { ref: "release" } }] }, "main")).toBe(false);
     expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, actor: { login: "dependabot[bot]" } }, "main")).toBe(false);
     expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, actor: { login: "Copilot", type: "Bot" } }, "main")).toBe(false);
-    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, triggering_actor: { login: "dependabot[bot]" } }, "main")).toBe(false);
-    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, triggering_actor: { login: "Copilot", type: "Bot" } }, "main")).toBe(false);
+    const botRerun = run(10, { event: "pull_request", head_branch: "feat", ...sameRepo, run_attempt: 2, first_attempt_conclusion: "failure", triggering_actor: { login: "Copilot", type: "Bot" } });
+    expect(isEligibleRun(botRerun, "main")).toBe(true);
+    const humanRerun = run(10, { ...botRerun, actor: { login: "Copilot", type: "Bot" }, triggering_actor: sameRepo.actor });
+    expect(isEligibleRun(humanRerun, "main")).toBe(false);
+    expect(check(through(9), [botRerun, run(9)])).toEqual({ ...clear, hasUnsaved: true });
+    expect(check(through(9), [humanRerun, run(9)])).toEqual(clear);
     expect(isEligibleRun({ event: "pull_request", head_branch: "feat", repository: { id: 10 }, head_repository: { id: 11 } }, "main")).toBe(false);
     expect(isEligibleRun({ event: "pull_request", head_branch: "feat", repository: { id: 10 }, head_repository: null }, "main")).toBe(false);
     expect(isEligibleRun({ event: "pull_request_review", head_branch: "feat", ...sameRepo }, "main")).toBe(false);

@@ -1161,6 +1161,25 @@ func TestRoutingLearningPiEngine(t *testing.T) {
 	})
 }
 
+func TestRoutingLearningPullRequestCurrentActivationSkipsPrepare(t *testing.T) {
+	compiled := compileRoutingLearning(t,
+		routingLearningSource("\n  pull_request:\n    types: [opened]\n  workflow_dispatch:\n  activation-context: current", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
+		"", nil)
+	require.NoError(t, compiled.err)
+	jobs := lockJobs(t, compiled.lock)
+	for _, raw := range jobs["agent"]["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] == prepareRoutingHistoryStepID {
+			assert.Contains(t, step["if"], "github.event_name != 'pull_request'")
+			assert.NotContains(t, step["if"], "github.run_attempt")
+			assert.Contains(t, jobs["evals"]["if"], "needs.agent.outputs.routing_learning_trusted == 'true'")
+			assert.Contains(t, jobs[pushRoutingHistoryJobName]["if"], "needs.agent.outputs.routing_learning_trusted == 'true'")
+			return
+		}
+	}
+	t.Fatal("non-PR runs must still have a routing preparation step")
+}
+
 func TestRoutingLearningPullRequestConditionsAndTrustWiring(t *testing.T) {
 	findStep := func(t *testing.T, job map[string]any, idOrName string) (int, map[string]any) {
 		t.Helper()
