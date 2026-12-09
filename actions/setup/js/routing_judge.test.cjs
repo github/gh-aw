@@ -252,7 +252,12 @@ it("checks attributed proxy upstream 5xx errors before suppressing derived engin
       .map(row => JSON.stringify(row))
       .join("\n") + "\n"
   );
+  stage("agent/upstream-errors-fallback.jsonl", JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "agent-1", status: 503 }) + "\n");
+  await main();
+  expect(input()).not.toHaveProperty("collector_failure_cause");
+
   // Classifier-only 503 must NOT keep derived engine_outage.
+  fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
   stage(`${proxyDir}/upstream-errors.jsonl`, JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "clf-1", status: 503 }) + "\n");
 
   await main();

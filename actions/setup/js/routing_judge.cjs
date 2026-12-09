@@ -145,7 +145,8 @@ function hasGenuineOutageSignal(execution) {
   }
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
   if ((retry?.attemptResults.at(-1)?.failureClasses ?? []).some(value => GENUINE_OUTAGE_CLASSES.has(value))) return true;
-  const upstreamErrors = readFirstProxyJsonl([...PROXY_LOG_DIRS.map(dir => `${dir}/upstream-errors.jsonl`), "agent/upstream-errors-fallback.jsonl"]);
+  // The agent-side fallback is not independent proxy evidence for the judge.
+  const upstreamErrors = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/upstream-errors.jsonl`));
   if (upstreamErrors.length > 0) {
     const routing = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/model-routing.jsonl`));
     const tokenUsage = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/token-usage.jsonl`));
