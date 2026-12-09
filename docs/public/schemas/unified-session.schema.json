@@ -1312,6 +1312,7 @@
         "status": { "$ref": "#/definitions/JsonValue" },
         "httpStatus": { "type": "number" },
         "retryHint": { "type": "string" },
+        "integrityBelowMinimum": { "type": "boolean", "const": true },
         "reason": { "$ref": "#/definitions/JsonValue" },
         "error": { "$ref": "#/definitions/JsonValue" }
       },

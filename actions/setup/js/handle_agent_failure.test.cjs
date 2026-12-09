@@ -2626,8 +2626,6 @@ describe("handle_agent_failure", () => {
 
     const incompleteReport = { type: "report_incomplete", reason: "Required compilation and validation cannot run within the configured build-resource permissions.", details: "private-build-diagnostics" };
     const gatewayDenial = { direction: "IN", event: "rpc_response", server_id: "github", payload: { error: { code: -32006, message: "private-gateway-error", data: { details: "private-pr-content" } } } };
-    const gatewayReadWarning = "Could not read gateway RPC records for the incomplete-result summary.";
-
     function gatewayRpcPath() {
       return path.join(tmpDir, "mcp-logs", "rpc-messages.jsonl");
     }
@@ -2682,19 +2680,46 @@ describe("handle_agent_failure", () => {
       try {
         await main();
         expect(expectIncompleteFailure()).not.toContain("Gateway integrity denials");
-        expect(global.core.warning).not.toHaveBeenCalledWith(gatewayReadWarning);
       } finally {
         vi.unstubAllEnvs();
       }
     });
 
-    it("warns about an unreadable gateway RPC log without changing the incomplete-result failure", async () => {
-      fs.mkdirSync(gatewayRpcPath(), { recursive: true }); // Reading a directory as a file fails even when running as root.
+    it("does not fall back to raw gateway records when the unified session is unreadable", async () => {
+      writeGatewayRpc(`${JSON.stringify(gatewayDenial)}\n`);
       stubCleanExitOutput(incompleteReport);
+      vi.stubEnv("GH_AW_UNIFIED_SESSION", tmpDir);
       try {
         await main();
-        expect(global.core.warning).toHaveBeenCalledWith(gatewayReadWarning);
+        expect(global.core.debug).toHaveBeenCalledWith("Unified session unavailable for failure classification");
         expect(expectIncompleteFailure()).not.toContain("Gateway integrity denials");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("uses serialized unified session evidence rather than raw gateway records", async () => {
+      writeGatewayRpc(`${JSON.stringify(gatewayDenial)}\n`.repeat(3));
+      const session = path.join(tmpDir, "session.jsonl");
+      const header = { type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } };
+      const denial = { type: "mcp.rpc.response", data: { integrityBelowMinimum: true }, provenance: { component: "mcp", phase: "agent", path: "mcp-logs/rpc-messages.jsonl", index: 0 } };
+      fs.writeFileSync(
+        session,
+        [
+          header,
+          denial,
+          { ...denial, provenance: { ...denial.provenance, component: "agent" } },
+          { ...denial, provenance: { ...denial.provenance, phase: "detection" } },
+          { ...denial, provenance: { ...denial.provenance, path: "mcp-logs/gateway.jsonl" } },
+        ]
+          .map(event => JSON.stringify(event))
+          .join("\n")
+      );
+      stubCleanExitOutput(incompleteReport);
+      vi.stubEnv("GH_AW_UNIFIED_SESSION", session);
+      try {
+        await main();
+        expect(expectIncompleteFailure()).toContain("Recorded 1 gateway denial");
       } finally {
         vi.unstubAllEnvs();
       }

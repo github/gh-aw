@@ -1,5 +1,6 @@
 // @ts-check
 const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
+const { isIntegrityBelowMinimumDenial } = require("./parse_mcp_gateway_log.cjs");
 
 const fs = require("fs");
 const path = require("path");
@@ -125,6 +126,13 @@ function mergeSessionSources(sources, engine) {
         /** @type {SessionEvent} */
         const sourceEvent = legacyAgyCheckpoint ? { ...event, type: "agy.checkpoint" } : event;
         const normalized = normalizeUnifiedSessionEvent(fallbackShutdown ? withoutAccountingSnapshot(sourceEvent) : sourceEvent, source.phase, copilotSource);
+        if (source.component === "mcp") delete normalized.data.integrityBelowMinimum;
+        if (source.component === "mcp" && source.phase === "agent" && source.path === "mcp-logs/rpc-messages.jsonl" && isIntegrityBelowMinimumDenial(event.data)) {
+          normalized.data.integrityBelowMinimum = true;
+          normalized.data.error = { code: -32006 };
+          delete normalized.data.httpStatus;
+          delete normalized.data.retryHint;
+        }
         const native = event.provenance;
         const sourceIndex =
           source.component === "agent" &&
@@ -165,7 +173,12 @@ function mergeSessionSources(sources, engine) {
 function normalizeRuntimeEvent(component, record, relativePath = "") {
   /** @type {`${string}.${string}`} */
   let type = `${component}.event`;
-  const kind = component === "firewall" ? getApiProxyEventName(record).toLowerCase() : (record.event ?? record.type ?? record.event_name ?? record.eventName);
+  const kind =
+    component === "firewall"
+      ? getApiProxyEventName(record).toLowerCase()
+      : relativePath === "mcp-logs/rpc-messages.jsonl" && isIntegrityBelowMinimumDenial(record)
+        ? "RESPONSE"
+        : (record.event ?? record.type ?? record.event_name ?? record.eventName);
   if (component === "mcp") {
     /** @type {Record<string, `${string}.${string}`>} */
     const kinds = {

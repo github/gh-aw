@@ -517,6 +517,7 @@ export interface McpObservationData {
   status?: JsonValue;
   httpStatus?: number;
   retryHint?: string;
+  integrityBelowMinimum?: true;
   reason?: JsonValue;
   error?: JsonValue;
 }
