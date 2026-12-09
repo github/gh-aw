@@ -586,7 +586,13 @@ err := cli.AuditWorkflowRun(ctx, runID, cli.AuditOptions{
 - `github.com/github/gh-aw/pkg/envutil` — environment variable reading with bounds validation
 - `github.com/github/gh-aw/pkg/errorutil` — shared error classification helpers for GitHub and gh CLI responses
 - `github.com/github/gh-aw/pkg/semverutil` — semantic version comparison for dependency checks
+- `github.com/github/gh-aw/pkg/workflow/actions` — native GitHub Actions workflow AST
+- `github.com/github/gh-aw/pkg/workflow/actionslanguageservice` — Actions expression parsing
+- `github.com/github/gh-aw/pkg/workflow/aw` — agentic workflow source AST
+- `github.com/github/gh-aw/pkg/workflow/codemod` — source-preserving workflow transformations
 - `github.com/github/gh-aw/pkg/workflow/compilerenv` — enterprise compiler-default and timezone override helpers
+- `github.com/github/gh-aw/pkg/workflow/lint` — workflow AST linting
+- `github.com/github/gh-aw/pkg/workflow/taint` — workflow source-to-sink analysis
 - `github.com/github/gh-aw/pkg/sliceutil` — slice utilities
 - `github.com/github/gh-aw/pkg/stats` — incremental statistics for health metrics
 - `github.com/github/gh-aw/pkg/styles` — terminal color styles and lipgloss configuration
@@ -846,8 +852,10 @@ This appendix is generated from the current non-test Go source files in this pac
 | `file_tracker.go` | `(*FileTracker).RollbackModifiedFiles` | `func (*FileTracker).RollbackModifiedFiles(verbose bool) error` | RollbackModifiedFiles restores all modified files to their original state |
 | `file_tracker.go` | `(*FileTracker).StageAllFiles` | `func (*FileTracker).StageAllFiles(verbose bool) error` | StageAllFiles stages all tracked files using git add |
 | `file_tracker.go` | `(*FileTracker).TrackCreated` | `func (*FileTracker).TrackCreated(filePath string)` | TrackCreated adds a file to the created files list |
+| `file_tracker.go` | `(*FileTracker).TrackCreatedAtRoot` | `func (*FileTracker).TrackCreatedAtRoot(filePath, rootRelativePath string) error` | Tracks a created file with a repository-relative rollback path, rejecting non-local paths |
 | `file_tracker.go` | `(*FileTracker).TrackDeleted` | `func (*FileTracker).TrackDeleted(filePath string)` | TrackDeleted tracks a removed file as modified so rollback can restore its original contents, and marks it so `StageAllFiles` stages the deletion |
 | `file_tracker.go` | `(*FileTracker).TrackModified` | `func (*FileTracker).TrackModified(filePath string)` | TrackModified adds a file to the modified files list and stores its original content |
+| `file_tracker.go` | `(*FileTracker).TrackModifiedAtRoot` | `func (*FileTracker).TrackModifiedAtRoot(filePath string, root *os.Root, rootRelativePath string) error` | Reads original content and permissions through the root and tracks a repository-relative rollback path |
 | `file_tracker.go` | `NewFileTracker` | `func NewFileTracker() *FileTracker` | NewFileTracker creates a new file tracker |
 | `firewall_log.go` | `(*FirewallAnalysis).AddMetrics` | `func (*FirewallAnalysis).AddMetrics(other LogAnalysis)` | AddMetrics adds metrics from another analysis |
 | `fix_codemods.go` | `(*GuidedError).Unwrap` | `func (*GuidedError).Unwrap() error` | Returns the underlying cause for error-chain inspection with `errors.Is` and `errors.As`. |
@@ -933,7 +941,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `update_actions_workflow_files.go` | `UpdateActionsInWorkflowFiles` | `func UpdateActionsInWorkflowFiles(ctx context.Context, workflowsDir, engineOverride string, verbose, disableReleaseBump bool, noCompile bool, coolDown time.Duration, approve bool) error` | Scans workflow files and updates `actions/*` references. |
 | `validators.go` | `ValidateWorkflowName` | `func ValidateWorkflowName(s string) error` | Ensures a workflow name is non-empty and contains only alphanumeric characters, hyphens, and underscores. |
 
-Method-form symbols on exported types (e.g. `(*FileTracker).TrackCreated`, `(*DomainBuckets).SetAllowedDomains`, `(*ToolGraph).AddSequence`) are already documented in the "Additional functions and methods" table above; the entries here cover only package-level functions that were not yet listed.
+Method-form symbols on exported types (e.g. `(*FileTracker).TrackCreated`, `(*DomainBuckets).SetAllowedDomains`, `(*ToolGraph).AddSequence`) are documented in the "Additional functions and methods" table above; the preceding and following top-level-function tables list additional package-level functions.
 
 ### Additional exported top-level functions (verified 2026-09-26)
 
@@ -966,7 +974,7 @@ Method-form symbols on exported types (e.g. `(*FileTracker).TrackCreated`, `(*Do
 | `logs_work_queue.go` | `WorkQueueReport`, `WorkQueueSnapshot`, `WorkQueueOperation` | structs | Activation-time queue facts and operations observed in a run's job logs. |
 | `logs_usage_activity.go` | `LedgerActivity`, `LedgerCompactionActivity` | structs | Ledger mutations and repo-memory compaction statistics. |
 
-Methods on unexported types are not part of the public API. This excludes `cachedLogsJSONLWriter.AppendLifecycle`, the private `routingAPI` methods `BranchHead`, `ReadFile`, `HistoryBranches`, `LatestRunNumber`, and `CommitFile`, `auditBOMHTTPError.HTTPStatusCode`, and `episodeTimeoutValue.Set` / `minuteTimeoutValue.Set`.
+Methods on unexported types are not part of the public API. This excludes `cachedLogsJSONLWriter.AppendLifecycle`, the private `routingAPI` methods `BranchHead`, `ReadFile`, `HistoryBranches`, `LatestRunNumber`, and `CommitFiles`, `auditBOMHTTPError.HTTPStatusCode`, and `episodeTimeoutValue.Set` / `minuteTimeoutValue.Set`.
 
 ### Additional exported report and analysis symbols
 
