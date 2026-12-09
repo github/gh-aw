@@ -334,7 +334,7 @@ async function resolveEngineSubagentModels(options) {
     const fail = (
       /** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure,
       /** @type {string} */ detail,
-      /** @type {"tier_fallback" | undefined} */ selectionSource = undefined,
+      /** @type {"tier_fallback" | "router" | undefined} */ selectionSource = undefined,
       /** @type {{ record?: boolean }} */ failOptions = {}
     ) => {
       if (failOptions.record !== false) {

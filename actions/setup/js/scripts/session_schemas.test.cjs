@@ -620,7 +620,7 @@ describe("Generated session schemas", () => {
     ];
     expect(validateSession(jsonl(valid), "unified", "jsonl")).toBe(4);
 
-    for (const badField of [{ effort: "bogus" }, { tier: "bogus" }, { selection_source: "router" }, { cause: "unknown_cause" }]) {
+    for (const badField of [{ effort: "bogus" }, { tier: "bogus" }, { selection_source: "bogus" }, { cause: "unknown_cause" }]) {
       const invalid = [
         header,
         {

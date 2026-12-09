@@ -106,7 +106,7 @@ function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels })
     .filter(record => record.stage === "selection")
     .at(-1);
   const selectedModel = selection?.wire_model;
-  const overlapping = typeof selectedModel === "string" && Array.isArray(subAgentModels) ? subAgentModels.filter(entry => matchesDeclaredSubAgent(selectedModel, selection?.selected_provider ?? selection?.provider, [entry])) : [];
+  const overlapping = typeof selectedModel === "string" && Array.isArray(subAgentModels) ? subAgentModels.filter(entry => matchesDeclaredSubAgent(selectedModel, selection?.selected_provider ?? selection?.provider, [entry], true)) : [];
   const routes = routedRequests(routing, { pairEvidence: true });
   const classifier = new Set(tokenUsage.flatMap(record => (isRecord(record) && record.purpose === CLASSIFIER_PURPOSE ? [record.request_id] : [])));
   for (const [id, route] of routes) if (route?.purpose === CLASSIFIER_PURPOSE) classifier.add(id);

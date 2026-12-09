@@ -1319,7 +1319,7 @@ async function resolveCopilotSubagentModels(options) {
   const failures = [];
   /** @type {CopilotSubagentResolution[]} */
   const resolutions = [];
-  /** @type {Array<{ agentName: string, configuredModel: string, selected: import("./awf_model_routing.cjs").SubagentAWFSelectionHandle, fail: (failure: InstanceType<typeof ModelAliasResolutionError>, detail: string, selectionSource?: "tier_fallback", failOptions?: { record?: boolean }) => void }>} */
+  /** @type {Array<{ agentName: string, configuredModel: string, selected: import("./awf_model_routing.cjs").SubagentAWFSelectionHandle, fail: (failure: InstanceType<typeof ModelAliasResolutionError>, detail: string, failOptions?: { record?: boolean }) => void }>} */
   const pendingSDKSelections = [];
   for (const agent of declared) {
     const configuredModel = String(agent.model).trim();
@@ -1328,21 +1328,13 @@ async function resolveCopilotSubagentModels(options) {
     // unsupported-model failure, so its resolver failure is reported by the warning below.
     const agentLogger = repositoryAgent ? (/** @type {string} */ message) => (MODEL_NOT_SUPPORTED_PATTERN.test(message) ? undefined : logger(message)) : logger;
     const scope = scopeModelToReflectProviders(configuredModel);
-    const fail = (
-      /** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure,
-      /** @type {string} */ detail,
-      /** @type {"tier_fallback" | undefined} */ selectionSource = undefined,
-      /** @type {{ record?: boolean }} */ failOptions = {}
-    ) => {
+    const fail = (/** @type {InstanceType<typeof ModelAliasResolutionError>} */ failure, /** @type {string} */ detail, /** @type {{ record?: boolean }} */ failOptions = {}) => {
       if (failOptions.record !== false) {
-        recordModelResolution(
-          { engine: "copilot", role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason, selection_source: selectionSource },
-          env
-        );
+        recordModelResolution({ engine: "copilot", role: agent.name, configured_model: configuredModel, resolved_model: null, provider: failure.provider || null, status: "failed", cause: failure.reason }, env);
       }
       if (repositoryAgent) {
         logger(
-          `warning: repository agent '${agent.name}' (${agent.path || "unknown file"}) declares model '${configuredModel}', which could not be resolved (cause: ${failure.reason}); ${options.repositoryFallback || "the agent is left unchanged"}.${selectionSource && detail ? ` ${detail}` : ""}`
+          `warning: repository agent '${agent.name}' (${agent.path || "unknown file"}) declares model '${configuredModel}', which could not be resolved (cause: ${failure.reason}); ${options.repositoryFallback || "the agent is left unchanged"}.`
         );
         return;
       }
@@ -1417,7 +1409,7 @@ async function resolveCopilotSubagentModels(options) {
         });
       } catch (failure) {
         if (!(failure instanceof ModelAliasResolutionError)) throw failure;
-        fail(failure, "", "tier_fallback", { record: false });
+        fail(failure, "", { record: false });
         continue;
       }
       if (selected.status === "selected") {
@@ -1503,11 +1495,13 @@ async function resolveCopilotSubagentModels(options) {
     for (const { agentName, configuredModel, selected, fail } of pendingSDKSelections) {
       const bound = bindSDKSubagentSelection(selected.selection, providerConfig, options.modelsJson, reflectData);
       if (!bound) {
-        fail(selected.recordFailure("unsupported_endpoint", `No Copilot SDK provider registration binds '${selected.selection.provider}' endpoint '${selected.selection.endpoint}'.`), "", "tier_fallback", { record: false });
+        fail(selected.recordFailure("unsupported_endpoint", `No Copilot SDK provider registration binds '${selected.selection.provider}' endpoint '${selected.selection.endpoint}'.`), "", {
+          record: false,
+        });
         continue;
       }
       if (selected.selection.effort === null && sdkSessionEffort && bound.qualifiedModel === providerConfig.model) {
-        fail(selected.recordFailure("no_eligible_candidate", `Copilot SDK inherits session reasoning effort '${sdkSessionEffort}' when the sub-agent omits effort on the main model '${bound.qualifiedModel}'.`), "", "tier_fallback", {
+        fail(selected.recordFailure("no_eligible_candidate", `Copilot SDK inherits session reasoning effort '${sdkSessionEffort}' when the sub-agent omits effort on the main model '${bound.qualifiedModel}'.`), "", {
           record: false,
         });
         continue;

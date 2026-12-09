@@ -1965,7 +1965,7 @@ describe("Unified conclusion session", () => {
     JSON.stringify([{ engine: "pi", role: "main", configured_model: "opus", resolved_model: null, provider: null, status: "failed", cause: "other" }]),
     JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, effort: "bogus" }]),
     JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, tier: "bogus" }]),
-    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, selection_source: "router" }]),
+    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, selection_source: "bogus" }]),
     JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "no_eligible_candidate", tier: "standard" }]),
     JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "no_eligible_candidate", effort: "medium" }]),
   ])("warns rather than collecting an invalid model resolution record: %s", record => {

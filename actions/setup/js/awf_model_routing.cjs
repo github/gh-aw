@@ -3,6 +3,7 @@
 "use strict";
 
 const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
+const { isValidAWFWireModel } = require("./awf_wire_model.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const fs = require("fs");
@@ -434,11 +435,6 @@ function getAWFRoutingModelMatches(reflectData, wireModel) {
   return matches;
 }
 
-/** @param {unknown} model @returns {model is string} */
-function isValidAWFWireModel(model) {
-  return typeof model === "string" && model.length <= 128 && /^[A-Za-z0-9._/:@-]+$/.test(model);
-}
-
 function recordAWFModelRoutingOutcome(outcome, env = process.env, filePath = path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "agent", "awf-routing-outcome.json")) {
   if (env.GH_AW_MODEL_ROUTING !== "1" || !outcome || !["selected", "failed", "rejected"].includes(outcome.status)) return false;
   const wireModel = isValidAWFWireModel(outcome.wire_model) ? outcome.wire_model : "";
@@ -723,7 +719,7 @@ function getAWFSelectorConstraints(options) {
  *   timeoutMs?: number,
  * }} options
  * @returns {Promise<
- *   | { status: "selected", selection: { provider: string, wire_model: string, endpoint: string, effort: string | null, tier: string | null, selection_source: "tier_fallback" }, mappedEffort: string | null }
+ *   | { status: "selected", selection: { provider: string, wire_model: string, endpoint: string, effort: string | null, tier: string | null, selection_source: "tier_fallback" | "router" }, mappedEffort: string | null }
  *   | { status: "unsupported_provider", provider: string }
  * >}
  */
@@ -763,9 +759,11 @@ async function selectModelFromAWF(options) {
     requestBody.objective = options.objective;
   }
 
+  /** @type {"tier_fallback" | "router"} */
+  let selectionSource = "tier_fallback";
   const recordOutcome = (/** @type {any} */ fields) => {
     if (options.record === false) return;
-    const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: "tier_fallback", ...fields };
+    const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: selectionSource, ...fields };
     if (typeof options.record === "function") options.record(record);
     else recordModelResolution(record, env);
   };
@@ -821,6 +819,13 @@ async function selectModelFromAWF(options) {
     const unsupportedProvider = typeof payload.provider === "string" ? payload.provider : constraints.provider;
     logger(`model selector: provider=${unsupportedProvider} is not supported by AWF /select-model; falling back to compatibility path`);
     return { status: "unsupported_provider", provider: unsupportedProvider };
+  }
+  const rawSelectionSource = payload?.selection_source;
+  if (rawSelectionSource !== undefined && rawSelectionSource !== null && rawSelectionSource !== "tier_fallback" && rawSelectionSource !== "router") {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid selection_source ${JSON.stringify(rawSelectionSource)} for ${options.engine}.`);
+  }
+  if (rawSelectionSource === "router") {
+    selectionSource = "router";
   }
   if (status === "no_eligible_candidate") {
     const provider = typeof payload.provider === "string" ? payload.provider : constraints.provider;
@@ -899,7 +904,7 @@ async function selectModelFromAWF(options) {
       endpoint,
       effort,
       tier,
-      selection_source: "tier_fallback",
+      selection_source: selectionSource,
     },
     mappedEffort: mapped.effort,
   };
@@ -1035,6 +1040,8 @@ async function selectSubagentModelFromAWF(options) {
 
   /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
   let pendingRecord;
+  /** @type {Parameters<typeof recordModelResolution>[0]["selection_source"]} */
+  let lastSelectionSource;
   const publish = (/** @type {"resolved" | "failed"} */ status) => {
     if (pendingRecord?.status !== status) return false;
     const record = pendingRecord;
@@ -1055,7 +1062,7 @@ async function selectSubagentModelFromAWF(options) {
       provider: canonicalProviderName(baseRequest.provider) || null,
       status: "failed",
       cause,
-      selection_source: "tier_fallback",
+      selection_source: lastSelectionSource ?? "tier_fallback",
     };
     publish("failed");
     const error = new ModelAliasResolutionError(auto.configuredModel, cause, { provider: baseRequest.provider });
@@ -1070,6 +1077,7 @@ async function selectSubagentModelFromAWF(options) {
       ...overrides,
       record: record => {
         pendingRecord = record;
+        lastSelectionSource = record.selection_source;
       },
     });
   };
