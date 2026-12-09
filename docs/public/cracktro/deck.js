@@ -2543,6 +2543,53 @@
   .fzs-sim-feedback { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin: 16px 0 18px; min-height: 1.4em; }
   .fzs-sim-status { color: #f0f6fc; }
   .fzs-sim-assumptions { font-size: 22px; }
+  /* Context economics simulations: context window, prompt cache and model switch (illustrative) */
+  .ctx { --lg: #e3b341; }
+  .ctx .slide-head h2 { font-size: 92px; }
+  .ctx-sim { position: absolute; top: 258px; left: 150px; right: 150px; font-size: 28px; color: #c9d1d9; }
+  .ctx-sim-cards, .ctx-sim-card header { display: flex; justify-content: space-between; align-items: center; gap: 30px; }
+  .ctx-sim-cards[hidden] { display: none; }
+  .ctx-sim h3, .ctx-sim p { margin: 0; }
+  .ctx-sim-control { --ctx-thumb: 36px; display: grid; grid-template-columns: 340px minmax(0, 1fr) 190px; align-items: center; gap: 32px;
+    padding: 20px 28px; border: 1px solid var(--lg); border-radius: 12px; background: #151b23; }
+  .ctx-sim label { display: block; color: #f0f6fc; font: 700 33px var(--display); }
+  .ctx-sim-control p { margin-top: 6px; font-size: 22px; }
+  .ctx-sim-value { color: var(--lg); text-align: center; font: 700 40px/1 var(--mono); }
+  .ctx-sim input[type="range"] { appearance: none; display: block; width: 100%; height: 54px; margin: 0; padding: 0; background: transparent;
+    --ctx-stop: calc(var(--ctx-fill, 0) * (100% - var(--ctx-thumb)) + var(--ctx-thumb) / 2);
+    --ctx-track: linear-gradient(to right, var(--lg) var(--ctx-stop), #6e7681 var(--ctx-stop)); }
+  .ctx-sim input:focus-visible { outline: 3px solid var(--lg); outline-offset: 4px; }
+  .ctx-sim input::-webkit-slider-runnable-track { height: 10px; border-radius: 2px; background: var(--ctx-track); }
+  .ctx-sim input::-moz-range-track { height: 10px; border-radius: 2px; background: var(--ctx-track); }
+  .ctx-sim input::-webkit-slider-thumb { appearance: none; box-sizing: border-box; width: var(--ctx-thumb); height: var(--ctx-thumb); margin-top: -13px;
+    border: 1px solid #f0f6fc; border-radius: 2px; background: var(--lg); }
+  .ctx-sim input::-moz-range-thumb { box-sizing: border-box; width: var(--ctx-thumb); height: var(--ctx-thumb);
+    border: 1px solid #f0f6fc; border-radius: 2px; background: var(--lg); }
+  .ctx-sim input:enabled { cursor: pointer !important; }
+  .ctx-sim input:disabled { opacity: .45; }
+  .ctx-sim-ticks { display: flex; justify-content: space-between; margin-inline: calc(var(--ctx-thumb) / 2 - 30px); color: #c9d1d9; font: 600 18px var(--mono); }
+  .ctx-sim-ticks span { width: 60px; text-align: center; }
+  .ctx-sim-ticks .on { color: var(--lg); font-weight: 800; }
+  .ctx-sim-card { min-width: 0; flex: 1; padding: 24px 28px 16px; border: 1px solid #3d444d; border-radius: 16px; background: #151b23; }
+  .ctx-sim-card h3 { color: #f0f6fc; font-size: 32px; }
+  .ctx-sim-card p { margin-top: 6px; font-size: 24px; }
+  .ctx-sim-peak { color: #f0f6fc; text-align: right; white-space: nowrap; font: 600 19px var(--mono); }
+  .ctx-sim-peak output { display: block; color: var(--lg); font: 700 46px/1 var(--mono); }
+  .ctx-sim-chart { display: block; width: 100%; margin-top: 12px; }
+  .ctx-sim-chart text { fill: #9198a1; font: 500 18px var(--mono); }
+  .ctx-sim-chart line { stroke: #3d444d; }
+  .ctx-sim-chart path { fill: none; stroke-width: 4; }
+  .ctx-sim-chart .cool { fill: #79c0ff; stroke: #79c0ff; } .ctx-sim-chart path.cool { fill: none; }
+  .ctx-sim-chart .warm { fill: #ffa657; stroke: #ffa657; } .ctx-sim-chart path.warm { fill: none; }
+  .ctx-sim-chart .handoff { fill: #d2a8ff; stroke: #d2a8ff; } .ctx-sim-chart path.handoff { fill: none; stroke-dasharray: 10 6; }
+  .ctx-sim-chart rect { stroke: none; } .ctx-sim-chart rect.plain { fill: #6e7681; }
+  .ctx-sim-chart rect.sent { fill: #79c0ff; } .ctx-sim-chart rect.fresh { fill: #d2a8ff; }
+  .ctx-sim-chart text.cool, .ctx-sim-chart text.warm, .ctx-sim-chart text.handoff { stroke: none; font-weight: 700; }
+  .ctx-sim-chart text.v { fill: #f0f6fc; font-weight: 700; }
+  .ctx-sim-chart .limit { stroke: #e3b341; stroke-width: 2; stroke-dasharray: 6 6; } .ctx-sim-chart text.limit { fill: #e3b341; stroke: none; font-weight: 700; }
+  .ctx-sim-feedback { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin: 16px 0 18px; min-height: 1.4em; }
+  .ctx-sim-status { color: #f0f6fc; }
+  .ctx-sim-assumptions { font-size: 22px; }
   /* Week of daily runs: measured heat map of daily workflows by weekday and UTC hour */
   .fzw { --lg: #d2a8ff; }
   .fzw-lbl { fill: #9198a1; font: 600 16px var(--mono); letter-spacing: .14em; }
@@ -11998,6 +12045,7 @@
         note: "A weekly schedule, a 250 AI-credit cap per run and model: router/economy are three of the slide's levers in one workflow's frontmatter.",
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15",
       },
+      key: "context-economics",
       experimental: "model: router",
       notes:
         "What: Five illustrative ways to cut the cost of a daily pull request summary, stepped with Space: run weekly; fetch data in a plain gh step; cap spend with AI-credit limits and optional central admission; fan work out to a sub-agent on a smaller model; and, experimental, model: router. AIC means AI credits; about 2,800 to 110 AIC a week is illustrative, not usage or billing data.\nWhy: Every run costs credits; frequency, input, limits and model each trade against freshness or quality.\nWhen: Walk through these in order before you tune prompts.",
@@ -12040,6 +12088,249 @@
       },
       el: h("section", { class: "slide cm" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Guard · measure · optimize"), h("h2", {}, letters("Cost "), letters("management", "l-grad"))), ed, meter, route),
     });
+  }
+
+  // Context economics: three illustrative simulations under Cost management. A stateless model re-reads its context every turn,
+  // a prompt cache bills only the unchanged prefix at a discount, and a cache belongs to one model, so a mid-session switch re-reads everything.
+  {
+    const card = (title, description, statLabel) => {
+      const stat = h("output", { "aria-label": `${title} ${statLabel}`, "aria-live": "off" }, "–");
+      const g = svgElement("g", {});
+      return {
+        g,
+        stat,
+        el: h(
+          "div",
+          { class: "ctx-sim-card" },
+          h("header", {}, h("div", {}, h("h3", {}, title), h("p", {}, description)), h("div", { class: "ctx-sim-peak" }, stat, statLabel)),
+          svgElement("svg", { class: "ctx-sim-chart", viewBox: "0 0 700 300", "aria-hidden": "true" }, g)
+        ),
+      };
+    };
+    const k = n => `${Math.round(n).toLocaleString("en-US")}k`;
+    // Draws grid and axes for turns 1..n against 0..max and returns the scales.
+    const plot = (g, n, top, yTitle) => {
+      const unit = 10 ** Math.floor(Math.log10(top)) / 5;
+      const max = Math.ceil(top / unit) * unit;
+      const x = t => 70 + (600 * (t - 0.5)) / n;
+      const y = v => 236 - (196 * v) / max;
+      g.replaceChildren();
+      for (const f of [0, 0.5, 1]) g.append(svgElement("line", { x1: 70, x2: 670, y1: y(max * f), y2: y(max * f) }), svgElement("text", { x: 60, y: y(max * f) + 6, "text-anchor": "end" }, Math.round(max * f).toLocaleString("en-US")));
+      for (const t of [1, Math.round(n / 2), n]) g.append(svgElement("text", { x: x(t), y: 260, "text-anchor": "middle" }, t));
+      g.append(svgElement("text", { x: 0, y: 20 }, yTitle), svgElement("text", { x: 370, y: 292, "text-anchor": "middle" }, "Turn"));
+      return { x, y, w: 600 / n, max };
+    };
+    const line = (values, s, cls) => svgElement("path", { class: cls, d: values.map((v, i) => `${i ? "L" : "M"}${s.x(i + 1)} ${s.y(v)}`).join(" ") });
+    const tag = (values, s, cls, text, dy = 0) => svgElement("text", { class: cls, x: s.x(values.length) - 4, y: s.y(values[values.length - 1]) - 12 + dy, "text-anchor": "end" }, text);
+    const hbars = (g, rows, max) => {
+      g.replaceChildren();
+      rows.forEach((row, i) => {
+        const y = 40 + i * (220 / rows.length);
+        const w = (440 * row.value) / max;
+        g.append(
+          svgElement("text", { x: 0, y: y + 26 }, row.label),
+          svgElement("rect", { class: row.cls, x: 200, y, width: Math.max(2, w), height: 40, rx: 4 }),
+          svgElement("text", { class: "v", x: 210 + w, y: y + 28 }, row.text ?? Math.round(row.value).toLocaleString("en-US"))
+        );
+      });
+    };
+    const ctxSlide = ({ id, file, input, label, hint, ticks, kicker, title, region, notes, cards, render }) => {
+      const inputId = `ctx-${id}-input`;
+      const range = h("input", { id: inputId, type: "range", "aria-describedby": `${inputId}-assumptions`, disabled: "" });
+      const value = h("b", { class: "ctx-sim-value", "aria-hidden": "true" }, "–");
+      const assumptions = h("p", { id: `${inputId}-assumptions`, class: "ctx-sim-assumptions" });
+      const tickRow = h("div", { class: "ctx-sim-ticks", "aria-hidden": "true" });
+      const status = h("p", { class: "ctx-sim-status", role: "status" });
+      const comparison = h("div", { class: "ctx-sim-cards", hidden: "" }, ...cards.map(c => c.el));
+      const view = h(
+        "div",
+        { class: "ctx-sim", role: "region", "aria-label": region },
+        h("div", { class: "ctx-sim-control" }, h("div", {}, h("label", { for: inputId }, label), h("p", { "aria-hidden": "true" }, hint)), h("div", {}, range, tickRow), value),
+        h("div", { class: "ctx-sim-feedback" }, status, assumptions),
+        comparison
+      );
+      let sim = null;
+      let unwire = null;
+      const stop = () => {
+        const current = sim;
+        sim = null;
+        unwire?.();
+        unwire = null;
+        range.disabled = true;
+        current?.close();
+      };
+      const start = async () => {
+        stop();
+        comparison.hidden = true;
+        value.textContent = "–";
+        assumptions.textContent = "";
+        tickRow.replaceChildren();
+        range.style.removeProperty("--ctx-fill");
+        status.textContent = "Loading simulation…";
+        const fail = error => {
+          stop();
+          console.error(`${region}:`, error);
+          status.textContent = "Could not load the simulation. Reload this slide to try again. If you’re using a local preview, restart its server before reloading.";
+          assumptions.textContent = "";
+          comparison.hidden = true;
+        };
+        let current;
+        try {
+          current = window.CracktroSim.create({
+            slide: id,
+            name: "context",
+            model: new URL(`./sim/${file}.js`, window.location.href).href,
+            onError: error => {
+              if (sim === current) fail(error);
+            },
+          });
+          sim = current;
+          await current.ready;
+          if (sim !== current) return;
+          unwire = current.control(range, input);
+          const min = Number(range.min);
+          const max = Number(range.max);
+          const stops = Array.from({ length: max - min + 1 }, (_, i) => h("span", {}, ticks ? ticks[i] : max - min > 12 && (min + i) % 4 ? "" : String(min + i)));
+          tickRow.replaceChildren(...stops);
+          let selected;
+          current.onFrame(snapshot => {
+            if (sim !== current) return;
+            if (snapshot.error) {
+              fail(snapshot.error);
+              return;
+            }
+            const v = snapshot.inputs[input];
+            value.textContent = ticks ? ticks[v - min] : String(v);
+            range.style.setProperty("--ctx-fill", String((v - min) / (max - min)));
+            selected?.classList.remove("on");
+            selected = stops[v - min];
+            selected.classList.add("on");
+            const result = render(snapshot.state, v, assumptions);
+            comparison.hidden = false;
+            range.disabled = false;
+            if (status.textContent !== result) status.textContent = result;
+          });
+        } catch (error) {
+          if (!current || sim === current) fail(error);
+        }
+      };
+      slides.push({
+        id,
+        group: "cost",
+        under: "context-economics",
+        notes,
+        enter: start,
+        leave: stop,
+        el: h("section", { class: "slide ctx" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, kicker), h("h2", {}, letters(title[0]), letters(title[1], "l-grad"))), view),
+      });
+    };
+
+    {
+      const perTurn = card("Context sent each turn", "The whole history, every turn", "compactions");
+      const total = card("Billed input", "Re-read tokens versus new tokens", "billed");
+      ctxSlide({
+        id: "context-window-simulation",
+        file: "context-window",
+        input: "tool",
+        label: "Tool output per turn",
+        hint: "k tokens · drag or use arrow keys",
+        kicker: "Illustrative simulation · not usage data",
+        title: ["Every turn ", "re-reads the context"],
+        region: "Context window simulation",
+        notes:
+          "What: An illustrative simulation, not usage data. A 20-turn agent session starts with 12k tokens of system prompt, tools and task, then adds the selected tool output every turn against a 128k context window.\nWhy: The model is stateless, so every turn sends the whole history again. Billed input grows with the square of the turns, and at 8k per turn it is about seven times the tokens ever written; when the window fills, compaction throws detail away.\nWhen: Ask the room to predict the bill before you drag. Lower the tool output to 2k and the bill falls by more than half; trim tool output and keep sessions short before buying a bigger window.",
+        cards: [perTurn, total],
+        render(state, tool, assumptions) {
+          const { window: limit, scale, compactions, context, fresh, billed } = state;
+          if (!assumptions.textContent) assumptions.textContent = `20 turns · 12k start · ${limit}k window`;
+          const a = plot(perTurn.g, context.length, 140, "k tokens sent");
+          context.forEach((v, i) => perTurn.g.append(svgElement("rect", { class: v < context[i - 1] ? "fresh" : "sent", x: a.x(i + 1) - a.w * 0.35, y: a.y(v), width: a.w * 0.7, height: a.y(0) - a.y(v) })));
+          const cut = context.findIndex((v, i) => v < context[i - 1]);
+          if (cut > 0) perTurn.g.append(svgElement("text", { class: "handoff", x: a.x(cut + 1), y: a.y(Math.max(...context.slice(cut, cut + 5))) - 14, "text-anchor": "start" }, "compacted"));
+          perTurn.g.append(svgElement("line", { class: "limit", x1: 70, x2: 670, y1: a.y(limit), y2: a.y(limit) }), svgElement("text", { class: "limit", x: 670, y: a.y(limit) - 8, "text-anchor": "end" }, `${limit}k window`));
+          perTurn.stat.textContent = String(compactions);
+          const b = plot(total.g, billed.length, scale, "k tokens, cumulative");
+          total.g.append(line(billed, b, "warm"), line(fresh, b, "cool"), tag(billed, b, "warm", "billed"), tag(fresh, b, "cool", "new", -8));
+          total.stat.textContent = k(billed[billed.length - 1]);
+          const ratio = billed[billed.length - 1] / fresh[fresh.length - 1];
+          return `Billed input is ${ratio.toFixed(1)}× the new tokens${compactions ? ` · the window filled ${compactions === 1 ? "once" : `${compactions} times`}` : ""}.`;
+        },
+      });
+    }
+
+    {
+      const TICKS = ["System", "Tools", "Task", "None"];
+      const perTurn = card("Input each turn", "Cache read versus full price", "cache hits");
+      const total = card("Session cost", "Same 20 turns, same tokens", "with cache");
+      ctxSlide({
+        id: "prompt-cache-simulation",
+        file: "prompt-cache",
+        input: "volatile",
+        label: "Timestamp sits in",
+        hint: "First token that changes",
+        ticks: TICKS,
+        kicker: "Illustrative simulation · illustrative prices",
+        title: ["One timestamp ", "busts the cache"],
+        region: "Prompt cache simulation",
+        notes:
+          "What: An illustrative simulation with illustrative prices, not billing data. A 20-turn session sends a system prompt, a tool list and task instructions, then the growing conversation; cache reads cost a tenth of full price and cache writes cost a quarter more.\nWhy: A prompt cache matches the prompt from the first token. Anything after the first token that changes is re-read and re-written at full price, so a timestamp in the system prompt makes the cache cost more than no cache at all.\nWhen: Start with the timestamp in the system prompt and ask whether caching is saving money. Slide it out of the prompt and nine tokens in ten become cache hits; keep the prefix stable and append new content at the end.",
+        cards: [perTurn, total],
+        render(state, volatile, assumptions) {
+          const { cached, uncached, withCache, withoutCache, hitRate } = state;
+          if (!assumptions.textContent) assumptions.textContent = "Read 0.1× · write 1.25× · uncached 1×";
+          const a = plot(perTurn.g, cached.length, 140, "k tokens");
+          cached.forEach((c, i) => {
+            const u = uncached[i];
+            perTurn.g.append(
+              svgElement("rect", { class: "cool", x: a.x(i + 1) - a.w * 0.35, y: a.y(c), width: a.w * 0.7, height: a.y(0) - a.y(c) }),
+              svgElement("rect", { class: "warm", x: a.x(i + 1) - a.w * 0.35, y: a.y(c + u), width: a.w * 0.7, height: a.y(c) - a.y(c + u) })
+            );
+          });
+          perTurn.g.append(svgElement("text", { class: "warm", x: 90, y: 64 }, "■ full price"), svgElement("text", { class: "cool", x: 90, y: 90 }, "■ cache read"));
+          perTurn.stat.textContent = `${hitRate}%`;
+          hbars(total.g, [{ label: "With cache", value: withCache, cls: "warm" }, { label: "No cache", value: withoutCache, cls: "plain" }], 2100);
+          total.stat.textContent = withCache.toLocaleString("en-US");
+          if (withCache > withoutCache) return `The busted cache costs ${Math.round((100 * withCache) / withoutCache - 100)}% more than no cache.`;
+          return `Caching saves ${Math.round(100 - (100 * withCache) / withoutCache)}% of the session cost.`;
+        },
+      });
+    }
+
+    {
+      const growth = card("Cumulative cost", "Three ways to finish the session", "switch vs stay");
+      const total = card("Cost at turn 24", "Relative to 1k fresh large-model tokens", "handoff");
+      ctxSlide({
+        id: "model-switch-simulation",
+        file: "model-switch",
+        input: "at",
+        label: "Switch at turn",
+        hint: "Move cheaper work to the small model",
+        kicker: "Illustrative simulation · illustrative prices",
+        title: ["Switching models ", "re-reads the context"],
+        region: "Model switch simulation",
+        notes:
+          "What: An illustrative simulation with illustrative prices, not billing data. A 24-turn session on a large model either stays, switches the same session to a model a quarter of the price, or hands a short summary to a fresh small-model session.\nWhy: A prompt cache belongs to one model. The small model has never seen the prefix, so the switch turn re-reads and re-writes the whole context; late in a session that spike costs more than the turns it saves.\nWhen: Ask the room whether a cheaper model saves money two turns from the end. Then drag the switch earlier: the cheaper model wins once enough turns remain, and a fresh session with a handoff is cheapest because it starts small.",
+        cards: [growth, total],
+        render(state, at, assumptions) {
+          const { scale, stay, swap, fresh } = state;
+          if (!assumptions.textContent) assumptions.textContent = "Small model 0.25× · cache read 0.1× · write 1.25×";
+          const a = plot(growth.g, stay.length, scale, "cost units");
+          growth.g.append(
+            svgElement("line", { class: "limit", x1: a.x(at), x2: a.x(at), y1: a.y(0), y2: a.y(a.max) }),
+            line(stay, a, "cool"),
+            line(swap, a, "warm"),
+            line(fresh, a, "handoff"),
+            svgElement("text", { class: "limit", x: a.x(at) - 8, y: 60, "text-anchor": "end" }, "switch")
+          );
+          const end = stay.length - 1;
+          const diff = swap[end] - stay[end];
+          growth.stat.textContent = `${diff > 0 ? "+" : ""}${Math.round((100 * diff) / stay[end])}%`;
+          hbars(total.g, [{ label: "Stay large", value: stay[end], cls: "cool" }, { label: "Switch", value: swap[end], cls: "warm" }, { label: "Handoff", value: fresh[end], cls: "handoff" }], scale);
+          total.stat.textContent = fresh[end].toLocaleString("en-US");
+          return diff > 0 ? "Switching late costs more than staying." : `Switching saves ${Math.round((-100 * diff) / stay[end])}% · a fresh handoff saves ${Math.round(100 - (100 * fresh[end]) / stay[end])}%.`;
+        },
+      });
+    }
   }
 
   // Cost guardrails: an event burst hits execution controls (user-rate-limit cancels one run, concurrency queues one); run A passes the

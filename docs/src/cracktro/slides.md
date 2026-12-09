@@ -1578,6 +1578,93 @@ spend, credits, scheduling, sub-agents, model routing, tokens, show evidence
 - Any help picking which model to pay for?
 - Yes, experimental model routing picks models for you. Small habits add up to real savings.
 
+### Every turn re-reads the context {#context-window-simulation}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An illustrative simulation of a 20-turn agent session. The model is stateless, so every turn sends the whole history again; billed input grows far faster than the tokens written, and a full context window forces compaction.
+
+#### Keywords
+
+context window, input tokens, stateless model, compaction, tool output, simulation
+
+#### Captions
+
+- Twenty turns, eight thousand tokens of tool output each. How many input tokens do we pay for?
+- About seven times what was ever written. The model is stateless, so each turn re-reads the whole history. Drag tool output down and the bill falls fast.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: temporal, comparison
+narrative-pattern: reveal
+techniques: bar-chart, line-chart
+composition: juxtaposed
+animation: none
+devices: direct-labels, predict-reveal, reference-line
+
+### One timestamp busts the cache {#prompt-cache-simulation}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An illustrative simulation with illustrative prices. A prompt cache bills the unchanged prefix at a discount, so one changing token near the top of the prompt makes every later token full price and the cache costs more than no cache.
+
+#### Keywords
+
+prompt caching, cached tokens, cache busting, prefix, timestamp, simulation
+
+#### Captions
+
+- We turned on prompt caching. With a timestamp in the system prompt, is it saving money?
+- No, it costs a quarter more. The cache matches from the first token, so everything after the timestamp is rewritten. Move it out and nine tokens in ten are cache hits.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison
+narrative-pattern: reveal
+techniques: stacked-bar, bar-chart
+composition: juxtaposed
+animation: none
+devices: direct-labels, predict-reveal
+
+### Switching models re-reads the context {#model-switch-simulation}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An illustrative simulation with illustrative prices. A prompt cache belongs to one model, so switching a long session to a cheaper model re-reads the whole context; switching late can cost more than staying, while a fresh session with a short handoff costs least.
+
+#### Keywords
+
+smaller model, model switch, prompt cache, handoff, session cost, simulation
+
+#### Captions
+
+- Two turns from the end, we switch to a model at a quarter of the price. Do we save?
+- No. The cache belongs to the old model, so the switch re-reads everything. Switch earlier and it pays off, but a fresh session with a short handoff is cheaper still.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison
+narrative-pattern: reveal
+techniques: line-chart, bar-chart
+composition: juxtaposed
+animation: none
+devices: direct-labels, predict-reveal, reference-line
+
 ### Cost guardrails {#cost-guardrails}
 
 #### Notes
