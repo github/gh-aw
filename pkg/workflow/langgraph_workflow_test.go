@@ -79,9 +79,9 @@ func TestLangGraphSampleExecution(t *testing.T) {
 	assert.False(t, engine.GetCapabilities().MCP)
 	assert.True(t, engine.GetCapabilities().MaxTurns)
 	args := strings.Join(def.Behaviors.Execution.Args, "\n")
-	assert.Contains(t, args, "A response without tool calls ends the session immediately.")
-	assert.Contains(t, args, "including any terminal safe output required by the workflow.")
+	assert.Contains(t, args, "including any terminal safe output required by")
 	assert.Contains(t, args, "workflow's requested incomplete output instead.")
+	assert.Contains(t, args, "If already complete, do not repeat any safe output")
 	var installation strings.Builder
 	for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
 		installation.WriteString(strings.Join(step, "\n") + "\n")
@@ -228,6 +228,7 @@ func TestLangGraphPinnedPackageSmoke(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "prompt with spaces.md"), []byte(prompt), 0o600))
 	var mu sync.Mutex
 	var bodies []string
+	var stopAfterCheck bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/v1/chat/completions" {
 			http.NotFound(w, r)
@@ -242,6 +243,7 @@ func TestLangGraphPinnedPackageSmoke(t *testing.T) {
 		mu.Lock()
 		bodies = append(bodies, string(encoded))
 		call := len(bodies)
+		stop := stopAfterCheck
 		mu.Unlock()
 		message := map[string]any{"role": "assistant", "content": "Done: LANGGRAPH_LOCAL_SMOKE printed."}
 		finish := "stop"
@@ -249,6 +251,14 @@ func TestLangGraphPinnedPackageSmoke(t *testing.T) {
 			message = map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{
 				"id": "call_1", "type": "function",
 				"function": map[string]string{"name": "run_shell", "arguments": `{"command":"printf 'LANGGRAPH_LOCAL_SMOKE\\n'"}`},
+			}}}
+			finish = "tool_calls"
+		} else if call == 2 {
+			message = map[string]any{"role": "assistant", "content": "I'll continue investigating."}
+		} else if call == 3 && !stop {
+			message = map[string]any{"role": "assistant", "content": nil, "tool_calls": []any{map[string]any{
+				"id": "call_2", "type": "function",
+				"function": map[string]string{"name": "run_shell", "arguments": `{"command":"printf 'CONTINUED\\n'"}`},
 			}}}
 			finish = "tool_calls"
 		}
@@ -276,10 +286,12 @@ func TestLangGraphPinnedPackageSmoke(t *testing.T) {
 	assert.NotContains(t, string(output), "exit code: 0")
 
 	mu.Lock()
-	require.Len(t, bodies, 2)
+	require.Len(t, bodies, 4)
 	assert.Contains(t, bodies[0], prompt)
 	assert.Contains(t, bodies[0], `"run_shell"`)
 	assert.Contains(t, bodies[1], "LANGGRAPH_LOCAL_SMOKE")
+	assert.Contains(t, bodies[2], "If already complete, do not repeat any safe output")
+	assert.Contains(t, bodies[3], "CONTINUED")
 	mu.Unlock()
 
 	info, err := os.Stat(trajectory)
@@ -307,5 +319,49 @@ func TestLangGraphPinnedPackageSmoke(t *testing.T) {
 		mu.Lock()
 		assert.Len(t, bodies, 1)
 		mu.Unlock()
+	})
+
+	t.Run("completion check respects remaining turns", func(t *testing.T) {
+		mu.Lock()
+		bodies = nil
+		mu.Unlock()
+		cmd := langGraphHarnessCommand(t, dir, append([]string{"python3"}, def.Behaviors.Execution.Args...)...)
+		cmd.Env = append(cmd.Env,
+			"GH_AW_MAX_TURNS=3",
+			"GH_AW_ENGINE_VERSION="+def.Version,
+			"GH_AW_PYTHON_PACKAGES="+packages,
+			"GH_AW_LANGGRAPH_TRAJECTORY="+trajectory,
+			fmt.Sprintf(`LANGGRAPH_TEST_REFLECT={"ok":true,"reflectData":{"endpoints":[{"provider":"github","configured":true,"models_url":"%s/v1/models"}]}}`, server.URL))
+		output, err := cmd.CombinedOutput()
+		require.Error(t, err, "%s", output)
+		assert.Contains(t, string(output), "LangGraph exit status: LimitsExceeded")
+		mu.Lock()
+		assert.Len(t, bodies, 3)
+		mu.Unlock()
+	})
+
+	t.Run("tool-free completion without safe output is incomplete", func(t *testing.T) {
+		mu.Lock()
+		bodies = nil
+		stopAfterCheck = true
+		mu.Unlock()
+		safeOutputs := filepath.Join(dir, "safeoutputs.jsonl")
+		cmd := langGraphHarnessCommand(t, dir, append([]string{"python3"}, def.Behaviors.Execution.Args...)...)
+		cmd.Env = append(cmd.Env,
+			"GH_AW_SAFE_OUTPUTS="+safeOutputs,
+			"GH_AW_ENGINE_VERSION="+def.Version,
+			"GH_AW_PYTHON_PACKAGES="+packages,
+			"GH_AW_LANGGRAPH_TRAJECTORY="+trajectory,
+			fmt.Sprintf(`LANGGRAPH_TEST_REFLECT={"ok":true,"reflectData":{"endpoints":[{"provider":"github","configured":true,"models_url":"%s/v1/models"}]}}`, server.URL))
+		output, err := cmd.CombinedOutput()
+		require.Error(t, err, "%s", output)
+		assert.Contains(t, string(output), "LangGraph exit status: Incomplete")
+		mu.Lock()
+		require.Len(t, bodies, 3)
+		assert.Contains(t, bodies[2], "terminal safe output")
+		mu.Unlock()
+		contents, err := os.ReadFile(trajectory)
+		require.NoError(t, err)
+		assert.Contains(t, string(contents), `"exit_status": "Incomplete"`)
 	})
 }
