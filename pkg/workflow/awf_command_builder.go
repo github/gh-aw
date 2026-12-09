@@ -143,6 +143,9 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 func buildAWFCommandConfigSetup(config AWFCommandConfig) (string, error) {
 	awfConfigJSON, err := BuildAWFConfigJSON(config)
 	if err != nil {
+		if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
+			return "", fmt.Errorf("routing learning requires an AWF config: %w", err)
+		}
 		if enclavesEnabled(config.WorkflowData) || len(connectorAzureReaderSecrets(config.WorkflowData)) > 0 {
 			return "", err
 		}
@@ -206,6 +209,12 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 		expandableArgs += fmt.Sprintf(` --mount "%s:/gh-aw-runtime:ro"`, ghAwDir)
 	}
 	expandableArgs, arcDindDockerHostProbe = appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe, isArcDind)
+	piDetector := config.WorkflowData != nil && config.WorkflowData.hostPublishesDetectorCandidate && ResolveEngineID(config.WorkflowData) == "pi"
+	if piDetector {
+		expandableArgs += ` --mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro"`
+	} else if isArcDind {
+		expandableArgs += ` --mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:rw"`
+	}
 	if isArcDind && config.WorkflowData != nil && config.WorkflowData.EngineConfig != nil && config.WorkflowData.EngineConfig.CopilotSDK {
 		var probe, mounts strings.Builder
 		probe.WriteString(arcDindDockerHostProbe)
@@ -327,7 +336,6 @@ func appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe string, i
 		awfArcDindHomePathExpr, awfArcDindHomePathExpr,
 		awfArcDindRootPathExpr+"/sandbox/agent", awfArcDindRootPathExpr+"/sandbox/agent",
 	)
-	expandableArgs += ` --mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:rw"`
 	arcDindDockerHostProbe += fmt.Sprintf("\nmkdir -p \"%s\" \"%s\"",
 		awfArcDindHomePathExpr,
 		awfArcDindRootPathExpr+"/sandbox/agent",
@@ -392,7 +400,9 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 		// when no safe summary was written so AWF's stageRoutingConversation never fails.
 		// Use a checked-in helper rather than inline `node -e` code that rewrites the config file:
 		// runner-guard reported RGS-018 on every agent step that carried the inline snippet.
-		configFileSetup += "\n" + `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`
+		// Unset GH_AW_ROUTING_SUMMARY_FILE immediately afterward so --env-all never forwards
+		// this host-only path into the sandboxed agent guest.
+		configFileSetup += "\n" + `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"` + "\nunset GH_AW_ROUTING_SUMMARY_FILE"
 	}
 	if secrets := connectorAzureReaderSecrets(config.WorkflowData); len(secrets) > 0 {
 		var names []string

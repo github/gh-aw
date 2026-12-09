@@ -19,7 +19,7 @@ The queue has no installed configuration. Every workflow that uses the queue rec
 | Completion | The worker finished its Claim; records the effects the run applied. |
 | Release | Closes a Dispatch and returns its open Claims' Work to the pool. |
 
-Work states are `available`, `claimed`, `completed`, and `cancelled`. Every cancelled Claim adds one to the Work's `attempts`; when `attempts` reaches the pool's `max_attempts`, the same commit cancels the Work with reason `attempts_exhausted`. No decision reads a clock: there is no expiry, backoff, observation age, or deadline.
+Work states are `available`, `claimed`, `completed`, and `cancelled`. Every cancelled Claim adds one to the Work's `attempts`; when `attempts` reaches the pool's `max_attempts`, the same commit cancels the Work with reason `attempts_exhausted`. No decision reads a clock: Work and Claims have no expiry, backoff, observation age, or deadline. [Producer backoff](#producer-backoff) only changes how often a scheduled producer submits.
 
 Write access to the queue branch is the only authority. Each job writes as the role compiled into it (producer, dispatcher, worker, reconciler, or projector) and identifies itself with its own repository, workflow path, and run. Replay checks which role may publish each operation and that a worker settles only the Dispatch bound to its own run attempt. Agents receive a read-only snapshot, never queue-write credentials.
 
@@ -119,6 +119,22 @@ Every pool, including the implicit `default` pool, gets its own generated workfl
 }
 ```
 
+### Producer backoff
+
+A scheduled producer, either a scheduled worker or a dispatcher triggered by `on.schedule`, can submit less often while its own Work piles up. While the workflow has at least `backoff-size` pending (`available` or `claimed`) Work items it submitted, its scheduled runs follow the schedule with twice the interval. Each further `backoff-step` pending items doubles the interval again. Without `backoff-step`, the interval doubles once:
+
+```yaml title="Scheduled worker with backoff"
+on:
+  schedule: daily
+tools:
+  work-queue:
+    worker: true
+    backoff-size: 10   # 10+ pending: every 2 days
+    backoff-step: 5    # 15+: every 4 days, 20+: every 8 days, …
+```
+
+The workflow needs exactly one `on.schedule` entry written as a fuzzy schedule such as `daily` or `every 30m`; cron expressions are rejected. A doubled interval that the schedule syntax cannot express is rounded up (`every 20m` becomes `hourly`), time-of-day and weekday hints are dropped, and doubling stops at 12 months. A backed-off scheduled worker submits nothing on that run; a backed-off dispatcher skips activation and writes a step summary saying why. The dispatcher's `pre_activation` job receives `actions: read` and `contents: read` permissions to read run history and the queue. Manual runs are never held back, and if the queue or run history cannot be read the run submits as usual. The `on.schedule` in the lock file does not change. See [section 10.1](/gh-aw/specs/work-queue-specification/#101-producer-backoff) of the specification for the exact rule.
+
 ### Claim-scoped effects
 
 - The worker's activation job binds the Dispatch to its run attempt. If the Dispatch has no open Claim (for example, maintenance already released it), the run writes a settled snapshot and skips the agent and safe-output jobs.
@@ -213,7 +229,7 @@ Each pool tracks its Work in one of two modes, set by `work_queue.mode` (reposit
 
 The projection is best-effort and never fails a job. It runs after dispatcher controls, worker finish and termination, and maintenance, and handles at most 50 Work per run, oldest first:
 
-- `available` or `claimed` Work without a tracker gets a new labelled task Issue (or adopts a labelled Issue the projector created that carries its marker), bound by an immutable `TrackerLink`. The Issue is titled `[WQ] <status emoji> <name>`. The emoji follows the task's status: 🕒 queued, ⏸️ waiting, 🏃 running, 🎉 done, 🚫 not planned. The name is the Work's `payload.title`, else its subject (`owner/repo#N`), else `<pool>: <node key>`; a continuation adds ` (follow-up)`, and Work without any of these is named `<pool> task <first 8 characters of the Work ID>` (`<pool> follow-up …` for a continuation).
+- `available` or `claimed` Work without a tracker gets a new labelled task Issue (or adopts a labelled Issue the projector created that carries its marker), bound by an immutable `TrackerLink`. The Issue is titled `[WQ] <name>`, where the name is the Work's `payload.title`, else its subject (`owner/repo#N`), else `<pool>: <node key>`; a continuation adds ` (follow-up)`, and Work without any of these is named `<pool> task <first 8 characters of the Work ID>` (`<pool> follow-up …` for a continuation).
 - A Claim whose Dispatch is bound gets one comment on the Work's Issue.
 - `completed` or `cancelled` Work gets a final comment and its Issue is closed, as completed or as not planned.
 - A labelled open Issue the projector created whose marked Work is absent from the ledger is commented on and closed as not planned.

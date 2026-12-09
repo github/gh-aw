@@ -109,7 +109,7 @@ func TestRunFormatPullRequestTargetUnknownRoleContinues(t *testing.T) {
 	later := filepath.Join(dir, "b-later.md")
 	require.NoError(t, os.WriteFile(target, []byte("---\non: {pull_request_target: null, roles: [admin, maintainers]}\nengine: copilot\n---\n# Target\n"), 0600))
 	require.NoError(t, os.WriteFile(later, []byte("---\non: push\ntimeout_minutes: 30\nengine: copilot\n---\n# Later\n"), 0600))
-	require.NoError(t, runFormatCommand(nil, dir, false))
+	require.NoError(t, runFormatCommand(nil, dir, false, false, os.Stderr))
 	written, err := os.ReadFile(target)
 	require.NoError(t, err)
 	document, err := aw.Parse(string(written))

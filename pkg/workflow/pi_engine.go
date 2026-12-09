@@ -661,7 +661,6 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *WorkflowData, profile unive
 		"PI_CODING_AGENT_DIR":    constants.TmpPiAgentDir,
 		"RUNNER_TEMP":            "${{ runner.temp }}",
 	}
-	applyPlaywrightBrowserEnv(env, workflowData)
 	injectWorkflowCallNetworkAllowedEnv(env, workflowData)
 	applyPiModelEnv(env, workflowData, modelConfigured)
 	maps.Copy(env, profile.env)
@@ -697,13 +696,7 @@ func (e *PiEngine) buildPiExecutionEnv(workflowData *WorkflowData, profile unive
 	applyEngineCwdEnv(env, workflowData)
 	applyHarnessRetryPolicyEnv(env, workflowData)
 	e.applyPiConfigEnv(env, workflowData)
-	if workflowData.EngineConfig != nil && len(workflowData.EngineConfig.Env) > 0 {
-		maps.Copy(env, workflowData.EngineConfig.Env)
-	}
-	if agentConfig := getAgentConfig(workflowData); agentConfig != nil && len(agentConfig.Env) > 0 {
-		maps.Copy(env, agentConfig.Env)
-		piLog.Printf("Added %d custom env vars from agent config", len(agentConfig.Env))
-	}
+	applyEngineAndAgentEnv(env, workflowData, piLog)
 	applyPiToolPolicyEnv(env, workflowData)
 	applyModelRoutingEnv(env, workflowData)
 	if systemPromptMode(workflowData) != "" {

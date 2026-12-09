@@ -525,6 +525,52 @@ describe("Generated session schemas", () => {
     expect(() => validateSession(jsonl(invalidTier), "unified", "jsonl")).toThrow();
   });
 
+  it("validates per-request modelFallback on firewall.model_routing and firewall.token_usage", () => {
+    const valid = [
+      header,
+      {
+        type: "firewall.model_routing",
+        data: {
+          stage: "request",
+          requestId: "r1",
+          routed: "as_selected",
+          modelFallback: { requestedModel: "claude-haiku-5.5", fromModel: "claude-haiku-5.5", model: "claude-haiku-4.5", provider: "anthropic", reason: "model_not_supported" },
+        },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 0 },
+      },
+      {
+        type: "firewall.token_usage",
+        data: { requestId: "r1", provider: "anthropic", model: "claude-haiku-4-5", modelFallback: {} },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", index: 1 },
+      },
+    ];
+    expect(validateSession(jsonl(valid), "unified", "jsonl")).toBe(3);
+
+    const masked = serializeSessionArtifact(valid, ["model_not_supported", "haiku-5.5"], { rejectStructuralRedaction: true });
+    expect(validateSession(masked, "unified", "jsonl")).toBe(3);
+    expect(JSON.parse(masked.split("\n")[1]).data.modelFallback).toEqual({ model: "claude-haiku-4.5", provider: "anthropic" });
+
+    const invalidExtra = [
+      header,
+      {
+        type: "firewall.token_usage",
+        data: { requestId: "r1", modelFallback: { extra: "not-allowed" } },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl", index: 0 },
+      },
+    ];
+    expect(() => validateSession(jsonl(invalidExtra), "unified", "jsonl")).toThrow();
+
+    const invalidFreeForm = [
+      header,
+      {
+        type: "firewall.model_routing",
+        data: { stage: "request", requestId: "r1", modelFallback: { reason: "arbitrary diagnostic with spaces" } },
+        provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 0 },
+      },
+    ];
+    expect(() => validateSession(jsonl(invalidFreeForm), "unified", "jsonl")).toThrow();
+  });
+
   it("validates non-routed tier-fallback model.resolution events with empty configured_model and no_eligible_candidate", () => {
     const valid = [
       header,

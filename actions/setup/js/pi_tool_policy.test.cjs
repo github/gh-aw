@@ -10,6 +10,17 @@ const { default: policyExtension, isPiBashAllowed } = await import("./pi_tool_po
 afterEach(() => vi.unstubAllEnvs());
 
 describe("Pi tool policy", () => {
+  it.each([{}, { edit: true }, { edit: false }])("preserves the main-agent edit policy: %j", policy => {
+    vi.stubEnv("GH_AW_PI_TOOL_POLICY", JSON.stringify(policy));
+    const handlers = {};
+    policyExtension({ on: (name, handler) => (handlers[name] = handler) });
+    for (const toolName of ["edit", "write"]) {
+      const result = handlers.tool_call({ toolName, input: { path: "repository.txt" } }, { cwd: process.cwd() });
+      if (policy.edit === false) expect(result).toMatchObject({ block: true });
+      else expect(result).toBeUndefined();
+    }
+  });
+
   it("blocks and aborts if the shared budget cannot be enforced", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tool-budget-failure-"));
     const root = path.join(dir, "not-a-directory");

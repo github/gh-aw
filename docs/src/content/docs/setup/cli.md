@@ -426,15 +426,16 @@ Run `gh aw fix --list-codemods` to see all available codemods.
 
 #### `format`
 
-Apply all available codemods and normalize YAML frontmatter. Formatting uses two-space indentation and deterministic field ordering while retaining comments and Markdown content. If no workflow is specified, all Markdown files in `.github/workflows` are formatted.
+Apply all available codemods and normalize YAML frontmatter. Formatting uses two-space indentation and deterministic field ordering while retaining comments and Markdown content. If no workflow is specified, all Markdown files in `.github/workflows` are formatted. Changes are written in place by default and may scaffold a shared Serena workflow. Use `--dry-run` to list affected files and codemods without writing files; it does not show a diff.
 
 ```bash wrap
 gh aw format                           # Format all workflows
 gh aw format my-workflow               # Format specific workflow
+gh aw format --dry-run                 # Preview affected files and codemods
 gh aw format --dir custom/workflows    # Format a different directory
 ```
 
-**Options:** `--dir/-d`
+**Options:** `--dir/-d`, `--dry-run`
 
 #### `edit`
 
@@ -1120,7 +1121,7 @@ Read native delivery, adoption, recorded grades and independently measured outco
 gh aw value weekly-research --repo owner/repo --json
 ```
 
-**Options:** `--start`, `--end` (snapshot dates at 12:00 UTC), `--daily` (daily measurements), `--ref` (local history ref), `--timeout` (collection deadline), `--recipe` (report recipe), `--evidence` (typed observations), `--value-function` (value evaluator definition), `--logs-dir` (native lifecycle records), `--repo/-r`, `--json/-j`.
+**Options:** `--start-date`, `--end-date` (snapshot dates at 12:00 UTC; `--start` and `--end` remain aliases), `--daily` (daily measurements), `--ref` (local history ref), `--timeout` (collection deadline), `--recipe` (report recipe), `--evidence` (typed observations), `--value-function` (value evaluator definition), `--logs-dir` (native lifecycle records), `--repo/-r`, `--json/-j`.
 
 See [Value report](/gh-aw/reference/value/) for collection, options and attribution limits.
 

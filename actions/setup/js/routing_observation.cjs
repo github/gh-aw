@@ -9,7 +9,7 @@
  * job results and validated safe outputs.
  */
 
-const { attributeRequest, matchesDeclaredSubAgent, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
+const { attributeRequest, hasModelFallback, matchesDeclaredSubAgent, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { SAFE_OUTPUT_E099 } = require("./error_codes.cjs");
 const { isReportOnlyFailureType, isSafeOutputContractError, isSafeOutputExecutionStatus } = require("./safe_outputs_status.cjs");
 
@@ -115,7 +115,7 @@ function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels })
   let unknown = routing.some(record => isRecord(record) && record.stage === "request" && record.purpose !== CLASSIFIER_PURPOSE && (typeof record.request_id !== "string" || !record.request_id));
   /** @param {Record<string, any> | null | undefined} route @param {unknown} provider */
   const assessRequest = (route, provider) => {
-    if (route?.routed === "as_selected" && !isRecord(route.model_fallback)) {
+    if (route?.routed === "as_selected" && !hasModelFallback(route)) {
       selected = true;
       return;
     }

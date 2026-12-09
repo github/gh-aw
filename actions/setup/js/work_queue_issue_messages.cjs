@@ -87,35 +87,20 @@ function parentId(work) {
   return work.node_key.slice(CONTINUATION_PREFIX.length);
 }
 
-/** Status emoji of a card, shared by its title and its headline. @param {any} work @param {{blocker?: unknown}} view */
-function statusEmoji(work, view) {
-  switch (work.state) {
-    case "available":
-      return view.blocker ? "⏸️" : "🕒";
-    case "claimed":
-      return "🏃";
-    case "completed":
-      return "🎉";
-    default:
-      return "🚫";
-  }
-}
-
 /**
- * Task Issue title: `<prefix> <status emoji> <name>`, the name being the payload title, else the
- * subject, else `<pool>: <node key>`; a continuation adds `(follow-up)`. The name uses only
- * immutable Work fields; the emoji follows the card's status. Normalized as publication
- * normalizes it, so the projector's title comparison is stable.
- * @param {any} work @param {{blocker?: unknown}} view @param {{title_prefix: string}} config
+ * Task Issue title: `<prefix> <name>`, the name being the payload title, else the subject, else
+ * `<pool>: <node key>`; a continuation adds `(follow-up)`. Only immutable Work fields are used.
+ * Normalized as publication normalizes it, so the projector's title comparison is stable.
+ * @param {any} work @param {{title_prefix: string}} config
  */
-function issueTitle(work, view, config) {
+function issueTitle(work, config) {
   const followUp = isContinuation(work);
   const title = payloadText(work, "title");
   const subject = work.subject ? inline(subjectLabel(work.subject)) : "";
   const named = !followUp && work.node_key !== "root" ? `${inline(work.pool)}: ${inline(work.node_key)}` : "";
   const base = clip(title || subject || named, 200);
   const name = base ? (followUp ? `${base} (follow-up)` : base) : `${inline(work.pool)} ${followUp ? "follow-up" : "task"} ${work.work_id.slice(0, 8)}`;
-  return normalizeReportTitle(`${config.title_prefix} ${statusEmoji(work, view)} ${name}`);
+  return normalizeReportTitle(`${config.title_prefix} ${name}`);
 }
 
 /** Board Issue title of one pool. @param {string} pool @param {{title_prefix: string}} config */
@@ -240,21 +225,20 @@ function waitingOn(blocker, repository) {
 /** The status headline of a card. @param {any} work @param {CardView} view */
 function headline(work, view) {
   const { repository } = view;
-  const emoji = literal(`${statusEmoji(work, view)} `);
   switch (work.state) {
     case "available": {
-      if (view.blocker) return paragraph(emoji, strong("Waiting"), literal(" · "), ...waitingOn(view.blocker, repository));
+      if (view.blocker) return paragraph(literal("⏸️ "), strong("Waiting"), literal(" · "), ...waitingOn(view.blocker, repository));
       const position = view.position ?? 0;
       const place = position === 1 ? " · next in line" : position > 1 ? ` · ${ordinal(position)} in line` : "";
       const retry = work.attempts > 0 ? ` · attempt ${work.attempts + 1} of ${view.maxAttempts} next` : "";
-      return paragraph(emoji, strong("Queued"), literal(`${place} · priority ${work.priority}${retry}`));
+      return paragraph(literal("🕒 "), strong("Queued"), literal(`${place} · priority ${work.priority}${retry}`));
     }
     case "claimed":
-      return paragraph(emoji, strong("Running"), literal(` · attempt ${work.attempts + 1} of ${view.maxAttempts}`), ...(view.run ? [literal(" · "), runLink(repository, view.run, "watch the run")] : []));
+      return paragraph(literal("🏃 "), strong("Running"), literal(` · attempt ${work.attempts + 1} of ${view.maxAttempts}`), ...(view.run ? [literal(" · "), runLink(repository, view.run, "watch the run")] : []));
     case "completed":
-      return paragraph(emoji, strong("Done"), literal(` · finished ${finishedOn(work)}`));
+      return paragraph(literal("🎉 "), strong("Done"), literal(` · finished ${finishedOn(work)}`));
     default:
-      return paragraph(emoji, strong("Not planned"), literal(" · "), cancellationReason(work));
+      return paragraph(literal("🚫 "), strong("Not planned"), literal(" · "), cancellationReason(work));
   }
 }
 
@@ -365,7 +349,7 @@ function cardDigest(work, view, title) {
 /** Task card body. @param {any} work @param {CardView} view @param {{title_prefix: string}} config @returns {import("./report_ast.cjs").ReportBlock[]} */
 function issueBody(work, view, config) {
   const blocks = cardBlocks(work, view);
-  return [...blocks, marker("gh-aw-work-queue-issue", work.work_id), marker("gh-aw-work-queue-render", blocksDigest(blocks, issueTitle(work, view, config)))];
+  return [...blocks, marker("gh-aw-work-queue-issue", work.work_id), marker("gh-aw-work-queue-render", blocksDigest(blocks, issueTitle(work, config)))];
 }
 
 /**

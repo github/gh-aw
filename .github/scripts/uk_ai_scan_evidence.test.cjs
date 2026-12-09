@@ -8,7 +8,9 @@ const { collectScan, assessScans, writeScanEvidence } = require("./uk_ai_scan_ev
 const timestamp = "2026-12-01T12:00:00.000Z";
 const now = () => new Date(timestamp);
 const alert = number => ({ number, state: "open", secret: "sensitive-fixture-value" });
-const collect = (source, result) => collectScan(source, "github/gh-aw", { run: () => result, now });
+const readable = { status: 0, stdout: "HTTP/2.0 200 OK\r\n\r\n" };
+const diagnostics = { http_status: 200, availability: "available", credential_read_access: "verified" };
+const collect = (source, result) => collectScan(source, "github/gh-aw", { run: (_, args) => (args.includes("--silent") ? readable : result), now });
 const success = (source, pages) => collect(source, { status: 0, stdout: JSON.stringify(pages) });
 
 for (const source of ["code-scanning", "secret-scanning"]) {
@@ -19,6 +21,7 @@ for (const source of ["code-scanning", "secret-scanning"]) {
       status: "available",
       checked_at: timestamp,
       observed_at: timestamp,
+      diagnostics,
       count: 0,
       alert_numbers: [],
     });
@@ -64,12 +67,81 @@ test("collector requests complete pagination and captures diagnostics without pr
     now,
     run(command, args, options) {
       assert.equal(command, "gh");
-      assert.deepEqual(args, ["api", "--paginate", "--slurp", "repos/github/gh-aw/secret-scanning/alerts?state=open&per_page=100"]);
       assert.deepEqual(options.stdio, ["ignore", "pipe", "pipe"]);
       assert.ok(options.timeout > 0);
+      if (args.includes("--silent")) {
+        assert.deepEqual(args, ["api", "--include", "--silent", "repos/github/gh-aw/secret-scanning/alerts?state=open&per_page=1"]);
+        return readable;
+      }
+      assert.deepEqual(args, ["api", "--paginate", "--slurp", "repos/github/gh-aw/secret-scanning/alerts?state=open&per_page=100"]);
       return { status: 0, stdout: "[[]]" };
     },
   });
+});
+
+for (const source of ["code-scanning", "secret-scanning"]) {
+  for (const [status, access] of [
+    [401, "denied"],
+    [403, "denied"],
+    [404, "unknown"],
+    [429, "unknown"],
+    [503, "unknown"],
+  ]) {
+    test(`${source}: HTTP ${status} is redacted, incomplete and not retried`, () => {
+      let calls = 0;
+      const evidence = collectScan(source, "github/gh-aw", {
+        now,
+        run(_, args) {
+          calls++;
+          assert.ok(args.includes("--silent"));
+          return {
+            status: 1,
+            stdout: `HTTP/2.0 ${status} Error\r\nX-Sensitive: sensitive-fixture-value\r\n\r\n`,
+            stderr: "sensitive-fixture-value",
+          };
+        },
+      });
+      assert.equal(calls, 1);
+      assert.deepEqual(evidence.diagnostics, { http_status: status, availability: "unknown", credential_read_access: access });
+      assert.equal(evidence.status, "unavailable");
+      assert.equal(evidence.observed_at, null);
+      assert.ok(!("count" in evidence));
+      const assessed = assessScans([evidence], now());
+      assert.equal(assessed.status, "incomplete");
+      assert.deepEqual(assessed.sources.find(item => item.source === source).diagnostics, evidence.diagnostics);
+      assert.ok(!JSON.stringify(assessed).includes("sensitive-fixture-value"));
+    });
+  }
+}
+
+test("a missing, malformed, timed-out or failed status check never starts collection", () => {
+  for (const result of [
+    { status: 0, stdout: "" },
+    { status: 0, stdout: "sensitive-fixture-value" },
+    { status: 1, stdout: "HTTP/2.0 200 OK\r\n\r\n" },
+    { status: null, error: new Error("sensitive-fixture-value") },
+  ]) {
+    let calls = 0;
+    const evidence = collectScan("secret-scanning", "github/gh-aw", {
+      now,
+      run: () => {
+        calls++;
+        return result;
+      },
+    });
+    assert.equal(calls, 1);
+    assert.equal(evidence.status, "unavailable");
+    assert.equal(evidence.diagnostics.availability, "unknown");
+    assert.ok(!JSON.stringify(evidence).includes("sensitive-fixture-value"));
+  }
+});
+
+test("a successful status check cannot turn failed pagination into complete evidence", () => {
+  const evidence = collect("secret-scanning", { status: 1, stdout: JSON.stringify([[alert(1)]]), stderr: "sensitive-fixture-value" });
+  assert.equal(evidence.status, "partial");
+  assert.equal(evidence.observed_at, null);
+  assert.deepEqual(evidence.diagnostics, diagnostics);
+  assert.equal(assessScans([success("code-scanning", [[]]), evidence], now()).status, "incomplete");
 });
 
 const complete = () => ["code-scanning", "secret-scanning"].map(source => success(source, [[]]));

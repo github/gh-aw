@@ -249,6 +249,22 @@ export interface ModelRoutingData {
   fallbackReason?: string | null;
   /** Coding tier chosen by the fallback walk, or null on a router pick; absent on older AWF releases. */
   fallbackTier?: "standard" | "premium" | "unclassified" | "lightweight" | "none" | null;
+  /** Per-request model recovery metadata recorded by AWF when fallback switched the request away from the requested model. */
+  modelFallback?: RequestModelFallback;
+}
+
+/** Per-request model recovery metadata recorded by AWF on firewall.model_routing and firewall.token_usage events. */
+export interface RequestModelFallback {
+  /** @pattern ^[A-Za-z0-9*][A-Za-z0-9._:/*@+-]{0,127}$ */
+  model?: string;
+  /** @pattern ^[A-Za-z0-9*][A-Za-z0-9._:/*@+-]{0,127}$ */
+  fromModel?: string;
+  /** @pattern ^[A-Za-z0-9*][A-Za-z0-9._:/*@+-]{0,127}$ */
+  requestedModel?: string;
+  /** @pattern ^[A-Za-z0-9_.:-]{1,64}$ */
+  provider?: string;
+  /** @pattern ^[A-Za-z0-9_.:-]{1,64}$ */
+  reason?: string;
 }
 
 /** Measured or estimated per-pair credits recorded in a routing-learning selection receipt. */
@@ -542,6 +558,8 @@ export interface UsageReportData extends UnifiedSessionContextData {
   durationMs?: JsonValue;
   steering?: SteeringNotice;
   steeringDelivery?: SteeringDelivery;
+  /** Per-request model recovery metadata recorded by AWF when fallback switched the request away from the requested model. */
+  modelFallback?: RequestModelFallback;
   usage?: UnifiedSessionUsage | null;
 }
 

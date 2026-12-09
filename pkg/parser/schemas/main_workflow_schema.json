@@ -5640,6 +5640,18 @@
                   "default": "default",
                   "description": "Pool that receives the Work a scheduled run of this worker submits. Requires worker: true and on.schedule; the pool must be configured in aw.json work_queue.pools."
                 },
+                "backoff-size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096,
+                  "description": "Producer backoff threshold. While this workflow has at least this many pending (available or claimed) Work items it submitted in the queue, its scheduled runs produce on the schedule with twice the interval. Requires exactly one fuzzy on.schedule entry and a scheduled worker or dispatcher."
+                },
+                "backoff-step": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096,
+                  "description": "Pending Work beyond backoff-size per further doubling of the schedule interval. Requires backoff-size; without it the interval doubles once."
+                },
                 "issues": {
                   "description": "Workflow-level Issue projection setting; conflicts with aw.json work_queue.issues, which is preferred. Git remains authoritative; projection is best-effort.",
                   "oneOf": [
@@ -14894,7 +14906,7 @@
               "description": "For a literal router model value, specify at least one exact model name or gh-aw alias. Declare one list across the workflow and its imports. The engine's capabilities and models.allowed/blocked still apply."
             },
             "learning": {
-              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick, or true to enable live routing learning on eligible runs. Requires a routed main agent on Copilot, Claude or Codex. Set false to override an import or repository default without disabling routing.",
+              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick, or true to enable live routing learning on eligible runs. Requires a routed main agent on Copilot, Claude, Codex, or Pi. Set false to override an import or repository default without disabling routing.",
               "enum": ["observe", true, false]
             }
           }

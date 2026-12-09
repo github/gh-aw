@@ -17,15 +17,18 @@ func getCopilotWebSearchRemovalCodemod() Codemod {
 		Description:  "Removes tools.web-search when Copilot runs in offline BYOK mode, including SDK mode.",
 		IntroducedIn: "1.0.0",
 		Apply: func(content string, frontmatter map[string]any) (string, bool, error) {
-			return applyCopilotWebToolRemoval(content, frontmatter, "", "web-search")
+			return applyCopilotWebToolRemoval(content, frontmatter, "", "web-search", false)
 		},
 		ApplyWithContext: func(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
-			return applyCopilotWebToolRemoval(content, frontmatter, filePath, "web-search")
+			return applyCopilotWebToolRemoval(content, frontmatter, filePath, "web-search", false)
+		},
+		ApplyWithContextAndOptions: func(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
+			return applyCopilotWebToolRemoval(content, frontmatter, filePath, "web-search", readOnly)
 		},
 	}
 }
 
-func applyCopilotWebToolRemoval(content string, frontmatter map[string]any, filePath, tool string) (string, bool, error) {
+func applyCopilotWebToolRemoval(content string, frontmatter map[string]any, filePath, tool string, readOnly bool) (string, bool, error) {
 	tools, ok := frontmatter["tools"].(map[string]any)
 	if !ok {
 		return content, false, nil
@@ -43,6 +46,7 @@ func applyCopilotWebToolRemoval(content string, frontmatter map[string]any, file
 	}
 
 	compiler := workflow.NewCompiler()
+	compiler.SetReadOnly(readOnly)
 	var engineConfig *workflow.EngineConfig
 	if filePath != "" {
 		resolvedConfig, err := compiler.ResolveEffectiveEngineConfig(content, filePath)
