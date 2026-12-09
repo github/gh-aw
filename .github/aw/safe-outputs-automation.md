@@ -311,9 +311,11 @@ or unavailable status from Backlog. See the
       allowed-workflows: [ci.yml]     # Required: workflow filenames eligible for approval (no paths)
       allowed-repos: [org/fork]       # Optional: fork repositories allowed for approval (default: current repository only)
       allowed-pull-requests: ["123"]  # Optional: restrict to specific PR numbers
-      protected-files: { exclude: [AGENTS.md] }  # Optional: object form only; default protected set blocks approval
+      protected-files: { exclude: [] }  # Optional: object form only; retain the default protected set
       github-token: ${{ secrets.APPROVE_WORKFLOW_RUN_TOKEN }}  # Required: external token/app (github.token cannot approve runs requiring approval)
   ```
+
+  Nonempty `protected-files.exclude` entries are an explicit security opt-out: matching files no longer block approval when changed. Keep exclusions empty to retain protection for agent instructions such as `AGENTS.md`.
 
   Requires `actions: write` (added automatically) plus an external `github-token` or `github-app` — the default `github.token` is not permitted to approve workflow runs requiring approval.
 - `noop:` - Log completion message for transparency (auto-enabled)

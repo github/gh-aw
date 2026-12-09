@@ -38,7 +38,7 @@ Configure update, label, milestone, project, release, and upload safe outputs. K
       target-repo: "owner/repo"       # Optional: cross-repository
   ```
 
-  Operation types: `replace` (default), `append`, `prepend`, `replace-island` (update a run-specific section).
+  Operation types: `replace` (default), `append`, `prepend`, `replace-island` (update a workflow-specific section keyed by `GH_AW_WORKFLOW_ID`; later runs of the same workflow replace that section rather than create separate per-run sections).
 - `merge-pull-request:` - Merge pull requests under configured policy gates (experimental)
 
   ```yaml
