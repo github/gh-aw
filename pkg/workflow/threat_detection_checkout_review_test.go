@@ -180,5 +180,6 @@ func TestDetectionCheckoutStepIDsAreStableAcrossSections(t *testing.T) {
 	require.Contains(t, prepared[1], "id: gh-aw-captured-checkout-1")
 	require.Contains(t, prepared[2], "id: existing")
 	require.NoError(t, prepareDetectionCheckoutStepIDs(data))
-	require.Equal(t, prepared, []string{data.PreSteps, data.CustomSteps, data.PreAgentSteps})
+	repeated := []string{data.PreSteps, data.CustomSteps, data.PreAgentSteps}
+	require.Equal(t, prepared, repeated)
 }

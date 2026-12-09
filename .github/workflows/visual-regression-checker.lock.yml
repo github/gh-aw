@@ -664,7 +664,8 @@ jobs:
         with:
           name: activation
           path: /tmp/gh-aw
-      - name: Checkout repository
+      - id: gh-aw-captured-checkout-0
+        name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -675,7 +676,8 @@ jobs:
           cache: 'npm'
           cache-dependency-path: 'docs/package-lock.json'
           package-manager-cache: false
-      - name: Checkout agentics workflows
+      - id: gh-aw-captured-checkout-1
+        name: Checkout agentics workflows
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .agentics
@@ -1060,10 +1062,12 @@ jobs:
         id: capture_checkout_state
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
+          GH_AW_CHECKOUT_STATE_0_OUTCOME: "${{ steps.gh-aw-captured-checkout-0.outcome }}"
           GH_AW_CHECKOUT_STATE_0_KEY: "checkout_0"
           GH_AW_CHECKOUT_STATE_0_REPOSITORY: "${{ github.repository }}"
           GH_AW_CHECKOUT_STATE_0_PATH: ""
           GH_AW_CHECKOUT_STATE_0_DYNAMIC: ""
+          GH_AW_CHECKOUT_STATE_1_OUTCOME: "${{ steps.gh-aw-captured-checkout-1.outcome }}"
           GH_AW_CHECKOUT_STATE_1_KEY: "checkout_1"
           GH_AW_CHECKOUT_STATE_1_REPOSITORY: "githubnext/agentics"
           GH_AW_CHECKOUT_STATE_1_PATH: ".agentics"

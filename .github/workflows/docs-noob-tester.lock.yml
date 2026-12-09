@@ -760,15 +760,14 @@ jobs:
         env:
           GH_AW_SKILL_DIR: ".github/skills"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
-      - name: Install AWF binary for sandboxed run steps
+      - env:
+          BASH_ENV: ""
+          GLIBC_TUNABLES: ""
+          LD_AUDIT: ""
+          LD_LIBRARY_PATH: ""
+          LD_PRELOAD: ""
         if: always()
-        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
-        env:
-          BASH_ENV: ''
-          GLIBC_TUNABLES: ''
-          LD_AUDIT: ''
-          LD_LIBRARY_PATH: ''
-          LD_PRELOAD: ''
+        name: Install AWF binary for sandboxed run steps
         run: |
           export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
           test ! -e "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
@@ -776,7 +775,9 @@ jobs:
           umask 077
           mkdir "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
           /bin/bash -p "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.24 --rootless --sandboxed-run
-      - name: Checkout agentics workflows
+        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
+      - id: gh-aw-captured-checkout-0
+        name: Checkout agentics workflows
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .agentics
@@ -1149,6 +1150,7 @@ jobs:
           GH_AW_CHECKOUT_STATE_0_REPOSITORY: "${{ github.repository }}"
           GH_AW_CHECKOUT_STATE_0_PATH: ""
           GH_AW_CHECKOUT_STATE_0_DYNAMIC: ""
+          GH_AW_CHECKOUT_STATE_1_OUTCOME: "${{ steps.gh-aw-captured-checkout-0.outcome }}"
           GH_AW_CHECKOUT_STATE_1_KEY: "checkout_1"
           GH_AW_CHECKOUT_STATE_1_REPOSITORY: "githubnext/agentics"
           GH_AW_CHECKOUT_STATE_1_PATH: ".agentics"
