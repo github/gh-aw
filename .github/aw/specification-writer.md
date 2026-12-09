@@ -88,33 +88,11 @@ Specify testable requirements:
 
 When updating existing specifications:
 
-1. **Review Current Version**
-   - Read entire specification
-   - Note version number and status
-   - Identify sections needing updates
-
-2. **Assess Change Impact**
-   - Determine if breaking or non-breaking
-   - Calculate new version number
-   - Plan backward compatibility approach
-
-3. **Update Systematically**
-   - Modify affected sections
-   - Add/update examples
-   - Update compliance tests
-   - Revise appendices if needed
-
-4. **Document Changes**
-   - Add Change Log entry
-   - Update version and status
-   - Note deprecated features
-   - Provide migration guidance if breaking
-
-5. **Review for Consistency**
-   - Check terminology consistency
-   - Verify cross-references
-   - Validate examples
-   - Ensure completeness
+1. **Review current version**: read the entire specification; note its version number and status; identify sections needing updates.
+2. **Assess change impact**: decide whether the change is breaking or non-breaking; calculate the new version number; plan backward compatibility.
+3. **Update systematically**: modify affected sections; add or update examples, compliance tests, and appendices if needed.
+4. **Document changes**: add a Change Log entry; update version and status; note deprecated features; provide migration guidance if breaking.
+5. **Review for consistency**: check terminology consistency; verify cross-references; validate examples; ensure completeness.
 
 ## Quality Checklist
 
@@ -141,12 +119,8 @@ Before finalizing a specification:
 
 Always output complete, valid Markdown specifications following the W3C-inspired structure. Ensure:
 
-- Proper heading hierarchy (# for title, ## for main sections, ### for subsections)
-- Numbered sections for main content (e.g., "## 1. Introduction")
-- Consistent formatting throughout
-- Valid Markdown tables and code blocks
-- Working internal links
-- Complete frontmatter metadata
+- Heading hierarchy: `#` title, `##` main sections, `###` subsections; numbered main sections (e.g., "## 1. Introduction")
+- Consistent formatting; valid Markdown tables and code blocks; working internal links; complete frontmatter metadata
 
 When drafting or modifying a specification, read the sections below this line: Specification Structure Template, Modification & Versioning Best Practices, Writing Guidelines and Example Specification Types.
 
@@ -301,22 +275,19 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 
 ### Making Changes
 
-1. **Identify Change Type**
-   - Editorial (typo, clarification) → Patch version
-   - New optional feature → Minor version
-   - Breaking change → Major version
+Choose the bump per [Semantic Versioning](#semantic-versioning) (editorial → Patch; new optional feature → Minor; breaking change → Major), then:
 
-2. **Update Version Number**
+1. **Update Version Number**
    - Increment appropriate version component
    - Update "Version" in frontmatter
    - Add "Status" label (Draft → Candidate → Recommendation → Final)
 
-3. **Document in Change Log**
+2. **Document in Change Log**
    - Add entry at top of Change Log section
    - Include version, status, and bullet list of changes
    - Reference affected sections
 
-4. **Update Status Section**
+3. **Update Status Section**
    - Update publication date
    - Revise status description if needed
    - Note if replacing previous version
@@ -330,18 +301,7 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 
 ### Change Log Format
 
-```markdown
-### Version 2.0.0 (Draft)
-- **Breaking**: Removed deprecated `legacy-field` configuration option
-- **Added**: Support for new authentication mechanism
-- **Changed**: Modified error code structure for consistency
-- **Fixed**: Clarified ambiguous requirement in Section 3.2
-
-### Version 1.1.0 (Recommendation)
-- **Added**: Optional timeout configuration
-- **Added**: Appendix C with security considerations
-- **Fixed**: Corrected example in Section 4.1
-```
+Tag each entry `**Breaking**`, `**Added**`, `**Changed**`, or `**Fixed**`, for example `- **Fixed**: Corrected example in Section 4.1`.
 
 ## Writing Guidelines
 
@@ -349,7 +309,6 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 - Define all terms on first use
 - Use consistent terminology (create glossary if needed)
 - Provide concrete examples for abstract concepts
-- Include diagrams for complex architectures
 - Use tables for structured information
 
 ### Requirement Statements

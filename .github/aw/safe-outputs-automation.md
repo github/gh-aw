@@ -172,7 +172,7 @@ or unavailable status from Backlog. See the
   ```yaml
   safe-outputs:
     create-code-scanning-alert:
-      max: 50                         # Optional: max findings (default: unlimited)
+      max: 50                         # Optional: max findings (default: 40 when unset)
       driver: "Custom Scanner"        # Optional: SARIF tool.driver.name (default: "GitHub Agentic Workflows Security Scanner")
       github-token: ${{ secrets.MY_TOKEN }}  # Optional: override token for security-events:write
       target-repo: "owner/repo"       # Optional: cross-repository
@@ -214,6 +214,8 @@ or unavailable status from Backlog. See the
   ```
 
   Requires PAT as `COPILOT_GITHUB_TOKEN`.
+
+  `create-agent-task` is a deprecated alias of this key; use `create-agent-session` in new workflows.
 - `assign-to-agent:` - Assign Copilot coding agent to issues
 
   ```yaml
@@ -309,9 +311,11 @@ or unavailable status from Backlog. See the
       allowed-workflows: [ci.yml]     # Required: workflow filenames eligible for approval (no paths)
       allowed-repos: [org/fork]       # Optional: fork repositories allowed for approval (default: current repository only)
       allowed-pull-requests: ["123"]  # Optional: restrict to specific PR numbers
-      protected-files: blocked        # Optional: "blocked" (default), "fallback-to-issue", or "allowed"
+      protected-files: { exclude: [] }  # Optional: object form only; retain the default protected set
       github-token: ${{ secrets.APPROVE_WORKFLOW_RUN_TOKEN }}  # Required: external token/app (github.token cannot approve runs requiring approval)
   ```
+
+  Nonempty `protected-files.exclude` entries are an explicit security opt-out: matching files no longer block approval when changed. Keep exclusions empty to retain protection for agent instructions such as `AGENTS.md`.
 
   Requires `actions: write` (added automatically) plus an external `github-token` or `github-app` — the default `github.token` is not permitted to approve workflow runs requiring approval.
 - `noop:` - Log completion message for transparency (auto-enabled)

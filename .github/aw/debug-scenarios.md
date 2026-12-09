@@ -30,8 +30,8 @@ Resolve every link at the guidance repository/ref, not the target workflow's ref
 
 ## Test Workflow Changes
 
-Recommend `gh aw compile WORKFLOW --dry-run` as the first test of workflow changes,
-following the [compilation guide](debug-compilation.md). Inspect the emitted
+Recommend `gh aw compile WORKFLOW --dry-run` first; see the
+[compilation guide](debug-compilation.md). Inspect the emitted
 diagnostic lock and actual checks before considering a live test.
 Compilation does not execute the workflow or authorize dispatch. A permitted
 live dry-run test still needs the exact reviewed, published dry-run source/lock revision

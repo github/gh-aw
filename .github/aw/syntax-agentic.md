@@ -44,7 +44,7 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
   - **`max-runs-per-window:`** - Maximum runs allowed per user per time window (required, integer 1-10)
   - **`window:`** - Time window in minutes (integer 1-180, default: 60)
   - **`events:`** - Event types to apply rate limiting to (array; if omitted, applies to all programmatic events)
-    - Available: `workflow_dispatch`, `issue_comment`, `pull_request_review`, `pull_request_review_comment`, `issues`, `pull_request`, `discussion_comment`, `discussion`
+    - Available: `workflow_dispatch`, `issue_comment`, `pull_request_review`, `pull_request_review_comment`, `issues`, `pull_request`, `discussion_comment`, `discussion`, `repository_dispatch`
   - **`ignored-roles:`** - Roles exempt from rate limiting (array of `admin`, `maintain`, `write`, `triage`, `read`; default: `[admin, maintain, write]`). Set to `[]` to apply to all users.
   - Example:
 
@@ -55,7 +55,7 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
       ignored-roles: [admin, maintain]
     ```
 
-- **`check-for-updates:`** - Whether the activation job checks that the compiled `gh-aw` version is still supported (boolean, default `true`). When `true`, blocked versions fail fast and below-recommended versions warn. Set `false` only for isolated environments (compiler then warns at compile time).
+- **`check-for-updates:`** - Whether the activation job checks that the compiled `gh-aw` version is still supported (boolean, default `true`). When `true`, blocked versions fail fast and below-recommended versions warn. Set `false` only for isolated environments. It is a compile error in strict mode (the default); it warns only when `strict: false`.
 
 - **`features:`** - Feature flags for experimental or optional features (object)
   - Each flag is a key-value pair; boolean flags (`true`/`false`) or string values are accepted
@@ -68,6 +68,9 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
     - `integrity-reactions: true` - Enable reaction-based integrity promotion/demotion. Maintainers can use 👍/❤️ reactions to promote content to `approved` and 👎/😕 to demote it to `none`. Compiler automatically enables `cli-proxy`. Requires `tools.github.min-integrity` to be set and MCPG >= v0.2.18. Defaults: endorsement reactions THUMBS_UP/HEART, disapproval reactions THUMBS_DOWN/CONFUSED, endorser-min-integrity: approved, disapproval-integrity: none.
     - `dangerously-disable-sandbox-agent: true` - Required when `sandbox.agent: false` is set. This opt-out is rejected in strict mode.
     - `dangerously-allow-pull-request-target-forks-all: true` - Lets strict mode accept `on.pull_request_target.forks: ["*"]`; the warning remains. Must be in the main workflow's top-level `features:` (imported features do not count). See [triggers.md](triggers.md).
+    - `system-prompt: eager|lazy` - Experimental AW system prompt mode (`eager` is the default). A GitHub Actions expression can select the mode at runtime.
+    - `intentional-failure: true` - Marks a workflow expected to fail (for example, guardrail stress tests); it is excluded from fleet-health and prod-main success-rate rollups.
+    - `dangerously-allow-roles-read-and-pull-request-target: true` - Suppresses the non-strict warning for `pull_request_target` combined with `on.roles` containing `read` or `all`. Strict mode still rejects this configuration. Set only on explicit user request.
 
 - **`experiments:`** - A/B testing experiments for balanced variant selection (object)
   - Maps experiment names to variant lists (bare array) or full config objects
@@ -164,6 +167,7 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
 
 - **`observability:`** - Workflow observability and telemetry configuration (object)
   - **`otlp:`** - Export OpenTelemetry spans to any OTLP-compatible backend (Honeycomb, Grafana Tempo, Sentry, etc.) (object), or set `false` in the main workflow to omit compiler-managed OTLP endpoint and credential variables, including settings from imports. Recompile after opting out; see the [OpenTelemetry reference](https://github.github.com/gh-aw/reference/open-telemetry/).
+    - `workload-identity:` - Exchange the GitHub Actions OIDC token for a cloud token before OTLP export. `provider: azure` requires `azure-tenant-id` and `azure-client-id` (optional `azure-cloud`: `public`, `usgovernment`, or `china`); `provider: google` takes `audience` (Workload Identity Provider resource name) and optional `service-account`.
     - `endpoint:` - OTLP collector URL string, a `{url, headers}` object, or an array of them for concurrent multi-endpoint export. Static hostnames are added to the AWF firewall allowlist automatically. Supports GitHub Actions expressions.
     - `github-app:` - Optional runtime auth configuration.
       - Preferred: provide GitHub App credentials (`app-id`/`client-id` + `private-key`) to mint a token with `actions/create-github-app-token` before `actions/setup`.
@@ -263,7 +267,7 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
 - **`engine:`** - AI processor configuration (string or object: `id`, `model`, `permission-mode`, `agent`, `max-continuations`, `driver`, `copilot-sdk`, `auth`, and more). See [syntax-engine.md](syntax-engine.md) for the full field reference, per-engine support notes, and inline driver examples.
 
 - **`network:`** - Network access control for AI engines (top-level field)
-  - String format: `"defaults"` (curated allow-list of development domains)
+  - String format: `"defaults"` (basic infrastructure only: certificate validation, JSON schema, and stock Ubuntu archive/keyserver hosts; add ecosystem identifiers from [network.md](network.md) for package registries)
   - Empty object format: `{}` (no network access)
   - Object format for custom permissions:
 
@@ -306,7 +310,7 @@ See [syntax.md](syntax.md) for the schema index and [syntax-engine.md](syntax-en
     strict: false
     ```
 
-  - **`sandbox.agent.runtime`** (string) selects the sandbox security and topology profile: `docker` (default: rootless AWF with network isolation), `docker-sudo-iptables` (privileged AWF with legacy iptables networking and host/service access), or `cloud-hypervisor` (preview KVM runtime). Omitting the field is equivalent to `docker`. Cloud Hypervisor is incompatible with `runner.topology: arc-dind`.
+  - **`sandbox.agent.runtime`** (string) selects the sandbox security and topology profile: `docker` (default: rootless AWF with network isolation), `docker-sudo-iptables` (privileged AWF with legacy iptables networking and host/service access), `cloud-hypervisor` (preview KVM runtime), or `nvx` (preview NVX microVM with fail-closed secure defaults). Omitting the field is equivalent to `docker`. Cloud Hypervisor is incompatible with `runner.topology: arc-dind`.
   - **`sandbox.agent.allow-host-ports`** (array of integers) additional host TCP ports the agent may connect to. Requires `runtime: docker-sudo-iptables`. Ports published by `services:` are reached via `--allow-host-service-ports` instead; use this only for host daemons not declared there. There is no `sandbox.agent.legacy-security` field — that mode was replaced by `runtime: docker-sudo-iptables`.
   - **Strict mode**: `sandbox.agent` blocks without an explicit `id: awf` are rejected in strict mode. Any non-nil, non-disabled agent config without `id`/`type` defaults to AWF at runtime.
 

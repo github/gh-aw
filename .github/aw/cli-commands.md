@@ -142,6 +142,8 @@ gh aw compile --purge             # Remove orphaned .lock.yml files
 gh aw compile --approve           # Approve new secrets / action changes
 gh aw compile --no-lint           # Disable default built-in AST lint (rejected with --dry-run)
 gh aw compile --actions-lock      # Run `gh actions-lock --no-narrow` after a successful compile (rejected with --dry-run)
+gh aw compile --no-emit           # Validate without generating lock files
+gh aw compile --schedule-seed github/gh-aw  # Seed fuzzy schedules with owner/repo; bypasses git remote detection
 ```
 
 See the [`compile` rules](#gh-aw-compile-rules).
@@ -227,7 +229,10 @@ Display workflow health metrics, success rates, and revision-aware failure clust
 
 Omit the workflow name for a compact default-branch fleet report. In MCP `health`,
 omit `workflow_name` for the same scope; pass `next_action.checkpoint` as `resume`
-in the same session when `next_action.type` is `resume`.
+in the same session when `next_action.type` is `resume`. Use `--feature NAME[=VALUE]`
+(repeatable, all must match; for example `--feature system-prompt=lazy`) to limit the
+fleet to workflows whose source declares `features.NAME`. `--feature`, `--checkpoint`,
+and `--full` require omitting the workflow name.
 
 ```bash
 gh aw health                                 # Default-branch fleet report

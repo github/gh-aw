@@ -23,7 +23,8 @@ retrieval does not. Load the matching [trigger](#trigger-mapping),
 | "when someone opens a PR" | `on: pull_request:` with `types: [opened]` |
 | "when a PR is updated" | `on: pull_request:` with `types: [opened, synchronize]` |
 | "every morning", "daily" | fuzzy schedule shorthand `on: schedule: daily on weekdays` (compiler expands to cron) |
-| "every Monday", "weekly" | fuzzy schedule shorthand `on: schedule: weekly` (compiler expands to cron) |
+| "every Monday" | fuzzy schedule shorthand `on: schedule: weekly on monday` (compiler expands to cron) |
+| "weekly" | fuzzy schedule shorthand `on: schedule: weekly` (compiler scatters the day and time) |
 | "when I say /review" | `on: slash_command:` with `name: review` (or requested command) |
 | "when an issue is labeled bug" | `on: issues:` with `types: [labeled]` and label filter guidance |
 | "run when label ai-review is added" | `on: label_command:` with `name`/`names`, optional event scoping, and label-as-command semantics |
