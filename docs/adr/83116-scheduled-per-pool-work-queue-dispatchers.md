@@ -68,7 +68,7 @@ Dispatch moved out of `agentics-maintenance.yml`. Every pool, including the impl
 - Maintenance jobs no longer need to tell their cron apart from dispatcher crons, so the non-coinciding cron search, salted re-scattering, and per-cron `if:` gates are gone. Fuzzy frequencies are scattered from each workflow's own ID.
 - The dispatcher's `actions: write` and `contents: write` live in a workflow that does nothing else, and dispatch keeps running while maintenance is disabled.
 - Pool names name files, so they must be unique ignoring case. Compilation deletes the generated workflow of a removed pool and fails rather than overwrite a `wq-<pool>.yml` it did not generate or write one whose name differs from another file only in case. A compile with failing workflows leaves dispatcher workflows unchanged, since their policy may be incomplete.
-- The `dispatch` job keeps the runner it had in maintenance, `maintenance.runs_on`, and is subject to `require_self_hosted_runners`.
+- The `dispatch` job runs on `work_queue.runs_on`, else the runner it had in maintenance, `maintenance.runs_on`, and is subject to `require_self_hosted_runners`. `work_queue.runs_on` selects a runner while maintenance is disabled.
 
 ---
 

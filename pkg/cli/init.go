@@ -276,14 +276,25 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 	var workflowDataList []*workflow.WorkflowData
 	// Dispatcher workflows derive from the compiled queue policy; any workflow that fails to
 	// parse or prepare it may be a queue participant, so existing dispatchers stay untouched.
+	// Markdown without frontmatter, shared components and redirect stubs are not workflows,
+	// as in directory compilation.
 	queuePolicyReady := true
+	if withFrontmatter, err := filterMarkdownFilesWithFrontmatter(files); err != nil {
+		initLog.Printf("Cannot filter workflow files: %v", err)
+		queuePolicyReady = false
+	} else {
+		files = withFrontmatter
+	}
 	for _, file := range files {
 		initLog.Printf("Parsing workflow: %s", file)
+		setWorkflowFileContext(compiler, file)
 		workflowData, err := compiler.ParseWorkflowFile(file)
 		if err != nil {
 			// Ignore parse errors - workflows might be incomplete during init
 			initLog.Printf("Skipping workflow %s due to parse error: %v", file, err)
-			queuePolicyReady = false
+			if !errors.As(err, new(*workflow.SharedWorkflowError)) && !errors.As(err, new(*workflow.RedirectOnlyWorkflowError)) {
+				queuePolicyReady = false
+			}
 			continue
 		}
 		if err := compiler.PrepareWorkQueuePolicy(workflowData, file); err != nil {

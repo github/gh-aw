@@ -232,6 +232,30 @@ func TestWorkQueueDispatcherWorkflowRunner(t *testing.T) {
 	t.Setenv("GH_AW_REQUIRE_SELF_HOSTED_RUNNERS", "true")
 	err := generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: workQueue}, policy)
 	require.ErrorContains(t, err, "without selecting a self-hosted runner", "the environment policy applies too")
+
+	for name, test := range map[string]struct {
+		awJSON string
+		want   any
+	}{
+		"work_queue.runs_on with maintenance disabled": {
+			awJSON: `{"maintenance":false,"require_self_hosted_runners":true,"work_queue":{"runs_on":["self-hosted","linux"],"pools":{"reports":{}}}}`,
+			want:   []any{"self-hosted", "linux"},
+		},
+		"work_queue.runs_on overrides maintenance.runs_on": {
+			awJSON: `{"maintenance":{"runs_on":"ubuntu-latest"},"work_queue":{"runs_on":"self-hosted","pools":{"reports":{}}}}`,
+			want:   "self-hosted",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gitRoot := t.TempDir()
+			writeAWJSON(t, gitRoot, test.awJSON)
+			config, err := LoadRepoConfig(gitRoot)
+			require.NoError(t, err, "aw.json accepts work_queue.runs_on")
+			directory := t.TempDir()
+			require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, config, policy))
+			require.Equal(t, test.want, runsOn(t, directory))
+		})
+	}
 }
 
 func TestWorkQueueDispatcherRepoConfigValidation(t *testing.T) {

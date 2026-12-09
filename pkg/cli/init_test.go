@@ -550,7 +550,11 @@ func TestEnsureMaintenanceWorkflowReconcilesWorkQueueDispatchers(t *testing.T) {
 		}
 	}
 	write("aw.json", `{"work_queue":{"pools":{"reports":{"frequency":"daily"}}}}`)
-	write("worker.md", "---\non:\n  workflow_dispatch:\ntools:\n  work-queue:\n    worker: true\n---\nRun the assignment.\n")
+	// A fuzzy schedule needs the workflow identifier; shared components and Markdown without
+	// frontmatter are not workflows. None of them may block reconciliation.
+	write("worker.md", "---\non:\n  schedule: daily\n  workflow_dispatch:\ntools:\n  work-queue:\n    worker: true\n---\nRun the assignment.\n")
+	write("shared.md", "---\ntools:\n  github:\n    toolsets: [issues]\n---\nShared instructions.\n")
+	write("notes.md", "# Notes\n\nNot a workflow.\n")
 
 	if err := ensureMaintenanceWorkflow(context.Background(), false); err != nil {
 		t.Fatalf("ensureMaintenanceWorkflow returned error: %v", err)

@@ -98,8 +98,8 @@ type GenerateWorkQueueDispatcherWorkflowsOptions struct {
 }
 
 // GenerateWorkQueueDispatcherWorkflows writes one wq-<pool>.yml workflow per work-queue pool,
-// each on the pool's own schedule and on the maintenance.runs_on runner, and removes generated
-// dispatcher workflows of pools that no longer exist. A wq-<pool>.yml that gh-aw did not
+// each on the pool's own schedule and on the runner workQueueDispatcherRunsOn selects, and
+// removes generated dispatcher workflows of pools that no longer exist. A wq-<pool>.yml that gh-aw did not
 // generate is never touched; one that a pool would overwrite, a file whose name differs from
 // a dispatcher's only in case, or a hosted runner under a self-hosted runner policy fails
 // generation before any file changes.
@@ -115,14 +115,11 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 		if err != nil {
 			return fmt.Errorf("%w: %w", ErrWorkQueueDispatcherWorkflow, err)
 		}
-		var runsOn RunsOnValue
-		if opts.RepoConfig != nil {
-			requireSelfHosted = requireSelfHosted || opts.RepoConfig.RequireSelfHostedRunners
-			if opts.RepoConfig.Maintenance != nil {
-				runsOn = opts.RepoConfig.Maintenance.RunsOn
-			}
+		runsOn, err := workQueueDispatcherRunsOn(opts.RepoConfig)
+		if err != nil {
+			return fmt.Errorf("%w: %s %w", ErrWorkQueueDispatcherWorkflow, RepoConfigFileName, err)
 		}
-		requireSelfHosted = requireSelfHosted || opts.RequireSelfHostedRunners
+		requireSelfHosted = requireSelfHosted || opts.RequireSelfHostedRunners || (opts.RepoConfig != nil && opts.RepoConfig.RequireSelfHostedRunners)
 		var resolver SHAResolver
 		for _, data := range opts.WorkflowDataList {
 			if data != nil && data.ActionResolver != nil {
@@ -134,7 +131,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			actionMode:     opts.ActionMode,
 			setupActionRef: ResolveSetupActionReference(ctx, opts.ActionMode, opts.Version, opts.ActionTag, resolver),
 			resolver:       resolver,
-			runsOn:         FormatRunsOn(runsOn, "ubuntu-slim"),
+			runsOn:         runsOn,
 			logo:           shouldIncludeLockFileLogo(opts.RepoConfig, opts.NoLogo),
 			policy:         policy,
 			issues:         WorkQueueIssueMirroringEnabled(opts.WorkflowDataList),
@@ -162,7 +159,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 					return fmt.Errorf("%w: %s: self-hosted runner policy could not inspect workflow: %w", ErrWorkQueueDispatcherWorkflow, file, err)
 				}
 				if err := validateSelfHostedRunners(parsed); err != nil {
-					return fmt.Errorf("%w: %s: %w; set maintenance.runs_on in %s", ErrWorkQueueDispatcherWorkflow, file, err, RepoConfigFileName)
+					return fmt.Errorf("%w: %s: %w; set work_queue.runs_on in %s", ErrWorkQueueDispatcherWorkflow, file, err, RepoConfigFileName)
 				}
 			}
 			contents[file] = content
@@ -221,6 +218,28 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 		workQueueDispatcherWorkflowLog.Printf("Removed stale work queue dispatcher workflow: %s", path)
 	}
 	return nil
+}
+
+// workQueueDispatcherRunsOn returns the runs-on value of the dispatch job: work_queue.runs_on,
+// else maintenance.runs_on, else ubuntu-slim. work_queue.runs_on is the only choice while
+// maintenance is disabled.
+func workQueueDispatcherRunsOn(repoConfig *RepoConfig) (string, error) {
+	const defaultRunsOn = "ubuntu-slim"
+	if repoConfig == nil {
+		return defaultRunsOn, nil
+	}
+	var section struct {
+		RunsOn RunsOnValue `json:"runs_on"`
+	}
+	if len(repoConfig.WorkQueue) > 0 {
+		if err := json.Unmarshal(repoConfig.WorkQueue, &section); err != nil {
+			return "", fmt.Errorf("work_queue.runs_on: %w", err)
+		}
+	}
+	if len(section.RunsOn) == 0 && repoConfig.Maintenance != nil {
+		section.RunsOn = repoConfig.Maintenance.RunsOn
+	}
+	return FormatRunsOn(section.RunsOn, defaultRunsOn), nil
 }
 
 // isGeneratedWorkQueueDispatcherWorkflow reports whether the first line of path carries the
