@@ -506,8 +506,7 @@ function runProcess({
       // Guards against overlapping polls when `shouldTerminate` is asynchronous.
       let guardCheckInFlight = false;
       runtimeGuardTimer = setInterval(async () => {
-        if (settled || guardCheckInFlight) return;
-        if (runtimeGuardFired) return;
+        if (settled || guardCheckInFlight || runtimeGuardFired || watchdogSentSigtermAt > 0) return;
         guardCheckInFlight = true;
         /** @type {boolean | { terminate: boolean, reason?: string }} */
         let decision = false;
@@ -518,7 +517,7 @@ function runProcess({
         } finally {
           guardCheckInFlight = false;
         }
-        if (settled || runtimeGuardFired) return;
+        if (settled || runtimeGuardFired || watchdogSentSigtermAt > 0) return;
         const terminate = typeof decision === "boolean" ? decision : !!decision && decision.terminate === true;
         if (!terminate) return;
         runtimeGuardFired = true;

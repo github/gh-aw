@@ -764,7 +764,20 @@ async function main() {
       };
     },
     handleFailure: async ({ attempt, result }) => {
+      const classifierOutput = claudeFailureEvidence(result.output);
+      const platformClasses = {
+        content_filter: isGitHubProviderCybersecurityPolicyRejection(result.output, process.env.GH_AW_LLM_PROVIDER, "claude"),
+        overloaded_error: isOverloadedError(classifierOutput),
+        rate_limit_error: isRateLimitError(classifierOutput),
+        authentication_failed: isAuthenticationFailedError(classifierOutput),
+        transient_error: isHTMLResponseError(classifierOutput),
+        invalid_model: isInvalidModelError(classifierOutput),
+        connection_refused: isConnectionRefusedError(classifierOutput),
+      };
       if (result.runtimeGuardFired && softTimeoutGuard) {
+        if (Object.values(platformClasses).some(Boolean)) {
+          recordFailureClasses(result, { runtime_guard: true, ...platformClasses });
+        }
         emitSoftTimeoutSignal(softTimeoutGuard, "during execution", "Claude harness", log);
         return { action: "stop" };
       }
@@ -772,17 +785,18 @@ async function main() {
         log("post-result watchdog stopped an idle process after terminal safe-output — treating as success");
         return { action: "stop", exitCode: 0 };
       }
-      const classifierOutput = claudeFailureEvidence(result.output);
-      const isCybersecurityPolicyRejection = isGitHubProviderCybersecurityPolicyRejection(result.output, process.env.GH_AW_LLM_PROVIDER, "claude");
-      const isOverloaded = isOverloadedError(classifierOutput);
-      const isRateLimit = isRateLimitError(classifierOutput);
-      const isAuthenticationFailed = isAuthenticationFailedError(classifierOutput);
-      const isTransientHTMLResponse = isHTMLResponseError(classifierOutput);
+      const {
+        content_filter: isCybersecurityPolicyRejection,
+        overloaded_error: isOverloaded,
+        rate_limit_error: isRateLimit,
+        authentication_failed: isAuthenticationFailed,
+        transient_error: isTransientHTMLResponse,
+        invalid_model: isInvalidModel,
+        connection_refused: isConnectionRefused,
+      } = platformClasses;
       const isMaxTurns = isMaxTurnsExit(classifierOutput);
       const isNoDeferredMarker = isNoDeferredMarkerError(classifierOutput);
-      const isInvalidModel = isInvalidModelError(classifierOutput);
       const isInvalidJsonBody = isInvalidJsonBodyError(classifierOutput);
-      const isConnectionRefused = isConnectionRefusedError(classifierOutput);
       // Accumulate across attempts of the same session: once an assistant response has been
       // observed, it stays true for the remainder of this session's --continue attempts, even
       // if a later attempt's own output contains nothing but startup/transport errors.
@@ -792,16 +806,10 @@ async function main() {
       const hasNumerousPermissionDenied = permissionDeniedCount >= 3;
       const crashSignalName = crashSignalNameForExitCode(result.exitCode);
       recordFailureClasses(result, {
-        content_filter: isCybersecurityPolicyRejection,
-        overloaded_error: isOverloaded,
-        rate_limit_error: isRateLimit,
-        authentication_failed: isAuthenticationFailed,
-        transient_error: isTransientHTMLResponse,
+        ...platformClasses,
         max_turns: isMaxTurns,
         no_deferred_marker: isNoDeferredMarker,
-        invalid_model: isInvalidModel,
         invalid_json_body: isInvalidJsonBody,
-        connection_refused: isConnectionRefused,
         permission_denied: hasNumerousPermissionDenied,
         sandbox_runtime_crash: !!crashSignalName,
         cancelled_or_timed_out: isSignalTerminationExitCode(result.exitCode),

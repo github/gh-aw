@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.19.2"
+version: "2.19.3"
 status: Draft
-publication_date: "2026-12-08"
+publication_date: "2026-12-09"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.19.2<br>
+**Version**: 2.19.3<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-08<br>
+**Publication Date**: 2026-12-09<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -1448,7 +1448,10 @@ with no validation errors and no incomplete report, and threat detection, if it
 ran, reached a clean result. Rules apply in order:
 
 1. `skip` with `cancelled` when the agent job, its final harness attempt, or the
-   `safe_outputs` job was cancelled, including an attempt classed as cancelled or timed out.
+   `safe_outputs` job was cancelled, or when the final harness attempt was classed
+   as `cancelled`, or as `cancelled_or_timed_out` without confirmed agent
+   time-budget expiry (`agent_time_limit_exceeded`). Explicit cancellations remain
+   authoritative even when `agent_time_limit_exceeded` is also present.
 2. For a run whose agent phase did not succeed, `skip` with `infrastructure` for platform
    failures: startup failures, interrupted harness attempts, crash signals, engine
    outages and timeouts, a safe-output gateway that registered no tools,
@@ -1457,9 +1460,20 @@ ran, reached a clean result. Rules apply in order:
    provider 5xx responses that the engine or AWF recorded for an agent request,
    and harness infrastructure failure classes.
    Then `skip` with `rate_limited` for such 429 responses and quota or rate-limit
-   categories and classes. A generic authentication or proxy-guard rejection
+   categories and classes. When `agent_time_limit_exceeded` confirms that the
+   agent exhausted the workflow's configured time budget, generic
+   `agentic_engine_timeout` and the collector's derived empty-output
+   `engine_outage` cause do not by themselves force `skip: infrastructure`; all
+   other platform signals (including `capi_server_error`, HTTP 5xx,
+   `sdk_session_idle_timeout`, `watchdog`, `authentication_failed`,
+   `api_proxy_guard_rejected`, `model_policy_violation`, `transient_error`,
+   startup failures, crash signals, and rate limits) still take precedence and
+   skip as `infrastructure` or `rate_limited`. Runs with only generic
+   `agentic_engine_timeout` and no `agent_time_limit_exceeded` remain
+   `skip: infrastructure`. A generic authentication or proxy-guard rejection
    (including `model_policy_violation`), or a transient API error such as an HTML
-   challenge, beside a confirmed limit belongs to the limit, not the platform.
+   challenge, beside a confirmed limit (other than timeout) belongs to the limit,
+   not the platform.
    Likewise, a generic `rate_limit_error` or HTTP 429 response beside confirmed
    `invocation_cap_exceeded` belongs to the invocation cap (which AWF rejects
    with HTTP 429), whereas explicit provider or quota rate-limit signals
@@ -1483,9 +1497,10 @@ ran, reached a clean result. Rules apply in order:
    evidence. Report-only item failures do not affect the verdict.
 6. `failure` when the agent reported that it could not finish or exhausted its
    prompt, the main conversation recorded a refusal or content filter and the run
-   left no terminal output, the selected pair reached a step, token, credit, or
-   tool-denial limit (with or without output), or the validator rejected its
-   outputs or found no terminal output.
+   left no terminal output, the selected pair reached a step, token, credit,
+   tool-denial, or confirmed agent time-budget limit (`agent_time_limit_exceeded`,
+   with or without output), or the validator rejected its outputs or found no
+   terminal output.
 7. Otherwise `skip` with `unknown_evidence`, including an agent job that failed
    after valid terminal output, and a run whose threat detection could not reach a
    result: a warning or failure conclusion, a detector failure, or a failed or
@@ -1641,7 +1656,7 @@ codes/types without requiring a closed enumeration.
 | Origin | Observed categories |
 | --- | --- |
 | Compiler error-detection outputs | `inference_access_error`, `mcp_policy_error`, `agentic_engine_timeout`, `model_not_supported_error`, `model_endpoint_mismatch_error`, `http_400_response_error`, `capi_quota_exceeded_error`, `invocation_cap_exceeded`, `max_cache_misses_exceeded`, `missing_model_pricing_error`, `shell_expansion_guard_rejected` |
-| Harness retry and proxy guards | `capi_server_error`, `authentication_failed`, `max_ai_credits_exceeded`, `effective_tokens_limit_exceeded`, `permission_denied_limit_exceeded`, `model_policy_violation`, `awf_api_proxy_blocking_requests`, `goal_already_active` |
+| Harness retry and proxy guards | `capi_server_error`, `authentication_failed`, `max_ai_credits_exceeded`, `effective_tokens_limit_exceeded`, `permission_denied_limit_exceeded`, `model_policy_violation`, `awf_api_proxy_blocking_requests`, `goal_already_active`, `agent_time_limit_exceeded` |
 | Harness failure reasons and fatal signals | Observed `failure_reason` identifiers such as `harness_retry_path_invalid`, `cancelled_or_timed_out`, and `sandbox_runtime_crash`; crash exit codes preserve the corresponding native signal name. |
 
 Invocation-cap exhaustion takes precedence over generic CAPI quota exhaustion,
@@ -3164,6 +3179,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.19.3 - Draft (2026-12-09)
+
+- Added the `agent_time_limit_exceeded` execution category for positively confirmed workflow agent time-budget expiry (exit code 124 on a non-cancelled execution failure corroborated by an AWF supervisor timeout message, or an explicit harness soft-timeout budget expiry, excluding SDK session idle timeouts) and updated T-UAS-094 so confirmed time-budget expiry disambiguates `cancelled_or_timed_out` and records `failure` (with or without output, including under `agent-output-fallback` recovery) while keeping explicit cancellations, genuine platform/outage/rate-limit vetoes, and legacy or ambiguous `agentic_engine_timeout` runs skipped.
+- Retained serialization-format version 1.
 
 ### Version 2.19.2 - Draft (2026-12-08)
 

@@ -1066,13 +1066,28 @@ function collectUnifiedSession({
   const agentExecutionEvents = executionAgentSources.flatMap(source => source.events);
   const modelCatalogRecovered = hasCopilotModelCatalogRecovery(stdioContent);
   // Classify only the identifier-only projection of firewall evidence, never bodies or headers.
-  const copilotUpstreamErrors = sources
-    .filter(source => source.component === "firewall" && source.phase === "agent")
-    .flatMap(source => source.events)
-    .map((event, index) => ({ event, index, timestamp: sessionTimestamp(event), data: normalizeUnifiedSessionEvent(event).data }))
-    .filter(({ event, data }) => {
-      return event.type === "firewall.upstream_error" && typeof data.provider === "string" && /^(?:copilot|github[-_ ]copilot)$/i.test(data.provider);
+  const isCopilotProviderName = provider => typeof provider === "string" && /^(?:copilot|github[-_ ]copilot)$/i.test(provider);
+  const agentFirewallEvents = sources.filter(source => source.component === "firewall" && source.phase === "agent").flatMap(source => source.events);
+  /** @type {Map<string, { provider?: string, timestamp?: number }>} */
+  const requestMeta = new Map();
+  for (const event of agentFirewallEvents) {
+    if (event.type !== "firewall.model_routing" && event.type !== "firewall.token_usage") continue;
+    const { requestId, provider } = normalizeUnifiedSessionEvent(event).data;
+    if (typeof requestId !== "string" || !requestId) continue;
+    const existing = requestMeta.get(requestId) ?? {};
+    const timestamp = sessionTimestamp(event);
+    requestMeta.set(requestId, {
+      provider: existing.provider ?? (typeof provider === "string" && provider ? provider : undefined),
+      timestamp: existing.timestamp ?? timestamp,
     });
+  }
+  const copilotUpstreamErrors = agentFirewallEvents
+    .map((event, index) => {
+      const data = normalizeUnifiedSessionEvent(event).data;
+      const meta = typeof data.requestId === "string" ? requestMeta.get(data.requestId) : undefined;
+      return { event, index, timestamp: sessionTimestamp(event) ?? meta?.timestamp, data, provider: typeof data.provider === "string" ? data.provider : meta?.provider };
+    })
+    .filter(({ event, provider }) => event.type === "firewall.upstream_error" && isCopilotProviderName(provider));
   copilotUpstreamErrors.sort((left, right) => {
     if (left.timestamp !== undefined && right.timestamp !== undefined && left.timestamp !== right.timestamp) return left.timestamp - right.timestamp;
     return left.index - right.index;
@@ -1081,7 +1096,7 @@ function collectUnifiedSession({
   const terminalErrorTimestamp = terminalCopilotError?.timestamp;
   const laterCopilotInferenceSuccess =
     terminalErrorTimestamp !== undefined &&
-    sources
+    (sources
       .filter(source => source.component === "agent")
       .flatMap(source => source.events)
       .some(event => {
@@ -1098,7 +1113,15 @@ function collectUnifiedSession({
           timestamp !== undefined &&
           timestamp > terminalErrorTimestamp
         );
-      });
+      }) ||
+      agentFirewallEvents.some(event => {
+        if (event.type !== "firewall.model_routing") return false;
+        const data = normalizeUnifiedSessionEvent(event).data;
+        const timestamp = sessionTimestamp(event);
+        const status = Number(data.status);
+        const succeeded = data.outcome === "completed" || (status >= 200 && status < 300);
+        return data.stage === "request" && isCopilotProviderName(data.provider) && data.endpoint !== "/models" && succeeded && timestamp !== undefined && timestamp > terminalErrorTimestamp;
+      }));
   const copilotAuthErrors =
     terminalCopilotError?.data.httpStatus === 401 && !laterCopilotInferenceSuccess && !(modelCatalogRecovered && terminalCopilotError.event.data.method === "GET" && terminalCopilotError.event.data.endpoint === "/models")
       ? [terminalCopilotError.event]

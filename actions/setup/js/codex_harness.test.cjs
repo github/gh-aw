@@ -991,6 +991,23 @@ fs.appendFileSync(process.env.GH_AW_SAFE_OUTPUTS, JSON.stringify(item) + "\\n");
       expect(item.details).toContain("Codex reached the soft execution deadline");
     });
 
+    it("ignores tool output errors when classifying soft-deadline failures", () => {
+      const tempDir = makeHarnessTempDir("codex-soft-deadline-tool-output-");
+      const { result } = runHarnessFixture(
+        `console.log(JSON.stringify({type:"item.completed",item:{type:"command_execution",aggregated_output:"503 Service Unavailable"}}));process.on("SIGTERM",()=>process.exit(1));setInterval(()=>{},1000);`,
+        {
+          env: {
+            GH_AW_TIMEOUT_MINUTES: "0.04",
+            GH_AW_HARNESS_TELEMETRY_DIR: tempDir,
+            GH_AW_SAFE_OUTPUTS: "",
+          },
+        }
+      );
+      expect(result.status).toBe(1);
+      const retry = JSON.parse(fs.readFileSync(path.join(tempDir, "harness_retry.json"), "utf8"));
+      expect(retry.attempt_results[0].failure_classes).toEqual(["runtime_guard"]);
+    });
+
     it("requires a path for stdin prompt delivery", () => {
       expect(() => resolveCodexPromptInput(["exec", "--prompt-file"])).toThrow("requires a readable file path");
     });

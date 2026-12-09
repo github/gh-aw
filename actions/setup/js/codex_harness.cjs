@@ -1351,9 +1351,11 @@ async function main() {
       ` minCumulativeInputTokens=${contextRebuildCircuitBreaker.minCumulativeInputTokens}` +
       ` pollIntervalMs=${contextRebuildCircuitBreaker.pollIntervalMs}`
   );
+  let attemptGuardEvidence = "";
   const retryRun = await harness.run({
     getRetryMode: () => (resumeArgs ? `resume ${lastThreadId}` : "fresh run"),
     runAttempt: async (attempt, observeStrategy, { safeOutputsByteOffset }) => {
+      attemptGuardEvidence = "";
       if (durableSession?.id && !resumeArgs && attempt > 0) throw new Error("Durable Codex continuation cannot restart a recorded session as a fresh conversation");
       const strategy = selectedHarnessStrategy(resumeArgs || resolvedArgs, "codex");
       observeStrategy(strategy);
@@ -1429,6 +1431,7 @@ async function main() {
       });
       const missingErrors = terminalErrors.filter(line => !result.output.includes(line));
       if (missingErrors.length) result.output = `${missingErrors.join("\n")}\n${result.output}`;
+      attemptGuardEvidence = [...terminalErrors, result.stderr || ""].filter(Boolean).join("\n");
       return {
         ...result,
         strategy,
@@ -1437,7 +1440,25 @@ async function main() {
       };
     },
     handleFailure: async ({ attempt, result }) => {
+      /** @param {string} evidence */
+      const classifyCodexPlatformClasses = evidence => ({
+        content_filter: isGitHubProviderCybersecurityPolicyRejection(evidence, process.env.GH_AW_LLM_PROVIDER, "codex"),
+        rate_limit_error: isRateLimitError(evidence),
+        token_per_minute_rate_limit: isTokenPerMinuteRateLimitError(evidence),
+        authentication_failed: isAuthenticationFailedError(evidence),
+        transient_error: isHTMLResponseError(evidence),
+        missing_api_key: isMissingApiKeyError(evidence),
+        server_error: isServerError(evidence),
+        invalid_model: isInvalidModelError(evidence),
+        unsupported_model_tools: isUnsupportedModelToolsError(evidence),
+      });
       if (result.runtimeGuardFired) {
+        // Use attributed error events and stderr only so tool output (e.g. command_execution
+        // printing a 503) cannot turn a confirmed soft-deadline timeout into a platform outage.
+        const guardClasses = classifyCodexPlatformClasses(attemptGuardEvidence);
+        if (Object.values(guardClasses).some(Boolean)) {
+          recordFailureClasses(result, { runtime_guard: true, ...guardClasses });
+        }
         const details = result.runtimeGuardReason || "Codex runtime guard terminated the run after context rebuild thresholds were exceeded.";
         emitInfrastructureIncomplete(`Codex run stopped by a runtime guard. ${details}`, { logger: log });
         log(`attempt ${attempt + 1}: ${details} — not retrying (circuit breaker)`);
@@ -1454,20 +1475,8 @@ async function main() {
         return { action: "stop", exitCode: 0 };
       }
 
-      const isRateLimit = isRateLimitError(result.output);
-      const isCybersecurityPolicyRejection = isGitHubProviderCybersecurityPolicyRejection(result.output, process.env.GH_AW_LLM_PROVIDER, "codex");
-      const isTokenPerMinuteRateLimit = isTokenPerMinuteRateLimitError(result.output);
-      const isAuthenticationFailed = isAuthenticationFailedError(result.output);
-      const isTransientHTMLResponse = isHTMLResponseError(result.output);
-      const isMissingApiKey = isMissingApiKeyError(result.output);
-      const isServer = isServerError(result.output);
-      const isInvalidModel = isInvalidModelError(result.output);
-      const isUnsupportedModelTools = isUnsupportedModelToolsError(result.output);
-      const invalidRequestErrorCode = extractInvalidRequestErrorCode(result.output);
-      const isInvalidRequest = invalidRequestErrorCode !== null;
-      const permissionDeniedCount = countPermissionDeniedIssues(result.output);
-      const hasNumerousPermissionDenied = hasNumerousPermissionDeniedIssues(result.output);
-      recordFailureClasses(result, {
+      const platformClasses = classifyCodexPlatformClasses(result.output);
+      const {
         content_filter: isCybersecurityPolicyRejection,
         rate_limit_error: isRateLimit,
         token_per_minute_rate_limit: isTokenPerMinuteRateLimit,
@@ -1477,6 +1486,13 @@ async function main() {
         server_error: isServer,
         invalid_model: isInvalidModel,
         unsupported_model_tools: isUnsupportedModelTools,
+      } = platformClasses;
+      const invalidRequestErrorCode = extractInvalidRequestErrorCode(result.output);
+      const isInvalidRequest = invalidRequestErrorCode !== null;
+      const permissionDeniedCount = countPermissionDeniedIssues(result.output);
+      const hasNumerousPermissionDenied = hasNumerousPermissionDeniedIssues(result.output);
+      recordFailureClasses(result, {
+        ...platformClasses,
         invalid_request: isInvalidRequest,
         permission_denied: hasNumerousPermissionDenied,
       });

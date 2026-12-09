@@ -8,11 +8,12 @@ const { canonicalProviderName } = require("./awf_reflect.cjs");
 const { DecisionsModelUnavailableError } = require("./decisions_client.cjs");
 const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
+const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { RUNS_FILE, STATE_FILE, hasRoutingStateIdentity, routingHistoryBranch, routingStateReadGuidance } = require("./routing_history_contract.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
-const { hasValidTerminalOutput, summarizeAgentOutput } = require("./routing_observation.cjs");
+const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
 const { stripFrameworkSystemBlock } = require("./setup_threat_detection.cjs");
 
@@ -21,7 +22,9 @@ const SYSTEM_ONE_MODEL = "microsoft-decision-1-1";
 const QUALITY =
   "Did the visible output genuinely complete the requested task (or validly report that no action was needed), rather than refusing, posting an empty or TODO placeholder, going off-task, or skipping work? Answer YES if the visible deliverable looks genuine, even when unshown repo files, code diffs, or test runs cannot be verified. Answer NO only for a clear fake pass, refusal, placeholder, or skipped work.";
 const ENVIRONMENT =
-  "Was this failure caused by something outside the model's control (such as broken repo code, denied tools or permissions, or missing external data), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. Treat hitting a call, turn, invocation, or credit cap as a limitation of this model (NO) unless the logs show an external blocker or recent_runs records the same cap error for at least two distinct models and shows no successful run.";
+  "Was this failure caused by something outside the model's control (such as broken repo code, denied tools or permissions, missing external data, or a hung or unreachable external service), rather than a mistake or limitation of this model? Treat a run with an incomplete report as a failure even if the agent exited cleanly. Treat hitting a call, turn, invocation, credit, or time limit as a limitation of this model (NO) unless the logs show an external blocker.";
+const GENUINE_OUTAGE_CLASSES = new Set(["capi_server_error", "overloaded_error", "sdk_session_idle_timeout", "server_error", "watchdog"]);
+const PROXY_LOG_DIRS = ["sandbox/firewall/logs/api-proxy-logs", "sandbox/firewall/audit/api-proxy-logs", "sandbox/firewall-audit-logs/api-proxy-logs", "firewall-logs/api-proxy-logs", "firewall-audit-logs/api-proxy-logs"];
 
 /** @param {string} relative */
 function readAgentFile(relative) {
@@ -104,14 +107,51 @@ function modelLabels(pairs, wireModel) {
   };
 }
 
-function readErrorCategories() {
+function readAgentExecution() {
   try {
     const execution = [...iterateJsonl(readAgentFile("agent-errors.jsonl"), { strict: true })].filter(isAgentExecutionEvent).at(-1);
-    return execution?.data.categories.filter(isKnownAgentErrorCategory) ?? [];
+    if (!execution) return { categories: [], errorCodes: [] };
+    return {
+      categories: execution.data.categories.filter(isKnownAgentErrorCategory),
+      errorCodes: execution.data.errorCodes,
+    };
   } catch {
     core.warning("Could not read agent error categories for the routing judge");
-    return [];
+    return { categories: [], errorCodes: [] };
   }
+}
+
+/** @param {string[]} candidates */
+function readFirstProxyJsonl(candidates) {
+  for (const relative of candidates) {
+    if (!fs.existsSync(`/tmp/gh-aw/${relative}`)) continue;
+    const content = readAgentFile(relative);
+    if (!content) return [];
+    return [...iterateJsonl(content, { onError: () => {} })];
+  }
+  return [];
+}
+
+/** @param {{categories: string[], errorCodes: Array<string | number>}} execution */
+function hasGenuineOutageSignal(execution) {
+  if (execution.categories.includes("capi_server_error")) return true;
+  if (
+    execution.errorCodes.some(code => {
+      const status = typeof code === "number" ? code : /^\d{3}$/.test(code) ? Number(code) : NaN;
+      return Number.isInteger(status) && status >= 500 && status <= 599;
+    })
+  ) {
+    return true;
+  }
+  const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
+  if ((retry?.attemptResults.at(-1)?.failureClasses ?? []).some(value => GENUINE_OUTAGE_CLASSES.has(value))) return true;
+  const upstreamErrors = readFirstProxyJsonl([...PROXY_LOG_DIRS.map(dir => `${dir}/upstream-errors.jsonl`), "agent/upstream-errors-fallback.jsonl"]);
+  if (upstreamErrors.length > 0) {
+    const routing = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/model-routing.jsonl`));
+    const tokenUsage = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/token-usage.jsonl`));
+    if (routedRun({ tokenUsage, routing, upstreamErrors }).statuses.some(status => status >= 500 && status <= 599)) return true;
+  }
+  return false;
 }
 
 /** @param {string} text @param {string} description */
@@ -182,15 +222,16 @@ function formatLogTail(excerpts, label) {
   return label(log).slice(-16_000);
 }
 
-/** @param {unknown} items @param {(text: string) => string} label */
-function formatIncompleteReports(items, label) {
+/** @param {unknown} items @param {(text: string) => string} label @param {{suppressDerivedOutage?: boolean}} [options] */
+function formatIncompleteReports(items, label, { suppressDerivedOutage = false } = {}) {
   if (!Array.isArray(items)) return undefined;
   const entries = [];
   let length = 2;
   for (const item of items) {
     if (item?.type !== "report_incomplete") continue;
     const reason = typeof item.reason === "string" && item.reason !== "infrastructure_error" ? label(item.reason) : undefined;
-    const details = typeof item.details === "string" ? label(item.details) : undefined;
+    const rawDetails = typeof item.details === "string" ? (suppressDerivedOutage ? item.details.replace(/^Failure classification: engine_outage(?:\r?\n|$)/, "") : item.details) : undefined;
+    const details = rawDetails !== undefined && (!suppressDerivedOutage || rawDetails.length > 0) ? label(rawDetails) : undefined;
     const report = { type: item.type, reason, details };
     let entry = JSON.stringify(report);
     if (entry.length + 2 > 4000) {
@@ -235,14 +276,18 @@ async function buildQuestion() {
   const runs = await readRecentRuns();
   const { excerpts, models } = readSessionTail();
   const labels = modelLabels([...runs.map(run => run.pair), outcome.wire_model, ...models], outcome.wire_model);
-  const incompleteReports = formatIncompleteReports(output?.items, labels.labeled);
+  const execution = readAgentExecution();
+  // Empty-output collection labels timeouts as engine_outage for incident reporting; omit that
+  // derived label from judge input on confirmed budget expiries with no genuine outage signal.
+  const suppressDerivedOutage = summary?.failureCause === "engine_outage" && execution.categories.includes("agent_time_limit_exceeded") && !hasGenuineOutageSignal(execution);
+  const incompleteReports = formatIncompleteReports(output?.items, labels.labeled, { suppressDerivedOutage });
   const validationErrors = Array.isArray(output?.errors)
     ? output.errors
         .filter(error => typeof error === "string")
         .slice(0, 8)
         .map(error => labels.labeled(error).slice(0, 500))
     : [];
-  const failureCause = summary?.failureCause;
+  const failureCause = suppressDerivedOutage ? undefined : summary?.failureCause;
   return {
     id: ENVIRONMENT_ID,
     text: ENVIRONMENT,
@@ -250,7 +295,7 @@ async function buildQuestion() {
     input: {
       instructions: labels.labeled(instructions).slice(0, 20_000),
       agent_job_result: agentResult,
-      error_categories: readErrorCategories().map(labels.labeled),
+      error_categories: execution.categories.map(labels.labeled),
       log_tail: formatLogTail(excerpts, labels.labeled),
       this_run_model: labels.current,
       recent_runs: runs.map(run => ({ ...run, pair: run.pair && labels.labeled(run.pair), note: run.note && labels.labeled(run.note), errors: run.errors?.map(labels.labeled) })),

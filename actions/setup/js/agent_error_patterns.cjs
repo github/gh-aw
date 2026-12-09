@@ -33,6 +33,18 @@ const WATCHDOG_SIGTERM_PATTERN = /process closed[^\n]*signal=SIG(?:TERM|KILL|INT
 const STEP_TIMEOUT_SIGTERM_PATTERN = /process closed[^\n]*signal=SIG(?:TERM|KILL|INT)(?![^\n]*watchdogFired=true)/;
 const PROCESS_CLOSED_SIGTERM_PATTERN = /process closed[^\n]*signal=SIG(?:TERM|KILL|INT)/;
 
+// Pattern: Copilot SDK idle-timeout while waiting for session.idle.
+const SDK_SESSION_IDLE_TIMEOUT_PATTERN = /Timeout after \d+ms waiting for session\.idle/;
+
+/**
+ * Determines if the log content shows a Copilot SDK session.idle timeout.
+ * @param {string} logContent - Contents of the agent stdio log
+ * @returns {boolean}
+ */
+function isSDKSessionIdleTimeout(logContent) {
+  return SDK_SESSION_IDLE_TIMEOUT_PATTERN.test(logContent);
+}
+
 /**
  * Determines if the log content shows a genuine agentic engine timeout.
  *
@@ -45,7 +57,7 @@ const PROCESS_CLOSED_SIGTERM_PATTERN = /process closed[^\n]*signal=SIG(?:TERM|KI
  */
 function isAgenticEngineTimeout(logContent) {
   // Always detect SDK idle-timeout (distinct from the step timeout).
-  if (/Timeout after \d+ms waiting for session\.idle/.test(logContent)) return true;
+  if (isSDKSessionIdleTimeout(logContent)) return true;
 
   // No signal-based termination at all.
   if (!AGENTIC_ENGINE_TIMEOUT_PATTERN.test(logContent)) return false;
@@ -338,11 +350,13 @@ module.exports = {
   isInvocationCapExceededError,
   isMaxCacheMissesExceededError,
   isAgenticEngineTimeout,
+  isSDKSessionIdleTimeout,
   isUnsupportedModelToolsError,
   isStepTimeout,
   INFERENCE_ACCESS_ERROR_PATTERN,
   MCP_POLICY_BLOCKED_PATTERN,
   AGENTIC_ENGINE_TIMEOUT_PATTERN,
+  SDK_SESSION_IDLE_TIMEOUT_PATTERN,
   WATCHDOG_SIGTERM_PATTERN,
   STEP_TIMEOUT_SIGTERM_PATTERN,
   PROCESS_CLOSED_SIGTERM_PATTERN,

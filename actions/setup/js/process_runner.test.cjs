@@ -738,6 +738,27 @@ describe("process_runner.cjs", () => {
       expect(result.watchdogFired).toBe(false);
     });
 
+    it("does not let runtimeGuard overwrite an already-fired post-result watchdog during shutdown grace", async () => {
+      let watchdogArmed = false;
+      let watchdogTerminated = false;
+      const result = await runProcess({
+        command: process.execPath,
+        args: ["-e", `process.on("SIGTERM", () => setTimeout(() => process.exit(1), 200)); console.log("ready"); setInterval(() => {}, 1000);`],
+        attempt: 0,
+        log: message => {
+          if (message.includes("post-result watchdog terminating idle process")) watchdogTerminated = true;
+        },
+        onStdoutLine: () => {
+          watchdogArmed = true;
+        },
+        postResultWatchdog: { shouldArm: () => watchdogArmed, inactivityTimeoutMs: 40, pollIntervalMs: 20, termGraceMs: 500 },
+        runtimeGuard: { shouldTerminate: () => watchdogTerminated, pollIntervalMs: 20, termGraceMs: 500 },
+      });
+      expect(watchdogTerminated).toBe(true);
+      expect(result.watchdogFired).toBe(true);
+      expect(result.runtimeGuardFired).toBe(false);
+    });
+
     it("does not enable watchdog when inactivityTimeoutMs is missing or invalid", async () => {
       const logs = [];
       const result = await runProcess({
