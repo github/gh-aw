@@ -251,7 +251,7 @@ Pre-configured MCP server specifications are available in [`.github/workflows/sh
 To authenticate Azure MCP without a client secret, configure an Azure federated
 credential matching your workflow's GitHub OIDC subject, with audience
 `api://AzureADTokenExchange`. Grant the identity Reader access only to the resources
-the workflow needs. On a Linux runner with Docker, use `shared/azure-auth.md`
+the workflow needs. On a Linux runner with Docker, use the Azure auth import
 with `azure-mcp: true` and the official Azure MCP image:
 
 ```aw wrap
@@ -261,7 +261,7 @@ permissions:
   id-token: write
 
 imports:
-  - uses: shared/azure-auth.md
+  - uses: github/gh-aw/.github/workflows/shared/azure-auth.md@41416537474696087cf5b7ed53fd5f9f50077d5c
     with:
       azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
       azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -281,6 +281,12 @@ mcp-servers:
     allowed: ["subscription_list", "group_list"]
 ---
 ```
+
+The example pins a commit because release `v1.4.8` does not yet support `azure-mcp`;
+use a release containing this support when available. The local path
+`shared/azure-auth.md` works only if the file is copied into the repository's
+`.github/workflows/shared/` directory. The mount references the import's step ID
+through `steps.azure-mcp-oidc.outputs.token-dir`; keep that reference unchanged.
 
 The image entrypoint already includes `server start`. Azure MCP reads the mounted
 token using `WorkloadIdentityCredential`; the import refreshes it on the runner
