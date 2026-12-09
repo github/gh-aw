@@ -184,3 +184,5 @@
 {"id":"forecast_report_created","question":"Did the agent create a report with spending projections and supporting evidence?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-08T11:23:32.531Z","runid":"48043587569"}
 {"id":"spending_forecast_analyzed","question":"Did the agent analyze the agentic workflow spending forecast and its data quality?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-09T10:23:41.532Z","runid":"48274570583"}
 {"id":"forecast_report_created","question":"Did the agent create a report with spending projections and supporting evidence?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-09T10:23:41.532Z","runid":"48274570583"}
+{"id":"spending_forecast_analyzed","question":"Did the agent analyze the agentic workflow spending forecast and its data quality?","answer":"YES","model":"gpt-6-luna","timestamp":"2026-12-09T11:20:37.900Z","runid":"48284575509"}
+{"id":"forecast_report_created","question":"Did the agent create a report with spending projections and supporting evidence?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-09T11:20:37.900Z","runid":"48284575509"}
