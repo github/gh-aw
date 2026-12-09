@@ -53,10 +53,7 @@ func analyzeStrconvStmt(pass *analysis.Pass, n ast.Node, generatedFiles filechec
 		return
 	}
 	position := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(position, nolintIndex, "strconvparseignorederror") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, nolintIndex, "strconvparseignorederror") {
 		return
 	}
 	pass.ReportRangef(call, "error return from strconv.%s is discarded; parse failures produce zero values silently", funcName)

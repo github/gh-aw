@@ -10,8 +10,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 	"github.com/github/gh-aw/pkg/linters/internal/astutil"
-	"github.com/github/gh-aw/pkg/linters/internal/filecheck"
-	"github.com/github/gh-aw/pkg/linters/internal/nolint"
 )
 
 // Analyzer is the fmterrorfnoverbs analysis pass.
@@ -48,10 +46,7 @@ func run(pass *analysis.Pass) (any, error) {
 
 		if !hasRealFormatVerb(formatStr) {
 			position := pass.Fset.PositionFor(call.Pos(), false)
-			if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-				return
-			}
-			if nolint.HasDirectiveForLinter(position, nolintIndex, "fmterrorfnoverbs") {
+			if analyzerutil.IsSuppressed(position, generatedFiles, nolintIndex, "fmterrorfnoverbs") {
 				return
 			}
 			if _, isPlainLit := call.Args[0].(*ast.BasicLit); isPlainLit {

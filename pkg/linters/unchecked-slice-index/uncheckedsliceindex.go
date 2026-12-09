@@ -47,10 +47,7 @@ func analyzeIndexExpr(pass *analysis.Pass, n ast.Node, generatedFiles filecheck.
 	}
 
 	pos := pass.Fset.PositionFor(idxExpr.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "uncheckedsliceindex") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "uncheckedsliceindex") {
 		return
 	}
 

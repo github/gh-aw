@@ -48,10 +48,7 @@ func analyzeCountContains(pass *analysis.Pass, n ast.Node, generatedFiles filech
 		return
 	}
 	pos := pass.Fset.PositionFor(expr.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "stringscountcontains") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "stringscountcontains") {
 		return
 	}
 	astutil.ReportStringsMethodComparison(pass, expr, "Count", "Contains", countContainsComparisons)

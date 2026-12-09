@@ -257,10 +257,7 @@ func checkHardcodedFilePath(pass *analysis.Pass, cur inspector.Cursor, generated
 		return
 	}
 	pos := pass.Fset.PositionFor(lit.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "hardcodedfilepath") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "hardcodedfilepath") {
 		return
 	}
 	raw := unquoteStringLit(lit.Value)

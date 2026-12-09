@@ -58,10 +58,7 @@ func checkQualifiedIoutilUsage(pass *analysis.Pass, root inspector.Cursor, gener
 			continue
 		}
 		pos := pass.Fset.PositionFor(sel.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-			continue
-		}
-		if nolint.HasDirectiveForLinter(pos, noLintIndex, "ioutildeprecated") {
+		if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "ioutildeprecated") {
 			continue
 		}
 		pkgIdent, ok := sel.X.(*ast.Ident)
@@ -99,10 +96,7 @@ func checkDotImportIoutilUsage(pass *analysis.Pass, root inspector.Cursor, gener
 			continue
 		}
 		pos := pass.Fset.PositionFor(ident.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-			continue
-		}
-		if nolint.HasDirectiveForLinter(pos, noLintIndex, "ioutildeprecated") {
+		if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "ioutildeprecated") {
 			continue
 		}
 		obj := pass.TypesInfo.Uses[ident]
