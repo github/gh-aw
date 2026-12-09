@@ -7,90 +7,89 @@ sidebar:
 
 # Enterprise Configuration
 
-Use this page to assess deployment and runner applicability, and to configure GitHub Enterprise Server (GHES) and GitHub Enterprise Cloud (GHEC) compatibility options.
+Use this page to assess deployment and runner applicability and to configure GitHub Enterprise Server (GHES) and GitHub Enterprise Cloud (GHEC) compatibility.
 
 > [!IMPORTANT]
-> **Component compatibility is not end-to-end product support.** This is the consolidated applicability reference for the gh-aw stack. GHES endpoint routing, artifact compatibility mode, and ARC/DinD execution do not establish official GitHub Agentic Workflows availability on GHES or certify a server release or ARC chart. Combinations without an explicit owner-confirmed commitment remain **unconfirmed**.
+> **Component compatibility is not end-to-end product support.** GHES routing, artifact compatibility mode, and ARC/DinD execution do not establish official GitHub Agentic Workflows availability on GHES or certify a server release or ARC chart. Combinations without an explicit owner-confirmed commitment remain **unconfirmed**.
 
 ## Deployment and runner applicability
 
-Choose the GitHub deployment and runner topology independently. GHEC organizations on `github.com` are not the same deployment as GHEC with data residency on `*.ghe.com`; neither is GHES. ARC describes runner infrastructure, not a GitHub deployment or an AI engine.
+Choose deployment and runner topology independently. GHEC on `github.com`, GHEC with data residency (`*.ghe.com`), and GHES are distinct deployments. ARC describes runner infrastructure, not a deployment or AI engine.
 
 | GitHub deployment | Implemented compatibility | Evidence and product boundary |
 | --- | --- | --- |
-| `github.com`, including GHEC organizations | Default GitHub and Copilot endpoint configuration | [Published product requirements](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-github-agentic-workflows#requirements), quickstart, and hosted Linux CI environment. This does not promise every engine, feature, or runner combination. |
-| GHEC with data residency (`*.ghe.com`) | Tenant-specific endpoint routing and host/domain configuration | Endpoint/configuration tests and [tenant troubleshooting](/gh-aw/troubleshooting/debug-ghe/), not a live tenant validation matrix. End-to-end availability for the selected engine and services is **unconfirmed** here. |
-| GHES (custom hostname) | CLI host configuration, artifact/cache compatibility mode, and enterprise endpoint routing | Compiler and endpoint tests, not a live GHES release matrix. End-to-end availability and a minimum GHES release are **unconfirmed**. |
+| `github.com`, including GHEC organizations | Default GitHub and Copilot endpoints | [Published product requirements](https://docs.github.com/en/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-github-agentic-workflows#requirements), quickstart, and hosted Linux CI. No promise for every engine, feature, or runner. |
+| GHEC with data residency (`*.ghe.com`) | Tenant-specific endpoint routing and host/domain configuration | Endpoint tests and [tenant troubleshooting](/gh-aw/troubleshooting/debug-ghe/), not a live tenant matrix. End-to-end availability is **unconfirmed**. |
+| GHES (custom hostname) | CLI host configuration, artifact/cache compatibility mode, endpoint routing | Compiler and endpoint tests, not a live GHES release matrix. End-to-end availability and a minimum GHES release are **unconfirmed**. |
 
 | Runner topology | Component prerequisites | Evidence and limitations |
 | --- | --- | --- |
-| GitHub-hosted Linux | Docker/Compose and compatible Linux tooling | gh-aw and AWF hosted CI; this is not enterprise-tenant or GHES validation. GitHub-hosted runners are not available for GHES. |
-| Self-hosted Linux, shared runner/daemon filesystem | Docker access; daemon-visible workspace, tool, and output paths | Configuration path exists; hosted CI does not certify custom images, persistent state, or security policies. Validate the actual runner and selected engine. |
-| Self-hosted ARC/DinD, split runner/daemon filesystems | Privileged DinD sidecar, shared work volume, accessible Docker socket, `DOCKER_HOST`, and sysroot staging | Implemented split-filesystem path. AWF live split-DinD checks are **not Kubernetes ARC** validation. End-to-end ARC deployment/chart combinations remain **unconfirmed**; no minimum chart version is established here. |
+| GitHub-hosted Linux | Docker/Compose and compatible Linux tooling | Hosted gh-aw and AWF CI, not tenant or GHES validation. GitHub-hosted runners are not available for GHES. |
+| Self-hosted Linux, shared runner/daemon filesystem | Docker access; daemon-visible workspace, tool, and output paths | Configuration path exists. Hosted CI does not certify custom images, persistent state, or security policies. |
+| Self-hosted ARC/DinD, split filesystems | Privileged DinD sidecar, shared work volume, accessible Docker socket, `DOCKER_HOST`, sysroot staging | Implemented split-filesystem path. AWF live split-DinD checks are **not Kubernetes ARC** validation. ARC chart combinations remain **unconfirmed**; no minimum chart version is established. |
 
-For official runner availability, see [GitHub-hosted runners](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners). For firewall-specific applicability, see [AWF environment and runner applicability](https://github.com/github/gh-aw-firewall/blob/main/docs/compatibility.md#environment-and-runner-applicability), [enterprise routing](https://github.com/github/gh-aw-firewall/blob/main/docs/enterprise-configuration.md), and [ARC/DinD configuration](https://github.com/github/gh-aw-firewall/blob/main/docs/arc-dind.md). AWF links back to this reference for stack-level applicability.
+For official runner availability, see [GitHub-hosted runners](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners). For firewall applicability, see [AWF environment and runner applicability](https://github.com/github/gh-aw-firewall/blob/main/docs/compatibility.md#environment-and-runner-applicability), [enterprise routing](https://github.com/github/gh-aw-firewall/blob/main/docs/enterprise-configuration.md), and [ARC/DinD configuration](https://github.com/github/gh-aw-firewall/blob/main/docs/arc-dind.md).
 
 ### End-to-end availability and owner confirmation
 
-An end-to-end statement must cover the **gh-aw compiler, selected engine and inference provider, MCP gateway and configured MCP servers, AWF, Actions runner, and dependent GitHub services**: Actions workflow syntax, tokens/permissions, artifacts, caches, APIs, and any enabled Copilot services. A passing compiler test or accepted AWF schema establishes none of the other components' availability.
+An end-to-end statement must cover the **gh-aw compiler, selected engine and provider, MCP gateway and servers, AWF, Actions runner, and dependent GitHub services** (workflow syntax, tokens, artifacts, caches, APIs). A passing compiler test or accepted AWF schema establishes none of the others' availability.
 
-GitHub's [published GHEC product requirements](https://docs.github.com/en/enterprise-cloud@latest/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-github-agentic-workflows#requirements) require Actions, an AI-engine account, and an authenticated CLI; they do not provide a GHES/ARC component-version certification. No owner-confirmed release-by-release support commitment is documented for GHES, data-residency tenants, or Kubernetes ARC. Those combinations remain unconfirmed; configuration examples alone do not establish support. Selecting Claude, Codex, Pi, or a custom engine does not by itself resolve deployment/service compatibility. Consult [engine contracts](/gh-aw/reference/engines/) and [authentication](/gh-aw/reference/auth/) for the selected provider's requirements.
+GitHub's [published GHEC requirements](https://docs.github.com/en/enterprise-cloud@latest/copilot/concepts/agent-capabilities/agent-powered-workflows-and-operations/about-github-agentic-workflows#requirements) cover Actions, an AI-engine account, and an authenticated CLI. They do not certify GHES or ARC component versions. Configuration examples and engine choice do not establish support. See [engine contracts](/gh-aw/reference/engines/) and [authentication](/gh-aw/reference/auth/) for provider requirements.
 
-The [tracking issue](https://github.com/github/gh-aw/issues/75716) records this confirmation gap. The [AWF owner request](https://github.com/github/gh-aw-firewall/issues/11245#issuecomment-6710853719) covers firewall applicability, not gh-aw product support.
+The [tracking issue](https://github.com/github/gh-aw/issues/75716) records this gap. The [AWF owner request](https://github.com/github/gh-aw-firewall/issues/11245#issuecomment-6710853719) covers firewall applicability, not gh-aw product support.
 
 ### Component versions and validation evidence
 
-Record the compiler version, selected engine version/provider/model, MCP gateway and server image digests, AWF version/images, Actions runner version, Docker/Compose versions, GitHub deployment/release, and (for ARC) chart, Kubernetes, and pod configuration when validating a deployment. The generated `.lock.yml` records the compiled pins; upgrading the CLI alone does not update an already compiled workflow.
+When validating, record compiler, engine, provider, and model versions; MCP gateway and server image digests; AWF, runner, Docker, and Compose versions; the GitHub release; and, for ARC, chart and Kubernetes details. The `.lock.yml` records compiled pins; upgrading the CLI alone does not update compiled workflows.
 
 | Component or feature | Prerequisite and scope | Evidence |
 | --- | --- | --- |
-| GHES artifact actions | Compatibility mode selects `upload-artifact@v3.2.2` and `download-artifact@v3.1.0`. Their Node.js 24 runtime requires Actions Runner `2.327.1+`; this is an action-runtime requirement, not a GHES product floor. | [Pin selection](https://github.com/github/gh-aw/blob/main/pkg/actionpins/resolve.go), [generated artifact tests](https://github.com/github/gh-aw/blob/main/pkg/workflow/ghes_artifact_pins_integration_test.go), and the [upload](https://github.com/actions/upload-artifact/tree/v3.2.2) / [download](https://github.com/actions/download-artifact/tree/v3.1.0) action requirements. |
-| GHES cache syntax | Compatibility mode omits compiler-generated `cache-mode`; the server must independently support the remaining Actions syntax and cache actions. | [Cache-mode compiler tests](https://github.com/github/gh-aw/blob/main/pkg/workflow/jobs_cache_mode_test.go) and the GitHub.com-only announcement below. |
-| ARC/DinD fixes | The walkthrough's historical feature floors are gh-aw `v0.82.8` and AWF `v0.27.22`. The narrower compiler startup gate requires AWF `v0.27.20+` for sysroot/chroot mount fixes; neither is certification of every newer release or an ARC/GHES combination. | [ARC required versions](/gh-aw/reference/arc-dind-copilot-agent/#7-required-versions) and [compiler validation](https://github.com/github/gh-aw/blob/main/pkg/workflow/runner_topology_validation.go). |
-| AWF and MCP gateway pins | This revision defaults to AWF `v0.29.21` and MCP gateway `v0.5.15`. Match documentation/schema to the version in your lock file, including overrides. | [Compiler version constants](https://github.com/github/gh-aw/blob/main/pkg/constants/version_constants.go). |
-| Docker and Compose | AWF documents Docker Engine `20.10+` and Compose `v2.0+` installation baselines. Docker must be accessible to the runner and gateway; these baselines are not an exact-version CI matrix. | [AWF version prerequisites](https://github.com/github/gh-aw-firewall/blob/main/docs/compatibility.md#version-specific-prerequisites-and-optional-runtimes). |
-| Copilot engine | Requires applicable licensing, policy authorization, inference credentials, and connectivity to the deployment's actual Copilot endpoint. Runner-registration credentials do not authorize inference. | [Copilot authentication](/gh-aw/reference/auth/#copilot_github_token) and [GHES prerequisites](/gh-aw/troubleshooting/common-issues/#copilot-engine-prerequisites-on-ghes). |
-| Optional runtimes | Cloud Hypervisor is preview and limited to GitHub-hosted Ubuntu x86_64 KVM runners, not self-hosted/ARC. NVX is preview, requires AWF `v0.28.49+`, explicit provisioning/attestation and Linux x86_64 KVM, and rejects ARC/DinD. | [Runtime restrictions](/gh-aw/reference/agent-runtimes/) and [AWF optional runtimes](https://github.com/github/gh-aw-firewall/blob/main/docs/compatibility.md#version-specific-prerequisites-and-optional-runtimes). |
+| GHES artifact actions | Compatibility mode selects `upload-artifact@v3.2.2` and `download-artifact@v3.1.0`. Their Node.js 24 runtime requires Actions Runner `2.327.1+`, an action-runtime requirement rather than a GHES floor. | [Pin selection](https://github.com/github/gh-aw/blob/main/pkg/actionpins/resolve.go), [generated artifact tests](https://github.com/github/gh-aw/blob/main/pkg/workflow/ghes_artifact_pins_integration_test.go) (YAML generation only; they do not run on a GHES appliance), and the [upload](https://github.com/actions/upload-artifact/tree/v3.2.2) and [download](https://github.com/actions/download-artifact/tree/v3.1.0) requirements. |
+| GHES cache syntax | Compatibility mode omits compiler-generated `cache-mode`. The server must still support the remaining Actions syntax and cache actions. | [Cache-mode compiler tests](https://github.com/github/gh-aw/blob/main/pkg/workflow/jobs_cache_mode_test.go) and the announcement below. |
+| ARC/DinD fixes | Historical floors are gh-aw `v0.82.8` and AWF `v0.27.22`. The compiler startup gate requires AWF `v0.27.20+` for sysroot and chroot mount fixes. Neither certifies newer releases or an ARC/GHES combination. | [ARC required versions](/gh-aw/reference/arc-dind-copilot-agent/#7-required-versions) and [compiler validation](https://github.com/github/gh-aw/blob/main/pkg/workflow/runner_topology_validation.go). |
+| AWF and MCP gateway pins | This revision defaults to AWF `v0.29.21` and MCP gateway `v0.5.15`. Match docs and schema to your lock file, including overrides. | [Compiler version constants](https://github.com/github/gh-aw/blob/main/pkg/constants/version_constants.go). |
+| Docker and Compose | AWF documents Docker Engine `20.10+` and Compose `v2.0+` baselines, not an exact-version CI matrix. Docker must be reachable by the runner and gateway. | [AWF version prerequisites](https://github.com/github/gh-aw-firewall/blob/main/docs/compatibility.md#version-specific-prerequisites-and-optional-runtimes). |
+| Copilot engine | Requires applicable licensing, policy authorization, inference credentials, and connectivity to the deployment's Copilot endpoint. Runner-registration credentials do not authorize inference. | [Copilot authentication](/gh-aw/reference/auth/#copilot_github_token) and [GHES prerequisites](/gh-aw/troubleshooting/common-issues/#copilot-engine-prerequisites-on-ghes). |
+| Optional runtimes | Cloud Hypervisor is preview, limited to GitHub-hosted Ubuntu x86_64 KVM runners (not self-hosted or ARC). NVX is preview, requires AWF `v0.28.49+`, explicit provisioning and attestation, Linux x86_64 KVM, and rejects ARC/DinD. | [Runtime restrictions](/gh-aw/reference/agent-runtimes/) and [AWF optional runtimes](https://github.com/github/gh-aw-firewall/blob/main/docs/compatibility.md#version-specific-prerequisites-and-optional-runtimes). |
 
-The compiler's [artifact integration tests](https://github.com/github/gh-aw/blob/main/pkg/workflow/ghes_artifact_pins_integration_test.go) generate and inspect YAML; they do not run on a GHES appliance. AWF's [CI matrix](https://github.com/github/gh-aw-firewall/blob/main/docs/compatibility.md#ci-test-matrix) distinguishes hosted Linux build/unit/live Docker checks from the [provider-free live split-DinD harness](https://github.com/github/gh-aw-firewall/blob/main/.github/workflows/test-docker-harness-observation.yml). These are configured checks, not a claim that every run passed. They do not establish live GHES, data-residency tenant, or Kubernetes ARC validation.
+AWF's [CI matrix](https://github.com/github/gh-aw-firewall/blob/main/docs/compatibility.md#ci-test-matrix) separates hosted Linux checks from the [live split-DinD harness](https://github.com/github/gh-aw-firewall/blob/main/.github/workflows/test-docker-harness-observation.yml). These are configured checks, not proof that every run passed.
 
 ### ARC filesystem and AWF configuration scope
 
-For compiled workflows, `runner.topology: arc-dind` enables compiler-managed staging; runtime handling also probes a `tcp://` `DOCKER_HOST`. The runner and daemon must share the work root at compatible absolute paths. Workspace, tool cache, home/output state, and mounts must be daemon-visible; the runner's private `/usr`, `/lib`, `/bin`, and `/sbin` require sysroot staging. Rootless runner installation does not remove the DinD sidecar's `privileged: true` requirement. See the [ARC walkthrough](/gh-aw/reference/arc-dind-copilot-agent/) and [self-hosted host isolation checklist](/gh-aw/reference/self-hosted-runners/#host-isolation-checklist).
+With `runner.topology: arc-dind`, compilation enables sysroot staging, and runtime probes a `tcp://` `DOCKER_HOST`. The runner and daemon must share the work root at compatible absolute paths, and workspace, tool cache, home and output state, and mounts must be daemon-visible. The runner's private `/usr`, `/lib`, `/bin`, and `/sbin` need sysroot staging. Rootless installation does not remove the DinD sidecar's `privileged: true` requirement. See the [ARC walkthrough](/gh-aw/reference/arc-dind-copilot-agent/) and the [self-hosted host isolation checklist](/gh-aw/reference/self-hosted-runners/#host-isolation-checklist).
 
-The pinned AWF [published schema](https://github.com/github/gh-aw-firewall/blob/v0.29.7/docs/awf-config.schema.json) and [source schema](https://github.com/github/gh-aw-firewall/blob/v0.29.7/src/awf-config-schema.json) describe standalone AWF JSON, not gh-aw frontmatter. The current AWF applicability notices were merged after `v0.29.7`; links to AWF `main` provide current scope guidance, while these pinned schemas describe the `v0.29.7` AWF release.
+The pinned AWF [published schema](https://github.com/github/gh-aw-firewall/blob/v0.29.7/docs/awf-config.schema.json) and [source schema](https://github.com/github/gh-aw-firewall/blob/v0.29.7/src/awf-config-schema.json) describe standalone AWF JSON, not gh-aw frontmatter. Applicability notices merged after `v0.29.7`, so AWF `main` links give current scope guidance.
 
 | Standalone AWF field | Meaning at the pinned release |
 | --- | --- |
-| `runner.topology` | `standard` or `arc-dind`; ARC enables sysroot staging and tool-cache warnings, not every other setting. |
-| `runner.sysrootImage` | Optional ARC sysroot image override; defaults to the release-tagged `build-tools` image staged into a named volume. |
-| `container.dockerHost` | Docker daemon URI; uses `DOCKER_HOST` when omitted. |
-| `container.dockerHostPathPrefix` | Bind-source path translation for layouts that need it; intentionally omitted by gh-aw's shared-work ARC path. |
-| `network.isolation` | Docker-network egress isolation without host sudo/`NET_ADMIN`; the pinned schema labels the field experimental. |
+| `runner.topology` | `standard` or `arc-dind`. ARC enables sysroot staging and tool-cache warnings only. |
+| `runner.sysrootImage` | Optional ARC sysroot image override. Defaults to the release-tagged `build-tools` image in a named volume. |
+| `container.dockerHost` | Docker daemon URI. Defaults to `DOCKER_HOST`. |
+| `container.dockerHostPathPrefix` | Bind-source path translation. Intentionally omitted by gh-aw's shared-work ARC path. |
+| `network.isolation` | Docker-network egress isolation without host sudo or `NET_ADMIN`. Experimental in the pinned schema. |
 
-gh-aw generates topology/isolation configuration and runtime Docker-endpoint arguments from frontmatter and environment; it intentionally omits path-prefix translation in its [ARC config builder](https://github.com/github/gh-aw/blob/main/pkg/workflow/awf_config_build.go). Standalone AWF users must configure their own daemon-visible paths, staging/sysroot, Docker endpoint, and isolation as described in [AWF ARC/DinD configuration](https://github.com/github/gh-aw-firewall/blob/main/docs/arc-dind.md). Do not copy AWF JSON fields into workflow frontmatter or infer product support from schema acceptance. AWF schema runtime options such as gVisor or Docker Sandboxes are not current gh-aw frontmatter runtime options.
+gh-aw derives topology, isolation, and Docker-endpoint arguments from frontmatter and environment. It intentionally omits path-prefix translation in its [ARC config builder](https://github.com/github/gh-aw/blob/main/pkg/workflow/awf_config_build.go). Standalone AWF users must configure daemon-visible paths, staging, endpoint, and isolation as described in [AWF ARC/DinD configuration](https://github.com/github/gh-aw-firewall/blob/main/docs/arc-dind.md). Do not copy AWF JSON fields into frontmatter or infer product support from schema acceptance. AWF runtime options such as gVisor or Docker Sandboxes are not gh-aw frontmatter options.
 
-For human sponsorship, independent code review, and evidence requirements, see
-[Human Review and Compliance Patterns](/gh-aw/reference/compliance-patterns/).
+For sponsorship, independent review, and evidence requirements, see [Human Review and Compliance Patterns](/gh-aw/reference/compliance-patterns/).
 
 ## GitHub Enterprise Server (GHES) Compatibility
 
 ### GHES Compatibility Mode
 
-GHES instances running versions that predate `@actions/artifact` v2.0.0 support cannot use `actions/upload-artifact@v4+` or `actions/download-artifact@v4+`. Attempting to run compiled workflows on these instances produces a `GHESNotSupportedError`.
+GHES releases that predate `@actions/artifact` v2.0.0 cannot use `actions/upload-artifact@v4+` or `actions/download-artifact@v4+`. Compiled workflows there fail with `GHESNotSupportedError`.
 
-gh-aw includes a GHES compatibility mode toggle (`aw.json` `ghes` or `gh aw compile --ghes`) for GHES releases that require the v3 artifact backend. Compatibility mode emits `upload-artifact@v3.2.2` and `download-artifact@v3.1.0`; default GitHub.com compilation continues to use the latest artifact actions.
+Compatibility mode (`aw.json` `ghes` or `gh aw compile --ghes`) targets releases that require the v3 artifact backend, emitting `upload-artifact@v3.2.2` and `download-artifact@v3.1.0`. GitHub.com compilation keeps the latest artifact actions.
 
-Compatibility mode also omits compiler-generated workflow and job `cache-mode` fields, including dry-run fields. The [GitHub announcement](https://github.blog/changelog/2026-09-10-control-github-actions-cache-access-with-cache-mode/) establishes availability on GitHub.com, not a supported GHES release. Enable compatibility mode when the target server does not support this syntax, then recompile the workflows. This is the existing combined GHES switch, not an independent cache-only option or automatic server-version negotiation.
+It also omits compiler-generated workflow and job `cache-mode` fields, including dry-run fields. The [GitHub announcement](https://github.blog/changelog/2026-09-10-control-github-actions-cache-access-with-cache-mode/) establishes availability on GitHub.com only. Enable compatibility mode when the server lacks this syntax, then recompile. It is a combined GHES switch, not a cache-only option or automatic version negotiation.
 
 > [!WARNING]
-> Omitting `cache-mode` removes the scoped-token cache restriction. Detection-enabled cache-memory restores, publisher event/validation gates, and event-conditioned dependency-cache actions remain. Dry-run still uses restore-only compiler-managed cache actions and omits the cache-memory publisher; it cannot constrain arbitrary cache writers through the scoped token on unsupported servers. See [cache access boundaries](/gh-aw/reference/cache-memory/#cache-access-boundaries).
+> Omitting `cache-mode` removes the scoped-token cache restriction. Detection-enabled cache-memory restores, publisher event and validation gates, and event-conditioned dependency-cache actions remain. Dry-run still uses restore-only cache actions and omits the cache-memory publisher, but cannot constrain arbitrary cache writers through the scoped token on unsupported servers. See [cache access boundaries](/gh-aw/reference/cache-memory/#cache-access-boundaries).
 
-The earlier “GHES 3.21.x and earlier / Actions Runner 2.327.1+” guidance refers to the v3 artifact-backend path and the actions' Node.js 24 runner requirement only. The `3.21.x` boundary has not been independently confirmed by a versioned product commitment; upstream [artifact-action GHES guidance](https://github.com/actions/upload-artifact#ghes-support) currently says v4+ is not supported on GHES. It is not a tested GHES release matrix, a minimum GHES release, or an end-to-end support commitment. Determine artifact-backend and workflow-syntax compatibility from your server's versioned Actions documentation; do not assume a later GHES release supports the v4 backend. Keep compatibility mode enabled when that backend or `cache-mode` syntax is unavailable.
+The earlier “GHES 3.21.x and earlier / Actions Runner 2.327.1+” guidance covers only the v3 artifact backend and the Node.js 24 runner requirement. The `3.21.x` boundary has no versioned product commitment, and [artifact-action GHES guidance](https://github.com/actions/upload-artifact#ghes-support) says v4+ is unsupported on GHES. Keep compatibility mode enabled unless your server's Actions documentation confirms support for that backend and `cache-mode` syntax.
 
 #### Enable via `aw.json` (recommended)
 
-Set `ghes: true` in `.github/workflows/aw.json` to apply GHES compatibility to every workflow compiled in the repository:
+Set `ghes: true` in `.github/workflows/aw.json` to apply compatibility to every workflow in the repository:
 
 ```json
 {
@@ -100,44 +99,44 @@ Set `ghes: true` in `.github/workflows/aw.json` to apply GHES compatibility to e
 
 #### Auto-detection with `gh aw init`
 
-Running `gh aw init` outside CI inside a GHES repository automatically detects the deployment and writes `ghes: true` to `.github/workflows/aw.json`. In CI environments such as GitHub Actions, `init` skips this auto-configuration. Set `"ghes": true` in `.github/workflows/aw.json` manually, or run `init` from a developer checkout outside CI.
+Running `gh aw init` outside CI in a GHES repository writes `ghes: true` to `aw.json` automatically. CI skips this step, so set `"ghes": true` in `.github/workflows/aw.json` manually, or run `init` from a developer checkout.
 
 #### Enable via CLI flag
 
-Pass `--ghes` to `gh aw compile` for a one-off compilation without modifying `aw.json`:
+Pass `--ghes` to `gh aw compile` for a one-off compilation:
 
 ```bash
 gh aw compile --ghes my-workflow.md
 ```
 
 > [!NOTE]
-> The `--ghes` flag only affects the current compilation. Use `aw.json` to apply GHES compatibility permanently across all workflows in the repository. See [auto-detection with `gh aw init`](#auto-detection-with-gh-aw-init) for the CI limitation.
+> `--ghes` applies only to the current compilation. Use `aw.json` for repository-wide compatibility. See [auto-detection with `gh aw init`](#auto-detection-with-gh-aw-init) for the CI limitation.
 
 ## GitHub Enterprise Server CLI Setup
 
-For `gh` CLI configuration, host authentication, and `GH_HOST` setup on GHES, see [GitHub Enterprise Server Support](/gh-aw/setup/cli/#github-enterprise-server-support) in the CLI reference. For the `GH_HOST` requirement in org and enterprise `update` and `upgrade` rollouts, see [Organization and enterprise rollouts](/gh-aw/setup/cli/#organization-and-enterprise-rollouts).
+For `gh` CLI host authentication, `GH_HOST` setup, and org or enterprise `update` and `upgrade` rollouts, see [GitHub Enterprise Server Support](/gh-aw/setup/cli/#github-enterprise-server-support) and [Organization and enterprise rollouts](/gh-aw/setup/cli/#organization-and-enterprise-rollouts).
 
-Compilation resolves action tags to SHAs on github.com without sending enterprise credentials there. Set `GH_AW_GITHUB_COM_TOKEN` to a github.com token, or run `gh auth login --hostname github.com`, to avoid the 60-requests-per-hour anonymous limit; see [GHE.com and GHES credentials](/gh-aw/reference/workflow-linters/#github-enterprise-cloud-with-data-residency-and-github-enterprise-server).
+Compilation resolves action tags to SHAs on github.com without sending enterprise credentials there. To avoid the 60-requests-per-hour anonymous limit, set `GH_AW_GITHUB_COM_TOKEN` or run `gh auth login --hostname github.com`. See [GHE.com and GHES credentials](/gh-aw/reference/workflow-linters/#github-enterprise-cloud-with-data-residency-and-github-enterprise-server).
 
 ## Centralized Activation Admission
 
-Admission code is omitted by default. Set `"admission": true` in `.github/workflows/aw.json` and recompile to generate the check in `activation` and callback in `conclusion` repository-wide without changing either job's permissions. An explicit repository setting takes precedence over `on.admission` in workflow frontmatter.
+Admission code is omitted by default. Set `"admission": true` in `.github/workflows/aw.json` and recompile to add the `activation` check and `conclusion` callback repository-wide, without changing job permissions. An explicit repository setting overrides `on.admission` in frontmatter.
 
-Configure an OIDC-authenticated admission authority using organization or repository Actions variables: `GH_AW_DEFAULT_ADMISSION_URL`, `GH_AW_DEFAULT_ADMISSION_AUDIENCE`, and `GH_AW_DEFAULT_ADMISSION_ON_OUTAGE`. An empty endpoint skips both steps at runtime, not their jobs or bootstrap, and does not remove `id-token: write` from either job. Activation author hooks and other conclusion steps share the job-wide permission; the agent does not acquire it through admission. For enterprise-wide rollout, provision organization variables in each enrolled organization. Deployments must explicitly configure their issuer, accepted claims, and trusted workflow identities on the authority.
+Configure an OIDC-authenticated authority with organization or repository Actions variables: `GH_AW_DEFAULT_ADMISSION_URL`, `GH_AW_DEFAULT_ADMISSION_AUDIENCE`, and `GH_AW_DEFAULT_ADMISSION_ON_OUTAGE`. An empty endpoint skips both steps at runtime but not their jobs, and does not remove `id-token: write`. Activation hooks and other conclusion steps share that job-wide permission; the agent does not acquire it. Provision organization variables in each enrolled organization, and configure the authority's issuer, accepted claims, and trusted workflow identities.
 
-Approved admission supersedes daily-AIC validation and supplies the primary and optional component allowances used by the existing runtime credit limits. Omitted optional allowances retain their configured component limits. Disabled admission and ignored transient outages retain daily validation and existing limits. The default outage policy is `ignore`; select and protect `block` when availability must not bypass admission. Variables remain cooperative defaults, not mandatory organization policy. Reusable workflow callers must grant `id-token: write` to the caller job; see [enterprise environment controls](/gh-aw/reference/compiler-enterprise-environment-controls/) for the permission envelope and rollout requirements. See also the [admission service specification](/gh-aw/specs/admission-service-specification/).
+Approved admission supersedes daily-AIC validation and supplies the primary and optional component allowances for runtime credit limits. Omitted optional allowances keep their configured limits. Disabled admission and ignored outages keep daily validation. The default outage policy is `ignore`; select and protect `block` when availability must not bypass admission. Variables are cooperative defaults, not mandatory policy. Reusable workflow callers must grant `id-token: write` to the caller job. See [enterprise environment controls](/gh-aw/reference/compiler-enterprise-environment-controls/) and the [admission service specification](/gh-aw/specs/admission-service-specification/).
 
-After artifact upload and any retry, the callback step in `conclusion` uses a fresh OIDC token to post bounded compact session metadata and artifact IDs to `/api/conclusion` on the authority's origin. The compact profile excludes agent conversation and tool content and is bounded to 128 records/16 KiB JSONL; the whole request is capped at 64 KiB. The authority can resolve the unchanged full session through authenticated, invocation-verified artifact reads. Failed artifact publication does not suppress compact delivery, but the request carries no IDs if neither upload produced one. Delivery failures warn without changing completed workflow results, even with outage policy `block`; the authority remains responsible for secure, deduplicated processing and retention.
+After artifact upload and any retry, the `conclusion` callback uses a fresh OIDC token to post bounded compact metadata and artifact IDs to `/api/conclusion` on the authority's origin. The compact profile excludes conversation and tool content, is bounded to 128 records and 16 KiB of JSONL, and caps the request at 64 KiB. The authority can resolve the full session through authenticated, invocation-verified artifact reads. Failed uploads do not suppress compact delivery, but the request carries no IDs if neither upload produced one. Delivery failures warn without changing workflow results, even under outage policy `block`. The authority owns secure, deduplicated processing and retention.
 
 ## OIDC Token Broker
 
 > [!WARNING]
-> Token broker authentication is experimental. Configuration and behavior may change without deprecation. Compiling a workflow that enables a broker capability emits a warning.
+> Token broker authentication is experimental and may change without deprecation. Compiling a workflow that enables a broker capability emits a warning.
 
 > [!WARNING]
-> Brokered Copilot inference is supported in threat-detection and evals jobs. Main-agent inference remains blocked pending a renewable credential provider in AWF. Enable task and request capabilities independently; task-only adoption does not change the workflow's inference authentication.
+> Brokered Copilot inference is supported only in threat-detection and evals jobs. Main-agent inference remains blocked pending a renewable AWF credential provider. Task-only adoption does not change inference authentication.
 
-Enterprise administrators can distribute a broker endpoint through an organization Actions secret named `GH_AW_TOKEN_BROKER_URL`, with access limited to enrolled repositories. A repository Actions secret with the same name takes precedence over the organization secret. Actions variables are not used; migrate any existing variable value to the secret before recompiling workflows.
+Administrators can distribute a broker endpoint through an organization Actions secret named `GH_AW_TOKEN_BROKER_URL`, limited to enrolled repositories. A repository secret with the same name takes precedence. Actions variables are not used, so migrate any existing variable value to the secret before recompiling.
 
 Workflows must explicitly opt in:
 
@@ -146,22 +145,22 @@ token-broker:
   copilot-task: true
 ```
 
-The compiler emits a runtime reference to the secret, not the endpoint value. Setting the secret alone does not enable the feature. After opting in and recompiling, changing the endpoint does not require recompilation.
+The compiler emits a runtime reference to the secret, not the endpoint value, so the secret alone does not enable the feature. Endpoint changes require no recompilation.
 
-The broker contract defines independent authorization for `copilot-request` (Copilot inference) and `copilot-task` (coding-agent task creation and issue assignment). Enable either capability or both. Brokered Copilot inference is supported in threat-detection and evals jobs; each exchange identifies the gh-aw inference provider ID (currently `github`). Main agent inference still requires a renewable AWF credential provider. Do not combine `copilot-request` with `permissions.copilot-requests: write`. The broker validates GitHub's signature, issuer, expiration, audience, repository, workflow identity, and run claims against its enrollment policy; the audience is the configured broker URL. Broker-enabled consumer jobs run an unconditional post-step that requests invalidation scoped to the verified job identity. Restrict runner egress and protect the workflow and configuration that select this destination.
+The broker contract authorizes `copilot-request` (inference) and `copilot-task` (task creation and issue assignment) independently. Each exchange identifies the inference provider ID (currently `github`). Do not combine `copilot-request` with `permissions.copilot-requests: write`. The broker validates GitHub's signature, issuer, expiration, audience (the broker URL), repository, workflow identity, and run claims against its enrollment policy. Broker-enabled consumer jobs run a post-step that requests invalidation for the verified job identity. Restrict runner egress and protect the configuration that selects this destination.
 
-Broker-enabled jobs require `id-token: write`. Reusable workflow callers must grant that permission to the caller job. The runner must reach both the GitHub OIDC endpoint and the broker over HTTPS. Broker failures, including a missing endpoint, must not select a PAT, GitHub App token, or `GITHUB_TOKEN` as a fallback. Unrelated GitHub operations retain their existing authentication.
+Broker-enabled jobs require `id-token: write`, and reusable workflow callers must grant it to the caller job. The runner must reach the GitHub OIDC endpoint and the broker over HTTPS. Broker failures, including a missing endpoint, must not fall back to a PAT, GitHub App token, or `GITHUB_TOKEN`. Unrelated GitHub operations keep their existing authentication.
 
-GitHub API consumers can independently select `tools.github.token-broker: true` or `safe-outputs.token-broker: true` as an alternative to section-level `github-app` or `github-token`. These settings exchange the separate `github-app` capability without distributing App signing credentials to the workflow. The deployment must authorize the installation, repositories, and permissions from verified job identity and enrolled policy. The request supplies no scopes or installation selector. Credentials are acquired separately in each consuming job; static GitHub consumers do not renew them automatically, so credential lifetime must cover the operation.
+GitHub API consumers can instead set `tools.github.token-broker: true` or `safe-outputs.token-broker: true` in place of `github-app` or `github-token`. These exchange the separate `github-app` capability without distributing App signing credentials. The deployment authorizes installations, repositories, and permissions from verified job identity and enrolled policy; requests supply no scopes or installation selector. Each job acquires its own credentials, and static consumers do not renew them, so credential lifetime must cover the operation.
 
 Rollout hardening:
 
-- **Runners.** Run broker-enabled jobs on GitHub-hosted runners, or on self-hosted runners that start clean for each job. A persistent runner can keep code left by an earlier job, including the agent job, and that code can steal a later job's credentials. The compiler warns when a broker-enabled job selects a self-hosted runner, and the broker should deny runners it has not enrolled.
-- **Reusable workflows.** Broker policy must approve both the calling workflow and the reusable workflow, and scope credentials to the caller's repository. Approving a reusable workflow alone would let any repository that calls it receive credentials.
-- **Bot-authored pull requests.** Unlike `GITHUB_TOKEN`, App installation tokens trigger workflows. A pull request opened with a brokered safe-output credential runs repository CI with code proposed by the agent. Require approval before workflows run on bot-authored pull requests, and protect the target branches. The broker denies exchanges from pull-request runs by default, but that does not protect other repository secrets.
-- **Cleanup.** The broker should also revoke credentials when it sees a job complete, because the cleanup step does not run if the runner is lost.
+- **Runners.** Use GitHub-hosted runners, or self-hosted runners that start clean for each job. A persistent runner can keep code from an earlier job, including the agent job, that can steal a later job's credentials. The compiler warns on self-hosted runners, and the broker should deny unenrolled runners.
+- **Reusable workflows.** Approve both the calling and reusable workflow, and scope credentials to the caller's repository. Approving only the reusable workflow lets any caller receive credentials.
+- **Bot-authored pull requests.** Unlike `GITHUB_TOKEN`, App installation tokens trigger workflows, so a pull request opened with a brokered safe-output credential runs repository CI on agent-proposed code. Require approval before workflows run on bot-authored pull requests, and protect target branches. The broker denies pull-request-run exchanges by default, but that does not protect other repository secrets.
+- **Cleanup.** Revoke credentials when the broker sees a job complete, because cleanup does not run if the runner is lost.
 
-See [Token Broker](/gh-aw/experimental/token-broker/) for an illustrated overview, and the [Token Broker Specification](/gh-aw/specs/token-broker-specification/) for the server contract, identity validation, authorization, expiration, and conformance requirements. Admission remains independent: the admission outage policy does not apply to credential exchange.
+See [Token Broker](/gh-aw/experimental/token-broker/) for an illustrated overview and the [Token Broker Specification](/gh-aw/specs/token-broker-specification/) for the server contract, identity validation, authorization, expiration, and conformance requirements. Admission is independent, and its outage policy does not apply to credential exchange.
 
 ## Copilot Engine on GHES
 
