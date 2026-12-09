@@ -85,7 +85,7 @@ func (c *Compiler) validateLSPSupport(workflowData *WorkflowData) error {
 	if engineID != "copilot" {
 		lspValidationLog.Printf("validateLSPSupport: rejecting unsupported engine %q for LSP", engineID)
 		if field == "lsp" {
-			return fmt.Errorf("lsp is currently only supported for engine: copilot (found engine: %s); set engine: copilot or remove the lsp section", engineID)
+			return fmt.Errorf("lsp is currently only supported for engine: copilot (found engine: %s); the top-level lsp section is deprecated, use tools.lsp instead", engineID)
 		}
 		return fmt.Errorf("tools.lsp agent support is only available for engine: copilot (found engine: %s); set tools.lsp.agent: false to use structural diffs or MCP without agent LSP", engineID)
 	}
