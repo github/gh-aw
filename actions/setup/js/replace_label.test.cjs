@@ -497,9 +497,11 @@ describe("replace_label", () => {
   });
 
   it("asserts success logs, complete result fields, and execution-state metadata", async () => {
+    const getIssue = vi.spyOn(mockGithub.rest.issues, "get");
     const handler = await main({});
     const result = await handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
 
+    expect(getIssue).toHaveBeenCalledTimes(2);
     expect(mockCore.infos).toContain('Successfully replaced label "in-progress" → "done" on issue #42 in test-owner/test-repo');
     expect(mockCore.infos).toContain('Updated labels: ["bug","done"]');
     expect(Object.keys(result).sort()).toEqual(["after_state", "before_state", "contextType", "labelAdded", "labelRemoved", "number", "repo", "success"]);
@@ -675,7 +677,106 @@ describe("replace_label", () => {
     }
   });
 
-  it("should reject a successful setLabels response that omits label_to_add", async () => {
+  it.each([{ mutationLabels: ["bug"] }, { mutationLabels: ["in-progress", "bug", "done"] }, { mutationLabels: ["in-progress", "bug"] }])(
+    "verifies stale mutation labels $mutationLabels with one read and no repeated write",
+    async ({ mutationLabels }) => {
+      const graphql = mockGithub.graphql;
+      vi.spyOn(mockGithub, "graphql").mockImplementation(async (query, variables) => {
+        const result = await graphql(query, variables);
+        if (result.addLabelsToLabelable) {
+          result.addLabelsToLabelable.labelable.labels.nodes = mutationLabels.map(name => ({ name }));
+        }
+        return result;
+      });
+      const getIssue = vi.spyOn(mockGithub.rest.issues, "get");
+      const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
+      const handler = await main({ target: "123", allowed_remove: ["in-progress"], allowed_add: ["done"], max: 1 });
+
+      const result = await handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
+
+      expect(result.success).toBe(true);
+      expect(result.after_state.labels).toEqual(["bug", "done"]);
+      expect(mockCore.errors).toEqual([]);
+      expect(getIssue).toHaveBeenCalledTimes(3);
+      expect(getIssue).toHaveBeenLastCalledWith({
+        owner: "test-owner",
+        repo: "test-repo",
+        issue_number: 123,
+      });
+      expect(setLabels).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each([
+    ["HTTP 503", { status: 503 }],
+    ["rate limit", { status: 429 }],
+    ["transport timeout", { code: "ETIMEDOUT" }],
+  ])("retries a transient %s verification failure without repeating the mutation", async (_name, properties) => {
+    const graphql = mockGithub.graphql;
+    vi.spyOn(mockGithub, "graphql").mockImplementation(async (query, variables) => {
+      const result = await graphql(query, variables);
+      if (result.addLabelsToLabelable) result.addLabelsToLabelable.labelable.labels.nodes = [{ name: "bug" }];
+      return result;
+    });
+    const getIssue = mockGithub.rest.issues.get;
+    let reads = 0;
+    vi.spyOn(mockGithub.rest.issues, "get").mockImplementation(async params => {
+      if (++reads === 3) throw Object.assign(new Error(`Temporary ${_name} verification failure`), properties);
+      return getIssue(params);
+    });
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
+
+    vi.useFakeTimers();
+    try {
+      const handler = await main({});
+      const resultPromise = handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
+      expect(result.success).toBe(true);
+      expect(result.after_state.labels).toEqual(["bug", "done"]);
+      expect(reads).toBe(4);
+      expect(setLabels).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["non-retryable", 404, 1],
+    ["retry exhaustion", 503, 6],
+  ])("reports a %s verification read failure without repeating the mutation", async (_name, status, verificationAttempts) => {
+    const graphql = mockGithub.graphql;
+    vi.spyOn(mockGithub, "graphql").mockImplementation(async (query, variables) => {
+      const result = await graphql(query, variables);
+      if (result.addLabelsToLabelable) result.addLabelsToLabelable.labelable.labels.nodes = [{ name: "bug" }];
+      return result;
+    });
+    const getIssue = mockGithub.rest.issues.get;
+    let reads = 0;
+    vi.spyOn(mockGithub.rest.issues, "get").mockImplementation(async params => {
+      if (++reads > 2) throw Object.assign(new Error("Verification unavailable"), { status });
+      return getIssue(params);
+    });
+    const setLabels = vi.spyOn(mockGithub.rest.issues, "setLabels");
+
+    vi.useFakeTimers();
+    try {
+      const handler = await main({});
+      const resultPromise = handler({ label_to_remove: "in-progress", label_to_add: "done" }, {});
+      await vi.runAllTimersAsync();
+      const result = await resultPromise;
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("Verification unavailable");
+      expect(mockCore.errors).toContain(`Failed to replace label: ${result.error}`);
+      expect(reads).toBe(2 + verificationAttempts);
+      expect(setLabels).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("should reject when mutation and verification read both omit label_to_add", async () => {
+    const getIssue = vi.spyOn(mockGithub.rest.issues, "get");
     mockGithub.rest.issues.setLabels = async () => ({
       data: [{ name: "bug" }],
     });
@@ -688,9 +789,11 @@ describe("replace_label", () => {
       error: 'replace_label: label_to_add "done" not found after label update',
     });
     expect(mockCore.errors).toContain(result.error);
+    expect(getIssue).toHaveBeenCalledTimes(3);
   });
 
-  it("should reject a successful setLabels response that retains label_to_remove", async () => {
+  it("should reject when mutation and verification read both retain label_to_remove", async () => {
+    const getIssue = vi.spyOn(mockGithub.rest.issues, "get");
     mockGithub.rest.issues.setLabels = async () => ({
       data: [{ name: "in-progress" }, { name: "bug" }, { name: "done" }],
     });
@@ -703,6 +806,7 @@ describe("replace_label", () => {
       error: 'replace_label: label_to_remove "in-progress" still present after label update',
     });
     expect(mockCore.errors).toContain(result.error);
+    expect(getIssue).toHaveBeenCalledTimes(3);
   });
 
   describe("allowed-transitions", () => {
