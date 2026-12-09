@@ -12,9 +12,12 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/goccy/go-yaml"
+
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workqueue"
 )
 
@@ -89,12 +92,17 @@ type GenerateWorkQueueDispatcherWorkflowsOptions struct {
 	RepoConfig       *RepoConfig
 	RepoSlug         string
 	NoLogo           bool
+	// RequireSelfHostedRunners requires the dispatch job to select a self-hosted runner, in
+	// addition to GH_AW_REQUIRE_SELF_HOSTED_RUNNERS and aw.json require_self_hosted_runners.
+	RequireSelfHostedRunners bool
 }
 
 // GenerateWorkQueueDispatcherWorkflows writes one wq-<pool>.yml workflow per work-queue pool,
-// each on the pool's own schedule, and removes generated dispatcher workflows of pools that
-// no longer exist. A wq-<pool>.yml that gh-aw did not generate is never touched; one that
-// a pool would overwrite fails generation before any file changes.
+// each on the pool's own schedule and on the maintenance.runs_on runner, and removes generated
+// dispatcher workflows of pools that no longer exist. A wq-<pool>.yml that gh-aw did not
+// generate is never touched; one that a pool would overwrite, a file whose name differs from
+// a dispatcher's only in case, or a hosted runner under a self-hosted runner policy fails
+// generation before any file changes.
 func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWorkQueueDispatcherWorkflowsOptions) error {
 	policy := workQueueRepositoryPolicyJSON(opts.WorkflowDataList)
 	dispatchers, err := collectWorkQueueDispatchers(opts.RepoConfig, policy)
@@ -103,6 +111,18 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 	}
 	contents := make(map[string]string, len(dispatchers))
 	if len(dispatchers) > 0 {
+		requireSelfHosted, err := compilerenv.ResolveRequireSelfHostedRunners()
+		if err != nil {
+			return fmt.Errorf("%w: %w", ErrWorkQueueDispatcherWorkflow, err)
+		}
+		var runsOn RunsOnValue
+		if opts.RepoConfig != nil {
+			requireSelfHosted = requireSelfHosted || opts.RepoConfig.RequireSelfHostedRunners
+			if opts.RepoConfig.Maintenance != nil {
+				runsOn = opts.RepoConfig.Maintenance.RunsOn
+			}
+		}
+		requireSelfHosted = requireSelfHosted || opts.RequireSelfHostedRunners
 		var resolver SHAResolver
 		for _, data := range opts.WorkflowDataList {
 			if data != nil && data.ActionResolver != nil {
@@ -114,6 +134,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 			actionMode:     opts.ActionMode,
 			setupActionRef: ResolveSetupActionReference(ctx, opts.ActionMode, opts.Version, opts.ActionTag, resolver),
 			resolver:       resolver,
+			runsOn:         FormatRunsOn(runsOn, "ubuntu-slim"),
 			logo:           shouldIncludeLockFileLogo(opts.RepoConfig, opts.NoLogo),
 			policy:         policy,
 			issues:         WorkQueueIssueMirroringEnabled(opts.WorkflowDataList),
@@ -135,6 +156,15 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 					return fmt.Errorf("%w: %s: %w", ErrWorkQueueDispatcherWorkflow, file, err)
 				}
 			}
+			if requireSelfHosted {
+				var parsed map[string]any
+				if err := yaml.Unmarshal([]byte(content), &parsed); err != nil {
+					return fmt.Errorf("%w: %s: self-hosted runner policy could not inspect workflow: %w", ErrWorkQueueDispatcherWorkflow, file, err)
+				}
+				if err := validateSelfHostedRunners(parsed); err != nil {
+					return fmt.Errorf("%w: %s: %w; set maintenance.runs_on in %s", ErrWorkQueueDispatcherWorkflow, file, err, RepoConfigFileName)
+				}
+			}
 			contents[file] = content
 		}
 	}
@@ -143,9 +173,18 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 	if err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("%w: reading %s: %w", ErrWorkQueueDispatcherWorkflow, opts.WorkflowDir, err)
 	}
+	// Dispatcher files must not differ from another file only in case: on a case-insensitive
+	// filesystem writing one overwrites the other, and removing a stale one removes both.
+	folded := make(map[string]string, len(contents))
+	for file := range contents {
+		folded[strings.ToLower(file)] = file
+	}
 	var stale []string
 	for _, entry := range entries {
 		name := entry.Name()
+		if file, ok := folded[strings.ToLower(name)]; ok && file != name {
+			return fmt.Errorf("%w: %s differs from the dispatcher workflow %s only in case; rename or remove it", ErrWorkQueueDispatcherWorkflow, name, file)
+		}
 		if entry.IsDir() || !strings.HasPrefix(name, "wq-") || !strings.HasSuffix(name, ".yml") {
 			continue
 		}
@@ -200,6 +239,7 @@ type workQueueDispatcherWorkflowBuild struct {
 	actionMode     ActionMode
 	setupActionRef string
 	resolver       SHAResolver
+	runsOn         string // runs-on value: a label or a flow sequence of labels
 	logo           bool
 	policy         string
 	// issues grants issues: write to refresh mirrored task cards and boards.
@@ -246,7 +286,7 @@ jobs:
   dispatch:
     name: Dispatch work queue pool ` + dispatcher.pool + `
     if: ${{ ` + RenderCondition(buildNotForkCondition()) + ` }}
-    runs-on: ubuntu-slim
+    runs-on: ` + build.runsOn + `
     # Launching workers needs actions: write, the queue ledger contents: write; dependency refresh reads Issues
     # and pull requests, and Issue mirroring rewrites task cards and boards (issues: write).
     permissions:

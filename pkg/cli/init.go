@@ -274,13 +274,21 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 
 	// Parse all workflows to collect WorkflowData
 	var workflowDataList []*workflow.WorkflowData
+	// Dispatcher workflows derive from the compiled queue policy; any workflow that fails to
+	// parse or prepare it may be a queue participant, so existing dispatchers stay untouched.
+	queuePolicyReady := true
 	for _, file := range files {
 		initLog.Printf("Parsing workflow: %s", file)
 		workflowData, err := compiler.ParseWorkflowFile(file)
 		if err != nil {
 			// Ignore parse errors - workflows might be incomplete during init
 			initLog.Printf("Skipping workflow %s due to parse error: %v", file, err)
+			queuePolicyReady = false
 			continue
+		}
+		if err := compiler.PrepareWorkQueuePolicy(workflowData, file); err != nil {
+			initLog.Printf("Cannot prepare work queue policy of %s: %v", file, err)
+			queuePolicyReady = false
 		}
 
 		workflowDataList = append(workflowDataList, workflowData)
@@ -308,8 +316,8 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 	}); err != nil {
 		return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 	}
-	// An unreadable aw.json leaves existing dispatcher workflows untouched.
-	if repoConfigErr == nil {
+	// An unreadable aw.json or an unprepared queue policy leaves existing dispatcher workflows untouched.
+	if repoConfigErr == nil && queuePolicyReady {
 		if err := workflow.GenerateWorkQueueDispatcherWorkflows(ctx, workflow.GenerateWorkQueueDispatcherWorkflowsOptions{
 			WorkflowDataList: workflowDataList,
 			WorkflowDir:      workflowsDir,

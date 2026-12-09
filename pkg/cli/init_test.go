@@ -532,3 +532,51 @@ func clearCIEnvironment(t *testing.T) {
 		t.Setenv(envVar, "")
 	}
 }
+
+func TestEnsureMaintenanceWorkflowReconcilesWorkQueueDispatchers(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	if err := exec.Command("git", "init").Run(); err != nil {
+		t.Fatalf("Failed to init git repo: %v", err)
+	}
+	workflowsDir := filepath.Join(root, ".github", "workflows")
+	if err := os.MkdirAll(workflowsDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, content string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(workflowsDir, name), []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("aw.json", `{"work_queue":{"pools":{"reports":{"frequency":"daily"}}}}`)
+	write("worker.md", "---\non:\n  workflow_dispatch:\ntools:\n  work-queue:\n    worker: true\n---\nRun the assignment.\n")
+
+	if err := ensureMaintenanceWorkflow(context.Background(), false); err != nil {
+		t.Fatalf("ensureMaintenanceWorkflow returned error: %v", err)
+	}
+	for _, pool := range []string{"reports", "default"} {
+		content, err := os.ReadFile(filepath.Join(workflowsDir, "wq-"+pool+".yml"))
+		if err != nil {
+			t.Fatalf("init did not generate the %s dispatcher workflow: %v", pool, err)
+		}
+		assert.Contains(t, string(content), `\"workers\":[\"worker\"]`, "the dispatcher carries the compiled queue policy")
+	}
+
+	// A workflow that fails to parse may be a queue participant: existing dispatchers stay.
+	write("aw.json", `{"work_queue":{}}`)
+	write("broken.md", "---\non: [\n---\nBroken.\n")
+	if err := ensureMaintenanceWorkflow(context.Background(), false); err != nil {
+		t.Fatalf("ensureMaintenanceWorkflow returned error: %v", err)
+	}
+	assert.FileExists(t, filepath.Join(workflowsDir, "wq-reports.yml"), "an unparsable workflow keeps existing dispatchers")
+
+	if err := os.Remove(filepath.Join(workflowsDir, "broken.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureMaintenanceWorkflow(context.Background(), false); err != nil {
+		t.Fatalf("ensureMaintenanceWorkflow returned error: %v", err)
+	}
+	assert.NoFileExists(t, filepath.Join(workflowsDir, "wq-reports.yml"), "a removed pool's dispatcher is deleted")
+	assert.FileExists(t, filepath.Join(workflowsDir, "wq-default.yml"))
+}

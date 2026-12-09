@@ -272,7 +272,7 @@
           "additionalProperties": false,
           "properties": {
             "runs_on": {
-              "description": "The runner or runners to use for maintenance workflow jobs. Accepts a single label string or an array of labels.",
+              "description": "The runner or runners to use for maintenance workflow jobs and generated wq-<pool>.yml work queue dispatcher jobs. Accepts a single label string or an array of labels.",
               "oneOf": [
                 {
                   "type": "string",
