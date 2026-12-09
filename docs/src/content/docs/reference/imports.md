@@ -500,7 +500,7 @@ network:
 
 Consumers import it with `imports: [shared/mcp/tavily.md]`.
 
-For Azure CLI authentication in the sandbox, import `shared/azure-auth.md` alongside the Azure MCP import. For Azure DevOps, import `".github/workflows/connectors/azure-devops.md"` instead (see [Connectors](/gh-aw/reference/connectors/#azure-devops)). That import alone grants no tools or safe outputs and does not acquire an Entra token.
+By default, `shared/azure-auth.md` signs in the Azure CLI for the agent sandbox only; that session isn't available inside MCP containers. For Azure MCP, import it with `azure-mcp: true` and use the official Azure MCP image (see [Azure shared imports](/gh-aw/guides/mcps/#azure-shared-imports-oidc-azure-devops-azure-mcp)). For Azure DevOps, import `".github/workflows/connectors/azure-devops.md"` instead (see [Connectors](/gh-aw/reference/connectors/#azure-devops)). That import alone grants no tools or safe outputs and does not acquire an Entra token.
 
 ### Importing MCP Gateway Settings
 
