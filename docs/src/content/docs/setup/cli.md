@@ -1627,6 +1627,8 @@ Inspect experimental raw connector documents or run compiler-frozen plans in tru
 | `connectors serve` | Serve a compiler-frozen read-only connector over stdio MCP. |
 | `connectors invoke <context\|safe-output> <operation>` | Execute a compiler-frozen operation with JSON arguments on stdin. |
 
+Unlike `connector` setup and test, `connectors plan` defaults `--root` to the current directory even inside a Git repository. Set `--root` explicitly when running it from a subdirectory.
+
 `invoke --allow-writes` authorizes a safe-output effect in the trusted host. `invoke --stage` validates and returns a safe-output intent without resolving credentials or making requests; it requires the `safe-output` phase and cannot be combined with `--allow-writes`. Serving and invocation require a compiler-frozen plan and appropriate host configuration.
 
 #### `mcp`
