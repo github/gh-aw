@@ -155,6 +155,14 @@ on: push
 	}
 }
 
+func openWorkflowRootForTest(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, root.Close()) })
+	return root
+}
+
 func TestCopyIncludeDependenciesRejectsEscapingTargets(t *testing.T) {
 	t.Parallel()
 	for _, force := range []bool{false, true} {
@@ -191,10 +199,11 @@ func TestCopyIncludeDependenciesRejectsEscapingTargets(t *testing.T) {
 						}
 					}
 					tracker := NewFileTracker()
-					err := copyIncludeDependenciesFromPackageWithForce([]IncludeDependency{
+					root := openWorkflowRootForTest(t, target)
+					err := copyIncludeDependenciesFromPackageWithForceAtRoot([]IncludeDependency{
 						{SourcePath: source, TargetPath: "safe.md"},
 						{SourcePath: source, TargetPath: name},
-					}, target, false, force, tracker)
+					}, target, root, false, force, tracker)
 					require.Error(t, err)
 					require.NoFileExists(t, filepath.Join(target, "safe.md"))
 					data, err := os.ReadFile(outside)
@@ -246,9 +255,10 @@ func TestCopyIncludeDependenciesCleansTargetPathBeforeValidation(t *testing.T) {
 	source := filepath.Join(parent, "source.md")
 	require.NoError(t, os.WriteFile(source, []byte("content"), 0644))
 
-	err := copyIncludeDependenciesFromPackageWithForce([]IncludeDependency{
+	root := openWorkflowRootForTest(t, target)
+	err := copyIncludeDependenciesFromPackageWithForceAtRoot([]IncludeDependency{
 		{SourcePath: source, TargetPath: "sub/../shared.md"},
-	}, target, false, false, nil)
+	}, target, root, false, false, nil)
 	require.NoError(t, err)
 	content, err := os.ReadFile(filepath.Join(target, "shared.md"))
 	require.NoError(t, err)
@@ -257,9 +267,10 @@ func TestCopyIncludeDependenciesCleansTargetPathBeforeValidation(t *testing.T) {
 
 func TestCopyIncludeDependenciesPropagatesRequiredReadErrors(t *testing.T) {
 	targetDir := t.TempDir()
-	err := copyIncludeDependenciesFromPackageWithForce([]IncludeDependency{
+	root := openWorkflowRootForTest(t, targetDir)
+	err := copyIncludeDependenciesFromPackageWithForceAtRoot([]IncludeDependency{
 		{SourcePath: filepath.Join(t.TempDir(), "missing.md"), TargetPath: "missing.md"},
-	}, targetDir, false, false, nil)
+	}, targetDir, root, false, false, nil)
 	require.ErrorContains(t, err, "failed to read required include file")
 }
 
@@ -460,7 +471,8 @@ func TestCopyIncludeDependenciesFromPackageWithForce(t *testing.T) {
 			}
 
 			// Copy dependencies
-			err := copyIncludeDependenciesFromPackageWithForce(adjustedDeps, targetDir, false, tt.force, nil)
+			root := openWorkflowRootForTest(t, targetDir)
+			err := copyIncludeDependenciesFromPackageWithForceAtRoot(adjustedDeps, targetDir, root, false, tt.force, nil)
 			if err != nil {
 				t.Errorf("Unexpected error: %v", err)
 			}
@@ -532,7 +544,8 @@ func TestCopyIncludeDependenciesFromPackageWithForce_FileTracker(t *testing.T) {
 		},
 	}
 
-	err := copyIncludeDependenciesFromPackageWithForce(deps, targetDir, false, false, tracker)
+	root := openWorkflowRootForTest(t, targetDir)
+	err := copyIncludeDependenciesFromPackageWithForceAtRoot(deps, targetDir, root, false, false, tracker)
 	if err != nil {
 		t.Errorf("Unexpected error: %v", err)
 	}
@@ -550,7 +563,7 @@ func TestCopyIncludeDependenciesFromPackageWithForce_FileTracker(t *testing.T) {
 		t.Fatalf("Failed to update source file: %v", err)
 	}
 
-	err = copyIncludeDependenciesFromPackageWithForce(deps, targetDir, false, true, tracker2)
+	err = copyIncludeDependenciesFromPackageWithForceAtRoot(deps, targetDir, root, false, true, tracker2)
 	if err != nil {
 		t.Errorf("Unexpected error: %v", err)
 	}
