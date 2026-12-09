@@ -133,7 +133,7 @@ tools:
     backoff-step: 5    # 15+: every 4 days, 20+: every 8 days, …
 ```
 
-The workflow needs exactly one `on.schedule` entry written as a fuzzy schedule such as `daily` or `every 30m`; cron expressions are rejected. A doubled interval that the schedule syntax cannot express is rounded up (`every 20m` becomes `hourly`), time-of-day and weekday hints are dropped, and doubling stops at 12 months. A backed-off scheduled worker submits nothing on that run; a backed-off dispatcher skips activation and writes a step summary saying why. Manual runs are never held back, and if the queue or run history cannot be read the run submits as usual. The `on.schedule` in the lock file does not change. See [section 10.1](/gh-aw/specs/work-queue-specification/#101-producer-backoff) of the specification for the exact rule.
+The workflow needs exactly one `on.schedule` entry written as a fuzzy schedule such as `daily` or `every 30m`; cron expressions are rejected. A doubled interval that the schedule syntax cannot express is rounded up (`every 20m` becomes `hourly`), time-of-day and weekday hints are dropped, and doubling stops at 12 months. A backed-off scheduled worker submits nothing on that run; a backed-off dispatcher skips activation and writes a step summary saying why. The dispatcher's `pre_activation` job receives `actions: read` and `contents: read` permissions to read run history and the queue. Manual runs are never held back, and if the queue or run history cannot be read the run submits as usual. The `on.schedule` in the lock file does not change. See [section 10.1](/gh-aw/specs/work-queue-specification/#101-producer-backoff) of the specification for the exact rule.
 
 ### Claim-scoped effects
 
