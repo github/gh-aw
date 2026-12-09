@@ -1,0 +1,184 @@
+//go:build !integration
+
+package workflow
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	yaml "github.com/goccy/go-yaml"
+	"github.com/stretchr/testify/require"
+)
+
+func detectionReviewSteps(t *testing.T, content string) []map[string]any {
+	t.Helper()
+	var document struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+content), &document))
+	return document.Steps
+}
+
+func evaluateDetectionReviewGate(t *testing.T, node ConditionNode, values map[string]string) bool {
+	t.Helper()
+	if and, ok := node.(*AndNode); ok {
+		return evaluateDetectionReviewGate(t, and.Left, values) && evaluateDetectionReviewGate(t, and.Right, values)
+	}
+	if expression, ok := node.(*ExpressionNode); ok {
+		switch expression.Expression {
+		case "true":
+			return true
+		case "false":
+			return false
+		}
+	}
+	return evaluateDetectionRedactionGate(t, node, values)
+}
+
+func TestDetectionDynamicCheckoutRequiresPreparedPlan(t *testing.T) {
+	entry := &resolvedCheckout{key: checkoutKey{multi: true, path: "targets"}, detectionState: "[]"}
+	steps := detectionReviewSteps(t, strings.Join(generateDynamicCheckoutSteps(entry, 0, false, "", NewCompiler().getActionPin), ""))
+	for _, index := range []int{1, 2} {
+		condition := steps[index]["if"].(string)
+		require.Contains(t, condition, "steps.checkout-validate-0.outcome == 'success'")
+		node, err := ParseExpression(condition)
+		require.NoError(t, err)
+		for _, outcome := range []string{"success", "failure", "skipped", "cancelled", ""} {
+			values := map[string]string{"steps.checkout-validate-0.outcome": outcome, "steps.checkout-validate-0.conclusion": "success"}
+			require.Equal(t, outcome == "success", evaluateDetectionRedactionGate(t, node, values))
+		}
+	}
+	data := &WorkflowData{CheckoutDisabled: true, CheckoutConfigs: []*CheckoutConfig{{Multi: true, Repository: "${{ inputs.repos }}", Path: "targets", AllowedRepos: []string{"org/*"}}}}
+	for _, step := range detectionReviewSteps(t, strings.Join(NewCompiler().buildWorkspaceCheckoutForDetectionStep(data), "")) {
+		if step["uses"] == "./.gh-aw/checkouts/0" || step["name"] == "Finalize runtime checkouts (0)" {
+			require.Contains(t, step["if"], "always()")
+			require.Contains(t, step["if"], "steps.checkout-validate-0.outcome == 'success'")
+			require.Equal(t, true, step["continue-on-error"])
+		}
+	}
+}
+
+func TestCustomDetectionCredentialGateConditionFormats(t *testing.T) {
+	for _, original := range []any{"always()", "always()\n&& true\n", "${{ always() }}", "${{\n always()\n}}", true, false} {
+		t.Run(fmt.Sprint(original), func(t *testing.T) {
+			input := map[string]any{"if": original, "run": "echo custom"} // No name: if serializes first.
+			steps := detectionReviewSteps(t, strings.Join(NewCompiler().buildCustomThreatDetectionSteps([]any{input}), ""))
+			require.Len(t, steps, 1)
+			require.Equal(t, original, input["if"], "generation must not mutate the source map")
+			condition := steps[0]["if"].(string)
+			require.NotContains(t, condition, "${{")
+			node, err := ParseExpression(condition)
+			require.NoError(t, err)
+			for _, outcome := range []string{"success", "failure", "skipped", "cancelled", ""} {
+				want := outcome == "success" && original != false
+				require.Equal(t, want, evaluateDetectionReviewGate(t, node, map[string]string{"steps.detection_checkout_credentials.outcome": outcome}))
+			}
+		})
+	}
+}
+
+func TestDetectionAuthoredCheckoutInputTypes(t *testing.T) {
+	for _, inputs := range []map[string]any{
+		{"fetch-depth": "0", "lfs": "false", "sparse-checkout-cone-mode": "false", "sparse-checkout": "/go.mod\n/docs/"},
+		{"fetch-depth": 0, "lfs": false, "sparse-checkout-cone-mode": false, "sparse-checkout": "/go.mod\n/docs/"},
+	} {
+		entry, err := parseDetectionAuthoredCheckout(inputs)
+		require.NoError(t, err)
+		require.Equal(t, 0, *entry.fetchDepth)
+		require.False(t, entry.lfs)
+		require.NotNil(t, entry.sparseConeMode)
+		require.False(t, *entry.sparseConeMode)
+		steps := strings.Join(NewCompiler().buildStaticDetectionCheckoutSteps(entry, detectionCheckout{key: "checkout_0"}, "snapshot"), "")
+		require.Contains(t, steps, "sparse-checkout-cone-mode: false")
+		require.Contains(t, steps, "/go.mod")
+	}
+	entry, err := parseDetectionAuthoredCheckout(map[string]any{"lfs": "true", "sparse-checkout-cone-mode": "true"})
+	require.NoError(t, err)
+	require.True(t, entry.lfs)
+	require.True(t, *entry.sparseConeMode)
+	entry, err = parseDetectionAuthoredCheckout(nil)
+	require.NoError(t, err)
+	require.Nil(t, entry.sparseConeMode)
+	for _, invalid := range []map[string]any{{"fetch-depth": "${{ steps.depth.outputs.value }}"}, {"fetch-depth": "-1"}, {"fetch-depth": "no"}, {"lfs": "no"}, {"sparse-checkout-cone-mode": "${{ inputs.mode }}"}} {
+		_, err := parseDetectionAuthoredCheckout(invalid)
+		require.Error(t, err)
+	}
+	_, err = checkoutConfigFromMap(map[string]any{"fetch-depth": "0"})
+	require.Error(t, err, "authored-action normalization must not weaken frontmatter validation")
+}
+
+func TestDetectionAuthoredCheckoutOutcomes(t *testing.T) {
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+engine: copilot
+checkout: false
+pre-steps:
+  - id: gh-aw-captured-checkout-0
+    run: echo reserve-id
+steps:
+  - id: initial
+    uses: actions/checkout@v7
+    with:
+      persist-credentials: false
+      token: ${{ secrets.READ_TOKEN }}
+      fetch-depth: '0'
+      lfs: 'false'
+      sparse-checkout-cone-mode: 'false'
+      sparse-checkout: |
+        /go.mod
+        /docs/
+pre-agent-steps:
+  - if: ${{ false }}
+    uses: actions/checkout@v7
+    with:
+      persist-credentials: false
+      token: ${{ secrets.SKIPPED_TOKEN }}
+      fetch-depth: 1
+safe-outputs:
+  create-pull-request:
+---
+Make a change.
+`)
+	var workflow struct {
+		Jobs map[string]struct {
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(lock), &workflow))
+	ids := map[string]bool{}
+	for _, step := range workflow.Jobs["agent"].Steps {
+		id, _ := step["id"].(string)
+		if id != "" {
+			require.False(t, ids[id], "duplicate step ID: %s", id)
+			ids[id] = true
+		}
+		if id == "gh-aw-captured-checkout-1" {
+			require.Equal(t, "${{ false }}", step["if"], "the skipped checkout must remain skipped")
+		}
+		if id == "capture_checkout_state" {
+			env := step["env"].(map[string]any)
+			require.Equal(t, "${{ steps.initial.outcome }}", env["GH_AW_CHECKOUT_STATE_0_OUTCOME"])
+			require.Equal(t, "${{ steps.gh-aw-captured-checkout-1.outcome }}", env["GH_AW_CHECKOUT_STATE_1_OUTCOME"])
+		}
+	}
+	require.True(t, ids["initial"])
+	require.True(t, ids["gh-aw-captured-checkout-1"])
+	require.Contains(t, lock, "sparse-checkout-cone-mode: false")
+}
+
+func TestDetectionCheckoutStepIDsAreStableAcrossSections(t *testing.T) {
+	data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+		PreSteps:      "pre-steps:\n  - uses: actions/checkout@v7 # checkout version\n",
+		CustomSteps:   "steps:\n  - uses: actions/checkout@v7\n",
+		PreAgentSteps: "pre-agent-steps:\n  - id: existing\n    uses: actions/checkout@v7\n",
+	}
+	require.NoError(t, prepareDetectionCheckoutStepIDs(data))
+	prepared := []string{data.PreSteps, data.CustomSteps, data.PreAgentSteps}
+	require.Contains(t, prepared[0], "id: gh-aw-captured-checkout-0")
+	require.Contains(t, prepared[0], "# checkout version")
+	require.Contains(t, prepared[1], "id: gh-aw-captured-checkout-1")
+	require.Contains(t, prepared[2], "id: existing")
+	require.NoError(t, prepareDetectionCheckoutStepIDs(data))
+	require.Equal(t, prepared, []string{data.PreSteps, data.CustomSteps, data.PreAgentSteps})
+}

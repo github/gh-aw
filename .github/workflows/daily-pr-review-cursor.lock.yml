@@ -769,15 +769,14 @@ jobs:
         env:
           GH_AW_SKILL_DIR: ".github/skills"
         run: bash "${RUNNER_TEMP}/gh-aw/actions/restore_inline_skills.sh"
-      - name: Install AWF binary for sandboxed run steps
+      - env:
+          BASH_ENV: ""
+          GLIBC_TUNABLES: ""
+          LD_AUDIT: ""
+          LD_LIBRARY_PATH: ""
+          LD_PRELOAD: ""
         if: always()
-        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
-        env:
-          BASH_ENV: ''
-          GLIBC_TUNABLES: ''
-          LD_AUDIT: ''
-          LD_LIBRARY_PATH: ''
-          LD_PRELOAD: ''
+        name: Install AWF binary for sandboxed run steps
         run: |
           export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
           test ! -e "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
@@ -785,6 +784,7 @@ jobs:
           umask 077
           mkdir "$RUNNER_TEMP/gh-aw-sandboxed-run-events"
           /bin/bash -p "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.24 --rootless --sandboxed-run
+        shell: /bin/bash --noprofile --norc -pe -o pipefail {0}
       - env:
           BASH_ENV: ""
           GH_AW_AWF_CONFIG: "{\"$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.24/awf-config.schema.json\",\"network\":{\"allowDomains\":[]},\"container\":{\"imageTag\":\"0.29.24,squid=sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac,agent=sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035,agent-act=sha256:5f078f38011392d75b3f131e74b17fae25b2b8e5c0daf72d75f7713f11eb8b6f,api-proxy=sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a,cli-proxy=sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1\"},\"environment\":{\"envAll\":false}}"
@@ -798,7 +798,8 @@ jobs:
         name: Remove any files added to the EGM checkout
         run: "rm -rf -- .egm"
         shell: "/bin/bash -pc \"set -- \\\"$1\\\" \\\"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\\\"; PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; export PATH; umask 077; start=$(date +%s%3N); d=; trap 'status=$?; if [[ -d \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\\\" && ! -L \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events\\\" ]]; then end=$(date +%s%3N); if [[ $start =~ ^[0-9]+$ && $end =~ ^[0-9]+$ ]]; then printf \\\"%s\\\\t%s\\\\n\\\" \\\"$status\\\" \\\"$((end-start))\\\" > \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-events/step-$GH_AW_AWF_STEP_INDEX.tsv\\\"; else echo \\\"::warning::Could not record sandboxed run step timing\\\" >&2; fi; fi; [ -z \\\"$d\\\" ] || rm -rf \\\"$d\\\"; exit \\\"$status\\\"' EXIT; d=$(mktemp -d \\\"$RUNNER_TEMP/gh-aw-sandboxed-run.XXXXXX\\\") && mkdir \\\"$d/home\\\" \\\"$d/docker\\\" \\\"$d/input\\\" \\\"$d/tmp\\\" && cp \\\"$1\\\" \\\"$d/input/step\\\" && shift && printf '%s\\000' \\\"$@\\\" > \\\"$d/input/env\\\" && printf '%s' \\\"$GH_AW_AWF_CONFIG\\\" > \\\"$d/config.json\\\" && set -f && /usr/bin/env -i \\\"PATH=$PATH\\\" \\\"HOME=$HOME\\\" \\\"GITHUB_WORKSPACE=$GITHUB_WORKSPACE\\\" \\\"RUNNER_TEMP=$RUNNER_TEMP\\\" \\\"TMPDIR=$d/tmp\\\" \\\"DOCKER_CONFIG=$d/docker\\\" \\\"$RUNNER_TEMP/gh-aw-sandboxed-run-awf/bin/awf\\\" --config \\\"$d/config.json\\\" --home \\\"$d/home\\\" --mount \\\"$d/input:/tmp/gh-aw-sandboxed-run:ro\\\" $GH_AW_AWF_MOUNTS -- \\\"$GH_AW_AWF_RUN\\\"\" awf {0}"
-      - name: Restore the pinned EGM checkout after PR checkout
+      - id: gh-aw-captured-checkout-0
+        name: Restore the pinned EGM checkout after PR checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: .egm
@@ -1191,6 +1192,7 @@ jobs:
           GH_AW_CHECKOUT_STATE_1_REPOSITORY: "google/elephant-goldfish-model"
           GH_AW_CHECKOUT_STATE_1_PATH: ".egm"
           GH_AW_CHECKOUT_STATE_1_DYNAMIC: ""
+          GH_AW_CHECKOUT_STATE_2_OUTCOME: "${{ steps.gh-aw-captured-checkout-0.outcome }}"
           GH_AW_CHECKOUT_STATE_2_KEY: "checkout_2"
           GH_AW_CHECKOUT_STATE_2_REPOSITORY: "google/elephant-goldfish-model"
           GH_AW_CHECKOUT_STATE_2_PATH: ".egm"

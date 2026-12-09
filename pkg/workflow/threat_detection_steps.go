@@ -566,21 +566,17 @@ func (c *Compiler) buildCustomThreatDetectionSteps(steps []any) []string {
 	var result []string
 	for _, step := range steps {
 		if stepMap, ok := step.(map[string]any); ok {
-			// Inject the guard and preparation condition unless the user already provided an if: condition.
-			_, hasIf := stepMap["if"]
-			if !hasIf {
-				// Clone the map to avoid mutating the original config.
-				injected := make(map[string]any, typeutil.SafeAllocationCapacity(len(stepMap), 1))
-				maps.Copy(injected, stepMap)
-				injected["if"] = detectionPreparedCondition
-				stepMap = injected
+			// Combine conditions as data before YAML serialization. This covers
+			// block scalars, wrapped expressions, booleans and an initial - if: key.
+			injected := make(map[string]any, typeutil.SafeAllocationCapacity(len(stepMap), 1))
+			maps.Copy(injected, stepMap)
+			injected["if"] = detectionPreparedCondition
+			if original, hasIf := stepMap["if"]; hasIf {
+				condition := stripExpressionWrapper(fmt.Sprint(original))
+				injected["if"] = detectionCredentialsCondition + " && (" + condition + ")"
 			}
-			if stepYAML, err := ConvertStepToYAML(stepMap); err == nil {
-				if hasIf {
-					result = append(result, injectStepCondition([]string{stepYAML}, &ExpressionNode{Expression: detectionCredentialsCondition})...)
-				} else {
-					result = append(result, stepYAML)
-				}
+			if stepYAML, err := ConvertStepToYAML(injected); err == nil {
+				result = append(result, stepYAML)
 			}
 		}
 	}

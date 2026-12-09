@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -9,14 +8,18 @@ import (
 )
 
 type detectionCheckout struct {
-	key   string
-	index int
-	entry *resolvedCheckout
+	key    string
+	index  int
+	entry  *resolvedCheckout
+	stepID string
 }
 
 // Describe the checkouts in agent execution order. Authored checkout actions are
 // replayed as checkouts, without copying arbitrary setup commands into detection.
 func (c *Compiler) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, error) {
+	if err := prepareDetectionCheckoutStepIDs(data); err != nil {
+		return nil, err
+	}
 	manager := NewCheckoutManager(data.CheckoutConfigs)
 	var entries []detectionCheckout
 	nextIndex := len(manager.ordered)
@@ -38,11 +41,11 @@ func (c *Compiler) detectionCheckouts(data *WorkflowData) ([]detectionCheckout, 
 		} else {
 			index = manager.defaultCheckoutIndex(entry)
 		}
-		entries = append(entries, detectionCheckout{"root", index, entry})
+		entries = append(entries, detectionCheckout{key: "root", index: index, entry: entry})
 	}
 	for index, entry := range manager.ordered {
 		if !entry.isDefault() {
-			entries = append(entries, detectionCheckout{fmt.Sprintf("checkout_%d", index), index, entry})
+			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", index), index: index, entry: entry})
 		}
 	}
 	for _, section := range []string{data.CustomSteps, data.PreAgentSteps} {
@@ -81,29 +84,16 @@ func detectionAuthoredCheckouts(section string, nextIndex int) ([]detectionCheck
 	}
 	for _, steps := range document {
 		for _, step := range steps {
-			uses, _ := step["uses"].(string)
-			if !strings.HasPrefix(strings.ToLower(uses), "actions/checkout@") {
+			if !isAuthoredCheckout(step) {
 				continue
 			}
 			inputs, _ := step["with"].(map[string]any)
-			config := make(map[string]any)
-			for _, name := range []string{"repository", "path", "fetch-depth", "sparse-checkout", "submodules", "lfs"} {
-				if value, ok := inputs[name]; ok {
-					config[name] = value
-				}
-			}
-			if value, ok := inputs["token"]; ok {
-				config["github-token"] = value
-			}
-			if inputs["ssh-key"] != nil || inputs["github-server-url"] != nil {
-				return nil, errors.New("threat detection cannot replay an authored checkout with ssh-key or github-server-url; use checkout: with github-token or github-app authentication")
-			}
-			cfg, err := checkoutConfigFromMap(config)
+			entry, err := parseDetectionAuthoredCheckout(inputs)
 			if err != nil {
-				return nil, fmt.Errorf("authored checkout cannot be replayed for threat detection; use checkout: for checkout options: %w", err)
+				return nil, fmt.Errorf("authored checkout cannot be replayed for threat detection: %w", err)
 			}
-			entry := NewCheckoutManager([]*CheckoutConfig{cfg}).ordered[0]
-			entries = append(entries, detectionCheckout{fmt.Sprintf("checkout_%d", nextIndex), nextIndex, entry})
+			stepID, _ := step["id"].(string)
+			entries = append(entries, detectionCheckout{key: fmt.Sprintf("checkout_%d", nextIndex), index: nextIndex, entry: entry, stepID: stepID})
 			nextIndex++
 		}
 	}

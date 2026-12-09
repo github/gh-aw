@@ -60,6 +60,11 @@ function capture() {
   for (let i = 0; i < count; i++) {
     const prefix = `GH_AW_CHECKOUT_STATE_${i}_`;
     const key = process.env[`${prefix}KEY`] || "";
+    const outcome = process.env[`${prefix}OUTCOME`];
+    if (outcome !== undefined && outcome !== "success") {
+      state[key] = [];
+      continue;
+    }
     const dynamic = process.env[`${prefix}DYNAMIC`] || "";
     if (dynamic && !/^\d+$/.test(dynamic)) throw new Error("Invalid dynamic checkout index");
     try {

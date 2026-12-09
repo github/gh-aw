@@ -50,6 +50,13 @@ func generateDynamicCheckoutSteps(entry *resolvedCheckout, index int, keepCreden
 	checkout := fmt.Sprintf("      - name: Checkout runtime repositories (%d)\n        uses: ./.gh-aw/checkouts/%d\n        env:\n%s", index, index, env)
 	finish := buildDynamicCheckoutScriptStep("Finalize runtime checkouts", "finish",
 		fmt.Sprintf("await finish({ cleanCredentials: %t });", !keepCredentials), index, env, getActionPin)
+	if entry.detectionState != "" {
+		// Detection tolerates preparation errors. Never run a local action (or
+		// consume its plan) unless this job successfully created it itself.
+		prepared := &ExpressionNode{Expression: fmt.Sprintf("steps.checkout-validate-%d.outcome == 'success'", index)}
+		checkout = injectStepCondition([]string{checkout}, prepared)[0]
+		finish = injectStepCondition([]string{finish}, prepared)[0]
+	}
 	steps := []string{prepare, checkout}
 	if entry.cleanCreds && !keepCredentials {
 		steps = append(steps, generateCheckoutCredentialsCleanupStep())

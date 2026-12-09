@@ -142,3 +142,33 @@ it("captures more than 100 descriptors and retains only the final root occupant"
     fs.rmSync(temp, { recursive: true, force: true });
   }
 });
+
+it.each(["skipped", "failure", "cancelled", ""])("ignores an authored checkout with outcome %s when resolving destination ownership", outcome => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-outcome-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "2");
+    for (let index = 0; index < 2; index++) {
+      const prefix = `GH_AW_CHECKOUT_STATE_${index}_`;
+      vi.stubEnv(`${prefix}KEY`, `checkout_${index}`);
+      vi.stubEnv(`${prefix}PATH`, ".");
+      vi.stubEnv(`${prefix}REPOSITORY`, "org/repo");
+      vi.stubEnv(`${prefix}DYNAMIC`, "");
+      vi.stubEnv(`${prefix}OUTCOME`, index === 0 ? "success" : outcome);
+    }
+    const git = vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/repo.git\n";
+      if (args.includes("rev-parse")) return "a".repeat(40) + "\n";
+      if (args.includes("for-each-ref")) return "";
+      throw new Error("Unexpected Git command");
+    });
+    const state = capture();
+    expect(state.checkout_0).toHaveLength(1);
+    expect(state.checkout_1).toEqual([]);
+    expect(git).toHaveBeenCalledTimes(3);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
