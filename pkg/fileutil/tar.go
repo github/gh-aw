@@ -22,6 +22,7 @@ const maxExtractedTarEntryBytes = 32 << 20
 // ExtractFileFromTar extracts a single file from a tar archive.
 // Uses Go's standard archive/tar for cross-platform compatibility instead of
 // spawning an external tar process which may not be available on all platforms.
+// It returns an error if the requested entry's logical size exceeds 32 MiB.
 //
 // path must be a local, relative path (no absolute paths or ".." components).
 // filepath.IsLocal is used to enforce this for both the search target and each
