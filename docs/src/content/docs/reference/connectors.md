@@ -443,6 +443,36 @@ events. The stop step emits these
 diagnostics; they contain no tokens, identities, scopes, URLs, or provider errors.
 If teardown does not run, the events may be unavailable.
 
+If a federated writer can run live, set `safe-outputs.environment` to a
+**literal name reserved for the `safe_outputs` job**, such as `connector-publish`.
+Conditional staging still requires it; a statically staged-only writer does
+not. The compiler keeps `conclusion` and `pre_activation` outside the writer
+environment and rejects a global `--environment` override, another job with
+the same name (case-insensitive), a dynamic job environment name, or a reusable
+workflow call whose nested environments cannot be verified. Safe-output features
+that inherit the writer environment, including asset and code-scanning uploads
+and custom safe jobs, must run in a separate workflow.
+
+Protect that GitHub environment, use a separate writer application, and trust only
+`repo:OWNER/REPO:environment:connector-publish` on the writer application.
+The compiler checks only the workflow being compiled: another workflow that
+uses the same environment, passes its protection rules, and has `id-token: write`
+can obtain the same default environment subject and exchange it for the writer
+identity. Audit all workflows that can use the environment, restrict deployment
+branches and require reviewers, and limit the writer's Azure permissions. Where
+supported, bind federation to a workflow-specific custom OIDC subject or trusted
+broker and verify the Entra trust matches it.
+
+Do not grant the agent job access to that environment. If both applications trust
+the same repository/branch subject, a job with OIDC access could request a token
+for either application by changing the client ID. Verify resolved IDs, federation
+rules, environment protection and provider ACLs outside compilation.
+
+`phase: inference` continues to delegate exchange and renewal to the native
+engine, with its existing firewall and version requirements. Selecting a
+federated profile grants `id-token: write` to the inference job; do not grant it
+workflow-wide. See [Azure AI Gateway](#azure-ai-gateway).
+
 #### Entra Agent ID
 
 For `phase: agent` and `phase: safe-output`, set `azure-agent-id` to have
@@ -490,35 +520,13 @@ needs no registry permissions. When registering, use a `sourceAgentId`
 without `/` (for example `ghaw-<repo>-read`) because the value becomes the
 registration ID.
 
-If a federated writer can run live, set `safe-outputs.environment` to a
-**literal name reserved for the `safe_outputs` job**, such as `connector-publish`.
-Conditional staging still requires it; a statically staged-only writer does
-not. The compiler keeps `conclusion` and `pre_activation` outside the writer
-environment and rejects a global `--environment` override, another job with
-the same name (case-insensitive), a dynamic job environment name, or a reusable
-workflow call whose nested environments cannot be verified. Safe-output features
-that inherit the writer environment, including asset and code-scanning uploads
-and custom safe jobs, must run in a separate workflow.
-
-Protect that GitHub environment, use a separate writer application, and trust only
-`repo:OWNER/REPO:environment:connector-publish` on the writer application.
-The compiler checks only the workflow being compiled: another workflow that
-uses the same environment, passes its protection rules, and has `id-token: write`
-can obtain the same default environment subject and exchange it for the writer
-identity. Audit all workflows that can use the environment, restrict deployment
-branches and require reviewers, and limit the writer's Azure permissions. Where
-supported, bind federation to a workflow-specific custom OIDC subject or trusted
-broker and verify the Entra trust matches it.
-
-Do not grant the agent job access to that environment. If both applications trust
-the same repository/branch subject, a job with OIDC access could request a token
-for either application by changing the client ID. Verify resolved IDs, federation
-rules, environment protection and provider ACLs outside compilation.
-
-`phase: inference` continues to delegate exchange and renewal to the native
-engine, with its existing firewall and version requirements. Selecting a
-federated profile grants `id-token: write` to the inference job; do not grant it
-workflow-wide. See [Azure AI Gateway](#azure-ai-gateway).
+Conditional Access and ID Protection risk are evaluated when the broker
+requests a token. A token already issued stays valid until it expires (about an
+hour) unless the resource enforces continuous access evaluation, and the broker
+reuses it until shortly before expiry. Blocking an agent identity therefore
+stops new token issuance, not access already granted. To cut access
+immediately, also remove the agent identity's resource role assignments, revoke
+its sessions where the resource supports it, or cancel the workflow run.
 
 ## Context
 

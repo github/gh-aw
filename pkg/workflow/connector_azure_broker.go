@@ -118,12 +118,16 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 			if azure.Audience != "" {
 				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AUDIENCE", azure.Audience))
 			}
+			// Step-level values for both settings on every route, so a plain route
+			// never inherits an Agent ID from workflow, job or runner environment.
+			agentRequired := "false"
 			if azure.AgentID != "" {
-				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID", azure.AgentID))
 				// Literal marker so an agent ID that resolves empty at runtime fails
 				// closed instead of falling back to the blueprint client.
-				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID_REQUIRED", "true"))
+				agentRequired = "true"
 			}
+			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID", azure.AgentID),
+				formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID_REQUIRED", agentRequired))
 			if len(peers) > 0 {
 				// The compiler only compares expressions; the broker compares the
 				// resolved values so two vars holding the same ID still fail closed.

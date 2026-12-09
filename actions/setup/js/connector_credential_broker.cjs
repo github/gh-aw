@@ -28,6 +28,8 @@ const events = new Set([
   "token.renew.failed",
   "azure.assertion.start",
   "azure.assertion.success",
+  "azure.agent.exchange.start",
+  "azure.agent.exchange.success",
   "azure.exchange.start",
   "azure.exchange.success",
   "azure.exchange.failed",

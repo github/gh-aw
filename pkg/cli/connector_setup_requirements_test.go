@@ -182,6 +182,18 @@ func TestConnectorSetupRepositoryVariableInventoryFailure(t *testing.T) {
 	require.NotContains(t, output, "declared repository settings are missing")
 }
 
+func TestConnectorSetupRequirementsIncludeAzureAgentIdentity(t *testing.T) {
+	registration := workflow.ConnectorRegistration{
+		Spec: &connectors.ConnectorSpec{Credentials: map[string]connectors.Credential{"reader": {Phase: "agent", Header: "Authorization", Scheme: "bearer"}}},
+		Credentials: map[string]connectors.SecretRef{"reader": {Secret: "GH_AW_CONNECTOR_AZURE_READER"}},
+		AzureOIDC: map[string]*workflow.ConnectorAzureOIDC{"reader": {
+			TenantID: "12345678-1234-1234-1234-123456789012", ClientID: "${{ vars.BLUEPRINT_READ_ID }}",
+			AgentID: "${{ vars.agent_read_id }}", Scope: "https://management.azure.com/.default",
+		}},
+	}
+	require.Equal(t, []connectorSetupRequirement{{kind: "variable", name: "AGENT_READ_ID"}, {kind: "variable", name: "BLUEPRINT_READ_ID"}}, connectorSetupRequirements(registration, "agent"))
+}
+
 func TestConnectorSetupRequirementsDeduplicateAndDoNotInventOIDCSecrets(t *testing.T) {
 	registration := workflow.ConnectorRegistration{
 		Spec: &connectors.ConnectorSpec{

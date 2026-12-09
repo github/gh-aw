@@ -550,10 +550,12 @@ func TestConnectorAzureBrokerAgentID(t *testing.T) {
 		}, peers)
 	})
 
-	t.Run("omitted agent identity leaves output unchanged", func(t *testing.T) {
+	t.Run("omitted agent identity pins plain mode on every broker", func(t *testing.T) {
 		output, err := compile(t, nil)
 		require.NoError(t, err)
-		require.NotContains(t, output, "GH_AW_AZURE_AGENT_ID")
+		require.Equal(t, 2, strings.Count(output, "GH_AW_AZURE_AGENT_ID: \"\"\n"))
+		require.Equal(t, 2, strings.Count(output, "GH_AW_AZURE_AGENT_ID_REQUIRED: \"false\"\n"))
+		require.NotContains(t, output, "GH_AW_AZURE_AGENT_ID_REQUIRED: \"true\"")
 		require.NotContains(t, output, "GH_AW_AZURE_PEER_IDS")
 	})
 

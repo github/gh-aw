@@ -33,8 +33,12 @@ function tokenSource(env, fetchImpl = globalThis.fetch, now = Date.now, debug = 
   // Optional Entra Agent ID: the client is an agent identity blueprint and
   // tokens are issued to this agent identity. The agent is fixed at compile
   // time; socket callers cannot select it.
+  // Agent mode is bound to the compiler's explicit opt-in: every broker step
+  // sets both values, so an inherited agent ID cannot switch a plain route.
+  const required = env.GH_AW_AZURE_AGENT_ID_REQUIRED;
+  if (required !== "true" && required !== "false") throw failure();
   const agent = env.GH_AW_AZURE_AGENT_ID || "";
-  if (env.GH_AW_AZURE_AGENT_ID_REQUIRED === "true" && !agent) throw failure();
+  if ((required === "true") !== Boolean(agent)) throw failure();
   if (!bounded(tenant) || !uuid.test(tenant) || !bounded(client) || !uuid.test(client) || !Object.hasOwn(hosts, cloud) || !validBearer(requestToken)) throw failure();
   if (!bounded(scope) || !resourceScope.test(scope) || !bounded(audience)) throw failure();
   if (agent && (!bounded(agent) || !uuid.test(agent) || agent.toLowerCase() === client.toLowerCase() || cloud !== "public")) throw failure();
