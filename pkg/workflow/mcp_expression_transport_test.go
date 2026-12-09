@@ -89,7 +89,7 @@ func TestAzureMCPTokenRefreshAndCleanup(t *testing.T) {
 	data, err := os.ReadFile(output)
 	require.NoError(t, err)
 	values := map[string]string{}
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
 		key, value, ok := strings.Cut(line, "=")
 		require.True(t, ok)
 		values[key] = value
