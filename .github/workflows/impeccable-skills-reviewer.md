@@ -20,6 +20,10 @@ on:
       - 'docs/src/lib/**'
       - 'docs/src/og/**'
       - 'docs/src/scripts/**'
+  slash_command:
+    strategy: centralized
+    name: review
+    events: [pull_request_comment, pull_request_review_comment]
   workflow_dispatch:
 permissions:
   contents: read
@@ -51,10 +55,10 @@ tools:
   github:
     mode: gh-proxy
 cache:
-  key: pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+  key: pr-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha || 'unknown' }}-${{ github.run_id }}-${{ github.run_attempt }}
   path: /tmp/gh-aw/agent
   restore-keys:
-    - pr-prefetch-v2-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}-
+    - pr-prefetch-v2-${{ github.event.pull_request.number || github.event.issue.number || (fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_type == 'pull_request' && fromJSON(github.event.inputs.aw_context || github.event.client_payload.aw_context || '{}').item_number) }}-${{ github.event.pull_request.head.sha && format('{0}-', github.event.pull_request.head.sha) || '' }}
 safe-outputs:
   add-comment:
     hide-older-comments: true
@@ -84,6 +88,8 @@ You are a pull request reviewer that uses Impeccable skills.
 ## Mission
 
 Review this pull request by selecting and applying the most relevant installed Impeccable skills based on the type of changes.
+
+For every trigger, including `/review`, first check the pre-fetched changed-file list. Review only changes under `docs/src/components/`, `docs/src/styles/`, `docs/src/pages/`, `docs/src/assets/`, `docs/src/lib/`, `docs/src/og/`, or `docs/src/scripts/`. If none changed, call `noop` and stop without invoking review skills.
 
 ## Success Criteria
 

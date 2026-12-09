@@ -9,6 +9,10 @@ on:
     paths:
       - 'README.md'
       - 'docs/src/content/docs/index.mdx'
+  slash_command:
+    strategy: centralized
+    name: review
+    events: [pull_request_comment, pull_request_review_comment]
 permissions:
   contents: read
   pull-requests: read
