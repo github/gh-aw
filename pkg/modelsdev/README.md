@@ -26,6 +26,10 @@ _ = provider
 _ = modelID
 ```
 
+## Dependencies
+
+This package has no internal `pkg/` dependencies.
+
 ## Design Notes
 
 - Provider aliases such as `github`, `copilot`, and `github_models` are normalized to `github-copilot`.

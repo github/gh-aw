@@ -48,6 +48,8 @@ Formats a resolved import input value for textual substitution. The formatting r
 - Typed slices and maps are normalized to `[]any` / `map[string]any` and JSON-marshalled
 - Returns `("", false)` if JSON marshalling fails
 
+Reviewed against `import_input.go` on 2026-12-09.
+
 ```go
 // Scalar
 s, ok := importinpututil.FormatResolvedValue(42)

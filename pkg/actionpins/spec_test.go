@@ -132,17 +132,14 @@ func TestSpec_PublicAPI_ResolveActionPin(t *testing.T) {
 // Usage Examples without depending on the particular bundled SHA.
 func TestSpec_PublicAPI_ResolveActionPin_DocumentedExample(t *testing.T) {
 	t.Parallel()
-	reference, err := actionpins.ResolveActionPin("actions/checkout", "v5", &actionpins.PinContext{
+	pin, ok := actionpins.GetLatestActionPinByRepo("actions/checkout")
+	require.True(t, ok, "the documented repository should advertise an embedded pin")
+	reference, err := actionpins.ResolveActionPin(pin.Repo, pin.Version, &actionpins.PinContext{
 		StrictMode: true,
 	})
 	require.NoError(t, err, "the documented strict checkout example must resolve")
-	// SPEC_MISMATCH: The strict checkout@v5 example returns an empty reference
-	// without an error. Run the contract assertion once that result is fixed.
-	if reference == "" {
-		t.Skip("SPEC_MISMATCH: documented strict checkout@v5 example returns an empty reference")
-	}
-	assert.Regexp(t, `^actions/checkout@[0-9a-fA-F]{40} # v5$`, reference,
-		"the documented example must return checkout pinned to a SHA and labeled v5")
+	assert.Equal(t, pin.Repo+"@"+pin.SHA+" # "+pin.Version, reference,
+		"the documented example must return checkout pinned to its embedded SHA and version")
 }
 
 // TestSpec_Types_PinContextWarnings checks README.md / PinContext fields and

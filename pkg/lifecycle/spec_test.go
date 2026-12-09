@@ -29,6 +29,14 @@ func TestSpec_Constants_RuleVersion(t *testing.T) {
 		"Public API documents the adoption rule version")
 }
 
+func TestSpec_FallbackEffectClass(t *testing.T) {
+	rule, ok := lifecycle.RuleFor("create_pull_request_fallback_issue")
+	require.True(t, ok)
+	assert.Equal(t, "fallback", rule.EffectClass)
+	assert.False(t, rule.ValueEligible)
+	assert.False(t, rule.FallbackToDelivery)
+}
+
 func TestSpec_PublicAPI_Delivered(t *testing.T) {
 	at := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
 	identity := specIdentity()

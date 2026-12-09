@@ -51,6 +51,10 @@ names and properties.
 The official CycloneDX 1.7 schemas are embedded unchanged under `schema/`.
 See [the ACS schema pin](acs/README.md) for the AgBOM version and fixture.
 
+## Dependencies
+
+The internal dependency is `pkg/logger`.
+
 ## Source Synchronization
 
 Reviewed against the package source on 2026-12-05.

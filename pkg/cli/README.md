@@ -20,11 +20,11 @@ All diagnostic output MUST go to `stderr` using `console` formatting helpers. St
 |---------|-------------|-------------|
 | `gh aw add` | `NewAddCommand` | Add remote or local workflows to the repository |
 | `gh aw add-wizard` | `NewAddWizardCommand` | Interactive wizard for adding workflows |
-| `gh aw new` | `newCmd` (main.go) | Create a new workflow file (supports `--force`, `--interactive`, `--engine`) |
+| `gh aw new` | `newCmd` (`cmd/gh-aw/main.go`) | Create a new workflow file (supports `--force`, `--interactive`, `--engine`) |
 | `gh aw compile` | Cobra `compileCmd` (`cmd/gh-aw/main.go`); orchestration via `CompileWorkflows` (`compile_orchestrator.go`) | Compile `.md` workflow files into GitHub Actions `.lock.yml` |
-| `gh aw enable` | `enableCmd` (main.go) | Enable a workflow |
-| `gh aw disable` | `disableCmd` (main.go) | Disable a workflow |
-| `gh aw run` | `RunWorkflowOnGitHub` (main.go) | Dispatch and monitor workflow runs |
+| `gh aw enable` | `enableCmd` (`cmd/gh-aw/main.go`) | Enable a workflow |
+| `gh aw disable` | `disableCmd` (`cmd/gh-aw/main.go`) | Disable a workflow |
+| `gh aw run` | `RunWorkflowOnGitHub` (`cmd/gh-aw/main.go`) | Dispatch and monitor workflow runs |
 | `gh aw audit` | `NewAuditCommand` | Audit a specific workflow run by run ID |
 | `gh aw audit diff` | `NewAuditDiffSubcommand` | Diff audit data between multiple runs |
 | `gh aw logs` | `NewLogsCommand` | Download and analyze workflow run logs |
@@ -49,7 +49,7 @@ All diagnostic output MUST go to `stderr` using `console` formatting helpers. St
 | `gh aw pr transfer` | `NewPRTransferSubcommand` | Transfer a pull request to another repository |
 | `gh aw project` | `NewProjectCommand` | Project management helpers |
 | `gh aw project new` | `NewProjectNewCommand` | Create a new GitHub Project V2 board |
-| `gh aw remove` | `RemoveWorkflows` (main.go) | Remove workflow files from the repository |
+| `gh aw remove` | `RemoveWorkflows` (`cmd/gh-aw/main.go`) | Remove workflow files from the repository |
 | `gh aw secrets` | `NewSecretsCommand` | Manage workflow secrets |
 | `gh aw secrets set` | (secret_set_command.go) | Create or update a repository secret |
 | `gh aw secrets bootstrap` | (secret_set_command.go) | Validate and configure all required secrets for workflows |
@@ -67,7 +67,7 @@ All diagnostic output MUST go to `stderr` using `console` formatting helpers. St
 | `gh aw logs --adoption` | `NewLogsCommand` | Check what happened to selected runs' safe outputs |
 | _No `gh aw deps` command_ | `deps_*.go` (internal utilities) | Dependency reporting/advisory helpers used by other commands |
 | `gh aw doctor` | `NewDoctorCommand` | Run diagnostics to verify CLI authentication and repository setup |
-| `gh aw version` | `versionCmd` (main.go) | Show version information |
+| `gh aw version` | `versionCmd` (`cmd/gh-aw/main.go`) | Show version information |
 | `gh aw completion` | `NewCompletionCommand` | Generate shell completion scripts |
 
 ## Public API
@@ -981,7 +981,7 @@ Methods on unexported types are not part of the public API. This excludes `cache
 | Area | Exported symbols | Description |
 |------|------------------|-------------|
 | Audit and detection | `AuditComparisonRoute`, `AuditComparisonRouteDelta`, `AuditDecision`, `AuditDecisionQuestion`, `AuditHarnessRoutingOutcome`, `AuditModelCatalog`, `AuditModelCatalogEndpoint`, `AuditCatalogModel`, `AuditRetrySummary`, `AuditEngineRetry`, `AuditRetryAttempt`, `AuditEvidenceSearch`, `AuditEvidenceMatch`, `AuditEvidenceExcerpt`, `AuditEvidenceRef`, `AuditEvidenceNativeRef`, `DetectionModelUsage`, `EvalsSummary`, `ObsoletePREvidence` | Structured audit comparisons, advisory decisions, model and retry observations, query-specific evidence, detection traffic, and PR lifecycle evidence. These records do not establish completeness, authorization, or root cause. |
-| Doctor and health | `DoctorAgentAssignmentCheck`, `DoctorAssignmentRunHistory`, `DoctorAssignmentRunEvidence`, `DoctorTokenValidation`, `DoctorReleaseCheck`, `DoctorCompiledWorkflowCheck`, `HealthApprovalEvidence`, `HealthCacheEvidence`, `HealthCollection`, `HealthDetectionFailure`, `HealthDurableRun`, `HealthDurableSessions`, `HealthPotentialIssue`, `HealthJobEvidence`, `HealthPRLifecycleEvidence`, `HealthRevisionCohort`, `HealthRevisionStatus`, `HealthSubagentFailure`, `HealthWorkQueue` | Bounded repository, run, cache, revision, durable-session, and work-queue observations used by doctor and health reports. |
+| Doctor and health | `DoctorAgentAssignmentCheck`, `DoctorAssignmentRunHistory`, `DoctorAssignmentRunEvidence`, `DoctorTokenValidation`, `DoctorReleaseCheck`, `DoctorCompiledWorkflowCheck`, `HealthApprovalEvidence`, `HealthCacheEvidence`, `HealthCollection`, `HealthDetectionFailure`, `HealthDurableRun`, `HealthDurableSessions`, `HealthPotentialIssue`, `HealthJobEvidence`, `HealthPRLifecycleEvidence`, `HealthRevisionCohort`, `HealthRevisionStatus`, `HealthSubagentFailure`, `HealthWorkQueue` | Bounded repository, run, cache, revision, durable-session, and work queue observations used by doctor and health reports. |
 | Dry-run, durable sessions, and graders | `DryRunCompileReport`, `DryRunScannerCheck`, `DryRunScannerDifferential`, `DurableSessionReport`, `ValidationScriptLocation`, `RegradedRun`, `RegradeDefinition`, `RegradeOriginalEvidence`, `SecondaryMetricAnalysis`, `SecondaryMetricVariantAnalysis`, `OutcomeMetricCoverage`, `OutcomeWindowInfo` | Compilation and scanner-gate results, validated session restoration, grader evidence, secondary metrics, and outcome maturity coverage. |
 | Episodes and failures | `EpisodeRoot`, `EpisodeCoverage`, `EpisodeHop`, `EpisodeHopEdge`, `EpisodeRunCost`, `EpisodeExplanation`, `EpisodeRetrievalIssue`, `EpisodeOutcomeObservation`, `EpisodeOutcomesData`, `EpisodeOutcomeMembershipCoverage`, `EpisodeOutcomeData`, `FailureSignal`, `FailureCluster`, `FailureRunIdentity`, `FailureClusterTarget`, `FailureInvestigation`, `FailureInvestigationTarget`, `FailureClusterStatistics` | Bounded workflow-invocation and failure-sample evidence; shared symptoms are not diagnoses, and selected runs are not presumed to exhaust an episode. |
 | Model routing and usage | `AwInfoModelConfig`, `AwInfoModelConfigRouting`, `AwInfoModelSelection`, `AwInfoModelRouting`, `ModelEndpointMismatch`, `ModelRoutingLogsSummary`, `ModelRoutingRouteSummary`, `ModelRoutingLabels`, `ModelRoutingChoice`, `ModelRoutingFailure`, `ModelRoutingCost`, `ModelRoutingDeviation`, `ModelRoutingAgentCost`, `ModelRoutingSummary`, `AgentUsageBreakdown`, `AgentModelUsage`, `TokenUsageSteering`, `SteeringNotice` | Configured and observed model routes, endpoint compatibility, costs, failures, agent attribution, and steering notices. Detection traffic remains separate from agent usage. |
@@ -1043,7 +1043,7 @@ related workflow runs. The TUI hooks `Init` and `View` and the report writer's
 
 Re-verified on 2026-10-06: the exported symbols listed above were previously undocumented and are now covered.
 
-Verified against source on 2026-11-13: added grouped coverage for the audit, doctor, health, episode, failure, model-routing, grader, and work-queue report types above. Re-verified on 2026-12-03: removed the obsolete `RunExperimentsAnalyze` API entry; experiment analysis is implemented by an unexported context-aware helper.
+Verified against source on 2026-11-13: added grouped coverage for the audit, doctor, health, episode, failure, model-routing, grader, and work queue report types above. Re-verified on 2026-12-03: removed the obsolete `RunExperimentsAnalyze` API entry; experiment analysis is implemented by an unexported context-aware helper.
 
 Reviewed against recent source updates on 2026-08-08; the "Additional exported top-level functions" table above was added after diffing the full exported-symbol list against this README. Re-verified on 2026-09-26: diffed the full exported top-level function list against all documented tables and added the "Additional exported top-level functions (verified 2026-09-26)" table above for 10 previously undocumented functions. No other public-contract deltas were identified beyond the sections above.
 

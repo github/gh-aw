@@ -26,6 +26,7 @@ The package is intentionally large (~520 source files) because it encodes all Gi
 | `CompilerOption` | func type | Functional option for configuring a `Compiler` |
 | `WorkflowData` | struct | Complete in-memory representation of a compiled workflow |
 | `FileCreationTracker` | interface | Abstraction for tracking written files |
+| `GenerateWorkQueueDispatcherWorkflowsOptions` | struct | Configures dispatcher generation, including workflow data, destination, action references, repository settings, and runner policy. |
 
 ### Experimental Feature Catalog
 
@@ -56,6 +57,7 @@ compiler notices and the feature lookup API.
 | `ParseWorkflowDocument` | `func(*Compiler) ParseWorkflowDocument(document *aw.Document, virtualPath string) (*WorkflowData, error)` | Parses an authored AW document into workflow data for compilation |
 | `SetActionAdvisoryChecker` | `func(*Compiler) SetActionAdvisoryChecker(checker *ActionAdvisoryChecker)` | Enables known-vulnerable-actions checks during compilation; a nil checker leaves the check disabled. |
 | `ResolveEffectiveEngineID` | `func(*Compiler) ResolveEffectiveEngineID(content, markdownPath string) (string, error)` | Resolves the effective engine ID, including imported settings, without validating its model-routing goal. |
+| `PrepareWorkQueuePolicy` | `func(*Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) error` | Applies repository work queue settings, validates the configuration, and compiles the workflow's queue policy. |
 
 #### Compiler Options
 
@@ -228,7 +230,7 @@ The `checkout:` frontmatter key is parsed by `ParseCheckoutConfigs` into one or 
 | `CommentMemoryToolConfig` | struct | Comment-memory tool config wrapper (raw value dispatched to `comment_memory.go`) |
 | `RepoMemoryToolConfig` | struct | Repository-memory tool config wrapper (raw value parsed by `parseRepoMemoryTool` in `tools_parser.go`; configuration is defined in `repo_memory_config.go`) |
 | `MCPServerConfig` | struct | Generic MCP server configuration |
-| `MCPGatewayRuntimeConfig` | struct | MCP Gateway runtime configuration |
+| `MCPGatewayRuntimeConfig` | struct | MCP gateway runtime configuration |
 | `GitHubToolName` | string alias | Named GitHub MCP tool (e.g., `"issue_read"`) |
 | `GitHubAllowedTools` | `[]GitHubToolName` | Typed slice with conversion helpers |
 | `GitHubToolset` | string alias | Named GitHub toolset (e.g., `"default"`, `"repos"`) |
@@ -442,7 +444,7 @@ The MCP renderer subsystem provides unified rendering for MCP server configurati
 | `SharedWorkflowError` | struct | Error for shared/reusable workflow violations |
 | `RedirectOnlyWorkflowError` | struct | Error indicating a workflow only contains redirect/import steps |
 | `FieldLocation` | type alias | `= console.ErrorPosition` — source location for validation errors |
-| `ErrWorkQueueDispatchSchedule` | error variable | Marks invalid work-queue dispatcher schedules that must fail compilation even when optional maintenance generation is non-strict. |
+| `ErrWorkQueueDispatcherWorkflow` | error variable | Marks dispatcher generation failures that must fail compilation even in non-strict mode. |
 
 #### Error Functions
 
@@ -694,6 +696,7 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `InspectAutoModelRouting` | `func(content, filePath string) (*AutoModelRoutingOutcome, error)` | Runs the compiler's parse and two-stage auto-routing eligibility pipeline, resolving imports relative to `filePath`. Returns `(nil, nil)` for shared or redirect-only workflows and workflows without an eligible target; otherwise returns the outcome or parse error. |
 | `ComputeGitHubAppManifestWebhookPermissions` | `func(onValue any) map[string]string` | Derives the GitHub App permissions required to receive the selected workflow webhook events. |
 | `DefaultModelRoutingBatchNotice` | `func(count int) string` | Formats the informational notice for workflows using the implicit model-routing default in batch compilation. |
+| `GenerateWorkQueueDispatcherWorkflows` | `func(ctx context.Context, opts GenerateWorkQueueDispatcherWorkflowsOptions) error` | Generates scheduled per-pool dispatcher workflows and removes obsolete generated dispatchers; protects user-owned files and enforces runner policy. |
 | `GenerateWorkQueueEventWorkflow` | `func(ctx context.Context, workflowDataList []*WorkflowData, workflowDir string, repoConfig *RepoConfig, noLogo ...bool) error` | Generates trusted Issue lifecycle handlers for work queue events. |
 | `GitHubCLIHost` | `func() string` | Returns the host used by `gh` helpers; an empty result allows `go-gh` to resolve the host. |
 | `InferGitHubAppTokenPermissionsFromShellScripts` | `func(scripts []string) (map[string]string, bool)` | Infers GitHub App token permissions for scripts containing only GitHub CLI read operations. |
@@ -707,6 +710,7 @@ Detects dangerous patterns in externally-sourced markdown files (e.g., from `gh 
 | `SBOMWorkflowHash` | `func(lock []byte) string` | Returns the authored workflow body hash recorded in the lock, or an empty string when unavailable. The exact lock digest also binds generated instructions. |
 | `WithSBOMMetadata` | `func(lock []byte, data *WorkflowData) ([]byte, error)` | Adds allowlisted effective compiler dependency metadata to the lock for reproducible SBOM export; does not copy environment variables, headers, or arbitrary arguments. |
 | `ParseActivationContextCurrent` | `func(frontmatter map[string]any) bool` | Reports whether `on.activation-context` is `current`; other values, including the default `base`, retain the pull-request base SHA pin. |
+| `RoutingHistoryBranchName` | `func(workflowID string) (string, bool)` | Returns the routing history branch for a valid workflow ID; invalid IDs return false. |
 | `WithLint` | `func(enabled bool) CompilerOption` | Enables or disables built-in AST linting independently of compiler validation. |
 | `WorkQueueIssueMirroringEnabled` | `func(workflowDataList []*WorkflowData) bool` | Reports whether any compiled workflow enables work queue Issue mirroring. |
 
@@ -809,7 +813,7 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - `github.com/github/gh-aw/pkg/setutil` — set operations backed by `map[K]struct{}`
 - `github.com/github/gh-aw/pkg/ctxutil` — non-nil `context.Context` fallback for optional context options
 - `github.com/github/gh-aw/pkg/validationerror` — structured validation errors
-- `github.com/github/gh-aw/pkg/workqueue` — native work-queue workflow contracts
+- `github.com/github/gh-aw/pkg/workqueue` — native work queue workflow contracts
 
 **Test-only**:
 - `github.com/github/gh-aw/pkg/testutil` — shared test fixtures and assertion helpers used by workflow package tests
@@ -1783,7 +1787,7 @@ runtime modes; `LedgerMutationDefaultMax` is the default mutation limit.
 The `OTelAttr*` constants are stable attribute keys used to describe workflow
 and engine telemetry. They cover standard GenAI and GitHub identity, gh-aw
 workflow and session state, model routing, graders and evaluations, network and
-MCP activity, work-queue accounting, and token working-set measurements:
+MCP activity, work queue accounting, and token working-set measurements:
 
 `OTelAttrDeploymentEnvironment`, `OTelAttrEngineID`,
 `OTelAttrExceptionMessage`, `OTelAttrExceptionType`,
@@ -1895,9 +1899,9 @@ Subpackages have separate specifications for their package-level contracts: [`ac
 
 Verified against source on 2026-11-13: added grouped coverage for connector declarations, durable runtime helpers, compiler controls, graders, webhook models, and queue integrations above.
 
-Re-verified on 2026-12-03: documented SBOM export and metadata helpers, activation-context parsing, and the work-queue dispatcher schedule error.
+Re-verified on 2026-12-03: documented SBOM export and metadata helpers and activation-context parsing.
 
-Reviewed against source on 2026-10-11: added previously-undocumented hosted-web, NVX, Agy, memory schema, and work-queue types plus `NewAgyEngine`, `ParseStaleCheckMode`, `ScanResourceSecurity`, and `ValidateEnvironmentOverride`.
+Reviewed against source on 2026-10-11: added previously-undocumented hosted-web, NVX, Agy, memory schema, and work queue types plus `NewAgyEngine`, `ParseStaleCheckMode`, `ScanResourceSecurity`, and `ValidateEnvironmentOverride`.
 
 Reviewed against source on 2026-10-04: added `PostConfigPluginInstallationProvider` and `GHAWManifestDetectionPolicy` to the "Additional Exported Types" table.
 

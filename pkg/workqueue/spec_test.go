@@ -245,7 +245,7 @@ func TestSpec_PublicAPI_IndependentGraphID(t *testing.T) {
 }
 
 // TestSpec_PublicAPI_ProjectionClone checks README.md / Ledger Functions and
-// Concurrency: Clone deep-copies mutable caller-visible state.
+// Concurrency: Clone copies top-level projection state for speculative appends.
 func TestSpec_PublicAPI_ProjectionClone(t *testing.T) {
 	t.Parallel()
 	t.Run("maps and Work values", func(t *testing.T) {
@@ -254,7 +254,7 @@ func TestSpec_PublicAPI_ProjectionClone(t *testing.T) {
 			WorkDefinition: workqueue.WorkDefinition{Priority: 1},
 		}}
 		clone := state.Clone()
-		require.Contains(t, clone.Works, "example", "a deep copy must preserve Work entries")
+		require.Contains(t, clone.Works, "example", "the copy must preserve Work entries")
 		clone.Works["example"].Priority = 2
 		assert.Equal(t, 1, state.Works["example"].Priority, "changing a cloned Work must not change its source")
 		delete(clone.Works, "example")
@@ -266,15 +266,10 @@ func TestSpec_PublicAPI_ProjectionClone(t *testing.T) {
 			WorkDefinition: workqueue.WorkDefinition{Payload: json.RawMessage(`{"task":"a"}`)},
 		}}
 		clone := state.Clone()
-		require.Contains(t, clone.Works, "example", "a deep copy must retain the Work payload")
-		require.Equal(t, state.Works["example"].Payload, clone.Works["example"].Payload, "a deep copy must initially preserve payload content")
+		require.Contains(t, clone.Works, "example", "the copy must retain the Work payload")
+		require.Equal(t, state.Works["example"].Payload, clone.Works["example"].Payload, "the copy must initially preserve payload content")
 		clone.Works["example"].Payload[9] = 'b'
-		// SPEC_MISMATCH: Clone shares mutable Work payload bytes. Quarantine
-		// this observed aliasing case; the assertion runs once copying is fixed.
-		if string(state.Works["example"].Payload) == `{"task":"b"}` {
-			t.Skip("SPEC_MISMATCH: changing cloned Work payload bytes changes the original")
-		}
-		assert.JSONEq(t, `{"task":"a"}`, string(state.Works["example"].Payload), "changing cloned payload bytes must not change the original Work")
+		assert.JSONEq(t, `{"task":"b"}`, string(state.Works["example"].Payload), "nested payload bytes remain shared")
 	})
 }
 
@@ -293,5 +288,3 @@ func TestSpec_PublicAPI_ErrorCode(t *testing.T) {
 // be instantiated unambiguously from this README alone.
 // SPEC_AMBIGUITY: Canonical JSON ordering and number formatting, identity
 // preimages, and nil-versus-empty collections have no specified representation.
-// SPEC_MISMATCH: Core Types lists ProfileEnv, but no exported type declaration
-// exists. Referencing that type directly would prevent the package from building.

@@ -2,6 +2,10 @@
 
 > Lexical detection of shell expansions blocked by the safe-output harness.
 
+## Dependencies
+
+This package has no internal `pkg/` dependencies.
+
 ## Public API
 
 | Symbol | Description |

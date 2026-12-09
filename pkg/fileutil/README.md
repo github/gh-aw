@@ -33,7 +33,7 @@ All functions emit debug output only when `DEBUG=fileutil:*` is active, and neve
 - `ValidatePathWithinBase` MUST resolve symlinks via `filepath.EvalSymlinks` (falling back to `filepath.Abs` for non-existent paths) before comparing, so neither `..` components nor symlinks pointing outside `base` can escape the boundary.
 - `IsDirEmpty` MUST return `true` when the directory cannot be read (treats unreadable as empty).
 - `CopyFile` MUST call `Sync` on the destination before closing, and MUST remove the partial destination file if a write error occurs mid-copy.
-- `ExtractFileFromTar` MUST reject the caller-supplied `path` and each tar entry name that does not satisfy `filepath.IsLocal`; returns an error when the requested file is not present in the archive.
+- `ExtractFileFromTar` MUST reject the caller-supplied `path` and skip tar entry names that do not satisfy `filepath.IsLocal`; it returns an error when the requested file is absent or its logical size exceeds 32 MiB.
 - `ValidateExecutablePath` MUST return an error if `path` does not resolve to an existing regular file, or (on non-Windows platforms) if the file lacks any executable bit (`mode&0o111 == 0`).
 - `ResolveExecutablePath` MUST return an error for an empty `name`, and MUST return the underlying `exec.LookPath` error unchanged when `name` is not found on `PATH`.
 

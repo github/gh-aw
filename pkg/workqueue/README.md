@@ -1,6 +1,6 @@
 # workqueue Package
 
-> Versioned Git-backed work-queue ledger, replay, scheduling, and lifecycle contracts.
+> Versioned Git-backed work queue ledger, replay, scheduling, and lifecycle contracts.
 
 ## Overview
 
@@ -8,7 +8,7 @@ The `workqueue` package implements protocol version 5 of gh-aw's native work que
 
 The package parses and validates commits, replays them into a `Projection`, plans `dispatch_next` selections, and publishes requests through `Branch`. Scheduling settings come from the `work_queue` section of `aw.json`, compiled into the `GH_AW_WORK_QUEUE_POLICY` environment (`PolicyEnv`); they are not stored in the ledger.
 
-For the full queue behavior and operator configuration, see the [work-queue reference](../../docs/src/content/docs/reference/work-queue.md), the [specification](../../docs/src/content/docs/specs/work-queue-specification.md), and [protocol models](../../specs/work-queue/README.md).
+For the full queue behavior and operator configuration, see the [work queue reference](../../docs/src/content/docs/reference/work-queue.md), the [specification](../../docs/src/content/docs/specs/work-queue-specification.md), and [protocol models](../../specs/work-queue/README.md).
 
 ## Public API
 
@@ -42,7 +42,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `Publication` | struct | Outcome of one request publication, including `Committed` and `Recovered`. |
 | `OperationsFor` | func type | Plans a request's operations against the current projection; re-run after each lost compare-and-swap. |
 | `CheckpointResult` | struct | Outcome of `Branch.Checkpoint`. |
-| `PolicyEnv`, `IssuesEnv`, `PoolEnv`, `ProfileEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
+| `PolicyEnv`, `IssuesEnv`, `PoolEnv` | struct | Compiled `GH_AW_WORK_QUEUE_POLICY` environment. |
 | `Settings`, `SettingsRetry`, `PoolSettings`, `IssuesSettings` | struct | Parsed `aw.json` `work_queue` settings. A pool's omitted `frequency` uses `DefaultFrequency`. |
 | `ProtocolError` | struct | Error carrying a stable protocol error code. |
 | `WorkSteerOperation` | struct | Ledger operation recording a maintainer instruction posted on a Work issue. |
@@ -87,7 +87,7 @@ For the full queue behavior and operator configuration, see the [work-queue refe
 | `LedgerProtocol` | `func LedgerProtocol(data []byte) int` | Reports the head line's protocol version. |
 | `SerializeProjection` | `func SerializeProjection(state Projection) ([]byte, error)` | Serializes a projection in the Checkpoint `state` format, unpruned. |
 | `CheckpointCommit` | `func CheckpointCommit(state Projection, actor Actor, at int64) (QueueCommit, error)` | Builds a root Checkpoint commit that carries only records a later commit can read: live Work, its predecessors, terminal Work awaiting its Issue comment, their Claims, Dispatches, creators and gate Observations, and the newest `RetainedRequests` request IDs of the folded log. |
-| `Projection.Clone` | `func (state Projection) Clone() Projection` | Deep-copies a projection. |
+| `Projection.Clone` | `func (state Projection) Clone() Projection` | Copies projection maps and their top-level work, claim, and dispatch values for speculative appends; nested values such as work payload bytes remain shared. |
 | `Projection.CommittedRequest` | `func (state Projection) CommittedRequest(requestID string) (*QueueCommit, bool)` | Finds the commit for a request id. |
 | `Projection.OpenClaim` | `func (state Projection) OpenClaim(dispatch *DispatchState) *ClaimState` | Returns a dispatch's sole Claim while open, or nil once settled. |
 | `Projection.DispatchOrder` | `func (state Projection) DispatchOrder() []string` | Lists dispatch ids in commit order. |

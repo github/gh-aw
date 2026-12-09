@@ -2,6 +2,10 @@
 
 > Predicates for assessing checkout inputs in `pull_request_target` workflows.
 
+## Dependencies
+
+The internal dependency is `pkg/workflow/actionslanguageservice`.
+
 ## Public API
 
 | Function | Description |

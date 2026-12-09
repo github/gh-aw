@@ -8,6 +8,10 @@
 
 Values are read when a resolver is called. The package also builds GitHub Actions expressions for defaults that must be resolved at workflow runtime rather than at compile time.
 
+## Dependencies
+
+The internal dependency is `pkg/logger`.
+
 ## Public API
 
 | Symbol | Description |

@@ -103,7 +103,7 @@ The package also acts as the authoritative source for the generated workflow con
 | `AWFSteeringWithoutBudgetMinVersion` | `Version` | `"v0.29.12"` | First AWF version enabling credit and timeout notices when no per-run credit budget is set. |
 | `StructuralDiffsJobName` | `JobName` | `"structural_diffs"` | Built-in structural-diffs job identifier. |
 | `UnifiedSessionArtifactName` | `ArtifactName` | `"uas.jsonl"` | Unarchived unified session artifact downloaded by the conclusion job. |
-| `WorkQueueScheduleJobName` | `JobName` | `"work_queue_schedule"` | Built-in work-queue schedule job identifier. |
+| `WorkQueueScheduleJobName` | `JobName` | `"work_queue_schedule"` | Built-in work queue schedule job identifier. |
 
 ### Additional exported constant families
 
