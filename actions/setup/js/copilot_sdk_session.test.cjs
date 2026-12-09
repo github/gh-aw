@@ -570,6 +570,7 @@ describe("copilot_sdk_session runtime configuration", () => {
             configured: true,
             port: 10002,
             models: ["claude-sonnet-5.5", "claude-haiku-4.5", "gpt-6-luna"],
+            model_metadata: [{ id: "claude-haiku-4.5", capabilities: { supports: { vision: true } } }],
             routing_models: [
               { model_id: "claude-sonnet-5.5", supported_endpoints: ["/v1/messages", "/chat/completions"] },
               { model_id: "claude-haiku-4.5", supported_endpoints: ["/chat/completions", "/v1/messages"] },
@@ -607,7 +608,11 @@ describe("copilot_sdk_session runtime configuration", () => {
       { name: "copilot-responses", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "responses" },
       { name: "copilot-completions", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" },
     ]);
-    expect(session.inference.models).toContainEqual({ id: "claude-haiku-4.5", provider: "copilot-completions" });
+    expect(session.inference.models).toContainEqual({
+      id: "claude-haiku-4.5",
+      provider: "copilot-completions",
+      capabilities: { supports: { vision: true } },
+    });
     expect(session.agents.definitions).toHaveLength(2);
     for (const agent of agents) {
       expect(session.agents.definitions).toContainEqual(

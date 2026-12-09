@@ -19,7 +19,7 @@ func NewAddWizardCommand(validateEngine func(string) error) *cobra.Command {
 		Long: `Interactively add one or more agentic workflows with guided setup.
 
 This command walks you through:
-  - Selecting an AI engine (Copilot, Claude, Codex, Gemini, or Pi)
+  - Selecting an AI engine (Copilot, Claude, Codex, Gemini, Pi, or Agy (experimental))
   - Configuring API keys and secrets
   - Writing the workflow locally or creating a pull request with it
   - Optionally running the workflow immediately

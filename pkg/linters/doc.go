@@ -64,7 +64,7 @@
 //   - osstatignoredeerrorderef — flags os.Stat/os.Lstat results dereferenced after discarding their errors without a nil check
 //   - ossetenvlibrary — flags os.Setenv calls in library packages
 //   - packagelevelmutableslicemap — reports mutation of package-level slice/map variables from inside function bodies, which risks data races and cross-call state leaks
-//   - panic-in-library-code — flags panic() calls in library packages
+//   - panicinlibrarycode — flags panic() calls in library packages
 //   - prefercutprefix — flags strings.HasPrefix/HasSuffix guards followed by matching TrimPrefix/TrimSuffix calls; use strings.CutPrefix/CutSuffix
 //   - rawloginlib — flags direct usage of the standard log package in library packages
 //   - readerstringconv — flags strings.NewReader(string(b)) and bytes.NewReader([]byte(s)) calls that copy data only to change reader type
@@ -77,7 +77,7 @@
 //   - sortbasicslices — flags sort.Strings, sort.Ints, and sort.Float64s calls that should use slices.Sort
 //   - sortslice — flags sort.Slice / sort.SliceStable calls that should use slices.SortFunc / slices.SortStableFunc
 //   - splitindexzero — flags strings.SplitN(s, sep, 2)[0] calls that allocate a slice to read only the first segment; use strings.Cut
-//   - splitlines-on-newline — flags strings.Split calls using a newline separator that can retain carriage returns on CRLF input or produce a trailing empty element
+//   - splitlinesonnewline — flags strings.Split calls using a newline separator that can retain carriage returns on CRLF input or produce a trailing empty element
 //   - sprintferrdot — flags redundant .Error() calls on error values passed to fmt format functions
 //   - sprintferrorsnew — flags errors.New(fmt.Sprintf(...)) calls that should use fmt.Errorf instead
 //   - sprintfbool — flags fmt.Sprintf("%t", b) calls where b is a single bool value and suggests using strconv.FormatBool(b) instead

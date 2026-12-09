@@ -77,7 +77,8 @@ type MaintenanceCompileConfig struct {
 }
 
 type MaintenanceConfig struct {
-	// RunsOn is the runner label or labels used for all jobs in agentics-maintenance.yml.
+	// RunsOn is the runner label or labels used for all jobs in agentics-maintenance.yml and
+	// for the dispatch job of every generated wq-<pool>.yml unless work_queue.runs_on is set.
 	RunsOn RunsOnValue `json:"runs_on,omitempty"`
 
 	// ActionFailureIssueExpires configures expiration (in hours) for action

@@ -16,13 +16,18 @@ import (
 
 func generateWorkQueueDispatchers(t *testing.T, directory, workQueue string, policy *WorkQueuePolicyConfig) error {
 	t.Helper()
+	return generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: json.RawMessage(workQueue)}, policy)
+}
+
+func generateWorkQueueDispatchersWithConfig(t *testing.T, directory string, repoConfig *RepoConfig, policy *WorkQueuePolicyConfig) error {
+	t.Helper()
 	data := &WorkflowData{Name: "worker", WorkflowID: "worker", Tools: map[string]any{"work-queue": map[string]any{"worker": true}}, WorkQueuePolicy: policy}
 	return GenerateWorkQueueDispatcherWorkflows(context.Background(), GenerateWorkQueueDispatcherWorkflowsOptions{
 		WorkflowDataList: []*WorkflowData{data},
 		WorkflowDir:      directory,
 		Version:          "v1.0.0",
 		ActionMode:       ActionModeRelease,
-		RepoConfig:       &RepoConfig{WorkQueue: json.RawMessage(workQueue)},
+		RepoConfig:       repoConfig,
 		RepoSlug:         "owner/repo",
 	})
 }
@@ -159,6 +164,98 @@ func TestWorkQueueDispatcherWorkflowNotInMaintenance(t *testing.T) {
 	require.NotContains(t, string(content), "workqueue.cjs")
 	require.NotContains(t, string(content), "github.event.schedule")
 	require.NoFileExists(t, filepath.Join(directory, "wq-reports.yml"), "maintenance does not generate dispatcher workflows")
+}
+
+func TestWorkQueueDispatcherWorkflowCaseOnlyConflicts(t *testing.T) {
+	policy := &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`}
+	for _, existing := range []string{"wq-Reports.yml", "WQ-reports.yml", "wq-reports.YML"} {
+		t.Run(existing, func(t *testing.T) {
+			directory := t.TempDir()
+			require.NoError(t, generateWorkQueueDispatchers(t, directory, `{"pools":{"old":{}}}`, policy))
+			path := filepath.Join(directory, existing)
+			const foreign = "name: hand-written\n"
+			require.NoError(t, os.WriteFile(path, []byte(foreign), 0o644))
+
+			err := generateWorkQueueDispatchers(t, directory, `{"pools":{"reports":{}}}`, policy)
+			require.ErrorIs(t, err, ErrWorkQueueDispatcherWorkflow)
+			require.ErrorContains(t, err, existing+" differs from the dispatcher workflow wq-reports.yml only in case")
+			content, readErr := os.ReadFile(path)
+			require.NoError(t, readErr)
+			require.Equal(t, foreign, string(content), "a case-only conflict is never overwritten")
+			require.FileExists(t, filepath.Join(directory, "wq-old.yml"), "a failed generation deletes nothing")
+		})
+	}
+
+	t.Run("generated file of a renamed pool", func(t *testing.T) {
+		directory := t.TempDir()
+		require.NoError(t, generateWorkQueueDispatchers(t, directory, `{"pools":{"Reports":{}}}`, policy))
+		before := readDispatcherWorkflow(t, directory, "Reports")
+		err := generateWorkQueueDispatchers(t, directory, `{"pools":{"reports":{}}}`, policy)
+		require.ErrorContains(t, err, "wq-Reports.yml differs from the dispatcher workflow wq-reports.yml only in case")
+		require.Equal(t, before, readDispatcherWorkflow(t, directory, "Reports"), "the stale file is neither removed nor rewritten")
+	})
+}
+
+func TestWorkQueueDispatcherWorkflowRunner(t *testing.T) {
+	policy := &WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`}
+	workQueue := json.RawMessage(`{"pools":{"reports":{}}}`)
+	runsOn := func(t *testing.T, directory string) any {
+		t.Helper()
+		var doc struct {
+			Jobs map[string]struct {
+				RunsOn any `yaml:"runs-on"`
+			} `yaml:"jobs"`
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(readDispatcherWorkflow(t, directory, "reports")), &doc))
+		return doc.Jobs["dispatch"].RunsOn
+	}
+
+	directory := t.TempDir()
+	require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: workQueue}, policy))
+	require.Equal(t, "ubuntu-slim", runsOn(t, directory))
+
+	directory = t.TempDir()
+	require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: workQueue, RequireSelfHostedRunners: true, Maintenance: &MaintenanceConfig{RunsOn: RunsOnValue{"self-hosted", "linux"}}}, policy))
+	require.Equal(t, []any{"self-hosted", "linux"}, runsOn(t, directory), "dispatch runs on maintenance.runs_on")
+
+	directory = t.TempDir()
+	for _, config := range []*RepoConfig{
+		{WorkQueue: workQueue, RequireSelfHostedRunners: true},
+		{WorkQueue: workQueue, RequireSelfHostedRunners: true, Maintenance: &MaintenanceConfig{RunsOn: RunsOnValue{"ubuntu-latest"}}},
+	} {
+		err := generateWorkQueueDispatchersWithConfig(t, directory, config, policy)
+		require.ErrorIs(t, err, ErrWorkQueueDispatcherWorkflow)
+		require.ErrorContains(t, err, "without selecting a self-hosted runner")
+		require.NoFileExists(t, filepath.Join(directory, "wq-reports.yml"), "a hosted dispatcher is never written under a self-hosted policy")
+	}
+
+	t.Setenv("GH_AW_REQUIRE_SELF_HOSTED_RUNNERS", "true")
+	err := generateWorkQueueDispatchersWithConfig(t, directory, &RepoConfig{WorkQueue: workQueue}, policy)
+	require.ErrorContains(t, err, "without selecting a self-hosted runner", "the environment policy applies too")
+
+	for name, test := range map[string]struct {
+		awJSON string
+		want   any
+	}{
+		"work_queue.runs_on with maintenance disabled": {
+			awJSON: `{"maintenance":false,"require_self_hosted_runners":true,"work_queue":{"runs_on":["self-hosted","linux"],"pools":{"reports":{}}}}`,
+			want:   []any{"self-hosted", "linux"},
+		},
+		"work_queue.runs_on overrides maintenance.runs_on": {
+			awJSON: `{"maintenance":{"runs_on":"ubuntu-latest"},"work_queue":{"runs_on":"self-hosted","pools":{"reports":{}}}}`,
+			want:   "self-hosted",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			gitRoot := t.TempDir()
+			writeAWJSON(t, gitRoot, test.awJSON)
+			config, err := LoadRepoConfig(gitRoot)
+			require.NoError(t, err, "aw.json accepts work_queue.runs_on")
+			directory := t.TempDir()
+			require.NoError(t, generateWorkQueueDispatchersWithConfig(t, directory, config, policy))
+			require.Equal(t, test.want, runsOn(t, directory))
+		})
+	}
 }
 
 func TestWorkQueueDispatcherRepoConfigValidation(t *testing.T) {
