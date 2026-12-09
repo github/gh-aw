@@ -350,8 +350,6 @@ function resolveDeclaredSubAgentModels(declarations, protectedSelections) {
 function matchesDeclaredSubAgent(requested, provider, declarations, includeAmbiguous = false) {
   if (!Array.isArray(declarations) || typeof requested !== "string" || !requested) return false;
   const slash = requested.indexOf("/");
-  const prefix = slash > 0 ? requested.slice(0, slash) : "";
-  const prefixProvider = prefix && reflectProviderAliases(prefix) ? canonicalProviderName(prefix) : "";
   const explicitProvider = typeof provider === "string" && provider.trim() ? canonicalProviderName(provider) : "";
   const bare = slash > 0 ? requested.slice(slash + 1) : requested;
   const candidates = [requested, bare, `github-copilot/${bare}`, `copilot/${bare}`, ...(typeof provider === "string" ? [`${provider}/${bare}`] : [])].map(value => value.toLowerCase());
@@ -359,8 +357,7 @@ function matchesDeclaredSubAgent(requested, provider, declarations, includeAmbig
     if (!isObject(entry)) return false;
     const protectedBinding = PROTECTED_SUBAGENT_BINDINGS.get(entry);
     if (protectedBinding) {
-      const requestProvider = explicitProvider || prefixProvider;
-      if (requestProvider ? requestProvider !== protectedBinding.provider : !includeAmbiguous) return false;
+      if (explicitProvider ? explicitProvider !== protectedBinding.provider : !includeAmbiguous) return false;
       return stripMatchingProviderPrefix(requested, protectedBinding.provider).toLowerCase() === protectedBinding.wireModel.toLowerCase();
     }
     const patterns = [entry.model, ...(Array.isArray(entry.patterns) ? entry.patterns : [])].filter(value => typeof value === "string" && value);

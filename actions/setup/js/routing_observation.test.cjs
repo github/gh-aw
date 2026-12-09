@@ -623,11 +623,25 @@ describe("routing.observation in the unified session", () => {
 
   it("keeps same-model traffic unattributed when the protected selection is the only provider evidence", () => {
     const { attributeRequest, resolveDeclaredSubAgentModels } = req("./routing_analytics.cjs");
-    const declarations = resolveDeclaredSubAgentModels([{ name: "helper", model: "router/economy" }], [{ stage: "subagent_selection", role: "helper", provider: "copilot", wire_model: "gpt-5.6-luna", selection_source: "router" }]);
-    const request = { requested_model: "gpt-5.6-luna" };
+    const declarations = resolveDeclaredSubAgentModels(
+      [{ name: "helper", model: "router/economy" }],
+      [{ stage: "subagent_selection", role: "helper", provider: "openai", wire_model: "anthropic/claude-sonnet-4", selection_source: "router" }]
+    );
+    const request = { requested_model: "anthropic/claude-sonnet-4" };
     expect(attributeRequest({ ...request, routed: "deviated" }, undefined, declarations)).toBe("unattributed");
     expect(attributeRequest({ ...request, routed: "as_selected" }, undefined, declarations)).toBe("unattributed");
-    expect(attributeRequest({ ...request, routed: "deviated" }, "copilot", declarations)).toBe("subagent");
+    expect(attributeRequest({ ...request, routed: "deviated" }, "openai", declarations)).toBe("subagent");
+    expect(
+      routedRun({
+        subAgentModels: declarations,
+        tokenUsage: [],
+        routing: [
+          { stage: "selection", wire_model: request.requested_model },
+          { ...request, stage: "request", request_id: "main", routed: "as_selected" },
+          { ...request, stage: "request", request_id: "deviation", routed: "deviated", provider: "openai" },
+        ],
+      }).pair
+    ).toBe("unknown");
   });
 
   it("judges the same AWF evidence the same way for every engine", () => {
