@@ -20,16 +20,19 @@ func getCLIProxyBashDisabledCodemod() Codemod {
 		Description:  "Adds an explicit 'cli-proxy: false' (or disables 'cli-proxy: true') and rewrites GitHub gh-proxy mode to local when bash is disabled, since CLI-mounted MCP servers and gh-proxy require shell access.",
 		IntroducedIn: "1.0.0",
 		Apply: func(content string, frontmatter map[string]any) (string, bool, error) {
-			return applyCLIProxyBashDisabledCodemod(content, frontmatter, "")
+			return applyCLIProxyBashDisabledCodemod(content, frontmatter, "", false)
 		},
 		ApplyWithContext: func(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
-			return applyCLIProxyBashDisabledCodemod(content, frontmatter, filePath)
+			return applyCLIProxyBashDisabledCodemod(content, frontmatter, filePath, false)
+		},
+		ApplyWithContextAndOptions: func(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
+			return applyCLIProxyBashDisabledCodemod(content, frontmatter, filePath, readOnly)
 		},
 	}
 }
 
-func applyCLIProxyBashDisabledCodemod(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
-	effectiveTools, err := resolveEffectiveTools(content, frontmatter, filePath)
+func applyCLIProxyBashDisabledCodemod(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
+	effectiveTools, err := resolveEffectiveTools(content, frontmatter, filePath, readOnly)
 	if err != nil {
 		cliProxyBashCodemodLog.Printf("Failed to resolve effective tools: %v", err)
 		authored, ok := frontmatter["tools"].(map[string]any)

@@ -90,6 +90,8 @@ func NewValueCommand() *cobra.Command {
 	cmd.Flags().StringVar(&config.End, "end-date", "", "Final snapshot date (YYYY-MM-DD, 12:00 UTC; default yesterday)")
 	cmd.Flags().StringVar(&config.Start, "start", "", "Alias for --start-date")
 	cmd.Flags().StringVar(&config.End, "end", "", "Alias for --end-date")
+	cmd.MarkFlagsMutuallyExclusive("start-date", "start")
+	cmd.MarkFlagsMutuallyExclusive("end-date", "end")
 	_ = cmd.Flags().MarkHidden("start")
 	_ = cmd.Flags().MarkHidden("end")
 	cmd.Flags().StringVar(&config.Ref, "ref", "origin/main", "Local main-history ref to replay (no fetch)")

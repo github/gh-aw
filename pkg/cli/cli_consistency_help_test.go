@@ -364,6 +364,15 @@ func TestValueDateFlagAliases(t *testing.T) {
 		assert.True(t, cmd.Flags().Lookup("start").Hidden)
 		assert.True(t, cmd.Flags().Lookup("end").Hidden)
 	}
+
+	for _, args := range [][]string{
+		{"workflow", "--start-date", "2026-01-01", "--start", "2026-02-01"},
+		{"workflow", "--end-date", "2026-02-01", "--end", "2026-03-01"},
+	} {
+		cmd := NewValueCommand()
+		cmd.SetArgs(args)
+		require.Error(t, cmd.Execute())
+	}
 }
 
 func TestConsistencyHelpExamples(t *testing.T) {
