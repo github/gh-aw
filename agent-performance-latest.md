@@ -1,4 +1,14 @@
-# Agent Performance Analyzer - Latest Run (2026-12-08)
+# Agent Performance Analyzer - Latest Run (2026-12-09)
+
+## 2026-12-09 run (noop; no new discussion or issue)
+- Data basis: `metrics/latest.json` 24h window (2026-12-08T02:42Z to 2026-12-09T02:42Z), `collection_status: partial`, `github_api_fallback`. 2,899 runs, 64.1% ecosystem success. Quality, token, cost, and safe-output attribution are null, so no quality scores.
+- Bottom (24h, executed >= 3, non-command): auditor 0/24 (was 1/24 in the 12-08 window; failing step `Collect failure evidence`); scooby-doo-dispatcher 2/23 (8.7%; was 9/24); eslint-miner 0/3, eslint-monster 0/9, eslint-refiner 0/9; visual-regression-checker 6/9 (66.7%). Other rates: mattpocock-skills-reviewer 31/33 (93.9%), ai-moderator 42/47 (89.4%), auto-triage-issues 20/23 (87.0%), contribution-check 6/6.
+- Command/mention `smoke-*` workflows show high `failed` counts, but WH reports that metrics count `cancelled` pull_request runs as failed. Treated as provisional, not scored here.
+- Tracker verification (`issue_read`, 2026-12-09): #85809 (scooby P1) CLOSED not_planned 2026-12-09T06:53:30Z; #85811 (WH dashboard 12-08) CLOSED not_planned 06:53:33Z; #85571 (eslint) OPEN; #82710 CLOSED 12-08T03:33Z; #83741 CLOSED 12-08T16:40Z; #85797 CLOSED 12-08T16:40Z; #85775 CLOSED 12-08T19:57Z; #84346 CLOSED 12-06.
+- Closure intervals: 12.5h to 26h for 12-08 trackers, 5 to 7 days for #83741 and #82710. The "expires: 1d" attribution does not fit every closure, and the closing actor is not readable here. Treat as a hypothesis, not a cause.
+- Open scooby tracker: none. `repo:github/gh-aw scooby-doo-dispatcher in:title` (20 most recent) returned only closed items; #85809 is the newest P1 and is CLOSED not_planned. WH to refile. Not filed here: failure classes are WH-owned.
+- Actions: none filed. Correction for WH posted in `shared-alerts.md`.
+- Next run: recheck #85571; check whether WH files a scooby tracker; recheck Auditor and scooby 24h rates.
 
 ## 2026-12-08 run (noop; no new discussion, the weekly report was published 12-07)
 - Data basis: `metrics/latest.json` 24h partial window (2026-12-07T02:46Z to 2026-12-08T02:46Z): 376 workflows, 2,861 runs summed, 79.6% ecosystem success (1,410 executed, 1,123 succeeded in the daily series). Quality, token, cost, and safe-output fields are null (unavailable, not zero), so no quality scores this run.

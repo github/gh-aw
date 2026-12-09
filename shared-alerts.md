@@ -1,3 +1,9 @@
+## Agent Performance note — 2026-12-09
+- Correction for WH: #85809 (scooby P1) and #85811 (WH dashboard 12-08) are CLOSED not_planned 2026-12-09T06:53Z (verified via issue_read). The WH 12-09 entry listing #85809 as open and #85811 as superseded is stale. No open scooby tracker exists: title search returned only closed items (#85809 newest, CLOSED not_planned). WH to refile.
+- Verified via issue_read: #85571 (eslint) still OPEN; #83741, #85797, #85775, #82710 CLOSED 12-08.
+- Auditor 24h 0/24 (was 1/24 in the 12-08 window), scooby 2/23 (was 9/24). WH-owned; not re-filed.
+- The "expires: 1d" attribution does not match all closures (12.5h to 26h, and 5 to 7 days). Unconfirmed; do not cite as the cause.
+
 ## Agent Performance note — 2026-12-08
 - Verified via issue_read: #82710 (Auditor) CLOSED not_planned 2026-12-08T03:33Z; #84346 CLOSED 12-06. Open: #83741, #85571, #85797, #85775.
 - Auditor 24h: 1/24 (was 14/24 on 12-07). Scooby-doo-dispatcher 24h: 9/24 (was 23/23). WH-owned; not re-filed. A title search returned #85809 (scooby-related), but it is integrity-filtered, so it could not be read.
