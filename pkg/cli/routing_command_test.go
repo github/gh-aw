@@ -636,7 +636,8 @@ func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
 	}
 	for _, count := range []int64{2, 0} {
 		state.Unexplained = count
-		status := buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+		status, err := buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+		require.NoError(t, err)
 		assert.Equal(t, count >= 2, status.UnexplainedPaused)
 		assert.True(t, status.SaveCoveragePending)
 		assert.Contains(t, status.Note, "save reconciliation is incomplete")
@@ -645,16 +646,19 @@ func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
 	floor = state.LastRun
 	pending := []int64{100}
 	state.UnresolvedRuns = &pending
-	status := buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	status, err := buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	require.NoError(t, err)
 	assert.True(t, status.SaveCoveragePending)
 	assert.Contains(t, status.Note, "save reconciliation is incomplete")
 	state.UnresolvedRuns = nil
-	status = buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	status, err = buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	require.NoError(t, err)
 	assert.False(t, status.SaveCoveragePending)
 	assert.NotContains(t, status.Note, "save reconciliation is incomplete")
 	state.ResetAfterRun = state.LastRun
 	state.ReconciledThrough = nil
-	status = buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	status, err = buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	require.NoError(t, err)
 	assert.True(t, status.SaveCoveragePending)
 	assert.Contains(t, status.Note, "save reconciliation is incomplete")
 }
@@ -880,6 +884,32 @@ func TestRoutingStatusSinceFlagValidation(t *testing.T) {
 	assert.Equal(t, "2026-12-01T00:00:00Z", parsed.Format(time.RFC3339))
 }
 
+func TestRoutingStatusSinceRejectsInvalidSaveTimestamp(t *testing.T) {
+	t.Parallel()
+
+	api := &fakeRoutingAPI{
+		heads: map[string]string{"memory/adaptive-routing/triage": "head"},
+		files: map[string]string{
+			"head:state.json": `{"v":3,"workflow":"triage","last_run":3,"reset_after_run":1}`,
+			"head:runs.jsonl": `{"run":"101","number":1,"at":"bad"}
+{"run":"102","number":2,"at":"2026-12-02T00:00:00Z"}
+{"run":"103","number":3,"at":"2026-12-02T00:00:00+24:00"}`,
+		},
+	}
+	since := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	var out bytes.Buffer
+	err := runRoutingStatus(context.Background(), api, "triage", &out, routingStatusOptions{JSON: true, Since: &since})
+	require.ErrorContains(t, err, `run 103 (number 3) has an invalid RFC 3339 save timestamp`)
+	require.Empty(t, out.String(), "do not emit a partial JSON report")
+
+	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, routingStatusOptions{JSON: true}))
+	var status RoutingStatus
+	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
+	require.NotNil(t, status.Window)
+	require.Len(t, status.Window.Records, 2)
+	assert.Equal(t, "103", status.Window.Records[1].Run)
+}
+
 func TestRoutingStatusResetFencePreservesModeAndMarksEmptyResetCoveragePending(t *testing.T) {
 	t.Parallel()
 
@@ -905,7 +935,8 @@ func TestRoutingStatusResetFencePreservesModeAndMarksEmptyResetCoveragePending(t
 		Reason:     &reason,
 		Counted:    true,
 	}}
-	status := buildRoutingStatus("reset-wf", "memory/adaptive-routing/reset-wf", "head", state, lines, nil)
+	status, err := buildRoutingStatus("reset-wf", "memory/adaptive-routing/reset-wf", "head", state, lines, nil)
+	require.NoError(t, err)
 	assert.Equal(t, "live", status.Mode)
 	assert.Contains(t, status.Note, "Last recorded run used live routing learning")
 	assert.Empty(t, status.LatestSelectionReason)

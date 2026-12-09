@@ -632,7 +632,7 @@ func classifyRoutingVerdict(line RoutingRunLine) string {
 	return RoutingVerdictOtherUncounted
 }
 
-func buildRoutingWindow(state *routingHistoryState, lines []RoutingRunLine, genStart int, since *time.Time) *RoutingWindowStatus {
+func buildRoutingWindow(state *routingHistoryState, lines []RoutingRunLine, genStart int, since *time.Time) (*RoutingWindowStatus, error) {
 	window := &RoutingWindowStatus{
 		Pairs:   []RoutingWindowPairStatus{},
 		Records: []RoutingWindowRun{},
@@ -648,7 +648,10 @@ func buildRoutingWindow(state *routingHistoryState, lines []RoutingRunLine, genS
 		}
 		if since != nil {
 			at, err := time.Parse(time.RFC3339, line.At)
-			if err != nil || at.Before(*since) {
+			if err != nil || !hasValidRFC3339Offset(line.At) {
+				return nil, fmt.Errorf("cannot filter routing history with --since: run %s (number %d) has an invalid RFC 3339 save timestamp %q", line.Run, line.Number, line.At)
+			}
+			if at.Before(*since) {
 				continue
 			}
 		}
@@ -673,11 +676,11 @@ func buildRoutingWindow(state *routingHistoryState, lines []RoutingRunLine, genS
 		entry.finalize()
 		window.Pairs = append(window.Pairs, *entry)
 	}
-	return window
+	return window, nil
 }
 
 // buildRoutingStatus turns the history into the status view, pairs by most runs first.
-func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []RoutingRunLine, since *time.Time) RoutingStatus {
+func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []RoutingRunLine, since *time.Time) (RoutingStatus, error) {
 	if state.V == 2 {
 		return RoutingStatus{
 			StateVersion:  2,
@@ -694,10 +697,14 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 			),
 			Scopes: []RoutingScopeStatus{},
 			Recent: RoutingRecentRuns{NotCounted: map[string]int{}},
-		}
+		}, nil
 	}
 	noTurnSkips, noTurnCapacities, recent := summarizeRoutingRunLines(lines)
 	genStart := findCurrentGenerationStart(state.Generation, lines)
+	window, err := buildRoutingWindow(state, lines, genStart, since)
+	if err != nil {
+		return RoutingStatus{}, err
+	}
 	currentMode, latestSelectionReason := latestRecordedModeAndReason(state, lines, genStart)
 	coveredThrough := state.ResetAfterRun
 	if state.ReconciledThrough != nil {
@@ -726,7 +733,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		NoTurnSkips:           noTurnSkips,
 		NoTurnCapacities:      noTurnCapacities,
 		Scopes:                []RoutingScopeStatus{},
-		Window:                buildRoutingWindow(state, lines, genStart, since),
+		Window:                window,
 		Recent:                recent,
 	}
 	hasLiveScope := false
@@ -751,7 +758,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 			status.Note += " Warning: save reconciliation is incomplete; clearing the unexplained-run pause does not clear this coverage guard."
 		}
 	}
-	return status
+	return status, nil
 }
 
 func latestRecordedModeAndReason(state *routingHistoryState, lines []RoutingRunLine, genStart int) (string, string) {
@@ -805,7 +812,10 @@ func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, ou
 			return err
 		}
 	}
-	status := buildRoutingStatus(workflowID, branch, head, state, lines, opts.Since)
+	status, err := buildRoutingStatus(workflowID, branch, head, state, lines, opts.Since)
+	if err != nil {
+		return fmt.Errorf("routing status for %s: %w", workflowID, err)
+	}
 	if opts.JSON {
 		encoded, err := marshalIndentJSONOrWrap(status, "routing status")
 		if err != nil {
