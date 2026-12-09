@@ -33,25 +33,30 @@ func NewFormatCommand() *cobra.Command {
 Formatting uses two-space indentation and deterministic field ordering while retaining comments
 and Markdown content. If no workflows are specified, all Markdown files in .github/workflows are
 formatted.
+By default, changes are written in place and may scaffold a shared Serena workflow.
+Use --dry-run to list files and codemods that would change without writing files.
 
 ` + WorkflowIDExplanation,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` format
   ` + string(constants.CLIExtensionPrefix) + ` format my-workflow
+  ` + string(constants.CLIExtensionPrefix) + ` format --dry-run
   ` + string(constants.CLIExtensionPrefix) + ` format --dir custom/workflows`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			workflowDir, _ := cmd.Flags().GetString("dir")
 			verbose, _ := cmd.Flags().GetBool("verbose")
-			return runFormatCommand(args, workflowDir, verbose)
+			dryRun, _ := cmd.Flags().GetBool("dry-run")
+			return runFormatCommand(args, workflowDir, verbose, dryRun, cmd.ErrOrStderr())
 		},
 	}
 
 	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
+	cmd.Flags().Bool("dry-run", false, "Report files and codemods that would change without writing files")
 	cmd.ValidArgsFunction = CompleteWorkflowNames
 	RegisterDirFlagCompletion(cmd, "dir")
 	return cmd
 }
 
-func runFormatCommand(workflowIDs []string, workflowDir string, verbose bool) error {
+func runFormatCommand(workflowIDs []string, workflowDir string, verbose, dryRun bool, output io.Writer) error {
 	formatLog.Printf("Formatting workflows: workflowIDs=%v, workflowDir=%s", workflowIDs, workflowDir)
 	files, err := resolveFormatWorkflowFiles(workflowIDs, workflowDir, verbose)
 	if err != nil {
@@ -64,7 +69,7 @@ func runFormatCommand(workflowIDs []string, workflowDir string, verbose bool) er
 
 	codemods := GetAllCodemods()
 	for _, file := range files {
-		if err := formatWorkflowFile(file, codemods, verbose); err != nil {
+		if err := formatWorkflowFile(file, codemods, verbose, dryRun, output); err != nil {
 			return fmt.Errorf("failed to format %s: %w", filepath.Base(file), err)
 		}
 	}
@@ -97,18 +102,33 @@ func resolveFormatWorkflowFiles(workflowIDs []string, workflowDir string, verbos
 	return files, nil
 }
 
-func formatWorkflowFile(filePath string, codemods []Codemod, verbose bool) error {
+func formatWorkflowFile(filePath string, codemods []Codemod, verbose, dryRun bool, output io.Writer) error {
 	content, err := os.ReadFile(filePath)
 	if err != nil {
 		return fmt.Errorf("failed to read file: %w", err)
 	}
 
-	formatted, appliedCodemods, err := formatWorkflowContentWithInfo(string(content), filePath, codemods)
+	formatted, appliedCodemods, err := formatWorkflowContentWithOptions(string(content), filePath, codemods, dryRun)
 	if err != nil {
 		return err
 	}
 	if formatted == string(content) {
 		console.LogVerbose(verbose, filepath.Base(filePath)+" is already formatted")
+		return nil
+	}
+
+	if dryRun {
+		fmt.Fprintf(output, "Would format %s\n", filePath)
+		for _, name := range appliedCodemods {
+			fmt.Fprintf(output, "  %s\n", name)
+		}
+		serenaPath, err := serenaSharedWorkflowPathIfNeeded(filePath, appliedCodemods, formatted)
+		if err != nil {
+			return fmt.Errorf("failed to preview shared Serena workflow: %w", err)
+		}
+		if serenaPath != "" {
+			fmt.Fprintf(output, "Would scaffold %s\n", serenaPath)
+		}
 		return nil
 	}
 
@@ -123,7 +143,11 @@ func formatWorkflowFile(filePath string, codemods []Codemod, verbose bool) error
 }
 
 func formatWorkflowContentWithInfo(content, filePath string, codemods []Codemod) (string, []string, error) {
-	fixed, appliedCodemods, err := applyFormatCodemods(content, filePath, codemods)
+	return formatWorkflowContentWithOptions(content, filePath, codemods, false)
+}
+
+func formatWorkflowContentWithOptions(content, filePath string, codemods []Codemod, readOnly bool) (string, []string, error) {
+	fixed, appliedCodemods, err := applyFormatCodemods(content, filePath, codemods, readOnly)
 	if err != nil {
 		return "", nil, err
 	}
@@ -131,7 +155,7 @@ func formatWorkflowContentWithInfo(content, filePath string, codemods []Codemod)
 	return formatted, appliedCodemods, err
 }
 
-func applyFormatCodemods(content, filePath string, codemods []Codemod) (string, []string, error) {
+func applyFormatCodemods(content, filePath string, codemods []Codemod, readOnly bool) (string, []string, error) {
 	currentContent := content
 	var appliedCodemods []string
 
@@ -143,7 +167,9 @@ func applyFormatCodemods(content, filePath string, codemods []Codemod) (string, 
 
 		var newContent string
 		var applied bool
-		if codemod.ApplyWithContext != nil {
+		if codemod.ApplyWithContextAndOptions != nil {
+			newContent, applied, err = codemod.ApplyWithContextAndOptions(currentContent, currentResult.Frontmatter, filePath, readOnly)
+		} else if codemod.ApplyWithContext != nil {
 			newContent, applied, err = codemod.ApplyWithContext(currentContent, currentResult.Frontmatter, filePath)
 		} else {
 			newContent, applied, err = codemod.Apply(currentContent, currentResult.Frontmatter)

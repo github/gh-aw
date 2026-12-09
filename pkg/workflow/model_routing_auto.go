@@ -362,7 +362,7 @@ func formatImportedAutoModelRoutingWarning(outcome *AutoModelRoutingOutcome) str
 // filePath when non-empty) so `gh aw fix` shares the exact same decision as the
 // compiler. Shared/redirect-only workflows and workflows without an eligible
 // deprecation target return (nil, nil).
-func InspectAutoModelRouting(content, filePath string) (*AutoModelRoutingOutcome, error) {
+func InspectAutoModelRouting(content, filePath string, readOnly ...bool) (*AutoModelRoutingOutcome, error) {
 	virtualPath := filePath
 	if virtualPath == "" {
 		virtualPath = "workflow.md"
@@ -371,6 +371,9 @@ func InspectAutoModelRouting(content, filePath string) (*AutoModelRoutingOutcome
 	compiler.SetQuiet(true)
 	compiler.SetNoEmit(true)
 	compiler.SetSkipValidation(true)
+	if len(readOnly) != 0 {
+		compiler.SetReadOnly(readOnly[0])
+	}
 
 	data, err := compiler.ParseWorkflowString(content, virtualPath)
 	if err != nil {

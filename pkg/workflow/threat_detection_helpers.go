@@ -185,6 +185,9 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 	if d.EngineConfig.Env == nil {
 		d.EngineConfig.Env = make(map[string]string)
 	}
+	if engineID == "pi" {
+		configurePiDetection(d, data)
+	}
 	if !isThreatDetectionCapableEngineID(engineID) {
 		home := path.Join(constants.GhAwRootDir, "agent", engineID+"-python-home")
 		d.EngineConfig.Env["HOME"] = home
@@ -220,7 +223,7 @@ func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
 	limit := defaultThreatDetectionMaxTurns
 	if maxTurns != nil && *maxTurns > 0 {
 		limit = *maxTurns
-	} else if isThreatDetectionCapableEngineID(engineID) {
+	} else if isThreatDetectionCapableEngineID(engineID) && engineID != "pi" {
 		// Preserve the built-in proxy default unless a turn limit was requested.
 		return
 	}
@@ -342,6 +345,8 @@ func engineCoreSecretVarNames(engineID string) []string {
 		return []string{"OPENAI_API_KEY", "CODEX_API_KEY", "COPILOT_GITHUB_TOKEN"}
 	case "gemini":
 		return []string{"GEMINI_API_KEY"}
+	case "pi":
+		return NewPiEngine().GetSupportedEnvVarKeys()
 	default:
 		return []string{}
 	}

@@ -252,7 +252,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           let issue = marked.get(work.work_id);
           if (!issue) {
             const view = viewOf(work);
-            issue = await createIssue(githubClient, repo, { title: issueTitle(work, view, config), body: cardBody(work, view), labels: projectPool(work.pool) ? [config.label, poolLabel(work.pool)] : [config.label], workflowName });
+            issue = await createIssue(githubClient, repo, { title: issueTitle(work, config), body: cardBody(work, view), labels: projectPool(work.pool) ? [config.label, poolLabel(work.pool)] : [config.label], workflowName });
             result.created++;
             written.add(work.work_id);
           }
@@ -282,7 +282,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           let closed;
           if (card) {
             const view = viewOf(work);
-            closed = await updateIssue(githubClient, repo, target.number, { title: issueTitle(work, view, config), body: cardBody(work, view), state: "closed", stateReason: reason, workflowName });
+            closed = await updateIssue(githubClient, repo, target.number, { title: issueTitle(work, config), body: cardBody(work, view), state: "closed", stateReason: reason, workflowName });
             written.add(work.work_id);
           } else if (issue.state === "open") await closeIssue(githubClient, repo, target.number, reason);
           if (issue.state === "open") result.closed++;
@@ -329,7 +329,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       const issue = cards.get(work.work_id);
       if (!issue || written.has(work.work_id) || (work.state !== "available" && work.state !== "claimed")) continue;
       const view = viewOf(work);
-      const title = issueTitle(work, view, config);
+      const title = issueTitle(work, config);
       const stale = renderedDigest(issue.body) !== cardDigest(work, view, title) || issue.title !== title;
       const moved = Boolean(issue.status) && issue.status.category !== STATUS_CATEGORY[work.state];
       const unlabelled = lacksPoolLabel(issue, work.pool);

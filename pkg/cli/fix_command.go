@@ -76,7 +76,7 @@ all steps and additionally:
   ` + string(constants.CLIExtensionPrefix) + ` fix --write             # Fix all workflows
   ` + string(constants.CLIExtensionPrefix) + ` fix my-workflow         # Check specific workflow
   ` + string(constants.CLIExtensionPrefix) + ` fix my-workflow --write # Fix specific workflow
-  ` + string(constants.CLIExtensionPrefix) + ` fix --dir custom/workflows # Fix workflows in custom directory
+  ` + string(constants.CLIExtensionPrefix) + ` fix --dir custom/workflows # Check workflows in custom directory
   ` + string(constants.CLIExtensionPrefix) + ` fix --list-codemods     # List available codemods`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			listCodemods, _ := cmd.Flags().GetBool("list-codemods")
@@ -453,22 +453,8 @@ imports:
 `
 
 func scaffoldSerenaSharedWorkflowIfNeeded(filePath string, appliedCodemods []string, content string, verbose bool) error {
-	if !wasAnyCodemodApplied(
-		appliedCodemods,
-		"Migrate tools.serena to shared Serena import",
-		"Migrate tools.serena or engine.tools.serena to shared Serena import",
-	) {
-		return nil
-	}
-	if !strings.Contains(content, "shared/mcp/serena.md") {
-		return nil
-	}
-
-	workflowRoot := resolveWorkflowRoot(filePath)
-	serenaPath := filepath.Join(workflowRoot, "shared", "mcp", "serena.md")
-	if _, err := os.Stat(serenaPath); err == nil {
-		return nil
-	} else if !os.IsNotExist(err) {
+	serenaPath, err := serenaSharedWorkflowPathIfNeeded(filePath, appliedCodemods, content)
+	if err != nil || serenaPath == "" {
 		return err
 	}
 
@@ -485,6 +471,29 @@ func scaffoldSerenaSharedWorkflowIfNeeded(filePath string, appliedCodemods []str
 	}
 
 	return nil
+}
+
+func serenaSharedWorkflowPathIfNeeded(filePath string, appliedCodemods []string, content string) (string, error) {
+	if !wasAnyCodemodApplied(
+		appliedCodemods,
+		"Migrate tools.serena to shared Serena import",
+		"Migrate tools.serena or engine.tools.serena to shared Serena import",
+	) {
+		return "", nil
+	}
+	if !strings.Contains(content, "shared/mcp/serena.md") {
+		return "", nil
+	}
+
+	workflowRoot := resolveWorkflowRoot(filePath)
+	serenaPath := filepath.Join(workflowRoot, "shared", "mcp", "serena.md")
+	if _, err := os.Stat(serenaPath); err == nil {
+		return "", nil
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+
+	return serenaPath, nil
 }
 
 func wasCodemodApplied(appliedCodemods []string, codemodName string) bool {

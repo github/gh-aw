@@ -101,7 +101,7 @@ const logsCommandExampleTemplate = `  # Basic usage
   %[1]s logs --format tsv              # Tab-separated (minimal, raw data)
   %[1]s logs --format console          # Decorated console tables (human-friendly)
   %[1]s logs --format markdown         # Cross-run security audit report (Markdown)
-  %[1]s logs --format pretty           # Cross-run security audit report (console)
+  %[1]s logs --format pretty           # Cross-run security audit report (styled console)
   %[1]s logs weekly-research --format markdown --last 10  # Cross-run report for last 10 runs
   %[1]s logs --train                   # Train log pattern weights from last 10 runs
   %[1]s logs my-workflow --train -c 50 # Train log pattern weights from up to 50 runs of a specific workflow
