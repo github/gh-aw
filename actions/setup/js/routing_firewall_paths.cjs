@@ -1,7 +1,8 @@
 // @ts-check
 "use strict";
 
-// AWF masks these directories; the legacy sandbox/firewall-audit-logs sibling is agent-writable.
+// Trust depends on AWF masking both parent directories inside the agent runtime
+// (see src/sensitive-paths.ts in AWF v0.29.24). The legacy sibling is agent-writable.
 const PROTECTED_PROXY_LOG_DIR = "sandbox/firewall/logs/api-proxy-logs";
 const PROTECTED_AUDIT_LOG_DIR = "sandbox/firewall/audit/api-proxy-logs";
 
