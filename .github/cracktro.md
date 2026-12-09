@@ -1,5 +1,5 @@
 ---
-release: v0.1.2
+release: v0.1.15
 deck: docs/public/cracktro
 slides: docs/src/cracktro/slides.md
 stories: docs/src/cracktro/refresh
@@ -38,8 +38,8 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 
 ## Integrations
 
-- Runtime and build tools: the docs build, dev server and tests fetch the source archive for [Cracktro v0.1.2](https://github.com/githubnext/cracktro/releases/tag/v0.1.2) into the ignored `.cracktro/` cache and verify its SHA-256 on first use. The published deck serves its own runtime and reuses the site's Mona Sans.
-- Skill for interactive agents: `.github/skills/cracktro-setup/` (installed from upstream with `gh skill install githubnext/cracktro skills/cracktro-setup@v0.1.2 --dir .github/skills --force`) installs `release` on demand into the ignored `.agents/skills/cracktro/`. Agentic workflows pin the same release's commit in `skills:`.
+- Runtime and build tools: the docs build, dev server and tests fetch the source archive for [Cracktro v0.1.15](https://github.com/githubnext/cracktro/releases/tag/v0.1.15) into the ignored `.cracktro/` cache and verify its SHA-256 on first use. The published deck serves its own runtime and reuses the site's Mona Sans.
+- Skill for interactive agents: `.github/skills/cracktro-setup/` (installed from upstream with `gh skill install githubnext/cracktro skills/cracktro-setup@v0.1.15 --dir .github/skills --force`) installs `release` on demand into the ignored `.agents/skills/cracktro/`. Agentic workflows pin the same release's commit in `skills:`.
 - Captions, reading metadata, JSON-LD and the agent-guide slide index: provided by the upstream Astro integration in `docs/astro.config.mjs`.
 - Voice track: `node .github/scripts/prepare_cracktro.mjs --tool voice check`; recordings live in `docs/public/cracktro/voice/`.
 - Tests: available (`docs/tests/talk.spec.ts`, Playwright, run from `docs/`).

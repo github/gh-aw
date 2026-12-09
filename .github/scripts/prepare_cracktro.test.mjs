@@ -50,11 +50,14 @@ test("a failed upgrade preserves the old release and a retry publishes the new o
   assert.equal(readFileSync(join(b, "runtime.js"), "utf8"), "second");
 });
 
-test("the deck gets same-origin release assets without copying skill files or replacing site fonts", t => {
+test("the deck gets same-origin release assets without copying skill files or replacing site fonts", async t => {
   const deck = temporaryDirectory(t);
   const skill = ensureCracktro();
   prepareCracktro(skill, deck);
-  for (const file of ["runtime.js", "runtime.d.ts", "pdf.js", "fonts/MonaspaceNeonVF.woff", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"]) {
+  const { runtimeRelease } = await import(pathToFileURL(join(skill, "release.mjs")).href);
+  const layout = readFileSync(new URL("../cracktro.md", import.meta.url), "utf8");
+  assert.deepEqual(runtimeRelease(readFileSync(join(deck, "runtime.js"), "utf8")), { repo: "githubnext/cracktro", tag: /^release: (.+)$/m.exec(layout)[1] });
+  for (const file of ["runtime.d.ts", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"]) {
     assert.deepEqual(readFileSync(join(deck, file)), readFileSync(join(skill, "engine", file)), file);
   }
   assert.deepEqual(readFileSync(join(deck, "cracktro-LICENSE.txt")), readFileSync(join(skill, "LICENSE")));

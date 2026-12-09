@@ -4839,7 +4839,38 @@
 
   // ---------- helpers ----------
   // h, letters and resetIndex come from runtime.js; the deck's own CSS above is injected by CracktroDeck.create.
-  const { h, letters, resetIndex, font, aw } = window.CracktroDeck;
+  const { h, s: svgElement, letters, resetIndex, font, aw: deckAw } = window.CracktroDeck;
+  // Existing slide templates compose SVG markup. Serialize only the runtime's
+  // SVG builders at this boundary; new diagrams can use deckAw's nodes directly.
+  const svgMarkup =
+    build =>
+    (...args) => {
+      const node = build(...args);
+      return node instanceof DocumentFragment ? Array.from(node.children, child => child.outerHTML).join("") : node.outerHTML;
+    };
+  const aw = {
+    ...deckAw,
+    agent: svgMarkup(deckAw.agent),
+    arrow: svgMarkup(deckAw.arrow),
+    arrows: svgMarkup(deckAw.arrows),
+    avatarClip: svgMarkup(deckAw.avatarClip),
+    badge: svgMarkup(deckAw.badge),
+    box: svgMarkup(deckAw.box),
+    chip: svgMarkup(deckAw.chip),
+    contributor: svgMarkup(deckAw.contributor),
+    developer: svgMarkup(deckAw.developer),
+    edges: svgMarkup(deckAw.edges),
+    icon: svgMarkup(deckAw.icon),
+    lanes: svgMarkup(deckAw.lanes),
+    maintainer: svgMarkup(deckAw.maintainer),
+    pill: svgMarkup(deckAw.pill),
+  };
+  const glyph = (paths, attrs) =>
+    svgElement(
+      "svg",
+      { viewBox: "0 0 24 24", ...attrs },
+      paths.map(d => svgElement("path", { d }))
+    );
 
   // Agentic workflow nodes show a coding agent from the runtime engine picker, one per slide. The layout sets
   // `engines: random` (<meta name="cracktro-engines">), so it draws a seeded engine to show engine diversity.
@@ -5316,7 +5347,7 @@
         "M3 18.25a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75Zm0-6a.75.75 0 0 1 .75-.75h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1-.75-.75ZM16.75 10a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-1.5 0v-3a.75.75 0 0 1 .75-.75ZM14 6.25a.75.75 0 0 1 .75-.75h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1-.75-.75ZM11.25 4a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-1.5 0v-3a.75.75 0 0 1 .75-.75Z",
       ],
     };
-    const caiIcon = n => h("span", { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${CAI_ICON[n].map(d => `<path d="${d}"/>`).join("")}</svg>` }).firstChild;
+    const caiIcon = n => glyph(CAI_ICON[n], { "aria-hidden": "true" });
     // [name, icon, colour, illustrative trigger]
     const CAI = [
       ["Documentation", "book", "#3fb950", "on: push · main"],
@@ -8175,6 +8206,7 @@
         if (dir >= 0 && !CracktroDeck.reducedMotion()) typed.textContent = "";
         tAt = 0;
       },
+      steps: () => [step, LAST],
       onNext() {
         if (step >= LAST) return false;
         show(step + 1);
@@ -8917,7 +8949,7 @@
       enter(dir) {
         go(dir < 0 ? 3 : 0);
       },
-      steps: () => [found, FINDINGS.length],
+      steps: () => [st, LABEL.length - 1],
       onNext() {
         if (st === 2 && fired < RULES.length) {
           skip = true;
@@ -10174,6 +10206,7 @@
         enter(dir) {
           show(dir < 0 ? LAST : 0);
         },
+        steps: () => [stage, LAST],
         onNext() {
           if (stage >= LAST) return false;
           show(stage + 1);
@@ -12587,7 +12620,7 @@
     const msgs = h("div", { class: "bst-msgs" });
     const pin = h("div", { class: "bst-pin" });
     const ff = h("em", { class: "bst-ff" }, "▶▶ fast-forward");
-    const cvIco = h("span", { innerHTML: `<svg viewBox="0 0 24 24" style="fill:${agBrand(AG).mark || "#f0f6fc"}">${OCTI[AG].map(d => `<path d="${d}"/>`).join("")}</svg>` }).firstChild;
+    const cvIco = glyph(OCTI[AG], { style: { fill: agBrand(AG).mark || "#f0f6fc" } });
     const cv = h("div", { class: "bst-cv" }, h("div", { class: "bst-ch" }, cvIco, h("b", {}, "agent"), h("span", {}, "conversation"), ff), pin, msgs);
     const noticeMsg = (used, fit) =>
       h(
@@ -16453,8 +16486,7 @@
     const state = h("span", { class: "wm-state" }, "Draft");
     const check = h("div", { class: "wm-chk" }, h("b", { "aria-hidden": "true" }, "⛨"), h("span", {}, "Safe update: no new secrets, no new actions, no pull_request_target"));
     const notes = h("div", { class: "wm-hl" }, h("b", {}, "Release highlights"), h("span", {}, "what changed in this gh-aw release, from its notes"));
-    const prIc = h("span", { class: "wm-pr-ic", "aria-hidden": "true" });
-    prIc.innerHTML = aw.iconSvg("pr", "currentColor");
+    const prIc = h("span", { class: "wm-pr-ic", "aria-hidden": "true" }, aw.iconSvg("pr", "currentColor"));
     const pr = h(
       "div",
       { class: "wm-pr" },
@@ -16562,7 +16594,7 @@
     const SK = ["diagnosing-bugs", "tdd", "improve-codebase-architecture", "grill-with-docs", "codebase-design"];
     const TRACE = 1; // tdd
     const LAST = 3;
-    const ic = n => h("i", { innerHTML: aw.iconSvg(n, "currentColor") });
+    const ic = n => h("i", {}, aw.iconSvg(n, "currentColor"));
     const ev = (icon, ...kids) => h("div", { class: "skl-ev" }, ic(icon), h("span", {}, ...kids));
     const e1 = ev("pr", h("b", {}, "Marked ready for review"));
     const e2 = ev("comment", "🧠 ", h("b", {}, "Matt Pocock Skills Reviewer"), " is reviewing this pull request…");
@@ -20268,7 +20300,7 @@
         apply();
       },
       // an open chip takes one → to close it
-      steps: () => [manual && openId ? Math.min(step, STEPS.length - 2) : step, STEPS.length - 1],
+      steps: () => [manual && openId ? Math.min(step, LAST - 1) : step, LAST],
       onNext() {
         if (manual && openId) return (close(), true);
         if (step >= LAST) return false;
@@ -21847,23 +21879,38 @@
     const rowY = i => 384 + i * 80;
     const routes = RAI.map((_, i) => {
       const y = rowY(i);
-      return `<g class="rai-rt" data-i="${i}" style="--i:${i}"><path d="M584 ${y} C760 ${y} 760 ${HY} ${HX - HR - 6} ${HY}"/><path d="M${HX + HR + 6} ${HY} C1160 ${HY} 1160 ${y} 1336 ${y}"/></g>`;
-    }).join("");
-    const fig = h("div", {
-      class: "rai-fig",
-      innerHTML:
-        `<svg viewBox="0 0 1920 1080" aria-hidden="true">` +
-        routes +
-        `<g class="rai-hub"><circle cx="${HX}" cy="${HY}" r="${HR}"/><clipPath id="raiClip"><circle cx="${HX}" cy="${HY}" r="${HR - 8}"/></clipPath><image class="rai-hub-i" href="assets/avatars/ducky.jpg" x="${HX - HR + 8}" y="${HY - HR + 8}" width="${2 * (HR - 8)}" height="${2 * (HR - 8)}" clip-path="url(#raiClip)"/>` +
-        `<text class="rai-hub-n" x="${HX}" y="${HY - HR - 52}">Workflow owner</text>` +
-        `<text class="rai-hub-r" x="${HX}" y="${HY - HR - 20}">reviews · approves · audits</text></g>` +
-        `<g class="rai-ag"><path class="rai-prop" d="M${HX} 850 L${HX} ${HY + HR + 16}"/><polygon points="${HX - 9},${HY + HR + 24} ${HX},${HY + HR + 8} ${HX + 9},${HY + HR + 24}"/>` +
-        `<text class="rai-prop-t" x="${HX + 18}" y="780">proposes</text>` +
-        `<rect x="${HX - 120}" y="850" width="240" height="60" rx="14"/><text class="rai-ag-n" x="${HX}" y="890">Agent</text>` +
-        `<path class="rai-no" d="M${HX + 120} 880 L1300 880"/><path class="rai-x" d="M1304 868 L1328 892 M1328 868 L1304 892"/>` +
-        `<text class="rai-no-t" x="${HX + 140}" y="864">no direct write</text></g>` +
-        `</svg>`,
+      return svgElement("g", { class: "rai-rt", "data-i": i, "--i": i }, svgElement("path", { d: `M584 ${y} C760 ${y} 760 ${HY} ${HX - HR - 6} ${HY}` }), svgElement("path", { d: `M${HX + HR + 6} ${HY} C1160 ${HY} 1160 ${y} 1336 ${y}` }));
     });
+    const fig = h(
+      "div",
+      { class: "rai-fig" },
+      svgElement(
+        "svg",
+        { viewBox: "0 0 1920 1080", "aria-hidden": "true" },
+        routes,
+        svgElement(
+          "g",
+          { class: "rai-hub" },
+          svgElement("circle", { cx: HX, cy: HY, r: HR }),
+          svgElement("clipPath", { id: "raiClip" }, svgElement("circle", { cx: HX, cy: HY, r: HR - 8 })),
+          svgElement("image", { class: "rai-hub-i", href: "assets/avatars/ducky.jpg", x: HX - HR + 8, y: HY - HR + 8, width: 2 * (HR - 8), height: 2 * (HR - 8), "clip-path": "url(#raiClip)" }),
+          svgElement("text", { class: "rai-hub-n", x: HX, y: HY - HR - 52 }, "Workflow owner"),
+          svgElement("text", { class: "rai-hub-r", x: HX, y: HY - HR - 20 }, "reviews · approves · audits")
+        ),
+        svgElement(
+          "g",
+          { class: "rai-ag" },
+          svgElement("path", { class: "rai-prop", d: `M${HX} 850 L${HX} ${HY + HR + 16}` }),
+          svgElement("polygon", { points: `${HX - 9},${HY + HR + 24} ${HX},${HY + HR + 8} ${HX + 9},${HY + HR + 24}` }),
+          svgElement("text", { class: "rai-prop-t", x: HX + 18, y: 780 }, "proposes"),
+          svgElement("rect", { x: HX - 120, y: 850, width: 240, height: 60, rx: 14 }),
+          svgElement("text", { class: "rai-ag-n", x: HX, y: 890 }, "Agent"),
+          svgElement("path", { class: "rai-no", d: `M${HX + 120} 880 L1300 880` }),
+          svgElement("path", { class: "rai-x", d: "M1304 868 L1328 892 M1328 868 L1304 892" }),
+          svgElement("text", { class: "rai-no-t", x: HX + 140, y: 864 }, "no direct write")
+        )
+      )
+    );
     let s = 0,
       sel = -1;
     const left = RAI.map(([name, ic], i) =>
@@ -21878,7 +21925,7 @@
           title: `${name}: highlight its route`,
           onclick: () => (pick(sel === i ? -1 : i), sfx.step()),
         },
-        h("span", { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[ic].map(d => `<path d="${d}"/>`).join("")}</svg>` }).firstChild,
+        glyph(ICON[ic], { "aria-hidden": "true" }),
         h("span", {}, name)
       )
     );
@@ -22737,6 +22784,7 @@
       enter(dir) {
         show(dir < 0 ? LAST : 0);
       },
+      steps: () => [cur, LAST],
       onNext() {
         return step(1);
       },
@@ -24037,7 +24085,7 @@
         show(dir < 0 ? LAST : 0);
         packets.forEach((_, i) => place(i, 0));
       },
-      steps: () => [seen >= 2 ? 1 : 0, 1],
+      steps: () => [step, LAST],
       onNext() {
         if (step >= LAST) return false;
         show(step + 1);
@@ -24252,6 +24300,7 @@
       enter(dir) {
         show(dir < 0 ? LAST : 0, true);
       },
+      steps: () => [step, LAST],
       onNext() {
         if (busy) {
           inst = true;
@@ -24600,6 +24649,7 @@
       enter(dir) {
         show(dir < 0 ? LAST : 0, true);
       },
+      steps: () => [step, LAST],
       still() {
         show(LAST, true);
       },
@@ -25103,7 +25153,7 @@
         pk.setAttribute("cx", 220 + p * 1230);
         pk.style.opacity = p < 0.08 ? p / 0.08 : p > 0.9 ? (1 - p) / 0.1 : 1;
       },
-      steps: () => [step, PAGES.length - 1],
+      steps: () => [step, ARIA.length - 1],
       onNext() {
         if (step >= ARIA.length - 1) return false;
         set(step + 1, true);
@@ -25429,6 +25479,7 @@
         t0 = 0;
         set(dir < 0 ? 3 : 0);
       },
+      steps: () => [step, 3],
       onNext() {
         if (step >= 3) return false;
         set(step + 1);
@@ -32216,7 +32267,7 @@
   // For PMs: two clickable PM processes (feature intake, launch readiness) from the public chrizbo/agentics-beyond-code repo (MIT): habit → agent → artifact → human, with a synthetic artifact
   {
     resetIndex();
-    const icon = n => h("span", { innerHTML: `<svg viewBox="0 0 24 24">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</svg>` }).firstChild;
+    const icon = n => glyph(OCTI[n]);
     const COLS = ["#d29922", "#ab7df8", "#3fb950", "#4493f8"];
     const KINDS = ["HABIT", "AGENT", "ARTIFACT", "HUMAN"];
     // steps: [title, detail, icon] × 4; doc lines: [mark, label, value, cls]
