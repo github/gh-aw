@@ -1615,7 +1615,7 @@ illustrative
 
 #### Summary
 
-An illustrative simulation with illustrative prices. A prompt cache bills the unchanged prefix at a discount, so one changing token near the top of the prompt makes every later token full price and the cache costs more than no cache.
+An illustrative simulation with illustrative prices. A prompt cache bills the unchanged prefix at a discount, so one changing token near the top of the prompt rewrites every later token at the cache-write price, so the cache costs more than no cache.
 
 #### Keywords
 

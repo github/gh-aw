@@ -12260,7 +12260,7 @@
 
     {
       const TICKS = ["System", "Tools", "Task", "None"];
-      const perTurn = card("Input each turn", "Cache read versus full price", "cache hits");
+      const perTurn = card("Input each turn", "Cache reads versus cache writes", "cache hits");
       const total = card("Session cost", "Same 20 turns, same tokens", "with cache");
       ctxSlide({
         id: "prompt-cache-simulation",
@@ -12273,7 +12273,7 @@
         title: ["One timestamp ", "busts the cache"],
         region: "Prompt cache simulation",
         notes:
-          "What: An illustrative simulation with illustrative prices, not billing data. A 20-turn session sends a system prompt, a tool list and task instructions, then the growing conversation; cache reads cost a tenth of full price and cache writes cost a quarter more.\nWhy: A prompt cache matches the prompt from the first token. Anything after the first token that changes is re-read and re-written at full price, so a timestamp in the system prompt makes the cache cost more than no cache at all.\nWhen: Start with the timestamp in the system prompt and ask whether caching is saving money. Slide it out of the prompt and nine tokens in ten become cache hits; keep the prefix stable and append new content at the end.",
+          "What: An illustrative simulation with illustrative prices, not billing data. A 20-turn session sends a system prompt, a tool list and task instructions, then the growing conversation; cache reads cost a tenth of full price and cache writes cost a quarter more.\nWhy: A prompt cache matches the prompt from the first token. Anything after the first token that changes is re-written to the cache at a quarter over full price, so a timestamp in the system prompt makes the cache cost more than no cache at all.\nWhen: Start with the timestamp in the system prompt and ask whether caching is saving money. Slide it out of the prompt and nine tokens in ten become cache hits; keep the prefix stable and append new content at the end.",
         cards: [perTurn, total],
         render(state, volatile, assumptions) {
           const { cached, uncached, withCache, withoutCache, hitRate } = state;
@@ -12286,7 +12286,7 @@
               svgElement("rect", { class: "warm", x: a.x(i + 1) - a.w * 0.35, y: a.y(c + u), width: a.w * 0.7, height: a.y(c) - a.y(c + u) })
             );
           });
-          perTurn.g.append(svgElement("text", { class: "warm", x: 90, y: 64 }, "■ full price"), svgElement("text", { class: "cool", x: 90, y: 90 }, "■ cache read"));
+          perTurn.g.append(svgElement("text", { class: "warm", x: 90, y: 64 }, "■ write 1.25×"), svgElement("text", { class: "cool", x: 90, y: 90 }, "■ read 0.1×"));
           perTurn.stat.textContent = `${hitRate}%`;
           hbars(total.g, [{ label: "With cache", value: withCache, cls: "warm" }, { label: "No cache", value: withoutCache, cls: "plain" }], 2100);
           total.stat.textContent = withCache.toLocaleString("en-US");
