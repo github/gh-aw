@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.7.1\
+**Version**: 1.8.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-04\
+**Publication Date**: 2026-12-09\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -486,6 +486,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.8.0 (Draft)
+
+- **Added**: Distinguished router-backed and tier-fallback model-resolution provenance through `selection_source` in Sections 7.2 and 7.3.
 
 ### Version 1.7.1 (Draft)
 
