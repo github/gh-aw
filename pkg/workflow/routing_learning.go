@@ -285,7 +285,7 @@ func routingLearningPullRequestTriggers(onSection string, allowPullRequest bool)
 		if name == "" {
 			continue
 		}
-		isExcludedPR := strings.HasPrefix(name, "pull_request") && name != "pull_request_target" && !(allowPullRequest && name == "pull_request")
+		isExcludedPR := strings.HasPrefix(name, "pull_request") && name != "pull_request_target" && (name != "pull_request" || !allowPullRequest)
 		if isExcludedPR {
 			excluded = append(excluded, name)
 		} else {

@@ -2299,6 +2299,8 @@ describe("routing history writer parity between full agent artifact and fallback
       return remoteRuns(remote);
     };
 
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T10:00:00Z"));
     const fullRows = await runWriter(fullSessionPath);
     const fallbackRows = await runWriter(fallbackSessionPath);
     expect(fullRows).toHaveLength(1);
