@@ -21,6 +21,8 @@ func assertWorkDiagnosticsPrivate(t *testing.T, value any) {
 }
 
 func TestWorkQueueDiagnosticStatsCountLedgerStates(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workQueueMixedFixture(t)
 	state := log.state()
 	before, err := workqueue.SerializeProjection(state)
@@ -141,6 +143,8 @@ func TestWorkQueueDiagnosticStatsEligibilityAndBlockedReasons(t *testing.T) {
 }
 
 func TestWorkQueueDiagnosticInspectionAndRows(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workQueueMixedFixture(t)
 	state := log.state()
 
@@ -231,6 +235,8 @@ func TestWorkQueueDiagnosticInspectionAndRows(t *testing.T) {
 }
 
 func TestWorkQueueDiagnosticCheckpointPreservesLiveDiagnostics(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workQueueMixedFixture(t)
 	state := log.state()
 	checkpoint, err := workqueue.CheckpointCommit(state, workQueueTestAdmin, 99000)

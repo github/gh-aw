@@ -31,6 +31,8 @@ func workOperatorFixture(t *testing.T, claimed bool) (*workQueueTestLog, []strin
 }
 
 func TestWorkOperatorForestDetailsAndRedaction(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workOperatorFixture(t, true)
 	state := log.state()
 	rows := workQueueRows(state, workQueueFilter{}, nil)
@@ -103,6 +105,8 @@ func TestWorkOperatorForestDetailsAndRedaction(t *testing.T) {
 }
 
 func TestWorkOperatorForestOrdersCurrentClaimBeforeHistory(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workOperatorFixture(t, true)
 	state := log.state()
 	first := state.Works[ids[0]].ClaimID
@@ -127,6 +131,8 @@ func TestWorkOperatorForestOrdersCurrentClaimBeforeHistory(t *testing.T) {
 }
 
 func TestWorkOperatorDetailsEscapeStateValues(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workOperatorFixture(t, true)
 	state := log.state()
 	work := state.Works[ids[0]]
@@ -147,6 +153,8 @@ func TestWorkOperatorDetailsEscapeStateValues(t *testing.T) {
 }
 
 func TestWorkOperatorStateBoundsEmptyAndPagination(t *testing.T) {
+	t.Parallel()
+
 	log, _ := workOperatorFixture(t, false)
 	state := log.state()
 	row := workQueueRow{Kind: "work", ID: "copyable", Text: strings.Repeat("x", 2000)}
