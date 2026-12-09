@@ -118,7 +118,11 @@ func runPostProcessingForDirectory(
 				return err
 			}
 		}
-		if err := generateWorkQueueDispatcherWorkflowsWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {
+		// Failed workflows are missing from workflowDataList, so the queue policy cannot be
+		// trusted; keep the existing dispatcher workflows rather than deleting them as stale.
+		if errorCount > 0 {
+			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Leaving work queue dispatcher workflows unchanged: %d workflow(s) failed to compile", errorCount)))
+		} else if err := generateWorkQueueDispatcherWorkflowsWrapper(ctx, compiler, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo, config.RequireSelfHostedRunners); err != nil {
 			return err
 		}
 		if err := generateWorkQueueEventWorkflowWrapper(ctx, workflowDataList, absWorkflowDir, gitRoot, config.Strict, config.NoLogo); err != nil {

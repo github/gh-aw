@@ -119,7 +119,7 @@ func generateMaintenanceWorkflowWrapper(
 // per work queue pool. Its failures are fatal even when non-strict, since a pool would
 // otherwise silently stop dispatching. An unreadable aw.json leaves existing dispatcher
 // workflows untouched rather than regenerating them from defaults.
-func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *workflow.Compiler, workflowDataList []*workflow.WorkflowData, workflowsDir string, gitRoot string, strict bool, noLogo bool) error {
+func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *workflow.Compiler, workflowDataList []*workflow.WorkflowData, workflowsDir string, gitRoot string, strict bool, noLogo bool, requireSelfHosted bool) error {
 	compilePostProcessingLog.Print("Generating work queue dispatcher workflows")
 	repoConfig, err := workflow.LoadRepoConfig(gitRoot)
 	if err != nil {
@@ -130,14 +130,15 @@ func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *
 		return nil
 	}
 	return workflow.GenerateWorkQueueDispatcherWorkflows(ctx, workflow.GenerateWorkQueueDispatcherWorkflowsOptions{
-		WorkflowDataList: workflowDataList,
-		WorkflowDir:      workflowsDir,
-		Version:          compiler.GetVersion(),
-		ActionMode:       compiler.GetActionMode(),
-		ActionTag:        compiler.GetActionTag(),
-		RepoConfig:       repoConfig,
-		RepoSlug:         compiler.GetRepositorySlug(),
-		NoLogo:           noLogo,
+		WorkflowDataList:         workflowDataList,
+		WorkflowDir:              workflowsDir,
+		Version:                  compiler.GetVersion(),
+		ActionMode:               compiler.GetActionMode(),
+		ActionTag:                compiler.GetActionTag(),
+		RepoConfig:               repoConfig,
+		RepoSlug:                 compiler.GetRepositorySlug(),
+		NoLogo:                   noLogo,
+		RequireSelfHostedRunners: requireSelfHosted,
 	})
 }
 

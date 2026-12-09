@@ -86,6 +86,27 @@
         "concurrency": { "type": "integer", "minimum": 1, "maximum": 4096 },
         "pending_limit": { "type": "integer", "minimum": 1, "maximum": 4096 },
         "retry": { "$ref": "#/definitions/workQueueRetry" },
+        "runs_on": {
+          "description": "The runner or runners for the dispatch job of every generated wq-<pool>.yml work queue dispatcher. Defaults to maintenance.runs_on, then ubuntu-slim; it is the only way to select a runner when maintenance is disabled. Accepts a single label string or an array of labels.",
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\r\\n\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$",
+              "examples": ["ubuntu-latest", "self-hosted"]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\r\\n\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f]+$"
+              },
+              "minItems": 1,
+              "examples": [["self-hosted", "linux"]]
+            }
+          ]
+        },
         "mode": {
           "type": "string",
           "enum": ["issue", "project"],
@@ -272,7 +293,7 @@
           "additionalProperties": false,
           "properties": {
             "runs_on": {
-              "description": "The runner or runners to use for maintenance workflow jobs. Accepts a single label string or an array of labels.",
+              "description": "The runner or runners to use for maintenance workflow jobs, and for generated wq-<pool>.yml work queue dispatcher jobs unless work_queue.runs_on is set. Accepts a single label string or an array of labels.",
               "oneOf": [
                 {
                   "type": "string",

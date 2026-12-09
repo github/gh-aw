@@ -620,3 +620,37 @@ func TestCompileDirectoryWorkQueueDispatcherFailuresAreFatal(t *testing.T) {
 		})
 	}
 }
+
+func TestCompileDirectoryKeepsWorkQueueDispatchersAfterCompileErrors(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	workflowsDir := filepath.Join(root, ".github", "workflows")
+	if err := os.MkdirAll(workflowsDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workflowsDir, "aw.json"), []byte(`{"work_queue":{"pools":{"reports":{"frequency":"daily"}}}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	data := &workflow.WorkflowData{
+		Name: "worker", WorkflowID: "worker",
+		Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
+		WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
+	}
+	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{}, ".github/workflows", root, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	dispatcher := filepath.Join(workflowsDir, "wq-reports.yml")
+	generated, err := os.ReadFile(dispatcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The only queue participant failed to compile, so no policy reaches post-processing.
+	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), nil, CompileConfig{}, ".github/workflows", root, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(dispatcher)
+	if err != nil || string(content) != string(generated) {
+		t.Fatalf("a failed compile changed or deleted the dispatcher workflow: %v", err)
+	}
+}
