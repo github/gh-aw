@@ -56,6 +56,8 @@ func loadedTUI(t *testing.T, log *workQueueTestLog) workQueueTUI {
 }
 
 func TestWorkTUICursorDetailsSearchCollapseAndResize(t *testing.T) {
+	t.Parallel()
+
 	log, _ := workOperatorFixture(t, true)
 	m := loadedTUI(t, log)
 	first := m.rows[m.cursor]
@@ -102,6 +104,8 @@ func TestWorkTUICursorDetailsSearchCollapseAndResize(t *testing.T) {
 }
 
 func TestWorkTUICancelIsScopedToAvailableWorkAndConfirmed(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workOperatorFixture(t, false)
 	m := loadedTUI(t, log)
 	work := m.rows[m.cursor]
@@ -150,6 +154,8 @@ func TestWorkTUICancelIsScopedToAvailableWorkAndConfirmed(t *testing.T) {
 }
 
 func TestWorkTUIReleaseTargetsTheSelectedClaimsDispatch(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workOperatorFixture(t, true)
 	m := loadedTUI(t, log)
 	m, _ = tuiKey(t, m, "c")
@@ -201,6 +207,8 @@ func TestWorkTUIReleaseTargetsTheSelectedClaimsDispatch(t *testing.T) {
 }
 
 func TestWorkTUIBulkPreviewCannotHideTargetsOrMutate(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workOperatorFixture(t, false)
 	m := loadedTUI(t, log)
 	m.service.publish = func(string, any, workqueue.OperationsFor) (workqueue.Publication, error) {
@@ -234,6 +242,8 @@ func TestWorkTUIBulkPreviewCannotHideTargetsOrMutate(t *testing.T) {
 }
 
 func TestWorkTUIRefreshKeepsCursorAndReportsErrors(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workOperatorFixture(t, false)
 	m := loadedTUI(t, log)
 	m, _ = tuiKey(t, m, "down")
