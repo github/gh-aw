@@ -20,6 +20,12 @@ type SubmitPullRequestReviewConfig struct {
 	AllowedEvents          []string `yaml:"allowed-events,omitempty"`          // Optional list of allowed review event types: APPROVE, COMMENT, REQUEST_CHANGES. If omitted, all event types are allowed.
 	SupersedeOlderReviews  bool     `yaml:"supersede-older-reviews,omitempty"` // When true, dismisses older same-workflow REQUEST_CHANGES reviews after a replacement review is posted.
 	CommitId               string   `yaml:"commit-id,omitempty"`               // When set, pins the review to this commit SHA instead of the current PR head.
+	RequireFreshSnapshot   bool     `yaml:"require-fresh-snapshot,omitempty"`
+}
+
+func (c *SafeOutputsConfig) requiresFreshReviewSnapshot() bool {
+	return (c.SubmitPullRequestReview != nil && c.SubmitPullRequestReview.RequireFreshSnapshot) ||
+		(c.CreatePullRequestReviewComments != nil && c.CreatePullRequestReviewComments.RequireFreshSnapshot)
 }
 
 // parseSubmitPullRequestReviewConfig handles submit-pull-request-review configuration
@@ -35,6 +41,7 @@ func (c *Compiler) parseSubmitPullRequestReviewConfig(outputMap map[string]any) 
 	config := &SubmitPullRequestReviewConfig{}
 
 	if configMap, ok := configData.(map[string]any); ok {
+		config.RequireFreshSnapshot, _ = configMap["require-fresh-snapshot"].(bool)
 		// Parse common base fields with default max of 1
 		c.parseBaseSafeOutputConfig(configMap, &config.BaseSafeOutputConfig, 1)
 

@@ -431,6 +431,50 @@ describe("safe-output application outcomes", () => {
     else expect(global.core.setFailed).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["submit_pull_request_review", "stale"],
+    ["create_pull_request_review_comment", "stale"],
+    ["submit_pull_request_review", "closed"],
+    ["submit_pull_request_review", "agent_failed"],
+    ["submit_pull_request_review", "reported_incomplete"],
+    ["submit_pull_request_review", "rejected_inline"],
+  ])("records the %s publication decision for %s through the actual manager", async (type, scenario) => {
+    const pr = { number: 42, state: "open", head: { sha: "a".repeat(40) }, base: { sha: "b".repeat(40) } };
+    const createReview = vi.fn().mockResolvedValue({ data: { id: 20, html_url: "https://github.com/org/repo/pull/42#pullrequestreview-20" } });
+    const get = vi.fn(async params => ({ data: scenario === "closed" ? { ...pr, state: "closed" } : scenario === "stale" && params.headers ? { ...pr, base: { sha: "c".repeat(40) } } : pr }));
+    vi.stubGlobal("core", { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), error: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn() });
+    vi.stubGlobal("context", { eventName: "pull_request", serverUrl: "https://github.com", runId: 123, repo: { owner: "org", repo: "repo" }, payload: { pull_request: pr } });
+    vi.stubGlobal("github", {
+      rest: {
+        rateLimit: { get: vi.fn().mockResolvedValue({ data: { resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } } }) },
+        pulls: { get, createReview, listFiles: vi.fn().mockResolvedValue({ data: [] }), listReviews: vi.fn().mockResolvedValue({ data: [] }) },
+      },
+    });
+    vi.stubEnv("GH_AW_SAFE_OUTPUTS_STAGED", "false");
+    vi.stubEnv("GH_AW_CALLER_WORKFLOW_ID", "org/repo/test");
+    vi.stubEnv("GH_AW_REVIEW_AGENT_RESULT", scenario === "agent_failed" ? "failure" : "success");
+    vi.stubEnv("GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", JSON.stringify({ create_pull_request_review_comment: {}, [type]: { require_fresh_snapshot: true }, report_incomplete: {} }));
+    vi.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
+    vi.spyOn(fs, "writeFileSync").mockImplementation(() => undefined);
+    const append = vi.spyOn(fs, "appendFileSync").mockImplementation(() => undefined);
+    const message = type === "submit_pull_request_review" ? { type, body: "Review summary" } : { type, path: "src/a.ts", line: 42, body: "Finding" };
+    const messages = [message];
+    if (scenario === "reported_incomplete") messages.push({ type: "report_incomplete", reason: "Missing evidence" });
+    if (scenario === "rejected_inline") messages.push({ type: "create_pull_request_review_comment", path: "src/a.ts", line: 0, body: "Finding" });
+    await handlerManagerMain({ messages });
+
+    const execution = append.mock.calls.find(([file]) => String(file).endsWith("safe-output-executions.jsonl"));
+    const outcomes = String(execution?.[1]).trim().split("\n").map(JSON.parse);
+    if (scenario === "rejected_inline") {
+      expect(outcomes).toContainEqual(expect.objectContaining({ type: "create_pull_request_review_comment", status: "failed" }));
+      expect(createReview).toHaveBeenCalledOnce();
+      expect(createReview.mock.lastCall[0].body).not.toContain("[gh-aw-review-snapshot]");
+      return;
+    }
+    expect(createReview).not.toHaveBeenCalled();
+    expect(outcomes).toContainEqual(expect.objectContaining({ type, status: "skipped", errorCode: ["stale", "closed"].includes(scenario) ? "stale_review_snapshot" : "incomplete_review" }));
+  });
+
   it("propagates handler-specific staged review finalization through main without claiming application", async () => {
     const pullRequest = { number: 1, state: "open", head: { sha: "abc123" }, user: { login: "review-author" } };
     const summary = { addRaw: vi.fn().mockReturnThis(), write: vi.fn().mockResolvedValue(undefined) };

@@ -32,6 +32,7 @@ const { ERR_API } = require("./error_codes.cjs");
 const { renderSizedReport } = require("./report_size.cjs");
 const { normalizeTemporaryId } = require("./temporary_id.cjs");
 const { isTemporaryIdLink } = require("./report_ast.cjs");
+const { bindReviewSnapshot, ReviewSnapshotError, stripReviewSnapshotMarkers } = require("./pr_review_snapshot.cjs");
 
 const SUPERSEDE_REVIEW_MESSAGE = "Superseded by updated review from same workflow.";
 const MAX_SUPERSEDE_REVIEW_PAGES = 10;
@@ -178,7 +179,7 @@ function hasUnresolvableCommentError(error, commentCount) {
  *
  * @returns {Object} Buffer instance with methods to add comments, set metadata, and submit review
  */
-function createReviewBuffer() {
+function createReviewBuffer(requireFreshSnapshot = false) {
   /** @type {BufferedComment[]} */
   const bufferedComments = [];
   const reviewLocalTemporaryIds = new Set();
@@ -385,9 +386,20 @@ function createReviewBuffer() {
    * If no submit_pull_request_review message was provided, defaults to event: "COMMENT".
    *
    * @param {Array<any>} [requiredComments] Inline prerequisites that must be published with this review
+   * @param {{agentIncomplete?: boolean, outputIncomplete?: boolean}} [completion]
    * @returns {Promise<Object>} Result with success status and review details
    */
-  async function submitReview(requiredComments = []) {
+  async function submitReview(requiredComments = [], completion = {}) {
+    try {
+      return await publishBufferedReview(requiredComments, completion);
+    } catch (error) {
+      if (!(error instanceof ReviewSnapshotError)) throw error;
+      if (!error.result.success) core.error(error.message);
+      return error.result;
+    }
+  }
+
+  async function publishBufferedReview(requiredComments, { agentIncomplete = false, outputIncomplete = false }) {
     if (bufferedComments.length === 0 && !reviewMetadata) {
       core.info("No buffered review comments or review metadata to submit");
       return { success: true, skipped: true };
@@ -403,6 +415,12 @@ function createReviewBuffer() {
     }
 
     const { repo, repoParts, pullRequestNumber, pullRequest } = reviewContext;
+    const isStaged = isStagedMode({ staged: stagedMode });
+    if (requireFreshSnapshot && !isStaged && agentIncomplete) {
+      return { success: true, skipped: true, reason: `Review for ${repo}#${pullRequestNumber} was not published because the agent did not complete successfully`, skipCode: "incomplete_review" };
+    }
+    const target = { ...repoParts, pull_number: pullRequestNumber };
+    const snapshot = requireFreshSnapshot && !isStaged ? bindReviewSnapshot(github, global.context, target, pinnedCommitId) : null;
 
     if (!pullRequest || !pullRequest.head || !pullRequest.head.sha) {
       core.warning("Pull request head SHA not available - cannot submit review");
@@ -416,10 +434,10 @@ function createReviewBuffer() {
     // job runs after the agent job and pulls.get() may return a newer HEAD sha).
     // A user-specified pinnedCommitId (from the commit-id config option) takes highest priority.
     const awHeadSHA = process.env.GH_AW_HEAD_SHA || "";
-    const resolvedCommitId = pinnedCommitId || awHeadSHA || pullRequest.head.sha;
-    if (pinnedCommitId && pinnedCommitId !== pullRequest.head.sha) {
+    const resolvedCommitId = snapshot?.head || pinnedCommitId || awHeadSHA || pullRequest.head.sha;
+    if (!snapshot && pinnedCommitId && pinnedCommitId !== pullRequest.head.sha) {
       core.info(`Using config-pinned commit SHA: ${pinnedCommitId} (PR head is now ${pullRequest.head.sha})`);
-    } else if (awHeadSHA && awHeadSHA !== pullRequest.head.sha) {
+    } else if (!snapshot && awHeadSHA && awHeadSHA !== pullRequest.head.sha) {
       core.info(`Using trigger-time head SHA: ${awHeadSHA} (PR head is now ${pullRequest.head.sha})`);
     }
 
@@ -470,7 +488,12 @@ function createReviewBuffer() {
     const agentBody = body;
     const parseBody = text => parseReportMarkdown(text, { minimumHeadingLevel: 2, allowMetadata: true, allowTemporaryIdLinks: true, agentTainted: true });
     const bodyNodes = parseBody(agentBody);
-    const renderBody = nodes => renderSizedReport({ type: "report", title: "Pull request review", children: [...bodyPrefix, ...nodes, ...bodySuffix] }, MAX_REVIEW_BODY_LENGTH).body;
+    const renderBody = (nodes, markComplete = false) => {
+      const marker = markComplete ? snapshot?.marker : undefined;
+      const budget = MAX_REVIEW_BODY_LENGTH - (marker ? marker.length + 2 : 0);
+      const rendered = stripReviewSnapshotMarkers(renderSizedReport({ type: "report", title: "Pull request review", children: [...bodyPrefix, ...nodes, ...bodySuffix] }, budget).body);
+      return marker ? [rendered.trimEnd(), marker].filter(Boolean).join("\n\n") : rendered;
+    };
     body = renderBody(bodyNodes);
     const referencedIds = new Set();
     mapReviewBlockLinks(
@@ -489,10 +512,12 @@ function createReviewBuffer() {
     const commentTemporaryIds = new WeakMap();
     /** @param {BufferedComment[]} fallbackComments */
     const appendFallbackComments = (fallbackComments, nodes = bodyNodes) =>
-      appendUnanchoredCommentsSection(
-        nodes,
-        fallbackComments.map(comment => ({ ...comment, bodyFooter: commentFooters.get(comment), bodyFooterBlocks: commentFooterBlocks.get(comment), rawBody: commentBodies.get(comment) })),
-        { prefix: bodyPrefix, suffix: bodySuffix }
+      stripReviewSnapshotMarkers(
+        appendUnanchoredCommentsSection(
+          nodes,
+          fallbackComments.map(comment => ({ ...comment, bodyFooter: commentFooters.get(comment), bodyFooterBlocks: commentFooterBlocks.get(comment), rawBody: commentBodies.get(comment) })),
+          { prefix: bodyPrefix, suffix: bodySuffix }
+        )
       );
 
     // Build comments array for the API
@@ -579,12 +604,14 @@ function createReviewBuffer() {
 
     const includesRequiredComments = candidates => requiredComments.every(required => required && candidates.some(comment => ["path", "line", "start_line", "side"].every(key => comment[key] === required[key])));
     if (!includesRequiredComments(comments)) {
+      if (snapshot) await snapshot.assertFresh();
       return { success: false, error: "A required review comment cannot be included in the PR review" };
     }
 
     // Sub-pattern A: Guard against empty review submission (no body and no inline comments).
     // GitHub returns 422 "Unprocessable Entity" when both are absent.
     if (comments.length === 0 && !hasReviewBody) {
+      if (snapshot) await snapshot.assertFresh();
       const errorMsg = "Empty review: review body is empty and no inline comments are present" + (bufferedComments.length > 0 ? " (all comment paths were outside the PR diff)" : "") + ". Skipping POST to avoid 422.";
       core.warning(errorMsg);
       return { success: false, error: errorMsg };
@@ -593,7 +620,6 @@ function createReviewBuffer() {
     core.info(`Submitting PR review on ${repo}#${pullRequestNumber}: event=${event}, comments=${comments.length}, bodyLength=${body.length}`);
 
     // If in staged mode, preview the review without submitting
-    const isStaged = isStagedMode({ staged: stagedMode });
     if (isStaged) {
       let summaryContent = "## 🎭 Staged Mode: PR Review Preview\n\n";
       summaryContent += "The following PR review would be submitted if staged mode was disabled:\n\n";
@@ -624,9 +650,7 @@ function createReviewBuffer() {
 
     /** @type {any} */
     const requestParams = {
-      owner: repoParts.owner,
-      repo: repoParts.repo,
-      pull_number: pullRequestNumber,
+      ...target,
       commit_id: resolvedCommitId,
       event: event,
     };
@@ -714,12 +738,29 @@ function createReviewBuffer() {
       }
     }
 
+    async function writeReviewWithRetry(write, config, operation) {
+      try {
+        return await withRetry(
+          async () => {
+            if (snapshot) await snapshot.assertPublishable();
+            return write();
+          },
+          config,
+          `${operation} ${repo}#${pullRequestNumber}`
+        );
+      } catch (error) {
+        const original = /** @type {any} */ error?.originalError;
+        if (original instanceof ReviewSnapshotError) throw original;
+        throw error;
+      }
+    }
+
     async function createReviewWithRetry(params) {
-      return withRetry(() => github.rest.pulls.createReview(params), REVIEW_RATE_LIMIT_RETRY_CONFIG, `pulls.createReview ${repo}#${pullRequestNumber}`);
+      return writeReviewWithRetry(() => github.rest.pulls.createReview(params), snapshot ? REVIEW_SUBMIT_RETRY_CONFIG : REVIEW_RATE_LIMIT_RETRY_CONFIG, "pulls.createReview");
     }
 
     async function submitReviewWithRateLimitRetry(params) {
-      return withRetry(() => github.rest.pulls.submitReview(params), REVIEW_SUBMIT_RETRY_CONFIG, `pulls.submitReview ${repo}#${pullRequestNumber}`);
+      return writeReviewWithRetry(() => github.rest.pulls.submitReview(params), REVIEW_SUBMIT_RETRY_CONFIG, "pulls.submitReview");
     }
 
     const withReviewEvent = (response, reviewEvent) => ({ ...response, reviewEvent });
@@ -728,7 +769,7 @@ function createReviewBuffer() {
     /** @type {Map<BufferedComment, any> | undefined} */
     let linkedComments;
 
-    async function resolveCommentLinks(reviewParams, submittedComments, fallbackComments) {
+    async function resolveCommentLinks(reviewParams, submittedComments, fallbackComments, markComplete) {
       if (typeof github.rest.pulls.listCommentsForReview !== "function") {
         linkedComments = new Map();
         throw new Error("listCommentsForReview is unavailable");
@@ -757,7 +798,7 @@ function createReviewBuffer() {
         }
       );
       if (!resolvedAny) return undefined;
-      return fallbackComments.length ? appendFallbackComments(fallbackComments, nodes) : renderBody(nodes);
+      return fallbackComments.length ? appendFallbackComments(fallbackComments, nodes) : renderBody(nodes, markComplete && [...referencedIds].every(id => urls.has(id)));
     }
 
     function warnUnresolvedLinks(urls = new Map()) {
@@ -768,8 +809,9 @@ function createReviewBuffer() {
 
     async function publishReview(params, fallbackComments = []) {
       const submittedComments = params.comments ?? [];
+      const markComplete = !!snapshot && !outputIncomplete && submittedComments.length === bufferedComments.length;
       if (!submittedComments.some(comment => referencedIds.has(commentTemporaryIds.get(comment) ?? ""))) {
-        const response = await createReviewWithRetry(params);
+        const response = await createReviewWithRetry(markComplete && referencedIds.size === 0 ? { ...params, body: renderBody(bodyNodes, true) } : params);
         warnUnresolvedLinks();
         return withReviewEvent(response, params.event ?? "COMMENT");
       }
@@ -787,7 +829,7 @@ function createReviewBuffer() {
         const response = await createReviewWithRetry(params);
         const reviewParams = { ...target, review_id: response.data.id };
         try {
-          const resolvedBody = await resolveCommentLinks(reviewParams, submittedComments, fallbackComments);
+          const resolvedBody = await resolveCommentLinks(reviewParams, submittedComments, fallbackComments, markComplete);
           if (resolvedBody !== undefined) await github.rest.pulls.updateReview({ ...reviewParams, body: resolvedBody });
         } catch (updateError) {
           linkedComments = new Map();
@@ -801,7 +843,7 @@ function createReviewBuffer() {
       try {
         let resolvedBody = unresolvedBody;
         try {
-          resolvedBody = (await resolveCommentLinks(reviewParams, submittedComments, fallbackComments)) ?? unresolvedBody;
+          resolvedBody = (await resolveCommentLinks(reviewParams, submittedComments, fallbackComments, markComplete)) ?? unresolvedBody;
         } catch (linkError) {
           linkedComments = new Map();
           warnUnresolvedLinks();
@@ -822,6 +864,7 @@ function createReviewBuffer() {
         } catch (cleanupError) {
           core.warning(`Could not delete pending review #${pending.id}: ${getErrorMessage(cleanupError)}`);
         }
+        if (error instanceof ReviewSnapshotError) throw error;
         throw new PendingReviewPublicationError(`${ERR_API}: ${getErrorMessage(error)}`, { cause: error });
       }
     }
@@ -932,6 +975,7 @@ function createReviewBuffer() {
 
       return await buildReviewSuccessResult(review, reviewEvent, comments, afterState);
     } catch (error) {
+      if (error instanceof ReviewSnapshotError) throw error;
       const errorMessage = getErrorMessage(error);
       const hasUnresolvableAnchorError = hasUnresolvableCommentError(error, comments.length);
       if (error instanceof PendingReviewPublicationError && (!hasUnresolvableAnchorError || comments.length === 0)) {
@@ -952,6 +996,7 @@ function createReviewBuffer() {
           core.info(`Created PR review #${review.id}: ${review.html_url}`);
           return await buildReviewSuccessResult(review, reviewEvent, comments, afterState);
         } catch (retryError) {
+          if (retryError instanceof ReviewSnapshotError) throw retryError;
           const retryErrorMsg = getErrorMessage(retryError);
           // If the COMMENT retry still fails due to unresolvable line(s), fall back to body-only COMMENT.
           if (requiredComments.length === 0 && hasUnresolvableCommentError(retryError, comments.length)) {
@@ -967,6 +1012,7 @@ function createReviewBuffer() {
               core.info(`Created PR review #${review.id} (own-PR body-only COMMENT): ${review.html_url}`);
               return await buildReviewSuccessResult(review, reviewEvent, [], afterState);
             } catch (bodyOnlyError) {
+              if (bodyOnlyError instanceof ReviewSnapshotError) throw bodyOnlyError;
               core.error(`Failed to submit body-only COMMENT review: ${getErrorMessage(bodyOnlyError)}`);
               return { success: false, error: getErrorMessage(bodyOnlyError) };
             }
@@ -995,6 +1041,7 @@ function createReviewBuffer() {
             core.info(`Created PR review #${review.id} after lock retry (attempt ${attempt}/${LOCKED_PR_RETRY_COUNT}): ${review.html_url}`);
             return await buildReviewSuccessResult(review, reviewEvent, comments, afterState);
           } catch (retryError) {
+            if (retryError instanceof ReviewSnapshotError) throw retryError;
             const retryErrorMessage = getErrorMessage(retryError);
             if (isLockedPrError(retryErrorMessage)) {
               core.warning(`PR #${pullRequestNumber} is still locked (attempt ${attempt}/${LOCKED_PR_RETRY_COUNT})`);
@@ -1038,6 +1085,7 @@ function createReviewBuffer() {
               core.info(`Created PR review #${review.id} (partial-anchor fallback): ${review.html_url}`);
               return await buildReviewSuccessResult(review, reviewEvent, resolvableComments, afterState);
             } catch (partialRetryError) {
+              if (partialRetryError instanceof ReviewSnapshotError) throw partialRetryError;
               const partialRetryHasUnresolvableAnchor = hasUnresolvableCommentError(partialRetryError, resolvableComments.length);
               if (partialRetryError instanceof PendingReviewPublicationError && !partialRetryHasUnresolvableAnchor) {
                 core.error(`Failed to publish pending PR review: ${getErrorMessage(partialRetryError)}`);
@@ -1060,6 +1108,7 @@ function createReviewBuffer() {
           core.info(`Created PR review #${review.id} (body-only fallback): ${review.html_url}`);
           return await buildReviewSuccessResult(review, reviewEvent, [], afterState);
         } catch (retryError) {
+          if (retryError instanceof ReviewSnapshotError) throw retryError;
           const retryErrorMsg = getErrorMessage(retryError);
           // If body-only also fails because it's a self-authored PR, retry as body-only COMMENT.
           if (bodyOnlyParams.event !== "COMMENT" && ownPrMessages.some(msg => retryErrorMsg.includes(msg))) {
@@ -1072,6 +1121,7 @@ function createReviewBuffer() {
               core.info(`Created PR review #${review.id} (body-only COMMENT fallback): ${review.html_url}`);
               return await buildReviewSuccessResult(review, reviewEvent, [], afterState);
             } catch (ownPrRetryError) {
+              if (ownPrRetryError instanceof ReviewSnapshotError) throw ownPrRetryError;
               core.error(`Failed to submit body-only COMMENT review: ${getErrorMessage(ownPrRetryError)}`);
               return { success: false, error: getErrorMessage(ownPrRetryError) };
             }
@@ -1134,7 +1184,7 @@ function createReviewBuffer() {
  *
  * @returns {Object} Registry with getOrCreate, getAllEntries, hasAnyContent, and config setters
  */
-function createPrReviewBufferRegistry() {
+function createPrReviewBufferRegistry(requireFreshSnapshot = false) {
   /** @type {Map<string, Object>} */
   const bufferMap = new Map();
 
@@ -1164,7 +1214,7 @@ function createPrReviewBufferRegistry() {
     }
     const k = `${repo}#${prNumber}`;
     if (!bufferMap.has(k)) {
-      const buffer = createReviewBuffer();
+      const buffer = createReviewBuffer(requireFreshSnapshot);
       buffer.setFooterMode(defaultFooterMode);
       if (defaultFooterContext) {
         buffer.setFooterContext(defaultFooterContext);

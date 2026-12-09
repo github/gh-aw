@@ -408,6 +408,25 @@ If you allow `REQUEST_CHANGES`, set `supersede-older-reviews: true` to dismiss o
 
 With `target: "*"`, the agent must supply `pull_request_number` in each call, or the review fails. For cross-repository use, the agent can supply `repo`, which must match `target-repo` or appear in `allowed-repos`.
 
+### Require a fresh review snapshot
+
+Set `require-fresh-snapshot: true` on either `submit-pull-request-review` or `create-pull-request-review-comment`. It protects the entire buffered review, including comment-only reviews. The default is `false`.
+
+```aw wrap
+on: pull_request
+safe-outputs:
+  create-pull-request-review-comment:
+  submit-pull-request-review:
+    require-fresh-snapshot: true
+    allowed-events: [COMMENT]
+```
+
+The expected head and base SHAs come from the `pull_request` or `pull_request_target` event. Only that event's PR can be reviewed in this mode. Missing snapshot data or a conflicting `commit-id` fails closed. Unlike `commit-id` alone, this setting skips publication with `stale_review_snapshot` if either SHA has changed, even if the head commit itself can still accept a review.
+
+For the same workflow, repository, PR, head and base, an already submitted complete review causes `duplicate_review_snapshot`. The lookup uses a marker in the review body, independent of the visible footer. Prior pending reviews, failed submissions and incomplete reviews do not block retries. A failed agent job, an explicit `report-incomplete`, or a request to continue later prevents publication. A review with rejected outputs, unresolved summary links, or dropped or moved inline findings does not prevent a later retry.
+
+GitHub does not accept a conditional review write for both SHAs. A branch can change between the final read and publication, and concurrent runs can both pass the deduplication check before either review is visible. This setting is a freshness check, not an atomic or exactly-once guarantee.
+
 ## Reply to PR Review Comment (`reply-to-pull-request-review-comment:`)
 
 Replies to existing review comments on pull requests, to answer questions, respond to feedback, or acknowledge a comment. The `comment_id` must be the numeric ID of an existing review comment.

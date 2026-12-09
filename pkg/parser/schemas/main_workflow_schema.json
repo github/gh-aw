@@ -9166,6 +9166,10 @@
                   "type": "string",
                   "description": "Pin the review to this specific commit SHA. When set, the review is attributed to this commit instead of the current PR head. GitHub will mark the review as outdated if the PR head has since moved."
                 },
+                "require-fresh-snapshot": {
+                  "type": "boolean",
+                  "description": "Require the triggering pull request's head and base SHAs to still match at publication, and skip duplicate submitted reviews for the same workflow and snapshot. Applies to the entire buffered review."
+                },
                 "github-app": {
                   "$ref": "#/$defs/github_app",
                   "description": "GitHub App authentication. Mints a short-lived installation access token via actions/create-github-app-token. Mutually exclusive with github-token."
@@ -9283,6 +9287,10 @@
                 "commit-id": {
                   "type": "string",
                   "description": "Pin the review to this specific commit SHA. When set, the review is attributed to this commit instead of the current PR head. GitHub will mark the review as outdated if the PR head has since moved."
+                },
+                "require-fresh-snapshot": {
+                  "type": "boolean",
+                  "description": "Require the triggering pull request's head and base SHAs to still match at publication, and skip duplicate submitted reviews for the same workflow and snapshot. Applies to the entire buffered review."
                 },
                 "github-app": {
                   "$ref": "#/$defs/github_app",
