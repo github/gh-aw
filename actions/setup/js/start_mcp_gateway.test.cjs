@@ -37,12 +37,50 @@ import {
   resolveCopilotConfigPaths,
   validateGatewayAgentIdentifiers,
   waitForSafeOutputsReadiness,
+  reportBackendStartupErrors,
   retryGatewayStartup,
   startGatewayWithRetry,
   httpGet,
 } from "./start_mcp_gateway.cjs";
 import { writeMcpConfiguration } from "./mcp_configuration.cjs";
 import { applyGatewayRuntimeTimeouts } from "./tool_timeouts.cjs";
+
+describe("MCP backend startup reporting", () => {
+  it("annotates and summarizes only unhealthy backends without tools", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-startup-report-"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const summary = path.join(dir, "summary.md");
+      const core = { warning: vi.fn() };
+      const health = JSON.stringify({
+        servers: {
+          azure: { status: "error", detail: "private token" },
+          empty: { status: "running" },
+          starting: { status: "starting" },
+          "has-tools": { status: "error" },
+          "bad\nname": { status: "error" },
+        },
+      });
+      reportBackendStartupErrors(["azure", "empty", "starting", "bad\nname"], health, core, summary);
+      expect(error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("::error::MCP server 'azure'"));
+      expect(fs.readFileSync(summary, "utf8")).toMatch(/^\n### MCP server startup errors\n\n- `azure` /);
+      expect(fs.readFileSync(summary, "utf8")).not.toContain("private token");
+    } finally {
+      error.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores a malformed health response", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      reportBackendStartupErrors(["azure"], "not JSON", { warning: vi.fn() }, undefined);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+});
 
 describe("MCP gateway Docker ownership", () => {
   const imageId = `sha256:${"a".repeat(64)}`;

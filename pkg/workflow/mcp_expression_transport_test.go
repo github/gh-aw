@@ -18,6 +18,45 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDocumentedAzureMCPWorkloadIdentityCompiles(t *testing.T) {
+	guide, err := os.ReadFile("../../docs/src/content/docs/guides/mcps.md")
+	require.NoError(t, err)
+	_, section, found := strings.Cut(string(guide), "### Azure shared imports (OIDC, Azure DevOps, Azure MCP)")
+	require.True(t, found)
+	_, example, found := strings.Cut(section, "```aw wrap\n---\n")
+	require.True(t, found)
+	example, _, found = strings.Cut(example, "\n---")
+	require.True(t, found)
+
+	shared, err := os.ReadFile("../../.github/workflows/shared/azure-auth.md")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "shared"), 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared", "azure-auth.md"), shared, 0600))
+	file := filepath.Join(dir, "azure.md")
+	content := "---\non: workflow_dispatch\nengine: copilot\nstrict: true\n" + example + "\n---\nList Azure resource groups.\n"
+	require.NoError(t, os.WriteFile(file, []byte(content), 0600))
+	require.NoError(t, NewCompiler().CompileWorkflow(file))
+	lock, err := os.ReadFile(filepath.Join(dir, "azure.lock.yml"))
+	require.NoError(t, err)
+
+	compiled := string(lock)
+	stage := strings.Index(compiled, "name: Stage Azure MCP workload identity token")
+	gateway := strings.Index(compiled, "id: start-mcp-gateway")
+	cleanup := strings.Index(compiled, "name: Remove Azure MCP workload identity token")
+	require.True(t, stage >= 0 && stage < gateway && gateway < cleanup, "token must be staged before gateway startup and removed afterward")
+	assert.Contains(t, compiled, `if: "! true"`, "the CLI login is skipped in MCP mode")
+	assert.Contains(t, compiled, `if: always() && steps.azure-mcp-oidc.outputs.token-file != ''`)
+	assert.Contains(t, compiled, `"AZURE_TOKEN_CREDENTIALS": "WorkloadIdentityCredential"`)
+	placeholder, env := replaceMCPExpressions("${{ steps.azure-mcp-oidc.outputs.token-file }}", false)
+	require.Len(t, env, 1)
+	assert.Contains(t, compiled, placeholder+`:/run/azure-oidc-token:ro`)
+	for key := range env {
+		assert.Contains(t, compiled, key+`: "${{ steps.azure-mcp-oidc.outputs.token-file }}"`)
+		assert.Contains(t, compiled, "MCP_GATEWAY_ALLOWED_MOUNT_ROOTS=\"${"+key+"}:ro,")
+	}
+}
+
 func TestMCPAuthoredExpressionsCompile(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex", "gemini", "agy"} {
 		t.Run(engine, func(t *testing.T) {

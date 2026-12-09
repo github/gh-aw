@@ -350,6 +350,37 @@ async function waitForSafeOutputsReadiness(config, gatewayPort, agentId, retryCo
 }
 
 /**
+ * Reports confirmed backend startup errors without treating intentionally empty
+ * tool lists or backends that are still initializing as failures.
+ *
+ * @param {string[]} emptyServers
+ * @param {string} healthBody
+ * @param {typeof import("@actions/core")} actionsCore
+ * @param {string | undefined} summaryPath
+ */
+function reportBackendStartupErrors(emptyServers, healthBody, actionsCore, summaryPath) {
+  let health;
+  try {
+    health = JSON.parse(healthBody);
+  } catch {
+    return;
+  }
+  const failed = emptyServers.filter(name => /^[A-Za-z0-9_-]{1,100}$/.test(name) && ["error", "unhealthy"].includes(health?.servers?.[name]?.status));
+  if (!failed.length) return;
+
+  for (const name of failed) {
+    console.error(`::error::MCP server '${name}' is unhealthy and exposed no tools. Check its startup logs in the MCP gateway artifact.`);
+  }
+  if (summaryPath) {
+    try {
+      fs.appendFileSync(summaryPath, `\n### MCP server startup errors\n\n${failed.map(name => `- \`${name}\` is unhealthy and exposed no tools. See the MCP gateway logs.`).join("\n")}\n`);
+    } catch {
+      actionsCore.warning("Could not write MCP server startup errors to the step summary");
+    }
+  }
+}
+
+/**
  * @param {Record<string, unknown>} config
  * @param {string | undefined} port
  * @param {string | undefined} agentId
@@ -359,7 +390,7 @@ async function waitForSafeOutputsReadiness(config, gatewayPort, agentId, retryCo
 async function recordGatewayInventory(config, port, agentId, logDir, safeOutputs) {
   const runId = process.env.GITHUB_RUN_ID || "";
   const runAttempt = process.env.GITHUB_RUN_ATTEMPT || "";
-  if (!/^[1-9]\d*$/.test(runId) || !/^[1-9]\d*$/.test(runAttempt) || !port || !/^\d+$/.test(port) || !agentId) return;
+  if (!port || !/^\d+$/.test(port) || !agentId) return;
   if (!config.mcpServers || typeof config.mcpServers !== "object") return;
   const names = Object.keys(config.mcpServers)
     .filter(name => /^[A-Za-z0-9_-]{1,100}$/.test(name))
@@ -377,9 +408,18 @@ async function recordGatewayInventory(config, port, agentId, logDir, safeOutputs
         };
       })
     );
-    const evidence = normalizeMCPInventory({ runId, runAttempt, servers });
-    if (!evidence) throw new Error(`${ERR_SYSTEM}: Invalid MCP inventory`);
-    writeSessionArtifact(path.join(logDir, "runtime-inventory.json"), [{ type: "mcp.inventory", data: { ...evidence } }]);
+    if (/^[1-9]\d*$/.test(runId) && /^[1-9]\d*$/.test(runAttempt)) {
+      const evidence = normalizeMCPInventory({ runId, runAttempt, servers });
+      if (!evidence) throw new Error(`${ERR_SYSTEM}: Invalid MCP inventory`);
+      writeSessionArtifact(path.join(logDir, "runtime-inventory.json"), [{ type: "mcp.inventory", data: { ...evidence } }]);
+    }
+    const emptyServers = servers.filter(server => !server.tools?.length).map(server => server.name);
+    if (emptyServers.length) {
+      const health = await httpGet(`http://localhost:${port}/health`, 1000).catch(() => undefined);
+      if (health?.statusCode === 200 || health?.statusCode === 503) {
+        reportBackendStartupErrors(emptyServers, health.body, core, process.env.GITHUB_STEP_SUMMARY);
+      }
+    }
   } catch {
     core.warning("Gateway tool availability evidence is unavailable");
   }
@@ -1774,6 +1814,7 @@ module.exports = {
   resolveCopilotConfigPaths,
   validateGatewayAgentIdentifiers,
   waitForSafeOutputsReadiness,
+  reportBackendStartupErrors,
   retryGatewayStartup,
   startGatewayWithRetry,
   httpGet,
