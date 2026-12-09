@@ -481,6 +481,15 @@ describe("routing.observation in the unified session", () => {
     }
   });
 
+  it("keeps same-model traffic unattributed when the protected selection is the only provider evidence", () => {
+    const { attributeRequest, resolveDeclaredSubAgentModels } = req("./routing_analytics.cjs");
+    const declarations = resolveDeclaredSubAgentModels([{ name: "helper", model: "router/economy" }], [{ stage: "subagent_selection", role: "helper", provider: "copilot", wire_model: "gpt-5.6-luna", selection_source: "router" }]);
+    const request = { requested_model: "gpt-5.6-luna" };
+    expect(attributeRequest({ ...request, routed: "deviated" }, undefined, declarations)).toBe("unattributed");
+    expect(attributeRequest({ ...request, routed: "as_selected" }, undefined, declarations)).toBe("unattributed");
+    expect(attributeRequest({ ...request, routed: "deviated" }, "copilot", declarations)).toBe("subagent");
+  });
+
   it("judges the same AWF evidence the same way for every engine", () => {
     const root = prepare(fixtures.runDir(routed.id));
     for (const engine of ["copilot", "claude", "codex", "pi"]) {

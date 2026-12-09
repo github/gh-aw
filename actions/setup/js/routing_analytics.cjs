@@ -344,9 +344,10 @@ function resolveDeclaredSubAgentModels(declarations, protectedSelections) {
  * @param {string} requested
  * @param {unknown} provider
  * @param {unknown} declarations aw_info.sub_agent_models
+ * @param {boolean} [includeAmbiguous] also match a protected model when the request provider is unknown
  * @returns {boolean}
  */
-function matchesDeclaredSubAgent(requested, provider, declarations) {
+function matchesDeclaredSubAgent(requested, provider, declarations, includeAmbiguous = false) {
   if (!Array.isArray(declarations) || typeof requested !== "string" || !requested) return false;
   const slash = requested.indexOf("/");
   const prefix = slash > 0 ? requested.slice(0, slash) : "";
@@ -359,9 +360,8 @@ function matchesDeclaredSubAgent(requested, provider, declarations) {
     const protectedBinding = PROTECTED_SUBAGENT_BINDINGS.get(entry);
     if (protectedBinding) {
       const requestProvider = explicitProvider || prefixProvider;
-      if (requestProvider && requestProvider !== canonicalProviderName(protectedBinding.provider)) return false;
-      const effectiveProvider = requestProvider || canonicalProviderName(protectedBinding.provider);
-      return stripMatchingProviderPrefix(requested, effectiveProvider).toLowerCase() === protectedBinding.wireModel.toLowerCase();
+      if (requestProvider ? requestProvider !== protectedBinding.provider : !includeAmbiguous) return false;
+      return stripMatchingProviderPrefix(requested, protectedBinding.provider).toLowerCase() === protectedBinding.wireModel.toLowerCase();
     }
     const patterns = [entry.model, ...(Array.isArray(entry.patterns) ? entry.patterns : [])].filter(value => typeof value === "string" && value);
     return patterns.some(pattern => candidates.some(candidate => globPattern(pattern).test(candidate)));
@@ -406,7 +406,9 @@ function routedRequests(routing, { pairEvidence = false } = {}) {
  */
 function attributeRequest(route, provider, subAgentModels) {
   const requested = route?.requested_model;
-  const declared = typeof requested === "string" && matchesDeclaredSubAgent(requested, route?.provider ?? provider, subAgentModels);
+  const requestProvider = route?.provider ?? provider;
+  const declared = typeof requested === "string" && matchesDeclaredSubAgent(requested, requestProvider, subAgentModels);
+  if (!declared && typeof requested === "string" && matchesDeclaredSubAgent(requested, requestProvider, subAgentModels, true)) return "unattributed";
   if (route?.routed === "deviated") return declared ? "subagent" : "deviated";
   return route?.routed === "as_selected" && !declared ? "main" : "unattributed";
 }

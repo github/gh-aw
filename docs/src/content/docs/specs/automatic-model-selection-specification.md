@@ -236,6 +236,8 @@ Before returning a `selected` answer to any caller, the shared selector helper M
 8. `effort` is non-null when `allow_no_effort` is `false`.
 9. When `effort` is non-null, it is a member of `supported_efforts` and maps cleanly through any engine `effort_map`.
 
+When present, the selector's `selection_source` is `"router"` or `"tier_fallback"`. AWF's `"fallback"` value describes run-level router fallback (Section 6), not a `POST /select-model` response or a protected sub-agent selection.
+
 Failure handling MUST follow these rules:
 
 - **`unsupported_provider`**: Return a compatibility signal; the harness MUST fall back to its compatibility path (Section 5.2).
