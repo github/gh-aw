@@ -1,0 +1,1 @@
+Daily Status 2026-12-09: 23 partial commits (11 human, 3 people), 23 merges in sample, 21 open PRs (15 Dependabot), latest release v1.4.8. Lead: Azure MCP container startup still open; least-privilege and archive-safety fixes already merged.
