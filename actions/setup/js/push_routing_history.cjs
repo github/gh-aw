@@ -656,21 +656,17 @@ function warnReadOnlyPullRequestToken(error) {
 }
 
 /**
- * Wrap `pushSignedCommitsFn` for `pull_request` runs so retries recheck live lockfile trust
+ * Wrap `pushSignedCommitsFn` for `pull_request` runs so every attempt rechecks live lockfile trust
  * before pushing and unexpected read-only token errors exit cleanly without retrying.
  * @param {{ githubClient: any, ctx: any, env: Record<string, string | undefined>, runId: string, basePushSignedCommits: any, onAbortedPush: () => void }} options
  */
 function wrapPullRequestPush({ githubClient, ctx, env, runId, basePushSignedCommits, onAbortedPush }) {
-  let pushAttempt = 0;
   return async (/** @type {any} */ pushOpts) => {
-    pushAttempt += 1;
-    if (pushAttempt > 1) {
-      const recheck = await checkPullRequestSaveTrust({ githubClient, ctx, env });
-      if (!recheck.trusted) {
-        onAbortedPush();
-        logPullRequestTrustSkip(`Not recording run ${runId} in the routing history on retry`, recheck);
-        return undefined;
-      }
+    const recheck = await checkPullRequestSaveTrust({ githubClient, ctx, env });
+    if (!recheck.trusted) {
+      onAbortedPush();
+      logPullRequestTrustSkip(`Not recording run ${runId} in the routing history before push`, recheck);
+      return undefined;
     }
     try {
       return await basePushSignedCommits(pushOpts);
@@ -687,7 +683,7 @@ function wrapPullRequestPush({ githubClient, ctx, env, runId, basePushSignedComm
 
 /**
  * Shared pull_request trust check used before artifact download (`verifyTrustMain`), on entry to
- * `main()`, and before every push retry. Never reverses a prepare-time denial or missing trust
+ * `main()`, and before every push attempt. Never reverses a prepare-time denial or missing trust
  * signal, resolves the live default branch from the repository API, and fails closed on any
  * lockfile mismatch or API error.
  * @param {{ githubClient: any, ctx: any, env: Record<string, string | undefined> }} options

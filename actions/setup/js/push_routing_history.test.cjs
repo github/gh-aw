@@ -2017,6 +2017,23 @@ describe("push_routing_history saves", () => {
     expect(remoteState(remote).unexplained_window.runs).not.toContain(51);
   });
 
+  it("does not make the first pull_request push if the lockfile changes after entering the writer", async () => {
+    const remote = bareRemote();
+    await savePR(remote, 50, "ok");
+    const head = remoteHead(remote);
+    const defaultBlob = vi.fn().mockReturnValueOnce(PR_BLOB_SHA).mockReturnValue(PR_CHANGED_BLOB_SHA);
+    const push = vi.fn(signedPush(remote));
+
+    await savePR(remote, 51, "changed-before-push", {
+      github: makePrLockClient(remote, PR_BLOB_SHA, defaultBlob),
+      push,
+    });
+
+    expect(push).not.toHaveBeenCalled();
+    expect(remoteHead(remote)).toBe(head);
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+
   it("soft-fails pull_request history writes on read-only GITHUB_TOKEN errors without masking other 403s or non-PR failures", async () => {
     const restReadOnly = Object.assign(new Error("Resource not accessible by integration"), { status: 403 });
     const graphqlReadOnly = Object.assign(new Error("Request failed"), { errors: [{ type: "FORBIDDEN", message: "Resource not accessible by integration" }] });
