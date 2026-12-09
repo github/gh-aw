@@ -3,9 +3,26 @@
 package constants
 
 import (
+	"fmt"
+	"os"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestDocumentedDefaultPins(t *testing.T) {
+	t.Parallel()
+
+	path := "../../docs/src/content/docs/reference/enterprise-configuration.md"
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := fmt.Sprintf("This revision defaults to AWF `%s` and MCP gateway `%s`.", DefaultFirewallVersion, DefaultMCPGatewayVersion)
+	if !strings.Contains(string(content), want) {
+		t.Errorf("%s must state the compiler defaults: %s", path, want)
+	}
+}
 
 func TestDefaultCLIMCPVersions(t *testing.T) {
 	t.Parallel()
