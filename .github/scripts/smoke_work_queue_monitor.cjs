@@ -1,8 +1,8 @@
 "use strict";
 
-// Judges the latest settled maintenance dispatcher tick for the smoke pool by the Claims it
+// Judges the latest settled pool dispatcher tick for the smoke pool by the Claims it
 // granted. The smoke dispatcher workflow only admits Work; the generated
-// work_queue_dispatch_smoke_work_queue job in agentics-maintenance.yml claims it, FIFO, so
+// wq-smoke-work-queue.yml dispatcher workflow claims it, FIFO, so
 // ownership comes from that tick's own dispatch_next grant, and terminal state from each
 // granted Claim (never from the Work, which a retry can reuse). A tick that grants nothing
 // commits nothing, and a smoke dispatcher run that finds the pool busy admits nothing, so
@@ -13,7 +13,7 @@
 const { getGitHubRequestId, ownValue, validGitHubRequestId } = require("../../actions/setup/js/work_queue_logging.cjs");
 
 const POOL = "smoke-work-queue";
-const DISPATCHER_WORKFLOW = ".github/workflows/agentics-maintenance.yml";
+const DISPATCHER_WORKFLOW = ".github/workflows/wq-smoke-work-queue.yml";
 const WORKER_WORKFLOW = ".github/workflows/smoke-work-queue-worker.lock.yml";
 const ADMISSION_WORKFLOW = "smoke-work-queue-dispatcher.lock.yml";
 const GRANT_JOB = "Dispatch work queue pool smoke-work-queue";

@@ -36,7 +36,7 @@ type SettingsRetry struct {
 
 // PoolSettings overrides scheduling for one pool.
 // Frequency is the schedule expression (fuzzy schedule or cron) of the pool's generated
-// agentics-maintenance dispatcher job. Dispatcher pool names start with an ASCII letter
+// wq-<pool>.yml dispatcher workflow. Dispatcher pool names start with an ASCII letter
 // or digit and contain 1..64 ASCII letters, digits, '_' or '-'.
 type PoolSettings struct {
 	Concurrency int           `json:"concurrency"`

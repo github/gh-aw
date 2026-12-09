@@ -1,6 +1,6 @@
 ---
 name: Smoke Work Queue Dispatcher
-description: Admit three synthetic smoke tasks whenever the smoke pool has drained, checked every six hours; the agentics-maintenance work queue dispatcher claims them and launches native smoke workers
+description: Admit three synthetic smoke tasks whenever the smoke pool has drained, checked every six hours; the wq-smoke-work-queue dispatcher workflow claims them and launches native smoke workers
 intent: Detect failures in native work queue admission without changing source content, allowing framework queue tracking mutations.
 on:
   schedule: every 6 hours
@@ -187,7 +187,7 @@ steps:
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/smoke-work-queue-plan.json", JSON.stringify(plan));
         stagePlanIntents(path.join(process.env.RUNNER_TEMP, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl"), plan);
-        core.info("Staged three synthetic smoke Work for admission; the agentics-maintenance work queue dispatcher launches their workers");
+        core.info("Staged three synthetic smoke Work for admission; the wq-smoke-work-queue dispatcher workflow launches their workers");
 timeout-minutes: 10
 strict: true
 features:
@@ -209,8 +209,8 @@ again, choose a winner, dispatch, or emit `noop`. Work identity is stable for
 this activation, and whole-run reruns are disabled. Never release capacity or
 modify other pools.
 
-The scheduled `work_queue_dispatch_smoke_work_queue` job in
-`agentics-maintenance.yml` claims the oldest available smoke Work and launches
+The scheduled `wq-smoke-work-queue.yml` dispatcher workflow claims the oldest
+available smoke Work and launches
 `smoke-work-queue-worker` runs, at the pool frequency and concurrency from
 `.github/workflows/aw.json`. Completed smoke Claims admit queue-routed
 continuation successors (two hops per root) and a failed fail-once attempt
@@ -227,7 +227,7 @@ gate failed also rejects skipped or failed jobs. A failed check opens an
 unassigned `[WorkQueue Health]` issue labelled `scooby-snack`, which the Scooby
 Doo work queue hands to the Copilot coding agent. The companion
 `smoke-work-queue-monitor` workflow judges dispatch and worker health from the
-maintenance dispatcher's Claims; do not wait for workers in this run.
+pool dispatcher's Claims; do not wait for workers in this run.
 
 `effect_contract: {kind: "none"}` forbids Claim resource effects, not framework
 queue bookkeeping. Queue ledger commits, tracking Issues, labels, and Claim

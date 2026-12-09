@@ -92,8 +92,8 @@ workflows.
 
 The staged submission contains `{"nodes": <plan.nodes>}`. Date-keyed Work
 identities make a same-day repeat idempotent. This workflow only admits Work:
-the scheduled `work_queue_dispatch_engine_conformance` job in
-`agentics-maintenance.yml` claims eligible Work and launches the workers. Use
+the scheduled `wq-engine-conformance.yml` dispatcher workflow claims eligible
+Work and launches the workers. Use
 only the advertised work-queue MCP tools or their CLI wrappers. Do not choose
 the winning Work, worker, revision, or target: the scheduler and compiled queue
 policy do that.

@@ -156,7 +156,7 @@ func writeLedgerCompactionPlanJob(b *strings.Builder, opts buildMaintenanceWorkf
 	b.WriteString(`
   ledger_compaction_plan:
     name: Plan ledger compaction
-    if: ${{ ` + RenderCondition(opts.scheduledCondition(buildNotForkAndScheduleOnlyOrOperation(maintenanceCompactLedgerOperation))) + ` }}
+    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnlyOrOperation(maintenanceCompactLedgerOperation)) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Planning treats ledger content as untrusted and must remain read-only.
     permissions:
