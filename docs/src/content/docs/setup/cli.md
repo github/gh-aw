@@ -1352,15 +1352,16 @@ gh aw experiments analyze my-workflow --repo owner/repo  # Analyze experiments i
 
 #### `routing`
 
-Show or reset what [adaptive routing](/gh-aw/reference/adaptive-routing/) has recorded on `memory/adaptive-routing/*` branches. `routing status` lists every routing history, or shows one workflow's evidence: for each model and effort, its runs, expected and hopeful success rates, average credits, streak, tests and suspension, and why recent runs did not count. `routing reset` starts a workflow's history afresh in one commit that lands only if no run saved in the meantime; it keeps `runs.jsonl`, never deletes the branch, and needs write access.
+Show or reset what [adaptive routing](/gh-aw/reference/adaptive-routing/) has recorded on `memory/adaptive-routing/*` branches. `routing status` lists every routing history, or shows one workflow's evidence: for each model and effort, its runs, expected and hopeful success rates, newest counted outcome (`Last OK`), average credits, bills, and tests, and why recent runs did not count. With `--json`, it also exports structured learning mode (`mode`), pause booleans (`unexplained_paused`, `save_coverage_pending`), `latest_selection_reason`, and a `window` summary of effective verdicts (`win`, `loss`, `excused_environment`, `other_uncounted`), per-pair tallies, and complete run records for the current generation above `reset_after_run`. Pass `--since <RFC3339>` to coarsely filter the window to runs recorded at or after that timestamp (history timestamps reflect save time, so callers needing strict executing-revision isolation after a tier-only edit should still verify run revisions separately). `routing reset` starts a workflow's history afresh in one commit that lands only if no run saved in the meantime; it keeps `runs.jsonl`, never deletes the branch, and needs write access.
 
 ```bash wrap
-gh aw routing status                       # List routing histories
-gh aw routing status issue-triage --json   # Show one workflow's evidence as JSON
-gh aw routing reset issue-triage           # Start that workflow's history afresh
+gh aw routing status                                             # List routing histories
+gh aw routing status issue-triage --json                         # Show one workflow's evidence as JSON
+gh aw routing status issue-triage --json --since 2026-12-01T00:00:00Z  # Filter window runs by save timestamp
+gh aw routing reset issue-triage                                 # Start that workflow's history afresh
 ```
 
-**Options:** `routing status` accepts `--repo/-r` and `--json/-j`; `routing reset` accepts `--repo/-r`
+**Options:** `routing status` accepts `--repo/-r`, `--json/-j`, and `--since` (with a workflow argument); `routing reset` accepts `--repo/-r`
 
 ### Management
 
