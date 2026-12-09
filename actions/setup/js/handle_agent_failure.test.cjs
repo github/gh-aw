@@ -2606,7 +2606,7 @@ describe("handle_agent_failure", () => {
       }
     });
 
-    it("explains clean-exit incompletion and points to diagnostics without logging the agent payload", async () => {
+    it.each([null, 0, 1, 2, 1001])("explains clean-exit incompletion without exposing payloads (%s recorded integrity denials)", async denialCount => {
       const outputPath = path.join(tmpDir, "agent_output.json");
       fs.writeFileSync(
         outputPath,
@@ -2614,6 +2614,22 @@ describe("handle_agent_failure", () => {
           items: [{ type: "report_incomplete", reason: "Required compilation and validation cannot run within the configured build-resource permissions.", details: "private-build-diagnostics" }],
         })
       );
+      if (denialCount !== null) {
+        const rpcDir = path.join(tmpDir, "mcp-logs");
+        fs.mkdirSync(rpcDir);
+        const denial = { direction: "IN", server_id: "github", payload: { error: { code: -32006, message: "private-gateway-error", data: { details: "private-pr-content" } } } };
+        const ignored = [
+          { ...denial, type: "REQUEST", event: "rpc_response" },
+          { ...denial, type: "RESPONSE", direction: "OUT" },
+          { ...denial, type: "RESPONSE", server_id: "" },
+          { ...denial, type: "DIFC_FILTERED" },
+          { ...denial, type: "RESPONSE", payload: { error: { code: -32005, message: "-32006 integrity_below_minimum" } } },
+          { ...denial, type: "RESPONSE", payload: { error: { code: "-32006" } } },
+          { ...denial, type: "RESPONSE", payload: { result: { error: { code: -32006 } } } },
+        ];
+        const recorded = Array.from({ length: denialCount }, (_, index) => (index % 2 ? { ...denial, type: "RESPONSE" } : { ...denial, event: "rpc_response", _schema: "rpc-message/v2" }));
+        fs.writeFileSync(path.join(rpcDir, "rpc-messages.jsonl"), `not JSON\n${[...ignored, ...recorded].map(entry => JSON.stringify(entry)).join("\n")}\n`);
+      }
       vi.stubEnv("GH_AW_AGENT_OUTPUT", outputPath);
       vi.stubEnv("GH_AW_AGENT_CONCLUSION", "success");
       vi.stubEnv("GH_AW_FAILURE_REPORT_AS_ISSUE", "false");
@@ -2645,6 +2661,23 @@ describe("handle_agent_failure", () => {
         expect(summary).toContain("Task Could Not Be Completed");
         expect(summary).not.toContain("build-resource permissions");
         expect(summary).not.toContain("private-build-diagnostics");
+        expect(summary).not.toContain("private-gateway-error");
+        expect(summary).not.toContain("private-pr-content");
+        expect(logs).not.toContain("private-gateway-error");
+        expect(logs).not.toContain("private-pr-content");
+        expect(diagnostic).not.toContain("Gateway integrity denials");
+        if (denialCount) {
+          const quantity = denialCount >= 1000 ? "at least 1000" : String(denialCount);
+          expect(summary).toContain(`Recorded ${quantity} gateway ${denialCount === 1 ? "denial" : "denials"} for content below the minimum integrity threshold.`);
+          expect(summary).toContain("This does not establish why the task was incomplete.");
+
+          fs.writeFileSync(outputPath, JSON.stringify({ items: [{ type: "noop" }] }));
+          await main();
+          expect(global.core.setFailed).toHaveBeenCalledOnce();
+          expect(global.core.summary.addRaw).toHaveBeenCalledOnce();
+        } else {
+          expect(summary).not.toContain("Gateway integrity denials");
+        }
         expect(global.core.summary.write).toHaveBeenCalled();
         expect(global.github.rest.issues.create).not.toHaveBeenCalled();
       } finally {

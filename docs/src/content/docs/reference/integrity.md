@@ -255,6 +255,8 @@ When gateway metrics are displayed, filtered events appear in a **DIFC Filtered 
 
 The `Total DIFC Filtered` count in the summary line shows how many items were suppressed during the run.
 
+For an incomplete result, the conclusion job's summary also reports any below-minimum integrity denials recorded as gateway RPC error `-32006`. It shows only the count (displayed as "at least 1000" once that limit is reached), not gateway error details or filtered content. These denials are separate from `DIFC_FILTERED` events and do not establish why the task was incomplete. No count is shown when no matching records are available.
+
 ### Filtering Logs by Integrity Events
 
 To download only runs that had integrity-filtered content, use the `--filtered-integrity` flag with the `logs` command:

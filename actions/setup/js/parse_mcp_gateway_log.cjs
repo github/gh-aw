@@ -48,6 +48,25 @@ function getRpcMessageType(entry) {
   if (typeof entry?.event === "string") return RPC_EVENT_TO_TYPE[entry.event] || entry.event;
   return "";
 }
+
+const INTEGRITY_BELOW_MINIMUM_RPC_CODE = -32006;
+
+/**
+ * Count recorded below-minimum guard policy denials without retaining response content.
+ * @param {Iterable<any>} entries - Parsed rpc-messages.jsonl records
+ * @param {number} limit - Stop once this many denials have been counted
+ * @returns {number}
+ */
+function countIntegrityBelowMinimumDenials(entries, limit) {
+  let count = 0;
+  for (const entry of entries) {
+    if (getRpcMessageType(entry) === "RESPONSE" && entry.direction === "IN" && typeof entry.server_id === "string" && entry.server_id !== "" && entry.payload?.error?.code === INTEGRITY_BELOW_MINIMUM_RPC_CODE) {
+      if (++count === limit) break;
+    }
+  }
+  return count;
+}
+
 const AI_CREDITS_RATE_LIMIT_PATTERNS = [
   /ai[\s_-]*credits?.{0,80}(?:rate[\s-]*limit|limit exceeded|budget exceeded|exceeded)/i,
   /(?:rate[\s-]*limit|too many requests).{0,80}(?:ai[\s_-]*credits?)/i,
@@ -1423,6 +1442,7 @@ if (typeof module !== "undefined" && module.exports) {
     generateModelAliasResolutionSummary,
     parseRpcMessagesJsonl,
     getRpcMessageType,
+    countIntegrityBelowMinimumDenials,
     getRpcRequestLabel,
     getMcpRateLimitHint,
     getRpcRateLimitHint,

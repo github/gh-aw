@@ -6,7 +6,7 @@ const { getIssueLabel, getIssueLabelQuery } = require("./issue_label.cjs");
 const { createReportIssue, renderIssueParameters } = require("./issue_report.cjs");
 const { createAuthenticatedLoginResolver } = require("./handler_auth.cjs");
 
-const { iterateJsonl, readJsonlFileEvents, iterateLines } = require("./jsonl_helpers.cjs");
+const { iterateJsonl, readJsonlFile, readJsonlFileEvents, iterateLines } = require("./jsonl_helpers.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { normalizeSafeOutputName } = require("./safe_output_names.cjs");
 const { sanitizeContent } = require("./sanitize_content.cjs");
@@ -41,11 +41,11 @@ const { MAX_CACHE_MISSES_EXCEEDED_PATTERN, SHELL_EXPANSION_GUARD_REJECTED_PATTER
 const { formatAICCredits } = require("./daily_aic_workflow_helpers.cjs");
 const { formatAIC } = require("./model_costs.cjs");
 const { parseBoolTemplatable } = require("./templatable.cjs");
-const { parseTokenUsageJsonl, generateTokenUsageSummary } = require("./parse_mcp_gateway_log.cjs");
+const { parseTokenUsageJsonl, generateTokenUsageSummary, countIntegrityBelowMinimumDenials } = require("./parse_mcp_gateway_log.cjs");
 const { readDedupedTokenUsage, getTokenUsagePaths } = require("./parse_token_usage.cjs");
 const { extractShellCommandDetailsFromToolData } = require("./tool_call_details.cjs");
 const { resolveFailureIssueRepo } = require("./repo_helpers.cjs");
-const { GITHUB_API_VERSION, STEP_NAME_START_MCP_GATEWAY, TMP_GH_AW_PATH } = require("./constants.cjs");
+const { GITHUB_API_VERSION, STEP_NAME_START_MCP_GATEWAY, TMP_GH_AW_PATH, RPC_MESSAGES_PATH } = require("./constants.cjs");
 const { buildEmptyOutputOutcome, buildCompletionEvidence, EMPTY_OUTPUT_CAUSES, EMPTY_OUTPUT_FAILURE_CAUSES } = require("./empty_output_outcome.cjs");
 const { isAgentExecutionEvent } = require("./agent_execution.cjs");
 const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
@@ -394,6 +394,28 @@ function getAgentStdioLogPath(agentOutputFile = process.env.GH_AW_AGENT_OUTPUT) 
 
 function getAgentSessionPath(agentOutputFile = process.env.GH_AW_AGENT_OUTPUT) {
   return agentOutputFile ? path.join(path.dirname(agentOutputFile), "agent-session.jsonl") : "/tmp/gh-aw/agent-session.jsonl";
+}
+
+/** @returns {ReportBlock[]} */
+function buildGatewayIntegritySummary() {
+  const rpcPath = process.env.GH_AW_AGENT_OUTPUT ? path.join(path.dirname(process.env.GH_AW_AGENT_OUTPUT), "mcp-logs", "rpc-messages.jsonl") : RPC_MESSAGES_PATH;
+  const countLimit = 1000;
+  let count;
+  try {
+    count = countIntegrityBelowMinimumDenials(readJsonlFile(rpcPath), countLimit);
+  } catch (error) {
+    if (!(error && typeof error === "object" && "code" in error && error.code === "ENOENT")) {
+      core.warning("Could not read gateway RPC records for the incomplete-result summary.");
+    }
+    return [];
+  }
+  if (!count) return [];
+
+  const quantity = count === countLimit ? `at least ${countLimit}` : String(count);
+  return [
+    { type: "heading", level: 3, children: [nodes.text("Gateway integrity denials")], agentTainted: false },
+    nodes.paragraph([nodes.text(`Recorded ${quantity} gateway ${count === 1 ? "denial" : "denials"} for content below the minimum integrity threshold. This does not establish why the task was incomplete.`)]),
+  ];
 }
 
 /** Read diagnostic evidence only from the collector's unified session, never raw logs. */
@@ -5036,12 +5058,15 @@ async function main() {
     });
     const approvedIncompleteReasons = agentOutputResult.success && !failureDiagnostics.secretRedactionFailed && detectionApproved ? incompleteReasons : [];
     const reportIncompleteContext = [...incompleteSignal, ...approvedIncompleteReasons, ...incompleteEvidence];
-    if (hasReportedIncomplete && reportIncompleteContext.length > 0 && !failureDiagnostics.secretRedactionFailed) {
-      try {
-        const summary = renderSizedReport({ type: "report", title: "Incomplete result", children: reportIncompleteContext, agentTainted: false }).body;
-        await core.summary.addRaw(redactStepSummaryContent(summary)).write();
-      } catch (error) {
-        core.warning(`Failed to write incomplete-result summary: ${getErrorMessage(error)}`);
+    if (hasReportedIncomplete && !failureDiagnostics.secretRedactionFailed) {
+      const summaryContext = [...reportIncompleteContext, ...buildGatewayIntegritySummary()];
+      if (summaryContext.length > 0) {
+        try {
+          const summary = renderSizedReport({ type: "report", title: "Incomplete result", children: summaryContext, agentTainted: false }).body;
+          await core.summary.addRaw(redactStepSummaryContent(summary)).write();
+        } catch (error) {
+          core.warning(`Failed to write incomplete-result summary: ${getErrorMessage(error)}`);
+        }
       }
     }
 
