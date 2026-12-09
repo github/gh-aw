@@ -3,9 +3,9 @@
   "repository": "github/gh-aw",
   "author_filter": "app/github-copilot",
   "cooldown_hours": 1,
-  "run_id": "48301376031",
-  "generated_at": "2026-12-09T12:28:16.929Z",
-  "open_pr_total": 26,
+  "run_id": "48372420853",
+  "generated_at": "2026-12-09T18:28:51.542355Z",
+  "open_pr_total": 30,
   "eligible_total": 0,
   "eligible_pr_numbers": [],
   "selected_candidates": [],
@@ -36,5 +36,5 @@
     "defer": 0,
     "fast_track": 0
   },
-  "notes": "No open app/github-copilot PRs were present after applying the 1-hour cooldown gate. The current open PR set is populated by dependabot, github-actions, pelikhan, and gh-aw-bot authors only."
+  "notes": "No open app/github-copilot PRs remained after applying the 1-hour cooldown gate; the repository is currently quiet for agent-authored pull requests."
 }
