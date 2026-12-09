@@ -50,10 +50,7 @@ func analyzeLenStringExpr(pass *analysis.Pass, n ast.Node, generatedFiles filech
 		return
 	}
 	pos := pass.Fset.PositionFor(expr.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "lenstringzero") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "lenstringzero") {
 		return
 	}
 	lenArg, lenNode, isDirect, normalOp, lit, matched := matchLenLiteralExpr(pass, expr, lenStringAliases)

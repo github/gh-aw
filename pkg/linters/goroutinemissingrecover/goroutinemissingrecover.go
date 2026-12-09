@@ -25,8 +25,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 	"github.com/github/gh-aw/pkg/linters/internal/astutil"
-	"github.com/github/gh-aw/pkg/linters/internal/filecheck"
-	"github.com/github/gh-aw/pkg/linters/internal/nolint"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -67,11 +65,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 
 		position := pass.Fset.PositionFor(goStmt.Pos(), false)
-		if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-			return
-		}
-
-		if nolint.HasDirectiveForLinter(position, noLintIndex, "goroutinemissingrecover") {
+		if analyzerutil.IsSuppressed(position, generatedFiles, noLintIndex, "goroutinemissingrecover") {
 			return
 		}
 

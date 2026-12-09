@@ -144,10 +144,7 @@ func checkAndReport(pass *analysis.Pass, lit *ast.BasicLit, noLintIndex nolint.D
 	code := int(code64)
 
 	pos := pass.Fset.PositionFor(lit.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "httpstatuscode") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "httpstatuscode") {
 		return
 	}
 

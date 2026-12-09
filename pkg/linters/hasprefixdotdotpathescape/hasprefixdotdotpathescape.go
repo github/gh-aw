@@ -12,8 +12,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 	"github.com/github/gh-aw/pkg/linters/internal/astutil"
-	"github.com/github/gh-aw/pkg/linters/internal/filecheck"
-	"github.com/github/gh-aw/pkg/linters/internal/nolint"
 )
 
 const linterName = "hasprefixdotdotpathescape"
@@ -55,7 +53,7 @@ func run(pass *analysis.Pass) (any, error) {
 			return
 		}
 		pos := pass.Fset.PositionFor(call.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) || nolint.HasDirectiveForLinter(pos, noLintIndex, linterName) {
+		if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, linterName) {
 			return
 		}
 		pass.Reportf(call.Pos(), `strings.HasPrefix(value, "..") also matches names like "..foo"; check exact ".." and a separator, or use filepath.IsLocal`)

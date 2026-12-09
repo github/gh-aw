@@ -52,10 +52,7 @@ func analyzeDiscardedCleanup(pass *analysis.Pass, n ast.Node, generatedFiles fil
 	}
 
 	position := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(position, nolintIndex, "osremoveuncheckedcleanup") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, nolintIndex, "osremoveuncheckedcleanup") {
 		return
 	}
 

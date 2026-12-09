@@ -61,10 +61,7 @@ func checkHTTPCall(pass *analysis.Pass, cursor inspector.Cursor, generatedFiles 
 		return
 	}
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "httpnoctx") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "httpnoctx") {
 		return
 	}
 	sel, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.SelectorExpr)

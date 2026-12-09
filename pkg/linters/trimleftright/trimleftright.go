@@ -49,10 +49,7 @@ func analyzeTrimLeftRight(pass *analysis.Pass, n ast.Node, generatedFiles filech
 	}
 
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "trimleftright") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "trimleftright") {
 		return
 	}
 

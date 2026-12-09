@@ -9,8 +9,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 	"github.com/github/gh-aw/pkg/linters/internal/astutil"
-	"github.com/github/gh-aw/pkg/linters/internal/filecheck"
-	"github.com/github/gh-aw/pkg/linters/internal/nolint"
 )
 
 const consolePath = "github.com/github/gh-aw/pkg/console"
@@ -49,7 +47,7 @@ func run(pass *analysis.Pass) (any, error) {
 			return
 		}
 		pos := pass.Fset.PositionFor(call.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generated) || nolint.HasDirectiveForLinter(pos, index, "consolestderr") {
+		if analyzerutil.IsSuppressed(pos, generated, index, "consolestderr") {
 			return
 		}
 		for _, arg := range call.Args[1:] {
