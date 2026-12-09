@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/goccy/go-yaml"
 )
 
 var orchestratorWorkflowLog = logger.New("workflow:compiler_orchestrator_workflow")
@@ -320,6 +321,20 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	c.processAndMergeServices(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 	ctx.workflowData.KnownActionCredentialEnvVars = DetectKnownCredentialLeakingActionsFromWorkflowData(ctx.workflowData)
 	if err := c.extractAdditionalConfigurations(ctx.frontmatter.Frontmatter, ctx.toolsResult.tools, ctx.markdownDir, ctx.workflowData, ctx.engineSetup.importsResult, ctx.toolsResult.rawMainMarkdown, ctx.toolsResult.safeOutputs); err != nil {
+		var validationErr *WorkflowValidationError
+		if errors.As(err, &validationErr) && strings.HasPrefix(validationErr.Field, "tools.repo-memory") {
+			fieldPath, pathErr := yaml.PathString("$." + validationErr.Field)
+			if pathErr == nil {
+				node, nodeErr := fieldPath.ReadNode(strings.NewReader(strings.Join(ctx.frontmatter.FrontmatterLines, "\n")))
+				if nodeErr == nil && node != nil && node.GetToken() != nil && node.GetToken().Position != nil {
+					position := node.GetToken().Position
+					validationErr.File = ctx.cleanPath
+					validationErr.Line = ctx.frontmatter.FrontmatterStart + position.Line - 1
+					validationErr.Column = position.Column
+				}
+			}
+			return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
+		}
 		return err
 	}
 	if err := validateSkipIfDecisionEngine(ctx.engineSetup.agenticEngine, ctx.workflowData); err != nil {

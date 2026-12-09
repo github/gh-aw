@@ -166,7 +166,7 @@ func (c *Compiler) validateEngineReleaseCooldown(data *WorkflowData, markdownPat
 		return c.ctx.Err()
 	}
 	if metadata.err != nil {
-		c.warnEngineReleaseCooldown(target, markdownPath)
+		c.warnEngineReleaseCooldown(target, markdownPath, metadata.err)
 		return nil
 	}
 	if now.Sub(metadata.published).Hours()/24 < float64(days) {
@@ -214,14 +214,14 @@ func (c *Compiler) engineReleaseMetadata(target engineReleaseTarget, now time.Ti
 	return metadata
 }
 
-func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string) {
+func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdownPath string, cause error) {
 	key := target.endpoint + "@" + target.version
 	if c.engineReleaseWarnings == nil {
 		c.engineReleaseWarnings = map[string]bool{}
 	}
 	if !c.engineReleaseWarnings[key] {
 		c.engineReleaseWarnings[key] = true
-		message := fmt.Sprintf("Could not validate engine.cooldown for %s@%s from public release metadata; validate the release age manually against every applicable engine.cooldown setting before running this workflow.", target.id, target.version)
+		message := fmt.Sprintf("Could not validate engine.cooldown for %s@%s from public release metadata at %s: %v; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.", target.id, target.version, target.endpoint, cause)
 		c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
@@ -239,10 +239,8 @@ func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string)
 	if err != nil {
 		return time.Time{}, err
 	}
+	// Abbreviated npm install metadata omits the publication timestamps.
 	request.Header.Set("Accept", "application/json")
-	if packageName != "" {
-		request.Header.Set("Accept", "application/vnd.npm.install-v1+json")
-	}
 	// Never inherit GH_HOST, registry configuration, or caller/runner credentials.
 	client := &http.Client{Timeout: 5 * time.Second}
 	if c.engineReleaseClient != nil {
