@@ -76,6 +76,19 @@ func (c *Compiler) warnLegacyWorkQueueIssues(data *WorkflowData) {
 	}
 }
 
+// PrepareWorkQueuePolicy applies the aw.json work_queue settings to a parsed workflow and
+// compiles its queue policy, as compilation does before repository-level queue workflows
+// are generated from it.
+func (c *Compiler) PrepareWorkQueuePolicy(data *WorkflowData, markdownPath string) error {
+	if err := c.applyRepositoryWorkQueueOptions(data); err != nil {
+		return err
+	}
+	if err := validateWorkQueueConfiguration(data); err != nil {
+		return err
+	}
+	return c.configureAWWorkQueue(data, markdownPath)
+}
+
 // configureAWWorkQueue compiles the v5 policy environment for queue participants
 // from aw.json scheduling settings and the worker workflows in the same directory.
 func (c *Compiler) configureAWWorkQueue(data *WorkflowData, markdownPath string) error {
