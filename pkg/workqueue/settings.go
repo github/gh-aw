@@ -36,7 +36,7 @@ type SettingsRetry struct {
 
 // PoolSettings overrides scheduling for one pool.
 // Frequency is the schedule expression (fuzzy schedule or cron) of the pool's generated
-// agentics-maintenance dispatcher job. Dispatcher pool names start with an ASCII letter
+// wq-<pool>.yml dispatcher workflow. Dispatcher pool names start with an ASCII letter
 // or digit and contain 1..64 ASCII letters, digits, '_' or '-'.
 type PoolSettings struct {
 	Concurrency int           `json:"concurrency"`
@@ -72,12 +72,14 @@ func (s Settings) ResolvedPools() map[string]PoolSettings {
 
 // ParseSettings resolves omitted preferences to the ordinary singleton queue defaults.
 // A missing section is nil/empty bytes; explicit null or malformed input is an error.
+// runs_on selects the runner of the generated dispatcher workflows; the compiler reads it,
+// and the aw.json schema validates it.
 func ParseSettings(data []byte) (Settings, error) {
 	settings := defaultSettings()
 	if len(data) == 0 {
 		return settings, nil
 	}
-	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode"})
+	object, err := settingsObject(data, "work_queue", []string{"concurrency", "pending_limit", "retry", "pools", "issues", "mode", "runs_on"})
 	if err != nil {
 		return Settings{}, err
 	}

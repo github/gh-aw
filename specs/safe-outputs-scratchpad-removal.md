@@ -8,4 +8,15 @@ The missed deadline was reset to **2026-11-08**, with **@gh-aw-bot** accountable
 
 - [x] Replace remaining references with the canonical specification.
 - [x] Delete the deprecated scratchpad specification.
-- [x] Verify that no repository links resolve to the deleted scratchpad path (checked 2026-11-22; canonical specification links remain).
+- [x] Verify that no repository links resolve to the deleted scratchpad path (rechecked 2026-12-08 with the command below; no matches outside this removal record).
+
+From the repository root:
+
+```sh
+git grep -n 'scratchpad/safe-outputs-specification' -- \
+  ':!specs/safe-outputs-scratchpad-removal.md'
+```
+
+Output on 2026-12-08: none (exit status 1, meaning no matches). This checks
+tracked references to the deleted path, not external links or the full docs
+site. The canonical specification still exists at the linked path above.

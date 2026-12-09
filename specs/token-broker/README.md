@@ -102,3 +102,12 @@ Set `JAVA_BIN` to choose a Java runtime, `TLC_WORKERS` for parallelism,
 `TLC_CONFIG_FILTER` to run one configuration, and `TLC_RESULTS_DIR` to keep
 logs. Every configuration must give its expected result; the full run takes
 under a minute.
+
+Deadlock policy (reviewed 2026-12-08): `check.sh` passes TLC's `-deadlock`
+option, which **disables** deadlock checking; the intended checks are the
+listed invariants and temporal properties, not deadlock freedom. Unlike the
+daily-AIC configurations, which set `CHECK_DEADLOCK FALSE`, the token-broker
+`.cfg` files currently omit that setting and rely on the runner option.
+The two forms express the same policy, not opposite behaviors. When invoking
+TLC directly on these configurations, retain `-deadlock` for parity with
+`check.sh`.

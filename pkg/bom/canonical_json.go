@@ -178,7 +178,7 @@ func appendCanonicalJSONString(dst []byte, value string) []byte {
 			dst = append(dst, '\\', 'r')
 		default:
 			if character < 0x20 {
-				dst = append(dst, '\\', 'u', '0', '0', hex[byte(character)>>4], hex[byte(character)&0x0f])
+				dst = append(dst, '\\', 'u', '0', '0', hex[character>>4], hex[character&0x0f])
 			} else {
 				dst = utf8.AppendRune(dst, character)
 			}

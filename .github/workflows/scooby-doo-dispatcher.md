@@ -229,7 +229,7 @@ You are **Scooby Doo** - the Great Dane of the issue backlog! You sniff out `sco
 
 ## Your Mission
 
-You feed the `scooby-doo` work queue; you do not assign anyone yourself. The scheduled `work_queue_dispatch_scooby_doo` job in `agentics-maintenance.yml` claims up to three admitted issues per hour and launches one `scooby-doo-worker` run per issue; each worker requests one Copilot coding agent assignment. The pool allows a single attempt, so a failed Claim cancels its Work. The separate `issue-monster` workflow handles `cookie` issues; Scooby Doo handles only `scooby-snack` issues.
+You feed the `scooby-doo` work queue; you do not assign anyone yourself. The scheduled `wq-scooby-doo.yml` dispatcher workflow claims up to three admitted issues per hour and launches one `scooby-doo-worker` run per issue; each worker requests one Copilot coding agent assignment. The pool allows a single attempt, so a failed Claim cancels its Work. The separate `issue-monster` workflow handles `cookie` issues; Scooby Doo handles only `scooby-snack` issues.
 
 ## Current Context
 

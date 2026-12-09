@@ -45,13 +45,13 @@ function dependencyResolver(target) {
 }
 
 /**
- * Parse the compiled GH_AW_WORK_QUEUE_DISPATCHER value of a generated dispatcher job.
+ * Parse the compiled GH_AW_WORK_QUEUE_DISPATCHER value of a generated wq-<pool>.yml dispatcher workflow.
  * @param {string | undefined} raw
  * @returns {DispatcherConfig}
  */
 function parseDispatcherConfig(raw) {
   const invalid = /** @param {string} message */ message => queueError("dispatcher_invalid", message);
-  if (typeof raw !== "string" || !raw) throw invalid("GH_AW_WORK_QUEUE_DISPATCHER is missing; recompile the maintenance workflow");
+  if (typeof raw !== "string" || !raw) throw invalid("GH_AW_WORK_QUEUE_DISPATCHER is missing; recompile the workflows");
   /** @type {unknown} */
   let value;
   try {
@@ -159,7 +159,7 @@ async function dispatchTasks(target, dispatcher) {
   const maxAttempts = Math.min(pool.max_attempts, dispatcher.retry);
   const effectivePolicy = maxAttempts === pool.max_attempts ? policy : { ...policy, pools: { ...policy.pools, [dispatcher.pool]: { ...pool, max_attempts: maxAttempts } } };
   const budget = Math.min(dispatcher.parallel, MAX_TICK_CLAIMS);
-  // Every compiled worker is launchable from the generated dispatcher job.
+  // Every compiled worker is launchable from the generated dispatcher workflow.
   const config = { workflows: policy.workers, work_queue_workflows: policy.workers, workflow_files: Object.fromEntries(policy.workers.map(worker => [worker, ".lock.yml"])) };
   const receipt = await dispatchQueueIntent({
     githubClient: target.githubClient,
@@ -178,7 +178,7 @@ async function dispatchTasks(target, dispatcher) {
 }
 
 /**
- * Entry point of a generated work_queue_dispatch_<pool> maintenance job.
+ * Entry point of a generated wq-<pool>.yml dispatcher workflow.
  * A thrown queue error fails the step; a failed launch returned its Work to the pool.
  * @param {{core?: any, githubClient?: any, context?: any, branch?: string, policy?: PolicyEnv | null, dispatcher?: DispatcherConfig}} [options]
  * @returns {Promise<ControlResult>}

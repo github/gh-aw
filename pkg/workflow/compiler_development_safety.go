@@ -162,7 +162,7 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 	outputs := make(map[string]string, len(job.Outputs))
 	needs := slices.Clone(job.Needs)
 	for output := range job.Outputs {
-		outputs[output] = "${{ '' }}"
+		outputs[output] = "''"
 	}
 	if job.Actions != nil {
 		for _, dep := range job.Actions.Needs {
@@ -171,10 +171,10 @@ func makeDryRunJobInert(job *Job, runsOn string) {
 			}
 		}
 		for output := range job.Actions.Outputs {
-			outputs[string(output)] = "${{ '' }}"
+			outputs[string(output)] = "''"
 		}
 		for _, output := range job.Actions.CallOutputs {
-			outputs[string(output.Name)] = "${{ '' }}"
+			outputs[string(output.Name)] = "''"
 		}
 	}
 	*job = Job{
@@ -225,7 +225,7 @@ func dryRunReferencedOutputs(values ...any) map[string]map[string]string {
 		if outputs[job] == nil {
 			outputs[job] = make(map[string]string)
 		}
-		outputs[job][output] = "${{ '' }}"
+		outputs[job][output] = "''"
 	}
 	var visit func(reflect.Value, bool)
 	visit = func(value reflect.Value, implicitCondition bool) {

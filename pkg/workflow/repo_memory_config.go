@@ -192,13 +192,17 @@ func parseRepoMemoryArray(memoryArray []any, workflowID string, config *RepoMemo
 		}
 	}
 	memories := make([]RepoMemoryEntry, 0, len(memoryArray))
-	for _, item := range memoryArray {
+	for index, item := range memoryArray {
 		memoryMap, ok := item.(map[string]any)
 		if !ok {
 			continue
 		}
 		entry, err := parseRepoMemoryEntry(memoryMap, workflowID, config.BranchPrefix, true)
 		if err != nil {
+			var validationErr *WorkflowValidationError
+			if errors.As(err, &validationErr) && validationErr.Field == "tools.repo-memory.branch-name" {
+				validationErr.Field = fmt.Sprintf("tools.repo-memory[%d].branch-name", index)
+			}
 			return nil, err
 		}
 		memories = append(memories, entry)
@@ -280,7 +284,7 @@ func parseRepoMemoryEntry(memoryMap map[string]any, workflowID, branchPrefix str
 		return RepoMemoryEntry{}, err
 	}
 	finalizeRepoMemoryEntry(&entry, explicitBranchName)
-	return entry, nil
+	return entry, validateRepoMemoryBranchName(entry)
 }
 
 func applyRepoMemoryIdentityFields(entry *RepoMemoryEntry, memoryMap map[string]any) (bool, bool) {

@@ -1,19 +1,23 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-// https://github.com/githubnext/cracktro/releases/tag/v0.1.2
-const REVISION = "9187a0baf41f510c198659695ad207a2a5bd2836";
-const SHA256 = "886efc1212ea5ff866d80420b0af143b92bef53c26663af3de55d111cb1bc44f";
+const RELEASE = "v0.1.15";
+const REVISION = "1da9a64540ebef1866870b50e7d237bbd6f7a42c";
+const SHA256 = "956de8e4b8e8007c135166859e31460ca41bc3f08456078dcc8387e76b1b288a";
 const ARCHIVE = `https://codeload.github.com/githubnext/cracktro/tar.gz/${REVISION}`;
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const require = createRequire(import.meta.url);
 const WORKFLOW_SKILL = join(ROOT, ".pi/skills/cracktro");
-const RUNTIME = ["runtime.js", "runtime.d.ts", "pdf.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"];
+const RUNTIME = ["runtime.js", "runtime.d.ts", "sim.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "fonts/Monaspace-LICENSE.txt", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"];
 const REQUIRED = [
   "SKILL.md",
   "LICENSE",
+  "release.mjs",
+  "sim.mjs",
   ...RUNTIME.map(file => `engine/${file}`),
   "build/integration.js",
   "build/slides.js",
@@ -66,12 +70,14 @@ export function refreshSkill() {
 }
 
 export function prepareCracktro(skill = ensureCracktro(), deck = join(ROOT, "docs/public/cracktro")) {
+  const { stampRuntime } = require(join(skill, "release.mjs"));
   for (const [source, target] of [...RUNTIME.map(file => [`engine/${file}`, file]), ["LICENSE", "cracktro-LICENSE.txt"]]) {
     const dest = join(deck, target);
     mkdirSync(dirname(dest), { recursive: true });
     const partial = `${dest}.${process.pid}-${randomBytes(6).toString("hex")}.partial`;
     try {
-      copyFileSync(join(skill, source), partial);
+      if (target === "runtime.js") writeFileSync(partial, stampRuntime(readFileSync(join(skill, source), "utf8"), RELEASE));
+      else copyFileSync(join(skill, source), partial);
       renameSync(partial, dest);
     } finally {
       rmSync(partial, { force: true });

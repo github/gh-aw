@@ -136,8 +136,8 @@ or fixed alerts. Even an empty snapshot can be stale; trusted processing
 refreshes the ledger. Report only that the plan was staged, not that workers
 ran, alerts were fixed, or the live queue is empty.
 
-This workflow only admits Work. The scheduled `work_queue_dispatch_code_scanning`
-job in `agentics-maintenance.yml` claims eligible Work in priority, then FIFO
+This workflow only admits Work. The scheduled `wq-code-scanning.yml`
+dispatcher workflow claims eligible Work in priority, then FIFO
 order, including Work returned to the pool for retry, and launches the
 compatible worker profile from the compiled policy. Do not select Work IDs,
 alerts, workers, revisions, or targets from a queue snapshot. This workflow's

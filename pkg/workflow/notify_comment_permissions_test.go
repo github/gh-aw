@@ -74,6 +74,96 @@ func TestConclusionJobDurationPermissions(t *testing.T) {
 	}
 }
 
+func TestIssueOnlyAddCommentPermissions(t *testing.T) {
+	disabled := false
+	for _, tt := range []struct {
+		name        string
+		on          string
+		target      string
+		wantPRReads bool
+	}{
+		{"reusable explicit issue", "on: workflow_call", "${{ inputs.issue_number }}", true},
+		{"issue event or reusable", "on:\n  issues:\n  workflow_call:", "triggering", true},
+		{"issue event", "on: issues", "triggering", false},
+		{"dispatch explicit issue", "on: workflow_dispatch", "123", false},
+		{"reusable unknown target", "on: workflow_call", "triggering", true},
+		{"reusable wildcard target", "on: workflow_call", "*", true},
+		{"pull request caller", "on: pull_request", "123", true},
+		{"issue or PR comment", "on: issue_comment", "123", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				On: tt.on,
+				SafeOutputs: &SafeOutputsConfig{
+					AddComments: &AddCommentsConfig{Target: tt.target, PullRequests: &disabled},
+				},
+			}
+			jobPerms, _ := safeOutputsJobPermissions(data)
+			appPerms := computePermissionsForSafeOutputs(data.SafeOutputs, true)
+			addPRLifecycleReadPermission(data, appPerms)
+			for name, perms := range map[string]*Permissions{
+				"safe outputs job": jobPerms,
+				"safe outputs app": appPerms,
+				"conclusion job":   computeConclusionJobPermissions(data),
+				"conclusion app":   conclusionSafeOutputAppPermissions(data),
+			} {
+				_, hasPR := perms.Get(PermissionPullRequests)
+				require.Equal(t, tt.wantPRReads, hasPR, name)
+				issues, ok := perms.Get(PermissionIssues)
+				require.True(t, ok, name)
+				require.Equal(t, PermissionWrite, issues, name)
+			}
+			conclusionPerms := computeConclusionJobPermissions(data)
+			for _, scope := range []PermissionScope{PermissionActions, PermissionChecks} {
+				level, ok := conclusionPerms.Get(scope)
+				require.True(t, ok)
+				require.Equal(t, PermissionRead, level, "independent reporting must retain its permissions")
+			}
+
+			data.SafeOutputs.CreatePullRequests = &CreatePullRequestsConfig{}
+			for _, perms := range []*Permissions{ComputePermissionsForSafeOutputs(data.SafeOutputs), computeConclusionJobPermissions(data)} {
+				level, ok := perms.Get(PermissionPullRequests)
+				require.True(t, ok)
+				require.Equal(t, PermissionWrite, level, "independent PR outputs must retain their permissions")
+			}
+		})
+	}
+}
+
+func TestIssueOnlyAddCommentBrokeredPROutput(t *testing.T) {
+	disabled := false
+	for _, withPROutput := range []bool{false, true} {
+		t.Run(strconv.FormatBool(withPROutput), func(t *testing.T) {
+			data := &WorkflowData{
+				On: "on: workflow_dispatch",
+				SafeOutputs: &SafeOutputsConfig{
+					TokenBroker: true,
+					AddComments: &AddCommentsConfig{Target: "123", PullRequests: &disabled},
+				},
+			}
+			if withPROutput {
+				data.SafeOutputs.ClosePullRequests = &ClosePullRequestsConfig{}
+			}
+
+			require.Equal(t, !withPROutput, addCommentHasKnownIssueTarget(data))
+			require.True(t, data.SafeOutputs.TokenBroker)
+			level, ok := computeConclusionJobPermissions(data).Get(PermissionPullRequests)
+			require.Equal(t, withPROutput, ok)
+			if ok {
+				require.Equal(t, PermissionRead, level)
+			}
+			compiler := NewCompiler()
+			env := map[string]string{}
+			compiler.addJobLevelSafeOutputConfig(env, data)
+			_, issueOnly := env["GH_AW_ISSUE_ONLY"]
+			require.Equal(t, !withPROutput, issueOnly)
+			steps, err := compiler.buildAgentFailureStep(data, "agent", "", "", false)
+			require.NoError(t, err)
+			require.Equal(t, !withPROutput, strings.Contains(strings.Join(steps, ""), "GH_AW_ISSUE_ONLY"))
+		})
+	}
+}
+
 func TestConclusionJobPermissionsIndependentOfAdmission(t *testing.T) {
 	for _, worker := range []bool{false, true} {
 		data := &WorkflowData{SafeOutputs: &SafeOutputsConfig{}}

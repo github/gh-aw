@@ -93,6 +93,9 @@ func safeOutputsJobPermissions(data *WorkflowData) (*Permissions, bool) {
 }
 
 func addPRLifecycleReadPermission(data *WorkflowData, permissions *Permissions) {
+	if addCommentHasKnownIssueTarget(data) {
+		return
+	}
 	if onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "workflow_call") {
 		if level, exists := permissions.Get(PermissionPullRequests); !exists || level == PermissionNone {
 			permissions.Set(PermissionPullRequests, PermissionRead)

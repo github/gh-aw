@@ -314,6 +314,112 @@ func TestSafeOutputsPRLifecyclePermissions(t *testing.T) {
 	}
 }
 
+func TestCompileIssueOnlyAddCommentAppPermissions(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		comment     string
+		extra       string
+		wantPR      bool
+		wantPRWrite bool
+		reusable    bool
+	}{
+		{"issue only", "    pull-requests: false\n", "", false, false, false},
+		{"issue only without reporting", "    pull-requests: false\n", "  report-issues: false\n", false, false, false},
+		{"per-handler issue app", "    pull-requests: false\n    github-app:\n      client-id: ${{ secrets.ISSUE_APP_ID }}\n      private-key: ${{ secrets.ISSUE_APP_KEY }}\n", "", false, false, false},
+		{"reusable explicit issue", "    pull-requests: false\n", "", true, false, true},
+		{"default PR comments", "", "", true, true, false},
+		{"explicit PR comments", "    pull-requests: true\n", "", true, true, false},
+		{"independent PR output", "    pull-requests: false\n", "  close-pull-request:\n", true, true, false},
+		{"independent staged PR output", "    pull-requests: false\n", "  close-pull-request:\n    staged: true\n", true, false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			trigger := "workflow_dispatch"
+			if tt.reusable {
+				trigger = "workflow_call"
+			}
+			lock := compileWorkflowAndReadLock(t, `---
+on:
+  `+trigger+`:
+    inputs:
+      issue_number:
+        type: string
+        required: true
+      issue_repository:
+        type: string
+        required: true
+permissions:
+  contents: read
+engine: copilot
+safe-outputs:
+  github-app:
+    client-id: ${{ secrets.REP_GITHUB_APP_ID }}
+    private-key: ${{ secrets.REP_GITHUB_APP_KEY }}
+    owner: example-org
+    repositories: [example-repo]
+  add-comment:
+    target: ${{ inputs.issue_number }}
+    target-repo: ${{ inputs.issue_repository }}
+`+tt.comment+tt.extra+`---
+
+Comment on the supplied issue.
+`)
+			var compiled struct {
+				Jobs map[string]struct {
+					Permissions map[string]string `yaml:"permissions"`
+					Env         map[string]string `yaml:"env"`
+					Steps       []struct {
+						ID   string            `yaml:"id"`
+						With map[string]any    `yaml:"with"`
+						Env  map[string]string `yaml:"env"`
+					} `yaml:"steps"`
+				} `yaml:"jobs"`
+			}
+			require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
+			for _, name := range []string{"safe_outputs", "conclusion"} {
+				job, ok := compiled.Jobs[name]
+				require.True(t, ok)
+				_, hasPR := job.Permissions["pull-requests"]
+				require.Equal(t, tt.wantPR, hasPR, name)
+				prLevel := "read"
+				if tt.wantPRWrite {
+					prLevel = "write"
+				}
+				if tt.wantPR {
+					require.Equal(t, prLevel, job.Permissions["pull-requests"], name)
+				}
+				minted := false
+				for _, step := range job.Steps {
+					if step.ID == "safe-outputs-app-token" || step.ID == "add-comment-app-token" {
+						minted = true
+						_, hasPR := step.With["permission-pull-requests"]
+						require.Equal(t, tt.wantPR, hasPR, name)
+						if tt.wantPR {
+							require.Equal(t, prLevel, step.With["permission-pull-requests"], name)
+						}
+						require.NotEmpty(t, step.With["permission-issues"], name)
+					}
+					if step.ID == "handle_agent_failure" {
+						require.Equal(t, !tt.wantPR, step.Env["GH_AW_ISSUE_ONLY"] == "true")
+					}
+				}
+				require.True(t, minted, name)
+			}
+			if tt.wantPR {
+				require.NotContains(t, compiled.Jobs["safe_outputs"].Env, "GH_AW_ISSUE_ONLY")
+			}
+			if !tt.wantPR {
+				for name, job := range compiled.Jobs {
+					require.NotContains(t, job.Permissions, "pull-requests", name)
+				}
+				require.Equal(t, "true", compiled.Jobs["safe_outputs"].Env["GH_AW_ISSUE_ONLY"])
+				require.Equal(t, "read", compiled.Jobs["conclusion"].Permissions["actions"])
+				require.Equal(t, "read", compiled.Jobs["conclusion"].Permissions["checks"])
+				require.NotContains(t, lock, "permission-pull-requests:")
+			}
+		})
+	}
+}
+
 // TestBuildConsolidatedSafeOutputsJob tests the main job builder function
 func TestBuildConsolidatedSafeOutputsJob(t *testing.T) {
 	tests := []struct {

@@ -75,9 +75,9 @@ Syntax examples (`SYN`), each from one workflow's lock file; the hashed values c
 | `daily on weekdays` | `11 14 * * 1-5` |
 | `daily around 10:00` | `22 10 * * *` |
 | `weekly on monday` | `22 3 * * 1` |
-| `every 7 days` (fixed) | `0 0 */7 * *` |
+| `every 7 days` | `53 20 */7 * *` |
 
-Re-derive one: `f=$(grep -lE '^\s+(schedule|- cron):\s*"?<source>"?\s*$' .github/workflows/*.md | head -1); grep -oE 'cron: "[^"]+"' "${f%.md}.lock.yml" | head -1`. Which forms scatter is in `pkg/parser/schedule_parser.go` (`FUZZY:` prefixes); only `every N days` and raw cron compile without one.
+Re-derive one: `f=$(grep -lE '^\s+(schedule|- cron):\s*"?<source>"?\s*$' .github/workflows/*.md | head -1); grep -oE 'cron: "[^"]+"' "${f%.md}.lock.yml" | head -1`. Which forms scatter is in `pkg/parser/schedule_parser.go` (`FUZZY:` prefixes); day, week and month intervals compile to `FUZZY:DAILY_INTERVAL`/`FUZZY:MONTHLY_INTERVAL`, so only a raw cron compiles without one. A `SYN` row flagged fixed (fourth element `1`) draws struck through; use it only for a raw cron copied from a lock file.
 
 A non-zero `at_00_01` or `on_quarter_minutes` means the selection picked up a non-fuzzy source or the algorithm changed: check before publishing.
 
@@ -97,6 +97,7 @@ cd docs && npx playwright test tests/talk.spec.ts
 ```
 
 - Screenshot after ~1.5 s (spike) and ~8 s (fuzzy). Check that the tallest hour count clears the band labels, that the minute legend clears the hour labels, and that the foot and caption do not collide.
+- Press Down for **Staggering cuts the queue**, a separate illustrative comparison (12 synthetic runs, four minutes each). Drag **Runner slots** or use its arrow keys to change capacity. Check the highlighted stop and queue message: at four slots, simultaneous arrivals peak at eight waiting and staggered arrivals do not queue; at three, both queue; at twelve, neither queues. Do not feed snapshot counts or observed cron times into this model.
 - Mona is the only person; no real names, issue or PR numbers, or URLs.
 - Stop the server afterwards.
 

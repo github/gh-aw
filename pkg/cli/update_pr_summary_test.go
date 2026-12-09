@@ -45,6 +45,7 @@ func TestUpdatePRPackageSnapshotTargetsIncludeInstalledDestinations(t *testing.T
 }
 
 func TestUpdatePRSummaryPins(t *testing.T) {
+	t.Parallel()
 	old := summaryLockPins([]byte(`{"entries":{
 		"actions/checkout@v3":{"repo":"actions/checkout","version":"v3","sha":"old-sha"},
 		"actions/checkout@v4":{"repo":"actions/checkout","version":"v4","sha":"old-v4"},
@@ -75,6 +76,7 @@ func TestUpdatePRSummaryPins(t *testing.T) {
 }
 
 func TestUpdatePRSummaryFullPinsAndNoTruncation(t *testing.T) {
+	t.Parallel()
 	old, next := make(map[string]updatePRPin), make(map[string]updatePRPin)
 	for i := range 40 {
 		key := fmt.Sprintf("v%d", i)
@@ -90,6 +92,7 @@ func TestUpdatePRSummaryFullPinsAndNoTruncation(t *testing.T) {
 }
 
 func TestUpdatePRSummaryYAMLPins(t *testing.T) {
+	t.Parallel()
 	template := `jobs:
   setup:
     steps:
@@ -114,6 +117,7 @@ func TestUpdatePRSummaryYAMLPins(t *testing.T) {
 }
 
 func TestUpdatePRSummaryCodeSpans(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ input, want string }{
 		{"", "—"},
 		{"<owner>&action", "`<owner>&action`"},
@@ -129,6 +133,7 @@ func TestUpdatePRSummaryCodeSpans(t *testing.T) {
 		{"line\r\nbreak\nnext\rend", "`line break next end`"},
 	} {
 		t.Run(tc.input, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tc.want, summaryCode(tc.input))
 		})
 	}
@@ -232,10 +237,12 @@ func TestUpdatePRSummaryUncachedWorkflowPins(t *testing.T) {
 }
 
 func TestUpdatePRSummaryWorkflowPins(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	oldSHA, newSHA := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	for _, name := range []string{"test.md", "test.lock.yml"} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			template := "jobs:\n  test:\n    steps:\n      - uses: owner/action@%s # %s\n"
 			if strings.HasSuffix(name, ".md") {
 				template = "---\n" + template + "---\nPrompt with uses: owner/not-an-action@v1.0.0\n"
@@ -326,6 +333,7 @@ func TestUpdatePRSummaryEngineArtifacts(t *testing.T) {
 }
 
 func TestUpdatePRSummaryReleaseLinks(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"dev", "main", "v1", "v1.2.3-4-gabc123", "deadbeef", ""} {
 		assert.Empty(t, summaryReleaseLink("github/gh-aw", version))
 	}
@@ -392,6 +400,7 @@ func TestUpdatePRSummarySnapshotsActualRunChanges(t *testing.T) {
 }
 
 func TestUpdatePRSummaryMetadataOnlyArtifacts(t *testing.T) {
+	t.Parallel()
 	summary := &updatePRSummary{before: map[string]updatePRFile{}}
 	body := summary.render("upgrade", map[string]updatePRFile{
 		".github/agents/generated.md": {metadataOnly: true},
@@ -400,6 +409,7 @@ func TestUpdatePRSummaryMetadataOnlyArtifacts(t *testing.T) {
 }
 
 func TestUpdatePRSummaryCodemodsOnlyApplied(t *testing.T) {
+	t.Parallel()
 	summary := &updatePRSummary{before: map[string]updatePRFile{}}
 	summary.recordFix("workflow.md", []string{"Actual migration", "Actual migration"})
 	body := summary.render("upgrade", map[string]updatePRFile{})
@@ -410,6 +420,7 @@ func TestUpdatePRSummaryCodemodsOnlyApplied(t *testing.T) {
 }
 
 func TestUpdatePRSummaryLargeRepositoryFitsPRBody(t *testing.T) {
+	t.Parallel()
 	summary := &updatePRSummary{before: make(map[string]updatePRFile)}
 	after := make(map[string]updatePRFile)
 	for i := range 344 {
@@ -523,6 +534,7 @@ func TestUpdateUpgradePRMessageFlagsForwarded(t *testing.T) {
 }
 
 func TestUpgradeRelaunchPRMessageControls(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		args []string
@@ -540,6 +552,7 @@ func TestUpgradeRelaunchPRMessageControls(t *testing.T) {
 		{"after flag terminator", []string{"upgrade", "--", "--pr-message=bad\narg"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			assert.Equal(t, tc.want, validUpgradeRelaunchArgs(tc.args))
 		})
 	}

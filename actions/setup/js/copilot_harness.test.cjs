@@ -6284,9 +6284,11 @@ process.stdout.write("done\\n");`
   });
 
   it("SDK mode selects mixed-family automatic children, binds provider/endpoint/effort in SDK config, and publishes provenance", async () => {
+    const reflect = selectorReflect();
+    reflect.endpoints.find(endpoint => endpoint.provider === "copilot").model_metadata = ["gpt-5.6-luna", "claude-haiku-4.5"].map(id => ({ id, capabilities: { supports: { vision: true } } }));
     const run = await runHarness({
       sdk: true,
-      reflect: selectorReflect(),
+      reflect,
       env: { COPILOT_MODEL: "claude-sonnet-5.5" },
       inlineAgents: {
         "reviewer.agent.md": autoAgent,
@@ -6313,8 +6315,8 @@ process.stdout.write("done\\n");`
     );
     expect(session.inference.models).toEqual(
       expect.arrayContaining([
-        { id: "gpt-5.6-luna", provider: "copilot-responses" },
-        { id: "claude-haiku-4.5", provider: "copilot-completions" },
+        { id: "gpt-5.6-luna", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
+        { id: "claude-haiku-4.5", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
       ])
     );
     const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));
@@ -6384,9 +6386,11 @@ process.stdout.write("done\\n");`
   });
 
   it("SDK mode binds a dual-endpoint automatic child without making a sibling bare pin ambiguous", async () => {
+    const reflect = selectorReflect();
+    reflect.endpoints.find(endpoint => endpoint.provider === "copilot").model_metadata = [{ id: "gpt-5.3-codex", capabilities: { supports: { vision: true } } }];
     const run = await runHarness({
       sdk: true,
-      reflect: selectorReflect(),
+      reflect,
       env: { COPILOT_MODEL: "claude-sonnet-5.5" },
       inlineAgents: {
         // Alphabetical order: auto-child runs before z-pinned, so deferred model-entry binding is exercised.
@@ -6402,8 +6406,8 @@ process.stdout.write("done\\n");`
     const session = await captureHarnessSDKSession(run);
     expect(session.inference.models).toEqual(
       expect.arrayContaining([
-        { id: "gpt-5.3-codex", provider: "copilot-responses" },
-        { id: "gpt-5.3-codex", provider: "copilot-completions" },
+        { id: "gpt-5.3-codex", provider: "copilot-responses", capabilities: { supports: { vision: true } } },
+        { id: "gpt-5.3-codex", provider: "copilot-completions", capabilities: { supports: { vision: true } } },
       ])
     );
     const byName = Object.fromEntries(session.agents.definitions.map(agent => [agent.name, agent]));
@@ -6571,7 +6575,7 @@ process.stdout.write("done\\n");`
       ],
       models: [
         { id: "gpt-5.4", provider: "copilot-responses" },
-        { id: "gpt-5.3-codex", provider: "copilot-completions-1" },
+        { id: "gpt-5.3-codex", provider: "copilot-completions-1", capabilities: { supports: { vision: true } } },
       ],
     };
     const multiReflect = {
@@ -6591,7 +6595,26 @@ process.stdout.write("done\\n");`
       logger: () => {},
     });
     expect(resolutions[0].model).toBe("copilot-responses-1/gpt-5.3-codex");
-    expect(providerConfig.models).toContainEqual({ id: "gpt-5.3-codex", provider: "copilot-responses-1" });
+    expect(providerConfig.models).toContainEqual({
+      id: "gpt-5.3-codex",
+      provider: "copilot-responses-1",
+      capabilities: { supports: { vision: true } },
+    });
+
+    const noVisionConfig = {
+      ...providerConfig,
+      models: [{ id: "gpt-5.3-codex", provider: "copilot-completions-1" }],
+    };
+    await resolveCopilotSubagentModels({
+      agents: [{ name: "reviewer", model: "auto", declared: true }],
+      reflectData: multiReflect,
+      providerConfig: noVisionConfig,
+      modelsJson: { providers: { "github-copilot": { models: { "gpt-5.3-codex": { capabilities: { supports: { vision: true } } } } } } },
+      fetchSelectModel: vi.fn(async () => Response.json(selected("gpt-5.3-codex", "medium", "/responses"))),
+      env,
+      logger: () => {},
+    });
+    expect(noVisionConfig.models).toContainEqual({ id: "gpt-5.3-codex", provider: "copilot-responses-1" });
 
     // Unlisted model across two distinct endpoints is ambiguous and fails closed.
     await expect(
@@ -6896,10 +6919,37 @@ describe("Copilot non-routed AWF POST /select-model and unlisted-pin recovery ha
       requestedModel: "retired-model",
       reflectData: recoveryReflect,
       refetchReflectData: async () => recoveryReflect,
+      modelsJson: { providers: { "github-copilot": { models: { "retired-model": { capabilities: { supports: { vision: true } } } } } } },
       logger: () => {},
     });
     expect(handedOff.model).toBe("copilot-completions/retired-model");
-    expect(handedOff.models).toContainEqual({ id: "retired-model", provider: "copilot-completions" });
+    expect(handedOff.models).toContainEqual({
+      id: "retired-model",
+      provider: "copilot-completions",
+      capabilities: { supports: { vision: true } },
+    });
+    const unknownHandoff = await resolveCopilotSDKMultiProvider({
+      configuredModel: "retired-model-utility",
+      requestedModel: "retired-model-utility",
+      reflectData: recoveryReflect,
+      refetchReflectData: async () => recoveryReflect,
+      modelsJson: { providers: { "github-copilot": { models: { "retired-model": { capabilities: { supports: { vision: true } } } } } } },
+      logger: () => {},
+    });
+    expect(unknownHandoff.models).toContainEqual({ id: "retired-model-utility", provider: "copilot-completions" });
+    const conflictingReflect = {
+      ...recoveryReflect,
+      endpoints: [{ ...recoveryReflect.endpoints[0], model_metadata: [{ id: "retired-model", capabilities: { supports: { vision: false } } }] }],
+    };
+    const conflictingHandoff = await resolveCopilotSDKMultiProvider({
+      configuredModel: "retired-model",
+      requestedModel: "retired-model",
+      reflectData: conflictingReflect,
+      refetchReflectData: async () => conflictingReflect,
+      modelsJson: { providers: { "github-copilot": { models: { "retired-model": { capabilities: { supports: { vision: true } } } } } } },
+      logger: () => {},
+    });
+    expect(conflictingHandoff.models).toContainEqual({ id: "retired-model", provider: "copilot-completions" });
 
     // Unlisted native OpenAI pin with explicit wireApi carries wireApi into the SDK provider entry.
     const openaiReflect = {
@@ -6918,6 +6968,21 @@ describe("Copilot non-routed AWF POST /select-model and unlisted-pin recovery ha
     });
     expect(openaiHandoff.model).toBe("openai/retired-openai-model");
     expect(openaiHandoff.providers).toContainEqual(expect.objectContaining({ name: "openai", wireApi: "responses" }));
+    expect(openaiHandoff.models).toContainEqual({ id: "retired-openai-model", provider: "openai" });
+
+    const anthropicReflect = {
+      models_fetch_complete: true,
+      endpoints: [{ provider: "anthropic", configured: true, models_url: "http://api-proxy:10001/v1/models", models: ["claude-sonnet-4.6"] }],
+      model_fallback_effective: { anthropic: { enabled: true, excludeEngines: [], suppressed: false } },
+    };
+    const anthropicHandoff = await resolveCopilotSDKMultiProvider({
+      configuredModel: "anthropic/retired-model",
+      requestedModel: "anthropic/retired-model",
+      reflectData: anthropicReflect,
+      refetchReflectData: async () => anthropicReflect,
+      logger: () => {},
+    });
+    expect(anthropicHandoff.models).toContainEqual({ id: "retired-model", provider: "anthropic" });
 
     // Without explicit wireApi, unlisted native OpenAI pin infers wireApi from its own catalog metadata
     // instead of inheriting completions from an unrelated model (gpt-4o) in /reflect.

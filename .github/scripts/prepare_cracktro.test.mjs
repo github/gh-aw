@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { runInNewContext } from "node:vm";
 import { ensureCracktro, prepareCracktro, stageRelease } from "./prepare_cracktro.mjs";
@@ -50,17 +50,54 @@ test("a failed upgrade preserves the old release and a retry publishes the new o
   assert.equal(readFileSync(join(b, "runtime.js"), "utf8"), "second");
 });
 
-test("the deck gets same-origin release assets without copying skill files or replacing site fonts", t => {
+test("the deck gets same-origin release assets without copying skill files or replacing site fonts", async t => {
   const deck = temporaryDirectory(t);
   const skill = ensureCracktro();
   prepareCracktro(skill, deck);
-  for (const file of ["runtime.js", "runtime.d.ts", "pdf.js", "fonts/MonaspaceNeonVF.woff", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"]) {
+  const { runtimeRelease } = await import(pathToFileURL(join(skill, "release.mjs")).href);
+  const layout = readFileSync(new URL("../cracktro.md", import.meta.url), "utf8");
+  assert.deepEqual(runtimeRelease(readFileSync(join(deck, "runtime.js"), "utf8")), { repo: "githubnext/cracktro", tag: /^release: (.+)$/m.exec(layout)[1] });
+  for (const file of ["runtime.d.ts", "sim.js", "pdf.js", "debug.js", "diagnose.js", "fonts/MonaspaceNeonVF.woff", "assets/avatars/mona.jpg", "assets/avatars/ducky.jpg"]) {
     assert.deepEqual(readFileSync(join(deck, file)), readFileSync(join(skill, "engine", file)), file);
   }
   assert.deepEqual(readFileSync(join(deck, "cracktro-LICENSE.txt")), readFileSync(join(skill, "LICENSE")));
   assert.ok(!existsSync(join(deck, "fonts/MonaSansVF.woff2")));
   assert.ok(existsSync(new URL("../../docs/public/fonts/MonaSansVF.woff2", import.meta.url)));
   assert.ok(!existsSync(join(deck, "SKILL.md")));
+});
+
+test("Fuzzy schedules compares identical workloads under different arrival patterns and capacities", { timeout: 5000 }, async t => {
+  const { CracktroSim, nodeWorker } = await import(pathToFileURL(join(ensureCracktro(), "sim.mjs")).href);
+  const model = fileURLToPath(new URL("../../docs/public/cracktro/sim/fuzzy-schedules.js", import.meta.url));
+  const sim = CracktroSim.create({ name: "runners", worker: nodeWorker(model) });
+  t.after(() => sim.close());
+  const snapshot = slots =>
+    new Promise(resolve => {
+      const off = sim.subscribe(s => {
+        if (s.inputs?.slots !== slots) return;
+        off();
+        resolve(s.state);
+      });
+    });
+
+  const initial = snapshot(4);
+  await sim.ready;
+  const baseline = await initial;
+  assert.deepEqual(baseline.fixed.slice(0, 9), [8, 8, 8, 8, 4, 4, 4, 4, 0], "completed runs free slots before queued runs start");
+  assert.equal(Math.max(...baseline.staggered), 0);
+
+  const fewer = snapshot(3);
+  await sim.input({ slots: 3 });
+  const constrained = await fewer;
+  assert.equal(Math.max(...constrained.fixed), 9);
+  assert.equal(Math.max(...constrained.staggered), 3);
+  assert.equal(constrained.fixed.at(-1), 0);
+  assert.equal(constrained.staggered.at(-1), 0);
+
+  const enough = snapshot(12);
+  await sim.input({ slots: 12 });
+  const unconstrained = await enough;
+  assert.equal(Math.max(...unconstrained.fixed, ...unconstrained.staggered), 0);
 });
 
 test("the upstream metadata integration builds the host's reading view, captions and slide index", async t => {

@@ -584,42 +584,73 @@ Shared workflow component.
 	}
 }
 
-func TestCompileDirectoryWorkQueueScheduleConflictsAreFatal(t *testing.T) {
+func TestCompileDirectoryWorkQueueDispatcherFailuresAreFatal(t *testing.T) {
 	for _, strict := range []bool{false, true} {
-		for name, pools := range map[string]string{
-			"maintenance": `{"default":{"frequency":"37 0 * * *"}}`,
-			"pools":       `{"a":{"frequency":"0 1 * * *"},"b":{"frequency":"0 * * * *"}}`,
-		} {
-			t.Run(name+"/strict="+strconv.FormatBool(strict), func(t *testing.T) {
-				root := t.TempDir()
-				t.Chdir(root)
-				workflowsDir := filepath.Join(root, ".github", "workflows")
-				if err := os.MkdirAll(workflowsDir, 0755); err != nil {
-					t.Fatal(err)
-				}
-				config := `{"work_queue":{"pools":` + pools + `}}`
-				if err := os.WriteFile(filepath.Join(workflowsDir, "aw.json"), []byte(config), 0644); err != nil {
-					t.Fatal(err)
-				}
-				maintenancePath := filepath.Join(workflowsDir, "agentics-maintenance.yml")
-				const stale = "previous maintenance workflow\n"
-				if err := os.WriteFile(maintenancePath, []byte(stale), 0644); err != nil {
-					t.Fatal(err)
-				}
-				data := &workflow.WorkflowData{
-					Name: "worker", WorkflowID: "worker",
-					Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
-					WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
-				}
-				err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{Strict: strict}, ".github/workflows", root, 0, 0)
-				if !errors.Is(err, workflow.ErrWorkQueueDispatchSchedule) {
-					t.Fatalf("expected fatal dispatcher schedule error, got %v", err)
-				}
-				content, readErr := os.ReadFile(maintenancePath)
-				if readErr != nil || string(content) != stale {
-					t.Fatalf("failed compile changed previous maintenance workflow: %q, %v", content, readErr)
-				}
-			})
-		}
+		t.Run("strict="+strconv.FormatBool(strict), func(t *testing.T) {
+			root := t.TempDir()
+			t.Chdir(root)
+			workflowsDir := filepath.Join(root, ".github", "workflows")
+			if err := os.MkdirAll(workflowsDir, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(workflowsDir, "aw.json"), []byte(`{"work_queue":{"pools":{"reports":{"frequency":"daily"}}}}`), 0644); err != nil {
+				t.Fatal(err)
+			}
+			foreignPath := filepath.Join(workflowsDir, "wq-reports.yml")
+			const foreign = "name: hand-written\n"
+			if err := os.WriteFile(foreignPath, []byte(foreign), 0644); err != nil {
+				t.Fatal(err)
+			}
+			data := &workflow.WorkflowData{
+				Name: "worker", WorkflowID: "worker",
+				Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
+				WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
+			}
+			err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{Strict: strict}, ".github/workflows", root, 0, 0)
+			if !errors.Is(err, workflow.ErrWorkQueueDispatcherWorkflow) {
+				t.Fatalf("expected fatal dispatcher workflow error, got %v", err)
+			}
+			content, readErr := os.ReadFile(foreignPath)
+			if readErr != nil || string(content) != foreign {
+				t.Fatalf("failed compile changed the hand-written workflow: %q, %v", content, readErr)
+			}
+			if _, statErr := os.Stat(filepath.Join(workflowsDir, "wq-default.yml")); !os.IsNotExist(statErr) {
+				t.Fatalf("failed compile wrote another dispatcher workflow: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestCompileDirectoryKeepsWorkQueueDispatchersAfterCompileErrors(t *testing.T) {
+	root := t.TempDir()
+	t.Chdir(root)
+	workflowsDir := filepath.Join(root, ".github", "workflows")
+	if err := os.MkdirAll(workflowsDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workflowsDir, "aw.json"), []byte(`{"work_queue":{"pools":{"reports":{"frequency":"daily"}}}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	data := &workflow.WorkflowData{
+		Name: "worker", WorkflowID: "worker",
+		Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
+		WorkQueuePolicy: &workflow.WorkQueuePolicyConfig{PolicyJSON: `{"version":5}`},
+	}
+	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), []*workflow.WorkflowData{data}, CompileConfig{}, ".github/workflows", root, 1, 0); err != nil {
+		t.Fatal(err)
+	}
+	dispatcher := filepath.Join(workflowsDir, "wq-reports.yml")
+	generated, err := os.ReadFile(dispatcher)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The only queue participant failed to compile, so no policy reaches post-processing.
+	if err := runPostProcessingForDirectory(context.Background(), workflow.NewCompiler(), nil, CompileConfig{}, ".github/workflows", root, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(dispatcher)
+	if err != nil || string(content) != string(generated) {
+		t.Fatalf("a failed compile changed or deleted the dispatcher workflow: %v", err)
 	}
 }

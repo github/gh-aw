@@ -145,6 +145,16 @@ Literal versions, including compiler defaults, are checked during compilation: C
 
 If metadata is unavailable or invalid, compilation continues with one warning per release per compiler instance asking for manual release-age validation before running. Offline authorization verification and in-memory editor compilation do not fetch or cache metadata and use the same warning behavior. Recompiling in a new compiler process retries failed lookups.
 
+The warning identifies the selected version, metadata endpoint, and lookup failure; it is not a cooldown violation. Dry-run validation still fails on this warning. For `engine: pi`, the compiler-pinned default is checked even without `engine.version`. Pi publication timestamps come from the full JSON metadata for `@earendil-works/pi-coding-agent`; npm's abbreviated install metadata omits them. For example, verify the reported `1.6.0` release with:
+
+```bash
+curl --fail --silent --show-error --header 'Accept: application/json' \
+  'https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent' |
+  jq -r '.time["1.6.0"]'
+```
+
+Use the version named in the diagnostic and compare its timestamp with every applicable cooldown. Restore access to the reported endpoint, or set `engine.version` to a literal release with a verified timestamp old enough for the cooldown, then recompile. Pinning alone does not repair unavailable metadata; do not disable cooldown to hide a lookup failure.
+
 Claude, Codex, Pi, Gemini, and behavior-defined npm installs pass the age to npm via `NPM_CONFIG_MIN_RELEASE_AGE`, including microVM staging. npm enforces it with its built-in `min-release-age` setting, so runtime overrides need npm **11.10.0 or later**.
 
 Copilot literal releases do not repeat the release-age lookup at runtime. This avoids using an enterprise-scoped runner token for public release-age metadata. **Tradeoff:** when the compile-time lookup cannot complete (network failure, or offline, editor, or wasm compilation), the compiler only warns and the literal release installs with no runtime cooldown check, so verify the release age manually. Dynamic versions (Actions expressions or release tags such as `latest`) retain the runtime cooldown before cache activation or download; missing or invalid metadata fails installation. The installer's reviewed default-version exemption still applies to dynamic resolutions. Checksum verification and pin requirements are unchanged.

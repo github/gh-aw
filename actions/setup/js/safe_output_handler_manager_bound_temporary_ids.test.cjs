@@ -74,6 +74,49 @@ describe("protected executors read temporary IDs from the bound snapshot", () =>
     expect(temporaryIdMap.aw_draft).toEqual({ draftItemId: "item-1" });
   });
 
+  it.each([false, true])("publishes a reused draft handle for an ID-only follow-up (deferred first: %s)", async deferredFirst => {
+    const projectUrl = "https://github.com/orgs/org/projects/1";
+    const updates = [];
+    const graphql = vi.fn(async (query, variables) => {
+      if (query.includes("repository(owner:")) return { repository: { id: "repo-1", owner: { id: "org-1", __typename: "Organization" } } };
+      if (query.includes("viewer")) return { viewer: { login: "project-bot" } };
+      if (query.includes("projectV2(number:")) {
+        return { organization: { projectV2: { id: "project-1", number: 1, title: "Test Project", url: projectUrl, owner: { __typename: "Organization", login: "org" } } } };
+      }
+      if (query.includes("items(")) {
+        return { node: { items: { nodes: [{ id: "item-1", content: { __typename: "DraftIssue", id: "draft-1", title: "Sprint plan" } }], pageInfo: { hasNextPage: false } } } };
+      }
+      if (query.includes("fields(")) {
+        return { node: { fields: { nodes: [{ id: "field-notes", name: "Notes", dataType: "TEXT" }], pageInfo: { hasNextPage: false } } } };
+      }
+      if (query.includes("updateProjectV2ItemFieldValue")) {
+        updates.push({ itemId: variables.itemId, value: variables.value });
+        return { updateProjectV2ItemFieldValue: { projectV2Item: { id: variables.itemId } } };
+      }
+      throw new Error(`Unexpected GraphQL query: ${query}`);
+    });
+    vi.stubGlobal("github", { rest: {}, graphql });
+    const authorize = allowWith(() => {});
+    const handlers = await loadHandlers({ update_project: { authorization: requirement, max: 2 } });
+    const reuse = { type: "update_project", project: projectUrl, content_type: "draft_issue", draft_title: "Sprint plan", temporary_id: "aw_plan1", fields: { Notes: "first" } };
+    const followUp = { type: "update_project", project: projectUrl, content_type: "draft_issue", draft_issue_id: "aw_plan1", fields: { Notes: "second" } };
+
+    const { results, temporaryIdMap } = await processMessages(handlers, deferredFirst ? [followUp, reuse] : [reuse, followUp]);
+
+    expect(results).toHaveLength(2);
+    expect(results).toMatchObject([
+      { success: true, authorization: { state: "allowed" } },
+      { success: true, authorization: { state: "allowed" } },
+    ]);
+    expect(authorize).toHaveBeenCalledTimes(2);
+    expect(temporaryIdMap.aw_plan1).toEqual({ draftItemId: "item-1" });
+    expect(updates).toEqual([
+      { itemId: "item-1", value: { text: "first" } },
+      { itemId: "item-1", value: { text: "second" } },
+    ]);
+    expect(graphql.mock.calls.some(([query]) => query.includes("addProjectV2DraftIssue"))).toBe(false);
+  });
+
   it("refreshes a reused add_comment handler cache from each invocation's bound snapshot", async () => {
     const entry = { repo: "org/repo", number: 42 };
     vi.spyOn(createIssueModule, "main").mockResolvedValue(async () => ({ success: true, temporaryId: "aw_target", temporaryIdEntry: entry }));

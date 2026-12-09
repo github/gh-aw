@@ -17,7 +17,7 @@ schema, gating, set-computation, staged-mode, and error invariants.
 | `rl-002-allowlist-enforcement.yaml` | Non-empty allowlists enforce matches while empty allowlists permit any non-blocked label | RL-002, T-RL-021b, T-RL-022b, T-RL-025 |
 | `rl-003-blocklist-ordering.yaml` | Blocklist evaluation occurs before allowlist evaluation (security boundary) | RL-003, T-RL-023–T-RL-024 |
 | `rl-004-error-categories.yaml` | Each §7.1 error category has one owning stage and a defined result | `SCHEMA_INVALID`, `MAX_EXCEEDED`, `TARGET_UNRESOLVABLE`, `REPO_NOT_ALLOWED`, `LABEL_BLOCKED`, `LABEL_NOT_ALLOWED`, `GATE_REQUIRED_LABELS`, `GATE_TITLE_PREFIX`, `LABEL_UPDATE_FAILED`, `RATE_LIMIT_EXHAUSTED` |
-| _Direct test (no standalone fixture file)_ | Empty mutation response fails add-presence verification (`TestFormalTransitionEdge_EmptyResponseLabels`) | RL-057, RL-058 |
+| _Direct test (no standalone fixture file)_ | Empty verified label state fails add-presence verification (`TestFormalTransitionEdge_EmptyResponseLabels`) | RL-057, RL-058 |
 | _Direct test (no standalone fixture file)_ | Self-transition is denied unless explicitly listed (`TestFormalTransitionEdge_SelfTransitionRejectedWhenNotListed`) | Transition invariants (Q2, Q4) |
 | _Direct test (no standalone fixture file)_ | Duplicate transition entries are idempotent (`TestFormalTransitionEdge_DuplicateTransitionEntriesIdempotent`) | Transition invariants (Q2) |
 
@@ -35,7 +35,7 @@ schema, gating, set-computation, staged-mode, and error invariants.
   - label changes target only the requested labels and preserve unrelated concurrent additions;
   - staged mode reports success with `staged=true` and no write side effects;
   - hard GraphQL failures return `success=false` with non-nil error;
-  - post-mutation response verification enforces RL-057/RL-058/RL-059 predicates.
+  - post-mutation label-state predicates enforce RL-057/RL-058/RL-059; the JavaScript handler tests cover the verification read and its retry behavior.
 
 Evaluation order is modeled as: blocked check → allowlist check → gates
 (required-labels/title-prefix) → staged/execute branch.
@@ -92,7 +92,7 @@ remain accepted integration-level gaps; see the evidence index below.
 | P12 — RequiredLabelsGate | `TestFormalRequiredLabelsGate` | All required labels present → proceed; missing → skip |
 | P13 — TitlePrefixGate | `TestFormalTitlePrefixGate` | Matching prefix → proceed; non-matching → skip |
 | P14 — AddDeduplication | `TestFormalAddDeduplication` | label_to_add appears exactly once in output |
-| P15 — HardErrorOnLabelMutationFail | `TestFormalHardErrorOnRESTFail` | Mutation failure yields success=false, non-nil error |
+| P15 — HardErrorOnPreWriteReadFail | `actions/setup/js/replace_label.test.cjs` (`T-RL-046c`) | Production handler's pre-write REST reread fails: success=false, error logged and returned, no skip or mutation |
 | RL-009 — Common validation config | `TestFormalReplaceLabelRL009_CommonValidationConfig` | Shared validation-config output includes the configured replace-label entry |
 | RL-011 — Max expression | `TestFormalReplaceLabelRL011_MaxExpressionPreservedForRuntime` | Expression is accepted during compilation and preserved for GitHub Actions |
 | RL-014 — Repository format | `actions/setup/js/repo_helpers.test.cjs` (`parseRepoSlug`) | Runtime tests reject slugs without exactly one slash or with an empty owner/repository |
@@ -103,13 +103,13 @@ remain accepted integration-level gaps; see the evidence index below.
 | Q9 — TransitionConfigShape (single) | `TestFormalTransitionConfigShape` | `LabelTransition` unmarshals `from`/`to` YAML keys correctly |
 | Q9 — TransitionConfigShape (list) | `TestFormalTransitionConfigListShape` | `ReplaceLabelConfig.AllowedTransitions` parses a YAML list of transitions |
 | Q5 — PostMutationAddPresent | `TestFormalPostSetLabelsAddPresent` | `label_to_add` found in mutation response ⇒ success |
-| Q6 — PostMutationRemoveAbsent | `TestFormalPostSetLabelsRemoveAbsent` | `label_to_remove` still present in response ⇒ failure |
+| Q6 — PostMutationRemoveAbsent | `TestFormalPostSetLabelsRemoveAbsent` | `label_to_remove` still present in verified state ⇒ failure |
 | Q7 — PartialSuccessRejected | `TestFormalPartialSuccessRejected` | Table-driven: missing add / stale remove / both-satisfied cases |
 | Q8 — PartialSuccessNoNewErrorCode | `TestFormalPartialSuccessNoNewErrorCode` | Rejected outcome keeps the standard `{success:false, error}` shape, no new error-code field |
 | Edge: Exact glob no-wildcard | `TestFormalGlobExactNoWildcard` | Exact pattern `bug` does not match `bug-fix` |
 | Edge: Alias fields | `TestFormalItemNumberAliases` | issue_number/pr_number/pull_number resolve correctly |
 | Edge: Cross-repo restriction | `TestFormalCrossRepoRestriction` | repo not in allowed-repos is rejected |
-| Edge: empty response labels | `TestFormalTransitionEdge_EmptyResponseLabels` | Empty mutation response array fails the add-presence check |
+| Edge: empty response labels | `TestFormalTransitionEdge_EmptyResponseLabels` | Empty verified label array fails the add-presence check |
 | Edge: self-transition not implicit | `TestFormalTransitionEdge_SelfTransitionRejectedWhenNotListed` | `from == to` is not implicitly allowed unless explicitly listed |
 | Edge: duplicate transition entries | `TestFormalTransitionEdge_DuplicateTransitionEntriesIdempotent` | Duplicate entries in the list don't change the allow/deny decision |
 
@@ -207,7 +207,7 @@ accepted gap below has a rationale.
 | RL-012 | T-RL-012 | `TestFormalReplaceLabelP3_DefaultMaxFive` |
 | RL-013 | T-RL-070–072 | `TestFormalCrossRepoRestriction` |
 | RL-014 | T-RL-073 | `actions/setup/js/repo_helpers.test.cjs` (`parseRepoSlug`) checks valid and malformed identifiers against the runtime helper. |
-| RL-015 | T-RL-070–072 | `TestFormalCrossRepoRestriction` |
+| RL-015 | T-RL-070–072 | `replace_label.test.cjs`: “warning-only skips enforce the count gate and repository allowlist” exercises production allowlist rejection. RL-015 governs repository authorization, not REST errors; see RL-046a below. |
 | RL-016 | T-RL-014–018 | `TestFormalReplaceLabelP15_TargetModeEnforcement` |
 | RL-017 | T-RL-019 | `T-RL-019 rejects when no item number is available` |
 | RL-018 | T-RL-014–015 | `TestFormalReplaceLabelP15_TargetModeEnforcement` |
@@ -235,12 +235,12 @@ accepted gap below has a rationale.
 | RL-043 | T-RL-056 | `github_api_helpers.test.cjs` simulates an unrelated label being added between state read and targeted mutations. The two requested mutations are not transactional; partial application remains possible on failure. |
 | RL-044 | `replace_label.test.cjs`: warning-only assertions cover missing fields, count limit, target/repository rejection, blocked/allowlist validation, and required-label/title gates. | Each soft-skip path asserts warning output and no `core.error()`. |
 | RL-045 | `replace_label.test.cjs`: target errors, retry exhaustion, GraphQL failure, and postcondition failures assert hard-error logging. | `core.error()` is asserted for each hard-error category exercised by the handler. |
-| RL-046 | T-RL-052 | `TestFormalHardErrorOnRESTFail`; JS GraphQL mutation failure test |
-| RL-046a | T-RL-046a | Asserts one mutation attempt, failure, and `core.error()`. |
+| RL-046 | T-RL-052 | JS GraphQL mutation failure test |
+| RL-046a | T-RL-046a, T-RL-046c | `replace_label.test.cjs` covers REST mutation failure and a failing pre-write reread; the latter asserts a hard error without skip or mutation. |
 | RL-046b | T-RL-046b | Covers retry success for 5xx/transport timeout. |
 | RL-048 | T-RL-054 | `T-RL-054 retries rate-limit response` (403 and 429) |
-| RL-057 | T-RL-057 | `TestFormalPostSetLabelsAddPresent`, `TestFormalPostSetLabelsRemoveAbsent` |
-| RL-058 | T-RL-058 | `TestFormalPartialSuccessRejected` |
+| RL-057 | T-RL-057 | `TestFormalPostSetLabelsAddPresent`, `TestFormalPostSetLabelsRemoveAbsent`; JS stale-response and verification-retry tests |
+| RL-058 | T-RL-058 | `TestFormalPartialSuccessRejected`; JS persistent-mismatch and failed-verification tests |
 | RL-059 | T-RL-059 | `TestFormalPartialSuccessNoNewErrorCode` |
 | RL-049 | T-RL-020–025 | `TestFormalBlocklistOrdering`; JS allow/blocklist tests |
 | RL-049a | T-RL-026 | `T-RL-026 rechecks blocklist state before mutation`; `TestFormalBlockedLabelAddedViaReplaceLabelMidBlocklistChange_NoWriteAPI` |

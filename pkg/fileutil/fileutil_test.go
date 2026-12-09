@@ -699,4 +699,25 @@ func TestExtractFileFromTar(t *testing.T) {
 		require.Error(t, err, "ExtractFileFromTar should return error for corrupted archive")
 		assert.Nil(t, got, "Result should be nil for corrupted archive")
 	})
+
+	t.Run("entry declaring more than the extraction limit is rejected", func(t *testing.T) {
+		t.Parallel()
+		// Write only the header: the entry must be refused from its declared size,
+		// before any data is read or buffered.
+		var buf bytes.Buffer
+		tw := tar.NewWriter(&buf)
+		hdr := &tar.Header{
+			Name: "huge.bin",
+			Mode: 0600,
+			Size: maxExtractedTarEntryBytes + 1,
+		}
+		if err := tw.WriteHeader(hdr); err != nil {
+			t.Fatalf("WriteHeader: %v", err)
+		}
+
+		got, err := ExtractFileFromTar(buf.Bytes(), "huge.bin")
+		require.Error(t, err, "ExtractFileFromTar should reject an entry whose declared size exceeds the limit")
+		require.ErrorContains(t, err, "extraction limit", "Error should explain the size limit")
+		assert.Nil(t, got, "Result should be nil when the entry is rejected")
+	})
 }

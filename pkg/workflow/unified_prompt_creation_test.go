@@ -974,7 +974,7 @@ tools:
   github:
   cache-memory:
   repo-memory:
-    branch-name: memory
+    branch-name: memory/test
 safe-outputs:
   create-issue:
 ---

@@ -115,7 +115,7 @@ func quoteYAMLActionPin(actionPin string) (string, error) {
 func writeMaintenanceCloseExpiredJobYAML(b *strings.Builder, opts buildMaintenanceWorkflowYAMLOptions, setupActionRef, jobName, permissionLine, stepName, scriptName string) {
 	b.WriteString(`  ` + jobName + `:
     name: ` + stepName + `
-    if: ${{ ` + RenderCondition(opts.scheduledCondition(buildNotForkAndScheduleOnly())) + ` }}
+    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Closing expired resources requires write access to this resource type only.
     permissions:
@@ -154,10 +154,10 @@ func buildMaintenanceCleanupStaleSteeringIssuesJob(opts buildMaintenanceWorkflow
 	b.WriteString(`
   cleanup-stale-steering-issues:
     name: Cleanup stale steering issues
-    if: ${{ ` + RenderCondition(opts.scheduledCondition(BuildAnd(
+    if: ${{ ` + RenderCondition(BuildAnd(
 		buildNotForkCondition(),
 		BuildEventTypeEquals("schedule"),
-	))) + ` }}
+	)) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Reading workflow runs and closing issues requires these permissions.
     permissions:
@@ -190,7 +190,7 @@ func buildMaintenanceCleanupCacheJob(opts buildMaintenanceWorkflowYAMLOptions, s
 	b.WriteString(`
   cleanup-cache-memory:
     name: Cleanup cache memory
-    if: ${{ ` + RenderCondition(opts.scheduledCondition(buildNotForkAndScheduleOnlyOrOperation("clean_cache_memories"))) + ` }}
+    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnlyOrOperation("clean_cache_memories")) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Removing obsolete Actions caches requires actions: write.
     permissions:
@@ -742,7 +742,7 @@ func buildMaintenanceCompileWorkflowsJob(ctx context.Context, opts buildMaintena
 	b.WriteString(`
   compile-workflows:
     name: Compile workflows
-    if: ${{ ` + RenderCondition(opts.scheduledCondition(buildNotForkAndScheduled())) + ` }}
+    if: ${{ ` + RenderCondition(buildNotForkAndScheduled()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     concurrency:
       group: ${{ github.workflow }}-compile-workflows-${{ github.repository }}
@@ -786,7 +786,7 @@ func buildMaintenanceSecretValidationJob(opts buildMaintenanceWorkflowYAMLOption
 	b.WriteString(`
   secret-validation:
     name: Validate secrets
-    if: ${{ ` + RenderCondition(opts.scheduledCondition(buildNotForkAndScheduleOnly())) + ` }}
+    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     # Read repository scripts to check configured integration secrets without write access.
     permissions:

@@ -19,6 +19,7 @@
 // Generation:
 //   - generateDependabotManifestsWrapper() - Generate Dependabot manifests
 //   - generateMaintenanceWorkflowWrapper() - Generate maintenance workflow
+//   - generateWorkQueueDispatcherWorkflowsWrapper() - Generate wq-<pool>.yml dispatcher workflows
 //
 // Cleanup:
 //   - purgeOrphanedLockFiles() - Remove orphaned .lock.yml files
@@ -36,7 +37,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -105,7 +105,7 @@ func generateMaintenanceWorkflowWrapper(
 		RepoSlug:         compiler.GetRepositorySlug(),
 		NoLogo:           noLogo,
 	}); err != nil {
-		if strict || errors.Is(err, workflow.ErrWorkQueueDispatchSchedule) {
+		if strict {
 			return fmt.Errorf("failed to generate maintenance workflow: %w", err)
 		}
 		// Non-strict mode: just report as warning
@@ -113,6 +113,33 @@ func generateMaintenanceWorkflowWrapper(
 	}
 
 	return nil
+}
+
+// generateWorkQueueDispatcherWorkflowsWrapper generates one wq-<pool>.yml dispatcher workflow
+// per work queue pool. Its failures are fatal even when non-strict, since a pool would
+// otherwise silently stop dispatching. An unreadable aw.json leaves existing dispatcher
+// workflows untouched rather than regenerating them from defaults.
+func generateWorkQueueDispatcherWorkflowsWrapper(ctx context.Context, compiler *workflow.Compiler, workflowDataList []*workflow.WorkflowData, workflowsDir string, gitRoot string, strict bool, noLogo bool, requireSelfHosted bool) error {
+	compilePostProcessingLog.Print("Generating work queue dispatcher workflows")
+	repoConfig, err := workflow.LoadRepoConfig(gitRoot)
+	if err != nil {
+		if strict {
+			return fmt.Errorf("failed to load repo config for work queue dispatcher workflows: %w", err)
+		}
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("Skipping work queue dispatcher workflows: failed to load repo config: %v", err)))
+		return nil
+	}
+	return workflow.GenerateWorkQueueDispatcherWorkflows(ctx, workflow.GenerateWorkQueueDispatcherWorkflowsOptions{
+		WorkflowDataList:         workflowDataList,
+		WorkflowDir:              workflowsDir,
+		Version:                  compiler.GetVersion(),
+		ActionMode:               compiler.GetActionMode(),
+		ActionTag:                compiler.GetActionTag(),
+		RepoConfig:               repoConfig,
+		RepoSlug:                 compiler.GetRepositorySlug(),
+		NoLogo:                   noLogo,
+		RequireSelfHostedRunners: requireSelfHosted,
+	})
 }
 
 func generateWorkQueueEventWorkflowWrapper(ctx context.Context, workflowDataList []*workflow.WorkflowData, workflowsDir string, gitRoot string, strict bool, noLogo bool) error {

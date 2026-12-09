@@ -151,6 +151,9 @@ func addJobLevelCommandMetadata(envVars map[string]string, data *WorkflowData) {
 }
 
 func (c *Compiler) addJobLevelSafeOutputConfig(envVars map[string]string, data *WorkflowData) {
+	if addCommentHasKnownIssueTarget(data) {
+		envVars["GH_AW_ISSUE_ONLY"] = `"true"`
+	}
 	// Add safe output job environment variables (staged/target repo)
 	if data.SafeOutputs != nil {
 		if value := resolveSafeOutputsStagedValue(c.trialMode, data.SafeOutputs.Staged); value != nil {

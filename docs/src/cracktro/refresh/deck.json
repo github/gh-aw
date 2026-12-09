@@ -3,15 +3,20 @@
   "motifs": [],
   "bands": [
     {
+      "id": "title",
+      "arc": "Introduce Markdown-defined coding agents in GitHub Actions and the guardrails that keep teams in control.",
+      "solo": true,
+      "slides": ["github-agentic-workflows"],
+      "transitions": []
+    },
+    {
       "id": "process",
       "arc": "Scheduled issue hand-offs evolve into direct pull requests, then a self-correcting documentation loop reveals where a human still needs to step in.",
       "slides": ["daily-improvers", "docs-that-heal"],
       "layoutRepeats": {
         "Swimlane hand-off loop": "Legacy pair: both slides were authored before band layout diversity was enforced; the improvers lanes hand off between agents, the docs loop heals itself. Rework one when either slide is next refreshed."
       },
-      "transitions": [
-        "From scheduled findings handed off as issues to documentation that learns from the updater: the next question is where automation needs a human."
-      ]
+      "transitions": ["From scheduled findings handed off as issues to documentation that learns from the updater: the next question is where automation needs a human."]
     },
     {
       "id": "security",
@@ -23,9 +28,14 @@
       "id": "continuous-improvement",
       "arc": "Small daily changes can merge reliably; the next question is whether the work is actually used.",
       "slides": ["instrument-debug-repeat", "delight"],
-      "transitions": [
-        "From instrumentation that merges but goes unread to a helper that lands fixes by shrinking the task: the hand-off itself becomes the measure."
-      ]
+      "transitions": ["From instrumentation that merges but goes unread to a helper that lands fixes by shrinking the task: the hand-off itself becomes the measure."]
+    },
+    {
+      "id": "finale",
+      "arc": "Close the talk on GitHub Agentic Workflows.",
+      "solo": true,
+      "slides": ["finale"],
+      "transitions": []
     }
   ]
 }
