@@ -26581,8 +26581,8 @@ model-routing:
 
   # Use observe to record each eligible run's model, effort, outcome and cost
   # without changing the router's pick, or true to enable live routing learning on
-  # eligible runs. Requires a routed main agent on Copilot, Claude or Codex. Set
-  # false to override an import or repository default without disabling routing.
+  # eligible runs. Requires a routed main agent on Copilot, Claude, Codex, or Pi.
+  # Set false to override an import or repository default without disabling routing.
   # (optional)
   learning: "observe"
 
