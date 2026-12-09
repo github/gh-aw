@@ -21,6 +21,13 @@ function isProtectedFirewallPath(source, paths) {
   return typeof source === "string" && paths.includes(source.replace(/\\/g, "/"));
 }
 
+/** @param {unknown} source @param {readonly string[]} paths */
+function warningAffectsFirewallPaths(source, paths) {
+  if (typeof source !== "string" || !source.trim()) return true;
+  const normalized = source.replace(/\\/g, "/").replace(/\/+$/, "");
+  return paths.some(file => file === normalized || file.startsWith(`${normalized}/`));
+}
+
 module.exports = {
   PROTECTED_RECEIPT_PATHS: protectedPaths("adaptive-selection.jsonl"),
   PROTECTED_MODEL_ROUTING_LOG_PATHS: protectedPaths("model-routing.jsonl"),
@@ -28,4 +35,5 @@ module.exports = {
   // Artifact lookup retains the legacy candidate and its original precedence.
   TOKEN_USAGE_ARTIFACT_PATHS: Object.freeze([PROXY_TOKEN_USAGE_PATH, "sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl", AUDIT_TOKEN_USAGE_PATH]),
   isProtectedFirewallPath,
+  warningAffectsFirewallPaths,
 };

@@ -824,6 +824,13 @@ async function selectModelFromAWF(options) {
     logger(`model selector: provider=${unsupportedProvider} is not supported by AWF /select-model; falling back to compatibility path`);
     return { status: "unsupported_provider", provider: unsupportedProvider };
   }
+  const rawSelectionSource = payload?.selection_source;
+  if (rawSelectionSource !== undefined && rawSelectionSource !== null && rawSelectionSource !== "tier_fallback" && rawSelectionSource !== "router") {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid selection_source ${JSON.stringify(rawSelectionSource)} for ${options.engine}.`);
+  }
+  if (rawSelectionSource === "router") {
+    selectionSource = "router";
+  }
   if (status === "no_eligible_candidate") {
     const provider = typeof payload.provider === "string" ? payload.provider : constraints.provider;
     logger(`model selector: engine=${options.engine} role=${role} provider=${provider} returned terminal no_eligible_candidate`);
@@ -841,14 +848,6 @@ async function selectModelFromAWF(options) {
     logger(`model selector: unexpected status '${status}' from POST /select-model`);
     recordOutcome({ resolved_model: null, provider: constraints.provider || null, status: "failed", cause: "catalog_unavailable" });
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: constraints.provider });
-  }
-
-  const rawSelectionSource = payload.selection_source;
-  if (rawSelectionSource !== undefined && rawSelectionSource !== null && rawSelectionSource !== "tier_fallback" && rawSelectionSource !== "router") {
-    rejectSelection("catalog_unavailable", `AWF returned an invalid selection_source ${JSON.stringify(rawSelectionSource)} for ${options.engine}.`);
-  }
-  if (rawSelectionSource === "router") {
-    selectionSource = "router";
   }
 
   const wireModel = typeof payload.wire_model === "string" ? payload.wire_model.trim() : "";
@@ -1045,6 +1044,8 @@ async function selectSubagentModelFromAWF(options) {
 
   /** @type {Parameters<typeof recordModelResolution>[0] | undefined} */
   let pendingRecord;
+  /** @type {Parameters<typeof recordModelResolution>[0]["selection_source"]} */
+  let lastSelectionSource;
   const publish = (/** @type {"resolved" | "failed"} */ status) => {
     if (pendingRecord?.status !== status) return false;
     const record = pendingRecord;
@@ -1065,7 +1066,7 @@ async function selectSubagentModelFromAWF(options) {
       provider: canonicalProviderName(baseRequest.provider) || null,
       status: "failed",
       cause,
-      selection_source: pendingRecord?.selection_source ?? "tier_fallback",
+      selection_source: lastSelectionSource ?? "tier_fallback",
     };
     publish("failed");
     const error = new ModelAliasResolutionError(auto.configuredModel, cause, { provider: baseRequest.provider });
@@ -1080,6 +1081,7 @@ async function selectSubagentModelFromAWF(options) {
       ...overrides,
       record: record => {
         pendingRecord = record;
+        lastSelectionSource = record.selection_source;
       },
     });
   };

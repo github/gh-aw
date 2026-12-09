@@ -277,6 +277,16 @@ describe("push_routing_history evidence", () => {
       provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 99 },
     };
     expect(sessionEvidence([...baseEvents, protectedFirewallSelection], dynamicDeclaration).actualPair).toBeUndefined();
+    const missingProvider = baseEvents.map(event =>
+      event.type === "firewall.model_routing" && event.data.stage === "request" && event.data.requestedModel === "claude-haiku-4.5" ? { ...event, data: { ...event.data, provider: undefined } } : event
+    );
+    expect(sessionEvidence([...missingProvider, protectedFirewallSelection], dynamicDeclaration).actualPair).toBeUndefined();
+    const incomplete = {
+      type: "session.collection_warning",
+      data: { path: protectedFirewallSelection.provenance.path, code: "invalid_jsonl" },
+      provenance: { component: "collector", phase: "conclusion" },
+    };
+    expect(sessionEvidence([...baseEvents, protectedFirewallSelection, incomplete], dynamicDeclaration).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
 
     // Provider mismatch does not excuse a request made on a different provider.
     const wrongProviderSelection = {

@@ -531,6 +531,8 @@ describe("routing.observation in the unified session", () => {
         unattributedRequests: 0,
         complete: true,
       });
+      fs.appendFileSync(path.join(distinctRoot, PROXY_LOGS, "model-routing.jsonl"), "{truncated\n");
+      expect(collect(distinctRoot).find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({ complete: false });
 
       // 2. Same-model dynamically bound sub-agent retains strict overlap semantics: verdict stays
       //    success on clean as_selected traffic, while baseline repricing stays strictly conservative.

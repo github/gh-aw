@@ -988,6 +988,7 @@ describe("AWF POST /select-model tier selector core", () => {
 
       // Rejecting a router-backed selection preserves selection_source="router" on the failed record.
       fs.unlinkSync(recordPath);
+      let retry = false;
       const subagentHandle = await selectSubagentModelFromAWF({
         engine: "copilot",
         role: "helper",
@@ -998,20 +999,25 @@ describe("AWF POST /select-model tier selector core", () => {
         fetchImpl: async () => /** @type {any} */ ({
           ok: true,
           status: 200,
-          json: async () => ({
-            status: "selected",
-            provider: "copilot",
-            wire_model: "claude-haiku-5.5",
-            endpoint: "/chat/completions",
-            effort: null,
-            tier: "lightweight",
-            selection_source: "router",
-          }),
+          json: async () =>
+            retry
+              ? { status: "unsupported_provider", provider: "copilot" }
+              : {
+                  status: "selected",
+                  provider: "copilot",
+                  wire_model: "claude-haiku-5.5",
+                  endpoint: "/chat/completions",
+                  effort: null,
+                  tier: "lightweight",
+                  selection_source: "router",
+                },
         }),
       });
       expect(subagentHandle.status).toBe("selected");
       if (subagentHandle.status === "selected") {
         expect(subagentHandle.selection.selection_source).toBe("router");
+        retry = true;
+        expect((await subagentHandle.select()).status).toBe("unsupported_provider");
         subagentHandle.recordFailure("unsupported_endpoint", "rejected by harness");
       }
       expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
@@ -1026,6 +1032,20 @@ describe("AWF POST /select-model tier selector core", () => {
           selection_source: "router",
         },
       ]);
+
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectModelFromAWF({
+          engine: "copilot",
+          role: "helper",
+          configuredModel: "auto",
+          provider: "copilot",
+          reflectData,
+          env,
+          fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot", selection_source: "router" }) }),
+        })
+      ).rejects.toMatchObject({ cause: "no_eligible_candidate" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ status: "failed", selection_source: "router" }]);
 
       // Invalid selection_source fails closed with catalog_unavailable.
       fs.unlinkSync(recordPath);

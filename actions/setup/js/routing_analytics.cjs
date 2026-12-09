@@ -13,12 +13,12 @@ const path = require("path");
 const { computeInferenceAIC, findModelPricing } = require("./model_costs.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { canonicalProviderName, reflectProviderAliases } = require("./provider_names.cjs");
+const { isValidAWFWireModel } = require("./awf_model_routing.cjs");
 const { loadModelAliasMap, resolveConfiguredCopilotModel } = require("./resolve_model_alias.cjs");
 
 /** Model IDs, aliases and policy patterns, such as `github-copilot/*haiku*`. */
 const MODEL_IDENTIFIER = /^[A-Za-z0-9*][A-Za-z0-9._:/*@+-]{0,127}$/;
 /** Concrete wire model IDs without wildcard globs. */
-const CONCRETE_MODEL_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,127}$/;
 /** Host-staged sub-agent role identifier (matches model.resolution role pattern; excludes reserved `main`). */
 const SUBAGENT_ROLE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9 ._:@/-]{0,127}$/;
 // Module-private map so JSON-parsed aw_info.sub_agent_models can never forge a protected binding.
@@ -306,16 +306,16 @@ function resolveDeclaredSubAgentModels(declarations, protectedSelections) {
     const role = record.role;
     const rawProvider =
       typeof record.selected_provider === "string" && record.selected_provider.trim() ? record.selected_provider : typeof record.selectedProvider === "string" && record.selectedProvider.trim() ? record.selectedProvider : record.provider;
-    const provider = canonicalProviderName(rawProvider);
+    const provider = typeof rawProvider === "string" ? canonicalProviderName(rawProvider) : "";
     const rawModel = typeof record.wire_model === "string" && record.wire_model.trim() ? record.wire_model.trim() : typeof record.wireModel === "string" && record.wireModel.trim() ? record.wireModel.trim() : "";
     const rawSource = record.selection_source ?? record.selectionSource;
     const validSource = rawSource === "router" || rawSource === "tier_fallback";
-    if (!provider || !CONCRETE_MODEL_IDENTIFIER.test(rawModel) || !validSource) {
+    if (!provider || !isValidAWFWireModel(rawModel) || !validSource) {
       byRole.set(role, null);
       continue;
     }
     const bareModel = stripMatchingProviderPrefix(rawModel, provider);
-    if (!bareModel || !CONCRETE_MODEL_IDENTIFIER.test(bareModel)) {
+    if (!isValidAWFWireModel(bareModel)) {
       byRole.set(role, null);
       continue;
     }
