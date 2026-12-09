@@ -42,7 +42,7 @@ const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { getMcpRateLimitHint, getRpcRateLimitHint } = require("./mcp_rate_limit.cjs");
 const { redactWebhookPayloads } = require("./webhook_context.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
-const { isErrorIdentifier, normalizeEngineHarness } = require("./routing_analytics.cjs");
+const { isErrorIdentifier, isModelIdentifier, normalizeEngineHarness } = require("./routing_analytics.cjs");
 const { projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
@@ -813,6 +813,35 @@ function sanitizeModelRoutingFallbackFields(target) {
   if (Object.hasOwn(target, "fallbackTier") && target.fallbackTier !== null && !FALLBACK_TIERS.has(target.fallbackTier)) delete target.fallbackTier;
 }
 
+const REQUEST_MODEL_FALLBACK_FIELDS = {
+  model: ["model"],
+  fromModel: ["fromModel", "from_model"],
+  requestedModel: ["requestedModel", "requested_model"],
+  provider: ["provider"],
+  reason: ["reason"],
+};
+
+/**
+ * Project AWF's per-request `model_fallback` object to safe identifier-only metadata.
+ * Preserves an empty object when any non-array object is supplied so malformed subfields
+ * never erase the structured fallback signal for downstream conflict checks.
+ * @param {unknown} value
+ * @returns {import("./types/unified_session").RequestModelFallback | undefined}
+ */
+function normalizeRequestModelFallback(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = selectFields(value, REQUEST_MODEL_FALLBACK_FIELDS);
+  /** @type {import("./types/unified_session").RequestModelFallback} */
+  const projected = {};
+  for (const key of /** @type {const} */ ["model", "fromModel", "requestedModel"]) {
+    if (isModelIdentifier(raw[key])) projected[key] = raw[key];
+  }
+  for (const key of /** @type {const} */ ["provider", "reason"]) {
+    if (isErrorIdentifier(raw[key])) projected[key] = raw[key];
+  }
+  return projected;
+}
+
 /**
  * Sanitize firewall.routing_learning receipt fields in place to match unified-session.schema.json.
  * @param {Record<string, any>} data
@@ -990,6 +1019,12 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     }
     if (Object.hasOwn(data, "errorSource") && !ERROR_SOURCES.has(data.errorSource)) delete data.errorSource;
     sanitizeModelRoutingFallbackFields(data);
+  }
+  if (event.type === "firewall.model_routing" || event.type === "firewall.token_usage") {
+    // Prefer whichever alias carries an object so a malformed sibling (e.g. model_fallback: null) cannot hide fallback evidence.
+    const rawFallback = source.modelFallback && typeof source.modelFallback === "object" && !Array.isArray(source.modelFallback) ? source.modelFallback : source.model_fallback;
+    const fallback = normalizeRequestModelFallback(rawFallback);
+    if (fallback !== undefined) data.modelFallback = fallback;
   }
   if (event.type === "firewall.routing_learning") sanitizeRoutingLearningFields(data);
   if (event.type === "firewall.upstream_error") {

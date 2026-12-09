@@ -309,7 +309,7 @@ opaque because its essential fields are not defined by this specification.
 | Graders and evals | Grader IDs/names, sources, enabled flags, bounds, values, units, statuses, decisions, thresholds, errors, severity, and diagnostic messages. Manifest/result versions, run ID/attempt and counts, implementation ID/version/digest, and metric ID/value pairs are retained when supplied. Eval ID, answer, model, error, run ID, and experiment assignments are retained. No grader scripts, opaque diagnostics, or eval questions. |
 | Runtime accounting | Provider, model, request ID, status, AIC, cumulative/checkpoint AIC, premium requests, duration, and normalized `usage`; overlapping reports stay separate. Detection and eval usage reports resolve per-observation AIC from known model pricing only when explicit AIC is unavailable; unknown pricing leaves AIC absent, while explicit zero and checkpoints remain authoritative. |
 | Execution, detection, workflow | Observed outcomes, exit code, duration/start/end, detection job result/conclusion/categorical reason and verdict flags, engine ID, requested model, trigger type, workflow/repository/run ID, and available gh-aw, AWF, MCPG, and agent versions. No detector transcript or free-form reasons. |
-| Model routing | `firewall.model_routing` retains its stage, purpose, provider, labels, selection, selection provenance (`selectionSource`, `fallbackReason`, `fallbackTier`), endpoint, router, request, outcome, and deviation fields, plus AWF's ranked choices, pool counts, request endpoints, telemetry availability, HTTP status, and failure phase when supplied. `firewall.routing_learning` retains the AWF host's routing-learning selection receipt (`adaptive-selection.jsonl`, event `adaptive_selection`): version, workflow, run identity, generation, mode, scope, role, `exploreAllowed`, selected/ordinary/would pairs, incumbent before/after, measured or estimated decision costs, concurrency turn/in-flight/capacity fields, and reason. `workflow.info` includes the observed `model`, `requestedModel`, and a compact `modelRouting` object with the same optional selection provenance fields. `model_routing.outcome` records the harness's status, wire model, effective and selected endpoints, effort, applied effort, and failure code. |
+| Model routing | `firewall.model_routing` retains its stage, purpose, provider, labels, selection, selection provenance (`selectionSource`, `fallbackReason`, `fallbackTier`), endpoint, router, request, outcome, deviation, and per-request `modelFallback` fields, plus AWF's ranked choices, pool counts, request endpoints, telemetry availability, HTTP status, and failure phase when supplied. `firewall.routing_learning` retains the AWF host's routing-learning selection receipt (`adaptive-selection.jsonl`, event `adaptive_selection`): version, workflow, run identity, generation, mode, scope, role, `exploreAllowed`, selected/ordinary/would pairs, incumbent before/after, measured or estimated decision costs, concurrency turn/in-flight/capacity fields, and reason. `workflow.info` includes the observed `model`, `requestedModel`, and a compact `modelRouting` object with the same optional selection provenance fields. `model_routing.outcome` records the harness's status, wire model, effective and selected endpoints, effort, applied effort, and failure code. |
 | Triggering GitHub event | `workflow.info.githubEvent` projects the activation event from runner-owned `aw_info.json.github_event`, an allowlisted identifier view computed while the event payload is available: `name`, `action`, `sender`, `schedule`, `before`/`after` SHAs, and numbers, IDs, URLs, SHAs, and refs for `issue`, `pullRequest`, `discussion`, `comment`, `review`, `workflowRun`, and `release`. `dispatch` records the `repository_dispatch` event type, sorted `workflow_dispatch` input or `client_payload` key names (never values, excluding `aw_context`), and whether `aw_context` was supplied. `callerMetadata` projects caller-supplied claims (event types, repository, run, workflow, item, comment, actor) from shape-validated `aw_context`; these values are not authenticated or verified identity. `webhook` records the webhook-gateway event, unique delivery IDs, and resolved affected items, never delivery payloads. Titles, bodies, and input values are never retained. Strings are bounded and control-free, URLs must be credential- and query-free HTTP(S), SHAs must be hexadecimal, and invalid or unknown fields are dropped. |
 | Caller context and episode lineage | `workflow.info.awContext` retains the supplied `aw_context` object from runner-owned `aw_info.json.context`, including original keys and nested work-queue data. For webhook batches, it retains unique affected items and delivery IDs but omits each delivery's raw `payload`; those bodies remain in runner-owned context files. Text and Markdown summaries display the log-safe context as compact JSON alongside the workflow metadata, subject to existing output-size limits. Registered secrets are redacted during artifact serialization and summary rendering. `workflow.info.episode` additionally projects supplied canonical lineage and parent repository, run, attempt, workflow, call identity, and event type; `episode.parentRunId` and `githubEvent.callerMetadata.runId` both reflect the caller-supplied `aw_context.run_id` claim, which is not independently verified against the current runner event. |
 | Skills | Activation inventory records installed skill name, relative source, scope, and SHA-256 content digest, without skill descriptions or content. Exact-name and cross-scope collisions retain names, kinds, and source identifiers: current sources are workspace-relative paths, while overwritten frontmatter installations use ordinal identifiers such as `frontmatter-1`. Observed engine invocations retain the selected skill name, path, source, trigger, model, and turn when supplied; a declared or installed skill is not proof of invocation. |
@@ -1165,7 +1165,12 @@ source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
 `subagent`, or `routing_classification`), `agentName`, `callerSource`, `path`,
 `xInitiator`, `requestId`,
 `status`, `durationMs`, `aic`, `totalAic`, `premiumRequests`, `steering`,
-`steeringDelivery`, and `usage`. `steering` is the AWF notice delivered on that
+`steeringDelivery`, and `usage`. `firewall.token_usage` additionally exposes
+`modelFallback`, AWF's per-request `model_fallback` object projected to
+identifier-only metadata (`model`, `fromModel`, `requestedModel`, `provider`,
+`reason`); malformed subfields are dropped while retaining `{}` whenever AWF
+supplied an object so fallback presence is never erased. `steering` is the AWF
+notice delivered on that
 request, retaining only its `type` (`ai_credit`, `timeout`, or `token`) and
 `threshold` (80, 90, 95, or 99); unrecognized values are dropped. AWF writes it
 at most once per threshold per run. `steeringDelivery` is AWF's
@@ -1280,6 +1285,7 @@ accepting each snake_case source spelling and its camelCase equivalent:
 | `unavailable` | `unavailable` | Request-telemetry dimensions AWF did not observe, such as `model` and `effort`. It is not a list of unavailable models. |
 | `status` | `status` | Observed HTTP status, independent of `outcome`. |
 | `phase` | `phase` | AWF failure phase, such as `primary` or `bootstrap`; distinct from the provenance phase. |
+| `modelFallback` | `model_fallback` | Identifier-only projection (`model`, `fromModel`, `requestedModel`, `provider`, `reason`) of AWF's per-request model-recovery object; retains `{}` whenever AWF supplied an object even if all subfields are malformed. |
 
 The collector MUST NOT sort, deduplicate, truncate, or otherwise reorder ranked
 choices, and MUST NOT infer counts from their length. Absent fields MUST remain
@@ -1430,8 +1436,10 @@ does not need to distinguish the main agent from a sub-agent that used the same
 pair. At least one agent request must be recorded as `routed: as_selected`.
 The verdict excludes classifier requests but also considers request records
 without usage. Missing, un-ID'd, or conflicting request evidence is unattributed.
-A request marked `as_selected` is also unattributed when AWF records model
-recovery or its usage identifies a different model or provider.
+A request marked `as_selected` is also unattributed when AWF records per-request
+model fallback (`model_fallback` / `modelFallback`) on either the routing or
+usage record, or when the routing and usage records disagree on `provider`;
+requested and echoed response model names are not string-compared.
 A `routed: deviated` request matching no declared sub-agent is a pair mismatch.
 A deviation matching a declaration that also matches the selected model is
 unattributed: it could be effort drift on the same model or model drift within
@@ -3164,6 +3172,11 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.19.3 - Draft (2026-12-09)
+
+- Projected AWF's per-request `model_fallback` object to identifier-only `modelFallback` on `firewall.model_routing` and `firewall.token_usage` events, and updated T-UAS-094 so usage conflict checks rely on AWF's structured fallback and `provider` fields instead of comparing raw requested and echoed response model names.
+- Retained serialization-format version 1.
 
 ### Version 2.19.2 - Draft (2026-12-08)
 

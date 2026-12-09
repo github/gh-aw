@@ -355,16 +355,21 @@ describe("push_routing_history evidence", () => {
     expect(evidenceWithRoute({ outcome: "completed", routed: "deviated", requestedModel: "sub-model" })).toEqual({ credits: null, model_credits: null, tokens: [100, 0, 0, 20, null] });
   });
 
-  it("keeps total spend but not selected-pair costs when a priced request has ambiguous or fallback routing", () => {
+  it("keeps total spend but not selected-pair costs when a priced request has ambiguous or fallback routing, while accepting echoed model-name formatting", () => {
     const firewall = (type, data) => ({ type, data, provenance: { component: "firewall", phase: "agent" } });
-    const selected = { stage: "request", routed: "as_selected", provider: "copilot", requestedModel: "model-a" };
+    const selected = { stage: "request", routed: "as_selected", provider: "anthropic", requestedModel: "claude-haiku-5.5" };
     const route = (requestId, data = {}) => firewall("firewall.model_routing", { ...selected, requestId, ...data });
-    const usage = requestId => firewall("firewall.token_usage", { requestId, provider: "copilot", model: "model-a", aic: 1, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } });
+    const usage = (requestId, data = {}) =>
+      firewall("firewall.token_usage", { requestId, provider: "anthropic", model: "claude-haiku-5-5", aic: 1, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 }, ...data });
     const events = [route("clean"), usage("clean"), usage("uncertain")];
     const cost = (...routes) => sessionEvidence([...events, ...routes]).cost;
     const unknownSelected = { credits: 2, model_credits: null, tokens: null };
+    expect(cost(route("uncertain"))).toEqual({ credits: 2, model_credits: 2, tokens: [200, 0, 0, 40, null] });
     expect(cost(route("uncertain"), route("uncertain", { requestedEffort: "low" }))).toEqual(unknownSelected);
-    expect(cost(route("uncertain", { model_fallback: { model: "model-b" } }))).toEqual(unknownSelected);
+    expect(cost(route("uncertain", { model_fallback: { model: "claude-haiku-4.5" } }))).toEqual(unknownSelected);
+    expect(cost(route("uncertain", { modelFallback: { model: "claude-haiku-4.5" } }))).toEqual(unknownSelected);
+    expect(sessionEvidence([route("clean"), usage("clean", { modelFallback: { model: "claude-haiku-4.5" } })]).cost).toEqual({ credits: 1, model_credits: null, tokens: null });
+    expect(sessionEvidence([route("clean"), usage("clean", { provider: "openai" })]).cost).toEqual({ credits: 1, model_credits: null, tokens: null });
   });
 });
 
@@ -2156,7 +2161,9 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(overlappingSummary(events, [{ ...request, data: { ...request.data, requestedEffort: "low" } }])).toContain("actual: unknown");
     expect(overlappingSummary([selection, { ...request, data: { ...request.data, status: 400, errorSource: "awf" } }, usage, receipt, verdict])).toContain("actual: unknown");
     expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, status: 429 } }])).toContain("actual: unknown");
-    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, model: "model-b", status: 200 } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, model: "model-b", status: 200 } }])).toContain("actual: `github-copilot/model-a@high`");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, modelFallback: { model: "model-b", reason: "model_not_supported" }, status: 200 } }])).toContain("actual: unknown");
+    expect(overlappingSummary([selection, { ...request, data: { ...request.data, modelFallback: { model: "model-b", reason: "model_not_supported" } } }, usage, receipt, verdict])).toContain("actual: unknown");
     expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, provider: "anthropic", status: 200 } }])).toContain("actual: unknown");
 
     // Rejects spoofed receipt from agent-writable sandbox/firewall-audit-logs and displays actual pair & bill on pair_mismatch with empty costs.

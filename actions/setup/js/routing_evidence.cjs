@@ -3,7 +3,7 @@
 
 const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
-const { attributeRequest, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
+const { attributeRequest, hasModelFallback, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS } = require("./routing_firewall_paths.cjs");
 const { isRecord } = require("./routing_history_contract.cjs");
 
@@ -307,7 +307,7 @@ function runCost(usage, routes, routing) {
     if (route.stage !== "request" || route.purpose === CLASSIFIER_PURPOSE || classifier.has(id)) continue;
     const missing = route.outcome === "completed" && !seen.has(id);
     if (missing) missingUsage = true;
-    if (route.routed === "as_selected" && (missing || !routes.get(id) || isRecord(route.model_fallback))) incompleteSelectedEvidence = true;
+    if (route.routed === "as_selected" && (missing || !routes.get(id) || hasModelFallback(route))) incompleteSelectedEvidence = true;
   }
   const hasSelectedCost = selected > 0 && !incompleteSelectedEvidence;
   const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
