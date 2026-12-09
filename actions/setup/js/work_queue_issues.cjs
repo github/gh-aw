@@ -238,8 +238,8 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
         creator: current.workCreators.get(work.work_id),
       };
     };
-    /** @param {any} work */
-    const cardBody = work => [...issueBody(work, viewOf(work), config), ...workQueueFooter(context)];
+    /** @param {any} work @param {import("./work_queue_issue_messages.cjs").CardView} view */
+    const cardBody = (work, view) => [...issueBody(work, view, config), ...workQueueFooter(context)];
     /** Work whose card this run already wrote. @type {Set<string>} */
     const written = new Set();
 
@@ -251,7 +251,8 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           const id = await localRepoId();
           let issue = marked.get(work.work_id);
           if (!issue) {
-            issue = await createIssue(githubClient, repo, { title: issueTitle(work, config), body: cardBody(work), labels: projectPool(work.pool) ? [config.label, poolLabel(work.pool)] : [config.label], workflowName });
+            const view = viewOf(work);
+            issue = await createIssue(githubClient, repo, { title: issueTitle(work, view, config), body: cardBody(work, view), labels: projectPool(work.pool) ? [config.label, poolLabel(work.pool)] : [config.label], workflowName });
             result.created++;
             written.add(work.work_id);
           }
@@ -280,7 +281,8 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
           /** @type {any} */
           let closed;
           if (card) {
-            closed = await updateIssue(githubClient, repo, target.number, { title: issueTitle(work, config), body: cardBody(work), state: "closed", stateReason: reason, workflowName });
+            const view = viewOf(work);
+            closed = await updateIssue(githubClient, repo, target.number, { title: issueTitle(work, view, config), body: cardBody(work, view), state: "closed", stateReason: reason, workflowName });
             written.add(work.work_id);
           } else if (issue.state === "open") await closeIssue(githubClient, repo, target.number, reason);
           if (issue.state === "open") result.closed++;
@@ -326,15 +328,16 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
       if (budget <= 0) break;
       const issue = cards.get(work.work_id);
       if (!issue || written.has(work.work_id) || (work.state !== "available" && work.state !== "claimed")) continue;
-      const title = issueTitle(work, config);
-      const stale = renderedDigest(issue.body) !== cardDigest(work, viewOf(work), title) || issue.title !== title;
+      const view = viewOf(work);
+      const title = issueTitle(work, view, config);
+      const stale = renderedDigest(issue.body) !== cardDigest(work, view, title) || issue.title !== title;
       const moved = Boolean(issue.status) && issue.status.category !== STATUS_CATEGORY[work.state];
       const unlabelled = lacksPoolLabel(issue, work.pool);
       if (!stale && !moved && !unlabelled) continue;
       budget--;
       try {
         let changed = stale;
-        if (stale) await updateIssue(githubClient, repo, issue.number, { title, body: cardBody(work), workflowName });
+        if (stale) await updateIssue(githubClient, repo, issue.number, { title, body: cardBody(work, view), workflowName });
         if (moved && (await syncStatus(issue, work))) changed = true;
         if (unlabelled) {
           await labelCard(issue, work);

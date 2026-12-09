@@ -213,7 +213,7 @@ Each pool tracks its Work in one of two modes, set by `work_queue.mode` (reposit
 
 The projection is best-effort and never fails a job. It runs after dispatcher controls, worker finish and termination, and maintenance, and handles at most 50 Work per run, oldest first:
 
-- `available` or `claimed` Work without a tracker gets a new labelled task Issue (or adopts a labelled Issue the projector created that carries its marker), bound by an immutable `TrackerLink`. The Issue is titled `[WQ] <name>`, where the name is the Work's `payload.title`, else its subject (`owner/repo#N`), else `<pool>: <node key>`; a continuation adds ` (follow-up)`, and Work without any of these is named `<pool> task <first 8 characters of the Work ID>` (`<pool> follow-up …` for a continuation).
+- `available` or `claimed` Work without a tracker gets a new labelled task Issue (or adopts a labelled Issue the projector created that carries its marker), bound by an immutable `TrackerLink`. The Issue is titled `[WQ] <status emoji> <name>`. The emoji follows the task's status: 🕒 queued, ⏸️ waiting, 🏃 running, 🎉 done, 🚫 not planned. The name is the Work's `payload.title`, else its subject (`owner/repo#N`), else `<pool>: <node key>`; a continuation adds ` (follow-up)`, and Work without any of these is named `<pool> task <first 8 characters of the Work ID>` (`<pool> follow-up …` for a continuation).
 - A Claim whose Dispatch is bound gets one comment on the Work's Issue.
 - `completed` or `cancelled` Work gets a final comment and its Issue is closed, as completed or as not planned.
 - A labelled open Issue the projector created whose marked Work is absent from the ledger is commented on and closed as not planned.
