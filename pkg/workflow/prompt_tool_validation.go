@@ -414,7 +414,11 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	case "agenticworkflows":
 		return true // Availability depends on engine runtime features, not tools.allowed.
 	}
-	value, present := data.Tools[requirement.server]
+	return configuredMCPToolAvailable(data.Tools, requirement.server, requirement.tool)
+}
+
+func configuredMCPToolAvailable(tools map[string]any, server, tool string) bool {
+	value, present := tools[server]
 	if !present || isToolExplicitlyFalse(value) {
 		return false
 	}
@@ -424,16 +428,16 @@ func promptToolAvailable(data *WorkflowData, requirement promptToolRequirement, 
 	}
 	if allowed, restricted := config["allowed"]; restricted {
 		list := parseStringSliceAny(allowed, nil)
-		if requirement.server == "github" {
+		if server == "github" {
 			list = getGitHubAllowedTools(config)
 		}
-		if !slices.Contains(list, "*") && !slices.Contains(list, requirement.tool) {
+		if !slices.Contains(list, "*") && !slices.Contains(list, tool) {
 			return false
 		}
 	}
-	if requirement.server == "github" {
+	if server == "github" {
 		toolToToolset, _ := getGitHubToolToToolsetMap()
-		if toolset, known := toolToToolset[requirement.tool]; known {
+		if toolset, known := toolToToolset[tool]; known {
 			return slices.Contains(ParseGitHubToolsets(getGitHubToolsets(config)), toolset)
 		}
 	}
