@@ -299,6 +299,18 @@ protect the writer environment and restrict its separate application's
 federated credential to the exact environment subject. Client IDs alone do
 not isolate identities when their federated subject rules overlap.
 
+When any `azure-oidc` route sets `azure-agent-id`, reader and writer routes
+MUST NOT share an `azure-client-id` or an `azure-agent-id`. Every Azure broker
+step MUST receive an explicit agent identity binding and a literal required
+marker fixed at compile time, so a route MUST NOT inherit an agent identity
+from ambient job or workflow environment. The broker MUST fail closed when the
+marker is missing or unknown, when it disagrees with the presence of an agent
+identity, when the agent identity resolves empty, or when its resolved client
+or agent identity equals one of the opposite tier's identities. It MUST NOT
+fall back to the blueprint or serve the blueprint token. Conditional Access
+and risk policy apply at token issuance; blocking an agent identity MUST NOT be
+described as revoking tokens already issued to the broker.
+
 Inference credentials MUST use a stored token-name reference or `azure-oidc`,
 never a GitHub App or direct GitHub OIDC route. The Azure route lowers to existing
 `engine.auth` and delegates acquisition and refresh to AWF; it MUST NOT mint
