@@ -249,6 +249,9 @@ function matchesDeclaredSubAgent(requested, provider, declarations) {
   });
 }
 
+/** @param {unknown} record @returns {boolean} */
+const hasModelFallback = record => isObject(record) && (isObject(record.model_fallback) || isObject(record.modelFallback));
+
 /**
  * AWF's per-request routing records by request ID. Conflicting records for one
  * request are ambiguous and map to null.
@@ -266,8 +269,7 @@ function routedRequests(routing, { pairEvidence = false } = {}) {
       previous &&
       previous.routed === record.routed &&
       previous.requested_model === record.requested_model &&
-      (!pairEvidence ||
-        (Boolean(previous.model_fallback) === Boolean(record.model_fallback) && ["provider", "requested_effort", "purpose", "outcome", "status", "error_source"].every(field => (previous[field] ?? null) === (record[field] ?? null))));
+      (!pairEvidence || (hasModelFallback(previous) === hasModelFallback(record) && ["provider", "requested_effort", "purpose", "outcome", "status", "error_source"].every(field => (previous[field] ?? null) === (record[field] ?? null))));
     requests.set(record.request_id, previous === undefined || agrees ? record : null);
   }
   return requests;
@@ -291,27 +293,17 @@ function attributeRequest(route, provider, subAgentModels) {
 }
 
 /**
- * A usage record can contradict what AWF observed on the incoming request,
- * for example when recovery sends the request to a different model.
+ * A usage record contradicts what AWF observed on the incoming request when AWF
+ * records per-request model fallback on either record or when their providers disagree.
+ * Raw requested-vs-echoed model names are intentionally not compared here because
+ * upstream endpoints normalize model IDs differently (such as dot vs hyphen versions).
  * @param {Record<string, any>} route
  * @param {Record<string, any>} usage
  */
 function usageConflictsWithRequest(route, usage) {
-  if (isObject(usage.model_fallback)) return true;
+  if (hasModelFallback(route) || hasModelFallback(usage)) return true;
   if (route.provider && usage.provider && route.provider !== usage.provider) return true;
-  if (!route.requested_model || !usage.model) return false;
-  if (!isModelIdentifier(route.requested_model) || !isModelIdentifier(usage.model)) return true;
-  const provider = route.provider ?? usage.provider;
-  const namespace = provider === "copilot" ? "github-copilot" : provider;
-  const prefix = provider === "copilot" || NATIVE_ROUTING_PROVIDERS.has(provider) ? `${namespace}/` : "";
-  const requested = route.requested_model.toLowerCase();
-  const served = usage.model.toLowerCase();
-  if (requested === served) return false;
-  // AWF uses wire IDs; usage may qualify the provider or report the dated snapshot behind a base ID.
-  const wire = prefix && requested.startsWith(prefix) ? requested.slice(prefix.length) : requested;
-  const actual = prefix && served.startsWith(prefix) ? served.slice(prefix.length) : served;
-  const snapshot = /-(?:20\d{2}-\d{2}-\d{2}|20\d{6})$/;
-  return wire !== actual && (snapshot.test(wire) || wire !== actual.replace(snapshot, ""));
+  return false;
 }
 
 /** @param {unknown} value @returns {number | undefined} */
@@ -400,6 +392,7 @@ function estimateBaseline({ config, subAgentModels, tokenUsage, routing }) {
 module.exports = {
   ERROR_IDENTIFIER,
   isErrorIdentifier,
+  isModelIdentifier,
   normalizeEngineHarness,
   sanitizeModelConfig,
   parseCompiledModelConfig,
@@ -411,6 +404,7 @@ module.exports = {
   matchesDeclaredSubAgent,
   routedRequests,
   attributeRequest,
+  hasModelFallback,
   usageConflictsWithRequest,
   estimateBaseline,
 };

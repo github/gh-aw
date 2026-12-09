@@ -38,6 +38,16 @@ function serializeSessionArtifact(events, maskedValues = [], options = {}) {
     return typeof sourceTimestamp === "string" && (redacted[index]?.timestamp !== sourceTimestamp || redactMaskedValues(sourceTimestamp, maskedValues) !== sourceTimestamp);
   });
   const serialized = redacted.map((event, index) => {
+    const original = events[index];
+    if (original.type === "firewall.model_routing" || original.type === "firewall.token_usage") {
+      const before = original.data?.modelFallback;
+      const after = event?.data?.modelFallback;
+      if (before && after && typeof before === "object" && typeof after === "object" && !Array.isArray(before) && !Array.isArray(after)) {
+        // Mask markers need not be valid identifiers; keep the fallback signal without them.
+        const redactedFields = new Map(Object.entries(after));
+        event.data.modelFallback = Object.fromEntries(Object.entries(before).filter(([key, value]) => redactedFields.has(key) && redactedFields.get(key) === value));
+      }
+    }
     const serializableEvent = maskedSourceClocks[index] && event?.provenance && typeof event.provenance === "object" ? { ...event, provenance: { ...event.provenance, timestampMs: undefined } } : event;
     return canonicalSessionJSON(serializableEvent);
   });
@@ -308,6 +318,8 @@ const sessionPayloadFields = new Map([
   ["assistant.refusal", ["content", "explanation"]],
   ["tool.execution_start", ["input", "parameters", "command"]],
   ["tool.execution_complete", ["output", "structuredContent", "result", "error", "fileEdits"]],
+  ["firewall.model_routing", ["modelFallback"]],
+  ["firewall.token_usage", ["modelFallback"]],
 ]);
 
 /** @param {unknown} original @param {unknown} redacted @param {string[]} maskedValues @param {string} eventType @param {string[]} [fields] */
