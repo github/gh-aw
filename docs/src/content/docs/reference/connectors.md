@@ -443,6 +443,50 @@ events. The stop step emits these
 diagnostics; they contain no tokens, identities, scopes, URLs, or provider errors.
 If teardown does not run, the events may be unavailable.
 
+#### Entra Agent ID
+
+For `phase: agent` and `phase: safe-output`, set `azure-agent-id` to have
+the broker issue tokens to a [Microsoft Entra agent identity](https://learn.microsoft.com/en-us/entra/agent-id/identity-platform/what-is-agent-id)
+instead of a plain application. `azure-client-id` is then the agent identity
+blueprint that holds the GitHub federated identity credential:
+
+```yaml
+    azure-oidc:
+      azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      azure-client-id: ${{ vars.AGENT_BLUEPRINT_READ_CLIENT_ID }}
+      azure-agent-id: ${{ vars.AGENT_READ_ID }}
+      azure-scope: https://management.azure.com/.default
+```
+
+The broker first exchanges the GitHub assertion for a blueprint token
+(`api://AzureADTokenExchange/.default`, `fmi_path` set to the agent), then
+exchanges that token for the resource scope as the agent identity. The agent
+is fixed at compile time; the sandbox cannot choose it. If the configured
+`vars` reference resolves empty at runtime, the broker fails closed rather than
+falling back to the blueprint. Sign-in logs, Azure
+RBAC and Agent 365 attribute the calls to the agent identity.
+
+The blueprint's federated credential is the trust boundary: any workflow its
+subject admits can request any agent identity under that blueprint. Use one
+blueprint per risk tier and restrict its subject to a GitHub environment.
+Readers and writers must not share an `azure-client-id` or an
+`azure-agent-id`, so read and write tiers need separate blueprints. Agent ID is public cloud only
+and is not supported for `phase: inference`.
+
+Never point a plain `azure-oidc` credential (without `azure-agent-id`) at a
+blueprint client ID. The blueprint itself can obtain tokens for some resources,
+including Microsoft Graph with permission to create agent identities.
+
+Conditional Access policies that target an agent identity or its blueprint
+apply to broker token requests, so you can block one workflow's identity
+without touching others. Agent identities created through Microsoft Graph
+appear in the Microsoft Entra admin center but not in the
+[Agent 365 registry](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint#register-agents-in-the-agent-365-registry)
+until you register them. This is a one-time administrator step; the broker
+needs no registry permissions. When registering, use a `sourceAgentId`
+without `/` (for example `ghaw-<repo>-read`) because the value becomes the
+registration ID.
+
 If a federated writer can run live, set `safe-outputs.environment` to a
 **literal name reserved for the `safe_outputs` job**, such as `connector-publish`.
 Conditional staging still requires it; a statically staged-only writer does

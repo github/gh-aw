@@ -30,8 +30,14 @@ function tokenSource(env, fetchImpl = globalThis.fetch, now = Date.now, debug = 
   const { GH_AW_AZURE_TENANT_ID: tenant, GH_AW_AZURE_CLIENT_ID: client, GH_AW_AZURE_SCOPE: scope, ACTIONS_ID_TOKEN_REQUEST_TOKEN: requestToken } = env;
   const cloud = env.GH_AW_AZURE_CLOUD || "public";
   const audience = env.GH_AW_AZURE_AUDIENCE || "api://AzureADTokenExchange";
+  // Optional Entra Agent ID: the client is an agent identity blueprint and
+  // tokens are issued to this agent identity. The agent is fixed at compile
+  // time; socket callers cannot select it.
+  const agent = env.GH_AW_AZURE_AGENT_ID || "";
+  if (env.GH_AW_AZURE_AGENT_ID_REQUIRED === "true" && !agent) throw failure();
   if (!bounded(tenant) || !uuid.test(tenant) || !bounded(client) || !uuid.test(client) || !Object.hasOwn(hosts, cloud) || !validBearer(requestToken)) throw failure();
   if (!bounded(scope) || !resourceScope.test(scope) || !bounded(audience)) throw failure();
+  if (agent && (!bounded(agent) || !uuid.test(agent) || agent.toLowerCase() === client.toLowerCase() || cloud !== "public")) throw failure();
   let oidc;
   try {
     oidc = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
@@ -50,16 +56,28 @@ function tokenSource(env, fetchImpl = globalThis.fetch, now = Date.now, debug = 
         if (!validBearer(value)) throw failure();
         debug("azure.assertion.success");
         const started = now();
+        const grant = (clientID, resource, assertion, extra = {}) =>
+          fetchJSON(
+            fetchImpl,
+            authority,
+            {
+              method: "POST",
+              body: new URLSearchParams({ client_id: clientID, scope: resource, grant_type: "client_credentials", client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: assertion, ...extra }),
+            },
+            signal
+          );
+        let assertion = value;
+        let clientID = client;
+        if (agent) {
+          debug("azure.agent.exchange.start");
+          const blueprint = await grant(client, "api://AzureADTokenExchange/.default", value, { fmi_path: agent });
+          if (!validBearer(blueprint.access_token) || blueprint.token_type?.toLowerCase() !== "bearer") throw failure();
+          debug("azure.agent.exchange.success");
+          assertion = blueprint.access_token;
+          clientID = agent;
+        }
         debug("azure.exchange.start");
-        const result = await fetchJSON(
-          fetchImpl,
-          authority,
-          {
-            method: "POST",
-            body: new URLSearchParams({ client_id: client, scope, grant_type: "client_credentials", client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: value }),
-          },
-          signal
-        );
+        const result = await grant(clientID, scope, assertion);
         if (!validBearer(result.access_token) || result.token_type?.toLowerCase() !== "bearer" || !["string", "number"].includes(typeof result.expires_in) || !/^[1-9][0-9]{0,8}$/u.test(String(result.expires_in))) throw failure();
         debug("azure.exchange.success");
         return { value: result.access_token, expiresAt: started + Number(result.expires_in) * 1000 };
@@ -76,7 +94,7 @@ function tokenSource(env, fetchImpl = globalThis.fetch, now = Date.now, debug = 
 
 async function start(env) {
   tokenSource(env); // Validate before advertising a socket; do not mint on startup.
-  return startBroker(__filename, env, ["ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "GH_AW_AZURE_TENANT_ID", "GH_AW_AZURE_CLIENT_ID", "GH_AW_AZURE_SCOPE", "GH_AW_AZURE_AUDIENCE", "GH_AW_AZURE_CLOUD"], true);
+  return startBroker(__filename, env, ["ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "GH_AW_AZURE_TENANT_ID", "GH_AW_AZURE_CLIENT_ID", "GH_AW_AZURE_SCOPE", "GH_AW_AZURE_AUDIENCE", "GH_AW_AZURE_CLOUD", "GH_AW_AZURE_AGENT_ID", "GH_AW_AZURE_AGENT_ID_REQUIRED"], true);
 }
 
 module.exports = { tokenSource, start };

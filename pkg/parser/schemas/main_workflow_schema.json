@@ -15359,7 +15359,14 @@
         "azure-client-id": { "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "\\S" },
         "azure-scope": { "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "\\S" },
         "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "format": "uri" },
-        "azure-cloud": { "enum": ["public", "usgovernment", "china"] }
+        "azure-cloud": { "enum": ["public", "usgovernment", "china"] },
+        "azure-agent-id": {
+          "description": "Optional Microsoft Entra agent identity (UUID or standalone vars reference) for agent and safe-output credentials. When set, azure-client-id is the agent identity blueprint and the runner-owned broker exchanges the GitHub OIDC assertion for a token issued to this agent identity. Public cloud only.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "\\S"
+        }
       }
     },
     "connectorDocumentationURLs": {

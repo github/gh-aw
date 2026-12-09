@@ -13,6 +13,9 @@ type ConnectorAzureOIDC struct {
 	Scope    string `json:"azure-scope"`
 	Audience string `json:"audience,omitempty"`
 	Cloud    string `json:"azure-cloud,omitempty"`
+	// AgentID is an optional Entra agent identity. When set, ClientID is its
+	// agent identity blueprint and broker tokens are issued to the agent.
+	AgentID string `json:"azure-agent-id,omitempty"`
 }
 
 var (
@@ -64,6 +67,17 @@ func validateConnectorAzureOIDC(alias string, registration ConnectorRegistration
 		}
 		if len(azure.Audience) > 2048 || strings.ContainsAny(azure.Audience, "\r\n\t") {
 			return errors.New("azure-oidc.audience must be a bounded audience without control characters")
+		}
+		if azure.AgentID != "" {
+			if credential.Phase == "inference" {
+				return errors.New("azure-oidc.azure-agent-id is supported only for agent and safe-output credentials")
+			}
+			if azure.Cloud != "" && azure.Cloud != "public" {
+				return errors.New("azure-oidc.azure-agent-id requires azure-cloud: public")
+			}
+			if !connectorAzureID.MatchString(azure.AgentID) || azureClientKey(azure.AgentID) == azureClientKey(azure.ClientID) {
+				return errors.New("azure-oidc.azure-agent-id must be a UUID or standalone vars reference distinct from azure-client-id (the agent identity blueprint)")
+			}
 		}
 		if credential.Phase != "inference" {
 			if !connectorAzureID.MatchString(azure.TenantID) || !connectorAzureID.MatchString(azure.ClientID) {

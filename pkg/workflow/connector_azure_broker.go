@@ -108,6 +108,12 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 			if azure.Audience != "" {
 				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AUDIENCE", azure.Audience))
 			}
+			if azure.AgentID != "" {
+				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID", azure.AgentID))
+				// Literal marker so an agent ID that resolves empty at runtime fails
+				// closed instead of falling back to the blueprint client.
+				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID_REQUIRED", "true"))
+			}
 			if condition != "" {
 				steps = append(steps, formatYAMLEnv("          ", "GH_AW_CONNECTOR_STAGED", staged))
 			}
@@ -186,7 +192,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		if config.Agent != nil {
 			for _, secret := range config.Agent.Secrets() {
 				if azure := config.azureRoute(secret); azure != nil {
-					readers[azureClientKey(azure.ClientID)] = struct{}{}
+					addAzureIdentities(readers, azure)
 					if !isFirewallEnabled(data) {
 						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
 					}
@@ -208,7 +214,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 					if !isFirewallEnabled(data) {
 						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
 					}
-					writers[azureClientKey(azure.ClientID)] = struct{}{}
+					addAzureIdentities(writers, azure)
 				}
 			}
 		}
@@ -219,6 +225,15 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		}
 	}
 	return nil
+}
+
+// addAzureIdentities records both the federated client and, when set, the
+// Entra agent identity so readers and writers never share either.
+func addAzureIdentities(set map[string]struct{}, azure *ConnectorAzureOIDC) {
+	set[azureClientKey(azure.ClientID)] = struct{}{}
+	if azure.AgentID != "" {
+		set[azureClientKey(azure.AgentID)] = struct{}{}
+	}
 }
 
 func azureClientKey(id string) string {
