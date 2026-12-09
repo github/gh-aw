@@ -989,6 +989,26 @@ test("counts the in-slide steps of every stepped slide for the toolbar step indi
   expect(unsized).toEqual([]);
 });
 
+test("preserves step navigation on Nothing to steal with reduced motion", async ({ page }) => {
+  const id = slideId("Nothing to steal");
+  await page.goto(`/gh-aw/cracktro/#${id}`);
+  const indicator = page.locator(".cr-stp");
+  await expect(indicator.locator("i")).toHaveCount(3);
+  await expect(indicator.locator("i.d")).toHaveCount(0);
+
+  for (let step = 1; step <= 3; step++) {
+    await page.keyboard.press("ArrowRight");
+    await expect(page).toHaveURL(new RegExp(`#${id}$`));
+    await expect(indicator.locator("i.d")).toHaveCount(step);
+  }
+
+  await page.keyboard.press("ArrowRight");
+  await expect(page).not.toHaveURL(new RegExp(`#${id}$`));
+  await page.keyboard.press("Alt+ArrowLeft");
+  await expect(page).toHaveURL(new RegExp(`#${id}$`));
+  await expect(indicator.locator("i.d")).toHaveCount(3);
+});
+
 test("publishes a social card for link previews", async ({ page, request }) => {
   await page.goto("/gh-aw/cracktro/");
   const image = "https://github.github.com/gh-aw/cracktro/og-image.png";
