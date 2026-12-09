@@ -66,8 +66,31 @@ func TestSteeringCLIPromptConstrainsFeedback(t *testing.T) {
 	})
 }
 
+var ghUnauthenticated = regexp.MustCompile(`(?i)\bgh(?:\s+cli)?\s+(?:is\s+(?:not\s+|un)|isn't\s+)(?:pre-?)?authenticated\b`)
+
+func TestGhUnauthenticatedWording(t *testing.T) {
+	for _, tc := range []struct {
+		text  string
+		match bool
+	}{
+		{"gh is not authenticated", true},
+		{"gh CLI is not pre-authenticated", true},
+		{"gh isn't authenticated", true},
+		{"gh CLI isn't preauthenticated", true},
+		{"gh is unauthenticated", true},
+		{"GH CLI IS NOT PREAUTHENTICATED", true},
+		{"gh CLI is pre-authenticated", false},
+		{"gh is authenticated", false},
+		{"github is not authenticated", false},
+		{"gh is not authentication", false},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			assert.Equal(t, tc.match, ghUnauthenticated.MatchString(tc.text))
+		})
+	}
+}
+
 func TestComposedPromptGitHubReadTransport(t *testing.T) {
-	ghUnauthenticated := regexp.MustCompile(`(?i)\bgh(?:\s+cli)?\s+is\s+(?:not\s+authenticated|unauthenticated)\b`)
 	for _, tc := range []struct {
 		name         string
 		engine       string
