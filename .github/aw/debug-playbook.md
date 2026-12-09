@@ -53,7 +53,7 @@ Keep codes/severity; advisory/pending/skipped/policy-denied may be intentional.
 | `agentic_delegated_context_present`|Delegation/context.|Deduplicate; advisory, not always error.|
 | `workflow_succeeded`|Downstream effect.|Verify effect; conclusion alone insufficient.|
 
-When needed, look up the code or symptom below: agent/model/proxy; model availability (cached models, same-run inventory, one success); completion/safe outputs; merge guards; parser/ledger; work queue; unmapped codes. Report unmapped codes; don't guess.
+When needed, look up the code or symptom below: agent/model/proxy; model availability; completion/safe outputs; merge guards; parser/ledger; work queue; unmapped codes. Report unmapped codes; don't guess.
 
 <!-- instruction-prefix-end -->
 
@@ -65,8 +65,8 @@ Prose != native error.
 | Codes|Check|Remedy|
 | ---|---|---|
 | `inference_access_error`, `inference_access_denied`, `authentication_failed`|Native 401/403, credential names, permissions/policy/guards.|Fix access/config; budget/policy denial != credential rotation.|
-| `copilot_authentication_failed`|Terminal Copilot inference HTTP 401; inspect `agent-stdio.log`, sanitized session evidence and upstream error artifact for the rejected request.|401 confirms rejection, not expiry. Check configured source (default `COPILOT_GITHUB_TOKEN` or explicit override) for expiry/revocation; replace or reauthorize. Don't change prompt or `model: auto`, or retry unchanged credentials.|
-| `copilot_models_authentication_failed`|Copilot GET `/models` HTTP 401 before execution; inspect `agent-stdio.log`, sanitized session evidence and upstream error artifact.|401 confirms catalogue credential rejection, not expiry. Check configured source (default `COPILOT_GITHUB_TOKEN` or explicit override) for expiry/revocation; replace or reauthorize. Don't change prompt or `model: auto`, or retry unchanged credentials.|
+| `copilot_authentication_failed`|Terminal Copilot inference HTTP 401; inspect `agent-stdio.log`, sanitized session evidence, upstream error artifact.|401 confirms rejection, not expiry. Check configured source (default `COPILOT_GITHUB_TOKEN`) for expiry/revocation; reauthorize. Don't change prompt/`model: auto` or retry unchanged credentials.|
+| `copilot_models_authentication_failed`|Copilot GET `/models` HTTP 401 before execution; inspect `agent-stdio.log`, sanitized session evidence, upstream error artifact.|401 confirms catalogue credential rejection, not expiry. Check configured source (default `COPILOT_GITHUB_TOKEN`) for expiry/revocation; reauthorize. Don't change prompt/`model: auto` or retry unchanged credentials.|
 | `mcp_policy_error`|Blocked MCP server; organization policy.|Use approved tool/authorized policy correction; no bypass.|
 | `model_not_supported_error`, `model_endpoint_mismatch_error`, `model_endpoint_mismatch`|Model, API, tool protocol, same-run inventory/routes.|Follow [model/engine guide](debug-model-engine-misconfiguration.md); endpoint change != availability.|
 | `http_400_response_error`|Provider diagnostic, endpoint, feature/schema.|Fix unsupported request; 400 alone != model removal.|
@@ -81,7 +81,7 @@ Prose != native error.
 | `model_policy_violation`, `content_filter`|Provider/proxy reason; endpoint mismatch separately.|Correct request within policy; no credential swap/bypass.|
 | `awf_api_proxy_blocking_requests`|Specific budget/policy/filter guard.|Address guard; blocking alone != authentication failure.|
 | `capi_quota_exceeded_error`|Native 429; exhausted retries.|Respect quota/reset; no retry storm.|
-| `rate_limit_wait_exceeded`, `rate_limit_error`|429/provider, usable `Retry-After`, harness retries, `max-delay-ms`, timeout.|All providers/harnesses (BYOK; Pi/Gemini/Agy/behavior-defined): retry only 429/transient; never after safe outputs. Wait within both bounds or stop; preserve terminal quota/proxy guards; no unauthorized redispatch.|
+| `rate_limit_wait_exceeded`, `rate_limit_error`|429/provider, usable `Retry-After`, harness retries, `max-delay-ms`, timeout.|All providers/harnesses (BYOK; Pi/Gemini/Agy/behavior-defined): retry only 429/transient; never after safe outputs. Wait within bounds or stop; keep quota/proxy guards; no unauthorized redispatch.|
 | `capi_server_error`, `engine_outage`, `infrastructure_error`|Exhausted native 5xx/infrastructure timeline.|Report cause; bounded backoff, no unapproved redispatch.|
 | `agentic_engine_timeout`|Step/SDK budget vs post-result `watchdogFired=true`.|Fix genuine stall; post-result watchdog alone != timeout.|
 | `sandbox_runtime_crash`|Exit/signal, resources, runtime revision.|Fix crash/resources; retain redacted diagnostic/version.|
@@ -182,6 +182,7 @@ Nonempty `safeoutputs.jsonl` != publication.
 | `no_new_commits`, `missing_pr_head`, `shallow_history`|Commits/refs/history.|Verify no-op; prepare PR refs/full history before agent.|
 | `E009`, `CONFIG_HASH_MISMATCH`|Source vs lock hash.|Recompile/publish source+lock together; no manual hash edit.|
 | `E010`, `RATE_LIMIT_EXCEEDED`|Retry budget; reset headers.|Stop exhausted retries; respect reset/backoff; reduce API work.|
+| `contract_file_protection`, `contract_patch_size`, `contract_patch_files`, `contract_empty_patch`, `contract_target_repo`, `contract_target_branch`|Patch/target vs limits.|Split patch/fix target; retain limits.|
 | `POLICY_FILE_PROTECTION_DENIED`|Allowed/protected files/patch.|Respect intentional skip; constrain change, retain protection.|
 | `NO_CONTEXT`|Trigger context; explicit target.|Supply authorized target/context-appropriate output.|
 | `NO_LABELS_PROVIDED`|Requested/existing labels.|Supply valid labels; don't claim mutation.|
@@ -271,9 +272,9 @@ or bypass profiles/effect scope.
 | `continuation_writes_prohibited`|Work effect contract and requested continuation route.|Use a route permitted by the effect contract; do not create an approval Issue for prohibited writes.|
 | `continuation_route_failed`|Route result and its specific failure code.|Correct the route configuration or request before retrying.|
 | `continuation_dispatch_rejected`|Dispatch response and configured workflow/ref.|Correct the rejected dispatch configuration before retrying.|
-| `continuation_dispatch_outcome_unknown`|Dispatch transport result and any matching run.|Verify whether dispatch was accepted before any retry; the operation was not resent.|
+| `continuation_dispatch_outcome_unknown`|Dispatch transport result and any matching run.|Verify dispatch acceptance before any retry; not resent.|
 | `continuation_inbound_invalid`|Inbound continuation payload and schema.|Correct the malformed payload; it was not routed.|
-| `projection_rate_pending`|Projection rate-limit result and queue status.|Keep the projection pending for terminal failure evaluation; check again after the rate limit clears.|
+| `projection_rate_pending`|Projection rate-limit result and queue status.|Keep pending for terminal failure evaluation; recheck after rate limit clears.|
 
 ## Unmapped codes
 

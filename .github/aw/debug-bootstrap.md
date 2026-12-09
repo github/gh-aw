@@ -196,5 +196,6 @@ own evidence checklists, not an independent execution policy.
 | [debugging.md](../../docs/src/content/docs/troubleshooting/debugging.md), [debug-ghe.md](../../docs/src/content/docs/troubleshooting/debug-ghe.md) | Human-facing debugging entry points; GHE retains host-specific setup. |
 | [failure-issue template](../../actions/setup/md/agent_failure_issue.md) | Generated issue prompt linking to this bootstrap. |
 | [shared/mcp-debug.md](../workflows/shared/mcp-debug.md) | Executable workflow import, not a session bootstrap; importing it changes tools/outputs. |
+| [cracktro refresh: instrument-debug-repeat](../../docs/src/cracktro/refresh/instrument-debug-repeat.md) | Cracktro slide data refresh instructions, not a debugging bootstrap. |
 | [debugging-action-pinning.md](../../scratchpad/debugging-action-pinning.md) | Narrow action-pinning investigation note, not a general bootstrap. |
 | [local-first debugging ADR](../../docs/adr/66270-local-first-workflow-debugging-compile-modes.md), [debug-record filtering ADR](../../docs/adr/70614-filter-multiline-debug-records-in-mcp-compile-diagnostics.md), [debug-log changeset](../../.changeset/patch-relocate-claude-debug-log.md) | Historical design/release records, not agent instructions. |
