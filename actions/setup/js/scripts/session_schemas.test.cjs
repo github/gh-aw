@@ -546,6 +546,10 @@ describe("Generated session schemas", () => {
     ];
     expect(validateSession(jsonl(valid), "unified", "jsonl")).toBe(3);
 
+    const masked = serializeSessionArtifact(valid, ["model_not_supported", "haiku-5.5"], { rejectStructuralRedaction: true });
+    expect(validateSession(masked, "unified", "jsonl")).toBe(3);
+    expect(JSON.parse(masked.split("\n")[1]).data.modelFallback).toEqual({ model: "claude-haiku-4.5", provider: "anthropic" });
+
     const invalidExtra = [
       header,
       {

@@ -365,6 +365,8 @@ describe("push_routing_history evidence", () => {
     const cost = (...routes) => sessionEvidence([...events, ...routes]).cost;
     const unknownSelected = { credits: 2, model_credits: null, tokens: null };
     expect(cost(route("uncertain"))).toEqual({ credits: 2, model_credits: 2, tokens: [200, 0, 0, 40, null] });
+    expect(cost()).toEqual(unknownSelected);
+    expect(sessionEvidence([route("clean"), usage("clean"), usage(undefined, { modelFallback: {} })]).cost).toEqual(unknownSelected);
     expect(cost(route("uncertain"), route("uncertain", { requestedEffort: "low" }))).toEqual(unknownSelected);
     expect(cost(route("uncertain", { model_fallback: { model: "claude-haiku-4.5" } }))).toEqual(unknownSelected);
     expect(cost(route("uncertain", { modelFallback: { model: "claude-haiku-4.5" } }))).toEqual(unknownSelected);
@@ -2170,6 +2172,8 @@ describe("routing history writer parity between full agent artifact and fallback
     const secondUsage = { ...usage, data: { ...usage.data, requestId: "r2" } };
     expect(overlappingSummary(events, [secondRequest, secondUsage])).toContain("actual: `github-copilot/model-a@high`");
     expect(overlappingSummary(events, [{ ...secondRequest, data: { ...secondRequest.data, modelFallback: {} } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [secondRequest, { ...secondRequest, data: { ...secondRequest.data, modelFallback: {} } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...secondUsage, data: { ...secondUsage.data, requestId: undefined, modelFallback: {} } }])).toContain("actual: unknown");
     expect(overlappingSummary(events, [secondRequest, { ...secondUsage, data: { ...secondUsage.data, modelFallback: {} } }])).toContain("actual: unknown");
     expect(overlappingSummary(events, [secondRequest, { ...secondUsage, data: { ...secondUsage.data, provider: "anthropic" } }])).toContain("actual: unknown");
 

@@ -1176,7 +1176,7 @@ source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
 `steeringDelivery`, and `usage`. `firewall.token_usage` additionally exposes
 `modelFallback`, an identifier-only projection of AWF's per-request
 `model_fallback` object containing only `model`, `fromModel`, `requestedModel`,
-`provider`, and `reason`; malformed subfields are dropped while retaining `{}`
+`provider`, and `reason`; malformed or redacted subfields are dropped while retaining `{}`
 whenever AWF supplied an object so fallback presence is never erased. This
 projection applies only to `firewall.token_usage` and `firewall.model_routing`.
 `steering` is the AWF

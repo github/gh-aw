@@ -49,31 +49,25 @@ const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? P
  * Derive served request evidence for run summaries: the first served deviated primary pair (if any)
  * and whether at least one request was served as selected. Requires a matching usage requestId
  * so guard-rejected or unserved requests are never reported as the model that ran.
- * A conflicting selected request prevents attributing the run to the selected pair.
  * @param {ReturnType<typeof routedRequests>} routes
  * @param {Record<string, any>[]} usage
  * @param {unknown} subAgentModels
  */
 function servedPrimaryEvidence(routes, usage, subAgentModels) {
   const served = new Map();
-  let selectedConflict = false;
   for (const record of usage) {
     const { requestId, status, purpose } = record;
     if (typeof requestId !== "string" || !requestId || purpose === CLASSIFIER_PURPOSE) continue;
     const route = routes.get(requestId);
     if (!route || route.purpose === CLASSIFIER_PURPOSE) continue;
-    const conflict = usageConflictsWithRequest(route, record);
-    if (route.routed === "as_selected" && conflict) selectedConflict = true;
     const successful = typeof status !== "number" || (status >= 200 && status < 300);
-    served.set(requestId, served.get(requestId) !== false && successful && !conflict);
+    served.set(requestId, served.get(requestId) !== false && successful && !usageConflictsWithRequest(route, record));
   }
   let servedSelected = false;
   /** @type {string | null} */
   let actualPair = null;
   for (const [id, r] of routes) {
-    if (!r || r.purpose === CLASSIFIER_PURPOSE) continue;
-    if (r.routed === "as_selected" && hasModelFallback(r)) selectedConflict = true;
-    if (!served.get(id)) continue;
+    if (!r || !served.get(id) || r.purpose === CLASSIFIER_PURPOSE) continue;
     if (r.error_source === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
     if (r.routed === "as_selected") {
       servedSelected = true;
@@ -82,7 +76,7 @@ function servedPrimaryEvidence(routes, usage, subAgentModels) {
       actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requested_model}@${effort}` : `${r.requested_model}@${effort}`;
     }
   }
-  return { actualPair, servedSelected: servedSelected && !selectedConflict };
+  return { actualPair, servedSelected };
 }
 
 /** @param {unknown[]} events */
@@ -182,6 +176,7 @@ function sessionEvidence(events, subAgentModels, warn) {
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, subAgentModels);
+  const { cost, selectedConflict } = runCost(usage, routes, routing);
   const answers = routingJudgeAnswers(events);
   // Keep the failure verdict when the judge has already excused it as environmental.
   if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
@@ -200,9 +195,9 @@ function sessionEvidence(events, subAgentModels, warn) {
   return {
     observation,
     pair,
-    cost: runCost(usage, routes, routing),
+    cost,
     ...(actualPair ? { actualPair } : {}),
-    ...(receipt && servedSelected ? { servedSelected: true } : {}),
+    ...(receipt && servedSelected && !selectedConflict ? { servedSelected: true } : {}),
     ...(receipt ? { receipt } : {}),
     ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
     ...(selectionSource ? { selectionSource } : {}),
@@ -281,12 +276,12 @@ function runCost(usage, routes, routing) {
   let reasoning = 0;
   let requests = 0;
   let selected = 0;
-  let incompleteSelectedEvidence = false;
+  let selectedConflict = false;
   for (const record of usage) {
     const id = typeof record.requestId === "string" && record.requestId ? record.requestId : null;
     if (record.purpose === CLASSIFIER_PURPOSE || (id && classifier.has(id))) continue;
     const route = id ? routes.get(id) : null;
-    if (route?.routed === "as_selected" && usageConflictsWithRequest(route, record)) incompleteSelectedEvidence = true;
+    if (!route || (route.routed === "as_selected" && usageConflictsWithRequest(route, record))) selectedConflict = true;
     // Count each proxy request once, even when it appears in replicated logs.
     if (id && seen.has(id)) continue;
     if (id) seen.add(id);
@@ -308,20 +303,26 @@ function runCost(usage, routes, routing) {
     reasoning = reasoning === null || reasoned === null ? null : reasoning + reasoned;
   }
   let missingUsage = false;
+  let missingSelectedUsage = false;
   for (const route of routing) {
     const id = route.request_id;
     if (route.stage !== "request" || route.purpose === CLASSIFIER_PURPOSE || classifier.has(id)) continue;
     const missing = route.outcome === "completed" && !seen.has(id);
     if (missing) missingUsage = true;
-    if (route.routed === "as_selected" && (missing || !routes.get(id) || hasModelFallback(route))) incompleteSelectedEvidence = true;
+    if (route.routed !== "as_selected") continue;
+    if (missing) missingSelectedUsage = true;
+    if (!routes.get(id) || hasModelFallback(route)) selectedConflict = true;
   }
-  const hasSelectedCost = selected > 0 && !incompleteSelectedEvidence;
+  const hasSelectedCost = selected > 0 && !selectedConflict && !missingSelectedUsage;
   const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
   const totalCredits = requests > 0 && !missingUsage ? round(credits) : null;
   return {
-    credits: totalCredits,
-    model_credits: totalCredits !== null && hasSelectedCost ? round(modelCredits) : null,
-    tokens: hasSelectedCost && tokens !== null ? [...tokens, reasoning] : null,
+    selectedConflict,
+    cost: {
+      credits: totalCredits,
+      model_credits: totalCredits !== null && hasSelectedCost ? round(modelCredits) : null,
+      tokens: hasSelectedCost && tokens !== null ? [...tokens, reasoning] : null,
+    },
   };
 }
 
