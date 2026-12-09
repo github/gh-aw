@@ -1,7 +1,7 @@
 # ADR-86477: Export Effective Routing Verdicts and Pause State in Routing Status JSON
 
 **Date**: 2026-12-09
-**Status**: Draft
+**Status**: Accepted
 **Deciders**: rabeckett (PR author)
 **Related**: [Issue #86471](https://github.com/github/gh-aw/issues/86471), [PR #86477](https://github.com/github/gh-aw/pull/86477), [ADR-80583](80583-adaptive-routing-observe-history.md), [ADR-86066](86066-deduplicate-routing-learning-contract-rules.md)
 
@@ -20,19 +20,19 @@ Forces:
 - Consumers need a stable, machine-readable contract that uses the CLI's own verdict rules.
 - The v3 history format is shared state written by the routing runtime, so changing it affects every routed workflow.
 - Existing JSON fields and human-readable output are relied on by scripts.
-- History lines carry save-time timestamps, not executing-revision timestamps. Precise time windows cannot be guaranteed from history alone. This is not known to be a problem for the requested use; it is a stated limit.
+- History lines carry save timestamps. They can bound recent activity, but cannot prove which workflow revision executed each run.
 
 ## Decision
 
 Keep the history format unchanged. Compute the new view inside `gh aw routing status` from the existing `runs.jsonl` lines:
 
-1. Add an optional `--since <RFC3339>` flag, valid only with a workflow argument. Empty or malformed values are rejected. It is a coarse filter on the recorded history timestamp, and the docs say so.
+1. Add an optional `--since <RFC3339>` flag, valid only with a workflow argument. Filter inclusively by the recorded save timestamp. Reject invalid flag values and report invalid save timestamps on eligible records rather than returning incomplete totals.
 2. In `--json` output on v3 histories, add top-level `mode`, `unexplained_paused`, `save_coverage_pending`, and `latest_selection_reason`. Add a `window` object covering the current generation above `reset_after_run`. It holds window-level and per-pair counts (`runs`, `counted`, `wins`, `losses`, `effective_success_rate`, `excused_environment`, `other_uncounted`) and every matching run record, without the 20-line cap.
-3. Classify each run in one place, `classifyRoutingVerdict`:
-   - counted and not graded `quality: NO` → `win`
-   - counted otherwise → `loss`
-   - reducer note `environment_failure` → `excused_environment`
-   - everything else → `other_uncounted`
+3. Classify each run from the reducer's recorded disposition:
+   - A counted success not graded `quality: NO` is a `win`.
+   - Any other counted run is a `loss`.
+   - An uncounted run with the reducer note `environment_failure` is `excused_environment`.
+   - Any other uncounted run is `other_uncounted`.
 
    The reducer's recorded disposition decides excusal. A raw `environment: YES` grade alone does not.
 4. Keep existing JSON fields, human-readable output without `--since`, and the `v: 2` upgrade guidance. With `--since`, the human-readable output adds one window summary line.
@@ -55,6 +55,7 @@ Positive:
 Negative:
 
 - `--since` is coarse. History timestamps reflect save time, so after a tier-only edit a run may be included or excluded relative to its executing revision. This is documented but remains a known limit.
-- Verdict rules now live in two places: the reducer's `environment_failure` note and `classifyRoutingVerdict`. A reducer change that is not mirrored in the classifier would silently misclassify runs.
-- `records` is uncapped, so `--json` output grows with the number of runs in the current generation.
-- The `RoutingRunLine` type and related status types are now exported, which widens the package's exported surface.
+- The CLI depends on the reducer's recorded disposition. Changes to that contract should also update the CLI's verdict tests.
+- `records` is not capped at 20, but is limited to retained history.
+
+Reviewed by the PR author.
