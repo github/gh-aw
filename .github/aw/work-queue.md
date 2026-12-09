@@ -98,7 +98,8 @@ Empty dispatcher intents fail the controls step; only `blocked` receipts fail it
 
 - Work edges wait for predecessor Completion; Issue edges for `completed`/`closed`,
   PR edges for `merged` observations refreshed by the dispatcher.
-- No clocks: no expiry, backoff or deadlines. Recovery uses run state only.
+- No clocks: no expiry or deadlines; only producer `backoff-size` reads run
+  times. Recovery uses run state only.
 - Worker conclusion releases its open Claims (`worker_terminated`).
   Maintenance releases Dispatches whose bound or launched run completed
   (`run_terminal`) or is missing (`run_missing`), and a Dispatch with no

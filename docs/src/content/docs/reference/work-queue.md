@@ -19,7 +19,7 @@ The queue has no installed configuration. Every workflow that uses the queue rec
 | Completion | The worker finished its Claim; records the effects the run applied. |
 | Release | Closes a Dispatch and returns its open Claims' Work to the pool. |
 
-Work states are `available`, `claimed`, `completed`, and `cancelled`. Every cancelled Claim adds one to the Work's `attempts`; when `attempts` reaches the pool's `max_attempts`, the same commit cancels the Work with reason `attempts_exhausted`. No decision reads a clock: there is no expiry, backoff, observation age, or deadline.
+Work states are `available`, `claimed`, `completed`, and `cancelled`. Every cancelled Claim adds one to the Work's `attempts`; when `attempts` reaches the pool's `max_attempts`, the same commit cancels the Work with reason `attempts_exhausted`. No decision reads a clock: Work and Claims have no expiry, backoff, observation age, or deadline. [Producer backoff](#producer-backoff) only changes how often a scheduled producer submits.
 
 Write access to the queue branch is the only authority. Each job writes as the role compiled into it (producer, dispatcher, worker, reconciler, or projector) and identifies itself with its own repository, workflow path, and run. Replay checks which role may publish each operation and that a worker settles only the Dispatch bound to its own run attempt. Agents receive a read-only snapshot, never queue-write credentials.
 
@@ -118,6 +118,22 @@ Every pool, including the implicit `default` pool, gets its own generated workfl
   }
 }
 ```
+
+### Producer backoff
+
+A scheduled producer, either a scheduled worker or a dispatcher triggered by `on.schedule`, can submit less often while its own Work piles up. While the workflow has at least `backoff-size` pending (`available` or `claimed`) Work items it submitted, its scheduled runs follow the schedule with twice the interval. Each further `backoff-step` pending items doubles the interval again. Without `backoff-step`, the interval doubles once:
+
+```yaml title="Scheduled worker with backoff"
+on:
+  schedule: daily
+tools:
+  work-queue:
+    worker: true
+    backoff-size: 10   # 10+ pending: every 2 days
+    backoff-step: 5    # 15+: every 4 days, 20+: every 8 days, …
+```
+
+The workflow needs exactly one `on.schedule` entry written as a fuzzy schedule such as `daily` or `every 30m`; cron expressions are rejected. A doubled interval that the schedule syntax cannot express is rounded up (`every 20m` becomes `hourly`), time-of-day and weekday hints are dropped, and doubling stops at 12 months. A backed-off scheduled worker submits nothing on that run; a backed-off dispatcher skips activation and writes a step summary saying why. Manual runs are never held back, and if the queue or run history cannot be read the run submits as usual. The `on.schedule` in the lock file does not change. See [section 10.1](/gh-aw/specs/work-queue-specification/#101-producer-backoff) of the specification for the exact rule.
 
 ### Claim-scoped effects
 

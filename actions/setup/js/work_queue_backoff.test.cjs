@@ -78,19 +78,15 @@ describe("cronFiresWithin", () => {
     expect(cronFiresWithin("0 12 * * *", at("2026-03-03T12:00:00Z"), at("2026-03-03T13:00:00Z"))).toBe(false);
   });
 
-  it("matches either restricted day field and maps weekday 7 to Sunday", () => {
-    // 2026-03-08 is a Sunday; day of month 1 is outside the window.
-    expect(cronFiresWithin("0 0 1 * 7", at("2026-03-07T12:00:00Z"), at("2026-03-08T12:00:00Z"))).toBe(true);
+  it("matches a fixed day of month in a stepped month", () => {
+    expect(cronFiresWithin("5 6 14 */2 *", at("2026-03-01T00:00:00Z"), at("2026-03-31T00:00:00Z"))).toBe(true);
+    expect(cronFiresWithin("5 6 14 */2 *", at("2026-04-01T00:00:00Z"), at("2026-04-30T00:00:00Z"))).toBe(false);
   });
 
-  it("requires both day fields when either starts with *", () => {
-    // Sunday 2026-03-08 is an even day and odd 2026-03-09 is a Monday; Sunday 2026-03-01 is odd.
-    expect(cronFiresWithin("0 0 */2 * 0", at("2026-03-07T12:00:00Z"), at("2026-03-09T12:00:00Z"))).toBe(false);
-    expect(cronFiresWithin("0 0 */2 * 0", at("2026-02-28T12:00:00Z"), at("2026-03-01T12:00:00Z"))).toBe(true);
-  });
-
-  it("rejects an unparsable field", () => {
-    expect(() => cronFiresWithin("61 * * * *", 0, 60000)).toThrow(expect.objectContaining({ code: "backoff_invalid" }));
+  it("rejects forms the compiler never emits", () => {
+    for (const cron of ["61 * * * *", "0 0 * * 1", "0 0 1,15 * *", "0 9-17 * * *", "0 0 * *"]) {
+      expect(() => cronFiresWithin(cron, 0, 60000), cron).toThrow(expect.objectContaining({ code: "backoff_invalid" }));
+    }
   });
 });
 
@@ -107,7 +103,15 @@ describe("parseBackoffConfig", () => {
     expect(parseBackoffConfig(undefined)).toBeNull();
     expect(parseBackoffConfig("")).toBeNull();
     expect(parseBackoffConfig('{"size":2,"step":1,"schedules":["0 0 */2 * *"]}')).toEqual({ size: 2, step: 1, schedules: ["0 0 */2 * *"] });
-    for (const raw of ["[]", '{"size":0,"schedules":["0 0 * * *"]}', '{"size":1,"schedules":[]}', '{"size":1,"schedules":["daily"]}', '{"size":1,"step":0,"schedules":["0 0 * * *"]}', '{"size":1,"schedules":["0 0 * * *"],"x":1}']) {
+    for (const raw of [
+      "[]",
+      '{"size":0,"schedules":["0 0 * * *"]}',
+      '{"size":1,"schedules":[]}',
+      '{"size":1,"schedules":["daily"]}',
+      '{"size":1,"schedules":["0 0 * * 1-5"]}',
+      '{"size":1,"step":0,"schedules":["0 0 * * *"]}',
+      '{"size":1,"schedules":["0 0 * * *"],"x":1}',
+    ]) {
       expect(() => parseBackoffConfig(raw), raw).toThrow(expect.objectContaining({ code: "backoff_invalid" }));
     }
   });

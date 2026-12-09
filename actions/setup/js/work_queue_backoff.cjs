@@ -14,15 +14,15 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 
 const MAX_BACKOFF = 4096;
 const MAX_SCHEDULES = 16;
-const CRON = /^[0-9*\/,-]+( [0-9*\/,-]+){4}$/;
+/** Doubled schedules scatter to `minute hour day month *`, each field a number, `*`, `*\/n` or `a/n`. */
+const CRON = /^(\*|\d+)(\/\d+)?( (\*|\d+)(\/\d+)?){3} \*$/;
 const MAX_WINDOW_MINUTES = 366 * 1440;
-/** Minute, hour, day-of-month, month and day-of-week bounds. */
+/** Minute, hour, day-of-month and month bounds. */
 const CRON_FIELDS = [
   { name: "minute", min: 0, max: 59 },
   { name: "hour", min: 0, max: 23 },
   { name: "day of month", min: 1, max: 31 },
   { name: "month", min: 1, max: 12 },
-  { name: "day of week", min: 0, max: 7 },
 ];
 
 /** @param {string} message */
@@ -52,7 +52,7 @@ function parseBackoffConfig(raw) {
   if (!bounded(size)) throw invalid(`size must be an integer in 1..${MAX_BACKOFF}; recompile the workflow`);
   if (step !== undefined && !bounded(step)) throw invalid(`step must be an integer in 1..${MAX_BACKOFF}; recompile the workflow`);
   if (!Array.isArray(schedules) || schedules.length < 1 || schedules.length > MAX_SCHEDULES || !schedules.every(cron => typeof cron === "string" && CRON.test(cron))) {
-    throw invalid(`schedules must be 1..${MAX_SCHEDULES} cron expressions; recompile the workflow`);
+    throw invalid(`schedules must be 1..${MAX_SCHEDULES} cron expressions of the form "minute hour day month *"; recompile the workflow`);
   }
   return { size: Number(size), ...(step === undefined ? {} : { step: Number(step) }), schedules };
 }
@@ -70,48 +70,41 @@ function backoffLevel(pending, config) {
 }
 
 /**
- * Parse one cron field into the set of values it matches.
+ * Parse one cron field (a number, `*`, `*\/n` or `a/n`) into the set of values it matches.
  * @param {string} field
  * @param {{name: string, min: number, max: number}} bounds
  * @returns {Set<number>}
  */
 function parseCronField(field, { name, min, max }) {
+  const match = /^(\*|\d+)(?:\/(\d+))?$/.exec(field);
+  if (!match) throw invalid(`cron ${name} field "${field}" is not supported`);
+  const [, start, step] = match;
+  const from = start === "*" ? min : Number(start);
+  const to = start === "*" || step !== undefined ? max : from;
+  const stride = step === undefined ? 1 : Number(step);
+  if (from < min || from > max || stride < 1) throw invalid(`cron ${name} field "${field}" is out of range`);
   const values = new Set();
-  for (const part of field.split(",")) {
-    const match = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/.exec(part);
-    if (!match || (match[1] === "*" && match[2] !== undefined)) throw invalid(`cron ${name} field "${field}" is not supported`);
-    const [, start, end, step] = match;
-    const from = start === "*" ? min : Number(start);
-    const to = end !== undefined ? Number(end) : start === "*" || step !== undefined ? max : from;
-    const stride = step === undefined ? 1 : Number(step);
-    if (from < min || to > max || from > to || stride < 1) throw invalid(`cron ${name} field "${field}" is out of range`);
-    for (let v = from; v <= to; v += stride) values.add(v);
-  }
+  for (let v = from; v <= to; v += stride) values.add(v);
   return values;
 }
 
 /**
- * Whether the 5-field UTC cron fires at a minute boundary t with afterMs < t <= untilMs.
+ * Whether the UTC cron `minute hour day month *` fires at a minute boundary t with afterMs < t <= untilMs.
  * @param {string} cron
  * @param {number} afterMs
  * @param {number} untilMs
  * @returns {boolean}
  */
 function cronFiresWithin(cron, afterMs, untilMs) {
-  const fields = cron.trim().split(/\s+/);
-  if (fields.length !== 5) throw invalid(`cron "${cron}" must have 5 fields`);
-  const [minutes, hours, days, months, weekdays] = fields.map((field, i) => parseCronField(field, CRON_FIELDS[i]));
-  if (weekdays.delete(7)) weekdays.add(0);
-  // POSIX: when both day fields are restricted, a day matches either.
-  const eitherDay = !fields[2].startsWith("*") && !fields[4].startsWith("*");
+  const fields = cron.split(" ");
+  if (fields.length !== 5 || fields[4] !== "*") throw invalid(`cron "${cron}" must have the form "minute hour day month *"`);
+  const [minutes, hours, days, months] = CRON_FIELDS.map((bounds, i) => parseCronField(fields[i], bounds));
   const first = Math.floor(afterMs / 60000) + 1;
   let minute = Math.floor(untilMs / 60000);
   if (minute - first + 1 > MAX_WINDOW_MINUTES) return true;
   while (minute >= first) {
     const at = new Date(minute * 60000);
-    const dayOfMonth = days.has(at.getUTCDate());
-    const dayOfWeek = weekdays.has(at.getUTCDay());
-    if (!months.has(at.getUTCMonth() + 1) || !(eitherDay ? dayOfMonth || dayOfWeek : dayOfMonth && dayOfWeek)) {
+    if (!months.has(at.getUTCMonth() + 1) || !days.has(at.getUTCDate())) {
       minute = Math.floor(minute / 1440) * 1440 - 1;
       continue;
     }
