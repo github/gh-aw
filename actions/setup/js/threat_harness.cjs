@@ -8,7 +8,7 @@ const { CATEGORIES } = require("./threat_report_result.cjs");
 const { supervise } = require("./threat_supervision.cjs");
 
 function quote(value) {
-  return "'" + value.replaceAll("'", "'\\''") + "'";
+  return "'" + value.replaceAll("'", "'\"'\"'") + "'";
 }
 
 function provisionTool(dir, sink, eligibility, env) {
@@ -48,6 +48,11 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
   const { convention, model, provider } = launch;
   const direct = launch.mode === "direct";
   switch (convention) {
+    case "pi":
+      if (direct) throw new Error("Pi detection requires its SDK adapter");
+      env.GH_AW_PROMPT = promptFile;
+      if (model) env.GH_AW_PI_MODEL = model;
+      return args;
     case "imported":
       if (direct) throw new Error("Imported detection requires a harness");
       env.GH_AW_PROMPT = promptFile;
@@ -167,7 +172,10 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
       provisionTool(dir, sink, eligibility, env);
       if (launch.convention !== "imported") env.THREAT_DETECTION_RESULT_FILE = sink;
       prompt = `Host-provided reasons file (literal path, JSON-encoded): ${JSON.stringify(env.THREAT_DETECTION_REASONS_FILE)}\n\n${prompt}`;
-      if (["claude", "codex"].includes(launch.convention)) {
+      if (launch.convention === "pi") {
+        prompt = `For --reasons-file, use this literal shell argument: ${quote(env.THREAT_DETECTION_REASONS_FILE)}\n\n${prompt}`;
+      }
+      if (["claude", "codex", "pi"].includes(launch.convention)) {
         launch = { ...launch, cwd: path.dirname(sink) };
         env.GITHUB_WORKSPACE = path.dirname(sink);
         env.GH_AW_ENGINE_CWD = path.dirname(sink);

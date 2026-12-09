@@ -331,6 +331,32 @@ safe-outputs:
           ./security-scan.sh
 ```
 
+### Pi with a BYOK Provider
+
+The bundled detector supports an explicit `engine: pi` selection. Pi uses the same provider resolution and AWF API proxy as the main agent, including custom endpoints. For example, this configuration uses OpenRouter credentials for both jobs:
+
+```yaml wrap
+engine:
+  id: pi
+  model: openrouter/vendor/model
+  model-provider: openai
+  model-catalog: false
+  env:
+    OPENAI_BASE_URL: https://openrouter.ai/api/v1
+    CODEX_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+safe-outputs:
+  noop:
+  threat-detection:
+    engine:
+      id: pi
+      model-provider: openai
+      model-catalog: false
+```
+
+Replace `vendor/model` with the provider's model ID. `model-catalog: false` passes that ID through without catalog lookup. Detection inherits the main Pi model and environment; set `safe-outputs.threat-detection.model` to use a different model. If the main engine is not Pi, configure detection's provider environment explicitly. Copilot credentials are not required for this configuration.
+
+Pi detection runs a fresh SDK session with the detector's prompt and reporting tool. Main-agent prompts, sessions, skills, and custom drivers are not reused. Automatic detector selection and the legacy inline path (`features.gh-aw-detection: false`) retain their existing behavior; select Pi explicitly on the bundled path.
+
 ### Workflows Using a Custom Engine
 
 An imported engine can run bundled threat detection itself. Set `detection-engine` to the definition's own `id` and declare `behaviors.harness-script` and `behaviors.execution.command-name`. Without an opt-in or a declared replacement, custom engines fall back to `copilot` and need Copilot credentials.
