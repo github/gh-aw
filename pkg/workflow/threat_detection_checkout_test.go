@@ -24,7 +24,14 @@ func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+steps), &parsed))
 	checkouts := 0
 	for _, step := range parsed.Steps {
-		require.Contains(t, step["if"], "needs.agent.outputs.has_patch == 'true'")
+		if step["id"] == "detection_checkout_credentials" {
+			require.Equal(t, "always()", step["if"])
+			require.Nil(t, step["continue-on-error"])
+		} else {
+			require.Contains(t, step["if"], "needs.agent.outputs.has_patch == 'true'")
+			require.Contains(t, step["if"], "always()")
+			require.Equal(t, true, step["continue-on-error"])
+		}
 		if uses, ok := step["uses"].(string); ok && strings.HasPrefix(uses, "actions/checkout@") {
 			checkouts++
 			inputs := step["with"].(map[string]any)
@@ -33,7 +40,7 @@ func TestDetectionReusesConfiguredCheckouts(t *testing.T) {
 		}
 	}
 	require.Equal(t, 2, checkouts)
-	for _, want := range []string{"fetch-depth: 12", "sparse-checkout:", "secrets.READ_TOKEN", "secrets.SIDE_TOKEN", "repository: org/side", "path: side", "refs/heads/base:refs/remotes/origin/base", "verify_git_credentials.sh"} {
+	for _, want := range []string{"fetch-depth: 12", "sparse-checkout:", "secrets.READ_TOKEN", "secrets.SIDE_TOKEN", ".checkout_1[0].repository", ".checkout_1[0].path", "Restore recorded checkout refs", "verify_git_credentials.sh"} {
 		require.Contains(t, steps, want)
 	}
 	require.NotContains(t, steps, "ref: development")
@@ -65,20 +72,19 @@ func TestDetectionCheckoutStateAndCleanupOrdering(t *testing.T) {
 	require.Greater(t, execution, capture)
 	detection := workflow.Jobs["detection"]
 	cleanup, execution := -1, -1
-	checkoutCleanup := -1
+
 	for i, step := range detection.Steps {
-		if step["name"] == "Clean git credentials after checkout" {
-			checkoutCleanup = i
-		}
 		if step["name"] == "Verify detection checkout credentials" {
 			cleanup = i
+			require.Equal(t, "always()", step["if"])
+			require.Equal(t, "detection_checkout_credentials", step["id"])
 		}
 		if step["id"] == "detection_agentic_execution" {
 			execution = i
+			require.Contains(t, step["if"], detectionCredentialsCondition)
 		}
 	}
-	require.GreaterOrEqual(t, checkoutCleanup, 0)
-	require.Greater(t, cleanup, checkoutCleanup)
+	require.GreaterOrEqual(t, cleanup, 0)
 	require.Greater(t, execution, cleanup)
 	require.Contains(t, lock, "GH_AW_DETECTION_CHECKOUT_PATHS:")
 }
@@ -106,7 +112,7 @@ func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 	}
 	job, err := c.buildDetectionJob(data)
 	require.NoError(t, err)
-	require.Contains(t, job.Needs, "select")
+	require.NotContains(t, job.Needs, "select", "repository selection is captured by agent; detection must not re-evaluate it")
 	steps := strings.Join(job.Steps, "")
 	require.Contains(t, steps, "id: checkout-app-token-0")
 	require.Contains(t, steps, "token: ${{ steps.checkout-app-token-0.outputs.token }}")
@@ -118,4 +124,44 @@ func TestDetectionCheckoutAppCredentialsAndDependencies(t *testing.T) {
 	end := strings.Index(steps[execution:], "        run: |")
 	require.Positive(t, end)
 	require.NotContains(t, steps[execution:execution+end], "checkout-app-token-0.outputs.token")
+}
+
+func TestDetectionAuthoredCheckoutAndAgentExpressions(t *testing.T) {
+	c := NewCompiler()
+	data := &WorkflowData{
+		CheckoutDisabled: true,
+		CustomSteps:      "steps:\n  - uses: actions/checkout@v6\n    with:\n      repository: ${{ steps.select.outputs.repo }}\n      path: ${{ steps.select.outputs.path }}\n      token: ${{ secrets.READ_TOKEN }}\n      fetch-depth: 7\n",
+		SafeOutputs:      &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+	}
+	checkouts, err := c.detectionCheckouts(data)
+	require.NoError(t, err)
+	require.Len(t, checkouts, 1)
+	capture := c.buildCaptureDetectionCheckoutStateStep(data)
+	require.Contains(t, capture, "steps.select.outputs.repo")
+	require.Contains(t, capture, "steps.select.outputs.path")
+	replay := strings.Join(c.buildWorkspaceCheckoutForDetectionStep(data), "")
+	require.NotContains(t, replay, "steps.select")
+	require.Contains(t, replay, ".checkout_0[0].repository")
+	require.Contains(t, replay, ".checkout_0[0].path")
+	require.Contains(t, replay, "fetch-depth: 7")
+	require.Contains(t, replay, "secrets.READ_TOKEN")
+
+	// Custom checkout actions suppress the implicit root even without checkout:false.
+	data.CheckoutDisabled = false
+	checkouts, err = c.detectionCheckouts(data)
+	require.NoError(t, err)
+	require.Len(t, checkouts, 1)
+}
+
+func TestDetectionRejectsAgentOnlyCheckoutCredentials(t *testing.T) {
+	for _, token := range []string{"${{ steps.mint.outputs.token }}", "${{ steps['mint'].outputs.token }}", "${{ env.CHECKOUT_TOKEN }}"} {
+		data := &WorkflowData{CheckoutConfigs: []*CheckoutConfig{{GitHubToken: token}}, SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
+		_, err := NewCompiler().buildDetectionJob(data)
+		require.ErrorContains(t, err, "configure checkout.github-token with a secret or checkout.github-app")
+	}
+}
+
+func TestDetectionWildcardCheckoutAppCompilesStrictly(t *testing.T) {
+	lock := compileWorkflowAndReadLock(t, "---\non: workflow_dispatch\nengine: copilot\nstrict: true\ncheckout:\n  github-app:\n    client-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n    repositories: ['*']\nsafe-outputs:\n  create-pull-request:\n---\nMake a change.\n")
+	require.Contains(t, lock, "detection_checkout_credentials")
 }

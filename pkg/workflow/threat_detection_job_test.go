@@ -248,9 +248,11 @@ func TestWorkspaceCheckoutForDetectionStep(t *testing.T) {
 		t.Error("Detection job should include workspace checkout step")
 	}
 
-	// Step should be conditional on has_patch
-	expectedCondition := "if: needs." + string(constants.AgentJobName) + ".outputs.has_patch == 'true'"
-	if !strings.Contains(stepsString, expectedCondition) {
+	// Checkout preparation must still run after an earlier preparation failure,
+	// while remaining conditional on the agent having produced a patch.
+	checkoutStep := extractWorkflowStepByName(t, stepsString, "Checkout repository (gh-aw default)")
+	expectedCondition := "if: always() && needs." + string(constants.AgentJobName) + ".outputs.has_patch == 'true'"
+	if !strings.Contains(checkoutStep, expectedCondition) {
 		t.Errorf("Workspace checkout step should have has_patch condition, expected %q in steps", expectedCondition)
 	}
 

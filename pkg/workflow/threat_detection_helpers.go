@@ -19,7 +19,8 @@ const defaultThreatDetectionMaxTurns = 50
 
 // detectionStepCondition is the if condition applied to inline detection steps.
 // Detection steps only run when the detection guard determines there's output to analyze.
-const detectionStepCondition = "always() && steps.detection_guard.outputs.run_detection == 'true'"
+const detectionCredentialsCondition = "steps.detection_checkout_credentials.outcome == 'success'"
+const detectionStepCondition = "always() && steps.detection_guard.outputs.run_detection == 'true' && " + detectionCredentialsCondition
 const detectionPreparedCondition = detectionStepCondition + " && steps.detection_prepare.outcome == 'success'"
 
 // appendDeferredPromptProducers adds the jobs whose outputs resolve deferred prompt

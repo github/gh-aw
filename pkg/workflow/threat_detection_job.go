@@ -33,6 +33,9 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		threatLog.Print("Threat detection engine disabled with no custom steps, skipping detection job")
 		return nil, nil
 	}
+	if _, err := c.detectionCheckouts(data); err != nil {
+		return nil, err
+	}
 	detectionEngineID := c.getThreatDetectionEngineID(data)
 	needs := []string{string(constants.AgentJobName)}
 	if !data.activationJobOmitted {
