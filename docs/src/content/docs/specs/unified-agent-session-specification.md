@@ -285,6 +285,14 @@ usage files MUST remain compatible.
 Collection MUST follow available downstream result downloads and conclusion
 handlers; setup cleanup MUST follow publication.
 
+In the compiled `.lock.yml`, the conclusion job's `Upload usage artifact` step
+includes `aw_session.jsonl` in the `usage` ZIP. On GitHub.com, the `Upload unified
+agentic session artifact` step also publishes a copy as `uas.jsonl`, an
+unarchived download from the workflow run's **Artifacts** section. Reusable
+workflow calls prefix both artifact names with `call-<activation-check-run-id>-`;
+the filename inside the ZIP remains `aw_session.jsonl`. GitHub Enterprise Server
+publishes only the ZIP.
+
 The loss-preserving parser requirements apply to `logEntries` and
 `agent-session.jsonl`. The unified artifact is an essential-payload projection:
 it MUST retain the event type, supplied `id` and `parentId`, observed timestamp,
