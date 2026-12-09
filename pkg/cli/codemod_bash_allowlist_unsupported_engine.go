@@ -30,10 +30,13 @@ func getBashAllowlistUnsupportedEngineCodemod() Codemod {
 		IntroducedIn: "0.78.0",
 		Guided:       true,
 		Apply: func(content string, frontmatter map[string]any) (string, bool, error) {
-			return applyBashAllowlistUnsupportedEngineCheck(content, frontmatter, "")
+			return applyBashAllowlistUnsupportedEngineCheck(content, frontmatter, "", false)
 		},
 		ApplyWithContext: func(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
-			return applyBashAllowlistUnsupportedEngineCheck(content, frontmatter, filePath)
+			return applyBashAllowlistUnsupportedEngineCheck(content, frontmatter, filePath, false)
+		},
+		ApplyWithContextAndOptions: func(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
+			return applyBashAllowlistUnsupportedEngineCheck(content, frontmatter, filePath, readOnly)
 		},
 	}
 }
@@ -41,8 +44,8 @@ func getBashAllowlistUnsupportedEngineCodemod() Codemod {
 // applyBashAllowlistUnsupportedEngineCheck is the shared implementation used by both Apply and
 // ApplyWithContext. When filePath is non-empty, effective tools are resolved from imports and
 // markdown includes so that restrictions introduced via shared imports are also caught.
-func applyBashAllowlistUnsupportedEngineCheck(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
-	effectiveTools, err := resolveEffectiveBashTools(content, frontmatter, filePath)
+func applyBashAllowlistUnsupportedEngineCheck(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
+	effectiveTools, err := resolveEffectiveBashTools(content, frontmatter, filePath, readOnly)
 	if err != nil {
 		bashAllowlistUnsupportedEngineCodemodLog.Printf("Failed to resolve effective tools: %v", err)
 		// Fall back to top-level tools only so we never swallow a real error silently.
@@ -91,7 +94,7 @@ func applyBashAllowlistUnsupportedEngineCheck(content string, frontmatter map[st
 //
 // The returned map is a best-effort result: if import resolution fails the error is returned so
 // the caller can fall back gracefully.
-func resolveEffectiveBashTools(content string, frontmatter map[string]any, filePath string) (map[string]any, error) {
+func resolveEffectiveBashTools(content string, frontmatter map[string]any, filePath string, readOnly bool) (map[string]any, error) {
 	topTools, _ := frontmatter["tools"].(map[string]any)
 
 	// Fast path: if the top-level tools already declares a bash key, the top-level value is
@@ -105,12 +108,12 @@ func resolveEffectiveBashTools(content string, frontmatter map[string]any, fileP
 		return topTools, nil
 	}
 
-	return resolveEffectiveTools(content, frontmatter, filePath)
+	return resolveEffectiveTools(content, frontmatter, filePath, readOnly)
 }
 
 // resolveEffectiveTools returns the effective tools map for the workflow, merging in tools from
 // imports and markdown includes when a file path is available.
-func resolveEffectiveTools(content string, frontmatter map[string]any, filePath string) (map[string]any, error) {
+func resolveEffectiveTools(content string, frontmatter map[string]any, filePath string, readOnly bool) (map[string]any, error) {
 	topTools, _ := frontmatter["tools"].(map[string]any)
 
 	if filePath == "" {
@@ -119,6 +122,7 @@ func resolveEffectiveTools(content string, frontmatter map[string]any, filePath 
 
 	baseDir := filepath.Dir(filePath)
 	importCache := parser.NewImportCache("")
+	importCache.SetReadOnly(readOnly)
 
 	// Resolve tools from frontmatter imports (imports: [...] section).
 	importsResult, err := parser.ProcessImportsFromFrontmatterWithSource(frontmatter, baseDir, importCache, filePath, content)
@@ -127,7 +131,7 @@ func resolveEffectiveTools(content string, frontmatter map[string]any, filePath 
 	}
 
 	// Resolve tools from markdown <!-- include: ... --> directives.
-	includedTools, _, err := parser.ExpandIncludesWithManifest(content, baseDir, true)
+	includedTools, _, err := parser.ExpandIncludesWithManifest(content, baseDir, true, importCache)
 	if err != nil {
 		return nil, fmt.Errorf("expanding includes: %w", err)
 	}

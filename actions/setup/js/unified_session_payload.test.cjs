@@ -2207,6 +2207,39 @@ describe("AWF router fallback selection provenance", () => {
     expect(sanitizedInfo.data.modelRouting).toEqual({ status: "selected" });
   });
 
+  it("projects and sanitizes per-request modelFallback on firewall.model_routing and firewall.token_usage while failing closed on malformed subfields", () => {
+    const rawFallback = {
+      requested_model: "claude-haiku-5.5",
+      from_model: "claude-haiku-5.5",
+      model: "claude-haiku-4.5",
+      provider: "anthropic",
+      reason: "model_not_supported",
+      attempt: 1,
+      failures: [{ reason: "free-form details must not survive" }],
+    };
+    const expected = {
+      requestedModel: "claude-haiku-5.5",
+      fromModel: "claude-haiku-5.5",
+      model: "claude-haiku-4.5",
+      provider: "anthropic",
+      reason: "model_not_supported",
+    };
+
+    for (const type of ["firewall.model_routing", "firewall.token_usage"]) {
+      expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", model_fallback: rawFallback } }).data.modelFallback).toEqual(expected);
+      expect(normalizeUnifiedSessionEvent({ type, data: { requestId: "r1", modelFallback: expected } }).data.modelFallback).toEqual(expected);
+      // A malformed sibling alias cannot hide a valid fallback object on either spelling.
+      expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", model_fallback: null, modelFallback: {} } }).data.modelFallback).toEqual({});
+      expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", modelFallback: null, model_fallback: { model: "claude-haiku-4.5" } } }).data.modelFallback).toEqual({ model: "claude-haiku-4.5" });
+      // Malformed subfields are stripped, but an empty object remains so fallback conflict checks fail closed.
+      expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", model_fallback: { model: "invalid model with spaces", reason: "free form" } } }).data.modelFallback).toEqual({});
+      for (const nonObject of [null, "model-b", ["model-b"], true]) {
+        expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", model_fallback: nonObject } }).data).not.toHaveProperty("modelFallback");
+      }
+    }
+    expect(normalizeUnifiedSessionEvent({ type: "usage.report", data: { request_id: "r1", model_fallback: rawFallback } }).data).not.toHaveProperty("modelFallback");
+  });
+
   it("projects an AWF fallback record end-to-end through parse_token_usage, recordModelRouting, and writeUnifiedSession matching the strict schema", () => {
     const { resolveModelRoutingOutcome } = require("./parse_token_usage.cjs");
     const { recordModelRouting } = require("./model_attribution.cjs");

@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Update Specification
 
-**Version**: 1.0.0  
+**Version**: 1.0.1\
 **Status**: Working Draft  
-**Publication Date**: 2026-07-11  
+**Publication Date**: 2026-12-08\
 **Editor**: GitHub Agentic Workflows Team  
 **This Version**: [safe-update-specification](/gh-aw/specs/safe-update-specification/)  
 **Latest Published Version**: This document
@@ -206,7 +206,7 @@ Compiled lock files MUST embed a single-line JSON manifest comment in header for
 
 ### 7.2 Required and Optional Fields
 
-Manifest payloads MUST include `version`, `secrets`, and `actions`. Implementations MAY include additional fields such as skills, resolution failures, containers, redirect metadata, and pull request event presence flags.
+`version`, `secrets`, and `actions` are the core inventory fields for safe update. The [Lock File Header Specification](/gh-aw/specs/lock-file-header-specification/#51-inventory-and-policy-fields) defines all required and optional fields in current compiler output, including the redirect and pull request event flags used by safe update.
 
 ### 7.3 Normalization and Determinism
 
@@ -271,6 +271,10 @@ The [TLA+ baseline lifecycle model](https://github.com/github/gh-aw/blob/main/sp
 ---
 
 ## 10. Change Log
+
+### Version 1.0.1 (Working Draft)
+
+- Linked the lock file header specification as the wire-format reference for the manifest. Safe update behavior is unchanged.
 
 ### Version 1.0.0 (Working Draft)
 

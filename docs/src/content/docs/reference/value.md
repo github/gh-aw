@@ -55,7 +55,7 @@ The version-1 JSON bundle has `repository: "HOST/OWNER/REPO"` and an `observatio
 
 ### Apply a recipe
 
-A version-1 recipe supplies an `id`, matching `repository` and `workflow`, `start` and `end`. **Pass `--recipe PATH` explicitly** to apply its cohort and window policy. It does not combine with `--start` or `--end`. For Git replay, a complete local checkout, matching `origin`, a ref covering the cutoff, and authenticated `gh` read access for PR metadata are required. For typed evidence, use `--evidence` instead of `--ref`; Git history and PR discovery are not used.
+A version-1 recipe supplies an `id`, matching `repository` and `workflow`, `start` and `end`. **Pass `--recipe PATH` explicitly** to apply its cohort and window policy. It does not combine with `--start-date` or `--end-date` (or their `--start` and `--end` aliases). For Git replay, a complete local checkout, matching `origin`, a ref covering the cutoff, and authenticated `gh` read access for PR metadata are required. For typed evidence, use `--evidence` instead of `--ref`; Git history and PR discovery are not used.
 
 The optional `window` sets `baseline` (`exact_parent` for Git, `paired_observation` for typed input), `before_days`, `after_days`, `outcome_lag_days`, `durability_days`, `sample_every_hours`, `trend_every_days`, `minimum_before_samples`, `minimum_after_samples`, `isolation_before_days`, `isolation_after_days` and `overlap` (`workflow` or `changed_files`). The default seven-day policy reproduces the slides; it is not a universal causal horizon. Git recipes can also pin `author` with `author_login`, `early_batches_through`, and individual PR `witnesses`. Batches never receive attribution.
 
@@ -76,7 +76,7 @@ Check `weekly` for repository-wide coverage, `windows` for individual attributio
 | Option | Default / effect |
 | --- | --- |
 | `--repo`, `-r` | Current repository; accepts `[HOST/]OWNER/REPO`. |
-| `--start`, `--end` | Inclusive noon UTC dates; default end yesterday, start 30 days earlier. Maximum span: 730 days. |
+| `--start-date`, `--end-date` | Inclusive noon UTC dates; default end yesterday, start 30 days earlier. Maximum span: 730 days. `--start` and `--end` remain aliases. |
 | `--logs-dir` | `.github/aw/logs`, containing `lifecycle.jsonl` and `summary.json`. |
 | `--value-function`, `--recipe`, `--evidence` | Explicit definition, report policy and typed input respectively. |
 | `--ref` | Local `origin/main`; supply a full commit SHA to pin Git replay. |

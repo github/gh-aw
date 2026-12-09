@@ -85,7 +85,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 
 		// Collect staged results before post-steps, accounting, upload, and conclusion.
 		engineID := c.getExternalThreatDetectionEngineID(data)
-		if !isThreatDetectionCapableEngineID(engineID) || useCodexDetectorAWFSandbox(data, engineID) {
+		if !isThreatDetectionCapableEngineID(engineID) || engineID == "pi" || useCodexDetectorAWFSandbox(data, engineID) {
 			steps = append(steps, buildPublishDetectionCandidateStep()...)
 		} else {
 			steps = append(steps, buildCollectArcDindDetectionResultsStep(data)...)

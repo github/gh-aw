@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const engine = process.argv[2];
-const bundled = ["copilot", "claude", "codex"].includes(engine);
+const bundled = ["copilot", "claude", "codex", "pi"].includes(engine);
 if (!/^[a-zA-Z0-9_-]+$/.test(engine) || (!bundled && !process.argv[3])) throw new Error("Unsupported detection engine");
 const argv = bundled ? [engine] : JSON.parse(Buffer.from(process.argv[3], "base64").toString("utf8"));
 const configFiles = !bundled && process.argv[4] ? JSON.parse(Buffer.from(process.argv[4], "base64").toString("utf8")) : [];
@@ -17,10 +17,10 @@ fs.mkdirSync(runtime);
 const command = path.join(runtime, "node");
 fs.copyFileSync(process.execPath, command);
 fs.chmodSync(command, 0o755);
-const nativeModel = { copilot: process.env.COPILOT_MODEL, claude: process.env.ANTHROPIC_MODEL };
+const nativeModel = { copilot: process.env.COPILOT_MODEL, claude: process.env.ANTHROPIC_MODEL, pi: process.env.GH_AW_PI_MODEL };
 const launch = {
   command,
-  args: [path.join(root, "actions", `${engine}_harness.cjs`), ...argv],
+  args: engine === "pi" ? [path.join(root, "actions", "threat_pi.cjs")] : [path.join(root, "actions", `${engine}_harness.cjs`), ...argv],
   convention: bundled ? engine : "imported",
   configFiles,
   ...(engine === "codex" && process.argv.includes("--awf-codex-sandbox") && { awfCodexSandbox: true }),
