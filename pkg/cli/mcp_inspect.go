@@ -249,7 +249,7 @@ and displays the results in a formatted table. It supports stdio, Docker, and HT
 
 Only run live inspection on trusted workflows: configured commands, packages, and
 container images execute locally, and configured HTTP endpoints receive connections.
-The MCP server's mcp-inspect tool only lists configuration and does not execute servers.
+The mcp-inspect tool exposed by ` + "`gh aw mcp-server`" + ` only lists configuration and does not execute servers.
 
 MCP Scripts servers are automatically detected and inspected when present in the workflow.
 

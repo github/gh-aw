@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -178,5 +179,38 @@ func TestNewFormatCommand(t *testing.T) {
 
 	assert.Equal(t, "format", cmd.Name())
 	assert.NotNil(t, cmd.Flags().Lookup("dir"))
+	assert.NotNil(t, cmd.Flags().Lookup("dry-run"))
 	assert.NotNil(t, cmd.ValidArgsFunction)
+}
+
+func TestFormatDryRunDoesNotWriteOrScaffold(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "workflow.md")
+	input := "---\ntools:\n  serena: [go]\non: workflow_dispatch\n---\n# Body\n"
+	require.NoError(t, os.WriteFile(path, []byte(input), 0o644))
+
+	var output bytes.Buffer
+	cmd := NewFormatCommand()
+	cmd.SetErr(&output)
+	cmd.SetArgs([]string{"--dir", dir, "--dry-run"})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, output.String(), "Would format "+path)
+	assert.Contains(t, output.String(), "Serena")
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, input, string(content))
+	_, err = os.Stat(filepath.Join(dir, "shared", "mcp", "serena.md"))
+	assert.True(t, os.IsNotExist(err))
+
+	output.Reset()
+	cmd = NewFormatCommand()
+	cmd.SetErr(&output)
+	cmd.SetArgs([]string{"--dir", dir})
+	require.NoError(t, cmd.Execute())
+	content, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(content), "shared/mcp/serena.md")
+	_, err = os.Stat(filepath.Join(dir, "shared", "mcp", "serena.md"))
+	require.NoError(t, err)
 }

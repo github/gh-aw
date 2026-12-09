@@ -79,15 +79,19 @@ func NewValueCommand() *cobra.Command {
 		Long:  operationalValueHelp,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` value weekly-research --repo owner/repo --json
   ` + string(constants.CLIExtensionPrefix) + ` value docs-updater --value-function value.json --json
-  ` + string(constants.CLIExtensionPrefix) + ` value schema-feature-coverage --start 2026-03-22 --end 2026-11-17`,
+  ` + string(constants.CLIExtensionPrefix) + ` value schema-feature-coverage --start-date 2026-03-22 --end-date 2026-11-17`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			config.RefExplicit = cmd.Flags().Changed("ref")
 			return executeValueReport(cmd, args, config, timeout, jsonOutput)
 		},
 	}
-	cmd.Flags().StringVar(&config.Start, "start", "", "First snapshot date (YYYY-MM-DD, 12:00 UTC; default 30 days before end)")
-	cmd.Flags().StringVar(&config.End, "end", "", "Final snapshot date (YYYY-MM-DD, 12:00 UTC; default yesterday)")
+	cmd.Flags().StringVar(&config.Start, "start-date", "", "First snapshot date (YYYY-MM-DD, 12:00 UTC; default 30 days before end)")
+	cmd.Flags().StringVar(&config.End, "end-date", "", "Final snapshot date (YYYY-MM-DD, 12:00 UTC; default yesterday)")
+	cmd.Flags().StringVar(&config.Start, "start", "", "Alias for --start-date")
+	cmd.Flags().StringVar(&config.End, "end", "", "Alias for --end-date")
+	_ = cmd.Flags().MarkHidden("start")
+	_ = cmd.Flags().MarkHidden("end")
 	cmd.Flags().StringVar(&config.Ref, "ref", "origin/main", "Local main-history ref to replay (no fetch)")
 	cmd.Flags().StringVar(&config.LogsDir, "logs-dir", defaultLogsOutputDir, "Directory containing native lifecycle.jsonl adoption records")
 	cmd.Flags().StringVar(&config.ValueFunction, "value-function", "", "Versioned JSON definition selecting a named Go value evaluator")
@@ -117,7 +121,7 @@ func executeValueReport(cmd *cobra.Command, args []string, config operationalVal
 	}
 	if recipe != nil {
 		if config.Start != "" || config.End != "" {
-			return errors.New("--recipe supplies start/end; do not combine it with --start or --end")
+			return errors.New("--recipe supplies start/end; do not combine it with --start-date or --end-date (or their --start and --end aliases)")
 		}
 		config.Start, config.End = recipe.Start, recipe.End
 	}
@@ -263,7 +267,7 @@ func operationalValueDates(config operationalValueConfig, now time.Time) (time.T
 	start, startErr := time.Parse(time.DateOnly, config.Start)
 	start, end = start.Add(12*time.Hour), end.Add(12*time.Hour)
 	if startErr != nil || endErr != nil || end.Before(start) || end.After(now) {
-		return time.Time{}, time.Time{}, errors.New("--start and --end must be YYYY-MM-DD dates in order with the final 12:00 UTC snapshot in the past")
+		return time.Time{}, time.Time{}, errors.New("--start-date and --end-date must be YYYY-MM-DD dates in order with the final 12:00 UTC snapshot in the past")
 	}
 	if end.Sub(start) > 2*365*24*time.Hour {
 		return time.Time{}, time.Time{}, errors.New("value supports at most two years of weekly snapshots")

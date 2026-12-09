@@ -104,6 +104,9 @@ esac
 	assert.Contains(t, output.String(), "5 fields")
 	command.SetArgs([]string{"schema-feature-coverage", "--repo", "github/gh-aw", "--recipe", path, "--end", recipe.End})
 	require.ErrorContains(t, command.Execute(), "do not combine")
+	command = NewValueCommand()
+	command.SetArgs([]string{"schema-feature-coverage", "--repo", "github/gh-aw", "--recipe", path, "--end-date", recipe.End})
+	require.ErrorContains(t, command.Execute(), "do not combine")
 }
 
 func valueWriteJSON(t *testing.T, path string, value any) {

@@ -51,7 +51,7 @@ func TestCLIValueAndExperimentsDocsOptions(t *testing.T) {
 		end   string
 		flags []string
 	}{
-		{"#### `value`", "#### `graders`", []string{"--start", "--end", "--daily", "--ref", "--timeout", "--recipe", "--evidence", "--value-function", "--logs-dir", "--repo/-r", "--json/-j"}},
+		{"#### `value`", "#### `graders`", []string{"--start-date", "--end-date", "--start", "--end", "--daily", "--ref", "--timeout", "--recipe", "--evidence", "--value-function", "--logs-dir", "--repo/-r", "--json/-j"}},
 		{"#### `experiments`", "#### `routing`", []string{"--adoption", "--repo/-r", "--json/-j"}},
 	} {
 		start := strings.Index(text, section.start)
@@ -344,6 +344,34 @@ func TestHelpTextUsesConsistentFlagDescriptions(t *testing.T) {
 	jsonFlag := value.Flags().Lookup("json")
 	require.NotNil(t, jsonFlag)
 	assert.Equal(t, "Output results in JSON format", jsonFlag.Usage)
+}
+
+func TestValueDateFlagAliases(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{
+		{"--start-date", "2026-01-01", "--end-date", "2026-02-01"},
+		{"--start", "2026-01-01", "--end", "2026-02-01"},
+		{"--start", "2026-01-01", "--end-date", "2026-02-01"},
+	} {
+		cmd := NewValueCommand()
+		require.NoError(t, cmd.ParseFlags(args))
+		start, err := cmd.Flags().GetString("start-date")
+		require.NoError(t, err)
+		end, err := cmd.Flags().GetString("end-date")
+		require.NoError(t, err)
+		assert.Equal(t, "2026-01-01", start)
+		assert.Equal(t, "2026-02-01", end)
+		assert.True(t, cmd.Flags().Lookup("start").Hidden)
+		assert.True(t, cmd.Flags().Lookup("end").Hidden)
+	}
+}
+
+func TestConsistencyHelpExamples(t *testing.T) {
+	t.Parallel()
+	assert.Contains(t, NewFixCommand().Example, "fix --dir custom/workflows # Check")
+	assert.Contains(t, NewLogsCommand().Example, "Cross-run security audit report (styled console)")
+	assert.Contains(t, NewMCPInspectSubcommand().Long, "tool exposed by `gh aw mcp-server`")
+	assert.Contains(t, NewFormatCommand().Long, "written in place")
 }
 
 func TestCommandExamplesDoNotEndWithTrailingNewline(t *testing.T) {
