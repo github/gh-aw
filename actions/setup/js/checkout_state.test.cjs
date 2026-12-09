@@ -2,13 +2,16 @@ import { afterEach, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
-import { capture, validate } from "./checkout_state.cjs";
+import childProcess, { execFileSync } from "node:child_process";
+import { capture, validate, restoreRefs } from "./checkout_state.cjs";
 import { readBundleDiff } from "./threat_bundle_diff.cjs";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
-it.each([".", "side"])("replays a nondefault checkout after its branch moves (%s)", relative => {
+it.each([".", "./", "side"])("replays a nondefault checkout after its branch moves (%s)", relative => {
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "detection-checkout-")));
   const agent = path.join(temp, "agent");
   const detection = path.join(temp, "detection");
@@ -29,6 +32,13 @@ it.each([".", "side"])("replays a nondefault checkout after its branch moves (%s
     git(source, "checkout", "-qb", "development");
     fs.appendFileSync(path.join(source, "doc"), "development\n");
     git(source, "commit", "-qam", "development base");
+    git(source, "checkout", "-q", "main");
+    fs.writeFileSync(path.join(source, "base-file"), "base branch addition\n");
+    git(source, "add", ".");
+    git(source, "commit", "-qm", "fetched base");
+    const fetchedBase = git(source, "rev-parse", "HEAD");
+    git(source, "update-ref", "refs/remotes/origin/main", fetchedBase);
+    git(source, "checkout", "-q", "development");
     for (const [key, value] of Object.entries({
       GITHUB_WORKSPACE: agent,
       RUNNER_TEMP: temp,
@@ -42,20 +52,46 @@ it.each([".", "side"])("replays a nondefault checkout after its branch moves (%s
     const state = capture();
     const base = state.root[0].sha;
     git(source, "checkout", "-qb", "agent-change");
+    git(source, "merge", "-q", "--no-edit", "main");
     fs.appendFileSync(path.join(source, "doc"), "agent addition\n");
     git(source, "commit", "-qam", "agent change");
     const bundle = path.join(temp, "aw-change.bundle");
-    git(source, "bundle", "create", bundle, `${base}..HEAD`);
+    git(source, "bundle", "create", bundle, `${base}..HEAD`, `^${fetchedBase}`);
     git(source, "checkout", "-q", "development");
     fs.appendFileSync(path.join(source, "doc"), "upstream change\n");
     git(source, "commit", "-qam", "branch moved");
     expect(git(source, "rev-parse", "HEAD")).not.toBe(base);
+    git(source, "checkout", "-q", "main");
+    fs.appendFileSync(path.join(source, "base-file"), "base branch moved\n");
+    git(source, "commit", "-qam", "base branch moved");
     git(temp, "clone", "-q", "--depth=1", "--branch=main", `file://${source}`, target);
     vi.stubEnv("GH_AW_DETECTION_CHECKOUT_PATHS", JSON.stringify([relative]));
     expect(() => readBundleDiff(bundle, detection)).toThrow(/missing prerequisite/);
     // actions/checkout receives this captured SHA and the original fetch depth.
     git(target, "fetch", "-q", "--depth=1", "origin", base);
     git(target, "checkout", "-q", "--detach", base);
+    expect(() => readBundleDiff(bundle, detection)).toThrow(/missing prerequisite/);
+    vi.stubEnv("GITHUB_WORKSPACE", detection);
+    const realExec = childProcess.execFileSync;
+    const fetches = [];
+    const spy = vi.spyOn(childProcess, "execFileSync").mockImplementation((command, args, options) => {
+      if (command === "git" && args.includes("fetch")) {
+        fetches.push(args);
+        expect(options.env.GIT_CONFIG_VALUE_1).toContain(Buffer.from("x-access-token:checkout-secret").toString("base64"));
+        // Exercise the real shallow fetch with a local transport, never the network.
+        args = args.map(arg => (arg === "https://github.com/org/repo.git" ? `file://${source}` : arg));
+      }
+      return realExec(command, args, options);
+    });
+    restoreRefs(state.root[0], "checkout-secret", 1);
+    spy.mockRestore();
+    expect(fetches).toHaveLength(1);
+    expect(fetches[0]).toContain(fetchedBase);
+    expect(fetches[0]).not.toContain("main");
+    expect(fs.readFileSync(path.join(target, ".git/config"), "utf8")).not.toContain("checkout-secret");
+    expect(git(target, "rev-parse", "refs/remotes/origin/main")).toBe(fetchedBase);
+    // More than 100 object stores is valid when the configured checkout cap allows it.
+    vi.stubEnv("GH_AW_DETECTION_CHECKOUT_PATHS", JSON.stringify(Array(101).fill(relative)));
     // Inspection must use only the object store, never repository configuration.
     fs.writeFileSync(path.join(target, ".git/config"), "[broken\n");
     const diff = readBundleDiff(bundle, detection);
@@ -75,3 +111,64 @@ it.each([undefined, "", "null", "[]", JSON.stringify({ root: [{ repository: "org
     expect(() => validate(value)).toThrow();
   }
 );
+
+it("captures more than 100 descriptors and retains only the final root occupant", () => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-occupant-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "101");
+    for (let index = 0; index < 101; index++) {
+      const prefix = `GH_AW_CHECKOUT_STATE_${index}_`;
+      vi.stubEnv(`${prefix}KEY`, index === 0 ? "root" : `checkout_${index}`);
+      vi.stubEnv(`${prefix}PATH`, index === 0 ? "." : "./");
+      vi.stubEnv(`${prefix}REPOSITORY`, index === 0 ? "org/host" : "org/side");
+      vi.stubEnv(`${prefix}DYNAMIC`, "");
+    }
+    vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/side.git\n";
+      if (args.includes("rev-parse")) return "a".repeat(40) + "\n";
+      if (args.includes("for-each-ref")) return "";
+      throw new Error("Unexpected Git command");
+    });
+    const state = capture();
+    expect(state.root).toEqual([]);
+    expect(Object.values(state).flat()).toEqual([{ repository: "org/side", path: ".", sha: "a".repeat(40), refs: [] }]);
+    expect(state.checkout_100).toHaveLength(1);
+    const entries = Array.from({ length: 101 }, (_, index) => ({ repository: `org/repo-${index}`, path: `targets/repo-${index}`, sha: "a".repeat(40) }));
+    expect(validate(JSON.stringify({ root: entries })).root).toHaveLength(101);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});
+
+it.each(["skipped", "failure", "cancelled", ""])("ignores an authored checkout with outcome %s when resolving destination ownership", outcome => {
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "checkout-outcome-")));
+  try {
+    fs.mkdirSync(path.join(temp, ".git"));
+    vi.stubEnv("GITHUB_WORKSPACE", temp);
+    vi.stubEnv("RUNNER_TEMP", temp);
+    vi.stubEnv("GH_AW_CHECKOUT_STATE_COUNT", "2");
+    for (let index = 0; index < 2; index++) {
+      const prefix = `GH_AW_CHECKOUT_STATE_${index}_`;
+      vi.stubEnv(`${prefix}KEY`, `checkout_${index}`);
+      vi.stubEnv(`${prefix}PATH`, ".");
+      vi.stubEnv(`${prefix}REPOSITORY`, "org/repo");
+      vi.stubEnv(`${prefix}DYNAMIC`, "");
+      vi.stubEnv(`${prefix}OUTCOME`, index === 0 ? "success" : outcome);
+    }
+    const git = vi.spyOn(childProcess, "execFileSync").mockImplementation((_command, args) => {
+      if (args.includes("config")) return "https://github.com/org/repo.git\n";
+      if (args.includes("rev-parse")) return "a".repeat(40) + "\n";
+      if (args.includes("for-each-ref")) return "";
+      throw new Error("Unexpected Git command");
+    });
+    const state = capture();
+    expect(state.checkout_0).toHaveLength(1);
+    expect(state.checkout_1).toEqual([]);
+    expect(git).toHaveBeenCalledTimes(3);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
+});

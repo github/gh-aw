@@ -113,6 +113,18 @@ describe("runtime repository checkout", () => {
     expect(action.runs.steps).toEqual([{ shell: "bash", run: "true" }]);
   });
 
+  it("rejects a repository-provided local action during detection preparation", async () => {
+    vi.stubEnv("GH_AW_DYNAMIC_CHECKOUT_STATE", JSON.stringify([{ repository: "org/a", path: "targets/org/a", sha: "b".repeat(40) }]));
+    const actionDir = path.join(workspace, ".gh-aw/checkouts/0");
+    fs.mkdirSync(actionDir, { recursive: true });
+    const manifest = "name: repository-controlled\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: echo must-not-run\n";
+    fs.writeFileSync(path.join(actionDir, "action.yml"), manifest);
+    await expect(prepare(runtime)).rejects.toThrow("destination already exists");
+    expect(fs.readFileSync(path.join(actionDir, "action.yml"), "utf8")).toBe(manifest);
+    expect(fs.existsSync(path.join(runnerTemp, "gh-aw/dynamic-checkouts/0.json"))).toBe(false);
+    // The compiler regression verifies that this failure gates both uses: and finish.
+  });
+
   it.each([
     ["empty", ""],
     ["single", "org/a"],
