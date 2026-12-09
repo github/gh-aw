@@ -31,20 +31,6 @@ async function seed(githubClient, count) {
   }
 }
 
-/** @param {any} githubClient @param {string} current @param {string} previous */
-function withScheduledRuns(githubClient, current, previous) {
-  githubClient.rest.actions.getWorkflowRun = vi.fn(async ({ run_id }) => ({ data: { id: run_id, workflow_id: 7, created_at: current } }));
-  githubClient.rest.actions.listWorkflowRuns = vi.fn(async () => ({
-    data: {
-      workflow_runs: [
-        { id: 4242, created_at: current },
-        { id: 4241, created_at: previous },
-      ],
-    },
-  }));
-  return githubClient;
-}
-
 const config = { size: 2, schedules: ["23 4 */2 * *"] };
 
 /** @type {string | undefined} */
@@ -123,24 +109,24 @@ describe("producerBackoff", () => {
     process.env.GITHUB_WORKFLOW_REF = OTHER_REF;
     await seed(fake.githubClient, 2);
     process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
-    const githubClient = withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
+    const listed = h.withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
 
-    const decision = await producerBackoff({ githubClient, context: scheduleContext(), core: fakeCore(), config });
+    const decision = await producerBackoff({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), config });
 
     expect(decision).toEqual({ produce: true, pending: 0, level: 0 });
-    expect(githubClient.rest.actions.listWorkflowRuns).not.toHaveBeenCalled();
+    expect(listed).toEqual([]);
   });
 
   it("fails open when run history cannot be read", async () => {
     const fake = h.fakeQueueGitHub();
     await seed(fake.githubClient, 2);
-    const githubClient = withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
-    githubClient.rest.actions.listWorkflowRuns = vi.fn(async () => {
+    h.withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
+    fake.githubClient.rest.actions.listWorkflowRuns = async () => {
       throw new Error("boom");
-    });
+    };
     const core = fakeCore();
 
-    const decision = await producerBackoff({ githubClient, context: scheduleContext(), core, config });
+    const decision = await producerBackoff({ githubClient: fake.githubClient, context: scheduleContext(), core, config });
 
     expect(decision).toEqual({ produce: true, pending: 0, level: 0 });
     expect(core.warning).toHaveBeenCalledWith("Work queue backoff check failed: boom; producing");
@@ -159,9 +145,17 @@ describe("producerBackoff", () => {
   it("produces when there is no earlier scheduled run", async () => {
     const fake = h.fakeQueueGitHub();
     await seed(fake.githubClient, 2);
-    const githubClient = withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
-    githubClient.rest.actions.listWorkflowRuns = vi.fn(async () => ({ data: { workflow_runs: [{ id: 4242, created_at: "2026-03-04T12:00:00Z" }] } }));
+    h.withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z");
 
-    expect(await producerBackoff({ githubClient, context: scheduleContext(), core: fakeCore(), config })).toEqual({ produce: true, pending: 2, level: 1 });
+    expect(await producerBackoff({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), config })).toEqual({ produce: true, pending: 2, level: 1 });
+  });
+});
+
+describe("doubled schedule rate", () => {
+  it("keeps every other run of a daily schedule whatever its timezone", () => {
+    // Daily 12:19 in Asia/Tokyo fires at 03:19Z; the doubled rung is evaluated in UTC.
+    const runs = Array.from({ length: 11 }, (_, day) => at(`2026-06-${String(day + 1).padStart(2, "0")}T03:19:00Z`));
+    const produced = runs.slice(1).map((current, i) => cronFiresWithin("19 12 */2 * *", runs[i], current));
+    expect(produced).toEqual([true, false, true, false, true, false, true, false, true, false]);
   });
 });

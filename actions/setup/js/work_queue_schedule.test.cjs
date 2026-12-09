@@ -31,25 +31,6 @@ function withEarlierAttempts(githubClient, conclusions) {
   return githubClient;
 }
 
-/**
- * The fake queue client, with this scheduled run and the previous one created at the given times.
- * @param {any} githubClient
- * @param {string} current
- * @param {string} previous
- */
-function withScheduledRuns(githubClient, current, previous) {
-  githubClient.rest.actions.getWorkflowRun = vi.fn(async ({ run_id }) => ({ data: { id: run_id, workflow_id: 7, created_at: current } }));
-  githubClient.rest.actions.listWorkflowRuns = vi.fn(async () => ({
-    data: {
-      workflow_runs: [
-        { id: 4242, created_at: current },
-        { id: 4241, created_at: previous },
-      ],
-    },
-  }));
-  return githubClient;
-}
-
 function policy() {
   return {
     version: 5,
@@ -181,9 +162,9 @@ describe("work_queue_schedule", () => {
     it("does not submit while the doubled schedule has not fired since the previous scheduled run", async () => {
       const fake = await backedOffQueue();
       process.env.GH_AW_WORK_QUEUE_BACKOFF = JSON.stringify({ size: 2, schedules: ["23 4 */2 * *"] });
-      const githubClient = withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
+      h.withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
 
-      const result = await main({ githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
+      const result = await main({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
 
       expect(result).toEqual({ work_id: "", submitted: false });
       expect(await taskCount(fake)).toBe(2);
@@ -192,9 +173,9 @@ describe("work_queue_schedule", () => {
     it("submits once the doubled schedule fired since the previous scheduled run", async () => {
       const fake = await backedOffQueue();
       process.env.GH_AW_WORK_QUEUE_BACKOFF = JSON.stringify({ size: 2, schedules: ["23 4 */2 * *"] });
-      const githubClient = withScheduledRuns(fake.githubClient, "2026-03-05T12:00:00Z", "2026-03-04T12:00:00Z");
+      h.withScheduledRuns(fake.githubClient, "2026-03-05T12:00:00Z", "2026-03-04T12:00:00Z");
 
-      const result = await main({ githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
+      const result = await main({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
 
       expect(result.submitted).toBe(true);
       expect(await taskCount(fake)).toBe(3);
@@ -203,12 +184,12 @@ describe("work_queue_schedule", () => {
     it("submits without reading run history below backoff-size", async () => {
       const fake = await backedOffQueue();
       process.env.GH_AW_WORK_QUEUE_BACKOFF = JSON.stringify({ size: 3, schedules: ["23 4 */2 * *"] });
-      const githubClient = withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
+      const listed = h.withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
 
-      const result = await main({ githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
+      const result = await main({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), policy: policy(), worker: "worker" });
 
       expect(result.submitted).toBe(true);
-      expect(githubClient.rest.actions.listWorkflowRuns).not.toHaveBeenCalled();
+      expect(listed).toEqual([]);
       expect(await taskCount(fake)).toBe(3);
     });
   });

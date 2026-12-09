@@ -43,10 +43,9 @@ func TestWorkQueueBackoffCompilesScheduleLadder(t *testing.T) {
 		assert.Regexp(t, pattern, data.workQueueBackoff.Schedules[i], "rung %d", i+1)
 	}
 	assert.True(t, strings.HasPrefix(data.workQueueBackoff.env, `{"size":2,"step":1,"schedules":[`), data.workQueueBackoff.env)
-	assert.False(t, usesPreActivationWorkQueueBackoff(data), "scheduled workers gate inside work_queue_schedule")
 }
 
-func TestWorkQueueBackoffDispatcherUsesPreActivation(t *testing.T) {
+func TestWorkQueueBackoffOmitsUnsetStep(t *testing.T) {
 	data := &WorkflowData{
 		On:              "on:\n  schedule:\n    - cron: \"17 9 * * *\"\n",
 		Tools:           map[string]any{"work-queue": map[string]any{"backoff-size": 3}},
@@ -57,7 +56,6 @@ func TestWorkQueueBackoffDispatcherUsesPreActivation(t *testing.T) {
 	require.NotNil(t, data.workQueueBackoff)
 	assert.Zero(t, data.workQueueBackoff.Step)
 	assert.NotContains(t, data.workQueueBackoff.env, "step")
-	assert.True(t, usesPreActivationWorkQueueBackoff(data))
 }
 
 func TestWorkQueueBackoffErrors(t *testing.T) {

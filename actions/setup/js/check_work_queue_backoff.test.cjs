@@ -29,8 +29,7 @@ async function setup(current, previous) {
   for (const runId of [4000, 4001]) {
     await submitScheduled({ githubClient: fake.githubClient, context: scheduleContext(runId), core: fakeCore(), policy, worker: "worker", pool: "default" });
   }
-  fake.githubClient.rest.actions.getWorkflowRun = vi.fn(async ({ run_id }) => ({ data: { id: run_id, workflow_id: 7, created_at: current } }));
-  fake.githubClient.rest.actions.listWorkflowRuns = vi.fn(async () => ({ data: { workflow_runs: [{ id: 4241, created_at: previous }] } }));
+  h.withScheduledRuns(fake.githubClient, current, previous);
   const core = fakeCore();
   Object.assign(global, { core, github: fake.githubClient, context: scheduleContext() });
   return core;

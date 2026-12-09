@@ -20,6 +20,10 @@ var (
 	doubleHourIntervals   = []int{1, 2, 3, 4, 6, 8, 12}
 )
 
+// maxDoubleDayInterval is the longest day interval: a day-of-month step beyond 31
+// matches only day 1, so longer intervals become month intervals.
+const maxDoubleDayInterval = 31
+
 // DoubleSchedule returns the fuzzy schedule with twice the interval of fuzzyCron, or the
 // smallest interval the schedule syntax expresses above that. Time-of-day, weekday and
 // window hints are dropped: the result is always a plain interval schedule.
@@ -40,7 +44,7 @@ func DoubleSchedule(fuzzyCron string) (string, error) {
 				return formatHourlyIntervalCron(h, false), nil
 			}
 		}
-		if days := (target + 1439) / 1440; days <= 16 {
+		if days := (target + 1439) / 1440; days <= maxDoubleDayInterval {
 			return formatDailyIntervalCron(days), nil
 		}
 		months = (target + 43199) / 43200

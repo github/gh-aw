@@ -21,10 +21,12 @@ func TestDoubleSchedule(t *testing.T) {
 		{"FUZZY:HOURLY/8 * * *", "FUZZY:DAILY * * *"},
 		{"FUZZY:DAILY * * *", "FUZZY:DAILY_INTERVAL/2 * * *"},
 		{"FUZZY:DAILY_AROUND:12:0 * * *", "FUZZY:DAILY_INTERVAL/2 * * *"},
+		{"FUZZY:DAILY_INTERVAL/10 * * *", "FUZZY:DAILY_INTERVAL/20 * * *"},
 		{"FUZZY:DAILY_INTERVAL/16 * * *", "FUZZY:MONTHLY_INTERVAL/2 * * *"},
 		{"FUZZY:WEEKLY * * *", "FUZZY:DAILY_INTERVAL/14 * * *"},
 		{"FUZZY:WEEKLY:1,4 * * *", "FUZZY:DAILY_INTERVAL/7 * * *"},
-		{"FUZZY:BI_WEEKLY * * *", "FUZZY:MONTHLY_INTERVAL/1 * * *"},
+		{"FUZZY:BI_WEEKLY * * *", "FUZZY:DAILY_INTERVAL/28 * * *"},
+		{"FUZZY:TRI_WEEKLY * * *", "FUZZY:MONTHLY_INTERVAL/2 * * *"},
 		{"FUZZY:MONTHLY_INTERVAL/6 * * *", "FUZZY:MONTHLY_INTERVAL/12 * * *"},
 	}
 	for _, tt := range tests {

@@ -14,7 +14,7 @@ Forces the design has to satisfy:
 
 - Pending Work is counted per producer: only `available` or `claimed` Work whose ledger creator is this workflow, so one noisy producer does not throttle the others.
 - GitHub Actions cron is static in the lock file, so the decision has to happen at run time.
-- Consecutive scheduled runs must cover schedule ticks with no gaps and no overlaps, and a rerun must reach the same decision.
+- Consecutive scheduled runs must cover schedule ticks with no gaps and no overlaps, so each tick is counted once.
 - Manual and delivery runs must not be gated.
 - Errors reading the queue or run history must not stop production indefinitely.
 - Existing workflows must not require lock-file changes.
@@ -73,7 +73,7 @@ Double the interval once when pending Work reaches a threshold. This remains the
 #### Positive
 
 - The producer's submission rate falls as its own backlog grows, well before `pending_limit` rejects submissions.
-- Each ladder tick is handled by exactly one scheduled run, and a rerun reaches the same decision.
+- Each ladder tick is handled by exactly one scheduled run, whatever timezone the schedule entry sets: the windows are adjacent, so a timezone only moves which run carries a tick.
 - Workflows that do not opt in are unchanged, and no lock file changes.
 - Scheduled workers gain no additional job.
 - The ledger protocol, replay, and the Go and JavaScript conformance fixtures are unchanged.
@@ -85,6 +85,8 @@ Double the interval once when pending Work reaches a threshold. This remains the
 - Fail-open on read errors means a sustained failure produces at the full rate.
 - Scheduled dispatchers gain a `pre_activation` step that needs `actions: read` and `contents: read`.
 - The previous-run lookup reads one page of 10 scheduled runs; a rerun older than that window finds no earlier run and produces.
+- A rerun re-checks the same window against the backlog at the time of the rerun, so rerunning a skipped run submits once the backlog has drained. Persisting the first attempt's decision would need state outside the ledger, so it is not stored.
+- Doubled schedules are evaluated in UTC, so with a `timezone` the run that submits can differ by up to one base interval from the run a local-time reading of the doubled schedule would pick.
 
 #### Neutral
 
