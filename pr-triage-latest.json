@@ -3,8 +3,8 @@
   "repository": "github/gh-aw",
   "author_filter": "app/github-copilot",
   "cooldown_hours": 1,
-  "run_id": "48197251605",
-  "generated_at": "2026-12-09T00:41:52Z",
+  "run_id": "48244061573",
+  "generated_at": "2026-12-09T06:32:05Z",
   "open_pr_total": 31,
   "eligible_total": 0,
   "eligible_pr_numbers": [],
@@ -36,5 +36,5 @@
     "defer": 0,
     "fast_track": 0
   },
-  "notes": "No open app/github-copilot PRs met the 1-hour cooldown threshold in this run."
+  "notes": "No open app/github-copilot PRs were present after applying the 1-hour cooldown gate. The current open PR set is populated by dependabot, github-actions, pelikhan, and gh-aw-bot authors only."
 }
