@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-08",
+  "last_updated": "2026-12-09",
   "pending_tasks": [
+    {
+      "file": "pkg/workflow/lsp_validation.go",
+      "created": "2026-12-09",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-09 report. Line 88 non-copilot engine error has no remedy; append 'set engine: copilot or remove the lsp section' (line 90 already has one). Keep substring 'only supported for engine: copilot' asserted in lsp_validation_test.go. Run make fmt"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-operations-release.md",
+      "created": "2026-12-09",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-09 report. 22/28 stat repeated at lines 28 and 34; use 'Changeset Generator' consistently; line 40 'run one of the following' shows one command; line 32 filler. Docs-only change"
+    },
+    {
+      "file": ".github/workflows/smoke-codex.md",
+      "created": "2026-12-09",
+      "status": "pending",
+      "issue": "Not tasked. Line 4 description says twice daily but line 6 schedule is every 2 days. Run-failure (line 91) gives no next step; persona likely intentional. Recompile after editing (derived lock)"
+    },
     {
       "file": "docs/src/content/docs/reference/triggers.md",
       "created": "2026-12-08",

@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-09",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/specs/token-broker-specification.md (sections 1-5.4 only)",
+      "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-operations-release.md"
+    ],
+    "cli": ["gh aw compile"],
+    "messages": [".github/workflows/smoke-codex.md", ".github/workflows/pr-triage-agent.md"],
+    "validation": ["pkg/workflow/lsp_validation.go (implementation behind sampled lsp_validation_test.go)"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "token-broker-specification.md defines terms before use and gives each server check an ID and failure status",
+    "lsp_validation.go lines 44-48, 53-55, 65-69 version errors state the constraint and the fix",
+    "compile help action-mode block defines each value and flag exclusivity"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "pkg/workflow/lsp_validation.go",
+      "priority": "high",
+      "issue": "Line 88 non-copilot engine error has no remedy; line 90 does. Keep substring 'only supported for engine: copilot' (test asserts it)"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-01-13-meet-the-workflows-operations-release.md",
+      "priority": "high",
+      "issue": "22/28 merge-rate stat repeated at lines 28 and 34; Changeset vs Changeset Generator naming; line 40 'run one of the following' with one command; line 32 filler"
+    },
+    {
+      "file": ".github/workflows/smoke-codex.md",
+      "priority": "medium",
+      "issue": "Line 4 description says twice daily but line 6 schedule is every 2 days. Not tasked. Recompile after editing"
+    }
+  ],
+  "caveats": "Read-only analysis. Nothing compiled or run. Token broker spec read through section 5.4 only."
+}
