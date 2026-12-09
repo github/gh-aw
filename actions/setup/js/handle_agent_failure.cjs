@@ -219,6 +219,7 @@ function renderPromptTemplate(templateName, context = {}) {
  * @returns {Promise<{number: number, html_url: string, head_sha: string, mergeable: boolean | null, mergeable_state: string, updated_at: string} | null>} PR info or null if not found
  */
 async function findPullRequestForCurrentBranch() {
+  if (process.env.GH_AW_ISSUE_ONLY === "true") return null;
   try {
     const { owner, repo } = context.repo;
     const currentBranch = getFailureReportBranch();
@@ -4419,7 +4420,7 @@ async function isInvalidatedPRMergeCheckout() {
   try {
     core.debug(`Checking PR #${prNumber} for merge-ref checkout invalidation`);
     const { owner, repo } = context.repo;
-    const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+    const { data: pr } = process.env.GH_AW_ISSUE_ONLY === "true" ? await github.rest.issues.get({ owner, repo, issue_number: prNumber }) : await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
     if (pr.state !== "closed" || !pr.closed_at) {
       core.debug("PR merge-ref invalidation not confirmed: PR is not closed with a closure timestamp");
       return false;
@@ -4472,6 +4473,7 @@ async function isInvalidatedPRMergeCheckout() {
 }
 
 async function isDeletedPRHeadDuringRun() {
+  if (process.env.GH_AW_ISSUE_ONLY === "true") return false;
   const eventPR = context.payload?.pull_request;
   const number = eventPR?.number;
   const head = eventPR?.head;

@@ -18,7 +18,8 @@ async function getStalePullRequestReason(githubClient, runtimeContext) {
   }
 
   const { owner, repo } = runtimeContext.repo;
-  const { data } = await githubClient.rest.pulls.get({ owner, repo, pull_number: pr.number });
+  // The Issues API also returns PR state and accepts Issues-only App tokens.
+  const { data } = process.env.GH_AW_ISSUE_ONLY === "true" ? await githubClient.rest.issues.get({ owner, repo, issue_number: pr.number }) : await githubClient.rest.pulls.get({ owner, repo, pull_number: pr.number });
   if (data.state === "open") return null;
   if (data.state !== "closed") throw new Error(`Cannot determine current state of pull request #${pr.number}`);
 
