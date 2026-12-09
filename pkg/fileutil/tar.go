@@ -13,6 +13,12 @@ import (
 
 var tarLog = logger.New("fileutil:tar")
 
+// maxExtractedTarEntryBytes bounds the size of the entry ExtractFileFromTar returns.
+// archive/tar reports the logical size of sparse entries, so a small archive can
+// declare a file of many gigabytes whose holes read back as zeros; buffering it
+// without a limit would exhaust memory.
+const maxExtractedTarEntryBytes = 32 << 20
+
 // ExtractFileFromTar extracts a single file from a tar archive.
 // Uses Go's standard archive/tar for cross-platform compatibility instead of
 // spawning an external tar process which may not be available on all platforms.
@@ -46,6 +52,9 @@ func ExtractFileFromTar(data []byte, path string) ([]byte, error) {
 		}
 		if header.Name == path {
 			tarLog.Printf("Found file in tar archive after scanning %d entries: %s", entriesScanned, path)
+			if header.Size > maxExtractedTarEntryBytes {
+				return nil, fmt.Errorf("tar entry %q declares %d bytes, exceeding the %d byte extraction limit", path, header.Size, maxExtractedTarEntryBytes)
+			}
 			return io.ReadAll(tr)
 		}
 	}
