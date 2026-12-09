@@ -430,6 +430,9 @@ func (c *Compiler) finalizeBuiltJobs(data *WorkflowData) error {
 	if err := c.ensureConclusionIsLastJob(usesExperimentsBroker(data)); err != nil {
 		return err
 	}
+	if err := c.addCommandFailureStatusJob(data); err != nil {
+		return err
+	}
 
 	c.ensureOTLPOIDCJobPermissions(data)
 	c.ensureConnectorOIDCJobPermissions(data)

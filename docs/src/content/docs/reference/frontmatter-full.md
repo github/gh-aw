@@ -1664,19 +1664,23 @@ on:
     # (optional)
     discussions: true
 
-  # Whether to post status comments (started/completed) on the triggering item.
-  # Boolean form enables/disables status comments globally. Object form implies
-  # enabled status comments and supports optional `issues`, `pull-requests`, and
-  # `discussions` fields to control trigger groups independently. Automatically
-  # enabled for slash_command and label_command triggers when not explicitly
-  # configured.
+  # Whether to post status comments on the triggering item. Boolean form
+  # enables/disables started/completed status comments. The `failure-only` mode
+  # posts a run link only when a slash_command or label_command workflow fails.
+  # Object form enables started/completed comments and supports optional `issues`,
+  # `pull-requests`, and `discussions` fields to control trigger groups
+  # independently. Automatically enabled for slash_command and label_command
+  # triggers when not explicitly configured.
   # (optional)
   # Accepted formats:
 
   # Format 1: boolean
   status-comment: true
 
-  # Format 2: object
+  # Format 2: string
+  status-comment: "failure-only"
+
+  # Format 3: object
   status-comment:
     # Whether status comments are allowed for issue triggers (issues, issue_comment).
     # (optional)

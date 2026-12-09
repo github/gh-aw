@@ -7,9 +7,115 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCommandFailureOnlyStatusComment(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		trigger string
+		routed  bool
+		slash   bool
+	}{
+		{"slash", "  slash_command:\n    name: check\n    events: [issue_comment]\n", false, true},
+		{"centralized-slash", "  slash_command:\n    name: check\n    events: [issue_comment]\n    strategy: centralized\n", true, true},
+		{"label", "  label_command:\n    name: check\n    events: [issues]\n", false, false},
+		{"routed-label", "  label_command:\n    name: check\n    events: [issues]\n    strategy: decentralized\n", true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "check.md")
+			source := `---
+on:
+` + tt.trigger + `  status-comment: failure-only
+engine: copilot
+safe-outputs:
+  create-issue:
+jobs:
+  verify:
+    needs: [detection]
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+---
+Check the triggering item.
+`
+			require.NoError(t, os.WriteFile(path, []byte(source), 0644))
+			compiler := NewCompiler()
+			require.NoError(t, compiler.CompileWorkflow(path))
+			lock, err := os.ReadFile(filepath.Join(filepath.Dir(path), "check.lock.yml"))
+			require.NoError(t, err)
+			assert.NotContains(t, string(lock), "Add comment with workflow run link")
+			assert.NotContains(t, string(lock), "Update reaction comment with completion status")
+			assert.Contains(t, string(lock), "Add eyes reaction for immediate feedback")
+
+			var compiled struct {
+				Jobs map[string]yaml.RawMessage
+			}
+			require.NoError(t, yaml.Unmarshal(lock, &compiled))
+			rawStatus, ok := compiled.Jobs[commandFailureStatusJob]
+			require.True(t, ok)
+			var status struct {
+				Needs       []string
+				If          string
+				Permissions map[string]string
+			}
+			require.NoError(t, yaml.Unmarshal(rawStatus, &status))
+			for _, job := range []string{"agent", "detection", "safe_outputs", "conclusion", "verify"} {
+				assert.Contains(t, status.Needs, job)
+			}
+			assert.Len(t, status.Needs, len(compiled.Jobs)-1)
+			assert.Regexp(t, `^\$\{\{ .+ \}\}$`, status.If, "the entire YAML scalar must be one condition expression, with no trailing text")
+			assert.Contains(t, status.If, "failure() && !cancelled()")
+			assert.Contains(t, status.If, "needs.pre_activation.outputs.activated == 'true'")
+			assert.Equal(t, map[string]string{"contents": "read", "issues": "write"}, status.Permissions)
+
+			if tt.routed {
+				assert.Contains(t, string(lock), "workflow_dispatch:")
+				mode := true
+				workflow := &WorkflowData{
+					WorkflowID: "check", AIReaction: "eyes", StatusComment: &mode, StatusCommentFailureOnly: true,
+				}
+				if tt.slash {
+					workflow.Command, workflow.CommandCentralized = []string{"check"}, true
+				} else {
+					workflow.LabelCommand, workflow.LabelCommandDecentralized = []string{"check"}, true
+				}
+				slashRoutes, labelRoutes, _ := collectCentralCommandRoutes([]*WorkflowData{workflow})
+				routes := slashRoutes["check"]
+				if !tt.slash {
+					routes = labelRoutes["check"]
+				}
+				require.NotEmpty(t, routes)
+				for _, route := range routes {
+					assert.False(t, route.StatusComment, "router must not post a start comment")
+					assert.Equal(t, "eyes", route.AIReaction, "router must still acknowledge the command")
+				}
+			}
+		})
+	}
+}
+
+func TestCommandFailureOnlyStatusCommentDryRun(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "check.md")
+	require.NoError(t, os.WriteFile(path, []byte(`---
+on:
+  slash_command: check
+  status-comment: failure-only
+engine: copilot
+---
+Check the triggering item.
+`), 0644))
+	compiler := NewCompiler()
+	require.NoError(t, compiler.CompileWorkflow(path))
+	_, hasLiveStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
+	require.True(t, hasLiveStatus, "failure-only works without explicit safe outputs")
+	compiler.SetDryRun(true)
+	require.NoError(t, compiler.CompileWorkflow(path))
+	_, hasDryRunStatus := compiler.jobManager.GetJob(commandFailureStatusJob)
+	assert.False(t, hasDryRunStatus, "dry run must not post a failure comment")
+}
 
 func TestStatusCommentDecouplingCompilation(t *testing.T) {
 	// Create a temporary directory for test outputs

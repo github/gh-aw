@@ -190,6 +190,12 @@ on:
 
 To disable the reaction entirely, use `reaction: none`.
 
+Set `status-comment: failure-only` to keep the acknowledgement reaction but skip
+start and success comments. If an accepted slash or label command run fails,
+the workflow posts a short comment with a link to the run, not its diagnostics.
+This works with both direct and router-dispatched commands. Successful,
+cancelled, skipped, and unrelated runs do not get a status comment.
+
 See [Reactions and Status Comments](/gh-aw/reference/triggers/#reactions-reaction) for all available reactions and detailed behavior.
 
 ## Customizing the Run-Again Hint (`placeholder`)
