@@ -295,7 +295,7 @@ async function runHarnessRetryLoop(options) {
 
   const recordSoftTimeoutOnLastAttempt = () => {
     const previous = attemptResults.at(-1);
-    if (!previous || previous.outcome !== "failure") return;
+    if (!previous || previous.outcome !== "failure" || previous.failure_classes.includes("cancelled_or_timed_out")) return;
     if (!previous.failure_classes.includes("agent_time_limit_exceeded")) {
       previous.failure_classes = [...previous.failure_classes, "agent_time_limit_exceeded"];
     }

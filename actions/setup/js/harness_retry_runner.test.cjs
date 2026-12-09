@@ -793,4 +793,34 @@ describe("harness_retry_runner.cjs", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("does not append agent_time_limit_exceeded onto a prior attempt classed cancelled_or_timed_out", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-retry-cancelled-timeout-"));
+    const telemetryPath = path.join(tmpDir, "harness_retry.json");
+    const softTimeoutGuard = { timeoutMinutes: 1, softDeadlineMs: Date.now() + 1000 };
+    try {
+      const result = await runHarnessRetryLoop({
+        maxRetries: 2,
+        initialDelayMs: 1,
+        backoffMultiplier: 2,
+        maxDelayMs: 10,
+        driverStartTime: Date.now(),
+        harnessName: "Test harness",
+        log: () => {},
+        softTimeoutGuard,
+        telemetryPath,
+        runAttempt: async () => ({ exitCode: 143, output: "partial", hasOutput: true, failureClasses: ["cancelled_or_timed_out"] }),
+        handleFailure: () => ({ action: "retry" }),
+        sleepFn: async () => {
+          softTimeoutGuard.softDeadlineMs = Date.now() - 1;
+        },
+      });
+
+      expect(result.exitCode).toBe(1);
+      const telemetry = JSON.parse(fs.readFileSync(telemetryPath, "utf8"));
+      expect(telemetry.attempt_results[0].failure_classes).toEqual(["cancelled_or_timed_out"]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

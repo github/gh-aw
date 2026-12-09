@@ -45,14 +45,16 @@ describe("routedRun", () => {
     expect(routedRun({ tokenUsage, routing, upstreamErrors, subAgentModels }).statuses).toEqual([429]);
   });
 
-  it("reports attributed non-AWF 5xx statuses recorded on model-routing.jsonl", () => {
-    const routingWith503 = [
+  it("reports attributed non-AWF 429 and 5xx statuses recorded on model-routing.jsonl", () => {
+    const routingWithErrors = [
       { stage: "selection", provider: "copilot", wire_model: "gpt-5.6-luna" },
       { stage: "request", request_id: "clf-503", purpose: "routing_classification", routed: "as_selected", status: 503 },
+      { stage: "request", request_id: "awf-429", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", error_source: "awf", status: 429 },
       { stage: "request", request_id: "awf-503", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", error_source: "awf", status: 503 },
+      { stage: "request", request_id: "agent-429", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", status: 429 },
       { stage: "request", request_id: "agent-503", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", status: 503 },
     ];
-    expect(routedRun({ tokenUsage: [], routing: routingWith503 }).statuses).toEqual([503]);
+    expect(routedRun({ tokenUsage: [], routing: routingWithErrors }).statuses).toEqual([429, 503]);
   });
 
   it("treats a model no declared sub-agent uses as a deviation from the selected pair", () => {
@@ -392,6 +394,25 @@ describe("routing.observation in the unified session", () => {
     expect(rest).toEqual([]);
     expect(verdict.data).toEqual({ outcome: "success" });
     expect(verdict.provenance).toMatchObject({ component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl" });
+  });
+
+  it.each([
+    ["with terminal output", { items: [{ type: "create_issue" }], errors: [] }],
+    ["with empty output and derived engine_outage", { items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "engine_outage" }],
+  ])("collects a valid failure verdict for a confirmed harness soft timeout %s", (_label, agentOutput) => {
+    const root = prepare(fixtures.runDir(routed.id), agentOutput);
+    fs.mkdirSync(path.join(root, "agent"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "agent/harness_retry.json"),
+      JSON.stringify({ attempts: 1, exit_code: 1, attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["runtime_guard", "agent_time_limit_exceeded"] }] })
+    );
+    fs.writeFileSync(path.join(root, "agent-errors.jsonl"), JSON.stringify({ type: "agent.execution", data: { categories: ["agentic_engine_timeout"], errorCodes: [], errorTypes: [], exitCode: 1 } }) + "\n");
+    const outputPath = path.join(root, "usage/aw_session.jsonl");
+    writeUnifiedSession({ rootDir: root, outputPath, warn: () => {}, dailyAIC: {}, admission: {}, jobDurations: {}, jobResults: jobResults("failure"), routingObservation: true });
+    const content = fs.readFileSync(outputPath, "utf8");
+    const events = [...readJsonlFile(outputPath, { strict: true })];
+    expect(validateSession(content)).toBe(events.length);
+    expect(verdicts(events).map(event => event.data)).toEqual([{ outcome: "failure" }]);
   });
 
   describe("safe-outputs application evidence", () => {

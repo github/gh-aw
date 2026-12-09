@@ -156,7 +156,7 @@ function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels })
   for (const [id, route] of routes) {
     if (!route || !seen.has(id) || classifier.has(id) || (route.error_source ?? route.errorSource) === "awf") continue;
     const status = Number.isInteger(route.status) ? route.status : route.httpStatus;
-    if (Number.isInteger(status) && status >= 500 && status <= 599) routeStatuses.push(status);
+    if (Number.isInteger(status) && (status === 429 || (status >= 500 && status <= 599))) routeStatuses.push(status);
   }
   return {
     routed: Boolean(selection),
