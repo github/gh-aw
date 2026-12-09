@@ -1,6 +1,6 @@
 ---
 name: ESLint Factory Dispatcher
-description: Admits daily ESLint factory tasks into the work queue; the scheduled maintenance dispatcher launches their workers
+description: Admits daily ESLint factory tasks into the work queue; the scheduled wq-eslint-factory dispatcher workflow launches their workers
 on:
   schedule: daily
   workflow_dispatch:
@@ -101,10 +101,10 @@ trusted participants; the compiled queue policy controls scheduling for pool
 not permission to bypass scheduling bounds.
 Submission is a staged intent, not proof of durable admission.
 
-This workflow only admits Work. The scheduled `work_queue_dispatch_eslint_factory`
-job in `agentics-maintenance.yml` claims admitted Work in priority, then FIFO
+This workflow only admits Work. The scheduled `wq-eslint-factory.yml`
+dispatcher workflow claims admitted Work in priority, then FIFO
 order, and launches the compatible worker profile from the compiled policy. The
-`work_queue_dispatch_default` job drains legacy ESLint Work in pool `default`;
+`wq-default.yml` dispatcher workflow drains legacy ESLint Work in pool `default`;
 the three ESLint worker workflows accept old payloads without `rule.id` using
 their earlier broad scope. Even an empty snapshot can be stale. Report only
 that the plan was staged, not that workers ran or that the live queue is empty.

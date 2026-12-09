@@ -35,10 +35,6 @@ type buildMaintenanceWorkflowYAMLOptions struct {
 	hasSteering         bool
 	noLogo              bool
 	issueLabel          string
-	// workQueueDispatchers are the generated per-pool dispatcher jobs, each on its own cron.
-	workQueueDispatchers []workQueueDispatcher
-	// workQueueIssues grants dispatcher jobs issues: write to refresh mirrored task cards and boards.
-	workQueueIssues bool
 }
 
 // buildMaintenanceWorkflowYAML generates the complete YAML content for the
@@ -91,11 +87,6 @@ func buildMaintenanceWorkflowYAML(
 	if opts.hasWorkQueue {
 		yaml.WriteString(buildMaintenanceWorkQueueCompactionJobs(opts, setupActionRef))
 	}
-	dispatchJobs, err := buildMaintenanceWorkQueueDispatchJobs(opts, setupActionRef)
-	if err != nil {
-		return "", err
-	}
-	yaml.WriteString(dispatchJobs)
 	if pinValidator != nil && pinValidator.err != nil {
 		return "", pinValidator.err
 	}
@@ -143,7 +134,7 @@ Agentic maintenance docs:
 on:
   schedule:
     - cron: "` + opts.cronSchedule + `"  # ` + opts.scheduleDesc + ` (` + scheduleBasis + `)
-` + buildMaintenanceWorkQueueDispatchScheduleYAML(opts.workQueueDispatchers)
+`
 }
 
 func buildMaintenanceWorkflowTriggerYAML(
@@ -171,13 +162,7 @@ func buildMaintenanceWorkflowTriggerYAML(
 	if opts.issueLabel != "" {
 		yaml.WriteString("\nenv:\n  GH_AW_ISSUE_LABEL: " + strconv.Quote(opts.issueLabel) + "\n")
 	}
-	group := "${{ github.workflow }}-${{ github.repository }}"
-	if len(opts.workQueueDispatchers) > 0 {
-		// Each dispatcher cron gets its own group so ticks never queue behind, or cancel,
-		// pending manual maintenance operations or another pool's tick.
-		group += "${{ github.event_name == 'schedule' && github.event.schedule != '" + opts.cronSchedule + "' && format('-work-queue-dispatch-{0}', github.event.schedule) || '' }}"
-	}
-	yaml.WriteString("\n# Jobs request only the permissions needed for their individual maintenance operations.\npermissions: {}\n\n# Serialize maintenance runs to avoid overlapping writes to repository resources.\nconcurrency:\n  group: " + group + "\n  cancel-in-progress: false\n\njobs:\n")
+	yaml.WriteString("\n# Jobs request only the permissions needed for their individual maintenance operations.\npermissions: {}\n\n# Serialize maintenance runs to avoid overlapping writes to repository resources.\nconcurrency:\n  group: ${{ github.workflow }}-${{ github.repository }}\n  cancel-in-progress: false\n\njobs:\n")
 	return yaml.String()
 }
 

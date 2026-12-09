@@ -35,7 +35,7 @@ func TestParseSettingsFrequency(t *testing.T) {
 	}
 	_, err := ParseSettings([]byte(`{"pools":{"a.b":{}}}`))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "names the generated dispatcher job")
+	assert.Contains(t, err.Error(), "names the generated wq-<pool>.yml dispatcher workflow")
 
 	_, err = ParseSettings([]byte(`{"pools":{"_reports":{}}}`))
 	require.Error(t, err)
@@ -43,7 +43,7 @@ func TestParseSettingsFrequency(t *testing.T) {
 
 	_, err = ParseSettings([]byte(`{"pools":{"Reports":{},"reports":{}}}`))
 	require.Error(t, err)
-	assert.Contains(t, err.Error(), "dispatcher job IDs are case-insensitive")
+	assert.Contains(t, err.Error(), "dispatcher workflow file names are case-insensitive")
 
 	settings, err := ParseSettings([]byte(`{"concurrency":3,"pools":{"reports":{}}}`))
 	require.NoError(t, err)
@@ -54,18 +54,17 @@ func TestParseSettingsFrequency(t *testing.T) {
 	assert.Equal(t, map[string]PoolSettings{"default": {Concurrency: 1, Retry: SettingsRetry{MaxAttempts: 1}, Frequency: "every 1h", Mode: ModeIssue}}, defaults.ResolvedPools())
 }
 
-func TestParseSettingsPoolJobIDCollisions(t *testing.T) {
+func TestParseSettingsPoolFileNameCollisions(t *testing.T) {
 	for _, pools := range []string{
 		`{"Reports":{},"reports":{}}`,
 		`{"Reports":{"frequency":"daily"},"reports":{"frequency":"hourly"}}`,
 		`{"Default":{}}`,
 		`{"default":{},"DEFAULT":{}}`,
-		`{"report-s":{},"report_s":{}}`,
-		`{"Report-S":{},"report_s":{}}`,
+		`{"Report-S":{},"report-s":{}}`,
 	} {
 		_, err := ParseSettings([]byte(`{"pools":` + pools + `}`))
-		require.ErrorContains(t, err, "dispatcher job IDs are case-insensitive", pools)
+		require.ErrorContains(t, err, "dispatcher workflow file names are case-insensitive", pools)
 	}
-	_, err := ParseSettings([]byte(`{"pools":{"default":{},"Reports":{},"reports-daily":{},"report_s":{}}}`))
+	_, err := ParseSettings([]byte(`{"pools":{"default":{},"Reports":{},"reports-daily":{},"report_s":{},"report-s":{}}}`))
 	require.NoError(t, err)
 }

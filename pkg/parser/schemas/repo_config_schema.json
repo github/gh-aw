@@ -127,7 +127,7 @@
                 "minLength": 1,
                 "maxLength": 128,
                 "pattern": "^[A-Za-z0-9:+*/, -]{1,128}$",
-                "description": "When the generated agentics-maintenance dispatcher job claims and launches this pool's Work, in on.schedule syntax: a fuzzy schedule such as \"every 10m\", \"hourly\", \"daily\", \"daily around 9:00\", or \"weekly on monday\", scattered deterministically per repository, or a 5-field cron expression. Defaults to \"every 1h\". The compiler validates schedule syntax and interval constraints."
+                "description": "When the generated wq-<pool>.yml dispatcher workflow claims and launches this pool's Work, in on.schedule syntax: a fuzzy schedule such as \"every 10m\", \"hourly\", \"daily\", \"daily around 9:00\", or \"weekly on monday\", scattered deterministically per repository, or a 5-field cron expression. Defaults to \"every 1h\". The compiler validates schedule syntax and interval constraints."
               }
             }
           }

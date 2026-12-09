@@ -9,7 +9,7 @@ func buildMaintenanceWorkQueueCompactionJobs(opts buildMaintenanceWorkflowYAMLOp
 	b.WriteString(`
   work_queue_compaction:
     name: Reconcile and checkpoint work queue
-    if: ${{ ` + RenderCondition(opts.scheduledCondition(buildNotForkAndScheduleOnly())) + ` }}
+    if: ${{ ` + RenderCondition(buildNotForkAndScheduleOnly()) + ` }}
     runs-on: ` + opts.runsOnValue + `
     permissions:
       actions: read

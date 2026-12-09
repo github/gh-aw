@@ -82,8 +82,8 @@ additional candidates or admission identities.
 2. The staged submission contains `{"nodes": <the plan.nodes array>}`.
    Date-keyed graph/node identities make an identical submission idempotent.
    Do not edit payloads on a retry or replace immutable admitted Work.
-3. This workflow only admits Work. The scheduled `work_queue_dispatch_daily_reports`
-   job in `agentics-maintenance.yml` claims eligible Work in priority, then FIFO
+3. This workflow only admits Work. The scheduled `wq-daily-reports.yml`
+   dispatcher workflow claims eligible Work in priority, then FIFO
    order against fresh state, records its Claims and dispatches in
    `work-queue.jsonl`, and launches one worker per Claim. Do not select
    winning Work IDs, workflows or revisions from the snapshot.

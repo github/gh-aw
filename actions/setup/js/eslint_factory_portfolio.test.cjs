@@ -27,7 +27,7 @@ function admit(log, plan, policy) {
   return fresh.length ? h.submit(log, fresh, { ...h.producer, run_id: String(10 + log.length) }) : log;
 }
 
-/** Commit a maintenance dispatcher dispatch_next for one pool with the compiled pool limits. */
+/** Commit a pool dispatcher dispatch_next for one pool with the compiled pool limits. */
 function dispatch(log, plan, policy, runId = "15", poolName = FACTORY_POOL, maxClaims = plan.nodes.length) {
   const profiles = Object.fromEntries(ESLINT_WORKERS.map(worker => [worker, { workflow: workerWorkflow(worker) }]));
   const pool = policy.pools[poolName];
