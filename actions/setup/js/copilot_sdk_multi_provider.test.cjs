@@ -48,9 +48,16 @@ describe("qualifyModelForMultiProvider", () => {
       JSON.stringify({
         model: "copilot-completions/claude-haiku-4.5",
         providers: [{ name: "copilot-completions", type: "openai", baseUrl: "http://api-proxy:10002", wireApi: "completions" }],
-        models: [{ id: "claude-haiku-4.5", provider: "copilot-completions" }],
+        models: [
+          {
+            id: "claude-haiku-4.5",
+            provider: "copilot-completions",
+            capabilities: { supports: { vision: true } },
+          },
+        ],
       })
     );
     expect(qualifyModelForMultiProvider("claude-haiku-4.5", parsed)).toBe(parsed.model);
+    expect(parsed.models[0].capabilities.supports.vision).toBe(true);
   });
 });

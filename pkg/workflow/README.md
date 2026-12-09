@@ -790,7 +790,16 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - `github.com/github/gh-aw/pkg/semverutil` — semantic version helpers
 - `github.com/github/gh-aw/pkg/typeutil` — safe type conversions
 - `github.com/github/gh-aw/pkg/tty` — terminal capability detection
+- `github.com/github/gh-aw/pkg/workflow/actions` — native GitHub Actions workflow AST
+- `github.com/github/gh-aw/pkg/workflow/actionslanguageservice` — Actions expression parsing
+- `github.com/github/gh-aw/pkg/workflow/aw` — agentic workflow source AST
+- `github.com/github/gh-aw/pkg/workflow/cachepolicy` — cache writer event policy
+- `github.com/github/gh-aw/pkg/workflow/checkoutpolicy` — checkout input policy
 - `github.com/github/gh-aw/pkg/workflow/compilerenv` — enterprise compiler-default and model-override helpers
+- `github.com/github/gh-aw/pkg/workflow/gradershell` — Bash AST helpers for grader steps
+- `github.com/github/gh-aw/pkg/workflow/lint` — workflow AST linting
+- `github.com/github/gh-aw/pkg/workflow/shellpattern` — shell expansion detection
+- `github.com/github/gh-aw/pkg/workflow/taint` — workflow source-to-sink analysis
 - `github.com/github/gh-aw/pkg/stringutil`, `github.com/github/gh-aw/pkg/fileutil`, `github.com/github/gh-aw/pkg/gitutil`, `github.com/github/gh-aw/pkg/sliceutil` — utilities
 - `github.com/github/gh-aw/pkg/syncutil` — thread-safe one-shot caching (used for repository feature cache)
 - `github.com/github/gh-aw/pkg/types` — shared MCP types

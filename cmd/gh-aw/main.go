@@ -970,7 +970,7 @@ func configureOtherCommandFlags() {
 	runCmd.Flags().Bool("auto-merge-prs", false, "Enable auto-merge on pull requests created by the workflow (not a command-created pull request)")
 	runCmd.Flags().StringArrayP("raw-field", "F", []string{}, "Pass a workflow dispatch input in key=value format (can be specified multiple times)")
 	_ = runCmd.Flags().MarkShorthandDeprecated("raw-field", "use the long form --raw-field instead")
-	runCmd.Flags().Bool("push", false, "Commit and push workflow files (including transitive imports) before running. Refuses to proceed when unrelated files are already staged")
+	runCmd.Flags().Bool("push", false, "Commit and push workflow files (including transitive imports) before running. Refuses unrelated staged files; when changes need committing, --ref must match the current branch")
 	runCmd.Flags().Bool("dry-run", false, "Preview dispatch without triggering runs; preparation can still compile, enable, or push workflows")
 	runCmd.Flags().BoolP("json", "j", false, "Output results in JSON format")
 	runCmd.Flags().Bool("approve", false, "Approve safe update changes during compilation with --push; has no effect without --push")

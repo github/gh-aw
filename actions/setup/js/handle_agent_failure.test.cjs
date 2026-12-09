@@ -363,6 +363,15 @@ describe("handle_agent_failure", () => {
       vi.unstubAllEnvs();
     });
 
+    it("keeps issue-only reporting independent of optional PR metadata", async () => {
+      vi.stubEnv("GH_AW_ISSUE_ONLY", "true");
+      await main();
+      expect(global.github.rest.pulls.get).not.toHaveBeenCalled();
+      expect(global.github.rest.search.issuesAndPullRequests).not.toHaveBeenCalledWith(expect.objectContaining({ q: expect.stringContaining("is:pr") }));
+      expect(global.github.rest.issues.create).toHaveBeenCalled();
+      expect(global.core.setFailed).toHaveBeenCalled();
+    });
+
     it.each(["during agent", "before agent", "after agent"])("does not fail for a confirmed deleted fork head %s", async timing => {
       if (timing === "before agent") {
         pr.closed_at = "2026-10-03T11:59:59Z";
@@ -505,6 +514,18 @@ describe("handle_agent_failure", () => {
           issues: { create: vi.fn() },
         },
       };
+    });
+
+    it("checks inherited merge-ref invalidation with Issues-only credentials", async () => {
+      vi.stubEnv("GH_AW_ISSUE_ONLY", "true");
+      global.github.rest.issues.get = vi.fn().mockResolvedValue({ data: { state: "closed", closed_at: closedAt } });
+      try {
+        expect(await require("./handle_agent_failure.cjs").isInvalidatedPRMergeCheckout()).toBe(true);
+        expect(global.github.rest.issues.get).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42 });
+        expect(getPR).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
 
     it.each([0, 1, 2])("preserves native checkout invalidation reporting with %i queue Claims instead of using Work payload issue numbers", async count => {

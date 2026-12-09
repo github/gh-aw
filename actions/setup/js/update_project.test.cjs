@@ -686,6 +686,44 @@ describe("updateProject", () => {
     expect(mockCore.info).toHaveBeenCalledWith('✓ Found existing draft issue "Existing Draft" - updating fields instead of creating duplicate');
   });
 
+  it.each([
+    { temporaryId: "aw_plan1", existingEntry: undefined },
+    { temporaryId: "#AW_plan1", existingEntry: { repo: "testowner/testrepo", number: 42 } },
+  ])("registers $temporaryId when reusing an existing draft without dropping other resource mappings", async ({ temporaryId, existingEntry }) => {
+    const projectUrl = "https://github.com/orgs/testowner/projects/60";
+    const temporaryIdMap = new Map(existingEntry ? [["aw_plan1", existingEntry]] : []);
+
+    queueResponses([
+      repoResponse(),
+      viewerResponse(),
+      orgProjectV2Response(projectUrl, 60, "project-draft"),
+      existingDraftItemResponse("Sprint plan", "existing-draft-123"),
+      fieldsResponse([{ id: "field-notes", name: "Notes" }]),
+      updateFieldValueResponse(),
+    ]);
+
+    const result = await updateProject({ type: "update_project", project: projectUrl, content_type: "draft_issue", draft_title: "Sprint plan", temporary_id: temporaryId, fields: { Notes: "first" } }, temporaryIdMap);
+
+    expect(result).toEqual({ temporaryId: "aw_plan1", draftItemId: "existing-draft-123" });
+    expect(temporaryIdMap.get("aw_plan1")).toEqual({ ...existingEntry, draftItemId: "existing-draft-123" });
+    expect(temporaryIdMap.size).toBe(1);
+    expect(mockGithub.graphql.mock.calls.some(([query]) => query.includes("addProjectV2DraftIssue"))).toBe(false);
+  });
+
+  it.each(["temporary_id", "draft_issue_id"])("does not register a title-resolved %s when field updates fail", async idField => {
+    const projectUrl = "https://github.com/orgs/testowner/projects/60";
+    const existingEntry = { repo: "testowner/testrepo", number: 42 };
+    const temporaryIdMap = new Map([["aw_plan1", existingEntry]]);
+
+    queueResponses([repoResponse(), viewerResponse(), orgProjectV2Response(projectUrl, 60, "project-draft"), existingDraftItemResponse("Sprint plan", "existing-draft-123"), fieldsResponse([{ id: "field-notes", name: "Notes" }])]);
+    mockGithub.graphql.mockRejectedValueOnce(new Error("Field update failed"));
+
+    await expect(updateProject({ type: "update_project", project: projectUrl, content_type: "draft_issue", draft_title: "Sprint plan", [idField]: "aw_plan1", fields: { Notes: "first" } }, temporaryIdMap)).rejects.toThrow(
+      "Field update failed"
+    );
+    expect(temporaryIdMap.get("aw_plan1")).toBe(existingEntry);
+  });
+
   it("creates draft issue with temporary_id and stores mapping", async () => {
     const projectUrl = "https://github.com/orgs/testowner/projects/60";
     const temporaryIdMap = new Map();
@@ -807,7 +845,7 @@ describe("updateProject", () => {
     expect(getOutput("temporary-id")).toBe(draftIssueId);
   });
 
-  it("falls back to title lookup when draft_issue_id not in map but title provided", async () => {
+  it.each(["aw_aefe5b", "#AW_aefe5b"])("registers title fallback for %s so an ID-only follow-up updates the draft", async draftIssueId => {
     const projectUrl = "https://github.com/orgs/testowner/projects/60";
     const temporaryIdMap = new Map(); // Empty map
 
@@ -815,7 +853,7 @@ describe("updateProject", () => {
       type: "update_project",
       project: projectUrl,
       content_type: "draft_issue",
-      draft_issue_id: "aw_aefe5b",
+      draft_issue_id: draftIssueId,
       draft_title: "Fallback Draft",
       fields: { Status: "In Progress" },
     };
@@ -833,6 +871,17 @@ describe("updateProject", () => {
 
     expect(getOutput("item-id")).toBe("draft-item-fallback");
     expect(mockCore.info).toHaveBeenCalledWith('✓ Found draft issue "Fallback Draft" by title fallback');
+    expect(temporaryIdMap.get("aw_aefe5b")).toEqual({ draftItemId: "draft-item-fallback" });
+
+    queueResponses([repoResponse(), viewerResponse(), orgProjectV2Response(projectUrl, 60, "project-draft"), fieldsResponse([{ id: "field-status", name: "Status" }]), updateFieldValueResponse()]);
+
+    await updateProject({ ...output, draft_title: undefined, fields: { Status: "Done" } }, temporaryIdMap);
+
+    const updates = mockGithub.graphql.mock.calls.filter(([query]) => query.includes("updateProjectV2ItemFieldValue"));
+    expect(updates.map(([, variables]) => ({ itemId: variables.itemId, value: variables.value }))).toEqual([
+      { itemId: "draft-item-fallback", value: { text: "In Progress" } },
+      { itemId: "draft-item-fallback", value: { text: "Done" } },
+    ]);
   });
 
   it("throws error when draft_issue_id not found and no title for fallback", async () => {
