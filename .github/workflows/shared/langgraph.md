@@ -274,16 +274,19 @@ engine:
           tools = [run_shell, read_file, write_file]
           tools_by_name = {entry.name: entry for entry in tools}
           model_with_tools = model.bind_tools(tools)
+          model_calls = 0
           system = SystemMessage(
               "You are an autonomous software engineering agent running non-interactively in a GitHub Actions sandbox. "
               f"The repository working directory is {cwd}. Use the run_shell, read_file, and write_file tools to "
               "complete the task. gh-aw tools and safe outputs are available as shell commands. "
-              "A response without tool calls ends the session immediately. Continue calling tools until the task "
-              "is complete, including any terminal safe output required by the workflow. If blocked, use the "
-              "workflow's requested incomplete output instead. Only then reply with a concise final summary."
+              "Continue calling tools until the task is complete, including any terminal safe output required by "
+              "the workflow. If blocked, use the workflow's requested incomplete output instead. Only then reply "
+              "with a concise final summary."
           )
 
           def llm_call(state: MessagesState):
+              global model_calls
+              model_calls += 1
               return {"messages": [model_with_tools.invoke([system] + state["messages"])]}
 
           def tool_node(state: MessagesState):
@@ -315,14 +318,26 @@ engine:
           os.close(fd)
           messages = [HumanMessage(Path(os.environ["GH_AW_PROMPT"]).read_text())]
           status = "Failed"
+          completion_checked = False
           try:
               # Each model call and tool execution is one superstep, so this bounds model calls to `limit`.
-              for state in agent.stream({"messages": messages}, {"recursion_limit": 2 * limit}, stream_mode="values"):
-                  messages = state["messages"]
-              final = messages[-1]
-              if final.type == "ai" and not final.tool_calls:
+              while True:
+                  for state in agent.stream({"messages": messages}, {"recursion_limit": 2 * (limit - model_calls)}, stream_mode="values"):
+                      messages = state["messages"]
+                  final = messages[-1]
+                  if final.type != "ai" or final.tool_calls:
+                      break
+                  if not completion_checked and model_calls < limit:
+                      completion_checked = True
+                      messages.append(HumanMessage(
+                          "Before finishing, check whether you completed the requested work and emitted any required "
+                          "terminal safe output. If not, continue using tools or report the blocker as instructed. "
+                          "If already complete, do not repeat any safe output; give your final summary."
+                      ))
+                      continue
                   status = "Completed"
                   print(final.text, flush=True)
+                  break
           except GraphRecursionError:
               status = "LimitsExceeded"
           finally:
@@ -446,6 +461,8 @@ This unsupported experimental sample runs a [LangGraph](https://docs.langchain.c
 tool-calling agent built with the Graph API: a `StateGraph` over
 `MessagesState` with an `llm_call` node, a `tool_node`, and a conditional edge
 that ends the graph when the model stops requesting tools.
+Before accepting the first tool-free response, it asks the model once to check
+completion and any required terminal safe output, within the configured turn limit.
 
 It pins `langgraph==1.2.23`, `langchain-openai==1.8.3`, and
 `langchain-anthropic==1.7.11` from PyPI on Python 3.12 / Linux x86-64. The
