@@ -1,8 +1,12 @@
 package workflow
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	yaml "github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/require"
@@ -164,4 +168,153 @@ func TestDetectionRejectsAgentOnlyCheckoutCredentials(t *testing.T) {
 func TestDetectionWildcardCheckoutAppCompilesStrictly(t *testing.T) {
 	lock := compileWorkflowAndReadLock(t, "---\non: workflow_dispatch\nengine: copilot\nstrict: true\ncheckout:\n  github-app:\n    client-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.APP_KEY }}\n    repositories: ['*']\nsafe-outputs:\n  create-pull-request:\n---\nMake a change.\n")
 	require.Contains(t, lock, "detection_checkout_credentials")
+}
+
+func TestDetectionCheckoutCleanupLifecycle(t *testing.T) {
+	var document struct {
+		Steps []map[string]any `yaml:"steps"`
+	}
+	steps := strings.Join(NewCompiler().buildWorkspaceCheckoutForDetectionStep(&WorkflowData{}), "")
+	require.NoError(t, yaml.Unmarshal([]byte("steps:\n"+steps), &document))
+	require.NotEmpty(t, document.Steps)
+	cleanup := document.Steps[len(document.Steps)-1]
+	require.Equal(t, "detection_checkout_credentials", cleanup["id"])
+	require.Equal(t, "always()", cleanup["if"], "cleanup must be scheduled even after failure or cancellation")
+	require.Nil(t, cleanup["continue-on-error"])
+
+	for _, tc := range []struct {
+		name, prepare, helper string
+		blocked               bool
+	}{
+		{name: "success", prepare: "exit 0"},
+		{name: "failure", prepare: "exit 7"},
+		{name: "cancellation", prepare: "kill -TERM $$"},
+		{name: "cleanup failure", prepare: "exit 7", helper: "exit 7", blocked: true},
+		{name: "residual credentials", prepare: "kill -TERM $$", helper: "exit 0", blocked: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			workspace := filepath.Join(dir, "workspace")
+			actions := filepath.Join(dir, "gh-aw", "actions")
+			bin := filepath.Join(dir, "bin")
+			for _, path := range []string{workspace, actions, bin} {
+				require.NoError(t, os.MkdirAll(path, 0755))
+			}
+			for _, name := range []string{"clean_git_credentials_checkout.sh", "clean_git_credentials.sh", "verify_git_credentials.sh"} {
+				content, err := os.ReadFile(filepath.Join("../../actions/setup/sh", name))
+				require.NoError(t, err)
+				if name == "clean_git_credentials.sh" && tc.helper != "" {
+					content = []byte("#!/usr/bin/env bash\n" + tc.helper + "\n")
+				}
+				require.NoError(t, os.WriteFile(filepath.Join(actions, name), content, 0755))
+			}
+			find, err := exec.LookPath("find")
+			require.NoError(t, err)
+			// Keep the real cleanup and verifier discovery, but never scan other tests' /tmp checkouts.
+			wrapper := "#!/usr/bin/env bash\nargs=()\nfor arg; do\n  if [[ \"$arg\" != /tmp ]]; then args+=(\"$arg\"); fi\ndone\nexec \"$GH_AW_TEST_FIND\" \"${args[@]}\"\n"
+			require.NoError(t, os.WriteFile(filepath.Join(bin, "find"), []byte(wrapper), 0755))
+			env := []string{
+				"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+				"HOME=" + dir, "RUNNER_TEMP=" + dir, "TMPDIR=" + dir,
+				"GITHUB_WORKSPACE=" + workspace, "GH_AW_TEST_FIND=" + find,
+				"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_TERMINAL_PROMPT=0",
+			}
+			included := filepath.Join(dir, "git-credentials-abc123.config")
+			require.NoError(t, os.WriteFile(included, []byte("[http]\nextraheader = Authorization: dummy-token\n"), 0600))
+			var configs []string
+			for _, path := range []string{".git/config", "side/.git/config", ".git/modules/sub/config"} {
+				config := filepath.Join(workspace, path)
+				require.NoError(t, os.MkdirAll(filepath.Dir(config), 0755))
+				content := "[core]\nrepositoryformatversion = 0\n[credential]\nhelper = store\n" +
+					"[http]\nextraheader = Authorization: dummy-token\n" +
+					"[remote \"origin\"]\nurl = https://dummy-token@github.com/example/repo\n" +
+					"[includeIf \"gitdir:" + filepath.Dir(config) + "\"]\npath = " + included + "\n"
+				require.NoError(t, os.WriteFile(config, []byte(content), 0600))
+				configs = append(configs, config)
+			}
+			prepare := exec.Command("bash", "-c", tc.prepare)
+			prepare.Env = env
+			err = prepare.Run()
+			require.Equal(t, tc.name == "success", err == nil)
+
+			// Actions schedules a separate always() step, not a trap in the interrupted process.
+			marker := filepath.Join(dir, "detector-started")
+			cmd := exec.Command("bash", "-e", "-o", "pipefail", "-c", cleanup["run"].(string)+"\nprintf started >\"$RUNNER_TEMP/detector-started\"")
+			cmd.Env = env
+			output, err := cmd.CombinedOutput()
+			require.NotContains(t, string(output), "dummy-token")
+			if tc.blocked {
+				require.Error(t, err, "%s", output)
+				require.NoFileExists(t, marker)
+				return
+			}
+			require.NoError(t, err, "%s", output)
+			require.FileExists(t, marker)
+			require.NoFileExists(t, included)
+			for _, config := range configs {
+				content, err := os.ReadFile(config)
+				require.NoError(t, err)
+				require.NotContains(t, string(content), "dummy-token")
+				require.NotContains(t, string(content), "git-credentials-")
+				require.Contains(t, string(content), "https://github.com/example/repo")
+			}
+			snapshots, err := filepath.Glob(filepath.Join(dir, "gh-aw-git-config.*"))
+			require.NoError(t, err)
+			require.Empty(t, snapshots)
+			repeated := exec.Command("bash", "-e", "-o", "pipefail", "-c", cleanup["run"].(string))
+			repeated.Env = env
+			output, err = repeated.CombinedOutput()
+			require.NoError(t, err, "cleanup must be idempotent: %s", output)
+		})
+	}
+}
+
+func TestDetectionCheckoutRollbackReadiness(t *testing.T) {
+	const source = "---\non: workflow_dispatch\nengine: copilot\ncheckout:\n  fetch-depth: 1\nsafe-outputs:\n  create-pull-request:\n---\nMake a change.\n"
+	knownGood := compileWorkflowAndReadLock(t, source)
+	changedSource := strings.Replace(source, "fetch-depth: 1", "fetch-depth: 12", 1)
+	changedLock := compileWorkflowAndReadLock(t, changedSource)
+	require.NotEqual(t, knownGood, changedLock)
+
+	dir := t.TempDir()
+	runGit := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "TMPDIR=" + dir,
+			"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_TERMINAL_PROMPT=0"}
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", output)
+		return strings.TrimSpace(string(output))
+	}
+	runGit("init", "-q")
+	for name, content := range map[string]string{"workflow.md": source, "workflow.lock.yml": knownGood} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(content), 0600))
+	}
+	runGit("add", "workflow.md", "workflow.lock.yml")
+	runGit("-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "known-good fixture")
+	revision := runGit("rev-parse", "HEAD")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "workflow.md"), []byte(changedSource), 0600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "workflow.lock.yml"), []byte(changedLock), 0600))
+
+	started := time.Now()
+	runGit("restore", "--source="+revision, "--staged", "--worktree", "--", "workflow.md", "workflow.lock.yml")
+	for name, expected := range map[string]string{"workflow.md": source, "workflow.lock.yml": knownGood} {
+		content, err := os.ReadFile(filepath.Join(dir, name))
+		require.NoError(t, err)
+		require.Equal(t, expected, string(content))
+	}
+	require.Empty(t, runGit("status", "--porcelain"))
+	t.Logf("credential-free source/lock rollback and byte verification: %s", time.Since(started))
+	var restored struct {
+		Jobs map[string]struct {
+			Steps []map[string]any `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	require.NoError(t, yaml.Unmarshal([]byte(knownGood), &restored))
+	detection, err := yaml.Marshal(restored.Jobs["detection"])
+	require.NoError(t, err)
+	require.Contains(t, string(detection), "id: detection_checkout_credentials")
+	require.Contains(t, string(detection), detectionCredentialsCondition)
+	require.NotContains(t, string(detection), "persist-credentials: true")
 }
