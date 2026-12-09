@@ -937,4 +937,143 @@ describe("AWF POST /select-model tier selector core", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("selectModelFromAWF and selectSubagentModelFromAWF preserve selection_source='router' and reject invalid selection_source", async () => {
+    const { selectModelFromAWF, selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-router-source-"));
+    try {
+      const env = { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir };
+      const reflectData = { model_selector: { endpoint: "/select-model", method: "POST" } };
+      const recordPath = path.join(tmpDir, "agent/model-resolution.json");
+
+      const routerSelected = await selectModelFromAWF({
+        engine: "copilot",
+        role: "helper",
+        configuredModel: "router/economy",
+        provider: "copilot",
+        reflectData,
+        env,
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            status: "selected",
+            provider: "copilot",
+            wire_model: "claude-haiku-5.5",
+            endpoint: "/chat/completions",
+            effort: "medium",
+            tier: "lightweight",
+            selection_source: "router",
+          }),
+        }),
+      });
+      expect(routerSelected.status).toBe("selected");
+      if (routerSelected.status === "selected") {
+        expect(routerSelected.selection.selection_source).toBe("router");
+      }
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+        {
+          engine: "copilot",
+          role: "helper",
+          configured_model: "router/economy",
+          resolved_model: "claude-haiku-5.5",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+          effort: "medium",
+          tier: "lightweight",
+          selection_source: "router",
+        },
+      ]);
+
+      // Rejecting a router-backed selection preserves selection_source="router" on the failed record.
+      fs.unlinkSync(recordPath);
+      let retry = false;
+      const subagentHandle = await selectSubagentModelFromAWF({
+        engine: "copilot",
+        role: "helper",
+        configuredModel: "auto",
+        provider: "copilot",
+        reflectData,
+        env,
+        fetchImpl: async () => /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: async () =>
+            retry
+              ? { status: "unsupported_provider", provider: "copilot" }
+              : {
+                  status: "selected",
+                  provider: "copilot",
+                  wire_model: "claude-haiku-5.5",
+                  endpoint: "/chat/completions",
+                  effort: null,
+                  tier: "lightweight",
+                  selection_source: "router",
+                },
+        }),
+      });
+      expect(subagentHandle.status).toBe("selected");
+      if (subagentHandle.status === "selected") {
+        expect(subagentHandle.selection.selection_source).toBe("router");
+        retry = true;
+        expect((await subagentHandle.select()).status).toBe("unsupported_provider");
+        subagentHandle.recordFailure("unsupported_endpoint", "rejected by harness");
+      }
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toEqual([
+        {
+          engine: "copilot",
+          role: "helper",
+          configured_model: "auto",
+          resolved_model: null,
+          provider: "copilot",
+          status: "failed",
+          cause: "unsupported_endpoint",
+          selection_source: "router",
+        },
+      ]);
+
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectModelFromAWF({
+          engine: "copilot",
+          role: "helper",
+          configuredModel: "auto",
+          provider: "copilot",
+          reflectData,
+          env,
+          fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot", selection_source: "router" }) }),
+        })
+      ).rejects.toMatchObject({ reason: "no_eligible_candidate" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ status: "failed", cause: "no_eligible_candidate", selection_source: "router" }]);
+
+      // Invalid selection_source fails closed with catalog_unavailable.
+      fs.unlinkSync(recordPath);
+      await expect(
+        selectModelFromAWF({
+          engine: "copilot",
+          role: "helper",
+          configuredModel: "auto",
+          provider: "copilot",
+          reflectData,
+          env,
+          fetchImpl: async () => /** @type {any} */ ({
+            ok: true,
+            status: 200,
+            json: async () => ({
+              status: "selected",
+              provider: "copilot",
+              wire_model: "claude-haiku-5.5",
+              endpoint: "/chat/completions",
+              effort: "medium",
+              tier: "lightweight",
+              selection_source: "bogus",
+            }),
+          }),
+        })
+      ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

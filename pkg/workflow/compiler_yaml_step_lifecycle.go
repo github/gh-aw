@@ -305,7 +305,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 			compilerYamlStepLifecycleLog.Printf("Failed to marshal skills for GH_AW_INFO_SKILLS, engine will not receive skill list: %v", err)
 		}
 	}
-	writeSubagentModelDeclarations(yaml, data, engineID)
+	writeSubagentModelDeclarations(yaml, data, engineID, true)
 	writeFormattedYAML(yaml, "        uses: %s\n", getCachedActionPin("actions/github-script", data))
 	yaml.WriteString("        with:\n")
 	yaml.WriteString("          script: |\n")
@@ -315,7 +315,7 @@ func (c *Compiler) generateCreateAwInfo(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("            await main(core, context);\n")
 }
 
-func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string) {
+func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, engineID string, inActivation bool) {
 	if len(data.SubAgentModels) == 0 || (engineID != "pi" && engineID != "copilot" && engineID != "claude" && engineID != "codex") {
 		return
 	}
@@ -332,7 +332,9 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 	}
 	for _, agent := range data.SubAgentModels {
 		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, data.Experiments)
-		model = RewriteActivationOutputsToLocalStepOutputs(model, data.Experiments)
+		if inActivation {
+			model = RewriteActivationOutputsToLocalStepOutputs(model, data.Experiments)
+		}
 		var patterns []string
 		if engineID == "claude" || engineID == "codex" {
 			patterns = expandSubagentModelPatternsWith(agent.Model, data, provider, func(model string) string {

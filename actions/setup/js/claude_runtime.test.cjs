@@ -99,6 +99,18 @@ describe("Claude runtime contracts", () => {
     expect(claudeFailureEvidence(JSON.stringify({ type: "result", is_error: false, result: "unknown model fake not found" }))).not.toContain("unknown model");
     expect(claudeFailureEvidence(JSON.stringify({ type: "result", is_error: true, result: "API Error: 529 overloaded_error" }))).toContain("overloaded_error");
   });
+  it("unwraps nested stream errors for HTML/native classifiers while preserving top-level stream errors", () => {
+    const { isHTMLResponseError } = require("./harness_error_patterns.cjs");
+    const delta = { type: "content_block_delta", delta: { text: "unknown model fake not found" } };
+    const error = { type: "overloaded_error", message: "<html><body>502 Bad Gateway</body></html>" };
+    const ordinary = JSON.stringify({ type: "stream_event", event: delta });
+    const topLevel = JSON.stringify({ type: "stream_event", error, event: { type: delta.type } });
+    const nestedEvent = { type: "error", error };
+    const nested = JSON.stringify({ type: "stream_event", event: nestedEvent });
+    const evidence = claudeFailureEvidence([ordinary, topLevel, nested].join("\n"));
+    expect(evidence).toBe(`${topLevel}\n${JSON.stringify(nestedEvent)}`);
+    expect(isHTMLResponseError(claudeFailureEvidence(nested))).toBe(true);
+  });
   it("preserves malformed and plain-text failure evidence without decoding records twice", () => {
     const answer = JSON.stringify(assistant);
     const result = JSON.stringify({ type: "result", is_error: true, result: "API Error: 529 overloaded_error", permission_denials: [] });
