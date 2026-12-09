@@ -89,6 +89,49 @@ func TestGeneratedAgentJobContinueOnErrorMainWinsOverImport(t *testing.T) {
 	assert.Equal(t, false, jobs[string(constants.AgentJobName)]["continue-on-error"])
 }
 
+func TestGeneratedAgentJobContinueOnErrorWithFreshReviewSnapshots(t *testing.T) {
+	tests := []struct {
+		name       string
+		safeOutput string
+		override   string
+		wantError  bool
+	}{
+		{
+			name:       "submit review",
+			safeOutput: "submit-pull-request-review",
+			wantError:  true,
+		},
+		{
+			name:       "review comments",
+			safeOutput: "create-pull-request-review-comment",
+			wantError:  true,
+		},
+		{
+			name:       "explicit false overrides import",
+			safeOutput: "submit-pull-request-review",
+			override:   "jobs:\n  agent:\n    continue-on-error: false\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := testutil.TempDir(t, "fresh-review-agent-continue-on-error")
+			require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "shared.md"), []byte("---\njobs:\n  agent:\n    continue-on-error: true\n---\n"), 0o644))
+			workflowPath := filepath.Join(tmpDir, "workflow.md")
+			workflow := "---\non: pull_request\npermissions:\n  contents: read\n  pull-requests: read\nengine: copilot\nstrict: false\nimports:\n  - ./shared.md\nsafe-outputs:\n  " + tt.safeOutput + ":\n    require-fresh-snapshot: true\n" + tt.override + "---\n\nReview the pull request.\n"
+			require.NoError(t, os.WriteFile(workflowPath, []byte(workflow), 0o644))
+
+			if tt.wantError {
+				err := NewCompiler().CompileWorkflow(workflowPath)
+				require.ErrorContains(t, err, "jobs.agent.continue-on-error: true is incompatible with require-fresh-snapshot: true")
+				return
+			}
+
+			jobs := compileContinueOnErrorWorkflowFile(t, workflowPath)
+			assert.Equal(t, false, jobs[string(constants.AgentJobName)]["continue-on-error"])
+		})
+	}
+}
+
 func TestContinueOnErrorRejectedForUnsupportedBuiltinJob(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "activation-continue-on-error")
 	workflowPath := filepath.Join(tmpDir, "unsupported.md")

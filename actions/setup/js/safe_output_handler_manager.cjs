@@ -427,6 +427,18 @@ function requiresFreshReviewSnapshot(config) {
   return [...PR_REVIEW_HANDLER_TYPES].some(type => config[type]?.require_fresh_snapshot === true);
 }
 
+/** @param {Record<string, any>} config @param {Record<string, any>} message */
+function resolveReviewCompletionTarget(config, message) {
+  const descriptor = config[message.type] || {};
+  const targetConfig = descriptor.target || "triggering";
+  // Inline comments only accept pull_request_number for wildcard targets.
+  const item = message.type === "create_pull_request_review_comment" && targetConfig === "*" ? { pull_request_number: message.pull_request_number && String(message.pull_request_number) } : message;
+  const target = resolveTarget({ targetConfig, item, context, itemType: "PR review" });
+  const { defaultTargetRepo, allowedRepos } = resolveTargetRepoConfig(descriptor);
+  const repository = resolveAndValidateRepo(message, defaultTargetRepo, allowedRepos, "PR review");
+  return target.success && target.number && repository.success ? `${repository.repo.toLowerCase()}#${target.number}` : null;
+}
+
 /**
  * @type {WeakMap<Map<string, Function>, Map<string, string>>} Records why configured handlers failed to
  * load, keyed by the handler map returned from loadHandlers(). The reasons are surfaced when a message
@@ -2960,7 +2972,8 @@ async function main(options = {}) {
             core.info(`Read-only preview for Claim ${handle}: ${scopedMessages.length} scoped output(s); no handlers or queue writes`);
             return { success: true, messages: scopedMessages };
           }
-          return (await runOutputBatch({ messages: scopedMessages }, activationCommentLinks)) ?? { success: false };
+          const collectorRejections = output.success ? { rejectedReviewOutputs: output.rejectedReviewOutputs, unclassifiedOutputRejected: output.unclassifiedOutputRejected } : {};
+          return (await runOutputBatch({ messages: scopedMessages, ...collectorRejections }, activationCommentLinks)) ?? { success: false };
         })
       );
     }
@@ -2992,7 +3005,7 @@ async function main(options = {}) {
 
 /**
  * Process one batch of safe-output messages: the loaded agent output, or a Claim's scoped messages.
- * @param {{messages?: object[]}} options `messages` replaces the loaded agent output
+ * @param {{messages?: object[], rejectedReviewOutputs?: Array<Record<string, any>>, unclassifiedOutputRejected?: boolean}} options `messages` replaces the loaded agent output
  * @param {string[]} activationCommentLinks
  */
 async function runOutputBatch(options, activationCommentLinks) {
@@ -3016,7 +3029,7 @@ async function runOutputBatch(options, activationCommentLinks) {
 
     // Load agent output
     /** @type {any} */
-    const agentOutput = options.messages ? { success: true, items: options.messages } : loadAgentOutput();
+    const agentOutput = options.messages ? { success: true, items: options.messages, rejectedReviewOutputs: options.rejectedReviewOutputs, unclassifiedOutputRejected: options.unclassifiedOutputRejected } : loadAgentOutput();
     const agentOutputItems = agentOutput.success ? agentOutput.items : [];
     if (!agentOutput.success) {
       core.info("No agent output available from tool calls");
@@ -3049,8 +3062,32 @@ async function runOutputBatch(options, activationCommentLinks) {
     // Create the PR review buffer registry (one per-PR buffer created on demand)
     const requireFreshSnapshot = requiresFreshReviewSnapshot(config);
     const incompleteReviewBatch = requireFreshSnapshot && (process.env.GH_AW_REVIEW_AGENT_RESULT !== "success" || allMessages.some(message => ["report_incomplete", "request_continuation"].includes(message.type)));
-    const requestedReviewCount = requireFreshSnapshot ? allMessages.filter(message => PR_REVIEW_HANDLER_TYPES.has(message.type)).length : 0;
     const prReviewBufferRegistry = createPrReviewBufferRegistry(requireFreshSnapshot);
+    /** @type {Map<string, Set<number>>} */
+    const requestedReviews = new Map();
+    const rejectedReviewTargets = new Set();
+    let unclassifiedReview = agentOutput.unclassifiedOutputRejected === true;
+    if (requireFreshSnapshot) {
+      for (const type of PR_REVIEW_HANDLER_TYPES) {
+        const commitId = config[type]?.commit_id;
+        if (typeof commitId === "string") prReviewBufferRegistry.setDefaultPinnedCommitId(commitId.trim());
+      }
+      for (const [index, message] of allMessages.entries()) {
+        if (!PR_REVIEW_HANDLER_TYPES.has(normalizeSafeOutputName(message.type))) continue;
+        const key = resolveReviewCompletionTarget(config, message);
+        if (!key) {
+          unclassifiedReview = true;
+          continue;
+        }
+        if (!requestedReviews.has(key)) requestedReviews.set(key, new Set());
+        requestedReviews.get(key)?.add(index);
+      }
+      for (const message of agentOutput.rejectedReviewOutputs ?? []) {
+        const key = PR_REVIEW_HANDLER_TYPES.has(message?.type) ? resolveReviewCompletionTarget(config, message) : null;
+        if (key) rejectedReviewTargets.add(key);
+        else unclassifiedReview = true;
+      }
+    }
 
     // Apply footer config with priority:
     // 1. submit_pull_request_review.footer (highest priority — footer controls review body)
@@ -3101,6 +3138,7 @@ async function runOutputBatch(options, activationCommentLinks) {
 
     // Finalize buffered PR reviews before releasing their dependent outputs.
     const finalizedReviewResults = new Set();
+    const completedReviewIndices = new Set();
     /** @param {Array<any>} results @param {Set<string>} protectedTargets @param {Map<string, any[]>} requiredComments */
     async function finalizeBufferedReviews(results, protectedTargets, requiredComments) {
       const registryEntries = prReviewBufferRegistry.drainEntries(protectedTargets);
@@ -3108,6 +3146,9 @@ async function runOutputBatch(options, activationCommentLinks) {
         const reviewResults = results.filter(record => record.result?.deferred_manifest && !finalizedReviewResults.has(record) && record.result.repo === reviewRepo && record.result.pull_request_number === reviewPrNum);
         for (const record of reviewResults) finalizedReviewResults.add(record);
         if (reviewBuffer.hasBufferedComments() || reviewBuffer.hasReviewMetadata()) {
+          const targetKey = `${reviewRepo.toLowerCase()}#${reviewPrNum}`;
+          const requested = requestedReviews.get(targetKey);
+          const publishing = new Set(reviewResults.filter(record => record.success && !record.skipped).map(record => record.messageIndex));
           core.info(`\n=== Finalizing PR Review for ${reviewRepo}#${reviewPrNum} ===`);
           const bufferedCount = reviewBuffer.getBufferedCount();
           if (bufferedCount > 0) {
@@ -3127,12 +3168,15 @@ async function runOutputBatch(options, activationCommentLinks) {
             }
             const reviewResult = await reviewBuffer.submitReview(requiredComments.get(`${reviewRepo}#${reviewPrNum}`), {
               agentIncomplete: incompleteReviewBatch,
-              // Only the triggering PR can publish in snapshot mode. A request
-              // not buffered on it cannot count as completed review work.
-              outputIncomplete: reviewResults.length < requestedReviewCount,
+              outputIncomplete: requireFreshSnapshot && (unclassifiedReview || rejectedReviewTargets.has(targetKey) || !requested || [...requested].some(index => !completedReviewIndices.has(index) && !publishing.has(index))),
             });
             if (reviewResult.success && !reviewResult.skipped) {
               finalizeBufferedReviewExecutions(reviewResults, reviewRepo, reviewPrNum, reviewResult);
+              if (requireFreshSnapshot && reviewResult.review_output_complete) {
+                for (const record of reviewResults) {
+                  if (requested?.has(record.messageIndex) && record.success && !record.skipped && !record.result.deferred_manifest) completedReviewIndices.add(record.messageIndex);
+                }
+              }
               logCreatedItemFromResult(logCreatedItem, "submit_pull_request_review", reviewResult);
               logCreatedItemFromResult(
                 logCreatedItem,

@@ -99,6 +99,8 @@ function truncateForLogging(content) {
  * @returns {{
  *   success: true,
  *   items: any[],
+ *   rejectedReviewOutputs?: Array<Record<string, any>>,
+ *   unclassifiedOutputRejected?: boolean,
  *   collectorEmptyOutputCause?: string,
  *   collectorFailureCause?: string,
  *   collectorDriverExitCode?: number,
@@ -183,6 +185,8 @@ function loadAgentOutput(options = {}) {
           })
           .filter(item => !claimHandle || (!item._claimScopeError && item.claim_handle === claimHandle))
       : validatedOutput.items,
+    ...(Array.isArray(validatedOutput.rejectedReviewOutputs) ? { rejectedReviewOutputs: validatedOutput.rejectedReviewOutputs } : {}),
+    ...(validatedOutput.unclassifiedOutputRejected === true || (!Array.isArray(validatedOutput.rejectedReviewOutputs) && validatedOutput.errors?.length > 0) ? { unclassifiedOutputRejected: true } : {}),
     ...(typeof validatedOutput.collectorEmptyOutputCause === "string" ? { collectorEmptyOutputCause: validatedOutput.collectorEmptyOutputCause } : {}),
     ...(Object.hasOwn(EMPTY_OUTPUT_FAILURE_CAUSES, validatedOutput.collectorFailureCause) ? { collectorFailureCause: validatedOutput.collectorFailureCause } : {}),
     ...(Number.isSafeInteger(validatedOutput.collectorDriverExitCode) && validatedOutput.collectorDriverExitCode >= 0 && validatedOutput.collectorDriverExitCode <= 255

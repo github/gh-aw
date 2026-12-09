@@ -421,9 +421,11 @@ safe-outputs:
     allowed-events: [COMMENT]
 ```
 
-The expected head and base SHAs come from the `pull_request` or `pull_request_target` event. Only that event's PR can be reviewed in this mode. Missing snapshot data or a conflicting `commit-id` fails closed. Unlike `commit-id` alone, this setting skips publication with `stale_review_snapshot` if either SHA has changed, even if the head commit itself can still accept a review.
+The expected head and base SHAs come from the `pull_request` or `pull_request_target` event. Only that event's PR can be reviewed in this mode. Missing snapshot data fails closed, and every `commit-id` supplied by either review handler must match the event's head SHA. This setting skips publication with `stale_review_snapshot` if either SHA changed or the PR closed after an open-PR trigger. For a closed-event trigger, unchanged SHAs still allow publication.
 
-For the same workflow, repository, PR, head and base, an already submitted complete review causes `duplicate_review_snapshot`. The lookup uses a marker in the review body, independent of the visible footer. Prior pending reviews, failed submissions and incomplete reviews do not block retries. A failed agent job, an explicit `report-incomplete`, or a request to continue later prevents publication. A review with rejected outputs, unresolved summary links, or dropped or moved inline findings does not prevent a later retry.
+For the same workflow, repository, PR, head and base, an already submitted complete review from the same authenticated account causes `duplicate_review_snapshot`. The lookup uses a marker in the review body, independent of the visible footer. If a matching marker is found but the publishing account cannot be verified, publication fails closed.
+
+A failed agent job, an explicit `report-incomplete`, or a request to continue later prevents publication. The compiler rejects `jobs.agent.continue-on-error: true` with this option because it can mask an agent failure. The marker is added only after all requested review outputs for the target have been accounted for, including across dependency passes. Rejected outputs for that target or an unknown target, unresolved summary links, dropped or moved inline findings, or size-redacted summaries or inline comments withhold the marker without blocking otherwise valid review publication. Pending, failed, and incomplete reviews do not block retries.
 
 GitHub does not accept a conditional review write for both SHAs. A branch can change between the final read and publication, and concurrent runs can both pass the deduplication check before either review is visible. This setting is a freshness check, not an atomic or exactly-once guarantee.
 

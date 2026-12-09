@@ -29,7 +29,7 @@ const { matchesWorkflowCallIdReviewMarker, matchesWorkflowId } = require("./gene
 const { attachExecutionState, fetchPullRequestReviewState } = require("./safe_output_execution_metadata.cjs");
 const { withRetry, RATE_LIMIT_RETRY_CONFIG, isTransientError, isRateLimitError, sleep } = require("./error_recovery.cjs");
 const { ERR_API } = require("./error_codes.cjs");
-const { renderSizedReport } = require("./report_size.cjs");
+const { renderSizedReport, renderSizedReportWithStatus } = require("./report_size.cjs");
 const { normalizeTemporaryId } = require("./temporary_id.cjs");
 const { isTemporaryIdLink } = require("./report_ast.cjs");
 const { bindReviewSnapshot, ReviewSnapshotError, stripReviewSnapshotMarkers } = require("./pr_review_snapshot.cjs");
@@ -138,6 +138,7 @@ function mapReviewBlockLinks(blocks, resolvedUrls, onReference, onResolved) {
  * @property {string} [bodyFooter] - Trusted suffix reserved intact during fallback size fitting
  * @property {import("./report_ast.cjs").ReportBlock[]} [bodyFooterBlocks] - Configured footer kept as nodes for fallback publication
  * @property {string} [rawBody] - Imported agent Markdown before the configured footer was rendered
+ * @property {boolean} [sizeRedacted] - Comment content was removed to fit the body limit
  * @property {string} [temporaryId] - Review-local identifier, never sent to GitHub
  * @property {number} [start_line] - Start line for multi-line comments
  * @property {string} [side] - LEFT or RIGHT
@@ -204,6 +205,8 @@ function createReviewBuffer(requireFreshSnapshot = false) {
 
   /** @type {string} When non-empty, pins the review to this commit SHA instead of the live PR head or GH_AW_HEAD_SHA. */
   let pinnedCommitId = "";
+  /** @type {Set<string>} */
+  const configuredPins = new Set();
 
   /**
    * Best-effort execution-state capture.
@@ -352,6 +355,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
   function setPinnedCommitId(commitId) {
     if (commitId && typeof commitId === "string") {
       pinnedCommitId = commitId;
+      if (requireFreshSnapshot) configuredPins.add(commitId);
       core.info(`PR review pinned to commit: ${commitId}`);
     }
   }
@@ -420,7 +424,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
       return { success: true, skipped: true, reason: `Review for ${repo}#${pullRequestNumber} was not published because the agent did not complete successfully`, skipCode: "incomplete_review" };
     }
     const target = { ...repoParts, pull_number: pullRequestNumber };
-    const snapshot = requireFreshSnapshot && !isStaged ? bindReviewSnapshot(github, global.context, target, pinnedCommitId) : null;
+    const snapshot = requireFreshSnapshot && !isStaged ? bindReviewSnapshot(github, global.context, target, configuredPins, REVIEW_RATE_LIMIT_RETRY_CONFIG) : null;
 
     if (!pullRequest || !pullRequest.head || !pullRequest.head.sha) {
       core.warning("Pull request head SHA not available - cannot submit review");
@@ -488,13 +492,15 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     const agentBody = body;
     const parseBody = text => parseReportMarkdown(text, { minimumHeadingLevel: 2, allowMetadata: true, allowTemporaryIdLinks: true, agentTainted: true });
     const bodyNodes = parseBody(agentBody);
-    const renderBody = (nodes, markComplete = false) => {
-      const marker = markComplete ? snapshot?.marker : undefined;
-      const budget = MAX_REVIEW_BODY_LENGTH - (marker ? marker.length + 2 : 0);
-      const rendered = stripReviewSnapshotMarkers(renderSizedReport({ type: "report", title: "Pull request review", children: [...bodyPrefix, ...nodes, ...bodySuffix] }, budget).body);
-      return marker ? [rendered.trimEnd(), marker].filter(Boolean).join("\n\n") : rendered;
+    const renderBody = nodes => {
+      const marker = snapshot?.marker;
+      const fitted = renderSizedReportWithStatus({ type: "report", title: "Pull request review", children: [...bodyPrefix, ...nodes, ...bodySuffix] }, MAX_REVIEW_BODY_LENGTH);
+      const rendered = stripReviewSnapshotMarkers(fitted.body);
+      const marked = marker && !fitted.sizeRedacted ? [rendered, marker].filter(Boolean).join("\n\n") : undefined;
+      return { body: rendered, marked: marked && marked.length <= MAX_REVIEW_BODY_LENGTH ? marked : undefined };
     };
-    body = renderBody(bodyNodes);
+    const renderedBody = renderBody(bodyNodes);
+    body = renderedBody.body;
     const referencedIds = new Set();
     mapReviewBlockLinks(
       bodyNodes,
@@ -745,7 +751,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
             if (snapshot) await snapshot.assertPublishable();
             return write();
           },
-          config,
+          { ...config, shouldRetry: error => !(error instanceof ReviewSnapshotError) && config.shouldRetry(error) },
           `${operation} ${repo}#${pullRequestNumber}`
         );
       } catch (error) {
@@ -756,7 +762,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     }
 
     async function createReviewWithRetry(params) {
-      return writeReviewWithRetry(() => github.rest.pulls.createReview(params), snapshot ? REVIEW_SUBMIT_RETRY_CONFIG : REVIEW_RATE_LIMIT_RETRY_CONFIG, "pulls.createReview");
+      return writeReviewWithRetry(() => github.rest.pulls.createReview(params), REVIEW_RATE_LIMIT_RETRY_CONFIG, "pulls.createReview");
     }
 
     async function submitReviewWithRateLimitRetry(params) {
@@ -768,8 +774,9 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     const ownPrMessages = ["Can not request changes on your own pull request", "Can not approve your own pull request"];
     /** @type {Map<BufferedComment, any> | undefined} */
     let linkedComments;
+    let reviewOutputComplete = false;
 
-    async function resolveCommentLinks(reviewParams, submittedComments, fallbackComments, markComplete) {
+    async function resolveCommentLinks(reviewParams, submittedComments, fallbackComments, completeAnchors) {
       if (typeof github.rest.pulls.listCommentsForReview !== "function") {
         linkedComments = new Map();
         throw new Error("listCommentsForReview is unavailable");
@@ -798,7 +805,10 @@ function createReviewBuffer(requireFreshSnapshot = false) {
         }
       );
       if (!resolvedAny) return undefined;
-      return fallbackComments.length ? appendFallbackComments(fallbackComments, nodes) : renderBody(nodes, markComplete && [...referencedIds].every(id => urls.has(id)));
+      if (fallbackComments.length) return { body: appendFallbackComments(fallbackComments, nodes), complete: false };
+      const rendered = renderBody(nodes);
+      const marked = completeAnchors && [...referencedIds].every(id => urls.has(id)) ? rendered.marked : undefined;
+      return { body: (!outputIncomplete ? marked : undefined) ?? rendered.body, complete: marked !== undefined };
     }
 
     function warnUnresolvedLinks(urls = new Map()) {
@@ -808,10 +818,13 @@ function createReviewBuffer(requireFreshSnapshot = false) {
     }
 
     async function publishReview(params, fallbackComments = []) {
+      reviewOutputComplete = false;
       const submittedComments = params.comments ?? [];
-      const markComplete = !!snapshot && !outputIncomplete && submittedComments.length === bufferedComments.length;
+      const completeAnchors = !!snapshot && submittedComments.length === bufferedComments.length && !bufferedComments.some(comment => comment.sizeRedacted);
       if (!submittedComments.some(comment => referencedIds.has(commentTemporaryIds.get(comment) ?? ""))) {
-        const response = await createReviewWithRetry(markComplete && referencedIds.size === 0 ? { ...params, body: renderBody(bodyNodes, true) } : params);
+        const complete = completeAnchors && referencedIds.size === 0 && !!renderedBody.marked;
+        const response = await createReviewWithRetry(complete && !outputIncomplete ? { ...params, body: renderedBody.marked } : params);
+        reviewOutputComplete = complete;
         warnUnresolvedLinks();
         return withReviewEvent(response, params.event ?? "COMMENT");
       }
@@ -829,8 +842,13 @@ function createReviewBuffer(requireFreshSnapshot = false) {
         const response = await createReviewWithRetry(params);
         const reviewParams = { ...target, review_id: response.data.id };
         try {
-          const resolvedBody = await resolveCommentLinks(reviewParams, submittedComments, fallbackComments, markComplete);
-          if (resolvedBody !== undefined) await github.rest.pulls.updateReview({ ...reviewParams, body: resolvedBody });
+          const resolved = await resolveCommentLinks(reviewParams, submittedComments, fallbackComments, completeAnchors);
+          if (resolved) {
+            const update = () => github.rest.pulls.updateReview({ ...reviewParams, body: resolved.body });
+            if (snapshot) await writeReviewWithRetry(update, REVIEW_SUBMIT_RETRY_CONFIG, "pulls.updateReview");
+            else await update();
+            reviewOutputComplete = resolved.complete;
+          }
         } catch (updateError) {
           linkedComments = new Map();
           warnUnresolvedLinks();
@@ -843,7 +861,11 @@ function createReviewBuffer(requireFreshSnapshot = false) {
       try {
         let resolvedBody = unresolvedBody;
         try {
-          resolvedBody = (await resolveCommentLinks(reviewParams, submittedComments, fallbackComments, markComplete)) ?? unresolvedBody;
+          const resolved = await resolveCommentLinks(reviewParams, submittedComments, fallbackComments, completeAnchors);
+          if (resolved) {
+            resolvedBody = resolved.body;
+            reviewOutputComplete = resolved.complete;
+          }
         } catch (linkError) {
           linkedComments = new Map();
           warnUnresolvedLinks();
@@ -955,6 +977,7 @@ function createReviewBuffer(requireFreshSnapshot = false) {
           event: resolvedEvent,
           comment_count: commentCount,
           review_comments: reviewComments,
+          ...(snapshot ? { review_output_complete: reviewOutputComplete } : {}),
           metadata: {
             review_id: review.id,
             review_event: resolvedEvent,
@@ -1198,8 +1221,8 @@ function createPrReviewBufferRegistry(requireFreshSnapshot = false) {
   let defaultFooterContext = null;
   let defaultStaged = false;
   let defaultSupersedeOlderReviews = false;
-  /** @type {string} */
-  let defaultPinnedCommitId = "";
+  /** @type {Set<string>} */
+  const defaultPinnedCommitIds = new Set();
 
   /**
    * Get or create the buffer for the given (repo, prNumber) pair.
@@ -1225,8 +1248,8 @@ function createPrReviewBufferRegistry(requireFreshSnapshot = false) {
       if (defaultSupersedeOlderReviews) {
         buffer.setSupersedeOlderReviews(true);
       }
-      if (defaultPinnedCommitId) {
-        buffer.setPinnedCommitId(defaultPinnedCommitId);
+      for (const commitId of defaultPinnedCommitIds) {
+        buffer.setPinnedCommitId(commitId);
       }
       bufferMap.set(k, buffer);
       insertionOrder.push({ repo, prNumber, buffer });
@@ -1294,7 +1317,12 @@ function createPrReviewBufferRegistry(requireFreshSnapshot = false) {
   /** @param {string} value */
   function setDefaultPinnedCommitId(value) {
     if (value && typeof value === "string") {
-      defaultPinnedCommitId = value;
+      if (!requireFreshSnapshot) defaultPinnedCommitIds.clear();
+      if (defaultPinnedCommitIds.has(value)) return;
+      defaultPinnedCommitIds.add(value);
+      if (requireFreshSnapshot) {
+        for (const { buffer } of insertionOrder) buffer.setPinnedCommitId(value);
+      }
     }
   }
 

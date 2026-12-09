@@ -5,6 +5,7 @@ import { buildSafeOutputExecutions, canonicalSafeOutputUrl, projectSafeOutputDat
 import { writeSafeOutputExecutions, extractCreatedItemFromResult } from "./safe_output_manifest.cjs";
 import { main as actionHandlerFactory } from "./safe_output_action_handler.cjs";
 import { computeSafeOutputsStatus } from "./safe_outputs_status.cjs";
+import { main as collectOutput } from "./collect_ndjson_output.cjs";
 import { main as handlerManagerMain, processMessages, rollbackReviewResultsForPR, skipReviewResultsForPR } from "./safe_output_handler_manager.cjs";
 import { writeUnifiedSession } from "./unified_session.cjs";
 import { validateSession } from "./scripts/validate_session.cjs";
@@ -473,6 +474,116 @@ describe("safe-output application outcomes", () => {
     }
     expect(createReview).not.toHaveBeenCalled();
     expect(outcomes).toContainEqual(expect.objectContaining({ type, status: "skipped", errorCode: ["stale", "closed"].includes(scenario) ? "stale_review_snapshot" : "incomplete_review" }));
+  });
+
+  it.each([
+    "other target",
+    "dependent comment",
+    "incomplete first batch",
+    "invalid collected comment",
+    "over-limit collected comment",
+    "unmet collector minimum",
+    "other target collector rejection",
+    "unrelated collector rejection",
+    "unused conflicting pin",
+  ])("marks only complete snapshot reviews with %s", async scenario => {
+    const pr = { number: 42, state: "open", head: { sha: "a".repeat(40) }, base: { sha: "b".repeat(40) } };
+    const outputId = "so_000000000001";
+    const review = { type: "submit_pull_request_review", output_id: outputId, pull_request_number: 42, body: "Review summary" };
+    const comment = { type: "create_pull_request_review_comment", path: "src/a.ts", line: 1, body: "Finding" };
+    const dependent = { ...comment, "depends-on": outputId };
+    const submitted = [];
+    const createReview = vi.fn(async params => {
+      const id = 1 + submitted.length;
+      const data = { id, html_url: `https://github.com/org/repo/pull/42#pullrequestreview-${id}`, body: params.body, commit_id: params.commit_id, state: "COMMENTED", submitted_at: "2026-01-01T00:00:00Z", user: { login: "reviewer" } };
+      submitted.push(data);
+      return { data };
+    });
+    vi.stubGlobal("core", { info: vi.fn(), debug: vi.fn(), warning: vi.fn(), error: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn(), exportVariable: (name, value) => vi.stubEnv(name, value) });
+    vi.stubGlobal("context", { eventName: "pull_request", serverUrl: "https://github.com", runId: 123, repo: { owner: "org", repo: "repo" }, payload: { pull_request: pr } });
+    vi.stubGlobal("github", {
+      rest: {
+        rateLimit: { get: vi.fn().mockResolvedValue({ data: { resources: { core: { remaining: 5000, limit: 5000, reset: 0 } } } }) },
+        users: { getAuthenticated: vi.fn().mockResolvedValue({ data: { login: "reviewer" } }) },
+        pulls: {
+          get: vi.fn(async ({ pull_number }) => ({ data: { ...pr, number: pull_number } })),
+          createReview,
+          listFiles: vi.fn().mockResolvedValue({ data: [{ filename: comment.path }] }),
+          listReviews: vi.fn(async () => ({ data: [...submitted] })),
+        },
+      },
+    });
+    const collected = scenario.includes("collected") || scenario.includes("collector");
+    const config = { submit_pull_request_review: { require_fresh_snapshot: true, target: "*", max: 2 }, create_pull_request_review_comment: { max: scenario === "over-limit collected comment" ? 1 : 10 } };
+    if (scenario === "other target collector rejection") config.create_pull_request_review_comment.target = "*";
+    if (scenario === "unmet collector minimum") config.create_pull_request_review_comment.min = 1;
+    if (scenario === "unused conflicting pin") {
+      config.create_pull_request_review_comment.commit_id = "c".repeat(40);
+      config.preview_script = { staged: true };
+      vi.stubEnv("GH_AW_SAFE_OUTPUT_SCRIPTS", JSON.stringify({ preview_script: "preview.cjs" }));
+    }
+    vi.stubEnv("GH_AW_SAFE_OUTPUTS_STAGED", "false");
+    vi.stubEnv("GH_AW_CALLER_WORKFLOW_ID", "org/repo/test");
+    vi.stubEnv("GH_AW_REVIEW_AGENT_RESULT", "success");
+    vi.stubEnv("GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG", JSON.stringify(config));
+    vi.spyOn(fs, "mkdirSync").mockImplementation(() => undefined);
+    const files = new Map();
+    vi.spyOn(fs, "writeFileSync").mockImplementation((file, content) => files.set(String(file), content));
+    vi.spyOn(fs, "appendFileSync").mockImplementation(() => undefined);
+
+    if (collected) {
+      const records = [review];
+      if (scenario === "over-limit collected comment") records.push(comment, { ...comment, line: 2 });
+      else if (scenario === "invalid collected comment") records.push({ ...comment, path: undefined });
+      else if (scenario === "other target collector rejection") records.push({ ...comment, path: undefined, pull_request_number: 43 });
+      else if (scenario === "unrelated collector rejection") records.push({ type: "add_comment", body: "Not configured" });
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS", "review-test.ndjson");
+      vi.stubEnv("GH_AW_SAFE_OUTPUTS_CONFIG_PATH", "review-test-config.json");
+      vi.stubEnv("GH_AW_VALIDATION_CONFIG_PATH", "review-test-validation.json");
+      vi.stubEnv("GH_AW_VALIDATION_CONFIG", undefined);
+      files.set("review-test.ndjson", records.map(record => JSON.stringify(record)).join("\n"));
+      files.set("review-test-config.json", JSON.stringify(config));
+      files.set(
+        "review-test-validation.json",
+        JSON.stringify({
+          submit_pull_request_review: { fields: { body: { type: "string" }, pull_request_number: { type: "number" } } },
+          create_pull_request_review_comment: { fields: { path: { type: "string", required: true }, line: { type: "number" }, body: { type: "string" } } },
+        })
+      );
+      const readFile = fs.readFileSync;
+      const exists = fs.existsSync;
+      vi.spyOn(fs, "readFileSync").mockImplementation((file, ...args) => (files.has(String(file)) ? files.get(String(file)) : Reflect.apply(readFile, fs, [file, ...args])));
+      vi.spyOn(fs, "existsSync").mockImplementation(file => files.has(String(file)) || exists(file));
+      try {
+        await collectOutput();
+        const artifact = JSON.parse(files.get(process.env.GH_AW_AGENT_OUTPUT));
+        expect(artifact.errors).toHaveLength(1);
+        expect(artifact.rejectedReviewOutputs).toEqual(
+          ["unrelated collector rejection", "unmet collector minimum"].includes(scenario) ? [] : [{ type: comment.type, ...(scenario === "other target collector rejection" ? { pull_request_number: 43 } : {}) }]
+        );
+        expect(artifact.unclassifiedOutputRejected).toBe(scenario === "unmet collector minimum" ? true : undefined);
+        await handlerManagerMain();
+      } finally {
+        require("./safe_output_type_validator.cjs").resetValidationConfigCache();
+      }
+    } else {
+      const messages = [review];
+      if (scenario === "other target") messages.push({ ...review, output_id: "so_000000000002", pull_request_number: 43 });
+      else if (scenario !== "unused conflicting pin") messages.push(dependent);
+      if (scenario === "incomplete first batch") messages.push({ ...comment, path: "not-in-diff.ts" });
+      await handlerManagerMain({ messages });
+      if (scenario === "dependent comment") await handlerManagerMain({ messages });
+    }
+
+    const marked = ["other target", "dependent comment", "other target collector rejection", "unrelated collector rejection"].includes(scenario);
+    const batched = scenario === "dependent comment" || scenario === "incomplete first batch";
+    if (scenario === "unused conflicting pin") {
+      expect(createReview).not.toHaveBeenCalled();
+      expect(global.core.error).toHaveBeenCalledWith(expect.stringContaining("commit-id does not match"));
+      return;
+    }
+    expect(createReview).toHaveBeenCalledTimes(batched ? 2 : 1);
+    expect(createReview.mock.calls.map(([params]) => params.body?.includes("[gh-aw-review-snapshot]") ?? false)).toEqual(batched ? [false, marked] : [marked]);
   });
 
   it("propagates handler-specific staged review finalization through main without claiming application", async () => {
