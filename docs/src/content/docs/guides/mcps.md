@@ -261,7 +261,7 @@ permissions:
   id-token: write
 
 imports:
-  - uses: github/gh-aw/.github/workflows/shared/azure-auth.md@41416537474696087cf5b7ed53fd5f9f50077d5c
+  - uses: github/gh-aw/.github/workflows/shared/azure-auth.md@main
     with:
       azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
       azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -282,8 +282,8 @@ mcp-servers:
 ---
 ```
 
-The example pins a commit because release `v1.4.8` does not yet support `azure-mcp`;
-use a release containing this support when available. The local path
+Pin to a release tag that includes `azure-mcp` support once one is available
+(`v1.4.8` does not); `@main` tracks unreleased changes. The local path
 `shared/azure-auth.md` works only if the file is copied into the repository's
 `.github/workflows/shared/` directory. The mount references the import's step ID
 through `steps.azure-mcp-oidc.outputs.token-dir`; keep that reference unchanged.

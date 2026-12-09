@@ -31,7 +31,7 @@ func TestDocumentedAzureMCPWorkloadIdentityCompiles(t *testing.T) {
 	require.True(t, found)
 	example, _, found = strings.Cut(example, "\n---")
 	require.True(t, found)
-	importPath := "github/gh-aw/.github/workflows/shared/azure-auth.md@41416537474696087cf5b7ed53fd5f9f50077d5c"
+	importPath := "github/gh-aw/.github/workflows/shared/azure-auth.md@main"
 	require.Contains(t, example, importPath)
 	example = strings.Replace(example, importPath, "shared/azure-auth.md", 1)
 
