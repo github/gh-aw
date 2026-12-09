@@ -100,6 +100,25 @@ function isPiBashAllowed(command, allowed) {
   );
 }
 
+/** @param {unknown} file @param {unknown} allowed @param {string} cwd @returns {boolean} */
+function isPiEditAllowed(file, allowed, cwd) {
+  if (allowed === false) return false;
+  if (!Array.isArray(allowed)) return true;
+  if (typeof file !== "string" || !file) return false;
+  const target = path.resolve(cwd, file);
+  if (!allowed.includes(target)) return false;
+  // Check every existing component, including the leaf: an allowed filename
+  // must not redirect a write through a symlink into repository or host files.
+  for (let part = target; ; part = path.dirname(part)) {
+    try {
+      if (fs.lstatSync(part).isSymbolicLink()) return false;
+    } catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") return false;
+    }
+    if (part === path.dirname(part)) return true;
+  }
+}
+
 /** @param {any} pi */
 function piToolPolicy(pi) {
   const policy = JSON.parse(process.env.GH_AW_PI_TOOL_POLICY || "{}");
@@ -115,7 +134,7 @@ function piToolPolicy(pi) {
       else if (process.env.GH_AW_PI_SUBAGENT_CHILD === "1" && /(?:^|[^a-z0-9])(?:noop|request_continuation|report_incomplete|create_report_incomplete_issue)$/i.test(event.toolName || ""))
         reason = "Workflow-completion reporting is owned by the parent agent";
       else if (event.toolName === "bash" && !isPiBashAllowed(event.input?.command, policy.bash)) reason = "Command is outside the workflow tools.bash allowlist";
-      else if (policy.edit === false && ["edit", "write"].includes(event.toolName)) reason = "File editing is disabled by the workflow";
+      else if (["edit", "write"].includes(event.toolName) && !isPiEditAllowed(event.input?.path, policy.edit, ctx.cwd || process.cwd())) reason = "File editing is disabled for this path by the workflow";
       if (!reason) return;
       denialCount = reservePiBudget("denials", denialCount, denialLimit);
       process.stderr.write(`[gh-aw/pi-tool-policy] denied tool=${event.toolName} calls=${callCount} reason=${reason}\n`);

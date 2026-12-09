@@ -130,7 +130,10 @@ func TestSentinelPrefetchDiffEvidence(t *testing.T) {
 	script := step["run"].(string)
 	diff := "diff --git a/src/main.go b/src/main.go\n--- a/src/main.go\n+++ b/src/main.go\n@@ -1 +1 @@\n-old\n+non-test\n" +
 		"diff --git a/pkg/example_test.go b/pkg/example_test.go\n--- a/pkg/example_test.go\n+++ b/pkg/example_test.go\n@@ -1 +1 @@\n-old\n+go behavior\n" +
-		"diff --git a/scripts/a test.test.cjs b/scripts/a test.test.cjs\n--- a/scripts/a test.test.cjs\n+++ b/scripts/a test.test.cjs\n@@ -1 +1 @@\n-old\n+  it(\"added behavioral test\", () => {});\n+js behavior\n" +
+		"diff --git a/scripts/a test.test.cjs b/scripts/a test.test.cjs\n--- a/scripts/a test.test.cjs\n+++ b/scripts/a test.test.cjs\n@@ -1 +1 @@\n-old\n" +
+		"+  it(\"added behavioral test\", () => {\n+    expect(value).toThrow();\n+    vi.fn();\n+  });\n" +
+		"+  expect(outside);\n+\ttest('tabbed test', () => {\n+\t  expect(value);\n+\t});\n" +
+		"+test(\"unindented test\", () => {\n+  expect(value).rejects;\n+});\n+js behavior\n" +
 		"diff --git a/docs/readme.md b/docs/readme.md\n--- a/docs/readme.md\n+++ b/docs/readme.md\n@@ -1 +1 @@\n-old\n+documentation\n"
 	const section = "diff --git a/pkg/example_test.go b/pkg/example_test.go\n"
 	for _, tc := range []struct {
@@ -262,7 +265,10 @@ esac
 				if strings.Contains(tc.diff, "+js behavior") {
 					assert.Contains(t, actual, "1\t1\tscripts/a test.test.cjs\n")
 					assert.Contains(t, string(output), "Pre-fetched 2 test files")
-					assert.Contains(t, read("js-new-test-funcs.txt"), `+  it("added behavioral test", () => {});`)
+					assert.Contains(t, read("js-new-test-funcs.txt"), `+  it("added behavioral test", () => {`)
+					assert.Equal(t, "added behavioral test assertions=1 errors=1 mocks=1\n"+
+						"tabbed test assertions=1 errors=0 mocks=0\n"+
+						"unindented test assertions=1 errors=1 mocks=0\n", read("js-test-stats.txt"))
 				}
 				assert.NotContains(t, actual, "+go behavior")
 				assert.NotContains(t, actual, "+js behavior")

@@ -6,13 +6,28 @@ const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const SOURCES = ["code-scanning", "secret-scanning"];
 
 function collectScan(source, repo, { run = spawnSync, now = () => new Date() } = {}) {
-  const result = run("gh", ["api", "--paginate", "--slurp", `repos/${repo}/${source}/alerts?state=open&per_page=100`], {
+  const endpoint = `repos/${repo}/${source}/alerts?state=open`;
+  const options = {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     timeout: 120000,
     maxBuffer: 32 * 1024 * 1024,
-  });
-  const evidence = { source, status: "unavailable", checked_at: now().toISOString(), observed_at: null };
+  };
+  // Use the same credential as collection, suppressing the body even on failure.
+  const probe = run("gh", ["api", "--include", "--silent", `${endpoint}&per_page=1`], options);
+  const matches = [...(probe.stdout || "").matchAll(/^HTTP\/\S+ ([1-5]\d{2})(?:\s|$)/gm)];
+  const httpStatus = matches.length ? Number(matches.at(-1)[1]) : null;
+  const readable = !probe.error && probe.status === 0 && httpStatus === 200;
+  const diagnostics = {
+    http_status: httpStatus,
+    availability: readable ? "available" : "unknown",
+    credential_read_access: readable ? "verified" : [401, 403].includes(httpStatus) ? "denied" : "unknown",
+  };
+  const evidence = { source, status: "unavailable", checked_at: now().toISOString(), observed_at: null, diagnostics };
+  // A denial is not proof that scanning is disabled. Do not retry denied reads.
+  if (!readable) return evidence;
+  const result = run("gh", ["api", "--paginate", "--slurp", `${endpoint}&per_page=100`], options);
+  evidence.checked_at = now().toISOString();
   // Never persist API bodies or errors: secret-scanning responses can contain credentials.
   if (result.error || result.status !== 0) {
     if (result.stdout?.length) evidence.status = "partial";
@@ -49,7 +64,7 @@ function assessScans(evidence, now = new Date()) {
       return entry;
     }
     const status = entry?.status === "available" ? "stale" : entry?.status || "unavailable";
-    return { source, status, checked_at: entry?.checked_at || null, observed_at: entry?.observed_at || null };
+    return { source, status, checked_at: entry?.checked_at || null, observed_at: entry?.observed_at || null, ...(entry?.diagnostics ? { diagnostics: entry.diagnostics } : {}) };
   });
   return {
     status: sources.every(source => source.status === "available") ? "complete" : "incomplete",
