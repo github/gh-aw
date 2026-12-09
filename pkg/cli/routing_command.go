@@ -36,6 +36,11 @@ const (
 	routingRecentRuns            = 20
 	routingUnexplainedWindowSize = 50
 	routingObserveOnlyNote       = "Observe mode records evidence without changing which model runs; set learning: true under model-routing to enable live routing learning."
+
+	RoutingVerdictWin                = "win"
+	RoutingVerdictLoss               = "loss"
+	RoutingVerdictExcusedEnvironment = "excused_environment"
+	RoutingVerdictOtherUncounted     = "other_uncounted"
 )
 
 // routingHistoryState is state.json, version 3 (also read for legacy v2 detection). Fields keep the history's order.
@@ -94,10 +99,11 @@ type routingSummary struct {
 	LastOK  *bool   `json:"last_ok,omitempty"`
 }
 
-// routingRunLine is one runs.jsonl line.
-type routingRunLine struct {
+// RoutingRunLine is one runs.jsonl line.
+type RoutingRunLine struct {
 	Run         string   `json:"run"`
 	Number      int64    `json:"number"`
+	Attempt     *int64   `json:"attempt,omitempty"`
 	At          string   `json:"at"`
 	Generation  *string  `json:"generation,omitempty"`
 	Scope       *string  `json:"scope"`
@@ -118,24 +124,84 @@ type routingRunLine struct {
 
 // RoutingStatus is the JSON output of gh aw routing status <workflow>.
 type RoutingStatus struct {
-	StateVersion      int                       `json:"state_version,omitempty"`
-	Workflow          string                    `json:"workflow"`
-	Branch            string                    `json:"branch"`
-	Head              string                    `json:"head"`
-	Generation        *routingGeneration        `json:"generation"`
-	LastRun           int64                     `json:"last_run"`
-	ResetAfterRun     int64                     `json:"reset_after_run"`
-	ReconciledThrough *int64                    `json:"reconciled_through,omitempty"`
-	UnresolvedRuns    *[]int64                  `json:"unresolved_runs,omitempty"`
-	Unexplained       int64                     `json:"unexplained"`
-	UnexplainedWindow *routingUnexplainedWindow `json:"unexplained_window,omitempty"`
-	Updated           *routingUpdated           `json:"updated"`
-	Recommendation    *string                   `json:"recommendation"`
-	Note              string                    `json:"note"`
-	NoTurnSkips       int                       `json:"no_turn_skips,omitempty"`
-	NoTurnCapacities  map[string]int            `json:"no_turn_capacities,omitempty"`
-	Scopes            []RoutingScopeStatus      `json:"scopes"`
-	Recent            RoutingRecentRuns         `json:"recent"`
+	StateVersion          int                       `json:"state_version,omitempty"`
+	Workflow              string                    `json:"workflow"`
+	Branch                string                    `json:"branch"`
+	Head                  string                    `json:"head"`
+	Generation            *routingGeneration        `json:"generation"`
+	Mode                  string                    `json:"mode"`
+	LastRun               int64                     `json:"last_run"`
+	ResetAfterRun         int64                     `json:"reset_after_run"`
+	ReconciledThrough     *int64                    `json:"reconciled_through,omitempty"`
+	UnresolvedRuns        *[]int64                  `json:"unresolved_runs,omitempty"`
+	Unexplained           int64                     `json:"unexplained"`
+	UnexplainedWindow     *routingUnexplainedWindow `json:"unexplained_window,omitempty"`
+	UnexplainedPaused     bool                      `json:"unexplained_paused"`
+	SaveCoveragePending   bool                      `json:"save_coverage_pending"`
+	LatestSelectionReason string                    `json:"latest_selection_reason,omitempty"`
+	Updated               *routingUpdated           `json:"updated"`
+	Recommendation        *string                   `json:"recommendation"`
+	Note                  string                    `json:"note"`
+	NoTurnSkips           int                       `json:"no_turn_skips,omitempty"`
+	NoTurnCapacities      map[string]int            `json:"no_turn_capacities,omitempty"`
+	Scopes                []RoutingScopeStatus      `json:"scopes"`
+	Window                *RoutingWindowStatus      `json:"window,omitempty"`
+	Recent                RoutingRecentRuns         `json:"recent"`
+}
+
+// RoutingVerdictCounts holds effective verdict totals for a window or pair.
+type RoutingVerdictCounts struct {
+	Runs                 int      `json:"runs"`
+	Counted              int      `json:"counted"`
+	Wins                 int      `json:"wins"`
+	Losses               int      `json:"losses"`
+	EffectiveSuccessRate *float64 `json:"effective_success_rate"`
+	ExcusedEnvironment   int      `json:"excused_environment"`
+	OtherUncounted       int      `json:"other_uncounted"`
+}
+
+func (c *RoutingVerdictCounts) record(verdict string) {
+	c.Runs++
+	switch verdict {
+	case RoutingVerdictWin:
+		c.Wins++
+		c.Counted++
+	case RoutingVerdictLoss:
+		c.Losses++
+		c.Counted++
+	case RoutingVerdictExcusedEnvironment:
+		c.ExcusedEnvironment++
+	default:
+		c.OtherUncounted++
+	}
+}
+
+func (c *RoutingVerdictCounts) finalize() {
+	if c.Counted > 0 {
+		rate := float64(c.Wins) / float64(c.Counted)
+		c.EffectiveSuccessRate = &rate
+	}
+}
+
+// RoutingWindowStatus summarizes effective verdicts for runs in the current
+// generation above reset_after_run, optionally filtered by --since.
+type RoutingWindowStatus struct {
+	Since *string `json:"since,omitempty"`
+	RoutingVerdictCounts
+	Pairs   []RoutingWindowPairStatus `json:"pairs"`
+	Records []RoutingWindowRun        `json:"records"`
+}
+
+// RoutingWindowPairStatus is one pair's effective verdict tally within the window.
+type RoutingWindowPairStatus struct {
+	Pair string `json:"pair"`
+	RoutingVerdictCounts
+}
+
+// RoutingWindowRun is one run record in the status window with its effective verdict.
+type RoutingWindowRun struct {
+	RoutingRunLine
+	EffectiveVerdict string `json:"effective_verdict"`
 }
 
 // RoutingScopeStatus is one scope's evidence.
@@ -164,7 +230,12 @@ type RoutingRecentRuns struct {
 	Runs       int              `json:"runs"`
 	Counted    int              `json:"counted"`
 	NotCounted map[string]int   `json:"not_counted"`
-	Lines      []routingRunLine `json:"lines"`
+	Lines      []RoutingRunLine `json:"lines"`
+}
+
+type routingStatusOptions struct {
+	JSON  bool
+	Since *time.Time
 }
 
 // RoutingHistoryListEntry is one workflow's history in gh aw routing status without a workflow.
@@ -223,6 +294,7 @@ Available subcommands:
 }
 
 func newRoutingStatusSubcommand() *cobra.Command {
+	var since string
 	cmd := &cobra.Command{
 		Use:   "status [workflow]",
 		Short: "Show a workflow's adaptive routing evidence",
@@ -232,26 +304,45 @@ For each scope, status shows the incumbent (in observe mode, the ordinary pick
 runs) and, for each model and effort, its runs, expected and hopeful success
 rates as of the last write, last outcome, average credits, and tests. It also
 counts recent runs that did not count, by reason. Without a workflow it lists
-every routing history in the repository.`,
+every routing history in the repository.
+
+With --since <RFC3339>, status filters the structured window summary to runs in
+the current generation above reset_after_run whose recorded history timestamp is
+at or after the given time. Because history timestamps reflect save time,
+--since is a coarse history-branch filter; callers that need strict executing-
+revision isolation after a tier-only edit should still verify run revisions
+separately.`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` routing status
   ` + string(constants.CLIExtensionPrefix) + ` routing status pr-sous-chef --json
+  ` + string(constants.CLIExtensionPrefix) + ` routing status pr-sous-chef --json --since 2026-12-01T00:00:00Z
   ` + string(constants.CLIExtensionPrefix) + ` routing status pr-sous-chef --repo owner/repo`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			jsonOutput, _ := cmd.Flags().GetBool("json")
 			repo, _ := cmd.Flags().GetString("repo")
+			sinceTime, err := parseRoutingSince(since, cmd.Flags().Changed("since"))
+			if err != nil {
+				return err
+			}
+			if len(args) == 0 && sinceTime != nil {
+				return errors.New("--since requires a workflow argument")
+			}
 			api, err := newGHRoutingAPI(repo)
 			if err != nil {
 				return err
 			}
 			if len(args) > 0 {
-				return runRoutingStatus(cmd.Context(), api, args[0], os.Stdout, jsonOutput)
+				return runRoutingStatus(cmd.Context(), api, args[0], os.Stdout, routingStatusOptions{
+					JSON:  jsonOutput,
+					Since: sinceTime,
+				})
 			}
 			return runRoutingList(cmd.Context(), api, os.Stdout, jsonOutput)
 		},
 	}
 	addJSONFlag(cmd)
 	addRepoFlag(cmd)
+	cmd.Flags().StringVar(&since, "since", "", "Filter the status window to current-generation runs recorded at or after this RFC 3339 timestamp (coarse history-branch filter)")
 	return cmd
 }
 
@@ -352,7 +443,7 @@ func normalizeRoutingUnexplainedWindow(win *routingUnexplainedWindow, resetAfter
 	return &routingUnexplainedWindow{Runs: runs, Charged: charged}, int64(len(charged))
 }
 
-func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]routingRunLine, error) {
+func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]RoutingRunLine, error) {
 	data, err := api.ReadFile(ctx, head, "runs.jsonl")
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -360,12 +451,12 @@ func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]routin
 	if err != nil {
 		return nil, fmt.Errorf("could not read runs.jsonl: %w", err)
 	}
-	var lines []routingRunLine
+	var lines []RoutingRunLine
 	for raw := range bytes.SplitSeq(data, []byte("\n")) {
 		if len(bytes.TrimSpace(raw)) == 0 {
 			continue
 		}
-		var line routingRunLine
+		var line RoutingRunLine
 		if err := json.Unmarshal(raw, &line); err != nil {
 			return nil, fmt.Errorf("runs.jsonl has an invalid line: %w", err)
 		}
@@ -394,7 +485,7 @@ func routingScopeNextAction(scope *routingHistoryScope, currentMode string, unex
 }
 
 // summarizeRoutingRunLines extracts no-turn skip counts and recent run tallies.
-func summarizeRoutingRunLines(lines []routingRunLine) (int, map[string]int, RoutingRecentRuns) {
+func summarizeRoutingRunLines(lines []RoutingRunLine) (int, map[string]int, RoutingRecentRuns) {
 	noTurnSkips := 0
 	noTurnCapacities := map[string]int{}
 	for _, line := range lines {
@@ -458,8 +549,135 @@ func buildRoutingScopeStatus(name string, scope *routingHistoryScope, currentMod
 	return view
 }
 
+func parseRoutingSince(raw string, provided bool) (*time.Time, error) {
+	if !provided {
+		return nil, nil
+	}
+	if raw == "" {
+		return nil, errors.New(`invalid --since timestamp "": expected RFC 3339 format (for example 2026-12-01T00:00:00Z)`)
+	}
+	parsed, err := time.Parse(time.RFC3339, raw)
+	if err != nil || !hasValidRFC3339Offset(raw) {
+		return nil, fmt.Errorf("invalid --since timestamp %q: expected RFC 3339 format (for example 2026-12-01T00:00:00Z)", raw)
+	}
+	utc := parsed.UTC()
+	return &utc, nil
+}
+
+func hasValidRFC3339Offset(raw string) bool {
+	if strings.HasSuffix(raw, "Z") {
+		return true
+	}
+	if len(raw) < 6 {
+		return false
+	}
+	tz := raw[len(raw)-6:]
+	if (tz[0] != '+' && tz[0] != '-') || tz[3] != ':' {
+		return false
+	}
+	hours, errH := strconv.Atoi(tz[1:3])
+	minutes, errM := strconv.Atoi(tz[4:6])
+	return errH == nil && errM == nil && hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59
+}
+
+func isFencedRoutingNote(note *string) bool {
+	return note != nil && (*note == "older_definition" || *note == "before_reset")
+}
+
+// findCurrentGenerationStart returns the first runs.jsonl index belonging to the
+// current generation.
+func findCurrentGenerationStart(gen *routingGeneration, lines []RoutingRunLine) int {
+	if gen == nil {
+		return 0
+	}
+	for i, line := range slices.Backward(lines) {
+		if line.Number == gen.SinceRun && line.Generation != nil && *line.Generation == gen.Hash && !isFencedRoutingNote(line.Note) {
+			// Include generation-less reconciliation lines emitted by the opening save itself.
+			start := i
+			for start > 0 && lines[start-1].Generation == nil && lines[start-1].At != "" && lines[start-1].At == line.At {
+				start--
+			}
+			return start
+		}
+	}
+	for i, line := range slices.Backward(lines) {
+		if line.Generation != nil && *line.Generation != gen.Hash && !isFencedRoutingNote(line.Note) {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func isLineInCurrentGeneration(gen *routingGeneration, line RoutingRunLine, idx, genStart int) bool {
+	if idx < genStart || line.Number <= 0 || isFencedRoutingNote(line.Note) {
+		return false
+	}
+	return gen == nil || line.Generation == nil || *line.Generation == gen.Hash
+}
+
+// classifyRoutingVerdict maps a runs.jsonl record to its effective verdict using
+// the history reducer's recorded disposition.
+func classifyRoutingVerdict(line RoutingRunLine) string {
+	if line.Counted {
+		if line.Outcome != nil && *line.Outcome == "success" && (line.Quality == nil || *line.Quality != "NO") {
+			return RoutingVerdictWin
+		}
+		return RoutingVerdictLoss
+	}
+	// Rely on the reducer's environment_failure disposition rather than a raw
+	// environment: YES grade, which can also appear on receipt/attribution skips.
+	if line.Note != nil && *line.Note == "environment_failure" {
+		return RoutingVerdictExcusedEnvironment
+	}
+	return RoutingVerdictOtherUncounted
+}
+
+func buildRoutingWindow(state *routingHistoryState, lines []RoutingRunLine, genStart int, since *time.Time) *RoutingWindowStatus {
+	window := &RoutingWindowStatus{
+		Pairs:   []RoutingWindowPairStatus{},
+		Records: []RoutingWindowRun{},
+	}
+	if since != nil {
+		formatted := since.UTC().Format(time.RFC3339Nano)
+		window.Since = &formatted
+	}
+	pairMap := map[string]*RoutingWindowPairStatus{}
+	for idx, line := range lines {
+		if !isLineInCurrentGeneration(state.Generation, line, idx, genStart) || line.Number <= state.ResetAfterRun {
+			continue
+		}
+		if since != nil {
+			at, err := time.Parse(time.RFC3339, line.At)
+			if err != nil || at.Before(*since) {
+				continue
+			}
+		}
+		verdict := classifyRoutingVerdict(line)
+		window.Records = append(window.Records, RoutingWindowRun{
+			RoutingRunLine:   line,
+			EffectiveVerdict: verdict,
+		})
+		window.record(verdict)
+		if line.Pair != nil && *line.Pair != "" {
+			pairEntry := pairMap[*line.Pair]
+			if pairEntry == nil {
+				pairEntry = &RoutingWindowPairStatus{Pair: *line.Pair}
+				pairMap[*line.Pair] = pairEntry
+			}
+			pairEntry.record(verdict)
+		}
+	}
+	window.finalize()
+	for _, pairName := range slices.Sorted(maps.Keys(pairMap)) {
+		entry := pairMap[pairName]
+		entry.finalize()
+		window.Pairs = append(window.Pairs, *entry)
+	}
+	return window
+}
+
 // buildRoutingStatus turns the history into the status view, pairs by most runs first.
-func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []routingRunLine) RoutingStatus {
+func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []RoutingRunLine, since *time.Time) RoutingStatus {
 	if state.V == 2 {
 		return RoutingStatus{
 			StateVersion:  2,
@@ -479,19 +697,38 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		}
 	}
 	noTurnSkips, noTurnCapacities, recent := summarizeRoutingRunLines(lines)
-	status := RoutingStatus{
-		StateVersion: state.V,
-		Workflow:     workflowID, Branch: branch, Head: head, Generation: state.Generation, LastRun: state.LastRun,
-		ResetAfterRun: state.ResetAfterRun, ReconciledThrough: state.ReconciledThrough, UnresolvedRuns: state.UnresolvedRuns,
-		Unexplained: state.Unexplained, UnexplainedWindow: state.UnexplainedWindow, Updated: state.Updated, Note: routingObserveOnlyNote,
-		NoTurnSkips: noTurnSkips, NoTurnCapacities: noTurnCapacities, Scopes: []RoutingScopeStatus{}, Recent: recent,
-	}
-	currentMode := latestRecordedMode(state.Generation, lines)
+	genStart := findCurrentGenerationStart(state.Generation, lines)
+	currentMode, latestSelectionReason := latestRecordedModeAndReason(state, lines, genStart)
 	coveredThrough := state.ResetAfterRun
 	if state.ReconciledThrough != nil {
 		coveredThrough = max(coveredThrough, *state.ReconciledThrough)
 	}
-	coveragePending := (state.ReconciledThrough == nil && state.LastRun > 0) || coveredThrough < state.LastRun || (state.UnresolvedRuns != nil && len(*state.UnresolvedRuns) > 0)
+	persistedState := state.LastRun > 0 || state.ResetAfterRun > 0 || state.Updated != nil
+	coveragePending := (state.ReconciledThrough == nil && persistedState) || coveredThrough < state.LastRun || (state.UnresolvedRuns != nil && len(*state.UnresolvedRuns) > 0)
+	status := RoutingStatus{
+		StateVersion:          state.V,
+		Workflow:              workflowID,
+		Branch:                branch,
+		Head:                  head,
+		Generation:            state.Generation,
+		Mode:                  currentMode,
+		LastRun:               state.LastRun,
+		ResetAfterRun:         state.ResetAfterRun,
+		ReconciledThrough:     state.ReconciledThrough,
+		UnresolvedRuns:        state.UnresolvedRuns,
+		Unexplained:           state.Unexplained,
+		UnexplainedWindow:     state.UnexplainedWindow,
+		UnexplainedPaused:     state.Unexplained >= 2,
+		SaveCoveragePending:   coveragePending,
+		LatestSelectionReason: latestSelectionReason,
+		Updated:               state.Updated,
+		Note:                  routingObserveOnlyNote,
+		NoTurnSkips:           noTurnSkips,
+		NoTurnCapacities:      noTurnCapacities,
+		Scopes:                []RoutingScopeStatus{},
+		Window:                buildRoutingWindow(state, lines, genStart, since),
+		Recent:                recent,
+	}
 	hasLiveScope := false
 	var primaryRecommendation string
 	for _, name := range slices.Sorted(maps.Keys(state.Scopes)) {
@@ -517,30 +754,25 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 	return status
 }
 
-func latestRecordedMode(gen *routingGeneration, lines []routingRunLine) string {
-	bestNum := int64(-1)
+func latestRecordedModeAndReason(state *routingHistoryState, lines []RoutingRunLine, genStart int) (string, string) {
+	bestModeNum := int64(-1)
 	bestMode := ""
-	for _, line := range lines {
-		if line.Mode == nil || *line.Mode == "" || line.Number <= 0 {
+	bestReasonNum := int64(-1)
+	bestReason := ""
+	for idx, line := range lines {
+		if !isLineInCurrentGeneration(state.Generation, line, idx, genStart) {
 			continue
 		}
-		if line.Note != nil && (*line.Note == "older_definition" || *line.Note == "before_reset") {
-			continue
-		}
-		if gen != nil {
-			if line.Generation != nil && *line.Generation != gen.Hash {
-				continue
-			}
-			if line.Number < gen.SinceRun {
-				continue
-			}
-		}
-		if line.Number >= bestNum {
-			bestNum = line.Number
+		if line.Mode != nil && *line.Mode != "" && line.Number >= bestModeNum {
+			bestModeNum = line.Number
 			bestMode = *line.Mode
 		}
+		if line.Number > state.ResetAfterRun && line.Reason != nil && *line.Reason != "" && line.Number >= bestReasonNum {
+			bestReasonNum = line.Number
+			bestReason = *line.Reason
+		}
 	}
-	return bestMode
+	return bestMode, bestReason
 }
 
 func liveRoutingStatusNote(unexplained int64) string {
@@ -550,7 +782,7 @@ func liveRoutingStatusNote(unexplained int64) string {
 	return "Last recorded run used live routing learning; each scope shows its incumbent and next action if live learning remains enabled."
 }
 
-func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, out io.Writer, jsonOutput bool) error {
+func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, out io.Writer, opts routingStatusOptions) error {
 	branch, err := routingBranch(workflowID)
 	if err != nil {
 		return err
@@ -566,15 +798,15 @@ func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, ou
 	if err != nil {
 		return err
 	}
-	var lines []routingRunLine
+	var lines []RoutingRunLine
 	if state.V != 2 {
 		lines, err = readRoutingRuns(ctx, api, head)
 		if err != nil {
 			return err
 		}
 	}
-	status := buildRoutingStatus(workflowID, branch, head, state, lines)
-	if jsonOutput {
+	status := buildRoutingStatus(workflowID, branch, head, state, lines, opts.Since)
+	if opts.JSON {
 		encoded, err := marshalIndentJSONOrWrap(status, "routing status")
 		if err != nil {
 			return err
@@ -657,8 +889,20 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 	if recent := status.Recent; recent.Runs > 0 {
 		line(formatRecentRoutingSummary(recent))
 	}
+	if status.Window != nil && status.Window.Since != nil {
+		line(formatWindowRoutingSummary(status.Window))
+	}
 	_, err := io.WriteString(w, text.String())
 	return err
+}
+
+func formatWindowRoutingSummary(window *RoutingWindowStatus) string {
+	summary := fmt.Sprintf("\nWindow (since %s): %d runs, %d counted (%d wins, %d losses", *window.Since, window.Runs, window.Counted, window.Wins, window.Losses)
+	if window.EffectiveSuccessRate != nil {
+		summary += fmt.Sprintf(", %.1f%%", *window.EffectiveSuccessRate*100)
+	}
+	summary += fmt.Sprintf("); excused environment %d, other uncounted %d", window.ExcusedEnvironment, window.OtherUncounted)
+	return summary
 }
 
 func formatRoutingUnexplained(unexplained int64, window *routingUnexplainedWindow) string {

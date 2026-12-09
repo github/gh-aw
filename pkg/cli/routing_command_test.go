@@ -86,11 +86,15 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	t.Parallel()
 
 	var out bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), exampleRoutingAPI(), "pr-sous-chef", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), exampleRoutingAPI(), "pr-sous-chef", &out, routingStatusOptions{JSON: true}))
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
 
 	assert.Equal(t, "memory/adaptive-routing/pr-sous-chef", status.Branch)
+	assert.Equal(t, "observe", status.Mode)
+	assert.False(t, status.UnexplainedPaused)
+	assert.True(t, status.SaveCoveragePending)
+	assert.Empty(t, status.LatestSelectionReason)
 	assert.Nil(t, status.Recommendation, "observe mode makes no recommendation")
 	assert.Equal(t, routingObserveOnlyNote, status.Note)
 	require.Len(t, status.Scopes, 1)
@@ -105,6 +109,19 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	require.NotNil(t, pairs[1].LastOK)
 	assert.False(t, *pairs[1].LastOK)
 	assert.Equal(t, RoutingRecentRuns{Runs: 3, Counted: 1, NotCounted: map[string]int{"infrastructure": 1, "no_agent": 1}, Lines: status.Recent.Lines}, status.Recent)
+	require.NotNil(t, status.Window)
+	assert.Nil(t, status.Window.Since)
+	assert.Equal(t, 3, status.Window.Runs)
+	assert.Equal(t, 1, status.Window.Counted)
+	assert.Equal(t, 1, status.Window.Wins)
+	assert.Equal(t, 0, status.Window.Losses)
+	require.NotNil(t, status.Window.EffectiveSuccessRate)
+	assert.InDelta(t, 1.0, *status.Window.EffectiveSuccessRate, 1e-12)
+	assert.Equal(t, 0, status.Window.ExcusedEnvironment)
+	assert.Equal(t, 2, status.Window.OtherUncounted)
+	require.Len(t, status.Window.Records, 3)
+	require.NotNil(t, status.Window.Records[0].Attempt)
+	assert.Equal(t, int64(1), *status.Window.Records[0].Attempt)
 
 	var text bytes.Buffer
 	require.NoError(t, printRoutingStatus(&text, status))
@@ -112,6 +129,7 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 	assert.Contains(t, text.String(), "Last OK")
 	assert.NotContains(t, text.String(), "Suspended")
 	assert.NotContains(t, text.String(), "Streak")
+	assert.NotContains(t, text.String(), "Window (since")
 	assert.Contains(t, text.String(), routingObserveOnlyNote)
 	assert.Contains(t, text.String(), "Recent runs (last 3): 1 counted; did not count: infrastructure 1, no_agent 1")
 }
@@ -125,7 +143,7 @@ func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
 {"run":"3","number":812,"outcome":"success","counted":true,"quality":"UNKNOWN"}
 `
 	var text, data bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), api, "pr-sous-chef", &data, true))
+	require.NoError(t, runRoutingStatus(context.Background(), api, "pr-sous-chef", &data, routingStatusOptions{JSON: true}))
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(data.Bytes(), &status))
 	require.NoError(t, printRoutingStatus(&text, status))
@@ -149,7 +167,7 @@ func TestRoutingStatusShowsRecentJudgeAnswers(t *testing.T) {
 {"run":"2","number":811,"outcome":"success","counted":false,"note":"receipt_missing","quality":"NO"}
 `
 	var mixedText, mixedData bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), mixedAPI, "pr-sous-chef", &mixedData, true))
+	require.NoError(t, runRoutingStatus(context.Background(), mixedAPI, "pr-sous-chef", &mixedData, routingStatusOptions{JSON: true}))
 	var mixedStatus RoutingStatus
 	require.NoError(t, json.Unmarshal(mixedData.Bytes(), &mixedStatus))
 	require.NoError(t, printRoutingStatus(&mixedText, mixedStatus))
@@ -177,9 +195,13 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 		files: map[string]string{"def456:state.json": liveState, "def456:runs.jsonl": liveRuns},
 	}
 	var out bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), api, "pr-finisher", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), api, "pr-finisher", &out, routingStatusOptions{JSON: true}))
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
+	assert.Equal(t, "live", status.Mode)
+	assert.False(t, status.UnexplainedPaused)
+	assert.False(t, status.SaveCoveragePending)
+	assert.Equal(t, "incumbent_chosen", status.LatestSelectionReason)
 	require.NotNil(t, status.Recommendation)
 	assert.Contains(t, *status.Recommendation, "serve incumbent github-copilot/model-b@high")
 	assert.Equal(t, 2, status.NoTurnSkips)
@@ -210,9 +232,11 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 		files: map[string]string{"rb123:state.json": rollbackState, "rb123:runs.jsonl": rollbackRuns},
 	}
 	out.Reset()
-	require.NoError(t, runRoutingStatus(context.Background(), rollbackAPI, "pr-finisher", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), rollbackAPI, "pr-finisher", &out, routingStatusOptions{JSON: true}))
 	var rollbackStatus RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &rollbackStatus))
+	assert.Equal(t, "observe", rollbackStatus.Mode)
+	assert.Empty(t, rollbackStatus.LatestSelectionReason)
 	assert.Nil(t, rollbackStatus.Recommendation)
 	assert.Equal(t, routingObserveOnlyNote, rollbackStatus.Note)
 	for _, sc := range rollbackStatus.Scopes {
@@ -235,9 +259,10 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 		files: map[string]string{"sg123:state.json": sameGenRollbackState, "sg123:runs.jsonl": sameGenRollbackRuns},
 	}
 	out.Reset()
-	require.NoError(t, runRoutingStatus(context.Background(), sameGenAPI, "pr-finisher", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), sameGenAPI, "pr-finisher", &out, routingStatusOptions{JSON: true}))
 	var sameGenStatus RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &sameGenStatus))
+	assert.Equal(t, "observe", sameGenStatus.Mode)
 	assert.Nil(t, sameGenStatus.Recommendation)
 	assert.Equal(t, routingObserveOnlyNote, sameGenStatus.Note)
 	assert.Equal(t, "observe mode (ordinary pick runs)", sameGenStatus.Scopes[0].NextAction)
@@ -258,7 +283,7 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 		files: map[string]string{"pr123:state.json": promotedState, "pr123:runs.jsonl": promotedRuns},
 	}
 	out.Reset()
-	require.NoError(t, runRoutingStatus(context.Background(), promotedAPI, "pr-finisher", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), promotedAPI, "pr-finisher", &out, routingStatusOptions{JSON: true}))
 	var promotedStatus RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &promotedStatus))
 	require.NotNil(t, promotedStatus.Recommendation)
@@ -281,10 +306,14 @@ func TestRoutingStatusAndResetHandleLegacyV2Branches(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), api, "legacy-wf", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), api, "legacy-wf", &out, routingStatusOptions{JSON: true}))
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
 	assert.Equal(t, 2, status.StateVersion)
+	assert.Empty(t, status.Mode)
+	assert.False(t, status.UnexplainedPaused)
+	assert.False(t, status.SaveCoveragePending)
+	assert.Nil(t, status.Window)
 	assert.Empty(t, status.Scopes)
 	assert.Nil(t, status.Recommendation)
 	assert.Contains(t, status.Note, "legacy format v2")
@@ -350,9 +379,9 @@ func TestRoutingCommandsRefuseMissingHistoriesAndBadIDs(t *testing.T) {
 	t.Parallel()
 
 	api := &fakeRoutingAPI{}
-	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "triage", &bytes.Buffer{}, false), "no routing history for triage")
+	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "triage", &bytes.Buffer{}, routingStatusOptions{}), "no routing history for triage")
 	require.ErrorContains(t, runRoutingReset(context.Background(), api, "triage", time.Now()), "no routing history for triage")
-	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "../main", &bytes.Buffer{}, false), "is not a workflow ID")
+	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "../main", &bytes.Buffer{}, routingStatusOptions{}), "is not a workflow ID")
 	assert.Empty(t, api.commits)
 }
 
@@ -362,11 +391,19 @@ func TestRoutingStatusReadsABranchWhoseFirstSaveNeverLanded(t *testing.T) {
 	// The writer creates the branch from an empty root commit before its first save.
 	api := &fakeRoutingAPI{heads: map[string]string{"memory/adaptive-routing/triage": "root01"}}
 	var out bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, routingStatusOptions{JSON: true}))
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
+	assert.Empty(t, status.Mode)
+	assert.False(t, status.UnexplainedPaused)
+	assert.False(t, status.SaveCoveragePending)
 	assert.Empty(t, status.Scopes)
 	assert.Zero(t, status.Recent.Runs)
+	require.NotNil(t, status.Window)
+	assert.Zero(t, status.Window.Runs)
+	assert.Nil(t, status.Window.EffectiveSuccessRate)
+	assert.Empty(t, status.Window.Pairs)
+	assert.Empty(t, status.Window.Records)
 
 	out.Reset()
 	require.NoError(t, runRoutingList(context.Background(), api, &out, true))
@@ -503,13 +540,14 @@ func TestRoutingStatusSurfacesReconciliationCoverage(t *testing.T) {
 		files: map[string]string{"head3:state.json": stateJSON},
 	}
 	var out bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, routingStatusOptions{JSON: true}))
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
 	require.NotNil(t, status.ReconciledThrough)
 	assert.Equal(t, int64(105), *status.ReconciledThrough)
 	require.NotNil(t, status.UnresolvedRuns)
 	assert.Equal(t, []int64{102}, *status.UnresolvedRuns)
+	assert.True(t, status.SaveCoveragePending)
 
 	var text bytes.Buffer
 	require.NoError(t, printRoutingStatus(&text, status))
@@ -538,10 +576,12 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 		files: map[string]string{"head4:state.json": stateJSON, "head4:runs.jsonl": runsJSONL},
 	}
 	var out bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, true))
+	require.NoError(t, runRoutingStatus(context.Background(), api, "triage", &out, routingStatusOptions{JSON: true}))
 	assert.NotContains(t, out.String(), `"unverified"`)
 	var status RoutingStatus
 	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
+	assert.True(t, status.UnexplainedPaused)
+	assert.False(t, status.SaveCoveragePending)
 	require.NotNil(t, status.UnexplainedWindow)
 	assert.Equal(t, []int64{10, 11, 12, 13}, status.UnexplainedWindow.Runs)
 	assert.Equal(t, []int64{11, 13}, status.UnexplainedWindow.Charged)
@@ -574,9 +614,10 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 		files: map[string]string{"head5:state.json": overflowJSON},
 	}
 	var overflowOut bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), overflowAPI, "triage", &overflowOut, true))
+	require.NoError(t, runRoutingStatus(context.Background(), overflowAPI, "triage", &overflowOut, routingStatusOptions{JSON: true}))
 	var overflowStatus RoutingStatus
 	require.NoError(t, json.Unmarshal(overflowOut.Bytes(), &overflowStatus))
+	assert.False(t, overflowStatus.UnexplainedPaused)
 	require.NotNil(t, overflowStatus.UnexplainedWindow)
 	assert.Len(t, overflowStatus.UnexplainedWindow.Runs, 50)
 	assert.Equal(t, int64(3), overflowStatus.UnexplainedWindow.Runs[0])
@@ -595,20 +636,300 @@ func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
 	}
 	for _, count := range []int64{2, 0} {
 		state.Unexplained = count
-		status := buildRoutingStatus("triage", "branch", "head", state, nil)
+		status := buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+		assert.Equal(t, count >= 2, status.UnexplainedPaused)
+		assert.True(t, status.SaveCoveragePending)
 		assert.Contains(t, status.Note, "save reconciliation is incomplete")
 		assert.NotContains(t, status.Note, "exploration resumes")
 	}
 	floor = state.LastRun
 	pending := []int64{100}
 	state.UnresolvedRuns = &pending
-	status := buildRoutingStatus("triage", "branch", "head", state, nil)
+	status := buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	assert.True(t, status.SaveCoveragePending)
 	assert.Contains(t, status.Note, "save reconciliation is incomplete")
 	state.UnresolvedRuns = nil
-	status = buildRoutingStatus("triage", "branch", "head", state, nil)
+	status = buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	assert.False(t, status.SaveCoveragePending)
 	assert.NotContains(t, status.Note, "save reconciliation is incomplete")
 	state.ResetAfterRun = state.LastRun
 	state.ReconciledThrough = nil
-	status = buildRoutingStatus("triage", "branch", "head", state, nil)
+	status = buildRoutingStatus("triage", "branch", "head", state, nil, nil)
+	assert.True(t, status.SaveCoveragePending)
 	assert.Contains(t, status.Note, "save reconciliation is incomplete")
+}
+
+func TestRoutingStatusWindowVerdictsSinceAndFullRecords(t *testing.T) {
+	t.Parallel()
+
+	stateJSON := `{"v":3,"workflow":"advisor-target","generation":{"hash":"gen2","since_run":105},"reset_after_run":102,"last_run":132,"reconciled_through":132,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[106,107],"charged":[106,107]},"scopes":{"copilot/cost/economy":{"incumbent":"github-copilot/model-b@high","seq":20,"pairs":{}}},"updated":{"run":"9132","at":"2026-12-03T12:00:00Z"}}`
+	var lines []string
+	// Runs excluded by reset_after_run, older generation, or before --since.
+	lines = append(lines,
+		`{"run":"9101","number":101,"attempt":1,"at":"2026-12-02T00:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"observe","role":"observe","pair":"github-copilot/model-a@low","outcome":"success","counted":true,"note":null,"reason":"before_reset_should_ignore"}`,
+		`{"run":"9104","number":104,"attempt":1,"at":"2026-12-02T01:00:00Z","generation":"gen1","scope":"copilot/cost/economy","mode":"observe","role":"observe","pair":"github-copilot/model-a@low","outcome":"success","counted":true,"note":null}`,
+		`{"run":"9105","number":105,"attempt":1,"at":"2026-12-01T10:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-a@low","outcome":"success","counted":true,"note":null,"reason":"incumbent_chosen"}`,
+		`{"run":"9106","number":106,"attempt":1,"at":"2026-12-02T05:00:00Z","generation":"gen1","scope":"copilot/cost/economy","mode":"live","role":null,"pair":null,"outcome":null,"counted":false,"note":"older_definition"}`,
+		// Runs at or after --since 2026-12-02T00:00:00Z (inclusive boundary at exact timestamp, plus timezone offset).
+		`{"run":"9107","number":107,"attempt":1,"at":"2026-12-02T00:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-a@low","outcome":"success","counted":true,"note":null,"quality":"YES","reason":"incumbent_chosen"}`,
+		`{"run":"9108","number":108,"attempt":1,"at":"2026-12-02T02:00:00+02:00","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-a@low","outcome":"success","counted":true,"note":null,"quality":"NO","reason":"incumbent_chosen"}`,
+		`{"run":"9109","number":109,"attempt":1,"at":"2026-12-02T03:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-a@low","outcome":"failure","counted":true,"note":null,"environment":"NO","errors":["tool_error"],"reason":"incumbent_chosen"}`,
+		`{"run":"9110","number":110,"attempt":1,"at":"2026-12-02T04:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-a@low","outcome":"failure","counted":false,"note":"environment_failure","environment":"YES","errors":["runner_timeout"],"reason":"incumbent_chosen"}`,
+		// Uncounted attribution/receipt failure carrying raw environment: YES must classify as other_uncounted, not excused_environment.
+		`{"run":"9111","number":111,"attempt":1,"at":"2026-12-02T05:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":null,"pair":"github-copilot/model-a@low","outcome":"failure","counted":false,"unexplained":true,"note":"receipt_missing","environment":"YES","errors":["network_error"]}`,
+		// Unpaired excused environment failure counts at window level without creating an empty pair entry.
+		`{"run":"9112","number":112,"attempt":1,"at":"2026-12-02T06:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":null,"pair":null,"outcome":"failure","counted":false,"note":"environment_failure","environment":"YES"}`,
+		// Uncounted pair-only run (excused) creates a pair entry with nil effective_success_rate.
+		`{"run":"9113","number":113,"attempt":1,"at":"2026-12-02T07:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"test","pair":"github-copilot/model-c@low","outcome":"failure","counted":false,"note":"environment_failure","environment":"YES","reason":"test_chosen"}`,
+		// Reconciled no_agent line (generation: null) above since_run and reset_after_run counts as other_uncounted.
+		`{"run":"9114","number":114,"attempt":1,"at":"2026-12-02T08:00:00Z","generation":null,"scope":null,"mode":null,"role":null,"pair":null,"outcome":null,"counted":false,"note":"no_agent"}`,
+	)
+	// Add 18 more counted wins on model-b so total window records exceed the 20-line recent cap (26 total).
+	for i := range 18 {
+		num := 115 + i
+		reason := "no_turn"
+		if num == 131 {
+			reason = "explore_paused"
+		}
+		// Leave run 132 without a selection reason to confirm latest_selection_reason keeps run 131's reason.
+		if num == 132 {
+			lines = append(lines, fmt.Sprintf(
+				`{"run":"%d","number":%d,"attempt":1,"at":"2026-12-03T12:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":null,"pair":null,"outcome":null,"counted":false,"note":"no_agent"}`,
+				9000+num, num,
+			))
+			continue
+		}
+		lines = append(lines, fmt.Sprintf(
+			`{"run":"%d","number":%d,"attempt":1,"at":"2026-12-03T%02d:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-b@high","outcome":"success","counted":true,"note":null,"reason":"%s"}`,
+			9000+num, num, i%12, reason,
+		))
+	}
+
+	api := &fakeRoutingAPI{
+		heads: map[string]string{"memory/adaptive-routing/advisor-target": "headw"},
+		files: map[string]string{
+			"headw:state.json": stateJSON,
+			"headw:runs.jsonl": strings.Join(lines, "\n") + "\n",
+		},
+	}
+
+	since, err := parseRoutingSince("2026-12-02T00:00:00Z", true)
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), api, "advisor-target", &out, routingStatusOptions{JSON: true, Since: since}))
+
+	var status RoutingStatus
+	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
+	assert.Equal(t, "live", status.Mode)
+	assert.True(t, status.UnexplainedPaused)
+	assert.False(t, status.SaveCoveragePending)
+	assert.Equal(t, "explore_paused", status.LatestSelectionReason)
+	assert.Len(t, status.Recent.Lines, routingRecentRuns, "recent.lines remains capped at 20")
+
+	require.NotNil(t, status.Window)
+	require.NotNil(t, status.Window.Since)
+	assert.Equal(t, "2026-12-02T00:00:00Z", *status.Window.Since)
+	assert.Len(t, status.Window.Records, 26, "window.records returns all matching runs without 20-line truncation")
+	assert.Equal(t, 26, status.Window.Runs)
+	assert.Equal(t, 20, status.Window.Counted)
+	assert.Equal(t, 18, status.Window.Wins)
+	assert.Equal(t, 2, status.Window.Losses)
+	require.NotNil(t, status.Window.EffectiveSuccessRate)
+	assert.InDelta(t, 0.9, *status.Window.EffectiveSuccessRate, 1e-12)
+	assert.Equal(t, 3, status.Window.ExcusedEnvironment)
+	assert.Equal(t, 3, status.Window.OtherUncounted)
+
+	verdictByRun := map[string]RoutingWindowRun{}
+	for _, rec := range status.Window.Records {
+		verdictByRun[rec.Run] = rec
+	}
+	assert.NotContains(t, verdictByRun, "9101", "before reset_after_run excluded")
+	assert.NotContains(t, verdictByRun, "9104", "older generation excluded")
+	assert.NotContains(t, verdictByRun, "9105", "before --since excluded")
+	assert.NotContains(t, verdictByRun, "9106", "older_definition excluded")
+	assert.Equal(t, RoutingVerdictWin, verdictByRun["9107"].EffectiveVerdict)
+	assert.Equal(t, RoutingVerdictLoss, verdictByRun["9108"].EffectiveVerdict, "counted quality NO is a loss")
+	assert.Equal(t, RoutingVerdictLoss, verdictByRun["9109"].EffectiveVerdict)
+	assert.Equal(t, []string{"tool_error"}, verdictByRun["9109"].Errors)
+	assert.Equal(t, RoutingVerdictExcusedEnvironment, verdictByRun["9110"].EffectiveVerdict)
+	assert.Equal(t, RoutingVerdictOtherUncounted, verdictByRun["9111"].EffectiveVerdict, "receipt_missing with environment YES must not be excused_environment")
+	assert.Equal(t, RoutingVerdictExcusedEnvironment, verdictByRun["9112"].EffectiveVerdict)
+	assert.Equal(t, RoutingVerdictExcusedEnvironment, verdictByRun["9113"].EffectiveVerdict)
+	assert.Equal(t, RoutingVerdictOtherUncounted, verdictByRun["9114"].EffectiveVerdict)
+	require.NotNil(t, verdictByRun["9107"].Attempt)
+	assert.Equal(t, int64(1), *verdictByRun["9107"].Attempt)
+	require.NotNil(t, verdictByRun["9107"].Reason)
+	assert.Equal(t, "incumbent_chosen", *verdictByRun["9107"].Reason)
+
+	// Per-pair tallies sorted deterministically by pair name; pair-less runs omitted.
+	require.Len(t, status.Window.Pairs, 3)
+	assert.Equal(t, "github-copilot/model-a@low", status.Window.Pairs[0].Pair)
+	assert.Equal(t, 5, status.Window.Pairs[0].Runs)
+	assert.Equal(t, 3, status.Window.Pairs[0].Counted)
+	assert.Equal(t, 1, status.Window.Pairs[0].Wins)
+	assert.Equal(t, 2, status.Window.Pairs[0].Losses)
+	assert.Equal(t, 1, status.Window.Pairs[0].ExcusedEnvironment)
+	assert.Equal(t, 1, status.Window.Pairs[0].OtherUncounted)
+	require.NotNil(t, status.Window.Pairs[0].EffectiveSuccessRate)
+	assert.InDelta(t, 1.0/3.0, *status.Window.Pairs[0].EffectiveSuccessRate, 1e-12)
+
+	assert.Equal(t, "github-copilot/model-b@high", status.Window.Pairs[1].Pair)
+	assert.Equal(t, 17, status.Window.Pairs[1].Wins)
+	assert.Equal(t, 0, status.Window.Pairs[1].Losses)
+	assert.Equal(t, 17, status.Window.Pairs[1].Counted)
+	require.NotNil(t, status.Window.Pairs[1].EffectiveSuccessRate)
+	assert.InDelta(t, 1.0, *status.Window.Pairs[1].EffectiveSuccessRate, 1e-12)
+
+	assert.Equal(t, "github-copilot/model-c@low", status.Window.Pairs[2].Pair)
+	assert.Equal(t, 1, status.Window.Pairs[2].Runs)
+	assert.Equal(t, 0, status.Window.Pairs[2].Counted)
+	assert.Equal(t, 1, status.Window.Pairs[2].ExcusedEnvironment)
+	assert.Nil(t, status.Window.Pairs[2].EffectiveSuccessRate)
+
+	// Omitting --since includes run 9105 (full current generation above reset_after_run).
+	out.Reset()
+	require.NoError(t, runRoutingStatus(context.Background(), api, "advisor-target", &out, routingStatusOptions{JSON: true}))
+	var fullStatus RoutingStatus
+	require.NoError(t, json.Unmarshal(out.Bytes(), &fullStatus))
+	require.NotNil(t, fullStatus.Window)
+	assert.Nil(t, fullStatus.Window.Since)
+	assert.Len(t, fullStatus.Window.Records, 27)
+	assert.Equal(t, 19, fullStatus.Window.Wins)
+
+	// Human-readable output includes the window line when --since is set.
+	var text bytes.Buffer
+	require.NoError(t, printRoutingStatus(&text, status))
+	assert.Contains(t, text.String(), "Window (since 2026-12-02T00:00:00Z): 26 runs, 20 counted (18 wins, 2 losses, 90.0%); excused environment 3, other uncounted 3")
+}
+
+func TestRoutingStatusWindowIncludesOutOfOrderCurrentGenerationRuns(t *testing.T) {
+	t.Parallel()
+
+	// Run 101 opens gen2 while reconciling unsaved run 100 in the same save; then out-of-order
+	// same-generation run 99 finishes and is counted. Both #100 and #99 belong to the current window,
+	// while earlier gen1/gen2 runs before the opener are excluded.
+	stateJSON := `{"v":3,"workflow":"ooo-wf","generation":{"hash":"gen2","since_run":101},"reset_after_run":0,"last_run":101,"reconciled_through":101,"unresolved_runs":[],"unexplained":1,"scopes":{},"updated":{"run":"9099","at":"2026-12-02T01:05:00Z"}}`
+	runsJSONL := strings.Join([]string{
+		`{"run":"9090","number":90,"attempt":1,"at":"2026-12-02T00:30:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-a@low","outcome":"success","counted":true,"note":null}`,
+		`{"run":"9095","number":95,"attempt":1,"at":"2026-12-02T00:40:00Z","generation":"gen1","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-a@low","outcome":"failure","counted":true,"note":null}`,
+		`{"run":"9100","number":100,"attempt":1,"at":"2026-12-02T01:00:00Z","generation":null,"scope":null,"mode":null,"role":null,"pair":null,"outcome":null,"counted":false,"unexplained":true,"note":"unsaved"}`,
+		`{"run":"9101","number":101,"attempt":1,"at":"2026-12-02T01:00:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-b@high","outcome":"success","counted":true,"note":null,"reason":"incumbent_chosen"}`,
+		`{"run":"9099","number":99,"attempt":1,"at":"2026-12-02T01:05:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-b@high","outcome":"failure","counted":true,"note":null,"reason":"incumbent_chosen"}`,
+	}, "\n") + "\n"
+
+	api := &fakeRoutingAPI{
+		heads: map[string]string{"memory/adaptive-routing/ooo-wf": "headooo"},
+		files: map[string]string{"headooo:state.json": stateJSON, "headooo:runs.jsonl": runsJSONL},
+	}
+	var out bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), api, "ooo-wf", &out, routingStatusOptions{JSON: true}))
+	var status RoutingStatus
+	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
+	require.NotNil(t, status.Window)
+	require.Len(t, status.Window.Records, 3)
+	assert.Equal(t, []string{"9100", "9101", "9099"}, []string{
+		status.Window.Records[0].Run,
+		status.Window.Records[1].Run,
+		status.Window.Records[2].Run,
+	})
+	assert.Equal(t, 1, status.Window.Wins)
+	assert.Equal(t, 1, status.Window.Losses)
+	assert.Equal(t, 1, status.Window.OtherUncounted)
+
+	// When 500-line retention trims the generation opener (#101) while retaining a reconciliation
+	// line (#99) appended by #102, the retained reconciliation record stays in the window.
+	trimmedRuns := strings.Join([]string{
+		`{"run":"9099","number":99,"attempt":1,"at":"2026-12-02T01:02:00Z","generation":null,"scope":null,"mode":null,"role":null,"pair":null,"outcome":null,"counted":false,"unexplained":true,"note":"unsaved"}`,
+		`{"run":"9102","number":102,"attempt":1,"at":"2026-12-02T01:02:00Z","generation":"gen2","scope":"copilot/cost/economy","mode":"live","role":"serve","pair":"github-copilot/model-b@high","outcome":"success","counted":true,"note":null,"reason":"incumbent_chosen"}`,
+	}, "\n") + "\n"
+	api.files["headooo:runs.jsonl"] = trimmedRuns
+	out.Reset()
+	require.NoError(t, runRoutingStatus(context.Background(), api, "ooo-wf", &out, routingStatusOptions{JSON: true}))
+	var trimmedStatus RoutingStatus
+	require.NoError(t, json.Unmarshal(out.Bytes(), &trimmedStatus))
+	require.NotNil(t, trimmedStatus.Window)
+	require.Len(t, trimmedStatus.Window.Records, 2)
+	assert.Equal(t, []string{"9099", "9102"}, []string{trimmedStatus.Window.Records[0].Run, trimmedStatus.Window.Records[1].Run})
+	assert.Equal(t, 1, trimmedStatus.Window.Wins)
+	assert.Equal(t, 1, trimmedStatus.Window.OtherUncounted)
+}
+
+func TestRoutingStatusSinceFlagValidation(t *testing.T) {
+	t.Parallel()
+
+	for _, args := range [][]string{
+		{"pr-sous-chef", "--since", "2026-12-01"},
+		{"pr-sous-chef", "--since="},
+		{"--since="},
+		{"pr-sous-chef", "--since=2026-12-01T00:00:00+24:00"},
+		{"pr-sous-chef", "--since=2026-12-01T00:00:00-24:00"},
+		{"pr-sous-chef", "--since=2026-12-01T00:00:00+01:60"},
+	} {
+		cmd := newRoutingStatusSubcommand()
+		cmd.SetArgs(args)
+		require.ErrorContains(t, cmd.Execute(), "invalid --since timestamp", "args=%v", args)
+	}
+
+	cmd := newRoutingStatusSubcommand()
+	cmd.SetArgs([]string{"--since", "2026-12-01T00:00:00Z"})
+	require.ErrorContains(t, cmd.Execute(), "--since requires a workflow argument")
+
+	parsed, err := parseRoutingSince("2026-12-01T02:00:00+02:00", true)
+	require.NoError(t, err)
+	require.NotNil(t, parsed)
+	assert.Equal(t, "2026-12-01T00:00:00Z", parsed.Format(time.RFC3339))
+}
+
+func TestRoutingStatusResetFencePreservesModeAndMarksEmptyResetCoveragePending(t *testing.T) {
+	t.Parallel()
+
+	// Resetting a live v3 history clears window records and latest_selection_reason until a
+	// post-reset run arrives, while preserving the recorded live mode and note guidance.
+	state := &routingHistoryState{
+		V:             3,
+		Workflow:      "reset-wf",
+		Generation:    &routingGeneration{Hash: "gen1", SinceRun: 1},
+		ResetAfterRun: 50,
+		LastRun:       50,
+		Scopes:        map[string]*routingHistoryScope{},
+	}
+	mode := "live"
+	reason := "no_turn"
+	gen := "gen1"
+	lines := []RoutingRunLine{{
+		Run:        "500",
+		Number:     50,
+		At:         "2026-12-01T00:00:00Z",
+		Generation: &gen,
+		Mode:       &mode,
+		Reason:     &reason,
+		Counted:    true,
+	}}
+	status := buildRoutingStatus("reset-wf", "memory/adaptive-routing/reset-wf", "head", state, lines, nil)
+	assert.Equal(t, "live", status.Mode)
+	assert.Contains(t, status.Note, "Last recorded run used live routing learning")
+	assert.Empty(t, status.LatestSelectionReason)
+	assert.True(t, status.SaveCoveragePending)
+	require.NotNil(t, status.Window)
+	assert.Empty(t, status.Window.Records)
+
+	// Resetting an empty v3 branch whose first save never landed persists reset_after_run without
+	// reconciled_through; prepare's save guard treats that state as pending coverage.
+	api := &fakeRoutingAPI{
+		heads:  map[string]string{"memory/adaptive-routing/empty-wf": "root01"},
+		latest: 12,
+	}
+	require.NoError(t, runRoutingReset(context.Background(), api, "empty-wf", time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)))
+	require.Len(t, api.commits, 1)
+	api.heads["memory/adaptive-routing/empty-wf"] = "c0ffee"
+	api.files = map[string]string{"c0ffee:state.json": string(api.commits[0].files[0].Content)}
+
+	var out bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), api, "empty-wf", &out, routingStatusOptions{JSON: true}))
+	var resetStatus RoutingStatus
+	require.NoError(t, json.Unmarshal(out.Bytes(), &resetStatus))
+	assert.Equal(t, int64(12), resetStatus.ResetAfterRun)
+	assert.Zero(t, resetStatus.LastRun)
+	assert.Nil(t, resetStatus.ReconciledThrough)
+	assert.True(t, resetStatus.SaveCoveragePending)
 }

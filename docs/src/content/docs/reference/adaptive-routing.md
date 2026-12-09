@@ -122,11 +122,16 @@ The history keeps the model and effort, the verdict, the credits and the token c
 
 ## Status and reset
 
-`gh aw routing status` lists the routing histories in the repository, including un-upgraded `v: 2` branches. Give it a workflow to see that workflow's evidence: for each scope, the incumbent, next intended action, and every model and effort with its runs, expected and hopeful success rates as of the last save, newest counted outcome (`Last OK`), average credits, bills, and tests. It also shows the unexplained-run count within the 50-run sliding window (noting automatic recovery when exploration is paused), `no_turn` skip counts with capacities used, and the reasons recent runs did not count. Add `--json` for machine-readable output.
+`gh aw routing status` lists the routing histories in the repository, including un-upgraded `v: 2` branches. Give it a workflow to see that workflow's evidence: for each scope, the incumbent, next intended action, and every model and effort with its runs, expected and hopeful success rates as of the last save, newest counted outcome (`Last OK`), average credits, bills, and tests. It also shows the unexplained-run count within the 50-run sliding window (noting automatic recovery when exploration is paused), `no_turn` skip counts with capacities used, and the reasons recent runs did not count. Add `--json` for machine-readable output, and optionally `--since <RFC3339>` to filter the reported window.
 
 ```bash
 gh aw routing status issue-triage
+gh aw routing status issue-triage --json --since 2026-12-01T00:00:00Z
 ```
+
+In `--json` output on `v: 3` histories, `gh aw routing status <workflow> --json` exports top-level `mode` (`live`, `observe`, or empty), `unexplained_paused`, `save_coverage_pending`, `latest_selection_reason`, and a `window` object covering the current generation above `reset_after_run` (or runs recorded at or after `--since` when specified). Because history timestamps reflect save time on the history branch, `--since` is a coarse filter; callers that need strict executing-revision isolation after a tier-only edit still verify each run's revision separately.
+
+Inside `window`, every matching run is returned in `records` (without the 20-line truncation applied to `recent.lines`), including `attempt`, `reason`, and `effective_verdict`, alongside window-level and per-pair (`pairs`) totals (`runs`, `counted`, `wins`, `losses`, `effective_success_rate`, `excused_environment`, and `other_uncounted`). Counted passes not overridden by `quality: "NO"` classify as `win`; counted failures and counted passes graded `quality: "NO"` classify as `loss`; runs recorded by the history reducer with `note: "environment_failure"` classify as `excused_environment`; and all other uncounted runs (including receipt or attribution skips even when a raw `environment: "YES"` grade is present) classify as `other_uncounted`.
 
 With v3 routing history, `gh aw routing status <workflow> --json` no longer returns `last_role` or `last_reason` for a scope, or `streak` or `suspended` for a model and effort. Remove dependencies on those keys from scripts. Use `last_ok` to check the most recent counted outcome; it is `null` when there is no counted outcome. There is no replacement for suspension or streak tracking.
 
