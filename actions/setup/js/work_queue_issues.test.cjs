@@ -259,6 +259,14 @@ describe("projectIssues", () => {
     expect(writes.count).toBe(before);
   });
 
+  it("retitles an open card that still carries a status emoji in its title", async () => {
+    const { project, card } = setup();
+    await project();
+    card().title = "[work queue] 🕒 default: a";
+    expect(await project()).toEqual({ ...NONE, updated: 1 });
+    expect(card().title).toBe("[work queue] default: a");
+  });
+
   it("links the ledger on a branch whose name needs URL encoding", () => {
     const item = { state: "available", attempts: 0, priority: 3, pool: "default", worker_profile: "worker", graph_id: "graph", node_key: "a", work_id: "w_1" };
     const view = { repository: "owner/repo", branch: "queues/wq#1", maxAttempts: 3 };
