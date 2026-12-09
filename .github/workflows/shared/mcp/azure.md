@@ -61,7 +61,7 @@ approach when you have a dedicated service principal for your workflow.
 
 For GitHub Actions OIDC without a client secret, use the Azure MCP example in
 `shared/azure-auth.md` instead of importing this component. The example mounts a
-short-lived OIDC token into the official Azure MCP image for workload identity.
+directory containing a refreshed OIDC token into the official Azure MCP image.
 
 ### Configuration
 

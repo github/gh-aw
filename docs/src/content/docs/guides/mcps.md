@@ -274,16 +274,17 @@ mcp-servers:
     env:
       AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
-      AZURE_FEDERATED_TOKEN_FILE: "/run/azure-oidc-token"
+      AZURE_FEDERATED_TOKEN_FILE: "/run/azure-oidc/token"
       AZURE_TOKEN_CREDENTIALS: "WorkloadIdentityCredential"
     mounts:
-      - "${{ steps.azure-mcp-oidc.outputs.token-file }}:/run/azure-oidc-token:ro"
+      - "${{ steps.azure-mcp-oidc.outputs.token-dir }}:/run/azure-oidc:ro"
     allowed: ["subscription_list", "group_list"]
 ---
 ```
 
-Azure MCP reads the mounted token using `WorkloadIdentityCredential`. The import
-removes the token after execution. Without `azure-mcp: true`, the import signs
+The image entrypoint already includes `server start`. Azure MCP reads the mounted
+token using `WorkloadIdentityCredential`; the import refreshes it on the runner
+and removes it after execution. Without `azure-mcp: true`, the import signs
 in to the Azure CLI instead; that session isn't available inside an MCP container.
 Do not use `command: npx` for `@azure/mcp`: the default Alpine Node image cannot
 run the package's glibc binary.

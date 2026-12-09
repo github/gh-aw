@@ -75,32 +75,65 @@ pre-agent-steps:
     if: "${{ github.aw.import-inputs.azure-mcp }}"
     run: |
       set -euo pipefail
-      if ! token=$(curl --fail --silent --show-error --max-time 30 \
-        -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-        "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" \
-        | jq -er '.value | strings | select(length > 0)'); then
+      fetch_token() {
+        curl --fail --silent --show-error --max-time 30 \
+          -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=api://AzureADTokenExchange" \
+          | jq -er '.value | strings | select(length > 0)'
+      }
+      if ! token=$(fetch_token); then
         echo "::error::Failed to obtain Azure MCP OIDC token — check id-token: write permission"
         exit 1
       fi
       echo "::add-mask::$token"
       # Keep the credential outside the gh-aw runtime tree mounted into the agent.
       dir=$(mktemp -d "$RUNNER_TEMP/gh-aw-azure-mcp.XXXXXX")
-      trap 'rm -f -- "$dir/token"; rmdir -- "$dir"' EXIT
+      refresh_pid=
+      trap '[ -z "$refresh_pid" ] || kill "$refresh_pid" 2>/dev/null || true; rm -rf -- "$dir"' EXIT
       umask 077
-      printf '%s' "$token" > "$dir/token"
-      # Only the container's file bind mount bypasses the private parent directory.
-      chmod 0444 "$dir/token"
-      printf 'token-file=%s\n' "$dir/token" >> "$GITHUB_OUTPUT"
+      mkdir "$dir/mount"
+      chmod 0711 "$dir/mount"
+      printf '%s' "$token" > "$dir/mount/token"
+      chmod 0444 "$dir/mount/token"
+      (
+        sleeper=
+        trap '[ -z "$sleeper" ] || kill "$sleeper" 2>/dev/null || true; exit' TERM
+        while true; do
+          sleep 60 &
+          sleeper=$!
+          wait "$sleeper" || exit
+          sleeper=
+          if token=$(fetch_token 2>/dev/null); then
+            printf '%s' "$token" > "$dir/mount/.token.tmp"
+            chmod 0444 "$dir/mount/.token.tmp"
+            mv -f -- "$dir/mount/.token.tmp" "$dir/mount/token"
+          else
+            touch "$dir/refresh-failed"
+          fi
+        done
+      ) </dev/null >/dev/null 2>&1 &
+      refresh_pid=$!
+      refresh_start=$(awk '{print $22}' "/proc/$refresh_pid/stat")
+      printf 'token-dir=%s\nrefresh-pid=%s\nrefresh-start=%s\n' "$dir/mount" "$refresh_pid" "$refresh_start" >> "$GITHUB_OUTPUT"
       trap - EXIT
 
 post-steps:
   - name: Remove Azure MCP workload identity token
-    if: always() && steps.azure-mcp-oidc.outputs.token-file != ''
+    if: always() && steps.azure-mcp-oidc.outputs.token-dir != ''
     env:
-      TOKEN_FILE: ${{ steps.azure-mcp-oidc.outputs.token-file }}
+      TOKEN_DIR: ${{ steps.azure-mcp-oidc.outputs.token-dir }}
+      REFRESH_PID: ${{ steps.azure-mcp-oidc.outputs.refresh-pid }}
+      REFRESH_START: ${{ steps.azure-mcp-oidc.outputs.refresh-start }}
     run: |
-      rm -f -- "$TOKEN_FILE"
-      rmdir -- "$(dirname -- "$TOKEN_FILE")"
+      if [[ "$REFRESH_PID" =~ ^[0-9]+$ ]] && [[ "$REFRESH_START" =~ ^[0-9]+$ ]] &&
+        [[ "$(awk '{print $22}' "/proc/$REFRESH_PID/stat" 2>/dev/null)" = "$REFRESH_START" ]]; then
+        kill "$REFRESH_PID" 2>/dev/null || true
+      fi
+      dir=$(dirname -- "$TOKEN_DIR")
+      if [ -f "$dir/refresh-failed" ]; then
+        echo "::warning::Azure MCP OIDC token refresh failed; later Azure requests may fail"
+      fi
+      rm -rf -- "$dir"
 ---
 
 <!--
@@ -166,11 +199,11 @@ the agent accesses.
 
 ### Usage with Azure MCP (`@azure/mcp`)
 
-Set `azure-mcp: true` to stage a short-lived GitHub OIDC token just before the gateway
-starts, instead of signing in to the Azure CLI. Use Microsoft's Azure MCP image
-and mount only the token file, read-only. Azure MCP uses `WorkloadIdentityCredential`
-with the settings in the linked example. The file is removed after execution, including
-on gateway startup failure. This configuration requires a Linux runner with Docker.
+Set `azure-mcp: true` to stage and refresh a short-lived GitHub OIDC token on the runner
+instead of signing in to the Azure CLI. Use Microsoft's Azure MCP image and mount the
+dedicated token directory read-only. Azure MCP uses `WorkloadIdentityCredential`
+with the settings in the linked example. Refresh stops and the directory is removed
+after execution, including on gateway startup failure. This requires a Linux runner with Docker.
 
 Do not use `command: npx` for `@azure/mcp`: automatic containerization uses an Alpine
 Node image, incompatible with the npm package's glibc binary. A compatible Node image
