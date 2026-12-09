@@ -809,8 +809,8 @@ func TestSpec_ThreadSafety_CoordinatorConcurrentSnapshotLoads(t *testing.T) {
 		defer wg.Done()
 		<-start
 		for i := range iterations {
-			if err := coordinator.LoadSnapshots(map[string][]byte{"stage-" + strconv.Itoa(i): snapshots["source"]}); err != nil {
-				errCh <- err
+			if loadErr := coordinator.LoadSnapshots(map[string][]byte{"stage-" + strconv.Itoa(i): snapshots["source"]}); loadErr != nil {
+				errCh <- loadErr
 				return
 			}
 		}
@@ -819,8 +819,8 @@ func TestSpec_ThreadSafety_CoordinatorConcurrentSnapshotLoads(t *testing.T) {
 		defer wg.Done()
 		<-start
 		for range iterations {
-			if _, err := coordinator.SaveSnapshots(); err != nil {
-				errCh <- err
+			if _, saveErr := coordinator.SaveSnapshots(); saveErr != nil {
+				errCh <- saveErr
 				return
 			}
 		}
@@ -828,8 +828,8 @@ func TestSpec_ThreadSafety_CoordinatorConcurrentSnapshotLoads(t *testing.T) {
 	close(start)
 	wg.Wait()
 	close(errCh)
-	for err := range errCh {
-		require.NoError(t, err, "concurrent snapshot operations should succeed")
+	for operationErr := range errCh {
+		require.NoError(t, operationErr, "concurrent snapshot operations should succeed")
 	}
 
 	saved, err := coordinator.SaveSnapshots()

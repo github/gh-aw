@@ -81,6 +81,27 @@ func TestCanonicalizeJSONStringEscaping(t *testing.T) {
 	require.Equal(t, want, canonical)
 }
 
+func TestAppendCanonicalJSONStringControlBoundaries(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		value string
+		want  string
+	}{
+		{name: "null", value: "\x00", want: `"\u0000"`},
+		{name: "unit separator", value: "\x1f", want: `"\u001f"`},
+		{name: "space", value: " ", want: `" "`},
+		{name: "short escapes", value: "\b\t\n\f\r\"\\", want: `"\b\t\n\f\r\"\\"`},
+		{name: "unicode", value: "\u0080€😀", want: `"` + "\u0080€😀" + `"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := appendCanonicalJSONString([]byte("prefix"), tt.value)
+			require.Equal(t, "prefix"+tt.want, string(got))
+		})
+	}
+}
+
 func TestCanonicalizeJSONRejectsInvalidOrAmbiguousInput(t *testing.T) {
 	for _, input := range [][]byte{
 		[]byte(`{"key":1,"key":2}`),
