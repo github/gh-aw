@@ -203,29 +203,18 @@ describe("projectIssues", () => {
 
   it("names a task by its payload title, else its subject, else its node, and marks follow-ups", () => {
     const config = { title_prefix: "[WQ]" };
-    const queued = {};
     const id = "0123456789abcdef".repeat(4);
-    const base = { state: "available", pool: "default", work_id: id, node_key: "root" };
+    const base = { pool: "default", work_id: id, node_key: "root" };
     const followUp = { ...base, node_key: `continuation:${"f".repeat(64)}` };
-    expect(issueTitle({ ...base, payload: { title: "Fix the flaky test" } }, queued, config)).toBe("[WQ] 🕒 Fix the flaky test");
-    expect(issueTitle({ ...followUp, payload: { title: "Fix the flaky test" } }, queued, config)).toBe("[WQ] 🕒 Fix the flaky test (follow-up)");
-    expect(issueTitle({ ...base, subject: { repository: "owner/repo", number: "42" } }, queued, config)).toBe("[WQ] 🕒 owner/repo#42");
-    expect(issueTitle({ ...base, node_key: "lint" }, queued, config)).toBe("[WQ] 🕒 default: lint");
-    expect(issueTitle(base, queued, config)).toBe("[WQ] 🕒 default task 01234567");
-    expect(issueTitle(followUp, queued, config)).toBe("[WQ] 🕒 default follow-up 01234567");
-    const long = issueTitle({ ...followUp, payload: { title: "x".repeat(300) } }, queued, config);
+    expect(issueTitle({ ...base, payload: { title: "Fix the flaky test" } }, config)).toBe("[WQ] Fix the flaky test");
+    expect(issueTitle({ ...followUp, payload: { title: "Fix the flaky test" } }, config)).toBe("[WQ] Fix the flaky test (follow-up)");
+    expect(issueTitle({ ...base, subject: { repository: "owner/repo", number: "42" } }, config)).toBe("[WQ] owner/repo#42");
+    expect(issueTitle({ ...base, node_key: "lint" }, config)).toBe("[WQ] default: lint");
+    expect(issueTitle(base, config)).toBe("[WQ] default task 01234567");
+    expect(issueTitle(followUp, config)).toBe("[WQ] default follow-up 01234567");
+    const long = issueTitle({ ...followUp, payload: { title: "x".repeat(300) } }, config);
     expect(long.length).toBeLessThanOrEqual(256);
     expect(long.endsWith("x... (follow-up)")).toBe(true);
-  });
-
-  it("leads a task title with the emoji of its status", () => {
-    const config = { title_prefix: "[WQ]" };
-    const item = { pool: "default", work_id: "w_1", node_key: "lint", payload: { title: "Fix it" } };
-    expect(issueTitle({ ...item, state: "available" }, {}, config)).toBe("[WQ] 🕒 Fix it");
-    expect(issueTitle({ ...item, state: "available" }, { blocker: { reason: "dependency_pending" } }, config)).toBe("[WQ] ⏸️ Fix it");
-    expect(issueTitle({ ...item, state: "claimed" }, {}, config)).toBe("[WQ] 🏃 Fix it");
-    expect(issueTitle({ ...item, state: "completed" }, {}, config)).toBe("[WQ] 🎉 Fix it");
-    expect(issueTitle({ ...item, state: "cancelled" }, {}, config)).toBe("[WQ] 🚫 Fix it");
   });
 
   it("shows a continuation's parent and its handoff message", () => {
@@ -258,13 +247,13 @@ describe("projectIssues", () => {
     expect(card("a").body).toContain("🕒 **Queued** · next in line · priority 3");
     expect(card("c").body).toContain("🕒 **Queued** · 2nd in line · priority 3");
     expect(card("b").body).toContain(`⏸️ **Waiting** · for #${card("a").number} to finish`);
-    expect(card("b").title).toBe("[work queue] ⏸️ default: b");
+    expect(card("b").title).toBe("[work queue] default: b");
   });
 
   it("publishes a payload title as normalized and leaves the unchanged card alone on rerun", async () => {
     const { writes, project, card } = setup([work("a", { payload: { task: "a", title: "Fix  flaky\ttest" } })]);
     await project();
-    expect(card().title).toBe("[work queue] 🕒 Fix flaky test");
+    expect(card().title).toBe("[work queue] Fix flaky test");
     const before = writes.count;
     expect(await project()).toEqual(NONE);
     expect(writes.count).toBe(before);
@@ -293,7 +282,7 @@ describe("projectIssues", () => {
     const { issues, writes, state, project, card, board } = setup();
     expect(await project()).toEqual({ ...NONE, created: 2, updated: 1 });
     const issue = card();
-    expect(issue.title).toBe("[work queue] 🕒 default: a");
+    expect(issue.title).toBe("[work queue] default: a");
     expect(issue.labels).toEqual(["work"]);
     expect(issue.body).toContain("🕒 **Queued** · next in line · priority 3");
     expect(issue.body).toContain(`[View the default board](https://github.com/owner/repo/issues/${board().number})`);
@@ -334,7 +323,7 @@ describe("projectIssues", () => {
     queue.install(ledgerText(bind(launch(claimed, dispatchId), dispatchId)));
     expect(await project()).toMatchObject({ created: 0, commented: 1, closed: 0, updated: 2 });
     expect(card().body).toContain("🏃 **Running** · attempt 1 of 3 · [watch the run](https://github.com/owner/repo/actions/runs/200/attempts/1)");
-    expect(card().title).toBe("[work queue] 🏃 default: a");
+    expect(card().title).toBe("[work queue] default: a");
     expect(card().comments.at(-1).body).toContain("**Attempt 1 of 3 started**");
     expect(card().comments.at(-1).body).toContain("[watch the worker run](https://github.com/owner/repo/actions/runs/200/attempts/1)");
     expect(board().body).toContain("| Todo (0) | In progress (1) | Done (0) | Not planned (0) |");
@@ -344,7 +333,7 @@ describe("projectIssues", () => {
     queue.install(ledgerText(finish(log(), dispatchId)));
     expect(await project()).toMatchObject({ commented: 1, closed: 1, warnings: [] });
     const issue = card();
-    expect(issue).toMatchObject({ state: "closed", title: "[work queue] 🎉 default: a" });
+    expect(issue).toMatchObject({ state: "closed", title: "[work queue] default: a" });
     expect(issue.body).toContain("🎉 **Done** · finished on the first try");
     expect(issue.comments.at(-1).body).toContain("🎉 **Done\\!** Finished on the first try.");
     expect(issue.comments.at(-1).body).toContain(`<!-- gh-aw-work-queue:${work("a").work_id}:completed -->`);
@@ -555,7 +544,7 @@ describe("projectIssues", () => {
     queue.install(ledgerText(commit(log(), producer, "cancel_work", { work_ids: [id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: id, reason: "operator" }])));
     expect((await project()).warnings).toEqual([]);
     expect(card()).toMatchObject({ state: "closed", state_reason: "not_planned", status: { name: "Not planned" } });
-    expect(card()).toMatchObject({ title: "[work queue] 🚫 default: a" });
+    expect(card()).toMatchObject({ title: "[work queue] default: a" });
     expect(card().body).toContain("🚫 **Not planned** · a maintainer or operator requested it");
   });
 
