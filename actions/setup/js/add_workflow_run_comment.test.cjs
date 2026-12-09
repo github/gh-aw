@@ -111,6 +111,18 @@ describe("add_workflow_run_comment", () => {
     );
   });
 
+  it("warns without failing the job when posting a failure comment is rejected", async () => {
+    const { postFailureStatusComment } = await importAddWorkflowRunComment();
+    mockGithub.request.mockRejectedValueOnce(new Error("Comment forbidden"));
+
+    await expect(postFailureStatusComment()).resolves.toBeUndefined();
+    expect(mockGithub.request).toHaveBeenCalledOnce();
+    expect(mockCore.warning).toHaveBeenCalledExactlyOnceWith("Failed to create comment with workflow link: Comment forbidden");
+    expect(mockCore.error).not.toHaveBeenCalled();
+    expect(mockCore.setFailed).not.toHaveBeenCalled();
+    expect(mockCore.setOutput).not.toHaveBeenCalled();
+  });
+
   it.each([
     { event_type: "issue_comment", item_type: "pull_request", matched: "check", printable: true },
     { event_type: "pull_request", item_type: "pull_request", trigger_label: "Check", printable: true },

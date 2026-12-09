@@ -152,8 +152,12 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 		"        with:\n",
 		fmt.Sprintf("          github-token: %s\n", c.resolveActivationToken(data)),
 		"          script: |\n",
-		generateGitHubScriptWithEntrypoint("add_workflow_run_comment.cjs", "postFailureStatusComment", false),
+		generateCommandFailureStatusScript(),
 	)
+	var environment string
+	if activation, ok := c.jobManager.GetJob(string(constants.ActivationJobName)); ok {
+		environment = activation.Environment
+	}
 	// Every other job must have settled, including jobs that run after conclusion.
 	return c.jobManager.AddJob(&Job{
 		Name:             commandFailureStatusJob,
@@ -162,6 +166,7 @@ func (c *Compiler) addCommandFailureStatusJob(data *WorkflowData) error {
 		If:               "${{ " + condition + " }}",
 		actionsCondition: true,
 		Permissions:      jobPerms.RenderToYAML(),
+		Environment:      environment,
 		Needs:            sliceutil.SortedKeys(c.jobManager.GetAllJobs()),
 		Steps:            steps,
 	})

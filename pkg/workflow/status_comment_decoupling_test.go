@@ -5,12 +5,42 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type compiledStatusCommentJob struct {
+	Needs       yaml.RawMessage
+	If          string
+	Permissions map[string]string
+	Environment any
+	Steps       []struct {
+		ID   string
+		With struct {
+			Script     string
+			Token      string `yaml:"github-token"`
+			PrivateKey string `yaml:"private-key"`
+		}
+	}
+}
+
+func compileStatusCommentJobs(t *testing.T, source string) map[string]compiledStatusCommentJob {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "check.md")
+	require.NoError(t, os.WriteFile(path, []byte(source), 0644), "write workflow source")
+	require.NoError(t, NewCompiler().CompileWorkflow(path), "compile workflow")
+	lock, err := os.ReadFile(filepath.Join(filepath.Dir(path), "check.lock.yml"))
+	require.NoError(t, err, "read compiled workflow")
+	var compiled struct {
+		Jobs map[string]compiledStatusCommentJob
+	}
+	require.NoError(t, yaml.Unmarshal(lock, &compiled), "parse compiled workflow")
+	return compiled.Jobs
+}
 
 func TestCommandFailureOnlyStatusComment(t *testing.T) {
 	for _, tt := range []struct {
@@ -25,7 +55,6 @@ func TestCommandFailureOnlyStatusComment(t *testing.T) {
 		{"routed-label", "  label_command:\n    name: check\n    events: [issues]\n    strategy: decentralized\n", true, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "check.md")
 			source := `---
 on:
 ` + tt.trigger + `  status-comment: failure-only
@@ -41,38 +70,36 @@ jobs:
 ---
 Check the triggering item.
 `
-			require.NoError(t, os.WriteFile(path, []byte(source), 0644))
-			compiler := NewCompiler()
-			require.NoError(t, compiler.CompileWorkflow(path))
-			lock, err := os.ReadFile(filepath.Join(filepath.Dir(path), "check.lock.yml"))
-			require.NoError(t, err)
-			assert.NotContains(t, string(lock), "Add comment with workflow run link")
-			assert.NotContains(t, string(lock), "Update reaction comment with completion status")
-			assert.Contains(t, string(lock), "Add eyes reaction for immediate feedback")
-
-			var compiled struct {
-				Jobs map[string]yaml.RawMessage
+			jobs := compileStatusCommentJobs(t, source)
+			status, ok := jobs[commandFailureStatusJob]
+			require.True(t, ok, "failure-only mode must generate a notification job")
+			var needs []string
+			require.NoError(t, yaml.Unmarshal(status.Needs, &needs), "parse notification dependencies")
+			assert.Contains(t, needs, "pre_activation", "notification must depend on command admission")
+			var reaction bool
+			for jobID, job := range jobs {
+				if jobID == commandFailureStatusJob {
+					continue
+				}
+				assert.Contains(t, needs, jobID, "notification must wait for %s to settle", jobID)
+				for _, step := range job.Steps {
+					assert.NotContains(t, step.With.Script, "add_workflow_run_comment.cjs", "%s must not post a start comment", jobID)
+					assert.NotContains(t, step.With.Script, "notify_comment_error.cjs", "%s must not update a start comment", jobID)
+					reaction = reaction || (jobID == "activation" && step.ID == "react")
+				}
 			}
-			require.NoError(t, yaml.Unmarshal(lock, &compiled))
-			rawStatus, ok := compiled.Jobs[commandFailureStatusJob]
-			require.True(t, ok)
-			var status struct {
-				Needs       []string
-				If          string
-				Permissions map[string]string
-			}
-			require.NoError(t, yaml.Unmarshal(rawStatus, &status))
-			for _, job := range []string{"agent", "detection", "safe_outputs", "conclusion", "verify"} {
-				assert.Contains(t, status.Needs, job)
-			}
-			assert.Len(t, status.Needs, len(compiled.Jobs)-1)
+			assert.Contains(t, needs, "verify", "notification must wait for user-defined jobs")
+			assert.Len(t, needs, len(jobs)-1, "notification must depend on every other job")
 			assert.Regexp(t, `^\$\{\{ .+ \}\}$`, status.If, "the entire YAML scalar must be one condition expression, with no trailing text")
-			assert.Contains(t, status.If, "failure() && !cancelled()")
-			assert.Contains(t, status.If, "needs.pre_activation.outputs.activated == 'true'")
-			assert.Equal(t, map[string]string{"contents": "read", "issues": "write"}, status.Permissions)
+			assert.Contains(t, status.If, "failure() && !cancelled()", "notification must only run on failure and not on cancellation")
+			assert.Contains(t, status.If, "needs.pre_activation.outputs.activated == 'true'", "notification must only run for accepted commands")
+			assert.Equal(t, map[string]string{"contents": "read", "issues": "write"}, status.Permissions, "notification must have only the permissions needed for setup and posting")
+			if tt.slash {
+				assert.Contains(t, status.If, "needs.pre_activation.outputs.matched_command != ''", "slash commands must match before notifying")
+			}
 
 			if tt.routed {
-				assert.Contains(t, string(lock), "workflow_dispatch:")
+				assert.Contains(t, status.If, "github.event_name == 'workflow_dispatch'", "notification must recognize routed dispatches")
 				mode := true
 				workflow := &WorkflowData{
 					WorkflowID: "check", AIReaction: "eyes", StatusComment: &mode, StatusCommentFailureOnly: true,
@@ -87,12 +114,68 @@ Check the triggering item.
 				if !tt.slash {
 					routes = labelRoutes["check"]
 				}
-				require.NotEmpty(t, routes)
+				require.NotEmpty(t, routes, "the router must register the command")
 				for _, route := range routes {
 					assert.False(t, route.StatusComment, "router must not post a start comment")
 					assert.Equal(t, "eyes", route.AIReaction, "router must still acknowledge the command")
 				}
+			} else {
+				assert.True(t, reaction, "activation must still acknowledge direct commands")
 			}
+		})
+	}
+}
+
+func TestCommandFailureOnlyStatusCommentActivationCredentials(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		trigger     string
+		environment string
+		wantEnv     any
+		wantToken   string
+		wantAppKey  string
+	}{
+		{
+			name:        "custom token with scalar environment",
+			trigger:     "  github-token: ${{ secrets.STATUS_TOKEN }}\n",
+			environment: "environment: status\n",
+			wantEnv:     "status",
+			wantToken:   "${{ secrets.STATUS_TOKEN }}",
+		},
+		{
+			name:        "App key with manual approval environment object",
+			trigger:     "  manual-approval: status-approval\n  github-app:\n    app-id: ${{ vars.APP_ID }}\n    private-key: ${{ secrets.STATUS_APP_KEY }}\n",
+			environment: "environment:\n  name: status\n  url: https://example.com\n",
+			wantEnv:     map[string]any{"name": "status-approval", "url": "https://example.com"},
+			wantToken:   "${{ steps.activation-app-token.outputs.token }}",
+			wantAppKey:  "${{ secrets.STATUS_APP_KEY }}",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			jobs := compileStatusCommentJobs(t, `---
+on:
+  slash_command: check
+  status-comment: failure-only
+`+tt.trigger+tt.environment+`engine: copilot
+---
+Check the triggering item.
+`)
+			status, ok := jobs[commandFailureStatusJob]
+			require.True(t, ok, "failure-only mode must generate a notification job")
+			assert.Equal(t, tt.wantEnv, jobs["activation"].Environment, "activation must use the configured environment")
+			assert.Equal(t, jobs["activation"].Environment, status.Environment, "notification must bind the same environment to access its secrets")
+
+			var appKey, commentToken string
+			for _, step := range status.Steps {
+				if step.ID == "activation-app-token" {
+					appKey = step.With.PrivateKey
+				}
+				if strings.Contains(step.With.Script, "await postFailureStatusComment();") {
+					commentToken = step.With.Token
+				}
+			}
+			assert.Equal(t, tt.wantToken, commentToken, "the notification script must use the activation credential")
+			assert.Equal(t, tt.wantAppKey, appKey, "the notification job must mint its own token using the App key when configured")
 		})
 	}
 }

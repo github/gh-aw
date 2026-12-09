@@ -701,8 +701,9 @@ on:
 
 Command workflows can set `status-comment: failure-only` to post a run link only
 when an accepted command run fails. The notification waits for downstream jobs,
-including safe outputs and custom jobs. It does not change reactions or replace
-other configured failure reporting.
+including safe outputs and custom jobs, and uses the activation job's environment
+and GitHub credentials. It does not change reactions or replace other configured
+failure reporting.
 
 For all other triggers, `status-comment` must be explicitly set to `true`. Use an object to selectively disable specific targets (each field defaults to `true`):
 
