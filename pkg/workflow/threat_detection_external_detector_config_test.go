@@ -101,7 +101,7 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 	}
 }
 
-func TestDefaultThreatDetectionEngineMatchesMainProvider(t *testing.T) {
+func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 	tests := []struct {
 		name     string
 		data     *WorkflowData
@@ -142,8 +142,12 @@ func TestDefaultThreatDetectionEngineMatchesMainProvider(t *testing.T) {
 	compiler := NewCompiler()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			if got := compiler.getThreatDetectionEngineID(test.data); got != test.data.AI {
+				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.data.AI)
+			}
+			test.data.Features = map[string]any{"gh-aw-detection": false}
 			if got := compiler.getThreatDetectionEngineID(test.data); got != test.expected {
-				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.expected)
+				t.Fatalf("legacy provider selection = %q, want %q", got, test.expected)
 			}
 		})
 	}
@@ -167,7 +171,7 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 			Allowed: []string{"main-only-provider.example.com"},
 		},
 		SafeOutputs: &SafeOutputsConfig{
-			ThreatDetection: &ThreatDetectionConfig{},
+			ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "codex"}},
 		},
 	}
 
@@ -447,8 +451,9 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		// getThreatDetectionEngineID normalizes Pi → Copilot, so extractPiModelID must
 		// fire and strip the "pi/" prefix so the Copilot CLI receives a bare model ID.
 		data := &WorkflowData{
-			AI:    "pi",
-			Model: "pi/claude-haiku-4.5",
+			AI:       "pi",
+			Features: map[string]any{"gh-aw-detection": false},
+			Model:    "pi/claude-haiku-4.5",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},

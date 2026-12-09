@@ -14,7 +14,7 @@ func TestPiDetectionEngineSelection(t *testing.T) {
 	data := &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	require.Equal(t, "codex", compiler.getThreatDetectionEngineID(data), "automatic selection is unchanged")
+	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data), "bundled detection inherits the main engine")
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI}
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data))
 	data.Features = map[string]any{"gh-aw-detection": false}

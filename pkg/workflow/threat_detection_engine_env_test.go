@@ -677,7 +677,8 @@ func TestBuildDetectionEngineExecutionStepUsesCopilotForPi(t *testing.T) {
 	compiler := NewCompiler()
 
 	data := &WorkflowData{
-		AI: "pi",
+		AI:       "pi",
+		Features: map[string]any{"gh-aw-detection": false},
 		EngineConfig: &EngineConfig{
 			ID: "pi",
 		},

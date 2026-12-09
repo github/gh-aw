@@ -46,6 +46,9 @@ evals:
   - id: evidence_based_report
     question: Does the requested Kiro issue's overall PASS or FAIL agree with all five required test results rather than overlooking a failed or unavailable check?
 safe-outputs:
+  # This engine uses direct authentication; select a supported detector explicitly.
+  threat-detection:
+    engine: copilot
   allowed-domains: [default-safe-outputs]
   add-comment:
     hide-older-comments: true

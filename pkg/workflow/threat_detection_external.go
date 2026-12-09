@@ -301,11 +301,7 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 		engineID = "claude"
 	}
 	threatLog.Printf("Resolved base threat detection engine: %s", engineID)
-	if hasExplicitEngine && engineID == "pi" && isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
-		return engineID
-	}
-	if def := c.engineCatalog.Get(engineID); def != nil && def.DetectionEngine == engineID &&
-		def.Behaviors != nil && !isThreatDetectionCapableEngineID(engineID) && isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
+	if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
 		return engineID
 	}
 
@@ -318,18 +314,15 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 		}
 	}
 
-	// Preserve legacy and automatic engine selection. Pi is an explicit opt-in
-	// on the bundled path, which can reuse its provider configuration and SDK.
+	// Preserve Pi fallback on the legacy inline path.
 	if engineID == "pi" {
 		threatLog.Print("Normalizing pi engine to copilot for threat detection")
 		return "copilot"
 	}
 
-	// Threat detection only supports the built-in engines: the external threat-detect
-	// binary rejects any other --engine value with a config_error. Custom engines are
-	// normalized to the engine declared by their definition (engine.detection-engine),
-	// falling back to the default built-in detection engine.
-	if !isThreatDetectionCapableEngineID(engineID) {
+	// Legacy inline detection normalizes custom engines using the definition
+	// fallback, or the default built-in detection engine.
+	if !slices.Contains(declarableDetectionEngineIDs, engineID) {
 		resolved := c.resolveCustomEngineDetectionEngineID(engineID)
 		threatLog.Printf("Custom engine %q is not threat-detection capable; resolved to %q", engineID, resolved)
 		return resolved
@@ -359,12 +352,13 @@ const defaultThreatDetectionEngineID = "copilot"
 // isThreatDetectionCapableEngineID reports whether the threat detection analyzer can run
 // with the given engine ID.
 func isThreatDetectionCapableEngineID(engineID string) bool {
-	return engineID == "pi" || slices.Contains(declarableDetectionEngineIDs, engineID)
+	return slices.Contains(bundledDetectionEngineIDs, engineID)
 }
 
+var bundledDetectionEngineIDs = []string{"copilot", "claude", "codex", "pi", "gemini", "agy"}
+
 // declarableDetectionEngineIDs are the engine IDs accepted for the engine definition's
-// `detection-engine` key. They match the engines the external threat-detect binary
-// accepts through its --engine flag.
+// `detection-engine` fallback key and legacy inline path.
 var declarableDetectionEngineIDs = []string{"copilot", "claude", "codex"}
 
 // resolveCustomEngineDetectionEngineID returns the built-in engine that runs threat
@@ -699,7 +693,7 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 	}
 	// Keep the final publication directory outside the candidate-producing shell's write policy.
 	threatDetectionData.codexDetectorAWFSandbox = useCodexDetectorAWFSandbox(data, engineID)
-	threatDetectionData.hostPublishesDetectorCandidate = importedHarness || engineID == "pi" || threatDetectionData.codexDetectorAWFSandbox
+	threatDetectionData.hostPublishesDetectorCandidate = detectorUsesHostPublication(engineID) || threatDetectionData.codexDetectorAWFSandbox
 	if !threatDetectionData.hostPublishesDetectorCandidate {
 		threatDetectionData.SandboxConfig.Agent.Mounts = appendThreatDetectionRWMount(threatDetectionData.SandboxConfig.Agent.Mounts)
 	}
@@ -811,7 +805,14 @@ func (c *Compiler) buildExternalDetectorExecutionStep(data *WorkflowData) []stri
 			envLines = appendEnvVarLine(envLines, key, env[key])
 		}
 	} else if executionSteps := engine.GetExecutionSteps(threatDetectionData, constants.ThreatDetectionLogPath); len(executionSteps) > 0 {
-		envLines = extractStepEnvLines(executionSteps[0])
+		// Gemini emits a settings step before its execution step. Select the
+		// actual agent step instead of treating setup environment as runtime env.
+		for _, step := range executionSteps {
+			if strings.Contains(strings.Join(step, "\n"), "id: agentic_execution") {
+				envLines = extractStepEnvLines(step)
+				break
+			}
+		}
 		if len(envLines) == 0 {
 			threatLog.Printf("Detection engine %q execution step did not expose env lines; external detector will run with minimal env", engineID)
 		}

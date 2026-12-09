@@ -33,6 +33,9 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		threatLog.Print("Threat detection engine disabled with no custom steps, skipping detection job")
 		return nil, nil
 	}
+	if err := c.validateBundledDetectionEngine(data); err != nil {
+		return nil, err
+	}
 	if _, err := c.detectionCheckouts(data); err != nil {
 		return nil, err
 	}
@@ -42,7 +45,7 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 		needs = append(needs, string(constants.ActivationJobName))
 	}
 	needs = appendDeferredPromptProducers(needs, data.DeferredPromptExpressions)
-	if !isThreatDetectionCapableEngineID(detectionEngineID) {
+	if !data.SafeOutputs.ThreatDetection.EngineDisabled && !isThreatDetectionCapableEngineID(detectionEngineID) {
 		engine, err := c.getAgenticEngine(detectionEngineID)
 		if err != nil {
 			return nil, fmt.Errorf("resolving imported detection engine %q: %w", detectionEngineID, err)

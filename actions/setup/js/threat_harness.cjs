@@ -6,6 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { CATEGORIES } = require("./threat_report_result.cjs");
 const { supervise } = require("./threat_supervision.cjs");
+const { prepareGoogleDetector } = require("./threat_google.cjs");
 
 function quote(value) {
   return "'" + value.replaceAll("'", "'\"'\"'") + "'";
@@ -48,6 +49,17 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
   const { convention, model, provider } = launch;
   const direct = launch.mode === "direct";
   switch (convention) {
+    case "gemini":
+      if (direct) throw new Error("Gemini detection requires the shared shell harness");
+      env.GH_AW_PROMPT = promptFile;
+      if (model) env.GEMINI_MODEL = model;
+      args.push(`gemini --yolo --skip-trust --output-format stream-json --prompt "$(cat ${quote(promptFile)})"`);
+      return args;
+    case "agy":
+      if (direct) throw new Error("Agy detection requires its verified harness");
+      env.GH_AW_PROMPT = promptFile;
+      if (model) env.GH_AW_AGY_MODEL = model;
+      return args;
     case "pi":
       if (direct) throw new Error("Pi detection requires its SDK adapter");
       env.GH_AW_PROMPT = promptFile;
@@ -147,11 +159,12 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
     const env = { ...process.env, ...launch.env };
     const workspace = path.join(dir, "workspace");
     fs.mkdirSync(workspace, { mode: 0o700 });
-    if (launch.convention === "imported") {
+    if (["imported", "gemini", "agy"].includes(launch.convention)) {
       stageConfigFiles(launch.configFiles, workspace);
       launch = { ...launch, cwd: workspace };
       env.GITHUB_WORKSPACE = workspace;
       env.GH_AW_ENGINE_CWD = workspace;
+      if (launch.convention !== "imported") prepareGoogleDetector(launch.convention, env, workspace);
     }
     if (launch.convention === "claude" && launch.mode !== "direct") {
       const settings = (env.GH_AW_CLAUDE_SETTINGS || "").trim();

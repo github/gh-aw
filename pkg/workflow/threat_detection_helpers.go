@@ -170,10 +170,10 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 		auth := *data.EngineConfig.Auth
 		d.EngineConfig.Auth = &auth
 	}
-	// Keep the standard Copilot CLI for detection, even if the primary agent
+	// Keep the standard CLI for detection, even if the primary agent
 	// runs a custom command.
-	if engineID == "copilot" && d.EngineConfig.Command != "" {
-		threatLog.Printf("Ignoring custom Copilot command for detection; using the standard Copilot CLI")
+	if (engineID == "copilot" || engineID == "gemini") && d.EngineConfig.Command != "" {
+		threatLog.Printf("Ignoring custom %s command for detection; using the standard CLI", engineID)
 		d.EngineConfig.Command = ""
 	}
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.Model != "" {
@@ -187,6 +187,10 @@ func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *Wor
 	}
 	if engineID == "pi" {
 		configurePiDetection(d, data)
+	}
+	if engineID == "gemini" {
+		d.Tools = map[string]any{"bash": []any{"threat_detection_result"}, "edit": map[string]any{}}
+		d.EngineConfig.Env["GH_AW_GEMINI_BASE_CONFIG"] = NewGeminiEngine().geminiBaseConfigJSON(d)
 	}
 	if !isThreatDetectionCapableEngineID(engineID) {
 		home := path.Join(constants.GhAwRootDir, "agent", engineID+"-python-home")
@@ -223,7 +227,7 @@ func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
 	limit := defaultThreatDetectionMaxTurns
 	if maxTurns != nil && *maxTurns > 0 {
 		limit = *maxTurns
-	} else if isThreatDetectionCapableEngineID(engineID) && engineID != "pi" {
+	} else if slices.Contains(declarableDetectionEngineIDs, engineID) {
 		// Preserve the built-in proxy default unless a turn limit was requested.
 		return
 	}
@@ -343,7 +347,7 @@ func engineCoreSecretVarNames(engineID string) []string {
 		return []string{"ANTHROPIC_API_KEY"}
 	case "codex":
 		return []string{"OPENAI_API_KEY", "CODEX_API_KEY", "COPILOT_GITHUB_TOKEN"}
-	case "gemini":
+	case "gemini", "agy":
 		return []string{"GEMINI_API_KEY"}
 	case "pi":
 		return NewPiEngine().GetSupportedEnvVarKeys()
@@ -417,6 +421,11 @@ func defaultDetectionModel(engine CodingAgentEngine, catalogDisabled bool) strin
 }
 
 func builtinDetectionModel(engine CodingAgentEngine, catalogDisabled bool) string {
+	if engine.GetID() == "gemini" {
+		// Gemini's shared shell harness uses the CLI's native default, not the
+		// model-alias resolver used by the other bundled harnesses.
+		return ""
+	}
 	if imported, ok := engine.(*BehaviorDefinedEngine); ok && !isThreatDetectionCapableEngineID(engine.GetID()) && imported.GetDefaultDetectionModel() != "" {
 		return imported.GetDefaultDetectionModel()
 	}
@@ -437,6 +446,8 @@ func catalogFreeDefaultModel(engineID string) string {
 		return constants.CopilotBYOKDefaultModel
 	case string(constants.ClaudeEngine):
 		return constants.SonnetDefaultModel
+	case string(constants.AgyEngine):
+		return constants.AgyDefaultModel
 	default:
 		return ""
 	}

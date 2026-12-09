@@ -101,7 +101,6 @@ func TestDependabotDetectionEngineDependencies(t *testing.T) {
 	data.EngineConfig = &EngineConfig{ID: "pi", Version: "4.0.0"}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@earendil-works/pi-coding-agent", Version: "4.0.0"},
-		{Name: "@github/copilot", Version: string(constants.DefaultCopilotVersion)},
 	}, c.collectNpmDependencies([]*WorkflowData{data}))
 }
 

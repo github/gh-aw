@@ -125,7 +125,7 @@ func computeGeminiShellTools(bashConfig any) []string {
 //     may have been written by convert_gateway_config_gemini.sh with MCP server
 //     configuration. The merge preserves the MCP server config while adding
 //     the context and tools settings.
-func (e *GeminiEngine) generateGeminiSettingsStep(workflowData *WorkflowData) GitHubActionStep {
+func (e *GeminiEngine) geminiBaseConfigJSON(workflowData *WorkflowData) string {
 	geminiToolsLog.Printf("Generating Gemini settings step for: %s", workflowData.Name)
 
 	tools := withMountedCLIShellCommandsInRestrictedBash(workflowData)
@@ -155,6 +155,12 @@ func (e *GeminiEngine) generateGeminiSettingsStep(workflowData *WorkflowData) Gi
 		configJSON = []byte(`{"context":{"includeDirectories":["/tmp/"]},"tools":{"core":[]}}`)
 	}
 
+	return string(configJSON)
+}
+
+func (e *GeminiEngine) generateGeminiSettingsStep(workflowData *WorkflowData) GitHubActionStep {
+	configJSON := e.geminiBaseConfigJSON(workflowData)
+
 	// Generate a shell script that:
 	// - Creates the .gemini directory if needed
 	// - Merges settings into an existing settings.json (from MCP gateway setup), or
@@ -180,7 +186,7 @@ fi`
 		"      - name: Write Gemini Config",
 	}
 	env := map[string]string{
-		"GH_AW_GEMINI_BASE_CONFIG": string(configJSON),
+		"GH_AW_GEMINI_BASE_CONFIG": configJSON,
 	}
 	stepLines = FormatStepWithCommandAndEnv(stepLines, command, env)
 	return GitHubActionStep(stepLines)

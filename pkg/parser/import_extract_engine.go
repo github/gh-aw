@@ -80,7 +80,7 @@ func (acc *importAccumulator) extractDetectionPrerequisites(fm map[string]any) e
 		return nil
 	}
 	id, ok := engine["id"].(string)
-	if !ok || id == "" || engine["detection-engine"] != id || engine["behaviors"] == nil {
+	if !ok || id == "" || engine["behaviors"] == nil {
 		return nil
 	}
 	steps, err := extractYAMLFieldFromMap(fm, "pre-agent-steps")
