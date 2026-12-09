@@ -8,7 +8,7 @@ const { CATEGORIES } = require("./threat_report_result.cjs");
 const { supervise } = require("./threat_supervision.cjs");
 
 function quote(value) {
-  return "'" + value.replaceAll("'", "'\\''") + "'";
+  return "'" + value.replaceAll("'", "'\"'\"'") + "'";
 }
 
 function provisionTool(dir, sink, eligibility, env) {
@@ -172,6 +172,9 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
       provisionTool(dir, sink, eligibility, env);
       if (launch.convention !== "imported") env.THREAT_DETECTION_RESULT_FILE = sink;
       prompt = `Host-provided reasons file (literal path, JSON-encoded): ${JSON.stringify(env.THREAT_DETECTION_REASONS_FILE)}\n\n${prompt}`;
+      if (launch.convention === "pi") {
+        prompt = `For --reasons-file, use this literal shell argument: ${quote(env.THREAT_DETECTION_REASONS_FILE)}\n\n${prompt}`;
+      }
       if (["claude", "codex", "pi"].includes(launch.convention)) {
         launch = { ...launch, cwd: path.dirname(sink) };
         env.GITHUB_WORKSPACE = path.dirname(sink);

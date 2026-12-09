@@ -1,8 +1,12 @@
 package workflow
 
 import (
+	"encoding/json"
+	"fmt"
 	"maps"
 	"strconv"
+
+	"github.com/github/gh-aw/pkg/jsonutil"
 )
 
 // Use the same provider selection and proxy profile as the main Pi job. The
@@ -13,7 +17,7 @@ func configurePiDetection(data, source *WorkflowData) {
 	}
 	data.EngineConfig.Command = ""
 	data.EngineConfig.Driver = ""
-	data.EngineConfig.Config = ""
+	data.EngineConfig.Config = piDetectionModelConfig(data.EngineConfig.Config)
 	data.EngineConfig.Args = nil
 	data.EngineConfig.Extensions = nil
 	data.EngineConfig.Bare = true
@@ -24,5 +28,28 @@ func configurePiDetection(data, source *WorkflowData) {
 	env["GH_AW_LLM_PROVIDER"] = piReflectProviderName(backend)
 	env["GH_AW_PI_GATEWAY_SECRET_ENV"] = resolvePiGatewaySecretEnvVar(profile, backend, data)
 	env["GH_AW_PI_GATEWAY_FALLBACK_PORT"] = strconv.Itoa(profile.gatewayPort)
+	if data.EngineConfig.ContextWindow > 0 {
+		env["GH_AW_PI_CONTEXT_WINDOW"] = strconv.Itoa(data.EngineConfig.ContextWindow)
+	} else {
+		delete(env, "GH_AW_PI_CONTEXT_WINDOW")
+	}
 	data.Tools = map[string]any{"bash": []any{"threat_detection_result"}}
+}
+
+// Retain provider metadata, but never inherit task settings, MCPs or sessions.
+func piDetectionModelConfig(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	var config struct {
+		Model json.RawMessage `json:"model,omitempty"`
+	}
+	if err := jsonutil.UnmarshalString(raw, &config); err != nil {
+		panic(fmt.Sprintf("BUG: invalid validated Pi configuration: %v", err))
+	}
+	encoded, err := json.Marshal(config)
+	if err != nil {
+		panic(fmt.Sprintf("BUG: cannot encode Pi detector configuration: %v", err))
+	}
+	return string(encoded)
 }

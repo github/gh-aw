@@ -39,6 +39,8 @@ safe-outputs:
       id: pi
       model-provider: openai
       model-catalog: false
+      context-window: 64000
+      config: '{"model":{"api":"openai-completions","maxTokens":8192},"session":{"enabled":true,"resume":"stale"}}'
 ---
 Inspect the repository.
 `)
@@ -53,11 +55,16 @@ Inspect the repository.
 	require.Contains(t, detection, "Validate and publish detector candidate")
 	require.Contains(t, detection, "--candidate")
 	require.Contains(t, detection, "GH_AW_PI_GATEWAY_FALLBACK_PORT:")
+	require.Contains(t, detection, "GH_AW_PI_CONTEXT_WINDOW: 64000")
+	require.Contains(t, detection, `"api":"openai-completions"`)
+	require.Contains(t, detection, `"maxTokens":8192`)
+	require.NotContains(t, detection, `"resume":"stale"`)
+	require.Contains(t, detection, `--mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro"`)
 }
 
 func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	data := &WorkflowData{AI: "pi", Model: "openrouter/vendor/model", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI,
-		Command: "custom-pi", Driver: "custom-driver.cjs", Config: "session: true",
+		Command: "custom-pi", Driver: "custom-driver.cjs", Config: `{"model":{"api":"openai-completions"},"session":{"enabled":true}}`,
 		Env: map[string]string{"CODEX_API_KEY": "secret", "OPENAI_BASE_URL": "https://openrouter.ai/api/v1"}},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
@@ -69,7 +76,7 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	require.Equal(t, defaultThreatDetectionMaxTurns, detector.EngineConfig.MaxRuns)
 	require.Empty(t, detector.EngineConfig.Command)
 	require.Empty(t, detector.EngineConfig.Driver)
-	require.Empty(t, detector.EngineConfig.Config)
+	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, detector.EngineConfig.Config)
 	require.True(t, detector.EngineConfig.Bare)
 	require.Equal(t, "custom-pi", data.EngineConfig.Command)
 	require.NotContains(t, data.EngineConfig.Env, "GH_AW_PI_GATEWAY_SECRET_ENV")
@@ -82,4 +89,24 @@ func TestPiDetectionPreservesProviderAndBoundsCalls(t *testing.T) {
 	require.Contains(t, content, "GH_AW_PI_MODEL: openrouter/vendor/model")
 	require.NotContains(t, content, "secrets.COPILOT_GITHUB_TOKEN")
 	require.NotContains(t, data.EngineConfig.Env, "GH_AW_PI_GATEWAY_SECRET_ENV", "cross-engine overrides must not mutate the source")
+}
+
+func TestPiDetectionARCWorkspaceReadOnly(t *testing.T) {
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+runs-on: arc-scale-set
+runner:
+  topology: arc-dind
+engine: pi
+safe-outputs:
+  noop:
+  threat-detection:
+    engine: pi
+---
+Inspect the repository.
+`)
+	detection := extractJobSection(lock, "detection")
+	require.Contains(t, detection, `--mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro"`)
+	require.NotContains(t, detection, `--mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:rw"`)
+	require.Contains(t, extractJobSection(lock, "agent"), `--mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:rw"`, "main Pi workspace remains writable")
 }

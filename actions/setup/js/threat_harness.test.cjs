@@ -81,6 +81,33 @@ posixTest.each(["copilot", "claude", "codex", "pi"])("uses resolved argv with th
   expect(JSON.parse(fs.readFileSync(sink)).reasons).toEqual(["literal ' $(not-run)"]);
 });
 
+posixTest("lets Pi submit findings using the literal reasons argument in its prompt", async () => {
+  const policyPath = path.join(import.meta.dirname, "pi_tool_policy.cjs");
+  const opts = fixture(
+    `
+    const prompt = fs.readFileSync(env.GH_AW_PROMPT, "utf8");
+    const literal = prompt.split("\\n")[0].split("literal shell argument: ")[1];
+    const command = "threat_detection_result --prompt-injection=false --secret-leak=true --malicious-patch=false --reasons-file " + literal;
+    const { isPiBashAllowed } = require(${JSON.stringify(policyPath)});
+    if (!isPiBashAllowed(command, ["threat_detection_result"])) throw new Error("Prompt supplied a disallowed command");
+    fs.writeFileSync(env.THREAT_DETECTION_REASONS_FILE, JSON.stringify(["Secret found in artifact"]));
+    require("node:child_process").execSync(command, { env });
+    fs.writeFileSync(env.CAPTURE, prompt);
+  `,
+    "pi",
+    { prompt: require("./threat_assessment_prompt.json").join("\n") }
+  );
+  // Exercise quoting without granting variable or command expansion.
+  const privateDir = path.join(dir, "Pi's output $literal");
+  fs.mkdirSync(privateDir);
+  opts.sink = path.join(privateDir, "result.json");
+  const result = await runHarness(opts);
+  expect(result.error).toBeNull();
+  expect(result.exitCode).toBe(0);
+  expect(fs.readFileSync(capture, "utf8")).not.toContain('"$THREAT_DETECTION_REASONS_FILE"');
+  expect(JSON.parse(fs.readFileSync(opts.sink, "utf8")).reasons).toEqual(["Secret found in artifact"]);
+});
+
 posixTest("uses the shell reporting shim with the staged AWF Codex policy", async () => {
   const opts = fixture(
     `
