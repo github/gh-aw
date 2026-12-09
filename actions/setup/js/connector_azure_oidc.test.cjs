@@ -82,10 +82,23 @@ describe("trusted connector Entra exchange", () => {
     ["non-UUID agent", { GH_AW_AZURE_AGENT_ID: "not-a-uuid" }],
     ["agent equal to blueprint client", { GH_AW_AZURE_AGENT_ID: env.GH_AW_AZURE_CLIENT_ID.toUpperCase() }],
     ["sovereign cloud", { GH_AW_AZURE_AGENT_ID: "00000000-0000-0000-0000-0000000000a1", GH_AW_AZURE_CLOUD: "usgovernment" }],
+    ["agent resolved equal to an opposite-tier identity", { GH_AW_AZURE_AGENT_ID: "00000000-0000-0000-0000-0000000000a1", GH_AW_AZURE_PEER_IDS: "00000000-0000-0000-0000-0000000000B9, 00000000-0000-0000-0000-0000000000A1" }],
+    ["blueprint resolved equal to an opposite-tier identity", { GH_AW_AZURE_AGENT_ID: "00000000-0000-0000-0000-0000000000a1", GH_AW_AZURE_PEER_IDS: env.GH_AW_AZURE_CLIENT_ID }],
+    ["oversized peer list", { GH_AW_AZURE_PEER_IDS: "x".repeat(16385) }],
   ])("rejects %s before minting", (_name, extra) => {
     const fetchImpl = vi.fn();
     expect(() => tokenSource({ ...env, ...extra }, fetchImpl)).toThrow(/^Connector Azure credential unavailable;/);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("mints when distinct or unresolved peer identities are configured", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(json({ value: "assertion-fixture" }))
+      .mockResolvedValueOnce(json({ token_type: "Bearer", access_token: "blueprint-t1", expires_in: 3900 }))
+      .mockResolvedValueOnce(json(granted("agent")));
+    const get = tokenSource({ ...env, GH_AW_AZURE_AGENT_ID: "00000000-0000-0000-0000-0000000000a1", GH_AW_AZURE_PEER_IDS: "00000000-0000-0000-0000-0000000000b9,,00000000-0000-0000-0000-0000000000b8" }, fetchImpl);
+    expect(await get()).toBe("access-agent");
   });
 
   it("fails closed without leaking diagnostics when the blueprint hop is refused", async () => {

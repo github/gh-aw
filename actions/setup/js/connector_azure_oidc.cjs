@@ -38,6 +38,18 @@ function tokenSource(env, fetchImpl = globalThis.fetch, now = Date.now, debug = 
   if (!bounded(tenant) || !uuid.test(tenant) || !bounded(client) || !uuid.test(client) || !Object.hasOwn(hosts, cloud) || !validBearer(requestToken)) throw failure();
   if (!bounded(scope) || !resourceScope.test(scope) || !bounded(audience)) throw failure();
   if (agent && (!bounded(agent) || !uuid.test(agent) || agent.toLowerCase() === client.toLowerCase() || cloud !== "public")) throw failure();
+  // Resolved identities of the opposite reader/writer tier. The compiler can
+  // only compare expressions, so enforce tier separation on runtime values.
+  const peers = env.GH_AW_AZURE_PEER_IDS || "";
+  if (peers.length > 16384) throw failure();
+  const self = [client, agent].filter(Boolean).map(id => id.toLowerCase());
+  if (
+    peers
+      .split(",")
+      .map(id => id.trim().toLowerCase())
+      .some(id => id && self.includes(id))
+  )
+    throw failure();
   let oidc;
   try {
     oidc = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
@@ -107,6 +119,7 @@ async function start(env) {
       "GH_AW_AZURE_CLOUD",
       "GH_AW_AZURE_AGENT_ID",
       "GH_AW_AZURE_AGENT_ID_REQUIRED",
+      "GH_AW_AZURE_PEER_IDS",
     ],
     true
   );

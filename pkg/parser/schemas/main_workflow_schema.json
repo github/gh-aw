@@ -15365,7 +15365,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 2048,
-          "pattern": "\\S"
+          "pattern": "^(?:[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|\\$\\{\\{\\s*vars\\.[A-Za-z_][A-Za-z0-9_]*\\s*\\}\\})$"
         }
       }
     },

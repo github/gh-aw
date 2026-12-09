@@ -525,10 +525,36 @@ func TestConnectorAzureBrokerAgentID(t *testing.T) {
 		require.Equal(t, 2, strings.Count(output, "GH_AW_AZURE_AGENT_ID:"))
 	})
 
+	t.Run("each broker receives the opposite tier identities for runtime separation", func(t *testing.T) {
+		output, err := compile(t, map[string]map[string]string{
+			"reader": {"azure-agent-id": "${{ vars.reader_AGENT_ID }}"},
+			"writer": {"azure-agent-id": "${{ vars.writer_AGENT_ID }}"},
+		})
+		require.NoError(t, err)
+		var workflow struct {
+			Jobs map[string]struct{ Steps []map[string]any }
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(output), &workflow))
+		peers := map[string]string{}
+		for jobID, job := range workflow.Jobs {
+			for _, step := range job.Steps {
+				if run, _ := step["run"].(string); strings.HasSuffix(strings.TrimSpace(run), "connector_azure_oidc.cjs\" start") {
+					env, _ := step["env"].(map[string]any)
+					peers[jobID], _ = env["GH_AW_AZURE_PEER_IDS"].(string)
+				}
+			}
+		}
+		require.Equal(t, map[string]string{
+			"agent":        "${{ vars.writer_AGENT_ID }},${{ vars.writer_ID }}",
+			"safe_outputs": "${{ vars.reader_AGENT_ID }},${{ vars.reader_ID }}",
+		}, peers)
+	})
+
 	t.Run("omitted agent identity leaves output unchanged", func(t *testing.T) {
 		output, err := compile(t, nil)
 		require.NoError(t, err)
 		require.NotContains(t, output, "GH_AW_AZURE_AGENT_ID")
+		require.NotContains(t, output, "GH_AW_AZURE_PEER_IDS")
 	})
 
 	for _, tc := range []struct {
@@ -536,11 +562,11 @@ func TestConnectorAzureBrokerAgentID(t *testing.T) {
 		reader map[string]string
 		err    string
 	}{
-		{"expression", map[string]string{"azure-agent-id": "${{ github.actor }}"}, "azure-agent-id must be a UUID"},
-		{"secret", map[string]string{"azure-agent-id": "${{ secrets.AGENT_ID }}"}, "azure-agent-id must be a UUID"},
-		{"embedded vars", map[string]string{"azure-agent-id": "x${{ vars.reader_AGENT_ID }}"}, "azure-agent-id must be a UUID"},
+		{"expression", map[string]string{"azure-agent-id": "${{ github.actor }}"}, "azure-agent-id"},
+		{"secret", map[string]string{"azure-agent-id": "${{ secrets.AGENT_ID }}"}, "azure-agent-id"},
+		{"embedded vars", map[string]string{"azure-agent-id": "x${{ vars.reader_AGENT_ID }}"}, "azure-agent-id"},
 		{"newline", map[string]string{"azure-agent-id": "${{ vars.reader_AGENT_ID }}\nGH_AW_AZURE_SCOPE: x"}, "azure-agent-id"},
-		{"quote", map[string]string{"azure-agent-id": "aaaaaaaa-1234-1234-1234-12345678901\""}, "azure-agent-id must be a UUID"},
+		{"quote", map[string]string{"azure-agent-id": "aaaaaaaa-1234-1234-1234-12345678901\""}, "azure-agent-id"},
 		{"same-as-blueprint", map[string]string{"azure-agent-id": "${{ vars.reader_ID }}"}, "distinct from azure-client-id"},
 		{"same-as-blueprint literal case", map[string]string{"azure-client-id": "AAAAAAAA-1234-1234-1234-123456789012", "azure-agent-id": "aaaaaaaa-1234-1234-1234-123456789012"}, "distinct from azure-client-id"},
 		{"usgovernment", map[string]string{"azure-agent-id": "aaaaaaaa-1234-1234-1234-123456789012", "azure-cloud": "usgovernment"}, "azure-cloud: public"},

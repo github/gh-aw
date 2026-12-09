@@ -470,7 +470,10 @@ The blueprint's federated credential is the trust boundary: any workflow its
 subject admits can request any agent identity under that blueprint. Use one
 blueprint per risk tier and restrict its subject to a GitHub environment.
 Readers and writers must not share an `azure-client-id` or an
-`azure-agent-id`, so read and write tiers need separate blueprints. Agent ID is public cloud only
+`azure-agent-id`, so read and write tiers need separate blueprints. The
+compiler rejects identical values, and each broker also refuses to start if its
+resolved client or agent ID matches one used by the opposite tier, so two `vars`
+holding the same ID still fail closed. Agent ID is public cloud only
 and is not supported for `phase: inference`.
 
 Never point a plain `azure-oidc` credential (without `azure-agent-id`) at a
