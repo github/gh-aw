@@ -674,6 +674,8 @@ func TestInlineDetectionUsesCopilotForPiWorkflows(t *testing.T) {
 
 	workflowContent := `---
 on: push
+features:
+  gh-aw-detection: false
 engine:
   id: pi
   model: copilot/gpt-5.4

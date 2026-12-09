@@ -184,10 +184,11 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
 }
 
-func TestEngineCooldownInheritedByCrossEngineDetection(t *testing.T) {
+func TestEngineCooldownInheritedByLegacyCrossEngineDetection(t *testing.T) {
 	days := 7
 	data := &WorkflowData{
-		AI: "pi",
+		AI:       "pi",
+		Features: map[string]any{"gh-aw-detection": false},
 		EngineConfig: &EngineConfig{
 			ID:          "pi",
 			LLMProvider: LLMProviderGitHub,
