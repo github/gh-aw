@@ -77,6 +77,11 @@ remain accepted integration-level gaps; see the evidence index below.
 
 ## Behavioral Coverage Map
 
+The P IDs in this map are local to this coverage map, not the numbered test
+names in other formal suites. In particular, map P8 is label-set computation;
+`TestFormalReplaceLabelP8_TitlePrefixGate` covers map P13, while the separate
+security suite's `TestFormalSec_P8_TokenScopeMinimum` covers RL-054.
+
 | Predicate / Invariant | Test Function | Description |
 |---|---|---|
 | P1 — GlobSemantics | `TestFormalGlobSemantics` | Star and char-class glob matching from fixture rl-001 |
