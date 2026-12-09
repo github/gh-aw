@@ -59,7 +59,7 @@ function claudeFailureEvidence(output) {
       if (record.is_api_error_message !== true && record.error == null) continue;
     } else if (record.type === "system" && record.error == null) continue;
     else if (record.type === "stream_event") {
-      if (record.event?.type !== "error") continue;
+      if (record.error == null && record.event?.type !== "error") continue;
     } else if (record.type !== "result" && record.type !== "system" && record.error == null) continue;
     if (record.type === "result") {
       const { result, permission_denials, ...metadata } = record;

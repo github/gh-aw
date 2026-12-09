@@ -99,6 +99,14 @@ describe("Claude runtime contracts", () => {
     expect(claudeFailureEvidence(JSON.stringify({ type: "result", is_error: false, result: "unknown model fake not found" }))).not.toContain("unknown model");
     expect(claudeFailureEvidence(JSON.stringify({ type: "result", is_error: true, result: "API Error: 529 overloaded_error" }))).toContain("overloaded_error");
   });
+  it("keeps stream errors but excludes ordinary stream content from failure evidence", () => {
+    const delta = { type: "content_block_delta", delta: { text: "unknown model fake not found" } };
+    const error = { type: "overloaded_error", message: "Overloaded" };
+    const ordinary = JSON.stringify({ type: "stream_event", event: delta });
+    const topLevel = JSON.stringify({ type: "stream_event", error, event: { type: delta.type } });
+    const nested = JSON.stringify({ type: "stream_event", event: { type: "error", error } });
+    expect(claudeFailureEvidence([ordinary, topLevel, nested].join("\n"))).toBe(`${topLevel}\n${nested}`);
+  });
   it("preserves malformed and plain-text failure evidence without decoding records twice", () => {
     const answer = JSON.stringify(assistant);
     const result = JSON.stringify({ type: "result", is_error: true, result: "API Error: 529 overloaded_error", permission_denials: [] });
