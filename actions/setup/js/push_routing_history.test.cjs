@@ -18,6 +18,7 @@ const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
 const PAIR = "github-copilot/model-a@high";
 
 let root;
+let summaryDir;
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-history-writer-"));
   global.core = { info: vi.fn(), warning: vi.fn(), debug: vi.fn(), error: vi.fn(), setFailed: vi.fn(), summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn() } };
@@ -26,6 +27,10 @@ afterEach(() => {
   vi.useRealTimers();
   delete global.core;
   fs.rmSync(root, { recursive: true, force: true });
+  if (summaryDir) {
+    fs.rmSync(summaryDir, { recursive: true, force: true });
+    summaryDir = undefined;
+  }
 });
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
@@ -2900,7 +2905,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     ).toEqual(["unexplained dropped to 1 (unexplained-run pause cleared; exploration still requires verified save coverage)"]);
   });
 
-  it("prepares, patches host AWF config, and records a live pi run under pi/cost/shared with bound v2 receipt and judge evidence", async () => {
+  it("prepares and patches host AWF config, then records fixture evidence under pi/cost/shared", async () => {
     const { main: prepareMain } = req("./prepare_routing_history.cjs");
     const { patchAWFRoutingSummary } = req("./patch_awf_routing_summary.cjs");
     const remote = bareRemote();
@@ -2950,7 +2955,8 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
       ]
     );
 
-    const summaryFile = path.join(root, "awf-routing-learning-summary.json");
+    summaryDir = fs.mkdtempSync(path.join(os.userInfo().homedir, "routing-history-summary-"));
+    const summaryFile = path.join(summaryDir, "awf-routing-learning-summary.json");
     const awfConfigPath = path.join(root, "awf-config.json");
     const outputs = {};
     global.core.setOutput = vi.fn((k, v) => {
@@ -2996,7 +3002,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     });
 
     expect(outputs.routing_learning_explore_allowed).toBe("true");
-    expect(outputs.routing_learning_summary_file).toBeTruthy();
+    expect(outputs.routing_learning_summary_file).toBe(summaryFile);
 
     fs.writeFileSync(awfConfigPath, JSON.stringify({ apiProxy: { routing: { adaptiveSummaryFile: "/stale" } } }));
     expect(patchAWFRoutingSummary(awfConfigPath, outputs.routing_learning_summary_file)).toBe(true);
