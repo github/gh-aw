@@ -60,6 +60,10 @@ boundary.
 adapter also defines the `Error` method on its typed response error and the
 `RoundTrip` transport method used to perform one bounded HTTP exchange.
 
+## Dependencies
+
+The internal dependency is `pkg/logger`.
+
 ## Tests
 
 Run `go test ./pkg/connectors -count=1` to exercise the runtime package.

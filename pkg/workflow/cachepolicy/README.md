@@ -2,6 +2,10 @@
 
 > GitHub Actions event sets used to distinguish cache writers from read-only triggers.
 
+## Dependencies
+
+This package has no internal `pkg/` dependencies.
+
 ## Public API
 
 | Function | Description |

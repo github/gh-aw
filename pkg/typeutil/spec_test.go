@@ -4,6 +4,7 @@ package typeutil
 
 import (
 	"math"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -46,6 +47,14 @@ func TestSpec_PublicAPI_ParseIntValue(t *testing.T) {
 			wantValue: 10,
 			wantOK:    true,
 		},
+		{name: "positive fraction truncates toward zero", input: 2.9, wantValue: 2, wantOK: true},
+		{name: "negative fraction truncates toward zero", input: -2.9, wantValue: -2, wantOK: true},
+		{name: "NaN rejected", input: math.NaN()},
+		{name: "positive infinity rejected", input: math.Inf(1)},
+		{name: "negative infinity rejected", input: math.Inf(-1)},
+		{name: "float at upper bound rejected", input: math.Ldexp(1, strconv.IntSize-1)},
+		{name: "float below lower bound rejected", input: math.Nextafter(-math.Ldexp(1, strconv.IntSize-1), math.Inf(-1))},
+		{name: "uint64 overflow rejected", input: uint64(math.MaxUint64)},
 		{
 			name:      "string input returns (0, false)",
 			input:     "42",

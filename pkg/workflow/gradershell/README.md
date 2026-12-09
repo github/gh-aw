@@ -2,6 +2,10 @@
 
 > Shared Bash AST helpers for run-step sanitization.
 
+## Dependencies
+
+This package has no internal `pkg/` dependencies.
+
 ## Public API
 
 | Symbol | Description |

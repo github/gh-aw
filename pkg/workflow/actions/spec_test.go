@@ -450,7 +450,3 @@ func TestSpec_Types_ExpressionNodes(t *testing.T) {
 		})
 	}
 }
-
-// SPEC_MISMATCH: README.md / Public API documents Visit as an expression
-// traversal API, but the package has no exported Visit declaration. An external
-// behavioral test cannot call that documented API until the mismatch is resolved.
