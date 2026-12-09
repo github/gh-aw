@@ -131,8 +131,8 @@ review comments, and trusted workflow instructions. Query prior events with
 After each completed in-scope review, call `ledger_append` with
 `ledger: review-history`, `operation: append`, and a `value` object containing the
 current `head_sha`, outcome (`findings`, `no_findings`, or `incomplete`), and
-integer `finding_count`. Omit `key`, `record`, and all other operation fields.
-Do not store finding text or raw PR content, and do not claim the event is durable
+integer `finding_count`. Omit all other operation fields.
+Do not send `key` or `record` or store finding text or raw PR content, and do not claim the event is durable
 until trusted persistence succeeds.
 
 ## Review Process
