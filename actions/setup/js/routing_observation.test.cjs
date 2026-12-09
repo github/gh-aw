@@ -7,6 +7,7 @@ import { validateSession } from "./scripts/validate_session.cjs";
 
 const req = require;
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict } = req("./routing_observation.cjs");
+const { sessionEvidence } = req("./routing_evidence.cjs");
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
@@ -82,7 +83,8 @@ describe("routedRun", () => {
     expect(assess([{ ...selected, request_id: undefined }])).toBe("unknown");
     expect(assess([{ ...selected, requested_effort: "low" }])).toBe("unknown");
     expect(assess([], [{ request_id: "main", model: "anthropic/claude-haiku-5.5", provider: "anthropic", status: 200 }])).toBe("match");
-    expect(assess([], [{ request_id: "main", model: "claude-haiku-4.5", provider: "anthropic", status: 200 }])).toBe("unknown");
+    expect(assess([], [{ request_id: "main", model: "claude-haiku-5-5", provider: "anthropic", status: 200 }])).toBe("match");
+    expect(assess([], [{ request_id: "main", model: "claude-haiku-5-5", provider: "openai", status: 200 }])).toBe("unknown");
     expect(assess([], [{ request_id: "main", model_fallback: { model: "claude-haiku-4.5" }, status: 200 }])).toBe("unknown");
     expect(
       routedRun({
@@ -91,19 +93,28 @@ describe("routedRun", () => {
         subAgentModels: declared,
       }).pair
     ).toBe("unknown");
+    expect(
+      routedRun({
+        routing: [selection, { ...selected, modelFallback: {}, outcome: "completed", status: 200 }],
+        tokenUsage: [],
+        subAgentModels: declared,
+      }).pair
+    ).toBe("unknown");
   });
 
   it.each([
-    ["gpt-5.4-mini", "github-copilot/gpt-5.4-mini-2026-03-17", "match"],
-    ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "match"],
-    ["gpt-5.4-mini-2026-03-17", "gpt-5.4-mini-2026-04-01", "unknown"],
-    ["tenant-a/model-x", "tenant-b/model-x", "unknown"],
-  ])("compares requested %s with served %s without dropping snapshot or namespace identity", (requested, served, pair) => {
+    ["anthropic", "claude-sonnet-5.5", "claude-sonnet-5-5"],
+    ["anthropic", "claude-haiku-5.5", "claude-haiku-5-5"],
+    ["copilot", "gpt-5.4-mini", "github-copilot/gpt-5.4-mini-2026-03-17"],
+    ["anthropic", "claude-haiku-4-5", "claude-haiku-4-5-20251001"],
+  ])("trusts AWF as_selected on %s when requested %s echoes as %s without model_fallback", (provider, requested, served) => {
     const routing = [
-      { stage: "selection", wire_model: requested },
-      { stage: "request", request_id: "r1", routed: "as_selected", provider: "copilot", requested_model: requested },
+      { stage: "selection", provider, wire_model: requested },
+      { stage: "request", request_id: "r1", routed: "as_selected", provider, requested_model: requested },
     ];
-    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider: "copilot", model: served }] }).pair).toBe(pair);
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider, model: served }] }).pair).toBe("match");
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider: provider === "anthropic" ? "openai" : "anthropic", model: served }] }).pair).toBe("unknown");
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider, model: served, model_fallback: { model: "fallback-model", reason: "model_not_supported" } }] }).pair).toBe("unknown");
   });
 });
 
@@ -482,6 +493,68 @@ describe("routing.observation in the unified session", () => {
     const root = prepare(fixtures.runDir(unrouted.id));
     fs.writeFileSync(path.join(root, "agent-session.jsonl"), JSON.stringify({ type: "routing.observation", data: { outcome: "success" } }) + "\n");
     expect(verdicts(collect(root))).toEqual([]);
+  });
+
+  it("handles Claude dot-vs-hyphen echoed names and preserves model_fallback end-to-end through aw_session.jsonl", () => {
+    const writeRun = ({ routeExtra = {}, usageExtra = {} } = {}) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-claude-session-"));
+      roots.push(root);
+      const proxyDir = path.join(root, PROXY_LOGS);
+      fs.mkdirSync(proxyDir, { recursive: true });
+      fs.writeFileSync(path.join(root, "agent_output.json"), JSON.stringify({ items: [{ type: "create_issue" }], errors: [] }));
+      fs.writeFileSync(
+        path.join(proxyDir, "adaptive-selection.jsonl"),
+        JSON.stringify({ v: 2, event: "adaptive_selection", workflow: "triage", run: { id: "1", attempt: 1 }, mode: "live", scope: "claude/cost/shared", role: "test", explore_allowed: true, selected: "anthropic/claude-haiku-5.5@xhigh" }) +
+          "\n"
+      );
+      fs.writeFileSync(
+        path.join(proxyDir, "model-routing.jsonl"),
+        [
+          { event: "model_routing", stage: "selection", provider: "anthropic", selected_provider: "anthropic", wire_model: "claude-haiku-5.5", selected_effort: "xhigh" },
+          { event: "model_routing", stage: "request", request_id: "r1", provider: "anthropic", requested_model: "claude-haiku-5.5", requested_effort: "xhigh", routed: "as_selected", outcome: "completed", status: 200, ...routeExtra },
+        ]
+          .map(row => JSON.stringify(row))
+          .join("\n") + "\n"
+      );
+      fs.writeFileSync(
+        path.join(proxyDir, "token-usage.jsonl"),
+        JSON.stringify({
+          event: "token_usage",
+          request_id: "r1",
+          provider: "anthropic",
+          model: "claude-haiku-5-5",
+          status: 200,
+          input_tokens: 1200,
+          cache_read_tokens: 400,
+          cache_write_tokens: 50,
+          output_tokens: 180,
+          ai_credits_this_response: 1.25,
+          ...usageExtra,
+        }) + "\n"
+      );
+      const outputPath = path.join(root, "usage/aw_session.jsonl");
+      writeUnifiedSession({ rootDir: root, outputPath, warn: () => {}, dailyAIC: {}, admission: {}, jobDurations: {}, jobResults: jobResults("success"), routingObservation: true });
+      const content = fs.readFileSync(outputPath, "utf8");
+      const events = [...readJsonlFile(outputPath, { strict: true })];
+      expect(validateSession(content)).toBe(events.length);
+      return { events, evidence: sessionEvidence(events, undefined, () => {}) };
+    };
+
+    const clean = writeRun();
+    expect(clean.evidence).toMatchObject({
+      observation: { outcome: "success" },
+      pair: "anthropic/claude-haiku-5.5@xhigh",
+      servedSelected: true,
+      cost: { credits: 1.25, model_credits: 1.25, tokens: [1200, 400, 50, 180, null] },
+    });
+
+    const fallback = { requested_model: "claude-haiku-5.5", from_model: "claude-haiku-5.5", model: "claude-haiku-4.5", provider: "anthropic", reason: "model_not_supported" };
+    for (const variant of [{ routeExtra: { model_fallback: fallback } }, { usageExtra: { model_fallback: fallback } }]) {
+      const recovered = writeRun(variant);
+      expect(recovered.evidence.observation).toEqual(skip("unknown_evidence"));
+      expect(recovered.evidence.cost).toEqual({ credits: 1.25, model_credits: null, tokens: null });
+      expect(recovered.evidence.servedSelected).toBeUndefined();
+    }
   });
 
   describe("agent-output-fallback parity with the full agent artifact", () => {

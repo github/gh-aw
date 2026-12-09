@@ -3,7 +3,7 @@
 
 const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
-const { attributeRequest, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
+const { attributeRequest, hasModelFallback, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS } = require("./routing_firewall_paths.cjs");
 const { isRecord } = require("./routing_history_contract.cjs");
 
@@ -59,7 +59,7 @@ function servedPrimaryEvidence(routes, usage, subAgentModels) {
     const { requestId, status, purpose } = record;
     if (typeof requestId !== "string" || !requestId || purpose === CLASSIFIER_PURPOSE) continue;
     const route = routes.get(requestId);
-    if (!route) continue;
+    if (!route || route.purpose === CLASSIFIER_PURPOSE) continue;
     const successful = typeof status !== "number" || (status >= 200 && status < 300);
     served.set(requestId, served.get(requestId) !== false && successful && !usageConflictsWithRequest(route, record));
   }
@@ -176,6 +176,7 @@ function sessionEvidence(events, subAgentModels, warn) {
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
   const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, subAgentModels);
+  const { cost, selectedConflict } = runCost(usage, routes, routing);
   const answers = routingJudgeAnswers(events);
   // Keep the failure verdict when the judge has already excused it as environmental.
   if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
@@ -194,9 +195,9 @@ function sessionEvidence(events, subAgentModels, warn) {
   return {
     observation,
     pair,
-    cost: runCost(usage, routes, routing),
+    cost,
     ...(actualPair ? { actualPair } : {}),
-    ...(receipt && servedSelected ? { servedSelected: true } : {}),
+    ...(receipt && servedSelected && !selectedConflict ? { servedSelected: true } : {}),
     ...(receipt ? { receipt } : {}),
     ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
     ...(selectionSource ? { selectionSource } : {}),
@@ -275,12 +276,12 @@ function runCost(usage, routes, routing) {
   let reasoning = 0;
   let requests = 0;
   let selected = 0;
-  let incompleteSelectedEvidence = false;
+  let selectedConflict = false;
   for (const record of usage) {
     const id = typeof record.requestId === "string" && record.requestId ? record.requestId : null;
     if (record.purpose === CLASSIFIER_PURPOSE || (id && classifier.has(id))) continue;
     const route = id ? routes.get(id) : null;
-    if (route?.routed === "as_selected" && usageConflictsWithRequest(route, record)) incompleteSelectedEvidence = true;
+    if (!route || (route.routed === "as_selected" && usageConflictsWithRequest(route, record))) selectedConflict = true;
     // Count each proxy request once, even when it appears in replicated logs.
     if (id && seen.has(id)) continue;
     if (id) seen.add(id);
@@ -302,20 +303,26 @@ function runCost(usage, routes, routing) {
     reasoning = reasoning === null || reasoned === null ? null : reasoning + reasoned;
   }
   let missingUsage = false;
+  let missingSelectedUsage = false;
   for (const route of routing) {
     const id = route.request_id;
     if (route.stage !== "request" || route.purpose === CLASSIFIER_PURPOSE || classifier.has(id)) continue;
     const missing = route.outcome === "completed" && !seen.has(id);
     if (missing) missingUsage = true;
-    if (route.routed === "as_selected" && (missing || !routes.get(id) || isRecord(route.model_fallback))) incompleteSelectedEvidence = true;
+    if (route.routed !== "as_selected") continue;
+    if (missing) missingSelectedUsage = true;
+    if (!routes.get(id) || hasModelFallback(route)) selectedConflict = true;
   }
-  const hasSelectedCost = selected > 0 && !incompleteSelectedEvidence;
+  const hasSelectedCost = selected > 0 && !selectedConflict && !missingSelectedUsage;
   const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
   const totalCredits = requests > 0 && !missingUsage ? round(credits) : null;
   return {
-    credits: totalCredits,
-    model_credits: totalCredits !== null && hasSelectedCost ? round(modelCredits) : null,
-    tokens: hasSelectedCost && tokens !== null ? [...tokens, reasoning] : null,
+    selectedConflict,
+    cost: {
+      credits: totalCredits,
+      model_credits: totalCredits !== null && hasSelectedCost ? round(modelCredits) : null,
+      tokens: hasSelectedCost && tokens !== null ? [...tokens, reasoning] : null,
+    },
   };
 }
 
