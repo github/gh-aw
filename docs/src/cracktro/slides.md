@@ -2176,7 +2176,7 @@ illustrative
 
 #### Summary
 
-Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N hours or minutes and weekly forms scatter too, while every N days and raw cron stay fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
+Fuzzy schedules such as daily hash each workflow to its own stable, off-peak time so runs never spike together; hourly, every N minutes, hours or days and weekly forms scatter too, while only a raw cron stays fixed; and the All You Can Eat pattern wakes often but skips while its last output is open, serving one item at a time as people consume them.
 
 #### Keywords
 

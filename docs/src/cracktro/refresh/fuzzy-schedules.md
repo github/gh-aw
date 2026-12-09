@@ -75,9 +75,9 @@ Syntax examples (`SYN`), each from one workflow's lock file; the hashed values c
 | `daily on weekdays` | `11 14 * * 1-5` |
 | `daily around 10:00` | `22 10 * * *` |
 | `weekly on monday` | `22 3 * * 1` |
-| `every 7 days` (fixed) | `0 0 */7 * *` |
+| `every 7 days` | `53 20 */7 * *` |
 
-Re-derive one: `f=$(grep -lE '^\s+(schedule|- cron):\s*"?<source>"?\s*$' .github/workflows/*.md | head -1); grep -oE 'cron: "[^"]+"' "${f%.md}.lock.yml" | head -1`. Which forms scatter is in `pkg/parser/schedule_parser.go` (`FUZZY:` prefixes); only `every N days` and raw cron compile without one.
+Re-derive one: `f=$(grep -lE '^\s+(schedule|- cron):\s*"?<source>"?\s*$' .github/workflows/*.md | head -1); grep -oE 'cron: "[^"]+"' "${f%.md}.lock.yml" | head -1`. Which forms scatter is in `pkg/parser/schedule_parser.go` (`FUZZY:` prefixes); day, week and month intervals compile to `FUZZY:DAILY_INTERVAL`/`FUZZY:MONTHLY_INTERVAL`, so only a raw cron compiles without one. A `SYN` row flagged fixed (fourth element `1`) draws struck through; use it only for a raw cron copied from a lock file.
 
 A non-zero `at_00_01` or `on_quarter_minutes` means the selection picked up a non-fuzzy source or the algorithm changed: check before publishing.
 
