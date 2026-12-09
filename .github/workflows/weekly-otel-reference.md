@@ -12,6 +12,7 @@ permissions:
 model: router/economy
 engine:
   id: pi
+  bare: true
   model-provider: github
 strict: true
 timeout-minutes: 30

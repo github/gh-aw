@@ -32,6 +32,7 @@ describe("create_prompt", () => {
   it.each([
     ["eager", "pi-bare-awf-docker", "{}"],
     ["lazy", "pi-bare-awf-docker", "{}"],
+    ["lazy", "", "{}"],
     ["lazy", "awf-docker-files", "{}"],
     ["lazy", "awf-docker-files", lazyFeaturesWithSafeOutputs],
     ["eager", "pi-bare-awf-docker", Buffer.from('{"xpia":true}').toString("base64")],
@@ -64,6 +65,13 @@ describe("create_prompt", () => {
     if (mode !== "eager" && mode !== "lazy") {
       expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("must resolve to eager or lazy"));
       expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","reason":"invalid_mode"}']]);
+      expect(core.setOutput).not.toHaveBeenCalled();
+      expect(fs.existsSync(prompt)).toBe(false);
+      return;
+    }
+    if (mode === "lazy" && isolation === "") {
+      expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Lazy system prompts require a supported managed engine"));
+      expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","mode":"lazy","reason":"unsupported_isolation"}']]);
       expect(core.setOutput).not.toHaveBeenCalled();
       expect(fs.existsSync(prompt)).toBe(false);
       return;

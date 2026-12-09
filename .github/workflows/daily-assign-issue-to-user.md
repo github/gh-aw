@@ -14,6 +14,7 @@ permissions:
   copilot-requests: write
 engine:
   id: pi
+  bare: true
   model-provider: github
 max-tool-denials: 3
 sandbox:

@@ -25,7 +25,7 @@ features:
   system-prompt: ${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}
 ```
 
-Set `AW_SYSTEM_PROMPT_MODE` to `lazy` for experimental runs. The mode is fixed at compilation, so changing the variable later does not change the lock file. Invalid literals fail compilation; other resolved values fail setup.
+With this expression, set `AW_SYSTEM_PROMPT_MODE` to `lazy` for experimental runs without recompiling. A literal fixes the mode at compilation. Invalid literals fail compilation; invalid expression results fail setup.
 
 Lazy mode is experimental and requires:
 
@@ -33,7 +33,7 @@ Lazy mode is experimental and requires:
 - **Pi:** the pinned bare CLI, with no custom setup, engine extensions, or external skills.
 - **Copilot, Claude, and Codex:** the managed default engine version, with file-reading tools enabled. Existing setup and imports are kept.
 
-Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature keep the legacy eager assembly path.
+Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Compilation rejects literal `lazy` for an incompatible Pi workflow. If an expression resolves to `lazy` without verified isolation, setup stops rather than falling back to eager mode. Workflows that omit the feature keep the legacy eager assembly path.
 
 Lazy mode supports inline `## agent:` and `## skill:` blocks, including those from runtime imports. Activation stages them apart from the verified AW guidance bundle. When `features.system-prompt` is set, inline skill names beginning with `aw-` are reserved.
 

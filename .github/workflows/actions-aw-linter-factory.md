@@ -13,6 +13,7 @@ permissions:
   copilot-requests: write
 engine:
   id: pi
+  bare: true
   model-provider: github
 model: copilot/mai-code-1.1-flash
 strict: true
