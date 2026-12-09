@@ -123,16 +123,6 @@ func collectLocalIncludeDependenciesAtRoot(content, rootSourceDir, currentSource
 	return nil
 }
 
-// copyIncludeDependenciesFromPackageWithForce copies include dependencies from package filesystem with force option
-func copyIncludeDependenciesFromPackageWithForce(dependencies []IncludeDependency, githubWorkflowsDir string, verbose bool, force bool, tracker *FileTracker) error {
-	root, err := os.OpenRoot(githubWorkflowsDir)
-	if err != nil {
-		return fmt.Errorf("failed to open workflow directory %s: %w", githubWorkflowsDir, err)
-	}
-	defer root.Close()
-	return copyIncludeDependenciesFromPackageWithForceAtRoot(dependencies, githubWorkflowsDir, root, verbose, force, tracker)
-}
-
 func copyIncludeDependenciesFromPackageWithForceAtRoot(dependencies []IncludeDependency, githubWorkflowsDir string, root *os.Root, verbose bool, force bool, tracker *FileTracker) error {
 	packagesLog.Printf("Copying %d include dependencies to %s (force=%t)", len(dependencies), githubWorkflowsDir, force)
 	normalizedDependencies := make([]IncludeDependency, len(dependencies))
