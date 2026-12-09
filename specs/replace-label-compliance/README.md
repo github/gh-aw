@@ -92,7 +92,7 @@ remain accepted integration-level gaps; see the evidence index below.
 | P12 — RequiredLabelsGate | `TestFormalRequiredLabelsGate` | All required labels present → proceed; missing → skip |
 | P13 — TitlePrefixGate | `TestFormalTitlePrefixGate` | Matching prefix → proceed; non-matching → skip |
 | P14 — AddDeduplication | `TestFormalAddDeduplication` | label_to_add appears exactly once in output |
-| P15 — HardErrorOnLabelMutationFail | `TestFormalHardErrorOnRESTFail` | Mutation failure yields success=false, non-nil error |
+| P15 — HardErrorOnPreWriteReadFail | `actions/setup/js/replace_label.test.cjs` (`T-RL-046c`) | Production handler's pre-write REST reread fails: success=false, error logged and returned, no skip or mutation |
 | RL-009 — Common validation config | `TestFormalReplaceLabelRL009_CommonValidationConfig` | Shared validation-config output includes the configured replace-label entry |
 | RL-011 — Max expression | `TestFormalReplaceLabelRL011_MaxExpressionPreservedForRuntime` | Expression is accepted during compilation and preserved for GitHub Actions |
 | RL-014 — Repository format | `actions/setup/js/repo_helpers.test.cjs` (`parseRepoSlug`) | Runtime tests reject slugs without exactly one slash or with an empty owner/repository |
@@ -207,7 +207,7 @@ accepted gap below has a rationale.
 | RL-012 | T-RL-012 | `TestFormalReplaceLabelP3_DefaultMaxFive` |
 | RL-013 | T-RL-070–072 | `TestFormalCrossRepoRestriction` |
 | RL-014 | T-RL-073 | `actions/setup/js/repo_helpers.test.cjs` (`parseRepoSlug`) checks valid and malformed identifiers against the runtime helper. |
-| RL-015 | T-RL-070–072 | `TestFormalCrossRepoRestriction` |
+| RL-015 | T-RL-070–072 | `replace_label.test.cjs`: “warning-only skips enforce the count gate and repository allowlist” exercises production allowlist rejection. RL-015 governs repository authorization, not REST errors; see RL-046a below. |
 | RL-016 | T-RL-014–018 | `TestFormalReplaceLabelP15_TargetModeEnforcement` |
 | RL-017 | T-RL-019 | `T-RL-019 rejects when no item number is available` |
 | RL-018 | T-RL-014–015 | `TestFormalReplaceLabelP15_TargetModeEnforcement` |
@@ -235,8 +235,8 @@ accepted gap below has a rationale.
 | RL-043 | T-RL-056 | `github_api_helpers.test.cjs` simulates an unrelated label being added between state read and targeted mutations. The two requested mutations are not transactional; partial application remains possible on failure. |
 | RL-044 | `replace_label.test.cjs`: warning-only assertions cover missing fields, count limit, target/repository rejection, blocked/allowlist validation, and required-label/title gates. | Each soft-skip path asserts warning output and no `core.error()`. |
 | RL-045 | `replace_label.test.cjs`: target errors, retry exhaustion, GraphQL failure, and postcondition failures assert hard-error logging. | `core.error()` is asserted for each hard-error category exercised by the handler. |
-| RL-046 | T-RL-052 | `TestFormalHardErrorOnRESTFail`; JS GraphQL mutation failure test |
-| RL-046a | T-RL-046a | Asserts one mutation attempt, failure, and `core.error()`. |
+| RL-046 | T-RL-052 | JS GraphQL mutation failure test |
+| RL-046a | T-RL-046a, T-RL-046c | `replace_label.test.cjs` covers REST mutation failure and a failing pre-write reread; the latter asserts a hard error without skip or mutation. |
 | RL-046b | T-RL-046b | Covers retry success for 5xx/transport timeout. |
 | RL-048 | T-RL-054 | `T-RL-054 retries rate-limit response` (403 and 429) |
 | RL-057 | T-RL-057 | `TestFormalPostSetLabelsAddPresent`, `TestFormalPostSetLabelsRemoveAbsent`; JS stale-response and verification-retry tests |

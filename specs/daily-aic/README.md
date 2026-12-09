@@ -58,6 +58,22 @@ workflow-security TLA+ configurations. TLC was not run for this update because
 the pinned `TLA2TOOLS_JAR` is unavailable in the environment; the invocation
 above remains the reproducible model-check command.
 
+TLC evidence follow-up (2026-12-08) for the 2026-11-15 gap: **blocked**.
+Java is available, but `TLA2TOOLS_JAR` is unset. From the repository root,
+the attempted command was:
+
+```sh
+java -cp "${TLA2TOOLS_JAR:-}" tlc2.TLC \
+  -config specs/daily-aic/CancelledRerunAccounting.cfg \
+  -metadir "${TMPDIR:-/tmp}/gh-aw-daily-aic-tlc" \
+  specs/daily-aic/CancelledRerunAccounting.tla
+```
+
+It exited 1 with `Could not find or load main class tlc2.TLC` and
+`java.lang.ClassNotFoundException: tlc2.TLC`. No model-check result is claimed.
+Provide the pinned TLA+ Tools JAR and rerun the documented commands for both
+models to close this evidence gap.
+
 ## Requirements
 
 `CancelledRerunAccounting.tla` must never accept carried-forward usage unless
