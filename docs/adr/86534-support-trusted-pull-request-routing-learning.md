@@ -1,7 +1,7 @@
 # ADR-86534: Support Routing Learning on Trusted Pull Requests
 
 **Date**: 2026-12-09
-**Status**: Draft
+**Status**: Accepted
 **Deciders**: rabeckett (PR author)
 **Related**: [Issue #86517](https://github.com/github/gh-aw/issues/86517), [PR #86534](https://github.com/github/gh-aw/pull/86534), [ADR-86459](86459-support-routing-learning-for-pi-engine.md)
 
@@ -45,7 +45,7 @@ Accept `pull_request` triggers for routing learning (`observe`, `true`, and repo
 
 - High-volume pull request review workflows can learn from their primary traffic (#86517).
 - Trusted outcomes are recorded even when exploration is off or occupied.
-- Fail-closed verification: mismatches and verification errors fall back to ordinary routing without resetting generations or creating false `unsaved` strikes.
+- Fail-closed verification: mismatches and verification errors fall back to ordinary routing without resetting generations.
 - Read-only tokens skip history writes instead of failing PR checks.
 
 **Negative**
@@ -54,3 +54,5 @@ Accept `pull_request` triggers for routing learning (`observe`, `true`, and repo
 - A narrow case (a same-repository PR that edits the workflow lockfile and also fails an unrelated job) pauses live exploration until the next normal save clears it.
 - More branching to maintain across AWF version gates, the prepare step, and writer-job conditions.
 - If default-branch lockfile verification fails, that run contributes no history.
+
+Reviewed by the PR author.
