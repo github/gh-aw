@@ -52,10 +52,14 @@ func buildGuardPolicyDryRunReport(workflowName string, github *workflow.GitHubTo
 	permittedRepos := formatGuardPolicyReposScope(github.AllowedRepos)
 	publicOverride := github.PrivateToPublicFlows != "allow"
 	if minIntegrity == "" {
-		minIntegrity = "automatic at runtime (public: approved; private/internal: none; visibility lookup failure: approved)"
-		permittedRepos = "automatic at runtime (public: public; private/internal: all; visibility lookup failure: public)"
-		if !publicOverride {
-			permittedRepos = "all (automatic at runtime with private-to-public-flows: allow)"
+		if github.AllowedRepos != nil {
+			minIntegrity = "not set (required with allowed-repos)"
+		} else {
+			minIntegrity = "automatic at runtime (public: approved; private/internal: none; visibility lookup failure: approved)"
+			permittedRepos = "automatic at runtime (public: public; private/internal: all; visibility lookup failure: public)"
+			if !publicOverride {
+				permittedRepos = "all (automatic at runtime with private-to-public-flows: allow)"
+			}
 		}
 	}
 
@@ -63,7 +67,7 @@ func buildGuardPolicyDryRunReport(workflowName string, github *workflow.GitHubTo
 		Workflow:       workflowName,
 		Lockdown:       github.Lockdown,
 		PermittedRepos: permittedRepos,
-		PublicOverride: github.MinIntegrity != "" && publicOverride,
+		PublicOverride: publicOverride,
 		MinIntegrity:   minIntegrity,
 		BlockedUsers:   github.BlockedUsers,
 		TrustedUsers:   github.TrustedUsers,

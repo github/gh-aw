@@ -45,6 +45,16 @@ func TestBuildGuardPolicyDryRunReport_AutomaticPolicy(t *testing.T) {
 	rendered := formatGuardPolicyDryRunReport(report)
 	assert.Contains(t, rendered, "allowed-repos: automatic at runtime (public: public; private/internal: all; visibility lookup failure: public)")
 	assert.Contains(t, rendered, "min-integrity: automatic at runtime (public: approved; private/internal: none; visibility lookup failure: approved)")
+	assert.Contains(t, rendered, "repository scope can be overridden to public", "automatic mode uses the default public-repository override")
+}
+
+func TestBuildGuardPolicyDryRunReport_AllowedReposWithoutMinIntegrity(t *testing.T) {
+	report := buildGuardPolicyDryRunReport("test.md", &workflow.GitHubToolConfig{
+		AllowedRepos: workflow.GitHubReposScope{"owner/repo"},
+	})
+	rendered := formatGuardPolicyDryRunReport(report)
+	assert.Contains(t, rendered, "allowed-repos: owner/repo", "an explicit scope must not be reported as automatic")
+	assert.Contains(t, rendered, "min-integrity: not set (required with allowed-repos)", "an invalid policy must not be reported as using the automatic floor")
 }
 
 // TestBuildGuardPolicyDryRunReport_AllowedReposAndMinIntegrity verifies that a
@@ -200,8 +210,11 @@ func TestPrintGuardPolicyDryRunReport_PRContentAdvisory(t *testing.T) {
 				printGuardPolicyDryRunReport("test.md", data, true)
 			})
 			if tt.want {
-				assert.Contains(t, output, "pull_request_read metadata (get) and revision content (get_diff, get_files) are checked separately")
-				assert.Contains(t, output, "Trusted authors and approval labels do not promote revision content")
+				assert.Contains(t, output, "advisory: pull_request_read metadata (get)", "the advisory must identify the affected tool and metadata read")
+				assert.Contains(t, output, "get_diff, get_files", "the advisory must name the revision reads")
+				assert.Contains(t, output, "checked separately", "metadata and revision content have separate checks")
+				assert.Contains(t, output, "Trusted authors and approval labels", "the advisory must identify both trust signals")
+				assert.Contains(t, output, "do not promote revision content", "trust signals cannot promote revision content")
 			} else {
 				assert.NotContains(t, output, "advisory: pull_request_read")
 			}
@@ -229,8 +242,8 @@ engine: copilot
 		result = compileWorkflowFile(t.Context(), compiler, path, compileWorkflowFileOptions{strict: true})
 	})
 	require.True(t, result.success, "%+v", result.validationResult.Errors)
-	assert.Contains(t, output, "min-integrity: automatic at runtime (public: approved; private/internal: none; visibility lookup failure: approved)")
-	assert.Contains(t, output, "advisory: pull_request_read")
+	assert.Contains(t, output, "min-integrity: automatic at runtime", "strict compile must report the default floor as runtime-dependent")
+	assert.Contains(t, output, "advisory: pull_request_read", "strict compile must warn about pull request revision reads")
 
 	lock, err := os.ReadFile(result.lockFile)
 	require.NoError(t, err)

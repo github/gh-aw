@@ -1,50 +1,43 @@
 # ADR-86514: Explain GitHub Integrity Defaults and PR Revision Access
 
 **Date**: 2026-12-09
-**Status**: Draft
+**Status**: Proposed
 **Deciders**: pelikhan (PR author)
 **Related**: [PR #86514](https://github.com/github/gh-aw/pull/86514)
 
 ## Context
 
-Strict compilation previously printed the GitHub guard-policy report only when a workflow set a guard field (`allowed-repos`, `min-integrity`, `blocked-users`, `trusted-users`, or `approval-labels`). Workflows that relied on the automatic defaults therefore got no report. For public repositories, that hid the automatic `min-integrity: approved` floor. Authors could see that a PR-triggered workflow read PR metadata but not the diff or changed files, and had no compile-time explanation.
+Strict compilation previously printed the GitHub guard-policy report only when a workflow set a guard field (`allowed-repos`, `min-integrity`, `blocked-users`, `trusted-users`, or `approval-labels`). That hid the automatic `min-integrity: approved` floor from authors of public-repository workflows that relied on defaults. A PR-triggered workflow could read PR metadata but not the diff or changed files, with no compile-time explanation.
 
-The gateway evaluates `pull_request_read` metadata (`get`) separately from revision content (`get_diff`, `get_files`). An approved author or approval label can make metadata readable without promoting the diff or changed-file patches, which have `none` integrity. A higher floor can therefore admit metadata while denying revision content.
+The gateway evaluates `pull_request_read` metadata (`get`) separately from revision content (`get_diff`, `get_files`). An approved author or approval label can make metadata readable without promoting the diff or changed-file patches, which have `none` integrity. The [gateway v0.5.18 regression test](https://github.com/github/gh-aw-mcpg/blob/v0.5.18/internal/proxy/pr_content_guard_test.go) demonstrates the split: approved metadata passes at `approved`, but the patch content passes only at `none` in the tested cases.
 
-Forces:
-
-- The automatic defaults are visibility-based (public: `approved` and `public`; private or internal: `none` and `all`), and the runtime resolves them. The compiler cannot know the effective visibility without a lookup.
-- Policy defaults and enforcement must not change in this PR.
-- Reviewers who must read untrusted patches need a documented, per-workflow way to opt in without weakening other workflows.
+Repository visibility is resolved on the runner. Offline compilation must not require GitHub API access, and a workflow that needs to read untrusted patches must opt in deliberately without weakening other workflows.
 
 ## Decision
 
-Make the strict compile report describe GitHub guard-policy behavior whenever GitHub tools are enabled, and do so without repository-visibility lookups:
+Report GitHub guard-policy behavior in `gh aw compile --strict` whenever GitHub tools are enabled. Explain the configured policy and automatic cases rather than looking up visibility, so authors can understand the defaults offline without mistaking the report for a runtime access check:
 
-1. `buildGuardPolicyDryRunReport` no longer returns nil when no guard fields are set. It returns nil only when GitHub tools are disabled. Unset `min-integrity` and `allowed-repos` render as automatic runtime values for public, private or internal, and visibility-lookup-failure cases.
-2. For PR-triggered workflows that expose `pull_request_read` and do not use lockdown or `min-integrity: none`, the report adds an advisory that metadata and revision content are checked separately. This uses a new `WorkflowData.PRTriggerExposesPullRequestRead()` helper, which shares tool-availability logic with prompt-tool validation.
-3. The integrity reference documents the split. It corrects the `allowed-repos` default, adds a visibility-based defaults table, and shows a dedicated public-repository reviewer that explicitly sets `min-integrity: none`, uses the read-only token, disables checkout and shell access, and exposes only `pull_request_read`.
+1. Show configured values and distinguish them from automatic defaults. With no guard policy configured, the runtime defaults are `approved` and `public` for public repositories or a failed visibility lookup, and `none` and `all` for private or internal repositories. The runner still resolves visibility and the gateway still enforces runtime restrictions.
+2. For PR-triggered workflows that expose `pull_request_read` to the primary agent and do not use lockdown or an explicit `min-integrity: none`, explain that metadata and revision content are checked separately. Reuse prompt-tool validation's tool-availability logic to scope the advisory.
+3. Update the [integrity reference](../src/content/docs/reference/integrity.md#reviewing-pull-request-content) to document the defaults, the split, and the explicit `min-integrity: none` opt-in for a dedicated public-repository reviewer with a read-only token, no checkout or shell access, and GitHub MCP tools limited to `pull_request_read`.
 
 Runtime policy defaults and enforcement are unchanged.
 
 ## Alternatives Considered
 
-1. **Look up repository visibility at compile time and print the resolved policy.** This would show concrete values instead of "automatic at runtime" ranges. Not chosen: the documentation says the report reports configured values and automatic defaults "without looking up repository visibility". The PR does not state its rationale, so the reason for avoiding the lookup is inferred. The gateway also overrides scope to `public` at runtime, which compile-time lookup could not capture.
-2. **Keep the report gated on explicit guard fields and document the defaults only.** This is the smallest change. Not chosen: the PR states that the old gate hid the automatic `approved` floor, so authors who rely on defaults would still see no compile-time signal.
-3. **Change the automatic floor for PR-triggered workflows, or raise the default floor so reviewers can read diffs.** Not chosen: the PR states that policy defaults are unchanged. Instead it documents an explicit per-workflow opt-in to `none` for dedicated reviewers.
+1. **Look up repository visibility at compile time.** This could show concrete values for the repository at compile time, but would make the diagnostic depend on GitHub API access. It would not guarantee what the runner resolves or what the gateway enforces later.
+2. **Document the defaults without changing strict output.** This would avoid additional compile output, but workflows that rely on defaults would still get no compile-time signal about the automatic `approved` floor or the difference between metadata and revision access.
+3. **Lower the automatic floor for PR-triggered workflows.** A default of `none` would admit untrusted revision content without opt-in and would lower the floor for other exposed reads, not just diff access. Retain the default and require an explicit per-workflow choice.
 
 ## Consequences
 
 Positive:
 
-- Strict compilation of any GitHub-enabled workflow now shows the effective guard-policy defaults, including the automatic public `approved` floor.
-- PR-triggered workflows get an advisory that metadata and revision content are gated separately, so a floor that admits metadata but denies diffs is explained at compile time.
-- The integrity reference matches the code, including the corrected `allowed-repos` default and the visibility-based defaults table.
+- Strict compilation makes the automatic public `approved` floor visible even when a workflow has no explicit guard configuration.
+- The advisory explains why eligible PR workflows may read metadata without patches and points authors to a narrowly scoped opt-in.
 
 Negative:
 
 - Strict output grows for every GitHub-enabled workflow, including those with no explicit guard configuration.
-- The report cannot state the resolved values for the current repository. It shows ranges such as "public: approved; private/internal: none", and the advisory cannot confirm the runtime visibility or scope override.
-- The documented reviewer pattern (`min-integrity: none` with PR read access) exposes untrusted PR patches to the agent for that workflow. Mitigations in the example are a read-only token, no checkout or shell access, and no write credentials or safe outputs. Other workflows keep their own policy.
-
-*Drafted by the Design Decision Gate from PR #86514 evidence. Review and complete before merging.*
+- The report describes possible runtime defaults, not the resolved policy for the current repository or the outcome of any individual read.
+- The documented reviewer deliberately exposes untrusted patches to the agent. The example limits GitHub access and omits write credentials and safe outputs, but the reviewer must still treat patches as untrusted data. Other workflows keep their own policy.
