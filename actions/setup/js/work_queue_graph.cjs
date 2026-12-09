@@ -320,7 +320,7 @@ function observationSatisfies(observation) {
 }
 
 /**
- * @returns {{ready: boolean, reason: string, work_id?: string}}
+ * @returns {{ready: boolean, reason: string, work_id?: string, resource?: Record<string, any>, condition?: string}}
  */
 function dependencyStatus(state, work) {
   for (const edge of work.depends_on) {
@@ -330,8 +330,8 @@ function dependencyStatus(state, work) {
       if (parent.state !== "completed") return { ready: false, reason: "dependency_pending", work_id: edge.work_id };
     } else {
       const observation = state.observations.get(gateKey(edge.resource, edge.condition));
-      if (!observation) return { ready: false, reason: "external_unobserved" };
-      if (!observationSatisfies(observation)) return { ready: false, reason: "external_waiting" };
+      if (!observation) return { ready: false, reason: "external_unobserved", resource: edge.resource, condition: edge.condition };
+      if (!observationSatisfies(observation)) return { ready: false, reason: "external_waiting", resource: edge.resource, condition: edge.condition };
     }
   }
   return { ready: true, reason: "ready" };

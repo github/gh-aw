@@ -9,6 +9,27 @@ const maxBundle = 8 * 1024 * 1024;
 const maxDiff = 128 * 1024;
 const oid = /^[a-f0-9]{40}$/;
 
+// Only compiler-selected checkouts are searched. The bundled detector runs before
+// the engine's workspace is redirected to its private result directory.
+function checkoutObjectDirectories(workspace) {
+  if (!workspace) throw new Error("Incremental bundle requires a local base checkout");
+  const root = fs.realpathSync(workspace);
+  const paths = process.env.GH_AW_DETECTION_CHECKOUT_PATHS === undefined ? ["."] : JSON.parse(process.env.GH_AW_DETECTION_CHECKOUT_PATHS);
+  if (!Array.isArray(paths)) throw new Error("Invalid detection checkout paths");
+  return [
+    ...new Set(
+      paths.map(relative => {
+        if (typeof relative !== "string" || path.isAbsolute(relative) || relative.includes("\\") || relative.split("/").includes("..")) throw new Error("Invalid detection checkout path");
+        const dir = path.resolve(root, relative);
+        if (dir !== root && !dir.startsWith(root + path.sep)) throw new Error("Detection checkout escapes workspace");
+        const objects = path.join(dir, ".git", "objects");
+        if (fs.realpathSync(objects) !== objects || /[\r\n]/.test(objects) || fs.existsSync(path.join(objects, "info/alternates"))) throw new Error("Unsupported local object directory");
+        return objects;
+      })
+    ),
+  ];
+}
+
 function readBundleDiff(file, workspace = process.env.GITHUB_WORKSPACE) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
   let data;
@@ -49,11 +70,15 @@ function readBundleDiff(file, workspace = process.env.GITHUB_WORKSPACE) {
   try {
     git(["init", "--bare", "--quiet", "--template="]);
     if (bases.size) {
-      if (!workspace) throw new Error("Incremental bundle requires a local base checkout");
-      const objects = path.join(fs.realpathSync(workspace), ".git", "objects");
       // Git reads prerequisites from this store; it writes new objects only into the disposable repo.
-      if (fs.realpathSync(objects) !== objects || /[\r\n]/.test(objects) || fs.existsSync(path.join(objects, "info/alternates"))) throw new Error("Unsupported local object directory");
-      fs.writeFileSync(path.join(repo, "objects/info/alternates"), `${objects}\n`, { flag: "wx" });
+      const objects = checkoutObjectDirectories(workspace);
+      fs.writeFileSync(path.join(repo, "objects/info/alternates"), objects.join("\n") + "\n", { flag: "wx" });
+      // Diagnose unavailable bases before importing the pack; never fetch here.
+      for (const base of bases) git(["cat-file", "-e", `${base}^{commit}`]);
+      // History before the excluded prerequisites is irrelevant to this diff and
+      // may be absent in a shallow checkout. Bound traversal in our temporary
+      // repository without changing the source checkout's shallow metadata.
+      fs.writeFileSync(path.join(repo, "shallow"), [...bases].join("\n") + "\n", { flag: "wx" });
     }
     git(["index-pack", "--stdin", "--fix-thin", "--strict", `--max-input-size=${maxBundle}`], data.subarray(end + 2));
     return git(["log", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--root", "--diff-merges=first-parent", "--format=commit %H%n%s", "-p", ...tips, "--not", ...bases, "--"]);

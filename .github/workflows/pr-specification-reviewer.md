@@ -91,6 +91,7 @@ safe-outputs:
     max: 1
     allowed-files:
       - 'specs/*.md'
+      - 'specs/token-broker/README.md'
       - 'docs/src/content/docs/specs/*.md'
     protected-files: allowed
     fallback-as-pull-request: false

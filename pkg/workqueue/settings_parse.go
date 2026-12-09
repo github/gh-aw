@@ -11,7 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 )
 
-// dispatchPoolName validates pool names before '-' becomes '_' in generated job IDs.
+// dispatchPoolName validates pool names, which name generated wq-<pool>.yml workflows.
 var dispatchPoolName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
 // IssuesSettings describes optional Issues projection, not queue authority.
@@ -91,15 +91,15 @@ func parseSettingsPools(data []byte, settings Settings) (map[string]PoolSettings
 		return nil, settingsError("work_queue.pools", "must contain at most 64 scheduling pools")
 	}
 	pools := map[string]PoolSettings{}
-	names := map[string]string{"default": "default"} // The implicit pool also generates a job.
+	names := map[string]string{"default": "default"} // The implicit pool also generates a workflow.
 	for _, name := range sortedSettingsKeys(values) {
 		property := "work_queue.pools." + name
 		if !dispatchPoolName.MatchString(name) {
-			return nil, settingsError(property, "pool name must start with an ASCII letter or digit and contain 1..64 ASCII letters, digits, '_' or '-' because it names the generated dispatcher job")
+			return nil, settingsError(property, "pool name must start with an ASCII letter or digit and contain 1..64 ASCII letters, digits, '_' or '-' because it names the generated wq-<pool>.yml dispatcher workflow")
 		}
-		folded := strings.ToLower(strings.ReplaceAll(name, "-", "_"))
+		folded := strings.ToLower(name)
 		if existing, ok := names[folded]; ok && existing != name {
-			return nil, settingsError(property, fmt.Sprintf("pool name collides with %q because dispatcher job IDs are case-insensitive and replace '-' with '_'", existing))
+			return nil, settingsError(property, fmt.Sprintf("pool name collides with %q because dispatcher workflow file names are case-insensitive", existing))
 		}
 		names[folded] = name
 		pool, err := parsePoolSettings(values[name], property, PoolSettings{

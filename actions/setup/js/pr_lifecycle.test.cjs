@@ -14,6 +14,21 @@ describe("PR lifecycle guard", () => {
   });
   const client = state => ({ rest: { pulls: { get: vi.fn().mockResolvedValue({ data: { state } }) } } });
 
+  it.each(["open", "closed"])("checks inherited PR context with Issues-only credentials when the live state is %s", async state => {
+    vi.stubEnv("GH_AW_ISSUE_ONLY", "true");
+    const github = { rest: { issues: { get: vi.fn().mockResolvedValue({ data: { state } }) } } };
+    const reason = await getStalePullRequestReason(github, runtime("open"));
+    expect(reason !== null).toBe(state === "closed");
+    expect(github.rest.issues.get).toHaveBeenCalledWith({ owner: "owner", repo: "repo", issue_number: 42 });
+  });
+
+  it.each([401, 403, 404, 429, 500])("keeps issue-only lifecycle HTTP %d failures visible", async status => {
+    vi.stubEnv("GH_AW_ISSUE_ONLY", "true");
+    const error = Object.assign(new Error("state unavailable"), { status });
+    const github = { rest: { issues: { get: vi.fn().mockRejectedValue(error) } } };
+    await expect(getStalePullRequestReason(github, runtime("open"))).rejects.toBe(error);
+  });
+
   it("skips work triggered open when the live PR is closed", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const github = client("closed");

@@ -101,7 +101,7 @@ func NewConnectorCommand() *cobra.Command {
 	cmd.Flags().StringArrayVar(&options.grants, "resource-grant", nil, "Exact resource allowlist resource=JSON-array, e.g. 'issues=[\"ISSUE-1\"]' (repeatable)")
 	cmd.Flags().Var(cmd.Flags().Lookup("resource-grant").Value, "grant", "Deprecated alias for --resource-grant")
 	_ = cmd.Flags().MarkDeprecated("grant", "use --resource-grant instead")
-	cmd.Flags().StringVar(&options.phase, "phase", "", "Test phase: agent, context, safe-output, or offline trigger (required for test; credential phase for setup)")
+	cmd.Flags().StringVar(&options.phase, "phase", "", "Setup credential phase: agent, context, safe-output, or inference; test phase (required): agent, context, safe-output, or trigger (offline)")
 	cmd.Flags().StringVar(&options.nativeEvent, "native-event", "", "Native event discriminator for offline --phase trigger; --args is the native fixture payload")
 	cmd.Flags().StringVar(&options.capability, "capability", "", "Exact declared capability name to test (required for test)")
 	cmd.Flags().StringVar(&options.arguments, "args", "{}", "Typed capability arguments as a JSON object; never contains credentials")

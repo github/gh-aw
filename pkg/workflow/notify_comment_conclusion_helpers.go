@@ -626,6 +626,9 @@ func (c *Compiler) buildAgentFailureStep(data *WorkflowData, mainJobName, messag
 		return nil, err
 	}
 	envVars = append(envVars, fmt.Sprintf("          GH_AW_DEFAULT_CHECKOUT_USES_TRIGGER_REF: %q\n", strconv.FormatBool(c.defaultCheckoutUsesTriggerRef(data))))
+	if addCommentHasKnownIssueTarget(data) {
+		envVars = append(envVars, "          GH_AW_ISSUE_ONLY: \"true\"\n")
+	}
 	envVars = append(envVars, buildAgentFailureEngineDetectionVars(engine, data, mainJobName)...)
 	envVars = append(envVars, buildAgentFailureActivationStatusVars(data)...)
 	if messagesJSON != "" {
@@ -995,7 +998,7 @@ func (c *Compiler) buildConclusionReportFailedJobsStep(data *WorkflowData, mainJ
 	} else {
 		envVars = append(envVars, "          GH_AW_REPORT_FAILED_JOBS: \"true\"\n")
 	}
-	if c.routingJudgeEnabled(data) {
+	if c.routingLearningActive(data) {
 		reportEvalsFailure := `"false"`
 		if data.Evals.HasEvals() {
 			reportEvalsFailure = "${{ " + RenderCondition(evalsAgentSucceeded()) + " }}"

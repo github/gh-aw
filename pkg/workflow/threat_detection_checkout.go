@@ -1,0 +1,128 @@
+package workflow
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+func needsDetectionCheckoutState(data *WorkflowData) bool {
+	return data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && IsDetectionJobEnabled(data.SafeOutputs)
+}
+
+// Capture the prepared checkout before agent execution. Job outputs preserve the
+// captured SHAs independently of the agent's writable workspace and artifacts.
+func (c *Compiler) buildCaptureDetectionCheckoutStateStep(data *WorkflowData) string {
+	if !needsDetectionCheckoutState(data) {
+		return ""
+	}
+	checkouts, _ := c.detectionCheckouts(data)
+	var env strings.Builder
+	count := 0
+	add := func(key, repository, checkoutPath, dynamic string) {
+		prefix := fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_", count)
+		for _, field := range []struct{ name, value string }{{"KEY", key}, {"REPOSITORY", repository}, {"PATH", checkoutPath}, {"DYNAMIC", dynamic}} {
+			writeYAMLEnv(&env, "          ", prefix+field.name, field.value)
+		}
+		count++
+	}
+	for _, checkout := range checkouts {
+		entry := checkout.entry
+		repository := entry.key.repository
+		if entry.key.wiki {
+			repository = wikiRepository(repository)
+		} else if repository == "" {
+			repository = "${{ github.repository }}"
+		}
+		dynamic := ""
+		if entry.key.multi {
+			dynamic = strconv.Itoa(checkout.index)
+		}
+		if checkout.stepID != "" {
+			writeYAMLEnv(&env, "          ", fmt.Sprintf("GH_AW_CHECKOUT_STATE_%d_OUTCOME", count), "${{ steps."+checkout.stepID+".outcome }}")
+		}
+		add(checkout.key, repository, entry.key.path, dynamic)
+	}
+	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_STATE_COUNT", strconv.Itoa(count))
+	return fmt.Sprintf("      - name: Record checkouts for threat detection\n        id: capture_checkout_state\n        uses: %s\n        env:\n%s        with:\n          script: |\n            const { capture } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            core.setOutput('state', capture());\n", c.getActionPin("actions/github-script"), env.String())
+}
+
+// Detection uses the same checkout generators as the agent, with immutable HEADs
+// and without the safe_outputs job's credential-persistence mode.
+func (c *Compiler) buildWorkspaceCheckoutForDetectionStep(data *WorkflowData) []string {
+	if c.getActionPin("actions/checkout") == "" {
+		return nil
+	}
+	condition := &ExpressionNode{Expression: "always() && needs.agent.outputs.has_patch == 'true'"}
+	checkouts, _ := c.detectionCheckouts(data)
+	state := "fromJSON(steps.detection_checkout_state.outputs.state || '{}')"
+	steps := []string{fmt.Sprintf("      - name: Validate agent checkout state\n        id: detection_checkout_state\n        uses: %s\n        env:\n          GH_AW_CHECKOUT_STATE: ${{ needs.agent.outputs.checkout_state }}\n        with:\n          script: |\n            const { validate } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const state = validate(process.env.GH_AW_CHECKOUT_STATE);\n            core.setOutput('state', state);\n            core.setOutput('paths', [...new Set(Object.values(state).flat().map(entry => entry.path))]);\n", c.getActionPin("actions/github-script"))}
+	for _, checkout := range checkouts {
+		entry := *checkout.entry
+		snapshot := state + "." + checkout.key
+		present := &ExpressionNode{Expression: snapshot + "[0].sha != ''"}
+		entry.cleanCreds = false
+		entry.fetchRefs = nil // Replay captured objects; never resolve mutable branch names again.
+		entry.ref = "${{ " + snapshot + "[0].sha }}"
+		if entry.githubApp != nil {
+			repository := "${{ " + snapshot + "[0].repository }}"
+			if entry.key.multi {
+				repository = ""
+			}
+			mint := collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob("detection", entry.githubApp, resolveCheckoutAppTokenPermissions(data), "", repository,
+				fmt.Sprintf("Generate GitHub App token for checkout (%d)", checkout.index), fmt.Sprintf("checkout-app-token-%d", checkout.index)))
+			steps = append(steps, injectStepCondition(mint, present)...)
+		}
+		var replay []string
+		if entry.key.multi {
+			entry.detectionState = "${{ toJSON(" + snapshot + ") }}"
+			entry.key.repository = ""
+			replay = generateDynamicCheckoutSteps(&entry, checkout.index, false, "", c.getActionPin)
+		} else {
+			replay = c.buildStaticDetectionCheckoutSteps(&entry, checkout, snapshot)
+		}
+		steps = append(steps, injectStepCondition(replay, present)...)
+	}
+	// Missing objects are reported by artifact preparation under its configured
+	// continue-on-error policy. Credential verification is always mandatory.
+	for index, step := range steps {
+		if !strings.Contains(step, "        continue-on-error:") {
+			steps[index] = strings.Replace(step, "\n", "\n        continue-on-error: true\n", 1)
+		}
+	}
+	steps = injectStepCondition(steps, condition)
+	cleanup := strings.Replace(generateCheckoutCredentialsCleanupStep(), "name: Clean git credentials after checkout", "name: Verify detection checkout credentials\n        id: detection_checkout_credentials\n        if: always()", 1)
+	return append(steps, cleanup)
+}
+
+// Use the shared checkout inputs, then restore captured refs without interpolating
+// the recorded path into a shell command.
+func (c *Compiler) buildStaticDetectionCheckoutSteps(entry *resolvedCheckout, checkout detectionCheckout, snapshot string) []string {
+	var replay []string
+	entry.key.repository = "${{ " + snapshot + "[0].repository }}"
+	entry.key.path = "${{ " + snapshot + "[0].path }}"
+	entry.key.wiki = false // The recorded repository already includes .wiki.
+	for _, step := range generateCheckoutStepLines(entry, checkout.index, false, "", c.getActionPin) {
+		if strings.Contains(step, "name: Validate single checkout repository") {
+			continue // All recorded repositories were validated in detection_checkout_state.
+		}
+		if strings.Contains(step, "name: Clear partial clone markers") {
+			continue // The replay helper clears markers using an argv-based Git call.
+		}
+		if checkout.key == "root" && strings.Contains(step, "uses: actions/checkout@") {
+			_, rest, _ := strings.Cut(step, "\n")
+			step = "      - name: Checkout repository (gh-aw default)\n" + rest
+		}
+		replay = append(replay, step)
+	}
+	depth := 1
+	if entry.fetchDepth != nil {
+		depth = *entry.fetchDepth
+	}
+	var env strings.Builder
+	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_SNAPSHOT", "${{ toJSON("+snapshot+") }}")
+	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_DEPTH", strconv.Itoa(depth))
+	writeYAMLEnv(&env, "          ", "GH_AW_CHECKOUT_TOKEN", dynamicCheckoutToken(entry, checkout.index, false, ""))
+	replay = append(replay, fmt.Sprintf("      - name: Restore recorded checkout refs (%d)\n        uses: %s\n        env:\n%s        with:\n          script: |\n            const { validate, restoreRefs } = require('${{ runner.temp }}/gh-aw/actions/checkout_state.cjs');\n            const entries = validate(JSON.stringify({root: JSON.parse(process.env.GH_AW_CHECKOUT_SNAPSHOT)})).root;\n            for (const entry of entries) restoreRefs(entry, process.env.GH_AW_CHECKOUT_TOKEN, Number(process.env.GH_AW_CHECKOUT_DEPTH));\n", checkout.index, c.getActionPin("actions/github-script"), env.String()))
+	return replay
+}

@@ -8,6 +8,9 @@ import (
 // This is the heart of the workflow, orchestrating all steps from checkout through AI execution to artifact upload
 func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowData) error {
 	compilerYamlLog.Printf("Generating main job steps for workflow: %s", data.Name)
+	if err := prepareDetectionCheckoutStepIDs(data); err != nil {
+		return err
+	}
 
 	// Phase 1: Initial setup, checkout, and repository imports
 	checkoutMgr, needsCheckout, err := c.generateInitialAndCheckoutSteps(yaml, data)
@@ -45,6 +48,7 @@ func (c *Compiler) generateMainJobSteps(yaml *strings.Builder, data *WorkflowDat
 	}
 
 	// Phase 4: Agent execution and immediate post-agent steps
+	yaml.WriteString(c.buildCaptureDetectionCheckoutStateStep(data))
 	artifactPaths, logFileFull, err := c.generateAgentRunSteps(yaml, data, engine, needsGitConfig)
 	if err != nil {
 		return err

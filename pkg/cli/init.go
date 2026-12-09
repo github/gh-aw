@@ -291,9 +291,9 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 	initLog.Printf("Generating maintenance workflow for %d workflows", len(workflowDataList))
 
 	// Load repo-level configuration (optional; errors are non-fatal during init).
-	repoConfig, err := workflow.LoadRepoConfig(gitRoot)
-	if err != nil {
-		initLog.Printf("Failed to load repo config, using defaults: %v", err)
+	repoConfig, repoConfigErr := workflow.LoadRepoConfig(gitRoot)
+	if repoConfigErr != nil {
+		initLog.Printf("Failed to load repo config, using defaults: %v", repoConfigErr)
 		repoConfig = nil
 	}
 
@@ -307,6 +307,20 @@ func ensureMaintenanceWorkflow(ctx context.Context, verbose bool) error {
 		RepoSlug:         compiler.GetRepositorySlug(),
 	}); err != nil {
 		return fmt.Errorf("failed to generate maintenance workflow: %w", err)
+	}
+	// An unreadable aw.json leaves existing dispatcher workflows untouched.
+	if repoConfigErr == nil {
+		if err := workflow.GenerateWorkQueueDispatcherWorkflows(ctx, workflow.GenerateWorkQueueDispatcherWorkflowsOptions{
+			WorkflowDataList: workflowDataList,
+			WorkflowDir:      workflowsDir,
+			Version:          GetVersion(),
+			ActionMode:       compiler.GetActionMode(),
+			ActionTag:        compiler.GetActionTag(),
+			RepoConfig:       repoConfig,
+			RepoSlug:         compiler.GetRepositorySlug(),
+		}); err != nil {
+			return fmt.Errorf("failed to generate work queue dispatcher workflows: %w", err)
+		}
 	}
 
 	if verbose && len(workflowDataList) > 0 {

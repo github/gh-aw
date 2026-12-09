@@ -116,6 +116,7 @@ describe("native work queue smoke verification", () => {
       const { nodes } = plan;
       expect(nodes.map(node => node.node_key)).toEqual(["smoke-1", "smoke-2", "smoke-3"]);
       expect(nodes.every(node => node.graph_id === "smoke-work-queue:123" && node.pool === "smoke-work-queue" && node.payload.smoke === "work-queue-v1")).toBe(true);
+      expect(nodes.map(node => node.payload.title)).toEqual(["Smoke task 1", "Smoke task 2", "Smoke task 3"]);
       expect(nodes[0].payload.smoke_mode).toBe("fail-once");
       expect(nodes.slice(1).every(node => !Object.hasOwn(node.payload, "smoke_mode"))).toBe(true);
 
@@ -450,11 +451,11 @@ describe("smoke work queue monitor collector", () => {
   const PROFILE = "smoke-work-queue-worker";
   const SMOKE_WORKER = ".github/workflows/smoke-work-queue-worker.lock.yml";
   const SMOKE_DISPATCHER = ".github/workflows/smoke-work-queue-dispatcher.lock.yml";
-  const MAINTENANCE = ".github/workflows/agentics-maintenance.yml";
+  const POOL_DISPATCHER = ".github/workflows/wq-smoke-work-queue.yml";
   const repo = { owner: "owner", repo: "repo" };
   const ATTEMPT_ROUTE = "GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}";
-  // Smoke dispatcher runs admit Work; maintenance ticks (default actor) claim it.
-  const dispatcherActor = (runId, attempt = 1, workflow = MAINTENANCE) => ({ role: "dispatcher", repository: helpers.repository, workflow, run_id: runId, run_attempt: attempt });
+  // Smoke dispatcher runs admit Work; pool dispatcher ticks (default actor) claim it.
+  const dispatcherActor = (runId, attempt = 1, workflow = POOL_DISPATCHER) => ({ role: "dispatcher", repository: helpers.repository, workflow, run_id: runId, run_attempt: attempt });
   const attemptRow = (id, attempt, conclusion = "success", status = "completed") => ({ id: Number(id), run_attempt: attempt, html_url: `https://github.com/owner/repo/actions/runs/${id}/attempts/${attempt}`, status, conclusion });
   const REQUEST_ID = "1B41:A4F74:930C3C:1DF33D1:6AD4920C";
   const denied = (requestId = REQUEST_ID) =>
@@ -1113,7 +1114,7 @@ describe("code scanning work queue regression", () => {
   }
 
   // Applies staged dispatcher submissions to a v5 ledger, as trusted control processing would;
-  // `tick` grants Claims as the generated agentics-maintenance dispatcher job does.
+  // `tick` grants Claims as the generated wq-<pool>.yml dispatcher workflow does.
   function codeScanningQueue() {
     let log = [];
     const profiles = { "code-scanning-fixer-worker": { workflow: ".github/workflows/code-scanning-fixer-worker.lock.yml" } };

@@ -23,7 +23,7 @@ function admit(log, plan, policy) {
   return fresh.length ? h.submit(log, fresh, { ...h.producer, run_id: String(10 + log.length) }) : log;
 }
 
-/** Commit the maintenance dispatcher's dispatch_next with the compiled pool limits, launching only report workers. */
+/** Commit the pool dispatcher's dispatch_next with the compiled pool limits, launching only report workers. */
 function dispatch(log, plan, policy, runId = "15") {
   const pool = policy.pools[REPORT_POOL];
   const profiles = Object.fromEntries(REPORT_PROFILES.map(profile => [profile, { workflow: workerWorkflow(profile) }]));

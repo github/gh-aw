@@ -37,6 +37,11 @@ func (entry *resolvedCheckout) isDefault() bool {
 // the position in the ordered checkout list. Each returned slice element is a
 // complete YAML step string, matching injectStepCondition's whole-step contract.
 func (cm *CheckoutManager) GenerateCheckoutAppTokenSteps(c *Compiler, permissions *Permissions) []string {
+	return cm.generateCheckoutAppTokenStepsForJob(c, permissions, "agent")
+}
+
+// Register token scope exemptions against the job that actually mints the token.
+func (cm *CheckoutManager) generateCheckoutAppTokenStepsForJob(c *Compiler, permissions *Permissions, jobName string) []string {
 	checkoutManagerLog.Printf("Building app token minting steps for %d checkout entries", len(cm.ordered))
 	var steps []string
 	for checkoutIndex, entry := range cm.ordered {
@@ -55,7 +60,7 @@ func (cm *CheckoutManager) GenerateCheckoutAppTokenSteps(c *Compiler, permission
 		// Pass empty fallback so the app token defaults to github.event.repository.name.
 		// Checkout-specific cross-repo scoping is handled via the explicit repository field.
 		steps = append(steps, collapseYAMLLinesIntoSteps(c.buildGitHubAppTokenMintStepForJob(
-			"agent",
+			jobName,
 			entry.githubApp,
 			permissions,
 			"",

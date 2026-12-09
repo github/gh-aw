@@ -113,7 +113,7 @@ function readConfig() {
 }
 
 /**
- * @typedef {{ repository: string, path: string, default_branch: string }} DynamicCheckout
+ * @typedef {{ repository: string, path: string, default_branch: string, sha?: string, refs?: import("./checkout_state.cjs").CheckoutRef[] }} DynamicCheckout
  * @typedef {{ core: { setSecret: (value: string) => void, setOutput: (name: string, value: string) => void }, github: import('@octokit/core').Octokit, getOctokit: (token: string) => import('@octokit/core').Octokit }} CheckoutRuntime
  * @param {CheckoutRuntime} runtime
  */
@@ -134,7 +134,15 @@ async function prepare(runtime) {
  */
 async function prepareCheckouts({ github, getOctokit }, token) {
   const config = readConfig();
-  const repos = parseRepositories(process.env.GH_AW_DYNAMIC_REPOSITORIES || "");
+  // Detection replays the pre-agent selection and immutable HEADs, while retaining
+  // the normal repository allowlist, visibility, path and credential checks.
+  let snapshot;
+  try {
+    snapshot = process.env.GH_AW_DYNAMIC_CHECKOUT_STATE ? require("./checkout_state.cjs").validate(JSON.stringify({ root: JSON.parse(process.env.GH_AW_DYNAMIC_CHECKOUT_STATE) })).root : undefined;
+  } catch (cause) {
+    throw new CheckoutPreparationError("Invalid recorded runtime checkouts", { cause });
+  }
+  const repos = snapshot ? snapshot.map(entry => entry.repository.toLowerCase()) : parseRepositories(process.env.GH_AW_DYNAMIC_REPOSITORIES || "");
   const allowed = parseAllowedRepos(process.env.GH_AW_DYNAMIC_ALLOWED_REPOS || "");
   const allowPrivateRepos = process.env.GH_AW_DYNAMIC_ALLOW_PRIVATE_REPOS ?? "false";
   if (!["false", "true"].includes(allowPrivateRepos)) {
@@ -200,9 +208,12 @@ async function prepareCheckouts({ github, getOctokit }, token) {
       throw new CheckoutPreparationError(`Runtime checkout of non-public repository ${repository} requires checkout.allow-private-repos: true`);
     }
     if (entries.some(entry => entry.repository === canonical[0])) continue;
+    const captured = snapshot?.find(entry => entry.repository.toLowerCase() === canonical[0]);
+    if (snapshot && !captured) throw new CheckoutPreparationError("Recorded runtime checkout repository no longer matches its canonical identity");
     const checkoutPath = path.posix.join(config.prefix, canonical[0]);
+    if (captured && captured.path !== checkoutPath) throw new CheckoutPreparationError("Recorded runtime checkout does not match the configured destination");
     workspacePath(config.workspace, checkoutPath, true);
-    entries.push({ repository: canonical[0], path: checkoutPath, default_branch: data.default_branch });
+    entries.push({ repository: canonical[0], path: checkoutPath, default_branch: data.default_branch, ...(captured && { sha: captured.sha, refs: captured.refs || [] }) });
   }
   const action = process.env.GH_AW_DYNAMIC_CHECKOUT_ACTION || "";
   if (!/^actions\/checkout@[a-f0-9]{40}$/.test(action)) throw new CheckoutPreparationError("Runtime checkout requires a SHA-pinned actions/checkout");
@@ -212,7 +223,7 @@ async function prepareCheckouts({ github, getOctokit }, token) {
     with: {
       repository: entry.repository,
       path: entry.path,
-      ref: "${{ env.GH_AW_DYNAMIC_REF }}",
+      ref: entry.sha || "${{ env.GH_AW_DYNAMIC_REF }}",
       token: "${{ env.GH_AW_DYNAMIC_TOKEN }}",
       "fetch-depth": "${{ env.GH_AW_DYNAMIC_FETCH_DEPTH }}",
       "sparse-checkout": "${{ env.GH_AW_DYNAMIC_SPARSE }}",
@@ -381,7 +392,9 @@ async function finish(options = {}) {
       await run(["config", "--local", "--unset-all", "remote.origin.promisor"], false, 5);
       await run(["config", "--local", "--unset-all", "remote.origin.partialclonefilter"], false, 5);
     }
-    if (refs.length) {
+    if (entry.sha) {
+      require("./checkout_state_restore.cjs").restoreRefs({ ...entry, sha: entry.sha }, token, Number(process.env.GH_AW_DYNAMIC_FETCH_DEPTH || "1"));
+    } else if (refs.length) {
       const depth = Number(process.env.GH_AW_DYNAMIC_FETCH_DEPTH || "1");
       if (!Number.isSafeInteger(depth) || depth < 0) throw new Error("Runtime checkout fetch-depth must be a non-negative integer");
       const refspecs = refs.map(ref => {

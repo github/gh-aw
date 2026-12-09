@@ -45,7 +45,7 @@ fmt.Println(s.Median()) // 20
 ## Dependencies
 
 **Internal**:
-- `github.com/github/gh-aw/pkg/logger` — debug logging for non-finite observations
+- `github.com/github/gh-aw/pkg/logger` — debug logging when sorting observations for the median
 
 **Standard library**:
 - `math` — square root for standard deviation

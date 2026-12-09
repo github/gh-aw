@@ -1,6 +1,6 @@
 ---
 name: Smoke Work Queue Dispatcher
-description: Admit three synthetic smoke tasks whenever the smoke pool has drained, checked every six hours; the agentics-maintenance work queue dispatcher claims them and launches native smoke workers
+description: Admit three synthetic smoke tasks whenever the smoke pool has drained, checked every six hours; the wq-smoke-work-queue dispatcher workflow claims them and launches native smoke workers
 intent: Detect failures in native work queue admission without changing source content, allowing framework queue tracking mutations.
 on:
   schedule: every 6 hours
@@ -166,6 +166,7 @@ steps:
           pool: "smoke-work-queue",
           worker_profile: "smoke-work-queue-worker",
           payload: {
+            title: `Smoke task ${node_key.slice("smoke-".length)}`,
             task: "Complete the synthetic work queue smoke task.",
             smoke: "work-queue-v1",
             resource_scope: {
@@ -186,7 +187,7 @@ steps:
         fs.mkdirSync("/tmp/gh-aw/agent", { recursive: true });
         fs.writeFileSync("/tmp/gh-aw/agent/smoke-work-queue-plan.json", JSON.stringify(plan));
         stagePlanIntents(path.join(process.env.RUNNER_TEMP, "gh-aw/safeoutputs/work-queue/work-queue.intents.jsonl"), plan);
-        core.info("Staged three synthetic smoke Work for admission; the agentics-maintenance work queue dispatcher launches their workers");
+        core.info("Staged three synthetic smoke Work for admission; the wq-smoke-work-queue dispatcher workflow launches their workers");
 timeout-minutes: 10
 strict: true
 features:
@@ -200,15 +201,16 @@ with `{"pool":"smoke-work-queue","limit":8}`. An absent queue is empty. A tool
 error is a failure, not an empty backlog.
 
 The trusted preparation step stages the submission of three fresh synthetic
-Work (`node_key` `smoke-1` to `smoke-3`, identical payloads except that
-`smoke-1` carries `smoke_mode: "fail-once"`). This run only admits Work: it
+Work (`node_key` `smoke-1` to `smoke-3`, identical payloads except for their
+`title` (`Smoke task 1` to `Smoke task 3`) and `smoke-1`'s
+`smoke_mode: "fail-once"`). This run only admits Work: it
 never claims Work or launches workers. Explain the staged plan; do not submit
 again, choose a winner, dispatch, or emit `noop`. Work identity is stable for
 this activation, and whole-run reruns are disabled. Never release capacity or
 modify other pools.
 
-The scheduled `work_queue_dispatch_smoke_work_queue` job in
-`agentics-maintenance.yml` claims the oldest available smoke Work and launches
+The scheduled `wq-smoke-work-queue.yml` dispatcher workflow claims the oldest
+available smoke Work and launches
 `smoke-work-queue-worker` runs, at the pool frequency and concurrency from
 `.github/workflows/aw.json`. Completed smoke Claims admit queue-routed
 continuation successors (two hops per root) and a failed fail-once attempt
@@ -225,7 +227,7 @@ gate failed also rejects skipped or failed jobs. A failed check opens an
 unassigned `[WorkQueue Health]` issue labelled `scooby-snack`, which the Scooby
 Doo work queue hands to the Copilot coding agent. The companion
 `smoke-work-queue-monitor` workflow judges dispatch and worker health from the
-maintenance dispatcher's Claims; do not wait for workers in this run.
+pool dispatcher's Claims; do not wait for workers in this run.
 
 `effect_contract: {kind: "none"}` forbids Claim resource effects, not framework
 queue bookkeeping. Queue ledger commits, tracking Issues, labels, and Claim

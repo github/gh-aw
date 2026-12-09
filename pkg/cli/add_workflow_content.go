@@ -156,17 +156,6 @@ func validateWorkflowSecurity(resolved *ResolvedWorkflow, opts AddOptions) error
 	return nil
 }
 
-func resolveWorkflowTargetDir(opts AddOptions) (gitRoot, githubWorkflowsDir string, err error) {
-	gitRoot, githubWorkflowsDir, targetRoot, err := resolveWorkflowTargetRoot(opts)
-	if err != nil {
-		return "", "", err
-	}
-	if err := targetRoot.Close(); err != nil {
-		return "", "", fmt.Errorf("failed to close workflow directory: %w", err)
-	}
-	return gitRoot, githubWorkflowsDir, nil
-}
-
 func resolveWorkflowTargetRoot(opts AddOptions) (gitRoot, githubWorkflowsDir string, targetRoot *os.Root, err error) {
 	gitRoot, err = gitutil.FindGitRoot()
 	if err != nil {
@@ -197,15 +186,6 @@ func resolveWorkflowTargetRoot(opts AddOptions) (gitRoot, githubWorkflowsDir str
 		return "", "", nil, fmt.Errorf("failed to open workflow directory %s within repository: %w", githubWorkflowsDir, err)
 	}
 	return gitRoot, githubWorkflowsDir, targetRoot, nil
-}
-
-func fetchWorkflowDependencies(ctx context.Context, workflowSpec *WorkflowSpec, sourceInfo *FetchedWorkflow, sourceContent []byte, githubWorkflowsDir string, tracker *FileTracker, opts AddOptions) error {
-	root, err := os.OpenRoot(githubWorkflowsDir)
-	if err != nil {
-		return fmt.Errorf("failed to open workflow directory %s: %w", githubWorkflowsDir, err)
-	}
-	defer root.Close()
-	return fetchWorkflowDependenciesAtRoot(ctx, workflowSpec, sourceInfo, sourceContent, githubWorkflowsDir, root, tracker, opts)
 }
 
 func fetchWorkflowDependenciesAtRoot(ctx context.Context, workflowSpec *WorkflowSpec, sourceInfo *FetchedWorkflow, sourceContent []byte, githubWorkflowsDir string, root *os.Root, tracker *FileTracker, opts AddOptions) error {

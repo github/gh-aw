@@ -65,6 +65,46 @@ describe("routedRun", () => {
     const claude = fixtures.runDir(routedClaude.id);
     expect(routedRun({ tokenUsage: proxyRecords(claude, "token-usage.jsonl"), routing: proxyRecords(claude, "model-routing.jsonl") })).toEqual({ routed: true, started: false, pair: "unknown", statuses: [] });
   });
+
+  it("counts endpoint-only telemetry as selected even when its model matches a sub-agent declaration", () => {
+    const selection = { stage: "selection", provider: "anthropic", wire_model: "claude-haiku-5.5" };
+    const selected = { stage: "request", request_id: "main", routed: "as_selected", provider: "anthropic", requested_model: "claude-haiku-5.5", requested_effort: "xhigh", deviations: ["endpoint"] };
+    const declared = [{ model: "small", patterns: ["*haiku*"] }, { model: "gpt-6-luna" }];
+    const distinct = { ...selected, request_id: "subagent", routed: "deviated", requested_model: "gpt-6-luna" };
+    const assess = (extraRoutes = [], extraUsage = []) => routedRun({ routing: [selection, selected, ...extraRoutes], tokenUsage: [{ request_id: "main", provider: "anthropic" }, ...extraUsage], subAgentModels: declared }).pair;
+    expect(assess()).toBe("match");
+    expect(assess([distinct], [{ request_id: "subagent" }])).toBe("match");
+    expect(assess([{ ...selected, request_id: "drift", routed: "deviated", requested_effort: "low" }])).toBe("unknown");
+    expect(assess([{ ...selected, request_id: "drift", routed: "deviated", requested_model: "claude-haiku-4.5" }])).toBe("unknown");
+    expect(assess([{ ...distinct, requested_model: "undeclared-model" }])).toBe("mismatch");
+    expect(assess([], [{ request_id: "missing-route" }])).toBe("unknown");
+    expect(assess([], [{ provider: "anthropic" }])).toBe("unknown");
+    expect(assess([{ ...selected, request_id: undefined }])).toBe("unknown");
+    expect(assess([{ ...selected, requested_effort: "low" }])).toBe("unknown");
+    expect(assess([], [{ request_id: "main", model: "anthropic/claude-haiku-5.5", provider: "anthropic", status: 200 }])).toBe("match");
+    expect(assess([], [{ request_id: "main", model: "claude-haiku-4.5", provider: "anthropic", status: 200 }])).toBe("unknown");
+    expect(assess([], [{ request_id: "main", model_fallback: { model: "claude-haiku-4.5" }, status: 200 }])).toBe("unknown");
+    expect(
+      routedRun({
+        routing: [selection, { ...selected, model_fallback: { model: "claude-haiku-4.5" }, outcome: "completed", status: 200 }],
+        tokenUsage: [],
+        subAgentModels: declared,
+      }).pair
+    ).toBe("unknown");
+  });
+
+  it.each([
+    ["gpt-5.4-mini", "github-copilot/gpt-5.4-mini-2026-03-17", "match"],
+    ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "match"],
+    ["gpt-5.4-mini-2026-03-17", "gpt-5.4-mini-2026-04-01", "unknown"],
+    ["tenant-a/model-x", "tenant-b/model-x", "unknown"],
+  ])("compares requested %s with served %s without dropping snapshot or namespace identity", (requested, served, pair) => {
+    const routing = [
+      { stage: "selection", wire_model: requested },
+      { stage: "request", request_id: "r1", routed: "as_selected", provider: "copilot", requested_model: requested },
+    ];
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider: "copilot", model: served }] }).pair).toBe(pair);
+  });
 });
 
 describe("routingOutcome", () => {
@@ -89,6 +129,13 @@ describe("routingOutcome", () => {
     ["a successful agent with terminal output", {}, { outcome: "success" }],
     ["a valid noop", { output: output(["noop"]) }, { outcome: "success" }],
     ["a success that recovered from a rate limit", { execution: { categories: [], errorCodes: [429] }, proxyStatuses: [503] }, { outcome: "success" }],
+    ["a contract rejection after recovered agent errors", { safeOutputsResult: "failure", safeOutputsContractRejected: true, proxyStatuses: [429, 503] }, { outcome: "failure" }],
+    ["safe-outputs cancellation before agent-phase infrastructure and attribution", { safeOutputsResult: "cancelled", agentResult: "failure", pair: "mismatch", proxyStatuses: [503] }, skip("cancelled")],
+    ["agent rate limit before a safe-outputs failure", { safeOutputsResult: "failure", safeOutputsContractRejected: true, agentResult: "failure", proxyStatuses: [429] }, skip("rate_limited")],
+    ["a contract rejection cannot override a pair mismatch", { safeOutputsResult: "failure", safeOutputsContractRejected: true, pair: "mismatch" }, skip("pair_mismatch")],
+    ["a contract rejection cannot be charged to an unattributed pair", { safeOutputsResult: "failure", safeOutputsContractRejected: true, pair: "unknown" }, skip("unknown_evidence")],
+    ["a contract rejection cannot override a threat finding", { safeOutputsResult: "failure", safeOutputsContractRejected: true, detection: "threat" }, skip("unknown_evidence")],
+    ["a contract rejection cannot settle inconclusive detection", { safeOutputsResult: "failure", safeOutputsContractRejected: true, detection: "inconclusive" }, skip("unknown_evidence")],
     ["only a continuation request", { output: output(["request_continuation"]) }, skip("unknown_evidence")],
     ["a cancelled agent job, before the pair check", { agentResult: "cancelled", pair: "mismatch" }, skip("cancelled")],
     ["a harness attempt cancelled or timed out", { agentResult: "failure", harness: { outcome: "failure", failureClasses: ["cancelled_or_timed_out"] } }, skip("cancelled")],
@@ -217,6 +264,76 @@ describe("routing.observation in the unified session", () => {
     expect(rest).toEqual([]);
     expect(verdict.data).toEqual({ outcome: "success" });
     expect(verdict.provenance).toMatchObject({ component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl" });
+  });
+
+  describe("safe-outputs application evidence", () => {
+    const rejection = { type: "create_pull_request", messageIndex: 0, errorCode: "contract_file_protection", error: "Patch modifies two files outside the allowed-files list" };
+    const execution = { type: rejection.type, errorCode: rejection.errorCode, messageIndex: 0, status: "failed", staged: false };
+    const reportOnly = { type: "assign_to_agent", messageIndex: 1, status: "failed", staged: false };
+    const fatalReport = { status: "failure", errorCode: "E099", failures: [rejection] };
+    const apiFailure = { type: "add_comment", messageIndex: 1, error: "GitHub API rate limit exceeded after retries" };
+    const multipleRejections = { ...fatalReport, failures: [rejection, { ...rejection, messageIndex: 1 }] };
+
+    it.each([
+      ["instructions-janitor run 48020251806: disallowed files", "failure", fatalReport, [execution], { outcome: "failure" }],
+      ["contract rejection alongside a report-only failure", "failure", fatalReport, [execution, reportOnly], { outcome: "failure" }],
+      ["two separately evidenced rejections", "failure", multipleRejections, [execution, { ...execution, messageIndex: 1 }], { outcome: "failure" }],
+      ["duplicate execution evidence for one item cannot stand in for another", "failure", multipleRejections, [execution, execution], skip("infrastructure")],
+      ["mixed contract and API failures", "failure", { ...fatalReport, failures: [rejection, apiFailure] }, [execution, { ...reportOnly, type: apiFailure.type }], skip("infrastructure")],
+      ["a manager crash after detecting a contract rejection", "failure", { ...fatalReport, errorCode: "ERR_VALIDATION" }, [execution], skip("infrastructure")],
+      ["a pre-handler failure with no evidence", "failure", undefined, [], skip("infrastructure")],
+      ["a report without execution evidence", "failure", fatalReport, [], skip("infrastructure")],
+      ["a complete claim-scoped rejection", "failure", { ...fatalReport, claim_handle: "h1" }, [execution], { outcome: "failure" }, "h1", "h1"],
+      ["a different claim cannot supply matching executions", "failure", { ...fatalReport, claim_handle: "h1" }, [execution], skip("infrastructure"), "h1", "h2"],
+      ["an execution without an error report", "failure", undefined, [execution], skip("infrastructure")],
+      ["a truncated execution log", "failure", fatalReport, [execution, "{truncated"], skip("infrastructure")],
+      ["an execution with no status", "failure", fatalReport, [execution, { ...reportOnly, status: undefined }], skip("infrastructure")],
+      ["an execution with an unrecognized status", "failure", fatalReport, [execution, { ...reportOnly, status: "unexpected" }], skip("infrastructure")],
+      ["an incomplete report missing another fatal item", "failure", fatalReport, [execution, { ...reportOnly, type: apiFailure.type }], skip("infrastructure")],
+      ["a passing job with a report-only failure", "success", undefined, [reportOnly], { outcome: "success" }],
+      ["a skipped safe-outputs job", "skipped", undefined, [], { outcome: "success" }],
+    ])("%s", (_name, result, report, executions, expected, reportClaim, executionClaim) => {
+      const root = prepare(fixtures.runDir(routed.id), { items: [{ type: "create_pull_request" }], errors: [] });
+      const evidencePath = (name, claim) => {
+        const directory = claim ? path.join(root, "claims", claim) : root;
+        fs.mkdirSync(directory, { recursive: true });
+        return path.join(directory, name);
+      };
+      if (report) fs.writeFileSync(evidencePath("safe-output-errors.json", reportClaim), JSON.stringify(report));
+      if (executions.length) fs.writeFileSync(evidencePath("safe-output-executions.jsonl", executionClaim), executions.map(item => (typeof item === "string" ? item : JSON.stringify(item))).join("\n") + "\n");
+      const events = collectUnifiedSession({
+        rootDir: root,
+        warn: () => {},
+        dailyAIC: {},
+        admission: {},
+        jobResults: JSON.stringify({ agent: { result: "success" }, safe_outputs: { result } }),
+        routingObservation: true,
+      }).events;
+      expect(verdicts(events).map(event => event.data)).toEqual([expected]);
+      if (executions.includes(execution)) expect(events.find(event => event.type === "safe_output.execution")?.data).toMatchObject(execution);
+      if (report?.failures.includes(rejection)) expect(events.find(event => event.type === "safe_output.error")?.data.errors[0]).toMatchObject({ messageIndex: 0, errorCode: rejection.errorCode });
+    });
+  });
+
+  it("counts an overlapping selected pair without repricing it or overriding threat detection", () => {
+    const root = prepare(fixtures.runDir(routed.id));
+    const info = fixtures.awInfo(routed.id);
+    fs.mkdirSync(path.join(root, "runtime"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "runtime/aw_info.json"),
+      JSON.stringify({
+        ...info,
+        sub_agent_models: [...info.sub_agent_models, { model: "luna", patterns: ["*luna*"] }],
+        model_config: { routing: { enabled: true }, baseline_model: "claude-sonnet-4.6" },
+      })
+    );
+    const events = collect(root);
+    expect(verdicts(events).map(event => event.data)).toEqual([{ outcome: "success" }]);
+    expect(events.find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({ mainRequests: 0, pricedRequests: 0, unattributedRequests: 4, complete: false });
+
+    fs.mkdirSync(path.join(root, "usage/detection"), { recursive: true });
+    fs.writeFileSync(path.join(root, "usage/detection/detection_result.json"), JSON.stringify({ job_result: "failure", conclusion: "failure", reason: "threat_detected" }));
+    expect(verdicts(collect(root)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
   });
 
   it("judges the same AWF evidence the same way for every engine", () => {

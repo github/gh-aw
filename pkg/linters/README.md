@@ -291,7 +291,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | `os-stat-ignored-error-deref` (`osstatignoredeerrorderef`) | Custom `go/analysis` analyzer that flags dereferences of `os.Stat` and `os.Lstat` results after their errors are discarded without a nil check |
 | `ossetenvlibrary` | Custom `go/analysis` analyzer that flags `os.Setenv` usage in library packages |
 | `packagelevelmutableslicemap` | Custom `go/analysis` analyzer that flags package-level slice/map `var` declarations mutated from inside a function body via `append()` re-assignment, index assignment, or `delete()` |
-| `panic-in-library-code` | Custom `go/analysis` analyzer that flags `panic()` usage in library packages |
+| `panic-in-library-code` (`panicinlibrarycode`) | Custom `go/analysis` analyzer that flags `panic()` usage in library packages |
 | `prefercutprefix` | Custom `go/analysis` analyzer that flags matching `strings.HasPrefix`/`HasSuffix` guards followed by `strings.TrimPrefix`/`TrimSuffix` calls and recommends `strings.CutPrefix`/`CutSuffix` |
 | `rawloginlib` | Custom `go/analysis` analyzer that flags standard-library `log` package calls in library packages |
 | `readerstringconv` | Custom `go/analysis` analyzer that flags `strings.NewReader(string(b))` and `bytes.NewReader([]byte(s))` conversions and recommends the reader matching the original data |
@@ -304,7 +304,7 @@ environment variable and gates findings on the recorded execution hit count for 
 | `sortbasicslices` | Custom `go/analysis` analyzer that flags `sort.Strings`, `sort.Ints`, and `sort.Float64s` calls that can be replaced with `slices.Sort` |
 | `sortslice` | Custom `go/analysis` analyzer that flags `sort.Slice` / `sort.SliceStable` calls that should use `slices.SortFunc` / `slices.SortStableFunc` |
 | `splitindexzero` | Custom `go/analysis` analyzer that flags `strings.SplitN(s, sep, 2)[0]` calls that allocate a slice to read only the first segment |
-| `splitlines-on-newline` | Custom `go/analysis` analyzer that flags `strings.Split` calls using a newline separator |
+| `splitlines-on-newline` (`splitlinesonnewline`) | Custom `go/analysis` analyzer that flags `strings.Split` calls using a newline separator |
 | `sprintferrdot` | Custom `go/analysis` analyzer that flags redundant `.Error()` calls on error values passed to `fmt` format functions |
 | `sprintferrorsnew` | Custom `go/analysis` analyzer that flags `errors.New(fmt.Sprintf(...))` calls that should use `fmt.Errorf` instead |
 | `sprintfbool` | Custom `go/analysis` analyzer that flags `fmt.Sprintf("%t", b)` calls where `b` is a single bool value and suggests using `strconv.FormatBool(b)` instead |

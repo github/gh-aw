@@ -19,9 +19,8 @@ const { execGitSync } = require("./git_helpers.cjs");
  * 7. Fallback to DEFAULT_BRANCH env var or "main"
  *
  * @param {{owner: string, repo: string}|null} [targetRepo] - Optional target repository.
- *   If provided, the issue_comment PR lookup (step 4) and repository default-branch
- *   lookup (step 6b) use this instead of context.repo, which is needed for
- *   cross-repo scenarios where the target repo differs from the workflow repository.
+ *   The issue_comment PR lookup (step 4) applies only in the triggering repository.
+ *   The repository default-branch lookup (step 6b) uses the target when provided.
  * @param {{preferLocalDefaultBranchMetadata?: boolean, preferCheckedOutBranch?: boolean, cwd?: string}|null} [options] - Optional resolution hints.
  *   When preferLocalDefaultBranchMetadata is true and cwd is set, git is queried for
  *   refs/remotes/origin/HEAD in that repository to derive the repository default branch
@@ -30,24 +29,37 @@ const { execGitSync } = require("./git_helpers.cjs");
  * @returns {Promise<string>} The base branch name
  */
 async function getBaseBranch(targetRepo = null, options = null) {
+  return (await resolveBaseBranch(targetRepo, options)).branch;
+}
+
+/**
+ * @param {{owner: string, repo: string}|null} [targetRepo]
+ * @param {{preferLocalDefaultBranchMetadata?: boolean, preferCheckedOutBranch?: boolean, cwd?: string}|null} [options]
+ * @returns {Promise<{branch: string, resolved: boolean}>}
+ */
+async function resolveBaseBranch(targetRepo = null, options = null) {
+  const fallback = () => ({ branch: process.env.DEFAULT_BRANCH || "main", resolved: false });
   // 1. Custom base branch from workflow configuration
   if (process.env.GH_AW_CUSTOM_BASE_BRANCH) {
-    return process.env.GH_AW_CUSTOM_BASE_BRANCH;
+    return { branch: process.env.GH_AW_CUSTOM_BASE_BRANCH, resolved: true };
   }
 
+  // A triggering PR's base is not authoritative for a cross-repo target.
+  const triggerRepo = process.env.GITHUB_REPOSITORY || (typeof context !== "undefined" && context.repo ? `${context.repo.owner}/${context.repo.repo}` : undefined);
+  const sameRepo = !targetRepo || `${targetRepo.owner}/${targetRepo.repo}`.toLowerCase() === triggerRepo?.toLowerCase();
   // 2. github.base_ref - set by GitHub Actions for pull_request/pull_request_target events
   if (process.env.GITHUB_BASE_REF) {
-    return process.env.GITHUB_BASE_REF;
+    return { branch: process.env.GITHUB_BASE_REF, resolved: sameRepo };
   }
 
   // 3. From pull request payload (pull_request_review, pull_request_review_comment events)
   if (typeof context !== "undefined" && context.payload?.pull_request?.base?.ref) {
-    return context.payload.pull_request.base.ref;
+    return { branch: context.payload.pull_request.base.ref, resolved: sameRepo };
   }
 
   // 4. For issue_comment events on PRs - must call API since base ref not in payload
-  // Use targetRepo if provided (cross-repo scenarios), otherwise fall back to context.repo
-  if (typeof context !== "undefined" && context.eventName === "issue_comment" && context.payload?.issue?.pull_request) {
+  const issue = sameRepo && typeof context !== "undefined" && context.eventName === "issue_comment" ? context.payload?.issue : undefined;
+  if (issue?.pull_request) {
     try {
       if (typeof github !== "undefined") {
         const repoOwner = targetRepo?.owner ?? context.repo.owner;
@@ -63,16 +75,16 @@ async function getBaseBranch(targetRepo = null, options = null) {
             if (typeof core !== "undefined") {
               core.warning(`ERR_VALIDATION: ${validation.error}`);
             }
-            return process.env.DEFAULT_BRANCH || "main";
+            return fallback();
           }
         }
 
         const { data: pr } = await github.rest.pulls.get({
           owner: repoOwner,
           repo: repoName,
-          pull_number: context.payload.issue.number,
+          pull_number: issue.number,
         });
-        return pr.base.ref;
+        return { branch: pr.base.ref, resolved: Boolean(pr.base.ref) };
       }
     } catch (/** @type {any} */ error) {
       // Fall through to default if API call fails
@@ -96,7 +108,7 @@ async function getBaseBranch(targetRepo = null, options = null) {
         suppressLogs: true,
       }).trim();
       if (symbolicRef.startsWith("refs/remotes/origin/")) {
-        return symbolicRef.slice("refs/remotes/origin/".length);
+        return { branch: symbolicRef.slice("refs/remotes/origin/".length), resolved: !issue?.pull_request };
       }
     } catch (/** @type {any} */ error) {
       if (typeof core !== "undefined" && typeof core.debug === "function") {
@@ -117,7 +129,7 @@ async function getBaseBranch(targetRepo = null, options = null) {
 
     // If no targetRepo override, check the payload first (free - no API call)
     if (!targetRepo && typeof context !== "undefined" && context.payload?.repository?.default_branch) {
-      return context.payload.repository.default_branch;
+      return { branch: context.payload.repository.default_branch, resolved: !issue?.pull_request };
     }
 
     // Otherwise fall back to repos.get() API call
@@ -133,7 +145,7 @@ async function getBaseBranch(targetRepo = null, options = null) {
             if (typeof core !== "undefined") {
               core.warning(`ERR_VALIDATION: ${validation.error}`);
             }
-            return process.env.DEFAULT_BRANCH || "main";
+            return fallback();
           }
         }
 
@@ -141,7 +153,7 @@ async function getBaseBranch(targetRepo = null, options = null) {
           owner: repoOwner,
           repo: repoName,
         });
-        return repoData.default_branch;
+        return { branch: repoData.default_branch, resolved: !issue?.pull_request && Boolean(repoData.default_branch) };
       } catch (/** @type {any} */ error) {
         // Fall through to default if API call fails
         if (typeof core !== "undefined") {
@@ -152,9 +164,10 @@ async function getBaseBranch(targetRepo = null, options = null) {
   }
 
   // 7. Fallback to DEFAULT_BRANCH env var or "main"
-  return process.env.DEFAULT_BRANCH || "main";
+  return fallback();
 }
 
 module.exports = {
   getBaseBranch,
+  resolveBaseBranch,
 };

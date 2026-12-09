@@ -40,9 +40,11 @@ in the local `$GITHUB_WORKSPACE` checkout; the detector never fetches them.
 An unreadable or over-limit bundle is an inspection warning, not evidence of
 a clean patch or a threat.
 
-On Linux the supervisor uses Python 3 and `/proc` to reap descendants owned
-by the attempt, including tools that start a separate process group.
-Engine output is not forwarded to Actions logs: it can contain private evidence.
+The detector uses the main agent's Node.js process runner for process-group
+termination and bounded output draining; Python is not required. Detached
+descendants that leave the process group are cleaned up by the enclosing sandbox.
+Report validation runs independently of process cleanup. Engine output is hidden
+by default; compiled workflows enable a live transcript with `[engine]` prefixes.
 Codex runs with the private output directory as its writable workspace, not
 the repository; the general temporary directories are not granted for writing.
 

@@ -68,6 +68,7 @@ function buildEngineConformancePlan({ date, repository, repositoryId, changedPat
       priority: SUPPORTED.includes(engine) ? 1 : recent.has(engine) ? 2 : 3,
       worker_profile: `engine-conformance-${engine}`,
       payload: {
+        title: `Engine conformance: ${engine} (${date})`,
         plan: "Run the existing host-asserted conformance suite once for the assigned engine; do not modify repository files or dispatch other workflows.",
         engine,
         conformance_date: date,

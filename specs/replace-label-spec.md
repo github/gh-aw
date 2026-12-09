@@ -463,18 +463,20 @@ When label-intent metadata is present, the add mutation uses `LabelUpdateInput` 
 
 ### 7.4 Partial-Success Response Handling
 
-A partial-success condition arises when the GraphQL response does not confirm the requested label additions or removals.
+A partial-success condition arises when the verified label state does not confirm the requested label additions or removals.
 
-**RL-057**: After successful GraphQL mutations, the implementation MUST verify that the returned label array satisfies all of the following conditions:
+**RL-057**: After successful GraphQL mutations, the implementation MUST verify that the label array satisfies all of the following conditions:
 
-1. `label_to_add` is present in the returned label array.
-2. `label_to_remove` is absent from the returned label array (when it was present before the call and was not the same label as `label_to_add`).
+1. `label_to_add` is present.
+2. `label_to_remove` is absent (when it was present before the call and was not the same label as `label_to_add`).
 
-**RL-058 (Partial-success outcome)**: If either condition in RL-057 is not satisfied, the implementation MUST treat this as a `rejected` outcome and MUST log a `core.error()` entry describing which expected label condition was not met. The implementation MUST return `{ success: false, error: <message> }` in this case.
+If the mutation response satisfies both conditions, the implementation MUST use it without an additional verification read. Otherwise, it MUST re-read the issue labels using the retry policy in §7.3, without repeating the mutation, and use that state for verification and success metadata. If the read fails after retries or with a non-retryable error, the implementation MUST log a hard error and return `{ success: false, error: <message> }`.
+
+**RL-058 (Partial-success outcome)**: If either condition in RL-057 is not satisfied by the verification read, the implementation MUST treat this as a `rejected` outcome and MUST log a `core.error()` entry describing which expected label condition was not met. The implementation MUST return `{ success: false, error: <message> }` in this case.
 
 **RL-059 (No new error code)**: The partial-success condition described in this section MUST be treated as a `rejected` outcome using the existing GraphQL label mutation failure category (Section 7.1). No new error code is introduced for partial-success.
 
-**Rationale:** Targeted mutations avoid overwriting unrelated labels changed concurrently between the read and write. They do not provide an atomic transaction across requested removal and addition; verifying the returned state prevents the handler from reporting success when either requested change did not complete.
+**Rationale:** Targeted mutations avoid overwriting unrelated labels changed concurrently between the read and write. They do not provide an atomic transaction across requested removal and addition. A verification read avoids rejecting successful changes when the mutation response is stale.
 
 ---
 
@@ -635,8 +637,8 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 
 #### 9.2.10 Partial-Success Response Tests
 
-- **T-RL-057**: Verify that the returned mutation response contains `label_to_add` and omits the removed label.
-- **T-RL-058**: Verify that a partial-success response is rejected with a hard error.
+- **T-RL-057**: Verify matching mutation responses need no verification read, and stale responses are verified by a read without repeating the mutation.
+- **T-RL-058**: Verify that a persistent mismatch or failed verification read produces a hard error.
 - **T-RL-059**: Verify that partial success uses the existing label-update failure category and introduces no new error code.
 
 ### 9.3 Compliance Checklist
@@ -667,7 +669,7 @@ Error-category fixture: `specs/replace-label-compliance/rl-004-error-categories.
 | RL-014 Repository identifier format | T-RL-073 | 1 | Required |
 | RL-041 label_to_add in labels array | T-RL-053 | 1 | Required |
 | RL-043 Preserve unrelated concurrent labels | T-RL-056 | 1 | Required |
-| RL-057 Verify returned labels | T-RL-057 | 1 | Required |
+| RL-057 Verify label state | T-RL-057 | 1 | Required |
 | RL-058 Reject partial success | T-RL-058 | 1 | Required |
 | RL-059 Reuse label-update failure category | T-RL-059 | 1 | Required |
 | RL-050 Cross-repo restrictions | T-RL-070 – T-RL-072 | 1 | Required |
@@ -724,8 +726,8 @@ records the implementation test or remaining gap.
 | RL-046a | `replace_label.test.cjs`: target and permission failures are hard errors. |
 | RL-046b | `replace_label.test.cjs`: “T-RL-046b retries” and “T-RL-037 returns a hard error after transient retries are exhausted.” |
 | RL-048 | T-RL-054; handler test covers 403 and 429 retries. |
-| RL-057 | `replace_label.test.cjs` verifies returned labels after targeted mutations. |
-| RL-058 | `TestFormalPartialSuccessRejected` |
+| RL-057 | `replace_label.test.cjs` verifies mutation responses and refreshed labels, including verification retries. |
+| RL-058 | `TestFormalPartialSuccessRejected`; JS tests cover persistent mismatches and failed verification reads. |
 | RL-059 | `TestFormalPartialSuccessNoNewErrorCode` |
 | RL-049 | T-RL-020–025; `TestFormalBlocklistOrdering` |
 | RL-049a | `TestFormalBlockedLabelAddedViaReplaceLabelMidBlocklistChange_NoWriteAPI` |

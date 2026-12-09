@@ -279,14 +279,19 @@ const main = createCountGatedHandler({
           `replace_label on ${contextType} #${itemNumber} in ${itemRepo}`
         );
 
-        const updatedLabelNames = updatedLabels;
+        const removeStillPresent = (/** @type {string[]} */ names) => labelToRemoveIsPresent && labelToRemove !== labelToAdd && names.includes(labelToRemove);
+        let updatedLabelNames = updatedLabels;
+        if (!updatedLabelNames.includes(labelToAdd) || removeStillPresent(updatedLabelNames)) {
+          const verifiedState = await withRetry(() => fetchIssueState(githubClient, repoParts, itemNumber), LABEL_UPDATE_RETRY_CONFIG, `verify replace_label on ${contextType} #${itemNumber} in ${itemRepo}`);
+          updatedLabelNames = normalizeLabelNames(verifiedState.labels);
+        }
 
         if (!updatedLabelNames.includes(labelToAdd)) {
           const error = `replace_label: label_to_add ${JSON.stringify(labelToAdd)} not found after label update`;
           core.error(error);
           return { success: false, error };
         }
-        if (labelToRemoveIsPresent && labelToRemove !== labelToAdd && updatedLabelNames.includes(labelToRemove)) {
+        if (removeStillPresent(updatedLabelNames)) {
           const error = `replace_label: label_to_remove ${JSON.stringify(labelToRemove)} still present after label update`;
           core.error(error);
           return { success: false, error };

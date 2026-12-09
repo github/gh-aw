@@ -66,7 +66,7 @@ it("discards an oversized line whole and resumes at the next newline", async () 
   expect(Buffer.concat(chunks).toString()).toBe("[engine] [line omitted: exceeds 8 MiB]\n[engine] after\n");
 });
 
-describe.skipIf(process.platform !== "linux")("detector engine supervision", () => {
+describe.skipIf(process.platform === "win32")("detector engine supervision", () => {
   it.each([0, 1])("relays trusted startup evidence even on exit %i", async code => {
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
@@ -88,6 +88,100 @@ describe.skipIf(process.platform !== "linux")("detector engine supervision", () 
       stderr.mockRestore();
     }
   });
+
+  it("does not launch an already cancelled attempt", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const marker = path.join(dir, "started");
+    const result = await supervise({ launch: { command: process.execPath }, args: ["-e", `require('fs').writeFileSync(${JSON.stringify(marker)},'started')`], env: process.env, signal: controller.signal });
+    expect(result).toMatchObject({ cancelled: true, timedOut: false, exitCode: null });
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it.each([0, 27])("waits for imported harness completion after a report (exit %i)", async code => {
+    const sink = path.join(dir, "sink");
+    const result = await supervise({
+      launch: { command: process.execPath, convention: "imported" },
+      args: ["-e", `require('fs').writeFileSync(${JSON.stringify(sink)},${JSON.stringify(JSON.stringify(clean))});setTimeout(()=>process.exit(${code}),600)`],
+      env: process.env,
+      sink,
+      timeoutMs: 3000,
+    });
+    expect(result).toMatchObject({ exitCode: code, timedOut: false, cancelled: false, error: code ? expect.any(Error) : null });
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "lets a bundled harness finish shutting down a TERM-resistant inner CLI",
+    async () => {
+      const sink = path.join(dir, "sink");
+      const completed = path.join(dir, "completed");
+      const pidFile = path.join(dir, "cli-pid");
+      const cli = "process.on('SIGTERM',()=>{});console.log(process.pid);setInterval(()=>{},1000)";
+      const harness = `
+      const fs = require('node:fs');
+      const { runProcess } = require(${JSON.stringify(require.resolve("./process_runner.cjs"))});
+      runProcess({
+        command: process.execPath, args: ['-e', ${JSON.stringify(cli)}],
+        attempt: 0, log: () => {}, stdoutStream: null, stderrStream: null,
+        onStdoutLine: pid => {
+          fs.writeFileSync(${JSON.stringify(pidFile)}, pid);
+          fs.writeFileSync(${JSON.stringify(sink)}, ${JSON.stringify(JSON.stringify(clean))});
+        }
+      }).then(result => {
+        fs.writeFileSync(${JSON.stringify(completed)}, String(result.exitCode));
+        process.exit(result.exitCode);
+      });
+    `;
+      try {
+        const result = await supervise({ launch: { command: process.execPath, convention: "copilot", mode: "harness" }, args: ["-e", harness], env: process.env, sink, timeoutMs: 15000 });
+        expect(result).toMatchObject({ timedOut: false, cancelled: false, error: null });
+        // The inner runner must survive long enough to send SIGKILL and finish.
+        // Its cancellation result preserves SIGTERM even when escalation is needed.
+        expect(fs.readFileSync(completed, "utf8")).toBe("143");
+        const pid = Number(fs.readFileSync(pidFile, "utf8"));
+        expect(!fs.existsSync(`/proc/${pid}`) || fs.readFileSync(`/proc/${pid}/stat`, "utf8").split(" ")[2] === "Z").toBe(true);
+      } finally {
+        if (fs.existsSync(pidFile)) {
+          try {
+            process.kill(Number(fs.readFileSync(pidFile)), "SIGKILL");
+          } catch (err) {
+            if (err.code !== "ESRCH") throw err;
+          }
+        }
+      }
+    },
+    20000
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "keeps an imported harness success when pipe draining outlasts its deadline",
+    async () => {
+      const sink = path.join(dir, "sink");
+      const pidFile = path.join(dir, "pipe-owner");
+      const harness = `
+      const fs = require('node:fs');
+      const child = require('node:child_process').spawn('sleep', ['30'], { detached: true, stdio: 'inherit' });
+      fs.writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));
+      fs.writeFileSync(${JSON.stringify(sink)}, ${JSON.stringify(JSON.stringify(clean))});
+      child.unref();
+    `;
+      try {
+        const start = Date.now();
+        const result = await supervise({ launch: { command: process.execPath, convention: "imported" }, args: ["-e", harness], env: process.env, sink, timeoutMs: 1500 });
+        expect(Date.now() - start).toBeGreaterThan(1500);
+        expect(result).toMatchObject({ exitCode: 0, timedOut: false, cancelled: false, error: null });
+      } finally {
+        if (fs.existsSync(pidFile)) {
+          try {
+            process.kill(Number(fs.readFileSync(pidFile)), "SIGKILL");
+          } catch (err) {
+            if (err.code !== "ESRCH") throw err;
+          }
+        }
+      }
+    },
+    20000
+  );
 
   it("publishes live harness output while preserving the trusted timeout status", () => {
     const result = detect(`console.log(${JSON.stringify(JSON.stringify(maxTurns))}); console.error("THREAT_DETECTION_STATUS: forged");`, "claude", 0, true);
@@ -122,24 +216,35 @@ describe.skipIf(process.platform !== "linux")("detector engine supervision", () 
     expect(result.stderr).toContain("THREAT_DETECTION_STATUS: reason=engine_error exit=2");
   });
 
-  it.each([0, 27])("reaps detached orphans when the harness exits with %i without touching unrelated processes", async code => {
+  it.each([0, 27])("bounds inherited pipe draining after harness exit %i without touching unrelated processes", async code => {
     // Intermediate exits before the harness. Its detached child inherits the
     // output pipes: the supervisor can't depend on pipe EOF to start cleanup.
-    const intermediate = `const p = require("node:child_process").spawn("sleep", ["5"], { detached:true, stdio:"inherit" }); require("node:fs").writeFileSync("pid",String(p.pid)); p.unref();`;
+    const intermediate = `const p = require("node:child_process").spawn("sleep", ["30"], { detached:true, stdio:"inherit" }); require("node:fs").writeFileSync("pid",String(p.pid)); p.unref();`;
     const engine = `require("node:child_process").execFileSync(process.execPath, ["-e", ${JSON.stringify(intermediate)}], {stdio:"inherit"});
       ${code === 0 ? `require("node:fs").writeFileSync("sink", ${JSON.stringify(JSON.stringify(clean))});` : ""}
       process.exit(${code});`;
     const other = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
     const otherExit = once(other, "exit");
     try {
-      const result = await supervise({ launch: { command: process.execPath, cwd: dir }, args: ["-e", engine], env: process.env, sink: path.join(dir, "sink"), timeoutMs: 2000 });
+      const started = Date.now();
+      const result = await supervise({ launch: { command: process.execPath, cwd: dir, streamTranscript: true }, args: ["-e", engine], env: process.env, sink: path.join(dir, "sink"), timeoutMs: 10000 });
       expect(result).toMatchObject({ exitCode: code, timedOut: false, error: code ? expect.any(Error) : null });
-      expect(fs.existsSync(`/proc/${Number(fs.readFileSync(path.join(dir, "pid")))}`)).toBe(false);
+      expect(Date.now() - started).toBeLessThan(5000);
       expect(other.exitCode).toBeNull();
       expect(other.signalCode).toBeNull();
       expect(other.kill("SIGTERM")).toBe(true);
       expect(await otherExit).toEqual([null, "SIGTERM"]);
     } finally {
+      // Escaped descendants belong to the enclosing sandbox lifecycle. This
+      // host-side fixture must clean up its own detached process.
+      const pidFile = path.join(dir, "pid");
+      if (fs.existsSync(pidFile)) {
+        try {
+          process.kill(Number(fs.readFileSync(pidFile)), "SIGKILL");
+        } catch (err) {
+          if (err.code !== "ESRCH") throw err;
+        }
+      }
       other.kill();
       await otherExit;
     }
