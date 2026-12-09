@@ -41,7 +41,7 @@ To turn it on for every eligible workflow in a repository, set the default in `.
 
 A workflow's own `learning` value wins, then the first import that sets `learning`, then the repository default. The default is off. Supported values are `observe`, `true`, and `false`. Set `learning: false` to stop learning and recording without disabling routing or deleting history. To roll back from live routing learning, set `learning: observe` (keeps recording evidence while restoring ordinary routing) or `learning: false`, and recompile the workflow.
 
-Live routing learning requires AWF `v0.29.24` or newer (the default pin) and a matching `apiProxy` image. If a workflow explicitly pins an older firewall version or `apiProxy` image, compilation emits a warning, keeps the explicit pin unchanged, runs the workflow in `observe` mode, and omits the pre-run summary file while retaining ordinary routing (AWF `v0.29.21+`).
+Live routing learning requires AWF `v0.29.24` or newer and a matching `apiProxy` image. See [Enterprise Configuration](/gh-aw/reference/enterprise-configuration/#component-versions-and-validation-evidence) for the default pin. If a workflow explicitly pins an older firewall version or `apiProxy` image, compilation emits a warning, keeps the explicit pin unchanged, runs the workflow in `observe` mode, and omits the pre-run summary file while retaining ordinary routing (AWF `v0.29.21+`).
 
 Learning does not enable routing or require a shortlist. If you also use `allowed-models`, declare the list once, alongside `learning` or in a separate import, and use a literal router model value as usual.
 
