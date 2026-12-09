@@ -1,0 +1,161 @@
+// @ts-check
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const h = require("./work_queue_test_helpers.cjs");
+const { main: submitScheduled } = require("./work_queue_schedule.cjs");
+const { backoffLevel, cronFiresWithin, parseBackoffConfig, producerBackoff } = require("./work_queue_backoff.cjs");
+
+const WORKER_REF = "owner/repo/.github/workflows/worker.lock.yml@refs/heads/main";
+const OTHER_REF = "owner/repo/.github/workflows/other.lock.yml@refs/heads/main";
+const at = /** @param {string} iso */ iso => Date.parse(iso);
+
+/** @param {Record<string, unknown>} [overrides] */
+function scheduleContext(overrides = {}) {
+  return { repo: { owner: "owner", repo: "repo" }, runId: 4242, runAttempt: 1, eventName: "schedule", payload: { schedule: "17 9 * * 1-5" }, ref: "refs/heads/main", ...overrides };
+}
+
+function policy() {
+  return { version: 5, pending_limit: 30, issues: false, effect_scope: "owner/repo", workers: ["worker"], pools: { default: { concurrency: 3, max_attempts: 3 } } };
+}
+
+function fakeCore() {
+  return { info: vi.fn(), warning: vi.fn(), setOutput: vi.fn(), setFailed: vi.fn() };
+}
+
+/** @param {any} githubClient @param {number} count */
+async function seed(githubClient, count) {
+  for (let i = 0; i < count; i++) {
+    await submitScheduled({ githubClient, context: scheduleContext({ runId: 4000 + i }), core: fakeCore(), policy: policy(), worker: "worker", pool: "default" });
+  }
+}
+
+const config = { size: 2, schedules: ["23 4 */2 * *"] };
+
+/** @type {string | undefined} */
+let savedRef;
+beforeEach(() => {
+  savedRef = process.env.GITHUB_WORKFLOW_REF;
+  process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
+});
+afterEach(() => {
+  if (savedRef === undefined) delete process.env.GITHUB_WORKFLOW_REF;
+  else process.env.GITHUB_WORKFLOW_REF = savedRef;
+});
+
+describe("cronFiresWithin", () => {
+  it("fires only when a tick falls in (after, until]", () => {
+    expect(cronFiresWithin("23 4 */2 * *", at("2026-03-02T12:00:00Z"), at("2026-03-03T12:00:00Z"))).toBe(true);
+    expect(cronFiresWithin("23 4 */2 * *", at("2026-03-03T12:00:00Z"), at("2026-03-04T12:00:00Z"))).toBe(false);
+  });
+
+  it("treats a/step as a..max", () => {
+    const fires = [];
+    for (let minute = 0; minute < 60; minute++) {
+      const tick = at("2026-03-03T10:00:00Z") + minute * 60000;
+      if (cronFiresWithin("7/30 * * * *", tick - 60000, tick)) fires.push(minute);
+    }
+    expect(fires).toEqual([7, 37]);
+  });
+
+  it("includes the window end and excludes its start", () => {
+    expect(cronFiresWithin("0 12 * * *", at("2026-03-03T11:00:00Z"), at("2026-03-03T12:00:00Z"))).toBe(true);
+    expect(cronFiresWithin("0 12 * * *", at("2026-03-03T12:00:00Z"), at("2026-03-03T13:00:00Z"))).toBe(false);
+  });
+
+  it("matches a fixed day of month in a stepped month", () => {
+    expect(cronFiresWithin("5 6 14 */2 *", at("2026-03-01T00:00:00Z"), at("2026-03-31T00:00:00Z"))).toBe(true);
+    expect(cronFiresWithin("5 6 14 */2 *", at("2026-04-01T00:00:00Z"), at("2026-04-30T00:00:00Z"))).toBe(false);
+  });
+
+  it("rejects forms the compiler never emits", () => {
+    for (const cron of ["61 * * * *", "0 0 * * 1", "0 0 1,15 * *", "0 9-17 * * *", "0 0 * *"]) {
+      expect(() => cronFiresWithin(cron, 0, 60000), cron).toThrow(expect.objectContaining({ code: "backoff_invalid" }));
+    }
+  });
+});
+
+describe("backoffLevel", () => {
+  it("doubles per step beyond size, capped at the ladder length", () => {
+    const stepped = { size: 3, step: 2, schedules: ["a", "b", "c", "d"] };
+    expect([2, 3, 4, 5, 7, 99].map(pending => backoffLevel(pending, stepped))).toEqual([0, 1, 1, 2, 3, 4]);
+    expect(backoffLevel(99, { size: 3, schedules: ["a", "b"] })).toBe(1);
+  });
+});
+
+describe("parseBackoffConfig", () => {
+  it("parses the compiled value and rejects invalid ones", () => {
+    expect(parseBackoffConfig(undefined)).toBeNull();
+    expect(parseBackoffConfig("")).toBeNull();
+    expect(parseBackoffConfig('{"size":2,"step":1,"schedules":["0 0 */2 * *"]}')).toEqual({ size: 2, step: 1, schedules: ["0 0 */2 * *"] });
+    for (const raw of [
+      "[]",
+      '{"size":0,"schedules":["0 0 * * *"]}',
+      '{"size":1,"schedules":[]}',
+      '{"size":1,"schedules":["daily"]}',
+      '{"size":1,"schedules":["0 0 * * 1-5"]}',
+      '{"size":1,"step":0,"schedules":["0 0 * * *"]}',
+      '{"size":1,"schedules":["0 0 * * *"],"x":1}',
+    ]) {
+      expect(() => parseBackoffConfig(raw), raw).toThrow(expect.objectContaining({ code: "backoff_invalid" }));
+    }
+  });
+});
+
+describe("producerBackoff", () => {
+  it("does not count Work another workflow submitted", async () => {
+    const fake = h.fakeQueueGitHub();
+    process.env.GITHUB_WORKFLOW_REF = OTHER_REF;
+    await seed(fake.githubClient, 2);
+    process.env.GITHUB_WORKFLOW_REF = WORKER_REF;
+    const listed = h.withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
+
+    const decision = await producerBackoff({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), config });
+
+    expect(decision).toEqual({ produce: true, pending: 0, level: 0 });
+    expect(listed).toEqual([]);
+  });
+
+  it("fails open when run history cannot be read", async () => {
+    const fake = h.fakeQueueGitHub();
+    await seed(fake.githubClient, 2);
+    h.withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z", "2026-03-03T12:00:00Z");
+    fake.githubClient.rest.actions.listWorkflowRuns = async () => {
+      throw new Error("boom");
+    };
+    const core = fakeCore();
+
+    const decision = await producerBackoff({ githubClient: fake.githubClient, context: scheduleContext(), core, config });
+
+    expect(decision).toEqual({ produce: true, pending: 0, level: 0 });
+    expect(core.warning).toHaveBeenCalledWith("Work queue backoff check failed: boom; producing");
+  });
+
+  it("never gates a run that is not scheduled", async () => {
+    const fake = h.fakeQueueGitHub();
+    fake.githubClient.rest.git.getRef = vi.fn();
+
+    const decision = await producerBackoff({ githubClient: fake.githubClient, context: scheduleContext({ eventName: "workflow_dispatch" }), core: fakeCore(), config });
+
+    expect(decision).toEqual({ produce: true, pending: 0, level: 0 });
+    expect(fake.githubClient.rest.git.getRef).not.toHaveBeenCalled();
+  });
+
+  it("produces when there is no earlier scheduled run", async () => {
+    const fake = h.fakeQueueGitHub();
+    await seed(fake.githubClient, 2);
+    h.withScheduledRuns(fake.githubClient, "2026-03-04T12:00:00Z");
+
+    expect(await producerBackoff({ githubClient: fake.githubClient, context: scheduleContext(), core: fakeCore(), config })).toEqual({ produce: true, pending: 2, level: 1 });
+  });
+});
+
+describe("doubled schedule rate", () => {
+  it("keeps every other run of a daily schedule whatever its timezone", () => {
+    // Daily 12:19 in Asia/Tokyo fires at 03:19Z; the doubled rung is evaluated in UTC.
+    const runs = Array.from({ length: 11 }, (_, day) => at(`2026-06-${String(day + 1).padStart(2, "0")}T03:19:00Z`));
+    const produced = runs.slice(1).map((current, i) => cronFiresWithin("19 12 */2 * *", runs[i], current));
+    expect(produced).toEqual([true, false, true, false, true, false, true, false, true, false]);
+  });
+});

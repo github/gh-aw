@@ -107,7 +107,9 @@ needs no clock.
 `MaxRunAttempts` includes the initial run attempt, so the checked value permits
 one re-run of a run. The module accepts `Concurrency` values 1..2 and requires
 `DispatchSlots >= Cardinality(Works) * MaxAttempts`; larger bounds are not
-model checked by this configuration. Settled queues stop, so the configuration
+model checked by this configuration. TLC results apply only to these
+`WorkQueueV4.cfg` bounds and the pinned TLA+ Tools v1.7.4 installed by
+`.github/scripts/install_tla_runtime.sh`. Settled queues stop, so the configuration
 sets `CHECK_DEADLOCK FALSE`.
 
 ## Run the model

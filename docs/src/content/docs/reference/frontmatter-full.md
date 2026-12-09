@@ -5508,6 +5508,18 @@ tools:
     # Format 2: object
     issues:
       # Label applied to projected Issues; at most 33 bytes.
+    # Producer backoff threshold. While this workflow has at least this many pending
+    # (available or claimed) Work items it submitted in the queue, its scheduled runs
+    # produce on the schedule with twice the interval. Requires exactly one fuzzy
+    # on.schedule entry and a scheduled worker or dispatcher.
+    # (optional)
+    backoff-size: 1
+
+    # Pending Work beyond backoff-size per further doubling of the schedule interval.
+    # Requires backoff-size; without it the interval doubles once.
+    # (optional)
+    backoff-step: 1
+
       # (optional)
       label: "example-value"
 
@@ -26581,8 +26593,8 @@ model-routing:
 
   # Use observe to record each eligible run's model, effort, outcome and cost
   # without changing the router's pick, or true to enable live routing learning on
-  # eligible runs. Requires a routed main agent on Copilot, Claude or Codex. Set
-  # false to override an import or repository default without disabling routing.
+  # eligible runs. Requires a routed main agent on Copilot, Claude, Codex, or Pi.
+  # Set false to override an import or repository default without disabling routing.
   # (optional)
   learning: "observe"
 

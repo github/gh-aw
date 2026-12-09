@@ -12,6 +12,10 @@ import (
 
 var schedulePreprocessingLog = logger.New("workflow:schedule_preprocessing")
 
+// scheduleSource is one on.schedule entry as authored: its fuzzy schedule before
+// scattering and the scatter seed. fuzzyCron is empty for a cron expression.
+type scheduleSource struct{ fuzzyCron, seed string }
+
 // normalizeScheduleString handles the common schedule string parsing, warning emission,
 // fuzzy scattering, and validation logic. It returns the normalized cron expression
 // and the original friendly format, or an error if validation fails.
@@ -42,6 +46,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 		c.addWeeklyCronWarning(parsedCron)
 	}
 
+	var source scheduleSource
 	// Scatter fuzzy schedules if workflow identifier is set
 	if parser.IsFuzzyCron(parsedCron) && c.workflowIdentifier != "" {
 		// Combine repo slug/dev prefix and workflow identifier for scattering seed
@@ -72,6 +77,7 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 			// Keep the original fuzzy schedule as fallback
 		} else {
 			schedulePreprocessingLog.Printf("Scattered fuzzy schedule %s to %s for workflow %s", parsedCron, scatteredCron, c.workflowIdentifier)
+			source = scheduleSource{fuzzyCron: parsedCron, seed: seed}
 			parsedCron = scatteredCron
 			// Update the friendly format to show the scattering
 			if original != "" {
@@ -96,12 +102,14 @@ func (c *Compiler) normalizeScheduleString(scheduleStr string, itemIndex int) (p
 		return "", "", fmt.Errorf("cron expression '%s' is malformed. Expected exactly 5 fields (minute hour day-of-month month day-of-week), for example: '0 9 * * 1'", parsedCron)
 	}
 
+	c.scheduleSources = append(c.scheduleSources, source)
 	return parsedCron, original, nil
 }
 
 // preprocessScheduleFields converts human-friendly schedule expressions to cron expressions
 // in the frontmatter's "on" section. It modifies the frontmatter map in place.
 func (c *Compiler) preprocessScheduleFields(frontmatter map[string]any, markdownPath string, content string) error {
+	c.scheduleSources = nil
 	schedulePreprocessingLog.Print("Preprocessing schedule fields in frontmatter")
 
 	// Check if "on" field exists

@@ -245,14 +245,14 @@ pre-agent-steps:
         ' "$RAW_TEST_DIFF" > /tmp/gh-aw/agent/go-test-stats.txt || true
         # JS test structural stats (assertions, error matchers, vi.* mocks)
         awk '
-          /^\+(it|test)\(/ {
+          /^\+[[:space:]]*(it|test)\(/ {
             if (test_name) print test_name, "assertions=" assertions, "errors=" errors, "mocks=" mocks
             match($0, /(it|test)\(["\047]([^"\047]+)/, arr); test_name=arr[2]; assertions=0; errors=0; mocks=0
           }
           test_name && /^\+.*expect\(/ { assertions++ }
           test_name && /^\+.*(\.toThrow|\.rejects|\.toThrowError)/ { errors++ }
           test_name && /^\+.*(vi\.mock|vi\.spyOn|vi\.fn)/ { mocks++ }
-          test_name && /^\+\}\)/ { print test_name, "assertions=" assertions, "errors=" errors, "mocks=" mocks; test_name="" }
+          test_name && /^\+[[:space:]]*\}\)/ { print test_name, "assertions=" assertions, "errors=" errors, "mocks=" mocks; test_name="" }
           END { if (test_name) print test_name, "assertions=" assertions, "errors=" errors, "mocks=" mocks }
         ' "$RAW_TEST_DIFF" > /tmp/gh-aw/agent/js-test-stats.txt || true
       else

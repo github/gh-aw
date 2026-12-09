@@ -37,12 +37,160 @@ import {
   resolveCopilotConfigPaths,
   validateGatewayAgentIdentifiers,
   waitForSafeOutputsReadiness,
+  reportBackendStartupErrors,
   retryGatewayStartup,
   startGatewayWithRetry,
   httpGet,
 } from "./start_mcp_gateway.cjs";
 import { writeMcpConfiguration } from "./mcp_configuration.cjs";
 import { applyGatewayRuntimeTimeouts } from "./tool_timeouts.cjs";
+
+describe("MCP backend startup reporting", () => {
+  it("reports only documented error statuses without exposing health details", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-startup-report-"));
+    try {
+      const summary = path.join(dir, "summary.md");
+      const core = { error: vi.fn(), warning: vi.fn() };
+      const health = JSON.stringify({
+        status: "unhealthy",
+        servers: { azure: { status: "error", detail: "private token" }, nonstandard: { status: "unhealthy" }, empty: { status: "running" }, stopped: { status: "stopped" }, "has-tools": { status: "error" } },
+      });
+      reportBackendStartupErrors(["azure", "azure", "nonstandard", "empty", "stopped", "bad\nname"], health, core, summary);
+      expect(core.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("MCP server 'azure'"));
+      expect(fs.readFileSync(summary, "utf8")).toMatch(/^\n### MCP server startup errors\n\n- `azure` /);
+      expect(fs.readFileSync(summary, "utf8")).not.toContain("private token");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores malformed health and warns when the summary is unwritable", () => {
+    const core = { error: vi.fn(), warning: vi.fn() };
+    reportBackendStartupErrors(["azure"], "not JSON", core, undefined);
+    expect(core.error).not.toHaveBeenCalled();
+    reportBackendStartupErrors(["azure"], '{"servers":{"azure":{"status":"error"}}}', core, process.cwd());
+    expect(core.error).toHaveBeenCalledOnce();
+    expect(core.warning).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["", "1"],
+    ["0", "1"],
+    ["123", ""],
+    ["123", "invalid"],
+  ])("does not probe or write inventory for invalid run identity (%s, %s)", async (runId, runAttempt) => {
+    const require = createRequire(import.meta.url);
+    const source = fs.readFileSync(new URL("./start_mcp_gateway.cjs", import.meta.url), "utf8");
+    const fetch = vi.fn();
+    const write = vi.fn();
+    await vm.runInNewContext(`${source}\nrecordGatewayInventory({mcpServers: {azure: {}}}, "8080", "agent", "logs");`, {
+      require: id => (id === "./mount_mcp_as_cli.cjs" ? { fetchMCPToolsResult: fetch } : id === "./session_artifact.cjs" ? { writeSessionArtifact: write } : require(id)),
+      module: { exports: {} },
+      process: { env: { GITHUB_RUN_ID: runId, GITHUB_RUN_ATTEMPT: runAttempt } },
+      core: { warning: vi.fn() },
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, '["failed"]'])("rechecks ordinary backends independently of CLI mounting (%s)", async cliServers => {
+    const require = createRequire(import.meta.url);
+    const source = fs.readFileSync(new URL("./start_mcp_gateway.cjs", import.meta.url), "utf8");
+    const counts = {};
+    const events = [];
+    const core = { error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+    const fetch = vi.fn(async url => {
+      const name = url.split("/").pop();
+      counts[name] = (counts[name] || 0) + 1;
+      events.push(`${name}:${counts[name]}`);
+      if (name === "recovered" && counts[name] > 1) return { emptyWasSuccessful: true, retryable: false, complete: true, tools: [{ name: "ready" }] };
+      if (name === "permanent") return { emptyWasSuccessful: false, retryable: false, tools: [] };
+      if (name === "transient" && counts[name] === 1) return { emptyWasSuccessful: false, retryable: true, tools: [] };
+      return { emptyWasSuccessful: true, retryable: false, complete: true, tools: [] };
+    });
+    const write = vi.fn(() => {
+      throw new Error("write failed");
+    });
+    const health = vi.fn(async () => {
+      events.push("health");
+      return { statusCode: 503, body: JSON.stringify({ servers: { failed: { status: "error" }, recovered: { status: "error" }, empty: { status: "running" }, permanent: { status: "error" }, transient: { status: "running" } } }) };
+    });
+    const env = { GITHUB_RUN_ID: "123", GITHUB_RUN_ATTEMPT: "2", ...(cliServers === undefined ? {} : { GH_AW_MCP_CLI_SERVERS: cliServers }) };
+    await vm.runInNewContext(
+      `${source}\nsleep = async () => {}; httpGet = health; recordGatewayInventory({mcpServers: {failed: {}, recovered: {}, empty: {}, permanent: {}, transient: {}, safeoutputs: {}}}, "8080", "agent", "logs", safeOutputs);`,
+      {
+        require: id => (id === "./mount_mcp_as_cli.cjs" ? { ...require(id), fetchMCPToolsResult: fetch } : id === "./session_artifact.cjs" ? { writeSessionArtifact: write } : require(id)),
+        module: { exports: {} },
+        process: { env },
+        core,
+        health,
+        safeOutputs: { emptyWasSuccessful: true, retryable: false, complete: true, tools: [{ name: "noop" }] },
+      }
+    );
+    expect(counts).toEqual({ empty: 6, failed: 6, permanent: 1, recovered: 2, transient: 6 });
+    expect(events.at(-1)).toBe("health");
+    expect(health).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenCalledOnce();
+    expect(core.warning).toHaveBeenCalledWith("Gateway tool availability evidence is unavailable");
+    expect(core.error).toHaveBeenCalledTimes(2);
+    expect(core.error).toHaveBeenCalledWith(expect.stringContaining("MCP server 'failed'"));
+    expect(core.error).toHaveBeenCalledWith(expect.stringContaining("MCP server 'permanent'"));
+
+    if (cliServers !== undefined) {
+      const { fetchMCPToolsWithRetry } = require("./mount_mcp_as_cli.cjs");
+      await fetchMCPToolsWithRetry("http://localhost/mcp/failed", "agent", "failed", core, { fetchFn: async () => [], sleep: async () => {} });
+      expect(core.error).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("rechecks starting health at the end of the window after a permanent tools failure", async () => {
+    const require = createRequire(import.meta.url);
+    const source = fs.readFileSync(new URL("./start_mcp_gateway.cjs", import.meta.url), "utf8");
+    const core = { error: vi.fn(), warning: vi.fn() };
+    const fetch = vi.fn(async () => ({ emptyWasSuccessful: false, retryable: false, tools: [] }));
+    const sleep = vi.fn(async ms => {
+      clock += ms;
+    });
+    const health = vi.fn().mockResolvedValueOnce({ statusCode: 200, body: '{"servers":{"azure":{"status":"starting"}}}' }).mockResolvedValueOnce({ statusCode: 503, body: '{"servers":{"azure":{"status":"error"}}}' });
+    let clock = 100;
+    await vm.runInNewContext(`${source}\nsleep = wait; nowMs = now; httpGet = health; recordGatewayInventory({mcpServers: {azure: {}}}, "8080", "agent", "logs");`, {
+      require: id => (id === "./mount_mcp_as_cli.cjs" ? { ...require(id), fetchMCPToolsResult: fetch } : id === "./session_artifact.cjs" ? { writeSessionArtifact: vi.fn() } : require(id)),
+      module: { exports: {} },
+      process: { env: { GITHUB_RUN_ID: "1", GITHUB_RUN_ATTEMPT: "1" } },
+      core,
+      wait: sleep,
+      now: () => clock,
+      health,
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(5000);
+    expect(health).toHaveBeenCalledTimes(2);
+    expect(core.error).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("MCP server 'azure'"));
+  });
+
+  it.each([200, 503, 500])("uses only HTTP 200 or 503 health responses (%s)", async statusCode => {
+    const require = createRequire(import.meta.url);
+    const source = fs.readFileSync(new URL("./start_mcp_gateway.cjs", import.meta.url), "utf8");
+    const core = { error: vi.fn(), warning: vi.fn() };
+    const fetch = vi.fn(async () => ({ emptyWasSuccessful: false, retryable: false, tools: [] }));
+    await vm.runInNewContext(`${source}\nsleep = async () => {}; httpGet = async () => ({statusCode: code, body: '{"servers":{"azure":{"status":"error"}}}'}); recordGatewayInventory({mcpServers: {azure: {}}}, "8080", "agent", "logs");`, {
+      require: id => (id === "./mount_mcp_as_cli.cjs" ? { ...require(id), fetchMCPToolsResult: fetch } : id === "./session_artifact.cjs" ? { writeSessionArtifact: vi.fn() } : require(id)),
+      module: { exports: {} },
+      process: { env: { GITHUB_RUN_ID: "1", GITHUB_RUN_ATTEMPT: "1" } },
+      core,
+      code: statusCode,
+    });
+    expect(core.error).toHaveBeenCalledTimes(statusCode === 500 ? 0 : 1);
+  });
+
+  it("collects inventory only after the gateway startup retry succeeds", () => {
+    const source = fs.readFileSync(new URL("./start_mcp_gateway.cjs", import.meta.url), "utf8");
+    const endOfRetry = source.indexOf("return { gatewayPid, stderrPath, safeOutputs };");
+    const inventory = source.indexOf("await recordGatewayInventory(configObj, gatewayPort, agentId, logDir, safeOutputs);");
+    expect(endOfRetry).toBeGreaterThan(0);
+    expect(inventory).toBeGreaterThan(endOfRetry);
+  });
+});
 
 describe("MCP gateway Docker ownership", () => {
   const imageId = `sha256:${"a".repeat(64)}`;
@@ -841,9 +989,9 @@ describe("start_mcp_gateway logging", () => {
     const end = source.indexOf("\n    } else {", start);
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     const runSuccessBlock = new AsyncFunction(
-      "{ nowMs, printTiming, waitForSafeOutputsReadiness, core, writeGatewayStartupMarker, recordGatewayContainerEvidence, recordGatewayInventory }",
+      "{ nowMs, printTiming, waitForSafeOutputsReadiness, core, writeGatewayStartupMarker, recordGatewayContainerEvidence }",
       `const succeeded = true, healthCheckStart = 10, gatewayStartupStartedAt = 0;
-       const configObj = {}, gatewayPort = 8080, agentId = "test", healthRetryConfig = {}, gatewayStartupMarker = "marker", logDir = "fixture/mcp-logs";
+       const configObj = {}, gatewayPort = 8080, agentId = "test", healthRetryConfig = {}, gatewayStartupMarker = "marker", logDir = "fixture/mcp-logs"; let safeOutputs;
        ${source.slice(start, end)}
        }`
     );
@@ -856,7 +1004,6 @@ describe("start_mcp_gateway logging", () => {
     });
     const marker = vi.fn();
     const record = vi.fn();
-    const inventory = vi.fn();
     const result = runSuccessBlock({
       nowMs: () => clock,
       printTiming: (startMs, label) => timings.push([label, clock - startMs]),
@@ -864,19 +1011,16 @@ describe("start_mcp_gateway logging", () => {
       core: { info: vi.fn() },
       writeGatewayStartupMarker: marker,
       recordGatewayContainerEvidence: record,
-      recordGatewayInventory: inventory,
     });
     if (fails) {
       const rejection = expect(result).rejects.toBe(failure);
       await rejection;
       expect(marker).not.toHaveBeenCalled();
       expect(record).not.toHaveBeenCalled();
-      expect(inventory).not.toHaveBeenCalled();
     } else {
       await result;
       expect(marker).toHaveBeenCalledWith("marker");
       expect(record).toHaveBeenCalledWith("fixture/mcp-logs");
-      expect(inventory).toHaveBeenCalledWith({}, 8080, "test", "fixture/mcp-logs", undefined);
     }
     expect(timings).toEqual([
       ["Health check wait", 20],
