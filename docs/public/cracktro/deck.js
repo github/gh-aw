@@ -2506,6 +2506,43 @@
   .fzs-tick.now circle { stroke-width: 4; }
   .fzs-cap { position: absolute; left: 150px; top: 990px; font: 500 16px/1 var(--mono); color: #6e7681; letter-spacing: .04em; opacity: 0; }
   .active .fzs-cap { animation: rise .6s ease-out both 2s; }
+  .fzs-simulation .slide-head h2 { font-size: 98px; }
+  .fzs-sim { position: absolute; top: 258px; left: 150px; right: 150px; font-size: 28px; color: #c9d1d9; }
+  .fzs-sim-cards, .fzs-sim-card header { display: flex; justify-content: space-between; align-items: center; gap: 30px; }
+  .fzs-sim-cards[hidden] { display: none; }
+  .fzs-sim h3, .fzs-sim p { margin: 0; }
+  .fzs-sim-control { --fzs-thumb: 36px; display: grid; grid-template-columns: auto minmax(0, 1fr) 88px; align-items: center; gap: 32px;
+    padding: 20px 28px; border: 1px solid var(--lg); border-radius: 12px; background: #151b23; }
+  .fzs-sim label { display: block; color: #f0f6fc; font: 700 33px var(--display); }
+  .fzs-sim-control p { margin-top: 6px; font-size: 22px; }
+  .fzs-sim-capacity { color: var(--lg); text-align: center; font: 700 53px/1 var(--mono); }
+  .fzs-sim input[type="range"] { appearance: none; display: block; width: 100%; height: 54px; margin: 0; padding: 0; background: transparent;
+    --fzs-stop: calc(var(--fzs-fill, 0) * (100% - var(--fzs-thumb)) + var(--fzs-thumb) / 2);
+    --fzs-track: linear-gradient(to right, var(--lg) var(--fzs-stop), #6e7681 var(--fzs-stop)); }
+  .fzs-sim input:focus-visible { outline: 3px solid var(--lg); outline-offset: 4px; }
+  .fzs-sim input::-webkit-slider-runnable-track { height: 10px; border-radius: 2px; background: var(--fzs-track); }
+  .fzs-sim input::-moz-range-track { height: 10px; border-radius: 2px; background: var(--fzs-track); }
+  .fzs-sim input::-webkit-slider-thumb { appearance: none; box-sizing: border-box; width: var(--fzs-thumb); height: var(--fzs-thumb); margin-top: -13px;
+    border: 1px solid #f0f6fc; border-radius: 2px; background: var(--lg); }
+  .fzs-sim input::-moz-range-thumb { box-sizing: border-box; width: var(--fzs-thumb); height: var(--fzs-thumb);
+    border: 1px solid #f0f6fc; border-radius: 2px; background: var(--lg); }
+  .fzs-sim input:enabled { cursor: pointer !important; }
+  .fzs-sim input:disabled { opacity: .45; }
+  .fzs-sim-ticks { display: flex; justify-content: space-between; margin-inline: calc((var(--fzs-thumb) - 24px) / 2); color: #c9d1d9; font: 600 20px var(--mono); }
+  .fzs-sim-ticks span { width: 24px; text-align: center; }
+  .fzs-sim-ticks .on { color: var(--lg); font-weight: 800; }
+  .fzs-sim-card { min-width: 0; flex: 1; padding: 24px 28px 16px; border: 1px solid #3d444d; border-radius: 16px; background: #151b23; }
+  .fzs-sim-card h3 { color: #f0f6fc; font-size: 32px; }
+  .fzs-sim-card p { margin-top: 6px; }
+  .fzs-sim-peak { color: #f0f6fc; text-align: right; white-space: nowrap; font: 600 19px var(--mono); }
+  .fzs-sim-peak output { display: block; color: var(--lg); font: 700 46px/1 var(--mono); }
+  .fzs-sim-chart { display: block; width: 100%; margin-top: 12px; }
+  .fzs-sim-chart text { fill: #9198a1; font: 500 18px var(--mono); }
+  .fzs-sim-chart line { stroke: #3d444d; }
+  .fzs-sim-chart path { stroke: var(--lg); stroke-width: 4; fill: none; }
+  .fzs-sim-feedback { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; margin: 16px 0 18px; min-height: 1.4em; }
+  .fzs-sim-status { color: #f0f6fc; }
+  .fzs-sim-assumptions { font-size: 22px; }
   /* Week of daily runs: measured heat map of daily workflows by weekday and UTC hour */
   .fzw { --lg: #d2a8ff; }
   .fzw-lbl { fill: #9198a1; font: 600 16px var(--mono); letter-spacing: .14em; }
@@ -4839,7 +4876,38 @@
 
   // ---------- helpers ----------
   // h, letters and resetIndex come from runtime.js; the deck's own CSS above is injected by CracktroDeck.create.
-  const { h, letters, resetIndex, font, aw } = window.CracktroDeck;
+  const { h, s: svgElement, letters, resetIndex, font, aw: deckAw } = window.CracktroDeck;
+  // Existing slide templates compose SVG markup. Serialize only the runtime's
+  // SVG builders at this boundary; new diagrams can use deckAw's nodes directly.
+  const svgMarkup =
+    build =>
+    (...args) => {
+      const node = build(...args);
+      return node instanceof DocumentFragment ? Array.from(node.children, child => child.outerHTML).join("") : node.outerHTML;
+    };
+  const aw = {
+    ...deckAw,
+    agent: svgMarkup(deckAw.agent),
+    arrow: svgMarkup(deckAw.arrow),
+    arrows: svgMarkup(deckAw.arrows),
+    avatarClip: svgMarkup(deckAw.avatarClip),
+    badge: svgMarkup(deckAw.badge),
+    box: svgMarkup(deckAw.box),
+    chip: svgMarkup(deckAw.chip),
+    contributor: svgMarkup(deckAw.contributor),
+    developer: svgMarkup(deckAw.developer),
+    edges: svgMarkup(deckAw.edges),
+    icon: svgMarkup(deckAw.icon),
+    lanes: svgMarkup(deckAw.lanes),
+    maintainer: svgMarkup(deckAw.maintainer),
+    pill: svgMarkup(deckAw.pill),
+  };
+  const glyph = (paths, attrs) =>
+    svgElement(
+      "svg",
+      { viewBox: "0 0 24 24", ...attrs },
+      paths.map(d => svgElement("path", { d }))
+    );
 
   // Agentic workflow nodes show a coding agent from the runtime engine picker, one per slide. The layout sets
   // `engines: random` (<meta name="cracktro-engines">), so it draws a seeded engine to show engine diversity.
@@ -5316,7 +5384,7 @@
         "M3 18.25a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75Zm0-6a.75.75 0 0 1 .75-.75h8.5a.75.75 0 0 1 0 1.5h-8.5a.75.75 0 0 1-.75-.75ZM16.75 10a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-1.5 0v-3a.75.75 0 0 1 .75-.75ZM14 6.25a.75.75 0 0 1 .75-.75h5.5a.75.75 0 0 1 0 1.5h-5.5a.75.75 0 0 1-.75-.75ZM11.25 4a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-1.5 0v-3a.75.75 0 0 1 .75-.75Z",
       ],
     };
-    const caiIcon = n => h("span", { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${CAI_ICON[n].map(d => `<path d="${d}"/>`).join("")}</svg>` }).firstChild;
+    const caiIcon = n => glyph(CAI_ICON[n], { "aria-hidden": "true" });
     // [name, icon, colour, illustrative trigger]
     const CAI = [
       ["Documentation", "book", "#3fb950", "on: push · main"],
@@ -8175,6 +8243,7 @@
         if (dir >= 0 && !CracktroDeck.reducedMotion()) typed.textContent = "";
         tAt = 0;
       },
+      steps: () => [step, LAST],
       onNext() {
         if (step >= LAST) return false;
         show(step + 1);
@@ -8917,7 +8986,7 @@
       enter(dir) {
         go(dir < 0 ? 3 : 0);
       },
-      steps: () => [found, FINDINGS.length],
+      steps: () => [st, LABEL.length - 1],
       onNext() {
         if (st === 2 && fired < RULES.length) {
           skip = true;
@@ -10174,6 +10243,7 @@
         enter(dir) {
           show(dir < 0 ? LAST : 0);
         },
+        steps: () => [stage, LAST],
         onNext() {
           if (stage >= LAST) return false;
           show(stage + 1);
@@ -12587,7 +12657,7 @@
     const msgs = h("div", { class: "bst-msgs" });
     const pin = h("div", { class: "bst-pin" });
     const ff = h("em", { class: "bst-ff" }, "▶▶ fast-forward");
-    const cvIco = h("span", { innerHTML: `<svg viewBox="0 0 24 24" style="fill:${agBrand(AG).mark || "#f0f6fc"}">${OCTI[AG].map(d => `<path d="${d}"/>`).join("")}</svg>` }).firstChild;
+    const cvIco = glyph(OCTI[AG], { style: { fill: agBrand(AG).mark || "#f0f6fc" } });
     const cv = h("div", { class: "bst-cv" }, h("div", { class: "bst-ch" }, cvIco, h("b", {}, "agent"), h("span", {}, "conversation"), ff), pin, msgs);
     const noticeMsg = (used, fit) =>
       h(
@@ -16453,8 +16523,7 @@
     const state = h("span", { class: "wm-state" }, "Draft");
     const check = h("div", { class: "wm-chk" }, h("b", { "aria-hidden": "true" }, "⛨"), h("span", {}, "Safe update: no new secrets, no new actions, no pull_request_target"));
     const notes = h("div", { class: "wm-hl" }, h("b", {}, "Release highlights"), h("span", {}, "what changed in this gh-aw release, from its notes"));
-    const prIc = h("span", { class: "wm-pr-ic", "aria-hidden": "true" });
-    prIc.innerHTML = aw.iconSvg("pr", "currentColor");
+    const prIc = h("span", { class: "wm-pr-ic", "aria-hidden": "true" }, aw.iconSvg("pr", "currentColor"));
     const pr = h(
       "div",
       { class: "wm-pr" },
@@ -16562,7 +16631,7 @@
     const SK = ["diagnosing-bugs", "tdd", "improve-codebase-architecture", "grill-with-docs", "codebase-design"];
     const TRACE = 1; // tdd
     const LAST = 3;
-    const ic = n => h("i", { innerHTML: aw.iconSvg(n, "currentColor") });
+    const ic = n => h("i", {}, aw.iconSvg(n, "currentColor"));
     const ev = (icon, ...kids) => h("div", { class: "skl-ev" }, ic(icon), h("span", {}, ...kids));
     const e1 = ev("pr", h("b", {}, "Marked ready for review"));
     const e2 = ev("comment", "🧠 ", h("b", {}, "Matt Pocock Skills Reviewer"), " is reviewing this pull request…");
@@ -17157,7 +17226,7 @@
     // fuzzy windows: 00–01 never chosen, 02–05 weighted ×3
     g += `<g class="fzs-band no"><rect x="${X0}" y="128" width="${2 * CW}" height="${AX - 124}" rx="6"/><text x="${X0 + CW}" y="150">00–01</text><text x="${X0 + CW}" y="168">skipped</text></g>`;
     g += `<g class="fzs-band best"><rect x="${X0 + 2 * CW}" y="128" width="${4 * CW}" height="${AX - 124}" rx="6"/><text x="${X0 + 4 * CW}" y="150">02–05 UTC</text><text x="${X0 + 4 * CW}" y="168">preferred ×3</text></g>`;
-    // more syntaxes, each with a real compiled cron from a gh-aw lock file; only `every N days` and raw cron stay fixed
+    // more syntaxes, each with a real compiled cron from a gh-aw lock file; every friendly form scatters, only a raw cron stays fixed
     const SYN = [
       ["every 30 minutes", "27/30 * * * *", "start minute"],
       ["hourly", "24 */1 * * *", "minute"],
@@ -17165,7 +17234,7 @@
       ["daily on weekdays", "11 14 * * 1-5", "time · Mon–Fri"],
       ["daily around 10:00", "22 10 * * *", "±1 h window"],
       ["weekly on monday", "22 3 * * 1", "time"],
-      ["every 7 days", "0 0 */7 * *", "FIXED", 1],
+      ["every 7 days", "53 20 */7 * *", "time · day step"],
     ];
     g += `<g class="fzs-syn"><text class="h" x="290" y="150">MORE SYNTAX → COMPILED</text><text class="h t" x="846" y="150">SCATTERED</text>`;
     SYN.forEach(([src, cron, what, fix], i) => {
@@ -17258,6 +17327,117 @@
       svg.querySelectorAll(".on, .run, .skip, .now, .done").forEach(x => x.classList.remove("on", "run", "skip", "now", "done"));
       svg.querySelectorAll(".fzs-tick text").forEach(x => (x.textContent = ""));
     };
+    const slots = h("input", { id: "fzs-slots", type: "range", "aria-describedby": "fzs-assumptions", disabled: "" });
+    const capacity = h("b", { class: "fzs-sim-capacity", "aria-hidden": "true" }, "–");
+    const assumptions = h("p", { id: "fzs-assumptions", class: "fzs-sim-assumptions" });
+    const ticks = h("div", { class: "fzs-sim-ticks", "aria-hidden": "true" });
+    const status = h("p", { class: "fzs-sim-status", role: "status" });
+    const queueCard = (title, description) => {
+      const peak = h("output", { "aria-label": `${title} peak waiting`, "aria-live": "off" }, "–");
+      const path = svgElement("path", {});
+      const labels = svgElement("g", {});
+      const chart = svgElement("svg", { class: "fzs-sim-chart", viewBox: "0 0 700 264", "aria-hidden": "true" }, labels, path);
+      return {
+        el: h("div", { class: "fzs-sim-card" }, h("header", {}, h("div", {}, h("h3", {}, title), h("p", {}, description)), h("div", { class: "fzs-sim-peak" }, peak, "peak waiting")), chart),
+        draw(history, runs) {
+          const minutes = history.length - 1;
+          const x = t => 55 + (620 * t) / minutes;
+          const y = n => 204 - (168 * n) / runs;
+          if (!labels.hasChildNodes()) {
+            for (const fraction of [0, 1 / 3, 2 / 3, 1]) {
+              const n = Math.round(runs * fraction);
+              labels.append(svgElement("line", { x1: x(0), x2: x(minutes), y1: y(n), y2: y(n) }), svgElement("text", { x: 42, y: y(n) + 6, "text-anchor": "end" }, n));
+            }
+            for (const fraction of [0, 1 / 4, 1 / 2, 3 / 4, 1]) {
+              const t = Math.round(minutes * fraction);
+              labels.append(svgElement("text", { x: x(t), y: 228, "text-anchor": "middle" }, t));
+            }
+            labels.append(svgElement("text", { x: 0, y: 18 }, "Runs waiting"), svgElement("text", { x: 365, y: 255, "text-anchor": "middle" }, "Elapsed minutes"));
+          }
+          path.setAttribute("d", history.map((n, t) => (t ? `H${x(t)}V${y(n)}` : `M${x(0)} ${y(n)}`)).join(" "));
+          peak.textContent = String(Math.max(...history));
+        },
+      };
+    };
+    const fixed = queueCard("Fixed schedule", "All runs arrive at once");
+    const staggered = queueCard("Staggered schedule", "One run arrives each minute");
+    const comparison = h("div", { class: "fzs-sim-cards", hidden: "" }, fixed.el, staggered.el);
+    const simulationView = h(
+      "div",
+      { class: "fzs-sim", role: "region", "aria-label": "Runner queue simulation" },
+      h("div", { class: "fzs-sim-control" }, h("div", {}, h("label", { for: "fzs-slots" }, "Runner slots"), h("p", { "aria-hidden": "true" }, "Drag or use arrow keys")), h("div", {}, slots, ticks), capacity),
+      h("div", { class: "fzs-sim-feedback" }, status, assumptions),
+      comparison
+    );
+    let sim = null;
+    let unwireSlots = null;
+    const stopSimulation = () => {
+      const current = sim;
+      sim = null;
+      unwireSlots?.();
+      unwireSlots = null;
+      slots.disabled = true;
+      current?.close();
+    };
+    const startSimulation = async () => {
+      stopSimulation();
+      comparison.hidden = true;
+      capacity.textContent = "–";
+      assumptions.textContent = "";
+      ticks.replaceChildren();
+      slots.style.removeProperty("--fzs-fill");
+      status.textContent = "Loading runner simulation…";
+      const fail = error => {
+        stopSimulation();
+        console.error("Fuzzy schedules simulation:", error);
+        status.textContent = "Could not load the runner simulation. Reload this slide to try again. If you’re using a local preview, restart its server before reloading.";
+        assumptions.textContent = "";
+        comparison.hidden = true;
+      };
+      let current;
+      try {
+        current = window.CracktroSim.create({
+          slide: "runner-queue-simulation",
+          name: "runners",
+          model: new URL("./sim/fuzzy-schedules.js", window.location.href).href,
+          onError: error => {
+            if (sim === current) fail(error);
+          },
+        });
+        sim = current;
+        await current.ready;
+        if (sim !== current) return;
+        unwireSlots = current.control(slots, "slots");
+        const min = Number(slots.min);
+        const max = Number(slots.max);
+        const stops = Array.from({ length: max - min + 1 }, (_, i) => h("span", {}, String(min + i)));
+        ticks.replaceChildren(...stops);
+        let selectedStop;
+        current.onFrame(snapshot => {
+          if (sim !== current) return;
+          if (snapshot.error) {
+            fail(snapshot.error);
+            return;
+          }
+          const { runs, duration, fixed: syncQueue, staggered: spreadQueue } = snapshot.state;
+          const count = snapshot.inputs.slots;
+          capacity.textContent = String(count);
+          slots.style.setProperty("--fzs-fill", String((count - min) / (max - min)));
+          selectedStop?.classList.remove("on");
+          selectedStop = stops[count - min];
+          selectedStop.classList.add("on");
+          if (!assumptions.textContent) assumptions.textContent = `${runs} runs per schedule · ${duration} minutes each`;
+          fixed.draw(syncQueue, runs);
+          staggered.draw(spreadQueue, runs);
+          comparison.hidden = false;
+          slots.disabled = false;
+          const result = spreadQueue.some(Boolean) ? "Both schedules queue." : syncQueue.some(Boolean) ? "Only the fixed schedule queues." : "Neither schedule queues.";
+          if (status.textContent !== result) status.textContent = result;
+        });
+      } catch (error) {
+        if (!current || sim === current) fail(error);
+      }
+    };
     slides.push({
       group: "engineering",
       evidence: {
@@ -17291,7 +17471,7 @@
       },
       key: "schedules",
       notes:
-        "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes each workflow's path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Write daily, weekly or daily around 14:00 instead of a raw cron, unless a run must happen at an exact time.",
+        "What: Left, measured on gh-aw, snapshot 17 November 2026: the compiled UTC hour and minute of the 111 workflows written as daily or daily on weekdays. The midnight spike is illustrative: the same workflows if all were pinned to 0 0 * * *. The table shows real compiled crons from gh-aw lock files. Right, an illustrative All You Can Eat loop with synthetic issues: a 30-minute schedule plus skip-if-match serves one issue at a time, Mona closes it, and the close reason steers the next one.\nWhy: Fixed crons collide, bursting APIs and rate limits. A fuzzy schedule hashes the repository and workflow path to a stable hour and minute that avoids 00 and 01 UTC, favours 02 to 05 UTC and dodges quarter-hour peaks: 45 of 111 land in 02 to 05, none at 00 or 01, 98 distinct times.\nWhen: Write daily, weekly or daily around 14:00 instead of a raw cron, unless a run must happen at an exact time.",
       enter() {
         t0 = 0;
         cyc = -1;
@@ -17382,6 +17562,21 @@
         svg,
         h("div", { class: "aex-foot" }, h("b", {}, "Spread the load, serve on demand"), " · daily → a stable hashed time · skip-if-match → one open plate"),
         h("div", { class: "fzs-cap" }, `MEASURED · gh-aw .github/workflows · snapshot 17 Nov 2026 · ${N} fuzzy daily workflows by compiled UTC hour and minute · spike and plates illustrative`)
+      ),
+    });
+    slides.push({
+      id: "runner-queue-simulation",
+      group: "engineering",
+      under: "schedules",
+      notes:
+        "What: An illustrative comparison, not runner telemetry. Twelve four-minute runs arrive all at once or one per minute; both schedules have the same number of runner slots.\nWhy: At four slots the fixed schedule queues eight runs, while staggered runs start immediately. Staggering changes when work arrives, not how much work the runners do.\nWhen: Lower capacity to three slots. Both schedules now queue, but staggering keeps the peak smaller. Use fuzzy schedules to spread bursts, not as a substitute for capacity.",
+      enter: startSimulation,
+      leave: stopSimulation,
+      el: h(
+        "section",
+        { class: "slide fzs fzs-simulation" },
+        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Illustrative simulation · not runner telemetry"), h("h2", {}, letters("Staggering "), letters("cuts the queue", "l-grad"))),
+        simulationView
       ),
     });
   }
@@ -20268,7 +20463,7 @@
         apply();
       },
       // an open chip takes one → to close it
-      steps: () => [manual && openId ? Math.min(step, STEPS.length - 2) : step, STEPS.length - 1],
+      steps: () => [manual && openId ? Math.min(step, LAST - 1) : step, LAST],
       onNext() {
         if (manual && openId) return (close(), true);
         if (step >= LAST) return false;
@@ -21847,23 +22042,38 @@
     const rowY = i => 384 + i * 80;
     const routes = RAI.map((_, i) => {
       const y = rowY(i);
-      return `<g class="rai-rt" data-i="${i}" style="--i:${i}"><path d="M584 ${y} C760 ${y} 760 ${HY} ${HX - HR - 6} ${HY}"/><path d="M${HX + HR + 6} ${HY} C1160 ${HY} 1160 ${y} 1336 ${y}"/></g>`;
-    }).join("");
-    const fig = h("div", {
-      class: "rai-fig",
-      innerHTML:
-        `<svg viewBox="0 0 1920 1080" aria-hidden="true">` +
-        routes +
-        `<g class="rai-hub"><circle cx="${HX}" cy="${HY}" r="${HR}"/><clipPath id="raiClip"><circle cx="${HX}" cy="${HY}" r="${HR - 8}"/></clipPath><image class="rai-hub-i" href="assets/avatars/ducky.jpg" x="${HX - HR + 8}" y="${HY - HR + 8}" width="${2 * (HR - 8)}" height="${2 * (HR - 8)}" clip-path="url(#raiClip)"/>` +
-        `<text class="rai-hub-n" x="${HX}" y="${HY - HR - 52}">Workflow owner</text>` +
-        `<text class="rai-hub-r" x="${HX}" y="${HY - HR - 20}">reviews · approves · audits</text></g>` +
-        `<g class="rai-ag"><path class="rai-prop" d="M${HX} 850 L${HX} ${HY + HR + 16}"/><polygon points="${HX - 9},${HY + HR + 24} ${HX},${HY + HR + 8} ${HX + 9},${HY + HR + 24}"/>` +
-        `<text class="rai-prop-t" x="${HX + 18}" y="780">proposes</text>` +
-        `<rect x="${HX - 120}" y="850" width="240" height="60" rx="14"/><text class="rai-ag-n" x="${HX}" y="890">Agent</text>` +
-        `<path class="rai-no" d="M${HX + 120} 880 L1300 880"/><path class="rai-x" d="M1304 868 L1328 892 M1328 868 L1304 892"/>` +
-        `<text class="rai-no-t" x="${HX + 140}" y="864">no direct write</text></g>` +
-        `</svg>`,
+      return svgElement("g", { class: "rai-rt", "data-i": i, "--i": i }, svgElement("path", { d: `M584 ${y} C760 ${y} 760 ${HY} ${HX - HR - 6} ${HY}` }), svgElement("path", { d: `M${HX + HR + 6} ${HY} C1160 ${HY} 1160 ${y} 1336 ${y}` }));
     });
+    const fig = h(
+      "div",
+      { class: "rai-fig" },
+      svgElement(
+        "svg",
+        { viewBox: "0 0 1920 1080", "aria-hidden": "true" },
+        routes,
+        svgElement(
+          "g",
+          { class: "rai-hub" },
+          svgElement("circle", { cx: HX, cy: HY, r: HR }),
+          svgElement("clipPath", { id: "raiClip" }, svgElement("circle", { cx: HX, cy: HY, r: HR - 8 })),
+          svgElement("image", { class: "rai-hub-i", href: "assets/avatars/ducky.jpg", x: HX - HR + 8, y: HY - HR + 8, width: 2 * (HR - 8), height: 2 * (HR - 8), "clip-path": "url(#raiClip)" }),
+          svgElement("text", { class: "rai-hub-n", x: HX, y: HY - HR - 52 }, "Workflow owner"),
+          svgElement("text", { class: "rai-hub-r", x: HX, y: HY - HR - 20 }, "reviews · approves · audits")
+        ),
+        svgElement(
+          "g",
+          { class: "rai-ag" },
+          svgElement("path", { class: "rai-prop", d: `M${HX} 850 L${HX} ${HY + HR + 16}` }),
+          svgElement("polygon", { points: `${HX - 9},${HY + HR + 24} ${HX},${HY + HR + 8} ${HX + 9},${HY + HR + 24}` }),
+          svgElement("text", { class: "rai-prop-t", x: HX + 18, y: 780 }, "proposes"),
+          svgElement("rect", { x: HX - 120, y: 850, width: 240, height: 60, rx: 14 }),
+          svgElement("text", { class: "rai-ag-n", x: HX, y: 890 }, "Agent"),
+          svgElement("path", { class: "rai-no", d: `M${HX + 120} 880 L1300 880` }),
+          svgElement("path", { class: "rai-x", d: "M1304 868 L1328 892 M1328 868 L1304 892" }),
+          svgElement("text", { class: "rai-no-t", x: HX + 140, y: 864 }, "no direct write")
+        )
+      )
+    );
     let s = 0,
       sel = -1;
     const left = RAI.map(([name, ic], i) =>
@@ -21878,7 +22088,7 @@
           title: `${name}: highlight its route`,
           onclick: () => (pick(sel === i ? -1 : i), sfx.step()),
         },
-        h("span", { innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[ic].map(d => `<path d="${d}"/>`).join("")}</svg>` }).firstChild,
+        glyph(ICON[ic], { "aria-hidden": "true" }),
         h("span", {}, name)
       )
     );
@@ -22737,6 +22947,7 @@
       enter(dir) {
         show(dir < 0 ? LAST : 0);
       },
+      steps: () => [cur, LAST],
       onNext() {
         return step(1);
       },
@@ -24037,7 +24248,7 @@
         show(dir < 0 ? LAST : 0);
         packets.forEach((_, i) => place(i, 0));
       },
-      steps: () => [seen >= 2 ? 1 : 0, 1],
+      steps: () => [step, LAST],
       onNext() {
         if (step >= LAST) return false;
         show(step + 1);
@@ -24252,6 +24463,7 @@
       enter(dir) {
         show(dir < 0 ? LAST : 0, true);
       },
+      steps: () => [step, LAST],
       onNext() {
         if (busy) {
           inst = true;
@@ -24600,6 +24812,7 @@
       enter(dir) {
         show(dir < 0 ? LAST : 0, true);
       },
+      steps: () => [step, LAST],
       still() {
         show(LAST, true);
       },
@@ -25103,7 +25316,7 @@
         pk.setAttribute("cx", 220 + p * 1230);
         pk.style.opacity = p < 0.08 ? p / 0.08 : p > 0.9 ? (1 - p) / 0.1 : 1;
       },
-      steps: () => [step, PAGES.length - 1],
+      steps: () => [step, ARIA.length - 1],
       onNext() {
         if (step >= ARIA.length - 1) return false;
         set(step + 1, true);
@@ -25429,6 +25642,7 @@
         t0 = 0;
         set(dir < 0 ? 3 : 0);
       },
+      steps: () => [step, 3],
       onNext() {
         if (step >= 3) return false;
         set(step + 1);
@@ -32216,7 +32430,7 @@
   // For PMs: two clickable PM processes (feature intake, launch readiness) from the public chrizbo/agentics-beyond-code repo (MIT): habit → agent → artifact → human, with a synthetic artifact
   {
     resetIndex();
-    const icon = n => h("span", { innerHTML: `<svg viewBox="0 0 24 24">${OCTI[n].map(d => `<path d="${d}"/>`).join("")}</svg>` }).firstChild;
+    const icon = n => glyph(OCTI[n]);
     const COLS = ["#d29922", "#ab7df8", "#3fb950", "#4493f8"];
     const KINDS = ["HABIT", "AGENT", "ARTIFACT", "HUMAN"];
     // steps: [title, detail, icon] × 4; doc lines: [mark, label, value, cls]

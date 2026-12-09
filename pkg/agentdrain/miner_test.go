@@ -318,8 +318,8 @@ func TestStageRouting(t *testing.T) {
 		{Stage: "finish", Fields: map[string]string{"status": "ok"}},
 	}
 	for _, evt := range events {
-		_, err := coord.TrainEvent(evt)
-		require.NoError(t, err, "TrainEvent should succeed for known stage %q", evt.Stage)
+		_, trainErr := coord.TrainEvent(evt)
+		require.NoError(t, trainErr, "TrainEvent should succeed for known stage %q", evt.Stage)
 	}
 
 	_, err = coord.TrainEvent(AgentEvent{Stage: "unknown", Fields: map[string]string{}})
@@ -408,8 +408,8 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		{Stage: "finish", Fields: map[string]string{"status": "ok"}},
 	}
 	for _, evt := range trainingEvents {
-		_, err := coord.TrainEvent(evt)
-		require.NoError(t, err, "TrainEvent should succeed for stage %q", evt.Stage)
+		_, trainErr := coord.TrainEvent(evt)
+		require.NoError(t, trainErr, "TrainEvent should succeed for stage %q", evt.Stage)
 	}
 
 	// Save snapshots.

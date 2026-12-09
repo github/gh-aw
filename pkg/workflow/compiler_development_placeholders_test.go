@@ -3,12 +3,14 @@
 package workflow
 
 import (
+	"context"
 	"io"
 	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/actions"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/lint"
 	"github.com/goccy/go-yaml"
 	"github.com/rhysd/actionlint"
 	"github.com/stretchr/testify/assert"
@@ -52,16 +54,21 @@ func TestDryRunPlaceholderReusableOutputContract(t *testing.T) {
 				return
 			}
 			assert.Equal(t, map[string]string{
-				"value": "${{ '' }}", "bracket-value": "${{ '' }}", "typed": "${{ '' }}",
-				"workflow_result": "${{ '' }}", "ready": "${{ '' }}",
+				"value": "''", "bracket-value": "''", "typed": "''",
+				"workflow_result": "''", "ready": "''",
 			}, producer.Outputs)
 			assert.Empty(t, producer.Uses)
 			assert.False(t, producer.SecretsInherit)
 			require.NoError(t, c.jobManager.resolveActions(), "typed consumers must retain a declared producer output")
 			var rendered strings.Builder
 			c.jobManager.WriteJobsYAML(&rendered)
-			_, err := actions.Parse([]byte("on: workflow_dispatch\n" + rendered.String()))
+			parsed, err := actions.Parse([]byte("on: workflow_dispatch\n" + rendered.String()))
 			require.NoError(t, err)
+			runner, err := lint.Default().Select("obfuscation")
+			require.NoError(t, err)
+			findings, err := runner.Run(context.Background(), lint.Input{Workflow: parsed})
+			require.NoError(t, err)
+			assert.Empty(t, findings, "compiler-generated placeholders must not hide literals in expressions")
 			linter, err := actionlint.NewLinter(io.Discard, &actionlint.LinterOptions{})
 			require.NoError(t, err)
 			diagnostics, err := linter.Lint("workflow.yml", []byte("on: workflow_dispatch\n"+rendered.String()), nil)
@@ -84,7 +91,7 @@ func TestDryRunPlaceholderPreservesTypedDeclarations(t *testing.T) {
 	makeDryRunJobInert(job, "runs-on: self-hosted")
 	assert.Equal(t, []string{"activation", "other"}, job.Needs)
 	assert.Equal(t, map[string]string{
-		"legacy": "${{ '' }}", "typed": "${{ '' }}", "callee": "${{ '' }}",
+		"legacy": "''", "typed": "''", "callee": "''",
 	}, job.Outputs)
 	assert.Nil(t, job.Actions)
 	assert.Equal(t, "permissions: {}", job.Permissions)
@@ -112,8 +119,8 @@ func TestDryRunReferencedOutputsImplicitConditions(t *testing.T) {
 	)
 	assert.Equal(t, map[string]map[string]string{
 		"prepare": {
-			"ready": "${{ '' }}", "bracket-ready": "${{ '' }}", "wrapped": "${{ '' }}",
-			"typed": "${{ '' }}", "explicit": "${{ '' }}",
+			"ready": "''", "bracket-ready": "''", "wrapped": "''",
+			"typed": "''", "explicit": "''",
 		},
 	}, outputs)
 }
@@ -152,7 +159,7 @@ Analyze the repository.
 			require.NoError(t, yaml.Unmarshal([]byte(compiled), &workflow))
 			jobs := workflow["jobs"].(map[string]any)
 			prepare := jobs["prepare"].(map[string]any)
-			assert.Equal(t, map[string]any{"ready": "${{ '' }}"}, prepare["outputs"])
+			assert.Equal(t, map[string]any{"ready": ""}, prepare["outputs"])
 			assert.Equal(t, "${{ !always() }}", prepare["if"])
 			assert.Equal(t, map[string]any{}, prepare["permissions"])
 			assert.NotContains(t, compiled, "secrets: inherit")
@@ -211,7 +218,7 @@ func TestDryRunPlaceholderSelfHostedPolicy(t *testing.T) {
 			require.NoError(t, c.jobManager.AddJob(custom))
 			managed, err := c.buildCallWorkflowJob(data, "worker", "")
 			require.NoError(t, err)
-			assert.Equal(t, map[string]string{"result": "${{ '' }}"}, managed.Outputs)
+			assert.Equal(t, map[string]string{"result": "''"}, managed.Outputs)
 			require.NoError(t, c.jobManager.AddJob(managed))
 			c.disableDryRunCustomJobs(data)
 			for _, name := range []string{"prepare", "call-worker"} {
@@ -280,7 +287,7 @@ Analyze the repository using ${{ needs.prepare.outputs.value }}.
 			require.NoError(t, validateSelfHostedRunners(workflow))
 			jobs := workflow["jobs"].(map[string]any)
 			prepare := jobs["prepare"].(map[string]any)
-			assert.Equal(t, map[string]any{"value": "${{ '' }}"}, prepare["outputs"])
+			assert.Equal(t, map[string]any{"value": ""}, prepare["outputs"])
 			assert.NotContains(t, compiled, "echo unsafe")
 			assert.NotContains(t, compiled, "secrets: inherit")
 			assert.NotContains(t, compiled, "${{ matrix.runner }}")

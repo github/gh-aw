@@ -111,6 +111,11 @@ func TestEngineReleaseCooldownMetadata(t *testing.T) {
 				assert.Equal(t, "workflow.md", diagnostics[0].Path)
 				assert.Equal(t, "warning", diagnostics[0].Level)
 				assert.Contains(t, diagnostics[0].Message, "every applicable engine.cooldown setting")
+				assert.Contains(t, diagnostics[0].Message, "https://api.github.com/repos/github/copilot-cli/releases/tags/v1.2.3")
+				assert.Contains(t, diagnostics[0].Message, "pin engine.version")
+				if test.status != http.StatusOK {
+					assert.Contains(t, diagnostics[0].Message, fmt.Sprintf("HTTP %d", test.status))
+				}
 			} else {
 				assert.Zero(t, c.GetWarningCount())
 				assert.Empty(t, c.GetDiagnostics())
@@ -255,6 +260,7 @@ func TestEngineReleaseCooldownNPMAndDefaults(t *testing.T) {
 			}[id]
 			c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(request *http.Request) (*http.Response, error) {
 				calls++
+				assert.Equal(t, "application/json", request.Header.Get("Accept"), "npm abbreviated install metadata omits publication timestamps")
 				version := getVersionForSetup(data, c.engineRegistry)
 				if id == "custom" {
 					version = "1.2.3"
@@ -293,6 +299,41 @@ func TestEngineReleaseCooldownNPMAndDefaults(t *testing.T) {
 			require.NoError(t, c.validateEngineReleaseCooldown(&WorkflowData{AI: "codex", EngineConfig: &EngineConfig{ID: "codex", Version: "1.2.3"}}, "workflow.md"))
 		})
 		assert.Contains(t, output, "validate the release age manually")
+	}
+}
+
+func TestEngineReleaseCooldownPiMetadataNegotiation(t *testing.T) {
+	for _, young := range []bool{false, true} {
+		t.Run(fmt.Sprintf("young=%t", young), func(t *testing.T) {
+			c := NewCompiler()
+			c.engineReleaseNow = func() time.Time {
+				return time.Date(2026, 12, 8, 0, 0, 0, 0, time.UTC)
+			}
+			c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(request *http.Request) (*http.Response, error) {
+				assert.Equal(t, "https://registry.npmjs.org/@earendil-works%2Fpi-coding-agent", request.URL.String())
+				assert.Empty(t, request.Header.Get("Authorization"))
+				if request.Header.Get("Accept") != "application/json" {
+					return engineReleaseResponse(`{"name":"@earendil-works/pi-coding-agent","versions":{}}`, 200), nil
+				}
+				published := "2020-01-01T00:00:00Z"
+				if young {
+					published = "2026-12-07T00:00:00Z"
+				}
+				body, err := json.Marshal(map[string]any{
+					"name": "@earendil-works/pi-coding-agent",
+					"time": map[string]string{string(constants.DefaultPiVersion): published},
+				})
+				require.NoError(t, err)
+				return engineReleaseResponse(string(body), 200), nil
+			})}
+			err := c.validateEngineReleaseCooldown(&WorkflowData{AI: "pi"}, "workflow.md")
+			if young {
+				require.ErrorContains(t, err, "younger than the required 3-day cooldown")
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Zero(t, c.GetWarningCount(), "default Pi versions must be verified, not treated as missing metadata")
+		})
 	}
 }
 

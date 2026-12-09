@@ -17,6 +17,8 @@ import (
 )
 
 func TestUpgradeRepoMatchesVersion(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name     string
 		versions []string
@@ -41,6 +43,8 @@ func TestUpgradeRepoMatchesVersion(t *testing.T) {
 		{"development match", []string{"v1.2.3-4-gabcd-dirty"}, "1.2.3-4-gabcd-dirty", 0, 0, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			preview := orgRepoPreview{
 				TotalWorkflows: 2, CurrentVersions: test.versions,
 				UnknownVersionLocks: test.unknown, MissingWorkflowLocks: test.missing,
@@ -53,6 +57,8 @@ func TestUpgradeRepoMatchesVersion(t *testing.T) {
 }
 
 func TestCountUpgradeWorkflowFiles(t *testing.T) {
+	t.Parallel()
+
 	directory := t.TempDir()
 	for _, name := range []string{"one.md", "one.lock.yml", "two.md", "README.md", "notes.yml"} {
 		require.NoError(t, os.WriteFile(filepath.Join(directory, name), nil, 0600))
@@ -65,6 +71,8 @@ func TestCountUpgradeWorkflowFiles(t *testing.T) {
 }
 
 func TestPreviewUpgradeRepoCheckoutWithoutMarkdown(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		name  string
 		files []string
@@ -76,6 +84,8 @@ func TestPreviewUpgradeRepoCheckoutWithoutMarkdown(t *testing.T) {
 		{"nested Markdown only", []string{"shared/test.md"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			checkout := t.TempDir()
 			directory := filepath.Join(checkout, ".github", "workflows")
 			if test.files != nil {
