@@ -1,4 +1,18 @@
-# Workflow Health Manager — 2026-12-08 (metrics snapshot 2026-12-08T02:46Z)
+# Workflow Health Manager — 2026-12-09 (metrics snapshot 2026-12-09T02:48Z)
+
+- Window: 2026-12-08T02:42Z–2026-12-09T02:42Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost metrics unavailable (not zero). Compile status unavailable (install-only).
+- Inventory: 377 executable, 377 locks, 0 missing. Metrics 377 entries, none extra.
+- Non-command cohort 309: Critical 18, Warning 4, Healthy 47, Low-sample 117, Inactive 123. Sum 309.
+- Command/mention 68 (activated-run scoring): Critical 25, Warning 3, Healthy 5, Low-sample 3 (sum 36). Command gating (expected, executed = 0): 32.
+- Metrics count `cancelled` pull_request runs as failed (e.g., smoke-kiro: 17 counted failed, most pull_request runs cancelled while scheduled runs succeed). Command Critical tier is provisional until classification is verified. Cause of cancellations unverified.
+- Non-comparable to 2026-12-08 (window and cohort differ). Daily snapshots 12-03 and 12-04 missing; all others partial. 7/30-day trends unavailable.
+- Material delta: scooby-doo-dispatcher (#85809, P1) still failing. 8 consecutive hourly failures since 2026-12-08T20:39Z, latest run 48223331001 (2026-12-09T03:45Z). The "12 consecutive" count in #85809 is stale. The correction was NOT applied: `update_issue` is rejected on schedule runs without an explicit target, so #85809 still says 12.
+- Auditor: failing schedule runs since 2026-12-08T21:27Z (latest 48229597162, completed failure 2026-12-09T04:35Z). Failing step `Collect health failures, cached logs and bounded audits` (the job-level failure is `Collect failure evidence`). Root cause unverified. Open "[aw] Failed jobs: Auditor" issues: 74 (58 on 12-08). Consolidation needed.
+- Firewall-escape: 4 open "[Firewall Test] Escape test failed" duplicates (#85806, #85373, #84906, #84565). Consolidation needed.
+- Dashboard for this run: created as "Workflow Health Dashboard - 2026-12-09" (safeoutputs `so_NU8xpxLLSceX`). Prior #85811 was NOT closed (`update_issue` rejected on schedule runs), so it remains open and is superseded by the new dashboard.
+- Stale attributions checked: #85571 (eslint) open; #85797 and #85775 (VRC) closed; #82710 (auditor) closed. None removed this run.
+
+## Prior run (2026-12-08, metrics snapshot 2026-12-08T02:46Z), superseded
 
 - Window: 2026-12-07T02:46Z–2026-12-08T02:46Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, and cost metrics unavailable (not zero). Compile status unavailable (install-only).
 - Inventory: 376 executable, 376 locks, 0 missing. Metrics 376 entries, none extra.
