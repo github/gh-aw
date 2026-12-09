@@ -4,9 +4,9 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.19.2"
+version: "2.19.3"
 status: Draft
-publication_date: "2026-12-08"
+publication_date: "2026-12-09"
 editors:
   - name: GitHub Agentic Workflows Team
     organization: GitHub
@@ -14,9 +14,9 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.19.2<br>
+**Version**: 2.19.3<br>
 **Status**: Draft<br>
-**Publication Date**: 2026-12-08<br>
+**Publication Date**: 2026-12-09<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
 **This Version**: [unified-agent-session-specification](/gh-aw/specs/unified-agent-session-specification/)<br>
 **Latest Version**: This document
@@ -31,7 +31,7 @@ This specification defines the session traces used by GitHub Agentic Workflows: 
 
 This is a **GitHub Agentic Workflows project specification**, written using W3C-inspired document conventions. It is **not an official W3C standard**, W3C publication, or W3C-endorsed recommendation.
 
-Version 2.19.2 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
+Version 2.19.3 is a draft governed by the project's normal review process. It may be updated, replaced, or superseded. The accompanying implementation and regression suites exercise this contract, including the sampled CI sessions identified in Section 9.4. This is not a blanket declaration of conformance for every engine version or source format. Section 10 records historical pre-implementation gaps, not current defects. Approval and ongoing compliance testing remain project responsibilities.
 
 The specification version belongs to this document. The unified file's leading
 `session.format` record carries an independent numeric serialization-format
@@ -1166,10 +1166,12 @@ source-dependent fields: `provider`, `model`, `purpose` (for example `agent`,
 `xInitiator`, `requestId`,
 `status`, `durationMs`, `aic`, `totalAic`, `premiumRequests`, `steering`,
 `steeringDelivery`, and `usage`. `firewall.token_usage` additionally exposes
-`modelFallback`, AWF's per-request `model_fallback` object projected to
-identifier-only metadata (`model`, `fromModel`, `requestedModel`, `provider`,
-`reason`); malformed subfields are dropped while retaining `{}` whenever AWF
-supplied an object so fallback presence is never erased. `steering` is the AWF
+`modelFallback`, an identifier-only projection of AWF's per-request
+`model_fallback` object containing only `model`, `fromModel`, `requestedModel`,
+`provider`, and `reason`; malformed subfields are dropped while retaining `{}`
+whenever AWF supplied an object so fallback presence is never erased. This
+projection applies only to `firewall.token_usage` and `firewall.model_routing`.
+`steering` is the AWF
 notice delivered on that
 request, retaining only its `type` (`ai_credit`, `timeout`, or `token`) and
 `threshold` (80, 90, 95, or 99); unrecognized values are dropped. AWF writes it
@@ -1437,9 +1439,11 @@ pair. At least one agent request must be recorded as `routed: as_selected`.
 The verdict excludes classifier requests but also considers request records
 without usage. Missing, un-ID'd, or conflicting request evidence is unattributed.
 A request marked `as_selected` is also unattributed when AWF records per-request
-model fallback (`model_fallback` / `modelFallback`) on either the routing or
-usage record, or when the routing and usage records disagree on `provider`;
-requested and echoed response model names are not string-compared.
+model fallback (`model_fallback` / `modelFallback`) on either its
+`firewall.model_routing` or `firewall.token_usage` record, or when those records
+disagree on `provider`; requested and echoed response model names are not
+string-compared because upstream providers may normalize equivalent identifiers
+differently, including dot-versus-hyphen forms.
 A `routed: deviated` request matching no declared sub-agent is a pair mismatch.
 A deviation matching a declaration that also matches the selected model is
 unattributed: it could be effort drift on the same model or model drift within
