@@ -1,7 +1,7 @@
 /* global CracktroSim */
 // Illustrative prices, not billing data: the small model costs 0.25× the large one; caches are per model.
 (() => {
-  const turns = 24;
+  const turns = 50;
   const base = 30; // system prompt, tools and task (k tokens)
   const growth = 5; // tokens appended per turn
   const handoff = 6; // summary passed to a fresh session
@@ -55,7 +55,7 @@
       },
     },
     input: "Input",
-    inputs: { at: { label: "Switch at turn", min: 2, max: turns, default: 23 } },
+    inputs: { at: { label: "Switch at turn", min: 2, max: turns, default: 49 } },
     state: "State",
     init: () => ({ scale: Math.max(...Array.from({ length: turns - 1 }, (_, i) => Math.max(...run(i + 2).swap))) }),
     step: () => false,

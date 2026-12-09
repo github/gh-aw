@@ -12190,7 +12190,7 @@
           unwire = current.control(range, input);
           const min = Number(range.min);
           const max = Number(range.max);
-          const stops = Array.from({ length: max - min + 1 }, (_, i) => h("span", {}, ticks ? ticks[i] : max - min > 12 && (min + i) % 4 ? "" : String(min + i)));
+          const stops = Array.from({ length: max - min + 1 }, (_, i) => h("span", {}, ticks ? ticks[i] : max - min > 12 && (min + i) % (max - min > 30 ? 10 : 4) ? "" : String(min + i)));
           tickRow.replaceChildren(...stops);
           let selected;
           current.onFrame(snapshot => {
@@ -12298,7 +12298,7 @@
 
     {
       const growth = card("Cumulative cost", "Three ways to finish the session", "switch vs stay");
-      const total = card("Cost at turn 24", "Relative to 1k fresh large-model tokens", "handoff");
+      const total = card("Cost at turn 50", "Relative to 1k fresh large-model tokens", "handoff");
       ctxSlide({
         id: "model-switch-simulation",
         file: "model-switch",
@@ -12309,7 +12309,7 @@
         title: ["Switching models ", "re-reads the context"],
         region: "Model switch simulation",
         notes:
-          "What: An illustrative simulation with illustrative prices, not billing data. A 24-turn session on a large model either stays, switches the same session to a model a quarter of the price, or hands a short summary to a fresh small-model session.\nWhy: A prompt cache belongs to one model. The small model has never seen the prefix, so the switch turn re-reads and re-writes the whole context; late in a session that spike costs more than the turns it saves.\nWhen: Ask the room whether a cheaper model saves money two turns from the end. Then drag the switch earlier: the cheaper model wins once enough turns remain, and a fresh session with a handoff is cheapest because it starts small.",
+          "What: An illustrative simulation with illustrative prices, not billing data. A 50-turn session on a large model either stays, switches the same session to a model a quarter of the price, or hands a short summary to a fresh small-model session.\nWhy: A prompt cache belongs to one model. The small model has never seen the prefix, so the switch turn re-reads and re-writes the whole context; late in a session that spike costs more than the turns it saves.\nWhen: Ask the room whether a cheaper model saves money two turns from the end. Then drag the switch earlier: the cheaper model wins once enough turns remain, and a fresh session with a handoff is cheapest because it starts small.",
         cards: [growth, total],
         render(state, at, assumptions) {
           const { scale, stay, swap, fresh } = state;

@@ -129,7 +129,7 @@ test("Cost management teaches context economics on secondary simulation slides",
   await expect(swap.getByText("Switching late costs more than staying.")).toBeVisible();
   await expect(swap.getByLabel("Cumulative cost switch vs stay")).toHaveText("+2%");
   await at.fill("6");
-  await expect(swap.getByText("Switching saves 56% · a fresh handoff saves 60%.")).toBeVisible();
+  await expect(swap.getByText("Switching saves 68% · a fresh handoff saves 71%.")).toBeVisible();
 });
 
 test("presents the slides listed in slides.md in bands without the removed sections", async ({ page }) => {
