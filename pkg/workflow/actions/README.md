@@ -30,7 +30,11 @@ Workflow and step IDs are job-scoped. A step can read only outputs from earlier 
 Expression nodes also include `Binary`, `Boolean`, `Call`, `Context`, `Literal`,
 `Not`, `Number`, `OutputName`, `SecretRef`, `StepID`, `StepOptions`, and
 `VariableRef`. `Concat`, `Or`, `Secret`, and `Variable` construct expressions
-for those values, and `Visit` traverses expression nodes.
+for those values.
+
+## Dependencies
+
+The internal dependency is `pkg/workflow/actionslanguageservice`.
 
 ## Related documentation
 

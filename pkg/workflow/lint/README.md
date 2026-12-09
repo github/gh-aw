@@ -6,6 +6,10 @@
 
 Rules inspect parsed workflow ASTs and return structured diagnostics. The runner does not mutate the input. Rules can target the authored `aw` document, the compiled native `actions` workflow, or both; each diagnostic identifies a source path and may include related locations.
 
+## Dependencies
+
+Internal dependencies are `pkg/actionpins`, `pkg/constants`, `pkg/gitutil`, `pkg/logger`, `pkg/semverutil`, `pkg/sliceutil`, `pkg/stringutil`, `pkg/workflow/actions`, `pkg/workflow/actionslanguageservice`, `pkg/workflow/aw`, `pkg/workflow/cachepolicy`, `pkg/workflow/checkoutpolicy`, `pkg/workflow/shellpattern`, and `pkg/workflow/taint`.
+
 ## Public API
 
 | Symbol | Description |
@@ -39,8 +43,8 @@ constructors:
 | Prompt file access | `FileAccessRule` (specified in [`specs/file-access-lint-spec.md`](../../../specs/file-access-lint-spec.md)) |
 
 `ASTTargets` selects the authored AW AST (`AWAST`), native Actions AST
-(`ActionsAST`), or both for a rule. `Severity` uses `Error` and `Warning` values
-and provides `String` for the diagnostic label. `CheckGatewayDispatchLiterals`
+(`ActionsAST`), or both for a rule. `Severity` is a string type with `Error` and
+`Warning` values. `CheckGatewayDispatchLiterals`
 is the direct check used by the corresponding built-in rule.
 
 `DangerousTriggersRule` reports privileged `pull_request_target` triggers and

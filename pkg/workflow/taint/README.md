@@ -6,6 +6,10 @@
 
 `taint` tracks symbolic references from configured sources to disclosure or execution sinks. It analyzes parsed workflow structures without evaluating expressions, executing scripts, or reading secret values. Results include structured findings and coverage gaps when an input could not be fully analyzed.
 
+## Dependencies
+
+Internal dependencies are `pkg/constants`, `pkg/logger`, `pkg/stringutil`, `pkg/workflow/actions`, and `pkg/workflow/aw`.
+
 ## Public API
 
 | Symbol | Description |

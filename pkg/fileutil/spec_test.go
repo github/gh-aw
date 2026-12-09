@@ -341,6 +341,15 @@ func TestSpec_PublicAPI_ExtractFileFromTar(t *testing.T) {
 		assert.Error(t, err, "should error when requested path is not in archive")
 	})
 
+	t.Run("rejects a matching entry over 32 MiB", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		tw := tar.NewWriter(&buf)
+		require.NoError(t, tw.WriteHeader(&tar.Header{Name: "large", Mode: 0600, Size: 32<<20 + 1}))
+		_, err := fileutil.ExtractFileFromTar(buf.Bytes(), "large")
+		require.ErrorContains(t, err, "exceeding")
+	})
+
 	t.Run("rejects caller-supplied absolute path", func(t *testing.T) {
 		t.Parallel()
 		data := makeTar(map[string][]byte{"bin/gh": []byte("x")})

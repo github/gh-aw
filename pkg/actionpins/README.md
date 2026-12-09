@@ -63,12 +63,16 @@ Resolution supports two modes:
 ```go
 ctx := &actionpins.PinContext{StrictMode: true}
 
-reference, err := actionpins.ResolveActionPin("actions/checkout", "v5", ctx)
+pin, ok := actionpins.GetLatestActionPinByRepo("actions/checkout")
+if !ok {
+	panic("checkout pin not found")
+}
+reference, err := actionpins.ResolveActionPin(pin.Repo, pin.Version, ctx)
 if err != nil {
 	panic(err)
 }
 
-fmt.Println(reference) // actions/checkout@<sha> # v5
+fmt.Println(reference) // actions/checkout@<sha> # <version>
 ```
 
 ### Auditing Resolution Failures

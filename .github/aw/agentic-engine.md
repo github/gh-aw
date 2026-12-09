@@ -46,8 +46,9 @@ the compiler default.
 
 Check [engine syntax](syntax-engine.md) and [skills/plugins](skills.md) for
 required native instructions, skills, plugins, tools, and transports. Shared
-skill format does not imply identical behavior. `lsp:` and `engine.agent`
-require Copilot. Pi lacks `plugins:`. Codex cannot enforce nonempty Bash command
+skill format does not imply identical behavior. Native `tools.lsp` servers and
+`engine.agent` require Copilot; on other engines, set `tools.lsp.agent: false`
+for MCP or structural diffs. Pi lacks `plugins:`. Codex cannot enforce nonempty Bash command
 allowlists: disable Bash if feasible or choose another engine. Never weaken
 required security controls.
 

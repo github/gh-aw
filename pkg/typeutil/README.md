@@ -35,7 +35,7 @@ Choose the right category based on the source: use strict conversions for YAML c
 
 #### `ParseIntValue(value any) (int, bool)`
 
-Strictly parses numeric types (`int`, `int64`, `uint64`, `float64`) to `int`. Returns `(value, true)` on success and `(0, false)` for any unrecognized or non-numeric type.
+Strictly parses numeric types (`int`, `int64`, `uint64`, `float64`) to `int`. Returns `(value, true)` on success and `(0, false)` for unrecognized or non-numeric types, `uint64` values above the maximum `int`, and NaN or out-of-range floats. Valid fractional floats are truncated toward zero. `int64` values are converted directly to `int`.
 
 Use this when the caller **must distinguish** a missing or invalid value from a legitimate zero (e.g. YAML config field parsing where the YAML library has already produced a typed numeric value).
 

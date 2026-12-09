@@ -130,7 +130,7 @@ For [Claude on Anthropic](/gh-aw/reference/engines/claude/) or [Codex on OpenAI]
 
 ## Which models does the router support?
 
-The [routing tables in Agent Workflow Firewall (AWF) v0.29.21](https://github.com/github/gh-aw-firewall/tree/v0.29.21/containers/router/routing), the version gh-aw uses by default, include these GitHub Copilot model IDs:
+The [routing tables in Agent Workflow Firewall (AWF) v0.29.21](https://github.com/github/gh-aw-firewall/tree/v0.29.21/containers/router/routing) include these GitHub Copilot model IDs:
 
 <!-- When DefaultFirewallVersion changes, check this list against the new AWF routing tables. -->
 

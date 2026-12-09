@@ -20,6 +20,8 @@ func mockScanUpgradeRepo(_ context.Context, repo string, _ bool) (orgRepoPreview
 }
 
 func TestNewUpgradeCommandOrgFlags(t *testing.T) {
+	t.Parallel()
+
 	cmd := NewUpgradeCommand(func(string) error { return nil })
 
 	require.NotNil(t, cmd.Flags().Lookup("org"))
@@ -93,12 +95,16 @@ func TestRunUpgradeForOrgCreatePRRequiresYesInCI(t *testing.T) {
 }
 
 func TestRunUpgradeForOrgEmptyOrg(t *testing.T) {
+	t.Parallel()
+
 	err := runUpgradeForOrg(context.Background(), "  ", nil, upgradeOptions{ctx: context.Background()}, false, false, false)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "--org cannot be empty")
 }
 
 func TestRunUpgradeForOrgInvalidRepoGlob(t *testing.T) {
+	t.Parallel()
+
 	err := runUpgradeForOrg(context.Background(), "octo", []string{"["}, upgradeOptions{ctx: context.Background()}, false, false, false)
 	require.Error(t, err)
 	require.ErrorContains(t, err, "invalid --repos pattern")
@@ -310,6 +316,8 @@ func TestRunUpgradeForOrgCreateIssue(t *testing.T) {
 }
 
 func TestRunUpgradeCommandCreateIssueRequiresOrg(t *testing.T) {
+	t.Parallel()
+
 	cmd := NewUpgradeCommand(func(string) error { return nil })
 	cmd.SetArgs([]string{"--create-issue"})
 	err := cmd.Execute()
@@ -318,6 +326,8 @@ func TestRunUpgradeCommandCreateIssueRequiresOrg(t *testing.T) {
 }
 
 func TestRunUpgradeCommandCreateIssueAndPRMutuallyExclusive(t *testing.T) {
+	t.Parallel()
+
 	cmd := NewUpgradeCommand(func(string) error { return nil })
 	cmd.SetArgs([]string{"--org", "octo", "--create-issue", "--create-pull-request"})
 	err := cmd.Execute()
@@ -326,6 +336,8 @@ func TestRunUpgradeCommandCreateIssueAndPRMutuallyExclusive(t *testing.T) {
 }
 
 func TestRunUpgradeCommandReposRequiresOrg(t *testing.T) {
+	t.Parallel()
+
 	cmd := NewUpgradeCommand(func(string) error { return nil })
 	cmd.SetArgs([]string{"--repos", "*-svc"})
 	err := cmd.Execute()

@@ -283,21 +283,10 @@ func TestSpec_PublicAPI_UnpinnedPackageExecWarnings(t *testing.T) {
 }
 
 func TestSpec_PublicAPI_SeverityString(t *testing.T) {
-	// SPEC_MISMATCH: README.md promises Severity.String, but Severity does not
-	// implement that method. Keep the regression visible and enable its label
-	// assertions automatically when the documented method becomes available.
-	if _, ok := any(lint.Error).(interface{ String() string }); !ok {
-		t.Skip("SPEC_MISMATCH: documented Severity.String is absent for Error and Warning")
-	}
-	for _, severity := range []lint.Severity{lint.Error, lint.Warning} {
-		t.Run(string(severity), func(t *testing.T) {
-			label, ok := any(severity).(interface{ String() string })
-			require.True(t, ok, "README documents Severity.String for the diagnostic label")
-			assert.NotEmpty(t, label.String(), "a severity diagnostic label must not be empty")
-		})
-	}
+	assert.Equal(t, "error", string(lint.Error))
+	assert.Equal(t, "warning", string(lint.Warning))
 }
 
 // SPEC_AMBIGUITY: README.md does not specify custom-rule validation criteria,
-// exact severity labels, exact/immutable package-version syntax, or most
+// exact/immutable package-version syntax, or most
 // individual built-in detection policies.

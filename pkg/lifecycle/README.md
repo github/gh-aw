@@ -40,7 +40,7 @@ The `lifecycle` package models verified delivery separately from later adoption 
 |----------|------|-------|-------------|
 | `RuleVersion` | untyped `string` | `"gh-aw-adoption-v1"` | Version identifier for the registered adoption rules. |
 
-Rules classify supported output types as proposals, publications, mutations, delegations, or infrastructure. Proposal adoption requires an explicit decision; eligible publication, mutation, and delegation rules may accept delivery as a fallback. Infrastructure rules are not value-eligible.
+Rules classify supported output types as proposals, publications, mutations, delegations, infrastructure, or fallback. Proposal adoption requires an explicit decision; eligible publication, mutation, and delegation rules may accept delivery as a fallback. Infrastructure and fallback rules are not value-eligible.
 
 ## Usage Example
 

@@ -91,6 +91,8 @@ outputs were applied.
 
   **Issue artifacts**: `create_issue` accepts optional `artifacts: [{name, body | path, type?}]` (`type`: `generic`, `plan`, `link`, `embedded_html`). `path` must be a literal absolute path under the workspace or `/tmp/gh-aw/agent`; the unprivileged MCP backend reads it so content never enters the agent context. Oversized or over-limit requests are rejected before creation (no truncation). See [docs: Issue Artifacts](https://github.github.com/gh-aw/reference/safe-outputs/#issue-artifacts).
 
+  **Experimental `create-issue-artifact`**: a separate safe-output type that creates an artifact on an issue after AI threat detection. Compilation emits an experimental-feature notice (`--allow-experimental` acknowledges it). Configure `max` (1–5, default 1), `max-size` (default 1 MiB), and `allowed-types` (default all supported types). Experimental: configure only when the user asks for it.
+
   **Auto-Expiration**: The `expires` field auto-closes issues after a time period. Supports integers (days) or relative formats (2h, 7d, 2w, 1m, 1y). Generates `agentics-maintenance.yml` workflow that runs at minimum required frequency based on shortest expiration time: 1 day or less → every 2 hours, 2 days → every 6 hours, 3-4 days → every 12 hours, 5+ days → daily.
   **Deduplication for Scheduled Workflows**: When `schedule:` is combined with `create-issue`, use `skip-if-match:` in the `on:` block to prevent opening a duplicate issue every run. Pair with `expires:` to clean up stale issues:
 
@@ -195,7 +197,6 @@ outputs were applied.
       required-title-prefix: "[bot]" # Optional: issue/PR title must start with this prefix
       allows-comment-ids: ["123456"] # Optional: trusted allowlist of comment IDs the agent may update when target is "*"
       hide-older-comments: true       # Optional: minimize previous comments from same workflow
-      allowed-reasons: [outdated]     # Optional: restrict hiding reasons (default: outdated)
       normalize-closing-keywords: true # Optional: strip backticks around recognized issue-closing keywords in body text
       discussions: true               # Optional: opt-in to discussions:write permission for discussion comments/replies (default: false)
       issues: true                    # Optional: set false to exclude issues:write permission (default: true)
@@ -207,7 +208,7 @@ outputs were applied.
 
   **Target Scope**: Avoid `target: "*"` when a workflow needs to act on the triggering issue/PR and one known tracker: `*` lets the agent choose any issue/PR, not only those two. Keep triggering-item operations at the default `target: "triggering"` and configure tracker-specific operations with the tracker's explicit issue/PR number. Because each `target` constrains an output to one item, use separate workflows when both scopes need the same output type rather than treating `*` as a two-item allowlist.
 
-  **Hide Older Comments**: Set `hide-older-comments: true` to minimize previous comments from the same workflow before posting new ones. Useful for status updates. Allowed reasons: `spam`, `abuse`, `off_topic`, `outdated` (default), `resolved`.
+  **Hide Older Comments**: Set `hide-older-comments: true` to minimize previous comments from the same workflow before posting new ones. Useful for status updates. Hidden comments always use reason `OUTDATED`; `allowed-reasons` is not enforced for `add-comment`. To restrict hide reasons, use `hide-comment` with `allowed-reasons`.
 
   **Discussion Thread Replies**: Agents can include `reply_to_id` in their output to post a threaded reply within a GitHub Discussion (requires `discussions: true`):
 

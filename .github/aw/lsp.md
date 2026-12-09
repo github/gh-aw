@@ -14,7 +14,7 @@ tools:
     languages: [python, rust]
 ```
 
-Native LSP is enabled by default. Omit the deprecated `agent: true`; set `agent: false` to use only MCP, structural diffs, or both. Structural diffs accept `csharp`, `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml`. To add a native server without selecting it for structural analysis or MCP, declare it under `tools.lsp.servers`.
+Native LSP is enabled by default. Omit the deprecated `agent: true`; set `agent: false` to use only MCP, structural diffs, or both. Enable structural diffs with `tools.lsp.structural-diffs: true` (requires `languages`); optionally filter files with `tools.lsp.structural-diff: { includes: [...], excludes: [...] }` (checkout-relative paths). Structural diffs accept `csharp`, `go`, `javascript`, `markdown`, `python`, `typescript`, and `yaml`. To add a native server without selecting it for structural analysis or MCP, declare it under `tools.lsp.servers`.
 
 Rust is not selectable for structural diffs, even though a separate test checks for symbol-backed edits in the pinned Linux sandbox. The test uses the [rust-analyzer 2026-11-30 Linux x86-64 GNU archive](https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-30/rust-analyzer-x86_64-unknown-linux-gnu.gz) and verifies its SHA-256 before extraction. On an x86-64 Linux runner with the compiler's pinned analysis image already loaded in Docker, run:
 

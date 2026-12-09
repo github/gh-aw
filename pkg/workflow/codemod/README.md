@@ -6,6 +6,10 @@
 
 `codemod` edits the authored AST from [`aw`](../aw/README.md), not compiler-generated defaults. Its operations preserve Markdown and merge frontmatter edits into the original YAML so comments, quoting, and unrelated source formatting remain intact.
 
+## Dependencies
+
+Internal dependencies are `pkg/workflow/actions` and `pkg/workflow/aw`.
+
 ## Public API
 
 | Symbol | Description |

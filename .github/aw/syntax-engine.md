@@ -28,12 +28,12 @@ Before configuring engine fields, load the relevant entries in the
     engine:
       id: copilot                       # Required: coding agent identifier (copilot, claude, codex, gemini, agy, pi)
       version: beta                     # Optional: version of the action (has sensible default); also accepts GitHub Actions expressions: ${{ inputs.engine-version }}
-      cooldown: 7                       # Optional: minimum release age in days for compiler-managed engine installs (integer, default 3). 0 disables it only when strict: false
+      cooldown: 7                       # Optional: minimum release age in days for compiler-managed engine installs (integer, default 3). 0 disables it, including in strict mode
       model: gpt-5                      # Deprecated alias for the top-level `model`; prefer the top-level field
       model-provider: anthropic         # Optional: inference provider override (github, anthropic, openai). Defaults to the engine's native provider
       fallback-models: ["gpt-5-mini"]   # Optional: ordered alternate models tried after model-specific failures on engines with a built-in retry harness. Not combinable with model-routing, a custom driver, or harness
       context-window: 200000            # Optional: model context window metadata; only consumed by the Pi engine's gateway models.json, ignored elsewhere
-      permission-mode: acceptEdits      # Optional (claude only): auto | acceptEdits | plan | bypassPermissions. Default: acceptEdits (auto when tools.edit is false)
+      permission-mode: dontAsk          # Optional (claude only): default | dontAsk | auto | acceptEdits | plan | bypassPermissions. Default: dontAsk. Other modes may approve actions beyond the workflow's pre-approved tools
       agent: technical-doc-writer       # Optional: custom agent file (Copilot only, references .github/agents/{agent}.agent.md)
       max-turns: 5                      # Deprecated alias for the top-level `max-turns`; prefer the top-level field
       max-continuations: 3              # Optional: max autopilot continuations (copilot only; >1 enables --autopilot mode, default: 1)
@@ -43,12 +43,12 @@ Before configuring engine fields, load the relevant entries in the
       args: ["--verbose"]               # Optional: custom CLI arguments injected before prompt (array)
       api-target: api.acme.ghe.com      # Optional: custom API endpoint hostname for GHEC/GHES (hostname only, no protocol/path)
       command: /usr/local/bin/copilot   # Optional: override default engine executable (skips installation)
-      bare: true                        # Optional: disable automatic context loading. Only supported by 'copilot' (--no-custom-instructions) and 'claude' (--bare); ignored with a warning on other engines. Default: false
+      bare: true                        # Optional: disable automatic context loading. Supported by 'copilot' (--no-custom-instructions), 'claude' (--bare), and 'pi'; ignored with a warning on other engines. Default: false
       dynamic-workflows: true           # Optional: enable dynamic workflows for engines that support them. Default: false. Copilot dynamic workflows are experimental.
       durable:                          # Optional (experimental; compile warning): artifact-backed session continuation, see below
         retention-days: 7               # 1-90, default 7
       user-agent: "myapp/1.0"           # Optional: custom user agent string (codex engine only)
-      config: |                         # Optional: additional TOML config appended to config.toml (codex engine only)
+      config: |                         # Optional: codex: TOML appended to config.toml; pi: JSON object of session settings
         [extra]
         key = "value"
     ```
