@@ -235,7 +235,6 @@ function persistAgentExecution(logContent, results, rootDir = process.env.GH_AW_
     categories: buildOutputLines(results)
       .filter(line => line.endsWith("=true"))
       .map(line => line.slice(0, -5)),
-    ...(process.env.GH_AW_AGENTIC_EXECUTION_OUTCOME ? { executionOutcome: process.env.GH_AW_AGENTIC_EXECUTION_OUTCOME } : {}),
     ...(fs.existsSync(exitPath) ? { exitCode: parseAgentExitCode(fs.readFileSync(exitPath, "utf8")) } : {}),
   });
   writeSessionArtifact(path.join(rootDir, "agent-errors.jsonl"), execution ? [execution] : [], collectAddMaskedValues(logContent));

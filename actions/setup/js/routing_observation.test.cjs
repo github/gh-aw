@@ -45,6 +45,16 @@ describe("routedRun", () => {
     expect(routedRun({ tokenUsage, routing, upstreamErrors, subAgentModels }).statuses).toEqual([429]);
   });
 
+  it("reports attributed non-AWF 5xx statuses recorded on model-routing.jsonl", () => {
+    const routingWith503 = [
+      { stage: "selection", provider: "copilot", wire_model: "gpt-5.6-luna" },
+      { stage: "request", request_id: "clf-503", purpose: "routing_classification", routed: "as_selected", status: 503 },
+      { stage: "request", request_id: "awf-503", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", error_source: "awf", status: 503 },
+      { stage: "request", request_id: "agent-503", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", status: 503 },
+    ];
+    expect(routedRun({ tokenUsage: [], routing: routingWith503 }).statuses).toEqual([503]);
+  });
+
   it("treats a model no declared sub-agent uses as a deviation from the selected pair", () => {
     expect(routedRun({ tokenUsage, routing }).pair).toBe("mismatch");
   });
@@ -217,34 +227,38 @@ describe("routingOutcome", () => {
     ["outputs the validator rejected", { agentResult: "failure", output: summarizeAgentOutput({ items: [], errors: ["invalid"] }) }, { outcome: "failure" }],
     ["no terminal output", { agentResult: "failure", output: output(["report_incomplete"], { collectorFailureCause: "missing_terminal_safe_output" }) }, { outcome: "failure" }],
     ["a failed agent job after valid terminal output", { agentResult: "failure" }, skip("unknown_evidence")],
-    ["a confirmed workflow agent timeout with terminal output", { agentResult: "failure", execution: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [] } }, { outcome: "failure" }],
     [
-      "a confirmed workflow agent timeout with empty output and derived engine_outage",
+      "a confirmed harness soft timeout with terminal output",
+      { agentResult: "failure", harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] }, execution: { categories: ["agentic_engine_timeout"], errorCodes: [] } },
+      { outcome: "failure" },
+    ],
+    [
+      "a confirmed harness soft timeout with empty output and derived engine_outage",
       {
         agentResult: "failure",
         output: output(["report_incomplete"], { collectorFailureCause: "engine_outage" }),
-        execution: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [] },
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
       },
       { outcome: "failure" },
     ],
     [
-      "a confirmed workflow agent timeout disambiguating cancelled_or_timed_out",
+      "a confirmed harness soft timeout disambiguating cancelled_or_timed_out",
       {
         agentResult: "failure",
         output: output(["report_incomplete"], { collectorFailureCause: "engine_outage" }),
-        harness: { outcome: "failure", failureClasses: ["cancelled_or_timed_out"] },
-        execution: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [] },
+        harness: { outcome: "failure", failureClasses: ["cancelled_or_timed_out", "agent_time_limit_exceeded"] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
       },
       { outcome: "failure" },
     ],
-    ["a confirmed workflow agent timeout with missing agent output", { agentResult: "failure", output: undefined, execution: { categories: ["agent_time_limit_exceeded"], errorCodes: [] } }, { outcome: "failure" }],
-    ["an explicit cancelled agent job overrides confirmed timeout", { agentResult: "cancelled", execution: { categories: ["agent_time_limit_exceeded"], errorCodes: [] } }, skip("cancelled")],
+    ["a confirmed harness soft timeout with missing agent output", { agentResult: "failure", output: undefined, harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] } }, { outcome: "failure" }],
+    ["an explicit cancelled agent job overrides confirmed timeout", { agentResult: "cancelled", harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] } }, skip("cancelled")],
     [
       "an explicit harness cancelled outcome overrides confirmed timeout",
       {
         agentResult: "failure",
-        harness: { outcome: "cancelled", failureClasses: ["cancelled_or_timed_out"] },
-        execution: { categories: ["agent_time_limit_exceeded"], errorCodes: [] },
+        harness: { outcome: "cancelled", failureClasses: ["cancelled_or_timed_out", "agent_time_limit_exceeded"] },
       },
       skip("cancelled"),
     ],
@@ -252,13 +266,12 @@ describe("routingOutcome", () => {
       "an explicit harness cancelled class overrides confirmed timeout",
       {
         agentResult: "failure",
-        harness: { outcome: "failure", failureClasses: ["cancelled", "cancelled_or_timed_out"] },
-        execution: { categories: ["agent_time_limit_exceeded"], errorCodes: [] },
+        harness: { outcome: "failure", failureClasses: ["cancelled", "cancelled_or_timed_out", "agent_time_limit_exceeded"] },
       },
       skip("cancelled"),
     ],
     [
-      "a legacy generic agentic_engine_timeout without confirmed expiry still skips as infrastructure",
+      "a legacy generic agentic_engine_timeout without confirmed harness expiry still skips as infrastructure",
       { agentResult: "failure", output: output(["report_incomplete"], { collectorFailureCause: "engine_outage" }), execution: { categories: ["agentic_engine_timeout"], errorCodes: [] } },
       skip("infrastructure"),
     ],
@@ -266,8 +279,8 @@ describe("routingOutcome", () => {
       "a confirmed timeout does not override SDK idle timeout",
       {
         agentResult: "failure",
-        harness: { outcome: "failure", failureClasses: ["sdk_session_idle_timeout"] },
-        execution: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [] },
+        harness: { outcome: "failure", failureClasses: ["sdk_session_idle_timeout", "agent_time_limit_exceeded"] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
       },
       skip("infrastructure"),
     ],
@@ -275,8 +288,8 @@ describe("routingOutcome", () => {
       "a confirmed timeout does not override watchdog",
       {
         agentResult: "failure",
-        harness: { outcome: "failure", failureClasses: ["watchdog"] },
-        execution: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [] },
+        harness: { outcome: "failure", failureClasses: ["watchdog", "agent_time_limit_exceeded"] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
       },
       skip("infrastructure"),
     ],
@@ -285,7 +298,8 @@ describe("routingOutcome", () => {
       {
         agentResult: "failure",
         output: output(["report_incomplete"], { collectorFailureCause: "engine_outage" }),
-        execution: { categories: ["agent_time_limit_exceeded", "capi_server_error"], errorCodes: [503] },
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+        execution: { categories: ["capi_server_error"], errorCodes: [503] },
       },
       skip("infrastructure"),
     ],
@@ -294,8 +308,18 @@ describe("routingOutcome", () => {
       {
         agentResult: "failure",
         output: output([]),
-        harness: { outcome: "failure", failureClasses: ["transient_error"] },
-        execution: { categories: ["agent_time_limit_exceeded", "authentication_failed", "model_policy_violation"], errorCodes: [] },
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded", "transient_error"] },
+        execution: { categories: ["authentication_failed", "model_policy_violation"], errorCodes: [] },
+      },
+      skip("infrastructure"),
+    ],
+    [
+      "a confirmed timeout keeps YIELD_TO_LIMIT platform vetoes authoritative even beside another behavioral limit",
+      {
+        agentResult: "failure",
+        output: output([]),
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+        execution: { categories: ["authentication_failed", "effective_tokens_limit_exceeded"], errorCodes: [] },
       },
       skip("infrastructure"),
     ],
@@ -304,11 +328,12 @@ describe("routingOutcome", () => {
       {
         agentResult: "failure",
         output: output([]),
-        execution: { categories: ["agent_time_limit_exceeded"], errorCodes: [429] },
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+        execution: { categories: [], errorCodes: [429] },
       },
       skip("rate_limited"),
     ],
-    ["a confirmed timeout still skips on pair mismatch", { agentResult: "failure", pair: "mismatch", execution: { categories: ["agent_time_limit_exceeded"], errorCodes: [] } }, skip("pair_mismatch")],
+    ["a confirmed timeout still skips on pair mismatch", { agentResult: "failure", pair: "mismatch", harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] } }, skip("pair_mismatch")],
     ["a threat detection finding", { detection: "threat" }, skip("unknown_evidence")],
     ["rejected output that threat detection flagged", { agentResult: "failure", detection: "threat", output: summarizeAgentOutput({ items: [], errors: ["invalid"] }) }, skip("unknown_evidence")],
     ["detection that could not reach a result", { detection: "inconclusive" }, skip("unknown_evidence")],
@@ -609,26 +634,7 @@ describe("routing.observation in the unified session", () => {
       return { full, fallback };
     }
 
-    const mainRequests = proxyRecords(fixtures.runDir(routed.id), "token-usage.jsonl")
-      .filter(record => !record.purpose && record.model === "gpt-5.6-luna")
-      .map(record => record.request_id);
-    const mainRequest = mainRequests[0];
-    const lastMainRequest = mainRequests.at(-1);
-
-    it.each([
-      ["classifier", { routed: "as_selected", requested_model: "gpt-5.6-luna", purpose: "routing_classification" }],
-      ["sub-agent", { routed: "deviated", requested_model: "claude-haiku-4.5" }],
-    ])("keeps a terminal main-agent 401 after a later successful %s request", (_role, route) => {
-      const { full, fallback } = buildFullAndFallback({
-        upstreamError: { event: "UPSTREAM_ERROR_RESPONSE", request_id: lastMainRequest, status: 401, provider: "copilot" },
-        agentExecution: { categories: ["agent_time_limit_exceeded"], errorCodes: [], errorTypes: [], exitCode: 124 },
-      });
-      const later = { ...route, stage: "request", request_id: "later-request", timestamp: "2026-10-20T22:30:20.000Z", provider: "copilot", outcome: "completed", status: 200 };
-      for (const dir of [full, fallback]) {
-        fs.appendFileSync(path.join(dir, PROXY_LOGS, "model-routing.jsonl"), `${JSON.stringify(later)}\n`);
-        expect(verdicts(collect(dir, { agent: "failure" })).map(event => event.data)).toEqual([skip("infrastructure")]);
-      }
-    });
+    const mainRequest = proxyRecords(fixtures.runDir(routed.id), "token-usage.jsonl").find(record => !record.purpose && record.model === "gpt-5.6-luna").request_id;
 
     it.each(LAYOUTS)("matches full-artifact verdicts in fallback-only recovery across layout %s", layout => {
       const scenarios = [
@@ -666,29 +672,6 @@ describe("routing.observation in the unified session", () => {
           agentOutput: { items: [], errors: [] },
           agentExecution: { categories: ["agentic_engine_timeout"], errorCodes: [], errorTypes: [], exitCode: 124 },
           expected: skip("infrastructure"),
-        },
-        {
-          name: "failed agent with confirmed agent_time_limit_exceeded and derived engine_outage in agent-errors.jsonl",
-          agent: "failure",
-          agentOutput: { items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "engine_outage" },
-          agentExecution: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [], errorTypes: [], exitCode: 124 },
-          expected: { outcome: "failure" },
-        },
-        {
-          name: "failed agent with confirmed agent_time_limit_exceeded and AWF-only terminal Copilot HTTP 401",
-          agent: "failure",
-          agentOutput: { items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "engine_outage" },
-          upstreamError: { event: "UPSTREAM_ERROR_RESPONSE", request_id: lastMainRequest, status: 401, provider: "copilot", response_body: "unauthorized" },
-          agentExecution: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [], errorTypes: [], exitCode: 124 },
-          expected: skip("infrastructure"),
-        },
-        {
-          name: "failed agent with confirmed agent_time_limit_exceeded and recovered earlier Copilot HTTP 401",
-          agent: "failure",
-          agentOutput: { items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "engine_outage" },
-          upstreamError: { event: "UPSTREAM_ERROR_RESPONSE", request_id: mainRequest, status: 401, provider: "copilot", response_body: "unauthorized" },
-          agentExecution: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [], errorTypes: [], exitCode: 124 },
-          expected: { outcome: "failure" },
         },
         {
           name: "failed agent with effective_tokens_limit_exceeded in agent-errors.jsonl",

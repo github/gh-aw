@@ -50,6 +50,7 @@ const HARNESS_FAILURE_CLASSES = new Set([
   "unsupported_model_tools",
   "invalid_request",
   "startup_error",
+  "agent_time_limit_exceeded",
 ]);
 
 /** @param {unknown} value @returns {value is Record<string, any>} */

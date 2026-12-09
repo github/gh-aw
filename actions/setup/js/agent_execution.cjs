@@ -1,7 +1,7 @@
 // @ts-check
 
 const { iterateJsonlEvents } = require("./jsonl_helpers.cjs");
-const { detectErrors, buildOutputLines, isCAPIServerError, isSDKSessionIdleTimeout } = require("./agent_error_patterns.cjs");
+const { detectErrors, buildOutputLines, isCAPIServerError } = require("./agent_error_patterns.cjs");
 const { API_PROXY_GUARD_REJECTION_PATTERNS, detectNonRetryableHarnessGuard, isAuthenticationFailedError, selectNativeErrorDiagnostic, shouldSuppressGuardCategory } = require("./harness_error_patterns.cjs");
 const { crashSignalNameForExitCode } = require("./harness_crash_signals.cjs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
@@ -83,11 +83,8 @@ function recordErrors(record) {
   return [];
 }
 
-const AWF_AGENT_TIMEOUT_PATTERN = /^(?:\[WARN\] Agent command timed out after \d+ minutes, stopping container\.\.\.|\[ERROR\] Sandbox command timed out after \d+ minutes)$/;
-
 /** @param {string} line @returns {boolean} */
 function isAgentDiagnosticLine(line) {
-  if (AWF_AGENT_TIMEOUT_PATTERN.test(stripVTControlCharacters(line))) return true;
   if (isCopilotModelsAuthDiagnostic(line)) return true;
   if (/^(?:(?:Syntax|Type|Reference|Range|URI|Eval)Error:|Error \[(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_INVALID_TYPESCRIPT_SYNTAX)\]:|Error: Cannot find (?:module|package)\b|FATAL ERROR:.*(?:heap|Allocation failed))/.test(line))
     return true;
@@ -189,11 +186,7 @@ function collectAgentErrorEvidence(content, events = [], rawSourceEngine) {
     }
     if (conversationLines.has(conversationKey(line))) continue;
     if (entry.type === "invalid") {
-      const runtimeLine =
-        AWF_AGENT_TIMEOUT_PATTERN.test(stripVTControlCharacters(line)) ||
-        /^\[(?:(?:copilot|claude|codex)-harness|copilot-sdk-driver|sdk-driver|gh-aw\/pi-provider|ERROR)\]/.test(line) ||
-        isCopilotModelsAuthDiagnostic(line) ||
-        /^\d{4}-\d{2}-\d{2}T\S+\s+ERROR\s+/.test(line);
+      const runtimeLine = /^\[(?:(?:copilot|claude|codex)-harness|copilot-sdk-driver|sdk-driver|gh-aw\/pi-provider|ERROR)\]/.test(line) || isCopilotModelsAuthDiagnostic(line) || /^\d{4}-\d{2}-\d{2}T\S+\s+ERROR\s+/.test(line);
       if (runtimeLine) transcriptBlock = false;
       if (!transcriptBlock && isAgentDiagnosticLine(line)) {
         diagnostics.push(line);
@@ -249,18 +242,7 @@ const ENGINE_ERROR_SUMMARIES = Object.freeze({
   sandbox_runtime_crash: "Sandbox runtime crashed",
 });
 
-const KNOWN_AGENT_ERROR_CATEGORIES = new Set([
-  ...Object.keys(ENGINE_ERROR_SUMMARIES),
-  "agent_time_limit_exceeded",
-  "model_endpoint_mismatch_error",
-  "unknown_model_ai_credits",
-  "cancelled_or_timed_out",
-  "harness_retry_path_invalid",
-  "transport_wedge",
-]);
-
-const HARNESS_SOFT_TIMEOUT_PATTERN =
-  /^\[(?:copilot|claude|codex)-harness\] (?:\d{4}-\d{2}-\d{2}T\S+Z )?(?:soft-timeout guard reached (?:before attempt \d+|after backoff sleep|after decision evaluation|during execution): timeoutMinutes=\d+(?:\.\d+)? bufferMs=\d+|attempt \d+: Codex reached the soft execution deadline; stopping to preserve structured output before the step timeout\. — not retrying \(circuit breaker\))$/;
+const KNOWN_AGENT_ERROR_CATEGORIES = new Set([...Object.keys(ENGINE_ERROR_SUMMARIES), "model_endpoint_mismatch_error", "unknown_model_ai_credits", "cancelled_or_timed_out", "harness_retry_path_invalid", "transport_wedge"]);
 
 /** @param {unknown} category @returns {category is string} */
 function isKnownAgentErrorCategory(category) {
@@ -371,10 +353,10 @@ function collectNativeErrorEvidence(errors) {
 /**
  * One observation summarizes all attempts; it is not a claim of final failure.
  * Persisted detector categories are authoritative, including timeout-only evidence.
- * @param {{content?: string, events?: SessionEvent[], categories?: string[], exitCode?: number, executionOutcome?: string, observations?: AgentExecutionData[], rawSourceEngine?: string, suppressCopilotAuthDiagnostics?: boolean}} [options]
+ * @param {{content?: string, events?: SessionEvent[], categories?: string[], exitCode?: number, observations?: AgentExecutionData[], rawSourceEngine?: string, suppressCopilotAuthDiagnostics?: boolean}} [options]
  * @returns {import("./types/agent_session").AgentExecutionEvent | undefined}
  */
-function collectAgentExecution({ content = "", events = [], categories = [], exitCode, executionOutcome, observations = [], rawSourceEngine, suppressCopilotAuthDiagnostics = false } = {}) {
+function collectAgentExecution({ content = "", events = [], categories = [], exitCode, observations = [], rawSourceEngine, suppressCopilotAuthDiagnostics = false } = {}) {
   const diagnosticContent = suppressCopilotAuthDiagnostics
     ? content
         .split(/\r?\n/)
@@ -415,11 +397,6 @@ function collectAgentExecution({ content = "", events = [], categories = [], exi
     }
     const harness = line.match(/^\[(?:copilot|claude|codex)-harness\].*?\bfailure_reason=([a-z][a-z0-9_]*)/);
     if (harness) categorySet.add(harness[1]);
-    if (HARNESS_SOFT_TIMEOUT_PATTERN.test(line)) categorySet.add("agent_time_limit_exceeded");
-    // Promote exit 124 on a failed execution only when corroborated by AWF's supervisor timeout diagnostic.
-    if (executionOutcome === "failure" && exitCode === 124 && AWF_AGENT_TIMEOUT_PATTERN.test(stripVTControlCharacters(line))) {
-      categorySet.add("agent_time_limit_exceeded");
-    }
     const terminal = line.match(/^\[(?:copilot|claude|codex)-harness\].*?\bdone: exitCode=(\d+)\b/);
     if (terminal && exitCode === undefined && !observations.some(data => data.exitCode !== undefined)) observedExit = Number(terminal[1]);
   }
@@ -434,8 +411,6 @@ function collectAgentExecution({ content = "", events = [], categories = [], exi
   for (const line of buildOutputLines(detectErrors(text))) {
     if (line.endsWith("=true")) categorySet.add(line.slice(0, -5));
   }
-  // An SDK session.idle timeout is a platform hang, never a confirmed model time-budget failure.
-  if (isSDKSessionIdleTimeout(text)) categorySet.delete("agent_time_limit_exceeded");
   if (isAttributedCAPIServerError(text)) categorySet.add("capi_server_error");
   if (isAuthenticationFailedError(text)) categorySet.add("authentication_failed");
   const guards = detectNonRetryableHarnessGuard(text);
@@ -484,7 +459,6 @@ function collectAgentExecution({ content = "", events = [], categories = [], exi
 }
 
 module.exports = {
-  AWF_AGENT_TIMEOUT_PATTERN,
   collectAgentExecution,
   collectAgentErrorEvidence,
   agentErrorDiagnosticText,

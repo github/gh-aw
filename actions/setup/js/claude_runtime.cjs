@@ -65,6 +65,9 @@ function claudeFailureEvidence(output) {
       const { result, permission_denials, ...metadata } = record;
       if (record.is_error === true) metadata.result = result;
       lines.push(JSON.stringify(metadata));
+    } else if (record.type === "stream_event" && record.error == null && record.event?.type === "error") {
+      // Unwrap stream_event errors so nativeResponseDiagnostic() and HTML error classifiers recognize them.
+      lines.push(JSON.stringify(record.event));
     } else {
       lines.push(line);
     }

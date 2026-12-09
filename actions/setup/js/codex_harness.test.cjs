@@ -992,20 +992,34 @@ fs.appendFileSync(process.env.GH_AW_SAFE_OUTPUTS, JSON.stringify(item) + "\\n");
     });
 
     it("ignores tool output errors when classifying soft-deadline failures", () => {
-      const tempDir = makeHarnessTempDir("codex-soft-deadline-tool-output-");
-      const { result } = runHarnessFixture(
+      const toolDir = makeHarnessTempDir("codex-soft-deadline-tool-output-");
+      const { result: toolResult } = runHarnessFixture(
         `console.log(JSON.stringify({type:"item.completed",item:{type:"command_execution",aggregated_output:"503 Service Unavailable"}}));process.on("SIGTERM",()=>process.exit(1));setInterval(()=>{},1000);`,
         {
           env: {
             GH_AW_TIMEOUT_MINUTES: "0.04",
-            GH_AW_HARNESS_TELEMETRY_DIR: tempDir,
+            GH_AW_HARNESS_TELEMETRY_DIR: toolDir,
             GH_AW_SAFE_OUTPUTS: "",
           },
         }
       );
-      expect(result.status).toBe(1);
-      const retry = JSON.parse(fs.readFileSync(path.join(tempDir, "harness_retry.json"), "utf8"));
-      expect(retry.attempt_results[0].failure_classes).toEqual(["runtime_guard"]);
+      expect(toolResult.status).toBe(1);
+      const toolRetry = JSON.parse(fs.readFileSync(path.join(toolDir, "harness_retry.json"), "utf8"));
+      expect(toolRetry.attempt_results[0].failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded"]);
+    });
+
+    it("preserves native error items when classifying soft-deadline failures", () => {
+      const errorItemDir = makeHarnessTempDir("codex-soft-deadline-error-item-");
+      const { result: errorItemResult } = runHarnessFixture(`console.log(JSON.stringify({type:"item.completed",item:{type:"error",message:"503 Service Unavailable"}}));process.on("SIGTERM",()=>process.exit(1));setInterval(()=>{},1000);`, {
+        env: {
+          GH_AW_TIMEOUT_MINUTES: "0.04",
+          GH_AW_HARNESS_TELEMETRY_DIR: errorItemDir,
+          GH_AW_SAFE_OUTPUTS: "",
+        },
+      });
+      expect(errorItemResult.status).toBe(1);
+      const errorItemRetry = JSON.parse(fs.readFileSync(path.join(errorItemDir, "harness_retry.json"), "utf8"));
+      expect(errorItemRetry.attempt_results[0].failure_classes).toEqual(expect.arrayContaining(["runtime_guard", "agent_time_limit_exceeded", "server_error"]));
     });
 
     it("requires a path for stdin prompt delivery", () => {

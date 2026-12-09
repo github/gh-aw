@@ -16,6 +16,7 @@ const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
 const { stripFrameworkSystemBlock } = require("./setup_threat_detection.cjs");
+const { getApiProxyEventName } = require("./steering_helpers.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
 const SYSTEM_ONE_MODEL = "microsoft-decision-1-1";
@@ -132,8 +133,8 @@ function readFirstProxyJsonl(candidates) {
   return [];
 }
 
-/** @param {{categories: string[], errorCodes: Array<string | number>}} execution */
-function hasGenuineOutageSignal(execution) {
+/** @param {{categories: string[], errorCodes: Array<string | number>}} execution @param {string[]} harnessClasses */
+function hasGenuineOutageSignal(execution, harnessClasses) {
   if (execution.categories.includes("capi_server_error")) return true;
   if (
     execution.errorCodes.some(code => {
@@ -143,15 +144,15 @@ function hasGenuineOutageSignal(execution) {
   ) {
     return true;
   }
-  const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
-  if ((retry?.attemptResults.at(-1)?.failureClasses ?? []).some(value => GENUINE_OUTAGE_CLASSES.has(value))) return true;
+  if (harnessClasses.some(value => GENUINE_OUTAGE_CLASSES.has(value))) return true;
   // The agent-side fallback is not independent proxy evidence for the judge.
-  const upstreamErrors = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/upstream-errors.jsonl`));
-  if (upstreamErrors.length > 0) {
-    const routing = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/model-routing.jsonl`));
-    const tokenUsage = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/token-usage.jsonl`));
-    if (routedRun({ tokenUsage, routing, upstreamErrors }).statuses.some(status => status >= 500 && status <= 599)) return true;
-  }
+  const hasDedicatedUpstreamErrors = PROXY_LOG_DIRS.some(dir => fs.existsSync(`/tmp/gh-aw/${dir}/upstream-errors.jsonl`));
+  const upstreamErrors = hasDedicatedUpstreamErrors
+    ? readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/upstream-errors.jsonl`))
+    : readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/proxy-events.jsonl`)).filter(record => getApiProxyEventName(record).toLowerCase() === "upstream_error_response");
+  const routing = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/model-routing.jsonl`));
+  const tokenUsage = readFirstProxyJsonl(PROXY_LOG_DIRS.map(dir => `${dir}/token-usage.jsonl`));
+  if (routedRun({ tokenUsage, routing, upstreamErrors }).statuses.some(status => status >= 500 && status <= 599)) return true;
   return false;
 }
 
@@ -278,9 +279,12 @@ async function buildQuestion() {
   const { excerpts, models } = readSessionTail();
   const labels = modelLabels([...runs.map(run => run.pair), outcome.wire_model, ...models], outcome.wire_model);
   const execution = readAgentExecution();
+  const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
+  const harnessClasses = retry?.attemptResults.at(-1)?.failureClasses ?? [];
+  const confirmedTimeout = harnessClasses.includes("agent_time_limit_exceeded");
   // Empty-output collection labels timeouts as engine_outage for incident reporting; omit that
   // derived label from judge input on confirmed budget expiries with no genuine outage signal.
-  const suppressDerivedOutage = summary?.failureCause === "engine_outage" && execution.categories.includes("agent_time_limit_exceeded") && !hasGenuineOutageSignal(execution);
+  const suppressDerivedOutage = summary?.failureCause === "engine_outage" && confirmedTimeout && !hasGenuineOutageSignal(execution, harnessClasses);
   const incompleteReports = formatIncompleteReports(output?.items, labels.labeled, { suppressDerivedOutage });
   const validationErrors = Array.isArray(output?.errors)
     ? output.errors
@@ -289,6 +293,7 @@ async function buildQuestion() {
         .map(error => labels.labeled(error).slice(0, 500))
     : [];
   const failureCause = suppressDerivedOutage ? undefined : summary?.failureCause;
+  const errorCategories = [...new Set([...execution.categories, ...(confirmedTimeout ? ["agent_time_limit_exceeded"] : [])])].sort();
   return {
     id: ENVIRONMENT_ID,
     text: ENVIRONMENT,
@@ -296,7 +301,7 @@ async function buildQuestion() {
     input: {
       instructions: labels.labeled(instructions).slice(0, 20_000),
       agent_job_result: agentResult,
-      error_categories: execution.categories.map(labels.labeled),
+      error_categories: errorCategories.map(labels.labeled),
       log_tail: formatLogTail(excerpts, labels.labeled),
       this_run_model: labels.current,
       recent_runs: runs.map(run => ({ ...run, pair: run.pair && labels.labeled(run.pair), note: run.note && labels.labeled(run.note), errors: run.errors?.map(labels.labeled) })),

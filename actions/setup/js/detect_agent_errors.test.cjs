@@ -190,69 +190,6 @@ describe("detect_agent_errors.cjs", () => {
     }
   });
 
-  it("records agent_time_limit_exceeded only on positive budget-expiry proof without SDK idle timeout", () => {
-    const previousOutcome = process.env.GH_AW_AGENTIC_EXECUTION_OUTCOME;
-    const runCase = ({ outcome, exitCode, log = "", stepTimeout = false }) => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-timeout-proof-"));
-      try {
-        if (outcome === undefined) delete process.env.GH_AW_AGENTIC_EXECUTION_OUTCOME;
-        else process.env.GH_AW_AGENTIC_EXECUTION_OUTCOME = outcome;
-        if (exitCode !== undefined) fs.writeFileSync(path.join(root, "agent_execution_exit_code.txt"), `${exitCode}\n`);
-        const results = { ...detectErrors(agentErrorDiagnosticText(log)), ...(stepTimeout ? { agenticEngineTimeout: true } : {}) };
-        persistAgentExecution(log, results, root);
-        const raw = fs.readFileSync(path.join(root, "agent-errors.jsonl"), "utf8").trim();
-        return raw ? JSON.parse(raw).data.categories : [];
-      } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    };
-    try {
-      expect(runCase({ outcome: "failure", exitCode: 124, log: "\u001b[33m[WARN] Agent command timed out after 20 minutes, stopping container...\u001b[39m\n", stepTimeout: true })).toEqual([
-        "agent_time_limit_exceeded",
-        "agentic_engine_timeout",
-      ]);
-      expect(runCase({ outcome: "failure", exitCode: 124, log: "[ERROR] Sandbox command timed out after 20 minutes\n" })).toEqual(["agent_time_limit_exceeded"]);
-      // Bare exit 124 (even with elapsed-time stepTimeout) without supervisor timeout proof stays ambiguous.
-      expect(runCase({ outcome: "failure", exitCode: 124, stepTimeout: true })).toEqual(["agentic_engine_timeout"]);
-      expect(runCase({ outcome: "failure", exitCode: 124 })).toEqual([]);
-      expect(runCase({ outcome: "failure", exitCode: 1, log: "[WARN] Agent command timed out after 20 minutes, stopping container...\n" })).toEqual([]);
-      expect(runCase({ outcome: "cancelled", exitCode: 124, log: "[WARN] Agent command timed out after 20 minutes, stopping container...\n", stepTimeout: true })).toEqual(["agentic_engine_timeout"]);
-      expect(runCase({ outcome: "success", exitCode: 124, log: "[WARN] Agent command timed out after 20 minutes, stopping container...\n", stepTimeout: true })).toEqual(["agentic_engine_timeout"]);
-      expect(runCase({ outcome: "failure", exitCode: 143, stepTimeout: true })).toEqual(["agentic_engine_timeout"]);
-      expect(
-        runCase({
-          outcome: "failure",
-          exitCode: 124,
-          log: "[WARN] Agent command timed out after 20 minutes, stopping container...\n[copilot-sdk-driver] error: Timeout after 870000ms waiting for session.idle\n",
-        })
-      ).toEqual(["agentic_engine_timeout"]);
-      expect(
-        runCase({
-          outcome: "failure",
-          exitCode: 1,
-          log: "[claude-harness] 2026-12-09T01:00:00.000Z soft-timeout guard reached during execution: timeoutMinutes=20 bufferMs=90000\n",
-        })
-      ).toEqual(["agent_time_limit_exceeded"]);
-      expect(
-        runCase({
-          outcome: "failure",
-          exitCode: 1,
-          log: "[codex-harness] 2026-12-09T01:00:00.000Z attempt 1: Codex reached the soft execution deadline; stopping to preserve structured output before the step timeout. — not retrying (circuit breaker)\n",
-        })
-      ).toEqual(["agent_time_limit_exceeded"]);
-      expect(
-        runCase({
-          outcome: "failure",
-          exitCode: 1,
-          log: "Assistant: [claude-harness] soft-timeout guard reached during execution: timeoutMinutes=20 bufferMs=90000\n",
-        })
-      ).toEqual([]);
-    } finally {
-      if (previousOutcome === undefined) delete process.env.GH_AW_AGENTIC_EXECUTION_OUTCOME;
-      else process.env.GH_AW_AGENTIC_EXECUTION_OUTCOME = previousOutcome;
-    }
-  });
-
   it("does not persist detector classifications from quoted plaintext or tool output", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-agent-errors-"));
     try {

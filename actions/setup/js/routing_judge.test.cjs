@@ -187,10 +187,15 @@ it("directs the environment judge to treat cap and time limits symmetrically as 
   expect(input()).toMatchObject({ recent_runs: [], error_categories: ["invocation_cap_exceeded"], this_run_model: "Model A" });
 });
 
-it("omits derived engine_outage from judge input on confirmed timeout runs with no genuine outage signal", async () => {
-  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorTypes: [], errorCodes: [], exitCode: 124 } });
+it("omits derived engine_outage from judge input on confirmed harness timeout runs with no genuine outage signal", async () => {
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["agentic_engine_timeout"], errorTypes: [], errorCodes: [], exitCode: 1 } });
+  stage("agent/harness_retry.json", {
+    attempts: 1,
+    exit_code: 1,
+    attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["runtime_guard", "agent_time_limit_exceeded"] }],
+  });
   stage("agent_output.json", {
-    items: [{ type: "report_incomplete", reason: "engine_driver_failure", details: "Failure classification: engine_outage\nDriver exit code: 124" }],
+    items: [{ type: "report_incomplete", reason: "engine_driver_failure", details: "Failure classification: engine_outage\nDriver exit code: 1" }],
     errors: [],
     collectorFailureCause: "engine_outage",
   });
@@ -200,27 +205,35 @@ it("omits derived engine_outage from judge input on confirmed timeout runs with 
   const env = input();
   expect(env).not.toHaveProperty("collector_failure_cause");
   expect(env.error_categories).toEqual(["agent_time_limit_exceeded", "agentic_engine_timeout"]);
-  expect(JSON.parse(env.incomplete_reports)).toEqual([{ type: "report_incomplete", reason: "engine_driver_failure", details: "Driver exit code: 124" }]);
+  expect(JSON.parse(env.incomplete_reports)).toEqual([{ type: "report_incomplete", reason: "engine_driver_failure", details: "Driver exit code: 1" }]);
 });
 
 it.each([
-  ["capi_server_error category", { categories: ["agent_time_limit_exceeded", "capi_server_error"], errorCodes: [] }, null],
-  ["HTTP 503 error code", { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [503] }, null],
+  [
+    "capi_server_error category",
+    { categories: ["capi_server_error"], errorCodes: [] },
+    { attempts: 1, exit_code: 1, attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["runtime_guard", "agent_time_limit_exceeded"] }] },
+  ],
+  [
+    "HTTP 503 error code",
+    { categories: ["agentic_engine_timeout"], errorCodes: [503] },
+    { attempts: 1, exit_code: 1, attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["runtime_guard", "agent_time_limit_exceeded"] }] },
+  ],
   [
     "harness sdk_session_idle_timeout",
-    { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [] },
-    { attempts: 1, exit_code: 124, attempt_results: [{ attempt: 1, exit_code: 124, outcome: "failure", failure_classes: ["sdk_session_idle_timeout"] }] },
+    { categories: ["agentic_engine_timeout"], errorCodes: [] },
+    { attempts: 1, exit_code: 1, attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["sdk_session_idle_timeout", "agent_time_limit_exceeded"] }] },
   ],
   [
     "harness watchdog",
-    { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorCodes: [] },
-    { attempts: 1, exit_code: 124, attempt_results: [{ attempt: 1, exit_code: 124, outcome: "failure", failure_classes: ["watchdog"] }] },
+    { categories: ["agentic_engine_timeout"], errorCodes: [] },
+    { attempts: 1, exit_code: 1, attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["watchdog", "agent_time_limit_exceeded"] }] },
   ],
-  ["generic agentic_engine_timeout without confirmed expiry", { categories: ["agentic_engine_timeout"], errorCodes: [] }, null],
+  ["generic agentic_engine_timeout without confirmed harness expiry", { categories: ["agentic_engine_timeout"], errorCodes: [] }, null],
 ])("preserves engine_outage in judge input when %s is present", async (_label, execData, harnessRetry) => {
   stage("agent-errors.jsonl", { type: "agent.execution", data: { errorTypes: [], ...execData } });
   stage("agent_output.json", {
-    items: [{ type: "report_incomplete", reason: "engine_driver_failure", details: "Failure classification: engine_outage\nDriver exit code: 124" }],
+    items: [{ type: "report_incomplete", reason: "engine_driver_failure", details: "Failure classification: engine_outage\nDriver exit code: 1" }],
     errors: [],
     collectorFailureCause: "engine_outage",
   });
@@ -233,40 +246,58 @@ it.each([
   expect(JSON.parse(env.incomplete_reports)[0].details).toContain("Failure classification: engine_outage");
 });
 
-it("checks attributed proxy upstream 5xx errors before suppressing derived engine_outage", async () => {
+it("checks attributed proxy upstream 5xx errors across upstream-errors, proxy-events, and model-routing before suppressing derived engine_outage", async () => {
   const proxyDir = "sandbox/firewall/logs/api-proxy-logs";
   fs.mkdirSync(path.join(root, proxyDir), { recursive: true });
-  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["agent_time_limit_exceeded", "agentic_engine_timeout"], errorTypes: [], errorCodes: [], exitCode: 124 } });
+  stage("agent-errors.jsonl", { type: "agent.execution", data: { categories: ["agentic_engine_timeout"], errorTypes: [], errorCodes: [], exitCode: 1 } });
+  stage("agent/harness_retry.json", {
+    attempts: 1,
+    exit_code: 1,
+    attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["runtime_guard", "agent_time_limit_exceeded"] }],
+  });
   stage("agent_output.json", {
-    items: [{ type: "report_incomplete", reason: "engine_driver_failure", details: "Failure classification: engine_outage\nDriver exit code: 124" }],
+    items: [{ type: "report_incomplete", reason: "engine_driver_failure", details: "Failure classification: engine_outage\nDriver exit code: 1" }],
     errors: [],
     collectorFailureCause: "engine_outage",
   });
-  stage(
-    `${proxyDir}/model-routing.jsonl`,
-    [
-      { stage: "selection", provider: "copilot", wire_model: "ALPHA.MODEL-2" },
-      { stage: "request", request_id: "clf-1", purpose: "routing_classification", routed: "as_selected" },
-      { stage: "request", request_id: "agent-1", routed: "as_selected", provider: "copilot", requested_model: "ALPHA.MODEL-2" },
-    ]
-      .map(row => JSON.stringify(row))
-      .join("\n") + "\n"
-  );
+  const baseRouting = [
+    { stage: "selection", provider: "copilot", wire_model: "ALPHA.MODEL-2" },
+    { stage: "request", request_id: "clf-1", purpose: "routing_classification", routed: "as_selected" },
+    { stage: "request", request_id: "agent-1", routed: "as_selected", provider: "copilot", requested_model: "ALPHA.MODEL-2" },
+  ];
+  stage(`${proxyDir}/model-routing.jsonl`, baseRouting.map(row => JSON.stringify(row)).join("\n") + "\n");
+
+  // Agent-writable fallback file alone must NOT keep derived engine_outage.
   stage("agent/upstream-errors-fallback.jsonl", JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "agent-1", status: 503 }) + "\n");
   await main();
   expect(input()).not.toHaveProperty("collector_failure_cause");
 
-  // Classifier-only 503 must NOT keep derived engine_outage.
+  // proxy-events.jsonl-only 503 on an attributed agent request MUST keep engine_outage.
+  fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
+  stage(`${proxyDir}/proxy-events.jsonl`, JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "agent-1", status: 503 }) + "\n");
+  await main();
+  expect(input().collector_failure_cause).toBe("engine_outage");
+
+  // Dedicated upstream-errors.jsonl takes precedence over proxy-events.jsonl: classifier-only 503 must NOT keep engine_outage.
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
   stage(`${proxyDir}/upstream-errors.jsonl`, JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "clf-1", status: 503 }) + "\n");
-
   await main();
   expect(input()).not.toHaveProperty("collector_failure_cause");
 
-  // Attributed agent-request 503 MUST keep engine_outage.
+  // Dedicated upstream-errors.jsonl 503 on an attributed agent request MUST keep engine_outage.
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
   stage(`${proxyDir}/upstream-errors.jsonl`, JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "agent-1", status: 503 }) + "\n");
+  await main();
+  expect(input().collector_failure_cause).toBe("engine_outage");
 
+  // model-routing.jsonl-only 503 on an attributed non-AWF request MUST keep engine_outage even without upstream-errors or proxy-events.
+  fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
+  fs.rmSync(path.join(root, `${proxyDir}/upstream-errors.jsonl`), { force: true });
+  fs.rmSync(path.join(root, `${proxyDir}/proxy-events.jsonl`), { force: true });
+  stage(
+    `${proxyDir}/model-routing.jsonl`,
+    [...baseRouting.slice(0, 2), { stage: "request", request_id: "agent-1", routed: "as_selected", provider: "copilot", requested_model: "ALPHA.MODEL-2", status: 503 }].map(row => JSON.stringify(row)).join("\n") + "\n"
+  );
   await main();
   expect(input().collector_failure_cause).toBe("engine_outage");
 });

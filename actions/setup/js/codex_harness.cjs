@@ -1352,10 +1352,12 @@ async function main() {
       ` pollIntervalMs=${contextRebuildCircuitBreaker.pollIntervalMs}`
   );
   let attemptGuardEvidence = "";
+  let softDeadlineTriggered = false;
   const retryRun = await harness.run({
     getRetryMode: () => (resumeArgs ? `resume ${lastThreadId}` : "fresh run"),
     runAttempt: async (attempt, observeStrategy, { safeOutputsByteOffset }) => {
       attemptGuardEvidence = "";
+      softDeadlineTriggered = false;
       if (durableSession?.id && !resumeArgs && attempt > 0) throw new Error("Durable Codex continuation cannot restart a recorded session as a fresh conversation");
       const strategy = selectedHarnessStrategy(resumeArgs || resolvedArgs, "codex");
       observeStrategy(strategy);
@@ -1388,12 +1390,12 @@ async function main() {
           if (!event) return;
           if (event.type === "thread.started" && typeof event.thread_id === "string") lastThreadId = event.thread_id;
           if ((!event.thread_id || event.thread_id === lastThreadId) && isCodexSessionProgress(event)) sessionHasProgress = true;
-          if (event.type === "turn.failed" || event.type === "error") recordTerminalError(line);
+          if (event.type === "turn.failed" || event.type === "error" || (event.type === "item.completed" && event.item?.type === "error")) recordTerminalError(line);
           retryAfterMs = mergeTerminalRetryAfterMs(retryAfterMs, line, "codex");
         },
         onStdoutLinePrefix: prefix => {
           const event = mcpWatchdog.observePrefix(prefix);
-          if (event?.type === "turn.failed" || event?.type === "error") recordTerminalError(prefix);
+          if (event?.type === "turn.failed" || event?.type === "error" || (event?.type === "item.completed" && event.item?.type === "error")) recordTerminalError(prefix);
         },
         onStderrLine: line => {
           if (isRateLimitError(line)) nativeStderrRateLimitError = true;
@@ -1405,7 +1407,10 @@ async function main() {
             if (decision.event) process.stdout.write(`${JSON.stringify(decision.event)}\n`);
           },
           shouldTerminate: async () => {
-            if (softTimeoutGuard && Date.now() >= softTimeoutGuard.softDeadlineMs) return { terminate: true, reason: "Codex reached the soft execution deadline; stopping to preserve structured output before the step timeout." };
+            if (softTimeoutGuard && Date.now() >= softTimeoutGuard.softDeadlineMs) {
+              softDeadlineTriggered = true;
+              return { terminate: true, reason: "Codex reached the soft execution deadline; stopping to preserve structured output before the step timeout." };
+            }
             const expiredMCPCallTimeoutMs = mcpWatchdog.expiredTimeoutMs();
             if (expiredMCPCallTimeoutMs !== null) {
               return {
@@ -1456,8 +1461,8 @@ async function main() {
         // Use attributed error events and stderr only so tool output (e.g. command_execution
         // printing a 503) cannot turn a confirmed soft-deadline timeout into a platform outage.
         const guardClasses = classifyCodexPlatformClasses(attemptGuardEvidence);
-        if (Object.values(guardClasses).some(Boolean)) {
-          recordFailureClasses(result, { runtime_guard: true, ...guardClasses });
+        if (softDeadlineTriggered || Object.values(guardClasses).some(Boolean)) {
+          recordFailureClasses(result, { runtime_guard: true, agent_time_limit_exceeded: softDeadlineTriggered, ...guardClasses });
         }
         const details = result.runtimeGuardReason || "Codex runtime guard terminated the run after context rebuild thresholds were exceeded.";
         emitInfrastructureIncomplete(`Codex run stopped by a runtime guard. ${details}`, { logger: log });

@@ -758,30 +758,39 @@ describe("harness_retry_runner.cjs", () => {
     expect(result.exitCode).toBe(1);
   });
 
-  it("stops after backoff when the soft deadline expires during sleep", async () => {
+  it("stops after backoff when the soft deadline expires during sleep and records agent_time_limit_exceeded", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "harness-retry-soft-timeout-"));
+    const telemetryPath = path.join(tmpDir, "harness_retry.json");
     const softTimeoutGuard = { timeoutMinutes: 1, softDeadlineMs: Date.now() + 1000 };
     let runCalls = 0;
-    const result = await runHarnessRetryLoop({
-      maxRetries: 3,
-      initialDelayMs: 1,
-      backoffMultiplier: 2,
-      maxDelayMs: 10,
-      driverStartTime: Date.now(),
-      harnessName: "Test harness",
-      log: () => {},
-      softTimeoutGuard,
-      runAttempt: async () => {
-        runCalls++;
-        return { exitCode: 1, output: "", hasOutput: false, durationMs: 0, watchdogFired: false };
-      },
-      handleFailure: () => ({ action: "retry" }),
-      sleepFn: async () => {
-        softTimeoutGuard.softDeadlineMs = Date.now() - 1;
-      },
-    });
+    try {
+      const result = await runHarnessRetryLoop({
+        maxRetries: 3,
+        initialDelayMs: 1,
+        backoffMultiplier: 2,
+        maxDelayMs: 10,
+        driverStartTime: Date.now(),
+        harnessName: "Test harness",
+        log: () => {},
+        softTimeoutGuard,
+        telemetryPath,
+        runAttempt: async () => {
+          runCalls++;
+          return { exitCode: 1, output: "", hasOutput: false, durationMs: 0, watchdogFired: false };
+        },
+        handleFailure: () => ({ action: "retry" }),
+        sleepFn: async () => {
+          softTimeoutGuard.softDeadlineMs = Date.now() - 1;
+        },
+      });
 
-    expect(result.exitCode).toBe(1);
-    expect(runCalls).toBe(1);
-    expect(result.attempts).toBe(1);
+      expect(result.exitCode).toBe(1);
+      expect(runCalls).toBe(1);
+      expect(result.attempts).toBe(1);
+      const telemetry = JSON.parse(fs.readFileSync(telemetryPath, "utf8"));
+      expect(telemetry.attempt_results[0].failure_classes).toEqual(["no_output", "agent_time_limit_exceeded"]);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

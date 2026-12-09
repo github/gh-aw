@@ -247,8 +247,34 @@ process.exit(1);`,
     }
   });
 
-  it("preserves native overloaded_error alongside runtime_guard when soft deadline fires so routing skips as infrastructure", () => {
-    const { collectAgentExecution } = require("./agent_execution.cjs");
+  it("records agent_time_limit_exceeded on a clean soft deadline so routing counts failure", () => {
+    const { routingOutcome } = require("./routing_observation.cjs");
+    const { result, harnessRetry } = runHarnessWithStub({
+      extraEnv: { GH_AW_TIMEOUT_MINUTES: "0.04", GH_AW_HARNESS_MAX_RETRIES: "0", GH_AW_SAFE_OUTPUTS: "" },
+      stubScript: `
+        process.on("SIGTERM", () => process.exit(1));
+        setInterval(() => {}, 1000);
+      `,
+    });
+    expect(result.status).toBe(1);
+    const attempt = harnessRetry.attempt_results[0];
+    expect(attempt.failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded"]);
+    expect(
+      routingOutcome({
+        pair: "match",
+        agentResult: "failure",
+        harness: { outcome: attempt.outcome, failureClasses: attempt.failure_classes },
+        startupFailed: false,
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+        proxyStatuses: [],
+        refused: false,
+        output: undefined,
+        detection: "clean",
+      })
+    ).toEqual({ outcome: "failure" });
+  });
+
+  it("preserves native overloaded_error alongside agent_time_limit_exceeded when soft deadline fires so routing skips outages", () => {
     const { routingOutcome } = require("./routing_observation.cjs");
     const { result, harnessRetry } = runHarnessWithStub({
       extraEnv: { GH_AW_TIMEOUT_MINUTES: "0.04", GH_AW_HARNESS_MAX_RETRIES: "0", GH_AW_SAFE_OUTPUTS: "" },
@@ -261,16 +287,14 @@ process.exit(1);`,
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("soft-timeout guard reached during execution");
     const attempt = harnessRetry.attempt_results[0];
-    expect(attempt.failure_classes).toEqual(expect.arrayContaining(["runtime_guard", "overloaded_error"]));
-    const execution = collectAgentExecution({ content: `${result.stdout}\n${result.stderr}`, exitCode: result.status });
-    expect(execution?.data.categories).toContain("agent_time_limit_exceeded");
+    expect(attempt.failure_classes).toEqual(expect.arrayContaining(["runtime_guard", "agent_time_limit_exceeded", "overloaded_error"]));
     expect(
       routingOutcome({
         pair: "match",
         agentResult: "failure",
         harness: { outcome: attempt.outcome, failureClasses: attempt.failure_classes },
         startupFailed: false,
-        execution: { categories: execution?.data.categories ?? [], errorCodes: execution?.data.errorCodes ?? [] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
         proxyStatuses: [],
         refused: false,
         output: undefined,

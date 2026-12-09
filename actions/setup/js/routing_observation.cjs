@@ -145,17 +145,24 @@ function routedRun({ tokenUsage, routing, upstreamErrors = [], subAgentModels })
     seen.add(id);
     assessRequest(route, route?.provider);
   }
+  // Only requests attributed to the agent; a failed classifier call may have no other record.
+  const upstreamStatuses = upstreamErrors.flatMap(record => {
+    if (!isRecord(record)) return [];
+    const id = typeof record.request_id === "string" ? record.request_id : record.requestId;
+    const status = Number.isInteger(record.status) ? record.status : record.httpStatus;
+    return seen.has(id) && Number.isInteger(status) && status >= 100 && status <= 599 ? [status] : [];
+  });
+  const routeStatuses = [];
+  for (const [id, route] of routes) {
+    if (!route || !seen.has(id) || classifier.has(id) || (route.error_source ?? route.errorSource) === "awf") continue;
+    const status = Number.isInteger(route.status) ? route.status : route.httpStatus;
+    if (Number.isInteger(status) && status >= 500 && status <= 599) routeStatuses.push(status);
+  }
   return {
     routed: Boolean(selection),
     started: seen.size > 0 || unknown,
     pair: mismatch ? "mismatch" : selected && !unknown ? "match" : "unknown",
-    // Only requests attributed to the agent; a failed classifier call may have no other record.
-    statuses: upstreamErrors.flatMap(record => {
-      if (!isRecord(record)) return [];
-      const id = typeof record.request_id === "string" ? record.request_id : record.requestId;
-      const status = Number.isInteger(record.status) ? record.status : record.httpStatus;
-      return seen.has(id) && Number.isInteger(status) && status >= 100 && status <= 599 ? [status] : [];
-    }),
+    statuses: [...upstreamStatuses, ...routeStatuses],
   };
 }
 
@@ -227,7 +234,7 @@ function detectionVerdict(results) {
 const statuses = e => [...e.execution.errorCodes.map(code => (typeof code === "number" ? code : /^\d{3}$/.test(code) ? Number(code) : NaN)).filter(Number.isInteger), ...e.proxyStatuses];
 
 /** @param {RunEvidence} e */
-const confirmedTimeout = e => e.execution.categories.includes(CONFIRMED_TIMEOUT_CATEGORY);
+const confirmedTimeout = e => (e.harness?.failureClasses ?? []).includes(CONFIRMED_TIMEOUT_CATEGORY);
 
 /** @param {RunEvidence} e */
 function limitReached(e) {
@@ -246,7 +253,7 @@ function infrastructure(e) {
   const limit = limitReached(e);
   const timeout = confirmedTimeout(e);
   /** @param {string} value */
-  const platform = value => !(limit && YIELD_TO_LIMIT.has(value));
+  const platform = value => !(limit && !timeout && YIELD_TO_LIMIT.has(value));
   return (
     e.output?.infrastructure === true ||
     (e.output?.failureCause !== undefined && INFRASTRUCTURE_FAILURE_CAUSES.has(e.output.failureCause) && !(timeout && e.output.failureCause === "engine_outage")) ||

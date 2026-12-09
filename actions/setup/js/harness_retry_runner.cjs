@@ -293,10 +293,20 @@ async function runHarnessRetryLoop(options) {
   };
   writeTelemetry();
 
+  const recordSoftTimeoutOnLastAttempt = () => {
+    const previous = attemptResults.at(-1);
+    if (!previous || previous.outcome !== "failure") return;
+    if (!previous.failure_classes.includes("agent_time_limit_exceeded")) {
+      previous.failure_classes = [...previous.failure_classes, "agent_time_limit_exceeded"];
+    }
+    writeTelemetry();
+  };
+
   try {
     for (let attempt = 0; attempt <= options.maxRetries; attempt++) {
       if (options.softTimeoutGuard && Date.now() >= options.softTimeoutGuard.softDeadlineMs) {
         emitSoftTimeoutSignal(options.softTimeoutGuard, `before attempt ${attempt + 1}`, options.harnessName, options.log);
+        recordSoftTimeoutOnLastAttempt();
         lastExitCode = 1;
         break;
       }
@@ -315,6 +325,7 @@ async function runHarnessRetryLoop(options) {
         options.log(`retry ${attempt}/${options.maxRetries}: woke up, next delay will be ${delay}ms`);
         if (options.softTimeoutGuard && Date.now() >= options.softTimeoutGuard.softDeadlineMs) {
           emitSoftTimeoutSignal(options.softTimeoutGuard, "after backoff sleep", options.harnessName, options.log);
+          recordSoftTimeoutOnLastAttempt();
           lastExitCode = 1;
           break;
         }
@@ -331,6 +342,7 @@ async function runHarnessRetryLoop(options) {
         }
         if (options.softTimeoutGuard && Date.now() >= options.softTimeoutGuard.softDeadlineMs) {
           emitSoftTimeoutSignal(options.softTimeoutGuard, "after decision evaluation", options.harnessName, options.log);
+          recordSoftTimeoutOnLastAttempt();
           lastExitCode = 1;
           break;
         }

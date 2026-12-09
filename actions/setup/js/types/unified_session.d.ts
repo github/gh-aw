@@ -767,7 +767,8 @@ export type HarnessFailureClass =
   | "server_error"
   | "unsupported_model_tools"
   | "invalid_request"
-  | "startup_error";
+  | "startup_error"
+  | "agent_time_limit_exceeded";
 
 /** @asType integer */
 export type HarnessRetryExitCode = number;

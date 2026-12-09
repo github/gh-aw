@@ -775,9 +775,7 @@ async function main() {
         connection_refused: isConnectionRefusedError(classifierOutput),
       };
       if (result.runtimeGuardFired && softTimeoutGuard) {
-        if (Object.values(platformClasses).some(Boolean)) {
-          recordFailureClasses(result, { runtime_guard: true, ...platformClasses });
-        }
+        recordFailureClasses(result, { runtime_guard: true, agent_time_limit_exceeded: true, ...platformClasses });
         emitSoftTimeoutSignal(softTimeoutGuard, "during execution", "Claude harness", log);
         return { action: "stop" };
       }
