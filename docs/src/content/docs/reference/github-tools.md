@@ -124,7 +124,7 @@ tools:
     github-token: ${{ secrets.CUSTOM_PAT }}  # Required for remote mode
 ```
 
-**`gh-proxy` mode** — uses the pre-authenticated `gh` CLI directly, with no MCP server startup overhead. It is required for [integrity reactions](/gh-aw/reference/integrity/). The legacy `features: {cli-proxy: true}` flag is equivalent and still accepted.
+**`gh-proxy` mode** — uses the pre-authenticated `gh` CLI for reads instead of registering the GitHub MCP server. GitHub writes still go through [safe outputs](/gh-aw/reference/safe-outputs/). The Bash allowlist still applies: a compound command containing a pipe or shell helper can be denied even when the standalone `gh` read is allowed. This mode is required for [integrity reactions](/gh-aw/reference/integrity/).
 
 ```yaml wrap
 tools:
