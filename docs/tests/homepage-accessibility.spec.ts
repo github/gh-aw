@@ -12,6 +12,36 @@ test("mobile menu supports the hamburger button selector", async ({ page }) => {
   await expect(page.locator("#site-menu")).toBeVisible();
 });
 
+for (const { path, target } of [
+  { path: "/gh-aw/", target: "site-menu" },
+  { path: "/gh-aw/introduction/how-they-work/", target: "starlight__sidebar" },
+]) {
+  test(`mobile menu reflects ${target} state at 360×800`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(path);
+
+    const menuButton = page.locator(".site-menu-toggle");
+    const sheet = page.locator(`#${target}`);
+    await expect(menuButton).toHaveAttribute("aria-controls", target);
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    await expect(sheet).toBeHidden();
+
+    await menuButton.click();
+    await expect(sheet).toBeVisible();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+
+    await menuButton.click();
+    await expect(sheet).toBeHidden();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+
+    await menuButton.click();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  });
+}
+
 test("homepage exposes one primary hero heading and labels decorative logos", async ({ page }) => {
   await page.goto("/gh-aw/");
 
