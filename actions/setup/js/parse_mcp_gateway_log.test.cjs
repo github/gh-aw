@@ -15,6 +15,7 @@ const {
   generateModelAliasResolutionSummary,
   parseRpcMessagesJsonl,
   getRpcMessageType,
+  countIntegrityBelowMinimumDenials,
   getRpcRequestLabel,
   getMcpRateLimitHint,
   getRpcRateLimitHint,
@@ -30,6 +31,34 @@ const {
 } = require("./parse_mcp_gateway_log.cjs");
 
 describe("parse_mcp_gateway_log", () => {
+  describe("countIntegrityBelowMinimumDenials", () => {
+    const denial = { direction: "IN", server_id: "github", payload: { error: { code: -32006 } } };
+
+    test("counts inbound denials in both legacy and v2 responses", () => {
+      expect(
+        countIntegrityBelowMinimumDenials(
+          [
+            { ...denial, type: "RESPONSE" },
+            { ...denial, event: "rpc_response", _schema: "rpc-message/v2" },
+          ],
+          1000
+        )
+      ).toBe(2);
+    });
+
+    test.each([
+      ["a request despite a response event", { type: "REQUEST", event: "rpc_response" }],
+      ["an outbound response", { direction: "OUT" }],
+      ["an empty server ID", { server_id: "" }],
+      ["a filtered event", { type: "DIFC_FILTERED" }],
+      ["a different error code even with matching text", { payload: { error: { code: -32005, message: "-32006 integrity_below_minimum" } } }],
+      ["a string error code", { payload: { error: { code: "-32006" } } }],
+      ["an error in the result", { payload: { result: { error: { code: -32006 } } } }],
+    ])("ignores %s", (_, overrides) => {
+      expect(countIntegrityBelowMinimumDenials([{ ...denial, type: "RESPONSE", ...overrides }], 1000)).toBe(0);
+    });
+  });
+
   describe("step summary byte budget", () => {
     const { MAX_STEP_SUMMARY_SIZE } = require("./log_parser_shared.cjs");
 
