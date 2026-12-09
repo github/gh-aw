@@ -63,6 +63,9 @@ func (c *Compiler) addWorkQueueScheduleJob(data *WorkflowData) error {
 		formatYAMLEnv("          ", "GH_AW_WORKFLOW_ID", data.WorkflowID),
 		formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_SCHEDULE_POOL", workQueueSchedulePool(data)),
 	)
+	if data.workQueueBackoff != nil {
+		steps = append(steps, formatYAMLEnv("          ", "GH_AW_WORK_QUEUE_BACKOFF", data.workQueueBackoff.env))
+	}
 	if data.WorkQueuePolicy != nil && data.WorkQueuePolicy.PolicyJSON != "" {
 		steps = append(steps, workQueuePolicyJSONEnvironment(data.WorkQueuePolicy.PolicyJSON)...)
 	}

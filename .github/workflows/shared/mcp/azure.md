@@ -59,37 +59,9 @@ approach when you have a dedicated service principal for your workflow.
 
 ### Authentication: OIDC (Workload Identity Federation)
 
-If your workflow uses GitHub Actions OIDC (no long-lived secrets), use the command-based
-approach with `shared/azure-auth.md` instead:
-
-```yaml
----
-permissions:
-  contents: read
-  id-token: write
-imports:
-  - uses: shared/azure-auth.md
-    with:
-      azure-client-id: "00000000-0000-0000-0000-000000000000"  # your app client ID
-      azure-tenant-id: "00000000-0000-0000-0000-000000000000"  # your tenant ID
-mcp-servers:
-  azure:
-    command: npx
-    args: ["-y", "@azure/mcp@latest", "server", "start", "--read-only"]
-    allowed:
-      - "subscription_list"
-      - "subscription_get"
-      - "group_list"
-      - "group_get"
-      - "resource_list"
-      - "resource_get"
----
-```
-
-`shared/azure-auth.md` re-authenticates the Azure CLI inside the agent sandbox using a
-short-lived OIDC token. The `@azure/mcp` package resolves credentials through
-`DefaultAzureCredential`, which succeeds via the `AzureCliCredential` provider after
-`shared/azure-auth.md` runs.
+For GitHub Actions OIDC without a client secret, use the Azure MCP example in
+`shared/azure-auth.md` instead of importing this component. The example mounts a
+directory containing a refreshed OIDC token into the official Azure MCP image.
 
 ### Configuration
 

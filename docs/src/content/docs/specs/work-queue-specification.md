@@ -15,7 +15,7 @@ The key words MUST, MUST NOT, SHOULD, and MAY are used as described in RFC 2119.
 ## 1. Design principles
 
 1. **One append-only ledger.** Queue state is the replay of `work-queue.jsonl`. No other store is authoritative.
-2. **No clocks.** No transition, scheduling decision, or recovery rule reads time. The commit `at` field is informational and replay MUST NOT read it. There is no expiry, backoff, observation age, lease, or deadline.
+2. **No clocks.** No transition, dispatcher scheduling decision, or recovery rule reads time. The commit `at` field is informational and replay MUST NOT read it. Work, Claims, and Dispatches have no expiry, backoff, observation age, lease, or deadline. Producer backoff ([section 10.1](#101-producer-backoff)) is outside the ledger: it only decides whether a scheduled producer run submits, and adds no field, operation, or replay rule.
 3. **No installed configuration.** Pool limits and worker routes come from compiled configuration on every invocation. The ledger records the limits a dispatcher used, but replay never enforces them.
 4. **Branch write access is the authority.** Publishers identify themselves from their own job context. Replay checks role tables and run binding, not API-verified identity.
 5. **Run state drives recovery.** A Claim is released when its launch fails, its worker run ends, or its run is missing, as observed through GitHub Actions run state. A Dispatch whose launch is unrecorded is judged by the dispatcher run attempt that reserved it, the only actor that can record that launch.
@@ -226,6 +226,20 @@ A producer, dispatcher, administrator, or worker publishes `submit` with `work_i
 
 Staged agent submissions default `graph_id` to the canonical payload digest, `node_key` to `root`, `pool` to `default`, `priority` to 3, and `worker_profile` to the first approved worker ID; a profile the pool does not route to fails with `work_queue_profile_not_approved`. A worker MAY submit child Work only while its bound Claim is open; omitted graph, pool, priority, and same-pool profile are inherited from the Claim's Work. Issue and pull request references without numeric IDs are resolved before publication (`external_admission_unverified` on failure).
 
+### 10.1 Producer backoff
+
+A scheduled producer MAY be compiled with `tools.work-queue.backoff-size` (`S`, 1–4,096) and optional `backoff-step` (`T`, 1–4,096). Scheduled producers are scheduled workers (the compiler-owned `work_queue_schedule` job) and dispatchers triggered by `on.schedule`. The workflow MUST have exactly one `on.schedule` entry, and it MUST be a fuzzy schedule. The compiler emits `GH_AW_WORK_QUEUE_BACKOFF`:
+
+```json
+{"size":10,"step":5,"schedules":["23 4 */2 * *","23 4 */4 * *","23 4 */8 * *"]}
+```
+
+`schedules[i]` is the authored schedule with its interval doubled `i + 1` times, each time rounded up to the next interval the schedule syntax expresses and at most 12 months, scattered with the authored schedule's seed to the form `minute hour day month *`. The object is closed, `step` is optional, and `schedules` holds 1–16 entries. An invalid value fails with `backoff_invalid`.
+
+On a `schedule` event, `pending` is the number of Work in state `available` or `claimed` whose creating actor has this run's workflow path and repository. The level `L` is 0 when `pending < S`; otherwise it is `min(1 + floor((pending − S) / T), len(schedules))`, or 1 without `T`. At level 0 the run submits. At level `L ≥ 1` the run submits only when `schedules[L − 1]` has a fire time `t` with `previous < t ≤ current`, where `current` is this run's `created_at` and `previous` is the `created_at` of the workflow's preceding `schedule` run, both as recorded by the GitHub Actions API. Without a preceding scheduled run, the run submits. A scheduled worker that does not submit publishes nothing. A scheduled dispatcher that does not submit is not activated (`pre_activation` step `check_work_queue_backoff`).
+
+The gate fails open: when the queue or the run history cannot be read, the run submits. It never applies to other events and never writes the ledger. Replay, transitions, and dispatcher scheduling ignore it. Consecutive scheduled runs cover adjacent windows, so each fire time of a schedule is seen by exactly one run. `schedules` are evaluated in UTC even when the `on.schedule` entry sets a `timezone`; because the windows are adjacent, this changes only which run sees a fire time, not how often runs submit. A rerun evaluates the same window against the `pending` count at the time of the rerun, so a rerun of a run that did not submit submits once `pending` has dropped below the threshold or the level has fallen; no decision is stored.
+
 ## 11. Scheduling and launch
 
 ### 11.1 Eligibility and order
@@ -434,6 +448,7 @@ These are protocol constants, not configuration. Publication makes at most 8 com
 | `noncanonical_number`, `invalid_unicode`, `codec_invalid` | Canonical JSON violations |
 | `cas_exhausted` | Head changed on every publication attempt |
 | `policy_invalid` | Invalid compiled configuration |
+| `backoff_invalid` | Invalid compiled producer backoff ([section 10.1](#101-producer-backoff)) |
 
 ## 19. Conformance
 
@@ -448,6 +463,8 @@ The JavaScript and Go implementations MUST produce identical results for the sha
 | `canonical-prefix.json` | Every ledger prefix: projection summary, rejection code, and next plan; the `continuation` ledger adds accepted and rejected handoffs, an assignment, and checkpoint restoration |
 
 `actions/setup/js/work_queue_conformance_fixtures.json` adds codec and replay cases consumed by both test suites.
+
+Producer backoff ([section 10.1](#101-producer-backoff)) is evaluated only in JavaScript and does not affect replay. `work_queue_backoff.test.cjs` and `check_work_queue_backoff.test.cjs` cover its windows, levels, and fail-open rule; `TestDoubleSchedule` (`pkg/parser`) covers the doubled schedules.
 
 ## 20. Formal model
 

@@ -5,6 +5,7 @@
 const { queueError } = require("./work_queue_codec.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { addTasks } = require("./workqueue.cjs");
+const { parseBackoffConfig, producerBackoff } = require("./work_queue_backoff.cjs");
 
 /**
  * The Work one scheduled run submits for its own worker. graph_id binds the run,
@@ -61,6 +62,8 @@ async function main(options = {}) {
     coreApi.info(`Work queue schedule: an earlier attempt of run ${context.runId} already submitted Work for ${worker}; not submitting again`);
     return { work_id: "", submitted: false };
   }
+  const backoff = parseBackoffConfig(process.env.GH_AW_WORK_QUEUE_BACKOFF);
+  if (backoff && !(await producerBackoff({ githubClient, context, core: coreApi, config: backoff, ...(options.branch === undefined ? {} : { branch: options.branch }) })).produce) return { work_id: "", submitted: false };
   const added = await addTasks(
     {
       githubClient,

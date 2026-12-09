@@ -159,7 +159,7 @@ func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 	// The agent execution step adds adaptiveSummaryFile inside awf-config.json (and preserves ${RUNNER_TEMP} expansion).
 	assert.Contains(t, on.lock, "adaptiveSummaryFile")
 	assert.Contains(t, on.lock, "awf-routing-learning-summary.json")
-	assert.Contains(t, on.lock, `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`)
+	assert.Contains(t, on.lock, `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`+"\n          unset GH_AW_ROUTING_SUMMARY_FILE")
 	assert.NotContains(t, on.lock, "node -e 'const fs=require", "routing summary patching must use the checked-in helper, not inline node code")
 	assert.NotContains(t, off.lock, "patch_awf_routing_summary.cjs")
 	assert.NotContains(t, off.lock, "adaptiveSummaryFile")
@@ -421,9 +421,21 @@ func TestRoutingLearningOlderAWFPinDegradesToObserveWithoutSummary(t *testing.T)
 	// v0.29.23 supports ordinary routing endpoints and fallback (v0.29.21+), but predates the
 	// v0.29.24 simplified adaptive selector so live learning degrades to observe without summaries
 	// while ordinary routing endpoints stay intact.
-	for _, pinnedVersion := range []string{"v0.29.20", "v0.29.23"} {
-		t.Run(pinnedVersion, func(t *testing.T) {
-			source := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    version: "+pinnedVersion+"\n")
+	for _, tc := range []struct {
+		engine        string
+		pinnedVersion string
+	}{
+		{engine: "copilot", pinnedVersion: "v0.29.20"},
+		{engine: "copilot", pinnedVersion: "v0.29.23"},
+		{engine: "pi", pinnedVersion: "v0.29.23"},
+	} {
+		t.Run(tc.engine+"/"+tc.pinnedVersion, func(t *testing.T) {
+			source := strings.Replace(
+				routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    version: "+tc.pinnedVersion+"\n"),
+				"engine: copilot\n",
+				"engine: "+tc.engine+"\n",
+				1,
+			)
 			root := t.TempDir()
 			workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
 			require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
@@ -448,8 +460,9 @@ func TestRoutingLearningOlderAWFPinDegradesToObserveWithoutSummary(t *testing.T)
 			assert.Contains(t, stderr, "running triage in observe mode without overriding the pinned firewall version")
 			assert.NotContains(t, lock, prepareRoutingHistoryStepID)
 			assert.NotContains(t, lock, "adaptiveSummaryFile")
-			assert.Contains(t, lock, pinnedVersion, "explicit older AWF pin must never be overridden")
-			if pinnedVersion == "v0.29.23" {
+			assert.Contains(t, lock, tc.pinnedVersion, "explicit older AWF pin must never be overridden")
+			assert.Equal(t, tc.engine, stepEnv(t, lockJobs(t, lock)[pushRoutingHistoryJobName], "push_routing_history")["GH_AW_ROUTING_ENGINE"])
+			if tc.pinnedVersion == "v0.29.23" {
 				assert.True(t, apiProxySupportsRoutingEndpoints(data), "v0.29.23 must retain ordinary routing endpoints and fallback")
 				assert.False(t, apiProxySupportsRoutingLearning(data), "v0.29.23 must fail the v0.29.24 learning gate")
 			}
@@ -931,4 +944,162 @@ func TestRoutingLearningGenerationHashExcludesTierAndLearning(t *testing.T) {
 			assert.NotEqual(t, baseGen, generationFromLock(t, compiled.lock))
 		})
 	}
+}
+
+func TestRoutingLearningRequiresAWFConfig(t *testing.T) {
+	compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: true\n"), "", nil)
+	require.NoError(t, compiled.err)
+	require.True(t, shouldEmitRoutingLearningSummaryFile(compiled.data))
+
+	compiled.data.EngineConfig.FallbackModels = []string{"gpt-5.4"}
+	_, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
+	require.ErrorContains(t, err, "routing learning requires an AWF config")
+
+	compiled.data.RoutingLearningMode = ""
+	setup, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
+	require.NoError(t, err)
+	require.Empty(t, setup)
+}
+
+func TestRoutingLearningPiEngine(t *testing.T) {
+	piSource := func(engineBlock, extra string) string {
+		return "---\non: workflow_dispatch\npermissions:\n  contents: read\n" + engineBlock + extra + "---\nTriage the newest issue.\n"
+	}
+
+	t.Run("eligible pi workflows compile for live, observe, and aw.json defaults", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			engineBlock string
+			extra       string
+			repoConfig  string
+			wantMode    string
+		}{
+			{
+				name:        "explicit live with engine string",
+				engineBlock: "engine: pi\n",
+				extra:       "model: router/balanced\nmodel-routing:\n  learning: true\n",
+				wantMode:    "live",
+			},
+			{
+				name:        "explicit observe with engine object and github provider",
+				engineBlock: "engine:\n  id: pi\n  model-provider: github\n",
+				extra:       "model-routing:\n  learning: observe\n",
+				wantMode:    "observe",
+			},
+			{
+				name:        "repository default includes implicit routed pi",
+				engineBlock: "engine: pi\n",
+				repoConfig:  `{"model_routing": {"learning": "observe"}}`,
+				wantMode:    "observe",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				compiled := compileRoutingLearning(t, piSource(tc.engineBlock, tc.extra), tc.repoConfig, nil)
+				require.NoError(t, compiled.err)
+				require.Equal(t, tc.wantMode, compiled.data.RoutingLearningMode)
+
+				jobs := lockJobs(t, compiled.lock)
+				require.Contains(t, jobs, "evals")
+				require.Contains(t, jobs, pushRoutingHistoryJobName)
+
+				prepEnv := stepEnv(t, jobs["agent"], prepareRoutingHistoryStepID)
+				assert.Equal(t, "pi", prepEnv["GH_AW_ROUTING_ENGINE"])
+				assert.Equal(t, tc.wantMode, prepEnv["GH_AW_ROUTING_MODE"])
+
+				execEnv := stepEnv(t, jobs["agent"], "agentic_execution")
+				assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}", execEnv["GH_AW_ROUTING_SUMMARY_FILE"])
+
+				writerEnv := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")
+				assert.Equal(t, "pi", writerEnv["GH_AW_ROUTING_ENGINE"])
+				assert.Equal(t, tc.wantMode, writerEnv["GH_AW_ROUTING_MODE"])
+			})
+		}
+	})
+
+	t.Run("ineligible pi workflows remain rejected on opt-in and skipped under repository defaults", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			extra  string
+			reason string
+		}{
+			{
+				name:   "fixed model",
+				extra:  "model: gpt-5.4\n",
+				reason: "its primary model is not chosen by model routing",
+			},
+			{
+				name:   "no conclusion job",
+				extra:  "tools:\n  comment-memory: true\n",
+				reason: "the workflow has no conclusion job to publish the run's unified session",
+			},
+			{
+				name:   "experiments",
+				extra:  "experiments:\n  prompt: [a, b]\n",
+				reason: "workflows that run experiments are not supported",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				explicit := compileRoutingLearning(t, piSource("engine: pi\n", tc.extra+"model-routing:\n  learning: observe\n"), "", nil)
+				require.ErrorContains(t, explicit.err, tc.reason)
+
+				defaulted := compileRoutingLearning(t, piSource("engine: pi\n", tc.extra), `{"model_routing": {"learning": "observe"}}`, nil)
+				require.NoError(t, defaulted.err)
+				assert.Empty(t, defaulted.data.RoutingLearningMode)
+				assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
+			})
+		}
+
+		nonGitHub := compileRoutingLearning(t, piSource("engine:\n  id: pi\n  model-provider: anthropic\n", "model: router/balanced\nmodel-routing:\n  learning: true\n"), "", nil)
+		require.ErrorContains(t, nonGitHub.err, "task-level model routing requires GitHub Copilot inference")
+
+		unsupportedReason := routingLearningIneligibility(&WorkflowData{
+			EngineConfig: &EngineConfig{
+				ID:           "gemini",
+				ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"},
+			},
+			WorkflowID:  "triage",
+			SafeOutputs: &SafeOutputsConfig{},
+		})
+		assert.Contains(t, unsupportedReason, "recording routing history requires Copilot, Claude, Codex, or Pi")
+	})
+
+	t.Run("user engine.env and sandbox.agent.env cannot spoof summary path and host unsets it before awf", func(t *testing.T) {
+		spoofSrc := piSource(
+			"strict: false\nengine:\n  id: pi\n  env:\n    GH_AW_ROUTING_SUMMARY_FILE: /tmp/engine-spoof.json\n    gh_aw_routing_summary_file: /tmp/engine-lower.json\n",
+			"model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    env:\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/agent-spoof.json\n      Gh_Aw_Routing_Summary_File: /tmp/agent-mixed.json\n",
+		)
+		compiled := compileRoutingLearning(t, spoofSrc, "", nil)
+		require.NoError(t, compiled.err)
+
+		jobs := lockJobs(t, compiled.lock)
+		execEnv := stepEnv(t, jobs["agent"], "agentic_execution")
+		assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}", execEnv["GH_AW_ROUTING_SUMMARY_FILE"])
+		for k := range execEnv {
+			if strings.EqualFold(k, "GH_AW_ROUTING_SUMMARY_FILE") {
+				assert.Equal(t, "GH_AW_ROUTING_SUMMARY_FILE", k, "case-variant summary env key must not duplicate canonical binding")
+			}
+		}
+		assert.NotContains(t, compiled.lock, "/tmp/engine-spoof.json")
+		assert.NotContains(t, compiled.lock, "/tmp/engine-lower.json")
+		assert.NotContains(t, compiled.lock, "/tmp/agent-spoof.json")
+		assert.NotContains(t, compiled.lock, "/tmp/agent-mixed.json")
+
+		var execRun string
+		for _, raw := range jobs["agent"]["steps"].([]any) {
+			step := raw.(map[string]any)
+			if step["id"] == "agentic_execution" {
+				execRun = step["run"].(string)
+				break
+			}
+		}
+		require.NotEmpty(t, execRun)
+		patchLine := `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`
+		unsetLine := "unset GH_AW_ROUTING_SUMMARY_FILE"
+		patchIdx := strings.Index(execRun, patchLine)
+		unsetIdx := strings.Index(execRun, unsetLine)
+		awfIdx := strings.Index(execRun, "awf --config ")
+		require.GreaterOrEqual(t, patchIdx, 0, "pi execution step must patch awf-config.json with the routing summary")
+		require.Greater(t, unsetIdx, patchIdx, "host must unset GH_AW_ROUTING_SUMMARY_FILE right after patching awf-config.json")
+		require.Greater(t, awfIdx, unsetIdx, "GH_AW_ROUTING_SUMMARY_FILE must be unset before invoking awf so the guest never receives it")
+	})
 }

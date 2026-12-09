@@ -6,17 +6,121 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/goccy/go-yaml"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestDocumentedAzureMCPWorkloadIdentityCompiles(t *testing.T) {
+	guide, err := os.ReadFile("../../docs/src/content/docs/guides/mcps.md")
+	require.NoError(t, err)
+	_, section, found := strings.Cut(string(guide), "### Azure shared imports (OIDC, Azure DevOps, Azure MCP)")
+	require.True(t, found)
+	_, example, found := strings.Cut(section, "```aw wrap\n---\n")
+	require.True(t, found)
+	example, _, found = strings.Cut(example, "\n---")
+	require.True(t, found)
+	importPath := "github/gh-aw/.github/workflows/shared/azure-auth.md@main"
+	require.Contains(t, example, importPath)
+	example = strings.Replace(example, importPath, "shared/azure-auth.md", 1)
+
+	shared, err := os.ReadFile("../../.github/workflows/shared/azure-auth.md")
+	require.NoError(t, err)
+	dir := t.TempDir()
+	require.NoError(t, os.Mkdir(filepath.Join(dir, "shared"), 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "shared", "azure-auth.md"), shared, 0600))
+	file := filepath.Join(dir, "azure.md")
+	content := "---\non: workflow_dispatch\nengine: copilot\nstrict: true\n" + example + "\n---\nList Azure resource groups.\n"
+	require.NoError(t, os.WriteFile(file, []byte(content), 0600))
+	require.NoError(t, NewCompiler().CompileWorkflow(file))
+	lock, err := os.ReadFile(filepath.Join(dir, "azure.lock.yml"))
+	require.NoError(t, err)
+
+	compiled := string(lock)
+	stage := strings.Index(compiled, "name: Stage Azure MCP workload identity token")
+	gateway := strings.Index(compiled, "id: start-mcp-gateway")
+	cleanup := strings.Index(compiled, "name: Remove Azure MCP workload identity token")
+	require.True(t, stage >= 0 && stage < gateway && gateway < cleanup, "token must be staged before gateway startup and removed afterward")
+	assert.Contains(t, compiled, `if: "! true"`, "the CLI login is skipped in MCP mode")
+	assert.Contains(t, compiled, `if: always() && steps.azure-mcp-oidc.outputs.token-dir != ''`)
+	assert.Contains(t, compiled, `"AZURE_TOKEN_CREDENTIALS": "WorkloadIdentityCredential"`)
+	assert.Contains(t, example, `entrypointArgs: ["--read-only", "--tool", "subscription_list", "--tool", "group_list"]`)
+	placeholder, env := replaceMCPExpressions("${{ steps.azure-mcp-oidc.outputs.token-dir }}", false)
+	require.Len(t, env, 1)
+	assert.Contains(t, compiled, placeholder+`:/run/azure-oidc:ro`)
+	for key := range env {
+		assert.Contains(t, compiled, key+`: "${{ steps.azure-mcp-oidc.outputs.token-dir }}"`)
+		assert.Contains(t, compiled, "MCP_GATEWAY_ALLOWED_MOUNT_ROOTS=\"${"+key+"}:ro,")
+	}
+}
+
+func TestAzureMCPTokenRefreshAndCleanup(t *testing.T) {
+	shared, err := os.ReadFile("../../.github/workflows/shared/azure-auth.md")
+	require.NoError(t, err)
+	frontmatter, _, found := strings.Cut(strings.TrimPrefix(string(shared), "---\n"), "\n---")
+	require.True(t, found)
+	var config map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(frontmatter), &config))
+	steps := config["pre-agent-steps"].([]any)
+	stage := steps[1].(map[string]any)["run"].(string)
+	cleanup := config["post-steps"].([]any)[0].(map[string]any)["run"].(string)
+
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"value":"assertion-%d"}`, requests.Add(1))
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	output := filepath.Join(dir, "output")
+	bashEnv := filepath.Join(dir, "bash-env")
+	require.NoError(t, os.WriteFile(bashEnv, []byte("sleep() { command sleep 0.1; }\n"), 0600))
+	cmd := exec.Command("bash", "-e", "-c", stage)
+	cmd.Env = append(os.Environ(), "RUNNER_TEMP="+dir, "GITHUB_OUTPUT="+output, "ACTIONS_ID_TOKEN_REQUEST_TOKEN=test", "ACTIONS_ID_TOKEN_REQUEST_URL="+server.URL+"?test=1", "BASH_ENV="+bashEnv)
+	stageOutput, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", stageOutput)
+	data, err := os.ReadFile(output)
+	require.NoError(t, err)
+	values := map[string]string{}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		require.True(t, ok)
+		values[key] = value
+	}
+	tokenDir := values["token-dir"]
+	t.Cleanup(func() {
+		cmd := exec.Command("bash", "-e", "-c", cleanup)
+		cmd.Env = append(os.Environ(), "TOKEN_DIR="+tokenDir, "REFRESH_PID="+values["refresh-pid"], "REFRESH_START="+values["refresh-start"])
+		_ = cmd.Run()
+	})
+	require.Eventually(t, func() bool {
+		token, err := os.ReadFile(filepath.Join(tokenDir, "token"))
+		return err == nil && string(token) != "assertion-1"
+	}, 5*time.Second, 50*time.Millisecond)
+	info, err := os.Stat(filepath.Join(tokenDir, "token"))
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0444), info.Mode().Perm())
+	cmd = exec.Command("bash", "-e", "-c", cleanup)
+	cmd.Env = append(os.Environ(), "TOKEN_DIR="+tokenDir, "REFRESH_PID="+values["refresh-pid"], "REFRESH_START="+values["refresh-start"])
+	cleanupOutput, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", cleanupOutput)
+	_, err = os.Stat(filepath.Dir(tokenDir))
+	require.True(t, os.IsNotExist(err))
+	time.Sleep(300 * time.Millisecond)
+	count := requests.Load()
+	time.Sleep(300 * time.Millisecond)
+	assert.Equal(t, count, requests.Load(), "refresh must stop after cleanup")
+}
 
 func TestMCPAuthoredExpressionsCompile(t *testing.T) {
 	for _, engine := range []string{"copilot", "claude", "codex", "gemini", "agy"} {

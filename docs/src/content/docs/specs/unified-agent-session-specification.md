@@ -1483,18 +1483,36 @@ with no validation errors and no incomplete report, and threat detection, if it
 ran, reached a clean result. Rules apply in order:
 
 1. `skip` with `cancelled` when the agent job, its final harness attempt, or the
-   `safe_outputs` job was cancelled, including an attempt classed as cancelled or timed out.
+   `safe_outputs` job was cancelled, or when the final harness attempt was classed
+   as `cancelled`, or as `cancelled_or_timed_out` without confirmed harness
+   time-budget expiry (`agent_time_limit_exceeded` in the final harness attempt's
+   `failureClasses`). Explicit cancellations remain authoritative even when
+   `agent_time_limit_exceeded` is also present.
 2. For a run whose agent phase did not succeed, `skip` with `infrastructure` for platform
    failures: startup failures, interrupted harness attempts, crash signals, engine
    outages and timeouts, a safe-output gateway that registered no tools,
    authentication and policy rejections (including `model_policy_violation`),
    model/endpoint incompatibilities (including `model_endpoint_mismatch_error`),
-   provider 5xx responses that the engine or AWF recorded for an agent request,
+   provider 5xx responses that the engine or AWF recorded for an agent request
+   (on either upstream-error records or non-AWF-guard `firewall.model_routing`
+   request records),
    and harness infrastructure failure classes.
    Then `skip` with `rate_limited` for such 429 responses and quota or rate-limit
-   categories and classes. A generic authentication or proxy-guard rejection
+   categories and classes. When the final harness attempt records structured
+   `agent_time_limit_exceeded` confirming that the harness soft-timeout budget
+   expired, generic `agentic_engine_timeout` and the collector's derived
+   empty-output `engine_outage` cause do not by themselves force
+   `skip: infrastructure`; all other platform signals (including
+   `capi_server_error`, HTTP 5xx, `sdk_session_idle_timeout`, `watchdog`,
+   `authentication_failed`, `api_proxy_guard_rejected`, `model_policy_violation`,
+   `transient_error`, startup failures, crash signals, and rate limits) still
+   take precedence and skip as `infrastructure` or `rate_limited` (even if
+   another behavioral limit is also present). Runs with only generic
+   `agentic_engine_timeout` and no structured `agent_time_limit_exceeded` remain
+   `skip: infrastructure`. A generic authentication or proxy-guard rejection
    (including `model_policy_violation`), or a transient API error such as an HTML
-   challenge, beside a confirmed limit belongs to the limit, not the platform.
+   challenge, beside a confirmed non-timeout limit (and without confirmed
+   `agent_time_limit_exceeded`) belongs to the limit, not the platform.
    Likewise, a generic `rate_limit_error` or HTTP 429 response beside confirmed
    `invocation_cap_exceeded` belongs to the invocation cap (which AWF rejects
    with HTTP 429), whereas explicit provider or quota rate-limit signals
@@ -1518,9 +1536,10 @@ ran, reached a clean result. Rules apply in order:
    evidence. Report-only item failures do not affect the verdict.
 6. `failure` when the agent reported that it could not finish or exhausted its
    prompt, the main conversation recorded a refusal or content filter and the run
-   left no terminal output, the selected pair reached a step, token, credit, or
-   tool-denial limit (with or without output), or the validator rejected its
-   outputs or found no terminal output.
+   left no terminal output, the selected pair reached a step, token, credit,
+   tool-denial, or confirmed agent time-budget limit (`agent_time_limit_exceeded`,
+   with or without output), or the validator rejected its outputs or found no
+   terminal output.
 7. Otherwise `skip` with `unknown_evidence`, including an agent job that failed
    after valid terminal output, and a run whose threat detection could not reach a
    result: a warning or failure conclusion, a detector failure, or a failed or
@@ -3204,6 +3223,11 @@ Native IDs can collide, timestamps can be out of order, and a trace can contain 
 
 - **Added**: Protected AWF `subagent_selection` provenance for dynamically bound sub-agent attribution, including resolved provider/model substitution and selection effort.
 - **Added**: Router and tier-fallback selection provenance support for model-resolution records.
+- Retained serialization-format version 1.
+
+### Version 2.19.5 - Draft (2026-12-09)
+
+- Added the `agent_time_limit_exceeded` harness failure class (`harness.retry` / `harness.attempt`) for structured harness soft-timeout budget expiry and updated T-UAS-094 so confirmed harness time-budget expiry disambiguates `cancelled_or_timed_out` and records `failure` (with or without output) while keeping explicit cancellations, genuine platform/outage/rate-limit vetoes (including `YIELD_TO_LIMIT` signals even beside another behavioral limit, and provider 5xx statuses on attributed `firewall.model_routing` requests), and legacy or uncorroborated `agentic_engine_timeout` runs skipped.
 - Retained serialization-format version 1.
 
 ### Version 2.19.4 - Draft (2026-12-09)

@@ -248,7 +248,11 @@ Pre-configured MCP server specifications are available in [`.github/workflows/sh
 
 ### Azure shared imports (OIDC, Azure DevOps, Azure MCP)
 
-Use `shared/azure-auth.md` when Azure MCP needs Azure CLI authentication:
+To authenticate Azure MCP without a client secret, configure an Azure federated
+credential matching your workflow's GitHub OIDC subject, with audience
+`api://AzureADTokenExchange`. Grant the identity Reader access only to the resources
+the workflow needs. On a Linux runner with Docker, use the Azure auth import
+with `azure-mcp: true` and the official Azure MCP image:
 
 ```aw wrap
 ---
@@ -257,37 +261,45 @@ permissions:
   id-token: write
 
 imports:
-  - uses: shared/azure-auth.md
+  - uses: github/gh-aw/.github/workflows/shared/azure-auth.md@main
     with:
       azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
       azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      azure-mcp: true
 
 mcp-servers:
   azure:
-    command: npx
-    args:
-      - -y
-      - "@azure/mcp@latest"
-      - server
-      - start
-      - --read-only
-    allowed:
-      - subscription_list
-      - subscription_get
-      - group_list
-      - group_get
-      - resource_list
-      - resource_get
+    container: "mcr.microsoft.com/azure-sdk/azure-mcp@sha256:2c647bb37a8db19de7ccf2bb614081e7af7e85f44edd525eb137245622d09485" # 3.0.3
+    entrypointArgs: ["--read-only", "--tool", "subscription_list", "--tool", "group_list"]
+    env:
+      AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      AZURE_FEDERATED_TOKEN_FILE: "/run/azure-oidc/token"
+      AZURE_TOKEN_CREDENTIALS: "WorkloadIdentityCredential"
+    mounts:
+      - "${{ steps.azure-mcp-oidc.outputs.token-dir }}:/run/azure-oidc:ro"
+    allowed: ["subscription_list", "group_list"]
 ---
 ```
 
-`shared/azure-auth.md` sets `AZURE_CONFIG_DIR=/tmp/gh-aw/agent/.azure` and runs `az login` in a pre-agent step so `DefaultAzureCredential` can resolve `AzureCliCredential` inside the sandbox.
+Pin to a release tag that includes `azure-mcp` support once one is available
+(`v1.4.8` does not); `@main` tracks unreleased changes. The local path
+`shared/azure-auth.md` works only if the file is copied into the repository's
+`.github/workflows/shared/` directory. The mount references the import's step ID
+through `steps.azure-mcp-oidc.outputs.token-dir`; keep that reference unchanged.
+
+The image entrypoint already includes `server start`. Azure MCP reads the mounted
+token using `WorkloadIdentityCredential`; the import refreshes it on the runner
+and removes it after execution. Without `azure-mcp: true`, the import signs
+in to the Azure CLI instead; that session isn't available inside an MCP container.
+Do not use `command: npx` for `@azure/mcp`: the default Alpine Node image cannot
+run the package's glibc binary.
 
 Azure DevOps uses the separate [declarative connector](/gh-aw/reference/connectors/#azure-devops).
 Azure CLI authentication does not provision its Entra MCP credential. The old
 `shared/mcp/azure-devops.md` wildcard configuration is removed.
 
-Keep the command-based Azure MCP variant read-only with an explicit `allowed` list; do not switch to `allowed: ["*"]`.
+Keep Azure MCP read-only with an explicit `allowed` list; do not switch to `allowed: ["*"]`.
 
 ## Adding MCP Servers from the Registry
 
