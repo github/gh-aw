@@ -110,20 +110,8 @@ test("Cost management teaches context economics on secondary simulation slides",
 
   await tool.blur();
   await page.keyboard.press("ArrowDown");
-  await expect(page).toHaveURL(/#prompt-cache-simulation$/);
-  await expect.poll(() => instance("context-window-simulation")).toBeNull();
-  const cache = active.getByRole("region", { name: "Prompt cache simulation" });
-  const volatile = cache.getByRole("slider", { name: "Timestamp sits in" });
-  await expect(cache.getByText("The busted cache costs 25% more than no cache.")).toBeVisible();
-  await expect(cache.getByLabel("Input each turn cache hits")).toHaveText("0%");
-  await volatile.press("End");
-  await expect(volatile).toHaveValue("3");
-  await expect(cache.getByText("Caching saves 80% of the session cost.")).toBeVisible();
-  await expect(cache.getByLabel("Input each turn cache hits")).toHaveText("91%");
-
-  await volatile.blur();
-  await page.keyboard.press("ArrowDown");
   await expect(page).toHaveURL(/#model-switch-simulation$/);
+  await expect.poll(() => instance("context-window-simulation")).toBeNull();
   const swap = active.getByRole("region", { name: "Model switch simulation" });
   const at = swap.getByRole("slider", { name: "Switch at turn" });
   await expect(swap.getByText("Switching late costs more than staying.")).toBeVisible();

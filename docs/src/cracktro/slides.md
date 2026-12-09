@@ -1607,35 +1607,6 @@ composition: juxtaposed
 animation: none
 devices: direct-labels, predict-reveal, reference-line
 
-### One timestamp busts the cache {#prompt-cache-simulation}
-
-#### Notes
-
-illustrative
-
-#### Summary
-
-An illustrative simulation with illustrative prices. A prompt cache bills the unchanged prefix at a discount, so one changing token near the top of the prompt rewrites every later token at the cache-write price, so the cache costs more than no cache.
-
-#### Keywords
-
-prompt caching, cached tokens, cache busting, prefix, timestamp, simulation
-
-#### Captions
-
-- We turned on prompt caching. With a timestamp in the system prompt, is it saving money?
-- No, it costs a quarter more. The cache matches from the first token, so everything after the timestamp is rewritten. Move it out and nine tokens in ten are cache hits.
-
-#### Visualization
-
-slide-type: data
-analytical-intent: comparison
-narrative-pattern: reveal
-techniques: stacked-bar, bar-chart
-composition: juxtaposed
-animation: none
-devices: direct-labels, predict-reveal
-
 ### Switching models re-reads the context {#model-switch-simulation}
 
 #### Notes

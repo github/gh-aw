@@ -2582,7 +2582,7 @@
   .ctx-sim-chart .cool { fill: #79c0ff; stroke: #79c0ff; } .ctx-sim-chart path.cool { fill: none; }
   .ctx-sim-chart .warm { fill: #ffa657; stroke: #ffa657; } .ctx-sim-chart path.warm { fill: none; }
   .ctx-sim-chart .handoff { fill: #d2a8ff; stroke: #d2a8ff; } .ctx-sim-chart path.handoff { fill: none; stroke-dasharray: 10 6; }
-  .ctx-sim-chart rect { stroke: none; } .ctx-sim-chart rect.plain { fill: #6e7681; }
+  .ctx-sim-chart rect { stroke: none; }
   .ctx-sim-chart rect.sent { fill: #79c0ff; } .ctx-sim-chart rect.fresh { fill: #d2a8ff; }
   .ctx-sim-chart text.cool, .ctx-sim-chart text.warm, .ctx-sim-chart text.handoff { stroke: none; font-weight: 700; }
   .ctx-sim-chart text.v { fill: #f0f6fc; font-weight: 700; }
@@ -12134,7 +12134,7 @@
         );
       });
     };
-    const ctxSlide = ({ id, file, input, label, hint, ticks, kicker, title, region, notes, cards, render }) => {
+    const ctxSlide = ({ id, file, input, label, hint, kicker, title, region, notes, cards, render }) => {
       const inputId = `ctx-${id}-input`;
       const range = h("input", { id: inputId, type: "range", "aria-describedby": `${inputId}-assumptions`, disabled: "" });
       const value = h("b", { class: "ctx-sim-value", "aria-hidden": "true" }, "–");
@@ -12190,7 +12190,7 @@
           unwire = current.control(range, input);
           const min = Number(range.min);
           const max = Number(range.max);
-          const stops = Array.from({ length: max - min + 1 }, (_, i) => h("span", {}, ticks ? ticks[i] : max - min > 12 && (min + i) % (max - min > 30 ? 10 : 4) ? "" : String(min + i)));
+          const stops = Array.from({ length: max - min + 1 }, (_, i) => h("span", {}, max - min > 12 && (min + i) % (max - min > 30 ? 10 : 4) ? "" : String(min + i)));
           tickRow.replaceChildren(...stops);
           let selected;
           current.onFrame(snapshot => {
@@ -12200,7 +12200,7 @@
               return;
             }
             const v = snapshot.inputs[input];
-            value.textContent = ticks ? ticks[v - min] : String(v);
+            value.textContent = String(v);
             range.style.setProperty("--ctx-fill", String((v - min) / (max - min)));
             selected?.classList.remove("on");
             selected = stops[v - min];
@@ -12254,44 +12254,6 @@
           total.stat.textContent = k(billed[billed.length - 1]);
           const ratio = billed[billed.length - 1] / fresh[fresh.length - 1];
           return `Billed input is ${ratio.toFixed(1)}× the new tokens${compactions ? ` · the window filled ${compactions === 1 ? "once" : `${compactions} times`}` : ""}.`;
-        },
-      });
-    }
-
-    {
-      const TICKS = ["System", "Tools", "Task", "None"];
-      const perTurn = card("Input each turn", "Cache reads versus cache writes", "cache hits");
-      const total = card("Session cost", "Same 20 turns, same tokens", "with cache");
-      ctxSlide({
-        id: "prompt-cache-simulation",
-        file: "prompt-cache",
-        input: "volatile",
-        label: "Timestamp sits in",
-        hint: "First token that changes",
-        ticks: TICKS,
-        kicker: "Illustrative simulation · illustrative prices",
-        title: ["One timestamp ", "busts the cache"],
-        region: "Prompt cache simulation",
-        notes:
-          "What: An illustrative simulation with illustrative prices, not billing data. A 20-turn session sends a system prompt, a tool list and task instructions, then the growing conversation; cache reads cost a tenth of full price and cache writes cost a quarter more.\nWhy: A prompt cache matches the prompt from the first token. Anything after the first token that changes is re-written to the cache at a quarter over full price, so a timestamp in the system prompt makes the cache cost more than no cache at all.\nWhen: Start with the timestamp in the system prompt and ask whether caching is saving money. Slide it out of the prompt and nine tokens in ten become cache hits; keep the prefix stable and append new content at the end.",
-        cards: [perTurn, total],
-        render(state, volatile, assumptions) {
-          const { cached, uncached, withCache, withoutCache, hitRate } = state;
-          if (!assumptions.textContent) assumptions.textContent = "Read 0.1× · write 1.25× · uncached 1×";
-          const a = plot(perTurn.g, cached.length, 140, "k tokens");
-          cached.forEach((c, i) => {
-            const u = uncached[i];
-            perTurn.g.append(
-              svgElement("rect", { class: "cool", x: a.x(i + 1) - a.w * 0.35, y: a.y(c), width: a.w * 0.7, height: a.y(0) - a.y(c) }),
-              svgElement("rect", { class: "warm", x: a.x(i + 1) - a.w * 0.35, y: a.y(c + u), width: a.w * 0.7, height: a.y(c) - a.y(c + u) })
-            );
-          });
-          perTurn.g.append(svgElement("text", { class: "warm", x: 90, y: 64 }, "■ write 1.25×"), svgElement("text", { class: "cool", x: 90, y: 90 }, "■ read 0.1×"));
-          perTurn.stat.textContent = `${hitRate}%`;
-          hbars(total.g, [{ label: "With cache", value: withCache, cls: "warm" }, { label: "No cache", value: withoutCache, cls: "plain" }], 2100);
-          total.stat.textContent = withCache.toLocaleString("en-US");
-          if (withCache > withoutCache) return `The busted cache costs ${Math.round((100 * withCache) / withoutCache - 100)}% more than no cache.`;
-          return `Caching saves ${Math.round(100 - (100 * withCache) / withoutCache)}% of the session cost.`;
         },
       });
     }
