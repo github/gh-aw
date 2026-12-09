@@ -13,7 +13,7 @@ const path = require("path");
 const { computeInferenceAIC, findModelPricing } = require("./model_costs.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { canonicalProviderName, reflectProviderAliases } = require("./provider_names.cjs");
-const { isValidAWFWireModel } = require("./awf_model_routing.cjs");
+const { isValidAWFWireModel } = require("./awf_wire_model.cjs");
 const { loadModelAliasMap, resolveConfiguredCopilotModel } = require("./resolve_model_alias.cjs");
 
 /** Model IDs, aliases and policy patterns, such as `github-copilot/*haiku*`. */

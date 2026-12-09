@@ -3,6 +3,7 @@
 "use strict";
 
 const { AWF_API_PROXY_REFLECT_URL, REFLECT_PROVIDER_ALIASES, canonicalProviderName, normalizeReflectProviderName, reflectProviderAliases } = require("./awf_reflect.cjs");
+const { isValidAWFWireModel } = require("./awf_wire_model.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { globMatch, hasAuthoredDefaultAlias, isModelCatalogDisabled, loadBuiltinModelAliases, loadModelAliasMap, ModelAliasResolutionError, recordModelResolution, splitModelIdentifier } = require("./resolve_model_alias.cjs");
 const fs = require("fs");
@@ -432,11 +433,6 @@ function getAWFRoutingModelMatches(reflectData, wireModel) {
     if (model) matches.push({ endpoint: typeof endpoint.provider === "string" ? endpoint.provider.trim().toLowerCase() : "unknown", model });
   }
   return matches;
-}
-
-/** @param {unknown} model @returns {model is string} */
-function isValidAWFWireModel(model) {
-  return typeof model === "string" && model.length <= 128 && /^[A-Za-z0-9._/:@-]+$/.test(model);
 }
 
 function recordAWFModelRoutingOutcome(outcome, env = process.env, filePath = path.join(env.GH_AW_TMP_DIR || "/tmp/gh-aw", "agent", "awf-routing-outcome.json")) {
