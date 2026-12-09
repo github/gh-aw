@@ -134,7 +134,7 @@ For invalid nested command paths, `gh aw` now fails explicitly instead of fallin
 
 ### The `--push` Flag
 
-`gh aw run --push` stages workflow files (including transitive imports), commits them, and pushes before dispatching the workflow. It refuses to proceed when unrelated files are already staged.
+`gh aw run --push` stages workflow files (including transitive imports), commits them, and pushes before dispatching the workflow. It refuses to proceed when unrelated files are already staged. When changes need committing, `--ref` must match the checked-out branch; `--push` does not switch branches.
 
 For `init`, `update`, and `upgrade`, use `--create-pull-request` instead.
 
@@ -638,7 +638,7 @@ gh aw run workflow                          # Run workflow
 gh aw run workflow1 workflow2               # Run multiple workflows
 gh aw run workflow --repeat 3               # Run 4 times total (1 initial + 3 repeats)
 gh aw run workflow --push                   # Commit, push, and dispatch the workflow
-gh aw run workflow --push --ref main        # Push to specific branch
+gh aw run workflow --push --ref main        # Commit, push, and dispatch from checked-out main
 gh aw run workflow --ref feature/my-change  # Run the branch's compiled workflow content
 gh aw run workflow --dry-run                # Preview without triggering workflow runs
 gh aw run workflow --json                   # Output triggered workflow results as JSON
@@ -1495,7 +1495,7 @@ gh aw deploy ./my-workflow.md --org my-org --create-pull-request --auto-merge --
 
 Org mode (`--org`) deploys workflows across every repository in an organization instead of a single `--repo` target. Use `--repos` to limit org mode to repositories matching one or more glob patterns, and `--yes/-y` to auto-accept org-mode deploy confirmations (required in CI).
 
-The `--repo` flag accepts `owner/repo` form and is required unless `--org` is provided. The target repository is checked out under `.github/aw/updates/<sanitized-repo-id>` inside the current working tree, so the command must be run from inside a git repository. Workflows already present in the target with a `source` frontmatter field are refreshed through the update phase and skipped by the add phase to avoid duplicate-add errors. The pull request commit title is `chore: deploy agentic workflows`. The default `--cool-down` value is `7d`.
+The `--repo` flag accepts `[HOST/]owner/repo` form and is required unless `--org` is provided. The repository argument is passed to `gh repo clone`. The target repository is checked out under `.github/aw/updates/<sanitized-repo-id>` inside the current working tree, so the command must be run from inside a git repository. Workflows already present in the target with a `source` frontmatter field are refreshed through the update phase and skipped by the add phase to avoid duplicate-add errors. The pull request commit title is `chore: deploy agentic workflows`. The default `--cool-down` value is `7d`.
 
 #### `upgrade`
 
@@ -1583,7 +1583,7 @@ gh aw env otel --repo my-org/my-repo \
 
 **Options:** `--scope`, `--repo/-r`, `--org`, `--enterprise`, `--endpoint`, `--protocol`, `--metrics`, `--headers-stdin`, `--yes/-y`, `--dry-run`, `--visibility`, `--selected`
 
-Without target flags, the command uses the current repository. Repeat `--repo`, `--org`, or `--enterprise` for multiple targets; enterprise targets expand to visible organizations. `--visibility` defaults to `private` and is invalid for repository targets. With `selected` visibility, repeat `--selected owner/repo` for an organization or `--selected org` for an enterprise.
+Without target flags, the command uses the current repository. Repeat `--repo`, `--org`, or `--enterprise` for multiple targets; enterprise targets expand to visible organizations. `--visibility` defaults to `private` for this command, which configures secrets as well as variables, and is invalid for repository targets. In contrast, `env update` defaults to `all` for newly created variables. With `selected` visibility, repeat `--selected owner/repo` for an organization or `--selected org` for an enterprise.
 
 Interactive header input is hidden. Noninteractive use requires `--endpoint`, `--headers-stdin`, and `--yes`; keep header credentials out of command arguments. `--protocol` defaults to `http/json`, and metrics are enabled unless `--metrics=false` is set.
 
@@ -1607,7 +1607,7 @@ gh aw connector linear setup --input 'reader-secret="LINEAR_DEV_READ_KEY"'
 
 `test` requires `--phase` and `--capability`. Agent/context read tests contact the declared provider with that phase's configured credentials. Safe-output tests always stage without credentials or provider requests. Trigger tests project native fixture JSON offline without deploying or enrolling a receiver. Test arguments must satisfy the declaration's types and exact resource grants.
 
-**Binding options:** `--root`, `--file`, repeatable `--input name=JSON`, repeatable `--resource-grant resource=JSON-array`. Each `--resource-grant` replaces that resource's declared allowlist. The former `--grant` spelling is deprecated; use `--resource-grant` instead.
+**Binding options:** `--root` (default: detected Git root, otherwise current directory), `--file`, repeatable `--input name=JSON`, repeatable `--resource-grant resource=JSON-array`. Each `--resource-grant` replaces that resource's declared allowlist. The former `--grant` spelling is deprecated; use `--resource-grant` instead.
 
 **Setup options:** `--repo` (setup only), `--phase` (optional credential-phase filter: `agent`, `context`, `safe-output`, or `inference`). The `inference` phase prints provisioning metadata; it is not supported by `test`.
 
@@ -1623,9 +1623,11 @@ Inspect experimental raw connector documents or run compiler-frozen plans in tru
 |---------|----------|
 | `connectors validate <file>...` | Validate local connector definitions; `--json/-j` emits results as JSON. |
 | `connectors schema <kind>` | Print the structural schema for `ConnectorSpec`, `ConnectorConnection`, or `ConnectorBinding`. |
-| `connectors plan <binding>` | Validate a binding and print its frozen plan digest; `--root` sets the repository root for definition and connection paths. |
+| `connectors plan <binding>` | Validate a binding and print its frozen plan digest; `--root` sets the repository root for definition and connection paths (default: current directory). |
 | `connectors serve` | Serve a compiler-frozen read-only connector over stdio MCP. |
 | `connectors invoke <context\|safe-output> <operation>` | Execute a compiler-frozen operation with JSON arguments on stdin. |
+
+Unlike `connector` setup and test, `connectors plan` defaults `--root` to the current directory even inside a Git repository. Set `--root` explicitly when running it from a subdirectory.
 
 `invoke --allow-writes` authorizes a safe-output effect in the trusted host. `invoke --stage` validates and returns a safe-output intent without resolving credentials or making requests; it requires the `safe-output` phase and cannot be combined with `--allow-writes`. Serving and invocation require a compiler-frozen plan and appropriate host configuration.
 
@@ -1635,7 +1637,7 @@ Manage MCP (Model Context Protocol) servers in workflows. `mcp inspect` auto-det
 
 ```bash wrap
 gh aw mcp list workflow                    # List servers for workflow
-gh aw mcp list-tools --server github           # List tools for a server (all workflows)
+gh aw mcp list-tools --server github           # Find workflows that use the github MCP server
 gh aw mcp list-tools workflow --server github  # List tools for a server in a specific workflow
 gh aw mcp inspect                          # List workflows with MCP servers
 gh aw mcp inspect workflow                 # Inspect and test servers

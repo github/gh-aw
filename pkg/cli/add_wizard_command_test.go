@@ -14,7 +14,7 @@ func TestAddWizardCommandMentionsEngines(t *testing.T) {
 	t.Parallel()
 	cmd := NewAddWizardCommand(func(string) error { return nil })
 	require.NotNil(t, cmd, "Add wizard command should be created")
-	assert.Contains(t, cmd.Long, "Copilot, Claude, Codex, Gemini, or Pi", "Add wizard help should mention all interactive engine options")
+	assert.Contains(t, cmd.Long, "Copilot, Claude, Codex, Gemini, Pi, or Agy (experimental)", "Add wizard help should mention all interactive engine options")
 }
 
 func TestAddWizardCommand_UsesStandardThreePartWorkflowSpecWording(t *testing.T) {
