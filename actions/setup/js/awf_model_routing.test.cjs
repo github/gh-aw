@@ -1044,8 +1044,8 @@ describe("AWF POST /select-model tier selector core", () => {
           env,
           fetchImpl: async () => /** @type {any} */ ({ ok: true, status: 200, json: async () => ({ status: "no_eligible_candidate", provider: "copilot", selection_source: "router" }) }),
         })
-      ).rejects.toMatchObject({ cause: "no_eligible_candidate" });
-      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ status: "failed", selection_source: "router" }]);
+      ).rejects.toMatchObject({ reason: "no_eligible_candidate" });
+      expect(JSON.parse(fs.readFileSync(recordPath, "utf8"))).toMatchObject([{ status: "failed", cause: "no_eligible_candidate", selection_source: "router" }]);
 
       // Invalid selection_source fails closed with catalog_unavailable.
       fs.unlinkSync(recordPath);
