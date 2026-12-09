@@ -15,7 +15,7 @@ const { loadModelsJson } = require("./model_costs.cjs");
 const MODEL_RESOLUTION_RECORD_PATH = "agent/model-resolution.json";
 const MODEL_RESOLUTION_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const MODEL_RESOLUTION_TIERS = new Set(["standard", "premium", "unclassified", "lightweight", "none"]);
-const MODEL_RESOLUTION_SOURCES = new Set(["tier_fallback"]);
+const MODEL_RESOLUTION_SOURCES = new Set(["tier_fallback", "router"]);
 
 /**
  * A known alias could not resolve because its catalog is unavailable or no
@@ -749,7 +749,7 @@ function loadModelAliasMap(options = {}) {
  * Append (or replace, per engine and role) one entry in agent/model-resolution.json.
  * Best effort: recording never changes the run outcome. Effort and tier from
  * external selectors are validated against the session vocabulary before writing.
- * @param {{ engine: string, role: string, configured_model: string, resolved_model: string|null, provider: string|null, status: "resolved"|"exact"|"failed", cause: "model_unavailable"|"catalog_unavailable"|"unsupported_endpoint"|"no_eligible_candidate"|null, effort?: string|null, tier?: string|null, selection_source?: "tier_fallback"|null }} record
+ * @param {{ engine: string, role: string, configured_model: string, resolved_model: string|null, provider: string|null, status: "resolved"|"exact"|"failed", cause: "model_unavailable"|"catalog_unavailable"|"unsupported_endpoint"|"no_eligible_candidate"|null, effort?: string|null, tier?: string|null, selection_source?: "tier_fallback"|"router"|null }} record
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {boolean}
  */

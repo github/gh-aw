@@ -14,8 +14,8 @@ const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseEngineLog 
 const { sessionTimestamp, orderSessionSources } = require("./unified_session_order.cjs");
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
-const { estimateBaseline, projectModelConfig } = require("./routing_analytics.cjs");
-const { PROTECTED_RECEIPT_PATHS } = require("./routing_firewall_paths.cjs");
+const { estimateBaseline, projectModelConfig, resolveDeclaredSubAgentModels } = require("./routing_analytics.cjs");
+const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, isProtectedFirewallPath } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
@@ -61,7 +61,7 @@ const MODEL_RESOLUTION_STATUSES = ["resolved", "exact", "failed"];
 const MODEL_RESOLUTION_CAUSES = ["model_unavailable", "catalog_unavailable", "unsupported_endpoint", "no_eligible_candidate"];
 const MODEL_RESOLUTION_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 const MODEL_RESOLUTION_TIERS = ["standard", "premium", "unclassified", "lightweight", "none"];
-const MODEL_RESOLUTION_SOURCES = ["tier_fallback"];
+const MODEL_RESOLUTION_SOURCES = ["tier_fallback", "router"];
 const MODEL_RESOLUTION_OPTIONAL_KEYS = ["effort", "tier", "selection_source"];
 
 /**
@@ -216,6 +216,18 @@ function parseEngineSession(content, engine, options = {}) {
 }
 
 /**
+ * Extract protected proxy-written sub-agent selection records from agent-phase
+ * firewall routing logs outside the agent container.
+ * @param {SessionSource[]} sources
+ * @returns {Record<string, any>[]}
+ */
+function protectedSubAgentSelections(sources) {
+  return sources
+    .filter(source => source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, PROTECTED_MODEL_ROUTING_LOG_PATHS))
+    .flatMap(source => source.events.filter(event => event.type === "firewall.model_routing" && event.data?.stage === "subagent_selection").map(event => event.data));
+}
+
+/**
  * The routing verdict for a run AWF routed and whose agent made requests
  * (T-UAS-094). A run that was not routed, or whose agent never made a request,
  * has none.
@@ -228,7 +240,8 @@ function observeRoutedRun(sources, { subAgentModels, output, fallbackRefused, sa
   const eventsOf = (component, phase, type) => sources.filter(source => source.component === component && (phase === undefined || source.phase === phase)).flatMap(source => source.events.filter(event => event.type === type));
   /** @param {string} type */
   const proxyRecords = type => eventsOf("firewall", "agent", type).map(event => event.data);
-  const run = routedRun({ tokenUsage: proxyRecords("firewall.token_usage"), routing: proxyRecords("firewall.model_routing"), upstreamErrors: proxyRecords("firewall.upstream_error"), subAgentModels });
+  const effectiveSubAgentModels = resolveDeclaredSubAgentModels(subAgentModels, protectedSubAgentSelections(sources));
+  const run = routedRun({ tokenUsage: proxyRecords("firewall.token_usage"), routing: proxyRecords("firewall.model_routing"), upstreamErrors: proxyRecords("firewall.upstream_error"), subAgentModels: effectiveSubAgentModels });
   if (!run.routed || !run.started) return undefined;
   /** @type {any} */
   const harness = eventsOf("harness", "agent", "harness.retry")[0]?.data;
@@ -1183,7 +1196,8 @@ function collectUnifiedSession({
       infoSource.events.push({ type: "model.config", data: config });
       const firewall = sources.filter(source => source.component === "firewall" && source.phase === "agent");
       const proxyRecords = type => firewall.flatMap(source => source.events.filter(event => event.type === type).map(event => event.data));
-      const estimate = estimateBaseline({ config, subAgentModels: runInfo.sub_agent_models, tokenUsage: proxyRecords("firewall.token_usage"), routing: proxyRecords("firewall.model_routing") });
+      const effectiveSubAgentModels = resolveDeclaredSubAgentModels(runInfo.sub_agent_models, protectedSubAgentSelections(sources));
+      const estimate = estimateBaseline({ config, subAgentModels: effectiveSubAgentModels, tokenUsage: proxyRecords("firewall.token_usage"), routing: proxyRecords("firewall.model_routing") });
       if (estimate) routingEstimates.push({ type: "model.baseline_estimate", data: estimate });
     }
   }

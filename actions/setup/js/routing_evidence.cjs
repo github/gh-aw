@@ -3,8 +3,8 @@
 
 const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
-const { attributeRequest, hasModelFallback, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
-const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS } = require("./routing_firewall_paths.cjs");
+const { attributeRequest, hasModelFallback, resolveDeclaredSubAgentModels, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
+const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS, isProtectedFirewallPath } = require("./routing_firewall_paths.cjs");
 const { isRecord } = require("./routing_history_contract.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
@@ -15,14 +15,6 @@ const PROTECTED_ROUTING_FILES = [...PROTECTED_RECEIPT_PATHS, ...PROTECTED_MODEL_
 // AWF's provider keys, written as contract 1 names them.
 /** @type {Record<string, string>} */
 const PROVIDER_NAMES = { copilot: "github-copilot" };
-
-/**
- * @param {unknown} source
- * @param {readonly string[]} paths
- */
-function isProtectedFirewallPath(source, paths) {
-  return typeof source === "string" && paths.includes(source.replace(/\\/g, "/"));
-}
 
 /** @param {unknown[]} events */
 function selectionReceipt(events) {
@@ -172,10 +164,12 @@ function sessionEvidence(events, subAgentModels, warn) {
       }
     : null;
   const selection = routing.filter(record => record.stage === "selection").at(-1);
+  const protectedSubAgentSelections = routingEvents.filter(event => isProtectedFirewallPath(event.provenance?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS) && event.data?.stage === "subagent_selection").map(event => event.data);
+  const effectiveSubAgentModels = resolveDeclaredSubAgentModels(subAgentModels, protectedSubAgentSelections);
   const preSelectionFailure = isPreSelectionFailure({ events, routingEvents, usageEvents, routing });
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
-  const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, subAgentModels);
+  const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, effectiveSubAgentModels);
   const { cost, selectedConflict } = runCost(usage, routes, routing);
   const answers = routingJudgeAnswers(events);
   // Keep the failure verdict when the judge has already excused it as environmental.

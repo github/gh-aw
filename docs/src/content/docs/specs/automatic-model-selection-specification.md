@@ -240,7 +240,7 @@ Failure handling MUST follow these rules:
 
 - **`unsupported_provider`**: Return a compatibility signal; the harness MUST fall back to its compatibility path (Section 5.2).
 - **Terminal failures**: `no_eligible_candidate`, `catalog_unavailable`, HTTP or transport errors, and out-of-constraint selector answers are terminal. The harness MUST fail before launch and MUST NOT fall back to wildcard alias guessing.
-- **Consistent failure causes**: Any rejected or failed selector call MUST produce a `failed` `model.resolution` record (except when suppressed for detection or repository agents as noted in Sections 8 and 9) carrying `selection_source: "tier_fallback"` and cause:
+- **Consistent failure causes**: Any rejected or failed selector call MUST produce a `failed` `model.resolution` record (except when suppressed for detection or repository agents as noted in Sections 8 and 9) carrying `selection_source` (`"router"` when rejecting a router-backed selection, otherwise `"tier_fallback"`) and cause:
   - `catalog_unavailable`: HTTP/network errors, malformed payloads, invalid wire model IDs, missing or mismatched providers, or non-canonical endpoint/effort values outside Section 4.1;
   - `unsupported_endpoint`: a canonical endpoint outside the requested `endpoints`;
   - `no_eligible_candidate`: AWF `no_eligible_candidate`, or canonical model/effort values violating `candidate_models`, `effort_override`, `allow_no_effort: false`, or `supported_efforts`.
@@ -249,8 +249,8 @@ Failure handling MUST follow these rules:
 
 Agent-phase selector outcomes are written to `agent/model-resolution.json` and projected into `usage/aw_session.jsonl` as `model.resolution` events ([Unified Agent Session Specification, T-UAS-074](/gh-aw/specs/unified-agent-session-specification/#4-core-event-vocabulary-normative)).
 
-- Successful records carry `engine`, `role`, `configured_model` (empty `""` for omitted main-agent defaults), `resolved_model`, `provider`, `status: "resolved"`, `effort` (canonical selector value or `null`), `tier`, and `selection_source: "tier_fallback"`.
-- Failed records carry `resolved_model: null`, `status: "failed"`, the normalized `cause`, `selection_source: "tier_fallback"`, and omit or null `effort` and `tier`.
+- Successful records carry `engine`, `role`, `configured_model` (empty `""` for omitted main-agent defaults), `resolved_model`, `provider`, `status: "resolved"`, `effort` (canonical selector value or `null`), `tier`, and `selection_source` (`"router"` or `"tier_fallback"`).
+- Failed records carry `resolved_model: null`, `status: "failed"`, the normalized `cause`, `selection_source` (`"router"` or `"tier_fallback"`), and omit or null `effort` and `tier`.
 - Sub-agent harnesses MUST defer publishing the `resolved` record until applying or staging the child definition succeeds.
 
 ---

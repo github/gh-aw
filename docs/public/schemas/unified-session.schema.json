@@ -1455,7 +1455,7 @@
         "cause": { "type": "string", "enum": ["model_unavailable", "catalog_unavailable", "unsupported_endpoint", "no_eligible_candidate"] },
         "effort": { "type": "null", "description": "Omitted or null on failed resolution records." },
         "tier": { "type": "null", "description": "Omitted or null on failed resolution records." },
-        "selection_source": { "type": ["string", "null"], "enum": ["tier_fallback", null], "description": "Non-routed model selection source (for example tier_fallback); absent on legacy records." }
+        "selection_source": { "type": ["string", "null"], "enum": ["tier_fallback", "router", null], "description": "Automatic model selection source (`tier_fallback` or `router`); absent on legacy records." }
       },
       "required": ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"],
       "additionalProperties": false
@@ -1473,10 +1473,10 @@
         "effort": {
           "type": ["string", "null"],
           "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", null],
-          "description": "Selected reasoning effort for tier-fallback resolution (null when omitted-effort is selected); absent on legacy records."
+          "description": "Selected reasoning effort for automatic model selection (null when omitted-effort is selected); absent on legacy records."
         },
-        "tier": { "type": ["string", "null"], "enum": ["standard", "premium", "unclassified", "lightweight", "none", null], "description": "Coding tier chosen by tier-fallback resolution; absent on legacy records." },
-        "selection_source": { "type": ["string", "null"], "enum": ["tier_fallback", null], "description": "Non-routed model selection source (for example tier_fallback); absent on legacy records." }
+        "tier": { "type": ["string", "null"], "enum": ["standard", "premium", "unclassified", "lightweight", "none", null], "description": "Coding tier chosen by automatic model selection; absent on legacy records." },
+        "selection_source": { "type": ["string", "null"], "enum": ["tier_fallback", "router", null], "description": "Automatic model selection source (`tier_fallback` or `router`); absent on legacy records." }
       },
       "required": ["engine", "role", "configured_model", "resolved_model", "provider", "status", "cause"],
       "additionalProperties": false
@@ -1487,6 +1487,7 @@
         "schema": { "$ref": "#/definitions/JsonValue" },
         "stage": { "$ref": "#/definitions/JsonValue" },
         "purpose": { "$ref": "#/definitions/JsonValue" },
+        "role": { "type": "string", "description": "Host-staged sub-agent role name on protected `subagent_selection` records." },
         "attempt": { "$ref": "#/definitions/JsonValue" },
         "classifier_model": { "$ref": "#/definitions/JsonValue" },
         "classifier_attempts": { "$ref": "#/definitions/JsonValue" },
@@ -1506,6 +1507,7 @@
         "selected_effort": { "$ref": "#/definitions/JsonValue" },
         "selectedModel": { "$ref": "#/definitions/JsonValue" },
         "selectedEffort": { "$ref": "#/definitions/JsonValue" },
+        "effort": { "type": ["string", "null"], "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", null], "description": "Selected reasoning effort on protected `subagent_selection` records, or null when omitted." },
         "wireModel": { "$ref": "#/definitions/JsonValue" },
         "endpoint": { "$ref": "#/definitions/JsonValue" },
         "router": { "$ref": "#/definitions/JsonValue" },
@@ -1529,7 +1531,11 @@
         "errorCode": { "type": "string", "description": "Identifier-only provider or AWF error code on failed request records; absent means unknown." },
         "errorType": { "type": "string", "description": "Identifier-only provider or AWF error type on failed request records; absent means unknown." },
         "errorSource": { "type": "string", "enum": ["upstream", "awf"], "description": "Whether a failed request was rejected by the upstream provider or by AWF; absent means unknown." },
-        "selectionSource": { "type": "string", "enum": ["router", "fallback"], "description": "Whether AWF selected the model via the router or the fallback walk; absent on older AWF releases." },
+        "selectionSource": {
+          "type": "string",
+          "enum": ["router", "fallback", "tier_fallback"],
+          "description": "Whether AWF selected the model via the router or fallback (`router`/`fallback` for main-agent selection; `router`/`tier_fallback` for `subagent_selection`); absent on older AWF releases."
+        },
         "fallbackReason": { "type": ["string", "null"], "description": "Routing failure code that triggered fallback, or null on a router pick; absent on older AWF releases." },
         "fallbackTier": {
           "type": ["string", "null"],

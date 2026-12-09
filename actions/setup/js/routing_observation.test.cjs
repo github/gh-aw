@@ -347,6 +347,140 @@ describe("routing.observation in the unified session", () => {
     expect(verdicts(collect(root)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
   });
 
+  it("replaces dynamically bound sub-agent patterns only from protected proxy-written subagent_selection records", () => {
+    const restorePricing = useModelOverrides({
+      "github-copilot": { models: { "claude-sonnet-5.5": { cost: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 } } } },
+    });
+    try {
+      const info = fixtures.awInfo(routed.id);
+      const subagentRecord = extra =>
+        JSON.stringify({
+          _schema: "model-routing/v0.29.25",
+          timestamp: "2026-10-20T22:29:45.000Z",
+          event: "model_routing",
+          stage: "subagent_selection",
+          role: "haiku-whoami",
+          provider: "copilot",
+          wire_model: "claude-haiku-4.5",
+          effort: "medium",
+          selection_source: "router",
+          ...extra,
+        });
+      const setupRun = (subAgentModels, baselineModel = "claude-sonnet-5.5") => {
+        const root = prepare(fixtures.runDir(routed.id));
+        fs.mkdirSync(path.join(root, "runtime"), { recursive: true });
+        fs.writeFileSync(
+          path.join(root, "runtime/aw_info.json"),
+          JSON.stringify({
+            ...info,
+            sub_agent_models: subAgentModels,
+            ...(baselineModel ? { model_config: { routing: { enabled: true }, baseline_model: baselineModel } } : {}),
+          })
+        );
+        return root;
+      };
+
+      // 1. Dynamically bound sub-agent with stale compile-time glob overlapping main (*luna*) and
+      //    protected proxy selection binding it to distinct claude-haiku-4.5: attributes cleanly
+      //    without pair_mismatch and keeps baseline complete without ambiguity.
+      const distinctRoot = setupRun([{ name: "haiku-whoami", model: "router/economy", patterns: ["*luna*"] }]);
+      fs.appendFileSync(path.join(distinctRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord()}\n`);
+      const distinctEvents = collect(distinctRoot);
+      expect(verdicts(distinctEvents).map(event => event.data)).toEqual([{ outcome: "success" }]);
+      expect(distinctEvents.find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({
+        mainRequests: 4,
+        pricedRequests: 4,
+        unattributedRequests: 0,
+        complete: true,
+      });
+
+      // 2. Same-model dynamically bound sub-agent retains strict overlap semantics: verdict stays
+      //    success on clean as_selected traffic, while baseline repricing stays strictly conservative.
+      const sameModelRoot = setupRun([...info.sub_agent_models, { name: "dynamic-helper", model: "router/balanced" }]);
+      fs.appendFileSync(path.join(sameModelRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord({ role: "dynamic-helper", wire_model: "gpt-5.6-luna" })}\n`);
+      const sameModelEvents = collect(sameModelRoot);
+      expect(verdicts(sameModelEvents).map(event => event.data)).toEqual([{ outcome: "success" }]);
+      expect(sameModelEvents.find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({
+        mainRequests: 0,
+        pricedRequests: 0,
+        unattributedRequests: 4,
+        complete: false,
+      });
+
+      // 3. Uncorroborated agent-writable records alone (agent/model-resolution.json, tampered
+      //    aw_info.sub_agent_models fields, or legacy agent-writable sandbox/firewall-audit-logs)
+      //    MUST NOT rewrite compile-time attribution declarations.
+      const untrustedRoot = setupRun([{ name: "haiku-whoami", model: "router/economy", provider: "copilot", wireModel: "claude-haiku-4.5" }]);
+      fs.mkdirSync(path.join(untrustedRoot, "agent"), { recursive: true });
+      fs.writeFileSync(
+        path.join(untrustedRoot, "agent/model-resolution.json"),
+        JSON.stringify([
+          {
+            engine: "copilot",
+            role: "haiku-whoami",
+            configured_model: "router/economy",
+            resolved_model: "claude-haiku-4.5",
+            provider: "copilot",
+            status: "resolved",
+            cause: null,
+            effort: "medium",
+            tier: "lightweight",
+            selection_source: "router",
+          },
+        ])
+      );
+      expect(verdicts(collect(untrustedRoot)).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+
+      const legacyAuditRoot = setupRun([{ name: "haiku-whoami", model: "router/economy" }]);
+      const legacyDir = path.join(legacyAuditRoot, "sandbox/firewall-audit-logs/api-proxy-logs");
+      fs.mkdirSync(legacyDir, { recursive: true });
+      fs.renameSync(path.join(legacyAuditRoot, PROXY_LOGS, "model-routing.jsonl"), path.join(legacyDir, "model-routing.jsonl"));
+      fs.appendFileSync(path.join(legacyDir, "model-routing.jsonl"), `${subagentRecord()}\n`);
+      expect(verdicts(collect(legacyAuditRoot)).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+
+      // 4. Static concrete pins (including experiment-resolved pins whose patterns retain other
+      //    variants) are never overwritten by a protected subagent_selection record.
+      const staticPinRoot = setupRun([{ name: "haiku-whoami", model: "claude-opus-5", patterns: ["github-copilot/claude-opus-5", "github-copilot/claude-sonnet-5"] }]);
+      fs.appendFileSync(path.join(staticPinRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord()}\n`);
+      expect(verdicts(collect(staticPinRoot)).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+
+      // 5. Invalid selection_source or padded role on a protected subagent_selection row is
+      //    handled identically during collection and when history push reads the published session.
+      const invalidSourceDecls = [{ name: "haiku-whoami", model: "router/economy" }];
+      const invalidSourceRoot = setupRun(invalidSourceDecls);
+      fs.appendFileSync(path.join(invalidSourceRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord({ selection_source: "fallback" })}\n`);
+      const invalidSourceEvents = collect(invalidSourceRoot);
+      expect(verdicts(invalidSourceEvents).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+      expect(sessionEvidence(invalidSourceEvents, invalidSourceDecls).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+
+      const paddedRoleRoot = setupRun(invalidSourceDecls);
+      fs.appendFileSync(path.join(paddedRoleRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord()}\n${subagentRecord({ role: " haiku-whoami", wire_model: "claude-opus-5" })}\n`);
+      const paddedRoleEvents = collect(paddedRoleRoot);
+      expect(verdicts(paddedRoleEvents).map(event => event.data)).toEqual([{ outcome: "success" }]);
+      expect(sessionEvidence(paddedRoleEvents, invalidSourceDecls).actualPair).toBeUndefined();
+
+      // Publisher-namespaced wire IDs served on another provider match cleanly.
+      const { resolveDeclaredSubAgentModels, matchesDeclaredSubAgent } = req("./routing_analytics.cjs");
+      const namespaced = resolveDeclaredSubAgentModels(
+        [{ name: "helper", model: "router/economy" }],
+        [{ stage: "subagent_selection", role: "helper", provider: "openai", wire_model: "anthropic/claude-sonnet-4", selection_source: "router" }]
+      );
+      expect(matchesDeclaredSubAgent("anthropic/claude-sonnet-4", "openai", namespaced)).toBe(true);
+      expect(matchesDeclaredSubAgent("anthropic/claude-sonnet-4", "anthropic", namespaced)).toBe(false);
+
+      // 6. Undeclared roles, reserved "main", and conflicting selections for the same role fail
+      //    closed to conservative compile-time declarations.
+      const conflictRoot = setupRun([{ name: "haiku-whoami", model: "router/economy" }], null);
+      fs.appendFileSync(
+        path.join(conflictRoot, PROXY_LOGS, "model-routing.jsonl"),
+        `${subagentRecord({ role: "undeclared-role" })}\n${subagentRecord({ role: "main" })}\n${subagentRecord()}\n${subagentRecord({ wire_model: "claude-opus-5" })}\n`
+      );
+      expect(verdicts(collect(conflictRoot)).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+    } finally {
+      restorePricing();
+    }
+  });
+
   it("judges the same AWF evidence the same way for every engine", () => {
     const root = prepare(fixtures.runDir(routed.id));
     for (const engine of ["copilot", "claude", "codex", "pi"]) {

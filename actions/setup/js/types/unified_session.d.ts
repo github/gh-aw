@@ -194,6 +194,8 @@ export interface ModelRoutingData {
   schema?: JsonValue;
   stage?: JsonValue;
   purpose?: JsonValue;
+  /** Host-staged sub-agent role name on protected `subagent_selection` records. */
+  role?: string;
   attempt?: JsonValue;
   classifier_model?: JsonValue;
   classifier_attempts?: JsonValue;
@@ -213,6 +215,8 @@ export interface ModelRoutingData {
   selected_effort?: JsonValue;
   selectedModel?: JsonValue;
   selectedEffort?: JsonValue;
+  /** Selected reasoning effort on protected `subagent_selection` records, or null when omitted. */
+  effort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
   wireModel?: JsonValue;
   endpoint?: JsonValue;
   router?: JsonValue;
@@ -243,8 +247,8 @@ export interface ModelRoutingData {
   errorType?: string;
   /** Whether a failed request was rejected by the upstream provider or by AWF; absent means unknown. */
   errorSource?: "upstream" | "awf";
-  /** Whether AWF selected the model via the router or the fallback walk; absent on older AWF releases. */
-  selectionSource?: "router" | "fallback";
+  /** Whether AWF selected the model via the router or fallback (`router`/`fallback` for main-agent selection; `router`/`tier_fallback` for `subagent_selection`); absent on older AWF releases. */
+  selectionSource?: "router" | "fallback" | "tier_fallback";
   /** Routing failure code that triggered fallback, or null on a router pick; absent on older AWF releases. */
   fallbackReason?: string | null;
   /** Coding tier chosen by the fallback walk, or null on a router pick; absent on older AWF releases. */
@@ -420,12 +424,12 @@ export interface ModelResolutionSuccessData {
   provider: string | null;
   status: "resolved" | "exact";
   cause: null;
-  /** Selected reasoning effort for tier-fallback resolution (null when omitted-effort is selected); absent on legacy records. */
+  /** Selected reasoning effort for automatic model selection (null when omitted-effort is selected); absent on legacy records. */
   effort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null;
-  /** Coding tier chosen by tier-fallback resolution; absent on legacy records. */
+  /** Coding tier chosen by automatic model selection; absent on legacy records. */
   tier?: "standard" | "premium" | "unclassified" | "lightweight" | "none" | null;
-  /** Non-routed model selection source (for example tier_fallback); absent on legacy records. */
-  selection_source?: "tier_fallback" | null;
+  /** Automatic model selection source (`tier_fallback` or `router`); absent on legacy records. */
+  selection_source?: "tier_fallback" | "router" | null;
 }
 
 export interface ModelResolutionFailureData {
@@ -440,8 +444,8 @@ export interface ModelResolutionFailureData {
   effort?: null;
   /** Omitted or null on failed resolution records. */
   tier?: null;
-  /** Non-routed model selection source (for example tier_fallback); absent on legacy records. */
-  selection_source?: "tier_fallback" | null;
+  /** Automatic model selection source (`tier_fallback` or `router`); absent on legacy records. */
+  selection_source?: "tier_fallback" | "router" | null;
 }
 
 export type ModelResolutionData = ModelResolutionSuccessData | ModelResolutionFailureData;

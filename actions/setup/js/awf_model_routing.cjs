@@ -723,7 +723,7 @@ function getAWFSelectorConstraints(options) {
  *   timeoutMs?: number,
  * }} options
  * @returns {Promise<
- *   | { status: "selected", selection: { provider: string, wire_model: string, endpoint: string, effort: string | null, tier: string | null, selection_source: "tier_fallback" }, mappedEffort: string | null }
+ *   | { status: "selected", selection: { provider: string, wire_model: string, endpoint: string, effort: string | null, tier: string | null, selection_source: "tier_fallback" | "router" }, mappedEffort: string | null }
  *   | { status: "unsupported_provider", provider: string }
  * >}
  */
@@ -763,9 +763,11 @@ async function selectModelFromAWF(options) {
     requestBody.objective = options.objective;
   }
 
+  /** @type {"tier_fallback" | "router"} */
+  let selectionSource = "tier_fallback";
   const recordOutcome = (/** @type {any} */ fields) => {
     if (options.record === false) return;
-    const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: "tier_fallback", ...fields };
+    const record = { engine: options.engine, role, configured_model: configuredModel, selection_source: selectionSource, ...fields };
     if (typeof options.record === "function") options.record(record);
     else recordModelResolution(record, env);
   };
@@ -841,6 +843,14 @@ async function selectModelFromAWF(options) {
     throw new ModelAliasResolutionError(configuredModel || "auto", "catalog_unavailable", { provider: constraints.provider });
   }
 
+  const rawSelectionSource = payload.selection_source;
+  if (rawSelectionSource !== undefined && rawSelectionSource !== null && rawSelectionSource !== "tier_fallback" && rawSelectionSource !== "router") {
+    rejectSelection("catalog_unavailable", `AWF returned an invalid selection_source ${JSON.stringify(rawSelectionSource)} for ${options.engine}.`);
+  }
+  if (rawSelectionSource === "router") {
+    selectionSource = "router";
+  }
+
   const wireModel = typeof payload.wire_model === "string" ? payload.wire_model.trim() : "";
   const endpoint = typeof payload.endpoint === "string" ? payload.endpoint.trim() : "";
   const rawProvider = typeof payload.provider === "string" ? payload.provider.trim() : "";
@@ -899,7 +909,7 @@ async function selectModelFromAWF(options) {
       endpoint,
       effort,
       tier,
-      selection_source: "tier_fallback",
+      selection_source: selectionSource,
     },
     mappedEffort: mapped.effort,
   };
@@ -1055,7 +1065,7 @@ async function selectSubagentModelFromAWF(options) {
       provider: canonicalProviderName(baseRequest.provider) || null,
       status: "failed",
       cause,
-      selection_source: "tier_fallback",
+      selection_source: pendingRecord?.selection_source ?? "tier_fallback",
     };
     publish("failed");
     const error = new ModelAliasResolutionError(auto.configuredModel, cause, { provider: baseRequest.provider });

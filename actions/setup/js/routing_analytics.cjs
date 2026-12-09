@@ -12,10 +12,36 @@ const fs = require("fs");
 const path = require("path");
 const { computeInferenceAIC, findModelPricing } = require("./model_costs.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
+const { canonicalProviderName, reflectProviderAliases } = require("./provider_names.cjs");
 const { loadModelAliasMap, resolveConfiguredCopilotModel } = require("./resolve_model_alias.cjs");
 
 /** Model IDs, aliases and policy patterns, such as `github-copilot/*haiku*`. */
 const MODEL_IDENTIFIER = /^[A-Za-z0-9*][A-Za-z0-9._:/*@+-]{0,127}$/;
+/** Concrete wire model IDs without wildcard globs. */
+const CONCRETE_MODEL_IDENTIFIER = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,127}$/;
+/** Host-staged sub-agent role identifier (matches model.resolution role pattern; excludes reserved `main`). */
+const SUBAGENT_ROLE_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9 ._:@/-]{0,127}$/;
+// Module-private map so JSON-parsed aw_info.sub_agent_models can never forge a protected binding.
+/** @type {WeakMap<object, { provider: string, wireModel: string }>} */
+const PROTECTED_SUBAGENT_BINDINGS = new WeakMap();
+
+/** @param {unknown} value @returns {value is string} */
+const isValidSubAgentRole = value => typeof value === "string" && value !== "main" && SUBAGENT_ROLE_PATTERN.test(value);
+
+/**
+ * Strip a leading `<provider>/` prefix only when it names the same canonical provider,
+ * preserving publisher-namespaced wire IDs served through another provider (for example
+ * `anthropic/claude-sonnet-4` on an OpenAI-compatible endpoint).
+ * @param {string} model
+ * @param {string} provider
+ * @returns {string}
+ */
+function stripMatchingProviderPrefix(model, provider) {
+  const slash = model.indexOf("/");
+  if (slash <= 0) return model;
+  const prefix = model.slice(0, slash);
+  return reflectProviderAliases(prefix) && canonicalProviderName(prefix) === provider ? model.slice(slash + 1) : model;
+}
 /** Provider error identifiers; matches AWF's identifier-only extraction. */
 const ERROR_IDENTIFIER = /^[A-Za-z0-9_.:-]{1,64}$/;
 const ENGINE_HARNESSES = new Set(["copilot-cli", "copilot-sdk"]);
@@ -231,19 +257,112 @@ function globPattern(pattern) {
 }
 
 /**
+ * Whether a compile-time sub-agent declaration can be dynamically bound at launch
+ * (`router`, `router/*`, `auto`, wildcard globs, or expanded aliases) rather than
+ * statically pinned to a concrete model ID. Experiment-resolved concrete pins keep
+ * variant patterns from other branches, so a declaration whose concrete model appears
+ * verbatim in `patterns` stays static.
+ * @param {Record<string, any>} entry
+ * @returns {boolean}
+ */
+function isDynamicSubAgentDeclaration(entry) {
+  const rawModel = typeof entry.model === "string" ? entry.model.trim() : "";
+  if (!rawModel) return false;
+  if (isRouterModelValue(rawModel)) return true;
+  const base = rawModel.split("?")[0].toLowerCase();
+  const slash = base.indexOf("/");
+  const bareModel = slash > 0 && reflectProviderAliases(base.slice(0, slash)) ? base.slice(slash + 1) : base;
+  if (bareModel === "auto" || bareModel.includes("*")) return true;
+  if (!Array.isArray(entry.patterns) || entry.patterns.length === 0) return false;
+  const hasExactConcretePattern = entry.patterns.some(pattern => {
+    if (typeof pattern !== "string" || !pattern.trim() || pattern.includes("*")) return false;
+    const p = pattern.trim().toLowerCase();
+    const pSlash = p.indexOf("/");
+    const pBare = pSlash > 0 && reflectProviderAliases(p.slice(0, pSlash)) ? p.slice(pSlash + 1) : p;
+    return p === base || pBare === bareModel;
+  });
+  return !hasExactConcretePattern;
+}
+
+/**
+ * Replace dynamically bound declared sub-agents' compile-time model and glob patterns
+ * with their concrete resolved provider and model from protected AWF `subagent_selection`
+ * records. Only dynamically bound declared roles with unambiguous, provenance-valid
+ * protected proxy-written evidence are replaced; static pins, undeclared roles, `main`,
+ * malformed records, and conflicting selections fail closed to compile-time declarations.
+ * @param {unknown} declarations aw_info.sub_agent_models
+ * @param {unknown[]} [protectedSelections] protected firewall.model_routing records
+ * @returns {unknown}
+ */
+function resolveDeclaredSubAgentModels(declarations, protectedSelections) {
+  if (!Array.isArray(declarations) || !Array.isArray(protectedSelections) || protectedSelections.length === 0) {
+    return declarations;
+  }
+  /** @type {Map<string, { provider: string, wireModel: string } | null>} */
+  const byRole = new Map();
+  for (const record of protectedSelections) {
+    if (!isObject(record) || record.stage !== "subagent_selection") continue;
+    if (!isValidSubAgentRole(record.role)) continue;
+    const role = record.role;
+    const rawProvider =
+      typeof record.selected_provider === "string" && record.selected_provider.trim() ? record.selected_provider : typeof record.selectedProvider === "string" && record.selectedProvider.trim() ? record.selectedProvider : record.provider;
+    const provider = canonicalProviderName(rawProvider);
+    const rawModel = typeof record.wire_model === "string" && record.wire_model.trim() ? record.wire_model.trim() : typeof record.wireModel === "string" && record.wireModel.trim() ? record.wireModel.trim() : "";
+    const rawSource = record.selection_source ?? record.selectionSource;
+    const validSource = rawSource === "router" || rawSource === "tier_fallback";
+    if (!provider || !CONCRETE_MODEL_IDENTIFIER.test(rawModel) || !validSource) {
+      byRole.set(role, null);
+      continue;
+    }
+    const bareModel = stripMatchingProviderPrefix(rawModel, provider);
+    if (!bareModel || !CONCRETE_MODEL_IDENTIFIER.test(bareModel)) {
+      byRole.set(role, null);
+      continue;
+    }
+    const previous = byRole.get(role);
+    if (previous === undefined) {
+      byRole.set(role, { provider, wireModel: bareModel });
+    } else if (previous !== null && (previous.provider !== provider || previous.wireModel.toLowerCase() !== bareModel.toLowerCase())) {
+      byRole.set(role, null);
+    }
+  }
+  if (byRole.size === 0) return declarations;
+  return declarations.map(entry => {
+    if (!isObject(entry) || typeof entry.name !== "string" || !entry.name || !isDynamicSubAgentDeclaration(entry)) return entry;
+    const resolved = byRole.get(entry.name);
+    if (!resolved) return entry;
+    const binding = Object.freeze({ name: entry.name });
+    PROTECTED_SUBAGENT_BINDINGS.set(binding, resolved);
+    return binding;
+  });
+}
+
+/**
  * Whether a requested model matches a runner-declared sub-agent model.
  * Matching is deliberately broad so a possible sub-agent is never counted as main.
+ * Entries backed by a protected proxy selection match strictly on resolved provider and model.
  * @param {string} requested
  * @param {unknown} provider
  * @param {unknown} declarations aw_info.sub_agent_models
  * @returns {boolean}
  */
 function matchesDeclaredSubAgent(requested, provider, declarations) {
-  if (!Array.isArray(declarations)) return false;
-  const bare = requested.includes("/") ? requested.slice(requested.indexOf("/") + 1) : requested;
+  if (!Array.isArray(declarations) || typeof requested !== "string" || !requested) return false;
+  const slash = requested.indexOf("/");
+  const prefix = slash > 0 ? requested.slice(0, slash) : "";
+  const prefixProvider = prefix && reflectProviderAliases(prefix) ? canonicalProviderName(prefix) : "";
+  const explicitProvider = typeof provider === "string" && provider.trim() ? canonicalProviderName(provider) : "";
+  const bare = slash > 0 ? requested.slice(slash + 1) : requested;
   const candidates = [requested, bare, `github-copilot/${bare}`, `copilot/${bare}`, ...(typeof provider === "string" ? [`${provider}/${bare}`] : [])].map(value => value.toLowerCase());
   return declarations.some(entry => {
     if (!isObject(entry)) return false;
+    const protectedBinding = PROTECTED_SUBAGENT_BINDINGS.get(entry);
+    if (protectedBinding) {
+      const requestProvider = explicitProvider || prefixProvider;
+      if (requestProvider && requestProvider !== canonicalProviderName(protectedBinding.provider)) return false;
+      const effectiveProvider = requestProvider || canonicalProviderName(protectedBinding.provider);
+      return stripMatchingProviderPrefix(requested, effectiveProvider).toLowerCase() === protectedBinding.wireModel.toLowerCase();
+    }
     const patterns = [entry.model, ...(Array.isArray(entry.patterns) ? entry.patterns : [])].filter(value => typeof value === "string" && value);
     return patterns.some(pattern => candidates.some(candidate => globPattern(pattern).test(candidate)));
   });
@@ -401,6 +520,8 @@ module.exports = {
   resolveBaselineModel,
   persistModelConfigBaseline,
   projectModelConfig,
+  isValidSubAgentRole,
+  resolveDeclaredSubAgentModels,
   matchesDeclaredSubAgent,
   routedRequests,
   attributeRequest,

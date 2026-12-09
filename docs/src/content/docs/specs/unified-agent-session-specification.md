@@ -1283,7 +1283,9 @@ accepting each snake_case source spelling and its camelCase equivalent:
 
 | Field | AWF source | Meaning |
 | --- | --- | --- |
-| `selectionSource` | `selection_source` | Whether AWF selected the model via `"router"` or `"fallback"`; absent on older AWF releases. Invalid values are dropped. |
+| `role` | `role` | Host-staged sub-agent role name on protected `stage: "subagent_selection"` records (never `main`); invalid values are dropped. |
+| `effort` | `effort` | Selected reasoning effort (`"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`, or `null`) on protected `stage: "subagent_selection"` records; invalid values are dropped. |
+| `selectionSource` | `selection_source` | Whether AWF selected the model via `"router"` or `"fallback"` on main-agent selection records, or `"router"` or `"tier_fallback"` on protected `stage: "subagent_selection"` records; absent on older AWF releases. Invalid values are dropped. |
 | `fallbackReason` | `fallback_reason` | Identifier-only routing failure code (such as `no_route` or `router_unavailable`) that triggered fallback, or `null` on a router pick; absent on older AWF releases. Non-identifier values are dropped. |
 | `fallbackTier` | `fallback_tier` | Coding tier (`"standard"`, `"premium"`, `"unclassified"`, `"lightweight"`, or `"none"`) chosen by the fallback walk, or `null` on a router pick; absent on older AWF releases. Invalid values are dropped. |
 | `rankedChoices` | `ranked_choices` | Route choices in AWF order. Each entry has a one-based `rank` equal to its array position, `model`, and `effort` as supplied, including an explicit `null`. `id` appears only when supplied. Omitted when the source record supplies `null` (such as on a fallback selection). |
@@ -1351,8 +1353,8 @@ against the live catalogue), `exact` (an exact id passed through unchanged), or
 `no_eligible_candidate` and `resolved_model` is `null`. Optional provenance
 fields `effort` (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, or
 `null`), `tier` (`standard`, `premium`, `unclassified`, `lightweight`, `none`,
-or `null`), and `selection_source` (`tier_fallback` or `null`) record non-routed
-tier-fallback selections when present and are omitted on legacy records; on
+or `null`), and `selection_source` (`tier_fallback`, `router`, or `null`) record
+automatic model selections when present and are omitted on legacy records; on
 `failed` records `effort` and `tier` MUST be omitted or `null`.
 `unsupported_endpoint` means the model is live, but its `/reflect`
 `supported_endpoints` on the configured provider do not include the endpoint the
@@ -1411,12 +1413,23 @@ Attribution uses only proxy-written and runner-written evidence: requests with
 AWF recorded as `routed: deviated` whose requested model matches a runner-declared
 `aw_info.json.sub_agent_models` entry are sub-agent requests and are excluded;
 requests AWF recorded as `routed: as_selected` that do not match a declared
-sub-agent are main requests. Any other request — no request record, conflicting
-records, a missing request ID, or an `as_selected` request matching a declared
-sub-agent — is counted in `unattributedRequests`. `model_routing.outcome`,
-agent-authored reports, differing models or endpoints, and `xInitiator` alone are
-never attribution evidence. An undeclared sub-agent that inherits the selected
-model is indistinguishable from the main agent in this evidence.
+sub-agent are main requests. When a dynamically bound declared sub-agent role has an unambiguous
+protected proxy-written `firewall.model_routing` record with
+`stage: "subagent_selection"` and valid `selection_source` (`"router"` or
+`"tier_fallback"`) from `sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl`
+or `sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl`, that child's
+resolved provider and concrete wire model replace (do not append to) its
+compile-time model and glob patterns in both baseline attribution and routing
+observation. Statically pinned sub-agents, uncorroborated agent-writable records
+(such as `agent/model-resolution.json` or legacy `sandbox/firewall-audit-logs/`),
+undeclared roles, `main`, and conflicting or malformed selections never rewrite
+compile-time declarations. Any
+other request — no request record, conflicting records, a missing request ID, or
+an `as_selected` request matching a declared sub-agent — is counted in
+`unattributedRequests`. `model_routing.outcome`, agent-authored reports,
+differing models or endpoints, and `xInitiator` alone are never attribution
+evidence. An undeclared sub-agent that inherits the selected model is
+indistinguishable from the main agent in this evidence.
 
 | Field | Meaning |
 | --- | --- |

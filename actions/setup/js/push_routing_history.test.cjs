@@ -242,6 +242,44 @@ describe("push_routing_history evidence", () => {
     expect(sessionEvidence(events, overlapping).cost).toEqual({ credits: 3.180764, model_credits: 0.652539, tokens: [12, 56302, 19159, 506, null] });
   });
 
+  it("replaces dynamically bound sub-agent declarations in sessionEvidence only when backed by protected proxy subagent_selection records", () => {
+    const baseEvents = fixtureSession("39508154330");
+    const dynamicDeclaration = [{ name: "haiku-whoami", model: "router/economy" }];
+    // Without protected proxy subagent_selection evidence, the sub-agent's claude-haiku-4.5 call
+    // appears as a deviated primary request.
+    expect(sessionEvidence(baseEvents, dynamicDeclaration).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+
+    // An uncorroborated agent/model-resolution.json record or agent-writable firewall-audit-logs
+    // record must not alter history-push attribution.
+    const untrustedResolution = {
+      type: "model.resolution",
+      data: { engine: "copilot", role: "haiku-whoami", configured_model: "router/economy", resolved_model: "claude-haiku-4.5", provider: "copilot", status: "resolved", cause: null, selection_source: "router" },
+      provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index: 0 },
+    };
+    const untrustedFirewallSelection = {
+      type: "firewall.model_routing",
+      data: { stage: "subagent_selection", role: "haiku-whoami", provider: "copilot", wireModel: "claude-haiku-4.5", effort: "medium", selectionSource: "router" },
+      provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl", index: 99 },
+    };
+    expect(sessionEvidence([...baseEvents, untrustedResolution, untrustedFirewallSelection], dynamicDeclaration).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+
+    // A protected proxy-written subagent_selection replaces the compile-time pattern so the
+    // distinct-model sub-agent traffic attributes cleanly without reporting an actualPair deviation.
+    const protectedFirewallSelection = {
+      type: "firewall.model_routing",
+      data: { stage: "subagent_selection", role: "haiku-whoami", provider: "copilot", wireModel: "claude-haiku-4.5", effort: "medium", selectionSource: "router" },
+      provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 99 },
+    };
+    expect(sessionEvidence([...baseEvents, protectedFirewallSelection], dynamicDeclaration).actualPair).toBeUndefined();
+
+    // Provider mismatch does not excuse a request made on a different provider.
+    const wrongProviderSelection = {
+      ...protectedFirewallSelection,
+      data: { ...protectedFirewallSelection.data, provider: "anthropic" },
+    };
+    expect(sessionEvidence([...baseEvents, wrongProviderSelection], dynamicDeclaration).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+  });
+
   it("derives run 39147795806's pair and cost, counting only new input where its records' input includes the cache", () => {
     // Its later requests log input that includes the cache read, such as 23,799 with 23,194 cached.
     expect(sessionEvidence(fixtureSession("39147795806"))).toEqual({
