@@ -392,7 +392,9 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 		// when no safe summary was written so AWF's stageRoutingConversation never fails.
 		// Use a checked-in helper rather than inline `node -e` code that rewrites the config file:
 		// runner-guard reported RGS-018 on every agent step that carried the inline snippet.
-		configFileSetup += "\n" + `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`
+		// Unset GH_AW_ROUTING_SUMMARY_FILE immediately afterward so --env-all never forwards
+		// this host-only path into the sandboxed agent guest.
+		configFileSetup += "\n" + `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"` + "\nunset GH_AW_ROUTING_SUMMARY_FILE"
 	}
 	if secrets := connectorAzureReaderSecrets(config.WorkflowData); len(secrets) > 0 {
 		var names []string

@@ -171,6 +171,7 @@ function save(remote, number, outcome, options = {}) {
     session,
     generation = GENERATION,
     mode = "observe",
+    engine = "copilot",
     exploreAllowed,
   } = options;
   const workspaceDir = fs.mkdtempSync(path.join(root, `run-${number}-`));
@@ -181,7 +182,7 @@ function save(remote, number, outcome, options = {}) {
       GH_AW_ROUTING_WORKFLOW: "triage",
       GH_AW_ROUTING_GENERATION: generation,
       GH_AW_ROUTING_MODE: mode,
-      GH_AW_ROUTING_ENGINE: "copilot",
+      GH_AW_ROUTING_ENGINE: engine,
       GH_AW_ROUTING_GOAL: "cost",
       GH_AW_ROUTING_LEVEL: "",
       GH_AW_ROUTING_SESSION_FILE: session ?? sessionFile(`session-${number}`, outcome),
@@ -2897,5 +2898,181 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
         scope,
       })
     ).toEqual(["unexplained dropped to 1 (unexplained-run pause cleared; exploration still requires verified save coverage)"]);
+  });
+
+  it("prepares, patches host AWF config, and records a live pi run under pi/cost/shared with bound v2 receipt and judge evidence", async () => {
+    const { main: prepareMain } = req("./prepare_routing_history.cjs");
+    const { patchAWFRoutingSummary } = req("./patch_awf_routing_summary.cjs");
+    const remote = bareRemote();
+    seedHistory(
+      remote,
+      {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 1,
+        reconciled_through: 1,
+        unresolved_runs: [],
+        scopes: {
+          "pi/cost/shared": {
+            incumbent: PAIR,
+            seq: 1,
+            pairs: {
+              [PAIR]: {
+                history: [[1, "2026-11-27T09:00:00Z", true, 10, 10, [100, 900, 0, 50, null]]],
+                credits: 10,
+                model_credits: 10,
+                bills: 1,
+                tests: 0,
+                seen: "2026-11-27T09:00:00Z",
+                summary: { runs: 1, rate: 0.75, hopeful: 0.9, last_ok: true },
+              },
+            },
+          },
+        },
+      },
+      [
+        {
+          run: "9001",
+          number: 1,
+          attempt: 1,
+          at: "2026-11-27T09:00:00Z",
+          generation: GENERATION,
+          scope: "pi/cost/shared",
+          mode: "live",
+          role: "ordinary",
+          pair: PAIR,
+          outcome: "success",
+          credits: 10,
+          counted: true,
+          unexplained: false,
+          note: null,
+        },
+      ]
+    );
+
+    const summaryFile = path.join(root, "awf-routing-learning-summary.json");
+    const awfConfigPath = path.join(root, "awf-config.json");
+    const outputs = {};
+    global.core.setOutput = vi.fn((k, v) => {
+      outputs[k] = v;
+    });
+    global.core.exportVariable = vi.fn();
+
+    const prepGitHub = {
+      rest: {
+        repos: {
+          getContent: async ({ path: filePath }) => ({
+            data: { sha: "abc123", encoding: "base64", content: Buffer.from(remoteFile(remote, filePath), "utf8").toString("base64") },
+          }),
+        },
+        actions: {
+          listWorkflowRuns: async () => ({
+            data: {
+              total_count: 2,
+              workflow_runs: [paginationRun(2, { status: "in_progress", conclusion: null, created_at: "2026-11-27T09:59:00Z" }), paginationRun(1, { created_at: "2026-11-27T09:00:00Z" })],
+            },
+          }),
+        },
+      },
+    };
+
+    await prepareMain({
+      github: prepGitHub,
+      context: { repo: { owner: "octo", repo: "demo" }, runId: 9002, runNumber: 2, payload: { repository: { default_branch: "main" } } },
+      env: {
+        GH_AW_ROUTING_WORKFLOW: "triage",
+        GH_AW_ROUTING_GENERATION: GENERATION,
+        GH_AW_ROUTING_MODE: "live",
+        GH_AW_ROUTING_ENGINE: "pi",
+        GH_AW_ROUTING_GOAL: "cost",
+        GH_AW_ROUTING_LEVEL: "balanced",
+        GH_AW_ROUTING_CONCURRENCY_MODE: "queued",
+        GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: "120",
+        GH_AW_ROUTING_SUMMARY_FILE: summaryFile,
+        GITHUB_RUN_ATTEMPT: "1",
+        GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/heads/main",
+      },
+      now: () => new Date("2026-11-27T10:00:00Z"),
+    });
+
+    expect(outputs.routing_learning_explore_allowed).toBe("true");
+    expect(outputs.routing_learning_summary_file).toBeTruthy();
+
+    fs.writeFileSync(awfConfigPath, JSON.stringify({ apiProxy: { routing: { adaptiveSummaryFile: "/stale" } } }));
+    expect(patchAWFRoutingSummary(awfConfigPath, outputs.routing_learning_summary_file)).toBe(true);
+    const patchedSummaryPath = JSON.parse(fs.readFileSync(awfConfigPath, "utf8")).apiProxy.routing.adaptiveSummaryFile;
+    expect(patchedSummaryPath).toBe(outputs.routing_learning_summary_file);
+
+    // Read the summary back through the patched host AWF config, then collect raw firewall and
+    // judge artifacts through unified_session.cjs as conclusion does on a live Pi challenger test.
+    const summary = JSON.parse(fs.readFileSync(patchedSummaryPath, "utf8"));
+    expect(summary).toMatchObject({ v: 2, workflow: "triage", generation: GENERATION, mode: "live", scope: "pi/cost/shared", incumbent: PAIR });
+    expect(summary.explore).toMatchObject({ allowed: true, reason: "clear" });
+
+    const CHALLENGER = "github-copilot/model-b@high";
+    const runDir = fs.mkdtempSync(path.join(root, "pi-live-run-"));
+    const proxyDir = path.join(runDir, "sandbox/firewall/logs/api-proxy-logs");
+    fs.mkdirSync(proxyDir, { recursive: true });
+    fs.mkdirSync(path.join(runDir, "evals"), { recursive: true });
+    fs.writeFileSync(path.join(runDir, "aw_info.json"), JSON.stringify({ engine_id: "pi", run_id: "9002", run_attempt: "1" }));
+    fs.writeFileSync(path.join(runDir, "agent_output.json"), JSON.stringify({ items: [{ type: "add_comment" }], errors: [] }));
+    fs.writeFileSync(
+      path.join(proxyDir, "model-routing.jsonl"),
+      [
+        { event: "model_routing", stage: "selection", selected_provider: "copilot", wire_model: "model-b", selected_effort: "high", endpoint: "/responses" },
+        { event: "model_routing", stage: "request", request_id: "r1", provider: "copilot", routed: "as_selected", requested_model: "model-b", requested_effort: "high", outcome: "completed", status: 200 },
+      ]
+        .map(e => `${JSON.stringify(e)}\n`)
+        .join("")
+    );
+    fs.writeFileSync(
+      path.join(proxyDir, "token-usage.jsonl"),
+      `${JSON.stringify({ event: "token_usage", request_id: "r1", provider: "copilot", model: "model-b", status: 200, input_tokens: 120, cache_read_tokens: 800, cache_write_tokens: 0, output_tokens: 60, ai_credits_this_response: 3 })}\n`
+    );
+    fs.writeFileSync(
+      path.join(proxyDir, "adaptive-selection.jsonl"),
+      `${JSON.stringify({
+        event: "adaptive_selection",
+        v: 2,
+        workflow: summary.workflow,
+        run: { id: "9002", attempt: 1 },
+        generation: summary.generation,
+        mode: summary.mode,
+        scope: summary.scope,
+        role: "test",
+        explore_allowed: summary.explore.allowed,
+        selected: CHALLENGER,
+        ordinary: PAIR,
+        would: null,
+        incumbent: { before: summary.incumbent, after: summary.incumbent },
+        concurrency: { turn: summary.explore.turn, in_flight: summary.explore.in_flight, capacity: 1 },
+        reason: "challenger_hopeful_clears_need",
+      })}\n`
+    );
+    fs.writeFileSync(path.join(runDir, "evals/evals.jsonl"), `${JSON.stringify({ id: "routing_quality", answer: "YES", runid: "9002" })}\n`);
+
+    const session = path.join(runDir, "usage/aw_session.jsonl");
+    writeUnifiedSession({
+      rootDir: runDir,
+      outputPath: session,
+      warn: () => {},
+      dailyAIC: {},
+      admission: {},
+      jobDurations: {},
+      jobResults: JSON.stringify({ activation: { result: "success" }, agent: { result: "success" } }),
+      routingObservation: true,
+    });
+
+    await save(remote, 2, "success", { engine: "pi", mode: "live", exploreAllowed: true, session });
+
+    const state = JSON.parse(remoteFile(remote, "state.json"));
+    expect(state.v).toBe(3);
+    expect(Object.keys(state.scopes)).toEqual(["pi/cost/shared"]);
+    expect(state.scopes["pi/cost/shared"].incumbent).toBe(PAIR);
+    expect(state.scopes["pi/cost/shared"].pairs[CHALLENGER]).toMatchObject({ tests: 1, credits: 3, summary: { runs: 1, last_ok: true } });
+    const runLines = remoteFile(remote, "runs.jsonl")
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(runLines.at(-1)).toMatchObject({ scope: "pi/cost/shared", mode: "live", role: "test", pair: CHALLENGER, outcome: "success", credits: 3, counted: true, quality: "YES", unexplained: false });
   });
 });
