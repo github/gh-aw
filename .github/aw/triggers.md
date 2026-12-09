@@ -170,7 +170,9 @@ on:
   schedule: every 6 hours                # Every 6 hours, all days
 ```
 
-Day, week, and month intervals are also supported: `every 2 days`, `every 2w`, and `every 2mo`. Recompiling workflows that use these intervals changes their scattered cron once, including the weekday for `every 1w` and day of month for `every 1mo`; see the [schedule syntax reference](https://github.github.com/gh-aw/reference/schedule-syntax/) for migration details.
+Day, week, and month intervals are also supported: `every 2 days`, `every 2w`, and `every 2mo`.
+
+Weekday, time, and window forms: `weekly on monday`, `weekly on tuesday and wednesday`, `weekly on friday around 5pm`, `weekly on tuesday and wednesday morning`, `daily around 14:00` (±1 hour), and `daily between 9:00 and 17:00 on weekdays`. Windows: `morning` is 6am–noon, `early morning` 6am–9am, and `late morning` 9am–noon, each excluding its end time. Add a `utc+N` suffix for an explicit timezone, for example `weekly on monday around 08:00 utc+05:30`. See the [schedule syntax reference](https://github.github.com/gh-aw/reference/schedule-syntax/). Recompiling workflows that use these intervals changes their scattered cron once, including the weekday for `every 1w` and day of month for `every 1mo`; see the [schedule syntax reference](https://github.github.com/gh-aw/reference/schedule-syntax/) for migration details.
 
 The compiler converts fuzzy schedules to deterministic cron (e.g., `daily on weekdays` → `43 5 * * 1-5`), scatters execution to avoid load spikes, and adds `workflow_dispatch:` for manual runs.
 

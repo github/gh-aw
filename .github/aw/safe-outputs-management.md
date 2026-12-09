@@ -30,7 +30,7 @@ Configure update, label, milestone, project, release, and upload safe outputs. K
     update-pull-request:
       title: true                     # Optional: enable title updates (default: true)
       body: true                      # Optional: enable body updates (default: true)
-      operation: "replace"            # Optional: "replace" (default), "append", "prepend"
+      operation: "replace"            # Optional: "replace" (default), "append", "prepend", "replace-island"
       update-branch: false            # Optional: update PR branch with latest base before updates (default: false)
       sync-stack: true                # Optional: allow stacked-PR stack-sync fallback when update-branch is unsupported (default: true)
       max: 1                          # Optional: max updates (default: 1)
@@ -38,7 +38,7 @@ Configure update, label, milestone, project, release, and upload safe outputs. K
       target-repo: "owner/repo"       # Optional: cross-repository
   ```
 
-  Operation types: `replace` (default), `append`, `prepend`.
+  Operation types: `replace` (default), `append`, `prepend`, `replace-island` (update a run-specific section).
 - `merge-pull-request:` - Merge pull requests under configured policy gates (experimental)
 
   ```yaml
@@ -264,7 +264,7 @@ Configure update, label, milestone, project, release, and upload safe outputs. K
     create-project-status-update:
       max: 1                          # Optional: max status updates (default: 1)
       project: "https://github.com/orgs/myorg/projects/42"  # REQUIRED in agent output (full URL)
-      github-token: ${{ secrets.GH_AW_PROJECT_GITHUB_TOKEN }}  # REQUIRED: PAT with projects:write (NOT GITHUB_TOKEN)
+      github-token: ${{ secrets.GH_AW_PROJECT_GITHUB_TOKEN }}  # Optional if GH_AW_PROJECT_GITHUB_TOKEN is set; PAT with projects:write (NOT GITHUB_TOKEN)
   ```
 
   Requires same PAT/App token as `update-project`. Agent must include full project URL in every call.
