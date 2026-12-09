@@ -30,6 +30,67 @@ const HANDOFFS = slideNo("Event-driven Hand-offs");
 
 test.use({ reducedMotion: "reduce" });
 
+test("Fuzzy schedules runs the queue comparison on its secondary slide", async ({ page }) => {
+  const instance = () => page.evaluate(() => Reflect.get(window, "CracktroSim").find("runner-queue-simulation/runners")?.instanceId ?? null);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Fuzzy schedules")}`);
+  const active = page.locator(".slide.active");
+  const measured = active.locator(".fzs-cap");
+  await expect(measured).toBeVisible();
+  expect(await instance()).toBeNull();
+
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/#runner-queue-simulation$/);
+  await expect(active.getByRole("heading", { name: "Staggering cuts the queue" })).toBeVisible();
+  const sim = active.getByRole("region", { name: "Runner queue simulation" });
+  const slots = sim.getByRole("slider", { name: "Runner slots" });
+  const selectedStop = sim.locator(".fzs-sim-ticks .on");
+  const fixed = sim.getByRole("status", { name: "Fixed schedule peak waiting" });
+  const staggered = sim.getByRole("status", { name: "Staggered schedule peak waiting" });
+  await expect(measured).toBeHidden();
+  await expect(fixed).toHaveText("8");
+  await expect(staggered).toHaveText("0");
+  await expect(selectedStop).toHaveText("4");
+  await expect(sim.getByText("Only the fixed schedule queues.")).toBeVisible();
+  const first = await instance();
+  expect(first).not.toBeNull();
+
+  await slots.press("ArrowLeft");
+  await expect(slots).toHaveValue("3");
+  await expect(selectedStop).toHaveText("3");
+  await expect(fixed).toHaveText("9");
+  await expect(staggered).toHaveText("3");
+  await expect(sim.getByText("Both schedules queue.")).toBeVisible();
+  await slots.press("End");
+  await expect(slots).toHaveValue("12");
+  await expect(selectedStop).toHaveText("12");
+  await expect(sim.getByText("Neither schedule queues.")).toBeVisible();
+  await expect(page).toHaveURL(/#runner-queue-simulation$/);
+
+  await slots.blur();
+  await page.keyboard.press("ArrowUp");
+  await expect(page).toHaveURL(/#fuzzy-schedules$/);
+  await expect(measured).toBeVisible();
+  await expect.poll(instance).toBeNull();
+  await page.keyboard.press("ArrowDown");
+  await expect(fixed).toHaveText("8");
+  expect(await instance()).not.toBe(first);
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/#week-of-daily-runs$/);
+  await expect.poll(instance).toBeNull();
+});
+
+test("explains how to recover when the runner simulation cannot load", async ({ page }) => {
+  const model = "**/sim/fuzzy-schedules.js";
+  await page.context().route(model, route => route.abort());
+  await page.goto(`/gh-aw/cracktro/#${slideId("Staggering cuts the queue")}`);
+  const sim = page.locator(".slide.active").getByRole("region", { name: "Runner queue simulation" });
+  await expect(sim.getByRole("status")).toHaveText("Could not load the runner simulation. Reload this slide to try again. If you’re using a local preview, restart its server before reloading.");
+  await expect(sim.getByRole("slider", { name: "Runner slots" })).toBeDisabled();
+  await page.context().unroute(model);
+  await page.reload();
+  await expect(sim.getByRole("status", { name: "Fixed schedule peak waiting" })).toHaveText("8");
+});
+
 test("presents the slides listed in slides.md in bands without the removed sections", async ({ page }) => {
   test.slow();
   const errors: string[] = [];
@@ -39,6 +100,7 @@ test("presents the slides listed in slides.md in bands without the removed secti
   await expect(page).toHaveTitle("GitHub Agentic Workflows Talk");
   await expect(page.locator(".slide")).toHaveCount(TOTAL);
   await expect(page.locator(".stage")).not.toContainText(/the crew|the story|akeso|security at (?:hyper)?scale/i);
+  await expect(page.locator(".stage")).not.toContainText(/\[object (?:SVG\w+Element|DocumentFragment)\]/);
 
   const headings = SLIDES.map(s => s.heading);
   for (const [index, heading] of headings.entries()) {
@@ -982,11 +1044,14 @@ test("lists every slide and reports the voice track in sync at runtime", async (
 
 test("counts the in-slide steps of every stepped slide for the toolbar step indicator", async ({ page }) => {
   await page.goto("/gh-aw/cracktro/");
-  const unsized = await page.evaluate(
-    ids => CracktroDeck.deck()!.slides.flatMap((s, i) => (s.onNext && !s.steps ? [ids[i]] : [])),
-    SLIDES.map(slide => slide.id)
+  const invalid = await page.evaluate(() =>
+    CracktroDeck.deck()!.slides.flatMap(slide => {
+      if (!slide.onNext) return [];
+      const steps = slide.steps?.();
+      return steps?.length === 2 && steps.every(Number.isFinite) ? [] : [slide.id];
+    })
   );
-  expect(unsized).toEqual([]);
+  expect(invalid).toEqual([]);
 });
 
 test("preserves step navigation on Nothing to steal with reduced motion", async ({ page }) => {
@@ -2176,7 +2241,7 @@ test.describe("reusable runtime", () => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
     await expect(heading(page)).toHaveText("Hello");
     const got = await page.evaluate(() => {
-      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const { aw } = (window as unknown as { CracktroDeck: typeof CracktroDeck }).CracktroDeck;
       const a = aw.pickEngine(),
         b = aw.pickEngine();
       const seq = Array.from({ length: 12 }, () => a());
@@ -2190,21 +2255,32 @@ test.describe("reusable runtime", () => {
       };
       const svg = aw.svg(
         { viewBox: "0 0 400 200", label: "Flow" },
-        aw.arrows("t") + aw.agent({ id: "a1", x: 60, y: 60, w: 200, engine: "claude" }) + aw.contributor({ x: 60, y: 150, w: 220 }) + aw.wire({ d: "M0 0H10", color: "b", prefix: "t" })
+        aw.arrows("t"),
+        aw.agent({ id: "a1", x: 60, y: 60, w: 200, engine: "claude" }),
+        aw.contributor({ x: 60, y: 150, w: 220 }),
+        aw.wire({ d: "M0 0H10", color: "b", prefix: "t" })
       );
       document.body.append(svg);
+      const badge = aw.badge({ x: 0, y: 0, r: 20, icon: "pr" });
+      const agent = aw.agent({ x: 50, y: 60, engine: "claude" });
+      const disc = aw.badge({ x: 50, y: 60, engine: "claude" });
+      const arrow = aw.arrow("z", "#fff", 6);
+      // @ts-expect-error exercise the runtime's unknown-icon guard
+      const unknownIcon = throws(() => aw.icon("nope", 0, 0, 24));
+      // @ts-expect-error exercise the runtime's mascot guard
+      const realPerson = throws(() => aw.developer({ x: 0, y: 0, avatar: "octocat" }));
       return {
         same: seq.join() === Array.from({ length: 12 }, () => b()).join(),
         known: seq.every(e => aw.engines.includes(e)),
         enginesMode: aw.enginesMode(),
         declared: [aw.pickEngine()("claude"), aw.pickEngine()()],
-        merge: aw.icon("merge", 0, 0, 32),
-        inheritFill: aw.icon("pr", 0, 0, 24, null),
-        badgeIsAgentDisc: aw.agent({ x: 50, y: 60, engine: "claude" }).includes(aw.badge({ x: 50, y: 60, engine: "claude" })),
-        badgeIcon: aw.badge({ x: 0, y: 0, r: 20, icon: "pr" }),
-        arrow: aw.arrow("z", "#fff", 6),
-        unknownIcon: throws(() => aw.icon("nope", 0, 0, 24)),
-        realPerson: throws(() => aw.developer({ x: 0, y: 0, avatar: "octocat" })),
+        merge: aw.icon("merge", 0, 0, 32).getAttribute("transform"),
+        inheritFill: aw.icon("pr", 0, 0, 24, null).hasAttribute("fill"),
+        badgeIsAgentDisc: [...disc.children].every((node, i) => node.isEqualNode(agent.children[i])),
+        badgeIcon: [...badge.querySelectorAll("[fill]")].map(node => node.getAttribute("fill")),
+        arrow: [arrow.id, arrow.getAttribute("markerWidth"), arrow.querySelector("path")?.getAttribute("fill")],
+        unknownIcon,
+        realPerson,
         role: svg.getAttribute("role"),
         label: svg.getAttribute("aria-label"),
         disc: svg.querySelector("#a1 circle")?.getAttribute("fill"),
@@ -2221,11 +2297,10 @@ test.describe("reusable runtime", () => {
     expect(got.enginesMode).toBe("workflow");
     expect(got.declared).toEqual(["claude", "copilot"]);
     expect(got.merge).toContain("scale(2)");
-    expect(got.inheritFill).not.toContain("fill=");
+    expect(got.inheritFill).toBe(false);
     expect(got.badgeIsAgentDisc).toBe(true);
-    expect(got.badgeIcon).toContain('fill="#8957e5"');
-    expect(got.badgeIcon).toContain('fill="#f0f6fc"');
-    expect(got.arrow).toMatch(/<marker id="z"[^>]*markerWidth="6"[^>]*>.*fill="#fff"/);
+    expect(got.badgeIcon).toEqual(expect.arrayContaining(["#8957e5", "#f0f6fc"]));
+    expect(got.arrow).toEqual(["z", "6", "#fff"]);
     expect(got.unknownIcon).toMatch(/unknown icon "nope"/);
     expect(got.realPerson).toMatch(/people are only the mascots mona, ducky/);
     expect(got).toMatchObject({ role: "img", label: "Flow", disc: "#d97757", pill: "Claude", avatar: "assets/avatars/ducky.jpg", clip: true, marker: "url(#tB)", taskOpacity: "0.45" });
@@ -2236,7 +2311,7 @@ test.describe("reusable runtime", () => {
     const { errors } = await open(page, "/gh-aw/cracktro/tiny.html");
     await expect(heading(page)).toHaveText("Hello");
     const got = await page.evaluate(() => {
-      const { aw } = (window as unknown as { CracktroDeck: { aw: Record<string, any> } }).CracktroDeck;
+      const { aw, s } = (window as unknown as { CracktroDeck: typeof CracktroDeck }).CracktroDeck;
       const svg = aw.svg(
         { viewBox: "0 0 800 300" },
         aw.lanes(
@@ -2245,19 +2320,19 @@ test.describe("reusable runtime", () => {
             [400, 800, "PEOPLE"],
           ],
           { id: "pL", width: 800, height: 300 }
-        ) +
-          aw.arrows("p") +
-          aw.edges(
-            [
-              ["e1", "M100 100H300", "p", ["opens", "PR"], 200, 80],
-              ["e2", "M300 100H600", "b", null],
-            ],
-            { prefix: "p" }
-          ) +
-          aw.agent({ id: "n0", x: 100, y: 100 }) +
-          aw.box({ id: "n1", x: 300, y: 100, icon: "pr" }) +
-          aw.maintainer({ id: "n2", x: 600, y: 100, w: 0 }) +
-          `<circle class="fm-dot" r="9"/>`
+        ),
+        aw.arrows("p"),
+        aw.edges(
+          [
+            ["e1", "M100 100H300", "p", ["opens", "PR"], 200, 80],
+            ["e2", "M300 100H600", "b", null],
+          ],
+          { prefix: "p" }
+        ),
+        aw.agent({ id: "n0", x: 100, y: 100 }),
+        aw.box({ id: "n1", x: 300, y: 100, icon: "pr" }),
+        aw.maintainer({ id: "n2", x: 600, y: 100, w: 0 }),
+        s("circle", { class: "fm-dot", r: 9 })
       );
       document.body.append(svg);
       const log: string[] = [];
@@ -2281,7 +2356,7 @@ test.describe("reusable runtime", () => {
       const dot = svg.querySelector(".fm-dot") as SVGElement;
       const at = (ms: number) => (flow.tick(1 + ms), { on: [...svg.querySelectorAll(".on")].map(e => e.id).join(), hot: [...svg.querySelectorAll(".hot")].map(e => e.id).join(), dot: dot.style.opacity });
       flow.reset();
-      const s = [at(0), at(500), at(950), at(1300), at(2000), at(2500), at(2700)];
+      const snapshots = [at(0), at(500), at(950), at(1300), at(2000), at(2500), at(2700)];
       const wrapped = at(flow.cycle + 10);
       const cues = aw.cues({ svg, pop: (k: number) => log.push(`fly ${k}`) });
       const { at: cue, flight } = cues.clear();
@@ -2306,7 +2381,7 @@ test.describe("reusable runtime", () => {
           1000
         ),
         cycle: flow.cycle,
-        s,
+        snapshots,
         wrapped,
         flying,
         landed: { hot: svg.querySelector("#e2")!.classList.contains("hot"), dot: dot.style.opacity },
@@ -2314,7 +2389,7 @@ test.describe("reusable runtime", () => {
       };
     });
     expect(got).toMatchObject({ lanes: "pL0:AGENTS,pL1:PEOPLE", dividers: 1, label: "opensPR", tspans: 2, unlabelled: false, marker: "url(#pB)", timeline: { at: [100, 1100], end: 1600 }, cycle: 3000 });
-    expect(got.s).toEqual([
+    expect(got.snapshots).toEqual([
       { on: "pL0,n0", hot: "", dot: "0" },
       { on: "pL0,n0", hot: "e1", dot: "1" },
       { on: "pL0,n0,n1", hot: "e1", dot: "1" },

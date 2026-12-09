@@ -97,6 +97,7 @@ cd docs && npx playwright test tests/talk.spec.ts
 ```
 
 - Screenshot after ~1.5 s (spike) and ~8 s (fuzzy). Check that the tallest hour count clears the band labels, that the minute legend clears the hour labels, and that the foot and caption do not collide.
+- Press Down for **Staggering cuts the queue**, a separate illustrative comparison (12 synthetic runs, four minutes each). Drag **Runner slots** or use its arrow keys to change capacity. Check the highlighted stop and queue message: at four slots, simultaneous arrivals peak at eight waiting and staggered arrivals do not queue; at three, both queue; at twelve, neither queues. Do not feed snapshot counts or observed cron times into this model.
 - Mona is the only person; no real names, issue or PR numbers, or URLs.
 - Stop the server afterwards.
 

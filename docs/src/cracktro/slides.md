@@ -2199,6 +2199,44 @@ ranked: 2026-12-06
 why: Anchor: hypothetical→measured morph with clear labels; title is a label and ~300 words crowd the All You Can Eat panel.
 fix: Hypothetical → measured morph recipe: split All You Can Eat to its own step and lead with the finding; title 'Daily schedules hash to their own off-peak minute, so runs never spike'.
 
+### Staggering cuts the queue {#runner-queue-simulation}
+
+#### Notes
+
+illustrative
+
+#### Summary
+
+An illustrative runner simulation compares simultaneous and staggered arrivals at the same runner capacity. Spreading the work can shorten the queue, but too few runner slots still cause a backlog.
+
+#### Keywords
+
+fuzzy schedules, runner queue, capacity, simulation, staggered arrivals
+
+#### Captions
+
+- Same jobs, same runners. Can changing the start times really clear the queue?
+- Yes. With four slots, staggered runs start right away. Try one fewer slot: now both schedules queue. Spreading starts helps, but it doesn’t add capacity.
+
+#### Visualization
+
+slide-type: data
+analytical-intent: comparison
+narrative-pattern: reveal
+techniques: line-chart
+composition: juxtaposed
+animation: none
+devices: direct-labels, predict-reveal
+
+#### Rank
+
+total: 90.9
+scores: thesis 3, arc 2, focus 3, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 657574cb487c
+rubric: 1
+ranked: 2026-12-09
+fix: Predict-and-reveal variant: prompt a three-slot prediction before the viewer changes capacity; title: At four slots, staggered jobs start right away.
+
 ### Week of daily runs {#week-of-daily-runs}
 
 #### Summary
