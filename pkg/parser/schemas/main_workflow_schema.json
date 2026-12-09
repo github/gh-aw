@@ -14894,7 +14894,7 @@
               "description": "For a literal router model value, specify at least one exact model name or gh-aw alias. Declare one list across the workflow and its imports. The engine's capabilities and models.allowed/blocked still apply."
             },
             "learning": {
-              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick, or true to enable live routing learning on eligible runs. Requires a routed main agent on Copilot, Claude or Codex. Set false to override an import or repository default without disabling routing.",
+              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick, or true to enable live routing learning on eligible runs. Requires a routed main agent on Copilot, Claude, Codex, or Pi. Set false to override an import or repository default without disabling routing.",
               "enum": ["observe", true, false]
             }
           }
