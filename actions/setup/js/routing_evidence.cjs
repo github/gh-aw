@@ -49,25 +49,31 @@ const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? P
  * Derive served request evidence for run summaries: the first served deviated primary pair (if any)
  * and whether at least one request was served as selected. Requires a matching usage requestId
  * so guard-rejected or unserved requests are never reported as the model that ran.
+ * A conflicting selected request prevents attributing the run to the selected pair.
  * @param {ReturnType<typeof routedRequests>} routes
  * @param {Record<string, any>[]} usage
  * @param {unknown} subAgentModels
  */
 function servedPrimaryEvidence(routes, usage, subAgentModels) {
   const served = new Map();
+  let selectedConflict = false;
   for (const record of usage) {
     const { requestId, status, purpose } = record;
     if (typeof requestId !== "string" || !requestId || purpose === CLASSIFIER_PURPOSE) continue;
     const route = routes.get(requestId);
-    if (!route) continue;
+    if (!route || route.purpose === CLASSIFIER_PURPOSE) continue;
+    const conflict = usageConflictsWithRequest(route, record);
+    if (route.routed === "as_selected" && conflict) selectedConflict = true;
     const successful = typeof status !== "number" || (status >= 200 && status < 300);
-    served.set(requestId, served.get(requestId) !== false && successful && !usageConflictsWithRequest(route, record));
+    served.set(requestId, served.get(requestId) !== false && successful && !conflict);
   }
   let servedSelected = false;
   /** @type {string | null} */
   let actualPair = null;
   for (const [id, r] of routes) {
-    if (!r || !served.get(id) || r.purpose === CLASSIFIER_PURPOSE) continue;
+    if (!r || r.purpose === CLASSIFIER_PURPOSE) continue;
+    if (r.routed === "as_selected" && hasModelFallback(r)) selectedConflict = true;
+    if (!served.get(id)) continue;
     if (r.error_source === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
     if (r.routed === "as_selected") {
       servedSelected = true;
@@ -76,7 +82,7 @@ function servedPrimaryEvidence(routes, usage, subAgentModels) {
       actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requested_model}@${effort}` : `${r.requested_model}@${effort}`;
     }
   }
-  return { actualPair, servedSelected };
+  return { actualPair, servedSelected: servedSelected && !selectedConflict };
 }
 
 /** @param {unknown[]} events */

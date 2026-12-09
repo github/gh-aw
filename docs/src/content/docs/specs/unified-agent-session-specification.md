@@ -1444,6 +1444,8 @@ model fallback (`model_fallback` / `modelFallback`) on either its
 disagree on `provider`; requested and echoed response model names are not
 string-compared because upstream providers may normalize equivalent identifiers
 differently, including dot-versus-hyphen forms.
+Such a conflict also prevents the routing receipt summary from identifying the
+selected pair as served, even if another request has clean selected-pair evidence.
 A `routed: deviated` request matching no declared sub-agent is a pair mismatch.
 A deviation matching a declaration that also matches the selected model is
 unattributed: it could be effort drift on the same model or model drift within

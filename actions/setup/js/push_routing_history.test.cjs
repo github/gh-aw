@@ -2166,6 +2166,13 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(overlappingSummary([selection, { ...request, data: { ...request.data, modelFallback: { model: "model-b", reason: "model_not_supported" } } }, usage, receipt, verdict])).toContain("actual: unknown");
     expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, provider: "anthropic", status: 200 } }])).toContain("actual: unknown");
 
+    const secondRequest = { ...request, data: { ...request.data, requestId: "r2" } };
+    const secondUsage = { ...usage, data: { ...usage.data, requestId: "r2" } };
+    expect(overlappingSummary(events, [secondRequest, secondUsage])).toContain("actual: `github-copilot/model-a@high`");
+    expect(overlappingSummary(events, [{ ...secondRequest, data: { ...secondRequest.data, modelFallback: {} } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [secondRequest, { ...secondUsage, data: { ...secondUsage.data, modelFallback: {} } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [secondRequest, { ...secondUsage, data: { ...secondUsage.data, provider: "anthropic" } }])).toContain("actual: unknown");
+
     // Rejects spoofed receipt from agent-writable sandbox/firewall-audit-logs and displays actual pair & bill on pair_mismatch with empty costs.
     const mismatchEvents = [
       { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
