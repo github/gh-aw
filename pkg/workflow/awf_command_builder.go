@@ -143,6 +143,9 @@ func BuildAWFCommand(config AWFCommandConfig) string {
 func buildAWFCommandConfigSetup(config AWFCommandConfig) (string, error) {
 	awfConfigJSON, err := BuildAWFConfigJSON(config)
 	if err != nil {
+		if shouldEmitRoutingLearningSummaryFile(config.WorkflowData) {
+			return "", fmt.Errorf("routing learning requires an AWF config: %w", err)
+		}
 		if enclavesEnabled(config.WorkflowData) || len(connectorAzureReaderSecrets(config.WorkflowData)) > 0 {
 			return "", err
 		}

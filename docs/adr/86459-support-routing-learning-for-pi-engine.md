@@ -28,7 +28,7 @@ Add `pi` to the engines eligible for routing learning and keep all other eligibi
 1. `routingLearningIneligibility` accepts `constants.PiEngine` with Copilot, Claude, and Codex. The unsupported-engine message and the `applyRoutingLearning` validation hint list Pi.
 2. Pi history is recorded under the engine scope (for example `pi/cost/shared`) with the existing `v: 3` history state, `v: 2` firewall summary and selection receipt, and the existing `gh aw routing status` and `gh aw routing reset` commands. No new state format is added.
 3. `buildPiExecutionEnv` uses the shared `applyEngineAndAgentEnv` helper instead of its inline engine and agent env merge. The Playwright browser path is set later in Pi's setup but still before both user env maps, preserving their precedence. The trusted pre-run summary path is bound after the merge, so user entries (including case-insensitive variants) cannot shadow or duplicate it.
-4. The compiled agent step runs `unset GH_AW_ROUTING_SUMMARY_FILE` right after `patch_awf_routing_summary.cjs` writes the host AWF config. This keeps `--env-all` from forwarding the host-only path into the sandbox guest.
+4. The compiled agent step runs `unset GH_AW_ROUTING_SUMMARY_FILE` right after `patch_awf_routing_summary.cjs` writes the host AWF config. This keeps `--env-all` from forwarding the host-only path into the sandbox guest. If the compiler cannot build the config for a run that would receive this path, the agent step fails instead of starting AWF without it.
 5. Reference documentation (`adaptive-routing.md`) lists Pi with Copilot, Claude, and Codex.
 
 ## Alternatives Considered

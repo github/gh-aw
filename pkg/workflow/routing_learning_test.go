@@ -946,6 +946,21 @@ func TestRoutingLearningGenerationHashExcludesTierAndLearning(t *testing.T) {
 	}
 }
 
+func TestRoutingLearningRequiresAWFConfig(t *testing.T) {
+	compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: true\n"), "", nil)
+	require.NoError(t, compiled.err)
+	require.True(t, shouldEmitRoutingLearningSummaryFile(compiled.data))
+
+	compiled.data.EngineConfig.FallbackModels = []string{"gpt-5.4"}
+	_, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
+	require.ErrorContains(t, err, "routing learning requires an AWF config")
+
+	compiled.data.RoutingLearningMode = ""
+	setup, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
+	require.NoError(t, err)
+	require.Empty(t, setup)
+}
+
 func TestRoutingLearningPiEngine(t *testing.T) {
 	piSource := func(engineBlock, extra string) string {
 		return "---\non: workflow_dispatch\npermissions:\n  contents: read\n" + engineBlock + extra + "---\nTriage the newest issue.\n"
