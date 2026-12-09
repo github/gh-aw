@@ -58,11 +58,16 @@ function claudeFailureEvidence(output) {
     if (record.type === "assistant") {
       if (record.is_api_error_message !== true && record.error == null) continue;
     } else if (record.type === "system" && record.error == null) continue;
-    else if (record.type !== "result" && record.type !== "system" && record.error == null) continue;
+    else if (record.type === "stream_event") {
+      if (record.error == null && record.event?.type !== "error") continue;
+    } else if (record.type !== "result" && record.type !== "system" && record.error == null) continue;
     if (record.type === "result") {
       const { result, permission_denials, ...metadata } = record;
       if (record.is_error === true) metadata.result = result;
       lines.push(JSON.stringify(metadata));
+    } else if (record.type === "stream_event" && record.error == null && record.event?.type === "error") {
+      // Unwrap stream_event errors so nativeResponseDiagnostic() and HTML error classifiers recognize them.
+      lines.push(JSON.stringify(record.event));
     } else {
       lines.push(line);
     }

@@ -60,6 +60,7 @@ describe("normalizeHarnessRetryRecord", () => {
     "unsupported_model_tools",
     "invalid_request",
     "startup_error",
+    "agent_time_limit_exceeded",
   ])("accepts producer failure class %s", reason => {
     expect(normalizeHarnessRetryRecord(retryRecord(1, [reason]))?.attemptResults[0].failureClasses).toEqual([reason]);
     expect(normalizeHarnessAttemptData({ attempt: 1, exitCode: 1, failureClasses: [], reason })?.reason).toBe(reason);
