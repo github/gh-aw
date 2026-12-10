@@ -40,13 +40,74 @@ func defaultReportIncompleteCreateIssue(config *SafeOutputsConfig) string {
 	return "true"
 }
 
+// hasConfiguredNonBuiltinSafeOutputFields reports whether any non-builtin
+// safe output pointer field is set. It is the single field list shared by
+// hasAnySafeOutputEnabled and hasNonBuiltinSafeOutputsEnabled. It uses direct
+// nil checks instead of reflection for performance.
+//
+// NOTE: keep this function in sync with safeOutputFieldMapping above when
+// adding new safe output types. Builtin types (noop, missing-data,
+// missing-tool, report-incomplete, request-continuation) are intentionally
+// excluded and handled by hasAnySafeOutputEnabled.
+func hasConfiguredNonBuiltinSafeOutputFields(safeOutputs *SafeOutputsConfig) bool { //nolint:largefunc // Existing explicit checks avoid reflection on the compilation hot path.
+	return safeOutputs.CreateIssues != nil ||
+		safeOutputs.CreateIssueArtifact != nil ||
+		safeOutputs.CreateSecurityAdvisory != nil ||
+		safeOutputs.AddSecurityAdvisoryComment != nil ||
+		safeOutputs.CreateAgentSessions != nil ||
+		safeOutputs.CreateDiscussions != nil ||
+		safeOutputs.UpdateDiscussions != nil ||
+		safeOutputs.CloseDiscussions != nil ||
+		safeOutputs.CloseIssues != nil ||
+		safeOutputs.ClosePullRequests != nil ||
+		safeOutputs.MarkPullRequestAsReadyForReview != nil ||
+		safeOutputs.ApproveWorkflowRun != nil ||
+		safeOutputs.DismissPullRequestReview != nil ||
+		safeOutputs.AddComments != nil ||
+		safeOutputs.CreatePullRequests != nil ||
+		safeOutputs.CreatePullRequestReviewComments != nil ||
+		safeOutputs.SubmitPullRequestReview != nil ||
+		safeOutputs.ReplyToPullRequestReviewComment != nil ||
+		safeOutputs.ResolvePullRequestReviewThread != nil ||
+		safeOutputs.CreateCodeScanningAlerts != nil ||
+		safeOutputs.AutofixCodeScanningAlert != nil ||
+		safeOutputs.CreateCheckRun != nil ||
+		safeOutputs.AddLabels != nil ||
+		safeOutputs.RemoveLabels != nil ||
+		safeOutputs.ReplaceLabel != nil ||
+		safeOutputs.AddReviewer != nil ||
+		safeOutputs.AssignMilestone != nil ||
+		safeOutputs.AssignToAgent != nil ||
+		safeOutputs.AssignToUser != nil ||
+		safeOutputs.UnassignFromUser != nil ||
+		safeOutputs.UpdateIssues != nil ||
+		safeOutputs.UpdatePullRequests != nil ||
+		safeOutputs.MergePullRequest != nil ||
+		safeOutputs.PushToPullRequestBranch != nil ||
+		safeOutputs.UploadAssets != nil ||
+		safeOutputs.UploadArtifact != nil ||
+		safeOutputs.UploadCodeCoverage != nil ||
+		safeOutputs.UpdateRelease != nil ||
+		safeOutputs.UpdateProjects != nil ||
+		safeOutputs.CreateProjects != nil ||
+		safeOutputs.CreateProjectStatusUpdates != nil ||
+		safeOutputs.LinkSubIssue != nil ||
+		safeOutputs.HideComment != nil ||
+		safeOutputs.DispatchWorkflow != nil ||
+		safeOutputs.DispatchRepository != nil ||
+		safeOutputs.CallWorkflow != nil ||
+		safeOutputs.SetIssueStatus != nil ||
+		safeOutputs.SetIssueType != nil ||
+		safeOutputs.SetIssueField != nil
+}
+
 // hasAnySafeOutputEnabled reports whether any safe output field is non-nil.
 // It uses direct struct-field nil checks instead of reflection for performance;
 // this function is called on every compilation and is on the hot path.
 //
 // NOTE: keep this function in sync with safeOutputFieldMapping above and
-// hasNonBuiltinSafeOutputsEnabled below when adding new safe output types.
-func hasAnySafeOutputEnabled(safeOutputs *SafeOutputsConfig) bool { //nolint:largefunc // Existing explicit checks avoid reflection on the compilation hot path.
+// hasConfiguredNonBuiltinSafeOutputFields when adding new safe output types.
+func hasAnySafeOutputEnabled(safeOutputs *SafeOutputsConfig) bool {
 	if safeOutputs == nil {
 		return false
 	}
@@ -56,69 +117,21 @@ func hasAnySafeOutputEnabled(safeOutputs *SafeOutputsConfig) bool { //nolint:lar
 		return true
 	}
 
-	// Direct nil checks — no reflection, no heap allocation.
-	return safeOutputs.CreateIssues != nil ||
-		safeOutputs.CreateIssueArtifact != nil ||
-		safeOutputs.CreateSecurityAdvisory != nil ||
-		safeOutputs.AddSecurityAdvisoryComment != nil ||
-		safeOutputs.CreateAgentSessions != nil ||
-		safeOutputs.CreateDiscussions != nil ||
-		safeOutputs.UpdateDiscussions != nil ||
-		safeOutputs.CloseDiscussions != nil ||
-		safeOutputs.CloseIssues != nil ||
-		safeOutputs.ClosePullRequests != nil ||
-		safeOutputs.MarkPullRequestAsReadyForReview != nil ||
-		safeOutputs.ApproveWorkflowRun != nil ||
-		safeOutputs.DismissPullRequestReview != nil ||
-		safeOutputs.AddComments != nil ||
-		safeOutputs.CreatePullRequests != nil ||
-		safeOutputs.CreatePullRequestReviewComments != nil ||
-		safeOutputs.SubmitPullRequestReview != nil ||
-		safeOutputs.ReplyToPullRequestReviewComment != nil ||
-		safeOutputs.ResolvePullRequestReviewThread != nil ||
-		safeOutputs.CreateCodeScanningAlerts != nil ||
-		safeOutputs.AutofixCodeScanningAlert != nil ||
-		safeOutputs.CreateCheckRun != nil ||
-		safeOutputs.AddLabels != nil ||
-		safeOutputs.RemoveLabels != nil ||
-		safeOutputs.ReplaceLabel != nil ||
-		safeOutputs.AddReviewer != nil ||
-		safeOutputs.AssignMilestone != nil ||
-		safeOutputs.AssignToAgent != nil ||
-		safeOutputs.AssignToUser != nil ||
-		safeOutputs.UnassignFromUser != nil ||
-		safeOutputs.UpdateIssues != nil ||
-		safeOutputs.UpdatePullRequests != nil ||
-		safeOutputs.MergePullRequest != nil ||
-		safeOutputs.PushToPullRequestBranch != nil ||
-		safeOutputs.UploadAssets != nil ||
-		safeOutputs.UploadArtifact != nil ||
-		safeOutputs.UploadCodeCoverage != nil ||
-		safeOutputs.UpdateRelease != nil ||
-		safeOutputs.UpdateProjects != nil ||
-		safeOutputs.CreateProjects != nil ||
-		safeOutputs.CreateProjectStatusUpdates != nil ||
-		safeOutputs.LinkSubIssue != nil ||
-		safeOutputs.HideComment != nil ||
-		safeOutputs.DispatchWorkflow != nil ||
-		safeOutputs.DispatchRepository != nil ||
-		safeOutputs.CallWorkflow != nil ||
+	return hasConfiguredNonBuiltinSafeOutputFields(safeOutputs) ||
 		safeOutputs.MissingTool != nil ||
 		safeOutputs.MissingData != nil ||
 		safeOutputs.ReportIncomplete != nil ||
 		safeOutputs.RequestContinuation != nil ||
-		safeOutputs.SetIssueStatus != nil ||
-		safeOutputs.SetIssueType != nil ||
-		safeOutputs.SetIssueField != nil ||
 		safeOutputs.NoOp != nil
 }
 
+// hasNonBuiltinSafeOutputsEnabled reports whether any non-builtin safe output is enabled.
 // The builtin types (noop, missing-data, missing-tool) are excluded from this check
 // because they are always auto-enabled and do not represent a meaningful output action.
 //
 // NOTE: keep this function in sync with safeOutputFieldMapping above and
-// hasAnySafeOutputEnabled above when adding new safe output types.
-func hasNonBuiltinSafeOutputsEnabled(safeOutputs *SafeOutputsConfig) bool { //nolint:largefunc // Existing explicit checks avoid reflection on the compilation hot path.
+// hasConfiguredNonBuiltinSafeOutputFields when adding new safe output types.
+func hasNonBuiltinSafeOutputsEnabled(safeOutputs *SafeOutputsConfig) bool {
 	if safeOutputs == nil {
 		return false
 	}
@@ -128,56 +141,7 @@ func hasNonBuiltinSafeOutputsEnabled(safeOutputs *SafeOutputsConfig) bool { //no
 		return true
 	}
 
-	// Direct nil checks for non-builtin pointer fields.
-	return safeOutputs.CreateIssues != nil ||
-		safeOutputs.CreateIssueArtifact != nil ||
-		safeOutputs.CreateSecurityAdvisory != nil ||
-		safeOutputs.AddSecurityAdvisoryComment != nil ||
-		safeOutputs.CreateAgentSessions != nil ||
-		safeOutputs.CreateDiscussions != nil ||
-		safeOutputs.UpdateDiscussions != nil ||
-		safeOutputs.CloseDiscussions != nil ||
-		safeOutputs.CloseIssues != nil ||
-		safeOutputs.ClosePullRequests != nil ||
-		safeOutputs.MarkPullRequestAsReadyForReview != nil ||
-		safeOutputs.ApproveWorkflowRun != nil ||
-		safeOutputs.DismissPullRequestReview != nil ||
-		safeOutputs.AddComments != nil ||
-		safeOutputs.CreatePullRequests != nil ||
-		safeOutputs.CreatePullRequestReviewComments != nil ||
-		safeOutputs.SubmitPullRequestReview != nil ||
-		safeOutputs.ReplyToPullRequestReviewComment != nil ||
-		safeOutputs.ResolvePullRequestReviewThread != nil ||
-		safeOutputs.CreateCodeScanningAlerts != nil ||
-		safeOutputs.AutofixCodeScanningAlert != nil ||
-		safeOutputs.CreateCheckRun != nil ||
-		safeOutputs.AddLabels != nil ||
-		safeOutputs.RemoveLabels != nil ||
-		safeOutputs.ReplaceLabel != nil ||
-		safeOutputs.AddReviewer != nil ||
-		safeOutputs.AssignMilestone != nil ||
-		safeOutputs.AssignToAgent != nil ||
-		safeOutputs.AssignToUser != nil ||
-		safeOutputs.UnassignFromUser != nil ||
-		safeOutputs.UpdateIssues != nil ||
-		safeOutputs.UpdatePullRequests != nil ||
-		safeOutputs.MergePullRequest != nil ||
-		safeOutputs.PushToPullRequestBranch != nil ||
-		safeOutputs.UploadAssets != nil ||
-		safeOutputs.UploadArtifact != nil ||
-		safeOutputs.UploadCodeCoverage != nil ||
-		safeOutputs.UpdateRelease != nil ||
-		safeOutputs.UpdateProjects != nil ||
-		safeOutputs.CreateProjects != nil ||
-		safeOutputs.CreateProjectStatusUpdates != nil ||
-		safeOutputs.LinkSubIssue != nil ||
-		safeOutputs.HideComment != nil ||
-		safeOutputs.DispatchWorkflow != nil ||
-		safeOutputs.DispatchRepository != nil ||
-		safeOutputs.CallWorkflow != nil ||
-		safeOutputs.SetIssueStatus != nil ||
-		safeOutputs.SetIssueType != nil ||
-		safeOutputs.SetIssueField != nil || // non-builtin safe output field
+	return hasConfiguredNonBuiltinSafeOutputFields(safeOutputs) ||
 		isRoutedRequestContinuation(safeOutputs) // a routed continuation hands off work
 }
 
