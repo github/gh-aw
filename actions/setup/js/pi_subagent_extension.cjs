@@ -15,6 +15,10 @@ const { resolvePiExecutable } = require("./pi_runtime.cjs");
 const { piChildContextBoundary } = require("./pi_context.cjs");
 const maxPendingRecordLength = 16 * 1024 * 1024; // UTF-16 code units, including the record terminator.
 
+function usesLazyNativeSkills() {
+  return process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy" && process.env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION;
+}
+
 function getErrorCode(error) {
   if (!error || typeof error !== "object" || !("code" in error)) return "";
   return typeof error.code === "string" ? error.code : "";
@@ -23,19 +27,21 @@ function getErrorCode(error) {
 /** @param {any} agent @param {string} promptPath */
 function subagentArgs(agent, promptPath) {
   let inherited;
+  let lazyArgs;
   try {
     inherited = JSON.parse(process.env.GH_AW_PI_SUBAGENT_ARGS || '["--print","--mode","json","--no-session","--no-approve"]');
+    lazyArgs = usesLazyNativeSkills() ? JSON.parse(process.env.GH_AW_PI_LAZY_SUBAGENT_ARGS || "[]") : [];
   } catch (error) {
     throw new Error("Cannot parse Pi sub-agent arguments", { cause: error });
   }
-  if (!Array.isArray(inherited) || inherited.some(arg => typeof arg !== "string")) throw new Error("Invalid Pi sub-agent arguments");
-  const args = [...inherited, ...readWorkflowSkillArgs(), "--no-extensions", "--model", agent.model];
+  if (!Array.isArray(inherited) || !Array.isArray(lazyArgs) || [...inherited, ...lazyArgs].some(arg => typeof arg !== "string")) throw new Error("Invalid Pi sub-agent arguments");
+  const args = [...inherited, ...lazyArgs, ...readWorkflowSkillArgs(), "--no-extensions", "--model", agent.model];
   const actionsDir = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw/actions") : __dirname;
   for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs"]) args.push("--extension", path.join(actionsDir, file));
   for (const builtin of ["mcp", "codemode", "tool-search"]) args.push("--extension", `builtin:${builtin}`);
   if (agent.tools) args.push("--tools", agent.tools.join(","));
   if (agent.thinking) args.push("--thinking", agent.thinking);
-  if (process.env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION) args.push("--append-system-prompt", path.join(FILE_RUNTIME_DIR, "system-prompt.md"));
+  if (usesLazyNativeSkills()) args.push("--append-system-prompt", path.join(FILE_RUNTIME_DIR, "system-prompt.md"));
   args.push("--append-system-prompt", promptPath);
   return args;
 }
@@ -66,7 +72,7 @@ async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executabl
   try {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-pi-subagent-"));
     const promptPath = path.join(dir, "system.txt");
-    const systemPath = process.env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION ? undefined : process.env.GH_AW_PI_SYSTEM_PROMPT;
+    const systemPath = usesLazyNativeSkills() ? undefined : process.env.GH_AW_PI_SYSTEM_PROMPT;
     const system = systemPath ? fs.readFileSync(systemPath, "utf8") + "\n\n" : "";
     const delegationScope =
       "You are a delegated sub-agent, not the workflow's main agent. Complete only the delegated task and return your answer to the parent, following the declared agent's output format exactly. " +

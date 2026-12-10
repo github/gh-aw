@@ -20,7 +20,6 @@ features:
 ```yaml wrap
 engine:
   id: pi
-  bare: true
 features:
   system-prompt: ${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}
 ```
@@ -30,7 +29,7 @@ With this expression, set `AW_SYSTEM_PROMPT_MODE` to `lazy` for experimental run
 Lazy mode is experimental and requires:
 
 - Standard Docker AWF settings and XPIA enabled.
-- **Pi:** the pinned managed CLI, with no custom setup, engine extensions, or external skills. For an expression that can resolve to `lazy`, set `engine.bare: true`.
+- **Pi:** the pinned managed CLI, with no custom setup, engine extensions, or external skills.
 - **Copilot, Claude, and Codex:** the managed default engine version, with file-reading tools enabled. Existing setup and imports are kept.
 
 Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Compilation rejects literal `lazy` for an incompatible Pi workflow. If an expression resolves to `lazy` without verified isolation, setup stops rather than falling back to eager mode. Workflows that omit the feature keep the legacy eager assembly path.
@@ -39,7 +38,7 @@ Lazy mode supports inline `## agent:` and `## skill:` blocks, including those fr
 
 ### Pi native skills in lazy mode
 
-For Pi, literal `lazy` keeps native skill discovery by default:
+Pi discovers native skills in both eager and lazy mode, including when an expression selects the mode. Set `engine.bare: true` to disable native skill discovery. For example:
 
 ```yaml wrap
 engine:
@@ -48,7 +47,7 @@ features:
   system-prompt: lazy
 ```
 
-Pi keeps its normal skill discovery under `--no-approve`, so this does not grant trust to project `.pi` or `.agents` resources. Context files, prompt templates, themes, and ambient executable extensions stay disabled in both the main agent and delegated agents. AW instructions use verified absolute paths rather than Pi skill names. An ordinary skill with the same name cannot replace the AW file at its routing path. Set `engine.bare: true` to disable native skill discovery.
+Pi keeps its normal skill discovery under `--no-approve`, so this does not grant trust to project `.pi` or `.agents` resources. In lazy mode, context files, prompt templates, themes, and ambient executable extensions stay disabled in both the main agent and delegated agents. AW instructions use verified absolute paths rather than Pi skill names. An ordinary skill with the same name cannot replace the AW file at its routing path.
 
 ### Rendering and isolation
 

@@ -86,8 +86,8 @@ func systemPromptIsolation(data *WorkflowData) string {
 func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 	engine := data.EngineConfig
 	switch {
-	case !engine.Bare && systemPromptMode(data) != "lazy":
-		return "requires literal features.system-prompt: lazy or engine.bare: true"
+	case !engine.Bare && systemPromptMode(data) != "lazy" && !isExpression(systemPromptMode(data)):
+		return "requires a lazy system prompt selection"
 	case engine.IsInlineDefinition || engine.Command != "" || engine.Config != "" || engine.Driver != "" || engine.Durable != nil ||
 		(engine.Version != "" && engine.Version != string(constants.DefaultPiVersion)) ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0:

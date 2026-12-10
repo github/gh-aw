@@ -158,7 +158,7 @@ stub_node() {
 
 func TestPiNativeSkillsSystemPromptLaunch(t *testing.T) {
 	data := &WorkflowData{
-		Features:           map[string]any{systemPromptFeature: "lazy"},
+		Features:           map[string]any{systemPromptFeature: "${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}"},
 		EngineConfig:       &EngineConfig{ID: "pi"},
 		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
@@ -169,11 +169,14 @@ func TestPiNativeSkillsSystemPromptLaunch(t *testing.T) {
 mkdir() { :; }
 cat() { :; }
 tee() { command cat; }
-stub_node() { printf '%s\n' --skill /trusted/workflow/SKILL.md; }
+stub_node() {
+    if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then printf '%s\n' --skill /trusted/workflow/SKILL.md; fi
+}
 stub_pi() {
     while [ "$#" -gt 1 ]; do
         case "$1" in
             --no-skills) return 99 ;;
+            --no-extensions) printf '%s\n' "$1" ;;
             --system-prompt|--append-system-prompt|--skill)
                 printf '%s=<%s>\n' "$1" "$2"; shift ;;
         esac
@@ -181,18 +184,23 @@ stub_pi() {
     done
 }
 `
-	for _, mode := range []string{"eager", "lazy"} {
+	for _, mode := range []string{"eager", "lazy", "invalid"} {
 		t.Run(mode, func(t *testing.T) {
 			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-o", "pipefail", "-c", stubs+script)
-			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GITHUB_WORKSPACE=.", "RUNNER_TEMP=/runner", "GH_AW_NODE_BIN=/bin/bash", "GH_AW_SYSTEM_PROMPT_MODE=" + mode}
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GITHUB_WORKSPACE=.", "RUNNER_TEMP=/runner", "GH_AW_NODE_BIN=/bin/bash", "GH_AW_SYSTEM_PROMPT_MODE=" + mode, "GH_AW_PI_SYSTEM_PROMPT=/tmp/gh-aw/aw-prompts/system.txt"}
 			output, err := cmd.CombinedOutput()
 			if mode == "eager" {
+				require.NoError(t, err, "%s", output)
+				assert.Equal(t, "--append-system-prompt=</tmp/gh-aw/aw-prompts/system.txt>\n", string(output))
+				return
+			}
+			if mode == "invalid" {
 				require.Error(t, err)
-				assert.Equal(t, "Missing validated lazy system prompt mode in sandbox\n", string(output))
+				assert.Equal(t, "Missing validated system prompt mode in sandbox\n", string(output))
 				return
 			}
 			require.NoError(t, err, "%s", output)
-			assert.Equal(t, "--system-prompt=<>\n--skill=</trusted/workflow/SKILL.md>\n--append-system-prompt=</gh-aw-runtime/trusted-system-prompt/system-prompt.md>\n", string(output))
+			assert.Equal(t, "--no-extensions\n--system-prompt=<>\n--skill=</trusted/workflow/SKILL.md>\n--append-system-prompt=</gh-aw-runtime/trusted-system-prompt/system-prompt.md>\n", string(output))
 		})
 	}
 }

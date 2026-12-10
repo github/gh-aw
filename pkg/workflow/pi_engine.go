@@ -407,13 +407,17 @@ func (e *PiEngine) buildPiArgs(workflowData *WorkflowData) []string {
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Bare {
 		piArgs = append(piArgs, "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-extensions", "--no-themes")
 	} else if systemPromptMode(workflowData) == "lazy" && systemPromptIsolation(workflowData) == piLazyNativeSkillsIsolation {
-		// An explicit empty base prompt selects Pi's default instead of a discovered SYSTEM.md.
-		piArgs = append(piArgs, "--no-context-files", "--no-prompt-templates", "--no-extensions", "--no-themes", "--system-prompt", "")
+		piArgs = append(piArgs, piLazyNativeSkillArgs()...)
 	}
 	if workflowData.EngineConfig != nil {
 		piArgs = append(piArgs, filterPiArgs(workflowData.EngineConfig.Args, modelRouting)...)
 	}
 	return piArgs
+}
+
+func piLazyNativeSkillArgs() []string {
+	// An explicit empty base prompt selects Pi's default instead of a discovered SYSTEM.md.
+	return []string{"--no-context-files", "--no-prompt-templates", "--no-extensions", "--no-themes", "--system-prompt", ""}
 }
 
 // piWorkflowSkillArgs expands the verified lazy list or the legacy bare-mode list.
@@ -539,6 +543,7 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 	var piCommand string
 	configuredPrompt := systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData)
 	nativeSkills := configuredPrompt && systemPromptIsolation(workflowData) == piLazyNativeSkillsIsolation
+	dynamicNativeSkills := nativeSkills && isExpression(systemPromptMode(workflowData))
 	if driverConfigured {
 		piCommand = buildPiDriverCommand(workflowData.EngineConfig.Driver)
 		if piModelsJSONSetup != "" && !isModelRoutingEnabled(workflowData) && piModelRequiresRuntimeResolution(workflowData) {
@@ -572,28 +577,38 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 		}
 		systemPromptPath := "/tmp/gh-aw/aw-prompts/system.txt"
 		systemPromptSetup := ""
+		nativeSkillArgs := ""
 		if configuredPrompt {
 			systemPromptSetup = `if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then export GH_AW_PI_SYSTEM_PROMPT="${RUNNER_TEMP}/gh-aw/trusted-system-prompt/system-prompt.md"; fi && `
 			if nativeSkills {
 				systemPromptSetup = `export GH_AW_PI_SYSTEM_PROMPT="/gh-aw-runtime/trusted-system-prompt/system-prompt.md" && `
+				if dynamicNativeSkills {
+					systemPromptSetup = `GH_AW_PI_NATIVE_SKILL_ARGS=(); if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then ` + systemPromptSetup +
+						`GH_AW_PI_NATIVE_SKILL_ARGS=(` + shellJoinArgs(piLazyNativeSkillArgs()) + `); fi && `
+					nativeSkillArgs = ` "${GH_AW_PI_NATIVE_SKILL_ARGS[@]}"`
+				}
 			}
 			systemPromptPath = `"$GH_AW_PI_SYSTEM_PROMPT"`
 		}
 		piCommand = fmt.Sprintf(
 			`%scat /tmp/gh-aw/aw-prompts/user.txt | %s%s %s%s%s --append-system-prompt %s --extension "${RUNNER_TEMP}/gh-aw/actions/pi_provider.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_steering_extension.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_tool_policy.cjs" --extension "${RUNNER_TEMP}/gh-aw/actions/pi_subagent_extension.cjs" --extension builtin:mcp --extension builtin:codemode --extension builtin:tool-search%s 2>&1 | tee %s`,
-			systemPromptSetup, routingEnv, commandName, shellJoinArgs(beforeDash), piWorkflowSkillArgs(workflowData), modelArg, systemPromptPath, trailingArgs, PiStreamingLogFile)
+			systemPromptSetup, routingEnv, commandName, shellJoinArgs(beforeDash)+nativeSkillArgs, piWorkflowSkillArgs(workflowData), modelArg, systemPromptPath, trailingArgs, PiStreamingLogFile)
 	}
 	if !driverConfigured && piSessionSettings(workflowData).Export {
 		piCommand += fmt.Sprintf(` && (export GH_AW_AGENT_OUTPUT="%s" && %s "%s/pi_session_export.cjs")`, PiStreamingLogFile, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
 	}
 	piRuntimeCommand := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
-	if nativeSkills {
+	if nativeSkills && !dynamicNativeSkills {
 		piRuntimeCommand = `[ "${GH_AW_SYSTEM_PROMPT_MODE:-}" = lazy ] || { printf '%s\n' 'Missing validated lazy system prompt mode in sandbox' >&2; exit 1; }; ` +
 			`GH_AW_PI_WORKFLOW_SKILL_ARGS=$( ` + piRuntimeCommand + ` ) || exit $?`
 	} else if configuredPrompt {
+		eagerSkillArgs := `$(cat ` + path.Join(constants.TmpPiAgentDir, piWorkflowSkillArgsFile) + ` 2>/dev/null) || true`
+		if dynamicNativeSkills {
+			eagerSkillArgs = "''"
+		}
 		piRuntimeCommand = `case "${GH_AW_SYSTEM_PROMPT_MODE:-}" in ` +
 			`lazy) GH_AW_PI_WORKFLOW_SKILL_ARGS=$( ` + piRuntimeCommand + ` ) || exit $? ;; ` +
-			`eager) ( ` + piRuntimeCommand + ` ) || exit $?; GH_AW_PI_WORKFLOW_SKILL_ARGS=$(cat ` + path.Join(constants.TmpPiAgentDir, piWorkflowSkillArgsFile) + ` 2>/dev/null) || true ;; ` +
+			`eager) ( ` + piRuntimeCommand + ` ) || exit $?; GH_AW_PI_WORKFLOW_SKILL_ARGS=` + eagerSkillArgs + ` ;; ` +
 			`*) printf '%s\n' 'Missing validated system prompt mode in sandbox' >&2; exit 1;; esac`
 	}
 	if piModelsJSONSetup != "" {

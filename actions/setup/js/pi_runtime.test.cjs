@@ -150,6 +150,15 @@ describe("Pi runtime configuration", () => {
         const args = subagentArgs({ model: "fixture" }, "/task.txt");
         expect(args.slice(-2)).toEqual(["--append-system-prompt", "/task.txt"]);
         expect(args.filter(arg => arg.endsWith("/system-prompt.md"))).toEqual(fileRoutes ? [`${FILE_RUNTIME_DIR}/system-prompt.md`] : []);
+        if (fileRoutes) {
+          vi.stubEnv("GH_AW_PI_LAZY_SUBAGENT_ARGS", '["--no-context-files","--system-prompt",""]');
+          expect(subagentArgs({ model: "fixture" }, "/task.txt")).toEqual(expect.arrayContaining(["--no-context-files", "--system-prompt", ""]));
+          vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "eager");
+          const eagerArgs = subagentArgs({ model: "fixture" }, "/task.txt");
+          expect(eagerArgs).not.toContain("--system-prompt");
+          expect(eagerArgs).not.toContain(`${FILE_RUNTIME_DIR}/system-prompt.md`);
+          vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "lazy");
+        }
         expect(preparePiRuntime({}).skillPaths).toEqual(expected);
         expect(fs.readFileSync(workflowSkill, "utf8")).toContain("Use ### headers.");
 
