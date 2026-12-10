@@ -150,7 +150,7 @@ runner:
 ---
 ```
 
-Replace `arc-runner-set` with the name of your runner scale set. For runner group and label filtering, use the `runs-on` object form with `group` and `labels`, not `runner.labels`; see [Self-Hosted Runners](../self-hosted-runners/#runs-on-formats). For setup instructions, see the [ARC DinD walkthrough](../arc-dind-copilot-agent/).
+Replace `arc-runner-set` with the name of your runner scale set. For runner group and label filtering, use the `runs-on` object form with `group` and `labels`, not `runner.labels`; see [Self-Hosted Runners](/gh-aw/reference/self-hosted-runners/#runs-on-formats). For setup instructions, see the [ARC DinD walkthrough](/gh-aw/reference/arc-dind-copilot-agent/).
 
 The runner and DinD sidecar must share `/home/runner/_work`. `DOCKER_HOST` must point to the sidecar, and the sidecar must be privileged. The compiler stages binaries and configuration into daemon-visible paths and installs Docker Compose when needed.
 
