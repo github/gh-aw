@@ -4157,8 +4157,8 @@ engine:
       version: "example-value"
 
       # pip only. Complete hash-locked dependency list, including 'package-name' at the
-      # engine version. The runtime installs binary wheels with pip --require-hashes
-      # into /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
+      # engine version. The runtime installs binary wheels with --require-hashes into
+      # /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
       # version, and exposes the directory to execution as GH_AW_PYTHON_PACKAGES.
       # (optional)
       requirements: []
@@ -4171,6 +4171,13 @@ engine:
 
           # SHA-256 of the wheel to install.
           sha256: "example-value"
+
+      # With hash-locked pip requirements, omit these transitive distributions from
+      # resolution and installation. Requires runtimes.uv with uv 0.13.14 or newer.
+      # Excluded distributions must not appear in requirements.
+      # (optional)
+      exclude-dependencies: []
+        # Array of strings
 
       # (optional)
       step-name: "example-value"
@@ -23690,8 +23697,8 @@ safe-outputs:
           version: "example-value"
 
           # pip only. Complete hash-locked dependency list, including 'package-name' at the
-          # engine version. The runtime installs binary wheels with pip --require-hashes
-          # into /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
+          # engine version. The runtime installs binary wheels with --require-hashes into
+          # /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
           # version, and exposes the directory to execution as GH_AW_PYTHON_PACKAGES.
           # (optional)
           requirements: []
@@ -23704,6 +23711,13 @@ safe-outputs:
 
               # SHA-256 of the wheel to install.
               sha256: "example-value"
+
+          # With hash-locked pip requirements, omit these transitive distributions from
+          # resolution and installation. Requires runtimes.uv with uv 0.13.14 or newer.
+          # Excluded distributions must not appear in requirements.
+          # (optional)
+          exclude-dependencies: []
+            # Array of strings
 
           # (optional)
           step-name: "example-value"

@@ -213,11 +213,12 @@ type EngineInstallationDefinition struct {
 	PackageName    string `yaml:"package-name,omitempty"`
 	Version        string `yaml:"version,omitempty"`
 	// Requirements is the pip-only complete hash-locked dependency list.
-	Requirements       []EnginePythonRequirement `yaml:"requirements,omitempty"`
-	StepName           string                    `yaml:"step-name,omitempty"`
-	BinaryName         string                    `yaml:"binary-name,omitempty"`
-	IncludeNodeSetup   bool                      `yaml:"include-node-setup,omitempty"`
-	PostInstallScripts bool                      `yaml:"post-install-scripts,omitempty"`
+	Requirements        []EnginePythonRequirement `yaml:"requirements,omitempty"`
+	ExcludeDependencies []string                  `yaml:"exclude-dependencies,omitempty"`
+	StepName            string                    `yaml:"step-name,omitempty"`
+	BinaryName          string                    `yaml:"binary-name,omitempty"`
+	IncludeNodeSetup    bool                      `yaml:"include-node-setup,omitempty"`
+	PostInstallScripts  bool                      `yaml:"post-install-scripts,omitempty"`
 	// Deprecated: workflow engine.cooldown replaces this compiler-ignored metadata.
 	Cooldown         *bool  `yaml:"cooldown,omitempty"`
 	VerifyCommand    string `yaml:"verify-command,omitempty"`
