@@ -54,40 +54,12 @@ safe-outputs:
 	return workflowPath
 }
 
-// TestCustomEngineThreatDetectionFallsBackToBuiltinEngine verifies that a workflow using a
-// custom engine stages the detection runtime with the built-in engine id, not the custom one.
-func TestCustomEngineThreatDetectionFallsBackToBuiltinEngine(t *testing.T) {
-	workflowPath := writeCustomEngineWorkflow(t, "")
-
-	compiler := NewCompiler()
-	require.NoError(t, compiler.CompileWorkflow(workflowPath))
-
-	lockContent, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
-	require.NoError(t, err)
-
-	detectionSection := extractJobSection(string(lockContent), "detection")
-	require.NotEmpty(t, detectionSection, "detection job should be generated")
-	assert.NotContains(t, detectionSection, "stage_threat_detection_runtime.cjs\" harness-engine",
-		"detection must not run with the custom engine id")
-	assert.Contains(t, detectionSection, "stage_threat_detection_runtime.cjs\" "+defaultThreatDetectionEngineID,
-		"detection must fall back to the default built-in engine")
-}
-
-// TestCustomEngineDetectionEngineFrontmatter verifies that an engine definition can declare
-// its own detection engine via `detection-engine`.
-func TestCustomEngineDetectionEngineFrontmatter(t *testing.T) {
-	workflowPath := writeCustomEngineWorkflow(t, "  detection-engine: claude\n")
-
-	compiler := NewCompiler()
-	require.NoError(t, compiler.CompileWorkflow(workflowPath))
-
-	lockContent, err := os.ReadFile(stringutil.MarkdownToLockFile(workflowPath))
-	require.NoError(t, err)
-
-	detectionSection := extractJobSection(string(lockContent), "detection")
-	require.NotEmpty(t, detectionSection, "detection job should be generated")
-	assert.Contains(t, detectionSection, "stage_threat_detection_runtime.cjs\" claude",
-		"detection must use the engine declared by the engine definition")
+// Bundled detection must not silently replace an incomplete imported engine.
+func TestCustomEngineThreatDetectionRequiresHarness(t *testing.T) {
+	for _, declaration := range []string{"", "  detection-engine: claude\n"} {
+		workflow := writeCustomEngineWorkflow(t, declaration)
+		require.ErrorContains(t, NewCompiler().CompileWorkflow(workflow), "behaviors.harness-script")
+	}
 }
 
 // TestGetThreatDetectionEngineIDNormalization covers the engine-id resolution rules used by
@@ -104,13 +76,13 @@ func TestGetThreatDetectionEngineIDNormalization(t *testing.T) {
 		expected string
 	}{
 		{name: "built-in engine unchanged", data: &WorkflowData{AI: "claude"}, expected: "claude"},
-		{name: "pi normalized to copilot", data: &WorkflowData{AI: "pi"}, expected: "copilot"},
-		{name: "embedded unsupported engine falls back", data: &WorkflowData{AI: "gemini"}, expected: defaultThreatDetectionEngineID},
-		{name: "unknown custom engine falls back", data: &WorkflowData{AI: "harness-engine"}, expected: defaultThreatDetectionEngineID},
+		{name: "pi retained", data: &WorkflowData{AI: "pi"}, expected: "pi"},
+		{name: "gemini retained", data: &WorkflowData{AI: "gemini"}, expected: "gemini"},
+		{name: "custom engine validated separately", data: &WorkflowData{AI: "harness-engine"}, expected: "harness-engine"},
 		{name: "self opt-in with bundled detector", data: &WorkflowData{AI: "python-agent"}, expected: "python-agent"},
 		{name: "self opt-in leaves legacy inline unchanged", data: &WorkflowData{AI: "python-agent", Features: map[string]any{"gh-aw-detection": false}}, expected: defaultThreatDetectionEngineID},
-		{name: "declared detection engine wins", data: &WorkflowData{AI: "custom-declared"}, expected: "codex"},
-		{name: "unsupported declared engine falls back", data: &WorkflowData{AI: "custom-invalid"}, expected: defaultThreatDetectionEngineID},
+		{name: "definition fallback ignored", data: &WorkflowData{AI: "custom-declared"}, expected: "custom-declared"},
+		{name: "definition fallback ignored even if invalid", data: &WorkflowData{AI: "custom-invalid"}, expected: "custom-invalid"},
 		{
 			name: "explicit threat-detection engine wins",
 			data: &WorkflowData{
@@ -156,32 +128,16 @@ func TestImportedDetectorRejectsMissingSetupAndModel(t *testing.T) {
 	require.ErrorContains(t, err, "requires a provider-qualified model")
 }
 
-// TestCustomEngineThreatDetectionWarning verifies that compiling a custom-engine workflow
-// with threat detection enabled surfaces a warning naming the configuration keys that fix it.
-func TestCustomEngineThreatDetectionWarning(t *testing.T) {
-	workflowPath := writeCustomEngineWorkflow(t, "")
-
-	compiler := NewCompiler()
-	stderr := testutil.CaptureStderr(t, func() {
-		require.NoError(t, compiler.CompileWorkflow(workflowPath))
-	})
-
-	if !strings.Contains(stderr, "safe-outputs.threat-detection.engine") ||
-		!strings.Contains(stderr, "harness-engine") {
-		t.Errorf("expected a threat detection warning naming the custom engine and the override key, got:\n%s", stderr)
-	}
-}
-
-func TestExplicitCustomDetectorRewrite(t *testing.T) {
-	workflowPath := writeCustomEngineWorkflow(t, "  detection-engine: claude\n")
-	source, err := os.ReadFile(workflowPath)
+func TestImportedDetectorExplicitReplacement(t *testing.T) {
+	workflow := writeCustomEngineWorkflow(t, "")
+	source, err := os.ReadFile(workflow)
 	require.NoError(t, err)
-	content := strings.Replace(string(source), "  create-issue:", "  threat-detection:\n    engine:\n      id: harness-engine\n  create-issue:", 1)
-	require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0644))
-	stderr := testutil.CaptureStderr(t, func() {
-		require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
-	})
-	assert.Contains(t, stderr, `safe-outputs.threat-detection.engine "harness-engine" will run on "claude"`)
+	content := strings.Replace(string(source), "  create-issue:", "  threat-detection:\n    engine: claude\n  create-issue:", 1)
+	require.NoError(t, os.WriteFile(workflow, []byte(content), 0600))
+	require.NoError(t, NewCompiler().CompileWorkflow(workflow))
+	lock, err := os.ReadFile(stringutil.MarkdownToLockFile(workflow))
+	require.NoError(t, err)
+	require.Contains(t, extractJobSection(string(lock), "detection"), "stage_threat_detection_runtime.cjs\" claude")
 }
 
 func TestImportedDetectionRequiresMatchingIDAndHarness(t *testing.T) {

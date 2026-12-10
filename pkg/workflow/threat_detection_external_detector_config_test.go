@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
@@ -101,7 +102,7 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 	}
 }
 
-func TestDefaultThreatDetectionEngineMatchesMainProvider(t *testing.T) {
+func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 	tests := []struct {
 		name     string
 		data     *WorkflowData
@@ -142,11 +143,50 @@ func TestDefaultThreatDetectionEngineMatchesMainProvider(t *testing.T) {
 	compiler := NewCompiler()
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
+			if got := compiler.getThreatDetectionEngineID(test.data); got != test.data.AI {
+				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.data.AI)
+			}
+			test.data.Features = map[string]any{"gh-aw-detection": false}
 			if got := compiler.getThreatDetectionEngineID(test.data); got != test.expected {
-				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.expected)
+				t.Fatalf("legacy provider selection = %q, want %q", got, test.expected)
 			}
 		})
 	}
+}
+
+func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{
+		AI: "codex-experimental",
+		EngineConfig: &EngineConfig{
+			ID:      "codex-experimental",
+			Version: "0.105.0",
+		},
+		Features: map[string]any{"gh-aw-detection": true},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+			EngineConfig: &EngineConfig{ID: "codex-experimental"},
+		}},
+	}
+
+	engineID := compiler.getThreatDetectionEngineID(data)
+	require.Equal(t, "codex", engineID)
+	require.NoError(t, compiler.validateBundledDetectionEngine(data))
+	config := resolveExternalDetectorEngineConfig(data, engineID)
+	require.Equal(t, "codex", config.ID)
+	require.Equal(t, "0.105.0", config.Version)
+	require.Contains(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), "codex")
+
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+engine: codex-experimental
+safe-outputs:
+  noop:
+  threat-detection:
+    engine: codex-experimental
+---
+Inspect the repository.
+`)
+	require.Contains(t, extractJobSection(lock, "detection"), `stage_threat_detection_runtime.cjs" codex`)
 }
 
 func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing.T) {
@@ -167,7 +207,7 @@ func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing
 			Allowed: []string{"main-only-provider.example.com"},
 		},
 		SafeOutputs: &SafeOutputsConfig{
-			ThreatDetection: &ThreatDetectionConfig{},
+			ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "codex"}},
 		},
 	}
 
@@ -447,8 +487,9 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		// getThreatDetectionEngineID normalizes Pi → Copilot, so extractPiModelID must
 		// fire and strip the "pi/" prefix so the Copilot CLI receives a bare model ID.
 		data := &WorkflowData{
-			AI:    "pi",
-			Model: "pi/claude-haiku-4.5",
+			AI:       "pi",
+			Features: map[string]any{"gh-aw-detection": false},
+			Model:    "pi/claude-haiku-4.5",
 			SafeOutputs: &SafeOutputsConfig{
 				ThreatDetection: &ThreatDetectionConfig{},
 			},

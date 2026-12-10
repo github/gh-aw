@@ -12880,14 +12880,12 @@
                       "description": "Disable AI engine for threat detection (only run custom steps)"
                     },
                     {
-                      "$ref": "#/$defs/engine_config",
-                      "not": { "type": "object", "required": ["inference"] }
+                      "$ref": "#/$defs/detection_engine_config"
                     }
                   ]
                 },
                 "engine-config": {
-                  "$ref": "#/$defs/engine_config",
-                  "not": { "type": "object", "required": ["inference"] },
+                  "$ref": "#/$defs/detection_engine_config",
                   "description": "Extended engine configuration for threat detection."
                 },
                 "model": {
@@ -16051,7 +16049,26 @@
       },
       "additionalProperties": false
     },
+    "detection_engine_config": {
+      "description": "Detection engine override; an object without id inherits the main engine.",
+      "oneOf": [
+        { "$ref": "#/$defs/engine_config/oneOf/0" },
+        { "$ref": "#/$defs/engine_config/oneOf/1" },
+        { "$ref": "#/$defs/engine_config/oneOf/2" },
+        { "$ref": "#/$defs/engine_config/oneOf/4" },
+        { "$ref": "#/$defs/engine_config/oneOf/5" },
+        { "$ref": "#/$defs/engine_config/oneOf/6" }
+      ],
+      "not": { "type": "object", "required": ["inference"] }
+    },
     "engine_config": {
+      "if": {
+        "type": "object",
+        "not": {
+          "anyOf": [{ "required": ["runtime"] }, { "required": ["mcp"], "maxProperties": 1 }, { "required": ["model"], "maxProperties": 1 }, { "required": ["pi"], "maxProperties": 1 }]
+        }
+      },
+      "then": { "required": ["id"] },
       "examples": [
         "claude",
         "copilot",
@@ -16583,7 +16600,13 @@
               "description": "Override the working directory for the engine's spawned process. Accepts a literal path or a GitHub Actions expression (e.g. `${{ github.workspace }}/subdir`). When set, passed as GH_AW_ENGINE_CWD to the engine execution environment."
             }
           },
-          "required": ["id"],
+          "not": {
+            "anyOf": [
+              { "required": ["mcp"], "maxProperties": 1 },
+              { "required": ["model"], "maxProperties": 1 },
+              { "required": ["pi"], "maxProperties": 1 }
+            ]
+          },
           "additionalProperties": false
         },
         {

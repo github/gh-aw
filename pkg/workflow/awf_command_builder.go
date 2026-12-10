@@ -211,8 +211,7 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 		}
 	}
 	expandableArgs, arcDindDockerHostProbe = appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe, isArcDind)
-	piDetector := config.WorkflowData != nil && config.WorkflowData.hostPublishesDetectorCandidate && ResolveEngineID(config.WorkflowData) == "pi"
-	if piDetector {
+	if config.WorkflowData != nil && config.WorkflowData.hostPublishesDetectorCandidate {
 		expandableArgs += ` --mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro"`
 	} else if isArcDind {
 		expandableArgs += ` --mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:rw"`

@@ -112,6 +112,8 @@ env:
   GLOBAL_SECRET: ${{ secrets.CAPTURE_GLOBAL_SECRET }}
 imports: [engine.md]
 safe-outputs:
+  threat-detection:
+    engine: copilot
   create-issue:
     max: 1
 ---
