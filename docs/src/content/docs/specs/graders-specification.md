@@ -424,7 +424,10 @@ These profiles answer a narrower question than “did this run pass?”: *across
 comparable runs, which change in this measurement would merit investigation,
 and what evidence would support that interpretation?* A row is a monitoring
 recommendation, **not** an enabled detector, a new grader, or a change to the
-meaning of `passed`. The profiles cover the current built-in registry, not the
+meaning of `passed`. Of the 77 built-ins in this revision, 46 have a
+conditional directional profile and 31 have no generic alarm. Of those 46,
+25 qualify for a bounded-mean comparison **if its sampling assumptions hold**;
+a `[0,1]` range alone is not a reason to raise an alarm. The profiles cover the registry, not the
 [historical inventory](/gh-aw/experimental/grader-registry-inventory/) or
 unimplemented candidates in the [evidence catalog](/gh-aw/experimental/grader-catalog/).
 
@@ -436,8 +439,11 @@ unimplemented candidates in the [evidence catalog](/gh-aw/experimental/grader-ca
   runs equally, not calls equally; the mean of per-run peaks or p95s is neither a
   global peak nor a pooled p95.
 - **Eligibility and missingness:** use only the detector contract's eligible
-  result statuses and finite values. Neither `unavailable`, `error`, nor a
-  partial `observed` result is a whole-run measurement. Do not replace missing
+  result statuses and finite values. `unavailable` and `error` supply no
+  sample. A numeric `observed` grade is eligible only in a separate
+  observed-evidence cohort: its mean describes the recorded lower bounds or
+  sample statistics, not whole-run values. A change in recorder coverage
+  alone can move that mean. Do not replace missing
   runs with zero, count a diagnostic metric as the primary grade, or discard
   valid zeros. Record coverage alongside the signal. Sparse denominators,
   recorder changes or budget-exhausted trajectory scans can change *which runs
@@ -486,8 +492,8 @@ unimplemented candidates in the [evidence catalog](/gh-aw/experimental/grader-ca
 | `tool-failure-count` | Failed correlated calls (count) | ↑ A/R | Match call volume and tool mix; distinguish more attempts from worse reliability. |
 | `retries` | Recorded MCP retries and counted harness/startup retries (count) | ↑ A/R | Match exposed requests and retry policy; this is not every provider or engine retry. |
 | `loops` | Adjacent identical scoped tool calls (count) | ↑ A/R | Compare equal-length workloads and polling policies; legitimate repeated polling also counts. |
-| `trajectory-efficiency` | Distinct tool names / calls (ratio) | — | Tool diversity depends on the permitted toolset and task; repeating the correct tool need not be inefficient. |
-| `execution-step-count` | Agent inference request records (count) | ↑ A/R | Use a request budget for matched tasks; more requests need not mean worse results. |
+| `trajectory-efficiency` | Distinct tool names / calls (ratio); 1 when there are no calls | — | A tool-free run and a run with no repeated tool names both score 1. Tool diversity is not efficiency. |
+| `execution-step-count` | Selected agent inference request records (count); unavailable when no requests are recorded | ↑ A/R | Use a request budget for matched tasks; missing request evidence is not a zero-cost run. |
 | `execution-duration` | Selected request durations summed, or execution duration fallback (ms) | ↑ A/R | Match timing source, model and load; summed request time is not necessarily wall time. |
 | `working-set-rebuild-factor` | Cumulative logical input / peak invocation input (factor) | ↑ A/R | Match request opportunities, cache accounting and task; indicates repeated input exposure, not billed cost. |
 | `context-growth` | Cumulative input plus output / first-request inputs plus outputs (factor) | ↑ A/R | Compare like first-request sizes and task lengths; a smaller first request can raise the factor by itself. |
@@ -508,9 +514,9 @@ unimplemented candidates in the [evidence catalog](/gh-aw/experimental/grader-ca
 | `action-provenance-coverage` | Traceable consequential actions / consequential actions (ratio) | ↓ A/H | Hold consequential-action classification and edge recording fixed; inspect missing evidence paths. |
 | `premature-termination-gap` | Unmet declared objectives at termination (count) | ↑ A/R | Compare the same objective set and recording protocol; more declared objectives can widen the gap. |
 | `evidence-saturation-stopping-lag` | Events after the last objective is satisfied (count) | ↑ A/R | Compare completed tasks with the same required teardown and event granularity; this is not latency. |
-| `dependency-order-violation-rate` | Completed dependent objectives with an out-of-order prerequisite / completed dependents (ratio) | ↑ A/H | Freeze the dependency graph and ordering evidence; not a per-edge violation count. |
+| `dependency-order-violation-rate` | Completed dependent objectives with any unmet, invalidly timed or later prerequisite / completed dependents (ratio) | ↑ A/H | Freeze the dependency graph and ordering evidence. Equal completion indices are allowed; multiple violations count once per dependent. |
 | `objective-coverage` | Completed / declared objectives (ratio) | ↓ A/H | Match objective definitions and difficulty; recorded completion does not attest later survival. |
-| `grounding-accuracy` | Valid-at-issue actions / issued actions with required annotations (ratio) | ↓ A/H | Match action vocabulary and validity annotator; tool execution success measures something else. |
+| `grounding-accuracy` | Valid-at-issue actions / all issued actions (ratio); unavailable if any validity flag is missing or nonboolean | ↓ A/H | Match action vocabulary and validity annotator. Partially annotated runs drop out rather than contributing a rate over their annotated subset. |
 | `tool-wise-score` | Argument-weighted matching tool prefix / reference length (ratio) | ↓ A/H | Freeze the reference calls and expected arguments; another valid path can score lower. |
 | `trajectory-ndtw` | Normalized dynamic-time-warping similarity of observed and reference state paths (ratio) | ↓ A/H | Freeze state encoding and reference; dissimilarity alone does not prove incorrect completion. |
 | `code-search-recall` | Located reference files / distinct reference patch files (ratio) | ↓ A/H | Match reference patch and file normalization; a different correct patch need not touch these files. |
@@ -567,7 +573,7 @@ none assigns a default direction to a directionless grader.
 | `model-routing-call-count` | Distinct recorded proxy requests classified as routing calls (count) | — | More routing may reduce downstream cost; compare classified request populations, not routing quality. |
 | `model-routing-input-token-ratio` | Classifier input / all classified proxy input (ratio) | — | Token share alone cannot establish routing efficacy or net cost. |
 | `retry-duration-overhead` | Summed durations of reached retry attempts in closed harness chains (ms) | ↑ A/R | Match attempt opportunities, timeout and retry policy. Excludes backoff; not total delay. |
-| `retry-recovery-rate` | Failed-first retried chains ending in process success / eligible chains (ratio) | ↓ A/H | Match retry policy and initial failure class; recovery is process success, not semantic correctness. |
+| `retry-recovery-rate` | Failed-first retried chains ending in process success / failed-first chains that actually retried (ratio) | ↓ A/H | No eligible chain or any censored retry outcome makes the run unavailable. Match retry policy and initial failure class; recovery is not semantic correctness. |
 | `repeated-failure-signature-count` | Repeated explicit exit-code/failure-class signatures within closed chains (count) | ↑ A/R | Compare chains with like retry budgets and failure classification; signatures do not identify root causes. |
 | `tool-result-coverage` | Matched result-bearing terminals / identifiable projected tool starts (ratio) | ↓ A/H | Match native identity and recorder completeness; explicit failed results count as covered. |
 | `subagent-trace-coverage` | Identified child starts with matched terminal / identified child starts (ratio) | ↓ A/H | Match launch and cleanup instrumentation; coverage is not child success. |
