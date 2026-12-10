@@ -44,8 +44,8 @@ writes. Plain `mcp-servers:` only filters tool names.
 1. **Keyless first.** Use GitHub OIDC federation (`auth.type: github-oidc`, `provider: azure`) wherever the route
    supports it. Use stored Entra tokens or keys only when it does not, and document their renewal.
 2. **Identity setup.** Each workflow identity is a user-assigned managed identity (preferred; no secret can be
-   added to it) or an Entra app registration where the service requires one, with a federated credential for issuer `https://token.actions.githubusercontent.com`, audience
-   `api://AzureADTokenExchange`, and the exact subject of the workflow's branch or environment. Put the tenant and
+   added to it) or an Entra app registration where the service requires one, with a federated credential for
+   issuer `https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`, and the exact subject of the workflow's branch or environment. Put the tenant and
    client IDs in Actions **variables**, not secrets and not literals in public repositories.
 3. **Least privilege.** Grant the narrowest data-plane role on the narrowest scope. Use a separate identity for
    writes, bound to a dedicated environment. Never reuse the engine's identity for tools. Typical reader roles:
@@ -267,7 +267,7 @@ Notes:
 | `observability.otlp` with `workload-identity.provider: azure` | Each span-emitting job, before setup | No | **None**; exports after token expiry (about 60–90 min) are dropped |
 | Connector credential with `secret`/`token` | Provisioned outside the run | No (adapter-held) | Manual; expires (often about 1 h) |
 | `shared/azure-auth.md` with `azure-mcp: true` | Runner step; GitHub OIDC token mounted read-only into the Azure MCP container | Container only | Refreshed on the runner every 60 s |
-| `shared/azure-auth.md` (Azure CLI) | `pre-agent-steps` in the sandbox | **Yes** — CLI session in `AZURE_CONFIG_DIR` | Per run |
+| `shared/azure-auth.md` (Azure CLI) | `pre-agent-steps` on the runner; the session is shared with the agent | **Yes** — CLI session in `AZURE_CONFIG_DIR` | Per run |
 | `shared/mcp/azure.md` | Client secret in the MCP container env | Container only | Secret rotation |
 
 Prefer the first five rows, then keyless Azure MCP. Treat `shared/azure-auth.md` in its default Azure CLI mode
