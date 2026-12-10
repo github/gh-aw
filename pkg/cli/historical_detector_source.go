@@ -25,7 +25,7 @@ func newDetectorRunSource(dir string, scope parser.GitHubURLComponents, verbose 
 			return result, "", err
 		}
 		defer func() { err = errors.Join(err, os.RemoveAll(runDir)) }()
-		names, err := listRunArtifactNames(ctx, run.DatabaseID, scope.Owner, scope.Repo, scope.Host, verbose)
+		names, err := listAvailableRunArtifactNames(ctx, run.DatabaseID, scope.Owner, scope.Repo, scope.Host, verbose)
 		if err != nil {
 			return result, "", err
 		}

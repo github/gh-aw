@@ -73,7 +73,8 @@ func TestHistoricalDetectorCommands(t *testing.T) {
 case "$*" in
   "api "*"actions/workflows"*) printf '%%s\n' '%s' ;;
   "run list "*) printf '%%s\n' '[%s,%s]' ;;
-  "api "*"runs/41/artifacts"*|"api "*"runs/42/artifacts"*) printf 'usage\nagent\n' ;;
+  "api "*"runs/41/artifacts"*".expired == false"*|"api "*"runs/42/artifacts"*".expired == false"*) printf 'usage\nagent\n' ;;
+  "api "*"runs/"*"/artifacts"*) printf 'usage\ngraders\nagent\n' ;;
   "api "*"runs/41 "*) printf '%%s\n' '%s' ;;
   "api "*"runs/42 "*) printf '%%s\n' '%s' ;;
   "run download 41 --name usage --dir "*) mkdir -p "$7/graders"; printf '%%s\n' '%s' > "$7/graders/grader_results.json" ;;

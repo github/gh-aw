@@ -16,6 +16,24 @@ type thresholdSnapshot struct {
 	Current  *moments        `json:"current"`
 }
 
+func (m *moments) UnmarshalJSON(raw []byte) error {
+	var wire struct {
+		Count   *uint64  `json:"count"`
+		Missing *uint64  `json:"missing"`
+		Mean    *float64 `json:"mean"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&wire); err != nil {
+		return err
+	}
+	if wire.Count == nil || wire.Missing == nil || wire.Mean == nil {
+		return errors.New("threshold snapshot cohort requires count, missing, and mean")
+	}
+	*m = moments{Count: *wire.Count, Missing: *wire.Missing, Mean: *wire.Mean}
+	return nil
+}
+
 func (t *Threshold) Snapshot() (json.RawMessage, error) {
 	return json.Marshal(thresholdSnapshot{1, "threshold", t.config, &t.baseline, &t.current})
 }
@@ -61,6 +79,22 @@ func (t *Threshold) decodeSnapshot(raw json.RawMessage) (thresholdSnapshot, erro
 	}
 	if state.Version != 1 || state.Kind != "threshold" {
 		return state, errors.New("unsupported threshold snapshot version or kind")
+	}
+	var required struct {
+		Config struct {
+			Threshold *float64 `json:"threshold"`
+			Bounds    *struct {
+				Lower *float64 `json:"lower"`
+				Upper *float64 `json:"upper"`
+			} `json:"bounds"`
+		} `json:"config"`
+	}
+	if err := json.Unmarshal(raw, &required); err != nil {
+		return state, err
+	}
+	bounds := required.Config.Bounds
+	if required.Config.Threshold == nil || (bounds != nil && (bounds.Lower == nil || bounds.Upper == nil)) {
+		return state, errors.New("threshold snapshot requires an explicit threshold and both configured bounds")
 	}
 	if !sameThresholdConfig(t.config, state.Config) {
 		return state, errors.New("threshold snapshot configuration does not match")

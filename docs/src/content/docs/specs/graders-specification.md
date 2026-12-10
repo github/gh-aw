@@ -356,7 +356,7 @@ The snapshot is a JSON object `{version: 1, kind: "threshold", config,
 baseline, current}` with cohort state as defined above. Inapplicable `bounds`
 and `alpha` are omitted. Restore and merge require matching kind, version,
 configuration, and valid state. Snapshots are data only; unknown fields,
-incompatible versions, nonfinite means, out-of-range counts, and payloads
+incompatible versions, missing or null cohort fields, nonfinite means, out-of-range counts, and payloads
 larger than 4,096 bytes MUST be rejected. Callers MUST NOT use snapshots as
 evidence of provenance or authenticity.
 
@@ -398,7 +398,7 @@ workflow and repository (`--stdin` is also supported by audit). Both commands
 emit a dedicated JSON report with version, configuration, implementation
 identity, unit, exclusion counts, and evaluation. They do not run graders,
 modify workflow runs, or invoke the normal logs or audit analysis pipeline.
-They fetch only top-level `usage` and `graders` artifacts, inspecting at most
+They fetch only unexpired top-level `usage` and `graders` artifacts, inspecting at most
 one latest attempt per selected run. Reusable-workflow call artifacts are not
 independent observations in v1.
 

@@ -1,6 +1,7 @@
 package detector
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"math/rand/v2"
@@ -145,6 +146,10 @@ func TestThresholdStateRejectsIncompatibleOrInvalidInputs(t *testing.T) {
 	require.NoError(t, err)
 	require.ErrorContains(t, d.Merge(raw), "configuration")
 	require.Error(t, d.Restore(append(slices.Clone(before), '{', '}')))
+	for _, field := range []string{`"count":0`, `"missing":0`, `"mean":0`, `"threshold":0`, `"lower":0`} {
+		withNull := bytes.Replace(before, []byte(field), []byte(field[:len(field)-1]+"null"), 1)
+		require.Error(t, d.Restore(withNull), field)
+	}
 	unsupported := json.RawMessage(`{"version":2,"kind":"threshold"}`)
 	require.ErrorContains(t, d.Restore(unsupported), "version")
 	after, err := d.Snapshot()
