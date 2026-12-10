@@ -4,7 +4,6 @@ package workflow
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -42,40 +41,136 @@ func TestParseFrontmatterConfigMaxTurnsAndMaxRuns(t *testing.T) {
 
 func TestParseFrontmatterConfigShorthands(t *testing.T) {
 	for _, trigger := range []any{"workflow_dispatch", map[string]any{"workflow_dispatch": nil}} {
-		for _, max := range []any{0, 1, int64(2), uint64(3), float64(4), "${{ inputs.max }}"} {
-			frontmatter := map[string]any{
-				"on":           trigger,
-				"excluded-env": []any{"OTEL_EXPORTER_OTLP_HEADERS"},
-				"tools":        map[string]any{"github": false},
-				"sandbox":      map[string]any{"agent": false},
-				"safe-outputs": map[string]any{
-					"noop": map[string]any{"max": max},
-					"data": map[string]any{"max": 1},
-				},
-			}
-			original, err := json.Marshal(frontmatter)
-			require.NoError(t, err)
-
-			config, err := ParseFrontmatterConfig(frontmatter)
-			require.NoError(t, err)
-			assert.Equal(t, map[string]any{"workflow_dispatch": nil}, config.On)
-			assert.Equal(t, []string{"OTEL_EXPORTER_OTLP_HEADERS"}, config.ExcludedEnv)
-			require.NotNil(t, config.Tools)
-			assert.Nil(t, config.Tools.GitHub)
-			require.NotNil(t, config.Sandbox)
-			require.NotNil(t, config.Sandbox.Agent)
-			assert.True(t, config.Sandbox.Agent.Disabled)
-			require.NotNil(t, config.SafeOutputs)
-			require.NotNil(t, config.SafeOutputs.NoOp)
-			require.NotNil(t, config.SafeOutputs.NoOp.Max)
-			assert.Equal(t, fmt.Sprint(max), *config.SafeOutputs.NoOp.Max)
-			assert.Equal(t, map[string]any{"max": float64(1)}, config.SafeOutputs.Data)
-
-			after, err := json.Marshal(frontmatter)
-			require.NoError(t, err)
-			assert.JSONEq(t, string(original), string(after), "parsing must not mutate frontmatter")
+		frontmatter := map[string]any{
+			"on":           trigger,
+			"excluded-env": []any{"OTEL_EXPORTER_OTLP_HEADERS"},
+			"tools":        map[string]any{"github": false},
 		}
+		original, err := json.Marshal(frontmatter)
+		require.NoError(t, err)
+
+		config, err := ParseFrontmatterConfig(frontmatter)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"workflow_dispatch": nil}, config.On)
+		assert.Equal(t, []string{"OTEL_EXPORTER_OTLP_HEADERS"}, config.ExcludedEnv)
+		require.NotNil(t, config.Tools)
+		assert.Nil(t, config.Tools.GitHub)
+
+		after, err := json.Marshal(frontmatter)
+		require.NoError(t, err)
+		assert.JSONEq(t, string(original), string(after), "parsing must not mutate frontmatter")
 	}
+}
+
+func TestParseFrontmatterConfigIgnoresUnreadSections(t *testing.T) {
+	frontmatter := map[string]any{
+		"name": "test-workflow",
+		"on":   "workflow_dispatch",
+		"sandbox": map[string]any{
+			"agent": false,
+		},
+		"runner": map[string]any{
+			"topology": "future-topology",
+		},
+		"enclaves": []any{
+			map[string]any{"script": nil, "timeout": "future-shape"},
+		},
+		"safe-outputs": map[string]any{
+			"noop":     false,
+			"mentions": true,
+			"create-issue": map[string]any{
+				"max": 5,
+			},
+			"jobs": map[string]any{
+				"publish": map[string]any{
+					"needs": "agent",
+				},
+			},
+		},
+	}
+	original, err := json.Marshal(frontmatter)
+	require.NoError(t, err)
+
+	config, err := ParseFrontmatterConfig(frontmatter)
+	require.NoError(t, err)
+	require.NotNil(t, config)
+	assert.Equal(t, "test-workflow", config.Name)
+
+	reconstructed := config.ToMap()
+	assert.NotContains(t, reconstructed, "safe-outputs")
+	assert.NotContains(t, reconstructed, "sandbox")
+	assert.NotContains(t, reconstructed, "runner")
+	assert.NotContains(t, reconstructed, "enclaves")
+
+	after, err := json.Marshal(frontmatter)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(original), string(after), "parsing must not mutate frontmatter")
+}
+
+func TestParseFrontmatterConfigValidatesSafeOutputRunsOn(t *testing.T) {
+	t.Run("accepts valid safe-outputs runs-on forms", func(t *testing.T) {
+		for _, runsOn := range []any{
+			"ubuntu-latest",
+			[]any{"self-hosted", "linux"},
+			map[string]any{"group": "arc-custom", "labels": []any{"self-hosted", "linux"}},
+		} {
+			config, err := ParseFrontmatterConfig(map[string]any{
+				"safe-outputs": map[string]any{
+					"runs-on": runsOn,
+					"threat-detection": map[string]any{
+						"runs-on": runsOn,
+					},
+					"jobs": map[string]any{
+						"publish": map[string]any{
+							"runs-on": runsOn,
+						},
+					},
+				},
+			})
+			require.NoError(t, err)
+			require.NotNil(t, config)
+		}
+	})
+
+	t.Run("rejects invalid safe-outputs runs-on values", func(t *testing.T) {
+		tests := []struct {
+			name        string
+			safeOutputs map[string]any
+			errContains string
+		}{
+			{
+				name:        "safe-outputs.runs-on number",
+				safeOutputs: map[string]any{"runs-on": 42},
+				errContains: "expected a string, array of strings, or object",
+			},
+			{
+				name: "safe-outputs.threat-detection.runs-on non-string array entry",
+				safeOutputs: map[string]any{
+					"threat-detection": map[string]any{"runs-on": []any{"self-hosted", 42}},
+				},
+				errContains: "expected a string label",
+			},
+			{
+				name: "safe-outputs.jobs.publish.runs-on unknown object key",
+				safeOutputs: map[string]any{
+					"jobs": map[string]any{
+						"publish": map[string]any{"runs-on": map[string]any{"unknown": "value"}},
+					},
+				},
+				errContains: "is not supported, expected 'group' or 'labels'",
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				_, err := ParseFrontmatterConfig(map[string]any{
+					"safe-outputs": tt.safeOutputs,
+				})
+				require.Error(t, err)
+				require.ErrorContains(t, err, tt.errContains)
+			})
+		}
+	})
 }
 
 func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
@@ -109,14 +204,6 @@ func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
 				"environment": "production",
 				"concurrency": "one-at-a-time",
 				"container":   "ubuntu:latest",
-				"sandbox":     "awf",
-			},
-		},
-		{
-			name: "safe output booleans and sandbox agent",
-			frontmatter: map[string]any{
-				"sandbox":      map[string]any{"agent": "awf"},
-				"safe-outputs": map[string]any{"noop": false, "mentions": true},
 			},
 		},
 	}
@@ -144,24 +231,6 @@ func TestParseFrontmatterConfigSchemaShorthands(t *testing.T) {
 					require.NotNil(t, config.Tools)
 					require.NotNil(t, config.Tools.GitHub)
 				}
-			}
-			if sandbox, ok := tt.frontmatter["sandbox"].(string); ok {
-				assert.Equal(t, SandboxType(sandbox), config.Sandbox.Type)
-			}
-			if sandbox, ok := tt.frontmatter["sandbox"].(map[string]any); ok {
-				if agent, ok := sandbox["agent"].(string); ok {
-					require.NotNil(t, config.Sandbox)
-					require.NotNil(t, config.Sandbox.Agent)
-					assert.Equal(t, agent, config.Sandbox.Agent.ID)
-				}
-			}
-			if safeOutputs, ok := tt.frontmatter["safe-outputs"].(map[string]any); ok {
-				require.NotNil(t, config.SafeOutputs)
-				assert.Nil(t, config.SafeOutputs.NoOp)
-				require.NotNil(t, config.SafeOutputs.Mentions)
-				require.NotNil(t, config.SafeOutputs.Mentions.Enabled)
-				assert.True(t, *config.SafeOutputs.Mentions.Enabled)
-				assert.Equal(t, false, safeOutputs["noop"])
 			}
 			if _, ok := tt.frontmatter["permissions"]; ok {
 				require.NotNil(t, config.PermissionsTyped)
@@ -465,10 +534,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		if config.MCPServers == nil {
 			t.Error("MCPServers should not be nil")
 		}
-
-		if config.SafeOutputs == nil {
-			t.Error("SafeOutputs should not be nil")
-		}
 	})
 
 	t.Run("parses on.needs config", func(t *testing.T) {
@@ -602,32 +667,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("handles sandbox configuration", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"sandbox": map[string]any{
-				"agent": map[string]any{
-					"type":     "awf",
-					"platform": "ghes",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if config.Sandbox == nil {
-			t.Fatal("Sandbox should not be nil")
-		}
-		if config.Sandbox.Agent == nil {
-			t.Fatal("Sandbox.Agent should not be nil")
-		}
-		if config.Sandbox.Agent.Platform != "ghes" {
-			t.Fatalf("Sandbox.Agent.Platform = %q, want %q", config.Sandbox.Agent.Platform, "ghes")
-		}
-	})
-
 	t.Run("handles observability configuration", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"observability": map[string]any{
@@ -752,40 +791,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 				reconstructed2 := config2.ToMap()
 				assert.Equal(t, reconstructed, reconstructed2)
 			})
-
-			t.Run("handles safe-outputs runs-on forms", func(t *testing.T) {
-				tests := []struct {
-					name           string
-					safeOutputs    any
-					expectedRunsOn string
-				}{
-					{
-						name: "safe-outputs.runs-on string form",
-						safeOutputs: map[string]any{
-							"runs-on": "ubuntu-latest",
-						},
-						expectedRunsOn: "runs-on: ubuntu-latest",
-					},
-					{
-						name: "safe-outputs.runs-on array form",
-						safeOutputs: map[string]any{
-							"runs-on": []any{"self-hosted", "linux"},
-						},
-						expectedRunsOn: "runs-on:\n  - self-hosted\n  - linux",
-					},
-				}
-
-				for _, tt := range tests {
-					t.Run(tt.name, func(t *testing.T) {
-						config, err := ParseFrontmatterConfig(map[string]any{
-							"safe-outputs": tt.safeOutputs,
-						})
-						require.NoError(t, err)
-						require.NotNil(t, config.SafeOutputs)
-						assert.Equal(t, tt.expectedRunsOn, config.SafeOutputs.RunsOn)
-					})
-				}
-			})
 		}
 	})
 
@@ -832,45 +837,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		reconstructed := config.ToMap()
 		_, ok := reconstructed["runs-on"]
 		assert.False(t, ok)
-	})
-
-	t.Run("preserves complex nested structures", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"safe-outputs": map[string]any{
-				"jobs": map[string]any{
-					"custom-job": map[string]any{
-						"conditions": []any{
-							map[string]any{
-								"field": "status",
-								"value": "success",
-							},
-						},
-					},
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if config.SafeOutputs == nil {
-			t.Fatal("SafeOutputs should not be nil")
-		}
-
-		if config.SafeOutputs.Jobs == nil {
-			t.Fatal("SafeOutputs.Jobs should not be nil")
-		}
-
-		customJob, ok := config.SafeOutputs.Jobs["custom-job"]
-		if !ok {
-			t.Fatal("custom-job should exist in SafeOutputs.Jobs")
-		}
-
-		if customJob == nil {
-			t.Fatal("custom-job should not be nil")
-		}
 	})
 }
 
@@ -1139,16 +1105,6 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 			"network": map[string]any{
 				"allowed": []any{"github.com", "api.github.com"},
 			},
-			"sandbox": map[string]any{
-				"agent": map[string]any{
-					"type": "awf",
-				},
-			},
-			"safe-outputs": map[string]any{
-				"create-issue": map[string]any{
-					"max": 5,
-				},
-			},
 			"mcp-scripts": map[string]any{
 				"mode": "http",
 			},
@@ -1163,12 +1119,6 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 		if config.Network == nil {
 			t.Error("Network should be strongly typed")
 		}
-		if config.Sandbox == nil {
-			t.Error("Sandbox should be strongly typed")
-		}
-		if config.SafeOutputs == nil {
-			t.Error("SafeOutputs should be strongly typed")
-		}
 		if config.MCPScripts == nil {
 			t.Error("MCPScripts should be strongly typed")
 		}
@@ -1177,12 +1127,6 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 		reconstructed := config.ToMap()
 		if reconstructed["network"] == nil {
 			t.Error("network should be preserved in ToMap")
-		}
-		if reconstructed["sandbox"] == nil {
-			t.Error("sandbox should be preserved in ToMap")
-		}
-		if reconstructed["safe-outputs"] == nil {
-			t.Error("safe-outputs should be preserved in ToMap")
 		}
 		if reconstructed["mcp-scripts"] == nil {
 			t.Error("mcp-scripts should be preserved in ToMap")
@@ -1245,29 +1189,6 @@ func TestFrontmatterConfigTypeSafety(t *testing.T) {
 
 		if config.Network.Allowed[0] != "github.com" {
 			t.Errorf("first domain should be github.com, got %s", config.Network.Allowed[0])
-		}
-	})
-
-	t.Run("strongly-typed SafeOutputs eliminates nested type assertions", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"safe-outputs": map[string]any{
-				"staged": true,
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Strong typing provides direct access to nested config
-		if config.SafeOutputs == nil {
-			t.Fatal("SafeOutputs should not be nil")
-		}
-
-		// Access staged flag directly
-		if !templatableBoolIsTrue(config.SafeOutputs.Staged) {
-			t.Error("Staged should be true")
 		}
 	})
 
@@ -1335,9 +1256,6 @@ func TestFrontmatterConfigEdgeCases(t *testing.T) {
 		}
 		if config.Network != nil {
 			t.Error("Network should be nil for minimal config")
-		}
-		if config.SafeOutputs != nil {
-			t.Error("SafeOutputs should be nil for minimal config")
 		}
 	})
 

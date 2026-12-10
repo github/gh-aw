@@ -49,37 +49,6 @@ max-daily-ai-credits:
 }
 
 func TestParseFrontmatterConfigSupportedShapes(t *testing.T) {
-	for _, needs := range []any{"activation", []any{"activation", "agent"}} {
-		t.Run(fmt.Sprintf("safe job needs %v", needs), func(t *testing.T) {
-			frontmatter := map[string]any{
-				"on": "workflow_dispatch",
-				"safe-outputs": map[string]any{
-					"jobs": map[string]any{
-						"publish-analysis": map[string]any{
-							"needs": needs,
-							"steps": []any{map[string]any{"run": "echo analysis"}},
-						},
-					},
-				},
-			}
-			before, err := json.Marshal(frontmatter)
-			require.NoError(t, err)
-			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
-			config, err := ParseFrontmatterConfig(frontmatter)
-			require.NoError(t, err)
-			require.NotNil(t, config.SafeOutputs)
-			require.NotNil(t, config.SafeOutputs.Jobs["publish-analysis"])
-			expected := []string{"activation"}
-			if _, array := needs.([]any); array {
-				expected = append(expected, "agent")
-			}
-			assert.Equal(t, expected, config.SafeOutputs.Jobs["publish-analysis"].Needs)
-			after, err := json.Marshal(frontmatter)
-			require.NoError(t, err)
-			assert.JSONEq(t, string(before), string(after))
-		})
-	}
-
 	cache := map[string]any{"key": "analysis-cache", "path": []any{".cache", "dist"}}
 	for _, value := range []any{cache, []any{cache}, []any{}} {
 		t.Run(fmt.Sprintf("cache %T", value), func(t *testing.T) {
@@ -164,8 +133,6 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 		{"cache", false},
 		{"cache", "cache"},
 		{"cache", []any{42}},
-		{"safe-outputs", map[string]any{"jobs": map[string]any{"publish": map[string]any{"needs": true}}}},
-		{"safe-outputs", map[string]any{"jobs": map[string]any{"publish": map[string]any{"needs": []any{42}}}}},
 		{"max-ai-credits", "20G"},
 		{"max-ai-credits", 0},
 		{"max-ai-credits", -2},
@@ -213,6 +180,10 @@ safe-outputs:
       needs: agent
       steps:
         - run: echo analysis
+    publish-summary:
+      needs: [agent, detection]
+      steps:
+        - run: echo summary
 excluded-env:
   - WORKFLOW_PRIVATE_HEADER
 ---
@@ -229,6 +200,7 @@ Analyze the repository.
 	assert.Contains(t, string(lock), "--exclude-env WORKFLOW_PRIVATE_HEADER")
 	assert.Contains(t, string(lock), "analysis-cache")
 	assert.Contains(t, string(lock), "publish_analysis:")
+	assert.Contains(t, string(lock), "publish_summary:")
 	assert.Contains(t, string(lock), `GH_AW_MAX_AI_CREDITS: "20000"`)
 	assert.Contains(t, string(lock), `GH_AW_MAX_DAILY_AI_CREDITS: "10000"`)
 }
