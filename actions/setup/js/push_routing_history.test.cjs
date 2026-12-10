@@ -2017,6 +2017,20 @@ describe("push_routing_history saves", () => {
     expect(remoteState(remote).unexplained_window.runs).not.toContain(51);
   });
 
+  it("does not initialize pull_request history if the lockfile changes after entering the writer", async () => {
+    const remote = bareRemote();
+    const defaultBlob = vi.fn().mockReturnValueOnce(PR_BLOB_SHA).mockReturnValue(PR_CHANGED_BLOB_SHA);
+    const github = makePrLockClient(remote, PR_BLOB_SHA, defaultBlob);
+    const createCommit = vi.spyOn(github.rest.git, "createCommit");
+    const createRef = vi.spyOn(github.rest.git, "createRef");
+
+    await savePR(remote, 1, "changed-before-init", { github });
+
+    expect(createCommit).not.toHaveBeenCalled();
+    expect(createRef).not.toHaveBeenCalled();
+    expect(remoteHead(remote)).toBe("");
+  });
+
   it("does not make the first pull_request push if the lockfile changes after entering the writer", async () => {
     const remote = bareRemote();
     await savePR(remote, 50, "ok");

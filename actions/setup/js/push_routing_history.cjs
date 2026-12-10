@@ -197,10 +197,10 @@ function commitHistory(workspaceDir, state, runs, runId) {
 /**
  * Check out the history branch in a fresh repository, creating it on the first write with a root
  * commit made through the API, which GitHub signs. If another run creates it first, use theirs.
- * @param {{githubClient: any, owner: string, repo: string, branch: string, workspaceDir: string, token: string, serverHost: string, remoteUrl?: string}} options
- * @returns {Promise<string>} the head the save builds on
+ * @param {{githubClient: any, owner: string, repo: string, branch: string, workspaceDir: string, token: string, serverHost: string, remoteUrl?: string, canInitialize?: () => Promise<boolean>}} options
+ * @returns {Promise<string | undefined>} the head the save builds on, or undefined if initialization was denied
  */
-async function checkoutHistoryBranch({ githubClient, owner, repo, branch, workspaceDir, token, serverHost, remoteUrl }) {
+async function checkoutHistoryBranch({ githubClient, owner, repo, branch, workspaceDir, token, serverHost, remoteUrl, canInitialize }) {
   const env = { ...process.env, ...getGitAuthEnv(token) };
   execGitSync(["init", "--quiet"], { cwd: workspaceDir, stdio: "pipe" });
   execGitSync(["remote", "add", "origin", remoteUrl || `https://${serverHost}/${owner}/${repo}.git`], { cwd: workspaceDir, stdio: "pipe" });
@@ -212,6 +212,7 @@ async function checkoutHistoryBranch({ githubClient, owner, repo, branch, worksp
     } catch (error) {
       if (attempt > 0 || !/couldn't find remote ref|remote branch .* not found/i.test(getErrorMessage(error))) throw error;
     }
+    if (canInitialize && !(await canInitialize())) return undefined;
     const { data: root } = await githubClient.rest.git.createCommit({ owner, repo, message: `Initialize ${branch}`, tree: EMPTY_TREE, parents: [] });
     core.info(`Created the history's root commit ${root.sha} (signature verified: ${root.verification?.verified === true})`);
     try {
@@ -765,10 +766,27 @@ async function main(options = {}) {
   const token = env.GH_TOKEN || "";
   const serverHost = hostOf(env.GITHUB_SERVER_URL || "https://github.com");
   const workspaceDir = options.workspaceDir || makeWorkspace(env.RUNNER_TEMP || os.tmpdir());
-  /** @type {string} */
+  /** @type {string | undefined} */
   let baseRef;
   try {
-    baseRef = await checkoutHistoryBranch({ githubClient, owner, repo, branch: config.branch, workspaceDir, token, serverHost, remoteUrl: options.remoteUrl });
+    baseRef = await checkoutHistoryBranch({
+      githubClient,
+      owner,
+      repo,
+      branch: config.branch,
+      workspaceDir,
+      token,
+      serverHost,
+      remoteUrl: options.remoteUrl,
+      canInitialize:
+        eventName === "pull_request"
+          ? async () => {
+              const trust = await checkPullRequestSaveTrust({ githubClient, ctx, env });
+              if (!trust.trusted) logPullRequestTrustSkip(`Not recording run ${runId} before initializing the routing history`, trust);
+              return trust.trusted;
+            }
+          : undefined,
+    });
   } catch (error) {
     if (eventName === "pull_request" && isReadOnlyTokenWriteError(error)) {
       warnReadOnlyPullRequestToken(error);
@@ -776,6 +794,7 @@ async function main(options = {}) {
     }
     throw error;
   }
+  if (baseRef === undefined) return;
   const initial = readHistory(workspaceDir, config.workflow);
   const workflowSpec = workflowRef.slice(0, workflowRef.lastIndexOf("@"));
   const workflowFile = path.posix.basename(workflowSpec);
