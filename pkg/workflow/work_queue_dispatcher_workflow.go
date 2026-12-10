@@ -129,6 +129,7 @@ func GenerateWorkQueueDispatcherWorkflows(ctx context.Context, opts GenerateWork
 		}
 		build := workQueueDispatcherWorkflowBuild{
 			actionMode:     opts.ActionMode,
+			version:        opts.Version,
 			setupActionRef: ResolveSetupActionReference(ctx, opts.ActionMode, opts.Version, opts.ActionTag, resolver),
 			resolver:       resolver,
 			runsOn:         runsOn,
@@ -256,6 +257,7 @@ func isGeneratedWorkQueueDispatcherWorkflow(path string) (bool, error) {
 // workQueueDispatcherWorkflowBuild holds the inputs every dispatcher workflow shares.
 type workQueueDispatcherWorkflowBuild struct {
 	actionMode     ActionMode
+	version        string
 	setupActionRef string
 	resolver       SHAResolver
 	runsOn         string // runs-on value: a label or a flow sequence of labels
@@ -263,6 +265,36 @@ type workQueueDispatcherWorkflowBuild struct {
 	policy         string
 	// issues grants issues: write to refresh mirrored task cards and boards.
 	issues bool
+}
+
+// buildWorkQueueDispatcherOTLPEnv returns the workflow-level env: block that exports a
+// dispatcher workflow's spans to the enterprise-default OTLP endpoint. The expressions
+// resolve at run time, so export is a no-op while GH_AW_DEFAULT_OTLP_ENDPOINT is unset.
+func buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID string) string {
+	data := &WorkflowData{Name: workflowName, WorkflowID: workflowID}
+	entries, _ := resolveOTLPEndpointEntries(data)
+	return "env:\n" + buildOTLPConfigEnvLines(data, entries, entries[0].URL, otelServiceName(data), "ignore") + "\n\n"
+}
+
+// writeWorkQueueDispatcherSetupSteps emits the setup step with the job name and workflow
+// identity that the setup and conclusion spans need, then masks the OTLP headers before
+// any later step can log them and checks the enterprise-default credentials.
+func writeWorkQueueDispatcherSetupSteps(b *strings.Builder, setupActionRef, workflowName, workflowID, version string) {
+	b.WriteString(`      - name: Setup Scripts
+        uses: ` + setupActionRef + `
+        with:
+          destination: ${{ runner.temp }}/gh-aw/actions
+          job-name: ${{ github.job }}
+        env:
+`)
+	fmt.Fprintf(b, "          GH_AW_SETUP_WORKFLOW_NAME: %q\n", workflowName)
+	fmt.Fprintf(b, "          GH_AW_CURRENT_WORKFLOW_REF: ${{ github.repository }}/.github/workflows/%s.yml@${{ github.ref }}\n", workflowID)
+	// Release builds stamp the compiler version, as compiled workflows do; the build ID of
+	// a development build would rewrite the generated file on every compile.
+	if version != "" && IsReleasedVersion(version) {
+		fmt.Fprintf(b, "          GH_AW_INFO_CLI_VERSION: %q\n", version)
+	}
+	b.WriteString("\n" + generateOTLPHeadersMaskStep() + "\n" + generateOTLPDefaultCredentialsCheckStep() + "\n")
 }
 
 // buildWorkQueueDispatcherWorkflowYAML emits the wq-<pool>.yml workflow: one job that, on the
@@ -282,12 +314,14 @@ func buildWorkQueueDispatcherWorkflowYAML(build workQueueDispatcherWorkflowBuild
 	if build.issues {
 		issuesPermission = "write"
 	}
+	workflowID := workQueueDispatcherWorkflowID(dispatcher.pool)
+	workflowName := "Work Queue Dispatcher (" + dispatcher.pool + ")"
 	var b strings.Builder
 	b.WriteString(GenerateWorkflowHeader("", workQueueDispatcherGeneratedBy, `This file dispatches the `+dispatcher.pool+` work queue pool: each run claims up to the
 pool's concurrency of available Work and launches one worker per Dispatch.
 
 Set the schedule with work_queue.pools.`+dispatcher.pool+`.frequency in .github/workflows/aw.json.`, build.logo))
-	b.WriteString(`name: Work Queue Dispatcher (` + dispatcher.pool + `)
+	b.WriteString(`name: ` + workflowName + `
 
 on:
   schedule:
@@ -301,7 +335,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.repository }}
   cancel-in-progress: false
 
-jobs:
+` + buildWorkQueueDispatcherOTLPEnv(workflowName, workflowID) + `jobs:
   dispatch:
     name: Dispatch work queue pool ` + dispatcher.pool + `
     if: ${{ ` + RenderCondition(buildNotForkCondition()) + ` }}
@@ -316,12 +350,12 @@ jobs:
     steps:
 `)
 	writeMaintenanceConditionalActionsCheckoutStep(&b, buildMaintenanceWorkflowYAMLOptions{actionMode: build.actionMode})
-	writeMaintenanceSetupScriptsStep(&b, build.setupActionRef)
+	writeWorkQueueDispatcherSetupSteps(&b, build.setupActionRef, workflowName, workflowID, build.version)
 	b.WriteString(`      - name: Dispatch work queue pool ` + dispatcher.pool + `
         uses: ` + getCachedActionPinFromResolver("actions/github-script", build.resolver) + `
         env:
           GH_AW_JOB_CHECK_RUN_ID: ${{ job.check_run_id }}
-          GH_AW_WORKFLOW_ID: "` + workQueueDispatcherWorkflowID(dispatcher.pool) + `"
+          GH_AW_WORKFLOW_ID: "` + workflowID + `"
 `)
 	for _, line := range workQueuePolicyJSONEnvironment(build.policy) {
 		b.WriteString(line)

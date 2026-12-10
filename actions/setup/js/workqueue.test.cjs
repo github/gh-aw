@@ -6,6 +6,8 @@ const require = createRequire(import.meta.url);
 const h = require("./work_queue_test_helpers.cjs");
 const { replayTransactionLog } = require("./work_queue_replay.cjs");
 const { addTasks, dispatchTasks, main, parseDispatcherConfig, readTasks, removeTasks } = require("./workqueue.cjs");
+const sender = require("./send_otlp_span.cjs");
+const otlp = require("./otlp.cjs");
 
 const MAINTENANCE_REF = "owner/repo/.github/workflows/agentics-maintenance.yml@refs/heads/main";
 const context = { repo: { owner: "owner", repo: "repo" }, runId: 100, runAttempt: 1, payload: {}, ref: "refs/heads/main" };
@@ -136,6 +138,124 @@ describe("workqueue dispatcher", () => {
     const receipt = await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, { pool: "default", parallel: 2, retry: 3, frequency: "every 10m" });
     expect(receipt.dispatches).toBe(0);
     expect(fake.contents()).toBeUndefined();
+  });
+});
+
+describe("workqueue dispatcher telemetry", () => {
+  const TRACE_ID = "a".repeat(32);
+  const PARENT_SPAN_ID = "b".repeat(16);
+  const PREFIX = "gh-aw.work_queue.";
+  const dispatcher = { pool: "default", parallel: 2, retry: 3, frequency: "every 10m" };
+  let mirrors;
+
+  const tickSpans = () => mirrors.map(payload => payload.resourceSpans[0].scopeSpans[0].spans[0]).filter(span => span.name === "work_queue.dispatch.run");
+  const attributesOf = span => Object.fromEntries(span.attributes.map(({ key, value }) => [key, Object.values(value)[0]]));
+  const queueOf = keys =>
+    h.fakeQueueGitHub(
+      h.ledgerText(
+        h.submit(
+          [],
+          keys.map(key => h.work(key))
+        )
+      )
+    );
+
+  beforeEach(() => {
+    mirrors = [];
+    vi.stubEnv("GITHUB_AW_OTEL_TRACE_ID", TRACE_ID);
+    vi.stubEnv("GITHUB_AW_OTEL_PARENT_SPAN_ID", PARENT_SPAN_ID);
+    vi.spyOn(sender, "appendToOTLPJSONL").mockImplementation(payload => mirrors.push(payload));
+    vi.spyOn(sender, "sendOTLPToAllEndpoints").mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("emits one tick span of counts without Work, Dispatch, or payload content", async () => {
+    const fake = queueOf(["private task a", "private task b", "private task c"]);
+
+    const receipt = await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, dispatcher);
+
+    const spans = tickSpans();
+    expect(spans).toHaveLength(1);
+    expect(spans[0]).toMatchObject({ traceId: TRACE_ID, parentSpanId: PARENT_SPAN_ID, status: { code: 1 } });
+    expect(attributesOf(spans[0])).toEqual({
+      [`${PREFIX}operation`]: "dispatch",
+      [`${PREFIX}pool`]: "default",
+      [`${PREFIX}dispatch.budget`]: 2,
+      [`${PREFIX}dispatch.count`]: 2,
+      [`${PREFIX}dispatch.launched`]: 2,
+      [`${PREFIX}dispatch.launch_failed`]: 0,
+    });
+    const encoded = JSON.stringify(spans);
+    for (const work of stateOf(fake).works.values()) {
+      expect(encoded).not.toContain(work.work_id);
+      expect(encoded).not.toContain(work.payload.task);
+    }
+    expect(receipt.launches).toHaveLength(2);
+    for (const launch of receipt.launches) expect(encoded).not.toContain(launch.dispatch_id);
+  });
+
+  it("forwards the tick's trace and setup span to every launched worker", async () => {
+    const fake = queueOf(["a", "b", "c"]);
+
+    await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, dispatcher);
+
+    expect(fake.posts).toHaveLength(2);
+    for (const post of fake.posts) {
+      expect(Object.keys(post.inputs)).toEqual(["work_queue_assignment", "aw_context"]);
+      expect(JSON.parse(post.inputs.aw_context)).toMatchObject({ otel_trace_id: TRACE_ID, otel_parent_span_id: PARENT_SPAN_ID, repo: "owner/repo", run_id: "100" });
+    }
+  });
+
+  it("counts a failed launch without failing the tick span", async () => {
+    const fake = queueOf(["a"]);
+    fake.githubClient.rest.actions.createWorkflowDispatch = vi.fn(async () => {
+      throw Object.assign(new Error("Unprocessable"), { status: 422 });
+    });
+
+    await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, dispatcher);
+
+    const [span] = tickSpans();
+    expect(span.status.code).toBe(1);
+    expect(attributesOf(span)).toMatchObject({ [`${PREFIX}dispatch.count`]: 1, [`${PREFIX}dispatch.launched`]: 0, [`${PREFIX}dispatch.launch_failed`]: 1 });
+  });
+
+  it("marks the span failed with the error code and rethrows the queue error", async () => {
+    const fake = queueOf(["a"]);
+
+    await expect(dispatchTasks({ githubClient: fake.githubClient, context }, dispatcher)).rejects.toMatchObject({ code: "policy_missing" });
+
+    const spans = tickSpans();
+    expect(spans).toHaveLength(1);
+    expect(spans[0].status.code).toBe(2);
+    expect(attributesOf(spans[0])).toEqual({ [`${PREFIX}operation`]: "dispatch", [`${PREFIX}pool`]: "default", [`${PREFIX}error.type`]: "policy_missing" });
+    expect(JSON.stringify(spans)).not.toContain("compiled policy environment");
+  });
+
+  it.each(["", "invalid", "0".repeat(32)])("dispatches without a span when the trace ID is %j", async traceId => {
+    vi.stubEnv("GITHUB_AW_OTEL_TRACE_ID", traceId);
+    const fake = queueOf(["a", "b", "c"]);
+
+    const receipt = await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, dispatcher);
+
+    expect(receipt.dispatches).toBe(2);
+    expect(receipt.launches.map(launch => launch.state)).toEqual(["started", "started"]);
+    expect(mirrors).toHaveLength(0);
+  });
+
+  it("completes the tick when span emission fails", async () => {
+    vi.spyOn(otlp, "logSpan").mockRejectedValue(new Error("https://secret.example.com?token=x"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fake = queueOf(["a", "b", "c"]);
+
+    const receipt = await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, dispatcher);
+
+    expect(receipt.dispatches).toBe(2);
+    expect([...stateOf(fake).dispatches.values()].map(dispatch => dispatch.state)).toEqual(["started", "started"]);
+    expect(warn.mock.calls.flat().join(" ")).not.toContain("secret");
   });
 });
 
