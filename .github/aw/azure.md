@@ -1,13 +1,13 @@
 ---
-description: Agent instructions for connecting gh-aw workflows to Azure and Microsoft Foundry services — which route to use, and how identity and network are configured.
+description: Agent instructions for connecting gh-aw workflows to Azure and Microsoft Foundry services, and governing them as Microsoft Agent 365 agents — which route to use, and how identity and network are configured.
 ---
 
 # Azure
 
 Use this guide when a workflow needs an Azure or Microsoft Foundry service: a model, a knowledge base, web
-grounding, a Foundry Toolbox, Azure Monitor, Azure DevOps, Teams or Azure resource data. It routes to the right
-mechanism and states the rules that apply to all of them. The linked pages remain the source of truth for exact
-syntax.
+grounding, a Foundry Toolbox, Azure Monitor, Azure DevOps, Teams or Azure resource data, or governance as a
+Microsoft Agent 365 agent. It routes to the right mechanism and states the rules that apply to all of them. The
+linked pages remain the source of truth for exact syntax.
 
 Do not infer an Azure endpoint, Entra scope, role or tool name from a product name. Use the linked declaration,
 reference page or the provider's documentation.
