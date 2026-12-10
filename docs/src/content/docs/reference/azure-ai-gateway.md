@@ -158,7 +158,6 @@ network:
   allowed:
     - defaults
     - YOUR_GATEWAY_HOST
-    - login.microsoftonline.com
 ```
 
 Keep the tool allowlist narrow. Importing an MCP endpoint does not convert its
@@ -166,7 +165,8 @@ write tools into gh-aw safe outputs. Configure the final endpoint directly;
 OIDC-authenticated gateway connections reject redirects.
 
 The MCP gateway exchanges and refreshes tokens. Actions OIDC request
-credentials and exchanged Entra tokens stay outside the agent process.
+credentials and exchanged Entra tokens stay outside the agent process, so
+`network.allowed` does not need `login.microsoftonline.com`.
 MCP authentication is per server and independent of `engine.auth`; configuring
 one does not configure the other.
 
