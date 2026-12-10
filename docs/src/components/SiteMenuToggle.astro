@@ -51,11 +51,14 @@ const closeIcon = octicons.x.toSVG({ width: 20, height: 20, 'aria-hidden': 'true
 			const close = () => {
 				if (isOpen()) sheet.hidePopover();
 			};
-			const onToggle = (event: Event) => {
-				const open = (event as ToggleEvent).newState === 'open';
+			const syncState = (open: boolean) => {
 				button.setAttribute('aria-expanded', String(open));
 				// Starlight already inerts the page behind its own sidebar; do the same for ours.
 				if (sheet.id !== 'starlight__sidebar') setPageInert(open);
+			};
+			const onToggle = () => {
+				const open = isOpen();
+				syncState(open);
 				if (!open && !desktop.matches) {
 					const active = document.activeElement;
 					if (!active || active === document.body || sheet.contains(active)) {
@@ -81,6 +84,7 @@ const closeIcon = octicons.x.toSVG({ width: 20, height: 20, 'aria-hidden': 'true
 			sheet.addEventListener('click', onSheetClick);
 			desktop.addEventListener('change', close);
 			cleanups.add(cleanup);
+			syncState(isOpen());
 		});
 	}
 

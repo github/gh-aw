@@ -12,12 +12,13 @@ test("mobile menu supports the hamburger button selector", async ({ page }) => {
   await expect(page.locator("#site-menu")).toBeVisible();
 });
 
-for (const { path, target } of [
-  { path: "/gh-aw/", target: "site-menu" },
-  { path: "/gh-aw/introduction/how-they-work/", target: "starlight__sidebar" },
+for (const { path, target, width, height } of [
+  { path: "/gh-aw/", target: "site-menu", width: 360, height: 800 },
+  { path: "/gh-aw/introduction/how-they-work/", target: "starlight__sidebar", width: 360, height: 800 },
+  { path: "/gh-aw/setup/quick-start/", target: "starlight__sidebar", width: 390, height: 844 },
 ]) {
-  test(`mobile menu reflects ${target} state at 360×800`, async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 800 });
+  test(`mobile menu reflects ${target} state on ${path} at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
     await page.goto(path);
 
     const menuButton = page.locator(".site-menu-toggle");
@@ -37,6 +38,29 @@ for (const { path, target } of [
     await menuButton.click();
     await expect(menuButton).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Escape");
+    await expect(sheet).toBeHidden();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test(`mobile menu synchronizes an already-open ${target} on ${path} at ${width}×${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(path);
+
+    const menuButton = page.locator(".site-menu-toggle");
+    const sheet = page.locator(`#${target}`);
+    await page.evaluate(() => document.dispatchEvent(new Event("astro:before-swap")));
+    await page.evaluate(async target => {
+      const sheet = document.getElementById(target)!;
+      const toggled = new Promise<void>(resolve => sheet.addEventListener("toggle", () => resolve(), { once: true }));
+      document.querySelector<HTMLButtonElement>(".site-menu-toggle")!.click();
+      await toggled;
+    }, target);
+    await expect(sheet).toBeVisible();
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+
+    await page.evaluate(() => document.dispatchEvent(new Event("astro:page-load")));
+    await expect(menuButton).toHaveAttribute("aria-expanded", "true");
+    await menuButton.click();
     await expect(sheet).toBeHidden();
     await expect(menuButton).toHaveAttribute("aria-expanded", "false");
   });
