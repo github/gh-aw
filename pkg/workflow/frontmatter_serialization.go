@@ -103,12 +103,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	}
 
 	// Configuration sections
-	if fc.Tools != nil {
-		result["tools"] = fc.Tools.ToMap()
-	}
-	if fc.MCPServers != nil {
-		result["mcp-servers"] = fc.MCPServers
-	}
 	// Prefer RuntimesTyped over Runtimes for conversion
 	if fc.RuntimesTyped != nil {
 		result["runtimes"] = runtimesConfigToMap(fc.RuntimesTyped)
@@ -117,10 +111,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	}
 	if fc.Jobs != nil {
 		result["jobs"] = fc.Jobs
-	}
-	if fc.MCPScripts != nil {
-		// Convert MCPScriptsConfig to map - would need a ToMap method
-		result["mcp-scripts"] = fc.MCPScripts
 	}
 
 	// Event and trigger configuration

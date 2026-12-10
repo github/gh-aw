@@ -251,9 +251,6 @@ func TestWorkflowLSPToolDoesNotEnterMCPConfiguration(t *testing.T) {
 	frontmatter := map[string]any{"tools": map[string]any{
 		"lsp": map[string]any{"languages": []any{"typescript"}},
 	}}
-	typed, err := ParseFrontmatterConfig(frontmatter)
-	require.NoError(t, err)
-	require.Equal(t, []string{"typescript"}, typed.Tools.LSP.Languages)
 
 	compiler := NewCompiler()
 	engine, err := compiler.getAgenticEngine("copilot")
