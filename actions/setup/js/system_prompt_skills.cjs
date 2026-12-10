@@ -9,9 +9,20 @@ const { getErrorMessage } = require("./error_helpers.cjs");
 const HANDOFF_DIR = "/tmp/gh-aw/system-prompt-handoff";
 const PROTECTED_SUBDIR = "gh-aw/trusted-system-prompt";
 const ISOLATION = "pi-bare-awf-docker";
+const PI_NATIVE_SKILLS_ISOLATION = "pi-native-skills-awf-docker";
 const FILE_ISOLATION = "awf-docker-files";
 const FILE_RUNTIME_DIR = "/gh-aw-runtime/trusted-system-prompt";
 const manifestFile = "manifest.json";
+
+/** @param {NodeJS.ProcessEnv} env */
+function usesSystemPromptFileRoutes(env) {
+  return env.GH_AW_SYSTEM_PROMPT_ISOLATION === FILE_ISOLATION || env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION;
+}
+
+/** @param {NodeJS.ProcessEnv} env */
+function usesProtectedPiWorkflowSkills(env) {
+  return env.GH_AW_SYSTEM_PROMPT_ISOLATION === ISOLATION || env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION;
+}
 
 /** @param {string} root @param {string} candidate */
 function inside(root, candidate) {
@@ -130,7 +141,7 @@ function installBundle(env, source = HANDOFF_DIR) {
 function nativeSkillPaths(env) {
   if (env.GH_AW_SYSTEM_PROMPT_MODE === undefined) return [];
   if (resolveInstalledMode(env) === "eager") return [];
-  const directory = env.GH_AW_SYSTEM_PROMPT_ISOLATION === FILE_ISOLATION ? FILE_RUNTIME_DIR : protectedDirectory(env);
+  const directory = usesSystemPromptFileRoutes(env) ? FILE_RUNTIME_DIR : protectedDirectory(env);
   assertProtectedMount(directory);
   return verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "").map(({ name }) => path.join(directory, "skills", name, "SKILL.md"));
 }
@@ -157,7 +168,7 @@ function assertProtectedMount(directory) {
 
 /** @param {NodeJS.ProcessEnv} env @param {string} [promptDir] @param {boolean} [combined] */
 function verifySystemPrompt(env, promptDir = "/tmp/gh-aw/aw-prompts", combined = false) {
-  const directory = env.GH_AW_SYSTEM_PROMPT_ISOLATION === FILE_ISOLATION ? FILE_RUNTIME_DIR : protectedDirectory(env);
+  const directory = usesSystemPromptFileRoutes(env) ? FILE_RUNTIME_DIR : protectedDirectory(env);
   const file = path.join(directory, "system-prompt.md");
   const trusted = fs.readFileSync(file, "utf8");
   assertPlain(path.join(promptDir, "system.txt"));
@@ -185,14 +196,14 @@ function main(operation, env = process.env) {
   const directory = protectedDirectory(env);
   if (operation === "install") {
     installBundle(env);
-    if (env.GH_AW_SYSTEM_PROMPT_ISOLATION === ISOLATION) require("./pi_workflow_skills.cjs").installWorkflowSkills(env);
+    if (usesProtectedPiWorkflowSkills(env)) require("./pi_workflow_skills.cjs").installWorkflowSkills(env);
   } else if (operation === "verify-execution") {
     if (env.GH_AW_SYSTEM_PROMPT_ISOLATION !== FILE_ISOLATION) throw new Error("Invalid file-based system prompt isolation");
     nativeSkillPaths(env);
     verifySystemPrompt(env, undefined, true);
   } else if (operation === "verify-clean") {
     verifyBundle(directory, env.GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256 ?? "");
-    if (env.GH_AW_SYSTEM_PROMPT_ISOLATION === ISOLATION) require("./pi_workflow_skills.cjs").removeProtectedWorkflowSkills(env);
+    if (usesProtectedPiWorkflowSkills(env)) require("./pi_workflow_skills.cjs").removeProtectedWorkflowSkills(env);
     fs.rmSync(directory, { recursive: true });
   } else {
     throw new Error("Unknown AW system prompt skill operation");
@@ -206,6 +217,26 @@ function resolveInstalledMode(env) {
   return mode;
 }
 
+module.exports = {
+  HANDOFF_DIR,
+  ISOLATION,
+  PI_NATIVE_SKILLS_ISOLATION,
+  FILE_ISOLATION,
+  FILE_RUNTIME_DIR,
+  usesSystemPromptFileRoutes,
+  writeBundle,
+  verifyBundle,
+  installBundle,
+  resolveInstalledMode,
+  nativeSkillPaths,
+  verifySystemPrompt,
+  assertReadOnlyMount,
+  assertProtectedMount,
+  protectedDirectory,
+  recordSystemPrompt,
+};
+
+// Standalone operations load Pi workflow skills, which import these exports.
 if (require.main === module) {
   try {
     main(process.argv[2]);
@@ -214,19 +245,3 @@ if (require.main === module) {
     process.exitCode = 1;
   }
 }
-
-module.exports = {
-  HANDOFF_DIR,
-  ISOLATION,
-  FILE_ISOLATION,
-  FILE_RUNTIME_DIR,
-  writeBundle,
-  verifyBundle,
-  installBundle,
-  nativeSkillPaths,
-  verifySystemPrompt,
-  assertReadOnlyMount,
-  assertProtectedMount,
-  protectedDirectory,
-  recordSystemPrompt,
-};

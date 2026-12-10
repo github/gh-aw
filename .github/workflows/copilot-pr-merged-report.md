@@ -45,7 +45,7 @@ imports:
   - shared/otlp.md
 timeout-minutes: 10
 features:
-  system-prompt: lazy
+  system-prompt: eager # Pi lazy mode does not support the imported PR data setup steps.
   gh-aw-detection: true
 evals:
   - id: merged_prs_analyzed

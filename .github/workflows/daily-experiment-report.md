@@ -62,7 +62,7 @@ safe-outputs:
 
 timeout-minutes: 30
 features:
-  system-prompt: lazy
+  system-prompt: eager # Pi lazy mode does not support the imported chart setup steps.
   gh-aw-detection: true
 evals:
   - id: experiments_analyzed

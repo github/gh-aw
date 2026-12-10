@@ -32,6 +32,8 @@ describe("create_prompt", () => {
   it.each([
     ["eager", "pi-bare-awf-docker", "{}"],
     ["lazy", "pi-bare-awf-docker", "{}"],
+    ["lazy", "pi-native-skills-awf-docker", "{}"],
+    ["lazy", "", "{}"],
     ["lazy", "awf-docker-files", "{}"],
     ["lazy", "awf-docker-files", lazyFeaturesWithSafeOutputs],
     ["eager", "pi-bare-awf-docker", Buffer.from('{"xpia":true}').toString("base64")],
@@ -68,6 +70,13 @@ describe("create_prompt", () => {
       expect(fs.existsSync(prompt)).toBe(false);
       return;
     }
+    if (mode === "lazy" && isolation === "") {
+      expect(core.setFailed).toHaveBeenCalledWith(expect.stringContaining("Lazy system prompts require a supported managed engine"));
+      expect(core.debug.mock.calls).toEqual([['system_prompt: {"event":"render_failed","mode":"lazy","reason":"unsupported_isolation"}']]);
+      expect(core.setOutput).not.toHaveBeenCalled();
+      expect(fs.existsSync(prompt)).toBe(false);
+      return;
+    }
     expect(core.setFailed).not.toHaveBeenCalled();
     const expectedCounts = features === lazyFeaturesWithSafeOutputs ? { templates: 7, skills: 5 } : { templates: 3, skills: mode === "lazy" ? 3 : 0 };
     expect(core.debug.mock.calls.filter(([message]) => message.startsWith("system_prompt: "))).toEqual([
@@ -82,6 +91,7 @@ describe("create_prompt", () => {
     expect(system.startsWith("<system>\n")).toBe(true);
     expect(system.endsWith("</system>\n")).toBe(true);
     expect(system).toContain(mode === "lazy" ? "<routing>" : "Immutable security policy");
+    if (isolation === "pi-native-skills-awf-docker") expect(system).toContain("`/gh-aw-runtime/trusted-system-prompt/skills/aw-xpia/SKILL.md`");
     if (features === lazyFeaturesWithSafeOutputs) {
       const safeOutputSkill = fs.readFileSync(path.join(setupRoot, "system-prompt-handoff/skills/aw-safe-outputs/SKILL.md"), "utf8");
       expect(safeOutputSkill).toContain("create_pull_request_review_comment(max:10)");

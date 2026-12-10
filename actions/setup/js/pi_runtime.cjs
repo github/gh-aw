@@ -8,8 +8,8 @@ const { execFileSync } = require("node:child_process");
 const { canonicalProviderName } = require("./provider_names.cjs");
 const { writeSecureOutput } = require("./convert_gateway_config_shared.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { INLINE_SKILL_MANIFEST, resolveWorkflowSkillPaths, skillArgs, writeWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
-const { nativeSkillPaths, verifySystemPrompt } = require("./system_prompt_skills.cjs");
+const { INLINE_SKILL_MANIFEST, resolveWorkflowSkillPaths, resolveLazyPiSkillPaths, skillArgs, writeWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
+const { resolveInstalledMode, verifySystemPrompt } = require("./system_prompt_skills.cjs");
 const { openPiDurableSession } = require("./durable_native_session.cjs");
 const PI_MAX_EFFORT_MIN_VERSION = require("./model_routing_engines.json").engines.pi.effort_min_versions.max;
 
@@ -242,9 +242,9 @@ function resolvePiMainThinkingLevel(options) {
 }
 
 function preparePiRuntime(config = parsePiConfig()) {
-  const trustedSkills = nativeSkillPaths(process.env);
-  if (trustedSkills.length && process.env.GH_AW_PI_BARE !== "true") throw new Error("Lazy system prompts require Pi bare mode");
-  if (trustedSkills.length) verifySystemPrompt(process.env);
+  const lazy = process.env.GH_AW_SYSTEM_PROMPT_MODE !== undefined && resolveInstalledMode(process.env) === "lazy";
+  const lazySkillPaths = lazy ? resolveLazyPiSkillPaths(process.env) : undefined;
+  if (lazy) verifySystemPrompt(process.env);
   const durableSession = openPiDurableSession();
   const agentDir = process.env.PI_CODING_AGENT_DIR || DEFAULT_AGENT_DIR;
   const routed = process.env.GH_AW_MODEL_ROUTING === "1";
@@ -301,9 +301,8 @@ function preparePiRuntime(config = parsePiConfig()) {
   writeSecureOutput(path.join(agentDir, "mcp.json"), JSON.stringify(gateway, null, 2));
 
   stagePiArtifacts(agentDir);
-  // Bare mode disables ambient discovery; AW skills take precedence over workflow skills.
-  const skillPaths = [...trustedSkills, ...(process.env.GH_AW_PI_BARE === "true" ? resolveWorkflowSkillPaths(agentDir) : [])];
-  if (process.env.GH_AW_SYSTEM_PROMPT_MODE !== "lazy") writeWorkflowSkillArgs(agentDir, skillPaths);
+  const skillPaths = lazySkillPaths ?? (process.env.GH_AW_PI_BARE === "true" ? resolveWorkflowSkillPaths(agentDir) : []);
+  if (!lazy) writeWorkflowSkillArgs(agentDir, skillPaths);
   return { agentDir, settings, config, routingSelection, tierSelection: routed ? null : persistedSelection, skillPaths, durableSession };
 }
 

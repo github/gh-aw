@@ -48,6 +48,7 @@ Say hello.
 	require.NoError(t, yaml.Unmarshal([]byte(lock), &compiled))
 	activation := compiled.Jobs["activation"]
 	assert.Equal(t, "${{ steps.create-system-prompt.outputs.mode }}", activation.Outputs["system_prompt_mode"])
+	assert.Equal(t, "${{ steps.create-system-prompt.outputs.system_prompt_manifest_sha256 }}", activation.Outputs["system_prompt_manifest_sha256"])
 	var creationEnv map[string]string
 	for _, step := range activation.Steps {
 		switch step.ID {
@@ -78,6 +79,8 @@ Say hello.
 		case "agentic_execution":
 			execute = i
 			assert.Equal(t, "true", step.Env["GH_AW_SYSTEM_PROMPT_OPT_IN"])
+			assert.Equal(t, "pi-bare-awf-docker", step.Env["GH_AW_SYSTEM_PROMPT_ISOLATION"])
+			assert.Equal(t, systemPromptManifestDigest, step.Env["GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256"])
 			assert.Contains(t, step.Run, `--mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro"`)
 			assert.Contains(t, step.Run, `lazy) GH_AW_PI_WORKFLOW_SKILL_ARGS=$(`)
 		}
@@ -86,6 +89,66 @@ Say hello.
 	require.Greater(t, execute, install)
 	assert.Contains(t, lock, `system_prompt_skills.cjs" verify-clean`)
 	assert.Equal(t, 1, strings.Count(lock, mode))
+}
+
+func TestCompilePiSystemPromptCompatibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, bare, extra, wantError string
+	}{
+		{name: "lazy bare", mode: "lazy", bare: "  bare: true\n"},
+		{name: "lazy default native skills", mode: "lazy"},
+		{name: "lazy explicit non-bare", mode: "lazy", bare: "  bare: false\n"},
+		{name: "lazy native skills with custom steps", mode: "lazy", extra: "pre-agent-steps:\n  - run: echo setup\n", wantError: "pre-agent-steps"},
+		{name: "lazy custom steps", mode: "lazy", bare: "  bare: true\n", extra: "pre-agent-steps:\n  - run: echo setup\n", wantError: "pre-agent-steps"},
+		{name: "lazy custom sandbox", mode: "lazy", bare: "  bare: true\n", extra: "sandbox:\n  agent:\n    mounts: [/var/cache:/var/cache:ro]\n", wantError: "standard AWF Docker sandbox"},
+		{name: "explicit eager with setup", mode: "eager", extra: "pre-agent-steps:\n  - run: echo setup\n"},
+		{name: "dynamic non-bare", mode: "${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}"},
+		{name: "dynamic non-bare with custom setup", mode: "${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}", extra: "pre-agent-steps:\n  - run: echo setup\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			workflowPath := setupBareInlineSkillRepo(t, "pi-system-prompt", `---
+on: workflow_dispatch
+permissions:
+  contents: read
+engine:
+  id: pi
+`+tc.bare+tc.extra+`features:
+  system-prompt: `+tc.mode+`
+---
+
+Say hello.
+`)
+			if tc.wantError != "" {
+				err := NewCompiler().CompileWorkflow(workflowPath)
+				require.ErrorContains(t, err, "features.system-prompt: lazy is not supported for Pi")
+				require.ErrorContains(t, err, tc.wantError)
+				_, err = os.Stat(strings.TrimSuffix(workflowPath, ".md") + ".lock.yml")
+				require.ErrorIs(t, err, os.ErrNotExist)
+				return
+			}
+			lock, _ := compileBareInlineSkillWorkflow(t, workflowPath)
+			assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_MODE: "+tc.mode)
+			if (tc.mode == "lazy" || isExpression(tc.mode) && tc.extra == "") && tc.bare != "  bare: true\n" {
+				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: pi-native-skills-awf-docker")
+				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
+				assert.Contains(t, lock, `/gh-aw-runtime/trusted-system-prompt/system-prompt.md`)
+				assert.Contains(t, lock, `:/gh-aw-runtime:ro`)
+				assert.Contains(t, lock, `--no-context-files --no-prompt-templates --no-extensions --no-themes --system-prompt`)
+				assert.Contains(t, lock, `"--no-context-files","--no-prompt-templates","--no-extensions","--no-themes","--system-prompt",""`)
+				assert.NotContains(t, lock, "--no-skills")
+				if isExpression(tc.mode) {
+					assert.Contains(t, lock, "GH_AW_PI_LAZY_SUBAGENT_ARGS:")
+				}
+			} else if tc.mode == "lazy" {
+				assert.Contains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION: pi-bare-awf-docker")
+				assert.Contains(t, lock, `system_prompt_skills.cjs" install`)
+				assert.Contains(t, lock, `/gh-aw/trusted-system-prompt/system-prompt.md`)
+			} else {
+				assert.NotContains(t, lock, "GH_AW_SYSTEM_PROMPT_ISOLATION:")
+				assert.NotContains(t, lock, "install-system-prompt-skills")
+			}
+		})
+	}
 }
 
 func TestCompileLazyBareClaudeInlineSkillTargets(t *testing.T) {

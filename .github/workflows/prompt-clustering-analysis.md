@@ -116,7 +116,7 @@ steps:
 
 timeout-minutes: 20
 features:
-  system-prompt: lazy
+  system-prompt: eager # Pi lazy mode does not support the data collection and Python setup steps.
   gh-aw-detection: true
 
 ---

@@ -786,7 +786,7 @@ Slash commands and label commands are synthetic triggers: one front matter line 
 
 #### Keywords
 
-slash command, slash_command, ChatOps, label command, label_command, LabelOps, synthetic trigger, first-word guard, startsWith, role check, roles, eyes reaction, status comment, accidental runs, show evidence
+slash command, slash_command, ChatOps, label command, label_command, LabelOps, synthetic trigger, first-word guard, startsWith, role check, roles, eyes reaction, status comment, status-comment failure-only, accidental runs, show evidence
 
 #### Captions
 
