@@ -466,6 +466,7 @@
   .pnt-m .dhm-tl .v { fill: #f0f6fc; font: 600 14px var(--mono); text-anchor: middle; }
   .pnt-m .dhm-tl .lg { fill: #9198a1; font: 500 14px var(--mono); }
   .rpa-svg { left: 150px; top: 300px; width: 1620px; height: 648px; }
+  .rpa-evb { position: absolute; left: 500px; top: 708px; z-index: 5; }
   .rf-svg { left: 150px; top: 300px; width: 1620px; height: 648px; }
   .rf-slot { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: fill .4s, stroke .4s; }
   .rf-slot.busy { fill: #3fb9504d; stroke: #3fb950; }
@@ -12081,9 +12082,9 @@
     const VW = 1700,
       VH = 680;
     const ico = aw.icon;
-    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG });
-    const dev = (id, x, y) => aw.developer({ id, x, y, cls: "mra-dev", clip: "rpaClip" });
-    const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
+    const agent = (id, x, y, w, label, o) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG, ...o });
+    const dev = (id, x, y, o) => aw.developer({ id, x, y, cls: "mra-dev", clip: "rpaClip", ...o });
+    const box = (id, x, y, icon, o) => aw.box({ id, x, y, icon, ...o });
     // Two synthetic source files as syntax-coloured bars; rows 3–6 of A repeat as rows 4–7 of B.
     const TOK = ["#ff7b72", "#d2a8ff", "#79c0ff", "#a5d6ff", "#8b949e"];
     const DUP = [
@@ -12183,9 +12184,105 @@
       { id: "rpaLane", width: VW, height: VH }
     );
     g += aw.edges(EDGES, { prefix: "rpa" });
-    g += agent("nResearch", 120, 140, 250, "Deep Research") + agent("nCopilot", 1300, 140, 236, "Copilot");
-    g += codeScan() + box("nIssue", 860, 340, "issue") + box("nPR", 1300, 332, "pr") + box("nMerge", 1624, 540, "merge");
-    g += dev("nDev", 1300, 540);
+    g +=
+      agent("nResearch", 120, 140, 250, "Deep Research", { evidence: {
+        kind: "yaml",
+        title: "Real nightly detector",
+        file: ".github/workflows/duplicate-code-detector.md",
+        first: 4,
+        lines: [
+          "name: Duplicate Code Detector",
+          "description: Identifies duplicate code patterns across the codebase and suggests refactoring opportunities",
+          "on:",
+          "  workflow_dispatch:",
+          "  schedule:",
+          '    - cron: "47 21 * * *" # Offset from other nightly scheduled workflows',
+        ],
+        mark: [4, 8, 9],
+        note: "The research agent is a scheduled workflow that wakes every night to look for duplicated code.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/duplicate-code-detector.md?plain=1#L4-L9",
+      } }) +
+      agent("nCopilot", 1300, 140, 236, "Copilot", { evidence: {
+        kind: "markdown",
+        title: "Real Copilot assignment",
+        file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+        first: 71,
+        lines: [
+          "### Phase 3: Assign",
+          "",
+          "With well-scoped issues in hand, the developer [assigns them to Copilot](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/create-a-pr#assigning-an-issue-to-copilot) for automated implementation. Copilot opens a pull request and posts progress updates as it works.",
+        ],
+        mark: [73],
+        note: "Copilot picks up an assigned issue and turns it into a pull request.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L71-L73",
+      } });
+    g +=
+      codeScan() +
+      box("nIssue", 860, 340, "issue", { evidence: {
+        kind: "markdown",
+        title: "Real issue assigned to Copilot",
+        file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+        first: 129,
+        lines: [
+          "When research produces self-contained, well-scoped issues, assign directly and skip the manual plan phase—as `duplicate-code-detector` does for narrow duplication fixes:",
+          "",
+          "```aw wrap",
+          "safe-outputs:",
+          "  create-issue:",
+          '    title-prefix: "[fix] "',
+          "    labels: [ai-generated]",
+          "    assignees: copilot",
+          "```",
+        ],
+        mark: [129, 133, 136],
+        note: "In the first era the detector filed each finding as an issue already assigned to Copilot.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L129-L137",
+      } }) +
+      box("nPR", 1300, 332, "pr", { evidence: {
+        kind: "yaml",
+        title: "Real draft pull request output",
+        file: ".github/workflows/duplicate-code-detector.md",
+        first: 45,
+        lines: [
+          "  create-pull-request:",
+          "    draft: true",
+          "    exclude-lock-yml: true",
+          '    title-prefix: "[duplicate-code] "',
+          "    labels: [code-quality, automated-analysis, cookie]",
+          "    max: 3",
+        ],
+        mark: [45, 46, 50],
+        note: "Today the detector skips the issue and opens up to three draft pull requests itself.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/duplicate-code-detector.md?plain=1#L45-L50",
+      } }) +
+      box("nMerge", 1624, 540, "merge", { evidence: {
+        kind: "markdown",
+        title: "Real human merge",
+        file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+        first: 101,
+        lines: [
+          "### Phase 4: Merge",
+          "",
+          "Copilot's pull request is reviewed by a human maintainer. The maintainer checks correctness, runs tests, and merges. The tracking issue created in Phase 2 closes automatically when all sub-issues are resolved.",
+        ],
+        mark: [103],
+        note: "A human maintainer, not the agent, decides when the fix merges.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L101-L103",
+      } });
+    g += dev("nDev", 1300, 540, { evidence: {
+      kind: "markdown",
+      title: "Real review and refine",
+      file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+      first: 105,
+      lines: [
+        "## End-to-End Example",
+        "",
+        "A typical `go-fan` cycle spans two days: Monday morning the workflow creates an issue such as *\"[go-fan] Go Module Review: spf13/cobra\"* with recommendations like adopting `SetContext` and moving shared setup into `PersistentPreRunE`. That afternoon a developer runs `/plan`, which creates a `[plan] cobra improvements` tracking issue plus three sub-issues (context propagation, `PersistentPreRunE` refactor, and cancellation tests) and assigns the first two to Copilot. By Tuesday, the developer reviews the resulting PRs, requests any needed tweaks, and merges them; the tracking issue closes automatically once the sub-issues are resolved.",
+      ],
+      mark: [107],
+      note: "The developer reviews the agent's pull requests and asks for tweaks before merging.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L105-L107",
+    } });
     // Measured: gh-aw [duplicate-code] issues filed by the Duplicate Code Detector, 7 Oct 2025 to 26 Oct 2026, and the merged PRs that closed them
     const DU_MONTHS = [
       [30, 17],
@@ -12277,6 +12374,24 @@
       },
     });
     let now = false;
+    const evb = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real .go and .cjs scan scope",
+      file: ".github/workflows/duplicate-code-detector.md",
+      first: 96,
+      lines: [
+        "Identify and analyze modified files:",
+        "- Determine files changed in the recent commits",
+        "- **ONLY analyze .go and .cjs files** - exclude all other file types",
+        "- **Exclude JavaScript files except .cjs** from analysis (files matching patterns: `*.js`, `*.mjs`, `*.jsx`, `*.ts`, `*.tsx`)",
+        "- **Exclude test files** from analysis (files matching patterns: `*_test.go`, `*.test.js`, `*.test.cjs`, `*.spec.js`, `*.spec.cjs`, `*.test.ts`, `*.spec.ts`, `*_test.py`, `test_*.py`, or located in directories named `test`, `tests`, `__tests__`, or `spec`)",
+        "- **Exclude workflow files** from analysis (files under `.github/workflows/*`)",
+      ],
+      mark: [97, 98],
+      note: "The scan only compares recently changed Go and .cjs source files, never tests or workflows.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/duplicate-code-detector.md?plain=1#L96-L101",
+    });
+    evb.classList.add("rpa-evb");
     const era = on => {
       if (on === now) return false;
       now = on;
@@ -12298,7 +12413,7 @@
       onNext: () => era(true),
       onPrev: () => era(false),
       tick: t => (now ? flowNow : flow).tick(t),
-      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Duplicate Code Detector · Daily Test Improver · …"), h("h2", {}, letters("Daily "), letters("Improvers", "l-grad"))), svg),
+      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Duplicate Code Detector · Daily Test Improver · …"), h("h2", {}, letters("Daily "),       letters("Improvers", "l-grad"))), svg, evb),
     });
   }
 
