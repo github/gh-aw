@@ -172,6 +172,10 @@ built-ins; they do not contain executable custom code.
 
 ## Output and replay
 
+To detect changes across runs instead of regrading individual sessions, use
+`gh aw logs` or `gh aw audit` with `--detector`. See the
+[cross-session detector contract and grader profiles](/gh-aw/specs/graders-specification/#9-cross-session-detectors).
+
 The `usage` artifact contains:
 
 | File | Description |

@@ -1160,6 +1160,20 @@ Bash. Single-session legacy Bash replay remains available with a warning.
 
 **Options:** `--additional-grader`, `--logs-dir`, `--repo/-r`
 
+#### `logs --detector` and `audit --detector`
+
+Replay a native threshold detector over recorded numerical grader values:
+
+```bash
+gh aw logs weekly-research --count 200 --detector detector.json
+gh aw audit 12345 12346 12347 --detector detector.json
+```
+
+`logs` selects completed runs for one workflow; `audit` takes IDs or URLs from
+one workflow (or `--stdin`). Both commands emit a dedicated JSON report and
+do not rerun graders. See the
+[detector configuration and cohort rules](/gh-aw/specs/graders-specification/#historical-replay).
+
 #### `logs --delivery` and `logs --adoption`
 
 Report applied effects with `--delivery`. Add live, rule-based adoption observations

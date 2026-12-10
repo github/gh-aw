@@ -75,8 +75,12 @@ type graderArtifactRun struct {
 type graderArtifactResult struct {
 	ID             string                       `json:"id"`
 	Status         string                       `json:"status"`
+	Unit           string                       `json:"unit"`
 	Value          json.RawMessage              `json:"value"`
 	Implementation graderArtifactImplementation `json:"implementation"`
+	Metrics        []struct {
+		ID string `json:"id"`
+	} `json:"metrics,omitempty"`
 }
 
 type graderArtifactImplementation struct {
