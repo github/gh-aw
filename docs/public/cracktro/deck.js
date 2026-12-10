@@ -12046,9 +12046,8 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15",
       },
       key: "context-economics",
-      experimental: "model: router",
       notes:
-        "What: Five illustrative ways to cut the cost of a daily pull request summary, stepped with Space: run weekly; fetch data in a plain gh step; cap spend with AI-credit limits and optional central admission; fan work out to a sub-agent on a smaller model; and, experimental, model: router. AIC means AI credits; about 2,800 to 110 AIC a week is illustrative, not usage or billing data.\nWhy: Every run costs credits; frequency, input, limits and model each trade against freshness or quality.\nWhen: Walk through these in order before you tune prompts.",
+        "What: Five illustrative ways to cut the cost of a daily pull request summary, stepped with Space: run weekly; fetch data in a plain gh step; cap spend with AI-credit limits and optional central admission; fan work out to a sub-agent on a smaller model; and model: router. AIC means AI credits; about 2,800 to 110 AIC a week is illustrative, not usage or billing data.\nWhy: Every run costs credits; frequency, input, limits and model each trade against freshness or quality.\nWhen: Walk through these in order before you tune prompts.",
       enter() {
         t0 = last = spawn = 0;
         pk = [];
@@ -12287,7 +12286,15 @@
           const end = stay.length - 1;
           const diff = swap[end] - stay[end];
           growth.stat.textContent = `${diff > 0 ? "+" : ""}${Math.round((100 * diff) / stay[end])}%`;
-          hbars(total.g, [{ label: "Stay large", value: stay[end], cls: "cool" }, { label: "Switch", value: swap[end], cls: "warm" }, { label: "Handoff", value: fresh[end], cls: "handoff" }], scale);
+          hbars(
+            total.g,
+            [
+              { label: "Stay large", value: stay[end], cls: "cool" },
+              { label: "Switch", value: swap[end], cls: "warm" },
+              { label: "Handoff", value: fresh[end], cls: "handoff" },
+            ],
+            scale
+          );
           total.stat.textContent = fresh[end].toLocaleString("en-US");
           return diff > 0 ? "Switching late costs more than staying." : `Switching saves ${Math.round((-100 * diff) / stay[end])}% · a fresh handoff saves ${Math.round(100 - (100 * fresh[end]) / stay[end])}%.`;
         },
@@ -13684,9 +13691,8 @@
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43",
         },
       },
-      experimental: "model: router",
       notes:
-        "What: Experimental. With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy, or choose a fixed level with router/economy, router/balanced or router/robust. Eligible workflows on GitHub Copilot inference that set no model already route this way; omit model and set model-routing: false to opt out. gh aw audit shows what it picked and why.",
+        "What: With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy, or choose a fixed level with router/economy, router/balanced or router/robust. Eligible workflows on GitHub Copilot inference that set no model already route this way; omit model and set model-routing: false to opt out. gh aw audit shows what it picked and why.",
       enter() {
         t0 = last = build = si = 0;
         run = null;
@@ -14204,7 +14210,7 @@
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17",
         },
       },
-      experimental: "model: router",
+      experimental: "adaptive routing",
       notes:
         "What: Experimental. With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The router's first pick serves first; a cheaper rival gets a trial on at most every other run and takes over only if its success rate, weighed against its price, earns it. When the model doing the work starts failing now and then, a stronger pick becomes worth trials and takes over once it keeps passing, while static routing would keep the first pick and its failures. Models, efforts, prices, simplified success rates, trial counts and runs are illustrative.\nWhy: The router is right on average, but one workflow may run cheaper, or only succeed, on another model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
       enter(dir) {

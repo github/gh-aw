@@ -172,14 +172,9 @@
       "cracktro": [{ "slide": "Connectors", "badge": "connectors" }]
     },
     {
-      "id": "model-router",
-      "name": "Model routing (model: router)",
-      "docs": ["/reference/model-routing/"],
-      "cracktro": [
-        { "slide": "Cost management", "badge": "model: router" },
-        { "slide": "Model routing", "badge": "model: router" },
-        { "slide": "Adaptive routing", "badge": "model: router" }
-      ]
+      "id": "adaptive-routing",
+      "name": "Adaptive routing",
+      "cracktro": [{ "slide": "Adaptive routing", "badge": "adaptive routing" }]
     },
     {
       "id": "qmd",

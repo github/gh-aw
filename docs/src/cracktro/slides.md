@@ -1565,7 +1565,7 @@ illustrative
 
 #### Summary
 
-Cut agent spend by scheduling less often, fetching data in deterministic steps, capping credits, using sub-agents and routing models with experimental model routing.
+Cut agent spend by scheduling less often, fetching data in deterministic steps, capping credits, using sub-agents and routing models with model routing.
 
 #### Keywords
 
@@ -1686,11 +1686,11 @@ illustrative
 
 #### Summary
 
-Experimental: with model: router, each run gets the cheapest model and reasoning effort that is good enough for its task and stakes, and audit shows why.
+With model: router, each run gets the cheapest model and reasoning effort that is good enough for its task and stakes, and audit shows why.
 
 #### Keywords
 
-router, cheapest model, reasoning effort, model selection, experimental, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out, show evidence
+router, cheapest model, reasoning effort, model selection, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out, show evidence
 
 #### Captions
 
