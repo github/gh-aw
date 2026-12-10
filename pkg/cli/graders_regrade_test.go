@@ -320,6 +320,14 @@ func TestRegradeFirewallRuntimeDigestMatchesDispatch(t *testing.T) {
 	assert.Equal(t, metadata[1].RuntimeDigest, metadata[2].RuntimeDigest)
 	assert.NotEqual(t, metadata[0].RuntimeDigest, metadata[3].RuntimeDigest)
 	assert.NotEqual(t, metadata[0].ConfigDigest, metadata[1].ConfigDigest)
+
+	original := nativeJSONGraderSource
+	t.Cleanup(func() { nativeJSONGraderSource = original })
+	nativeJSONGraderSource = append(bytes.Clone(original), '\n')
+	updated, err := regradeDefinitionsMetadata([]graderRunDefinition{native, configured})
+	require.NoError(t, err)
+	assert.NotEqual(t, metadata[0].RuntimeDigest, updated[0].RuntimeDigest)
+	assert.Equal(t, metadata[1].RuntimeDigest, updated[1].RuntimeDigest)
 }
 
 func TestRegradeInfrastructureErrorsAreDeterministic(t *testing.T) {

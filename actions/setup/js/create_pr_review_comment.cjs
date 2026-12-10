@@ -16,7 +16,7 @@ const { resolveDefaultMentions, resolveMentionsForItem } = require("./resolve_me
 const { parseIntTemplatable } = require("./templatable.cjs");
 const { resolveInvocationContext } = require("./invocation_context_helpers.cjs");
 const { ERR_VALIDATION } = require("./error_codes.cjs");
-const { renderSizedReportWithStatus } = require("./report_size.cjs");
+const { fitMarkdownBody } = require("./report_size.cjs");
 const { parseReportMarkdown } = require("./report_markdown.cjs");
 const { isTemporaryId, normalizeTemporaryId } = require("./temporary_id.cjs");
 
@@ -382,18 +382,21 @@ async function main(config = {}) {
     // Buffer the comment instead of posting it individually
     const rawBody = sanitizeContent(commentItem.body.trim(), { allowedAliases: allowedMentionAliases, maxMentions });
     const bodyFooterBlocks = getBodyFooterBlocks(config.body_footer, { workflowName, runUrl });
-    const { body, sizeRedacted } = renderSizedReportWithStatus({
+    /** @type {import("./report_ast.cjs").Report} */
+    const reviewReport = {
       type: "report",
       title: "Review comment",
       children: [...parseReportMarkdown(rawBody, { minimumHeadingLevel: 2, allowMetadata: true, allowedMentions: allowedMentionAliases, agentTainted: true }), ...bodyFooterBlocks],
-    });
+    };
+    const fitStatus = { sizeRedacted: false };
+    const body = fitMarkdownBody(reviewReport, { status: fitStatus });
     /** @type {import('./pr_review_buffer.cjs').BufferedComment} */
     const bufferedComment = {
       path: commentItem.path,
       line: line,
       body,
       rawBody,
-      ...(sizeRedacted ? { sizeRedacted } : {}),
+      ...(fitStatus.sizeRedacted ? { sizeRedacted: true } : {}),
       ...(isTemporaryId(commentItem.temporary_id) ? { temporaryId: normalizeTemporaryId(commentItem.temporary_id) } : {}),
       ...(bodyFooterBlocks.length ? { bodyFooterBlocks } : {}),
       side: side,

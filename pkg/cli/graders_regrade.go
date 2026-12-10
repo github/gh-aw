@@ -266,7 +266,7 @@ func regradeDefinitionsMetadata(definitions []graderRunDefinition) ([]RegradeDef
 		runtime.Write(content)
 	}
 	baseRuntimeDigest := runtime.Sum(nil)
-	firewallSource := bytes.Join([][]byte{nativeGraderSource, nativeFirewallGraderSource}, []byte{0})
+	firewallSource := bytes.Join([][]byte{nativeGraderSource, nativeFirewallGraderSource, nativeJSONGraderSource}, []byte{0})
 	metadata := make([]RegradeDefinition, 0, len(definitions))
 	for _, definition := range definitions {
 		data, err := json.Marshal(definition)

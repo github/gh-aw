@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 	"os/exec"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -257,21 +256,11 @@ func TestNativeTrajectoryReferenceExpMatchesJavaScript(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(output, &oracle))
 	require.Len(t, oracle.Bits, len(inputs))
-	// Production runners are x86-64, where V8's fdlibm exp is not FMA-contracted.
-	// Clang contracts it to FMA on arm64, so compare against that variant there.
-	fused := runtime.GOARCH == "arm64"
 	for index, input := range inputs {
 		expected, err := strconv.ParseUint(oracle.Bits[index], 10, 64)
 		require.NoError(t, err)
-		require.Equal(t, expected, math.Float64bits(nativeTrajRefFdlibmExp(input, fused)), "exp(%v) on V8 %s", input, oracle.V8)
+		require.Equal(t, expected, math.Float64bits(nativeTrajRefExp(input)), "exp(%v) on V8 %s", input, oracle.V8)
 	}
-	mismatches := 0
-	for _, input := range inputs {
-		if nativeTrajRefFdlibmExp(input, true) != nativeTrajRefExp(input) {
-			mismatches++
-		}
-	}
-	t.Logf("FMA-contracted and production exp differ on %d of %d inputs", mismatches, len(inputs))
 }
 
 func TestNativeTrajectoryReferenceToFixed2(t *testing.T) {

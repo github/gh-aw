@@ -154,21 +154,28 @@ function renderSizedReport(report, maxLength) {
  * Callers that already assembled a typed Report tree (for example with a
  * structured footer) MAY pass it directly instead of raw Markdown. Prefix,
  * suffix, and allowedMentions apply only to Markdown strings; a Report must
- * include protected frames in its tree.
+ * include protected frames in its tree. When `status` is provided, its
+ * `sizeRedacted` property is set to whether agent-origin content was replaced.
  * @param {string | Report} body
- * @param {{prefix?: string, suffix?: string, maxLength?: number, allowedMentions?: string[]}} [options]
+ * @param {{prefix?: string, suffix?: string, maxLength?: number, allowedMentions?: string[], status?: {sizeRedacted: boolean}}} [options]
+ * @returns {string}
  */
-function fitMarkdownBody(body, { prefix = "", suffix = "", maxLength = MAX_BODY_LENGTH, allowedMentions = [] } = {}) {
+function fitMarkdownBody(body, { prefix = "", suffix = "", maxLength = MAX_BODY_LENGTH, allowedMentions = [], status } = {}) {
   if (!Number.isSafeInteger(maxLength) || maxLength < 1) throw new TypeError("Report body size limit must be a positive integer");
   if (typeof body === "object" && body !== null) {
     if (prefix || suffix || allowedMentions.length > 0) throw new TypeError("prefix, suffix, and allowedMentions require Markdown string input");
-    return renderSizedReport(body, maxLength).body;
+    const fitted = renderSizedReportWithStatus(body, maxLength);
+    if (status) status.sizeRedacted = fitted.sizeRedacted;
+    return fitted.body;
   }
+  if (status) status.sizeRedacted = false;
   if (prefix.length + body.length + suffix.length <= maxLength) return prefix + body + suffix;
   const budget = maxLength - prefix.length - suffix.length;
   if (budget < 1) throw new Error(`${ERR_VALIDATION}: Protected markers and footers exceed the maximum body length of ${maxLength} characters`);
   const children = parseReportMarkdown(body, { agentTainted: true, allowMetadata: true, minimumHeadingLevel: 2, allowedMentions });
-  return prefix + renderSizedReport({ type: "report", title: "Comment", children }, budget).body + suffix;
+  const fitted = renderSizedReportWithStatus({ type: "report", title: "Comment", children }, budget);
+  if (status) status.sizeRedacted = fitted.sizeRedacted;
+  return prefix + fitted.body + suffix;
 }
 
 module.exports = { MAX_BODY_LENGTH, SIZE_NOTICE, renderSizedReport, renderSizedReportWithStatus, fitMarkdownBody };
