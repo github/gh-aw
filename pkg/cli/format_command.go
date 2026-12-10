@@ -142,10 +142,6 @@ func formatWorkflowFile(filePath string, codemods []Codemod, verbose, dryRun boo
 	return nil
 }
 
-func formatWorkflowContentWithInfo(content, filePath string, codemods []Codemod) (string, []string, error) {
-	return formatWorkflowContentWithOptions(content, filePath, codemods, false)
-}
-
 func formatWorkflowContentWithOptions(content, filePath string, codemods []Codemod, readOnly bool) (string, []string, error) {
 	fixed, appliedCodemods, err := applyFormatCodemods(content, filePath, codemods, readOnly)
 	if err != nil {

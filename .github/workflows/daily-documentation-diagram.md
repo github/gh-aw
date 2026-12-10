@@ -73,7 +73,7 @@ evals:
   - id: primer_diagram_created_or_noop
     question: Did the workflow create a valid Primer-styled SVG diagram and link it from the selected page, or explicitly noop when no suitable page exists?
 features:
-  system-prompt: lazy
+  system-prompt: eager # Pi lazy mode does not support the external diagram skill or docs setup steps.
 ---
 
 # Daily Documentation Diagram

@@ -62,8 +62,10 @@ index only when needed. `sourceInventoryIssue` compares normalized rows with
 the collector's warning and source-count records, before filtering for
 eligible items. Each enabled family reuses its analysis across related
 grades. None uses the legacy name-only tool join to certify a result, reads
-an artifact, inspects a checkout or calls a model. Historical replay stages
-and hashes the same runtime sources as the live built-ins. For diagnostic
+an artifact, inspects a checkout or calls a model. Historical replay hashes
+the JavaScript runtime and, when selected, the native sources used for replay.
+The [Graders reference](/gh-aw/experimental/trace-graders/#output-and-replay)
+lists the firewall measurements with native replay support. For diagnostic
 metrics, specifying a threshold requires choosing a direction explicitly.
 
 | Grader / category | Formula, evidence and interpretation | Direction; attribution |

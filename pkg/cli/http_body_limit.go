@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 )
@@ -21,4 +22,15 @@ func readLimitedBody(r io.Reader, limit int64) ([]byte, error) {
 		return nil, fmt.Errorf("response body exceeds %d bytes", limit)
 	}
 	return body, nil
+}
+
+// decodeLimitedJSON reads a JSON document from r with the readLimitedBody size
+// cap, then unmarshals it into v. Use it for trusted-host responses that are
+// decoded in full rather than streamed.
+func decodeLimitedJSON(r io.Reader, v any) error {
+	body, err := readLimitedBody(r, maxHTTPAPIResponseBytes)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(body, v)
 }

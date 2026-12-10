@@ -162,7 +162,7 @@ evals:
   - id: unfinished-next-increment
     question: For a requested cookie issue, is its proposed increment distinct from work already completed according to the inspected children and repository evidence? Return UNKNOWN when no issue is requested.
 features:
-  system-prompt: lazy
+  system-prompt: eager # Pi lazy mode does not support the crop-selection step.
 ---
 
 # Feature Grower

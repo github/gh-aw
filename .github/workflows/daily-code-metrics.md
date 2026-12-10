@@ -91,7 +91,7 @@ pre-agent-steps:
       SPECS
       fi
 features:
-  system-prompt: lazy
+  system-prompt: eager # Pi lazy mode does not support the chart setup step.
   gh-aw-detection: true
 evals:
   - id: metrics_collected
