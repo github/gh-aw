@@ -1707,7 +1707,7 @@ illustrative
 
 #### Summary
 
-An illustration of how adaptive routing could learn from a workflow's runs. The workflow starts on the router's first pick, tries the cheapest pick and switches once it keeps passing, and when that model fails, tries the next cheapest the same way.
+With learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate. The workflow starts on the router's first pick, tries the cheapest pick and switches once it keeps passing, and when that model fails, tries the next cheapest the same way, so it keeps saving without repeating failures.
 
 #### Keywords
 
