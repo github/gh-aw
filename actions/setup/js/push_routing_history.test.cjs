@@ -2396,7 +2396,6 @@ describe("routing history writer parity between full agent artifact and fallback
           run: { id: "9042", number: 42, attempt: 1 },
           at: "2026-11-27T12:00:00Z",
           generation: GENERATION,
-          mode: "live",
           scope: "copilot/cost/shared",
           observation: ev.observation,
           pair: ev.pair,
@@ -2425,7 +2424,6 @@ describe("routing history writer parity between full agent artifact and fallback
       run: { id: "9042", number: 42, attempt: 1 },
       at: "2026-11-27T12:00:00Z",
       generation: GENERATION,
-      mode: "live",
       scope: "copilot/cost/shared",
       observation: ev.observation,
       pair: ev.pair,
@@ -2559,7 +2557,6 @@ describe("routing history writer parity between full agent artifact and fallback
     const mismatchSummary = formatRunSummary({
       runId: "9042",
       branch: BRANCH,
-      mode: "live",
       own: { pair: "github-copilot/model-a@high", outcome: "skip", counted: false, note: "pair_mismatch" },
       evidence: { ...mismatchEv, receipt: { ordinary: "github-copilot/model-a@high", selected: "github-copilot/model-a@high", role: "ordinary", reason: "router_fallback", costs: {} } },
       config: { exploreReason: "clear" },
@@ -2571,7 +2568,6 @@ describe("routing history writer parity between full agent artifact and fallback
     const noReceiptSummary = formatRunSummary({
       runId: "9042",
       branch: BRANCH,
-      mode: "live",
       own: { pair: "github-copilot/model-a@high", outcome: "success", counted: false, note: "receipt_missing" },
       evidence: { observation: { outcome: "success" }, pair: "github-copilot/model-a@high", cost: { credits: 4.5, model_credits: 4.5, tokens: null } },
       config: { exploreReason: "state_unreadable" },
@@ -2618,7 +2614,6 @@ describe("routing history writer parity between full agent artifact and fallback
     const unknownActualSummary = formatRunSummary({
       runId: "9042",
       branch: BRANCH,
-      mode: "live",
       own: { pair: "github-copilot/model-a@high", outcome: "skip", counted: false, note: "pair_mismatch" },
       evidence: { ...sessionEvidence(unservedDevEvents), receipt: { ordinary: "github-copilot/model-a@high", selected: "github-copilot/model-a@high", role: "serve", reason: "no_challenger", costs: {} } },
       config: { exploreReason: "clear" },
@@ -2933,7 +2928,6 @@ describe("routing history writer parity between full agent artifact and fallback
     await save(remote, 1, null, { github: fakeGitHub(remote), exploreAllowed: true, session: writeSession(1, [preSelectionFailure]) });
     await save(remote, 2, null, {
       github: fakeGitHub(remote),
-      mode: "live",
       exploreAllowed: true,
       session: writeSession(2, [{ type: "firewall.token_usage", data: { requestId: "cls-1", purpose: "routing_classification", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }, preSelectionFailure]),
     });
