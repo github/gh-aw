@@ -1,17 +1,19 @@
 {
   "last_run_window": {
-    "start": "2026-12-05T07:52:41Z",
-    "end": "2026-12-06T07:52:41Z",
-    "coverage": "Partial: 271 cached records; earliest 2026-12-05T23:11:00Z; count limit; continuation indicates missing interval through 2026-12-05T23:09:21Z."
+    "start": "2026-12-09T07:53:11Z",
+    "end": "2026-12-10T07:53:11Z",
+    "coverage": "Partial: 282 cached runs in requested window; earliest 2026-12-09T22:52:49Z; count-limited continuation before run 48424841901 through 2026-12-09T22:47:34Z. No fleet refetch."
   },
   "key_themes": [
-    "PR 84858 review fan-out and repeated CI follow-ups, followed by maintainer replies",
-    "Step Name Alignment app-token generation failure after successful agent",
-    "Auditor collection failure followed by successful collection with agent skipped"
+    "PR 86527 review, collaborator-triggered Pi smoke and merge",
+    "Scooby Doo dispatcher repeated preparation and trusted control failures; renewed tracker",
+    "Checkout-recording startup failures across simulator and security model",
+    "Step Name Alignment recurring app-token failure"
   ],
   "carry_forward_questions": [
-    "Did PR 84858 resolve its review findings and get fresh passing checks without repeated stale follow-ups?",
-    "What caused recurring Step Name Alignment token-generation failures?",
-    "Did Auditor collection and agent execution recover durably?"
+    "Did PR 86527 changes address review findings, and do post-merge Pi workflows execute?",
+    "What caused Scooby Doo preparation and trusted-control failures, and did issue 86623 produce a repair?",
+    "Are checkout-recording failures related across workflows?",
+    "Did Step Name Alignment token generation recover?"
   ]
 }
