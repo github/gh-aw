@@ -331,20 +331,37 @@ illustrative
 
 #### Summary
 
-Processes create factories: the Repo Factory recipe gives a repository five agentic roles that hand work along through issues and pull requests: several Researchers file issues, one Dispatcher admits them into a few shared weekday coding slots, and each slot runs its own pull request flow in which a Coder writes the change and several Reviewers and a Finisher loop on it for a bounded number of rounds before a maintainer decides, and a Dreamer turns measured outcomes into one proposed change at a time.
+Engineer one issue-to-merge loop and then copy it: an agentic factory grows wide where agents work, with many Researchers, coding slots, Reviewers and Finishers, but stays narrow where people decide, one Dispatcher that caps open slots and a maintainer who approves every merge, with each Finisher bounded to two repair rounds, and a Dreamer changes the factory one reversible step at a time through those same gates.
 
 #### Keywords
 
-Build The Factory That Works For You, A Factory of Factories, Workflows → Process → Factory, Turn Workflows into Factories, factory factory, processes create factories, Repo Factory, workflows, process, composition, blueprint, factory, roles, Researchers, Dispatcher, Reviewers, Finisher, Dreamer, Coder, coding agents, capacity, coding slots, concurrent pull requests, pull request flow, review loop, re-review, CI loop, iterate, weekdays, handoffs, recipe, bootstrap, Issue Monster, PR Sous Chef, maintainer gate, show evidence
+A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, workflows, process, composition, roles, Researchers, Dispatcher, Coder, coding agents, coding slots, capacity, concurrent pull requests, Reviewers, Finisher, repair rounds, maintainer gate, human in the loop, Dreamer, continuous improvement, feedback loop, throughput, scale, layered graph, Sugiyama layout, graph layout, crossing minimisation, auto-layout, Issue Monster, show evidence
 
 #### Captions
 
-- A factory of factories: processes create factories, and this one starts small: a Coder opens a pull request and iterates until CI passes.
-- Then it grows: several Reviewers and a Finisher loop on each pull request for at most two rounds.
-- A maintainer still decides every merge.
-- One Dispatcher starts those pull request flows, up to three at once, one per shared weekday coding slot.
-- Several Researchers feed the Dispatcher with scoped issues, never pull requests.
-- And a Dreamer watches the outcomes, then proposes one reversible change as a new issue, so the factory grows: more Researchers, more Reviewers.
+- So you have one workflow that turns an issue into a merged pull request. How do you get from there to a whole factory?
+- You copy the loop. Give the Dispatcher ten slots and a dozen Researchers, and the same path runs side by side.
+- That picture gets wide fast. Doesn't all that width mean nobody is really in control?
+- Look at where it narrows. One Dispatcher caps the open slots and a person still approves every merge. In between, each Finisher gets at most two repair rounds.
+- And who decides how the factory itself changes?
+- A Dreamer reads the outcomes and proposes one reversible change as a new issue, and the same two gates still hold. The counts here are illustrative.
+
+#### Steps
+
+- One loop: a Researcher's issue is dispatched to a coding agent, reviewed, finished and merged by a maintainer.
+- The loop is copied into a factory of many Researchers, issues, coding slots, Reviewers and Finishers, and the graph lays itself out again.
+- The gates light up: the Dispatcher and the maintainer stay narrow while the wide agent work dims, and each Finisher is bounded to two repair rounds.
+- With the gates still lit, a Dreamer sends one reversible change back as a new issue through the same path.
+
+#### Visualization
+
+slide-type: diagram
+analytical-intent: flow, part-to-whole
+narrative-pattern: accumulation, transformation, reveal
+techniques: network-graph, custom:layered-graph-layout
+composition: single
+animation: progressive-reveal, morph, custom:work-item-flow
+devices: highlight, direct-labels, annotation
 
 ### Security {#security}
 

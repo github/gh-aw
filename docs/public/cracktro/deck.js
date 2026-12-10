@@ -465,24 +465,24 @@
   .pnt-m .dhm-tl .v { fill: #f0f6fc; font: 600 14px var(--mono); text-anchor: middle; }
   .pnt-m .dhm-tl .lg { fill: #9198a1; font: 500 14px var(--mono); }
   .rpa-svg { left: 150px; top: 300px; width: 1620px; height: 648px; }
-  .rf-svg { left: 150px; top: 300px; width: 1620px; height: 648px; }
-  .rf-slot { fill: #0d1117; stroke: #9198a1; stroke-width: 2; transition: fill .4s, stroke .4s; }
-  .rf-slot.busy { fill: #3fb9504d; stroke: #3fb950; }
-  .rf-slots.on .rf-slot { stroke: #3fb950; } .rf-slots.on .rf-slot:not(.busy) { fill: #3fb950; }
-  .rf-slots rect.rf-slot { filter: none; }
-  .rf-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .08em; text-anchor: middle; }
-  .rf-zone { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .2em; }
-  .rf-pr { fill: #0b1610; stroke: #3fb950; stroke-opacity: .35; stroke-width: 2; stroke-dasharray: 10 8; transition: fill .5s, stroke-opacity .5s; }
-  .rf-pr.on { fill: #0e2116; stroke-opacity: .85; }
-  .rf-prt { fill: #3fb950; }
-  .rf-pr.rf-ghost { fill: #0d1117; stroke-opacity: .2; }
-  .rf-ghost-a { fill: #0d1117; stroke: #3fb950; stroke-opacity: .35; stroke-width: 2; }
-  .rf-bg { fill: #0d1117; fill-opacity: .88; stroke: #ffffff1f; stroke-width: 1.5; }
-  .rf-svg .mra-l { fill: #7ee787; opacity: .9; } .rf-svg .mra-l.b { fill: #a5d6ff; } .rf-svg .fm-wire { opacity: .8; } .rf-svg .fm-wire.hot { opacity: 1; }
-  .rf-svg .fm-lane-t, .rf-svg .rf-cap, .rf-svg .rf-zone { fill: #c9d1d9; } .rf-svg .rf-prt { fill: #7ee787; } .rf-svg .fm-div { stroke: #ffffff2e; }
-  .rf-st, .rf-crowd { transition: opacity .6s ease; } .rf-st.rf-hide, .rf-crowd.rf-hide { opacity: 0; }
-  .rf-svg .fm-pill:not(.b) rect { stroke: #3fb950; filter: drop-shadow(0 0 10px #23863666); }
-  .rf-svg .fm-wire.p { stroke: #3fb950; } .rf-svg .mra-l.p { fill: #7ee787; }
+  .rf-svg { left: 150px; top: 300px; width: 1620px; height: 648px; overflow: hidden; }
+  .rf-bg { fill: #0d1117; fill-opacity: 1; stroke: #ffffff1f; stroke-width: 1.5; }
+  .rf-col { fill: #c9d1d9; font: 600 16px var(--mono); letter-spacing: .14em; text-anchor: middle; }
+  .rf-svg .fm-task { opacity: 1; }
+  .rf-n, .rf-svg .rf-e { transition: opacity .6s; }
+  .rf-svg .rf-e { stroke-width: 1.6; opacity: .5; }
+  .rf-svg .rf-e.p { stroke: #3fb950; } .rf-svg .rf-e.b { stroke: #4493f8; opacity: .8; }
+  .rf-svg .rf-e.rf-dream { stroke: #d2a8ff; stroke-dasharray: 9 7; stroke-width: 2.5; opacity: .9; }
+  .rf-ring { fill: none; stroke: #f0f6fc; stroke-width: 4; opacity: 0; transition: opacity .6s; }
+  .rf-gates .rf-n:not(.rf-gate) { opacity: .25; } .rf-gates .rf-e { opacity: .14; } .rf-gates .rf-ring { opacity: .9; }
+  .rf-dreams .rf-n:not(.rf-dr):not(.rf-gate) { opacity: .4; } .rf-dreams .rf-n.rf-dr { opacity: 1; } .rf-dreams .rf-e { opacity: .22; }
+  .rf-ann { fill: #f0f6fc; font: 600 19px var(--sans); text-anchor: middle; paint-order: stroke; stroke: #0d1117; stroke-width: 8px; stroke-linejoin: round; opacity: 0; transition: opacity .6s; }
+  .rf-anns .rf-ann { opacity: 1; }
+  .rf-ill { fill: #e3b341; font: 700 16px var(--mono); letter-spacing: .2em; }
+  .rf-lay { fill: #9198a1; font: 500 16px var(--mono); }
+  .rf-cap { fill: #f0f6fc; font: 700 26px var(--sans); text-anchor: end; }
+  .rf-gates .rf-cap { fill: #e3b341; }
+  .rf-tok { fill: #7ee787; } .rf-tok.d { fill: #d2a8ff; stroke: #f0f6fc; stroke-width: 2; }
   .rpa-code { opacity: .6; transition: opacity .4s; } .rpa-code.on { opacity: 1; }
   .rpa-code .card { fill: #0d1117e8; stroke: #3d444d; stroke-width: 2; transition: stroke .4s; }
   .rpa-code.on .card { stroke: #ab7df8; filter: drop-shadow(0 0 10px #8957e566); }
@@ -9509,248 +9509,394 @@
     );
   }
 
-  // Build The Factory That Works For You: processes create factories; the Repo Factory recipe builds one where five roles share one issue-to-merge loop: several Researchers file issues, one Dispatcher starts concurrent pull request flows in three weekday coding slots, where a Coder, Reviewers and Finisher drive each to a maintainer, and Dreamer turns outcomes into one proposed change
+  // Build The Factory That Works For You: one issue-to-merge loop, copied until it is a factory. Every step re-lays out
+  // the whole graph with a small layered (Sugiyama-style) layout: role layers, barycenter sweeps that keep the ordering
+  // with the fewest crossings, isotonic coordinate assignment and bezier edges. Nodes glide from the old layout to the new
+  // one; work items stream through. The factory gets wide where agents work and stays narrow at the Dispatcher, the
+  // Finisher's bounded repairs and the maintainer's merge; then Dreamer proposes one change that takes the same path.
   {
     const AG = pickAgent();
     resetIndex();
     const VW = 1700,
-      VH = 680;
-    const ico = aw.icon;
-    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label, engine: AG });
-    const dev = (id, x, y) => aw.maintainer({ id, x, y, w: 220, cls: "mra-dev", clip: "rfClip" });
-    const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
-    // three shared coding slots: two already busy, the third fills when Dispatcher admits the issue
-    const slots = (id, x, y) => {
-      let s = `<g class="fm-out rf-slots" id="${id}">`;
-      [0, 1, 2].forEach(i => (s += `<rect class="rf-slot${i < 2 ? " busy" : ""}" x="${x - 70 + i * 50}" y="${y - 26}" width="40" height="52" rx="8"/>`));
-      return s + `<text class="rf-cap" x="${x}" y="${y + 58}">3 shared slots</text><text class="rf-cap" x="${x}" y="${y + 82}">weekdays · UTC</text></g>`;
-    };
-    // build-up steps: 0 Coder loop, 1 Reviewers + Finisher, 2 Maintainer, 3 Dispatcher, 4 Researchers, 5 Dreamer
-    const S = (n, x) => `<g class="rf-st" data-s="${n}">${x}</g>`;
-    // [edge id, path, color, label, lx, ly, anchor, step]
-    const EDGES = [
-      ["e1", "M50 184 V304", "p", ["files scoped", "issues"], 72, 236, "start", 4],
-      ["e2", "M86 340 H300 V150 H364", "p", ["eligible issue"], 190, 324, "middle", 4],
-      ["e3", "M400 184 V310", "p", ["reserves", "a slot"], 422, 236, "start", 3],
-      ["e4", "M476 340 H650 V150 H714", "p", ["starts PRs"], 563, 324, "middle", 3],
-      ["e5", "M762 182 V304", "p", ["opens", "pull request"], 784, 236, "start", 0],
-      ["e15", "M728 306 V178", "p", ["↺ fix CI · iterate"], 716, 408, "start", 0],
-      ["e6", "M786 340 H1000 V150 H1064", "p", ["ready for review"], 893, 324, "middle", 1],
-      ["e7", "M1100 184 V304", "p", ["≤ 3", "findings"], 1122, 236, "start", 1],
-      ["e8", "M1136 340 H1350 V150 H1414", "p", ["stalled · failing"], 1243, 324, "middle", 1],
-      ["e9", "M1450 184 V304", "p", ["bounded repair,", "≤ 2 rounds"], 1472, 236, "start", 1],
-      ["e14", "M1430 376 V418 H1100 V380", "p", ["re-review"], 1265, 448, "middle", 1],
-      ["e10", "M1470 376 V570 H1330", "b", ["ready, or", "escalate"], 1492, 470, "start", 2],
-      ["e11", "M1064 570 H788", "b", ["reviews & merges"], 926, 554, "middle", 2],
-      ["e12", "M714 570 H290", "p day", ["observes runs · costs · outcomes"], 502, 554, "middle", 5],
-      ["e13", "M50 536 V380", "p day", ["proposes one", "reversible change"], 72, 450, "start", 5],
-    ];
-    // the work item's journey: [edge, node lit on arrival, duration]
-    const SEQ = [
-      ["e1", "nIssue"],
-      ["e2", "nDispatch"],
-      ["e3", "nSlots"],
-      ["e4", "nCoder"],
-      ["e5", "nPR"],
-      ["e15", "nCoder"],
-      ["e5", "nPR"],
-      ["e6", "nReview"],
-      ["e7", "nFind"],
-      ["e8", "nFinish"],
-      ["e9", "nFix"],
-      ["e14", "nFind"],
-      ["e8", "nFinish"],
-      ["e9", "nFix"],
-      ["e10", "nMaint"],
-      ["e11", "nMerge"],
-      ["e12", "nDreamer", 1500],
-      ["e13", "nIssue", 1500],
-    ];
-    const EST = Object.fromEntries(EDGES.map(x => [x[0], x[7]]));
-    const LANE = { nResearch: 0, nIssue: 0, nDispatch: 1, nSlots: 1, nCoder: 2, nPR: 2, nReview: 3, nFind: 3, nFinish: 4, nFix: 4 };
-    let g = `<defs>${aw.avatarClip("rfClip")}
-      ${aw.arrow("rfP", "#3fb950")}
-      ${aw.arrow("rfB", "#4493f8")}</defs>`;
-    // code, review and finish run as one pull request flow per coding slot; the ghost frames behind are the concurrent ones
-    let fr = "";
-    [2, 1].forEach(i => (fr += `<rect class="rf-pr rf-ghost" x="${682 + i * 10}" y="${78 - i * 12}" width="986" height="544" rx="26"/>`));
-    g += S(1, fr + `<rect class="rf-pr" id="rfPR" x="682" y="78" width="986" height="544" rx="26"/><text class="rf-zone rf-prt" x="1676" y="658" text-anchor="end">CONCURRENT PR FLOWS · ONE PER SLOT</text>`);
-    g = g.replace("</defs>", `</defs><rect class="rf-bg" x="-20" y="0" width="${VW + 20}" height="${VH}" rx="20"/>`);
-    g += `<rect class="fm-lane" x="-20" y="0" width="${VW + 20}" height="60"/>`;
-    [
-      [-20, 350, "RESEARCH"],
-      [350, 700, "DISPATCH"],
-      [700, 1050, "CODE"],
-      [1050, 1400, "REVIEW"],
-      [1400, VW, "FINISH"],
-    ].forEach(([x0, x1, t], i) => {
-      const st = [4, 3, 0, 1, 1][i];
-      g += S(st, `<text class="fm-lane-t mra-lane" id="rfLane${i}" x="${(x0 + x1) / 2}" y="40">${t}</text>`);
-      if (i) g += S(st, `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="440"/>`);
+      VH = 680,
+      X0 = 86,
+      DX = (VW - 2 * X0) / 8,
+      TOP = 96,
+      BOT = 588,
+      YB = 628;
+    const COLS = ["RESEARCH", "ISSUES", "DISPATCH", "CODE", "PULL REQUESTS", "REVIEW", "FINISH", "MAINTAINER", "MERGE"];
+    const layerOf = id => (id === "DR" ? 0 : id === "IX" ? 1 : "RIDCPVFMG".indexOf(id[0]));
+    const range = (p, n) => Array.from({ length: n }, (_, i) => p + i);
+    // the union graph (illustrative): who filed each issue, which Reviewer workflows read each pull request
+    const AUTH = [0, 1, 2, 1, 5, 3, 7, 4, 9, 6, 11, 8, 10, 3, 7, 0];
+    const REV = [[0, 3], [1, 0], [2, 1], [3, 5], [4, 2], [5, 0], [1, 4], [2, 5], [3, 4], [0, 1]];
+    const E = [];
+    AUTH.forEach((r, i) => E.push([`R${r}`, `I${i}`, "p"], [`I${i}`, "D", "p"]));
+    REV.forEach((vs, i) => {
+      E.push(["D", `C${i}`, "p"], [`C${i}`, `P${i}`, "p"], [`F${i}`, "M", "b"]);
+      vs.forEach(v => E.push([`P${i}`, `V${v}`, "p"], [`V${v}`, `F${i}`, "p"]));
     });
-    g += S(2, `<line class="fm-div rf-gate" x1="-20" y1="470" x2="${VW}" y2="470"/>`) + S(5, `<text class="rf-zone" x="4" y="658">HUMAN GATE · DREAMER LEARNS</text>`);
-    for (const [id, d, c, lab, lx, ly, an, st] of EDGES)
-      g += S(
-        st,
-        `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#rf${c.startsWith("p") ? "P" : "B"})"/>` +
-          `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`
-      );
-    // several researchers and reviewers, one dispatcher: each Dreamer pass adds one more card behind each plural role
-    const crowd = x => [2, 1].map(i => `<g class="rf-ghost-a rf-crowd" data-n="${i}"><rect x="${x + i * 6}" y="${125 - i * 13}" width="230" height="50" rx="25"/><circle cx="${x + i * 6}" cy="${150 - i * 13}" r="34"/></g>`).join("");
-    // concurrent pull requests: ghost cards stacked behind each per-PR artifact
-    const prs = x => [2, 1].map(i => `<rect class="rf-ghost-a" x="${x - 36 + i * 6}" y="${306 - i * 13}" width="72" height="68" rx="14"/>`).join("");
-    g += S(1, prs(750)) + S(0, agent("nCoder", 750, 150, 230, "Coder") + box("nPR", 750, 340, "pr"));
-    g += S(1, crowd(1100) + agent("nReview", 1100, 150, 230, "Reviewers") + agent("nFinish", 1450, 150, 210, "Finisher"));
-    g += S(1, prs(1100) + prs(1450) + box("nFind", 1100, 340, "comment") + box("nFix", 1450, 340, "tasklist"));
-    g += S(3, agent("nDispatch", 400, 150, 230, "Dispatcher") + slots("nSlots", 400, 340));
-    g += S(4, crowd(50) + agent("nResearch", 50, 150, 230, "Researchers") + box("nIssue", 50, 340, "issue"));
-    g += S(2, box("nMerge", 750, 570, "merge") + dev("nMaint", 1100, 570));
-    g += S(5, agent("nDreamer", 50, 570, 230, "Dreamer"));
-    g += `<circle class="fm-dot mra-dot" r="8"/>`;
+    E.push(["M", "G", "b"], ["DR", "IX", "p rf-dream"], ["IX", "D", "p rf-dream"]);
+    const ALL = [...range(0, 12).map(i => `R${i}`), ...range(0, 16).map(i => `I${i}`), "D", ...range(0, 10).flatMap(i => [`C${i}`, `P${i}`, `F${i}`]), ...range(0, 6).map(i => `V${i}`), "M", "G", "DR", "IX"];
+    const big = ALL.filter(id => id !== "DR" && id !== "IX");
+    // steps: 0 one loop, 1 the loop copied into a factory, 2 its gates, 3 Dreamer's one change
+    const STAGES = [["R0", "I0", "D", "C0", "P0", "V0", "F0", "M", "G"], big, big, ALL];
+    const GATES = new Set(["D", "M"]);
+    const CAPS = [
+      "One loop: an issue becomes a merged pull request",
+      "Copy the loop: ten coding slots, fed by twelve Researchers",
+      "Wide where agents work, narrow where people decide",
+      "The gates still hold: Dreamer's change takes the same path",
+    ];
+
+    // layered layout: role layers, barycenter ordering, isotonic y placement
+    const layout = ids => {
+      const on = new Set(ids),
+        es = E.filter(([a, b]) => on.has(a) && on.has(b)),
+        L = Array.from({ length: 9 }, () => []),
+        pred = {},
+        succ = {},
+        idx = {};
+      ids.forEach(id => (L[layerOf(id)].push(id), (pred[id] = []), (succ[id] = [])));
+      es.forEach(([a, b]) => (succ[a].push(b), pred[b].push(a)));
+      // start from a seeded shuffle, so the sweeps have real work to do
+      let seed = 0x5eed;
+      const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+      for (const l of L)
+        for (let i = l.length - 1; i > 0; i--) {
+          const j = Math.floor(rnd() * (i + 1));
+          [l[i], l[j]] = [l[j], l[i]];
+        }
+      const reindex = () => L.forEach(l => l.forEach((id, i) => (idx[id] = i)));
+      const crossings = () => {
+        let c = 0;
+        for (let k = 0; k < 8; k++) {
+          const s = es.filter(([a]) => layerOf(a) === k).map(([a, b]) => [idx[a], idx[b]]);
+          for (let i = 0; i < s.length; i++) for (let j = i + 1; j < s.length; j++) if ((s[i][0] - s[j][0]) * (s[i][1] - s[j][1]) < 0) c++;
+        }
+        return c;
+      };
+      // Dreamer and its issue sit at the bottom of their layers, next to the feedback edge
+      const sweep = (k, nb) => {
+        const key = {};
+        L[k].forEach((id, i) => (key[id] = id === "DR" || id === "IX" ? 1e9 : nb[id].length ? nb[id].reduce((s, n) => s + idx[n], 0) / nb[id].length : i));
+        L[k].sort((a, b) => key[a] - key[b]);
+        L[k].forEach((id, i) => (idx[id] = i));
+      };
+      reindex();
+      const before = crossings();
+      let best = L.map(l => l.slice()),
+        bc = before;
+      for (let it = 0; it < 12; it++) {
+        if (it % 2) for (let k = 7; k >= 0; k--) sweep(k, succ);
+        else for (let k = 1; k < 9; k++) sweep(k, pred);
+        const c = crossings();
+        if (c < bc) ((bc = c), (best = L.map(l => l.slice())));
+      }
+      best.forEach((l, k) => (L[k] = l));
+      reindex();
+      // size by crowding: busy layers shrink, the single gates stay large
+      const pos = {};
+      L.forEach((l, k) => l.forEach(id => (pos[id] = { x: X0 + k * DX, y: (TOP + BOT) / 2, r: Math.min(30, ((BOT - TOP) / l.length) * 0.36) })));
+      // closest ordered placement to the wanted ys: pool-adjacent-violators on y - cumulative separation
+      const place = (k, want) => {
+        const l = L[k];
+        if (!l.length) return;
+        const gap = Math.min(40, ((BOT - TOP) / l.length) * 0.26),
+          sep = [0];
+        for (let i = 1; i < l.length; i++) sep[i] = sep[i - 1] + pos[l[i - 1]].r + pos[l[i]].r + gap;
+        const bl = [];
+        l.forEach((id, i) => {
+          bl.push({ v: want(id) - sep[i], n: 1 });
+          while (bl.length > 1 && bl[bl.length - 2].v > bl[bl.length - 1].v) {
+            const b = bl.pop(),
+              a = bl[bl.length - 1];
+            a.v = (a.v * a.n + b.v * b.n) / (a.n + b.n);
+            a.n += b.n;
+          }
+        });
+        let y = bl.flatMap(b => Array(b.n).fill(b.v)).map((v, i) => v + sep[i]);
+        const hi = BOT - pos[l[l.length - 1]].r,
+          lo = TOP + pos[l[0]].r;
+        if (y[y.length - 1] > hi) y = y.map(v => v - (y[y.length - 1] - hi));
+        if (y[0] < lo) y = y.map(v => v + (lo - y[0]));
+        l.forEach((id, i) => (pos[id].y = y[i]));
+      };
+      const mean = (id, nb) => (nb[id].length ? nb[id].reduce((s, n) => s + pos[n].y, 0) / nb[id].length : pos[id].y);
+      L.forEach((_, k) => place(k, () => (TOP + BOT) / 2));
+      for (let it = 0; it < 6; it++) {
+        for (let k = 1; k < 9; k++) place(k, id => mean(id, pred));
+        for (let k = 7; k >= 0; k--) place(k, id => mean(id, succ));
+      }
+      for (let k = 0; k < 9; k++) place(k, id => (mean(id, pred) + mean(id, succ)) / 2);
+      return { pos, before, after: bc, n: ids.length, m: es.length + (on.has("DR") ? 1 : 0) };
+    };
+    const LAY = STAGES.map(layout);
+
+    // nodes drawn once at the origin, 34 units in radius, then placed and scaled by transform
+    const disc = icon => aw.badge({ x: 0, y: 0, engine: AG, icon, fill: aw.fg(AG) });
+    const NODE = {
+      R: () => disc("globe"),
+      I: () => aw.box({ x: 0, y: 0, icon: "issue" }),
+      C: () => aw.badge({ x: 0, y: 0, engine: AG }),
+      P: () => aw.box({ x: 0, y: 0, icon: "pr" }),
+      V: () => disc("comment"),
+      F: () => disc("check"),
+      M: () => aw.maintainer({ x: 0, y: 0, w: 0, clip: "rfClip" }),
+      G: () => aw.box({ x: 0, y: 0, icon: "merge" }),
+    };
+    const ISSUE = {
+      kind: "comment",
+      title: "A real Dispatcher workflow",
+      file: "Comment on #73121 · [static-analysis] Suppress RGS-018 false positive on checksum-verified Agy install",
+      outcome: "Fixed by Copilot · PR #74712 merged",
+      first: 1,
+      lines: [
+        "🍪 **Issue Monster selected this for Cloclo**",
+        "",
+        "This issue was identified as a good candidate for automated resolution and a Cloclo workflow run was requested to fix it.",
+        "",
+        "If dispatch succeeds, Cloclo will analyze the issue and create a pull request with the fix.",
+        "",
+        "Om nom nom\\! 🍪",
+      ],
+      mark: [1],
+      note: "Issue Monster posted this comment; Copilot later fixed the issue in a merged pull request (#74712).",
+      href: "https://github.com/github/gh-aw/issues/73121#issuecomment-6593839401",
+      source: {
+        kind: "yaml",
+        file: ".github/workflows/issue-monster.md",
+        first: 4,
+        lines: [
+          "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
+          "concurrency:",
+          "  group: ${{ github.workflow }}-dispatch",
+          "  cancel-in-progress: false",
+          "on:",
+          "  workflow_dispatch:",
+          "  schedule: every 15m",
+          "  skip-if-match:",
+          '    query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"',
+          "    max: 5",
+        ],
+        mark: [4, 10],
+        note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
+        href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
+      },
+    };
+    const nodeSvg = id =>
+      id === "D" ? aw.agent({ x: 0, y: 0, engine: AG, evidence: ISSUE }) : id === "DR" ? disc("star") : id === "IX" ? aw.box({ x: 0, y: 0, icon: "issue" }) : NODE[id[0]]();
+    const ANN = { D: "caps the open slots", M: "a person approves every merge" };
+
+    let g = `<defs>${aw.avatarClip("rfClip")}${aw.arrow("rfP", "#3fb950")}${aw.arrow("rfB", "#4493f8")}${aw.arrow("rfD", "#d2a8ff")}</defs>
+      <rect class="rf-bg" x="0" y="0" width="${VW}" height="${VH}" rx="20"/><rect class="fm-lane" x="0" y="0" width="${VW}" height="56"/>`;
+    COLS.forEach((t, k) => (g += `<text class="rf-col" x="${X0 + k * DX}" y="36">${t}</text>`));
+    g += `<text class="rf-ann rf-fin" x="${X0 + 6 * DX}" y="82">↻ ≤ 2 repair rounds each</text>`;
+    const marker = c => (c.includes("dream") ? "rfD" : c[0] === "b" ? "rfB" : "rfP");
+    E.forEach(([a, b, c], i) => (g += `<path class="fm-wire rf-e ${c}" id="rfE${i}" marker-end="url(#${marker(c)})"/>`));
+    g += `<path class="fm-wire rf-e p rf-dream" id="rfBack" marker-end="url(#rfD)"/>`;
+    for (const id of ALL)
+      g += `<g class="rf-n${GATES.has(id) ? " rf-gate" : ""}${id === "DR" || id === "IX" ? " rf-dr" : ""}" id="rfN${id}">${GATES.has(id) ? `<circle class="rf-ring" r="48"/>` : ""}${nodeSvg(id)}</g>`;
+    for (const id in ANN) g += `<text class="rf-ann" id="rfA${id}">${ANN[id]}</text>`;
+    g += `<text class="rf-ill" x="24" y="664">ILLUSTRATIVE</text><text class="rf-lay" id="rfLay" x="196" y="664"></text><text class="rf-cap" id="rfCap" x="${VW - 24}" y="664"></text>`;
+    const POOL = 24;
+    for (let j = 0; j < POOL; j++) g += `<circle class="rf-tok" r="6" cx="-50" cy="-50"/>`;
+    g += `<circle class="rf-tok d" r="8" cx="-50" cy="-50"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rf-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.style.setProperty("--c", "#3fb950");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "An illustrative agentic factory drawn as a layered graph: Researchers, issues, a Dispatcher, coding slots, pull requests, Reviewers, Finishers, a maintainer and the merge");
     svg.innerHTML = g;
-    const $ = id => svg.querySelector("#" + id),
-      dot = svg.querySelector(".mra-dot");
-    const ease = aw.ease;
-    const STEP = 950,
-      START = 700,
-      HOLD = 900,
-      LAST = 5,
-      ROOT = ["nCoder", "nCoder", "nCoder", "nDispatch", "nResearch"];
-    let stage = 0,
-      seq = SEQ,
-      T = [],
-      END = START,
-      CYC = 0;
-    // reveal the steps up to n and replay the journey over the visible edges only
-    const setStage = n => {
-      stage = n;
-      svg.querySelectorAll(".rf-st").forEach(x => x.classList.toggle("rf-hide", +x.dataset.s > n));
-      seq = SEQ.filter(x => EST[x[0]] <= n);
-      T = [];
-      END = START;
-      for (const s of seq) {
-        T.push(END);
-        END += s[2] || STEP;
+    const $ = id => svg.querySelector("#" + id);
+    const NEL = Object.fromEntries(ALL.map(id => [id, $("rfN" + id)])),
+      EEL = E.map((_, i) => $("rfE" + i)),
+      back = $("rfBack"),
+      toks = [...svg.querySelectorAll(".rf-tok")],
+      dTok = toks.pop();
+
+    // geometry from the current (possibly gliding) positions
+    const cur = {};
+    ALL.forEach(id => (cur[id] = { x: X0 + layerOf(id) * DX, y: (TOP + BOT) / 2, r: 0 }));
+    const curve = (a, b) => {
+      const x1 = a.x + a.r + 3,
+        x2 = b.x - b.r - 9,
+        m = (x2 - x1) / 2;
+      return [x1, a.y, x1 + m, a.y, x2 - m, b.y, x2, b.y];
+    };
+    const at = (c, u) => {
+      const v = 1 - u,
+        A = v * v * v,
+        B = 3 * v * v * u,
+        C = 3 * v * u * u,
+        D = u * u * u;
+      return [A * c[0] + B * c[2] + C * c[4] + D * c[6], A * c[1] + B * c[3] + C * c[5] + D * c[7]];
+    };
+    const draw = () => {
+      for (const id of ALL) {
+        const p = cur[id];
+        NEL[id].setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${(p.r / 34).toFixed(3)})`);
+        NEL[id].style.visibility = p.r < 1 ? "hidden" : "";
       }
-      CYC = END + HOLD;
-      t0 = 0;
-      cyc = -1;
-      setGrow(0);
+      E.forEach(([a, b], i) => {
+        const A = cur[a],
+          B = cur[b],
+          vis = Math.min(A.r, B.r) / 12;
+        EEL[i].style.visibility = vis < 0.25 ? "hidden" : "";
+        if (vis < 0.25) return;
+        const c = curve(A, B);
+        EEL[i].setAttribute("d", `M${c[0].toFixed(1)} ${c[1].toFixed(1)}C${c.slice(2).map(v => v.toFixed(1)).join(" ")}`);
+      });
+      const G = cur.G,
+        R = cur.DR;
+      back.style.visibility = R.r < 3 ? "hidden" : "";
+      if (R.r >= 3) back.setAttribute("d", `M${G.x} ${G.y + G.r + 3}Q${G.x} ${YB} ${G.x - 40} ${YB}H${R.x + 40}Q${R.x} ${YB} ${R.x} ${R.y + R.r + 9}`);
+      for (const id in ANN) {
+        const p = cur[id],
+          el = $("rfA" + id);
+        el.setAttribute("x", p.x);
+        el.setAttribute("y", p.y + p.r + 40);
+      }
     };
-    let t0 = 0,
-      cyc = -1,
-      popK = -1;
-    const light = nid => {
-      $(nid).classList.add("on");
-      if (nid in LANE) $("rfLane" + LANE[nid]).classList.add("on");
-      if (nid === "nCoder") $("rfPR").classList.add("on");
+
+    // work items: each token walks one random path through the stage's graph
+    const ease = aw.ease;
+    const HOP = [760, 430, 430, 430],
+      WANT = [1, POOL, POOL, POOL],
+      GLIDE = 1300;
+    let stage = 0,
+      anim = null,
+      on = new Set(),
+      out = {},
+      tk = [],
+      dk = null,
+      seed = 0xfac7,
+      now = 0;
+    const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const walk = from => {
+      const path = [from];
+      while (out[path[path.length - 1]]?.length) {
+        const n = out[path[path.length - 1]];
+        path.push(n[Math.floor(rnd() * n.length)]);
+      }
+      return path;
     };
-    const DRM = SEQ.findIndex(x => x[1] === "nDreamer");
-    let grow = -1;
-    const setGrow = n => {
-      if (n === grow) return;
-      grow = n;
-      svg.querySelectorAll(".rf-crowd").forEach(x => x.classList.toggle("rf-hide", +x.dataset.n > n));
+    const setStage = (n, instant) => {
+      stage = n;
+      const lay = LAY[n],
+        ids = STAGES[n];
+      on = new Set(ids);
+      out = {};
+      E.forEach(([a, b]) => on.has(a) && on.has(b) && (out[a] ||= []).push(b));
+      const from = {},
+        to = {};
+      for (const id of ALL) {
+        const c = cur[id],
+          t = lay.pos[id];
+        to[id] = t ? { ...t } : { x: c.x, y: c.y, r: 0 };
+        // newcomers grow out of a node that is already on screen
+        const src = c.r < 1 && t && E.find(([a, b]) => b === id && cur[a].r >= 1);
+        from[id] = src ? { x: cur[src[0]].x, y: cur[src[0]].y, r: 0 } : { ...c };
+      }
+      anim = instant ? null : { from, to, t0: 0 };
+      if (instant) (ALL.forEach(id => (cur[id] = to[id])), draw());
+      svg.classList.toggle("rf-gates", n >= 2);
+      svg.classList.toggle("rf-anns", n >= 2);
+      svg.classList.toggle("rf-dreams", n === 3);
+      $("rfCap").textContent = CAPS[n];
+      const count = c => ids.filter(id => id[0] === c).length;
+      $("rfLay").textContent = `· ${count("R")} Researchers · ${count("C")} slots · 1 maintainer · auto-laid out`;
+      tk = toks.map((el, j) => ({ el, path: null, t0: 0, wait: j < WANT[n] ? j * (n < 1 ? 900 : 160) : Infinity }));
+      toks.forEach(el => el.setAttribute("cx", -50));
+      dk = n === 3 ? { t0: 0 } : null;
+      dTok.setAttribute("cx", -50);
     };
+    const roots = () => STAGES[stage].filter(id => id[0] === "R");
+    const tokAt = (path, k, f) => {
+      const p = at(curve(cur[path[k]], cur[path[k + 1]]), ease(f));
+      return p;
+    };
+    const LAST = 3;
+    setStage(0, true);
     slides.push({
       group: "platform",
-      evidence: {
-        kind: "comment",
-        title: "A real Dispatcher workflow",
-        file: "Comment on #73121 · [static-analysis] Suppress RGS-018 false positive on checksum-verified Agy install",
-        outcome: "Fixed by Copilot · PR #74712 merged",
-        first: 1,
-        lines: [
-          "🍪 **Issue Monster selected this for Cloclo**",
-          "",
-          "This issue was identified as a good candidate for automated resolution and a Cloclo workflow run was requested to fix it.",
-          "",
-          "If dispatch succeeds, Cloclo will analyze the issue and create a pull request with the fix.",
-          "",
-          "Om nom nom\\! 🍪",
-        ],
-        mark: [1],
-        note: "Issue Monster posted this comment; Copilot later fixed the issue in a merged pull request (#74712).",
-        href: "https://github.com/github/gh-aw/issues/73121#issuecomment-6593839401",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/issue-monster.md",
-          first: 4,
-          lines: [
-            "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
-            "concurrency:",
-            "  group: ${{ github.workflow }}-dispatch",
-            "  cancel-in-progress: false",
-            "on:",
-            "  workflow_dispatch:",
-            "  schedule: every 15m",
-            "  skip-if-match:",
-            '    query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"',
-            "    max: 5",
-          ],
-          mark: [4, 10],
-          note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
-        },
-      },
       id: "workflows-process-factory",
       notes:
-        "What: An illustrative factory: processes create factories. The Repo Factory recipe is the process a coding agent follows to give a repository a small set of agentic workflows in five roles. It starts small: a Coder opens a pull request and iterates on CI, then grows step by step. Several Researchers file scoped issues, never pull requests. One Dispatcher admits issues into three shared coding slots on weekdays, so up to three pull request flows run at once. In each flow a Coder opens the pull request, several Reviewers leave at most three findings and Finisher repairs them, looping back for re-review for at most two rounds; then the pull request is ready or escalated, and a maintainer merges. Dreamer observes runs, costs and outcomes, then proposes one reversible change as a new issue; each pass here adds a Researcher and a Reviewer as the factory grows.\nWhy: Handoffs go through issues and pull requests, and capacity is capped, so agents cannot flood the repository and people stay at the gates.\nWhen: Use it to bootstrap continuous improvement in a repository that already has CI and maintainers who review.",
+        "What: An illustrative factory drawn as a layered graph that lays itself out again at every step. It starts as one loop: a Researcher files an issue, the Dispatcher starts a coding agent in a slot, the agent opens a pull request, a Reviewer leaves findings, the Finisher repairs them and a maintainer merges. Then the same loop is copied into a factory: twelve Researchers, sixteen issues, ten coding slots, six Reviewer workflows and ten Finisher runs. The layout engine places each role in its own column and orders every column to cut edge crossings. Next the gates light up: the one Dispatcher caps open slots and one maintainer approves every merge, while each Finisher is bounded to two repair rounds. Last, with the gates still lit, Dreamer reads merged outcomes and proposes one reversible change as an issue that takes the same path.\nWhy: Agents make the factory wide, but every work item still passes the same narrow gates, so scale adds throughput without adding unreviewed change.\nWhen: Use the Repo Factory recipe to bootstrap continuous improvement in a repository that already has CI and maintainers who review.",
       enter(dir) {
-        setStage(dir < 0 ? LAST : 0);
+        setStage(dir < 0 ? LAST : 0, true);
       },
       steps: () => [stage, LAST],
+      describe: step => CAPS[step],
       onNext() {
         if (stage >= LAST) return false;
-        setStage(stage + 1);
+        setStage(stage + 1, CracktroDeck.reducedMotion());
         return true;
       },
       onPrev() {
         if (stage <= 0) return false;
-        setStage(stage - 1);
+        setStage(stage - 1, CracktroDeck.reducedMotion());
         return true;
       },
+      still() {
+        setStage(LAST, true);
+      },
       tick(t) {
-        if (!t0) t0 = t;
-        const e = t - t0,
-          c = Math.floor(e / CYC),
-          u = e % CYC;
-        if (c !== cyc) {
-          cyc = c;
-          svg.querySelectorAll(".on, .hot").forEach(x => x.classList.remove("on", "hot"));
-          light(ROOT[Math.min(stage, 4)]);
-          popK = -1;
-        }
-        svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
-        if (u < START || u >= END) {
-          dot.style.opacity = 0;
-          return;
-        }
-        let k = 0;
-        while (k + 1 < seq.length && T[k + 1] <= u) k++;
-        const [eid, nid, dur = STEP] = seq[k],
-          f = (u - T[k]) / dur,
-          p = $(eid),
-          n = p.getTotalLength(),
-          q = p.getPointAtLength(n * ease(Math.min(1, f / 0.8)));
-        p.classList.add("hot");
-        if (dot.style.opacity !== "1") sfx.pop(0);
-        dot.style.opacity = 1;
-        dot.setAttribute("cx", q.x);
-        dot.setAttribute("cy", q.y);
-        dot.setAttribute("fill", p.classList.contains("b") ? "#4493f8" : "#3fb950");
-        for (let j = 0; j < k; j++) light(seq[j][1]);
-        if (stage === LAST) setGrow(Math.min(2, cyc + (k > DRM || (k === DRM && f >= 0.8) ? 1 : 0)));
-        if (f >= 0.8) {
-          if (popK !== k) {
-            popK = k;
-            sfx.pop(k);
+        now = t;
+        if (anim) {
+          anim.t0 ||= t;
+          const u = Math.min(1, (t - anim.t0) / GLIDE),
+            e = ease(u);
+          for (const id of ALL) {
+            const a = anim.from[id],
+              b = anim.to[id];
+            cur[id] = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, r: a.r + (b.r - a.r) * e };
           }
-          light(nid);
+          draw();
+          if (u >= 1) anim = null;
+        }
+        if (CracktroDeck.reducedMotion()) return;
+        const hop = HOP[stage],
+          R = roots();
+        for (const s of tk) {
+          if (!s.path) {
+            if (!s.t0) s.t0 = t + s.wait;
+            if (t < s.t0 || !Number.isFinite(s.wait)) continue;
+            s.path = walk(R[Math.floor(rnd() * R.length)]);
+          }
+          const k = Math.floor((t - s.t0) / hop);
+          if (k >= s.path.length - 1) {
+            s.path = null;
+            s.t0 = t + rnd() * 700;
+            s.el.setAttribute("cx", -50);
+            if (stage < 1) sfx.pop(8);
+            continue;
+          }
+          const [x, y] = tokAt(s.path, k, ((t - s.t0) % hop) / hop);
+          s.el.setAttribute("cx", x.toFixed(1));
+          s.el.setAttribute("cy", y.toFixed(1));
+        }
+        // Dreamer's change: back along the feedback edge, then through the same gates as any issue
+        if (dk && !anim) {
+          if (!dk.t0) ((dk.t0 = t), (dk.path = ["DR", ...walk("IX")]));
+          const BACK = 1600,
+            e = t - dk.t0;
+          let x, y;
+          if (e < BACK) {
+            const n = back.getTotalLength(),
+              q = back.getPointAtLength(n * ease(e / BACK));
+            ((x = q.x), (y = q.y));
+          } else {
+            const k = Math.floor((e - BACK) / 700);
+            if (k >= dk.path.length - 1) {
+              dk.t0 = 0;
+              sfx.pop(4);
+              return;
+            }
+            [x, y] = tokAt(dk.path, k, ((e - BACK) % 700) / 700);
+          }
+          dTok.setAttribute("cx", x.toFixed(1));
+          dTok.setAttribute("cy", y.toFixed(1));
         }
       },
       el: h(
