@@ -167,9 +167,8 @@ type RepoConfig struct {
 	// Admission overrides admission step generation for all workflows when set.
 	Admission *bool
 
-	// RoutingLearning is the repository default for model-routing.learning: "observe", "live" (from true), or "" when
-	// unset or false. A workflow's own value or an imported one wins.
-	RoutingLearning string
+	// AdaptiveRouting is the repository default for model-routing.adaptive.
+	AdaptiveRouting bool
 
 	// SafeOutputAuthorization requires authorization for non-diagnostic safe outputs.
 	SafeOutputAuthorization *SafeOutputAuthorization
@@ -306,9 +305,11 @@ func (r *RepoConfig) UnmarshalJSON(data []byte) error { //nolint:largefunc // Po
 	// Use an intermediate struct with json.RawMessage to defer maintenance and
 	// auto_upgrade parsing.
 	var raw struct {
-		ProtectedFiles           RepoProtectedFilesConfig      `json:"protected_files,omitzero"`
-		Admission                *bool                         `json:"admission,omitempty"`
-		ModelRouting             map[string]any                `json:"model_routing,omitempty"`
+		ProtectedFiles RepoProtectedFilesConfig `json:"protected_files,omitzero"`
+		Admission      *bool                    `json:"admission,omitempty"`
+		ModelRouting   struct {
+			Adaptive bool `json:"adaptive"`
+		} `json:"model_routing"`
 		SafeOutputAuthorization  json.RawMessage               `json:"safe_output_authorization,omitempty"`
 		GatewayDispatch          bool                          `json:"gateway-dispatch,omitempty"`
 		Strict                   bool                          `json:"strict,omitempty"`
@@ -336,7 +337,7 @@ func (r *RepoConfig) UnmarshalJSON(data []byte) error { //nolint:largefunc // Po
 	r.GatewayDispatch = raw.GatewayDispatch
 	r.ProtectedFiles = raw.ProtectedFiles
 	r.Admission = raw.Admission
-	r.RoutingLearning = parseRepoRoutingLearning(raw.ModelRouting) // The schema accepts "observe", true, or false (off).
+	r.AdaptiveRouting = raw.ModelRouting.Adaptive
 	authorization, err := parseRepoSafeOutputAuthorization(raw.SafeOutputAuthorization)
 	if err != nil {
 		return err
@@ -457,25 +458,6 @@ func LoadRepoConfig(gitRoot string) (*RepoConfig, error) {
 	}
 
 	return &cfg, nil
-}
-
-// parseRepoRoutingLearning extracts the repository default for model-routing.learning:
-// "observe", "live" (from boolean true), or "" (false or absent).
-func parseRepoRoutingLearning(modelRouting map[string]any) string {
-	if modelRouting == nil {
-		return ""
-	}
-	switch v := modelRouting["learning"].(type) {
-	case string:
-		if v == routingLearningObserve {
-			return routingLearningObserve
-		}
-	case bool:
-		if v {
-			return routingLearningLive
-		}
-	}
-	return ""
 }
 
 // validateRepoConfigJSON validates raw JSON bytes against the repo config schema.

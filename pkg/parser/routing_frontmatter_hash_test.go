@@ -45,10 +45,10 @@ func computeRoutingHashes(t *testing.T, files map[string]string) (frontmatterHas
 	return frontmatterHash, routingHash
 }
 
-func TestComputeRoutingFrontmatterHashIgnoresTierAndLearningChanges(t *testing.T) {
+func TestComputeRoutingFrontmatterHashIgnoresTierAndAdaptiveChanges(t *testing.T) {
 	const body = "Triage the newest issue.\n"
 	baseFM, baseRouting := computeRoutingHashes(t, map[string]string{
-		"workflow.md": "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\n" + body,
+		"workflow.md": "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  adaptive: true\n---\n" + body,
 	})
 
 	unchangedCases := []struct {
@@ -58,17 +58,17 @@ func TestComputeRoutingFrontmatterHashIgnoresTierAndLearningChanges(t *testing.T
 	}{
 		{
 			name:              "tier economy to balanced",
-			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/balanced\nmodel-routing:\n  learning: observe\n",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/balanced\nmodel-routing:\n  adaptive: true\n",
 			expectLockChanged: true,
 		},
 		{
 			name:              "tier economy to robust",
-			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/robust\nmodel-routing:\n  learning: observe\n",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/robust\nmodel-routing:\n  adaptive: true\n",
 			expectLockChanged: true,
 		},
 		{
 			name:              "tier economy to router",
-			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router\nmodel-routing:\n  learning: observe\n",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router\nmodel-routing:\n  adaptive: true\n",
 			expectLockChanged: true,
 		},
 		{
@@ -77,13 +77,23 @@ func TestComputeRoutingFrontmatterHashIgnoresTierAndLearningChanges(t *testing.T
 			expectLockChanged: true,
 		},
 		{
-			name:              "learning observe to true",
+			name:              "legacy learning true",
 			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: true\n",
 			expectLockChanged: true,
 		},
 		{
+			name:              "legacy learning observe",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: observe\n",
+			expectLockChanged: true,
+		},
+		{
+			name:              "adaptive disabled",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  adaptive: false\n",
+			expectLockChanged: true,
+		},
+		{
 			name:              "engine.model router tier and engine map form",
-			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: copilot\n  model: router/robust\nmodel-routing:\n  learning: true\n",
+			frontmatter:       "on: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: copilot\n  model: router/robust\nmodel-routing:\n  adaptive: true\n",
 			expectLockChanged: true,
 		},
 	}

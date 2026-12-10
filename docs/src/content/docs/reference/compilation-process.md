@@ -67,7 +67,7 @@ SBOM.
 |-------|------|---------|-------------|
 | `lock_file_logo` | boolean | `true` | Include the ASCII logo in generated workflow headers, including companion workflows. Set to `false` to omit only the logo. |
 | `issue_label` | string | `"agentic-workflows"` | Label used to create and find gh-aw's own issues, including detection trackers, failure issues, and maintenance reports. |
-| `model_routing.learning` | `"observe"` or `false` | `false` | Record eligible routed runs in the workflow's [routing history](/gh-aw/reference/adaptive-routing/). Ineligible workflows are skipped; `model-routing.learning` in the workflow or an import takes precedence. |
+| `model_routing.adaptive` | Boolean | `false` | Enable [adaptive routing](/gh-aw/reference/adaptive-routing/) on eligible workflows. Ineligible workflows are skipped; `model-routing.adaptive` in the workflow or an import takes precedence. |
 
 ```json title=".github/workflows/aw.json"
 {

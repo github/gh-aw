@@ -17,7 +17,7 @@ func evalsBranchName(workflowID string) string {
 }
 
 func (c *Compiler) hasEvalsJob(data *WorkflowData) bool {
-	return data.Evals.HasEvals() || c.routingLearningActive(data)
+	return data.Evals.HasEvals() || adaptiveRoutingActive(data)
 }
 
 func evalsAgentSucceeded() ConditionNode {
@@ -56,9 +56,9 @@ func (c *Compiler) buildEvalsJob(data *WorkflowData) (*Job, error) {
 	evalsJobLog.Printf("Evals job dependencies resolved: needs=%v", needs)
 
 	agentResult := evalsAgentSucceeded()
-	if c.routingLearningActive(data) {
+	if adaptiveRoutingActive(data) {
 		agentFailed := ConditionNode(BuildEquals(BuildPropertyAccess("needs.agent.result"), BuildStringLiteral("failure")))
-		if prCond := c.routingLearningPullRequestDownstreamCondition(data); prCond != nil {
+		if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 			if data.Evals.HasEvals() {
 				agentResult = BuildOr(agentResult, BuildAnd(agentFailed, prCond))
 			} else {
@@ -192,7 +192,7 @@ func (c *Compiler) buildPushEvalsStateJob(data *WorkflowData) (*Job, error) {
 	notCancelled := &NotNode{Child: BuildFunctionCall("cancelled")}
 	jobCondition := BuildAnd(BuildAnd(BuildFunctionCall("always"), notCancelled), evalsFinished)
 	needs := []string{string(constants.EvalsJobName), string(constants.ActivationJobName)}
-	if c.routingLearningActive(data) {
+	if adaptiveRoutingActive(data) {
 		jobCondition = BuildAnd(jobCondition, evalsAgentSucceeded())
 		needs = append(needs, string(constants.AgentJobName))
 	}

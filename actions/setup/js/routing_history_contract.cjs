@@ -39,7 +39,7 @@ function readRoutingIdentity(env) {
   if (!isGenerationHash(generation)) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_GENERATION is not a workflow definition hash`);
   }
-  const mode = env.GH_AW_ROUTING_MODE || "";
+  const mode = env.GH_AW_ROUTING_MODE ?? "live";
   if (!isRoutingMode(mode)) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_MODE must be observe or live, not ${JSON.stringify(mode)}`);
   }

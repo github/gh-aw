@@ -95,7 +95,7 @@ type importAccumulator struct {
 	mergedMaxTurnCacheMisses string
 	mergedMaxAICredits       string
 	mergedMaxDailyAICredits  string
-	mergedRoutingLearning    string
+	mergedAdaptiveRouting    *bool
 	mergedConcurrency        string
 	mergedJobDiscriminator   string
 	// Union of excluded-env lists from all imported files (deduplicated).
@@ -214,7 +214,7 @@ func (acc *importAccumulator) populateImportsResultScalars(result *ImportsResult
 	result.MergedMaxTurnCacheMisses = acc.mergedMaxTurnCacheMisses
 	result.MergedMaxAICredits = acc.mergedMaxAICredits
 	result.MergedMaxDailyAICredits = acc.mergedMaxDailyAICredits
-	result.MergedRoutingLearning = acc.mergedRoutingLearning
+	result.MergedAdaptiveRouting = acc.mergedAdaptiveRouting
 	result.MergedConcurrency = acc.mergedConcurrency
 	result.MergedJobDiscriminator = acc.mergedJobDiscriminator
 	result.MergedExcludedEnv = acc.excludedEnv

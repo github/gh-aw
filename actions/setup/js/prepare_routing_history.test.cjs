@@ -285,7 +285,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
   const baseEnv = summaryFile => ({
     GH_AW_ROUTING_WORKFLOW: "triage",
     GH_AW_ROUTING_GENERATION: GEN_A,
-    GH_AW_ROUTING_MODE: "live",
     GH_AW_ROUTING_ENGINE: "copilot",
     GH_AW_ROUTING_GOAL: "cost",
     GH_AW_ROUTING_LEVEL: "balanced",
@@ -317,20 +316,24 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(listWorkflowRuns).not.toHaveBeenCalled();
     expect(fs.existsSync(summaryFile)).toBe(false);
     expect(outputs).toEqual({
+      adaptive_routing_explore_allowed: "false",
+      adaptive_routing_explore_reason: "observe",
+      adaptive_routing_summary_file: outputs.adaptive_routing_summary_file,
+      adaptive_routing_trusted: "true",
       routing_learning_explore_allowed: "false",
       routing_learning_explore_reason: "observe",
-      routing_learning_summary_file: outputs.routing_learning_summary_file,
+      routing_learning_summary_file: outputs.adaptive_routing_summary_file,
       routing_learning_trusted: "true",
     });
-    expect(outputs.routing_learning_summary_file).toBeTruthy();
-    expect(fs.existsSync(outputs.routing_learning_summary_file)).toBe(false);
+    expect(outputs.adaptive_routing_summary_file).toBeTruthy();
+    expect(fs.existsSync(outputs.adaptive_routing_summary_file)).toBe(false);
     expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "observe", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "observe" });
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("writes a valid summary and trusted outputs in live mode when history is verified", async () => {
+  it("writes a live summary and trusted outputs without a mode variable when history is verified", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-prep-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     const { outputs, exported } = stubCore();
     const state = {
       ...emptyState("triage"),
@@ -385,29 +388,30 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       env: baseEnv(summaryFile),
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
-    expect(outputs).toEqual({
-      routing_learning_explore_allowed: "true",
-      routing_learning_explore_reason: "clear",
-      routing_learning_summary_file: outputs.routing_learning_summary_file,
-      routing_learning_trusted: "true",
+    expect(outputs).toMatchObject({
+      adaptive_routing_explore_allowed: "true",
+      adaptive_routing_explore_reason: "clear",
+      adaptive_routing_summary_file: outputs.adaptive_routing_summary_file,
+      adaptive_routing_trusted: "true",
     });
-    expect(outputs.routing_learning_summary_file).toBeTruthy();
+    expect(outputs.adaptive_routing_summary_file).toBeTruthy();
     expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" });
-    const written = JSON.parse(fs.readFileSync(outputs.routing_learning_summary_file, "utf8"));
+    const written = JSON.parse(fs.readFileSync(outputs.adaptive_routing_summary_file, "utf8"));
     expect(written.v).toBe(2);
+    expect(written.mode).toBe("live");
     expect(written.workflow).toBe("triage");
     expect(written.incumbent).toBe("github-copilot/model-b@high");
     expect(written.explore).toEqual({ allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 });
     expect(written.pairs[0]).toMatchObject({ pair: "github-copilot/model-b@high", last_ok: true });
     expect(written.pairs[0]).not.toHaveProperty("streak");
     expect(written.pairs[0]).not.toHaveProperty("suspended");
-    fs.rmSync(outputs.routing_learning_summary_file, { force: true });
+    fs.rmSync(outputs.adaptive_routing_summary_file, { force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
   it("denies exploration when an active re-run masks a failed attempt 1", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-prep-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     const { outputs } = stubCore();
     const state = { ...emptyState("triage"), generation: { hash: GEN_A, since_run: 1 }, last_run: 9, reconciled_through: 9, unresolved_runs: [] };
     const githubClient = {
@@ -434,16 +438,16 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       env: baseEnv(summaryFile),
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
-    expect(outputs).toEqual({
-      routing_learning_explore_allowed: "false",
-      routing_learning_explore_reason: "earlier_run_unsaved",
-      routing_learning_summary_file: outputs.routing_learning_summary_file,
-      routing_learning_trusted: "true",
+    expect(outputs).toMatchObject({
+      adaptive_routing_explore_allowed: "false",
+      adaptive_routing_explore_reason: "earlier_run_unsaved",
+      adaptive_routing_summary_file: outputs.adaptive_routing_summary_file,
+      adaptive_routing_trusted: "true",
     });
-    const written = JSON.parse(fs.readFileSync(outputs.routing_learning_summary_file, "utf8"));
+    const written = JSON.parse(fs.readFileSync(outputs.adaptive_routing_summary_file, "utf8"));
     expect(written.explore.allowed).toBe(false);
     expect(written.explore.reason).toBe("earlier_run_unsaved");
-    fs.rmSync(outputs.routing_learning_summary_file, { force: true });
+    fs.rmSync(outputs.adaptive_routing_summary_file, { force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -510,7 +514,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
 
   it("skips non-default-branch runs without writing a summary", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-prep-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     const { outputs, exported } = stubCore();
     await main({
       github: { rest: { repos: {}, actions: {} } },
@@ -519,7 +523,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
     expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "ineligible", routing_learning_summary_file: "", routing_learning_trusted: "false" });
+    expect(outputs).toMatchObject({ adaptive_routing_explore_allowed: "false", adaptive_routing_explore_reason: "ineligible", adaptive_routing_summary_file: "", adaptive_routing_trusted: "false" });
     expect(exported).toEqual({});
     fs.rmSync(tmp, { recursive: true, force: true });
   });
@@ -557,7 +561,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
 
   it("stands aside cleanly when activation bypassed model routing (GH_AW_ROUTING_ENABLED=false)", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-bypass-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     fs.writeFileSync(summaryFile, "stale");
     const { outputs, exported } = stubCore();
     await main({
@@ -567,7 +571,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
     expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "routing_disabled", routing_learning_summary_file: "", routing_learning_trusted: "false" });
+    expect(outputs).toMatchObject({ adaptive_routing_explore_allowed: "false", adaptive_routing_explore_reason: "routing_disabled", adaptive_routing_summary_file: "", adaptive_routing_trusted: "false" });
     expect(exported).toEqual({});
     fs.rmSync(tmp, { recursive: true, force: true });
   });
@@ -624,7 +628,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
 
   it("revalidates state.json after listing so a run settled during listing updates last_ok before building the summary", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-reval-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     const { outputs } = stubCore();
     const beforeState = {
       ...emptyState("triage"),
@@ -705,9 +709,9 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
     expect(readCount).toBe(2);
-    const written = JSON.parse(fs.readFileSync(outputs.routing_learning_summary_file, "utf8"));
+    const written = JSON.parse(fs.readFileSync(outputs.adaptive_routing_summary_file, "utf8"));
     expect(written.pairs[0]).toMatchObject({ pair: "github-copilot/model-a@high", last_ok: false, tests: 2 });
-    fs.rmSync(outputs.routing_learning_summary_file, { force: true });
+    fs.rmSync(outputs.adaptive_routing_summary_file, { force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -768,7 +772,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
 
   it("relocates the summary file outside /tmp and GITHUB_WORKSPACE", () => {
     const home = os.homedir();
-    for (const unsafe of ["/tmp/runner/awf-routing-learning-summary.json", "/tmp/..cache/awf-routing-learning-summary.json", "/workspace/awf-routing-learning-summary.json"]) {
+    for (const unsafe of ["/tmp/runner/awf-adaptive-routing-summary.json", "/tmp/..cache/awf-adaptive-routing-summary.json", "/workspace/awf-adaptive-routing-summary.json"]) {
       const relocated = resolveSafeSummaryFile(unsafe, {
         workflow: "triage",
         runId: "99",
@@ -777,7 +781,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       });
       expect(relocated).toBe(path.join(home, ".gh-aw-routing-learning", "triage-99-1.json"));
     }
-    const blocked = resolveSafeSummaryFile("/tmp/runner/awf-routing-learning-summary.json", {
+    const blocked = resolveSafeSummaryFile("/tmp/runner/awf-adaptive-routing-summary.json", {
       workflow: "triage",
       runId: "99",
       attempt: 1,
@@ -797,7 +801,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     };
     const runPreparePR = async ({ github, payload = prPayload, runNumber = 11, envOverrides = {}, useBaseEnv = false }) => {
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-pr-"));
-      const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+      const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
       const { outputs } = stubCore();
       try {
         await main({
@@ -817,10 +821,10 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
           },
           now: () => new Date("2026-11-27T10:01:00Z"),
         });
-        const summaryExists = Boolean(outputs.routing_learning_summary_file) && fs.existsSync(outputs.routing_learning_summary_file);
+        const summaryExists = Boolean(outputs.adaptive_routing_summary_file) && fs.existsSync(outputs.adaptive_routing_summary_file);
         return { outputs, summaryExists, defaultPathExists: fs.existsSync(summaryFile) };
       } finally {
-        if (outputs.routing_learning_summary_file) fs.rmSync(outputs.routing_learning_summary_file, { force: true });
+        if (outputs.adaptive_routing_summary_file) fs.rmSync(outputs.adaptive_routing_summary_file, { force: true });
         fs.rmSync(tmp, { recursive: true, force: true });
       }
     };
@@ -832,11 +836,11 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       useBaseEnv: true,
     });
     expect(missing.defaultPathExists).toBe(false);
-    expect(missing.outputs).toEqual({
-      routing_learning_explore_allowed: "false",
-      routing_learning_explore_reason: "untrusted_pull_request",
-      routing_learning_summary_file: "",
-      routing_learning_trusted: "false",
+    expect(missing.outputs).toMatchObject({
+      adaptive_routing_explore_allowed: "false",
+      adaptive_routing_explore_reason: "untrusted_pull_request",
+      adaptive_routing_summary_file: "",
+      adaptive_routing_trusted: "false",
     });
 
     // 1b. Bot-triggered or bot-authored PRs (including non-[bot] accounts with type: "Bot") deny trust without API calls.
@@ -852,11 +856,11 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       });
       expect(getRepo).not.toHaveBeenCalled();
       expect(res.defaultPathExists).toBe(false);
-      expect(res.outputs).toEqual({
-        routing_learning_explore_allowed: "false",
-        routing_learning_explore_reason: "untrusted_pull_request",
-        routing_learning_summary_file: "",
-        routing_learning_trusted: "false",
+      expect(res.outputs).toMatchObject({
+        adaptive_routing_explore_allowed: "false",
+        adaptive_routing_explore_reason: "untrusted_pull_request",
+        adaptive_routing_summary_file: "",
+        adaptive_routing_trusted: "false",
       });
     }
 
@@ -874,11 +878,11 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       },
     });
     expect(mismatch.defaultPathExists).toBe(false);
-    expect(mismatch.outputs).toEqual({
-      routing_learning_explore_allowed: "false",
-      routing_learning_explore_reason: "lockfile_mismatch",
-      routing_learning_summary_file: "",
-      routing_learning_trusted: "false",
+    expect(mismatch.outputs).toMatchObject({
+      adaptive_routing_explore_allowed: "false",
+      adaptive_routing_explore_reason: "lockfile_mismatch",
+      adaptive_routing_summary_file: "",
+      adaptive_routing_trusted: "false",
     });
 
     // 3. Trusted PR in observe mode on a brand-new history grants trust while keeping explore_allowed=false.
@@ -898,7 +902,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         },
       },
     });
-    expect(observe.outputs).toMatchObject({ routing_learning_trusted: "true", routing_learning_explore_allowed: "false", routing_learning_explore_reason: "observe" });
+    expect(observe.outputs).toMatchObject({ adaptive_routing_trusted: "true", adaptive_routing_explore_allowed: "false", adaptive_routing_explore_reason: "observe" });
 
     // 4. Trusted PR in live mode with verified history writes summary and grants both trust and exploration.
     const state = { ...emptyState("triage"), generation: { hash: GEN_A, since_run: 1 }, last_run: 10, reconciled_through: 10, unresolved_runs: [] };
@@ -939,13 +943,13 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         },
       },
     });
-    expect(live.outputs).toMatchObject({ routing_learning_trusted: "true", routing_learning_explore_allowed: "true", routing_learning_explore_reason: "clear" });
+    expect(live.outputs).toMatchObject({ adaptive_routing_trusted: "true", adaptive_routing_explore_allowed: "true", adaptive_routing_explore_reason: "clear" });
     expect(live.summaryExists).toBe(true);
   });
 
   it("withholds summary on present-to-missing state revalidation 404", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-404-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     const { outputs } = stubCore();
     const okState = { ...emptyState("triage"), generation: { hash: GEN_A, since_run: 1 }, last_run: 10, reconciled_through: 10, unresolved_runs: [] };
     let reads = 0;
@@ -973,13 +977,13 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       env: baseEnv(summaryFile),
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
-    expect(outputs).toEqual({
-      routing_learning_explore_allowed: "false",
-      routing_learning_explore_reason: "state_unreadable",
-      routing_learning_summary_file: outputs.routing_learning_summary_file,
-      routing_learning_trusted: "true",
+    expect(outputs).toMatchObject({
+      adaptive_routing_explore_allowed: "false",
+      adaptive_routing_explore_reason: "state_unreadable",
+      adaptive_routing_summary_file: outputs.adaptive_routing_summary_file,
+      adaptive_routing_trusted: "true",
     });
-    expect(fs.existsSync(outputs.routing_learning_summary_file)).toBe(false);
+    expect(fs.existsSync(outputs.adaptive_routing_summary_file)).toBe(false);
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -1230,7 +1234,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
 
   it("writes a valid non-exploring summary on first live run (missing state) using 1 REST call", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-first-live-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     const { outputs, exported } = stubCore();
     const getContent = vi.fn().mockRejectedValue({ status: 404 });
     const listWorkflowRuns = vi.fn();
@@ -1249,10 +1253,10 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(getContent).toHaveBeenCalledTimes(1);
     expect(listWorkflowRuns).not.toHaveBeenCalled();
     expect(getWorkflowRun).not.toHaveBeenCalled();
-    expect(outputs.routing_learning_explore_allowed).toBe("false");
-    expect(outputs.routing_learning_explore_reason).toBe("listing_incomplete");
+    expect(outputs.adaptive_routing_explore_allowed).toBe("false");
+    expect(outputs.adaptive_routing_explore_reason).toBe("listing_incomplete");
     expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "listing_incomplete" });
-    const written = JSON.parse(fs.readFileSync(outputs.routing_learning_summary_file, "utf8"));
+    const written = JSON.parse(fs.readFileSync(outputs.adaptive_routing_summary_file, "utf8"));
     expect(written).toEqual({
       v: 2,
       workflow: "triage",
@@ -1265,13 +1269,13 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       incumbent: null,
       pairs: [],
     });
-    fs.rmSync(outputs.routing_learning_summary_file, { force: true });
+    fs.rmSync(outputs.adaptive_routing_summary_file, { force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
   it.each(["live", "observe"])("fails closed with state_unreadable and reset guidance in 1 REST call on a non-v3 branch (%s mode)", async mode => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-legacy-v2-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     fs.writeFileSync(summaryFile, "stale-summary");
     const { outputs, exported, warnings } = stubCore();
     const getContent = vi.fn().mockResolvedValue({ data: { sha: "legacy-sha", encoding: "utf8", content: JSON.stringify({ v: 2, workflow: "triage", scopes: {} }) } });
@@ -1284,10 +1288,10 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(getContent).toHaveBeenCalledTimes(1);
     expect(listWorkflowRuns).not.toHaveBeenCalled();
-    expect(outputs.routing_learning_explore_allowed).toBe("false");
-    expect(outputs.routing_learning_explore_reason).toBe("state_unreadable");
-    expect(outputs.routing_learning_summary_file).toBeTruthy();
-    expect(fs.existsSync(outputs.routing_learning_summary_file)).toBe(false);
+    expect(outputs.adaptive_routing_explore_allowed).toBe("false");
+    expect(outputs.adaptive_routing_explore_reason).toBe("state_unreadable");
+    expect(outputs.adaptive_routing_summary_file).toBeTruthy();
+    expect(fs.existsSync(outputs.adaptive_routing_summary_file)).toBe(false);
     expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: mode, GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "state_unreadable" });
     expect(fs.existsSync(summaryFile)).toBe(false);
     expect(warnings).toEqual([
@@ -1325,7 +1329,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
 
     // End-to-end through main(): #99 seeing reconciled_through: 100 without #99 in unresolved_runs is denied.
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-ooo-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     const { outputs } = stubCore();
     await main({
       github: {
@@ -1353,13 +1357,13 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       env: baseEnv(summaryFile),
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
-    expect(outputs.routing_learning_explore_allowed).toBe("false");
-    fs.rmSync(outputs.routing_learning_summary_file, { force: true });
+    expect(outputs.adaptive_routing_explore_allowed).toBe("false");
+    fs.rmSync(outputs.adaptive_routing_summary_file, { force: true });
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
   it("keeps RUNNER_TEMP sibling summary path when outside /tmp and GITHUB_WORKSPACE", () => {
-    const preferred = "/var/runner-temp/awf-routing-learning-summary.json";
+    const preferred = "/var/runner-temp/awf-adaptive-routing-summary.json";
     const resolved = resolveSafeSummaryFile(preferred, {
       workflow: "triage",
       runId: "99",

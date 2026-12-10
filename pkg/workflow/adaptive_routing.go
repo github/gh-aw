@@ -1,6 +1,5 @@
-// This file implements model-routing.learning ("observe" and true/"live"). In both
-// modes, when the effective AWF release and apiProxy image support routing learning
-// (v0.29.24+), a trusted prepare step in the agent job reads the workflow's history on
+// With model-routing.adaptive enabled, a trusted prepare step in the agent job
+// reads the workflow's history on
 // memory/adaptive-routing/<workflow>, verifies earlier saves, computes overlapping-run
 // test turns, and writes a bounded evidence summary for AWF (actions/setup/js/prepare_routing_history.cjs).
 // After conclusion publishes the unified session, push_routing_history records the run
@@ -25,11 +24,9 @@ import (
 	"github.com/goccy/go-yaml"
 )
 
-var routingLearningLog = logger.New("workflow:routing_learning")
+var adaptiveRoutingLog = logger.New("workflow:adaptive_routing")
 
 const (
-	routingLearningObserve = "observe"
-	routingLearningLive    = "live"
 	// routingHistoryBranchRoot is reserved for the routing histories; no repo-memory
 	// entry may write it, so the agent can never edit its own record.
 	routingHistoryBranchRoot = "memory/adaptive-routing"
@@ -38,7 +35,7 @@ const (
 
 	prepareRoutingHistoryStepID          = "prepare_routing_history"
 	verifyRoutingTrustStepID             = "verify_routing_trust"
-	routingLearningMaxRunTimePlaceholder = "__GH_AW_ROUTING_MAX_RUN_TIME_MINUTES__"
+	adaptiveRoutingMaxRunTimePlaceholder = "__GH_AW_ROUTING_MAX_RUN_TIME_MINUTES__"
 	githubActionsDefaultJobTimeout       = 360
 )
 
@@ -54,75 +51,47 @@ func RoutingHistoryBranchName(workflowID string) (string, bool) {
 	return RoutingHistoryBranchPrefix + workflowID, true
 }
 
-// routingLearningSetting is the effective model-routing.learning value. explicit marks a value
-// from the workflow or an import, where an unsupported workflow is an error; a
-// repository default skips such a workflow silently.
-type routingLearningSetting struct {
-	mode     string
+type adaptiveRoutingSetting struct {
+	enabled  bool
 	explicit bool
 }
 
-// resolveRoutingLearningSetting applies the precedence: the workflow's own value
-// (including false), then the first import that sets it, then aw.json, then off.
-func resolveRoutingLearningSetting(frontmatter map[string]any, imported string, repoConfig *RepoConfig) (routingLearningSetting, error) {
-	value, ok := ExtractMapField(frontmatter, "model-routing")["learning"]
-	if !ok && imported != "" {
-		if err := decodeModelRoutingJSONDocument(imported, &value); err != nil {
-			return routingLearningSetting{}, fmt.Errorf("imported model-routing.learning value is not recognized: %w", err)
+func resolveAdaptiveRoutingSetting(frontmatter map[string]any, imported *bool, repoConfig *RepoConfig) (adaptiveRoutingSetting, error) {
+	if value, exists := ExtractMapField(frontmatter, "model-routing")["adaptive"]; exists {
+		enabled, ok := value.(bool)
+		if !ok {
+			return adaptiveRoutingSetting{}, NewValidationError("model-routing.adaptive", fmt.Sprint(value), "expected a boolean", "Set adaptive to true or false.")
 		}
-		ok = true
+		return adaptiveRoutingSetting{enabled: enabled, explicit: true}, nil
 	}
-	if !ok {
-		if repoConfig != nil && (repoConfig.RoutingLearning == routingLearningObserve || repoConfig.RoutingLearning == routingLearningLive) {
-			return routingLearningSetting{mode: repoConfig.RoutingLearning}, nil
-		}
-		return routingLearningSetting{}, nil
+	if imported != nil {
+		return adaptiveRoutingSetting{enabled: *imported, explicit: true}, nil
 	}
-	switch v := value.(type) {
-	case string:
-		if v == routingLearningObserve {
-			return routingLearningSetting{mode: v, explicit: true}, nil
-		}
-	case bool:
-		if v {
-			return routingLearningSetting{mode: routingLearningLive, explicit: true}, nil
-		}
-		return routingLearningSetting{explicit: true}, nil
-	}
-	return routingLearningSetting{}, NewValidationError("model-routing.learning", fmt.Sprint(value), "unsupported learning mode", "Use observe, true, or false.")
+	return adaptiveRoutingSetting{enabled: repoConfig != nil && repoConfig.AdaptiveRouting}, nil
 }
 
-// apiProxySupportsRoutingLearning reports whether the workflow's effective AWF release
+// apiProxySupportsAdaptiveRouting reports whether the workflow's effective AWF release
 // and apiProxy image support the simplified adaptive selector, last_ok incumbent guard,
 // and minimal v2 summaries (AWF v0.29.24+).
-func apiProxySupportsRoutingLearning(data *WorkflowData) bool {
-	return apiProxySupportsVersion(data, constants.AWFRoutingLearningMinVersion, apiProxyCheckRoutedImage)
+func apiProxySupportsAdaptiveRouting(data *WorkflowData) bool {
+	return apiProxySupportsVersion(data, constants.AWFAdaptiveRoutingMinVersion, apiProxyCheckRoutedImage)
 }
 
-// shouldEmitRoutingLearningSummaryFile reports whether the primary agent's AWF config
-// should include apiProxy.routing.adaptiveSummaryFile.
-func shouldEmitRoutingLearningSummaryFile(data *WorkflowData) bool {
+func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
-		data.RoutingLearningMode != "" &&
+		data.AdaptiveRouting &&
 		!data.DryRun &&
 		!data.UseSamples &&
 		!data.IsDetectionRun &&
-		!data.IsEvalsRun &&
-		apiProxySupportsRoutingLearning(data)
+		!data.IsEvalsRun
 }
 
-// shouldPrepareRoutingLearning reports whether the agent job should run the pre-AWF
-// routing-learning prepare step and expose its trusted explore outputs.
-func (c *Compiler) shouldPrepareRoutingLearning(data *WorkflowData) bool {
-	return !c.dryRun && !c.useSamples && shouldEmitRoutingLearningSummaryFile(data)
-}
-
-// routingLearningIneligibility returns why the workflow cannot keep a routing history,
+// adaptiveRoutingIneligibility returns why the workflow cannot keep a routing history,
 // or "" when it can: its primary model must be chosen by AWF model routing on a
 // Copilot, Claude, Codex, or Pi engine, it must emit a conclusion job to publish the
 // unified session, and it must not be a work-queue worker, a reusable workflow, or
 // run experiments.
-func routingLearningIneligibility(data *WorkflowData) string {
+func adaptiveRoutingIneligibility(data *WorkflowData) string {
 	if !isModelRoutingEnabled(data) {
 		return "its primary model is not chosen by model routing"
 	}
@@ -130,6 +99,9 @@ func routingLearningIneligibility(data *WorkflowData) string {
 	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine), string(constants.PiEngine):
 	default:
 		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.EngineConfig.ID)
+	}
+	if !apiProxySupportsAdaptiveRouting(data) {
+		return fmt.Sprintf("adaptive routing requires AWF %s or newer and a compatible apiProxy image", constants.AWFAdaptiveRoutingMinVersion)
 	}
 	if isWorkQueueWorker(data) {
 		return "work-queue workers are not supported"
@@ -140,10 +112,7 @@ func routingLearningIneligibility(data *WorkflowData) string {
 	if hasWorkflowCallTrigger(data.On) {
 		return "reusable workflows (on: workflow_call) are not supported, because each caller numbers its own runs"
 	}
-	if excluded, hasOther := routingLearningPullRequestTriggers(data.On, apiProxySupportsRoutingLearning(data)); len(excluded) > 0 && !hasOther {
-		if slices.Contains(excluded, "pull_request") {
-			return fmt.Sprintf("pull request triggers (%s) require AWF %s or newer (and a matching apiProxy image) for routing learning", strings.Join(excluded, ", "), constants.AWFRoutingLearningMinVersion)
-		}
+	if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.On); len(excluded) > 0 && !hasOther {
 		return fmt.Sprintf("pull request triggers (%s) run from the pull request branch and are excluded from routing history", strings.Join(excluded, ", "))
 	}
 	if _, valid := RoutingHistoryBranchName(data.WorkflowID); !valid {
@@ -152,38 +121,25 @@ func routingLearningIneligibility(data *WorkflowData) string {
 	if data.SafeOutputs == nil {
 		return "the workflow has no conclusion job to publish the run's unified session"
 	}
-	return ""
+	return adaptiveRoutingPermissionConflict(data)
 }
 
-func routingLearningRequiredReads(data *WorkflowData, mode string) (scopes []PermissionScope, workflowDeniesAll bool) {
-	if strings.TrimSpace(data.Permissions) == "permissions: {}" {
-		return nil, true
-	}
-	scopes = []PermissionScope{PermissionContents}
-	if mode == routingLearningLive || routingLearningConcurrencyMode(data) == "overlapping" {
-		scopes = append(scopes, PermissionActions)
-	}
-	return scopes, false
-}
+var adaptiveRoutingRequiredReads = [...]PermissionScope{PermissionContents, PermissionActions}
 
-// routingLearningPermissionConflict reports when a workflow explicitly denies read
+// adaptiveRoutingPermissionConflict reports when a workflow explicitly denies read
 // permissions (at workflow level or in jobs.agent.permissions) that the pre-AWF
-// routing-learning prepare step requires. Explicit denials are never widened.
-func routingLearningPermissionConflict(data *WorkflowData, mode string) string {
-	if data == nil || !apiProxySupportsRoutingLearning(data) {
-		return ""
-	}
-	requiredReads, workflowDeniesAll := routingLearningRequiredReads(data, mode)
-	if workflowDeniesAll {
-		return "permissions: {} denies contents: read required by routing learning"
+// prepare step requires. Explicit denials are never widened.
+func adaptiveRoutingPermissionConflict(data *WorkflowData) string {
+	if strings.TrimSpace(data.Permissions) == "permissions: {}" {
+		return "permissions: {} denies contents: read and actions: read required by adaptive routing"
 	}
 	checkPerms := func(perms *Permissions, source string) string {
 		if perms == nil {
 			return ""
 		}
-		for _, scope := range requiredReads {
+		for _, scope := range adaptiveRoutingRequiredReads {
 			if level, exists := perms.Get(scope); exists && level == PermissionNone {
-				return fmt.Sprintf("%s.%s: none conflicts with routing learning (requires %s: read)", source, scope, scope)
+				return fmt.Sprintf("%s.%s: none conflicts with adaptive routing (requires %s: read)", source, scope, scope)
 			}
 		}
 		return ""
@@ -196,7 +152,7 @@ func routingLearningPermissionConflict(data *WorkflowData, mode string) string {
 	if agentJobCfg, ok := data.Jobs[string(constants.AgentJobName)].(map[string]any); ok {
 		if rawPerms, exists := agentJobCfg["permissions"]; exists && rawPerms != nil {
 			if permMap, ok := rawPerms.(map[string]any); ok && len(permMap) == 0 {
-				return "jobs.agent.permissions: {} denies contents: read required by routing learning"
+				return "jobs.agent.permissions: {} denies contents: read and actions: read required by adaptive routing"
 			}
 			if reason := checkPerms(NewPermissionsParserFromValue(rawPerms).ToPermissions(), "jobs.agent.permissions"); reason != "" {
 				return reason
@@ -206,70 +162,44 @@ func routingLearningPermissionConflict(data *WorkflowData, mode string) string {
 	return ""
 }
 
-// applyRoutingLearning resolves model-routing.learning once the routing configuration
-// is final.
-func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
+func (c *Compiler) applyAdaptiveRouting(ctx *workflowBuildContext) error {
 	repoConfig, err := c.loadRepoConfig()
 	if err != nil {
 		repoConfig = nil
 	}
-	setting, err := resolveRoutingLearningSetting(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult.MergedRoutingLearning, repoConfig)
+	setting, err := resolveAdaptiveRoutingSetting(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult.MergedAdaptiveRouting, repoConfig)
 	if err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if setting.mode == "" {
+	if !setting.enabled {
 		return nil
 	}
 	data := ctx.workflowData
-	if reason := routingLearningIneligibility(data); reason != "" {
+	if reason := adaptiveRoutingIneligibility(data); reason != "" {
 		if !setting.explicit {
-			routingLearningLog.Printf("Repository default model-routing.learning skipped for %s: %s", data.WorkflowID, reason)
+			adaptiveRoutingLog.Printf("Repository default model-routing.adaptive skipped for %s: %s", data.WorkflowID, reason)
 			return nil
 		}
-		err := NewValidationError("model-routing.learning", setting.mode, "cannot record routing history: "+reason,
-			"Learning needs a router-selected primary model (for example model: router/balanced) on a Copilot, Claude, Codex, or Pi engine, and a conclusion job (for example via safe-outputs). Remove learning or set it to false.")
-		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
-	}
-	mode := setting.mode
-	if mode == routingLearningLive && !apiProxySupportsRoutingLearning(data) {
-		warning := fmt.Sprintf("model-routing.learning: true requires AWF %s or newer (and a matching apiProxy image); running %s in observe mode without overriding the pinned firewall version",
-			constants.AWFRoutingLearningMinVersion, data.WorkflowID)
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
-		c.IncrementWarningCount()
-		mode = routingLearningObserve
-	}
-	if reason := routingLearningPermissionConflict(data, mode); reason != "" {
-		if !setting.explicit {
-			routingLearningLog.Printf("Repository default model-routing.learning skipped for %s: %s", data.WorkflowID, reason)
-			return nil
-		}
-		err := NewValidationError("model-routing.learning", mode, "cannot enable routing learning: "+reason,
-			"Grant the required read permission (contents: read, plus actions: read for live or overlapping workflows), or set learning to false.")
+		err := NewValidationError("model-routing.adaptive", "true", "cannot enable adaptive routing: "+reason,
+			"Update the workflow to meet the requirement, or set adaptive to false.")
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	if setting.explicit {
-		if excluded, hasOther := routingLearningPullRequestTriggers(data.On, apiProxySupportsRoutingLearning(data)); len(excluded) > 0 && hasOther {
-			warning := fmt.Sprintf("model-routing.learning on %s skips %s runs because they execute from the pull request branch; only default-branch triggers will record routing history",
+		if excluded, hasOther := adaptiveRoutingPullRequestTriggers(data.On); len(excluded) > 0 && hasOther {
+			warning := fmt.Sprintf("model-routing.adaptive on %s skips %s runs because they execute from the pull request branch; these runs will not record routing history",
 				data.WorkflowID, strings.Join(excluded, ", "))
-			if slices.Contains(excluded, "pull_request") {
-				warning = fmt.Sprintf("model-routing.learning on %s skips %s runs because pull_request learning requires AWF %s or newer (and a matching apiProxy image); only default-branch triggers will record routing history",
-					data.WorkflowID, strings.Join(excluded, ", "), constants.AWFRoutingLearningMinVersion)
-			}
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
 			c.IncrementWarningCount()
 		}
 	}
-	data.RoutingLearningMode = mode
-	routingLearningLog.Printf("model-routing.learning set to %s for %s", mode, data.WorkflowID)
+	data.AdaptiveRouting = true
+	adaptiveRoutingLog.Printf("model-routing.adaptive enabled for %s", data.WorkflowID)
 	return nil
 }
 
-// routingLearningPullRequestTriggers returns the trigger names in a rendered on: YAML
-// section that routing learning excludes, alongside whether any eligible trigger is
-// declared. When allowPullRequest is true (AWF v0.29.24+ with pre-run preparation),
-// pull_request is eligible while pull_request_review and pull_request_review_comment
-// remain excluded.
-func routingLearningPullRequestTriggers(onSection string, allowPullRequest bool) ([]string, bool) {
+// adaptiveRoutingPullRequestTriggers returns the trigger names in a rendered on: YAML
+// section that adaptive routing excludes, alongside whether any eligible trigger is declared.
+func adaptiveRoutingPullRequestTriggers(onSection string) ([]string, bool) {
 	var parsed map[string]any
 	if err := yaml.Unmarshal([]byte(onSection), &parsed); err != nil {
 		return nil, false
@@ -285,7 +215,7 @@ func routingLearningPullRequestTriggers(onSection string, allowPullRequest bool)
 		if name == "" {
 			continue
 		}
-		isExcludedPR := strings.HasPrefix(name, "pull_request") && name != "pull_request_target" && (name != "pull_request" || !allowPullRequest)
+		isExcludedPR := strings.HasPrefix(name, "pull_request_") && name != "pull_request_target"
 		if isExcludedPR {
 			excluded = append(excluded, name)
 		} else {
@@ -297,10 +227,10 @@ func routingLearningPullRequestTriggers(onSection string, allowPullRequest bool)
 	return excluded, hasOther
 }
 
-// routingLearningPullRequestBaseEligibility builds the conjunction that identifies
+// adaptiveRoutingPullRequestBaseEligibility builds the conjunction that identifies
 // first-attempt, same-repository, non-bot pull_request runs targeting the
 // repository's default branch.
-func routingLearningPullRequestBaseEligibility() ConditionNode {
+func adaptiveRoutingPullRequestBaseEligibility() ConditionNode {
 	return BuildAnd(
 		BuildAnd(
 			BuildAnd(
@@ -319,10 +249,10 @@ func routingLearningPullRequestBaseEligibility() ConditionNode {
 	)
 }
 
-// routingLearningPullRequestPrepareCondition gates the pre-run prepare step on
+// adaptiveRoutingPullRequestPrepareCondition gates the pre-run prepare step on
 // workflows with a pull_request trigger so fork, bot, non-default-base, and
 // re-run PR contexts skip preparation and run ordinary routing cleanly.
-func routingLearningPullRequestPrepareCondition(data *WorkflowData) ConditionNode {
+func adaptiveRoutingPullRequestPrepareCondition(data *WorkflowData) ConditionNode {
 	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
 		return nil
 	}
@@ -331,32 +261,28 @@ func routingLearningPullRequestPrepareCondition(data *WorkflowData) ConditionNod
 		// The lockfile does not pin activation inputs loaded from the PR commit.
 		return notPR
 	}
-	return BuildOr(notPR, routingLearningPullRequestBaseEligibility())
+	return BuildOr(notPR, adaptiveRoutingPullRequestBaseEligibility())
 }
 
-// routingLearningPullRequestDownstreamCondition gates judge-only evals and
-// push_routing_history on workflows with a pull_request trigger. When pre-run
-// preparation is absent (older pinned AWF on a mixed workflow), all pull_request
-// runs are skipped; otherwise, pull_request runs also require prepare-time trust.
-func (c *Compiler) routingLearningPullRequestDownstreamCondition(data *WorkflowData) ConditionNode {
+// adaptiveRoutingPullRequestDownstreamCondition gates judge-only evals and
+// push_routing_history on workflows with a pull_request trigger. Pull request
+// runs must pass prepare-time trust checks.
+func adaptiveRoutingPullRequestDownstreamCondition(data *WorkflowData) ConditionNode {
 	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
 		return nil
 	}
 	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
-	if !c.shouldPrepareRoutingLearning(data) {
-		return notPR
-	}
 	prepareTrusted := BuildEquals(
-		BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.routing_learning_trusted", constants.AgentJobName)),
+		BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.adaptive_routing_trusted", constants.AgentJobName)),
 		BuildStringLiteral("true"),
 	)
-	return BuildOr(notPR, BuildAnd(routingLearningPullRequestBaseEligibility(), prepareTrusted))
+	return BuildOr(notPR, BuildAnd(adaptiveRoutingPullRequestBaseEligibility(), prepareTrusted))
 }
 
-// routingLearningConcurrencyMode classifies the workflow's run-level concurrency as
+// adaptiveRoutingConcurrencyMode classifies the workflow's run-level concurrency as
 // "queued" only when the compiled group is gh-aw's one-per-workflow group without
 // cancellation. Accepts both scalar (`concurrency: <group>`) and mapping YAML forms.
-func routingLearningConcurrencyMode(data *WorkflowData) string {
+func adaptiveRoutingConcurrencyMode(data *WorkflowData) string {
 	if data == nil || strings.TrimSpace(data.Concurrency) == "" {
 		return "overlapping"
 	}
@@ -392,10 +318,10 @@ func routingLearningConcurrencyMode(data *WorkflowData) string {
 	return "overlapping"
 }
 
-// routingLearningMaxRunTimeMinutes returns the longest DAG path of job timeouts in
+// adaptiveRoutingMaxRunTimeMinutes returns the longest DAG path of job timeouts in
 // minutes from `agent` through `push_routing_history`, counting GitHub Actions'
 // 360-minute default for any job without a static positive `timeout-minutes`.
-func routingLearningMaxRunTimeMinutes(byName map[string]*Job) int {
+func adaptiveRoutingMaxRunTimeMinutes(byName map[string]*Job) int {
 	agentName := string(constants.AgentJobName)
 	if byName[agentName] == nil || byName[pushRoutingHistoryJobName] == nil {
 		return githubActionsDefaultJobTimeout
@@ -456,7 +382,7 @@ func effectiveJobTimeoutMinutes(job *Job) int {
 
 // routingGenerationHash returns the workflow definition hash emitted in
 // GH_AW_ROUTING_GENERATION (<routingFrontmatterHash>:<bodyHash>). Excluding
-// routing tier, goal, and learning settings preserves learned failure history
+// routing tier, goal, and the adaptive setting preserves learned failure history
 // across tier-only edits.
 func routingGenerationHash(data *WorkflowData) string {
 	if data == nil || !isSHA256Hex(data.RoutingFrontmatterHash) || !isSHA256Hex(data.BodyHash) {
@@ -465,38 +391,35 @@ func routingGenerationHash(data *WorkflowData) string {
 	return data.RoutingFrontmatterHash + ":" + data.BodyHash
 }
 
-func writeRoutingLearningCoreEnv(yaml *strings.Builder, data *WorkflowData, engineID string) {
+func writeAdaptiveRoutingCoreEnv(yaml *strings.Builder, data *WorkflowData, engineID string) {
 	// Quoted, so a workflow ID such as null or 1e3 stays a string.
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID)
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data))
-	writeFormattedYAML(yaml, "          GH_AW_ROUTING_MODE: %q\n", data.RoutingLearningMode)
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_ENGINE: %q\n", engineID)
 	writeFormattedYAML(yaml, "          GH_AW_ROUTING_GOAL: %q\n", data.EngineConfig.ModelRouting.Goal)
 }
 
-// generatePrepareRoutingLearningStep emits the trusted pre-AWF step in the agent job
-// that builds the routing-learning evidence summary and exports explore outputs.
-func (c *Compiler) generatePrepareRoutingLearningStep(yaml *strings.Builder, data *WorkflowData) {
-	if !c.shouldPrepareRoutingLearning(data) {
+func generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowData) {
+	if !adaptiveRoutingActive(data) {
 		return
 	}
-	yaml.WriteString("      - name: Prepare routing learning summary\n")
+	yaml.WriteString("      - name: Prepare adaptive routing summary\n")
 	yaml.WriteString("        id: " + prepareRoutingHistoryStepID + "\n")
-	if prCond := routingLearningPullRequestPrepareCondition(data); prCond != nil {
+	if prCond := adaptiveRoutingPullRequestPrepareCondition(data); prCond != nil {
 		yaml.WriteString("        if: " + RenderCondition(prCond) + "\n")
 	}
 	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
-	writeRoutingLearningCoreEnv(yaml, data, strings.ToLower(data.EngineConfig.ID))
+	writeAdaptiveRoutingCoreEnv(yaml, data, strings.ToLower(data.EngineConfig.ID))
 	if isModelRoutingDynamic(data) {
 		yaml.WriteString("          GH_AW_ROUTING_LEVEL: ${{ " + modelRoutingModeDownstream + " }}\n")
 		yaml.WriteString("          GH_AW_ROUTING_DYNAMIC_LEVEL: \"true\"\n")
 	} else {
 		fmt.Fprintf(yaml, "          GH_AW_ROUTING_LEVEL: %q\n", data.EngineConfig.ModelRouting.Mode) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
 	}
-	fmt.Fprintf(yaml, "          GH_AW_ROUTING_CONCURRENCY_MODE: %q\n", routingLearningConcurrencyMode(data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
-	yaml.WriteString("          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: \"" + routingLearningMaxRunTimePlaceholder + "\"\n")
-	yaml.WriteString("          GH_AW_ROUTING_SUMMARY_FILE: ${{ runner.temp }}/awf-routing-learning-summary.json\n")
+	fmt.Fprintf(yaml, "          GH_AW_ROUTING_CONCURRENCY_MODE: %q\n", adaptiveRoutingConcurrencyMode(data)) //nolint:fprintferrorunchecked // strings.Builder writes cannot fail.
+	yaml.WriteString("          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: \"" + adaptiveRoutingMaxRunTimePlaceholder + "\"\n")
+	yaml.WriteString("          GH_AW_ROUTING_SUMMARY_FILE: ${{ runner.temp }}/awf-adaptive-routing-summary.json\n")
 	if isModelRoutingRuntimeGuarded(data) {
 		yaml.WriteString("          GH_AW_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
 	}
@@ -510,38 +433,34 @@ func (c *Compiler) generatePrepareRoutingLearningStep(yaml *strings.Builder, dat
 	yaml.WriteString("            await main();\n")
 }
 
-// finalizeRoutingLearningMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
+// finalizeAdaptiveRoutingMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
 // agent job's prepare step once all workflow jobs and needs edges have been finalized.
-func (c *Compiler) finalizeRoutingLearningMaxRunTime(data *WorkflowData) {
-	if !c.shouldPrepareRoutingLearning(data) {
+func (c *Compiler) finalizeAdaptiveRoutingMaxRunTime(data *WorkflowData) {
+	if !adaptiveRoutingActive(data) {
 		return
 	}
 	agentJob, exists := c.jobManager.GetJob(string(constants.AgentJobName))
 	if !exists || agentJob == nil {
 		return
 	}
-	maxMinutes := strconv.Itoa(routingLearningMaxRunTimeMinutes(c.jobManager.GetAllJobs()))
+	maxMinutes := strconv.Itoa(adaptiveRoutingMaxRunTimeMinutes(c.jobManager.GetAllJobs()))
 	for i, step := range agentJob.Steps {
-		if strings.Contains(step, routingLearningMaxRunTimePlaceholder) {
-			agentJob.Steps[i] = strings.ReplaceAll(step, routingLearningMaxRunTimePlaceholder, maxMinutes)
+		if strings.Contains(step, adaptiveRoutingMaxRunTimePlaceholder) {
+			agentJob.Steps[i] = strings.ReplaceAll(step, adaptiveRoutingMaxRunTimePlaceholder, maxMinutes)
 		}
 	}
 }
 
-// augmentPermissionsForRoutingLearning grants the agent job missing read permissions
-// required by the pre-AWF routing-learning prepare step without ever overriding explicit
+// augmentPermissionsForAdaptiveRouting grants the agent job missing read permissions
+// required by the prepare step without ever overriding explicit
 // denials (permissions: {} or explicit none).
-func (c *Compiler) augmentPermissionsForRoutingLearning(data *WorkflowData, permissions string) string {
-	if !c.shouldPrepareRoutingLearning(data) {
-		return permissions
-	}
-	requiredReads, workflowDeniesAll := routingLearningRequiredReads(data, data.RoutingLearningMode)
-	if workflowDeniesAll {
+func augmentPermissionsForAdaptiveRouting(data *WorkflowData, permissions string) string {
+	if !adaptiveRoutingActive(data) || strings.TrimSpace(permissions) == "permissions: {}" {
 		return permissions
 	}
 	parsed := NewPermissionsParser(permissions).ToPermissions()
 	changed := false
-	for _, scope := range requiredReads {
+	for _, scope := range adaptiveRoutingRequiredReads {
 		if _, exists := parsed.Get(scope); !exists {
 			parsed.Set(scope, PermissionRead)
 			changed = true
@@ -571,26 +490,21 @@ func validateRepoMemoryBranchesNotReserved(config *RepoMemoryConfig) error {
 	return nil
 }
 
-// routingLearningActive gates post-run grading and history writes even when AWF cannot prepare a summary.
-func (c *Compiler) routingLearningActive(data *WorkflowData) bool {
-	return data.RoutingLearningMode != "" && !data.DryRun && !c.dryRun && !data.UseSamples && !c.useSamples
-}
-
 // addPushRoutingHistoryJob adds the job that records the run in its routing history.
 // It runs after conclusion, which builds the unified session the verdict lives in,
 // and writes through repo-memory's save loop with its own contents: write token.
 // No concurrency group: the save loop converges concurrent writers itself.
 func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
-	if !c.routingLearningActive(data) {
+	if !adaptiveRoutingActive(data) {
 		return nil
 	}
 	if _, exists := c.jobManager.GetJob(string(constants.ConclusionJobName)); !exists {
-		return errors.New("model-routing.learning requires the conclusion job, which publishes the run's unified session")
+		return errors.New("model-routing.adaptive requires the conclusion job, which publishes the run's unified session")
 	}
 	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	agentRan := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)), BuildStringLiteral("skipped"))
 	jobCond := BuildAnd(BuildFunctionCall("always"), agentRan)
-	if prCond := c.routingLearningPullRequestDownstreamCondition(data); prCond != nil {
+	if prCond := adaptiveRoutingPullRequestDownstreamCondition(data); prCond != nil {
 		jobCond = BuildAnd(jobCond, prCond)
 	}
 	return c.jobManager.AddJob(&Job{
@@ -604,8 +518,8 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 	})
 }
 
-func (c *Compiler) shouldVerifyPullRequestRoutingTrust(data *WorkflowData) bool {
-	return c.shouldPrepareRoutingLearning(data) && onSectionHasAnyTrigger(data.On, "pull_request")
+func shouldVerifyPullRequestRoutingTrust(data *WorkflowData) bool {
+	return adaptiveRoutingActive(data) && onSectionHasAnyTrigger(data.On, "pull_request")
 }
 
 func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) string {
@@ -615,7 +529,7 @@ func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) st
 	step.WriteString("        if: github.event_name == 'pull_request'\n")
 	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
-	step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_trusted }}\n")
+	step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	if isModelRoutingRuntimeGuarded(data) {
 		step.WriteString("          GH_AW_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
 	}
@@ -636,7 +550,7 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		steps = append(steps, c.generateSetupStepForJob(pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
 	}
-	verifyPR := c.shouldVerifyPullRequestRoutingTrust(data)
+	verifyPR := shouldVerifyPullRequestRoutingTrust(data)
 	verifiedCond := ""
 	if verifyPR {
 		steps = append(steps, c.buildVerifyPullRequestRoutingTrustStep(data))
@@ -681,7 +595,7 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCon
 	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
-	writeRoutingLearningCoreEnv(&step, data, engineID)
+	writeAdaptiveRoutingCoreEnv(&step, data, engineID)
 	// A level chosen at run time keeps its own records; otherwise levels share them.
 	if isModelRoutingDynamic(data) {
 		step.WriteString("          GH_AW_ROUTING_LEVEL: ${{ " + modelRoutingModeDownstream + " }}\n")
@@ -689,12 +603,10 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCon
 	if isModelRoutingRuntimeGuarded(data) {
 		step.WriteString("          GH_AW_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
 	}
-	if c.shouldPrepareRoutingLearning(data) {
-		step.WriteString("          GH_AW_ROUTING_EXPLORE_ALLOWED: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_explore_allowed }}\n")
-		step.WriteString("          GH_AW_ROUTING_EXPLORE_REASON: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_explore_reason }}\n")
-		if c.shouldVerifyPullRequestRoutingTrust(data) {
-			step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_trusted }}\n")
-		}
+	step.WriteString("          GH_AW_ROUTING_EXPLORE_ALLOWED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_explore_allowed }}\n")
+	step.WriteString("          GH_AW_ROUTING_EXPLORE_REASON: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_explore_reason }}\n")
+	if shouldVerifyPullRequestRoutingTrust(data) {
+		step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.adaptive_routing_trusted }}\n")
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
 	writeSubagentModelDeclarations(&step, data, engineID, false)

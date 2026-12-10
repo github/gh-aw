@@ -43,21 +43,22 @@ func TestRoutingHistoryBranchName(t *testing.T) {
 	}
 }
 
-// routingLearningSource is a routed Copilot workflow (the implicit cost/auto default),
+// adaptiveRoutingSource is a routed Copilot workflow (the implicit cost/auto default),
 // triggered as on gives and with extra frontmatter.
-func routingLearningSource(on, extra string) string {
+func adaptiveRoutingSource(on, extra string) string {
 	return "---\non:" + on + "\npermissions:\n  contents: read\nengine: copilot\n" + extra + "---\nTriage the newest issue.\n"
 }
 
-type routingLearningCompilation struct {
-	lock string
-	data *WorkflowData
-	err  error
+type adaptiveRoutingCompilation struct {
+	lock   string
+	data   *WorkflowData
+	stderr string
+	err    error
 }
 
-// compileRoutingLearning compiles source as .github/workflows/triage.md with an
+// compileAdaptiveRouting compiles source as .github/workflows/triage.md with an
 // optional aw.json and any other files.
-func compileRoutingLearning(t *testing.T, source, repoConfig string, files map[string]string) routingLearningCompilation {
+func compileAdaptiveRouting(t *testing.T, source, repoConfig string, files map[string]string) adaptiveRoutingCompilation {
 	t.Helper()
 	root := t.TempDir()
 	workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
@@ -73,8 +74,8 @@ func compileRoutingLearning(t *testing.T, source, repoConfig string, files map[s
 	}
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
-	var result routingLearningCompilation
-	testutil.CaptureStderr(t, func() {
+	var result adaptiveRoutingCompilation
+	result.stderr = testutil.CaptureStderr(t, func() {
 		result.data, result.err = compiler.ParseWorkflowFile(workflowPath)
 		if result.err == nil {
 			result.lock, result.err = compiler.CompileToYAML(result.data, workflowPath)
@@ -103,12 +104,12 @@ func stepEnv(t *testing.T, job map[string]any, id string) map[string]any {
 	return nil
 }
 
-func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
-	off := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", ""), "", nil)
+func TestAdaptiveRoutingAddsWriterAndJudge(t *testing.T) {
+	off := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", ""), "", nil)
 	require.NoError(t, off.err)
-	on := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", ""), `{"model_routing": {"learning": "observe"}}`, nil)
+	on := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", ""), `{"model_routing": {"adaptive": true}}`, nil)
 	require.NoError(t, on.err)
-	require.Equal(t, "observe", on.data.RoutingLearningMode)
+	require.True(t, on.data.AdaptiveRouting)
 	require.Nil(t, on.data.RepoMemoryConfig)
 	require.NotContains(t, off.lock, "push_routing_history")
 	assert.NotContains(t, on.lock, "push_repo_memory")
@@ -148,17 +149,17 @@ func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 		}
 		filteredSteps = append(filteredSteps, raw)
 	}
-	require.True(t, foundPrepare, "observe on AWF v0.29.24+ must emit the prepare_routing_history step")
-	require.True(t, foundFallback, "observe must emit the fallback artifact upload when no explicit safe-outputs are declared")
+	require.True(t, foundPrepare, "adaptive routing must emit the prepare_routing_history step")
+	require.True(t, foundFallback, "adaptive routing must emit the fallback artifact upload when no explicit safe-outputs are declared")
 	onJobs["agent"]["steps"] = filteredSteps
 	onAgentOutputs := onJobs["agent"]["outputs"].(map[string]any)
-	assert.Equal(t, "${{ steps.prepare_routing_history.outcome == 'skipped' && 'false' || steps.prepare_routing_history.outputs.routing_learning_explore_allowed }}", onAgentOutputs["routing_learning_explore_allowed"])
-	assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_explore_reason }}", onAgentOutputs["routing_learning_explore_reason"])
-	delete(onAgentOutputs, "routing_learning_explore_allowed")
-	delete(onAgentOutputs, "routing_learning_explore_reason")
+	assert.Equal(t, "${{ steps.prepare_routing_history.outcome == 'skipped' && 'false' || steps.prepare_routing_history.outputs.adaptive_routing_explore_allowed }}", onAgentOutputs["adaptive_routing_explore_allowed"])
+	assert.Equal(t, "${{ steps.prepare_routing_history.outputs.adaptive_routing_explore_reason }}", onAgentOutputs["adaptive_routing_explore_reason"])
+	delete(onAgentOutputs, "adaptive_routing_explore_allowed")
+	delete(onAgentOutputs, "adaptive_routing_explore_reason")
 	// The agent execution step adds adaptiveSummaryFile inside awf-config.json (and preserves ${RUNNER_TEMP} expansion).
 	assert.Contains(t, on.lock, "adaptiveSummaryFile")
-	assert.Contains(t, on.lock, "awf-routing-learning-summary.json")
+	assert.Contains(t, on.lock, "awf-adaptive-routing-summary.json")
 	assert.Contains(t, on.lock, `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`+"\n          unset GH_AW_ROUTING_SUMMARY_FILE")
 	assert.NotContains(t, on.lock, "node -e 'const fs=require", "routing summary patching must use the checked-in helper, not inline node code")
 	assert.NotContains(t, off.lock, "patch_awf_routing_summary.cjs")
@@ -170,7 +171,7 @@ func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 	}
 	delete(offJobs, "agent")
 	delete(onJobs, "agent")
-	assert.Equal(t, offJobs, onJobs, "observe must not change any other job")
+	assert.Equal(t, offJobs, onJobs, "adaptive routing must not change any other job")
 
 	assert.Equal(t, []any{"activation", "agent", "conclusion"}, writer["needs"])
 	assert.Equal(t, "always() && needs.agent.result != 'skipped'", writer["if"])
@@ -178,65 +179,66 @@ func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 	assert.NotContains(t, writer, "concurrency")
 	env := stepEnv(t, writer, "push_routing_history")
 	assert.Equal(t, "triage", env["GH_AW_ROUTING_WORKFLOW"])
-	assert.Equal(t, "observe", env["GH_AW_ROUTING_MODE"])
+	assert.NotContains(t, on.lock, "GH_AW_ROUTING_MODE:")
+	assert.NotContains(t, on.lock, "routing_learning_")
 	assert.Equal(t, "copilot", env["GH_AW_ROUTING_ENGINE"])
 	assert.Equal(t, "cost", env["GH_AW_ROUTING_GOAL"])
-	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_explore_allowed }}", env["GH_AW_ROUTING_EXPLORE_ALLOWED"])
-	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_explore_reason }}", env["GH_AW_ROUTING_EXPLORE_REASON"])
+	assert.Equal(t, "${{ needs.agent.outputs.adaptive_routing_explore_allowed }}", env["GH_AW_ROUTING_EXPLORE_ALLOWED"])
+	assert.Equal(t, "${{ needs.agent.outputs.adaptive_routing_explore_reason }}", env["GH_AW_ROUTING_EXPLORE_REASON"])
 	assert.NotContains(t, env, "GH_AW_ROUTING_LEVEL", "a compile-time level shares records across levels")
 	assert.Equal(t, "/tmp/gh-aw/usage/aw_session.jsonl", env["GH_AW_ROUTING_SESSION_FILE"])
 	assert.Regexp(t, `^[0-9a-f]{64}:[0-9a-f]{64}$`, env["GH_AW_ROUTING_GENERATION"])
 	assert.Equal(t, on.data.RoutingFrontmatterHash+":"+on.data.BodyHash, env["GH_AW_ROUTING_GENERATION"])
 }
 
-func TestRoutingLearningRunTimeLevelHasItsOwnScope(t *testing.T) {
-	compiled := compileRoutingLearning(t, routingLearningSource("\n  workflow_dispatch:\n    inputs:\n      level:\n        type: string", "model: ${{ inputs.level }}\nmodel-routing:\n  learning: observe\n"), "", nil)
+func TestAdaptiveRoutingRunTimeLevelHasItsOwnScope(t *testing.T) {
+	compiled := compileAdaptiveRouting(t, adaptiveRoutingSource("\n  workflow_dispatch:\n    inputs:\n      level:\n        type: string", "model: ${{ inputs.level }}\nmodel-routing:\n  adaptive: true\n"), "", nil)
 	require.NoError(t, compiled.err)
 	require.True(t, isModelRoutingDynamic(compiled.data))
 	env := stepEnv(t, lockJobs(t, compiled.lock)[pushRoutingHistoryJobName], "push_routing_history")
 	assert.Equal(t, "${{ needs.activation.outputs.model-routing-mode }}", env["GH_AW_ROUTING_LEVEL"])
 }
 
-func TestRoutingLearningSettingPrecedence(t *testing.T) {
-	observeDefault := &RepoConfig{RoutingLearning: "observe"}
+func TestAdaptiveRoutingSettingPrecedence(t *testing.T) {
+	enabledDefault := &RepoConfig{AdaptiveRouting: true}
 	tests := []struct {
 		name        string
 		frontmatter map[string]any
-		imported    string
+		imported    *bool
 		repo        *RepoConfig
-		want        routingLearningSetting
+		want        adaptiveRoutingSetting
 	}{
-		{name: "off by default", want: routingLearningSetting{}},
-		{name: "repository default", repo: observeDefault, want: routingLearningSetting{mode: "observe"}},
-		{name: "import beats the repository default", imported: "false", repo: observeDefault, want: routingLearningSetting{explicit: true}},
-		{name: "import opts in", imported: `"observe"`, want: routingLearningSetting{mode: "observe", explicit: true}},
-		{name: "workflow false beats an import", frontmatter: map[string]any{"model-routing": map[string]any{"learning": false}}, imported: `"observe"`, repo: observeDefault, want: routingLearningSetting{explicit: true}},
-		{name: "workflow opts in", frontmatter: map[string]any{"model-routing": map[string]any{"learning": "observe"}}, want: routingLearningSetting{mode: "observe", explicit: true}},
+		{name: "off by default", want: adaptiveRoutingSetting{}},
+		{name: "repository default", repo: enabledDefault, want: adaptiveRoutingSetting{enabled: true}},
+		{name: "import beats the repository default", imported: new(false), repo: enabledDefault, want: adaptiveRoutingSetting{explicit: true}},
+		{name: "import opts in", imported: new(true), want: adaptiveRoutingSetting{enabled: true, explicit: true}},
+		{name: "workflow false beats an import", frontmatter: map[string]any{"model-routing": map[string]any{"adaptive": false}}, imported: new(true), repo: enabledDefault, want: adaptiveRoutingSetting{explicit: true}},
+		{name: "workflow opts in", frontmatter: map[string]any{"model-routing": map[string]any{"adaptive": true}}, want: adaptiveRoutingSetting{enabled: true, explicit: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := resolveRoutingLearningSetting(tt.frontmatter, tt.imported, tt.repo)
+			got, err := resolveAdaptiveRoutingSetting(tt.frontmatter, tt.imported, tt.repo)
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 		})
 	}
 }
 
-func TestRoutingLearningFromAnImport(t *testing.T) {
-	compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "imports: [shared/off.md, shared/observe.md]\n"), `{"model_routing":{"learning":"observe"}}`, map[string]string{
-		".github/workflows/shared/off.md":     "---\nmodel-routing:\n  learning: false\n---\nDo not record.\n",
-		".github/workflows/shared/observe.md": "---\nmodel-routing:\n  learning: observe\n---\nRecord the ordinary pick.\n",
+func TestAdaptiveRoutingFromAnImport(t *testing.T) {
+	compiled := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", "imports: [shared/off.md, shared/on.md]\n"), `{"model_routing":{"adaptive":true}}`, map[string]string{
+		".github/workflows/shared/off.md": "---\nmodel-routing:\n  adaptive: false\n---\nDo not record.\n",
+		".github/workflows/shared/on.md":  "---\nmodel-routing:\n  adaptive: true\n---\nRecord this run.\n",
 	})
 	require.NoError(t, compiled.err)
 	assert.True(t, isModelRoutingEnabled(compiled.data))
 	assert.NotContains(t, lockJobs(t, compiled.lock), pushRoutingHistoryJobName, "the first import opts out despite the later opt-ins")
 }
 
-func TestRoutingLearningComposesWithShortlist(t *testing.T) {
+func TestAdaptiveRoutingComposesWithShortlist(t *testing.T) {
 	for _, tc := range []struct{ name, local, imported string }{
-		{"same block", "  allowed-models: [gpt-5.6-luna]\n  learning: observe\n", ""},
-		{"imported learning", "  allowed-models: [gpt-5.6-luna]\n", "  learning: observe\n"},
-		{"imported shortlist", "  learning: observe\n", "  allowed-models: [gpt-5.6-luna]\n"},
+		{"same block", "  allowed-models: [gpt-5.6-luna]\n  adaptive: true\n", ""},
+		{"imported adaptive setting", "  allowed-models: [gpt-5.6-luna]\n", "  adaptive: true\n"},
+		{"imported shortlist", "  adaptive: true\n", "  allowed-models: [gpt-5.6-luna]\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			config := "model: router/balanced\nmodel-routing:\n" + tc.local
@@ -245,7 +247,7 @@ func TestRoutingLearningComposesWithShortlist(t *testing.T) {
 				config += "imports: [shared/routing.md]\n"
 				files = map[string]string{".github/workflows/shared/routing.md": "---\nmodel-routing:\n" + tc.imported + "---\n"}
 			}
-			got := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", config), "", files)
+			got := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", config), "", files)
 			require.NoError(t, got.err)
 			require.Equal(t, []string{"gpt-5.6-luna"}, got.data.EngineConfig.ModelRouting.AllowedModels)
 			require.Contains(t, lockJobs(t, got.lock), pushRoutingHistoryJobName)
@@ -253,14 +255,14 @@ func TestRoutingLearningComposesWithShortlist(t *testing.T) {
 	}
 }
 
-func TestRoutingLearningFalsePreservesImplicitRouting(t *testing.T) {
-	got := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: false\n"), `{"model_routing":{"learning":"observe"}}`, nil)
+func TestAdaptiveRoutingFalsePreservesImplicitRouting(t *testing.T) {
+	got := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", "model-routing:\n  adaptive: false\n"), `{"model_routing":{"adaptive":true}}`, nil)
 	require.NoError(t, got.err)
 	require.True(t, isModelRoutingEnabled(got.data))
 	require.NotContains(t, lockJobs(t, got.lock), pushRoutingHistoryJobName)
 }
 
-func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
+func TestAdaptiveRoutingIneligibleWorkflows(t *testing.T) {
 	tests := []struct {
 		name        string
 		on          string
@@ -274,8 +276,7 @@ func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
 		// Review triggers execute from the PR branch and remain excluded from routing history.
 		{name: "pull_request_review only", on: "\n  pull_request_review:\n    types: [submitted]", reason: "pull request triggers (pull_request_review) run from the pull request branch and are excluded from routing history"},
 		{name: "pull_request_review_comment only", on: "\n  pull_request_review_comment:\n    types: [created]", reason: "pull request triggers (pull_request_review_comment) run from the pull request branch and are excluded from routing history"},
-		// pull_request-only workflows pinning an older AWF without pre-run preparation remain excluded.
-		{name: "pull_request only with older AWF", on: " pull_request", frontmatter: "sandbox:\n  agent:\n    version: v0.29.23\n", reason: "pull request triggers (pull_request) require AWF v0.29.24 or newer"},
+		{name: "pull_request only with older AWF", on: " pull_request", frontmatter: "sandbox:\n  agent:\n    version: v0.29.23\n", reason: "adaptive routing requires AWF v0.29.24 or newer"},
 		// Comment-memory without explicit safe-outputs leaves SafeOutputs nil, so no conclusion job is emitted.
 		{name: "no conclusion job", frontmatter: "tools:\n  comment-memory: true\n", reason: "the workflow has no conclusion job to publish the run's unified session"},
 	}
@@ -285,60 +286,35 @@ func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
 			if on == "" {
 				on = " workflow_dispatch"
 			}
-			explicit := compileRoutingLearning(t, routingLearningSource(on, tt.frontmatter+"imports: [shared/observe.md]\n"), "", map[string]string{
-				".github/workflows/shared/observe.md": "---\nmodel-routing:\n  learning: observe\n---\n",
+			explicit := compileAdaptiveRouting(t, adaptiveRoutingSource(on, tt.frontmatter+"imports: [shared/adaptive.md]\n"), "", map[string]string{
+				".github/workflows/shared/adaptive.md": "---\nmodel-routing:\n  adaptive: true\n---\n",
 			})
 			require.ErrorContains(t, explicit.err, tt.reason)
-			defaulted := compileRoutingLearning(t, routingLearningSource(on, tt.frontmatter), `{"model_routing": {"learning": "observe"}}`, nil)
+			defaulted := compileAdaptiveRouting(t, adaptiveRoutingSource(on, tt.frontmatter), `{"model_routing": {"adaptive": true}}`, nil)
 			require.NoError(t, defaulted.err, "a repository default skips the workflow silently")
 			assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
 		})
 	}
 }
 
-func TestRoutingLearningObserveWithoutRepoMemory(t *testing.T) {
-	source := "---\non: workflow_dispatch\npermissions:\n  issues: read\nengine: copilot\nmodel: router/balanced\nmodel-routing:\n  learning: observe\n---\nTriage the newest issue.\n"
-	compiled := compileRoutingLearning(t, source, "", nil)
-	require.NoError(t, compiled.err)
-	require.Equal(t, "observe", compiled.data.RoutingLearningMode)
-	require.Nil(t, compiled.data.RepoMemoryConfig)
-
-	jobs := lockJobs(t, compiled.lock)
-	require.Contains(t, jobs, pushRoutingHistoryJobName)
-	assert.NotContains(t, jobs, "push_repo_memory")
-	assert.NotContains(t, compiled.lock, "repo_memory_prompt")
-	assert.NotContains(t, compiled.lock, "/tmp/gh-aw/repo-memory")
-
-	agentPerms := jobs["agent"]["permissions"].(map[string]any)
-	assert.Equal(t, "read", agentPerms["contents"])
-	assert.NotContains(t, agentPerms, "actions", "queued observe does not need actions: read")
-}
-
-func TestRoutingLearningRejectsUnsupportedSyntax(t *testing.T) {
-	for _, tt := range []struct{ config, diagnostic string }{
-		{"adaptive-routing: observe", "Unknown property: adaptive-routing"},
-		{"model-routing: {learning: live}", "'learning': value must be one of"},
-		{"model-routing: {learning: {mode: live, tests: shadow}}", "'learning': value must be one of"},
-		{"model-routing: {}", "minProperties: got 0, want 1"},
+func TestAdaptiveRoutingRejectsUnsupportedSyntax(t *testing.T) {
+	for _, tt := range []struct{ config, workflowDiagnostic, importDiagnostic string }{
+		{"adaptive-routing: false", "Unknown property: adaptive-routing", "adaptive-routing is no longer supported; set adaptive under model-routing"},
+		{"model-routing: {learning: false}", "use model-routing.adaptive", "use model-routing.adaptive"},
+		{"model-routing: {learning: observe, adaptive: true}", "use model-routing.adaptive", "use model-routing.adaptive"},
+		{"model-routing: {adaptive: observe}", "adaptive", "adaptive"},
+		{`model-routing: {adaptive: "true"}`, "adaptive", "adaptive"},
+		{"model-routing: {}", "minProperties: got 0, want 1", "minProperties: got 0, want 1"},
 	} {
 		t.Run(tt.config, func(t *testing.T) {
-			got := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", tt.config+"\n"), "", nil)
-			require.ErrorContains(t, got.err, tt.diagnostic)
-			imported := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "imports: [shared/config.md]\n"), "", map[string]string{
-				".github/workflows/shared/config.md": "---\n" + tt.config + "\n---\n",
+			got := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", tt.config+"\n"), "", nil)
+			require.ErrorContains(t, got.err, tt.workflowDiagnostic)
+			imported := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", "imports: [../prompts/config.md]\n"), `{"model_routing":{"adaptive":true}}`, map[string]string{
+				".github/prompts/config.md": "---\n" + tt.config + "\n---\n",
 			})
-			require.ErrorContains(t, imported.err, tt.diagnostic)
+			require.ErrorContains(t, imported.err, tt.importDiagnostic)
 		})
 	}
-}
-
-func TestRoutingLearningRejectsRemovedOptOutInMarkdownImport(t *testing.T) {
-	// Ordinary Markdown imports allow unrelated frontmatter. Ignoring this old opt-out
-	// would let the repository default start recording the workflow instead.
-	got := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "imports: [../prompts/triage.md]\n"), `{"model_routing":{"learning":"observe"}}`, map[string]string{
-		".github/prompts/triage.md": "---\nadaptive-routing: false\n---\nTriage an issue.\n",
-	})
-	require.ErrorContains(t, got.err, "adaptive-routing is no longer supported; set learning under model-routing instead")
 }
 
 func TestRepoMemoryCannotWriteTheRoutingHistories(t *testing.T) {
@@ -347,45 +323,40 @@ func TestRepoMemoryCannotWriteTheRoutingHistories(t *testing.T) {
 		// The root itself would block every history branch.
 		"tools:\n  repo-memory:\n    branch-name: memory/adaptive-routing\n",
 	} {
-		source := routingLearningSource(" workflow_dispatch", memory)
-		require.ErrorContains(t, compileRoutingLearning(t, source, "", nil).err, "memory/adaptive-routing/ is reserved for adaptive routing histories")
+		source := adaptiveRoutingSource(" workflow_dispatch", memory)
+		require.ErrorContains(t, compileAdaptiveRouting(t, source, "", nil).err, "memory/adaptive-routing/ is reserved for adaptive routing histories")
 	}
 }
 
-func TestLoadRepoConfig_RoutingLearning(t *testing.T) {
+func TestLoadRepoConfig_AdaptiveRouting(t *testing.T) {
 	root := t.TempDir()
-	writeAWJSON(t, root, `{"model_routing": {"learning": "observe"}}`)
+	writeAWJSON(t, root, `{"model_routing": {"adaptive": true}}`)
 	config, err := LoadRepoConfig(root)
 	require.NoError(t, err)
-	assert.Equal(t, "observe", config.RoutingLearning)
+	assert.True(t, config.AdaptiveRouting)
 
-	writeAWJSON(t, root, `{"model_routing": {"learning": true}}`)
+	writeAWJSON(t, root, `{"model_routing": {"adaptive": false}}`)
 	config, err = LoadRepoConfig(root)
 	require.NoError(t, err)
-	assert.Equal(t, "live", config.RoutingLearning)
+	assert.False(t, config.AdaptiveRouting)
 
-	writeAWJSON(t, root, `{"model_routing": {"learning": false}}`)
-	config, err = LoadRepoConfig(root)
-	require.NoError(t, err)
-	assert.Empty(t, config.RoutingLearning)
-
-	for _, invalid := range []string{`{"adaptive_routing":"observe"}`, `{"model_routing":{"learning":"live"}}`, `{"model_routing":{"allowed-models":["small"]}}`} {
+	for _, invalid := range []string{`{"adaptive_routing":"observe"}`, `{"model_routing":{"learning":false}}`, `{"model_routing":{"adaptive":"observe"}}`, `{"model_routing":{"allowed-models":["small"]}}`} {
 		writeAWJSON(t, root, invalid)
 		_, err = LoadRepoConfig(root)
 		require.Error(t, err, invalid)
 	}
 }
 
-func TestRoutingLearningLiveCompileAndPrepare(t *testing.T) {
+func TestAdaptiveRoutingCompileAndPrepare(t *testing.T) {
 	source := strings.Replace(
-		routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
+		adaptiveRoutingSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  adaptive: true\n"),
 		"permissions:\n  contents: read\n",
 		"permissions:\n  issues: read\n",
 		1,
 	)
-	compiled := compileRoutingLearning(t, source, "", nil)
+	compiled := compileAdaptiveRouting(t, source, "", nil)
 	require.NoError(t, compiled.err)
-	require.Equal(t, "live", compiled.data.RoutingLearningMode)
+	require.True(t, compiled.data.AdaptiveRouting)
 	require.Nil(t, compiled.data.RepoMemoryConfig)
 
 	jobs := lockJobs(t, compiled.lock)
@@ -400,79 +371,55 @@ func TestRoutingLearningLiveCompileAndPrepare(t *testing.T) {
 
 	prepEnv := stepEnv(t, agentJob, prepareRoutingHistoryStepID)
 	assert.Equal(t, "triage", prepEnv["GH_AW_ROUTING_WORKFLOW"])
-	assert.Equal(t, "live", prepEnv["GH_AW_ROUTING_MODE"])
+	assert.NotContains(t, prepEnv, "GH_AW_ROUTING_MODE")
 	assert.Equal(t, "balanced", prepEnv["GH_AW_ROUTING_LEVEL"])
 	assert.Equal(t, "queued", prepEnv["GH_AW_ROUTING_CONCURRENCY_MODE"])
-	assert.NotContains(t, prepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"], routingLearningMaxRunTimePlaceholder)
-	assert.Equal(t, "${{ runner.temp }}/awf-routing-learning-summary.json", prepEnv["GH_AW_ROUTING_SUMMARY_FILE"])
+	assert.NotContains(t, prepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"], adaptiveRoutingMaxRunTimePlaceholder)
+	assert.Equal(t, "${{ runner.temp }}/awf-adaptive-routing-summary.json", prepEnv["GH_AW_ROUTING_SUMMARY_FILE"])
 	assert.NotContains(t, prepEnv, "GH_AW_ROUTING_DYNAMIC_LEVEL")
 
 	writerEnv := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")
-	assert.Equal(t, "live", writerEnv["GH_AW_ROUTING_MODE"])
-	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_explore_allowed }}", writerEnv["GH_AW_ROUTING_EXPLORE_ALLOWED"])
-	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_explore_reason }}", writerEnv["GH_AW_ROUTING_EXPLORE_REASON"])
+	assert.NotContains(t, writerEnv, "GH_AW_ROUTING_MODE")
+	assert.Equal(t, "${{ needs.agent.outputs.adaptive_routing_explore_allowed }}", writerEnv["GH_AW_ROUTING_EXPLORE_ALLOWED"])
+	assert.Equal(t, "${{ needs.agent.outputs.adaptive_routing_explore_reason }}", writerEnv["GH_AW_ROUTING_EXPLORE_REASON"])
 
 	// Overlapping trigger (issues) classifies concurrency as overlapping.
-	overlapping := compileRoutingLearning(t, routingLearningSource("\n  issues:\n    types: [opened]", "model: router/balanced\nmodel-routing:\n  learning: true\n"), "", nil)
+	overlapping := compileAdaptiveRouting(t, adaptiveRoutingSource("\n  issues:\n    types: [opened]", "model: router/balanced\nmodel-routing:\n  adaptive: true\n"), "", nil)
 	require.NoError(t, overlapping.err)
 	overlapPrep := stepEnv(t, lockJobs(t, overlapping.lock)["agent"], prepareRoutingHistoryStepID)
 	assert.Equal(t, "overlapping", overlapPrep["GH_AW_ROUTING_CONCURRENCY_MODE"])
 }
 
-func TestRoutingLearningOlderAWFPinDegradesToObserveWithoutSummary(t *testing.T) {
-	// v0.29.23 supports ordinary routing endpoints and fallback (v0.29.21+), but predates the
-	// v0.29.24 simplified adaptive selector so live learning degrades to observe without summaries
-	// while ordinary routing endpoints stay intact.
+func TestAdaptiveRoutingRequiresCompatibleAWFAndAPIProxy(t *testing.T) {
 	for _, tc := range []struct {
-		engine        string
-		pinnedVersion string
+		name        string
+		sandbox     string
+		pin         string
+		routedImage bool
 	}{
-		{engine: "copilot", pinnedVersion: "v0.29.20"},
-		{engine: "copilot", pinnedVersion: "v0.29.23"},
-		{engine: "pi", pinnedVersion: "v0.29.23"},
+		{name: "older AWF with routing endpoints", sandbox: "    version: v0.29.23\n", pin: "v0.29.23", routedImage: true},
+		{name: "older AWF without routing endpoints", sandbox: "    version: v0.29.20\n", pin: "v0.29.20"},
+		{name: "older proxy on current AWF", sandbox: "    images:\n      api-proxy: ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:" + strings.Repeat("0", 64) + "\n", pin: "api-proxy:0.29.23@", routedImage: true},
 	} {
-		t.Run(tc.engine+"/"+tc.pinnedVersion, func(t *testing.T) {
-			source := strings.Replace(
-				routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    version: "+tc.pinnedVersion+"\n"),
-				"engine: copilot\n",
-				"engine: "+tc.engine+"\n",
-				1,
-			)
-			root := t.TempDir()
-			workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
-			require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
-			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0o600))
+		t.Run(tc.name, func(t *testing.T) {
+			config := "model: router/balanced\nsandbox:\n  agent:\n" + tc.sandbox
+			explicit := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", config+"model-routing:\n  adaptive: true\n"), "", nil)
+			require.ErrorContains(t, explicit.err, "adaptive routing requires AWF v0.29.24 or newer and a compatible apiProxy image")
 
-			compiler := NewCompiler(WithNoEmit(true))
-			compiler.gitRoot = root
-			var (
-				data *WorkflowData
-				lock string
-				err  error
-			)
-			stderr := testutil.CaptureStderr(t, func() {
-				data, err = compiler.ParseWorkflowFile(workflowPath)
-				if err == nil {
-					lock, err = compiler.CompileToYAML(data, workflowPath)
-				}
-			})
-			require.NoError(t, err)
-			assert.Equal(t, "observe", data.RoutingLearningMode, "older AWF pin must downgrade live learning to observe")
-			assert.Contains(t, stderr, "model-routing.learning: true requires AWF v0.29.24 or newer")
-			assert.Contains(t, stderr, "running triage in observe mode without overriding the pinned firewall version")
-			assert.NotContains(t, lock, prepareRoutingHistoryStepID)
-			assert.NotContains(t, lock, "adaptiveSummaryFile")
-			assert.Contains(t, lock, tc.pinnedVersion, "explicit older AWF pin must never be overridden")
-			assert.Equal(t, tc.engine, stepEnv(t, lockJobs(t, lock)[pushRoutingHistoryJobName], "push_routing_history")["GH_AW_ROUTING_ENGINE"])
-			if tc.pinnedVersion == "v0.29.23" {
-				assert.True(t, apiProxySupportsRoutingEndpoints(data), "v0.29.23 must retain ordinary routing endpoints and fallback")
-				assert.False(t, apiProxySupportsRoutingLearning(data), "v0.29.23 must fail the v0.29.24 learning gate")
-			}
+			defaulted := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", config), `{"model_routing":{"adaptive":true}}`, nil)
+			require.NoError(t, defaulted.err)
+			assert.False(t, defaulted.data.AdaptiveRouting)
+			assert.NotContains(t, defaulted.stderr, "adaptive routing")
+			assert.NotContains(t, defaulted.lock, "adaptiveSummaryFile")
+			assert.NotContains(t, defaulted.lock, prepareRoutingHistoryStepID)
+			assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
+			assert.Contains(t, defaulted.lock, tc.pin)
+			assert.Equal(t, tc.routedImage, apiProxySupportsRoutingEndpoints(defaulted.data))
 		})
 	}
 }
 
-func TestRoutingLearningPullRequestTriggerWarning(t *testing.T) {
+func TestAdaptiveRoutingPullRequestTriggerWarning(t *testing.T) {
 	compileWithStderr := func(t *testing.T, onSection, frontmatter, repoCfg string) (*WorkflowData, string, int, error) {
 		t.Helper()
 		root := t.TempDir()
@@ -483,7 +430,7 @@ func TestRoutingLearningPullRequestTriggerWarning(t *testing.T) {
 		}
 		workflowPath := filepath.Join(root, ".github", "workflows", "reviewer.md")
 		require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
-		require.NoError(t, os.WriteFile(workflowPath, []byte(routingLearningSource(onSection, frontmatter)), 0o600))
+		require.NoError(t, os.WriteFile(workflowPath, []byte(adaptiveRoutingSource(onSection, frontmatter)), 0o600))
 
 		compiler := NewCompiler(WithNoEmit(true))
 		compiler.gitRoot = root
@@ -506,38 +453,28 @@ func TestRoutingLearningPullRequestTriggerWarning(t *testing.T) {
 			onSection   string
 			frontmatter string
 			repoCfg     string
-			wantMode    string
 		}{
 			{
-				name:        "pull_request only observe",
-				onSection:   "\n  pull_request:\n    types: [ready_for_review]",
-				frontmatter: "model: router/economy\nmodel-routing:\n  learning: observe\n",
-				wantMode:    "observe",
-			},
-			{
-				name:        "pull_request only live",
+				name:        "pull_request only explicit",
 				onSection:   "\n  pull_request:\n    types: [opened]",
-				frontmatter: "model: router/balanced\nmodel-routing:\n  learning: true\n",
-				wantMode:    "live",
+				frontmatter: "model: router/balanced\nmodel-routing:\n  adaptive: true\n",
 			},
 			{
 				name:        "pull_request only repo default",
 				onSection:   "\n  pull_request:\n    types: [opened]",
 				frontmatter: "model: router/economy\n",
-				repoCfg:     `{"model_routing":{"learning":"observe"}}`,
-				wantMode:    "observe",
+				repoCfg:     `{"model_routing":{"adaptive":true}}`,
 			},
 			{
 				name:        "mixed pull_request and workflow_dispatch",
 				onSection:   "\n  pull_request:\n    types: [ready_for_review]\n  workflow_dispatch:",
-				frontmatter: "model: router/economy\nmodel-routing:\n  learning: observe\n",
-				wantMode:    "observe",
+				frontmatter: "model: router/economy\nmodel-routing:\n  adaptive: true\n",
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				data, stderr, warnings, err := compileWithStderr(t, tc.onSection, tc.frontmatter, tc.repoCfg)
 				require.NoError(t, err)
-				assert.Equal(t, tc.wantMode, data.RoutingLearningMode)
+				assert.True(t, data.AdaptiveRouting)
 				assert.NotContains(t, stderr, "skips")
 				assert.Zero(t, warnings)
 			})
@@ -547,50 +484,50 @@ func TestRoutingLearningPullRequestTriggerWarning(t *testing.T) {
 	t.Run("mixed pull_request_review warns when explicit but stays silent under repo default", func(t *testing.T) {
 		data, stderr, warnings, err := compileWithStderr(t,
 			"\n  pull_request:\n    types: [ready_for_review]\n  pull_request_review:\n    types: [submitted]",
-			"model: router/economy\nmodel-routing:\n  learning: observe\n",
+			"model: router/economy\nmodel-routing:\n  adaptive: true\n",
 			"",
 		)
 		require.NoError(t, err)
-		assert.Equal(t, "observe", data.RoutingLearningMode)
-		assert.Contains(t, stderr, "model-routing.learning on reviewer skips pull_request_review runs")
+		assert.True(t, data.AdaptiveRouting)
+		assert.Contains(t, stderr, "model-routing.adaptive on reviewer skips pull_request_review runs")
 		assert.NotContains(t, stderr, "skips pull_request,")
 		assert.Positive(t, warnings)
 
 		defData, defStderr, _, defErr := compileWithStderr(t,
 			"\n  pull_request:\n    types: [ready_for_review]\n  pull_request_review:\n    types: [submitted]",
 			"model: router/economy\n",
-			`{"model_routing":{"learning":"observe"}}`,
+			`{"model_routing":{"adaptive":true}}`,
 		)
 		require.NoError(t, defErr)
-		assert.Equal(t, "observe", defData.RoutingLearningMode)
+		assert.True(t, defData.AdaptiveRouting)
 		assert.NotContains(t, defStderr, "skips")
 	})
 
-	t.Run("mixed pull_request on older AWF warns and gates out pull_request", func(t *testing.T) {
+	t.Run("mixed pull_request on older AWF skips repository default silently", func(t *testing.T) {
 		data, stderr, warnings, err := compileWithStderr(t,
 			"\n  pull_request:\n    types: [opened]\n  workflow_dispatch:",
-			"model: router/economy\nmodel-routing:\n  learning: observe\nsandbox:\n  agent:\n    version: v0.29.23\n",
-			"",
+			"model: router/economy\nsandbox:\n  agent:\n    version: v0.29.23\n",
+			`{"model_routing":{"adaptive":true}}`,
 		)
 		require.NoError(t, err)
-		assert.Equal(t, "observe", data.RoutingLearningMode)
-		assert.Contains(t, stderr, "skips pull_request runs because pull_request learning requires AWF v0.29.24 or newer")
-		assert.Positive(t, warnings)
+		assert.False(t, data.AdaptiveRouting)
+		assert.NotContains(t, stderr, "adaptive routing")
+		assert.Zero(t, warnings)
 	})
 
 	t.Run("pull_request_target compiles without warning", func(t *testing.T) {
 		data, stderr, _, err := compileWithStderr(t,
 			"\n  pull_request_target:\n    types: [opened]",
-			"checkout: false\nmodel: router/economy\nmodel-routing:\n  learning: observe\n",
+			"checkout: false\nmodel: router/economy\nmodel-routing:\n  adaptive: true\n",
 			"",
 		)
 		require.NoError(t, err)
-		assert.Equal(t, "observe", data.RoutingLearningMode)
+		assert.True(t, data.AdaptiveRouting)
 		assert.NotContains(t, stderr, "skips")
 	})
 }
 
-func TestRoutingLearningMaxRunTimeMinutes(t *testing.T) {
+func TestAdaptiveRoutingMaxRunTimeMinutes(t *testing.T) {
 	// Standard chain with literal TimeoutMinutesExpression ("60", "10") as the compiler emits:
 	// agent (60) -> detection (10) -> safe_outputs (45) -> conclusion (default 360) -> push_routing_history (10) = 485.
 	standard := map[string]*Job{
@@ -601,58 +538,52 @@ func TestRoutingLearningMaxRunTimeMinutes(t *testing.T) {
 		"conclusion":           {Name: "conclusion", Needs: []string{"agent", "detection", "safe_outputs"}},
 		"push_routing_history": {Name: "push_routing_history", Needs: []string{"activation", "agent", "conclusion"}, TimeoutMinutes: 10},
 	}
-	assert.Equal(t, 485, routingLearningMaxRunTimeMinutes(standard))
+	assert.Equal(t, 485, adaptiveRoutingMaxRunTimeMinutes(standard))
 
 	// With untimeouted evals -> push_evals_state -> conclusion: 60 + 10 + 360 + 360 + 360 + 10 = 1160.
 	withEvals := maps.Clone(standard)
 	withEvals["evals"] = &Job{Name: "evals", Needs: []string{"agent", "detection"}}
 	withEvals["push_evals_state"] = &Job{Name: "push_evals_state", Needs: []string{"evals"}}
 	withEvals["conclusion"] = &Job{Name: "conclusion", Needs: []string{"agent", "detection", "safe_outputs", "push_evals_state"}}
-	assert.Equal(t, 1160, routingLearningMaxRunTimeMinutes(withEvals))
+	assert.Equal(t, 1160, adaptiveRoutingMaxRunTimeMinutes(withEvals))
 }
 
-func TestRoutingLearningPreservesExplicitPermissionDenialsAndRuntimeBypass(t *testing.T) {
-	// Explicit actions: none on live learning must fail compilation rather than widening the agent token.
-	deniedLive := strings.Replace(
-		routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
-		"permissions:\n  contents: read\n",
-		"permissions:\n  contents: read\n  actions: none\n",
-		1,
-	)
-	require.ErrorContains(t, compileRoutingLearning(t, deniedLive, "", nil).err, "permissions.actions: none conflicts with routing learning")
+func TestAdaptiveRoutingPreservesExplicitPermissionDenialsAndRuntimeBypass(t *testing.T) {
+	for _, tc := range []struct{ name, permissions, reason string }{
+		{"contents denied", "permissions:\n  contents: none\n", "permissions.contents: none conflicts with adaptive routing"},
+		{"actions denied", "permissions:\n  contents: read\n  actions: none\n", "permissions.actions: none conflicts with adaptive routing"},
+		{"empty permissions", "permissions: {}\n", "permissions: {} denies contents: read and actions: read"},
+		{"actions denied in agent job", "permissions:\n  contents: read\njobs:\n  agent:\n    permissions:\n      actions: none\n", "jobs.agent.permissions.actions: none conflicts with adaptive routing"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			compile := func(extra, defaults string) adaptiveRoutingCompilation {
+				source := strings.Replace(adaptiveRoutingSource(" workflow_dispatch", extra), "permissions:\n  contents: read\n", tc.permissions, 1)
+				return compileAdaptiveRouting(t, source, defaults, nil)
+			}
+			require.ErrorContains(t, compile("model-routing:\n  adaptive: true\n", "").err, tc.reason)
 
-	// Inherited aw.json default skips a workflow with explicit permissions: {} silently without widening.
-	deniedDefault := strings.Replace(
-		routingLearningSource(" workflow_dispatch", ""),
-		"permissions:\n  contents: read\n",
-		"permissions: {}\n",
-		1,
-	)
-	got := compileRoutingLearning(t, deniedDefault, `{"model_routing":{"learning":true}}`, nil)
-	require.NoError(t, got.err)
-	assert.Empty(t, got.data.RoutingLearningMode)
-	assert.NotContains(t, got.lock, prepareRoutingHistoryStepID)
-
-	// Inherited aw.json default skips a workflow with explicit jobs.agent.permissions.actions: none without widening.
-	agentDenied := routingLearningSource(" workflow_dispatch", "jobs:\n  agent:\n    permissions:\n      actions: none\n")
-	agentDeniedGot := compileRoutingLearning(t, agentDenied, `{"model_routing":{"learning":true}}`, nil)
-	require.NoError(t, agentDeniedGot.err)
-	assert.Empty(t, agentDeniedGot.data.RoutingLearningMode)
-	assert.NotContains(t, agentDeniedGot.lock, prepareRoutingHistoryStepID)
+			got := compile("", `{"model_routing":{"adaptive":true}}`)
+			require.NoError(t, got.err)
+			assert.False(t, got.data.AdaptiveRouting)
+			assert.NotContains(t, got.stderr, "adaptive routing")
+			assert.NotContains(t, got.lock, prepareRoutingHistoryStepID)
+			assert.NotContains(t, got.lock, pushRoutingHistoryJobName)
+		})
+	}
 
 	// Runtime-guarded implicit routing wires GH_AW_ROUTING_ENABLED to both prepare and writer steps.
-	guarded := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: true\n"), "", nil)
+	guarded := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", "model-routing:\n  adaptive: true\n"), "", nil)
 	require.NoError(t, guarded.err)
 	jobs := lockJobs(t, guarded.lock)
 	assert.Equal(t, "${{ needs.activation.outputs.model-routing == 'true' && 'true' || 'false' }}", stepEnv(t, jobs["agent"], prepareRoutingHistoryStepID)["GH_AW_ROUTING_ENABLED"])
 	assert.Equal(t, "${{ needs.activation.outputs.model-routing == 'true' && 'true' || 'false' }}", stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")["GH_AW_ROUTING_ENABLED"])
 }
 
-func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(t *testing.T) {
+func TestAdaptiveRoutingWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(t *testing.T) {
 	// Windows prepare step must resolve setup_globals and prepare_routing_history via process.env.RUNNER_TEMP
 	// and gh-aw-setup/actions rather than interpolating ${{ runner.temp }} inside a JS string literal.
-	winSrc := routingLearningSource(" workflow_dispatch", "runs-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  learning: true\n")
-	winCompiled := compileRoutingLearning(t, winSrc, "", nil)
+	winSrc := adaptiveRoutingSource(" workflow_dispatch", "runs-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  adaptive: true\n")
+	winCompiled := compileAdaptiveRouting(t, winSrc, "", nil)
 	require.NoError(t, winCompiled.err)
 	winJobs := lockJobs(t, winCompiled.lock)
 	var prepScript string
@@ -669,8 +600,8 @@ func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 
 	// Finalized max run time must reflect runner-capped timeouts (e.g. ubuntu-slim safe_outputs = 15m)
 	// and post-finalize detection edges on custom jobs.
-	withSafeOutputs := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\ntools:\n  repo-memory: true\nsafe-outputs:\n  add-comment: {}\n")
-	soCompiled := compileRoutingLearning(t, withSafeOutputs, "", nil)
+	withSafeOutputs := adaptiveRoutingSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  adaptive: true\ntools:\n  repo-memory: true\nsafe-outputs:\n  add-comment: {}\n")
+	soCompiled := compileAdaptiveRouting(t, withSafeOutputs, "", nil)
 	require.NoError(t, soCompiled.err)
 	soJobs := lockJobs(t, soCompiled.lock)
 	assert.Contains(t, soJobs, "push_repo_memory")
@@ -681,8 +612,8 @@ func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 	// agent (60) -> detection (10) -> safe_outputs (15, capped from 45) -> push_repo_memory (10) -> conclusion (360) -> push_routing_history (10) = 465.
 	assert.Equal(t, "465", soPrepEnv["GH_AW_ROUTING_MAX_RUN_TIME_MINUTES"])
 
-	withCustom := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsafe-outputs:\n  add-comment: {}\njobs:\n  follow_up:\n    runs-on: ubuntu-latest\n    needs: [agent]\n    timeout-minutes: 90\n    steps:\n      - run: echo ok\n")
-	customCompiled := compileRoutingLearning(t, withCustom, "", nil)
+	withCustom := adaptiveRoutingSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  adaptive: true\nsafe-outputs:\n  add-comment: {}\njobs:\n  follow_up:\n    runs-on: ubuntu-latest\n    needs: [agent]\n    timeout-minutes: 90\n    steps:\n      - run: echo ok\n")
+	customCompiled := compileAdaptiveRouting(t, withCustom, "", nil)
 	require.NoError(t, customCompiled.err)
 	customJobs := lockJobs(t, customCompiled.lock)
 	assert.Contains(t, customJobs["follow_up"]["needs"], "detection")
@@ -693,10 +624,10 @@ func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 
 	// Execution step binds GH_AW_ROUTING_SUMMARY_FILE from the trusted prepare output,
 	// ignoring any spoofed value (including case variants) in sandbox.agent.env.
-	spoofSrc := routingLearningSource(" workflow_dispatch", "strict: false\nruns-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    env:\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/spoofed.json\n      gh_aw_routing_summary_file: /tmp/lower-spoofed.json\n")
-	spoofCompiled := compileRoutingLearning(t, spoofSrc, "", nil)
+	spoofSrc := adaptiveRoutingSource(" workflow_dispatch", "strict: false\nruns-on: windows-latest\nmodel: router/balanced\nmodel-routing:\n  adaptive: true\nsandbox:\n  agent:\n    env:\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/spoofed.json\n      gh_aw_routing_summary_file: /tmp/lower-spoofed.json\n")
+	spoofCompiled := compileAdaptiveRouting(t, spoofSrc, "", nil)
 	require.NoError(t, spoofCompiled.err)
-	assert.Contains(t, spoofCompiled.lock, "GH_AW_ROUTING_SUMMARY_FILE: ${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}")
+	assert.Contains(t, spoofCompiled.lock, "GH_AW_ROUTING_SUMMARY_FILE: ${{ steps.prepare_routing_history.outputs.adaptive_routing_summary_file }}")
 	assert.NotContains(t, spoofCompiled.lock, "/tmp/spoofed.json")
 	assert.NotContains(t, spoofCompiled.lock, "gh_aw_routing_summary_file")
 
@@ -704,7 +635,7 @@ func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 	samplesRoot := t.TempDir()
 	samplesPath := filepath.Join(samplesRoot, ".github", "workflows", "triage.md")
 	require.NoError(t, os.MkdirAll(filepath.Dir(samplesPath), 0o755))
-	require.NoError(t, os.WriteFile(samplesPath, []byte(routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\n")), 0o600))
+	require.NoError(t, os.WriteFile(samplesPath, []byte(adaptiveRoutingSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  adaptive: true\n")), 0o600))
 	samplesCompiler := NewCompiler(WithNoEmit(true))
 	samplesCompiler.gitRoot = samplesRoot
 	samplesCompiler.SetUseSamples(true)
@@ -724,26 +655,20 @@ func TestRoutingLearningWindowsPrepareUsesRuntimeRunnerTempAndFinalizedTimeouts(
 	assert.NotContains(t, samplesLock, "adaptiveSummaryFile")
 	assert.NotContains(t, lockJobs(t, samplesLock), pushRoutingHistoryJobName)
 
-	// Scalar concurrency form (`concurrency: gh-aw-${{ github.workflow }}`) classifies as queued,
-	// allowing queued observe even with explicit actions: none.
+	// Scalar concurrency form (`concurrency: gh-aw-${{ github.workflow }}`) classifies as queued.
 	scalarConc := &WorkflowData{Concurrency: "concurrency: gh-aw-${{ github.workflow }}"}
-	assert.Equal(t, "queued", routingLearningConcurrencyMode(scalarConc))
-	scalarObserve := strings.Replace(
-		routingLearningSource(" workflow_dispatch", "concurrency: gh-aw-${{ github.workflow }}\nmodel: router/balanced\nmodel-routing:\n  learning: observe\n"),
-		"permissions:\n  contents: read\n",
-		"permissions:\n  contents: read\n  actions: none\n",
-		1,
-	)
-	scalarCompiled := compileRoutingLearning(t, scalarObserve, "", nil)
+	assert.Equal(t, "queued", adaptiveRoutingConcurrencyMode(scalarConc))
+	scalarSource := adaptiveRoutingSource(" workflow_dispatch", "concurrency: gh-aw-${{ github.workflow }}\nmodel: router/balanced\nmodel-routing:\n  adaptive: true\n")
+	scalarCompiled := compileAdaptiveRouting(t, scalarSource, "", nil)
 	require.NoError(t, scalarCompiled.err)
 	assert.Equal(t, "queued", stepEnv(t, lockJobs(t, scalarCompiled.lock)["agent"], prepareRoutingHistoryStepID)["GH_AW_ROUTING_CONCURRENCY_MODE"])
 }
 
-func TestRoutingLearningDryRunOmitsWriterJob(t *testing.T) {
+func TestAdaptiveRoutingDryRunOmitsWriterJob(t *testing.T) {
 	root := t.TempDir()
 	workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
 	require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
-	require.NoError(t, os.WriteFile(workflowPath, []byte(routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: observe\n")), 0o600))
+	require.NoError(t, os.WriteFile(workflowPath, []byte(adaptiveRoutingSource(" workflow_dispatch", "model-routing:\n  adaptive: true\n")), 0o600))
 
 	compiler := NewCompiler(WithNoEmit(true))
 	compiler.gitRoot = root
@@ -761,7 +686,7 @@ func TestRoutingLearningDryRunOmitsWriterJob(t *testing.T) {
 			}
 		})
 		require.NoError(t, err)
-		assert.Equal(t, "observe", data.RoutingLearningMode, "dry-run compilation must not mutate parsed WorkflowData")
+		assert.True(t, data.AdaptiveRouting, "dry-run compilation must not mutate parsed WorkflowData")
 		jobs := lockJobs(t, lock)
 		if dryRun {
 			assert.NotContains(t, jobs, pushRoutingHistoryJobName, "dry-run compilation must omit push_routing_history rather than leaving a skipped job")
@@ -773,10 +698,10 @@ func TestRoutingLearningDryRunOmitsWriterJob(t *testing.T) {
 
 	// Repository-default opt-in via aw.json is also omitted under --dry-run.
 	defaultRoot := t.TempDir()
-	writeAWJSON(t, defaultRoot, `{"model_routing": {"learning": "observe"}}`)
+	writeAWJSON(t, defaultRoot, `{"model_routing": {"adaptive": true}}`)
 	defaultPath := filepath.Join(defaultRoot, ".github", "workflows", "triage.md")
 	require.NoError(t, os.MkdirAll(filepath.Dir(defaultPath), 0o755))
-	require.NoError(t, os.WriteFile(defaultPath, []byte(routingLearningSource(" workflow_dispatch", "")), 0o600))
+	require.NoError(t, os.WriteFile(defaultPath, []byte(adaptiveRoutingSource(" workflow_dispatch", "")), 0o600))
 	defaultCompiler := NewCompiler(WithNoEmit(true))
 	defaultCompiler.gitRoot = defaultRoot
 	defaultCompiler.SetDryRun(true)
@@ -792,12 +717,12 @@ func TestRoutingLearningDryRunOmitsWriterJob(t *testing.T) {
 		}
 	})
 	require.NoError(t, err)
-	assert.Equal(t, "observe", defaultData.RoutingLearningMode)
+	assert.True(t, defaultData.AdaptiveRouting)
 	assert.NotContains(t, lockJobs(t, defaultLock), pushRoutingHistoryJobName)
 
-	// Validation of ineligible explicit learning settings still runs under --dry-run.
+	// Validation of ineligible explicit settings still runs under --dry-run.
 	invalidPath := filepath.Join(root, ".github", "workflows", "invalid.md")
-	invalidSource := routingLearningSource(" workflow_dispatch", "model: gpt-5.4\nmodel-routing:\n  learning: observe\n")
+	invalidSource := adaptiveRoutingSource(" workflow_dispatch", "model: gpt-5.4\nmodel-routing:\n  adaptive: true\n")
 	require.NoError(t, os.WriteFile(invalidPath, []byte(invalidSource), 0o600))
 	compiler.SetDryRun(true)
 	testutil.CaptureStderr(t, func() {
@@ -812,7 +737,7 @@ func TestPushRoutingHistoryOTLPConclusionWiring(t *testing.T) {
 		root := t.TempDir()
 		workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
 		require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
-		require.NoError(t, os.WriteFile(workflowPath, []byte(routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: observe\n")), 0o600))
+		require.NoError(t, os.WriteFile(workflowPath, []byte(adaptiveRoutingSource(" workflow_dispatch", "model-routing:\n  adaptive: true\n")), 0o600))
 		compiler := NewCompiler(WithNoEmit(true), WithVersion("1.0.0"))
 		compiler.gitRoot = root
 		compiler.SetActionMode(mode)
@@ -908,7 +833,7 @@ func TestPushRoutingHistoryOTLPConclusionWiring(t *testing.T) {
 	}
 }
 
-func TestRoutingLearningGenerationHashExcludesTierAndLearning(t *testing.T) {
+func TestAdaptiveRoutingGenerationHashExcludesRoutingSettings(t *testing.T) {
 	generationFromLock := func(t *testing.T, lock string) string {
 		t.Helper()
 		jobs := lockJobs(t, lock)
@@ -921,8 +846,8 @@ func TestRoutingLearningGenerationHashExcludesTierAndLearning(t *testing.T) {
 		return prepareGen
 	}
 
-	base := compileRoutingLearning(t,
-		routingLearningSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  learning: observe\n"),
+	base := compileAdaptiveRouting(t,
+		adaptiveRoutingSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  adaptive: true\n"),
 		"", nil)
 	require.NoError(t, base.err)
 	baseGen := generationFromLock(t, base.lock)
@@ -934,28 +859,28 @@ func TestRoutingLearningGenerationHashExcludesTierAndLearning(t *testing.T) {
 	}{
 		{
 			name:   "upgrade economy to balanced",
-			source: routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: observe\n"),
+			source: adaptiveRoutingSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  adaptive: true\n"),
 		},
 		{
-			name:   "upgrade economy to robust and enable live learning",
-			source: routingLearningSource(" workflow_dispatch", "model: router/robust\nmodel-routing:\n  learning: true\n"),
+			name:   "upgrade economy to robust",
+			source: adaptiveRoutingSource(" workflow_dispatch", "model: router/robust\nmodel-routing:\n  adaptive: true\n"),
 		},
 		{
 			name:   "switch to router auto tier",
-			source: routingLearningSource(" workflow_dispatch", "model: router\nmodel-routing:\n  learning: true\n"),
+			source: adaptiveRoutingSource(" workflow_dispatch", "model: router\nmodel-routing:\n  adaptive: true\n"),
 		},
 		{
-			name:       "implicit routing with repo-default observe",
-			source:     routingLearningSource(" workflow_dispatch", ""),
-			repoConfig: `{"model_routing":{"learning":"observe"}}`,
+			name:       "implicit routing with repository default",
+			source:     adaptiveRoutingSource(" workflow_dispatch", ""),
+			repoConfig: `{"model_routing":{"adaptive":true}}`,
 		},
 		{
 			name:   "engine.model router tier",
-			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: copilot\n  model: router/balanced\nmodel-routing:\n  learning: true\n---\nTriage the newest issue.\n",
+			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: copilot\n  model: router/balanced\nmodel-routing:\n  adaptive: true\n---\nTriage the newest issue.\n",
 		},
 	} {
 		t.Run("preserves generation on "+tc.name, func(t *testing.T) {
-			compiled := compileRoutingLearning(t, tc.source, tc.repoConfig, nil)
+			compiled := compileAdaptiveRouting(t, tc.source, tc.repoConfig, nil)
 			require.NoError(t, compiled.err)
 			assert.Equal(t, baseGen, generationFromLock(t, compiled.lock))
 			assert.NotEqual(t, base.data.FrontmatterHash, compiled.data.FrontmatterHash, "lockfile frontmatter hash must still change")
@@ -968,92 +893,88 @@ func TestRoutingLearningGenerationHashExcludesTierAndLearning(t *testing.T) {
 	}{
 		{
 			name:   "prompt body edit",
-			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\nTriage the newest issue and label bugs.\n",
+			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  adaptive: true\n---\nTriage the newest issue and label bugs.\n",
 		},
 		{
 			name:   "permissions edit",
-			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\n  issues: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\nTriage the newest issue.\n",
+			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\n  issues: read\nengine: copilot\nmodel: router/economy\nmodel-routing:\n  adaptive: true\n---\nTriage the newest issue.\n",
 		},
 		{
 			name:   "tools edit",
-			source: routingLearningSource(" workflow_dispatch", "tools:\n  bash: [\"echo\"]\nmodel: router/economy\nmodel-routing:\n  learning: observe\n"),
+			source: adaptiveRoutingSource(" workflow_dispatch", "tools:\n  bash: [\"echo\"]\nmodel: router/economy\nmodel-routing:\n  adaptive: true\n"),
 		},
 		{
 			name:   "safe-outputs edit",
-			source: routingLearningSource(" workflow_dispatch", "safe-outputs:\n  add-comment: {}\nmodel: router/economy\nmodel-routing:\n  learning: observe\n"),
+			source: adaptiveRoutingSource(" workflow_dispatch", "safe-outputs:\n  add-comment: {}\nmodel: router/economy\nmodel-routing:\n  adaptive: true\n"),
 		},
 		{
 			name:   "engine edit",
-			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: claude\n  model-provider: github\nmodel: router/economy\nmodel-routing:\n  learning: observe\n---\nTriage the newest issue.\n",
+			source: "---\non: workflow_dispatch\npermissions:\n  contents: read\nengine:\n  id: claude\n  model-provider: github\nmodel: router/economy\nmodel-routing:\n  adaptive: true\n---\nTriage the newest issue.\n",
 		},
 		{
 			name:   "model-routing.allowed-models edit",
-			source: routingLearningSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  learning: observe\n  allowed-models: [gpt-5.6-luna]\n"),
+			source: adaptiveRoutingSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  adaptive: true\n  allowed-models: [gpt-5.6-luna]\n"),
 		},
 		{
 			name:   "models.blocked edit",
-			source: routingLearningSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  learning: observe\nmodels:\n  blocked: [claude-opus-*]\n"),
+			source: adaptiveRoutingSource(" workflow_dispatch", "model: router/economy\nmodel-routing:\n  adaptive: true\nmodels:\n  blocked: [claude-opus-*]\n"),
 		},
 	} {
 		t.Run("starts new generation on "+tc.name, func(t *testing.T) {
-			compiled := compileRoutingLearning(t, tc.source, "", nil)
+			compiled := compileAdaptiveRouting(t, tc.source, "", nil)
 			require.NoError(t, compiled.err)
 			assert.NotEqual(t, baseGen, generationFromLock(t, compiled.lock))
 		})
 	}
 }
 
-func TestRoutingLearningRequiresAWFConfig(t *testing.T) {
-	compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: true\n"), "", nil)
+func TestAdaptiveRoutingRequiresAWFConfig(t *testing.T) {
+	compiled := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", "model-routing:\n  adaptive: true\n"), "", nil)
 	require.NoError(t, compiled.err)
-	require.True(t, shouldEmitRoutingLearningSummaryFile(compiled.data))
+	require.True(t, adaptiveRoutingActive(compiled.data))
 
 	compiled.data.EngineConfig.FallbackModels = []string{"gpt-5.4"}
 	_, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
-	require.ErrorContains(t, err, "routing learning requires an AWF config")
+	require.ErrorContains(t, err, "adaptive routing requires an AWF config")
 
-	compiled.data.RoutingLearningMode = ""
+	compiled.data.AdaptiveRouting = false
 	setup, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
 	require.NoError(t, err)
 	require.Empty(t, setup)
 }
 
-func TestRoutingLearningPiEngine(t *testing.T) {
+func TestAdaptiveRoutingPiEngine(t *testing.T) {
 	piSource := func(engineBlock, extra string) string {
 		return "---\non: workflow_dispatch\npermissions:\n  contents: read\n" + engineBlock + extra + "---\nTriage the newest issue.\n"
 	}
 
-	t.Run("eligible pi workflows compile for live, observe, and aw.json defaults", func(t *testing.T) {
+	t.Run("eligible pi workflows compile for explicit and repository settings", func(t *testing.T) {
 		for _, tc := range []struct {
 			name        string
 			engineBlock string
 			extra       string
 			repoConfig  string
-			wantMode    string
 		}{
 			{
-				name:        "explicit live with engine string",
+				name:        "explicit with engine string",
 				engineBlock: "engine: pi\n",
-				extra:       "model: router/balanced\nmodel-routing:\n  learning: true\n",
-				wantMode:    "live",
+				extra:       "model: router/balanced\nmodel-routing:\n  adaptive: true\n",
 			},
 			{
-				name:        "explicit observe with engine object and github provider",
+				name:        "explicit with engine object and github provider",
 				engineBlock: "engine:\n  id: pi\n  model-provider: github\n",
-				extra:       "model-routing:\n  learning: observe\n",
-				wantMode:    "observe",
+				extra:       "model-routing:\n  adaptive: true\n",
 			},
 			{
 				name:        "repository default includes implicit routed pi",
 				engineBlock: "engine: pi\n",
-				repoConfig:  `{"model_routing": {"learning": "observe"}}`,
-				wantMode:    "observe",
+				repoConfig:  `{"model_routing": {"adaptive": true}}`,
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				compiled := compileRoutingLearning(t, piSource(tc.engineBlock, tc.extra), tc.repoConfig, nil)
+				compiled := compileAdaptiveRouting(t, piSource(tc.engineBlock, tc.extra), tc.repoConfig, nil)
 				require.NoError(t, compiled.err)
-				require.Equal(t, tc.wantMode, compiled.data.RoutingLearningMode)
+				require.True(t, compiled.data.AdaptiveRouting)
 
 				jobs := lockJobs(t, compiled.lock)
 				require.Contains(t, jobs, "evals")
@@ -1061,14 +982,14 @@ func TestRoutingLearningPiEngine(t *testing.T) {
 
 				prepEnv := stepEnv(t, jobs["agent"], prepareRoutingHistoryStepID)
 				assert.Equal(t, "pi", prepEnv["GH_AW_ROUTING_ENGINE"])
-				assert.Equal(t, tc.wantMode, prepEnv["GH_AW_ROUTING_MODE"])
+				assert.NotContains(t, prepEnv, "GH_AW_ROUTING_MODE")
 
 				execEnv := stepEnv(t, jobs["agent"], "agentic_execution")
-				assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}", execEnv["GH_AW_ROUTING_SUMMARY_FILE"])
+				assert.Equal(t, "${{ steps.prepare_routing_history.outputs.adaptive_routing_summary_file }}", execEnv["GH_AW_ROUTING_SUMMARY_FILE"])
 
 				writerEnv := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")
 				assert.Equal(t, "pi", writerEnv["GH_AW_ROUTING_ENGINE"])
-				assert.Equal(t, tc.wantMode, writerEnv["GH_AW_ROUTING_MODE"])
+				assert.NotContains(t, writerEnv, "GH_AW_ROUTING_MODE")
 			})
 		}
 	})
@@ -1096,20 +1017,20 @@ func TestRoutingLearningPiEngine(t *testing.T) {
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				explicit := compileRoutingLearning(t, piSource("engine: pi\n", tc.extra+"model-routing:\n  learning: observe\n"), "", nil)
+				explicit := compileAdaptiveRouting(t, piSource("engine: pi\n", tc.extra+"model-routing:\n  adaptive: true\n"), "", nil)
 				require.ErrorContains(t, explicit.err, tc.reason)
 
-				defaulted := compileRoutingLearning(t, piSource("engine: pi\n", tc.extra), `{"model_routing": {"learning": "observe"}}`, nil)
+				defaulted := compileAdaptiveRouting(t, piSource("engine: pi\n", tc.extra), `{"model_routing": {"adaptive": true}}`, nil)
 				require.NoError(t, defaulted.err)
-				assert.Empty(t, defaulted.data.RoutingLearningMode)
+				assert.False(t, defaulted.data.AdaptiveRouting)
 				assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
 			})
 		}
 
-		nonGitHub := compileRoutingLearning(t, piSource("engine:\n  id: pi\n  model-provider: anthropic\n", "model: router/balanced\nmodel-routing:\n  learning: true\n"), "", nil)
+		nonGitHub := compileAdaptiveRouting(t, piSource("engine:\n  id: pi\n  model-provider: anthropic\n", "model: router/balanced\nmodel-routing:\n  adaptive: true\n"), "", nil)
 		require.ErrorContains(t, nonGitHub.err, "task-level model routing requires GitHub Copilot inference")
 
-		unsupportedReason := routingLearningIneligibility(&WorkflowData{
+		unsupportedReason := adaptiveRoutingIneligibility(&WorkflowData{
 			EngineConfig: &EngineConfig{
 				ID:           "gemini",
 				ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"},
@@ -1123,14 +1044,14 @@ func TestRoutingLearningPiEngine(t *testing.T) {
 	t.Run("user engine.env and sandbox.agent.env cannot spoof summary path and host unsets it before awf", func(t *testing.T) {
 		spoofSrc := piSource(
 			"strict: false\nengine:\n  id: pi\n  env:\n    GH_AW_ROUTING_SUMMARY_FILE: /tmp/engine-spoof.json\n    gh_aw_routing_summary_file: /tmp/engine-lower.json\n",
-			"model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    env:\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/agent-spoof.json\n      Gh_Aw_Routing_Summary_File: /tmp/agent-mixed.json\n",
+			"model: router/balanced\nmodel-routing:\n  adaptive: true\nsandbox:\n  agent:\n    env:\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/agent-spoof.json\n      Gh_Aw_Routing_Summary_File: /tmp/agent-mixed.json\n",
 		)
-		compiled := compileRoutingLearning(t, spoofSrc, "", nil)
+		compiled := compileAdaptiveRouting(t, spoofSrc, "", nil)
 		require.NoError(t, compiled.err)
 
 		jobs := lockJobs(t, compiled.lock)
 		execEnv := stepEnv(t, jobs["agent"], "agentic_execution")
-		assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}", execEnv["GH_AW_ROUTING_SUMMARY_FILE"])
+		assert.Equal(t, "${{ steps.prepare_routing_history.outputs.adaptive_routing_summary_file }}", execEnv["GH_AW_ROUTING_SUMMARY_FILE"])
 		for k := range execEnv {
 			if strings.EqualFold(k, "GH_AW_ROUTING_SUMMARY_FILE") {
 				assert.Equal(t, "GH_AW_ROUTING_SUMMARY_FILE", k, "case-variant summary env key must not duplicate canonical binding")
@@ -1161,9 +1082,9 @@ func TestRoutingLearningPiEngine(t *testing.T) {
 	})
 }
 
-func TestRoutingLearningPullRequestCurrentActivationSkipsPrepare(t *testing.T) {
-	compiled := compileRoutingLearning(t,
-		routingLearningSource("\n  pull_request:\n    types: [opened]\n  workflow_dispatch:\n  activation-context: current", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
+func TestAdaptiveRoutingPullRequestCurrentActivationSkipsPrepare(t *testing.T) {
+	compiled := compileAdaptiveRouting(t,
+		adaptiveRoutingSource("\n  pull_request:\n    types: [opened]\n  workflow_dispatch:\n  activation-context: current", "model: router/balanced\nmodel-routing:\n  adaptive: true\n"),
 		"", nil)
 	require.NoError(t, compiled.err)
 	jobs := lockJobs(t, compiled.lock)
@@ -1172,15 +1093,15 @@ func TestRoutingLearningPullRequestCurrentActivationSkipsPrepare(t *testing.T) {
 		if step["id"] == prepareRoutingHistoryStepID {
 			assert.Contains(t, step["if"], "github.event_name != 'pull_request'")
 			assert.NotContains(t, step["if"], "github.run_attempt")
-			assert.Contains(t, jobs["evals"]["if"], "needs.agent.outputs.routing_learning_trusted == 'true'")
-			assert.Contains(t, jobs[pushRoutingHistoryJobName]["if"], "needs.agent.outputs.routing_learning_trusted == 'true'")
+			assert.Contains(t, jobs["evals"]["if"], "needs.agent.outputs.adaptive_routing_trusted == 'true'")
+			assert.Contains(t, jobs[pushRoutingHistoryJobName]["if"], "needs.agent.outputs.adaptive_routing_trusted == 'true'")
 			return
 		}
 	}
 	t.Fatal("non-PR runs must still have a routing preparation step")
 }
 
-func TestRoutingLearningPullRequestConditionsAndTrustWiring(t *testing.T) {
+func TestAdaptiveRoutingPullRequestConditionsAndTrustWiring(t *testing.T) {
 	findStep := func(t *testing.T, job map[string]any, idOrName string) (int, map[string]any) {
 		t.Helper()
 		for i, raw := range job["steps"].([]any) {
@@ -1192,8 +1113,8 @@ func TestRoutingLearningPullRequestConditionsAndTrustWiring(t *testing.T) {
 		return -1, nil
 	}
 
-	compiled := compileRoutingLearning(t,
-		routingLearningSource("\n  pull_request:\n    types: [opened, synchronize]", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
+	compiled := compileAdaptiveRouting(t,
+		adaptiveRoutingSource("\n  pull_request:\n    types: [opened, synchronize]", "model: router/balanced\nmodel-routing:\n  adaptive: true\n"),
 		"", nil)
 	require.NoError(t, compiled.err)
 	jobs := lockJobs(t, compiled.lock)
@@ -1211,17 +1132,17 @@ func TestRoutingLearningPullRequestConditionsAndTrustWiring(t *testing.T) {
 	assert.NotContains(t, prepIf, "dependabot[bot]")
 	assert.Contains(t, prepIf, "github.event.pull_request.base.ref == github.event.repository.default_branch")
 
-	// 2. Agent job exports routing_learning_trusted separately from routing_learning_explore_allowed.
+	// 2. Agent job exports adaptive_routing_trusted separately from adaptive_routing_explore_allowed.
 	agentOutputs := jobs["agent"]["outputs"].(map[string]any)
-	assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_trusted }}", agentOutputs["routing_learning_trusted"])
-	assert.Contains(t, agentOutputs["routing_learning_explore_allowed"], "routing_learning_explore_allowed")
+	assert.Equal(t, "${{ steps.prepare_routing_history.outputs.adaptive_routing_trusted }}", agentOutputs["adaptive_routing_trusted"])
+	assert.Contains(t, agentOutputs["adaptive_routing_explore_allowed"], "adaptive_routing_explore_allowed")
 
 	// 3. Judge-only evals job skips ineligible or untrusted PRs.
 	evalsIf := jobs["evals"]["if"].(string)
 	assert.Contains(t, evalsIf, "github.event.pull_request.head.repo.id == github.repository_id")
 	assert.Contains(t, evalsIf, "github.event.sender.type != 'Bot'")
 	assert.Contains(t, evalsIf, "github.event.pull_request.user.type != 'Bot'")
-	assert.Contains(t, evalsIf, "needs.agent.outputs.routing_learning_trusted == 'true'")
+	assert.Contains(t, evalsIf, "needs.agent.outputs.adaptive_routing_trusted == 'true'")
 
 	// 4. push_routing_history skips ineligible or untrusted PRs, and verifies the lockfile before downloading artifacts.
 	writer := jobs[pushRoutingHistoryJobName]
@@ -1232,7 +1153,7 @@ func TestRoutingLearningPullRequestConditionsAndTrustWiring(t *testing.T) {
 	assert.Contains(t, writerIf, "github.event.pull_request.user.type != 'Bot'")
 	assert.NotContains(t, writerIf, "dependabot[bot]")
 	assert.Contains(t, writerIf, "github.event.pull_request.base.ref == github.event.repository.default_branch")
-	assert.Contains(t, writerIf, "needs.agent.outputs.routing_learning_trusted == 'true'")
+	assert.Contains(t, writerIf, "needs.agent.outputs.adaptive_routing_trusted == 'true'")
 
 	verifyIdx, verifyStep := findStep(t, writer, verifyRoutingTrustStepID)
 	downloadIdx, downloadStep := findStep(t, writer, "Download usage artifact")
@@ -1241,15 +1162,15 @@ func TestRoutingLearningPullRequestConditionsAndTrustWiring(t *testing.T) {
 	require.Greater(t, downloadIdx, verifyIdx, "lockfile verification must run before downloading artifacts")
 	require.Greater(t, pushIdx, downloadIdx)
 	assert.Equal(t, "github.event_name == 'pull_request'", verifyStep["if"])
-	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_trusted }}", verifyStep["env"].(map[string]any)["GH_AW_ROUTING_PR_TRUSTED"])
+	assert.Equal(t, "${{ needs.agent.outputs.adaptive_routing_trusted }}", verifyStep["env"].(map[string]any)["GH_AW_ROUTING_PR_TRUSTED"])
 	assert.Equal(t, "github.event_name != 'pull_request' || steps.verify_routing_trust.outputs.verified == 'true'", downloadStep["if"])
 	assert.Equal(t, "github.event_name != 'pull_request' || steps.verify_routing_trust.outputs.verified == 'true'", pushStep["if"])
-	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_trusted }}", pushStep["env"].(map[string]any)["GH_AW_ROUTING_PR_TRUSTED"])
+	assert.Equal(t, "${{ needs.agent.outputs.adaptive_routing_trusted }}", pushStep["env"].(map[string]any)["GH_AW_ROUTING_PR_TRUSTED"])
 
-	// 5. Mixed workflow evals + routing learning: workflow evals still run on agent success,
+	// 5. Mixed workflow evals + adaptive routing: workflow evals still run on agent success,
 	// while failure-only judge runs and the routing_judge step are gated on PR eligibility.
-	mixedEvals := compileRoutingLearning(t,
-		routingLearningSource("\n  pull_request:\n    types: [opened]", "model: router/balanced\nmodel-routing:\n  learning: observe\nevals:\n  questions:\n    - id: q1\n      question: Did it review?\n"),
+	mixedEvals := compileAdaptiveRouting(t,
+		adaptiveRoutingSource("\n  pull_request:\n    types: [opened]", "model: router/balanced\nmodel-routing:\n  adaptive: true\nevals:\n  questions:\n    - id: q1\n      question: Did it review?\n"),
 		"", nil)
 	require.NoError(t, mixedEvals.err)
 	mixedJobs := lockJobs(t, mixedEvals.lock)
@@ -1258,15 +1179,5 @@ func TestRoutingLearningPullRequestConditionsAndTrustWiring(t *testing.T) {
 	assert.Contains(t, mixedEvalsIf, "needs.agent.result == 'failure' && (")
 	_, judgeStep := findStep(t, mixedJobs["evals"], "routing_judge")
 	require.NotNil(t, judgeStep)
-	assert.Contains(t, judgeStep["if"], "needs.agent.outputs.routing_learning_trusted == 'true'")
-
-	// 6. Mixed workflow pinning older AWF excludes pull_request completely from evals and writer.
-	olderMixed := compileRoutingLearning(t,
-		routingLearningSource("\n  pull_request:\n    types: [opened]\n  workflow_dispatch:", "model: router/balanced\nmodel-routing:\n  learning: observe\nsandbox:\n  agent:\n    version: v0.29.23\n"),
-		"", nil)
-	require.NoError(t, olderMixed.err)
-	olderJobs := lockJobs(t, olderMixed.lock)
-	assert.Contains(t, olderJobs[pushRoutingHistoryJobName]["if"], "github.event_name != 'pull_request'")
-	assert.NotContains(t, olderJobs[pushRoutingHistoryJobName]["if"], "routing_learning_trusted")
-	assert.Contains(t, olderJobs["evals"]["if"], "github.event_name != 'pull_request'")
+	assert.Contains(t, judgeStep["if"], "needs.agent.outputs.adaptive_routing_trusted == 'true'")
 }
