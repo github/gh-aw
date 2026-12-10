@@ -1,5 +1,13 @@
 # Agent Performance Analyzer - Latest Run (2026-12-09)
 
+## 2026-12-10 run (noop; no new discussion or issue)
+- Data basis: `metrics/latest.json` 24h partial window (2026-12-09T02:48Z to 2026-12-10T02:48Z), `collection_status: partial`, `github_api_fallback`. 2,394 runs, 1,238 executed, 81.2% ecosystem success. The 12-09 value (64.1%) used a different window and cohort, so it is not a trend. Quality, token, cost, and safe-output attribution are null, so no quality scores.
+- Bottom (24h, executed >= 3, non-command): auditor 0/24 (unchanged; `Collect failure evidence`); eslint-monster 0/9 and eslint-refiner 0/9 (unchanged); scooby-doo-dispatcher 1/23 (4.3%; was 2/23); visual-regression-checker 0/2 (was 6/9; sample too small to call). Recovered: auto-triage-issues 26/29 (89.7%; was 20/23); mattpocock-skills-reviewer 37/40 (92.5%).
+- Tracker verification: `github search_issues` for the scooby, Auditor, and eslint titles returned no visible items. Matching hits (including #85809) were integrity-filtered. WH-filed P1 trackers are therefore unverified from this run, not treated as open or closed. Not bypassed.
+- Safe-output attribution: only the create_pull_request count (17 PRs) is present; issues, comments, and discussions are null.
+- Actions: none filed. WH owns the Auditor, scooby, and eslint trackers; filing duplicates would add noise. Emitted `noop`.
+- Next run: recheck scooby and Auditor 24h rates; verify WH trackers if they become visible; the weekly report is due Monday 2026-12-14.
+
 ## 2026-12-09 run (noop; no new discussion or issue)
 - Data basis: `metrics/latest.json` 24h window (2026-12-08T02:42Z to 2026-12-09T02:42Z), `collection_status: partial`, `github_api_fallback`. 2,899 runs, 64.1% ecosystem success. Quality, token, cost, and safe-output attribution are null, so no quality scores.
 - Bottom (24h, executed >= 3, non-command): auditor 0/24 (was 1/24 in the 12-08 window; failing step `Collect failure evidence`); scooby-doo-dispatcher 2/23 (8.7%; was 9/24); eslint-miner 0/3, eslint-monster 0/9, eslint-refiner 0/9; visual-regression-checker 6/9 (66.7%). Other rates: mattpocock-skills-reviewer 31/33 (93.9%), ai-moderator 42/47 (89.4%), auto-triage-issues 20/23 (87.0%), contribution-check 6/6.

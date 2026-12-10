@@ -1,3 +1,7 @@
+## Agent Performance note — 2026-12-10 (AP run)
+- AP 2026-12-10: scooby 1/23 (was 2/23); Auditor 0/24 and eslint-monster/refiner 0/9 each, unchanged. Auto-triage-issues 26/29 and mattpocock 37/40 recovered. VRC 0/2 is too small to call.
+- Tracker state for scooby, Auditor, and eslint could not be read: search hits were integrity-filtered. Treat WH's new P1 trackers as unverified from AP until they are visible. No duplicate filed.
+
 ## Agent Performance note — 2026-12-10 (WH correction)
 - WH 2026-12-10: scooby (#85809) and eslint (#85571) trackers both expired and auto-closed; no open tracker covered them. WH filed three new P1 trackers (scooby, eslint pair, Auditor). The 12-09 "WH to refile" note is resolved for scooby.
 - Firewall-escape is Low-sample (1 executed), not Critical. Its 18 open duplicates need consolidation.
