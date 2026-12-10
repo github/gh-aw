@@ -83,7 +83,8 @@ describe("AW-3 overlapping timeline replay (overlap-timelines.json)", () => {
         this_run: { run_number: step.run_number, run_attempt: 1, created_at: step.created_at },
         concurrency_mode: "overlapping",
         max_run_time_minutes: timeline.max_run_time_minutes,
-        mode: "observe",
+        // The synthetic snapshots exercise turn timing with prior save coverage established.
+        reconciled_through: step.run_number - 1,
         default_branch: "main",
         now: step.decided_at,
       });
@@ -109,7 +110,6 @@ describe("buildSummary (contract 2)", () => {
       run: { id: String(100 + num), number: num, attempt: 1 },
       at: `2026-11-0${day}T10:00:00Z`,
       generation: GEN_A,
-      mode: "live",
       scope: "copilot/cost/shared",
       observation: { outcome: ok ? "success" : "failure" },
       pair,
@@ -134,7 +134,7 @@ describe("buildSummary (contract 2)", () => {
     // Same generation with unexplained >= 2 -> denied with unexplained_runs; minimal v2 summary omits share/streak/suspended and emits last_ok.
     const sameGen = buildSummary({
       state,
-      run: { workflow: "triage", run: { id: "103", number: 3, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/shared" },
+      run: { workflow: "triage", run: { id: "103", number: 3, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_A, scope: "copilot/cost/shared" },
       level: "auto",
       explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
     });
@@ -154,7 +154,7 @@ describe("buildSummary (contract 2)", () => {
     // while preserving active unexplained charges across workflow edits.
     const newerGen = buildSummary({
       state,
-      run: { workflow: "triage", run: { id: "103", number: 3, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_B, mode: "live", scope: "copilot/cost/shared" },
+      run: { workflow: "triage", run: { id: "103", number: 3, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_B, scope: "copilot/cost/shared" },
       level: "balanced",
       explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
     });
@@ -166,7 +166,7 @@ describe("buildSummary (contract 2)", () => {
     // Newer generation with fewer than 2 active charges allows exploration.
     const newerGenClean = buildSummary({
       state: { ...state, unexplained: 1, unexplained_window: { runs: [1, 2], charged: [2] } },
-      run: { workflow: "triage", run: { id: "103", number: 3, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_B, mode: "live", scope: "copilot/cost/shared" },
+      run: { workflow: "triage", run: { id: "103", number: 3, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_B, scope: "copilot/cost/shared" },
       level: "balanced",
       explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
     });
@@ -177,7 +177,7 @@ describe("buildSummary (contract 2)", () => {
     state.generation = { hash: GEN_B, since_run: 5 };
     const olderGen = buildSummary({
       state,
-      run: { workflow: "triage", run: { id: "104", number: 4, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/shared" },
+      run: { workflow: "triage", run: { id: "104", number: 4, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_A, scope: "copilot/cost/shared" },
       level: "balanced",
       explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
     });
@@ -190,7 +190,7 @@ describe("buildSummary (contract 2)", () => {
     const MODEL_I = "github-copilot/model-i@high";
     const MODEL_B = "github-copilot/model-b@high";
     const MODEL_C = "github-copilot/model-c@high";
-    const nextRun = { workflow: vector.run.workflow, run: vector.run.run, at: vector.run.at, generation: vector.run.generation, mode: vector.run.mode, scope: vector.run.scope };
+    const nextRun = { workflow: vector.run.workflow, run: vector.run.run, at: vector.run.at, generation: vector.run.generation, scope: vector.run.scope };
 
     const preRunSummary = buildSummary({
       state: vector.state,
@@ -261,7 +261,7 @@ describe("buildSummary (contract 2)", () => {
     state.scopes["copilot/cost/shared"] = { incumbent: "github-copilot/incumbent@high", seq: 41, pairs };
     const summary = buildSummary({
       state,
-      run: { workflow: "triage", run: { id: "50", number: 50, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/shared" },
+      run: { workflow: "triage", run: { id: "50", number: 50, attempt: 1 }, at: "2026-11-03T10:00:00Z", generation: GEN_A, scope: "copilot/cost/shared" },
       level: "balanced",
     });
     expect(summary.pairs.length).toBeLessThanOrEqual(32);
@@ -293,42 +293,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     GH_AW_ROUTING_SUMMARY_FILE: summaryFile,
     GITHUB_RUN_ATTEMPT: "1",
     GITHUB_WORKFLOW_REF: "octo/repo/.github/workflows/triage.lock.yml@refs/heads/main",
-  });
-
-  it("skips listing calls on queued observe runs and exports a verified absent summary path when state is missing", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-prep-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
-    fs.writeFileSync(summaryFile, "stale");
-    const { outputs, exported } = stubCore();
-    const listWorkflowRuns = vi.fn();
-    const githubClient = {
-      rest: {
-        repos: { getContent: vi.fn().mockRejectedValue({ status: 404 }) },
-        actions: { listWorkflowRuns },
-      },
-    };
-    await main({
-      github: githubClient,
-      context: { repo: { owner: "octo", repo: "repo" }, runId: 500, runNumber: 12, payload: { repository: { default_branch: "main" } } },
-      env: { ...baseEnv(summaryFile), GH_AW_ROUTING_MODE: "observe" },
-      now: () => new Date("2026-11-27T10:01:00Z"),
-    });
-    expect(listWorkflowRuns).not.toHaveBeenCalled();
-    expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(outputs).toEqual({
-      adaptive_routing_explore_allowed: "false",
-      adaptive_routing_explore_reason: "observe",
-      adaptive_routing_summary_file: outputs.adaptive_routing_summary_file,
-      adaptive_routing_trusted: "true",
-      routing_learning_explore_allowed: "false",
-      routing_learning_explore_reason: "observe",
-      routing_learning_summary_file: outputs.adaptive_routing_summary_file,
-      routing_learning_trusted: "true",
-    });
-    expect(outputs.adaptive_routing_summary_file).toBeTruthy();
-    expect(fs.existsSync(outputs.adaptive_routing_summary_file)).toBe(false);
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "observe", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "observe" });
-    fs.rmSync(tmp, { recursive: true, force: true });
   });
 
   it("writes a live summary and trusted outputs without a mode variable when history is verified", async () => {
@@ -388,7 +352,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       env: baseEnv(summaryFile),
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
-    expect(outputs).toMatchObject({
+    expect(outputs).toEqual({
       adaptive_routing_explore_allowed: "true",
       adaptive_routing_explore_reason: "clear",
       adaptive_routing_summary_file: outputs.adaptive_routing_summary_file,
@@ -491,7 +455,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       runId: "1000",
       runNumber: 250,
       attempt: 1,
-      mode: "live",
       concurrencyMode: "queued",
       maxRunTimeMinutes: 120,
       nowIso: "2026-11-27T10:01:00Z",
@@ -503,7 +466,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       this_run: fetched.thisRun,
       concurrency_mode: "queued",
       max_run_time_minutes: 120,
-      mode: "live",
       last_run: null,
       reconciled_through: null,
       now: "2026-11-27T10:01:00Z",
@@ -579,7 +541,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
   it("withholds exploration on reset-fenced runs, malformed unresolved_runs: null, and active re-runs over completed attempt 1", () => {
     const fenced = buildSummary({
       state: { ...emptyState("triage"), reset_after_run: 10, generation: { hash: GEN_A, since_run: 1 } },
-      run: { workflow: "triage", run: { id: "110", number: 10, attempt: 1 }, at: "2026-11-27T10:01:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/shared" },
+      run: { workflow: "triage", run: { id: "110", number: 10, attempt: 1 }, at: "2026-11-27T10:01:00Z", generation: GEN_A, scope: "copilot/cost/shared" },
       level: "balanced",
       explore: { allowed: true, reason: "clear", mode: "queued", turn: true, in_flight: 0 },
     });
@@ -595,7 +557,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       this_run: { run_number: 11, run_attempt: 1, created_at: "2026-11-27T10:00:00Z" },
       concurrency_mode: "queued",
       max_run_time_minutes: 60,
-      mode: "live",
       last_run: 10,
       reconciled_through: 10,
       unresolved_runs: null,
@@ -618,7 +579,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       this_run: { run_number: 11, run_attempt: 1, created_at: "2026-11-27T10:15:00Z" },
       concurrency_mode: "overlapping",
       max_run_time_minutes: 60,
-      mode: "live",
       last_run: 10,
       reconciled_through: 10,
       now: "2026-11-27T10:16:00Z",
@@ -761,7 +721,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       runId: "2000",
       runNumber: 200,
       attempt: 1,
-      mode: "live",
       concurrencyMode: "queued",
       maxRunTimeMinutes: 60,
       nowIso: "2026-11-27T10:01:00Z",
@@ -779,7 +738,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         attempt: 1,
         env: { HOME: home, GITHUB_WORKSPACE: "/workspace" },
       });
-      expect(relocated).toBe(path.join(home, ".gh-aw-routing-learning", "triage-99-1.json"));
+      expect(relocated).toBe(path.join(home, ".gh-aw-adaptive-routing", "triage-99-1.json"));
     }
     const blocked = resolveSafeSummaryFile("/tmp/runner/awf-adaptive-routing-summary.json", {
       workflow: "triage",
@@ -885,26 +844,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       adaptive_routing_trusted: "false",
     });
 
-    // 3. Trusted PR in observe mode on a brand-new history grants trust while keeping explore_allowed=false.
-    const observe = await runPreparePR({
-      runNumber: 13,
-      envOverrides: { GH_AW_ROUTING_MODE: "observe" },
-      github: {
-        rest: {
-          repos: {
-            get: vi.fn().mockResolvedValue({ data: { default_branch: "main" } }),
-            getContent: vi.fn().mockImplementation(({ path: p }) => {
-              if (p === ".github/workflows/triage.lock.yml") return Promise.resolve({ data: { type: "file", sha: blobSha } });
-              return Promise.reject({ status: 404 });
-            }),
-          },
-          actions: {},
-        },
-      },
-    });
-    expect(observe.outputs).toMatchObject({ adaptive_routing_trusted: "true", adaptive_routing_explore_allowed: "false", adaptive_routing_explore_reason: "observe" });
-
-    // 4. Trusted PR in live mode with verified history writes summary and grants both trust and exploration.
+    // 3. A trusted PR with verified history writes a summary and can explore.
     const state = { ...emptyState("triage"), generation: { hash: GEN_A, since_run: 1 }, last_run: 10, reconciled_through: 10, unresolved_runs: [] };
     const live = await runPreparePR({
       github: {
@@ -1012,15 +952,14 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         };
       });
 
-    // 1. Healthy runs (queued live, overlapping live, overlapping observe) and active page-1 re-runs
-    //    with failed attempt 1 (queued live, overlapping live) all make 1 unfiltered call and 0 status calls.
+    // 1. Healthy runs and active page-1 re-runs with a failed attempt 1 make one unfiltered call
+    //    and no status calls in either concurrency mode.
     const failedRerun299 = { id: 1299, run_number: 299, run_attempt: 2, event: "issues", head_branch: "main", status: "queued", conclusion: null, created_at: "2026-11-30T00:35:00Z" };
     const cases = [
-      { concurrencyMode: "queued", mode: "live", override299: null, expectDecision: { allowed: true, turn: true, in_flight: 0, reason: "clear" } },
-      { concurrencyMode: "overlapping", mode: "live", override299: null, expectDecision: { allowed: true, turn: true, in_flight: 0, reason: "clear" } },
-      { concurrencyMode: "overlapping", mode: "observe", override299: null, expectDecision: { allowed: false, turn: true, in_flight: 0, reason: "observe" } },
-      { concurrencyMode: "queued", mode: "live", override299: failedRerun299, expectDecision: { allowed: false, reason: "earlier_run_unsaved" } },
-      { concurrencyMode: "overlapping", mode: "live", override299: failedRerun299, expectDecision: { allowed: false, reason: "earlier_run_unsaved" } },
+      { concurrencyMode: "queued", override299: null, expectDecision: { allowed: true, turn: true, in_flight: 0, reason: "clear" } },
+      { concurrencyMode: "overlapping", override299: null, expectDecision: { allowed: true, turn: true, in_flight: 0, reason: "clear" } },
+      { concurrencyMode: "queued", override299: failedRerun299, expectDecision: { allowed: false, reason: "earlier_run_unsaved" } },
+      { concurrencyMode: "overlapping", override299: failedRerun299, expectDecision: { allowed: false, reason: "earlier_run_unsaved" } },
     ];
     for (const tc of cases) {
       const listWorkflowRuns = vi.fn().mockResolvedValue({ data: { total_count: 5139, workflow_runs: makePage1(tc.override299) } });
@@ -1034,7 +973,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         runId: "1300",
         runNumber: 300,
         attempt: 1,
-        mode: tc.mode,
         concurrencyMode: tc.concurrencyMode,
         maxRunTimeMinutes: 30,
         nowIso,
@@ -1048,7 +986,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         this_run: fetched.thisRun,
         concurrency_mode: tc.concurrencyMode,
         max_run_time_minutes: 30,
-        mode: tc.mode,
         last_run: state.last_run,
         default_branch: "main",
         now: nowIso,
@@ -1104,7 +1041,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         runId: "2300",
         runNumber: 300,
         attempt: 1,
-        mode: "live",
         concurrencyMode: "overlapping",
         maxRunTimeMinutes: 30,
         nowIso: boundaryNow,
@@ -1117,7 +1053,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
           this_run: fetched.thisRun,
           concurrency_mode: "overlapping",
           max_run_time_minutes: 30,
-          mode: "live",
           last_run: 299,
           default_branch: "main",
           now: boundaryNow,
@@ -1150,7 +1085,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
       concurrency_mode: "overlapping",
       max_run_time_minutes: 30,
-      mode: "live",
       last_run: 5138,
       reconciled_through: 5138,
       default_branch: "main",
@@ -1174,7 +1108,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
         concurrency_mode: "queued",
         max_run_time_minutes: 30,
-        mode: "live",
         last_run: 5138,
         reconciled_through: 5138,
         default_branch: "main",
@@ -1198,7 +1131,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
       concurrency_mode: "overlapping",
       max_run_time_minutes: 30,
-      mode: "live",
       last_run: 5138,
       reconciled_through: 5138,
       default_branch: "main",
@@ -1223,7 +1155,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       this_run: { run_number: 5139, run_attempt: 1, created_at: "2026-11-30T00:50:26Z" },
       concurrency_mode: "overlapping",
       max_run_time_minutes: 30,
-      mode: "live",
       last_run: 5138,
       reconciled_through: 5138,
       default_branch: "main",
@@ -1273,7 +1204,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it.each(["live", "observe"])("fails closed with state_unreadable and reset guidance in 1 REST call on a non-v3 branch (%s mode)", async mode => {
+  it("fails closed with state_unreadable and inspect/update guidance in 1 REST call on a non-v3 branch", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-legacy-v2-"));
     const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     fs.writeFileSync(summaryFile, "stale-summary");
@@ -1283,7 +1214,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     await main({
       github: { rest: { repos: { getContent }, actions: { listWorkflowRuns } } },
       context: { repo: { owner: "octo", repo: "repo" }, runId: 5102, runNumber: 102, payload: { repository: { default_branch: "main" } } },
-      env: { ...baseEnv(summaryFile), GH_AW_ROUTING_MODE: mode },
+      env: baseEnv(summaryFile),
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
     expect(getContent).toHaveBeenCalledTimes(1);
@@ -1292,11 +1223,10 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(outputs.adaptive_routing_explore_reason).toBe("state_unreadable");
     expect(outputs.adaptive_routing_summary_file).toBeTruthy();
     expect(fs.existsSync(outputs.adaptive_routing_summary_file)).toBe(false);
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: mode, GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "state_unreadable" });
+    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "state_unreadable" });
     expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(warnings).toEqual([
-      expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw. Before resetting, drain all active and queued runs using the old format"),
-    ]);
+    expect(warnings).toEqual([expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; inspect the routing history branch or update gh aw")]);
+    expect(warnings[0]).not.toContain("gh aw routing reset");
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -1310,7 +1240,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     };
     const denied = buildSummary({
       state: bootstrapped,
-      run: { workflow: "triage", run: { id: "9099", number: 99, attempt: 1 }, at: "2026-11-27T10:01:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/shared" },
+      run: { workflow: "triage", run: { id: "9099", number: 99, attempt: 1 }, at: "2026-11-27T10:01:00Z", generation: GEN_A, scope: "copilot/cost/shared" },
       level: "balanced",
       explore: { allowed: true, reason: "clear", mode: "overlapping", turn: true, in_flight: 0 },
     });
@@ -1320,7 +1250,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     // When #99 is explicitly tracked in unresolved_runs, it remains eligible to explore.
     const tracked = buildSummary({
       state: { ...bootstrapped, unresolved_runs: [99] },
-      run: { workflow: "triage", run: { id: "9099", number: 99, attempt: 1 }, at: "2026-11-27T10:01:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/shared" },
+      run: { workflow: "triage", run: { id: "9099", number: 99, attempt: 1 }, at: "2026-11-27T10:01:00Z", generation: GEN_A, scope: "copilot/cost/shared" },
       level: "balanced",
       explore: { allowed: true, reason: "clear", mode: "overlapping", turn: true, in_flight: 0 },
     });
@@ -1393,7 +1323,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         this_run: { run_number: 47, run_attempt: 1, created_at: "2026-11-27T10:16:00Z" },
         concurrency_mode: cm,
         max_run_time_minutes: 30,
-        mode: "live",
         last_run: 45,
         default_branch: "main",
         now: "2026-11-27T10:16:30Z",
@@ -1462,7 +1391,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       runId: "3200",
       runNumber: 200,
       attempt: 1,
-      mode: "live",
       concurrencyMode: "overlapping",
       maxRunTimeMinutes: 30,
       nowIso: "2026-11-27T10:01:00Z",
@@ -1474,7 +1402,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       this_run: page2Failed.thisRun,
       concurrency_mode: "overlapping",
       max_run_time_minutes: 30,
-      mode: "live",
       last_run: 15,
       default_branch: "main",
       now: "2026-11-27T10:01:00Z",
@@ -1515,7 +1442,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         runId: "4012",
         runNumber: 12,
         attempt: 1,
-        mode: "live",
         concurrencyMode: "queued",
         maxRunTimeMinutes: 30,
         nowIso: "2026-11-27T10:01:00Z",
@@ -1526,7 +1452,6 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         this_run: fetched.thisRun,
         concurrency_mode: "queued",
         max_run_time_minutes: 30,
-        mode: "live",
         last_run: 10,
         default_branch: "main",
         now: "2026-11-27T10:01:00Z",
@@ -1539,7 +1464,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     }
   });
 
-  it("validates unexplained_window invariants and tally agreement on persisted state and resumes exploration once unexplained drops below 2", () => {
+  it("validates unexplained_window invariants and tally agreement, fails closed on retired unverified keys, and resumes exploration once unexplained drops below 2", () => {
     const valid = {
       ...emptyState("triage"),
       generation: { hash: GEN_A, since_run: 1 },
@@ -1552,7 +1477,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         charged: [31],
       },
     };
-    const validWithUnverified = {
+    const retiredUnverified = {
       ...emptyState("triage"),
       generation: { hash: GEN_A, since_run: 1 },
       last_run: 55,
@@ -1566,14 +1491,15 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       },
     };
     expect(isValidPersistedState(valid, "triage")).toBe(true);
-    expect(isValidPersistedState(validWithUnverified, "triage")).toBe(true);
-    expect(isValidPersistedState({ ...validWithUnverified, unexplained_window: undefined }, "triage")).toBe(true);
+    expect(isValidPersistedState({ ...valid, unexplained_window: undefined }, "triage")).toBe(true);
     expect(isValidPersistedState({ ...valid, unexplained: 2 }, "triage")).toBe(true);
     expect(isValidPersistedState({ ...valid, unexplained_window: { runs: "bad", charged: [] } }, "triage")).toBe(false);
     // Tally mismatch: charged has 2 runs while unexplained claims 0.
     expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).toBe(false);
-    // Overlapping unverified and runs.
-    expect(isValidPersistedState({ ...valid, unexplained: 2, unexplained_window: { runs: [10, 11], charged: [10], unverified: [11] } }, "triage")).toBe(false);
+    // Retired unexplained_window.unverified key fails closed (non-empty, empty, or null).
+    expect(isValidPersistedState(retiredUnverified, "triage")).toBe(false);
+    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: [] } }, "triage")).toBe(false);
+    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: null } }, "triage")).toBe(false);
     // Charged entry not in runs.
     expect(isValidPersistedState({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).toBe(false);
     // Exceeds 50-run window bound.
@@ -1581,40 +1507,25 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
 
     const resumed = buildSummary({
       state: valid,
-      run: { workflow: "triage", run: { id: "5200", number: 52, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/balanced" },
+      run: { workflow: "triage", run: { id: "5200", number: 52, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" },
       level: "balanced",
     });
     expect(resumed.explore).toMatchObject({ allowed: true, reason: "clear" });
 
-    // Legacy v3 state with `unverified` entries normalizes identically to applyRun:
-    // 1. When both charges survive inside the newest 50 runs, exploration stays paused.
-    const pausedLegacy = buildSummary({
-      state: validWithUnverified,
-      run: { workflow: "triage", run: { id: "5600", number: 56, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/balanced" },
+    // A stale top-level unexplained tally does not keep exploration paused when the window holds < 2 charges.
+    const resumedFromStaleTally = buildSummary({
+      state: { ...valid, unexplained: 2 },
+      run: { workflow: "triage", run: { id: "5201", number: 52, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" },
       level: "balanced",
     });
-    expect(pausedLegacy.explore).toMatchObject({ allowed: false, reason: "unexplained_runs" });
+    expect(resumedFromStaleTally.explore).toMatchObject({ allowed: true, reason: "clear" });
 
-    // 2. When merging `unverified` into a full 50-run window displaces the oldest charge, only 1 charge survives.
-    const displacedLegacy = {
-      ...emptyState("triage"),
-      generation: { hash: GEN_A, since_run: 1 },
-      last_run: 52,
-      reconciled_through: 52,
-      unresolved_runs: [],
-      unexplained: 2,
-      unexplained_window: {
-        runs: Array.from({ length: 50 }, (_, i) => 2 + i),
-        charged: [2],
-        unverified: [52],
-      },
-    };
-    expect(isValidPersistedState(displacedLegacy, "triage")).toBe(true);
-    const normalizedSummary = buildSummary({
-      state: displacedLegacy,
-      run: { workflow: "triage", run: { id: "5300", number: 53, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, mode: "live", scope: "copilot/cost/balanced" },
-      level: "balanced",
-    });
-    expect(normalizedSummary.explore).toMatchObject({ allowed: true, reason: "clear" });
+    expect(() =>
+      buildSummary({
+        state: retiredUnverified,
+        run: { workflow: "triage", run: { id: "5600", number: 56, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" },
+        level: "balanced",
+      })
+    ).toThrow(/retired unexplained_window\.unverified/);
   });
 });

@@ -32,14 +32,13 @@ func TestDryRunCreditLimits(t *testing.T) {
 			if tc.daily != "" {
 				daily = &tc.daily
 			}
-			parsedDaily := TemplatableInt32(tc.daily)
 			data := &WorkflowData{
 				MaxDailyAICredits: daily, MaxDailyAICreditsExplicit: tc.explicit,
 				MaxDailyAICBackend: "repo-memory", MaxDailyAICContinueOnError: true,
 				MaxDailyAICreditsGitHubApp: &GitHubAppConfig{AppID: "daily-only"},
 				EngineConfig:               &EngineConfig{MaxAICredits: tc.perRun},
 				RawFrontmatter:             map[string]any{maxDailyAICreditsField: tc.daily},
-				ParsedFrontmatter:          &FrontmatterConfig{MaxDailyAICredits: &parsedDaily},
+				ParsedFrontmatter:          &FrontmatterConfig{},
 			}
 			if tc.expression != "" {
 				data.RawFrontmatter["max-ai-credits"] = tc.expression
@@ -53,7 +52,6 @@ func TestDryRunCreditLimits(t *testing.T) {
 			assert.Nil(t, result.MaxDailyAICreditsGitHubApp)
 			assert.False(t, result.MaxDailyAICContinueOnError)
 			assert.NotContains(t, result.RawFrontmatter, maxDailyAICreditsField)
-			assert.Nil(t, result.ParsedFrontmatter.MaxDailyAICredits)
 			assert.False(t, hasMaxDailyAICGuardrail(result))
 			assert.Equal(t, tc.expected, result.EngineConfig.MaxAICredits)
 			env := make(map[string]string)
@@ -66,7 +64,7 @@ func TestDryRunCreditLimits(t *testing.T) {
 			assert.Same(t, daily, data.MaxDailyAICredits)
 			assert.Equal(t, tc.perRun, data.EngineConfig.MaxAICredits)
 			assert.Contains(t, data.RawFrontmatter, maxDailyAICreditsField)
-			assert.Same(t, &parsedDaily, data.ParsedFrontmatter.MaxDailyAICredits)
+			assert.Nil(t, data.ParsedFrontmatter.MaxAICredits)
 			assert.NotNil(t, data.MaxDailyAICreditsGitHubApp)
 			compiler.SetDryRun(false)
 			assert.Same(t, data, compiler.dryRunWorkflowData(data))

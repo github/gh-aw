@@ -282,9 +282,10 @@ func buildMCPGatewayConfig(workflowData *WorkflowData) *MCPGatewayRuntimeConfig 
 			config.AgentPolicies["${AWF_ENCLAVE_GITHUB_MCP_AGENT_ID}"] = enclaveGitHubMCPAgentPolicy(workflowData)
 		}
 		if primaryGitHubEnabled {
+			tools, _ := collectGitHubMCPManifestTools(workflowData.Tools["github"])
 			config.AgentPolicies["${MCP_GATEWAY_AGENT_ID}"] = MCPGatewayAgentPolicy{
 				Servers: primaryServers,
-				Tools:   map[string][]string{"github": collectGitHubMCPManifestTools(workflowData.Tools["github"])},
+				Tools:   map[string][]string{"github": tools},
 			}
 		}
 		// Dynamic repository delegation is bootstrapped entirely through the five

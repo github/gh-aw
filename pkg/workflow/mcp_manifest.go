@@ -30,7 +30,7 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 		}
 		serversByName[name] = GHAWManifestMCPServer{
 			Name:  name,
-			Tools: normalizeManifestToolNames(tools),
+			Tools: tools,
 		}
 	}
 
@@ -53,7 +53,8 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 			// share, not an MCP server entry in generated engine configs.
 			continue
 		case "github":
-			add("github", collectGitHubMCPManifestTools(data.Tools["github"]))
+			tools, source := collectGitHubMCPManifestTools(data.Tools["github"])
+			serversByName[toolName] = GHAWManifestMCPServer{Name: toolName, Tools: tools, ToolsSource: source}
 		case "agentic-workflows":
 			add(constants.AgenticWorkflowsMCPServerID.String(), []string{"*"})
 		case "safe-outputs":
@@ -80,15 +81,20 @@ func collectMCPServersForManifest(data *WorkflowData) []GHAWManifestMCPServer {
 	names := sliceutil.SortedKeys(serversByName)
 	servers := make([]GHAWManifestMCPServer, 0, len(names))
 	for _, name := range names {
-		servers = append(servers, serversByName[name])
+		server := serversByName[name]
+		server.Tools = normalizeManifestToolNames(server.Tools)
+		if len(server.Tools) == 0 {
+			server.ToolsSource = ""
+		}
+		servers = append(servers, server)
 	}
 	return servers
 }
 
-func collectGitHubMCPManifestTools(toolValue any) []string {
+func collectGitHubMCPManifestTools(toolValue any) ([]string, string) {
 	githubConfig := parseGitHubTool(toolValue)
 	if githubConfig != nil && len(githubConfig.Allowed) > 0 {
-		return githubConfig.Allowed.ToStringSlice()
+		return githubConfig.Allowed.ToStringSlice(), "allowed"
 	}
 
 	githubTool, ok := toolValue.(map[string]any)
@@ -106,7 +112,7 @@ func collectGitHubMCPManifestTools(toolValue any) []string {
 	}
 	toolToToolset, err := getGitHubToolToToolsetMap()
 	if err != nil {
-		return nil
+		return nil, ""
 	}
 
 	tools := make([]string, 0, len(defaultTools))
@@ -117,7 +123,7 @@ func collectGitHubMCPManifestTools(toolValue any) []string {
 			}
 		}
 	}
-	return tools
+	return tools, "toolsets-snapshot"
 }
 
 func collectGenericMCPManifestTools(toolConfig map[string]any) []string {
