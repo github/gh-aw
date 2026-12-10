@@ -1368,16 +1368,15 @@ test("publishes synthetic examples without profile assets or private source refe
   }
   // index.html loads runtime.js, captions.js, then deck.js; check all, in load order.
   const source = (await Promise.all(["runtime.js", "captions.js", "deck.js"].map(async file => (await request.get(`/gh-aw/cracktro/${file}`)).text()))).join("\n");
-  const GO_FAN_PR = "https://github.com/github/gh-aw/pull/42945";
+  const GO_FAN_REPO = "https://github.com/github/gh-aw";
   // Show evidence panels link their bundled excerpts to the exact lines of public gh-aw files at a full commit SHA, in code view:
   // workflows (including shared imports and lock files), .github/aw and .github/agents instructions, and docs pages;
   // generated-item excerpts link the gh-aw issue, pull request, comment, review comment or discussion whose body they quote.
   const EVIDENCE_LINK =
     /https:\/\/github\.com\/github\/gh-aw\/(?:blob\/[0-9a-f]{40}\/(?:\.github\/(?:workflows|aw|agents)|docs\/src\/content\/docs)\/[\w./-]+\.(?:md|mdx|ya?ml)\?plain=1#L\d+-L\d+|issues\/\d+(?:#issuecomment-\d+)?|pull\/\d+(?:#(?:issuecomment-|discussion_r)\d+)?|discussions\/\d+(?:#discussioncomment-\d+)?)/g;
-  // The Go Fan example link is slide text, not evidence, though it has the shape of a pull request link.
-  expect((source.match(EVIDENCE_LINK) ?? []).filter(href => href !== GO_FAN_PR)).toEqual(EVIDENCE_PERMALINKS.flatMap(([, , href, src]) => (src ? [href, src] : [href])));
-  const unpinned = source.replace(EVIDENCE_LINK, href => (href === GO_FAN_PR ? href : ""));
-  expect(unpinned.replaceAll(GO_FAN_PR, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
+  expect(source.match(EVIDENCE_LINK) ?? []).toEqual(EVIDENCE_PERMALINKS.flatMap(([, , href, src]) => (src ? [href, src] : [href])));
+  const unpinned = source.replace(EVIDENCE_LINK, "");
+  expect(unpinned.replaceAll(GO_FAN_REPO, "").match(/\bwho:\s|(?<![.\w])github(?:next)?\/(?!squad\b)[\w.-]+|\b[a-f0-9]{40}\b/i)).toBeNull();
   for (const ref of source.match(/assets\/avatars\/[^"'`\s)]*/g) ?? []) expect(ref).toMatch(allowedAvatar);
   // Bring your own key shows a fictitious vendor-neutral router as a literal COPILOT_PROVIDER_BASE_URL (code text, not a link).
   const BYOK_ENDPOINT = "https://myrouter.example.com/v1";
@@ -1387,7 +1386,7 @@ test("publishes synthetic examples without profile assets or private source refe
     "https://github.github.com/gh-aw/introduction/overview/",
     "https://api.github.com/repositories/",
     BYOK_ENDPOINT,
-    GO_FAN_PR,
+    GO_FAN_REPO,
     "https://github.com/chrizbo/agentics-beyond-code",
   ]);
 
@@ -1990,9 +1989,38 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   await page.goto("/gh-aw/cracktro/#finale&tour=overview");
   await expect(page.locator(".cr-tourp")).toContainText("Overview");
   await expect(page.locator(".cr-tourp-n")).toHaveText(/^(\d+)\/\1$/);
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows&tour=executive");
+  await expect(page.locator(".cr-tourp")).toContainText("Executive briefing");
+  await expect(page.locator(".cr-tourp-n")).toHaveText("1/11");
+  const dots = page.locator(".cr-dots");
+  for (const heading of ["CI/CD meets Continuous AI", "Build The Factory That Works For You", "Stop manually translating intent into code.", "Go Fan", "Hyperscale Agentics"]) {
+    await expect(dots.getByRole("button", { name: at(slideNo(heading)), exact: true })).toBeVisible();
+  }
+  for (const heading of [
+    "Enterprise",
+    "Agentic jobs answer to the same rules as any other job",
+    "Every job runs on your runners, and the compiler enforces it",
+    "Every gate must agree before an agent's request becomes a write",
+    "AW factory",
+    "GıtHub Agentic Workflows",
+  ]) {
+    await expect(dots.getByRole("button", { name: at(slideNo(heading)), exact: true })).toHaveCount(0);
+  }
   await page.keyboard.press("g");
-  await expect(page.getByRole("group", { name: "Tours" }).getByRole("button")).toHaveCount(7);
+  const tours = page.getByRole("group", { name: "Tours" });
+  await expect(tours.getByRole("button")).toHaveCount(8);
+  await expect(tours.getByRole("button", { name: /^Executive briefing/ })).toBeVisible();
   expect(warnings.filter(w => w.startsWith("CracktroDeck: tour "))).toEqual([]);
+});
+
+test("links each Go Fan example to the review issue and merged fix", async ({ page }) => {
+  await page.goto("/gh-aw/cracktro/?motion=0#go-fan&tour=executive");
+  const rows = page.locator(".gf-row");
+  await expect(rows).toHaveCount(5);
+  for (const row of await rows.all()) {
+    await expect(row.getByRole("link", { name: /review issue/ })).toHaveAttribute("href", /^https:\/\/github\.com\/github\/gh-aw\/issues\/\d+$/);
+    await expect(row.getByRole("link", { name: /merged pull request/ })).toHaveAttribute("href", /^https:\/\/github\.com\/github\/gh-aw\/pull\/\d+$/);
+  }
 });
 
 test("cycles every deck skin with T and loads one from a link", async ({ page }) => {

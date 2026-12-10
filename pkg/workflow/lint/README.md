@@ -43,7 +43,9 @@ constructors:
 | Prompt file access | `FileAccessRule` (specified in [`specs/file-access-lint-spec.md`](../../../specs/file-access-lint-spec.md)) |
 
 `ASTTargets` selects the authored AW AST (`AWAST`), native Actions AST
-(`ActionsAST`), or both for a rule. `Severity` is a string type with `Error` and
+(`ActionsAST`), or both for a rule. `ASTTargets.String` returns `aw` for AW,
+`actions,aw` for both, and `actions` for all other values.
+`Severity` is a string type with `Error` and
 `Warning` values. `CheckGatewayDispatchLiterals`
 is the direct check used by the corresponding built-in rule.
 

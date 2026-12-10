@@ -96,7 +96,7 @@ func TestEvalsDecisionsRoutingJudgeSharesConfiguration(t *testing.T) {
 			assert.NotContains(t, before, "Ask the routing judge")
 			assert.NotContains(t, before, "needs.agent.result")
 
-			data.RoutingLearningMode = routingLearningObserve
+			data.AdaptiveRouting = true
 			data.FrontmatterHash, data.RoutingFrontmatterHash, data.BodyHash = strings.Repeat("a", 64), strings.Repeat("c", 64), strings.Repeat("b", 64)
 			var steps []struct {
 				Name string            `yaml:"name"`

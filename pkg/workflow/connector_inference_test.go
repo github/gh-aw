@@ -170,12 +170,12 @@ func TestConnectorInferenceRejectsInvalidSelection(t *testing.T) {
 
 func TestConnectorInferenceAllowsLearningOptOut(t *testing.T) {
 	compiler, path := prepareConnectorScenario(t, azureAIGatewayScenario, false, func(f, _ map[string]any) {
-		f["model-routing"] = map[string]any{"learning": false}
+		f["model-routing"] = map[string]any{"adaptive": false}
 	})
 	data, err := compiler.ParseWorkflowFile(path)
 	require.NoError(t, err)
 	require.Equal(t, "gpt-5.2", data.Model)
-	require.Empty(t, data.RoutingLearningMode)
+	require.False(t, data.AdaptiveRouting)
 }
 
 func TestConnectorInferenceAutoAllowsSelectedProfileHosts(t *testing.T) {

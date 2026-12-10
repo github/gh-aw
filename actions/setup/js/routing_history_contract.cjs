@@ -29,8 +29,11 @@ const isRoutingMode = mode => mode === "observe" || mode === "live";
 /** @param {unknown} value */
 const isGenerationHash = value => typeof value === "string" && GENERATION_HASH.test(value);
 
-/** @param {Record<string, string | undefined>} env */
-function readRoutingIdentity(env) {
+/**
+ * @param {Record<string, string | undefined>} env
+ * @param {"live"} [modeOverride]
+ */
+function readRoutingIdentity(env, modeOverride) {
   const workflow = env.GH_AW_ROUTING_WORKFLOW || "";
   if (!WORKFLOW_ID.test(workflow) || workflow.length > 100 || workflow.endsWith(".lock")) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_WORKFLOW is not a workflow ID: ${JSON.stringify(workflow)}`);
@@ -39,7 +42,8 @@ function readRoutingIdentity(env) {
   if (!isGenerationHash(generation)) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_GENERATION is not a workflow definition hash`);
   }
-  const mode = env.GH_AW_ROUTING_MODE || "";
+  // Only pre-cutover lockfiles rely on the environment to select observe mode.
+  const mode = modeOverride ?? env.GH_AW_ROUTING_MODE ?? "live";
   if (!isRoutingMode(mode)) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_MODE must be observe or live, not ${JSON.stringify(mode)}`);
   }

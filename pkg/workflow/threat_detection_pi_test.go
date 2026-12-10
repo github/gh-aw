@@ -14,11 +14,40 @@ func TestPiDetectionEngineSelection(t *testing.T) {
 	data := &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI},
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
-	require.Equal(t, "codex", compiler.getThreatDetectionEngineID(data), "automatic selection is unchanged")
+	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data), "bundled detection inherits the main engine")
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI}
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data))
 	data.Features = map[string]any{"gh-aw-detection": false}
 	require.Equal(t, "copilot", compiler.getThreatDetectionEngineID(data), "legacy inline detection is unchanged")
+}
+
+func TestPiDetectionNestedOverrideNormalization(t *testing.T) {
+	source := `---
+on: push
+engine:
+  id: pi
+  version: "2.0.0"
+safe-outputs:
+  noop:
+  threat-detection:
+    engine:
+      pi:
+        version: "1.2.3"
+        config: '{"model":{"api":"openai-completions"}}'
+---
+Inspect the repository.
+`
+	data, err := NewCompiler().ParseWorkflowString(source, "pi-detection.md")
+	require.NoError(t, err)
+	data.Features = map[string]any{"gh-aw-detection": true}
+	detection := data.SafeOutputs.ThreatDetection
+	require.Equal(t, "pi", detection.EngineConfig.ID)
+	require.Contains(t, detection.engineFields, "version")
+	require.NotContains(t, detection.engineFields, "pi")
+
+	config := resolveExternalDetectorEngineConfig(data, "pi")
+	require.Equal(t, "1.2.3", config.Version)
+	require.JSONEq(t, `{"model":{"api":"openai-completions"}}`, config.Config)
 }
 
 func TestPiDetectionBYOKCompilation(t *testing.T) {

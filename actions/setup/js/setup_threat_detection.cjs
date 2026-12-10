@@ -248,4 +248,4 @@ async function main() {
   core.info("Threat detection setup completed");
 }
 
-module.exports = { main, stripFrameworkSystemBlock };
+module.exports = { main, stripFrameworkSystemBlock, SYSTEM_BLOCK_REMOVED_MARKER };

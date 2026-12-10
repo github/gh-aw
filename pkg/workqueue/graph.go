@@ -29,6 +29,8 @@ const (
 	SteerMessageBytes = 1024
 	// SteerMessages bounds the steering messages one Work carries.
 	SteerMessages = 8
+	// CancellationMessageBytes bounds one Claim cancellation message in canonical JSON bytes.
+	CancellationMessageBytes = 1024
 )
 
 // GateKey identifies an external dependency gate independently of repository renames.
@@ -283,16 +285,26 @@ func validateContinuationValue(value any) error {
 	return nil
 }
 
-// validateSteerMessage validates one WorkSteer message: nonblank, bounded, never truncated.
-func validateSteerMessage(value any) error {
+// validateMessage validates one bounded protocol message: valid Unicode, nonblank, at most limit canonical bytes, never truncated.
+func validateMessage(value any, limit int, name string) error {
 	message, ok := value.(string)
 	if !ok {
 		return queueError("invalid_unicode", "strings must contain valid Unicode scalar values")
 	}
 	if strings.IndexFunc(message, func(r rune) bool { return !jsSpace(r) }) < 0 {
-		return queueError("request_invalid", "steer message must be nonblank")
+		return queueError("request_invalid", "%s must be nonblank", name)
 	}
-	return boundedBytes(message, SteerMessageBytes, "steer message")
+	return boundedBytes(message, limit, name)
+}
+
+// validateSteerMessage validates one WorkSteer message.
+func validateSteerMessage(value any) error {
+	return validateMessage(value, SteerMessageBytes, "steer message")
+}
+
+// validateCancellationMessage validates one ClaimCancellation message.
+func validateCancellationMessage(value any) error {
+	return validateMessage(value, CancellationMessageBytes, "cancellation message")
 }
 
 // validateSteeringValue is the structural validation of a checkpoint Work `steering`.

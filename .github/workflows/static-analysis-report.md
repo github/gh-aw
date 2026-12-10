@@ -26,7 +26,7 @@ engine:
   # Scheduled runs have no inputs and keep balanced.
   model: ${{ inputs.level || 'router/balanced' }}
 model-routing:
-  learning: observe
+  adaptive: true
 network:
   allowed: [defaults, go]
 tools:

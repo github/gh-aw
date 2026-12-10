@@ -4157,8 +4157,8 @@ engine:
       version: "example-value"
 
       # pip only. Complete hash-locked dependency list, including 'package-name' at the
-      # engine version. The runtime installs binary wheels with pip --require-hashes
-      # into /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
+      # engine version. The runtime installs binary wheels with --require-hashes into
+      # /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
       # version, and exposes the directory to execution as GH_AW_PYTHON_PACKAGES.
       # (optional)
       requirements: []
@@ -4171,6 +4171,13 @@ engine:
 
           # SHA-256 of the wheel to install.
           sha256: "example-value"
+
+      # With hash-locked pip requirements, omit these transitive distributions from
+      # resolution and installation. Requires runtimes.uv with uv 0.13.14 or newer.
+      # Excluded distributions must not appear in requirements.
+      # (optional)
+      exclude-dependencies: []
+        # Array of strings
 
       # (optional)
       step-name: "example-value"
@@ -23690,8 +23697,8 @@ safe-outputs:
           version: "example-value"
 
           # pip only. Complete hash-locked dependency list, including 'package-name' at the
-          # engine version. The runtime installs binary wheels with pip --require-hashes
-          # into /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
+          # engine version. The runtime installs binary wheels with --require-hashes into
+          # /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
           # version, and exposes the directory to execution as GH_AW_PYTHON_PACKAGES.
           # (optional)
           requirements: []
@@ -23704,6 +23711,13 @@ safe-outputs:
 
               # SHA-256 of the wheel to install.
               sha256: "example-value"
+
+          # With hash-locked pip requirements, omit these transitive distributions from
+          # resolution and installation. Requires runtimes.uv with uv 0.13.14 or newer.
+          # Excluded distributions must not appear in requirements.
+          # (optional)
+          exclude-dependencies: []
+            # Array of strings
 
           # (optional)
           step-name: "example-value"
@@ -26577,8 +26591,8 @@ import-schema:
 model: "example-value"
 
 # Set false to disable implicit main-agent routing without pinning a model, or
-# configure the main agent's router shortlist and learning. Learning does not
-# enable model routing.
+# configure the router shortlist and adaptive routing. Adaptive routing does not
+# itself enable model routing.
 # (optional)
 # Accepted formats:
 
@@ -26595,12 +26609,12 @@ model-routing:
   allowed-models: []
     # Array of strings
 
-  # Use observe to record each eligible run's model, effort, outcome and cost
-  # without changing the router's pick, or true to enable live routing learning on
-  # eligible runs. Requires a routed main agent on Copilot, Claude, Codex, or Pi.
-  # Set false to override an import or repository default without disabling routing.
+  # Set true to record outcomes and use the workflow's history to adapt model
+  # selection. Requires a routed main agent on Copilot, Claude, Codex, or Pi and AWF
+  # v0.29.24 or newer with a compatible apiProxy image. Set false to override an
+  # import or repository default without disabling model routing.
   # (optional)
-  learning: "observe"
+  adaptive: true
 
 # Graders over the unified session, including reserved operational-value
 # JavaScript. Fast built-ins run in conclusion; executable custom graders run only

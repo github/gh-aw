@@ -20,7 +20,7 @@ type RoutingHashImport struct {
 }
 
 // ComputeRoutingFrontmatterHash computes a frontmatter hash for adaptive-routing
-// generations, excluding routing-only tier, goal, and learning settings while
+// generations, excluding routing-only tier, goal, and adaptive settings while
 // keeping task-defining configuration, model allow/block lists, and the
 // compiler-resolved import graph (both frontmatter and prompt bodies).
 func ComputeRoutingFrontmatterHash(
@@ -136,7 +136,7 @@ func isExactRouterModelValue(model string) bool {
 	}
 }
 
-// stripRoutingOnlyFrontmatter removes routing-tier, goal, and learning settings
+// stripRoutingOnlyFrontmatter removes routing-tier, goal, and adaptive settings
 // from a cloned frontmatter map without mutating any shared YAML anchor maps.
 // Legacy engine.model-routing keeps its key (as an empty map when goal/mode are
 // stripped) so removing a local block that masks an imported allowed-models list
@@ -147,7 +147,8 @@ func stripRoutingOnlyFrontmatter(fm map[string]any) {
 	}
 	if mr, ok := fm["model-routing"].(map[string]any); ok {
 		mr = maps.Clone(mr)
-		delete(mr, "learning")
+		delete(mr, "learning") // Historical definitions used this key.
+		delete(mr, "adaptive")
 		if len(mr) == 0 {
 			delete(fm, "model-routing")
 		} else {

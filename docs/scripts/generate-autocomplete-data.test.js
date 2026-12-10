@@ -24,11 +24,11 @@ test("graders autocomplete describes JavaScript-only operational value", () => {
   }
 });
 
-test("published model-routing data documents observe and the boolean opt-out", () => {
+test("published model-routing data completes the boolean adaptive setting", () => {
   const generated = autocompleteData.root["model-routing"];
   assert.deepEqual(publishedData.root["model-routing"], generated);
-  assert.equal(generated.children.learning.type, "string|boolean");
-  assert.deepEqual(generated.children.learning.enum, ["observe", false]);
+  assert.equal(generated.children.adaptive.type, "boolean");
+  assert.equal(generated.children.learning, undefined);
 });
 
 test("engine model-routing autocomplete lists only the cost goal", () => {

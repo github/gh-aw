@@ -52,7 +52,7 @@ safe-outputs:
 timeout-minutes: 60
 model: router/economy
 model-routing:
-  learning: observe
+  adaptive: true
 engine:
   id: codex
   model-provider: github
