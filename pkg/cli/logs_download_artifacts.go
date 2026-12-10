@@ -97,10 +97,6 @@ func listRunArtifactNames(ctx context.Context, runID int64, owner, repo, hostnam
 	return queryRunArtifactNames(ctx, runID, owner, repo, hostname, verbose, ".artifacts[].name")
 }
 
-func listAvailableRunArtifactNames(ctx context.Context, runID int64, owner, repo, hostname string, verbose bool) ([]string, error) {
-	return queryRunArtifactNames(ctx, runID, owner, repo, hostname, verbose, ".artifacts[] | select(.expired == false) | .name")
-}
-
 func queryRunArtifactNames(ctx context.Context, runID int64, owner, repo, hostname string, verbose bool, selector string) ([]string, error) {
 	var endpoint string
 	if owner != "" && repo != "" {

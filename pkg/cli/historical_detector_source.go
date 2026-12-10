@@ -151,7 +151,7 @@ func detectorArtifactPrefix(ctx context.Context, run WorkflowRun, scope parser.G
 		return "", fmt.Errorf("failed to resolve the detector artifact prefix for run %d: %w", run.DatabaseID, err)
 	}
 	var activationIDs []int64
-	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
+	for line := range strings.SplitSeq(strings.TrimSpace(string(output)), "\n") {
 		if line == "" {
 			continue
 		}
@@ -241,8 +241,8 @@ func extractDetectorArtifact(archivePath, runDir, kind string, extractionLimit u
 	targets := make(map[string]string)
 	for _, file := range reader.File {
 		name := path.Clean(file.Name)
-		if strings.HasPrefix(name, "usage/") {
-			name = strings.TrimPrefix(name, "usage/")
+		if stripped, ok := strings.CutPrefix(name, "usage/"); ok {
+			name = stripped
 		}
 		switch {
 		case kind == constants.UsageArtifactName.String() && name == "aw_session.jsonl":
@@ -258,8 +258,8 @@ func extractDetectorArtifact(archivePath, runDir, kind string, extractionLimit u
 	seen := make(map[string]bool, len(targets))
 	for _, file := range reader.File {
 		name := path.Clean(file.Name)
-		if strings.HasPrefix(name, "usage/") {
-			name = strings.TrimPrefix(name, "usage/")
+		if stripped, ok := strings.CutPrefix(name, "usage/"); ok {
+			name = stripped
 		}
 		destination, wanted := targets[name]
 		if !wanted {
@@ -294,7 +294,7 @@ func extractDetectorArtifact(archivePath, runDir, kind string, extractionLimit u
 	return nil
 }
 
-func extractDetectorArtifactEntry(file *zip.File, destination string, limit uint64) (uint64, error) {
+func extractDetectorArtifactEntry(file *zip.File, destination string, limit uint64) (written uint64, err error) {
 	source, err := file.Open()
 	if err != nil {
 		return 0, fmt.Errorf("open detector artifact entry: %w", err)
@@ -304,21 +304,22 @@ func extractDetectorArtifactEntry(file *zip.File, destination string, limit uint
 	if err != nil {
 		return 0, err
 	}
-	written, copyErr := io.Copy(output, io.LimitReader(source, int64(limit)+1))
-	closeErr := output.Close()
-	if copyErr != nil {
+	defer func() {
+		if closeErr := output.Close(); closeErr != nil {
+			_ = os.Remove(destination)
+			err = errors.Join(err, closeErr)
+		}
+	}()
+	writtenBytes, err := io.Copy(output, io.LimitReader(source, int64(limit)+1))
+	if err != nil {
 		_ = os.Remove(destination)
-		return uint64(written), copyErr
+		return uint64(writtenBytes), err
 	}
-	if closeErr != nil {
+	if uint64(writtenBytes) > limit || uint64(writtenBytes) != file.UncompressedSize64 {
 		_ = os.Remove(destination)
-		return uint64(written), closeErr
+		return uint64(writtenBytes), errors.New("detector artifact entry exceeds its declared or allowed size")
 	}
-	if uint64(written) > limit || uint64(written) != file.UncompressedSize64 {
-		_ = os.Remove(destination)
-		return uint64(written), errors.New("detector artifact entry exceeds its declared or allowed size")
-	}
-	return uint64(written), nil
+	return uint64(writtenBytes), nil
 }
 
 func readHistoricalDetectorRun(ctx context.Context, dir string, run WorkflowRun, grader string) (graderArtifactResult, string, error) {
