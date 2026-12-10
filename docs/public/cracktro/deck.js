@@ -827,7 +827,10 @@
   .wqm-dot { fill: #79c0ff; opacity: 0; filter: drop-shadow(0 0 8px #4493f855); }
   .smt-led { position: absolute; right: 60px; top: 50px; width: 640px; padding: 16px 24px 12px; border: 2px solid #3d444d; border-radius: 16px; background: #0d1117d9; font: 500 17px var(--mono); color: #9198a1; }
   .active .smt-led { animation: mra-in .8s .2s both; }
-  .smt-evb { position: absolute; right: 110px; bottom: 52px; z-index: 5; }
+  .smt-evb { position: absolute; z-index: 5; }
+  .smt-evb.spec { left: 400px; top: 380px; } .smt-evb.model { left: 860px; top: 380px; } .smt-evb.check { left: 1350px; top: 380px; }
+  .smt-evb.daily, .smt-evb.mutant, .smt-evb.witness { left: 1796px; } .smt-evb.daily { top: 380px; } .smt-evb.mutant { top: 546px; } .smt-evb.witness { top: 712px; }
+  .smt-evb.go { left: 1598px; top: 836px; } .smt-evb.js { left: 1798px; top: 836px; }
   .smt-h { font-weight: 600; letter-spacing: .1em; color: #ab7df8; }
   .smt-k { display: flex; justify-content: space-between; margin: 8px 0 6px; }
   .smt-k b { display: block; font: 700 40px var(--display); color: #f0f6fc; line-height: 1.05; }
@@ -32017,9 +32020,9 @@
     ]);
     [
       ["fvGo", 1382, "Go engine"],
-      ["fvJs", 1582, "JS engine"],
+      ["fvJs", 1580, "JS engine"],
     ].forEach(([id, x, t]) => {
-      g += `<g class="fv-chip" id="${id}"><rect x="${x}" y="542" width="184" height="40" rx="20"/><text x="${x + 92}" y="569">${t} ✓</text></g>`;
+      g += `<g class="fv-chip" id="${id}"><rect x="${x}" y="542" width="150" height="40" rx="20"/><text x="${x + 75}" y="569">${t} ✓</text></g>`;
     });
     g += `<path class="fm-wire p" id="fvBack" d="M1572 600 V636 H200 V608" marker-end="url(#fvP)"/><text class="mra-l" x="886" y="668" text-anchor="middle">a surprising trace changes the spec first · then the model · then the code</text>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -32062,22 +32065,158 @@
       el.setAttribute("class", el.id === "fvStat" ? "fv-stat " + cls : "fv-count");
       return s;
     };
-    // Show evidence, placed bottom right, clear of the measured card
-    const evb = CracktroDeck.evidence({
+    // Show evidence beside every flow node: spec, model, check, the three result cards and both engines
+    const evSpec = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real work-queue guarantees",
+      file: "docs/src/content/docs/specs/work-queue-specification.md",
+      first: 477,
+      lines: [
+        "## 21. Guarantees and non-guarantees",
+        "",
+        "The protocol guarantees that replay is deterministic, that a Work has at most one open Claim, that only the run bound to a Dispatch can complete its Claims, that pool concurrency is never exceeded by planned Dispatches, and that every Work settles within `max_attempts` Claims once scheduling and maintenance run.",
+        "",
+        "It does not guarantee exactly-once effects (effects are at-least-once across attempts), that a launched run starts, that observations reflect the current state of an Issue or pull request, or that repository writers do not rewrite the queue branch. Fairness is limited to priority order and FIFO order within a priority, inside one pool; nothing is guaranteed across pools.",
+      ],
+      mark: [479, 481],
+      note: "The work queue specification states its requirements: at most one open Claim per Work, and only priority-then-FIFO fairness inside a pool.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/work-queue-specification.md?plain=1#L477-L481",
+    });
+    const evModel = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real TLA+ model setup",
+      file: ".github/aw/tla.md",
+      first: 32,
+      lines: [
+        "## Establish the model",
+        "",
+        "- Read the model README, `.tla` module, `.cfg` configuration, and evidence matrix.",
+        "- State finite constants, invariants, fairness assumptions, and temporal",
+        "  properties.",
+      ],
+      mark: [34, 35],
+      note: "The TLA+ guidance has agents read the .tla module and state its invariants before any check runs.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/tla.md?plain=1#L32-L36",
+    });
+    const evCheck = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real bounded TLC check",
+      file: ".github/aw/tla.md",
+      first: 38,
+      lines: [
+        "## Run bounded checks",
+        "",
+        "Prefer the model's wrapper. For direct TLC execution, read **Run direct TLC",
+        "checks** after the prefix marker. Set time, memory, and worker limits; reserve",
+        "time for evidence and use a fresh results directory.",
+        "",
+        "Record model/config hashes, checked properties, and state counts. Distinguish an",
+        "exhausted finite search, a property violation, timeout, parse error, missing",
+        "tool, and unfinished exploration. A partial search is never a pass.",
+      ],
+      mark: [44, 45, 46],
+      note: "TLC runs within set limits, records state counts and never reports a partial search as a pass.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/tla.md?plain=1#L38-L46",
+    });
+    const evDaily = CracktroDeck.evidence({
       kind: "yaml",
-      title: "Real TLC test workflow",
-      file: ".github/workflows/daily-tlc-test-expert.md",
+      title: "Real daily TLC workflow",
+      file: ".github/workflows/daily-work-queue-formal-verification.md",
       first: 2,
       lines: [
-        "name: Daily TLC Test Expert",
-        "description: Check one existing TLA+ specification daily and maintain implementation-level unit tests derived from its invariants and traces.",
-        "intent: Keep implementation regression tests aligned with existing formal specifications using reproducible, bounded model-checking evidence.",
+        "name: Daily Work Queue Formal Verification",
+        "engine:",
+        "  id: copilot",
+        "  copilot-sdk: true",
+        "description: Collect bounded TLC evidence for the work queue v4 model (WorkQueueV4) and prepare an artifact handoff for later agents.",
+        "intent: Give maintainers and analysis agents reproducible evidence about unresolved work-queue formal verification without treating partial searches as proofs.",
+        "on:",
+        "  schedule: daily",
+        "  workflow_dispatch:",
       ],
-      mark: [3, 4],
-      note: "A daily workflow checks one TLA+ specification and keeps unit tests derived from its invariants and traces.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4",
+      mark: [2, 6, 9],
+      note: "A daily workflow runs TLC on the work queue model and hands the bounded evidence to later agents.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L10",
     });
-    evb.classList.add("smt-evb");
+    const evMutant = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real negative controls",
+      file: ".github/aw/tla.md",
+      first: 48,
+      lines: [
+        "## Preserve and report evidence",
+        "",
+        "- Preserve counterexamples and minimize the action trace without weakening",
+        "  invariants, removing fairness, or excluding troublesome states to make TLC pass.",
+        "- Separate intentional negative controls and reachability witnesses from genuine",
+        "  property violations. Determine whether a violation is a model error,",
+        "  implementation defect, or architectural gap before reporting it.",
+      ],
+      mark: [50, 52, 53],
+      note: "Deliberately broken models are negative controls whose counterexamples are kept apart from genuine violations.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/tla.md?plain=1#L48-L54",
+    });
+    const evWitness = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real traces become tests",
+      file: ".github/workflows/daily-tlc-test-expert.md",
+      first: 174,
+      lines: [
+        "## 3. Extract and maintain implementation unit tests",
+        "",
+        "Compare the selected invariants, boundary conditions, and action traces with",
+        "existing tests of the mapped implementation. Reuse and extend the existing",
+        "suite rather than creating duplicate tests. Add a small number of deterministic",
+        "regressions for missing safety properties, error paths, transition ordering,",
+        "and concrete counterexamples that translate to implementation behavior.",
+      ],
+      mark: [176, 180],
+      note: "The daily TLC test expert turns invariants, action traces and counterexamples into implementation tests.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-tlc-test-expert.md?plain=1#L174-L180",
+    });
+    const evGo = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real Go and JS engines",
+      file: "docs/src/content/docs/specs/work-queue-specification.md",
+      first: 13,
+      lines: [
+        "The key words MUST, MUST NOT, SHOULD, and MAY are used as described in RFC 2119. The reference implementations are `actions/setup/js/work_queue_replay.cjs` (JavaScript) and `pkg/workqueue` (Go); both MUST accept and reject the same ledgers with the same error codes.",
+        "",
+        "## 1. Design principles",
+        "",
+        "1. **One append-only ledger.** Queue state is the replay of `work-queue.jsonl`. No other store is authoritative.",
+      ],
+      mark: [13],
+      note: "The work queue has a Go and a JavaScript reference implementation, and both must accept and reject the same ledgers.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/work-queue-specification.md?plain=1#L13-L17",
+    });
+    const evJs = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real shared conformance fixtures",
+      file: "docs/src/content/docs/specs/work-queue-specification.md",
+      first: 466,
+      lines: [
+        "| `selection.json` | Priority-then-FIFO scheduling decisions |",
+        "| `canonical-prefix.json` | Every ledger prefix: projection summary, rejection code, and next plan; the `continuation` ledger adds accepted and rejected handoffs, an assignment, and checkpoint restoration |",
+        "",
+        "`actions/setup/js/work_queue_conformance_fixtures.json` adds codec and replay cases consumed by both test suites.",
+        "",
+        "Producer backoff ([section 10.1](#101-producer-backoff)) is evaluated only in JavaScript and does not affect replay. `work_queue_backoff.test.cjs` and `check_work_queue_backoff.test.cjs` cover its windows, levels, and fail-open rule; `TestDoubleSchedule` (`pkg/parser`) covers the doubled schedules.",
+      ],
+      mark: [466, 469],
+      note: "Shared conformance fixtures, including the priority-then-FIFO decisions, are consumed by both the Go and JavaScript test suites.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/work-queue-specification.md?plain=1#L466-L471",
+    });
+    [
+      [evSpec, "spec"],
+      [evModel, "model"],
+      [evCheck, "check"],
+      [evDaily, "daily"],
+      [evMutant, "mutant"],
+      [evWitness, "witness"],
+      [evGo, "go"],
+      [evJs, "js"],
+    ].forEach(([b, k]) => b.classList.add("smt-evb", k));
     slides.push({
       group: "process",
       under: "specs",
@@ -32201,7 +32340,14 @@
           h("div", { class: "smt-cap" }, "specs/work-queue · TLC 7 Oct, 11 Nov · flow illustrative")
         ),
         svg,
-        evb
+        evSpec,
+        evModel,
+        evCheck,
+        evDaily,
+        evMutant,
+        evWitness,
+        evGo,
+        evJs
       ),
     });
   }
