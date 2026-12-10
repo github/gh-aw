@@ -145,6 +145,7 @@ triggers are recognized only when a registration declares an `on` list.
 |----------|-----------|-------------|
 | `NormalizeScheduleExpression` | `func NormalizeScheduleExpression(input string) (string, error)` | Validates a cron or fuzzy schedule expression of at most 128 allowed characters, collapses whitespace, and returns the normalized expression without compiling it to cron. |
 | `ParseSchedule` | `func(input string) (cron, original string, err error)` | Parses natural-language or cron schedule to a cron expression |
+| `DoubleSchedule` | `func DoubleSchedule(fuzzyCron string) (string, error)` | Doubles a fuzzy schedule's interval, rounding up to the next expressible interval and dropping time, weekday, and window hints. Returns `ErrScheduleNotDoublable` when the result exceeds 12 months. |
 | `ScatterSchedule` | `func(fuzzyCron, workflowIdentifier string) (string, error)` | Deterministically scatters a daily/hourly cron to reduce thundering herd |
 | `IsDailyCron` | `func(cron string) bool` | Detects whether a cron expression runs daily |
 | `IsHourlyCron` | `func(cron string) bool` | Detects whether a cron expression runs hourly |
