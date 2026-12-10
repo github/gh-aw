@@ -1440,6 +1440,52 @@ describe("redact_secrets.cjs", () => {
         expect(fs.statSync(file).mode & 0o777).toBe(prepareForCustomMasking ? 0o600 : 0o444);
         expect(mockCore.setFailed).not.toHaveBeenCalled();
       });
+      it("skips custom-mask write preparation on validated read-only protected host-outcome.json without failing redaction", () => {
+        const { processFile } = require("./redact_secrets.cjs");
+        const previousRunnerTemp = process.env.RUNNER_TEMP;
+        process.env.RUNNER_TEMP = tempDir;
+        const runtimeDir = path.join(tempDir, "gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime");
+        const outcomeFile = path.join(runtimeDir, "host-outcome.json");
+        fs.mkdirSync(runtimeDir, { recursive: true });
+        const validRecord = JSON.stringify({
+          schemaVersion: 1,
+          invocationId: "inv-redact-1",
+          outcome: "timed_out",
+          exitCode: 124,
+          agentTimeoutMinutes: 20,
+          recordedAt: "2026-12-10T00:20:00.000Z",
+        });
+        fs.writeFileSync(outcomeFile, `${validRecord}\n`, { mode: 0o444 });
+        fs.chmodSync(outcomeFile, 0o444);
+        fs.chmodSync(runtimeDir, 0o555);
+        try {
+          expect(processFile(outcomeFile, [], [], true)).toBe(0);
+          expect(mockCore.setFailed).not.toHaveBeenCalled();
+          expect(fs.statSync(outcomeFile).mode & 0o777).toBe(0o444);
+        } finally {
+          fs.chmodSync(runtimeDir, 0o755);
+          fs.chmodSync(outcomeFile, 0o644);
+          if (previousRunnerTemp === undefined) delete process.env.RUNNER_TEMP;
+          else process.env.RUNNER_TEMP = previousRunnerTemp;
+        }
+      });
+      it("publishes verified AWF_AGENT_RUNTIME_INVOCATION_ID output and clears invalid values", async () => {
+        const { main: redactMain } = require("./redact_secrets.cjs");
+        const previousId = process.env.AWF_AGENT_RUNTIME_INVOCATION_ID;
+        try {
+          process.env.AWF_AGENT_RUNTIME_INVOCATION_ID = "inv-valid-123";
+          await redactMain();
+          expect(mockCore.setOutput).toHaveBeenCalledWith("awf_agent_runtime_invocation_id", "inv-valid-123");
+
+          mockCore.setOutput.mockClear();
+          process.env.AWF_AGENT_RUNTIME_INVOCATION_ID = "invalid with spaces";
+          await redactMain();
+          expect(mockCore.setOutput).toHaveBeenCalledWith("awf_agent_runtime_invocation_id", "");
+        } finally {
+          if (previousId === undefined) delete process.env.AWF_AGENT_RUNTIME_INVOCATION_ID;
+          else process.env.AWF_AGENT_RUNTIME_INVOCATION_ID = previousId;
+        }
+      });
       it.each([false, true])("passes custom masking configuration through the full scan (%s)", prepareForCustomMasking => {
         const file = path.join(tempDir, "server.log");
         fs.writeFileSync(file, "custom-sensitive-text", { mode: 0o444 });

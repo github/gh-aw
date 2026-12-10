@@ -244,6 +244,9 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if data.LSPStructuralDiffs && !data.UseSamples {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
+	if isFirewallEnabled(data) {
+		outputs["awf_agent_runtime_invocation_id"] = "${{ steps.redact_secrets.outputs.awf_agent_runtime_invocation_id }}"
+	}
 
 	// Note: secret_verification_result is now an output of the activation job (not the agent job).
 	// The validate-secret step runs in the activation job, before context variable validation.

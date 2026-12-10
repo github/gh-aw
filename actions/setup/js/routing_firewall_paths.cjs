@@ -3,6 +3,7 @@
 
 const fs = require("fs");
 const path = require("path");
+const { readBoundedRegularFile } = require("./validate_recovery_envelopes.cjs");
 
 // Trust depends on AWF masking both parent directories inside the agent runtime
 // (see src/sensitive-paths.ts in AWF v0.29.24). The legacy sibling is agent-writable.
@@ -89,26 +90,7 @@ function readProtectedRegularFile(rootDir, relativePath) {
     if (stat.isSymbolicLink()) return null;
     if (i < parts.length - 1 ? !stat.isDirectory() : !stat.isFile()) return null;
   }
-  const noFollow = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
-  let fd;
-  try {
-    fd = fs.openSync(current, fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK ?? 0));
-    const stat = fs.fstatSync(fd);
-    if (!stat.isFile() || stat.size > MAX_AGENT_RUNTIME_OUTCOME_BYTES) return null;
-    const buffer = Buffer.alloc(stat.size);
-    let offset = 0;
-    while (offset < buffer.length) {
-      const count = fs.readSync(fd, buffer, offset, buffer.length - offset, null);
-      if (!count) break;
-      offset += count;
-    }
-    if (offset !== stat.size) return null;
-    return buffer.toString("utf8");
-  } catch {
-    return null;
-  } finally {
-    if (fd !== undefined) fs.closeSync(fd);
-  }
+  return readBoundedRegularFile(current, MAX_AGENT_RUNTIME_OUTCOME_BYTES);
 }
 
 /**
@@ -145,6 +127,7 @@ module.exports = {
   PROTECTED_MODEL_ROUTING_LOG_PATHS: protectedPaths("model-routing.jsonl"),
   PROTECTED_TOKEN_USAGE_PATHS: Object.freeze([PROXY_TOKEN_USAGE_PATH, AUDIT_TOKEN_USAGE_PATH]),
   PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS,
+  AGENT_RUNTIME_INVOCATION_ID_PATTERN,
   // Artifact lookup retains the legacy candidate and its original precedence.
   TOKEN_USAGE_ARTIFACT_PATHS: Object.freeze([PROXY_TOKEN_USAGE_PATH, "sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl", AUDIT_TOKEN_USAGE_PATH]),
   isProtectedFirewallPath,

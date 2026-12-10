@@ -261,6 +261,12 @@ async function buildQuestion() {
     core.warning("Skipping the routing judge because evidence redaction failed");
     return null;
   }
+  const hostOutcomeOptions = Object.hasOwn(process.env, "GH_AW_AWF_RUNTIME_INVOCATION_ID") ? { expectedInvocationId: process.env.GH_AW_AWF_RUNTIME_INVOCATION_ID ?? "" } : {};
+  const hostRuntimeOutcome = readProtectedAgentRuntimeOutcome("/tmp/gh-aw", hostOutcomeOptions)?.outcome;
+  if (hostRuntimeOutcome === "cancelled") {
+    core.info("Skipping the routing judge because AWF recorded a host-confirmed cancellation");
+    return null;
+  }
   const prompt = readAgentFile("aw-prompts/prompt.txt");
   const instructions = stripFrameworkSystemBlock(prompt) ?? prompt;
   const summary = summarizeAgentOutput(output);
@@ -282,8 +288,7 @@ async function buildQuestion() {
   const execution = readAgentExecution();
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
   const harnessClasses = retry?.attemptResults.at(-1)?.failureClasses ?? [];
-  const hostRuntimeOutcome = readProtectedAgentRuntimeOutcome("/tmp/gh-aw")?.outcome;
-  const confirmedTimeout = hostRuntimeOutcome !== "cancelled" && (harnessClasses.includes("agent_time_limit_exceeded") || hostRuntimeOutcome === "timed_out");
+  const confirmedTimeout = harnessClasses.includes("agent_time_limit_exceeded") || hostRuntimeOutcome === "timed_out";
   // Empty-output collection labels timeouts as engine_outage for incident reporting; omit that
   // derived label from judge input on confirmed budget expiries with no genuine outage signal.
   const suppressDerivedOutage = summary?.failureCause === "engine_outage" && confirmedTimeout && !hasGenuineOutageSignal(execution, harnessClasses);

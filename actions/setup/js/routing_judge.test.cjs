@@ -45,7 +45,8 @@ beforeEach(() => {
   for (const method of ["readFileSync", "writeFileSync", "appendFileSync", "existsSync", "rmSync", "lstatSync", "openSync"]) {
     const original = fs[method];
     vi.spyOn(fs, method).mockImplementation((file, ...args) => {
-      const mapped = typeof file === "string" && (file === "/tmp/gh-aw" || file.startsWith("/tmp/gh-aw/")) ? path.join(root, file.slice("/tmp/gh-aw".length)) : file;
+      const normalized = typeof file === "string" ? file.replace(/\\/g, "/") : "";
+      const mapped = normalized === "/tmp/gh-aw" || normalized.startsWith("/tmp/gh-aw/") ? path.join(root, normalized.slice("/tmp/gh-aw".length)) : file;
       return original(mapped, ...args);
     });
   }
@@ -329,22 +330,33 @@ it("treats protected AWF host-confirmed timed_out runs like harness soft timeout
   expect(input().collector_failure_cause).toBe("engine_outage");
   expect(input().error_categories).toEqual(["agentic_engine_timeout"]);
 
-  // Protected AWF logs path confirms timeout even without harness_retry.json.
+  // Protected AWF logs path confirms timeout even without harness_retry.json when invocation ID matches.
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
   fs.mkdirSync(path.join(root, "sandbox/firewall/logs/api-proxy-logs/agent-runtime"), { recursive: true });
   stage("sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", hostOutcome());
+  vi.stubEnv("GH_AW_AWF_RUNTIME_INVOCATION_ID", "inv-judge-1");
   await main();
   expect(input()).not.toHaveProperty("collector_failure_cause");
   expect(JSON.parse(input().incomplete_reports)[0].details).toBe("Driver exit code: 124");
   expect(input().error_categories).toEqual(["agent_time_limit_exceeded", "agentic_engine_timeout"]);
 
-  // Host-confirmed cancelled overrides harness soft-timeout.
+  // Stale or cleared invocation ID ignores leftover host-outcome.json.
+  for (const staleId of ["", "inv-other"]) {
+    fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
+    vi.stubEnv("GH_AW_AWF_RUNTIME_INVOCATION_ID", staleId);
+    await main();
+    expect(input().collector_failure_cause).toBe("engine_outage");
+    expect(input().error_categories).toEqual(["agentic_engine_timeout"]);
+  }
+
+  // Host-confirmed cancelled skips the judge entirely without calling Decisions.
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
+  fetch.mockClear();
+  vi.stubEnv("GH_AW_AWF_RUNTIME_INVOCATION_ID", "inv-judge-1");
   stage("agent/harness_retry.json", { attempts: 1, exit_code: 1, attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["runtime_guard", "agent_time_limit_exceeded"] }] });
   stage("sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", hostOutcome({ outcome: "cancelled", exitCode: 143 }));
   await main();
-  expect(input().collector_failure_cause).toBe("engine_outage");
-  expect(input().error_categories).toEqual(["agentic_engine_timeout"]);
+  expect(fetch).not.toHaveBeenCalled();
 
   // Symlinked protected host-outcome.json fails closed without falling back to audit.
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });

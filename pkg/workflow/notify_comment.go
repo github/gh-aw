@@ -223,6 +223,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_SAFE_JOB_NAMES: %q\n", namesJSON), buildUsageSafeJobResultsEnv(safeJobNames, data.SafeOutputs.Jobs))
 	}
 	usageEnv = append(usageEnv, buildUsageDetectionEnv(IsDetectionJobEnabled(data.SafeOutputs))...)
+	usageEnv = append(usageEnv, "          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}\n")
 	if systemPromptMode(data) != "" {
 		usageEnv = append(usageEnv, "          GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: "+systemPromptAgentMode+"\n")
 	}
@@ -479,7 +480,7 @@ func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtif
 
 func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string) []string {
 	steps := buildUsageArtifactCollectionStep()
-	usageEnv := buildUsageDetectionEnv(hasDetection)
+	usageEnv := append(buildUsageDetectionEnv(hasDetection), "          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}\n")
 	steps = append(steps, buildUsageActivityGenerationStep(false, hasDailyAICGuardrail, reuseJobDurations, pinAction, usageEnv...)...)
 	return append(steps, buildUsageArtifactUploadStep(prefix, false, pinAction)...)
 }
@@ -574,6 +575,8 @@ func buildUsageArtifactCollectionStep() []string {
 		"      - name: Collect usage artifact files\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
+		"        env:\n",
+		"          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}\n",
 		fmt.Sprintf("        run: bash \"%s/collect_usage_artifact_files.sh\"\n", SetupActionDestinationShell),
 	}
 }

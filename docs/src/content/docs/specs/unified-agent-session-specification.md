@@ -3236,7 +3236,7 @@ Native IDs can collide, timestamps can be out of order, and a trace can contain 
 
 ### Version 2.20.1 - Draft (2026-12-09)
 
-- Added `firewall.agent_runtime_outcome` to project AWF's protected host-owned termination outcome (`api-proxy-logs/agent-runtime/host-outcome.json` from `sandbox/firewall/logs/` or `sandbox/firewall/audit/`, ignoring agent-writable legacy paths, spoofed streams, and paths with integrity warnings) into the unified session.
+- Added `firewall.agent_runtime_outcome` to project AWF's protected host-owned termination outcome (`api-proxy-logs/agent-runtime/host-outcome.json` from `sandbox/firewall/logs/` or `sandbox/firewall/audit/`, bound to the agent job's verified `AWF_AGENT_RUNTIME_INVOCATION_ID` in live runs and ignoring stale records, agent-writable legacy paths, spoofed streams, and paths with integrity warnings) into the unified session.
 - Updated T-UAS-094 so protected host-confirmed `timed_out` outcomes follow the same confirmed-timeout failure rules as harness `agent_time_limit_exceeded` (including markerless host timeouts without a harness attempt record), while host-confirmed `cancelled` outcomes skip as `cancelled` and all existing cancellation, startup-failure, platform, and rate-limit vetoes retain precedence.
 - Retained serialization-format version 1.
 

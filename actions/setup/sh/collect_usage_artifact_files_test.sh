@@ -95,4 +95,15 @@ ln -s "$TEST_DIR/sentinel" "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/
 /bin/bash "$ISOLATED_SCRIPT" >/dev/null
 test ! -e "$ISOLATED_ROOT/usage/agent/host-outcome.json"
 
+# When GH_AW_AWF_RUNTIME_INVOCATION_ID is set, only matching host-outcome.json is copied.
+rm "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"
+printf '{"schemaVersion":1,"invocationId":"inv-live-1","outcome":"timed_out","exitCode":124,"recordedAt":"2026-12-10T00:00:00.000Z"}\n' \
+  > "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"
+GH_AW_AWF_RUNTIME_INVOCATION_ID="" /bin/bash "$ISOLATED_SCRIPT" >/dev/null
+test ! -e "$ISOLATED_ROOT/usage/agent/host-outcome.json"
+GH_AW_AWF_RUNTIME_INVOCATION_ID="inv-other" /bin/bash "$ISOLATED_SCRIPT" >/dev/null
+test ! -e "$ISOLATED_ROOT/usage/agent/host-outcome.json"
+GH_AW_AWF_RUNTIME_INVOCATION_ID="inv-live-1" /bin/bash "$ISOLATED_SCRIPT" >/dev/null
+cmp "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json" "$ISOLATED_ROOT/usage/agent/host-outcome.json"
+
 echo "Usage collector tests passed"

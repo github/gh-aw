@@ -566,6 +566,38 @@ describe("routing.observation in the unified session", () => {
         expect(verdicts(events).map(event => event.data)).toEqual([skip("infrastructure")]);
       }
     });
+
+    it("enforces expectedAgentRuntimeInvocationId freshness across jobs and rejects stale or cleared IDs", () => {
+      const root = prepare(fixtures.runDir(routed.id), { items: [], errors: [], collectorFailureCause: "engine_outage" });
+      writeStartupOnlyFailure(root);
+      writeHostOutcome(root, "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome({ invocationId: "inv-fresh" }));
+
+      const fresh = collectUnifiedSession({
+        rootDir: root,
+        warn: () => {},
+        dailyAIC: {},
+        admission: {},
+        jobResults: jobResults("failure"),
+        routingObservation: true,
+        expectedAgentRuntimeInvocationId: "inv-fresh",
+      }).events;
+      expect(fresh.filter(event => event.type === "firewall.agent_runtime_outcome")).toHaveLength(1);
+      expect(verdicts(fresh).map(event => event.data)).toEqual([{ outcome: "failure" }]);
+
+      for (const staleId of ["", "inv-other"]) {
+        const stale = collectUnifiedSession({
+          rootDir: root,
+          warn: () => {},
+          dailyAIC: {},
+          admission: {},
+          jobResults: jobResults("failure"),
+          routingObservation: true,
+          expectedAgentRuntimeInvocationId: staleId,
+        }).events;
+        expect(stale.filter(event => event.type === "firewall.agent_runtime_outcome")).toHaveLength(0);
+        expect(verdicts(stale).map(event => event.data)).toEqual([skip("infrastructure")]);
+      }
+    });
   });
 
   describe("safe-outputs application evidence", () => {

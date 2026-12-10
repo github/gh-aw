@@ -156,9 +156,34 @@ if [ -f /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl ]; 
 if [ -f /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl ]; then safe_copy /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl /tmp/gh-aw/usage/agent/model-routing.jsonl || true; fi
 
 # Agent host-owned runtime termination outcome (protected AWF directories only; logs > audit).
+host_outcome_matches_invocation() {
+  local candidate="$1"
+  if [ -z "${GH_AW_AWF_RUNTIME_INVOCATION_ID+x}" ]; then
+    return 0
+  fi
+  if [ -z "$GH_AW_AWF_RUNTIME_INVOCATION_ID" ]; then
+    return 1
+  fi
+  if command -v node >/dev/null 2>&1; then
+    node -e '
+      const fs = require("fs");
+      try {
+        const record = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+        process.exit(record && typeof record === "object" && record.invocationId === process.argv[2] ? 0 : 1);
+      } catch {
+        process.exit(1);
+      }
+    ' "$candidate" "$GH_AW_AWF_RUNTIME_INVOCATION_ID"
+    return $?
+  fi
+  grep -Fq "\"invocationId\":\"${GH_AW_AWF_RUNTIME_INVOCATION_ID}\"" "$candidate"
+}
+
 if [ -e /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json ] || [ -L /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json ] || path_has_symlink_component /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json; then
-  safe_copy /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json /tmp/gh-aw/usage/agent/host-outcome.json || true
-elif [ -f /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json ]; then
+  if [ -f /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json ] && ! path_has_symlink_component /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json && host_outcome_matches_invocation /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json; then
+    safe_copy /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json /tmp/gh-aw/usage/agent/host-outcome.json || true
+  fi
+elif [ -f /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json ] && ! path_has_symlink_component /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json && host_outcome_matches_invocation /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json; then
   safe_copy /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json /tmp/gh-aw/usage/agent/host-outcome.json || true
 fi
 

@@ -230,30 +230,14 @@ function protectedSubAgentSelections(sources, warnings) {
 }
 
 /**
- * Extract AWF's protected host-owned agent runtime termination outcome when
- * present without protected-path integrity warnings.
- * @param {SessionSource[]} sources
- * @param {SessionEvent[]} warnings
- * @returns {import("./types/unified_session").FirewallAgentRuntimeOutcomeData | undefined}
- */
-function protectedAgentRuntimeOutcome(sources, warnings) {
-  if (warnings.some(event => warningAffectsFirewallPaths(event.data?.path, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))) return undefined;
-  const events = sources
-    .filter(source => source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))
-    .flatMap(source => source.events.filter(event => event.type === "firewall.agent_runtime_outcome"));
-  if (events.length !== 1) return undefined;
-  return normalizeAgentRuntimeOutcome(events[0].data);
-}
-
-/**
  * The routing verdict for a run AWF routed and whose agent made requests
  * (T-UAS-094). A run that was not routed, or whose agent never made a request,
  * has none.
  * @param {SessionSource[]} sources
- * @param {{subAgentModels: unknown, warnings: SessionEvent[], output: unknown, fallbackRefused: boolean, safeOutputEvidence: (name: string) => unknown[]}} options
+ * @param {{subAgentModels: unknown, warnings: SessionEvent[], output: unknown, fallbackRefused: boolean, safeOutputEvidence: (name: string) => unknown[], agentHostRuntimeOutcome?: import("./types/unified_session").FirewallAgentRuntimeOutcomeData}} options
  * @returns {import("./types/unified_session").RoutingObservationData | undefined}
  */
-function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackRefused, safeOutputEvidence }) {
+function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackRefused, safeOutputEvidence, agentHostRuntimeOutcome }) {
   /** @param {string} component @param {string | undefined} phase @param {string} type */
   const eventsOf = (component, phase, type) => sources.filter(source => source.component === component && (phase === undefined || source.phase === phase)).flatMap(source => source.events.filter(event => event.type === type));
   /** @param {string} type */
@@ -267,7 +251,7 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
   const execution = eventsOf("execution", "agent", "agent.execution")[0]?.data;
   const attempt = harness?.attemptResults?.at(-1);
   const startup = harness?.startupAttemptResults?.at(-1);
-  const hostRuntimeOutcome = protectedAgentRuntimeOutcome(sources, warnings)?.outcome;
+  const hostRuntimeOutcome = warnings.some(event => warningAffectsFirewallPaths(event.data?.path, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS)) ? undefined : agentHostRuntimeOutcome?.outcome;
   const trustedHostTermination = hostRuntimeOutcome === "timed_out" || hostRuntimeOutcome === "cancelled";
   const jobResults = eventsOf("workflow", "conclusion", "workflow.job_result");
   const agentResult = jobResults.find(event => event.data?.jobId === "agent")?.data?.result;
@@ -340,7 +324,7 @@ function finalizeUnifiedSession({ sources, warnings, routingEstimates, routingOb
 /**
  * Collect only known runtime directories; never follow artifact symlinks.
  * Replicated firewall files use logs > audit > legacy precedence, including empty files.
- * @param {{rootDir?: string, engine?: string, render?: boolean, protectedSessionCapture?: boolean, warn?: (message: string) => void, dailyAIC?: NodeJS.ProcessEnv, executionIdentity?: {runId?: string, runAttempt: number}, admission?: NodeJS.ProcessEnv, jobResults?: string, safeJobNames?: string, safeJobResults?: string, memorySaveResults?: string, jobDurations?: Record<string, number>, routingObservation?: boolean, structuralDiffs?: StructuralDiffInput, resolvedSystemPromptMode?: string}} [options]
+ * @param {{rootDir?: string, engine?: string, render?: boolean, protectedSessionCapture?: boolean, warn?: (message: string) => void, dailyAIC?: NodeJS.ProcessEnv, executionIdentity?: {runId?: string, runAttempt: number}, admission?: NodeJS.ProcessEnv, jobResults?: string, safeJobNames?: string, safeJobResults?: string, memorySaveResults?: string, jobDurations?: Record<string, number>, routingObservation?: boolean, structuralDiffs?: StructuralDiffInput, resolvedSystemPromptMode?: string, expectedAgentRuntimeInvocationId?: string}} [options]
  * @returns {{events: import("./types/unified_session").UnifiedSession, maskedValues: string[]}}
  */
 function collectUnifiedSession({
@@ -360,6 +344,7 @@ function collectUnifiedSession({
   routingObservation = false,
   structuralDiffs,
   resolvedSystemPromptMode,
+  expectedAgentRuntimeInvocationId,
 } = {}) {
   const liveIdentity = executionIdentity?.runId && Number.isSafeInteger(executionIdentity.runAttempt) && executionIdentity.runAttempt > 0 ? executionIdentity : undefined;
   let currentRunId = liveIdentity?.runId ?? dailyAIC.GITHUB_RUN_ID;
@@ -847,6 +832,8 @@ function collectUnifiedSession({
     }
   }
   let hasAgentConversationSource = sources.some(source => source.component === "agent" && source.phase === "agent");
+  /** @type {import("./types/unified_session").FirewallAgentRuntimeOutcomeData | undefined} */
+  let agentHostRuntimeOutcome;
   for (const [prefix, phase] of [
     ["", "agent"],
     ["threat-detection/", "detection"],
@@ -967,10 +954,14 @@ function collectUnifiedSession({
           report(file, "invalid_agent_runtime_outcome", undefined);
           break;
         }
+        if (phase === "agent" && expectedAgentRuntimeInvocationId !== undefined && (!expectedAgentRuntimeInvocationId || outcome.invocationId !== expectedAgentRuntimeInvocationId)) {
+          break;
+        }
+        if (phase === "agent") agentHostRuntimeOutcome = outcome;
         sources.push({
           component: "firewall",
           phase,
-          path: path.relative(rootDir, file),
+          path: `${prefix}${relativePath}`,
           events: [{ type: "firewall.agent_runtime_outcome", timestamp: outcome.recordedAt, data: { ...outcome } }],
         });
         break;
@@ -1391,7 +1382,7 @@ function collectUnifiedSession({
       const records = verdictSources.find(source => source.path === sourcePath)?.events.map(event => event.data) ?? [];
       return name === SAFE_OUTPUT_REPORT_PATH && claimHandle && records.some(record => record?.claim_handle !== claimHandle) ? [] : records;
     };
-    const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, safeOutputEvidence });
+    const observation = observeRoutedRun(sources, { subAgentModels: runInfo?.sub_agent_models, warnings, output: outputFile ? records(outputFile)[0] : undefined, fallbackRefused, safeOutputEvidence, agentHostRuntimeOutcome });
     if (observation) routingObservations.push({ type: "routing.observation", data: { ...observation } });
   }
   const memorySaves = require("./memory_save_results.cjs").readMemorySaveResults(memorySaveResults);
@@ -1406,7 +1397,7 @@ function collectUnifiedSession({
 }
 
 /**
- * @param {{rootDir?: string, engine?: string, outputPath?: string, warn?: (message: string) => void, executionIdentity?: {runId?: string, runAttempt: number}, admission?: NodeJS.ProcessEnv, jobDurations?: Record<string, number>, graders?: any[], customGraderIds?: string[], routingObservation?: boolean, structuralDiffs?: StructuralDiffInput, resolvedSystemPromptMode?: string}} [options]
+ * @param {{rootDir?: string, engine?: string, outputPath?: string, warn?: (message: string) => void, executionIdentity?: {runId?: string, runAttempt: number}, admission?: NodeJS.ProcessEnv, jobDurations?: Record<string, number>, graders?: any[], customGraderIds?: string[], routingObservation?: boolean, structuralDiffs?: StructuralDiffInput, resolvedSystemPromptMode?: string, expectedAgentRuntimeInvocationId?: string}} [options]
  * @returns {import("./types/unified_session").UnifiedSession}
  */
 function writeUnifiedSession(options = {}) {
@@ -1452,6 +1443,7 @@ async function main(options = {}) {
     routingObservation: true,
     // Leave artifact-based inference to offline collectors that omit this option.
     resolvedSystemPromptMode: process.env.GH_AW_RESOLVED_SYSTEM_PROMPT_MODE ?? "",
+    ...(Object.hasOwn(process.env, "GH_AW_AWF_RUNTIME_INVOCATION_ID") ? { expectedAgentRuntimeInvocationId: process.env.GH_AW_AWF_RUNTIME_INVOCATION_ID ?? "" } : {}),
   });
   await options.onSessionWritten?.(outputPath);
   const { publishUnifiedSessionSummary } = require("./unified_session_render.cjs");
