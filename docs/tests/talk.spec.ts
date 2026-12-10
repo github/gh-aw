@@ -1395,9 +1395,30 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Explore · Reuse · Lint", "Real strategy split", "https://github.com/github/gh-aw/issues/71550", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114"],
   [
     "Semantic clustering",
-    "Real grouping rule",
-    "https://github.com/github/gh-aw/issues/52402",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132",
+    "Real refactoring agent",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L3-L7",
+  ],
+  [
+    "Semantic clustering",
+    "Real function packet",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L82-L86",
+  ],
+  [
+    "Semantic clustering",
+    "Real duplicate rule",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L134-L136",
+  ],
+  ["Semantic clustering", "Real validator moves", "https://github.com/github/gh-aw/pull/30770"],
+  [
+    "Semantic clustering",
+    "Real YAML outlier",
+    "https://github.com/github/gh-aw/issues/30711",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L133-L136",
+  ],
+  [
+    "Semantic clustering",
+    "Real refactor issue output",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L32-L36",
   ],
   ["Spec · Model · Test", "Real TLC test workflow", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-tlc-test-expert.md?plain=1#L2-L4"],
   ["Work queue, modeled", "Real work queue check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-work-queue-formal-verification.md?plain=1#L2-L7"],
