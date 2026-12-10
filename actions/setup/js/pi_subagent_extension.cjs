@@ -10,6 +10,7 @@ const { spawn } = require("node:child_process");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { sanitizeProviderErrorMessage } = require("./pi_provider_error.cjs");
 const { readWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
+const { FILE_RUNTIME_DIR, PI_NATIVE_SKILLS_ISOLATION } = require("./system_prompt_skills.cjs");
 const { resolvePiExecutable } = require("./pi_runtime.cjs");
 const { piChildContextBoundary } = require("./pi_context.cjs");
 const maxPendingRecordLength = 16 * 1024 * 1024; // UTF-16 code units, including the record terminator.
@@ -34,6 +35,7 @@ function subagentArgs(agent, promptPath) {
   for (const builtin of ["mcp", "codemode", "tool-search"]) args.push("--extension", `builtin:${builtin}`);
   if (agent.tools) args.push("--tools", agent.tools.join(","));
   if (agent.thinking) args.push("--thinking", agent.thinking);
+  if (process.env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION) args.push("--append-system-prompt", path.join(FILE_RUNTIME_DIR, "system-prompt.md"));
   args.push("--append-system-prompt", promptPath);
   return args;
 }
@@ -64,7 +66,7 @@ async function runPiSubagent(agent, task, ctx, signal, launch = spawn, executabl
   try {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-pi-subagent-"));
     const promptPath = path.join(dir, "system.txt");
-    const systemPath = process.env.GH_AW_PI_SYSTEM_PROMPT;
+    const systemPath = process.env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION ? undefined : process.env.GH_AW_PI_SYSTEM_PROMPT;
     const system = systemPath ? fs.readFileSync(systemPath, "utf8") + "\n\n" : "";
     const delegationScope =
       "You are a delegated sub-agent, not the workflow's main agent. Complete only the delegated task and return your answer to the parent, following the declared agent's output format exactly. " +

@@ -32,6 +32,7 @@ describe("create_prompt", () => {
   it.each([
     ["eager", "pi-bare-awf-docker", "{}"],
     ["lazy", "pi-bare-awf-docker", "{}"],
+    ["lazy", "pi-native-skills-awf-docker", "{}"],
     ["lazy", "", "{}"],
     ["lazy", "awf-docker-files", "{}"],
     ["lazy", "awf-docker-files", lazyFeaturesWithSafeOutputs],
@@ -90,6 +91,7 @@ describe("create_prompt", () => {
     expect(system.startsWith("<system>\n")).toBe(true);
     expect(system.endsWith("</system>\n")).toBe(true);
     expect(system).toContain(mode === "lazy" ? "<routing>" : "Immutable security policy");
+    if (isolation === "pi-native-skills-awf-docker") expect(system).toContain("`/gh-aw-runtime/trusted-system-prompt/skills/aw-xpia/SKILL.md`");
     if (features === lazyFeaturesWithSafeOutputs) {
       const safeOutputSkill = fs.readFileSync(path.join(setupRoot, "system-prompt-handoff/skills/aw-safe-outputs/SKILL.md"), "utf8");
       expect(safeOutputSkill).toContain("create_pull_request_review_comment(max:10)");

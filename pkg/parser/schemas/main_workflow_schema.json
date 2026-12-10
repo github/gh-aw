@@ -3394,6 +3394,10 @@
           "anyOf": [{ "enum": ["eager", "lazy"] }, { "pattern": "^\\$\\{\\{[\\s\\S]+\\}\\}$" }],
           "description": "Experimental AW system prompt mode: eager (default) or lazy. A whole GitHub Actions expression can choose the mode at runtime."
         },
+        "pi-lazy-native-skills": {
+          "type": "boolean",
+          "description": "Experimental Pi CLI profile for literal lazy system prompts with engine.bare: false. Enables native skill discovery but not ambient extensions, context files, prompt templates, or themes."
+        },
         "intentional-failure": {
           "type": "boolean",
           "default": false,

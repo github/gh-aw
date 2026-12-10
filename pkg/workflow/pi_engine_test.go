@@ -156,6 +156,47 @@ stub_node() {
 	}
 }
 
+func TestPiNativeSkillsSystemPromptLaunch(t *testing.T) {
+	data := &WorkflowData{
+		Features:           map[string]any{systemPromptFeature: "lazy", piLazyNativeSkillsFeature: true},
+		EngineConfig:       &EngineConfig{ID: "pi"},
+		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
+	}
+	engine := NewPiEngine()
+	script := engine.buildPiCommand(data, "stub_pi", engine.buildPiArgs(data), "", false)
+	script = strings.ReplaceAll(script, `"$GH_AW_NODE_EXEC"`, "stub_node")
+	const stubs = `
+mkdir() { :; }
+cat() { :; }
+tee() { command cat; }
+stub_node() { printf '%s\n' --skill /trusted/workflow/SKILL.md; }
+stub_pi() {
+    while [ "$#" -gt 1 ]; do
+        case "$1" in
+            --no-skills) return 99 ;;
+            --system-prompt|--append-system-prompt|--skill)
+                printf '%s=<%s>\n' "$1" "$2"; shift ;;
+        esac
+        shift
+    done
+}
+`
+	for _, mode := range []string{"eager", "lazy"} {
+		t.Run(mode, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-o", "pipefail", "-c", stubs+script)
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GITHUB_WORKSPACE=.", "RUNNER_TEMP=/runner", "GH_AW_NODE_BIN=/bin/bash", "GH_AW_SYSTEM_PROMPT_MODE=" + mode}
+			output, err := cmd.CombinedOutput()
+			if mode == "eager" {
+				require.Error(t, err)
+				assert.Equal(t, "Missing validated lazy system prompt mode in sandbox\n", string(output))
+				return
+			}
+			require.NoError(t, err, "%s", output)
+			assert.Equal(t, "--system-prompt=<>\n--skill=</trusted/workflow/SKILL.md>\n--append-system-prompt=</gh-aw-runtime/trusted-system-prompt/system-prompt.md>\n", string(output))
+		})
+	}
+}
+
 func TestPiEngine_GetExecutionSteps_AutoModels(t *testing.T) {
 	for _, model := range []string{"", "auto", "copilot/auto"} {
 		t.Run(fmt.Sprintf("model=%q", model), func(t *testing.T) {

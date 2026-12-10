@@ -12,6 +12,8 @@ import (
 )
 
 const systemPromptFeature = "system-prompt"
+const piLazyNativeSkillsFeature = "pi-lazy-native-skills"
+const piLazyNativeSkillsIsolation = "pi-native-skills-awf-docker"
 const systemPromptAgentMode = "${{ needs.activation.outputs.system_prompt_mode }}"
 const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
 
@@ -73,18 +75,25 @@ func systemPromptIsolation(data *WorkflowData) string {
 		return ""
 	}
 	if data.EngineConfig.ID == "pi" {
+		if piLazyNativeSkillsRequested(data) {
+			return piLazyNativeSkillsIsolation
+		}
 		return "pi-bare-awf-docker"
 	}
 	return "awf-docker-files"
 }
 
-// piLazySystemPromptIncompatibility only admits the managed Pi entry point with explicit,
-// bare-mode skill discovery and AWF's standard Docker bind mounts.
+func piLazyNativeSkillsRequested(data *WorkflowData) bool {
+	enabled, _ := data.Features[piLazyNativeSkillsFeature].(bool)
+	return enabled && data.EngineConfig != nil && !data.EngineConfig.Bare && systemPromptMode(data) == "lazy"
+}
+
+// piLazySystemPromptIncompatibility admits only the managed Pi CLI and standard AWF bind mounts.
 func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 	engine := data.EngineConfig
 	switch {
-	case !engine.Bare:
-		return "requires engine.bare: true"
+	case !engine.Bare && !piLazyNativeSkillsRequested(data):
+		return "requires engine.bare: true or the experimental features.pi-lazy-native-skills: true"
 	case engine.IsInlineDefinition || engine.Command != "" || engine.Config != "" || engine.Driver != "" || engine.Durable != nil ||
 		(engine.Version != "" && engine.Version != string(constants.DefaultPiVersion)) ||
 		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0:
