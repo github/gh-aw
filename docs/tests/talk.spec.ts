@@ -1193,7 +1193,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
   ],
   ["Pull Request Review²", "Real test quality reviewer", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/test-quality-sentinel.md?plain=1#L4-L8"],
-  ["Pull Request Review²", "Real Sous Chef schedule", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L9-L16"],
+  ["PR Sous Chef", "Real open-PR scan", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L9-L16"],
   ["Issues as intent", "Real human hand-off", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L154-L157"],
   ["Pull Request Review²", "Real maintainer hand-off", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L199-L201"],
   ["Pull Request Review²", "Real no-approve verdicts", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-code-quality-reviewer.md?plain=1#L91-L97"],
