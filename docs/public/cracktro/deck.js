@@ -643,7 +643,7 @@
   .a11y-ill { color: #9198a1; border: 1px dashed #6e7681; border-radius: 6px; padding: 5px 8px; }
   .a11y-loop { position: absolute; left: 110px; top: 250px; width: 530px; }
   .a11y-loop ol { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
-  .a11y-step { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: center; padding: 7px 14px; border-radius: 12px;
+  .a11y-step { display: grid; grid-template-columns: 40px 1fr auto; gap: 14px; align-items: center; padding: 7px 14px; border-radius: 12px;
     border: 1px solid #3d444d; background: #0d1117cc; opacity: .38; transition: opacity .4s, border-color .4s, box-shadow .4s; }
   .a11y-step.on { opacity: 1; }
   .a11y-step.hot { border-color: #4493f8; box-shadow: 0 0 28px -6px #4493f855; }
@@ -31920,6 +31920,113 @@
       ["Show before → after", "the PR quotes the finding and the change"],
       ["Repeat", "tomorrow's run catches regressions"],
     ];
+    // one Show evidence button per loop step, in LOOP order
+    const LOOP_EV = [
+      CracktroDeck.evidence({
+        kind: "issue",
+        title: "Real accessibility audit step",
+        file: "Issue #51530 · 🔍 Multi-Device Docs Testing Report - 2026-08-09",
+        outcome: "Fixed by Copilot · PR #51540 merged",
+        first: 27,
+        lines: [
+          "- iPhone 12 (390x844): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "- iPhone 12 Pro Max (428x926): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "- Pixel 5 (393x851): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "- Galaxy S21 (360x800): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "",
+          "#### Tablet Devices",
+          "- iPad (768x1024): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+          "- iPad Pro 11 (834x1194): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
+        ],
+        mark: [27],
+        note: "Multi-Device Docs Tester inspected each viewport and filed this report; Copilot fixed it in a merged pull request (#51540).",
+        href: "https://github.com/github/gh-aw/issues/51530",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/daily-multi-device-docs-tester.md",
+          first: 233,
+          lines: [
+            "For each device viewport, use playwright-cli to:",
+            '- Open browser with `--config "${{ github.workspace }}/.playwright/cli.config.json"` once per run',
+            "- Set viewport size and navigate to `http://localhost:4321/gh-aw/`",
+            "- Take screenshots and run accessibility audits",
+            "- Test interactions (navigation, search, buttons)",
+            "- Check for layout issues (overflow, truncation, broken layouts)",
+          ],
+          mark: [235, 236],
+          note: "For each device viewport, the docs tester takes screenshots and runs accessibility audits.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L233-L238",
+        },
+      }),
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real severity triage",
+        file: ".github/workflows/daily-multi-device-docs-tester.md",
+        first: 246,
+        lines: [
+          "## Step 4: Analyze Results",
+          "",
+          "Organize findings by severity:",
+          "- 🔴 **Critical**: Blocks functionality or major accessibility issues",
+          "- 🟡 **Warning**: Minor issues or potential problems",
+          "- 🟢 **Passed**: Everything working as expected",
+        ],
+        mark: [249, 250, 251],
+        note: "The tester sorts every finding into critical, warning or passed before it files one report.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L246-L251",
+      }),
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real Copilot hand-off",
+        file: ".github/workflows/issue-monster.md",
+        first: 599,
+        lines: [
+          "**Filtering Applied:**",
+          '- ✅ Only open issues **with "cookie" label** (indicating approved work queue items from automated workflows)',
+          "- ✅ Excluded issues with labels: wontfix, duplicate, invalid, question, discussion, needs-discussion, blocked, on-hold, waiting-for-feedback, needs-more-info, no-bot, no-campaign, copilot-retry-blocked",
+          "- ✅ Excluded issues with campaign labels (campaign:*) - these are managed by campaign orchestrators",
+        ],
+        mark: [600],
+        note: "The docs tester labels its reports cookie, and Issue Monster hands open cookie issues to the Copilot coding agent.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L599-L602",
+      }),
+      CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Real docs build on PRs",
+        file: ".github/workflows/docs.yml",
+        first: 11,
+        lines: ["  pull_request:", "    paths:", "      - 'docs/**'", "      - '!docs/adr/**'", "      - '.github/scripts/prepare_cracktro.mjs'", "      - '.github/workflows/docs.yml'"],
+        mark: [11, 13],
+        note: "Every pull request that touches the docs site rebuilds it in CI before a maintainer reviews and merges.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/docs.yml?plain=1#L11-L16",
+      }),
+      CracktroDeck.evidence({
+        kind: "pull",
+        title: "Real before → after PR",
+        file: "PR #83759 body · Use a single page-level heading on the landing page",
+        outcome: "Merged 3 Dec 2026 · fixes #83715",
+        first: 1,
+        lines: [
+          "The landing page had multiple `h1` elements across its hero variants, which can make screen-reader heading navigation less clear. Keep one page-level `h1` and use `h2` for alternate hero titles.",
+          "",
+          "- **Heading hierarchy:** Change alternate hero titles to `h2`; retain the default hero as the sole `h1`.",
+          "- **Regression coverage:** Assert the landing page has one `h1` and two alternate `h2`s.",
+        ],
+        mark: [1, 3],
+        note: "Copilot's pull request quotes the report's finding (multiple h1) and states the change (one h1, alternates h2).",
+        href: "https://github.com/github/gh-aw/pull/83759",
+      }),
+      CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Real daily schedule",
+        file: ".github/workflows/daily-multi-device-docs-tester.md",
+        first: 6,
+        lines: ["on:", "  schedule: daily", "  workflow_dispatch:"],
+        mark: [7],
+        note: "schedule: daily reruns the tester every day, so a regression shows up in the next report.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L8",
+      }),
+    ];
     const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const Y0 = Date.UTC(2026, 0, 1),
       YD = Date.UTC(2027, 0, 1) - Y0;
@@ -31928,7 +32035,7 @@
       const [y, m, n] = d.split("-");
       return `${+n} ${MON[m - 1]} ${y}`;
     };
-    const rows = LOOP.map(([t, d], i) => h("li", { class: "a11y-step" }, h("span", { class: "a11y-n", "aria-hidden": "true" }, String(i + 1)), h("div", {}, h("b", {}, t), h("span", {}, d))));
+    const rows = LOOP.map(([t, d], i) => h("li", { class: "a11y-step" }, h("span", { class: "a11y-n", "aria-hidden": "true" }, String(i + 1)), h("div", {}, h("b", {}, t), h("span", {}, d)), LOOP_EV[i]));
     const loop = h(
       "div",
       { class: "a11y-loop", role: "group", "aria-label": "Daily accessibility loop, illustrative" },
@@ -32042,42 +32149,6 @@
     };
     slides.push({
       group: "process",
-      evidence: {
-        kind: "issue",
-        title: "Real accessibility audit step",
-        file: "Issue #51530 · 🔍 Multi-Device Docs Testing Report - 2026-08-09",
-        outcome: "Fixed by Copilot · PR #51540 merged",
-        first: 27,
-        lines: [
-          "- iPhone 12 (390x844): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
-          "- iPhone 12 Pro Max (428x926): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
-          "- Pixel 5 (393x851): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
-          "- Galaxy S21 (360x800): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
-          "",
-          "#### Tablet Devices",
-          "- iPad (768x1024): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
-          "- iPad Pro 11 (834x1194): Layout rendered correctly, no overflow, landmarks present, warning on nav click timeout.",
-        ],
-        mark: [27],
-        note: "Multi-Device Docs Tester opened this issue; Copilot fixed it in a merged pull request (#51540).",
-        href: "https://github.com/github/gh-aw/issues/51530",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/daily-multi-device-docs-tester.md",
-          first: 231,
-          lines: [
-            "For each device viewport, use playwright-cli to:",
-            '- Open browser with `--config "${{ github.workspace }}/.playwright/cli.config.json"` once per run',
-            "- Set viewport size and navigate to `http://localhost:4321/gh-aw/`",
-            "- Take screenshots and run accessibility audits",
-            "- Test interactions (navigation, search, buttons)",
-            "- Check for layout issues (overflow, truncation, broken layouts)",
-          ],
-          mark: [233, 234],
-          note: "For each device viewport, the docs tester takes screenshots and runs accessibility audits.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L231-L236",
-        },
-      },
       under: "improvers",
       notes:
         "What: The loop on the left is illustrative. Every day the Multi-Device Docs Tester builds the docs site, drives Playwright across ten phone, tablet and desktop viewports and files one severity report with accessibility findings; Copilot fixes it and a maintainer merges. Press → to walk the loop. The timeline is measured: 17 merged accessibility fixes that closed those reports, 13 Jan to 3 Dec 2026, by category; success criteria are mapped from the pull request descriptions. The skip link and the page heading regressed and were fixed again. Reports are agent checklists, not axe or Lighthouse scores, so there is no score trend; the line counts fixes. The latest report, 3 Dec 2026, passed all ten viewports with one warning, multiple h1, fixed that day.\nWhy: Accessibility drifts as a site changes; a daily check catches drift while the fix is still one small, reviewable pull request.\nWhen: Point it at any site with a preview build. Automated checks do not establish WCAG conformance, so keep manual audits with assistive technology.",
