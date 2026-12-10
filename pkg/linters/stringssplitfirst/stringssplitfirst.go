@@ -12,8 +12,6 @@ import (
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 	"github.com/github/gh-aw/pkg/linters/internal/astutil"
 	"github.com/github/gh-aw/pkg/linters/internal/coverage"
-	"github.com/github/gh-aw/pkg/linters/internal/filecheck"
-	"github.com/github/gh-aw/pkg/linters/internal/nolint"
 )
 
 // Analyzer is the strings-split-first analysis pass.
@@ -44,10 +42,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 
 		pos := pass.Fset.PositionFor(index.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-			return
-		}
-		if nolint.HasDirectiveForLinter(pos, noLintIndex, "stringssplitfirst") {
+		if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "stringssplitfirst") {
 			return
 		}
 		if !coverage.ShouldApply(pass, index.Pos(), *hotThreshold) {

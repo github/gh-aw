@@ -4,7 +4,7 @@ The packages in this directory are implementation helpers for `pkg/linters`. The
 
 | Package | Responsibility |
 |---------|----------------|
-| `analyzerutil` | Creates analyzers with standard dependencies and provides shared AST traversal/index access. |
+| `analyzerutil` | Creates analyzers with standard dependencies and provides shared AST traversal/index access and generated-file/`nolint` suppression checks (`IsSuppressed`). |
 | `analyzerutil/analyzertest` | Runs independent diagnostic-only analyzers against shared test fixtures. |
 | `astutil` | AST, type-information, source-location, and import-edit helpers used by analyzers. |
 | `coverage` | Coverage-profile-aware gating for performance-sensitive linter findings. |

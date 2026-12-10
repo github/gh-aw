@@ -77,6 +77,14 @@ import (
 
 var githubConfigLog = logger.New("workflow:mcp_github_config")
 
+// PRTriggerExposesPullRequestRead reports whether a PR-triggered workflow exposes
+// the GitHub MCP pull_request_read tool to the primary agent.
+func (data *WorkflowData) PRTriggerExposesPullRequestRead() bool {
+	return primaryGitHubMCPEnabled(data) &&
+		configuredMCPToolAvailable(data.Tools, "github", "pull_request_read") &&
+		onSectionHasAnyTrigger(data.On, "pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment")
+}
+
 func dynamicEnclaveGitHubGuardRepos(workflowData *WorkflowData) []string {
 	enclave := enclaveDynamicRepositoryPolicyConfig(workflowData)
 	if enclave == nil || enclave.Dynamic == nil {

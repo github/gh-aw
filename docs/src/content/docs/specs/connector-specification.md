@@ -229,7 +229,7 @@ grants. The runtime MUST use only the selected phase's host-owned resolver.
 | `token: {secret: NAME}` | A stored secret-name reference. `secret: NAME` is the legacy shorthand. Names MUST be valid and MUST NOT impersonate reserved minted-token references. |
 | `github-app` | Explicit client ID/private-key reference, installation scope, and bounded permissions. An explicit owner requires exact repositories. Agent-phase permissions MUST NOT include `write`; missing credentials MUST NOT be ignored. |
 | `github-oidc: {audience: ...}` | A nonempty bounded literal audience; requires Authorization/bearer and phase-specific GitHub OIDC plumbing. |
-| `azure-oidc` | Entra workload identity federation. Requires `Authorization`/`bearer`, `azure-tenant-id`, `azure-client-id`, and explicit `azure-scope`. `audience` selects the GitHub assertion audience (default `api://AzureADTokenExchange`); `azure-cloud` selects the authority (`public` by default, `usgovernment`, or `china`). |
+| `azure-oidc` | Entra workload identity federation. Requires `Authorization`/`bearer`, `azure-tenant-id`, `azure-client-id`, and explicit `azure-scope`. `audience` selects the GitHub assertion audience (default `api://AzureADTokenExchange`); `azure-cloud` selects the authority (`public` by default, `usgovernment`, or `china`). Optional `azure-agent-id` (agent and safe-output phases, public cloud only) makes `azure-client-id` an Entra Agent ID blueprint and exchanges its `fmi_path` token for an agent identity token; it MUST be a UUID or `vars` reference distinct from `azure-client-id`. |
 
 Exactly one source route MUST be used for an executable credential. GitHub App
 tokens are GitHub installation tokens; GitHub OIDC produces an identity JWT.
@@ -298,6 +298,18 @@ Statically staged-only writers require no such environment. The operator MUST
 protect the writer environment and restrict its separate application's
 federated credential to the exact environment subject. Client IDs alone do
 not isolate identities when their federated subject rules overlap.
+
+When any `azure-oidc` route sets `azure-agent-id`, reader and writer routes
+MUST NOT share an `azure-client-id` or an `azure-agent-id`. Every Azure broker
+step MUST receive an explicit agent identity binding and a literal required
+marker fixed at compile time, so a route MUST NOT inherit an agent identity
+from ambient job or workflow environment. The broker MUST fail closed when the
+marker is missing or unknown, when it disagrees with the presence of an agent
+identity, when the agent identity resolves empty, or when its resolved client
+or agent identity equals one of the opposite tier's identities. It MUST NOT
+fall back to the blueprint or serve the blueprint token. Conditional Access
+and risk policy apply at token issuance; blocking an agent identity MUST NOT be
+described as revoking tokens already issued to the broker.
 
 Inference credentials MUST use a stored token-name reference or `azure-oidc`,
 never a GitHub App or direct GitHub OIDC route. The Azure route lowers to existing

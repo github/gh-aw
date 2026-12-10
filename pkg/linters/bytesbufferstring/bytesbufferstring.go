@@ -61,10 +61,7 @@ func analyzeStringBytesCall(pass *analysis.Pass, n ast.Node, generatedFiles file
 	}
 
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "bytesbufferstring") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "bytesbufferstring") {
 		return
 	}
 

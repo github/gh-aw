@@ -44,10 +44,7 @@ func analyzeIfStmt(pass *analysis.Pass, n ast.Node, generatedFiles filecheck.Gen
 	}
 
 	pos := pass.Fset.PositionFor(ifStmt.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "mapdeletecheck") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "mapdeletecheck") {
 		return
 	}
 	if ifStmt.Else != nil {

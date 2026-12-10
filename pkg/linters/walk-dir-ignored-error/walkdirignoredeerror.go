@@ -104,10 +104,7 @@ func walkDirCallName(pass *analysis.Pass, call *ast.CallExpr) (string, bool) {
 // reportIfNotSkipped reports a diagnostic if the linter is not suppressed.
 func reportIfNotSkipped(pass *analysis.Pass, call *ast.CallExpr, funcName string, generatedFiles filecheck.GeneratedIndex, nolintIndex nolint.DirectiveIndex) {
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, nolintIndex, "walkdirignoredeerror") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, nolintIndex, "walkdirignoredeerror") {
 		return
 	}
 

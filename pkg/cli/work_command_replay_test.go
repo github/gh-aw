@@ -75,6 +75,8 @@ func workQueueReplayTestZIP(t *testing.T, data []byte, names ...string) []byte {
 }
 
 func TestWorkQueueArtifactReplayLocalPredictsWithoutPublishingOrExposingPayloads(t *testing.T) {
+	t.Parallel()
+
 	_, ids := workQueueReplayTestLog(t)
 	data := workQueueReplayTestSnapshot(t)
 	file := workQueueReplayTestFile(t, data)
@@ -123,6 +125,8 @@ func TestWorkQueueArtifactReplayLocalPredictsWithoutPublishingOrExposingPayloads
 }
 
 func TestWorkQueueArtifactReplayChecksWorkerAssignmentAgainstBoundRun(t *testing.T) {
+	t.Parallel()
+
 	log, ids := workQueueMixedFixture(t)
 	assignment, err := workqueue.AssignmentForDispatch(log.state(), ids["running_dispatch"])
 	require.NoError(t, err)
@@ -242,6 +246,8 @@ func TestWorkQueueArtifactReplayDownloadsOnlyExactRunAndActivationSnapshot(t *te
 }
 
 func TestWorkQueueArtifactReplayDownloadErrorsExplainRecovery(t *testing.T) {
+	t.Parallel()
+
 	for _, test := range []struct {
 		status   int
 		problem  string
@@ -255,6 +261,8 @@ func TestWorkQueueArtifactReplayDownloadErrorsExplainRecovery(t *testing.T) {
 		{503, "did not return the requested run or artifact", "connectivity before retrying"},
 	} {
 		t.Run(strconv.Itoa(test.status), func(t *testing.T) {
+			t.Parallel()
+
 			err := workQueueReplayDownloadError(test.status)
 			require.Contains(t, err.Error(), fmt.Sprintf("HTTP %d", test.status))
 			require.Contains(t, err.Error(), test.problem)
@@ -423,6 +431,8 @@ func TestWorkQueueArtifactReplaySelectsCurrentAttemptWithinAggregateBounds(t *te
 }
 
 func TestWorkQueueArtifactReplayRejectsInvalidSelectorsAndSnapshots(t *testing.T) {
+	t.Parallel()
+
 	data := workQueueReplayTestSnapshot(t)
 	file := workQueueReplayTestFile(t, data)
 	for _, test := range []struct {
@@ -452,6 +462,8 @@ func TestWorkQueueArtifactReplayRejectsInvalidSelectorsAndSnapshots(t *testing.T
 	require.Equal(t, data, after)
 	for _, failure := range []string{"version", "chain", "repository", "unknown"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
+
 			var snapshot map[string]any
 			require.NoError(t, json.Unmarshal(data, &snapshot))
 			switch failure {
@@ -479,6 +491,8 @@ func TestWorkQueueArtifactReplayRejectsInvalidSelectorsAndSnapshots(t *testing.T
 }
 
 func TestWorkQueueArtifactReplayZIPBoundsAndExactMember(t *testing.T) {
+	t.Parallel()
+
 	for _, names := range [][]string{
 		{"../" + workQueueSnapshotFile}, {"nested/" + workQueueSnapshotFile},
 		{workQueueSnapshotFile, workQueueSnapshotFile},

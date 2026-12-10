@@ -62,7 +62,7 @@ func checkTypeAssertExpr(pass *analysis.Pass, noLintIndex nolint.DirectiveIndex,
 	}
 
 	pos := pass.Fset.PositionFor(typeAssert.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) || nolint.HasDirectiveForLinter(pos, noLintIndex, "errortypeassertion") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "errortypeassertion") {
 		return
 	}
 
@@ -113,7 +113,7 @@ func checkTypeSwitchStmt(pass *analysis.Pass, noLintIndex nolint.DirectiveIndex,
 		}
 		for _, typeExpr := range cc.List {
 			pos := pass.Fset.PositionFor(typeExpr.Pos(), false)
-			if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) || nolint.HasDirectiveForLinter(pos, noLintIndex, "errortypeassertion") {
+			if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "errortypeassertion") {
 				continue
 			}
 

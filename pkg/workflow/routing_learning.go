@@ -37,6 +37,7 @@ const (
 	RoutingHistoryBranchPrefix = routingHistoryBranchRoot + "/"
 
 	prepareRoutingHistoryStepID          = "prepare_routing_history"
+	verifyRoutingTrustStepID             = "verify_routing_trust"
 	routingLearningMaxRunTimePlaceholder = "__GH_AW_ROUTING_MAX_RUN_TIME_MINUTES__"
 	githubActionsDefaultJobTimeout       = 360
 )
@@ -139,7 +140,10 @@ func routingLearningIneligibility(data *WorkflowData) string {
 	if hasWorkflowCallTrigger(data.On) {
 		return "reusable workflows (on: workflow_call) are not supported, because each caller numbers its own runs"
 	}
-	if excluded, hasOther := routingLearningPullRequestTriggers(data.On); len(excluded) > 0 && !hasOther {
+	if excluded, hasOther := routingLearningPullRequestTriggers(data.On, apiProxySupportsRoutingLearning(data)); len(excluded) > 0 && !hasOther {
+		if slices.Contains(excluded, "pull_request") {
+			return fmt.Sprintf("pull request triggers (%s) require AWF %s or newer (and a matching apiProxy image) for routing learning", strings.Join(excluded, ", "), constants.AWFRoutingLearningMinVersion)
+		}
 		return fmt.Sprintf("pull request triggers (%s) run from the pull request branch and are excluded from routing history", strings.Join(excluded, ", "))
 	}
 	if _, valid := RoutingHistoryBranchName(data.WorkflowID); !valid {
@@ -244,9 +248,13 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	if setting.explicit {
-		if excluded, hasOther := routingLearningPullRequestTriggers(data.On); len(excluded) > 0 && hasOther {
+		if excluded, hasOther := routingLearningPullRequestTriggers(data.On, apiProxySupportsRoutingLearning(data)); len(excluded) > 0 && hasOther {
 			warning := fmt.Sprintf("model-routing.learning on %s skips %s runs because they execute from the pull request branch; only default-branch triggers will record routing history",
 				data.WorkflowID, strings.Join(excluded, ", "))
+			if slices.Contains(excluded, "pull_request") {
+				warning = fmt.Sprintf("model-routing.learning on %s skips %s runs because pull_request learning requires AWF %s or newer (and a matching apiProxy image); only default-branch triggers will record routing history",
+					data.WorkflowID, strings.Join(excluded, ", "), constants.AWFRoutingLearningMinVersion)
+			}
 			fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(warning))
 			c.IncrementWarningCount()
 		}
@@ -257,9 +265,11 @@ func (c *Compiler) applyRoutingLearning(ctx *workflowBuildContext) error {
 }
 
 // routingLearningPullRequestTriggers returns the trigger names in a rendered on: YAML
-// section that routing_save_guard.cjs excludes (/^pull_request(?!_target)/), alongside
-// whether any other eligible trigger is declared.
-func routingLearningPullRequestTriggers(onSection string) ([]string, bool) {
+// section that routing learning excludes, alongside whether any eligible trigger is
+// declared. When allowPullRequest is true (AWF v0.29.24+ with pre-run preparation),
+// pull_request is eligible while pull_request_review and pull_request_review_comment
+// remain excluded.
+func routingLearningPullRequestTriggers(onSection string, allowPullRequest bool) ([]string, bool) {
 	var parsed map[string]any
 	if err := yaml.Unmarshal([]byte(onSection), &parsed); err != nil {
 		return nil, false
@@ -275,7 +285,8 @@ func routingLearningPullRequestTriggers(onSection string) ([]string, bool) {
 		if name == "" {
 			continue
 		}
-		if strings.HasPrefix(name, "pull_request") && name != "pull_request_target" {
+		isExcludedPR := strings.HasPrefix(name, "pull_request") && name != "pull_request_target" && (name != "pull_request" || !allowPullRequest)
+		if isExcludedPR {
 			excluded = append(excluded, name)
 		} else {
 			hasOther = true
@@ -284,6 +295,62 @@ func routingLearningPullRequestTriggers(onSection string) ([]string, bool) {
 	slices.Sort(excluded)
 	excluded = slices.Compact(excluded)
 	return excluded, hasOther
+}
+
+// routingLearningPullRequestBaseEligibility builds the conjunction that identifies
+// first-attempt, same-repository, non-bot pull_request runs targeting the
+// repository's default branch.
+func routingLearningPullRequestBaseEligibility() ConditionNode {
+	return BuildAnd(
+		BuildAnd(
+			BuildAnd(
+				BuildEquals(BuildPropertyAccess("github.run_attempt"), BuildStringLiteral("1")),
+				BuildNotFromFork(),
+			),
+			BuildAnd(
+				BuildNotEquals(BuildPropertyAccess("github.event.sender.type"), BuildStringLiteral("Bot")),
+				BuildNotEquals(BuildPropertyAccess("github.event.pull_request.user.type"), BuildStringLiteral("Bot")),
+			),
+		),
+		BuildEquals(
+			BuildPropertyAccess("github.event.pull_request.base.ref"),
+			BuildPropertyAccess("github.event.repository.default_branch"),
+		),
+	)
+}
+
+// routingLearningPullRequestPrepareCondition gates the pre-run prepare step on
+// workflows with a pull_request trigger so fork, bot, non-default-base, and
+// re-run PR contexts skip preparation and run ordinary routing cleanly.
+func routingLearningPullRequestPrepareCondition(data *WorkflowData) ConditionNode {
+	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
+		return nil
+	}
+	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
+	if data.ActivationContextCurrent {
+		// The lockfile does not pin activation inputs loaded from the PR commit.
+		return notPR
+	}
+	return BuildOr(notPR, routingLearningPullRequestBaseEligibility())
+}
+
+// routingLearningPullRequestDownstreamCondition gates judge-only evals and
+// push_routing_history on workflows with a pull_request trigger. When pre-run
+// preparation is absent (older pinned AWF on a mixed workflow), all pull_request
+// runs are skipped; otherwise, pull_request runs also require prepare-time trust.
+func (c *Compiler) routingLearningPullRequestDownstreamCondition(data *WorkflowData) ConditionNode {
+	if data == nil || !onSectionHasAnyTrigger(data.On, "pull_request") {
+		return nil
+	}
+	notPR := BuildNotEquals(BuildPropertyAccess("github.event_name"), BuildStringLiteral("pull_request"))
+	if !c.shouldPrepareRoutingLearning(data) {
+		return notPR
+	}
+	prepareTrusted := BuildEquals(
+		BuildPropertyAccess(fmt.Sprintf("needs.%s.outputs.routing_learning_trusted", constants.AgentJobName)),
+		BuildStringLiteral("true"),
+	)
+	return BuildOr(notPR, BuildAnd(routingLearningPullRequestBaseEligibility(), prepareTrusted))
 }
 
 // routingLearningConcurrencyMode classifies the workflow's run-level concurrency as
@@ -415,6 +482,9 @@ func (c *Compiler) generatePrepareRoutingLearningStep(yaml *strings.Builder, dat
 	}
 	yaml.WriteString("      - name: Prepare routing learning summary\n")
 	yaml.WriteString("        id: " + prepareRoutingHistoryStepID + "\n")
+	if prCond := routingLearningPullRequestPrepareCondition(data); prCond != nil {
+		yaml.WriteString("        if: " + RenderCondition(prCond) + "\n")
+	}
 	yaml.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	yaml.WriteString("        env:\n")
 	writeRoutingLearningCoreEnv(yaml, data, strings.ToLower(data.EngineConfig.ID))
@@ -519,15 +589,43 @@ func (c *Compiler) addPushRoutingHistoryJob(data *WorkflowData) error {
 	}
 	permissions := NewPermissionsFromMap(map[PermissionScope]PermissionLevel{PermissionActions: PermissionRead, PermissionContents: PermissionWrite})
 	agentRan := BuildNotEquals(BuildPropertyAccess(fmt.Sprintf("needs.%s.result", constants.AgentJobName)), BuildStringLiteral("skipped"))
+	jobCond := BuildAnd(BuildFunctionCall("always"), agentRan)
+	if prCond := c.routingLearningPullRequestDownstreamCondition(data); prCond != nil {
+		jobCond = BuildAnd(jobCond, prCond)
+	}
 	return c.jobManager.AddJob(&Job{
 		Name:           pushRoutingHistoryJobName,
 		RunsOn:         c.formatFrameworkJobRunsOn(data),
 		Needs:          []string{string(constants.ActivationJobName), string(constants.AgentJobName), string(constants.ConclusionJobName)},
-		If:             RenderCondition(BuildAnd(BuildFunctionCall("always"), agentRan)),
+		If:             RenderCondition(jobCond),
 		Permissions:    permissions.RenderToYAML(),
 		TimeoutMinutes: 10,
 		Steps:          c.buildPushRoutingHistorySteps(data),
 	})
+}
+
+func (c *Compiler) shouldVerifyPullRequestRoutingTrust(data *WorkflowData) bool {
+	return c.shouldPrepareRoutingLearning(data) && onSectionHasAnyTrigger(data.On, "pull_request")
+}
+
+func (c *Compiler) buildVerifyPullRequestRoutingTrustStep(data *WorkflowData) string {
+	var step strings.Builder
+	step.WriteString("      - name: Verify pull request routing lockfile\n")
+	step.WriteString("        id: " + verifyRoutingTrustStepID + "\n")
+	step.WriteString("        if: github.event_name == 'pull_request'\n")
+	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
+	step.WriteString("        env:\n")
+	step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_trusted }}\n")
+	if isModelRoutingRuntimeGuarded(data) {
+		step.WriteString("          GH_AW_ROUTING_ENABLED: ${{ " + modelRoutingActiveDownstream + " && 'true' || 'false' }}\n")
+	}
+	step.WriteString("        with:\n")
+	step.WriteString("          script: |\n")
+	step.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
+	step.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
+	step.WriteString("            const { verifyTrustMain } = require('" + SetupActionDestination + "/push_routing_history.cjs');\n")
+	step.WriteString("            await verifyTrustMain();\n")
+	return step.String()
 }
 
 func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
@@ -538,9 +636,20 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 		steps = append(steps, c.generateCheckoutActionsFolder(data)...)
 		steps = append(steps, c.generateSetupStepForJob(pushRoutingHistoryJobName, data, setupRef, SetupActionDestination, false, traceID, setupParentSpanNeedsExpr(constants.ActivationJobName), "")...)
 	}
+	verifyPR := c.shouldVerifyPullRequestRoutingTrust(data)
+	verifiedCond := ""
+	if verifyPR {
+		steps = append(steps, c.buildVerifyPullRequestRoutingTrustStep(data))
+		verifiedCond = "github.event_name != 'pull_request' || steps." + verifyRoutingTrustStepID + ".outputs.verified == 'true'"
+	}
 	downloadCondition := ""
-	if isModelRoutingRuntimeGuarded(data) {
+	switch {
+	case isModelRoutingRuntimeGuarded(data) && verifyPR:
+		downloadCondition = "(" + modelRoutingActiveDownstream + ") && (" + verifiedCond + ")"
+	case isModelRoutingRuntimeGuarded(data):
 		downloadCondition = modelRoutingActiveDownstream
+	case verifyPR:
+		downloadCondition = verifiedCond
 	}
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:    artifactPrefixExprForDownstreamJob(data) + constants.UsageArtifactName.String(),
@@ -549,7 +658,7 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 		IfCondition:     downloadCondition,
 		ContinueOnError: new(false),
 	}, c.getActionPin)...)
-	steps = append(steps, c.buildPushRoutingHistoryScriptStep(data))
+	steps = append(steps, c.buildPushRoutingHistoryScriptStep(data, verifiedCond))
 	if c.actionMode.IsDev() {
 		steps = append(steps, c.generateRestoreActionsSetupStep())
 	}
@@ -561,11 +670,14 @@ func (c *Compiler) buildPushRoutingHistorySteps(data *WorkflowData) []string {
 	return steps
 }
 
-func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData) string {
+func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCondition string) string {
 	engineID := strings.ToLower(data.EngineConfig.ID)
 	var step strings.Builder
 	step.WriteString("      - name: Record the run in the routing history\n")
 	step.WriteString("        id: push_routing_history\n")
+	if stepCondition != "" {
+		step.WriteString("        if: " + stepCondition + "\n")
+	}
 	step.WriteString("        uses: " + getCachedActionPin("actions/github-script", data) + "\n")
 	step.WriteString("        env:\n")
 	step.WriteString("          GH_TOKEN: ${{ github.token }}\n")
@@ -580,9 +692,12 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData) string 
 	if c.shouldPrepareRoutingLearning(data) {
 		step.WriteString("          GH_AW_ROUTING_EXPLORE_ALLOWED: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_explore_allowed }}\n")
 		step.WriteString("          GH_AW_ROUTING_EXPLORE_REASON: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_explore_reason }}\n")
+		if c.shouldVerifyPullRequestRoutingTrust(data) {
+			step.WriteString("          GH_AW_ROUTING_PR_TRUSTED: ${{ needs." + string(constants.AgentJobName) + ".outputs.routing_learning_trusted }}\n")
+		}
 	}
 	step.WriteString("          GH_AW_ROUTING_SESSION_FILE: " + path.Join(constants.TmpGhAwDir, constants.UsageArtifactName.String(), "aw_session.jsonl") + "\n")
-	writeSubagentModelDeclarations(&step, data, engineID)
+	writeSubagentModelDeclarations(&step, data, engineID, false)
 	step.WriteString("        with:\n")
 	step.WriteString("          script: |\n")
 	step.WriteString(generateGitHubScriptWithRequire("push_routing_history.cjs"))

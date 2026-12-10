@@ -23,6 +23,8 @@ func (f workAPIRoundTripper) RoundTrip(request *http.Request) (*http.Response, e
 }
 
 func TestWorkCommandClosedOperatorSurfaces(t *testing.T) {
+	t.Parallel()
+
 	command := NewWorkCommand()
 	names := []string{}
 	for _, subcommand := range command.Commands() {
@@ -70,6 +72,8 @@ func TestWorkCommandClosedOperatorSurfaces(t *testing.T) {
 }
 
 func TestWorkCommandPersistentOutputAndRepositoryFlags(t *testing.T) {
+	t.Parallel()
+
 	command := NewWorkCommand()
 	for _, tc := range []struct {
 		name, shorthand, usage string

@@ -65,11 +65,7 @@ func checkBlankAssignComma(pass *analysis.Pass, n ast.Node, generatedFiles filec
 	blankCount := len(assign.Lhs)
 
 	position := pass.Fset.PositionFor(assign.Pos(), false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-
-	if nolint.HasDirectiveForLinter(position, noLintIndex, "blankassigncomma") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, noLintIndex, "blankassigncomma") {
 		return
 	}
 

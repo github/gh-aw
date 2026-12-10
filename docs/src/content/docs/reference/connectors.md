@@ -473,6 +473,61 @@ engine, with its existing firewall and version requirements. Selecting a
 federated profile grants `id-token: write` to the inference job; do not grant it
 workflow-wide. See [Azure AI Gateway](#azure-ai-gateway).
 
+#### Entra Agent ID
+
+For `phase: agent` and `phase: safe-output`, set `azure-agent-id` to have
+the broker issue tokens to a [Microsoft Entra agent identity](https://learn.microsoft.com/en-us/entra/agent-id/identity-platform/what-is-agent-id)
+instead of a plain application. `azure-client-id` is then the agent identity
+blueprint that holds the GitHub federated identity credential:
+
+```yaml
+    azure-oidc:
+      azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      azure-client-id: ${{ vars.AGENT_BLUEPRINT_READ_CLIENT_ID }}
+      azure-agent-id: ${{ vars.AGENT_READ_ID }}
+      azure-scope: https://management.azure.com/.default
+```
+
+The broker first exchanges the GitHub assertion for a blueprint token
+(`api://AzureADTokenExchange/.default`, `fmi_path` set to the agent), then
+exchanges that token for the resource scope as the agent identity. The agent
+is fixed at compile time; the sandbox cannot choose it. If the configured
+`vars` reference resolves empty at runtime, the broker fails closed rather than
+falling back to the blueprint. Sign-in logs, Azure
+RBAC and Agent 365 attribute the calls to the agent identity.
+
+The blueprint's federated credential is the trust boundary: any workflow its
+subject admits can request any agent identity under that blueprint. Use one
+blueprint per risk tier and restrict its subject to a GitHub environment.
+Readers and writers must not share an `azure-client-id` or an
+`azure-agent-id`, so read and write tiers need separate blueprints. The
+compiler rejects identical values, and each broker also refuses to start if its
+resolved client or agent ID matches one used by the opposite tier, so two `vars`
+holding the same ID still fail closed. Agent ID is public cloud only
+and is not supported for `phase: inference`.
+
+Never point a plain `azure-oidc` credential (without `azure-agent-id`) at a
+blueprint client ID. The blueprint itself can obtain tokens for some resources,
+including Microsoft Graph with permission to create agent identities.
+
+Conditional Access policies that target an agent identity or its blueprint
+apply to broker token requests, so you can block one workflow's identity
+without touching others. Agent identities created through Microsoft Graph
+appear in the Microsoft Entra admin center but not in the
+[Agent 365 registry](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint#register-agents-in-the-agent-365-registry)
+until you register them. This is a one-time administrator step; the broker
+needs no registry permissions. When registering, use a `sourceAgentId`
+without `/` (for example `ghaw-<repo>-read`) because the value becomes the
+registration ID.
+
+Conditional Access and ID Protection risk are evaluated when the broker
+requests a token. A token already issued stays valid until it expires (about an
+hour) unless the resource enforces continuous access evaluation, and the broker
+reuses it until shortly before expiry. Blocking an agent identity therefore
+stops new token issuance, not access already granted. To cut access
+immediately, also remove the agent identity's resource role assignments, revoke
+its sessions where the resource supports it, or cancel the workflow run.
+
 ## Context
 
 There is **no configurable `context` field or context credential**. Events carry identifiers,

@@ -201,7 +201,7 @@ describe("AW system prompt", () => {
     expect(native).toContain("via safe-output tools only, never `gh`; comments: `add_comment`");
     expect(native).not.toContain("`safeoutputs add_comment`");
     const eager = render(features, "eager");
-    expect(eager.content).toContain("The `gh` CLI is pre-authenticated for GitHub reads only");
+    expect(eager.content).toContain("Use the pre-authenticated `gh` CLI for GitHub reads only.");
     expect(eager.content).toContain("never use `gh` or direct GitHub API writes");
     expect(eager.content).not.toMatch(/gh CLI is not authenticated/i);
     expect(eager.content.match(/Check availability with the metadata-only command/g)).toHaveLength(1);

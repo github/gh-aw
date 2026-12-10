@@ -16,8 +16,6 @@ import (
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 	"github.com/github/gh-aw/pkg/linters/internal/astutil"
 	"github.com/github/gh-aw/pkg/linters/internal/coverage"
-	"github.com/github/gh-aw/pkg/linters/internal/filecheck"
-	"github.com/github/gh-aw/pkg/linters/internal/nolint"
 )
 
 // Analyzer is the len-strings-split analysis pass.
@@ -63,10 +61,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 
 		pos := pass.Fset.PositionFor(outer.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-			return
-		}
-		if nolint.HasDirectiveForLinter(pos, noLintIndex, "lenstringsplit") {
+		if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "lenstringsplit") {
 			return
 		}
 		if !coverage.ShouldApply(pass, outer.Pos(), *hotThreshold) {

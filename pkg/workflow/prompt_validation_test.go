@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -65,6 +66,30 @@ func TestSteeringCLIPromptConstrainsFeedback(t *testing.T) {
 	})
 }
 
+var ghUnauthenticated = regexp.MustCompile(`(?i)\bgh(?:\s+cli)?\s+(?:is\s+(?:not\s+|un)|isn't\s+)(?:pre-?)?authenticated\b`)
+
+func TestGhUnauthenticatedWording(t *testing.T) {
+	for _, tc := range []struct {
+		text  string
+		match bool
+	}{
+		{"gh is not authenticated", true},
+		{"gh CLI is not pre-authenticated", true},
+		{"gh isn't authenticated", true},
+		{"gh CLI isn't preauthenticated", true},
+		{"gh is unauthenticated", true},
+		{"GH CLI IS NOT PREAUTHENTICATED", true},
+		{"gh CLI is pre-authenticated", false},
+		{"gh is authenticated", false},
+		{"github is not authenticated", false},
+		{"gh is not authentication", false},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			assert.Equal(t, tc.match, ghUnauthenticated.MatchString(tc.text))
+		})
+	}
+}
+
 func TestComposedPromptGitHubReadTransport(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
@@ -80,6 +105,8 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 		{"codex native", "codex", false, "local", nil, githubMCPToolsPromptFile, safeOutputsSteeringIssueFile},
 		{"copilot native", "copilot", false, "local", nil, githubMCPToolsPromptFile, safeOutputsSteeringIssueFile},
 		{"claude CLI keeps native GitHub", "claude", true, "local", nil, githubMCPToolsPromptFile, safeOutputsSteeringIssueFile},
+		{"pi native", "pi", false, "local", nil, githubMCPToolsPromptFile, safeOutputsSteeringIssueFile},
+		{"pi gh proxy", "pi", false, "gh-proxy", nil, cliProxyPromptFile, safeOutputsSteeringIssueCLIFile},
 		{"gh proxy", "codex", true, "gh-proxy", nil, cliProxyPromptFile, safeOutputsSteeringIssueCLIFile},
 		{"custom GitHub CLI capability", "custom-read-engine", true, "local", &EngineCapabilitiesDefinition{GitHubCLIProxy: true}, githubMCPCLIToolsPromptFile, safeOutputsSteeringIssueCLIFile},
 		{"custom automatic CLI native default", "custom-read-engine", false, "local", &EngineCapabilitiesDefinition{AutoMCPCLI: true}, githubMCPToolsPromptFile, safeOutputsSteeringIssueFile},
@@ -128,6 +155,14 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 					composed.WriteString(content + "\n")
 				}
 				assert.Contains(t, files, expectedGitHub)
+				for _, githubFile := range []string{
+					cliProxyPromptFile, cliProxyWithSafeOutputsPromptFile, githubMCPCLIToolsPromptFile,
+					githubMCPToolsPromptFile, githubMCPToolsWithSafeOutputsPromptFile,
+				} {
+					if githubFile != expectedGitHub {
+						assert.NotContains(t, files, githubFile, "only one GitHub read transport may be advertised")
+					}
+				}
 				if safeOutputs {
 					assert.Contains(t, files, tc.steeringFile)
 					if tc.steeringFile == safeOutputsSteeringIssueCLIFile {
@@ -137,9 +172,18 @@ func TestComposedPromptGitHubReadTransport(t *testing.T) {
 					}
 				}
 				finalPrompt := composed.String()
+				if tc.mode == "gh-proxy" {
+					assert.Contains(t, finalPrompt, "Use the pre-authenticated `gh` CLI for GitHub reads only.")
+					assert.NotRegexp(t, ghUnauthenticated, strings.ReplaceAll(finalPrompt, "`", ""),
+						"the assembled prompt must not contradict gh-proxy authentication")
+					assert.NotContains(t, files, safeOutputsSteeringIssueFile,
+						"steering must not direct gh-proxy workflows to native GitHub MCP")
+					assert.Contains(t, finalPrompt, "Run one `gh` command at a time.")
+				} else {
+					assert.NotContains(t, finalPrompt, "pre-authenticated `gh` CLI for GitHub reads",
+						"the assembled MCP prompt must not advertise gh-proxy")
+				}
 				if tc.githubFile == githubMCPCLIToolsPromptFile {
-					assert.NotContains(t, files, githubMCPToolsPromptFile)
-					assert.NotContains(t, files, githubMCPToolsWithSafeOutputsPromptFile)
 					assert.NotContains(t, files, safeOutputsSteeringIssueFile)
 					assert.NotContains(t, finalPrompt, "use the GitHub MCP `issue_read` tool")
 					assert.Contains(t, finalPrompt, "`github --help`")

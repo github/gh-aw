@@ -41,6 +41,7 @@ const {
   oldestCreatedSecond,
   runCreatedSecond,
   settledMinRunNumber,
+  verifyPullRequestTrust,
   workflowRefTarget,
 } = require("./routing_save_guard.cjs");
 
@@ -654,11 +655,12 @@ async function main(options = {}) {
   const attempt = Number(env.GITHUB_RUN_ATTEMPT || "1");
   const workflowRef = env.GITHUB_WORKFLOW_REF || "";
 
-  /** @param {{ allowed: boolean, reason: string, summaryFile: string, includeTelemetryEnv?: boolean }} out */
-  const emitOutputs = ({ allowed, reason, summaryFile, includeTelemetryEnv = false }) => {
+  /** @param {{ allowed: boolean, reason: string, summaryFile: string, trusted: boolean, includeTelemetryEnv?: boolean }} out */
+  const emitOutputs = ({ allowed, reason, summaryFile, trusted, includeTelemetryEnv = false }) => {
     core.setOutput("routing_learning_explore_allowed", allowed ? "true" : "false");
     core.setOutput("routing_learning_explore_reason", reason);
     core.setOutput("routing_learning_summary_file", summaryFile);
+    core.setOutput("routing_learning_trusted", trusted ? "true" : "false");
     if (includeTelemetryEnv) {
       core.exportVariable("GH_AW_ROUTING_LEARNING_MODE", config.mode);
       core.exportVariable("GH_AW_ROUTING_LEARNING_EXPLORE_REASON", reason);
@@ -667,25 +669,38 @@ async function main(options = {}) {
 
   if (env.GH_AW_ROUTING_ENABLED === "false") {
     removeRegularFile(config.summaryFile);
-    emitOutputs({ allowed: false, reason: "routing_disabled", summaryFile: "" });
+    emitOutputs({ allowed: false, reason: "routing_disabled", summaryFile: "", trusted: false });
     core.info("Routing learning prepare skipped: model routing was bypassed for this run");
     return;
   }
 
-  let defaultBranch = ctx.payload?.repository?.default_branch || "";
-  if (!defaultBranch) {
-    try {
-      defaultBranch = (await githubClient.rest.repos.get({ owner, repo })).data.default_branch || "";
-    } catch (error) {
-      core.warning(`Could not resolve default branch for routing learning prepare: ${getErrorMessage(error)}`);
-    }
-  }
   const eventName = env.GITHUB_EVENT_NAME || ctx.eventName || "";
-  if (!isDefaultBranchWorkflowRef(workflowRef, defaultBranch) || !isEligibleRun({ event: eventName, head_branch: defaultBranch }, defaultBranch)) {
-    removeRegularFile(config.summaryFile);
-    emitOutputs({ allowed: false, reason: "ineligible", summaryFile: "" });
-    core.info(`Routing learning prepare skipped: event ${eventName || "unknown"} / ref ${workflowRefTarget(workflowRef) || "unknown"} is ineligible for default branch ${defaultBranch || "unknown"}`);
-    return;
+  let defaultBranch = "";
+  if (eventName === "pull_request") {
+    const trust = await verifyPullRequestTrust({ githubClient, ctx, env });
+    if (!trust.trusted) {
+      removeRegularFile(config.summaryFile);
+      emitOutputs({ allowed: false, reason: trust.reason, summaryFile: "", trusted: false });
+      const log = trust.reason === "lockfile_verification_failed" ? core.warning : core.info;
+      log(`Routing learning prepare skipped for pull_request: ${trust.detail}`);
+      return;
+    }
+    defaultBranch = trust.defaultBranch;
+  } else {
+    defaultBranch = ctx.payload?.repository?.default_branch || "";
+    if (!defaultBranch) {
+      try {
+        defaultBranch = (await githubClient.rest.repos.get({ owner, repo })).data.default_branch || "";
+      } catch (error) {
+        core.warning(`Could not resolve default branch for routing learning prepare: ${getErrorMessage(error)}`);
+      }
+    }
+    if (!isDefaultBranchWorkflowRef(workflowRef, defaultBranch) || !isEligibleRun({ event: eventName, head_branch: defaultBranch }, defaultBranch)) {
+      removeRegularFile(config.summaryFile);
+      emitOutputs({ allowed: false, reason: "ineligible", summaryFile: "", trusted: false });
+      core.info(`Routing learning prepare skipped: event ${eventName || "unknown"} / ref ${workflowRefTarget(workflowRef) || "unknown"} is ineligible for default branch ${defaultBranch || "unknown"}`);
+      return;
+    }
   }
 
   const pathCtx = { workflow: config.workflow, runId, attempt, env };
@@ -701,7 +716,7 @@ async function main(options = {}) {
         if (!fs.existsSync(safePath) && !isSymlink(safePath)) absentPath = safePath;
       }
     }
-    emitOutputs({ allowed: false, reason, summaryFile: absentPath, includeTelemetryEnv: true });
+    emitOutputs({ allowed: false, reason, summaryFile: absentPath, trusted: true, includeTelemetryEnv: true });
   };
 
   let stateResult = await readStateFromBranch({ githubClient, owner, repo, branch: config.branch, workflow: config.workflow });
@@ -819,7 +834,7 @@ async function main(options = {}) {
     return;
   }
 
-  emitOutputs({ allowed: summary.explore.allowed, reason: summary.explore.reason, summaryFile: targetSummaryFile, includeTelemetryEnv: true });
+  emitOutputs({ allowed: summary.explore.allowed, reason: summary.explore.reason, summaryFile: targetSummaryFile, trusted: true, includeTelemetryEnv: true });
   const usedLog = turnResult.used.map(r => `${r.run_number}@${r.created_at}`).join(",");
   core.info(
     `Routing learning prepare: now=${nowIso} mode=${config.mode} concurrency=${config.concurrencyMode} state_sha=${stateResult.sha} state_read_ms=${stateResult.readMs} prepare_ms=${Date.now() - startedAt} explore_allowed=${summary.explore.allowed} explore_reason=${summary.explore.reason} turn=${summary.explore.turn} in_flight=${summary.explore.in_flight} active_holders=[${countedHolders.join(",")}] runs_used=${turnResult.used.length}${usedLog ? ` [${usedLog}]` : ""}`

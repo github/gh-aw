@@ -99,10 +99,7 @@ func analyzeBlockStatements(pass *analysis.Pass, stmts, following []ast.Stmt, ge
 		}
 
 		pos := pass.Fset.PositionFor(forStmt.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-			continue
-		}
-		if nolint.HasDirectiveForLinter(pos, noLintIndex, "bufioscannererunchecked") {
+		if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "bufioscannererunchecked") {
 			continue
 		}
 
