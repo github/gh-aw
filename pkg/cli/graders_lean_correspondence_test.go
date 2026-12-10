@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -65,10 +67,20 @@ type graderOutcome struct {
 	Passed *bool    `json:"passed"`
 }
 
-func leanNum(value float64) *float64 { return &value }
+func (outcome graderOutcome) String() string {
+	value := "null"
+	if outcome.Value != nil {
+		value = strconv.FormatFloat(*outcome.Value, 'g', -1, 64)
+	}
+	passed := "null"
+	if outcome.Passed != nil {
+		passed = strconv.FormatBool(*outcome.Passed)
+	}
+	return fmt.Sprintf("%s value=%s status=%s passed=%s", outcome.ID, value, outcome.Status, passed)
+}
 
 func leanUsage(input, output, duration float64) leanUsageEvidence {
-	return leanUsageEvidence{Input: leanNum(input), Output: leanNum(output), Duration: leanNum(duration)}
+	return leanUsageEvidence{Input: new(input), Output: new(output), Duration: new(duration)}
 }
 
 func leanCompletedTool(name, key string, failed bool) leanToolEvidence {
@@ -144,7 +156,7 @@ func TestBuiltinGradersCorrespondToLeanModel(t *testing.T) {
 	leanOutput, err := command.Output()
 	require.NoError(t, err, "Lean model failed: %s", stderr.String())
 	var leanResults []graderOutcome
-	require.NoError(t, json.Unmarshal(leanOutput, &leanResults), "Lean output: %s", leanOutput)
+	require.NoError(t, json.Unmarshal(leanOutput, &leanResults))
 	require.Len(t, leanResults, len(cases))
 
 	jsResults := runJavaScriptBuiltinGraders(t, nodePath, permissionFlag, fixtures, definitions)
@@ -166,8 +178,8 @@ func TestBuiltinGradersCorrespondToLeanModel(t *testing.T) {
 					var native graderOutcome
 					require.NoError(t, json.Unmarshal(nativeOutput.Bytes(), &native))
 
-					require.Equal(t, lean, javaScript, "JavaScript diverges from Lean model")
-					require.Equal(t, lean, native, "Go diverges from Lean model")
+					require.Equal(t, lean, javaScript, "Lean: %s; JavaScript: %s", lean, javaScript)
+					require.Equal(t, lean, native, "Lean: %s; Go: %s", lean, native)
 				})
 			}
 		})

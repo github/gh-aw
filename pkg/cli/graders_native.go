@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strings"
@@ -230,6 +231,7 @@ func makeNativeSessionLookups(events []nativeSessionEvent) nativeSessionLookups 
 	allDurationsValid := len(usageEvents) > 0
 	var inputTotal, outputTotal, durationTotal, peakInput float64
 	var firstInputTokens, firstOutputTokens float64
+	var workingSetInputTotal, inputTokens big.Int
 	for index, event := range usageEvents {
 		usage, _ := event.Data["usage"].(map[string]any)
 		if n, ok := safeInteger(usage["inputTokens"]); ok {
@@ -237,6 +239,7 @@ func makeNativeSessionLookups(events []nativeSessionEvent) nativeSessionLookups 
 				firstInputTokens = n
 			}
 			inputTotal += n
+			workingSetInputTotal.Add(&workingSetInputTotal, inputTokens.SetUint64(uint64(n)))
 			peakInput = math.Max(peakInput, n)
 		} else {
 			allInputsValid = false
@@ -279,7 +282,9 @@ func makeNativeSessionLookups(events []nativeSessionEvent) nativeSessionLookups 
 
 	var workingSetFactor *float64
 	if allInputsValid && peakInput > 0 {
-		factor := inputTotal / peakInput
+		// Match the JavaScript BigInt total: round once, not after each addition.
+		total, _ := workingSetInputTotal.Float64()
+		factor := total / peakInput
 		if finiteNative(factor) {
 			workingSetFactor = &factor
 		}

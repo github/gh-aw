@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os/exec"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow"
@@ -155,8 +157,8 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 					{Name: "search", Key: "//agent.jsonl/|search|"},
 				},
 				Retries:           []bool{true, true},
-				Usage:             []leanUsageEvidence{{Input: leanNum(50)}},
-				FallbackDurations: []*float64{leanNum(12)},
+				Usage:             []leanUsageEvidence{{Input: new(50.0)}},
+				FallbackDurations: []*float64{new(12.0)},
 			},
 		},
 		{
@@ -331,7 +333,7 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 			]`,
 			evidence: &leanGraderEvidence{
 				Usage:             []leanUsageEvidence{leanUsage(1.5, 2, -1), leanUsage(4, 1, 2)},
-				FallbackDurations: []*float64{leanNum(-5), leanNum(7)},
+				FallbackDurations: []*float64{new(-5.0), new(7.0)},
 			},
 		},
 		{
@@ -405,25 +407,51 @@ func nativeGraderParityFixtures() []nativeGraderParityFixture {
 				{"type":"tool.execution_start","data":{"toolName":"view","toolCallId":"c0","input":{"path":"x"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":0}},
 				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c0","success":false},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":1}},
 				{"type":"tool.execution_start","data":{"toolName":"view","toolCallId":"c1","input":{"path":"x"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":2}},
-				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c1","success":false},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}},
+				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c1","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":3}},
 				{"type":"tool.execution_start","data":{"toolName":"view","toolCallId":"c2","input":{"path":"x"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":4}},
-				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c2","success":false},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":5}},
+				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c2","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":5}},
 				{"type":"tool.execution_start","data":{"toolName":"view","toolCallId":"c3","input":{"path":"x"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":6}},
-				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c3","success":false},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":7}},
-				{"type":"tool.execution_start","data":{"toolName":"view","toolCallId":"c4","input":{"path":"x"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":8}},
-				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c4","success":false},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":9}}
+				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c3","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":7}},
+				{"type":"tool.execution_start","data":{"toolName":"view","toolCallId":"c4","input":{"path":"y"}},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":8}},
+				{"type":"tool.execution_complete","data":{"toolName":"view","toolCallId":"c4","success":true},"provenance":{"component":"agent","phase":"agent","path":"agent.jsonl","index":9}}
 			]`,
 			evidence: &leanGraderEvidence{
 				Tools: []leanToolEvidence{
 					leanCompletedTool("view", "//agent.jsonl/|view|{path:x}", true),
-					leanCompletedTool("view", "//agent.jsonl/|view|{path:x}", true),
-					leanCompletedTool("view", "//agent.jsonl/|view|{path:x}", true),
-					leanCompletedTool("view", "//agent.jsonl/|view|{path:x}", true),
-					leanCompletedTool("view", "//agent.jsonl/|view|{path:x}", true),
+					leanCompletedTool("view", "//agent.jsonl/|view|{path:x}", false),
+					leanCompletedTool("view", "//agent.jsonl/|view|{path:x}", false),
+					leanCompletedTool("view", "//agent.jsonl/|view|{path:x}", false),
+					leanCompletedTool("view", "//agent.jsonl/|view|{path:y}", false),
 				},
 			},
 		},
+		largeWorkingSetFixture(),
 	}
+}
+
+// largeWorkingSetFixture sums input tokens to 2^64+2049, beyond both float64
+// exactness and UInt64, so the working-set ratio depends on rounding the exact
+// total once.
+func largeWorkingSetFixture() nativeGraderParityFixture {
+	const maxSafe = 9007199254740991
+	inputs := make([]float64, 0, 2049)
+	for range 2048 {
+		inputs = append(inputs, maxSafe)
+	}
+	inputs = append(inputs, 4097)
+	var session strings.Builder
+	evidence := &leanGraderEvidence{}
+	session.WriteString("[")
+	for index, input := range inputs {
+		if index > 0 {
+			session.WriteString(",")
+		}
+		fmt.Fprintf(&session, `{"type":"firewall.token_usage","data":{"usage":{"inputTokens":%s,"outputTokens":0},"durationMs":1},"provenance":{"component":"firewall","phase":"agent","path":"token-usage.jsonl","index":%d}}`,
+			strconv.FormatFloat(input, 'f', -1, 64), index)
+		evidence.Usage = append(evidence.Usage, leanUsage(input, 0, 1))
+	}
+	session.WriteString("]")
+	return nativeGraderParityFixture{name: "working-set-input-total-beyond-uint64", session: session.String(), evidence: evidence}
 }
 
 func runJavaScriptBuiltinGraders(t *testing.T, nodePath, permissionFlag string, fixtures []nativeGraderParityFixture, definitions []graderRunDefinition) [][]json.RawMessage {

@@ -98,6 +98,13 @@ reference-free measurements from proposals that require instrumentation.
 Recorded-event coverage MUST name its denominator. It MUST NOT be interpreted
 as coverage of operations the recorder did not observe.
 
+The [Lean grader model](https://github.com/github/gh-aw/tree/main/specs/graders/lean)
+checks formula equivalence for the ten built-ins with both JavaScript and native
+Go implementations. It operates on projected evidence; a separate conformance
+test runs both implementations on shared unified-session fixtures and checks
+their results against Lean. The model does not prove the event projection or
+execution of either production runtime for all inputs.
+
 Context research graders MUST distinguish a fully
 observed empty population from unavailable evidence. Complete inference,
 compaction, history, and task-action coverage are independent assertions.
