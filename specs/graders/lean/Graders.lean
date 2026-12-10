@@ -14,10 +14,24 @@ The two formulations use filter versus accumulation, adjacent pairs versus a
 cursor, recursive deduplication versus a fold, and separate versus fused numeric
 reductions. Their equivalence is kernel checked for every typed projected input.
 Float operations remain opaque IEEE binary64 operations: proofs preserve their
-order and never assume associativity, real arithmetic, or exact division. The
-working-set input sum alone uses exact naturals before one Float conversion,
-matching JavaScript BigInt. The trusted boundary includes Lean's Float/JSON
-runtime and the external event-to-evidence projection; executable correspondence
+order and never assume associativity, real arithmetic, or exact division.
+
+Working-set is the one grader whose runtimes use different summation semantics.
+JavaScript adds validated input tokens exactly as BigInt and rounds once with
+`Number(sum)`; Go adds them left to right in float64, rounding after every
+addition. Both are modelled over naturals: `round53` is binary64 round-to-nearest
+ties-to-even on a natural (overflow to infinity is not modelled), and the peak is
+the natural maximum. Exactness assumption: every validated token is a safe
+integer, so its float64 value and float64 `max` agree with the natural ones, and
+the float64 sum of two integer-valued doubles is `round53` of their exact sum.
+`workingSetRebuildFactor_equivalent` proves the two runtime formulations equal
+whenever the exact input sum is at most 2^53. Above that the runtimes genuinely
+diverge (for inputs `[2^53-1, 2, 1]` Go yields 1.0000000000000002 and JavaScript
+1.0000000000000004); the evaluator then reports status `outside-model-domain`
+with both runtime values instead of a single grade.
+
+The trusted boundary includes Lean's Float/JSON runtime, the exactness assumption
+above, and the external event-to-evidence projection; executable correspondence
 tests, rather than these theorems, connect that boundary to Go and JavaScript.
 
 Run with Lean 4.24.0:
@@ -28,7 +42,9 @@ stdin is one JSON array of cases. Each case has `id`, `evidence`, optional
 `usage: [{input,output,duration}]`, `fallbackDurations: [number|null]`,
 `artifacts: [bool]`. Numeric evidence fields are numbers or null. Missing lists
 default to empty; malformed fields fail with a nonzero exit, not a grade.
-stdout is an array of `{id,value,status,passed}`.
+stdout is an array of `{id,value,status,passed}`. Out-of-domain working-set cases
+have `value` and `passed` null, status `outside-model-domain`, and an extra
+`runtimes: {go, javascript}` object holding each runtime formulation's value.
 -/
 
 namespace Graders
@@ -95,16 +111,30 @@ def natFloat (n : Nat) : Float := rationalFloat n 1
 def floatToken (x : Option Float) : Option Float :=
   (token x).map natFloat
 
-def addNat (a b : Option Nat) : Option Nat := do
-  return (← a) + (← b)
-
 def addFloat (a b : Option Float) : Option Float := do
   return (← a) + (← b)
 
-def peakStep (a : Float) (u : Usage) : Float :=
-  match floatToken u.input with
+/-- Binary64 round-to-nearest, ties-to-even, of a natural (overflow not modelled). -/
+def round53 (n : Nat) : Nat :=
+  if n ≤ 2 ^ 53 then n else
+  let shift := n.log2 - 52
+  let quotient := n / 2 ^ shift
+  let remainder := n % 2 ^ shift
+  let half := 2 ^ (shift - 1)
+  let up := remainder > half || (remainder == half && quotient % 2 == 1)
+  (quotient + if up then 1 else 0) * 2 ^ shift
+
+theorem round53_exact {n : Nat} (h : n ≤ 2 ^ 53) : round53 n = n := by
+  simp [round53, h]
+
+/-- One Go `inputTotal += n` step on validated tokens. -/
+def addRounded (a b : Option Nat) : Option Nat := do
+  return round53 ((← a) + (← b))
+
+def peakStep (a : Nat) (u : Usage) : Nat :=
+  match token u.input with
   | none => a
-  | some n => if a < n then n else a
+  | some n => max a n
 
 def failed (t : Tool) : Bool := t.failed || !t.completed
 
@@ -157,23 +187,23 @@ theorem unique_equivalent (xs : List String) :
 single imperative traversal. These proofs apply even to overflow and NaN because
 the operations and their left-to-right order, not arithmetic laws, are shared. -/
 structure Totals where
-  inputExact : Option Nat
+  inputGo : Option Nat
   inputFloat : Option Float
   outputFloat : Option Float
   duration : Option Float
-  peak : Float
+  peak : Nat
 
 def initial : Totals := ⟨some 0, some 0, some 0, some 0, 0⟩
 
 def totalsStep (a : Totals) (u : Usage) : Totals :=
-  ⟨addNat a.inputExact (token u.input),
+  ⟨addRounded a.inputGo (token u.input),
    addFloat a.inputFloat (floatToken u.input),
    addFloat a.outputFloat (floatToken u.output),
    addFloat a.duration (nonnegative u.duration),
    peakStep a.peak u⟩
 
 def separateTotals (xs : List Usage) : Totals :=
-  ⟨xs.foldl (fun a u => addNat a (token u.input)) (some 0),
+  ⟨xs.foldl (fun a u => addRounded a (token u.input)) (some 0),
    xs.foldl (fun a u => addFloat a (floatToken u.input)) (some 0),
    xs.foldl (fun a u => addFloat a (floatToken u.output)) (some 0),
    xs.foldl (fun a u => addFloat a (nonnegative u.duration)) (some 0),
@@ -192,7 +222,7 @@ theorem fold_projection (step : α → γ → α) (next : β → γ → β)
 theorem totals_equivalent (xs : List Usage) :
     fusedTotals xs = separateTotals xs := by
   have h₁ := fold_projection totalsStep
-    (fun a u => addNat a (token u.input)) Totals.inputExact (by intros; rfl) xs initial
+    (fun a u => addRounded a (token u.input)) Totals.inputGo (by intros; rfl) xs initial
   have h₂ := fold_projection totalsStep
     (fun a u => addFloat a (floatToken u.input)) Totals.inputFloat (by intros; rfl) xs initial
   have h₃ := fold_projection totalsStep
@@ -202,7 +232,7 @@ theorem totals_equivalent (xs : List Usage) :
   have h₅ := fold_projection totalsStep peakStep Totals.peak (by intros; rfl) xs initial
   cases h : fusedTotals xs with
   | mk i f o d p =>
-    change (fusedTotals xs).inputExact = _ at h₁
+    change (fusedTotals xs).inputGo = _ at h₁
     change (fusedTotals xs).inputFloat = _ at h₂
     change (fusedTotals xs).outputFloat = _ at h₃
     change (fusedTotals xs).duration = _ at h₄
@@ -222,9 +252,8 @@ def durationValue (usage : List Usage) (sum : Option Float)
     sum.bind fun n => if n.isFinite && decide (n <= maxSafe) then some n else none
   validSum.orElse fun _ => fallback.findSome? nonnegative
 
-def workingSetValue (a : Totals) : Option Float := do
-  let sum ← a.inputExact
-  if a.peak > 0 then finite (natFloat sum / a.peak) else none
+def workingSetValue (sum peak : Nat) : Option Float :=
+  if peak > 0 then finite (natFloat sum / natFloat peak) else none
 
 def contextValue (usage : List Usage) (a : Totals) : Option Float := do
   let head ← usage.head?
@@ -303,14 +332,95 @@ theorem executionDuration_equivalent (e : Evidence) :
     executionDurationSpec e = executionDurationImpl e := by
   simp only [executionDurationSpec, executionDurationImpl, totals_equivalent]
 
-def workingSetRebuildFactorSpec (e : Evidence) : Option Float :=
-  workingSetValue (separateTotals e.usage)
-def workingSetRebuildFactorImpl (e : Evidence) : Option Float :=
-  workingSetValue (fusedTotals e.usage)
+def inputTokens (usage : List Usage) : Option (List Nat) :=
+  usage.mapM fun u => token u.input
 
-theorem workingSetRebuildFactor_equivalent (e : Evidence) :
+/-- JavaScript: exact BigInt sum and maximum, then a single rounding. -/
+def workingSetRebuildFactorSpec (e : Evidence) : Option Float := do
+  let xs ← inputTokens e.usage
+  workingSetValue (round53 xs.sum) (xs.foldl max 0)
+
+/-- Go: one fused float64 traversal that rounds after every addition. -/
+def workingSetRebuildFactorImpl (e : Evidence) : Option Float := do
+  let totals := fusedTotals e.usage
+  workingSetValue (← totals.inputGo) totals.peak
+
+def inWorkingSetDomain (e : Evidence) : Bool :=
+  match inputTokens e.usage with
+  | some xs => decide (xs.sum ≤ 2 ^ 53)
+  | none => true
+
+theorem roundedFold_none (us : List Usage) :
+    us.foldl (fun a u => addRounded a (token u.input)) none = none := by
+  induction us with
+  | nil => rfl
+  | cons u us ih => exact ih
+
+theorem roundedFold_invalid (us : List Usage) (b : Option Nat)
+    (h : inputTokens us = none) :
+    us.foldl (fun a u => addRounded a (token u.input)) b = none := by
+  induction us generalizing b with
+  | nil => simp [inputTokens] at h
+  | cons u us ih =>
+    simp only [List.foldl_cons]
+    cases ht : token u.input with
+    | none =>
+      have : addRounded b none = none := by cases b <;> rfl
+      rw [this, roundedFold_none]
+    | some n =>
+      apply ih
+      cases hr : inputTokens us with
+      | none => rfl
+      | some xs => simp [inputTokens, List.mapM_cons, ht] at h hr; simp [hr] at h
+
+theorem roundedFold_exact (us : List Usage) (xs : List Nat) (a : Nat)
+    (h : inputTokens us = some xs) (bound : a + xs.sum ≤ 2 ^ 53) :
+    us.foldl (fun a u => addRounded a (token u.input)) (some a) = some (a + xs.sum) := by
+  induction us generalizing xs a with
+  | nil => simp [inputTokens] at h; subst h; rfl
+  | cons u us ih =>
+    simp only [List.foldl_cons]
+    cases ht : token u.input with
+    | none => simp [inputTokens, List.mapM_cons, ht] at h
+    | some n =>
+      cases hr : inputTokens us with
+      | none => simp [inputTokens, List.mapM_cons, ht] at h hr; simp [hr] at h
+      | some ys =>
+        simp [inputTokens, List.mapM_cons, ht] at h hr; simp [hr] at h; subst h
+        simp only [List.sum_cons] at bound
+        have step : addRounded (some a) (some n) = some (a + n) := by
+          simp [addRounded, round53_exact (show a + n ≤ 2 ^ 53 by omega)]
+        rw [step, ih ys (a + n) hr (by omega), List.sum_cons, Nat.add_assoc]
+
+theorem peakFold_valid (us : List Usage) (xs : List Nat) (a : Nat)
+    (h : inputTokens us = some xs) : us.foldl peakStep a = xs.foldl max a := by
+  induction us generalizing xs a with
+  | nil => simp [inputTokens] at h; subst h; rfl
+  | cons u us ih =>
+    simp only [List.foldl_cons]
+    cases ht : token u.input with
+    | none => simp [inputTokens, List.mapM_cons, ht] at h
+    | some n =>
+      cases hr : inputTokens us with
+      | none => simp [inputTokens, List.mapM_cons, ht] at h hr; simp [hr] at h
+      | some ys =>
+        simp [inputTokens, List.mapM_cons, ht] at h hr; simp [hr] at h; subst h
+        rw [List.foldl_cons, ← ih ys _ hr]
+        simp [peakStep, ht]
+
+/-- Go and JavaScript agree whenever the exact input sum is representable. -/
+theorem workingSetRebuildFactor_equivalent (e : Evidence)
+    (domain : inWorkingSetDomain e = true) :
     workingSetRebuildFactorSpec e = workingSetRebuildFactorImpl e := by
-  simp only [workingSetRebuildFactorSpec, workingSetRebuildFactorImpl, totals_equivalent]
+  simp only [workingSetRebuildFactorSpec, workingSetRebuildFactorImpl, totals_equivalent,
+    separateTotals]
+  cases hi : inputTokens e.usage with
+  | none =>
+    simp [roundedFold_invalid e.usage (some 0) hi]
+  | some xs =>
+    simp only [inWorkingSetDomain, hi, decide_eq_true_eq] at domain
+    rw [roundedFold_exact e.usage xs 0 hi (by omega), peakFold_valid e.usage xs 0 hi]
+    simp [round53_exact domain]
 
 def contextGrowthSpec (e : Evidence) : Option Float :=
   contextValue e.usage (separateTotals e.usage)
@@ -358,12 +468,21 @@ def implValue (id : String) (e : Evidence) : Option Float :=
   | "artifact-production" => artifactProductionImpl e
   | _ => none
 
-theorem value_equivalent (id : String) (e : Evidence) : specValue id e = implValue id e := by
-  unfold specValue implValue
-  split <;> simp only [toolSuccessRate_equivalent, toolFailureCount_equivalent,
-    retries_equivalent, loops_equivalent, trajectoryEfficiency_equivalent,
-    executionStepCount_equivalent, executionDuration_equivalent,
-    workingSetRebuildFactor_equivalent, contextGrowth_equivalent, artifactProduction_equivalent]
+/-- Working-set is only modelled inside its exactness domain; every other ID is total. -/
+def modelDomain (id : String) (e : Evidence) : Bool :=
+  id != "working-set-rebuild-factor" || inWorkingSetDomain e
+
+theorem value_equivalent (id : String) (e : Evidence) (domain : modelDomain id e = true) :
+    specValue id e = implValue id e := by
+  by_cases hw : id = "working-set-rebuild-factor"
+  · subst hw
+    simp only [modelDomain, bne_self_eq_false, Bool.false_or] at domain
+    exact workingSetRebuildFactor_equivalent e domain
+  · unfold specValue implValue
+    split <;> simp_all [toolSuccessRate_equivalent, toolFailureCount_equivalent,
+      retries_equivalent, loops_equivalent, trajectoryEfficiency_equivalent,
+      executionStepCount_equivalent, executionDuration_equivalent,
+      contextGrowth_equivalent, artifactProduction_equivalent]
 
 structure Result where
   value : Option Float
@@ -381,10 +500,10 @@ def classify (value : Option Float) (threshold : Option Float) (direction : Stri
     ⟨value, if passed == some false then "fail" else "pass", passed⟩
 
 theorem evaluate_equivalent (id : String) (e : Evidence)
-    (threshold : Option Float) (direction : String) :
+    (threshold : Option Float) (direction : String) (domain : modelDomain id e = true) :
     classify (specValue id e) threshold direction =
     classify (implValue id e) threshold direction := by
-  rw [value_equivalent]
+  rw [value_equivalent id e domain]
 
 open Lean
 
@@ -436,14 +555,21 @@ def exactFloatJson (value : Float) : Json :=
   let mantissa := if bits / 2 ^ 63 == 0 then Int.ofNat magnitude else -(Int.ofNat magnitude)
   Json.num ⟨mantissa, if power < 0 then power.natAbs else 0⟩
 
+def valueJson (value : Option Float) : Json :=
+  (value.map exactFloatJson).getD Json.null
+
 def runCase (j : Json) : Except String Json := do
   let id ← (← field j "id").getStr?
   let evidence ← decodeEvidence (← field j "evidence")
   let threshold ← number (← optionalField j "threshold")
   let direction ← (← optionalField j "direction" (.str "")).getStr?
+  if !modelDomain id evidence then
+    return Json.mkObj [("id", toJson id), ("value", Json.null),
+      ("status", toJson "outside-model-domain"), ("passed", Json.null),
+      ("runtimes", Json.mkObj [("go", valueJson (implValue id evidence)),
+        ("javascript", valueJson (specValue id evidence))])]
   let result := classify (specValue id evidence) threshold direction
-  return Json.mkObj [("id", toJson id),
-    ("value", (result.value.map exactFloatJson).getD Json.null),
+  return Json.mkObj [("id", toJson id), ("value", valueJson result.value),
     ("status", toJson result.status), ("passed", toJson result.passed)]
 
 def run (input : String) : Except String String := do
