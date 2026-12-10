@@ -30889,9 +30889,7 @@
     CARDS.forEach(([, k, , fn], i) => {
       g += `<g class="sd-chip" id="sdChip${i}" style="--k:${KC[k]}"><rect x="-135" y="-18" width="270" height="36" rx="18"/><text x="0" y="5">${fn}</text></g>`;
     });
-    g += `<g id="sdBeams"></g>
-      <g id="nSdAgent">${aw.badge({ x: AX, y: AY })}
-        <text class="sd-agent-t" x="${AX}" y="${AY + 62}">Semantic Function</text><text class="sd-agent-t" x="${AX}" y="${AY + 86}">Refactoring</text></g>
+    g += `<g id="sdBeams"></g><g id="nSdAgent"></g>
       <g class="sd-out" id="sdOut"><rect x="1240" y="555" width="550" height="112" rx="14"/>
         <text class="sd-out-m" x="1262" y="587">[refactor] #30711 → PR #30770 · MERGED</text>
         <text class="sd-out-t" x="1262" y="623">Rename env.go, move 5 validators</text>
@@ -30900,9 +30898,142 @@
     svg.setAttribute("class", "fm-svg sd-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.innerHTML = g;
+    const agentEl = svg.querySelector("#nSdAgent");
+    const agentMarkup = aw.agent({
+      x: AX,
+      y: AY,
+      evidence: {
+        kind: "yaml",
+        title: "Real refactoring agent",
+        file: ".github/workflows/semantic-function-refactor.md",
+        first: 3,
+        lines: [
+          "name: Semantic Function Refactoring",
+          "description: Analyzes a bounded rotating Go function slice daily and suggests verified semantic refactorings",
+          "on:",
+          "  workflow_dispatch:",
+          "  schedule: daily around 02:17 # Preserve the daily early-UTC window with fuzzy timing",
+        ],
+        mark: [3, 4, 7],
+        note: "Semantic Function Refactoring is a daily workflow that reads a slice of Go functions and suggests refactorings.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L3-L7",
+      },
+    });
+    agentEl.innerHTML = `${agentMarkup}<text class="sd-agent-t" x="${AX}" y="${AY + 62}">Semantic Function</text><text class="sd-agent-t" x="${AX}" y="${AY + 86}">Refactoring</text>`;
+    // evidence buttons beside the HTML-free SVG nodes; the SVG sits at stage (60, 290) in 1:1 units
+    const evAt = (x, y, btn) => h("div", { style: { position: "absolute", left: `${60 + x}px`, top: `${290 + y}px`, zIndex: 5 } }, btn);
+    const evButtons = [
+      evAt(
+        670,
+        12,
+        CracktroDeck.evidence({
+          kind: "markdown",
+          title: "Real function packet",
+          file: ".github/workflows/semantic-function-refactor.md",
+          first: 82,
+          lines: [
+            "Read `/tmp/gh-aw/agent/semantic-function-refactor/analysis.json` once using native",
+            "`Read` (or the exact permitted `cat` command). The activation step uses Go's AST",
+            "to inventory non-test functions and methods under `pkg/` (excluding `testdata`",
+            "fixtures and symlinks), then partitions them",
+            "into per-package slices, interleaved fairly into one deterministic rotation.",
+          ],
+          mark: [83, 84],
+          note: "The code cards stand for the function packet: a Go AST inventory of non-test functions under pkg/, listed file by file.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L82-L86",
+        })
+      ),
+      evAt(
+        910,
+        482,
+        CracktroDeck.evidence({
+          kind: "markdown",
+          title: "Real duplicate rule",
+          file: ".github/workflows/semantic-function-refactor.md",
+          first: 134,
+          lines: [
+            "Compare bodies for nontrivial duplicate logic, or identify a clear mismatch",
+            "between a function's purpose and its file's feature. Similar names alone, routine",
+            "Go idioms, helpers under five lines and speculative generics are not findings.",
+          ],
+          mark: [134, 136],
+          note: "Only nontrivial duplicate logic counts as a copy, so similar names alone are not findings.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L134-L136",
+        })
+      ),
+      evAt(
+        1380,
+        68,
+        CracktroDeck.evidence({
+          kind: "pull",
+          title: "Real validator moves",
+          file: "Pull request #30770 · refactor: reorganize misplaced functions per semantic clustering analysis",
+          outcome: "Merged",
+          first: 7,
+          lines: [
+            "- **`model_identifier.go` → `model_alias_validation.go`** — Moved `ValidateEffortParam`, `ValidateTemperatureParam`, and `ValidateKnownParams`. These are business-rule validators (not parser machinery) and belong alongside the rest of MAF alias validation. Moved `math`/`strconv` imports accordingly.",
+            "",
+            "- **`action_sha_checker.go` → `lock_validation.go`** — Moved `ValidateActionSHAsInLockFile`. It's a user-facing validation orchestrator that calls into the checker helpers; it belongs next to `ValidateLockSchemaCompatibility`. Updated imports in both files.",
+            "",
+            "- **`engine_helpers.go` → `engine_validation.go`** — Moved `EngineHasValidateSecretStep`. It's a 3-line validation predicate, not a generation helper; it belongs with the other 8 engine validators.",
+          ],
+          mark: [7, 9, 11],
+          note: "Copilot's merged pull request moved the five validators from three unrelated files into *_validation.go files.",
+          href: "https://github.com/github/gh-aw/pull/30770",
+        })
+      ),
+      evAt(
+        1740,
+        92,
+        CracktroDeck.evidence({
+          kind: "issue",
+          title: "Real YAML outlier",
+          file: "Issue #30711 · [refactor] Semantic Function Clustering Analysis: Outlier Functions and File Organization Improvements",
+          outcome: "Closed · fixed by Copilot PR #30770 (merged)",
+          first: 11,
+          lines: [
+            "#### 1. `env.go` — Misnamed File (YAML Utilities, Not Environment Config)",
+            "",
+            "**File:** `pkg/workflow/env.go` (54 lines, 3 functions)",
+            "",
+            "`env.go` contains only YAML-generation helper functions — nothing related to environment variables or configuration:",
+          ],
+          mark: [11, 15],
+          note: "Semantic Function Refactoring grouped env.go's three helpers by intent as YAML generation, not environment config.",
+          href: "https://github.com/github/gh-aw/issues/30711",
+          source: {
+            kind: "markdown",
+            file: ".github/workflows/semantic-function-refactor.md",
+            first: 133,
+            lines: [
+              "Group the supplied functions by naming, receiver/data types and purpose.",
+              "Compare bodies for nontrivial duplicate logic, or identify a clear mismatch",
+              "between a function's purpose and its file's feature. Similar names alone, routine",
+              "Go idioms, helpers under five lines and speculative generics are not findings.",
+            ],
+            mark: [133, 134, 135],
+            note: "The refactoring agent groups functions by naming, types and purpose, and flags a function whose purpose does not match its file.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L133-L136",
+          },
+        })
+      ),
+      evAt(
+        1742,
+        563,
+        CracktroDeck.evidence({
+          kind: "yaml",
+          title: "Real refactor issue output",
+          file: ".github/workflows/semantic-function-refactor.md",
+          first: 32,
+          lines: ["  create-issue:", "    expires: 2d", '    title-prefix: "[refactor] "', "    labels: [refactoring, code-quality, automated-analysis, scooby-snack]", "    max: 1"],
+          mark: [32, 34],
+          note: "The workflow's only report is one [refactor] issue a day, which Copilot then turned into the merged pull request.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L32-L36",
+        })
+      ),
+    ];
     const $ = id => svg.querySelector("#" + id),
       scan = $("sdScan"),
-      agentEl = $("nSdAgent"),
       beams = $("sdBeams");
     const chipAt = (i, [x, y]) => ($("sdChip" + i).style.transform = `translate(${x}px,${y}px)`);
     const read = i => {
@@ -30953,40 +31084,6 @@
     };
     slides.push({
       group: "process",
-      evidence: {
-        kind: "issue",
-        title: "Real grouping rule",
-        file: "Issue #52402 · [refactor] pkg/ctxutil + pkg/envutil: 3 call sites bypass ctxutil.OrBackground, incl.…",
-        outcome: "Fixed by Copilot · PR #52414 merged",
-        first: 70,
-        lines: [
-          "**`pkg/ctxutil/ctxutil.go`** (package `ctxutil`)",
-          "- `OrBackground(ctx context.Context) context.Context`",
-          "",
-          "**`pkg/envutil/envutil.go`** (package `envutil`)",
-          "- `warn(debugLog *logger.Logger, msg string)` — unexported shared helper",
-          "- `GetIntFromEnv(envVar string, defaultValue, minValue, maxValue int, debugLog *logger.Logger) int`",
-          "- `GetBoolFromEnv(envVar string, defaultValue bool, debugLog *logger.Logger) bool`",
-          "- `GetStringFromEnv(envVar, defaultValue string, debugLog *logger.Logger) string`",
-        ],
-        mark: [70],
-        note: "Semantic Function Refactoring opened this issue; Copilot fixed it in a merged pull request (#52414).",
-        href: "https://github.com/github/gh-aw/issues/52402",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/semantic-function-refactor.md",
-          first: 129,
-          lines: [
-            "Group the supplied functions by naming, receiver/data types and purpose.",
-            "Compare bodies for nontrivial duplicate logic, or identify a clear mismatch",
-            "between a function's purpose and its file's feature. Similar names alone, routine",
-            "Go idioms, helpers under five lines and speculative generics are not findings.",
-          ],
-          mark: [129, 130, 131],
-          note: "The refactoring agent groups functions by naming, types and purpose, and flags a function whose purpose does not match its file.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/semantic-function-refactor.md?plain=1#L129-L132",
-        },
-      },
       under: "improvers",
       notes:
         "What: A real report from gh-aw's Semantic Function Refactoring workflow, issue 30711 of 7 May 2026; the scan, beams and chip animation are illustrative. Instead of matching text, the agent read what each function is for and grouped 3,727 functions across 762 Go files by intent, using Serena language-server analysis. It found no true duplicates, but misplaced code: env.go held only YAML helpers, and five validators sat in unrelated files. Copilot's pull request 30770 merged the same day, moving them.\nWhy: Text-based duplicate detectors miss code that is in the wrong place rather than copied.\nWhen: Use it for package structure clean-up. The workflow now reviews a small rotating slice of functions each day.",
@@ -31012,7 +31109,7 @@
         }
         while (fired < EVENTS.length && u >= EVENTS[fired][0]) EVENTS[fired++][1]();
       },
-      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Cluster code by intent, not by file name"), h("h2", {}, letters("Semantic "), letters("clustering", "l-grad"))), svg),
+      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Cluster code by intent, not by file name"), h("h2", {}, letters("Semantic "), letters("clustering", "l-grad"))), svg, ...evButtons),
     });
   }
 
