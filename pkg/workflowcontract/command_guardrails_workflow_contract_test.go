@@ -10,7 +10,7 @@ import (
 func TestSharedCommandGuardrails(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join("..", "..", ".github", "workflows")
-	read := func(name string) string {
+	read := func(t *testing.T, name string) string {
 		t.Helper()
 		content, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
@@ -24,7 +24,7 @@ func TestSharedCommandGuardrails(t *testing.T) {
 		"If a command fails due to permission/policy, stop that approach immediately and use `report_incomplete` with the blocked command and error.",
 		"If you hit repeated permission-denied errors for the same action, short-circuit instead of continuing retries.",
 	}
-	shared := read("shared/command-guardrails.md")
+	shared := read(t, "shared/command-guardrails.md")
 	for _, rule := range core {
 		if !strings.Contains(shared, rule) {
 			t.Errorf("shared guardrails missing %q", rule)
@@ -42,8 +42,8 @@ func TestSharedCommandGuardrails(t *testing.T) {
 		{"workflow-skill-extractor", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			source := read(tc.name + ".md")
-			lock := read(tc.name + ".lock.yml")
+			source := read(t, tc.name+".md")
+			lock := read(t, tc.name+".lock.yml")
 			if !strings.Contains(source, "- shared/command-guardrails.md") {
 				t.Error("workflow does not import shared guardrails")
 			}
