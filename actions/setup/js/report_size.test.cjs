@@ -369,6 +369,24 @@ describe("automatic report size redaction", () => {
     expect(() => fitMarkdownBody(input, { allowedMentions: ["@someone"] })).toThrow("require Markdown string input");
   });
 
+  it("reports whether fitting replaced agent content through the status option", () => {
+    const markdown = { sizeRedacted: true };
+    expect(fitMarkdownBody("short", { maxLength: 100, status: markdown })).toBe("short");
+    expect(markdown.sizeRedacted).toBe(false);
+
+    const typed = { sizeRedacted: true };
+    expect(fitMarkdownBody(report([paragraph("short")]), { maxLength: 100, status: typed })).toBe("short");
+    expect(typed.sizeRedacted).toBe(false);
+
+    const overflow = { sizeRedacted: false };
+    expect(fitMarkdownBody(report([paragraph("x".repeat(1000))]), { maxLength: 100, status: overflow })).toBe(SIZE_NOTICE);
+    expect(overflow.sizeRedacted).toBe(true);
+
+    const framed = { sizeRedacted: false };
+    expect(fitMarkdownBody("x".repeat(1000), { prefix: "P", suffix: "S", maxLength: 200, status: framed })).toBe(`P${SIZE_NOTICE}S`);
+    expect(framed.sizeRedacted).toBe(true);
+  });
+
   it.each([0, -1, 1.5, NaN, Infinity])("rejects invalid size budgets %s", maxLength => {
     expect(() => renderSizedReport(report([paragraph("Body")]), maxLength)).toThrow("positive integer");
   });
