@@ -716,7 +716,7 @@ func (e *PiEngine) buildPiExecutionStep(workflowData *WorkflowData, command stri
 	stepLines := []string{
 		"      - name: Execute Pi CLI",
 		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveStepTimeoutValue(workflowData),
+		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)

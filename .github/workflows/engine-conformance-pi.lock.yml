@@ -1144,7 +1144,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/gh-aw/actions/audit_pre_agent_workspace.sh"
       - name: Execute Pi CLI
         id: agentic_execution
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: |
           set -o pipefail
           gh_aw_exit_code=0

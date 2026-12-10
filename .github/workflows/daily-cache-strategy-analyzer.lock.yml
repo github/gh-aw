@@ -553,7 +553,7 @@ jobs:
     concurrency:
       group: "gh-aw-codex-${{ github.workflow }}"
       queue: max
-    timeout-minutes: 60
+    timeout-minutes: 72
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       GH_AW_ASSETS_ALLOWED_EXTS: ""
@@ -1214,7 +1214,7 @@ jobs:
         run: node "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" install
       - name: Execute Codex CLI
         id: agentic_execution
-        timeout-minutes: 60
+        timeout-minutes: 62
         run: |
           set -o pipefail
           gh_aw_exit_code=0
@@ -1291,6 +1291,7 @@ jobs:
           GH_AW_PHASE: agent
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
+          GH_AW_TIMEOUT_MINUTES: 60
           GH_AW_TOOL_TIMEOUT: 300
           GH_AW_VERSION: dev
           GITHUB_AW: true
@@ -2343,6 +2344,7 @@ jobs:
           GH_AW_MODEL_DETECTION_CODEX: gpt-6-luna
           GH_AW_PHASE: detection
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
+          GH_AW_TIMEOUT_MINUTES: 10
           GH_AW_VERSION: dev
           GITHUB_AW: true
           GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md

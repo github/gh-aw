@@ -387,7 +387,7 @@ func buildActivationTextOutputEnvLines(data *WorkflowData, domainsStr string) []
 }
 
 func (c *Compiler) addActivationStatusCommentStep(ctx *activationJobBuildContext) error {
-	if ctx.data.StatusComment == nil || !*ctx.data.StatusComment {
+	if !ctx.hasStatusComment {
 		return nil
 	}
 	statusCommentCondition := BuildStatusCommentCondition(

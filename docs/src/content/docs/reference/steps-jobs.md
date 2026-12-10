@@ -314,7 +314,14 @@ that bounds the `agentic_execution` step:
 Set those variables at the repository, organization, or enterprise level to
 change the defaults without editing frontmatter. When top-level
 `timeout-minutes` requests a longer agentic step than the default agent job
-budget, the default agent job budget is raised to match it.
+budget, the default agent job budget is raised to cover it. When AWF enforces a
+literal `container.agentTimeout` on the `agentic_execution` step, the compiler
+keeps `GH_AW_TIMEOUT_MINUTES` and AWF's `container.agentTimeout` at the
+configured budget, adds 2 minutes of teardown headroom to the Actions step
+`timeout-minutes` (up to GitHub Actions' 360-minute step limit), and reserves
+10 minutes above the padded step in the implicit default `agent` job timeout
+for setup and artifact upload (within runner limits such as 360 minutes on
+standard GitHub-hosted runners or 15 minutes on `ubuntu-slim`).
 
 Override either generated job independently when setup or post-processing needs
 a different budget:
@@ -326,6 +333,13 @@ jobs:
   detection:
     timeout-minutes: 30
 ```
+
+Explicit `jobs.agent.timeout-minutes` caps are honored without shrinking
+`GH_AW_TIMEOUT_MINUTES` or AWF's `container.agentTimeout`. Where an explicit
+job cap, runner limit, or expression-based `timeout-minutes` budget (including
+the omitted-timeout default expression) leaves insufficient headroom, AWF
+host-timeout deadline ordering ahead of GitHub Actions cancellation is not
+guaranteed.
 
 On timeout, GitHub Actions cancels the job's remaining steps and reports the job as `timed_out`. The budget covers setup steps as well as the agentic execution step.
 

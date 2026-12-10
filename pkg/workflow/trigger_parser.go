@@ -914,6 +914,9 @@ func (c *Compiler) finalizeCommandTriggerState(
 		workflowData.LabelCommandEvents = nil
 		workflowData.LabelCommandDecentralized = false
 	}
+	if workflowData.StatusCommentFailureOnly && !hasCommand && !hasLabelCommand {
+		return errors.New("status-comment: failure-only requires a slash_command or label_command trigger")
+	}
 	if (hasCommand || hasLabelCommand) && !hasReaction && workflowData.AIReaction == "" {
 		workflowData.AIReaction = "eyes"
 	}
@@ -950,9 +953,15 @@ func parseStatusCommentFromOnMap(statusCommentValue any, workflowData *WorkflowD
 		triggerParserLog.Printf("status-comment set to: %v", statusCommentBool)
 		return nil
 	}
+	if mode, ok := statusCommentValue.(string); ok && mode == "failure-only" {
+		enabled := true
+		workflowData.StatusComment = &enabled
+		workflowData.StatusCommentFailureOnly = true
+		return nil
+	}
 	statusCommentMap, ok := statusCommentValue.(map[string]any)
 	if !ok {
-		return fmt.Errorf("status-comment expects a boolean or object value, got %T. Example: status-comment: true", statusCommentValue)
+		return fmt.Errorf("status-comment expects a boolean, failure-only, or an object, got %T. Example: status-comment: true", statusCommentValue)
 	}
 
 	statusCommentIssues := true

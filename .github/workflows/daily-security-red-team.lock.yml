@@ -606,7 +606,7 @@ jobs:
     concurrency:
       group: "gh-aw-opencode-${{ github.workflow }}"
       queue: max
-    timeout-minutes: 60
+    timeout-minutes: 72
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       GH_AW_ASSETS_ALLOWED_EXTS: ""
@@ -1565,7 +1565,7 @@ jobs:
           chmod 755 "${RUNNER_TEMP}/gh-aw/actions/opencode_log_parser.cjs"
       - name: Execute OpenCode CLI
         id: agentic_execution
-        timeout-minutes: 60
+        timeout-minutes: 62
         run: |
           set -o pipefail
           gh_aw_exit_code=0

@@ -22,6 +22,9 @@ func (c *Compiler) buildJobLevelSafeOutputEnvVars(data *WorkflowData, workflowID
 	addJobLevelEngineMetadata(envVars, data)
 	addJobLevelCommandMetadata(envVars, data)
 	c.addJobLevelSafeOutputConfig(envVars, data)
+	if data.SafeOutputs != nil && data.SafeOutputs.requiresFreshReviewSnapshot() {
+		envVars["GH_AW_REVIEW_AGENT_RESULT"] = fmt.Sprintf("${{ needs.%s.result }}", constants.AgentJobName)
+	}
 	if data.SafeOutputs != nil && safeOutputAuthorizationEnabled(data.SafeOutputs) {
 		maps.Copy(envVars, safeOutputAuthorizationDefaultEnv(data.SafeOutputs))
 		envVars["GH_AW_AUTHORIZATION_WORKFLOW_HASH"] = fmt.Sprintf("%q", data.FrontmatterHash+":"+data.BodyHash)

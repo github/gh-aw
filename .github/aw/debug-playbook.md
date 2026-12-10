@@ -20,10 +20,10 @@ gh aw audit "$RUN_URL" --no-baseline --timeout 2m \
   --output "$EVIDENCE" --json
 ```
 
-Read completeness/`overview`/`key_findings`/`recommendations`/`errors`.
-Timeout: incomplete JSON report; fetch evidence.
+Check report completeness, `overview`, `key_findings`, `recommendations`, and `errors`.
+Timeout: incomplete JSON report; fetch missing evidence.
 Read only the linked `playbook_url`/code row; [cluster fleets](analyzing-runs.md).
-Keep codes/severity; advisory/pending/skipped/policy-denied may be intentional.
+Keep code/severity; advisory/pending/skipped/policy-denied may be intentional.
 [Unmapped codes](#unmapped-codes).
 
 ## Audit findings
@@ -53,8 +53,6 @@ Keep codes/severity; advisory/pending/skipped/policy-denied may be intentional.
 | `agentic_delegated_context_present`|Delegation/context.|Deduplicate; advisory, not always error.|
 | `workflow_succeeded`|Downstream effect.|Verify effect; conclusion alone insufficient.|
 
-When needed, look up the code or symptom below: agent/model/proxy; model availability (cached models, same-run inventory, one success); completion/safe outputs; merge guards; parser/ledger; work queue; unmapped codes. Report unmapped codes; don't guess.
-
 <!-- instruction-prefix-end -->
 
 ## Agent, model, and proxy classifications
@@ -65,8 +63,8 @@ Prose != native error.
 | Codes|Check|Remedy|
 | ---|---|---|
 | `inference_access_error`, `inference_access_denied`, `authentication_failed`|Native 401/403, credential names, permissions/policy/guards.|Fix access/config; budget/policy denial != credential rotation.|
-| `copilot_authentication_failed`|Terminal Copilot inference HTTP 401; inspect `agent-stdio.log`, sanitized session evidence and upstream error artifact for the rejected request.|401 confirms rejection, not expiry. Check configured source (default `COPILOT_GITHUB_TOKEN` or explicit override) for expiry/revocation; replace or reauthorize. Don't change prompt or `model: auto`, or retry unchanged credentials.|
-| `copilot_models_authentication_failed`|Copilot GET `/models` HTTP 401 before execution; inspect `agent-stdio.log`, sanitized session evidence and upstream error artifact.|401 confirms catalogue credential rejection, not expiry. Check configured source (default `COPILOT_GITHUB_TOKEN` or explicit override) for expiry/revocation; replace or reauthorize. Don't change prompt or `model: auto`, or retry unchanged credentials.|
+| `copilot_authentication_failed`|Terminal Copilot inference HTTP 401; see credential checks below.|Check and repair the configured credential.|
+| `copilot_models_authentication_failed`|Copilot GET `/models` HTTP 401 before execution; see credential checks below.|Check and repair the configured credential.|
 | `mcp_policy_error`|Blocked MCP server; organization policy.|Use approved tool/authorized policy correction; no bypass.|
 | `model_not_supported_error`, `model_endpoint_mismatch_error`, `model_endpoint_mismatch`|Model, API, tool protocol, same-run inventory/routes.|Follow [model/engine guide](debug-model-engine-misconfiguration.md); endpoint change != availability.|
 | `http_400_response_error`|Provider diagnostic, endpoint, feature/schema.|Fix unsupported request; 400 alone != model removal.|
@@ -81,13 +79,19 @@ Prose != native error.
 | `model_policy_violation`, `content_filter`|Provider/proxy reason; endpoint mismatch separately.|Correct request within policy; no credential swap/bypass.|
 | `awf_api_proxy_blocking_requests`|Specific budget/policy/filter guard.|Address guard; blocking alone != authentication failure.|
 | `capi_quota_exceeded_error`|Native 429; exhausted retries.|Respect quota/reset; no retry storm.|
-| `rate_limit_wait_exceeded`, `rate_limit_error`|429/provider, usable `Retry-After`, harness retries, `max-delay-ms`, timeout.|All providers/harnesses (BYOK; Pi/Gemini/Agy/behavior-defined): retry only 429/transient; never after safe outputs. Wait within both bounds or stop; preserve terminal quota/proxy guards; no unauthorized redispatch.|
+| `rate_limit_wait_exceeded`, `rate_limit_error`|429/provider, `Retry-After`, retries, `max-delay-ms`, timeout.|All harnesses/BYOK: retry only 429/transient, never after safe outputs. Respect both bounds and terminal quota/proxy guards; no unauthorized redispatch.|
 | `capi_server_error`, `engine_outage`, `infrastructure_error`|Exhausted native 5xx/infrastructure timeline.|Report cause; bounded backoff, no unapproved redispatch.|
 | `agentic_engine_timeout`|Step/SDK budget vs post-result `watchdogFired=true`.|Fix genuine stall; post-result watchdog alone != timeout.|
 | `sandbox_runtime_crash`|Exit/signal, resources, runtime revision.|Fix crash/resources; retain redacted diagnostic/version.|
 | `goal_already_active`|Unfinished goal.|Update/complete existing goal; no duplicate.|
 | `shell_expansion_guard_rejected`|Private denied command; allowed syntax.|Use allowed tools; no dangerous expansion/obfuscation/bypass.|
 | `ERR_MODEL_PIN_REFLECT_REQUIRED`|Missing `--reflect`.|Supply same-run reflection.|
+
+For Copilot 401s, check `agent-stdio.log`, sanitized session evidence and the
+upstream error artifact. Rejection does not prove expiry. Check the configured
+credential source (`COPILOT_GITHUB_TOKEN` by default) for expiry or revocation;
+replace or reauthorize it. Don't change the prompt or `model: auto`, or retry
+unchanged credentials.
 
 ## Model availability
 
@@ -121,7 +125,7 @@ jq --arg model "$MODEL" --arg provider "$PROVIDER" '
   ]}' "$EVIDENCE/run-$RUN_ID/sandbox/firewall/awf-reflect.json"
 ```
 
-Resolve `model_aliases`/harness: `github`→`copilot`, `auto`/`opus`; retain dated/version IDs, strip provider prefix/query. Aliases != IDs; `routing_models` != inventory.
+Resolve `model_aliases` per harness; keep version IDs, strip prefix/query. `routing_models` != inventory.
 
 | Evidence|Meaning|
 | ---|---|
@@ -131,8 +135,7 @@ Resolve `model_aliases`/harness: `github`→`copilot`, `auto`/`opus`; retain dat
 | ID present; inference rejected|Inspect request model/API/status/policy/auth error.|
 
 `token-usage.jsonl`: empty file + fatal startup rejection supports no inference;
-missing file: unknown. Missing/expired/denied artifacts: unavailable.
-If audit fails, target `gh run download` at `agent`/`info`.
+missing file: unknown. If audit fails, try `gh run download` for `agent`/`info`.
 
 ### Compare one success
 
@@ -142,11 +145,11 @@ gh aw audit "$BASE_RUN_ID" "$RUN_ID" --repo "$REPO" \
   --output "$EVIDENCE" --json
 ```
 
-First run = reference. Compare model/provider, credential source (names only), revision/runtimes/inventory; success != identity. Different inventories at the same AWF version: not proof of regression/retirement; removal time/cause needs evidence.
-Pins: `git log -S 'model: PROVIDER/MODEL' -- WORKFLOW.md`.
-
-Absent pin: verify provider/API/capabilities/policy.
-Authorized patch: edit/recompile; compilation != inference.
+Compare with the first run: model/provider, credential source (names only),
+revision/runtimes/inventory. Differences at the same AWF version are not proof
+of regression or retirement.
+Find pins with `git log -S 'model: PROVIDER/MODEL' -- WORKFLOW.md`.
+Verify provider/API/capabilities/policy before editing; recompilation != inference.
 
 ## Completion and safe-output errors
 
@@ -182,7 +185,11 @@ Nonempty `safeoutputs.jsonl` != publication.
 | `no_new_commits`, `missing_pr_head`, `shallow_history`|Commits/refs/history.|Verify no-op; prepare PR refs/full history before agent.|
 | `E009`, `CONFIG_HASH_MISMATCH`|Source vs lock hash.|Recompile/publish source+lock together; no manual hash edit.|
 | `E010`, `RATE_LIMIT_EXCEEDED`|Retry budget; reset headers.|Stop exhausted retries; respect reset/backoff; reduce API work.|
-| `POLICY_FILE_PROTECTION_DENIED`|Allowed/protected files/patch.|Respect intentional skip; constrain change, retain protection.|
+| `POLICY_FILE_PROTECTION_DENIED`, `contract_file_protection`|Patch paths vs allowed/protected files.|Respect intentional skip; constrain change, retain protection.|
+| `contract_patch_size`, `contract_patch_files`|Patch size/file count vs limits.|Reduce the patch.|
+| `contract_empty_patch`|No changes with `if-no-changes: error`.|Check the base diff; use the no-op path if appropriate.|
+| `contract_target_repo`, `contract_target_branch`|Repo/base vs target and stacking rules.|Use an authorized target.|
+| `stale_review_snapshot`|Live PR state/head/base vs snapshot.|Review the current diff, not the stale draft.|
 | `NO_CONTEXT`|Trigger context; explicit target.|Supply authorized target/context-appropriate output.|
 | `NO_LABELS_PROVIDED`|Requested/existing labels.|Supply valid labels; don't claim mutation.|
 | `REQUIRED_LABELS_MISMATCH`, `REQUIRED_TITLE_PREFIX_MISMATCH`|Labels/title vs guards.|Respect deliberate skip; fix mistaken target/config only.|
@@ -254,6 +261,7 @@ or bypass profiles/effect scope.
 | `work_queue_intent_invalid`|Staged queue intent and tool calls.|Fix malformed intent; never replay invalid input.|
 | `dispatcher_invalid`|Compiled `GH_AW_WORK_QUEUE_DISPATCHER` JSON and pool, parallel, retry, and frequency values.|Fix configuration; recompile.|
 | `schedule_invalid`|Worker `GH_AW_WORKFLOW_ID` and `GH_AW_WORK_QUEUE_SCHEDULE_POOL`.|Recompile to restore missing values.|
+| `backoff_invalid`|`GH_AW_WORK_QUEUE_BACKOFF` and producer schedules.|Fix source settings; recompile.|
 | `work_queue_dispatch_budget_exceeded`|Requested dispatches vs remaining run budget.|Reduce `max_dispatches` or adjust the safe-output dispatch maximum.|
 | `work_queue_profile_not_approved`|Worker profile vs pool policy.|Use a configured profile; recompile.|
 | `work_queue_worker_not_allowlisted`|Pool profiles vs dispatcher allowlist.|Allowlist the worker in the dispatcher; recompile.|

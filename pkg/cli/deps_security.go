@@ -165,7 +165,7 @@ func querySecurityAdvisories(ctx context.Context, depVersions map[string]string,
 		return nil, fmt.Errorf("GitHub API returned status %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readLimitedBody(resp.Body, maxHTTPAPIResponseBytes)
 	if err != nil {
 		return nil, err
 	}

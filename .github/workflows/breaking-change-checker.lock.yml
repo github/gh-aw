@@ -1158,7 +1158,7 @@ jobs:
         # --allow-tool github(pull_request_read)
         # --allow-tool github(search_pull_requests)
         # --allow-tool safeoutputs
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: |
           set -o pipefail
           printf '%s' "$(date +%s%3N)" > /tmp/gh-aw/agent_cli_start_ms.txt

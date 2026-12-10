@@ -44,7 +44,9 @@ describe("Declared custom engine log parsers", () => {
   });
 
   it("reports malformed optional terminal JSON without dropping the captured engine text", () => {
-    const warning = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warning = vi.fn();
+    if (global.core?.warning) vi.spyOn(global.core, "warning").mockImplementation(warning);
+    else vi.spyOn(console, "error").mockImplementation(warning);
     vi.spyOn(vm, "compileFunction").mockReturnValue(() => content => ({ logEntries: [{ type: "assistant", message: { content } }] }));
     const parsed = parseBehaviorLog('Assistant: Captured answer\n{"malformed":', "crush");
     expect(parsed.logEntries.some(event => event.type === "assistant.message" && event.data.content.includes("Captured answer"))).toBe(true);

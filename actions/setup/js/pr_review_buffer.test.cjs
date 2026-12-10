@@ -291,6 +291,207 @@ describe("pr_review_buffer (factory pattern)", () => {
   });
 
   describe("submitReview", () => {
+    describe("fresh review snapshots", () => {
+      const head = "a".repeat(40);
+      const base = "b".repeat(40);
+      const pr = { number: 42, state: "open", head: { sha: head }, base: { sha: base } };
+      const target = { owner: "owner", repo: "repo", pull_number: 42 };
+      const review = { id: 808, html_url: "https://github.com/owner/repo/pull/42#pullrequestreview-808" };
+      const freshBuffer = (body = "Reviewed the snapshot", fresh = createReviewBuffer(true)) => {
+        fresh.setReviewContext({ repo: "owner/repo", repoParts: { owner: "owner", repo: "repo" }, pullRequestNumber: 42, pullRequest: pr });
+        fresh.setReviewMetadata(body, "COMMENT");
+        return fresh;
+      };
+
+      beforeEach(() => {
+        vi.stubGlobal("context", { eventName: "pull_request_target", repo: { owner: "owner", repo: "repo" }, payload: { pull_request: pr } });
+        vi.stubEnv("GH_AW_CALLER_WORKFLOW_ID", "owner/repo/reviewer");
+        vi.stubEnv("GITHUB_WORKFLOW_REF", "owner/repo/.github/workflows/review.lock.yml@refs/heads/main");
+        mockGithub.rest.pulls.get.mockResolvedValue({ data: pr });
+        mockGithub.rest.pulls.createReview.mockResolvedValue({ data: review });
+        mockGithub.rest.pulls.submitReview.mockResolvedValue({ data: review });
+        mockGithub.rest.pulls.deletePendingReview.mockResolvedValue({});
+      });
+
+      afterEach(() => {
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      });
+
+      it.each(["head", "base"])("skips a changed %s after buffering and before a direct write", async ref => {
+        mockGithub.rest.pulls.get.mockImplementation(async params => ({ data: params.headers ? { ...pr, [ref]: { sha: "c".repeat(40) } } : pr }));
+        expect(await freshBuffer().submitReview()).toMatchObject({ skipped: true, skipCode: "stale_review_snapshot" });
+        expect(mockGithub.rest.pulls.createReview).not.toHaveBeenCalled();
+      });
+
+      it("rejects a non-triggering target or conflicting pin without attempting publication", async () => {
+        const conflicting = freshBuffer();
+        conflicting.setPinnedCommitId("d".repeat(40));
+        expect(await conflicting.submitReview()).toMatchObject({ success: false, error: expect.stringContaining("commit-id") });
+        global.context = { ...global.context, payload: { pull_request: { ...pr, number: 99 } } };
+        expect(await freshBuffer().submitReview()).toMatchObject({ success: false, error: expect.stringContaining("triggering pull request") });
+        expect(mockGithub.rest.pulls.createReview).not.toHaveBeenCalled();
+      });
+
+      it.each([false, true])("rejects an earlier conflicting configured pin even if the later pin matches (existing buffer: %s)", async existingBuffer => {
+        const registry = createPrReviewBufferRegistry(true);
+        registry.setDefaultPinnedCommitId("d".repeat(40));
+        const buffered = existingBuffer ? registry.getOrCreate("owner/repo", 42) : undefined;
+        registry.setDefaultPinnedCommitId(head);
+        const fresh = freshBuffer("Reviewed", buffered ?? registry.getOrCreate("owner/repo", 42));
+        expect(await fresh.submitReview()).toMatchObject({ success: false, error: expect.stringContaining("commit-id") });
+        expect(mockGithub.rest.pulls.createReview).not.toHaveBeenCalled();
+      });
+
+      it("validates a conflicting pin configured after the fresh buffer already exists", async () => {
+        const registry = createPrReviewBufferRegistry(true);
+        registry.setDefaultPinnedCommitId(head);
+        const fresh = freshBuffer("Reviewed", registry.getOrCreate("owner/repo", 42));
+        registry.setDefaultPinnedCommitId("d".repeat(40));
+        expect(await fresh.submitReview()).toMatchObject({ success: false, error: expect.stringContaining("commit-id") });
+        expect(mockGithub.rest.pulls.createReview).not.toHaveBeenCalled();
+      });
+
+      it("deduplicates submitted reviews but not pending reviews or another workflow's reviews", async () => {
+        const pulls = mockGithub.rest.pulls;
+        vi.stubGlobal("github", { rest: { ...mockGithub.rest, users: { getAuthenticated: vi.fn().mockResolvedValue({ data: { login: "reviewer[bot]" } }) } } });
+        expect(await freshBuffer().submitReview()).toMatchObject({ success: true, review_id: review.id });
+        expect(pulls.createReview).toHaveBeenLastCalledWith(expect.objectContaining({ ...target, commit_id: head }));
+        const { body } = pulls.createReview.mock.lastCall[0];
+        expect(body).toMatch(/\[gh-aw-review-snapshot\]: #[a-f0-9]{64}$/);
+        const priorReview = { body, commit_id: head, user: { type: "Bot", login: "Reviewer[bot]" }, submitted_at: "2026-01-01T00:00:00Z" };
+        pulls.listReviews.mockResolvedValue({ data: [{ ...priorReview, state: "PENDING" }] });
+        expect(await freshBuffer().submitReview()).toMatchObject({ success: true, review_id: review.id });
+        pulls.listReviews.mockResolvedValue({ data: [{ ...priorReview, state: "COMMENTED" }] });
+        vi.stubEnv("GITHUB_WORKFLOW_REF", "owner/repo/.github/workflows/review.lock.yml@refs/heads/other");
+        expect(await freshBuffer().submitReview()).toMatchObject({ skipped: true, skipCode: "duplicate_review_snapshot" });
+        expect(pulls.createReview).toHaveBeenCalledTimes(2);
+        vi.stubEnv("GH_AW_CALLER_WORKFLOW_ID", "owner/repo/other-reviewer");
+        expect(await freshBuffer().submitReview()).toMatchObject({ success: true, review_id: review.id });
+        expect(pulls.createReview).toHaveBeenCalledTimes(3);
+      });
+
+      it("deletes its pending review when the base changes while resolving comment links", async () => {
+        const pulls = mockGithub.rest.pulls;
+        const comment = { path: "src/a.ts", line: 42, body: "Finding", temporaryId: "aw_find1" };
+        const fresh = freshBuffer("[Finding](#aw_find1)");
+        fresh.addComment(comment);
+        let moved = false;
+        pulls.listCommentsForReview.mockImplementationOnce(async () => {
+          moved = true;
+          return { data: [{ ...comment, id: 101, html_url: "https://github.com/owner/repo/pull/42#discussion_r101" }] };
+        });
+        pulls.get.mockImplementation(async () => ({ data: moved ? { ...pr, base: { sha: "c".repeat(40) } } : pr }));
+
+        expect(await fresh.submitReview()).toMatchObject({ skipped: true, skipCode: "stale_review_snapshot" });
+        expect(pulls.createReview).toHaveBeenCalledTimes(1);
+        expect(pulls.createReview.mock.lastCall[0]).not.toHaveProperty("event");
+        expect(pulls.submitReview).not.toHaveBeenCalled();
+        expect(pulls.deletePendingReview).toHaveBeenCalledExactlyOnceWith({ ...target, review_id: review.id });
+      });
+
+      it("checks again before retrying an invalid inline anchor as a body-only review", async () => {
+        const pulls = mockGithub.rest.pulls;
+        const fresh = freshBuffer();
+        fresh.addComment({ path: "src/a.ts", line: 42, body: "Finding" });
+        let moved = false;
+        pulls.createReview.mockImplementationOnce(async () => {
+          moved = true;
+          throw Object.assign(new Error("Unprocessable Entity: Line could not be resolved"), { status: 422 });
+        });
+        pulls.get.mockImplementation(async () => ({ data: moved ? { ...pr, head: { sha: "c".repeat(40) } } : pr }));
+        expect(await fresh.submitReview()).toMatchObject({ skipped: true, skipCode: "stale_review_snapshot" });
+        expect(pulls.createReview).toHaveBeenCalledTimes(1);
+      });
+
+      it("allows a retry after a rejected write and adds the completion marker when a pending review is submitted", async () => {
+        const pulls = mockGithub.rest.pulls;
+        const comment = { path: "src/a.ts", line: 42, body: "Finding", temporaryId: "aw_find1" };
+        const fresh = freshBuffer("[Finding](#aw_find1)");
+        fresh.addComment(comment);
+        pulls.listCommentsForReview.mockResolvedValue({ data: [{ ...comment, id: 101, html_url: "https://github.com/owner/repo/pull/42#discussion_r101" }] });
+        pulls.submitReview.mockRejectedValueOnce(new Error("GitHub refused the write"));
+        expect(await fresh.submitReview()).toMatchObject({ success: false });
+        expect(pulls.deletePendingReview).toHaveBeenCalledOnce();
+        expect(await fresh.submitReview()).toMatchObject({ success: true });
+        expect(pulls.createReview.mock.lastCall[0]).not.toHaveProperty("body");
+        expect(pulls.submitReview.mock.lastCall[0].body).toMatch(/\[gh-aw-review-snapshot\]: #[a-f0-9]{64}$/);
+      });
+
+      it("does not add a completion marker after the snapshot moves during a direct fallback", async () => {
+        const pulls = mockGithub.rest.pulls;
+        const comment = { path: "src/a.ts", line: 42, body: "Finding", temporaryId: "aw_find1" };
+        const fresh = freshBuffer("[Finding](#aw_find1)");
+        fresh.addComment(comment);
+        pulls.createReview.mockRejectedValueOnce(new Error("User can only have one pending review per pull request"));
+        pulls.listCommentsForReview.mockImplementationOnce(async () => {
+          pulls.get.mockResolvedValue({ data: { ...pr, base: { sha: "c".repeat(40) } } });
+          return { data: [{ ...comment, id: 101, html_url: "https://github.com/owner/repo/pull/42#discussion_r101" }] };
+        });
+        expect(await fresh.submitReview()).toMatchObject({ success: true, review_output_complete: false });
+        expect(pulls.createReview).toHaveBeenCalledTimes(2);
+        expect(pulls.updateReview).not.toHaveBeenCalled();
+        expect(pulls.deletePendingReview).not.toHaveBeenCalled();
+      });
+
+      it("does not mark an incomplete body-only fallback as a completed snapshot", async () => {
+        const pulls = mockGithub.rest.pulls;
+        const fresh = freshBuffer(`Summary\n\n[gh-aw-review-snapshot]: #${"d".repeat(64)}`);
+        fresh.addComment({ path: "src/a.ts", line: 42, body: "Finding" });
+        pulls.createReview.mockRejectedValueOnce(Object.assign(new Error("Unprocessable Entity: Line could not be resolved"), { status: 422 }));
+        expect(await fresh.submitReview()).toMatchObject({ success: true, comment_count: 0 });
+        expect(pulls.createReview).toHaveBeenCalledTimes(2);
+        expect(pulls.createReview.mock.lastCall[0].body).toContain("Finding");
+        expect(pulls.createReview.mock.lastCall[0].body).not.toMatch(/^\[gh-aw-review-snapshot\]:/m);
+      });
+
+      it.each([false, true])("allows a corrected retry after publishing a size-redacted summary (pending: %s)", async pending => {
+        const pulls = mockGithub.rest.pulls;
+        const comment = { path: "src/a.ts", line: 42, body: "Finding", temporaryId: "aw_find1" };
+        const summary = pending ? "[Finding](#aw_find1)" : "Reviewed the snapshot";
+        const longBody = "x".repeat(100_000);
+        const oversized = freshBuffer(pending ? `${summary}\n\n${longBody}` : longBody);
+        if (pending) {
+          oversized.addComment(comment);
+          pulls.listCommentsForReview.mockResolvedValue({ data: [{ ...comment, id: 101, html_url: "https://github.com/owner/repo/pull/42#discussion_r101" }] });
+        }
+
+        expect(await oversized.submitReview()).toMatchObject({ success: true, review_output_complete: false });
+        const publish = pending ? pulls.submitReview : pulls.createReview;
+        const { body } = publish.mock.lastCall[0];
+        expect(body).toContain("Content redacted to fit size limit.");
+        if (pending) expect(body).toContain("[Finding](https://github.com/owner/repo/pull/42#discussion_r101)");
+        expect(body).not.toMatch(/^\[gh-aw-review-snapshot\]:/m);
+        pulls.listReviews.mockResolvedValue({ data: [{ body, commit_id: head, user: { type: "Bot", login: "reviewer[bot]" }, submitted_at: "2026-01-01T00:00:00Z", state: "COMMENTED" }] });
+
+        const corrected = freshBuffer(summary);
+        if (pending) corrected.addComment(comment);
+        expect(await corrected.submitReview()).toMatchObject({ success: true, review_id: review.id, review_output_complete: true });
+        expect(publish).toHaveBeenCalledTimes(2);
+        expect(publish.mock.lastCall[0].body).toMatch(/\[gh-aw-review-snapshot\]: #[a-f0-9]{64}$/);
+      });
+
+      it("preserves a summary that fits only without the completion marker", async () => {
+        const summary = "x".repeat(64_900);
+        expect(await freshBuffer(summary).submitReview()).toMatchObject({ success: true, review_output_complete: false });
+        const { body } = mockGithub.rest.pulls.createReview.mock.lastCall[0];
+        expect(body).toContain(summary);
+        expect(body).not.toMatch(/^\[gh-aw-review-snapshot\]:/m);
+      });
+
+      it("reports a complete current batch even if earlier outputs prevent adding its marker", async () => {
+        expect(await freshBuffer().submitReview([], { outputIncomplete: true })).toMatchObject({ success: true, review_output_complete: true });
+        expect(mockGithub.rest.pulls.createReview.mock.lastCall[0].body).not.toMatch(/^\[gh-aw-review-snapshot\]:/m);
+      });
+
+      it("does not mark a review with a size-redacted inline comment complete", async () => {
+        const fresh = freshBuffer();
+        fresh.addComment({ path: "src/a.ts", line: 42, body: "Content redacted to fit size limit.", sizeRedacted: true });
+        expect(await fresh.submitReview()).toMatchObject({ success: true, comment_count: 1, review_output_complete: false });
+        expect(mockGithub.rest.pulls.createReview.mock.lastCall[0].body).not.toMatch(/^\[gh-aw-review-snapshot\]:/m);
+      });
+    });
+
     describe("inline comment links", () => {
       const target = { owner: "owner", repo: "repo", pull_number: 42 };
       const review = { id: 808, html_url: "https://github.com/owner/repo/pull/42#pullrequestreview-808" };

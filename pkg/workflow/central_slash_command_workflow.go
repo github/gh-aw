@@ -313,7 +313,7 @@ func resolveCentralizedEventReaction(wd *WorkflowData, eventName string) string 
 }
 
 func resolveCentralizedEventStatusComment(wd *WorkflowData, eventName string) bool {
-	if wd == nil || wd.StatusComment == nil || !*wd.StatusComment {
+	if wd == nil || !usesStartedStatusComment(wd) {
 		return false
 	}
 

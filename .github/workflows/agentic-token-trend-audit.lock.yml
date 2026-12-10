@@ -1516,7 +1516,7 @@ jobs:
           chmod 755 "${RUNNER_TEMP}/gh-aw/actions/opencode_log_parser.cjs"
       - name: Execute OpenCode CLI
         id: agentic_execution
-        timeout-minutes: 25
+        timeout-minutes: 27
         run: |
           set -o pipefail
           gh_aw_exit_code=0

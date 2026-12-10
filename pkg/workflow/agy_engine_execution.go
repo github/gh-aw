@@ -20,7 +20,7 @@ func (e *AgyEngine) GetExecutionSteps(workflowData *WorkflowData, logFile string
 	step := []string{
 		"      - name: Execute experimental Agy CLI",
 		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveStepTimeoutValue(workflowData),
+		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)
