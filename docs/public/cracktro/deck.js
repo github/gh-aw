@@ -35717,9 +35717,9 @@
     const VW = 1700,
       VH = 680;
     const ico = aw.icon;
-    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label });
-    const maint = (id, x, y, avatar = "mona") => aw.maintainer({ id, x, y, avatar, cls: "mra-dev", clip: "sflClip" });
-    const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
+    const agent = (id, x, y, w, label, evidence) => aw.agent({ id, x, y, w, label, evidence });
+    const maint = (id, x, y, avatar, evidence) => aw.maintainer({ id, x, y, avatar, cls: "mra-dev", clip: "sflClip", evidence });
+    const box = (id, x, y, icon, evidence) => aw.box({ id, x, y, icon, evidence });
     // synthetic outer-loop pipelines; one fails per cycle, and the fixer's outcome rotates with it
     const PIPES = ["stress · jit", "stress · gc", "pgo", "outer-loop", "arm64", "wasm"];
     const FAIL = [1, 3, 4],
@@ -35796,11 +35796,182 @@
       { id: "sflLane", width: VW, height: VH }
     );
     g += aw.edges(EDGES, { prefix: "sfl" });
-    g += agent("sflScan", 110, 140, 230, "CI Scanner") + agent("sflFixer", 860, 140, 200, "CI Fixer") + agent("sflFeed", 1252, 140, 210, "Feedback");
-    g += pipes + box("sflKbe", 640, 340, "issue");
-    g += box("sflOut0", 760, 360, "pr") + box("sflOut1", 900, 360, "pr") + box("sflOut2", 1040, 360, "comment");
+    g += agent("sflScan", 110, 140, 230, "CI Scanner", {
+      kind: "markdown",
+      title: "Real CI failure investigator",
+      file: "docs/src/content/docs/gallery/ci-failure-investigation.md",
+      first: 1,
+      lines: [
+        "---",
+        "title: Automated CI failure investigation",
+        "description: Use CI Doctor as a gh-aw example that diagnoses failed GitHub Actions runs and opens actionable reports automatically.",
+        "---",
+        "",
+        "CI failure investigation with GitHub Agentic Workflows means starting an agent after a failed GitHub Actions workflow so it can inspect failed jobs and logs, correlate the failure with repository changes, and report the likely root cause with suggested next steps. The AI-generated diagnosis may be incorrect; verify it against the logs and relevant code before acting on suggested fixes.",
+      ],
+      mark: [3, 6],
+      note: "gh-aw's CI Doctor sample plays the scanner's part: it reads failed Actions runs and reports the likely root cause.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/ci-failure-investigation.md?plain=1#L1-L6",
+    });
+    g += pipes + box("sflKbe", 640, 340, "issue", {
+      kind: "markdown",
+      title: "Real known-incident key",
+      file: ".github/aw/workflow-patterns.md",
+      first: 51,
+      lines: [
+        "Incident duplicate-suppression pattern:",
+        "",
+        "- derive a stable incident key from the monitored workflow and failure signal (for example `<workflow-name>#<head-sha>#<failed-job-name>`)",
+        "- search open issues by title-prefix/label/key before creating a new issue",
+        "- create via `safe-outputs.create-issue` only when no matching open incident exists",
+      ],
+      mark: [53, 55],
+      note: "gh-aw's incident pattern keys each failure signature and files an issue only when no matching one is open, like a Known Build Error.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/workflow-patterns.md?plain=1#L51-L55",
+    });
+    g += agent("sflFixer", 860, 140, 200, "CI Fixer", {
+      kind: "yaml",
+      title: "Real hourly CI fixer",
+      file: ".github/workflows/avenger.md",
+      first: 1,
+      lines: [
+        "---",
+        "private: true",
+        "emoji: \"🦸\"",
+        "name: Avenger",
+        "description: Hourly CI fixer — merges origin/main, applies targeted CI fixes, and creates a PR for fixable issues. Skips if CI is passing.",
+        "on:",
+        "  schedule:",
+        "    - cron: \"23 * * * *\"  # Every hour at minute 23 (offset to avoid thundering herd)",
+        "  workflow_dispatch:",
+      ],
+      mark: [4, 5],
+      note: "Avenger is gh-aw's own CI fixer: when CI fails on main it applies a targeted fix and opens a pull request.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/avenger.md?plain=1#L1-L9",
+    });
+    g += box("sflOut0", 760, 360, "pr", {
+      kind: "yaml",
+      title: "Real draft fix PR",
+      file: ".github/workflows/avenger.md",
+      first: 166,
+      lines: [
+        "safe-outputs:",
+        "  create-pull-request:",
+        "    draft: true",
+        "    title-prefix: \"[avenger] \"",
+        "    labels: [automated, ci-fix]",
+        "    fallback-labels: [\"backlog:engineering-quality\", automated, ci-fix]",
+        "    protected-files: fallback-to-issue",
+      ],
+      mark: [167, 168],
+      note: "Avenger's fixes arrive only as draft pull requests labelled ci-fix for a maintainer to review.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/avenger.md?plain=1#L166-L172",
+    });
+    g += box("sflOut1", 900, 360, "pr", {
+      kind: "markdown",
+      title: "Real unverified-fix rule",
+      file: ".github/aw/maintainer.md",
+      first: 167,
+      lines: [
+        "6. create a draft pull request that explains the problem, rationale, trade-offs, related issue, and test status",
+        "",
+        "Do not create a pull request when the change causes validation failures. If an unrelated infrastructure failure prevents validation, document the exact limitation rather than claiming success. For performance work, include measurements or clearly state why measurement was not practical.",
+      ],
+      mark: [169],
+      note: "When validation cannot run, the pull request must state the exact limitation instead of claiming success.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L167-L169",
+    });
+    g += box("sflOut2", 1040, 360, "comment", {
+      kind: "markdown",
+      title: "Real diagnosis comment",
+      file: "docs/src/content/docs/gallery/ci-failure-investigation.md",
+      first: 26,
+      lines: [
+        "## Workflow source",
+        "",
+        "<!-- agentics-workflow: ci-doctor.md -->",
+        "",
+        "The agent has read-only access to Actions and repository content. Issue creation and comments are safe outputs, so gh-aw validates them before publishing.",
+      ],
+      mark: [30],
+      note: "The CI Doctor sample posts its diagnosis through issue and comment safe outputs that gh-aw validates first.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/ci-failure-investigation.md?plain=1#L26-L30",
+    });
     g += `<text class="sfl-rule" x="1150" y="520" text-anchor="end">✕ never disables a test</text>`;
-    g += maint("sflDev", 860, 580) + box("sflKpi", 1252, 330, "issue") + rubric + maint("sflDev2", 1252, 580, "mona");
+    g += maint("sflDev", 860, 580, "mona", {
+      kind: "markdown",
+      title: "Real human review rule",
+      file: ".github/aw/responsible-ai.md",
+      first: 139,
+      lines: [
+        "Verify that claims of authorization and review are enforced, not merely",
+        "present in a prompt or comment. A draft PR supports human review but is not",
+        "proof that review occurred. Do not auto-merge fixes, rewrite historical",
+        "evidence, or silently resolve a policy disagreement.",
+      ],
+      mark: [140, 141],
+      note: "A draft pull request asks for human review; agents must not auto-merge their own fixes.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/responsible-ai.md?plain=1#L139-L142",
+    });
+    g += agent("sflFeed", 1252, 140, 210, "Feedback", {
+      kind: "markdown",
+      title: "Real prompt-healing agent",
+      file: ".github/workflows/daily-doc-healer.md",
+      first: 97,
+      lines: [
+        "# Daily Documentation Healer",
+        "",
+        "You are a self-healing documentation agent that acts as a companion to the Daily Documentation Updater (DDUw). Your mission is to detect documentation issues that DDUw missed, fix them, and improve DDUw's rules so the same gaps don't recur.",
+        "",
+        "## Your Mission",
+        "",
+        "1. **Detect documentation gaps** by finding recently closed documentation issues (within the last 7 days) that DDUw did not address.",
+        "2. **Cross-reference** those issues against recent code changes to confirm they represent real gaps.",
+        "3. **Fix confirmed gaps** by proposing documentation updates via a pull request.",
+        "4. **Improve DDUw** by identifying root causes and suggesting rule improvements to `.github/workflows/daily-doc-updater.md`.",
+      ],
+      mark: [99, 106],
+      note: "Daily Documentation Healer finds what another agent missed and suggests rule edits to that agent's prompt.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-doc-healer.md?plain=1#L97-L106",
+    });
+    g += box("sflKpi", 1252, 330, "issue", {
+      kind: "yaml",
+      title: "Real improvement issues",
+      file: ".github/workflows/agent-performance-analyzer.md",
+      first: 35,
+      lines: [
+        "safe-outputs:",
+        "  create-issue:",
+        "    expires: 2d",
+        "    max: 5",
+        "    group: true",
+        "    labels: [cookie]",
+        "    planning-status: Backlog",
+        "    allowed-statuses: [Backlog]",
+      ],
+      mark: [36],
+      note: "Agent Performance Analyzer files grouped improvement issues for agents that underperform.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-performance-analyzer.md?plain=1#L35-L42",
+    });
+    g += rubric + maint("sflDev2", 1252, 580, "mona", {
+      kind: "markdown",
+      title: "Real maintainer tuning",
+      file: ".github/aw/maintainer.md",
+      first: 205,
+      lines: [
+        "- useful comments versus ignored or corrected comments",
+        "- pull request acceptance, closure, and rework rates",
+        "- validation failures and time to repair owned pull requests",
+        "- open workflow-owned pull request pressure",
+        "- maintainer actions requested and time outstanding",
+        "- token use, runtime, and output volume by task family",
+        "",
+        "Tune deterministic weights, eligibility checks, cadence, and caps before expanding the prompt. Remove task families that consistently create low-value output. Add repository-specific tasks only when they have a measurable outcome and a clear human review path.",
+      ],
+      mark: [205, 212],
+      note: "Maintainers read which outputs were ignored or reworked and tune the workflow before expanding its prompt.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L205-L212",
+    });
     g += `<g class="rpa-day">${ico("calendar", 30, 92, 26, "#ab7df8")}<text id="sflCycle" x="52" y="101">CYCLE 1</text></g>`;
     g += `<circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -35846,6 +36017,56 @@
       ["12", "prompt edits", "merged"],
       ["882", "workflow runs", "3 workflows"],
     ];
+    // stage px = 150 + x * 0.953, 300 + y * 0.953 (svg box 1620x648 for viewBox 1700x680)
+    const at = (b, left, top) => (Object.assign(b.style, { position: "absolute", left: `${left}px`, top: `${top}px`, zIndex: 5 }), b);
+    const pipesEv = at(
+      CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Real CI status check",
+        file: ".github/workflows/avenger.md",
+        first: 64,
+        lines: [
+          "      - name: Check last CI workflow run status on main branch",
+          "        id: ci_check",
+          "        env:",
+          "          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}",
+          "          EVENT_NAME: ${{ github.event_name }}",
+          "        run: |",
+          "          LAST_RUN=$(gh run list --workflow=ci.yml --branch=main --limit 50 --json conclusion,status,databaseId \\",
+          "            | jq -r '[.[] | select(.status == \"completed\" and (.conclusion == \"success\" or .conclusion == \"failure\"))] | .[0]')",
+        ],
+        mark: [64, 70],
+        note: "Before the agent runs, a plain step reads the latest completed CI run on main to see whether it failed.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/avenger.md?plain=1#L64-L71",
+      }),
+      575,
+      517
+    );
+    const rubricEv = at(
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real quality rubric",
+        file: ".github/workflows/agent-performance-analyzer.md",
+        first: 203,
+        lines: [
+          "### 1. Agent Output Quality Analysis",
+          "",
+          "**Analyze safe output quality:**",
+          "- Review issues, PRs, and comments created by agents",
+          "- Assess quality dimensions:",
+          "  - **Clarity:** Are outputs clear and well-structured?",
+          "  - **Accuracy:** Do outputs solve the intended problem?",
+          "  - **Completeness:** Are all required elements present?",
+          "  - **Relevance:** Are outputs on-topic and appropriate?",
+          "  - **Actionability:** Can humans effectively act on the outputs?",
+        ],
+        mark: [207],
+        note: "The analyzer scores every agent's issues, pull requests and comments against the same five quality dimensions.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-performance-analyzer.md?plain=1#L203-L212",
+      }),
+      1722,
+      565
+    );
     const measured = h(
       "div",
       { class: "sfm" },
@@ -35866,6 +36087,8 @@
         { class: "slide" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Continuous CI health · as built by the .NET runtime team"), h("h2", {}, letters("Scan · Fix · "), letters("Learn", "l-grad"))),
         svg,
+        pipesEv,
+        rubricEv,
         measured
       ),
     });
