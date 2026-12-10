@@ -9,7 +9,7 @@ on:
       - 'pkg/workflow/graders*.go'
       - 'actions/setup/session_parsers.go'
       - 'actions/setup/js/**'
-      - '.github/workflows/lean-graders.yml'
+      - '.github/workflows/clean.yml'
       - 'go.mod'
       - 'go.sum'
   push:
@@ -21,7 +21,7 @@ on:
       - 'pkg/workflow/graders*.go'
       - 'actions/setup/session_parsers.go'
       - 'actions/setup/js/**'
-      - '.github/workflows/lean-graders.yml'
+      - '.github/workflows/clean.yml'
       - 'go.mod'
       - 'go.sum'
 
