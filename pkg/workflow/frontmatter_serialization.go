@@ -98,9 +98,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if len(fc.Labels) > 0 {
 		result["labels"] = fc.Labels
 	}
-	if len(fc.AmbientFolders) > 0 {
-		result["ambient-folders"] = fc.AmbientFolders
-	}
 	if fc.GitHubApp != nil {
 		result["github-app"] = githubAppConfigToMap(fc.GitHubApp)
 	}
@@ -230,9 +227,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	// Metadata
 	if fc.Metadata != nil {
 		result["metadata"] = fc.Metadata
-	}
-	if fc.SecretMasking != nil {
-		result["secret-masking"] = fc.SecretMasking
 	}
 
 	return result

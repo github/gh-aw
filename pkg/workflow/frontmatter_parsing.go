@@ -28,9 +28,7 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 		return nil, err
 	}
 	parseFrontmatterTriggers(config)
-	if err := parseFrontmatterReferences(config, frontmatter); err != nil {
-		return nil, err
-	}
+	parseFrontmatterReferences(config, frontmatter)
 	config.GitHubApp = githubApp
 	frontmatterTypesLog.Printf("Successfully parsed frontmatter config: name=%s, engine=%v", config.Name, config.Engine)
 	return config, nil
@@ -45,23 +43,18 @@ func decodeFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, er
 	}
 	var config FrontmatterConfig
 	type alias FrontmatterConfig
-	// Credit limits have a broader scalar syntax than ordinary templatable ints.
+	// max-ai-credits has a broader scalar syntax than ordinary templatable ints.
 	aux := struct {
-		MaxAICredits      json.RawMessage `json:"max-ai-credits"`
-		MaxDailyAICredits json.RawMessage `json:"max-daily-ai-credits"`
+		MaxAICredits json.RawMessage `json:"max-ai-credits"`
 		*alias
 	}{alias: (*alias)(&config)}
 	if err := json.Unmarshal(jsonBytes, &aux); err != nil {
 		frontmatterTypesLog.Printf("Failed to unmarshal frontmatter: %v", err)
 		return nil, fmt.Errorf("failed to unmarshal frontmatter into config: %w", err)
 	}
-	config.MaxAICredits, err = parseFrontmatterAICLimit(aux.MaxAICredits, false)
+	config.MaxAICredits, err = parseFrontmatterAICLimit(aux.MaxAICredits)
 	if err != nil {
 		return nil, fmt.Errorf("invalid max-ai-credits: %w", err)
-	}
-	config.MaxDailyAICredits, err = parseFrontmatterAICLimit(aux.MaxDailyAICredits, true)
-	if err != nil {
-		return nil, fmt.Errorf("invalid max-daily-ai-credits: %w", err)
 	}
 	return &config, nil
 }
@@ -176,7 +169,7 @@ func parseFrontmatterTriggers(config *FrontmatterConfig) {
 	}
 }
 
-func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) error {
+func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[string]any) {
 	config.ExperimentConfigs = extractExperimentConfigsFromFrontmatter(frontmatter)
 	config.ModelPolicyAllowed, config.ModelPolicyBlocked = extractModelPolicyFromFrontmatter(frontmatter)
 	if rawSkills, ok := frontmatter["skills"].([]any); ok {
@@ -185,14 +178,6 @@ func parseFrontmatterReferences(config *FrontmatterConfig, frontmatter map[strin
 	if rawPlugins, ok := frontmatter["plugins"].([]any); ok {
 		config.PluginReferences = parseRawPluginReferences(rawPlugins)
 	}
-	ambientFolders, err := extractAmbientFolders(frontmatter)
-	if err != nil {
-		return err
-	}
-	if ambientFolders != nil {
-		config.AmbientFolders, err = normalizeAmbientFolders(ambientFolders)
-	}
-	return err
 }
 
 func extractModelPolicyFromFrontmatter(frontmatter map[string]any) ([]string, []string) {

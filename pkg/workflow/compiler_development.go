@@ -115,7 +115,6 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	if data.ParsedFrontmatter != nil {
 		frontmatter := *data.ParsedFrontmatter
 		frontmatter.Observability = nil
-		frontmatter.MaxDailyAICredits = nil
 		result.ParsedFrontmatter = &frontmatter
 	}
 	prepareDryRunCreditLimits(&result, data)

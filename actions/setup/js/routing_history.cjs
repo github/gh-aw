@@ -45,7 +45,7 @@ const ATTRIBUTION_LOSS_SKIPS = new Set(["unknown_evidence", "pair_mismatch"]);
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
  * @typedef {{ id: string, number: number, conclusion: string, agent_ran?: boolean | null }} ListedRun
  * @typedef {{ verified: boolean, ceiling?: number, unresolved?: number[], resolved?: number[] }} ReconciliationCoverage
- * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, mode: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
+ * @typedef {{ workflow: string, run: { id: string, number: number, attempt: number }, at: string, generation: string, scope: string, observation: { outcome: string, reason?: string } | null, pair: string | null, cost?: RunCost | null, receipt?: Record<string, any> | null, prepare?: { explore_allowed?: boolean } | null, quality?: string | null, environment?: string | null, pre_selection_failure?: boolean, listing?: ListedRun[], reconciliation?: ReconciliationCoverage | null }} RunEvidence
  */
 
 /** @param {string} at */
@@ -207,18 +207,17 @@ function isPairOrNull(value) {
  * @param {RunEvidence} run
  */
 function receiptBound(receipt, run) {
-  const validRole = run.mode === "live" ? LIVE_ROLES.has(receipt?.role) : receipt?.role === "observe";
   const inc = receipt?.incumbent;
-  const validIncumbent = run.mode !== "live" || (!!inc && typeof inc === "object" && !Array.isArray(inc) && isPairOrNull(inc.before) && isPairOrNull(inc.after));
+  const validIncumbent = !!inc && typeof inc === "object" && !Array.isArray(inc) && isPairOrNull(inc.before) && isPairOrNull(inc.after);
   return (
     !!receipt &&
     receipt.workflow === run.workflow &&
     receipt.run?.id === run.run.id &&
     receipt.run?.attempt === run.run.attempt &&
     receipt.generation === run.generation &&
-    receipt.mode === run.mode &&
+    receipt.mode === "live" &&
     receipt.scope === run.scope &&
-    validRole &&
+    LIVE_ROLES.has(receipt.role) &&
     validIncumbent &&
     typeof receipt.selected === "string" &&
     receipt.selected.length > 0 &&
@@ -432,7 +431,7 @@ function applyRun(input, runs, run, options = {}) {
     ...fields,
   });
   /** @param {string | null} note @param {Partial<RunLine>} [fields] */
-  const own = (note, fields = {}) => line(note, { attempt: run.run.attempt, generation: run.generation, scope: run.scope, mode: run.mode, ...fields });
+  const own = (note, fields = {}) => line(note, { attempt: run.run.attempt, generation: run.generation, scope: run.scope, mode: "live", ...fields });
   const finish = (win = initUnexplainedWindow(state)) => {
     const window = finalizeUnexplainedWindow(win, state.reset_after_run, bounds.unexplained_window);
     const activeCharges = new Set(window.charged);
@@ -490,18 +489,17 @@ function applyRun(input, runs, run, options = {}) {
     win.runs.add(runNumber);
     if (charged) win.charged.add(runNumber);
   };
-  const live = run.mode === "live";
   const { receipt } = run;
   const pairName = run.pair ?? null;
   const bound = receiptBound(receipt, run);
-  const preSelectionNoAgent = !run.observation && (!live || (run.pre_selection_failure === true && !receipt && !pairName));
+  const preSelectionNoAgent = !run.observation && run.pre_selection_failure === true && !receipt && !pairName;
   const environmentFailure = run.observation?.outcome === "failure" && run.environment === "YES";
-  const unpairedEnvironmentFailure = live && pairName === null && environmentFailure;
-  const attributionLossSkip = live && !!run.observation && (run.observation.outcome === "skip" ? ATTRIBUTION_LOSS_SKIPS.has(run.observation.reason ?? "") : pairName === null);
+  const unpairedEnvironmentFailure = pairName === null && environmentFailure;
+  const attributionLossSkip = !!run.observation && (run.observation.outcome === "skip" ? ATTRIBUTION_LOSS_SKIPS.has(run.observation.reason ?? "") : pairName === null);
   // A live run that may have explored without a bound receipt, or that lost routing attribution,
   // charges the unexplained-run window so broken telemetry pauses exploration rather than burning
   // test budgets or aging out its own pause.
-  const ownUnexplained = !unpairedEnvironmentFailure && (attributionLossSkip || (live && !preSelectionNoAgent && !(bound && receipt) && (!run.prepare || run.prepare.explore_allowed !== false)));
+  const ownUnexplained = !unpairedEnvironmentFailure && (attributionLossSkip || (!preSelectionNoAgent && !bound && run.prepare?.explore_allowed !== false));
 
   if (state.generation === null) {
     state.generation = { hash: run.generation, since_run: number };
@@ -621,16 +619,11 @@ function applyRun(input, runs, run, options = {}) {
     return existing;
   };
 
-  const promotion = live && bound ? receipt?.incumbent : null;
+  const promotion = bound ? receipt?.incumbent : null;
   const target = promotion?.after != null && promotion.after !== promotion.before ? state.scopes[run.scope]?.pairs[promotion.after] : undefined;
   const untriedTarget = promotion?.after != null && promotion.after !== promotion.before && (target?.history.length === 0 || (!target && promotion.before !== null));
   /** @type {string | null} */
-  let role = null;
-  if (!live) {
-    role = "observe";
-  } else if (bound && receipt) {
-    role = receipt.role;
-  }
+  const role = bound && receipt ? receipt.role : null;
   if (role === "test" && pairName !== null) {
     const scope = ensureScope();
     const pair = scope.pairs[pairName] || (scope.pairs[pairName] = newPair(at));
@@ -642,7 +635,7 @@ function applyRun(input, runs, run, options = {}) {
   }
 
   const applyReceiptPromotion = (ordinaryRecovery = false) => {
-    if (!live || !bound || !receipt) return;
+    if (!bound || !receipt) return;
     const { before, after } = receipt.incumbent;
     if (before === after) return;
     if (untriedTarget && !ordinaryRecovery) return;
@@ -652,7 +645,7 @@ function applyRun(input, runs, run, options = {}) {
 
   const { observation } = run;
   const cost = run.cost || {};
-  if (unpairedEnvironmentFailure || (environmentFailure && pairName !== null && (!live || bound))) {
+  if (environmentFailure && (unpairedEnvironmentFailure || bound)) {
     applyReceiptPromotion();
     return finishOwn("environment_failure", { role, pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null });
   }
@@ -662,7 +655,7 @@ function applyRun(input, runs, run, options = {}) {
     const note = observation.outcome === "skip" ? (observation.reason ?? null) : "unknown_evidence";
     return finishOwn(note, { role, pair: pairName, outcome: "skip", credits: cost.credits ?? null }, ownUnexplained);
   }
-  if (live && !bound) {
+  if (!bound) {
     return finishOwn(receipt ? "receipt_mismatch" : "receipt_missing", { pair: pairName, outcome: observation.outcome, credits: cost.credits ?? null }, ownUnexplained);
   }
   const recordedOk = observation.outcome === "success" && run.quality !== "NO";
