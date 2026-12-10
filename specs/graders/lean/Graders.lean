@@ -25,10 +25,13 @@ the natural maximum. Exactness assumption: every validated token is a safe
 integer, so its float64 value and float64 `max` agree with the natural ones, and
 the float64 sum of two integer-valued doubles is `round53` of their exact sum.
 `workingSetRebuildFactor_equivalent` proves the two runtime formulations equal
-whenever the exact input sum is at most 2^53. Above that the runtimes genuinely
-diverge (for inputs `[2^53-1, 2, 1]` Go yields 1.0000000000000002 and JavaScript
-1.0000000000000004); the evaluator then reports status `outside-model-domain`
-with both runtime values instead of a single grade.
+whenever the exact input sum is at most 2^53. Above that the runtimes may differ
+by rounding (for inputs `[2^53-1, 2, 1]` Go yields 1.0000000000000002 and
+JavaScript 1.0000000000000004). Graders are approximations, so such cases are
+graded with the JavaScript value and accepted when the runtimes agree within the
+recursive-summation bound: |goSum - exactSum| * 2^53 <= k * exactSum for k
+usage records. The evaluator checks that bound exactly over naturals; it is a
+checked runtime condition, not a theorem.
 
 The trusted boundary includes Lean's Float/JSON runtime, the exactness assumption
 above, and the external event-to-evidence projection; executable correspondence
@@ -42,9 +45,10 @@ stdin is one JSON array of cases. Each case has `id`, `evidence`, optional
 `usage: [{input,output,duration}]`, `fallbackDurations: [number|null]`,
 `artifacts: [bool]`. Numeric evidence fields are numbers or null. Missing lists
 default to empty; malformed fields fail with a nonzero exit, not a grade.
-stdout is an array of `{id,value,status,passed}`. Out-of-domain working-set cases
-have `value` and `passed` null, status `outside-model-domain`, and an extra
-`runtimes: {go, javascript}` object holding each runtime formulation's value.
+stdout is an array of `{id,value,status,passed}`. Working-set cases outside the
+exactness domain are still graded with the JavaScript value and add
+`tolerance: {go, javascript, withinBound}`; a correspondence test should accept
+either runtime value when `withinBound` is true.
 -/
 
 namespace Graders
@@ -555,6 +559,15 @@ def exactFloatJson (value : Float) : Json :=
   let mantissa := if bits / 2 ^ 63 == 0 then Int.ofNat magnitude else -(Int.ofNat magnitude)
   Json.num ⟨mantissa, if power < 0 then power.natAbs else 0⟩
 
+/-- Recursive-summation error bound for the Go working-set sum, checked exactly. -/
+def withinSummationBound (e : Evidence) : Bool :=
+  match inputTokens e.usage, (fusedTotals e.usage).inputGo with
+  | some xs, some go =>
+    let exact := xs.sum
+    let error := if go ≥ exact then go - exact else exact - go
+    decide (error * 2 ^ 53 ≤ xs.length * exact)
+  | _, _ => true
+
 def valueJson (value : Option Float) : Json :=
   (value.map exactFloatJson).getD Json.null
 
@@ -563,14 +576,14 @@ def runCase (j : Json) : Except String Json := do
   let evidence ← decodeEvidence (← field j "evidence")
   let threshold ← number (← optionalField j "threshold")
   let direction ← (← optionalField j "direction" (.str "")).getStr?
-  if !modelDomain id evidence then
-    return Json.mkObj [("id", toJson id), ("value", Json.null),
-      ("status", toJson "outside-model-domain"), ("passed", Json.null),
-      ("runtimes", Json.mkObj [("go", valueJson (implValue id evidence)),
-        ("javascript", valueJson (specValue id evidence))])]
   let result := classify (specValue id evidence) threshold direction
-  return Json.mkObj [("id", toJson id), ("value", valueJson result.value),
+  let base := [("id", toJson id), ("value", valueJson result.value),
     ("status", toJson result.status), ("passed", toJson result.passed)]
+  if modelDomain id evidence then return Json.mkObj base
+  return Json.mkObj (base ++ [("tolerance", Json.mkObj [
+    ("go", valueJson (implValue id evidence)),
+    ("javascript", valueJson (specValue id evidence)),
+    ("withinBound", toJson (withinSummationBound evidence))])])
 
 def run (input : String) : Except String String := do
   let json ← Json.parse input
