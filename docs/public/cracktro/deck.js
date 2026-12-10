@@ -34665,16 +34665,105 @@
       FX = 1760,
       FW = 370;
     const ico = aw.icon;
-    const agent = (id, c, y, w, label, cls = "") => {
-      const x = c - (w - 34) / 2;
-      return `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`;
+    // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
+    const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
+      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      el.setAttribute("class", "fm-tooltip fm-evidence");
+      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
+      return el.outerHTML;
     };
-    // illustrative viewports: [x, y, w, h, label, card columns, card rows, nav]; the tablet's header links overflow
+    const agent = (id, c, y, w, label, cls, ev) => {
+      const x = c - (w - 34) / 2;
+      return evg(
+        ev,
+        [x - 42, y - 42, w + 56, 84, 42],
+        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
+      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`
+      );
+    };
+    // illustrative viewports: [x, y, w, h, label, card columns, card rows, nav, evidence]; the tablet's header links overflow
     const DEV = [
-      [70, 170, 170, 350, "phone · 390×844", 1, 3, "burger"],
-      [300, 170, 270, 350, "tablet · 768×1024", 2, 2, "overflow"],
-      [650, 170, 560, 315, "desktop · 1920×1080", 3, 2, "links"],
+      [
+        70,
+        170,
+        170,
+        350,
+        "phone · 390×844",
+        1,
+        3,
+        "burger",
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real phone viewports",
+            file: ".github/workflows/daily-multi-device-docs-tester.md",
+            first: 189,
+            lines: [
+              "## Step 2: Device Configuration",
+              "",
+              "Test these device types based on input `${{ inputs.devices }}`:",
+              "",
+              "**Mobile:** iPhone 12 (390x844), iPhone 12 Pro Max (428x926), Pixel 5 (393x851), Galaxy S21 (360x800)",
+            ],
+            mark: [193],
+            note: "The tester's prompt lists four phone viewports, starting with the iPhone 12 at 390×844.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L189-L193",
+          },
+        },
+      ],
+      [
+        300,
+        170,
+        270,
+        350,
+        "tablet · 768×1024",
+        2,
+        2,
+        "overflow",
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real tablet viewports",
+            file: ".github/workflows/daily-multi-device-docs-tester.md",
+            first: 191,
+            lines: [
+              "Test these device types based on input `${{ inputs.devices }}`:",
+              "",
+              "**Mobile:** iPhone 12 (390x844), iPhone 12 Pro Max (428x926), Pixel 5 (393x851), Galaxy S21 (360x800)",
+              "**Tablet:** iPad (768x1024), iPad Pro 11 (834x1194), iPad Pro 12.9 (1024x1366)",
+            ],
+            mark: [194],
+            note: "Three tablet viewports follow, starting with the iPad at 768×1024.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L191-L194",
+          },
+        },
+      ],
+      [
+        650,
+        170,
+        560,
+        315,
+        "desktop · 1920×1080",
+        3,
+        2,
+        "links",
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real desktop viewports",
+            file: ".github/workflows/daily-multi-device-docs-tester.md",
+            first: 193,
+            lines: [
+              "**Mobile:** iPhone 12 (390x844), iPhone 12 Pro Max (428x926), Pixel 5 (393x851), Galaxy S21 (360x800)",
+              "**Tablet:** iPad (768x1024), iPad Pro 11 (834x1194), iPad Pro 12.9 (1024x1366)",
+              "**Desktop:** HD (1366x768), FHD (1920x1080), 4K (2560x1440)",
+            ],
+            mark: [195],
+            note: "Three desktop viewports, including FHD at 1920×1080, bring the matrix to ten.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L193-L195",
+          },
+        },
+      ],
     ];
     const page = ([x, y, w, h, , cols, rows, nav]) => {
       const sx = x + 8,
@@ -34714,6 +34803,18 @@
           ["", "  48px past the edge"],
           ["fn", "→ assign to Copilot"],
         ],
+        {
+          evidence: {
+            kind: "yaml",
+            title: "Real report issue",
+            file: ".github/workflows/daily-multi-device-docs-tester.md",
+            first: 49,
+            lines: ["  create-issue:", "    expires: 2d", "    labels: [cookie]"],
+            mark: [49, 51],
+            note: "The tester files its report through create-issue; it expires after two days and carries the cookie label that queues it for Copilot.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L49-L51",
+          },
+        },
       ],
       [
         FX,
@@ -34729,6 +34830,25 @@
           ["add", "+ no overflow at 768"],
           ["pass", "✓ merged"],
         ],
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real Copilot fix PR",
+            file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+            first: 94,
+            lines: [
+              "When an issue is labeled `plan` and has no assignee,",
+              "assign it to Copilot and add a comment indicating",
+              "automated assignment.",
+              "```",
+              "",
+              "For multi-issue plans, assignments can run in parallel—Copilot works independently on each issue and opens separate PRs.",
+            ],
+            mark: [99],
+            note: "Once an issue is assigned to Copilot, it works on it independently and opens a pull request with the fix.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L94-L99",
+          },
+        },
       ],
     ];
     // [edge id, path, color, label, lx, ly]
@@ -34751,32 +34871,105 @@
       { id: "mdtLane", width: VW, height: VH - 90 }
     );
     DEV.forEach((d, i) => {
-      const [x, y, w, h, label] = d;
-      g += `<g class="mdt-dev" id="mdtD${i}"><rect class="mdt-frame" x="${x}" y="${y}" width="${w}" height="${h}" rx="${i === 2 ? 10 : 22}"/>`;
-      if (i === 2) g += `<rect class="mdt-stand" x="${x + w / 2 - 20}" y="${y + h}" width="40" height="24"/><rect class="mdt-stand" x="${x + w / 2 - 80}" y="${y + h + 24}" width="160" height="8" rx="4"/>`;
-      g += page(d) + `<text class="mdt-lbl" x="${x + w / 2}" y="550">${label}</text>`;
-      g += `<g class="mdt-b g" id="mdtOk${i}"><circle cx="${x + w}" cy="${y}" r="20"/><text x="${x + w}" y="${y + 8}">✓</text></g>`;
-      if (i === 1) g += `<g class="mdt-b r" id="mdtBad1"><circle cx="${x + w}" cy="${y}" r="20"/><text x="${x + w}" y="${y + 8}">✗</text></g>`;
-      g += `</g>`;
+      const [x, y, w, h, label, , , , ev] = d;
+      let s = `<g class="mdt-dev" id="mdtD${i}"><rect class="mdt-frame" x="${x}" y="${y}" width="${w}" height="${h}" rx="${i === 2 ? 10 : 22}"/>`;
+      if (i === 2) s += `<rect class="mdt-stand" x="${x + w / 2 - 20}" y="${y + h}" width="40" height="24"/><rect class="mdt-stand" x="${x + w / 2 - 80}" y="${y + h + 24}" width="160" height="8" rx="4"/>`;
+      s += page(d) + `<text class="mdt-lbl" x="${x + w / 2}" y="550">${label}</text>`;
+      s += `<g class="mdt-b g" id="mdtOk${i}"><circle cx="${x + w}" cy="${y}" r="20"/><text x="${x + w}" y="${y + 8}">✓</text></g>`;
+      if (i === 1) s += `<g class="mdt-b r" id="mdtBad1"><circle cx="${x + w}" cy="${y}" r="20"/><text x="${x + w}" y="${y + 8}">✗</text></g>`;
+      g += evg(ev, [x - 12, y - 21, w + 36, 583 - y, 16], s + `</g>`);
     });
     g += `<rect class="sdd-scan" id="mdtScan" x="0" y="0" width="0" height="5" rx="2"/>`;
     g += `<text class="sdd-stamp g" id="mdtStamp" x="930" y="606" text-anchor="middle">noop · 10 of 10 devices passed</text>`;
     const sp = s => s.replace(/ /g, "\u00a0");
-    PANELS.forEach(([x, w, file, tag, lines], i) => {
-      g += `<g class="sdd-panel" id="mdtP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
+    PANELS.forEach(([x, w, file, tag, lines, ev], i) => {
+      let s = `<g class="sdd-panel" id="mdtP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
         <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + w}" y2="${PY + 50}"/>
         <text class="sdd-file" x="${x + 22}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + w - 22}" y="${PY + 32}">${tag}</text>`;
-      lines.forEach(([c, s], j) => (g += `<text class="sdd-ln ${c}" id="mdtL${i}_${j}" x="${x + 22}" y="${PY + 88 + j * 40}">${sp(s)}</text>`));
-      g += `</g>`;
+      lines.forEach(([c, t], j) => (s += `<text class="sdd-ln ${c}" id="mdtL${i}_${j}" x="${x + 22}" y="${PY + 88 + j * 40}">${sp(t)}</text>`));
+      g += evg(ev, [x - 8, PY - 8, w + 16, PH + 16, 22], s + `</g>`);
     });
     for (const [id, d, c, lab, lx, ly] of EDGES) {
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#mdt${c === "g" ? "G" : "P"})"/>`;
       g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab[0]}</text>`;
     }
-    g += `<g class="fm-task" id="mdtSched">${aw.badge({ x: 88, y: 106, r: 32, icon: "calendar", size: 30 })}</g>`;
-    g += agent("mdtTester", 520, 106, 300, "Multi-Device Tester") + agent("mdtCopilot", 1960, 106, 200, "Copilot", "g");
-    g += `<g class="fm-task" id="mdtDev"><g class="fm-pill b"><rect x="1800" y="620" width="210" height="50" rx="25"/><text x="${1800 + 18 + 105}" y="653">Developer</text></g>
-      <circle cx="1800" cy="645" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/ducky.jpg" x="1769" y="614" width="62" height="62" clip-path="url(#mdtClip)"/></g>`;
+    g += evg(
+      {
+        evidence: {
+          kind: "yaml",
+          title: "Real tester schedule",
+          file: ".github/workflows/daily-multi-device-docs-tester.md",
+          first: 6,
+          lines: [
+            "on:",
+            "  schedule: daily",
+            "  workflow_dispatch:",
+            "    inputs:",
+            "      devices:",
+            "        description: 'Device types to test (comma-separated: mobile,tablet,desktop)'",
+            "        required: false",
+            "        default: 'mobile,tablet,desktop'",
+          ],
+          mark: [7, 13],
+          note: "The docs tester runs daily and defaults to mobile, tablet and desktop devices.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L13",
+        },
+      },
+      [48, 66, 80, 80, 40],
+      `<g class="fm-task" id="mdtSched">${aw.badge({ x: 88, y: 106, r: 32, icon: "calendar", size: 30 })}</g>`
+    );
+    g +=
+      agent("mdtTester", 520, 106, 300, "Multi-Device Tester", "", {
+        evidence: {
+          kind: "markdown",
+          title: "Real tester mission",
+          file: ".github/workflows/daily-multi-device-docs-tester.md",
+          first: 157,
+          lines: [
+            "## Your Mission",
+            "",
+            "Start the documentation preview server and perform comprehensive multi-device testing. Test layout responsiveness, accessibility, interactive elements, and visual rendering across all device types. Use a single Playwright browser instance for efficiency.",
+          ],
+          mark: [159],
+          note: "The agent starts the docs preview server and drives one Playwright browser across every device type.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L157-L159",
+        },
+      }) +
+      agent("mdtCopilot", 1960, 106, 200, "Copilot", "g", {
+        evidence: {
+          kind: "yaml",
+          title: "Real cookie hand-off",
+          file: ".github/workflows/issue-monster.md",
+          first: 547,
+          lines: ["  assign-to-agent:", "    name: copilot", "    allowed: [copilot]", "    required-labels: [cookie]"],
+          mark: [547, 550],
+          note: "Issue Monster assigns cookie-labelled issues, such as the tester's report, to the Copilot coding agent.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L547-L550",
+        },
+      });
+    g += evg(
+      {
+        evidence: {
+          kind: "markdown",
+          title: "Real developer review",
+          file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+          first: 103,
+          lines: [
+            "Copilot's pull request is reviewed by a human maintainer. The maintainer checks correctness, runs tests, and merges. The tracking issue created in Phase 2 closes automatically when all sub-issues are resolved.",
+            "",
+            "## End-to-End Example",
+            "",
+            "A typical `go-fan` cycle spans two days: Monday morning the workflow creates an issue such as *\"[go-fan] Go Module Review: spf13/cobra\"* with recommendations like adopting `SetContext` and moving shared setup into `PersistentPreRunE`. That afternoon a developer runs `/plan`, which creates a `[plan] cobra improvements` tracking issue plus three sub-issues (context propagation, `PersistentPreRunE` refactor, and cancellation tests) and assigns the first two to Copilot. By Tuesday, the developer reviews the resulting PRs, requests any needed tweaks, and merges them; the tracking issue closes automatically once the sub-issues are resolved.",
+          ],
+          mark: [103, 107],
+          note: "A person reviews Copilot's pull request, checks it and merges it.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L103-L107",
+        },
+      },
+      [1760, 606, 262, 74, 37],
+      `<g class="fm-task" id="mdtDev"><g class="fm-pill b"><rect x="1800" y="620" width="210" height="50" rx="25"/><text x="${1800 + 18 + 105}" y="653">Developer</text></g>
+      <circle cx="1800" cy="645" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/ducky.jpg" x="1769" y="614" width="62" height="62" clip-path="url(#mdtClip)"/></g>`
+    );
     g += `<circle class="fm-dot sdd-dot" r="9"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg mdt-svg");
@@ -34930,27 +35123,6 @@
       scanning = null;
       script();
     };
-    // Show evidence, placed below the top-right slot, clear of the long kicker
-    const evb = CracktroDeck.evidence({
-      kind: "yaml",
-      title: "Real device matrix",
-      file: ".github/workflows/daily-multi-device-docs-tester.md",
-      first: 6,
-      lines: [
-        "on:",
-        "  schedule: daily",
-        "  workflow_dispatch:",
-        "    inputs:",
-        "      devices:",
-        "        description: 'Device types to test (comma-separated: mobile,tablet,desktop)'",
-        "        required: false",
-        "        default: 'mobile,tablet,desktop'",
-      ],
-      mark: [7, 13],
-      note: "The docs tester runs daily and defaults to mobile, tablet and desktop devices.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L13",
-    });
-    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       under: "docs",
@@ -34990,8 +35162,7 @@
         ),
         svg,
         mdm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 7 Dec 2025–15 Nov 2026 (343 d) · loop illustrative"),
-        evb
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 7 Dec 2025–15 Nov 2026 (343 d) · loop illustrative")
       ),
     });
   }
