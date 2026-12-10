@@ -12,6 +12,7 @@ network:
   - defaults
   - github
 imports:
+- shared/command-guardrails.md
 - uses: shared/skip-if-issue-open.md
   with:
     kind: pr
@@ -74,10 +75,8 @@ Use `gh` CLI to read data from GitHub:
 - `gh api repos/<owner>/<repo>/contents/<path>` - Read files from GitHub repositories
 - Prefer a single raw-content API request redirected to a file
 
-### Command Guardrails (Required)
+### Additional Command Guardrails
 - Do **NOT** decode `.content` payloads with `base64 -d`, Python, Node.js, Go, awk, perl, or similar pipelines.
-- Do **NOT** repeatedly retry variations of the same blocked command.
-- If a command fails due to permission/policy, stop that approach immediately and use `report_incomplete` with the blocked command and error.
 
 ### File Editing Tools
 Use these tools to create or modify local files:

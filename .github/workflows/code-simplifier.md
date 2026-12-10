@@ -27,6 +27,7 @@ permissions:
 tracker-id: code-simplifier
 
 imports:
+  - shared/command-guardrails.md
   - shared/mcp-pagination.md
   - uses: shared/skip-if-issue-open.md
     with:
@@ -183,12 +184,9 @@ Do **not** re-fetch these datasets with GitHub tools unless a required file is m
 - Avoid loading full payloads when filtered data already exists.
 - Prefer deterministic shell outputs and compact JSON over repeated tool queries.
 
-## Command Guardrails (Required)
+## Additional Command Guardrails
 
 - Do **NOT** use `python3` for JSON parsing; use `jq`, `cat`, or `head` instead.
-- Do **NOT** repeatedly retry variations of the same blocked command.
-- If a command fails due to permission/policy, stop that approach immediately and use `report_incomplete` with the blocked command and error.
-- If you hit repeated permission-denied errors for the same action, short-circuit instead of continuing retries.
 - If you encounter 3 or more consecutive `Permission denied` errors for the same type of command, stop immediately and call `report_incomplete`.
 
 ## Phase 1 — Determine Scope

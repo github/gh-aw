@@ -46,6 +46,7 @@ tools:
     - "*"
   edit:
 imports:
+  - shared/command-guardrails.md
   - shared/daily-report-worker.md
   - shared/aw-logs-24h-fetch.md
   - shared/otlp.md
@@ -87,12 +88,6 @@ Generate a comprehensive daily report of all rejected domains across all agentic
 ### Tooling and output policy
 
 Use the pre-fetched local log summaries and configured safe outputs directly. Do not run discovery or setup steps for MCP servers.
-
-### Command Guardrails (Required)
-
-- Do **NOT** repeatedly retry variations of the same blocked command.
-- If a command fails due to permission/policy, stop that approach immediately and use `report_incomplete` with the blocked command and error.
-- If you hit repeated permission-denied errors for the same action, short-circuit instead of continuing retries.
 
 ### Step 0: Analyze Pre-Fetched Logs
 
