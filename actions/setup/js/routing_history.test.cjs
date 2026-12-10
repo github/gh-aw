@@ -5,6 +5,20 @@ const vectors = req("./fixtures/routing-history/aw2-reducer.json");
 const { applyRun, averages, emptyState, trimRuns } = req("./routing_history.cjs");
 const { routingOutcome, summarizeAgentOutput } = req("./routing_observation.cjs");
 
+function withOrdinaryReceipt(run) {
+  const {
+    workflow,
+    run: { id, attempt },
+    generation,
+    scope,
+    pair,
+  } = run;
+  return {
+    receipt: { workflow, run: { id, attempt }, generation, mode: "live", scope, role: "ordinary", selected: pair, incumbent: { before: null, after: null } },
+    ...run,
+  };
+}
+
 // Numbers agree to a relative tolerance of 1e-9 (vectors.arithmetic); everything else exactly.
 function expectSame(actual, expected, path = "state") {
   if (typeof expected === "number" && typeof actual === "number") {
@@ -144,7 +158,7 @@ describe("live no_agent exploration accounting", () => {
     expect(result.lines).toMatchObject([{ note: "no_agent", role, pair: CHALLENGER, outcome: null, counted: false }]);
   });
 
-  it("respects the scope bound on live no_agent while leaving scopes untouched in observe mode", () => {
+  it("respects the scope bound on no_agent", () => {
     const { state, runs } = baseLiveState();
     const secondScope = "copilot/cost/balanced";
     const thirdScope = "copilot/cost/robust";
@@ -171,26 +185,6 @@ describe("live no_agent exploration accounting", () => {
       prepare: { explore_allowed: true },
     });
     const combinedRuns = [...runs, ...step2.lines];
-
-    const observeResult = applyRun(
-      step2.state,
-      combinedRuns,
-      {
-        workflow: "pr-sous-chef",
-        run: { id: "45000000003", number: 3, attempt: 1 },
-        at: "2026-11-03T00:00:00Z",
-        generation: GENERATION,
-        mode: "observe",
-        scope: thirdScope,
-        observation: null,
-        pair: null,
-        cost: null,
-        receipt: null,
-        prepare: null,
-      },
-      { bounds: { scopes: 2 } }
-    );
-    expect(Object.keys(observeResult.state.scopes).sort()).toEqual([secondScope, SCOPE]);
 
     const liveResult = applyRun(
       step2.state,
@@ -416,20 +410,19 @@ describe("per-scope decay and write-time last_ok guard", () => {
   const modelA = "github-copilot/model-a@high";
   const modelB = "github-copilot/model-b@high";
 
-  const makeRun = (number, at, pair, outcome, overrides = {}) => ({
-    workflow: "pr-sous-chef",
-    run: { id: String(45_000_000_000 + number), number, attempt: 1 },
-    at,
-    generation: gen,
-    mode: "observe",
-    scope: scopeA,
-    observation: { outcome },
-    pair,
-    cost: { credits: 10.0, model_credits: 10.0, tokens: null },
-    receipt: null,
-    prepare: null,
-    ...overrides,
-  });
+  const makeRun = (number, at, pair, outcome, overrides = {}) =>
+    withOrdinaryReceipt({
+      workflow: "pr-sous-chef",
+      run: { id: String(45_000_000_000 + number), number, attempt: 1 },
+      at,
+      generation: gen,
+      scope: scopeA,
+      observation: { outcome },
+      pair,
+      cost: { credits: 10.0, model_credits: 10.0, tokens: null },
+      prepare: null,
+      ...overrides,
+    });
 
   it("decays outcomes by 0.98 per counted outcome in the same scope, unaffected by uncounted runs or other scopes", () => {
     let state = emptyState("pr-sous-chef");
@@ -483,10 +476,10 @@ describe("per-scope decay and write-time last_ok guard", () => {
       });
 
       // Seed modelB as incumbent and modelA with 1 passing test (tests = 1).
-      let res = applyRun(state, runs, makeRun(1, "2026-11-01T00:00:00Z", modelB, "success", { mode: "live", receipt: promoteReceipt(1, null, modelB), prepare: { explore_allowed: true } }));
+      let res = applyRun(state, runs, makeRun(1, "2026-11-01T00:00:00Z", modelB, "success", { receipt: promoteReceipt(1, null, modelB), prepare: { explore_allowed: true } }));
       state = res.state;
       runs = trimRuns([...runs, ...res.lines]);
-      res = applyRun(state, runs, makeRun(2, "2026-11-02T00:00:00Z", modelA, "success", { mode: "live", receipt: promoteReceipt(2, modelB, modelB, "test", modelA), prepare: { explore_allowed: true } }));
+      res = applyRun(state, runs, makeRun(2, "2026-11-02T00:00:00Z", modelA, "success", { receipt: promoteReceipt(2, modelB, modelB, "test", modelA), prepare: { explore_allowed: true } }));
       state = res.state;
       runs = trimRuns([...runs, ...res.lines]);
       expect(state.scopes[scopeA].incumbent).toBe(modelB);
@@ -497,7 +490,6 @@ describe("per-scope decay and write-time last_ok guard", () => {
         state,
         runs,
         makeRun(3, "2026-11-03T00:00:00Z", modelA, badRun.outcome, {
-          mode: "live",
           quality: badRun.quality ?? null,
           receipt: promoteReceipt(3, modelB, modelA, "serve", modelA),
           prepare: { explore_allowed: true },
@@ -522,11 +514,11 @@ describe("per-scope decay and write-time last_ok guard", () => {
       selected,
       incumbent: { before, after },
     });
-    let res = applyRun(state, runs, makeRun(1, "2026-11-01T00:00:00Z", modelB, "success", { mode: "live", receipt: mkReceipt(1, null, modelB, "serve", modelB), prepare: { explore_allowed: true } }));
+    let res = applyRun(state, runs, makeRun(1, "2026-11-01T00:00:00Z", modelB, "success", { receipt: mkReceipt(1, null, modelB, "serve", modelB), prepare: { explore_allowed: true } }));
     state = res.state;
     runs = trimRuns([...runs, ...res.lines]);
     // Concurrent test on modelA fails and saves first -> modelA has tests = 1, last_ok = false.
-    res = applyRun(state, runs, makeRun(2, "2026-11-02T00:00:00Z", modelA, "failure", { mode: "live", receipt: mkReceipt(2, modelB, modelB, "test", modelA), prepare: { explore_allowed: true } }));
+    res = applyRun(state, runs, makeRun(2, "2026-11-02T00:00:00Z", modelA, "failure", { receipt: mkReceipt(2, modelB, modelB, "test", modelA), prepare: { explore_allowed: true } }));
     state = res.state;
     runs = trimRuns([...runs, ...res.lines]);
 
@@ -535,7 +527,6 @@ describe("per-scope decay and write-time last_ok guard", () => {
       state,
       runs,
       makeRun(3, "2026-11-03T00:00:00Z", modelA, "failure", {
-        mode: "live",
         environment: "YES",
         receipt: mkReceipt(3, modelB, modelA, "serve", modelA),
         prepare: { explore_allowed: true },
@@ -676,13 +667,13 @@ describe("per-scope decay and write-time last_ok guard", () => {
       run: { id: "45000000010", number: 10, attempt: 1 },
       at: "2026-11-10T00:00:00Z",
       generation: gen2,
-      mode: "observe",
       scope: scopeA,
       observation: null,
       pair: null,
       cost: null,
       receipt: null,
       prepare: null,
+      pre_selection_failure: true,
     });
 
     expect(edited.state.scopes[scopeA].pairs[modelA]).toMatchObject({
@@ -704,22 +695,21 @@ describe("verified reconciliation coverage", () => {
   const GEN1 = "11111111";
   const GEN2 = "22222222";
   const PAIR = "github-copilot/model-a@high";
-  const makeRun = (number, overrides = {}) => ({
-    workflow: "triage",
-    run: { id: String(9000 + number), number, attempt: 1 },
-    at: `2026-11-24T10:${String(number % 60).padStart(2, "0")}:00Z`,
-    generation: GEN1,
-    mode: "observe",
-    scope: "copilot/cost/shared",
-    observation: { outcome: "success" },
-    pair: PAIR,
-    cost: { credits: 2, model_credits: 2, tokens: [100, 0, 0, 50, null] },
-    receipt: null,
-    prepare: null,
-    listing: [],
-    reconciliation: { verified: true, unresolved: [], resolved: [] },
-    ...overrides,
-  });
+  const makeRun = (number, overrides = {}) =>
+    withOrdinaryReceipt({
+      workflow: "triage",
+      run: { id: String(9000 + number), number, attempt: 1 },
+      at: `2026-11-24T10:${String(number % 60).padStart(2, "0")}:00Z`,
+      generation: GEN1,
+      scope: "copilot/cost/shared",
+      observation: { outcome: "success" },
+      pair: PAIR,
+      cost: { credits: 2, model_credits: 2, tokens: [100, 0, 0, 50, null] },
+      prepare: null,
+      listing: [],
+      reconciliation: { verified: true, unresolved: [], resolved: [] },
+      ...overrides,
+    });
 
   it("does not re-charge an evicted run already at or below reconciled_through", () => {
     const state = {
@@ -1019,18 +1009,18 @@ describe("routing judge quality answer", () => {
   const PAIR = "github-copilot/model-a@high";
   const OTHER = "github-copilot/model-b@high";
 
-  const makeRun = (number, outcome, overrides = {}) => ({
-    workflow: "triage",
-    run: { id: String(8000 + number), number, attempt: 1 },
-    at: `2026-12-04T0${number}:00:00Z`,
-    generation: GEN,
-    mode: "observe",
-    scope: SCOPE,
-    observation: { outcome },
-    pair: PAIR,
-    cost: { credits: 5, model_credits: 5, tokens: null },
-    ...overrides,
-  });
+  const makeRun = (number, outcome, overrides = {}) =>
+    withOrdinaryReceipt({
+      workflow: "triage",
+      run: { id: String(8000 + number), number, attempt: 1 },
+      at: `2026-12-04T0${number}:00:00Z`,
+      generation: GEN,
+      scope: SCOPE,
+      observation: { outcome },
+      pair: PAIR,
+      cost: { credits: 5, model_credits: 5, tokens: null },
+      ...overrides,
+    });
 
   it("counts a pass graded NO as a failed history entry (last_ok: false)", () => {
     let state = emptyState("triage");
@@ -1085,7 +1075,7 @@ describe("routing judge quality answer", () => {
     incumbent: { before: incumbent, after: incumbent },
   });
 
-  it.each(["observe", "live"])("records a failure graded environment YES as not counted (%s mode) without changing model state", mode => {
+  it("records a failure graded environment YES as not counted without changing model state", () => {
     let state = emptyState("triage");
     let runs = [];
     let step = applyRun(state, runs, makeRun(1, "success", { pair: PAIR }));
@@ -1098,15 +1088,14 @@ describe("routing judge quality answer", () => {
 
     const beforeScope = structuredClone(state.scopes[SCOPE]);
     const run = makeRun(3, "failure", {
-      mode,
       pair: PAIR,
       environment: "YES",
-      ...(mode === "live" ? { receipt: makeLiveReceipt(3, PAIR, "serve", OTHER) } : {}),
+      receipt: makeLiveReceipt(3, PAIR, "serve", OTHER),
     });
     const result = applyRun(state, runs, run);
     const afterScope = result.state.scopes[SCOPE];
 
-    expect(result.lines).toMatchObject([{ number: 3, role: mode === "live" ? "serve" : "observe", pair: PAIR, outcome: "failure", credits: 5, counted: false, note: "environment_failure" }]);
+    expect(result.lines).toMatchObject([{ number: 3, role: "serve", pair: PAIR, outcome: "failure", credits: 5, counted: false, note: "environment_failure" }]);
     expect(afterScope.seq).toBe(beforeScope.seq);
     expect(afterScope.incumbent).toBe(beforeScope.incumbent);
     expect(afterScope.pairs[PAIR]).toEqual(beforeScope.pairs[PAIR]);
@@ -1117,7 +1106,7 @@ describe("routing judge quality answer", () => {
     ["receipt_missing", null],
     ["receipt_mismatch", { ...makeLiveReceipt(1, PAIR, "serve"), selected: OTHER }],
   ])("preserves %s on a live failure even when environment is YES", (expectedNote, receipt) => {
-    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { mode: "live", environment: "YES", receipt }));
+    const result = applyRun(emptyState("triage"), [], makeRun(1, "failure", { environment: "YES", receipt }));
     expect(result.lines).toMatchObject([{ number: 1, outcome: "failure", counted: false, note: expectedNote }]);
     expect(result.state.scopes).toEqual({});
   });
@@ -1501,17 +1490,6 @@ describe("50-run sliding unexplained-run window", () => {
     const missingPair = applyRun(base, [], makeRun(11, { pair: null, receipt: null, observation: { outcome: "success" }, prepare: { explore_allowed: false } }));
     expect(missingPair.lines).toMatchObject([{ number: 11, pair: null, outcome: "skip", unexplained: true, note: "unknown_evidence" }]);
     expect(missingPair.state.unexplained).toBe(2);
-
-    // Observe-mode attribution-loss skips remain uncharged (with or without pair/receipt).
-    for (const overrides of [
-      { mode: "observe", receipt: null, observation: { outcome: "skip", reason: "unknown_evidence" } },
-      { mode: "observe", receipt: null, observation: { outcome: "skip", reason: "pair_mismatch" } },
-      { mode: "observe", receipt: null, pair: null, observation: { outcome: "success" } },
-    ]) {
-      const obs = applyRun(base, [], makeRun(11, overrides));
-      expect(obs.lines).toMatchObject([{ number: 11, mode: "observe", unexplained: false }]);
-      expect(obs.state.unexplained).toBe(1);
-    }
 
     // Late-arriving older-definition live attribution-loss skip still charges even with a bound receipt and explore_allowed: false.
     const olderAttributionLoss = applyRun(base, [], makeRun(9, { generation: GEN2, receipt: makeLiveReceipt(9, GEN2), observation: { outcome: "skip", reason: "pair_mismatch" }, prepare: { explore_allowed: false } }));
