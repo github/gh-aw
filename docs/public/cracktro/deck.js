@@ -33843,6 +33843,22 @@
       bands: ["enterprise", "cao"],
       slides: ["github-agentic-workflows", "agentic-workflows", "security", "safe-outputs", "zero-secret-agents", "finale"],
     },
+    executive: {
+      title: "Executive briefing",
+      summary: "platform fit, governance, and operator control",
+      slides: [
+        "github-agentic-workflows",
+        "anatomy-of-a-workflow",
+        "reuse-your-ci",
+        "enterprise",
+        "infrastructure-as-code",
+        "github-native-governance",
+        "operator-owned-infrastructure",
+        "github-app-permissions",
+        "safe-outputs",
+        "finale",
+      ],
+    },
   };
 
   // Typography (CracktroDeck create `type`): font families, width axis and body tuning, rendered as :root tokens

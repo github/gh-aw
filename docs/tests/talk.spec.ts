@@ -1990,8 +1990,13 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   await page.goto("/gh-aw/cracktro/#finale&tour=overview");
   await expect(page.locator(".cr-tourp")).toContainText("Overview");
   await expect(page.locator(".cr-tourp-n")).toHaveText(/^(\d+)\/\1$/);
+  await page.goto("/gh-aw/cracktro/#github-agentic-workflows&tour=executive");
+  await expect(page.locator(".cr-tourp")).toContainText("Executive briefing");
+  await expect(page.locator(".cr-tourp-n")).toHaveText("1/10");
   await page.keyboard.press("g");
-  await expect(page.getByRole("group", { name: "Tours" }).getByRole("button")).toHaveCount(7);
+  const tours = page.getByRole("group", { name: "Tours" });
+  await expect(tours.getByRole("button")).toHaveCount(8);
+  await expect(tours.getByRole("button", { name: /^Executive briefing/ })).toBeVisible();
   expect(warnings.filter(w => w.startsWith("CracktroDeck: tour "))).toEqual([]);
 });
 
