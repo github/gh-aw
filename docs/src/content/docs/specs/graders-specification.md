@@ -99,8 +99,8 @@ Recorded-event coverage MUST name its denominator. It MUST NOT be interpreted
 as coverage of operations the recorder did not observe.
 
 The [Lean grader model](https://github.com/github/gh-aw/tree/main/specs/graders/lean)
-checks formula equivalence for the ten built-ins with both JavaScript and native
-Go implementations. It operates on projected evidence; a separate conformance
+checks formula equivalence for the original ten dual-runtime execution
+graders. It operates on projected evidence; a separate conformance
 test runs both implementations on shared unified-session fixtures and checks
 their results against Lean. The model does not prove the event projection or
 execution of either production runtime for all inputs.
@@ -248,13 +248,17 @@ diagnostic/version-aware aggregation are not implemented by this bridge.
 
 ## 6. Local replay
 
-`gh aw graders run` MUST use the same pure built-in implementation as conclusion
-or the same isolated custom runtime as the graders job.
+`gh aw graders run` MUST use the same pure built-in calculation and result
+contract as conclusion, or the same isolated custom runtime as the graders job.
+Native replay MUST preserve the built-in result, including diagnostics and
+implementation identity. Definitions without native support MUST fall back to
+JavaScript. Offline regrading MUST digest the selected runtime, including
+applicable native source, without rewriting the recorded result.
 The CLI owns input parsing and optional download of the run's `usage` artifact.
 It accepts unified-session JSONL or a JSON event array, not legacy trace payloads
 or executable evaluator requests.
 
-For built-ins and JavaScript, including `operational-value.script`, the CLI
+When replay uses JavaScript, including `operational-value.script`, the CLI
 SHOULD run Node with the permission model, an empty environment, a bounded
 execution time, and read access restricted to staged runtime modules. Offline
 collection regrading MUST accept restricted operational-value JavaScript and

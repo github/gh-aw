@@ -266,6 +266,7 @@ func regradeDefinitionsMetadata(definitions []graderRunDefinition) ([]RegradeDef
 		runtime.Write(content)
 	}
 	baseRuntimeDigest := runtime.Sum(nil)
+	firewallSource := bytes.Join([][]byte{nativeGraderSource, nativeFirewallGraderSource}, []byte{0})
 	metadata := make([]RegradeDefinition, 0, len(definitions))
 	for _, definition := range definitions {
 		data, err := json.Marshal(definition)
@@ -276,13 +277,17 @@ func regradeDefinitionsMetadata(definitions []graderRunDefinition) ([]RegradeDef
 		if err != nil {
 			return nil, err
 		}
+		nativeSource := nativeGraderSource
+		if isNativeFirewallGrader(definition.ID) {
+			nativeSource = firewallSource
+		}
 		item := RegradeDefinition{
 			Selector: regradeDefinitionSelector(definition), Workflow: definition.Workflow,
 			ID: definition.ID, Name: definition.Name, Description: definition.Description,
 			Source: definition.Source, Unit: definition.Unit, Direction: definition.Direction,
 			Threshold: definition.Threshold, Config: definition.Config,
 			DefinitionDigest: regradeDigest(data), ConfigDigest: regradeDigest(config),
-			RuntimeDigest: regradeRuntimeDigest(baseRuntimeDigest, nativeGraderSupportsDefinition(definition), nativeGraderSource, nativeGraderImplementationVersion),
+			RuntimeDigest: regradeRuntimeDigest(baseRuntimeDigest, nativeGraderSupportsDefinition(definition), nativeSource, nativeGraderImplementationVersion),
 		}
 		if definition.Script != "" {
 			item.ScriptDigest = regradeDigest([]byte(definition.Script))
@@ -297,14 +302,6 @@ func regradeDefinitionsMetadata(definitions []graderRunDefinition) ([]RegradeDef
 		metadata = append(metadata, item)
 	}
 	return metadata, nil
-}
-
-func nativeGraderSupportsDefinition(definition graderRunDefinition) bool {
-	if definition.Source != "builtin" {
-		return false
-	}
-	_, supported := nativeDefaultGraderIDs[definition.ID]
-	return supported
 }
 
 func regradeRuntimeDigest(baseRuntime []byte, native bool, source []byte, version int) string {

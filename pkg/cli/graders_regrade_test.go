@@ -308,6 +308,20 @@ func TestRegradeNativeRuntimeDigestTracksImplementation(t *testing.T) {
 	assert.Equal(t, custom, regradeRuntimeDigest(base, false, []byte("another native source"), 99))
 }
 
+func TestRegradeFirewallRuntimeDigestMatchesDispatch(t *testing.T) {
+	native := graderRunDefinition{ID: "token-accounting-coverage", Source: "builtin"}
+	configured := native
+	configured.Config = map[string]any{"note": "JavaScript fallback"}
+	metadata, err := regradeDefinitionsMetadata([]graderRunDefinition{
+		native, configured, {ID: "tool-result-coverage", Source: "builtin"}, {ID: "loops", Source: "builtin"},
+	})
+	require.NoError(t, err)
+	assert.NotEqual(t, metadata[0].RuntimeDigest, metadata[1].RuntimeDigest)
+	assert.Equal(t, metadata[1].RuntimeDigest, metadata[2].RuntimeDigest)
+	assert.NotEqual(t, metadata[0].RuntimeDigest, metadata[3].RuntimeDigest)
+	assert.NotEqual(t, metadata[0].ConfigDigest, metadata[1].ConfigDigest)
+}
+
 func TestRegradeInfrastructureErrorsAreDeterministic(t *testing.T) {
 	first := fmt.Errorf("grader failed: %w: random staging path first", &exec.ExitError{})
 	second := fmt.Errorf("grader failed: %w: random staging path second", &exec.ExitError{})

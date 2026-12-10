@@ -35,6 +35,9 @@ var gradersRunScript []byte
 //go:embed graders_native.go
 var nativeGraderSource []byte
 
+//go:embed graders_native_firewall.go
+var nativeFirewallGraderSource []byte
+
 type graderRunConfig struct {
 	Workflow string
 	GraderID string

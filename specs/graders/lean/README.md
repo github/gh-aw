@@ -1,11 +1,12 @@
 # Lean grader equivalence
 
-The Lean model covers every built-in grader with both a JavaScript and a native
-Go implementation: `tool-success-rate`, `tool-failure-count`, `retries`, `loops`,
+The Lean model covers the original ten JavaScript and native Go execution
+graders: `tool-success-rate`, `tool-failure-count`, `retries`, `loops`,
 `trajectory-efficiency`, `execution-step-count`, `execution-duration`,
 `working-set-rebuild-factor`, `context-growth`, and `artifact-production`.
-JavaScript-only built-ins and workflow-defined scripts do not have a native
-counterpart and are outside this check.
+Native firewall-evidence replay has separate Go/JavaScript fixture coverage
+and is outside this Lean model, as are JavaScript-only built-ins and
+workflow-defined scripts.
 
 The model compares the grader formulas on common typed evidence: correlated tool
 calls in order, eligible retry records, selected per-request usage, fallback
