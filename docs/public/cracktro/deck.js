@@ -10105,7 +10105,6 @@
       t0 = 0;
       cyc = -1;
       setGrow(0);
-      slotEv.style.visibility = n >= 3 ? "" : "hidden";
     };
     let t0 = 0,
       cyc = -1,
@@ -34286,7 +34285,7 @@
       sm.textContent = hrs ? `task: one file · fix: +${add} −${del} in ${files} files` : "expires after 2 days unless a PR merges";
     };
     // one Show evidence button per node: Delight's schedule, Issue Monster, the Copilot hand-off, the cookie issue, the three template generations and the two lessons between them
-    const [evDaily, evMonster, evCopilot, evCookie, evGen1, evGen2, evRule, evInside, evGen3] = [
+    const [evDaily, evMonster, evCopilot, evCookie, evGen1, evGen2, evGen3, evRule, evInside] = [
       CracktroDeck.evidence({
         kind: "yaml",
         title: "Real daily schedule",
@@ -34388,6 +34387,20 @@
       }),
       CracktroDeck.evidence({
         kind: "markdown",
+        title: "Real one-issue report",
+        file: ".github/workflows/delight.md",
+        first: 510,
+        lines: [
+          "### Step 6: Create Issue",
+          "",
+          "Create one issue with the complete report and actionable tasks using the `create_issue` safe output. The configured safe output applies the `delight` and `cookie` labels.",
+        ],
+        mark: [512],
+        note: "Each run files one issue that carries the complete report and its tasks.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L510-L512",
+      }),
+      CracktroDeck.evidence({
+        kind: "markdown",
         title: "Real one-file rule",
         file: ".github/workflows/delight.md",
         first: 504,
@@ -34418,20 +34431,6 @@
         mark: [445, 448],
         note: "The actionable tasks are a section of the report itself, not separate issues.",
         href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L443-L448",
-      }),
-      CracktroDeck.evidence({
-        kind: "markdown",
-        title: "Real one-issue report",
-        file: ".github/workflows/delight.md",
-        first: 510,
-        lines: [
-          "### Step 6: Create Issue",
-          "",
-          "Create one issue with the complete report and actionable tasks using the `create_issue` safe output. The configured safe output applies the `delight` and `cookie` labels.",
-        ],
-        mark: [512],
-        note: "Each run files one issue that carries the complete report and its tasks.",
-        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L510-L512",
       }),
     ];
     const evGen = [evGen1, evGen2, evGen3],
