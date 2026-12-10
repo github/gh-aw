@@ -1526,6 +1526,7 @@
   #sflOut0.on rect { stroke: #3fb950; filter: drop-shadow(0 0 14px #3fb950); }
   #sflOut1.on rect { stroke: #d29922; filter: drop-shadow(0 0 14px #d29922); }
   .ra-flow { left: 60px; top: 340px; width: 880px; height: 512px; }
+  .ra-flow .fm-sched, .ra-flow .fm-maint { opacity: 1; }
   .ra-chart { left: 990px; top: 340px; width: 880px; height: 512px; }
   .us-svg { position: absolute; left: 110px; top: 330px; width: 1700px; height: 660px; overflow: visible; font-family: var(--sans); }
   .us-lane { font: 600 32px var(--sans); fill: #9198a1; } .us-lane.good { fill: #3fb950; }
@@ -10217,13 +10218,230 @@
         sub: "auto maintenance loop",
         c: "#3fb950",
         pick: "Select 2 tasks",
+        // evidence per node: the scheduled pick, then [task label, output icon, task node, output node], then the maintainer
+        sched: {
+          evidence: {
+            kind: "markdown",
+            title: "Real scheduled task pick",
+            file: "docs/src/content/docs/gallery/maintaining-repos.md",
+            first: 16,
+            lines: [
+              "## How Repo Assist Works",
+              "",
+              "On each scheduled run, Repo Assist reads live repository data and selects three tasks using weights that change with the backlog. A repository with many unlabeled issues receives more labeling and investigation work. As the backlog clears, the workflow spends more time on engineering investments, testing, performance, documentation, and forward-looking improvements.",
+            ],
+            mark: [18],
+            note: "Each scheduled run picks a few tasks with weights that follow the backlog; the documented default is three, the slide shows two.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/maintaining-repos.md?plain=1#L16-L18",
+          },
+        },
         tasks: [
-          ["Issue labelling", "tag"],
-          ["Issue investigation", "comment"],
-          ["Stale PR nudges", "comment"],
-          ["Perf improvements", "pr"],
-          ["Testing improvements", "pr"],
+          [
+            "Issue labelling",
+            "tag",
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real labelling task",
+                file: ".github/aw/maintainer.md",
+                first: 93,
+                lines: [
+                  "| Task family | Expected behavior | Important bound |",
+                  "|---|---|---|",
+                  "| Label and triage | Apply only existing, allowlisted labels with high confidence; remove clearly incorrect labels | Cursor through untriaged items |",
+                ],
+                mark: [95],
+                note: "The maintenance guidance distilled from Repo Assist defines labelling as applying only allowlisted labels with high confidence.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L93-L95",
+              },
+            },
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real label allowlist",
+                file: ".github/aw/maintainer.md",
+                first: 131,
+                lines: [
+                  "- Set conservative `max` values on every safe output.",
+                  "- Limit stale pull request nudges separately and remember each nudge.",
+                  "- Restrict labels to a repository-specific allowlist.",
+                  "- Use a stable title prefix or label to identify workflow-owned issues and pull requests.",
+                ],
+                mark: [133],
+                note: "Labels the agent applies come from a repository-specific allowlist, capped like every other safe output.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L131-L134",
+              },
+            },
+          ],
+          [
+            "Issue investigation",
+            "comment",
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real investigation task",
+                file: ".github/aw/maintainer.md",
+                first: 96,
+                lines: [
+                  "| Investigate and respond | Work oldest-first, prioritizing items without a useful prior response | Comment only with substantive findings |",
+                  "| Fix actionable issues | Implement a minimal fix and add a regression test when practical | Skip duplicate or uncertain attempts |",
+                  "| Engineering investment | Improve dependencies, CI, tooling, SDKs, or build configuration | Require clear benefit and validation |",
+                ],
+                mark: [96],
+                note: "Investigation works oldest-first through issues that have no useful response yet.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L96-L98",
+              },
+            },
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real substantive comment",
+                file: ".github/aw/maintainer.md",
+                first: 13,
+                lines: [
+                  "- Prefer a small, valuable action over broad cleanup.",
+                  "- Stay silent on an individual issue or pull request unless there is something accurate and actionable to add.",
+                  "- Treat a whole-run `noop` as exceptional: inspect the bounded work queue and recorded follow-ups before concluding that no useful work exists.",
+                  "- Never merge the workflow's own pull requests. Leave acceptance to maintainers.",
+                ],
+                mark: [14],
+                note: "An investigation comment is posted only when it has something accurate and actionable to add.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L13-L16",
+              },
+            },
+          ],
+          [
+            "Stale PR nudges",
+            "comment",
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real stale PR task",
+                file: ".github/aw/maintainer.md",
+                first: 99,
+                lines: [
+                  "| Code and documentation quality | Remove dead code, reduce duplication, clarify APIs, or close documentation gaps | Select only obvious, low-risk improvements |",
+                  "| Maintain owned pull requests | Repair failures caused by the workflow and resolve merge conflicts | Push only to branches identified as workflow-owned |",
+                  "| Follow up on stale pull requests | Offer help when a contributor is blocking progress | Never nudge when maintainers owe the response |",
+                ],
+                mark: [101],
+                note: "The stale pull request task offers help when the contributor is blocking, never when maintainers owe the response.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L99-L101",
+              },
+            },
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real stale PR nudge",
+                file: ".github/aw/maintainer.md",
+                first: 126,
+                lines: [
+                  "Apply limits at several layers:",
+                  "",
+                  "- Use a pre-activation check to skip scheduled runs when too many workflow-owned pull requests are already open.",
+                  "- Use workflow concurrency to prevent overlapping maintenance runs.",
+                  "- Cap selected tasks and candidate items per run.",
+                  "- Set conservative `max` values on every safe output.",
+                  "- Limit stale pull request nudges separately and remember each nudge.",
+                ],
+                mark: [132],
+                note: "Nudge comments on stale pull requests have their own limit and are remembered so the same pull request is not nudged twice.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L126-L132",
+              },
+            },
+          ],
+          [
+            "Perf improvements",
+            "pr",
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real performance task",
+                file: ".github/aw/maintainer.md",
+                first: 102,
+                lines: [
+                  "| Performance | Remove measurable waste or improve algorithms, caching, memory, or startup | Benchmark where practical |",
+                  "| Testing | Add missing behavioral coverage or improve flaky, slow, or brittle tests | Do not optimize for coverage numbers alone |",
+                  "| Move the repository forward | Continue a feature, difficult investigation, plan, or proposal | Resume recorded work before starting more |",
+                ],
+                mark: [102],
+                note: "Performance work removes measurable waste and is benchmarked where practical.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L102-L104",
+              },
+            },
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real draft PR rule",
+                file: ".github/aw/maintainer.md",
+                first: 142,
+                lines: ["Recommended safeguards include:", "", "- create all pull requests as drafts", "- constrain `create-pull-request.allowed-files` whenever the task scope is predictable"],
+                mark: [144],
+                note: "Every pull request the agent opens is a draft, so a maintainer decides whether it is ready.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L142-L145",
+              },
+            },
+          ],
+          [
+            "Testing improvements",
+            "pr",
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real testing task",
+                file: ".github/aw/maintainer.md",
+                first: 103,
+                lines: [
+                  "| Testing | Add missing behavioral coverage or improve flaky, slow, or brittle tests | Do not optimize for coverage numbers alone |",
+                  "| Move the repository forward | Continue a feature, difficult investigation, plan, or proposal | Resume recorded work before starting more |",
+                  "| Maintainer report | Update a durable summary of actions and decisions needed | Report only current, actionable information |",
+                ],
+                mark: [103],
+                note: "Testing work adds missing behavioral coverage or fixes flaky tests, not coverage numbers.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L103-L105",
+              },
+            },
+            {
+              evidence: {
+                kind: "markdown",
+                title: "Real validated draft PR",
+                file: ".github/aw/maintainer.md",
+                first: 160,
+                lines: [
+                  "Before creating a pull request:",
+                  "",
+                  "1. inspect repository instructions and contribution requirements",
+                  "2. implement the smallest focused change",
+                  "3. format, lint, build, and test with existing project commands",
+                  "4. add or update tests when behavior changes",
+                  "5. scan the changed files for secrets and review the diff",
+                  "6. create a draft pull request that explains the problem, rationale, trade-offs, related issue, and test status",
+                ],
+                mark: [164, 167],
+                note: "A testing pull request is opened as a draft only after the project's own build and tests pass.",
+                href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L160-L167",
+              },
+            },
+          ],
         ],
+        maint: {
+          evidence: {
+            kind: "markdown",
+            title: "Real maintainer review",
+            file: "docs/src/content/docs/gallery/maintaining-repos.md",
+            first: 24,
+            lines: [
+              "## What Maintainers Still Own",
+              "",
+              "Repo Assist supports repository maintenance; it does not replace maintainership. Maintainers still set project direction, define contribution and coding policies, review proposed changes, decide what to merge or release, and respond where human context or judgment is required. Add repository-specific instructions to `AGENTS.md` so coding runs follow the project's build, test, style, and contribution conventions.",
+              "",
+              "The workflow favors small changes, avoids breaking public APIs, and discusses new dependencies before adding them, but those are operating guidelines rather than a guarantee that every suggestion is correct. Review its comments and draft pull requests as contributor work, and use the monthly activity issue to decide whether its schedule and permissions match the repository's review capacity.",
+            ],
+            mark: [26, 28],
+            note: "Maintainers review every comment and draft pull request as contributor work and decide what merges.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/maintaining-repos.md?plain=1#L24-L28",
+          },
+        },
       },
     ];
     const VW = 1100,
@@ -10233,8 +10451,6 @@
       MX = 930,
       MY = 330,
       OX = 790;
-    const agent = (p, x, y, r = 30) => aw.badge({ x, y, r, engine: AG_RA, size: r * 1.15 });
-    const pill = (x, y, w, label, cls = "") => `<g class="fm-pill ${cls}"><rect x="${x}" y="${y - 23}" width="${w}" height="46" rx="23"/><text x="${x + 15 + w / 2}" y="${y + 8}">${label}</text></g>`;
     const svgFor = (L, p) => {
       let g = `<defs>${aw.arrows(`${p}Arr`)}
         ${aw.avatarClip(`${p}Clip`)}</defs>`;
@@ -10251,16 +10467,15 @@
       TY.forEach((y, i) => {
         g += `<path class="fm-wire p" id="fmIn${i}" d="M240 ${SY} H272 V${y} H${300 - 4}" marker-end="url(#${p}ArrP)" style="opacity:${y === SY ? 1 : 0}"/>`;
         g += `<path class="fm-wire p" d="M272 ${y} H296" marker-end="url(#${p}ArrP)"/>`;
-        g += `<path class="fm-wire p" id="fmOut${i}" d="M610 ${y} H${OX - 2}" marker-end="url(#${p}ArrP)"/>`;
-        g += `<path class="fm-wire b" id="fmRev${i}" d="M${OX + 58} ${y} H${OX + 72} V${MY} H${MX - 42}" marker-end="url(#${p}ArrB)"/>`;
-        g += `<g class="fm-task" id="fmTask${i}">${pill(320, y, 290, L.tasks[i][0])}${agent(p, 320, y)}</g>`;
-        g += `<g class="fm-out" id="fmOutI${i}"><rect x="${OX}" y="${y - 30}" width="58" height="60" rx="12"/>${ico(L.tasks[i][1], OX + 29, y, 30)}</g>`;
+        g += `<path class="fm-wire p" id="fmOut${i}" d="M610 ${y} H${OX - 9}" marker-end="url(#${p}ArrP)"/>`;
+        g += `<path class="fm-wire b" id="fmRev${i}" d="M${OX + 65} ${y} H${OX + 72} V${MY} H${MX - 38}" marker-end="url(#${p}ArrB)"/>`;
+        g += aw.agent({ id: `fmTask${i}`, x: 320, y, w: 290, label: L.tasks[i][0], engine: AG_RA, evidence: L.tasks[i][2].evidence });
+        g += aw.box({ id: `fmOutI${i}`, x: OX + 29, y, icon: L.tasks[i][1], evidence: L.tasks[i][3].evidence });
       });
-      g += `<path class="fm-wire b" id="fmLoop" d="M${MX} ${MY + 38} V${VH - 20} H52 V${SY + 36}" marker-end="url(#${p}ArrB)"/>`;
-      g += `<g class="fm-sched">${pill(40, SY, 200, L.pick)}${agent(p, 40, SY)}</g>`;
+      g += `<path class="fm-wire b" id="fmLoop" d="M${MX} ${MY + 34} V${VH - 20} H52 V${SY + 36}" marker-end="url(#${p}ArrB)"/>`;
+      g += aw.agent({ x: 40, y: SY, w: 200, label: L.pick, engine: AG_RA, cls: "fm-sched", evidence: L.sched.evidence });
       g += `<g class="fm-watch">${ico("stopwatch", 150, 530, 64, "#f0f6fc")}<line id="fmHand" x1="150" y1="532" x2="150" y2="512" stroke="#f0f6fc" stroke-width="4" stroke-linecap="round"/></g>`;
-      g += `<g class="fm-maint"><g class="fm-pill b"><rect x="${MX}" y="${MY - 23}" width="172" height="46" rx="23"/><text x="${MX + 38 + 67}" y="${MY + 8}">Maintainer</text></g>
-        <circle cx="${MX}" cy="${MY}" r="38" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="${MX - 35}" y="${MY - 35}" width="70" height="70" clip-path="url(#${p}Clip)"/></g>`;
+      g += aw.maintainer({ x: MX, y: MY, w: 172, cls: "fm-maint", clip: `${p}Clip`, evidence: L.maint.evidence });
       g += `<circle class="fm-dot" r="7"/><circle class="fm-dot" r="7"/>`;
       return g;
     };

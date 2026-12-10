@@ -1006,7 +1006,7 @@ A scheduled assistant picks maintenance tasks such as triage and stale pull requ
 
 #### Keywords
 
-maintenance, triage, stale, backlog, assistant, maintainer
+maintenance, triage, stale, backlog, assistant, maintainer, show evidence
 
 #### Captions
 
