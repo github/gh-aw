@@ -261,10 +261,10 @@ process.stdout.write(JSON.stringify({
 		require.Equal(t, math.Float64bits(expected.Log[index][1]), math.Float64bits(nativeTrajStatsLog2(value)), "log2(%v)", value)
 	}
 	for index, value := range texts {
-		require.Equal(t, expected.Strings[index], nativeTrajStatsNumberString(nativeJSNumber(value, true)), "Number(%q)", value)
+		require.Equal(t, expected.Strings[index], nativeTrajStatsNumberString(nativeTrajStatsNumber(value, true)), "Number(%q)", value)
 	}
 	for index, value := range []any{[]any{}, []any{"3"}, []any{nil}, []any{1.0, 2.0}, []any{[]any{4.0}}} {
-		require.Equal(t, expected.Arrays[index], nativeTrajStatsNumberString(nativeJSNumber(value, true)), "Number(%v)", value)
+		require.Equal(t, expected.Arrays[index], nativeTrajStatsNumberString(nativeTrajStatsNumber(value, true)), "Number(%v)", value)
 	}
 	for index, value := range append(values, ratios[:50]...) {
 		require.Equal(t, expected.Numbers[index], nativeTrajStatsNumberString(value), "String(%v)", value)

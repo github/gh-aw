@@ -402,8 +402,8 @@ func nativeTrajStatsString(value any, present bool) string {
 
 var nativeTrajStatsDecimalPattern = regexp.MustCompile(`^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
 
-// nativeJSNumber mirrors Number(value) for decoded JSON values; present=false is undefined.
-func nativeJSNumber(value any, present bool) float64 {
+// nativeTrajStatsNumber mirrors Number(value) for decoded JSON values; present=false is undefined.
+func nativeTrajStatsNumber(value any, present bool) float64 {
 	if !present {
 		return math.NaN()
 	}

@@ -20,7 +20,7 @@ type nativeJSKind uint8
 const (
 	nativeJSNull nativeJSKind = iota
 	nativeJSBool
-	nativeJSNumber
+	nativeJSNumberKind
 	nativeJSString
 	nativeJSArray
 	nativeJSObject
@@ -69,7 +69,7 @@ func (v *nativeJSValue) isTrue() bool { return v != nil && v.kind == nativeJSBoo
 
 // safeIndex mirrors Number.isSafeInteger(value) && value >= 0.
 func (v *nativeJSValue) safeIndex() (int64, bool) {
-	if v == nil || v.kind != nativeJSNumber {
+	if v == nil || v.kind != nativeJSNumberKind {
 		return 0, false
 	}
 	count, ok := safeInteger(v.number)
@@ -84,7 +84,7 @@ func (v *nativeJSValue) deepStrictEqual(other *nativeJSValue) bool {
 	switch v.kind {
 	case nativeJSBool:
 		return v.bool == other.bool
-	case nativeJSNumber:
+	case nativeJSNumberKind:
 		return v.number == other.number && math.Signbit(v.number) == math.Signbit(other.number)
 	case nativeJSString:
 		return v.str == other.str
@@ -115,7 +115,7 @@ func (v *nativeJSValue) appendStringify(b *strings.Builder) {
 		b.WriteString("null")
 	case nativeJSBool:
 		b.WriteString(strconv.FormatBool(v.bool))
-	case nativeJSNumber:
+	case nativeJSNumberKind:
 		switch {
 		case math.IsInf(v.number, 0):
 			b.WriteString("null")
@@ -337,7 +337,7 @@ func (p *nativeJSParser) numberValue() (*nativeJSValue, error) {
 	if err != nil && !errors.Is(err, strconv.ErrRange) {
 		return nil, err
 	}
-	return &nativeJSValue{kind: nativeJSNumber, number: number}, nil
+	return &nativeJSValue{kind: nativeJSNumberKind, number: number}, nil
 }
 
 func (p *nativeJSParser) string() (string, error) {

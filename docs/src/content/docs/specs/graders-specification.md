@@ -8,7 +8,8 @@ sidebar:
 
 # Graders Specification
 
-**Version**: 0.9.0
+**Version**: 0.10.0
+**Publication Date**: 2026-12-10
 **Status**: Draft Specification
 **Feature Status**: Experimental
 
@@ -511,6 +512,13 @@ The following policies apply wherever referenced in the table:
 | Custom IDs and reserved `operational-value`: author-defined scalar and ordered primary metric, respectively | Unsuitable by default. With a documented unit, stable script digest/configuration, direction, population, and primary metric identity, select a policy above and predeclare its minimum. | A source digest is not a measurement contract. Do not infer longitudinal attributed value from this grade or pool unlike workflow metrics. |
 
 ## 10. Change log
+
+### Version 0.10.0 — 2026-12-10
+
+- Require native replay to preserve built-in results, diagnostics, and implementation
+  identity, with JavaScript fallback for unsupported definitions.
+- Require offline regrading to digest the selected runtime, including applicable
+  native source, without rewriting recorded results.
 
 ### Version 0.9.0
 

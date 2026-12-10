@@ -52,7 +52,7 @@ function session(runId, scale = 1) {
 function declarations() {
   return [
     ...Object.keys(BUILTIN_META)
-      .filter(id => !OBSERVED_IDS.includes(id))
+      .filter(id => !OBSERVED_IDS.includes(id) && !["skill-constraint-coverage", "process-alignment-fitness"].includes(id))
       .map(id => ({ id })),
     ...OBSERVED_IDS.map(id => ({ id, config: { "evidence-mode": "observed" } })),
     { id: "skill-constraint-coverage", config: { constraints: [{ id: "lints", pattern: "run_lint" }] } },
@@ -89,6 +89,9 @@ describe("built-in grader purity", () => {
     expect(frozenGraders).toEqual(declarations());
     expect(actual.output.results.filter(result => result.status === "error")).toEqual([]);
     expect(actual.output.results.filter(result => result.status === "observed").length).toBeGreaterThan(0);
+    for (const id of ["skill-constraint-coverage", "process-alignment-fitness"]) {
+      expect(actual.output.results.find(result => result.id === id)?.value).toEqual(expect.any(Number));
+    }
   });
 
   it("keeps repeated and interleaved sessions independent", () => {

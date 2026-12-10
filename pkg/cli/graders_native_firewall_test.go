@@ -179,6 +179,32 @@ func firewallNativeTestCases(t *testing.T) []firewallNativeTestCase {
 				strings.Replace(deny, `"status":200`, `"status":0`, 1), strings.Replace(deny, `"status":200`, `"status":-0`, 1)),
 		},
 		{
+			name: "distinct-lone-surrogate-hosts",
+			session: session(
+				access(audit, 0, `{"decision":"TCP_DENIED","host":"\ud800"}`),
+				access(audit, 0, `{"decision":"TCP_DENIED","host":"\ud801"}`)),
+		},
+		{
+			name: "distinct-lone-surrogate-keys-in-inventory",
+			session: session(inventory(source(audit, 1)),
+				access(audit, 0, `{"decision":"TCP_DENIED","\udc00":true}`),
+				access(audit, 0, `{"decision":"TCP_DENIED","\udc01":true}`)),
+		},
+		{
+			name: "equivalent-surrogate-pairs-and-literal-escapes",
+			session: session(inventory(source(audit, 1)),
+				access(audit, 0, `{"decision":"TCP_DENIED","host":"\ud83d\ude00","literal":"\\ud800"}`),
+				access(audit, 0, `{"decision":"TCP_DENIED","host":"😀","literal":"\\ud800"}`)),
+			values: [6]*float64{nil, nil, nil, nil, nil, new(1.0)},
+		},
+		{
+			name: "distinct-lone-surrogate-request-ids",
+			session: session(
+				request(proxy, 0, strings.Replace(main, `"main"`, `"\ud800"`, 1)),
+				request(proxy, 1, strings.Replace(child, `"child"`, `"\ud801"`, 1))),
+			values: [6]*float64{new(80.0), new(1.0), new(75.0 / 165), new(0.0), new(0.0)},
+		},
+		{
 			name: "warning-and-ambiguous-audit-stream",
 			session: session(collector("session.collection_warning", fmt.Sprintf(`{"path":%q}`, proxy)),
 				primary, deny, access(auditReplica, 0, `{"decision":"TCP_DENIED"}`)),
@@ -188,6 +214,32 @@ func firewallNativeTestCases(t *testing.T) []firewallNativeTestCase {
 			values: [6]*float64{new(8742.0), new(1.0)},
 		},
 	}
+}
+
+func TestNativeFirewallRepeatedInventories(t *testing.T) {
+	const path = "sandbox/firewall/logs/audit.jsonl"
+	const count = 10000
+	rows := make([]nativeFirewallEvent, count)
+	manifests := make([]nativeFirewallEvent, count)
+	for i := range count {
+		rows[i] = nativeFirewallEvent{
+			"provenance": map[string]any{"path": path, "index": json.Number(fmt.Sprint(i))},
+		}
+		manifests[i] = nativeFirewallEvent{
+			"data": map[string]any{"sources": []any{
+				map[string]any{"component": "firewall", "phase": "agent", "path": path, "events": json.Number("10000")},
+			}},
+		}
+	}
+	require.Empty(t, nativeFirewallInventoryIssue(rows, manifests, []string{path}))
+
+	rows[count-1]["provenance"].(map[string]any)["index"] = json.Number("10000")
+	require.Equal(t, "Source coordinate exceeds the collector inventory.", nativeFirewallInventoryIssue(rows, manifests, []string{path}))
+	require.Empty(t, nativeFirewallInventoryIssue(nil, []nativeFirewallEvent{
+		{"data": map[string]any{"sources": []any{
+			map[string]any{"component": "firewall", "phase": "agent", "path": path, "events": json.Number("0")},
+		}}},
+	}, []string{path}))
 }
 
 func TestReplayNativeFirewallGraderAndConfigFallback(t *testing.T) {

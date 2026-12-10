@@ -1,12 +1,11 @@
 package cli
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -41,15 +40,20 @@ func (event nativeFirewallEvent) fields(key string) map[string]any {
 }
 
 func gradeNativeFirewall(payload json.RawMessage, result *nativeGraderResult) error {
-	var events []nativeFirewallEvent
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	// Malformed numeric evidence is graded as a missing count, not a decoding failure.
-	decoder.UseNumber()
-	if err := decoder.Decode(&events); err != nil {
+	root, err := parseNativeJS(payload)
+	if err != nil {
 		return err
 	}
-	if _, err := decoder.Token(); err != io.EOF {
-		return errors.New("unexpected trailing JSON")
+	if root.kind != nativeJSArray && root.kind != nativeJSNull {
+		return errors.New("expected unified session array")
+	}
+	events := make([]nativeFirewallEvent, 0, len(root.items))
+	for _, item := range root.items {
+		if item.kind != nativeJSObject && item.kind != nativeJSNull {
+			return errors.New("expected unified session event object")
+		}
+		event, _ := nativeFirewallJSON(item).(map[string]any)
+		events = append(events, nativeFirewallEvent(event))
 	}
 	if result.ID == "network-denial-count" {
 		rows, issue := nativeFirewallInventory(events, nativeFirewallAuditPaths)
@@ -59,6 +63,32 @@ func gradeNativeFirewall(payload json.RawMessage, result *nativeGraderResult) er
 		gradeNativeFirewallRequests(result, rows, issue)
 	}
 	return nil
+}
+
+// Preserve WTF-8 string identity, including in object keys, when comparing receipts.
+func nativeFirewallJSON(value *nativeJSValue) any {
+	switch value.kind {
+	case nativeJSBool:
+		return value.bool
+	case nativeJSNumberKind:
+		return json.Number(strconv.FormatFloat(value.number, 'g', -1, 64))
+	case nativeJSString:
+		return value.str
+	case nativeJSArray:
+		items := make([]any, len(value.items))
+		for i, item := range value.items {
+			items[i] = nativeFirewallJSON(item)
+		}
+		return items
+	case nativeJSObject:
+		fields := make(map[string]any, len(value.fields))
+		for key, field := range value.fields {
+			fields[key] = nativeFirewallJSON(field)
+		}
+		return fields
+	default:
+		return nil
+	}
 }
 
 func nativeFirewallSource(provenance map[string]any, paths []string) bool {
@@ -101,6 +131,7 @@ func nativeFirewallInventory(events []nativeFirewallEvent, paths []string) ([]na
 
 func nativeFirewallInventoryIssue(rows, manifests []nativeFirewallEvent, paths []string) string {
 	actual := make(map[string]map[int64]nativeFirewallEvent, len(paths))
+	maxIndex := make(map[string]int64, len(paths))
 	for _, row := range rows {
 		p := row.fields("provenance")
 		path, index := nativeString(p["path"]), nativeReceiptCount(p["index"])
@@ -114,6 +145,7 @@ func nativeFirewallInventoryIssue(rows, manifests []nativeFirewallEvent, paths [
 			return "Conflicting records at one source coordinate."
 		}
 		actual[path][index] = row
+		maxIndex[path] = max(maxIndex[path], index)
 	}
 	for _, manifest := range manifests {
 		sources, ok := manifest.fields("data")["sources"].([]any)
@@ -131,10 +163,8 @@ func nativeFirewallInventoryIssue(rows, manifests []nativeFirewallEvent, paths [
 			if declared[path] || int64(len(indexed)) != count {
 				return "Recorded rows disagree with the collector source inventory."
 			}
-			for index := range indexed {
-				if index >= count {
-					return "Source coordinate exceeds the collector inventory."
-				}
+			if len(indexed) > 0 && maxIndex[path] >= count {
+				return "Source coordinate exceeds the collector inventory."
 			}
 			declared[path] = true
 		}

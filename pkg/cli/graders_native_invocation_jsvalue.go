@@ -191,7 +191,7 @@ func jsPrimitive(v jsValue) (string, bool) {
 	return "", false
 }
 
-func compareUTF16(a, b string) int {
+func compareInvocationUTF16(a, b string) int {
 	x, y := utf16.Encode([]rune(a)), utf16.Encode([]rune(b))
 	for index := 0; index < len(x) && index < len(y); index++ {
 		if x[index] != y[index] {
@@ -208,7 +208,7 @@ func compareUTF16(a, b string) int {
 func jsLess(a, b jsValue) (less bool, ok bool) {
 	if x, isString := jsPrimitive(a); isString {
 		if y, isString := jsPrimitive(b); isString {
-			return compareUTF16(x, y) < 0, true
+			return compareInvocationUTF16(x, y) < 0, true
 		}
 	}
 	x, y := jsToNumberValue(a), jsToNumberValue(b)

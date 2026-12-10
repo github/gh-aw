@@ -79,7 +79,7 @@ func nativeTrajStatsStateVisits(trace map[string]any) []nativeTrajStatsVisit {
 			continue
 		}
 		index, present := event["index"]
-		if number := nativeJSNumber(index, present); finiteNative(number) {
+		if number := nativeTrajStatsNumber(index, present); finiteNative(number) {
 			eventOrder[number] = float64(position)
 		}
 	}
@@ -98,7 +98,7 @@ func nativeTrajStatsStateVisits(trace map[string]any) []nativeTrajStatsVisit {
 			continue
 		}
 		value, present := state["firstEventIndex"]
-		first := nativeJSNumber(value, present)
+		first := nativeTrajStatsNumber(value, present)
 		visit := nativeTrajStatsVisit{id: id, order: float64(position)}
 		if finiteNative(first) {
 			visit.eventIndex, visit.hasEventIndex = first, true
@@ -146,7 +146,7 @@ func nativeTrajStatsEventSymbols(trace map[string]any) []string {
 			continue
 		}
 		value, present := event["index"]
-		order := nativeJSNumber(value, present)
+		order := nativeTrajStatsNumber(value, present)
 		if !finiteNative(order) {
 			order = float64(position)
 		}
