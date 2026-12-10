@@ -1427,7 +1427,7 @@ Docs auditor agents file what they find as issues; the findings handed to Copilo
 
 #### Keywords
 
-audits, issues, docs auditor, defects, reports, follow-through
+audits, issues, docs auditor, defects, reports, follow-through, show evidence
 
 #### Captions
 
