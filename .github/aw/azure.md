@@ -27,7 +27,7 @@ reference page or the provider's documentation.
 | Read or change Azure DevOps work items | `azure-devops` connector | REST readers and writer keyless via a local `azure-oidc` declaration; the remote ADO MCP server stays on its delegated user token | Through safe outputs only | [declaration](../workflows/connectors/azure-devops.md) |
 | Read or post to Teams channels | `teams` connector | Graph reader keyless via a local `azure-oidc` declaration; bot writer and Teams app consent unchanged | Through safe outputs only | [declaration](../workflows/connectors/teams.md) |
 | Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless | n/a | [OpenTelemetry: Azure Workload Identity Federation](https://github.github.com/gh-aw/reference/open-telemetry/#azure-workload-identity-federation) |
-| Read Azure resource inventory | Azure MCP server, read-only tools | Keyless: `shared/azure-auth.md` with `azure-mcp: true` mounts a refreshed OIDC token into the Azure MCP container (Linux runner with Docker). Otherwise a client secret, or Azure CLI login inside the sandbox as a last resort; see [credentials](#where-each-route-keeps-its-credential) | No (`--read-only`) | [MCPs: Azure shared imports](https://github.github.com/gh-aw/guides/mcps/#azure-shared-imports-oidc-azure-devops-azure-mcp), [shared/mcp/azure.md](../workflows/shared/mcp/azure.md) |
+| Read Azure resource inventory | Azure MCP server, read-only tools | Keyless: `shared/azure-auth.md` with `azure-mcp: true` mounts a refreshed OIDC token into the Azure MCP container (Linux runner with Docker). Otherwise a client secret (`shared/mcp/azure.md`). Avoid the default Azure CLI mode of `shared/azure-auth.md`: it logs in on the runner and shares that session, with the identity's full permissions, with the agent; see [credentials](#where-each-route-keeps-its-credential) | No (`--read-only`) | [MCPs: Azure shared imports](https://github.github.com/gh-aw/guides/mcps/#azure-shared-imports-oidc-azure-devops-azure-mcp), [shared/mcp/azure.md](../workflows/shared/mcp/azure.md) |
 | Govern a workflow's Azure calls as an Agent 365 agent (Conditional Access, ID Protection, registry) | `azure-oidc` connector credential with `azure-agent-id` | Keyless, issued to an Entra agent identity | Through safe outputs only | [Entra Agent ID](#entra-agent-id) |
 | Act on a user's Microsoft 365 data (Work IQ: mail, calendar, files, chats) | **No supported keyless path yet** | Work IQ exposes only delegated permissions. An Entra Agent ID agent user account may work but is unverified | — | — |
 
@@ -57,9 +57,11 @@ writes. Plain `mcp-servers:` only filters tool names.
    assertion audience, not the Entra scope. For sovereign clouds set `azure-cloud` (`usgovernment` or `china`;
    default `public`); it selects the Entra authority, not the service endpoint.
 5. **Network.** Add only the exact service host to `network.allowed`. Never use broad entries such as
-   `*.azure.com` or `services.ai.azure.com` for new workflows. Add `login.microsoftonline.com` only where the token
-   exchange runs inside the firewall (engine BYOK Entra auth, `shared/azure-auth.md`); for `mcp-servers:` the MCP
-   gateway performs the exchange outside the firewall. This is the same on every runner type; see
+   `*.azure.com` or `services.ai.azure.com` for new workflows. Add `login.microsoftonline.com` yourself only for
+   engine BYOK Entra auth. The compiler adds the Entra login host for the `azure-ai-gateway` inference connector
+   and `observability.otlp` Azure workload identity, and the `shared/azure-auth.md` and `shared/mcp/azure.md`
+   imports add it themselves. `mcp-servers:` and connector credentials exchange tokens outside the firewall and do
+   not need it. This is the same on every runner type; see
    [Runner types](#runner-types).
 6. **Pin what the agent can reach.** Pin versioned endpoints (for example Toolbox `/versions/N/mcp`) so a new
    default version cannot add tools. Pin remote imports to a commit. Configure final URLs: OIDC-authenticated MCP
