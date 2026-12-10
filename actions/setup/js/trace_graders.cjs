@@ -228,10 +228,11 @@ function withDefaultGraders(graders) {
     }
     if (declared.has(grader.id)) throw new Error(`duplicate grader ${grader.id}`);
     declared.add(grader.id);
-    return { ...BUILTIN_META[grader.id], enabled: true, ...grader, source: "builtin" };
+    // Clone so returned manifests never alias module metadata or caller-owned configuration.
+    return structuredClone({ ...BUILTIN_META[grader.id], enabled: true, ...grader, source: "builtin" });
   });
   for (const id of DEFAULT_GRADER_IDS) {
-    if (!declared.has(id)) result.push({ id, ...BUILTIN_META[id], enabled: true, source: "builtin" });
+    if (!declared.has(id)) result.push(structuredClone({ id, ...BUILTIN_META[id], enabled: true, source: "builtin" }));
   }
   return result;
 }
@@ -266,7 +267,7 @@ function buildGraderOutput(results, lookups) {
       errors: results.filter(result => result.status === "error").length,
     },
     context: {
-      experiments: lookups.eventsOfType("experiment.assignment")[0]?.data.assignments,
+      experiments: structuredClone(lookups.eventsOfType("experiment.assignment")[0]?.data.assignments),
       evals: evals.length
         ? {
             total: evals.length,
