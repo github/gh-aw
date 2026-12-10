@@ -11007,7 +11007,7 @@
       const VW = 1700,
         VH = 830;
       const ico = aw.icon;
-      const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG });
+      const agent = (id, x, y, w, label, o = {}) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG, ...o });
       // measured on gh-aw merged PRs, 15 Oct to 13 Nov 2026; [edge that lights it, value, label lines]
       const STATS = [
         ["p1", "938", ["of 1,263 PRs merged", "in 30 days checked"]],
@@ -11017,8 +11017,8 @@
         ["p4", "965", ["Copilot fix commits", "on 305 PRs"]],
         ["p6", "1.8 h", ["median ready", "for review → merge"]],
       ];
-      const human = (id, x, y, w, label, avatar = "mona") => aw.developer({ id, x, y, w, label, avatar, cls: "mra-dev", clip: "prqClip" });
-      const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
+      const human = (id, x, y, w, label, avatar = "mona", o = {}) => aw.developer({ id, x, y, w, label, avatar, cls: "mra-dev", clip: "prqClip", ...o });
+      const box = (id, x, y, icon, o = {}) => aw.box({ id, x, y, icon, ...o });
       const REV = ["nRevA", "nRevB", "nRevC"];
       // [edge id, path, color, label, lx, ly, anchor]; fan-out/fan-in wires (no label) light with their main edge
       const EDGES = [
@@ -11072,10 +11072,162 @@
       });
       // the review-comment fan-in wires (p2a, p2b) join p2 without an arrowhead
       g += aw.edges(EDGES, { marker: (c, id) => (id === "p2a" || id === "p2b" ? "" : "prq" + (c === "p" ? "P" : c === "b" ? "B" : "G")) });
-      g += human("nAuthor", 90, 140, 200, "Developer", "ducky") + box("nPRq", 90, 340, "pr");
-      g += agent("nRevA", 500, 220, 290, "Matt Pocock skills") + agent("nRevB", 500, 340, 290, "Code quality") + agent("nRevC", 500, 460, 290, "Test quality");
-      g += agent("nChef", 1080, 140, 242, "PR Sous Chef") + agent("nCopilotq", 1080, 560, 200, "Copilot");
-      g += human("nMaint", 1460, 340, 220, "Developer") + box("nMergeq", 1460, 560, "merge");
+      g += human("nAuthor", 90, 140, 200, "Developer", "ducky", { evidence: {
+        kind: "markdown",
+        title: "Real draft-to-ready rule",
+        file: ".github/aw/triggers.md",
+        first: 57,
+        lines: [
+          "### Reviewer Workflows: Prefer `ready_for_review`",
+          "",
+          "For reviewer workflows, trigger on `pull_request` with `types: [ready_for_review]` so review starts when a draft becomes reviewable instead of on every push. Add `opened`, `synchronize`, and `reopened` only when the workflow is a required check or must review every new commit. Pair with a `slash_command` for manual re-review. See [pr-reviewer.md](pr-reviewer.md).",
+        ],
+        mark: [59],
+        note: "The author works in a draft; review starts only when they mark it ready, not on every push.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/triggers.md?plain=1#L57-L59",
+      } });
+      g += box("nPRq", 90, 340, "pr", { evidence: {
+        kind: "markdown",
+        title: "Real reviewer trigger model",
+        file: ".github/aw/pr-reviewer.md",
+        first: 12,
+        lines: [
+          "on:",
+          "  pull_request:",
+          "    types: [ready_for_review]",
+          "  slash_command:",
+          "    strategy: centralized",
+          "    name: review",
+          "    events: [pull_request_comment, pull_request_review_comment]",
+          "```",
+          "",
+          "`ready_for_review` starts review when drafts become reviewable. Centralized routing handles both PR comments and review comments via one entrypoint.",
+        ],
+        mark: [14, 21],
+        note: "Marking the pull request ready for review is the event every reviewer workflow listens for.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/pr-reviewer.md?plain=1#L12-L21",
+      } });
+      g += agent("nRevA", 500, 220, 290, "Matt Pocock skills", { evidence: {
+        kind: "yaml",
+        title: "Real skills reviewer",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 67,
+        lines: [
+          "skills:",
+          "- mattpocock/skills/diagnosing-bugs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+          "- mattpocock/skills/tdd@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+          "- mattpocock/skills/improve-codebase-architecture@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+          "- mattpocock/skills/grill-with-docs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+          "- mattpocock/skills/codebase-design@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+        ],
+        mark: [67],
+        note: "This reviewer, also started by ready for review, loads five pinned engineering skills to judge the change.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L72",
+      } });
+      g += agent("nRevB", 500, 340, 290, "Code quality", { evidence: {
+        kind: "review",
+        title: "Real ready-for-review trigger",
+        file: "Review comment on PR #85096 · Garbage collect stale repository branches",
+        outcome: "Resolved · PR merged",
+        first: 1,
+        lines: [
+          "**High: Run the cleanup script from the pinned default-branch checkout.** This step executes `./scripts/delete-old-copilot-branches.sh` from the first checkout, which is the workflow dispatch ref, while the job has `contents: write` and can delete branches. A maintainer can dispatch a modified branch and thereby run an unreviewed cleanup implementation; checking out `.branch-gc-default` only pins the configuration used for validation, not the code that performs deletion. Invoke the script from the default-branch checkout (or assert the workflow ref is the default branch) before granting this job write access.",
+        ],
+        mark: [1],
+        note: "PR Code Quality Reviewer left this review comment; the thread was resolved and the pull request merged.",
+        href: "https://github.com/github/gh-aw/pull/85096#discussion_r4818089394",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/pr-code-quality-reviewer.md",
+          first: 6,
+          lines: ["on:", "  pull_request:", "    types: [ready_for_review]", "    paths-ignore:", "      - '*.md'", "      - 'docs/**'", "      - '.changeset/**'", "      - 'scratchpad/**'"],
+          mark: [7, 8],
+          note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
+        },
+      } });
+      g += agent("nRevC", 500, 460, 290, "Test quality", { evidence: {
+        kind: "yaml",
+        title: "Real test quality reviewer",
+        file: ".github/workflows/test-quality-sentinel.md",
+        first: 4,
+        lines: [
+          "name: Test Quality Sentinel",
+          "description: Analyzes test quality beyond code coverage percentages on every PR, detecting implementation-detail tests, happy-path-only tests, test inflation, and duplication",
+          "on:",
+          "  pull_request:",
+          "    types: [ready_for_review]",
+        ],
+        mark: [5, 8],
+        note: "Test Quality Sentinel reviews the tests of each pull request once it is marked ready for review.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/test-quality-sentinel.md?plain=1#L4-L8",
+      } });
+      g += agent("nChef", 1080, 140, 242, "PR Sous Chef", { evidence: {
+        kind: "yaml",
+        title: "Real Sous Chef schedule",
+        file: ".github/workflows/pr-sous-chef.md",
+        first: 9,
+        lines: [
+          "on:",
+          "  schedule: every 5m",
+          "  workflow_dispatch:",
+          "  slash_command:",
+          "    strategy: centralized",
+          "    name: [souschef, cook]",
+          "    events: [pull_request_comment]",
+          '  skip-if-no-match: "is:pr is:open -is:draft -author:app/dependabot -author:app/renovate -label:broccoli"',
+        ],
+        mark: [10, 16],
+        note: "PR Sous Chef wakes every five minutes and only runs when open, non-draft pull requests exist.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L9-L16",
+      } });
+      g += agent("nCopilotq", 1080, 560, 200, "Copilot", { evidence: {
+        kind: "yaml",
+        title: "Real Copilot fix brief",
+        file: ".github/workflows/pr-sous-chef.md",
+        first: 154,
+        lines: [
+          "      Update the branch with make merge-main, address only the listed unanswered",
+          "      feedback and concrete blockers, reply to each listed review thread and resolve",
+          "      it when addressed. Ignore feedback already answered or resolved.",
+          "      Stop when only human review or CI remains. Do not merge or trigger CI.",
+        ],
+        mark: [154, 155],
+        note: "The assigned Copilot coding agent fixes the open review threads, resolves them and stops before merging.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L154-L157",
+      } });
+      g += human("nMaint", 1460, 340, 220, "Developer", undefined, { evidence: {
+        kind: "markdown",
+        title: "Real maintainer hand-off",
+        file: ".github/workflows/pr-sous-chef.md",
+        first: 199,
+        lines: [
+          "Move open non-draft PRs toward maintainer investigation by removing concrete",
+          "blockers, not by repeatedly asking agents to inspect unchanged PRs. Do not merge,",
+          "edit code, run formatters, or trigger CI. All writes use safe outputs.",
+        ],
+        mark: [199, 200],
+        note: "The agents clear blockers so a maintainer can review; the merge decision stays with that person.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L199-L201",
+      } });
+      g += box("nMergeq", 1460, 560, "merge", { evidence: {
+        kind: "yaml",
+        title: "Real no-approve verdicts",
+        file: ".github/workflows/pr-code-quality-reviewer.md",
+        first: 91,
+        lines: [
+          "safe-outputs:",
+          "  create-pull-request-review-comment:",
+          "    max: 10",
+          "  submit-pull-request-review:",
+          "    max: 1",
+          "    require-fresh-snapshot: true",
+          "    allowed-events: [COMMENT, REQUEST_CHANGES]",
+        ],
+        mark: [97],
+        note: "Agentic reviewers can comment or request changes but never approve, so only a human can approve and merge.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-code-quality-reviewer.md?plain=1#L91-L97",
+      } });
       g += `<text class="prq-thr" id="prqThr" x="968" y="356"></text>`;
       g += `<circle class="fm-dot mra-dot" r="8"/>`;
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -11114,28 +11266,6 @@
       });
       slides.push({
         group: "process",
-        evidence: {
-          kind: "review",
-          title: "Real ready-for-review trigger",
-          file: "Review comment on PR #85096 · Garbage collect stale repository branches",
-          outcome: "Resolved · PR merged",
-          first: 1,
-          lines: [
-            "**High: Run the cleanup script from the pinned default-branch checkout.** This step executes `./scripts/delete-old-copilot-branches.sh` from the first checkout, which is the workflow dispatch ref, while the job has `contents: write` and can delete branches. A maintainer can dispatch a modified branch and thereby run an unreviewed cleanup implementation; checking out `.branch-gc-default` only pins the configuration used for validation, not the code that performs deletion. Invoke the script from the default-branch checkout (or assert the workflow ref is the default branch) before granting this job write access.",
-          ],
-          mark: [1],
-          note: "PR Code Quality Reviewer left this review comment; the thread was resolved and the pull request merged.",
-          href: "https://github.com/github/gh-aw/pull/85096#discussion_r4818089394",
-          source: {
-            kind: "yaml",
-            file: ".github/workflows/pr-code-quality-reviewer.md",
-            first: 6,
-            lines: ["on:", "  pull_request:", "    types: [ready_for_review]", "    paths-ignore:", "      - '*.md'", "      - 'docs/**'", "      - '.changeset/**'", "      - 'scratchpad/**'"],
-            mark: [7, 8],
-            note: "The code quality reviewer starts when a pull request is marked ready for review, skipping docs-only and changeset-only changes.",
-            href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-code-quality-reviewer.md?plain=1#L6-L13",
-          },
-        },
         id: "pull-request-review-squared",
         key: "prr",
         notes:
