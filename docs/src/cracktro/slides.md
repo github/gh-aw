@@ -335,7 +335,7 @@ Engineer one issue-to-merge loop and then copy it: an agentic factory grows wide
 
 #### Keywords
 
-A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, workflows, process, composition, roles, Researchers, Dispatcher, Coder, coding agents, coding slots, capacity, concurrent pull requests, Reviewers, Finisher, repair rounds, maintainer gate, human in the loop, Dreamer, continuous improvement, feedback loop, throughput, scale, layered graph, Sugiyama layout, graph layout, crossing minimisation, auto-layout, Issue Monster, show evidence
+A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, workflows, process, composition, roles, Researchers, Dispatcher, Coder, coding agents, coding slots, capacity, concurrent pull requests, Reviewers, Finisher, repair rounds, maintainer gate, human in the loop, Dreamer, continuous improvement, feedback loop, throughput, scale, layered graph, Sugiyama layout, MSAGL, graph layout, crossing minimisation, auto-layout, Issue Monster, show evidence
 
 #### Captions
 
@@ -349,7 +349,7 @@ A Factory of Factories, Turn Workflows into Factories, processes create factorie
 #### Steps
 
 - One loop: a Researcher's issue is dispatched to a coding agent, reviewed, finished and merged by a maintainer.
-- The loop is copied into a factory of many Researchers, issues, coding slots, Reviewers and Finishers, and the graph lays itself out again.
+- The loop is copied into a factory of many Researchers, issues, coding slots, Reviewers and Finishers, and the graph glides into its new layered layout.
 - The gates light up: the Dispatcher and the maintainer stay narrow while the wide agent work dims, and each Finisher is bounded to two repair rounds.
 - With the gates still lit, a Dreamer sends one reversible change back as a new issue through the same path.
 
@@ -362,6 +362,16 @@ techniques: network-graph, custom:layered-graph-layout
 composition: single
 animation: progressive-reveal, morph, custom:work-item-flow
 devices: highlight, direct-labels, annotation
+
+#### Rank
+
+total: 86.4
+scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
+fingerprint: 9ec8ff88c8dd
+rubric: 1
+ranked: 2026-12-10
+why: One work item's journey grows into an auto-laid-out factory; width collapses at two gates, and Dreamer's change re-enters the same path.
+fix: Sharpen the thesis into the title, e.g. 'Wide where agents work, narrow where people decide'.
 
 ### Security {#security}
 
