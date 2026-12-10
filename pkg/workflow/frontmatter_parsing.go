@@ -15,10 +15,7 @@ func ParseFrontmatterConfig(frontmatter map[string]any) (*FrontmatterConfig, err
 	if err != nil {
 		return nil, err
 	}
-	normalized, err := normalizeFrontmatterConfig(frontmatter)
-	if err != nil {
-		return nil, err
-	}
+	normalized := normalizeFrontmatterConfig(frontmatter)
 	config, err := decodeFrontmatterConfig(normalized)
 	if err != nil {
 		return nil, err
