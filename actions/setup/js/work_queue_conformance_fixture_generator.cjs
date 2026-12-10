@@ -55,7 +55,7 @@ function lifecycle() {
   log = h.launch(log, dispatchA2, true, dispatcherRun("102"), "8");
   const run8 = h.workerActor("8");
   log = h.bind(log, dispatchA2, run8);
-  log = h.finish(log, dispatchA2, run8, { h1: "failed" });
+  log = h.finish(log, dispatchA2, run8, { h1: "failed" }, [], { h1: "Required alert details were unavailable" });
   log = h.release(log, dispatchC, "run_missing");
   log = h.commit(log, h.producer, "cancel_work", { work_ids: [c.work_id], reason: "operator" }, [{ kind: "WorkCancellation", work_id: c.work_id, reason: "operator" }]);
   const claimD = replayTransactions(log).dispatches.get(dispatchD).claims[0];
@@ -89,6 +89,7 @@ function rejections(log, { dispatchB, dispatchA3 }) {
   const completeB = [{ kind: "Completion", work_id: b.work_id, claim_id: claimB, dispatch_id: dispatchB, claim_handle: "h1", effects: [] }];
   const launchB = { dispatch_id: dispatchB };
   const startedB = [{ kind: "Dispatch", dispatch_id: dispatchB, state: "started", run_id: "11", revision: h.WORKER_REVISION }];
+  const cancelB = message => [{ kind: "ClaimCancellation", work_id: b.work_id, claim_id: claimB, reason: "worker_failed", message }];
   const removedLimit = { ...NEXT_PARAMETERS, per_account_limit: 0 };
   const removedLimitRequest = { id: requestId(dispatcherRun("107"), "dispatch_next", removedLimit), kind: "dispatch_next", parameters: removedLimit };
   const cases = [
@@ -143,6 +144,14 @@ function rejections(log, { dispatchB, dispatchA3 }) {
       prefix: bound,
       commit: raw(bound, h.reconciler, "release", { dispatch_id: dispatchB, reason: "operator" }, [{ kind: "Release", dispatch_id: dispatchB, reason: "work_expired" }]),
       code: "reason_invalid",
+    },
+    { name: "blank ClaimCancellation message", prefix: bound, commit: raw(bound, h.workerActor("11"), "finish", launchB, cancelB("  \n")), code: "request_invalid" },
+    { name: "oversized Unicode ClaimCancellation message", prefix: bound, commit: raw(bound, h.workerActor("11"), "finish", launchB, cancelB("é".repeat(512))), code: "resource_limit" },
+    {
+      name: "Release carrying a message",
+      prefix: bound,
+      commit: raw(bound, h.reconciler, "release", { dispatch_id: dispatchB, reason: "operator" }, [{ kind: "Release", dispatch_id: dispatchB, reason: "operator", message: "Not here" }]),
+      code: "request_invalid",
     },
     { name: "Dispatch started twice", prefix: started, commit: raw(started, dispatcherRun("105"), "launch", launchB, startedB), code: "dispatch_state_conflict" },
     {

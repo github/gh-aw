@@ -35,6 +35,48 @@ function message(error) {
 }
 
 /**
+ * Ended attempts per Work: its cancelled Claims in reservation order. A checkpoint stores Claims by
+ * sorted ID, so order comes from Actions run IDs, which only grow: the dispatcher run attempt that
+ * reserved the Claim, an unlaunched Claim before a launched one of the same dispatcher attempt, then
+ * the launched run. Numbers count back from `work.attempts`, so the newest is always right.
+ * @param {any} state
+ * @returns {Map<string, import("./work_queue_issue_messages.cjs").EndedAttempt[]>}
+ */
+function endedAttempts(state) {
+  /** @type {Map<string, Array<{claim: any, dispatch: any}>>} */
+  const groups = new Map();
+  for (const claim of state.claims.values()) {
+    if (claim.state !== "cancelled") continue;
+    const group = groups.get(claim.work_id) ?? [];
+    group.push({ claim, dispatch: state.dispatches.get(claim.dispatch_id) });
+    groups.set(claim.work_id, group);
+  }
+  /** @param {string} a @param {string} b */
+  const compareRun = (a, b) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0);
+  /** @type {Map<string, import("./work_queue_issue_messages.cjs").EndedAttempt[]>} */
+  const ended = new Map();
+  for (const [workId, group] of groups) {
+    group.sort(
+      (left, right) =>
+        compareRun(left.dispatch.reserved_by.run_id, right.dispatch.reserved_by.run_id) ||
+        left.dispatch.reserved_by.run_attempt - right.dispatch.reserved_by.run_attempt ||
+        (left.dispatch.launch ? 1 : 0) - (right.dispatch.launch ? 1 : 0) ||
+        (left.dispatch.launch && right.dispatch.launch ? compareRun(left.dispatch.launch.run_id, right.dispatch.launch.run_id) : 0) ||
+        (left.claim.claim_id < right.claim.claim_id ? -1 : left.claim.claim_id > right.claim.claim_id ? 1 : 0)
+    );
+    const attempts = state.works.get(workId).attempts;
+    ended.set(
+      workId,
+      group.map(({ claim, dispatch }, index) => {
+        const run = dispatch.run ?? (dispatch.launch ? { run_id: dispatch.launch.run_id } : undefined);
+        return { number: attempts - group.length + index + 1, reason: claim.cancellation_reason, ...(claim.cancellation_message === undefined ? {} : { message: claim.cancellation_message }), ...(run ? { run } : {}) };
+      })
+    );
+  }
+  return ended;
+}
+
+/**
  * Best-effort Issue projection of the queue state. Never throws: every failure
  * becomes a warning. Each Issue mutation is followed by its own `tracker_link` commit.
  * Task Issues the projector created are kept as cards of their Work; each issue-mode pool
@@ -209,6 +251,8 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
     let indexed;
     /** @type {Map<string, number>} */
     let positions = new Map();
+    /** @type {Map<string, import("./work_queue_issue_messages.cjs").EndedAttempt[]>} */
+    let ended = new Map();
     /** Local Issue number of a Work's tracker. @param {any} item */
     const localIssue = item => (item?.tracker?.kind === "issue" && item.tracker.repository === repository ? String(item.tracker.number) : undefined);
     /** @param {any} work @returns {import("./work_queue_issue_messages.cjs").CardView} */
@@ -217,6 +261,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
         indexed = current;
         positions = new Map();
         for (const pool of new Set([...current.works.values()].map(item => item.pool))) eligibleWork(current, pool).forEach((item, index) => positions.set(item.work_id, index + 1));
+        ended = endedAttempts(current);
       }
       const claim = work.state === "claimed" ? current.claims.get(work.claim_id) : undefined;
       const dispatch = claim?.state === "open" ? current.dispatches.get(claim.dispatch_id) : undefined;
@@ -236,6 +281,7 @@ async function projectIssues({ githubClient, context, core: coreApi = undefined,
         parentIssue: work.node_key.startsWith(continuation) ? localIssue(current.works.get(work.node_key.slice(continuation.length))) : undefined,
         run: dispatch?.state === "bound" ? dispatch.run : undefined,
         creator: current.workCreators.get(work.work_id),
+        attempts: ended.get(work.work_id),
       };
     };
     /** @param {any} work @param {import("./work_queue_issue_messages.cjs").CardView} view */

@@ -228,6 +228,7 @@ func (state *Projection) applyClaimCancellation(operation ClaimCancellationOpera
 		return queueError("claim_scope_invalid", "ClaimCancellation is outside the bound run's Claim scope")
 	}
 	state.cancelClaim(claim, operation.Reason, commit)
+	claim.CancellationMessage = operation.Message
 	dispatch.State = "closed"
 	return nil
 }

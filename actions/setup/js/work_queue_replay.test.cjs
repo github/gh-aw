@@ -204,6 +204,19 @@ describe("v5 lifecycle transitions", () => {
     fails(() => h.commit(log, h.workerActor("7"), "finish", { dispatch_id: dispatch }, [{ kind: "WorkCancellation", work_id: a.work_id, reason: "attempts_exhausted", claim_id: claimId }]), "ownership_conflict");
   });
 
+  it("records a worker's stated reason on the cancelled Claim and keeps it through a checkpoint", () => {
+    const { log, dispatch } = bound();
+    const claimId = replayTransactions(log).dispatches.get(dispatch).claims[0];
+    const cancel = message => h.commit(log, h.workerActor("7"), "finish", { dispatch_id: dispatch }, [{ kind: "ClaimCancellation", work_id: a.work_id, claim_id: claimId, reason: "worker_failed", message }]);
+    const state = replayTransactions(cancel("Alert details were unavailable"));
+    const expected = { state: "cancelled", cancellation_reason: "worker_failed", cancellation_message: "Alert details were unavailable" };
+    expect(state.claims.get(claimId)).toMatchObject(expected);
+    expect(restoreCheckpointState(checkpointCommit(state, h.reconciler, 1)).claims.get(claimId)).toMatchObject(expected);
+    fails(() => cancel(" "), "request_invalid");
+    fails(() => cancel("é".repeat(512)), "resource_limit");
+    fails(() => cancel(7), "invalid_unicode");
+  });
+
   it("releases every open Claim of a Dispatch with the Release reason", () => {
     const { log, dispatch } = bound();
     const state = replayTransactions(h.release(log, dispatch, "worker_terminated"));

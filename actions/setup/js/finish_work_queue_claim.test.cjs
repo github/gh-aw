@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { authorizeWorkerClaim, finishOperations, main, readClaimEffects } from "./finish_work_queue_claim.cjs";
+import { authorizeWorkerClaim, failureNote, finishOperations, main, readClaimEffects } from "./finish_work_queue_claim.cjs";
+import { canonicalBytes } from "./work_queue_codec.cjs";
 import { replayTransactions } from "./work_queue_replay.cjs";
 import { continuationChild } from "./work_queue_graph.cjs";
 import { messageDigest } from "./request_continuation_routes.cjs";
@@ -26,6 +27,7 @@ function core() {
 function setup(queueOptions = {}) {
   const queue = workerQueue(queueOptions);
   vi.stubEnv("GITHUB_WORKFLOW_REF", queue.workflowRef);
+  vi.stubEnv("GH_AW_WORK_QUEUE_FAILURE_NOTES", tempFile("failure-notes.jsonl"));
   const intents = tempFile("finish.jsonl");
   const effects = tempFile("effects.jsonl");
   const stage = (handle, outcome) => fs.appendFileSync(intents, `${JSON.stringify({ version: 5, claim_handle: handle, outcome })}\n`);
@@ -83,6 +85,42 @@ describe("finish step", () => {
     expect(lastCommit(current).operations).toEqual([{ kind: "ClaimCancellation", work_id: queue.assignment.claims[0].work_id, claim_id: queue.assignment.claims[0].claim_id, reason: "worker_failed" }]);
     expect(current.state.works.get(queue.assignment.claims[0].work_id)).toMatchObject({ state: "available", attempts: 1 });
     expect(coreApi.setOutput).toHaveBeenCalledWith("work_queue_outcome", "failed");
+  });
+
+  it("records the staged failure note on the ClaimCancellation", async () => {
+    const { queue, intents, effects, core: coreApi } = setup();
+    const failureNotesPath = tempFile("failure-notes.jsonl");
+    fs.writeFileSync(failureNotesPath, '{"claim_handle":"h1","message":"Alert details were unavailable"}\n');
+    await main({ githubClient: queue.githubClient, context: queue.context, core: coreApi, policy: queue.policy, finishIntentPath: intents, effectsPath: effects, failureNotesPath });
+    const current = await ledger(queue);
+    const claim = queue.assignment.claims[0];
+    expect(lastCommit(current).operations).toEqual([{ kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed", message: "Alert details were unavailable" }]);
+    expect(current.state.claims.get(claim.claim_id).cancellation_message).toBe("Alert details were unavailable");
+  });
+
+  it("ignores an invalid failure notes file", async () => {
+    const { queue, intents, effects, core: coreApi } = setup();
+    const failureNotesPath = tempFile("failure-notes.jsonl");
+    fs.writeFileSync(failureNotesPath, "not json\n");
+    await main({ githubClient: queue.githubClient, context: queue.context, core: coreApi, policy: queue.policy, finishIntentPath: intents, effectsPath: effects, failureNotesPath });
+    const claim = queue.assignment.claims[0];
+    expect(lastCommit(await ledger(queue)).operations).toEqual([{ kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed" }]);
+    expect(coreApi.warning).toHaveBeenCalledWith(expect.stringContaining("failure notes are invalid"));
+  });
+
+  it("takes the last stated reason among a Claim's outputs, flattened and bounded", () => {
+    expect(
+      failureNote([
+        { type: "noop", message: "first" },
+        { type: "create_issue", title: "x" },
+        { type: "report_incomplete", reason: "second\n  line" },
+      ])
+    ).toBe("second line");
+    const long = failureNote([{ type: "noop", message: "x".repeat(5000) }]);
+    expect(long?.endsWith("…")).toBe(true);
+    expect(canonicalBytes(long)).toBeLessThanOrEqual(1024);
+    expect(failureNote([])).toBeUndefined();
+    expect(failureNote([{ type: "noop", message: "  " }])).toBeUndefined();
   });
 
   it("cancels the Work after a failed intent on its last attempt", async () => {

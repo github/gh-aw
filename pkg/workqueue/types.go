@@ -136,6 +136,7 @@ type ClaimCancellationOperation struct {
 	WorkID  string `json:"work_id"`
 	ClaimID string `json:"claim_id"`
 	Reason  string `json:"reason"`
+	Message string `json:"message,omitempty"`
 }
 
 type WorkCancellationOperation struct {
@@ -247,17 +248,18 @@ type WorkState struct {
 }
 
 type ClaimState struct {
-	ClaimID            string          `json:"claim_id"`
-	WorkID             string          `json:"work_id"`
-	DispatchID         string          `json:"dispatch_id"`
-	Handle             string          `json:"handle"`
-	State              string          `json:"state"`
-	CommitID           string          `json:"commit_id"`
-	RequestID          string          `json:"request_id"`
-	TerminalCommitID   string          `json:"terminal_commit_id,omitempty"`
-	CancellationReason string          `json:"cancellation_reason,omitempty"`
-	Effects            json.RawMessage `json:"effects,omitempty"`
-	TrackerUpdate      string          `json:"tracker_update,omitempty"`
+	ClaimID             string          `json:"claim_id"`
+	WorkID              string          `json:"work_id"`
+	DispatchID          string          `json:"dispatch_id"`
+	Handle              string          `json:"handle"`
+	State               string          `json:"state"`
+	CommitID            string          `json:"commit_id"`
+	RequestID           string          `json:"request_id"`
+	TerminalCommitID    string          `json:"terminal_commit_id,omitempty"`
+	CancellationReason  string          `json:"cancellation_reason,omitempty"`
+	CancellationMessage string          `json:"cancellation_message,omitempty"`
+	Effects             json.RawMessage `json:"effects,omitempty"`
+	TrackerUpdate       string          `json:"tracker_update,omitempty"`
 }
 
 type RunBinding struct {

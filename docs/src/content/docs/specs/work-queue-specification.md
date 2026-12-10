@@ -102,7 +102,7 @@ Every operation is a closed object. Unknown or missing fields fail with `request
 | `Dispatch` | `kind`, `dispatch_id`, `state`, `run_id`, `revision` | — |
 | `Bound` | `kind`, `dispatch_id`, `run_id`, `run_attempt` | — |
 | `Completion` | `kind`, `work_id`, `claim_id`, `dispatch_id`, `claim_handle`, `effects` | — |
-| `ClaimCancellation` | `kind`, `work_id`, `claim_id`, `reason` | — |
+| `ClaimCancellation` | `kind`, `work_id`, `claim_id`, `reason` | `message` |
 | `WorkCancellation` | `kind`, `work_id`, `reason` | `claim_id` |
 | `Release` | `kind`, `dispatch_id`, `reason` | — |
 | `Checkpoint` | `kind`, `prior_tip`, `state` | — |
@@ -123,6 +123,7 @@ Field rules:
 - `Dispatch.state` MUST be `"started"`. `Bound.run_id` is a decimal string and `run_attempt` 1–4,096.
 - `Completion.effects` is an array of objects of at most `EFFECTS_BYTES` canonical bytes.
 - `WorkSteer.message` is a nonblank string of at most `STEER_MESSAGE_BYTES` canonical bytes (`request_invalid` when blank, `resource_limit` when longer). Oversized messages are rejected, never truncated. `comment_id` is the ID of the Issue comment that carried the message.
+- `ClaimCancellation.message` is the worker's stated reason for not completing the Claim: a nonblank string of at most `CANCELLATION_MESSAGE_BYTES` canonical bytes (`request_invalid` when blank, `resource_limit` when longer). It is untrusted text. Oversized messages are rejected, never truncated; the publisher shortens its text before writing the operation.
 
 ### 6.2 Reasons
 
@@ -156,7 +157,7 @@ Replay produces:
 | --- | --- |
 | `repository`, `tip`, `commits` | Queue repository, last commit ID, and commit ordinal (including history folded into a checkpoint) |
 | `works` | Work definition plus `state`, `position {commit, operation}`, `attempts`, and when applicable `claim_id`, `completion_id`, `effects`, `cancellation_reason`, `cancellation_commit_id`, `tracker`, `tracker_update`, `steering` (`[{comment_id, message}]` in recording order) |
-| `claims` | `claim_id`, `work_id`, `dispatch_id`, `handle`, `state` (`open`, `completed`, `cancelled`), `commit_id`, `request_id`, and when applicable `terminal_commit_id`, `cancellation_reason`, `effects`, `tracker_update` |
+| `claims` | `claim_id`, `work_id`, `dispatch_id`, `handle`, `state` (`open`, `completed`, `cancelled`), `commit_id`, `request_id`, and when applicable `terminal_commit_id`, `cancellation_reason`, `cancellation_message`, `effects`, `tracker_update` |
 | `dispatches` | `dispatch_id`, `request_id`, `commit_id`, `pool`, `worker_profile`, `workflow`, `reserved_by` (`{run_id, run_attempt}` of the dispatcher run attempt whose `dispatch_next` reserved it), `state` (`reserved`, `started`, `bound`, `closed`), `launch` (`{run_id, revision}` of the launched run, or null), `run` (`{run_id, run_attempt}` or null), `claims` (a one-element array naming the Dispatch's sole Claim) |
 | `observations` | Latest Observation per gate key `canonical({host, repository_id, resource_id, kind, condition})` |
 | `requests`, `work_creators` | Committed request IDs and the actor that created each Work |
@@ -175,7 +176,7 @@ Operations apply in order within a commit; a commit applies atomically or fails 
 | `Dispatch` | `state` is `"started"`, `run_id` a canonical positive integer, `revision` a 40- or 64-digit lowercase hex commit (`request_invalid`); Dispatch exists (`dispatch_missing`) and is `reserved` (`dispatch_state_conflict`); `actor.run_id` and `actor.run_attempt` equal `reserved_by` (`actor_unauthorized`), so only the reserving dispatcher attempt records a launch. | Dispatch `started`, `launch = {run_id, revision}`. |
 | `Bound` | Dispatch is `started` or `bound` with an open Claim (`dispatch_state_conflict`); `actor.workflow = dispatch.workflow`, `actor.run_id = run_id`, `actor.run_attempt = run_attempt`, and `run_id = dispatch.launch.run_id` (`run_binding_conflict`). If already bound: the same run and attempt is a no-op, the same run with a higher attempt rebinds, anything else fails (`run_binding_conflict`). | Dispatch `bound`, `run` set. |
 | `Completion` | Claim exists (`claim_missing`) and is `open` (`claim_ineffective`); `work_id`, `dispatch_id`, `claim_handle` match the Claim and the Dispatch is bound to the actor's workflow, run, and attempt (`claim_scope_invalid`). | Claim and Work `completed`; `effects` stored on both; `work.completion_id` = commit ID; Dispatch `closed`, retaining its `launch` and `run`. |
-| `ClaimCancellation` | Claim names the Work (`claim_scope_invalid`). Already `cancelled`: no-op. Otherwise `open` (`claim_ineffective`) and the Work's current Claim (`ownership_conflict`); a worker actor must be the bound run (`claim_scope_invalid`). | Claim `cancelled` with reason; Work `available`, `attempts + 1`, `claim_id` removed; its Dispatch `closed`. |
+| `ClaimCancellation` | Claim names the Work (`claim_scope_invalid`). Already `cancelled`: no-op. Otherwise `open` (`claim_ineffective`) and the Work's current Claim (`ownership_conflict`); a worker actor must be the bound run (`claim_scope_invalid`). | Claim `cancelled` with reason and, when the operation carries `message`, `cancellation_message`; Work `available`, `attempts + 1`, `claim_id` removed; its Dispatch `closed`. |
 | `WorkCancellation` | Work exists (`work_missing`) and is not `completed` (`work_terminal`). Already `cancelled`: no-op with the same reason, else `work_terminal`. `claimed` Work fails (`ownership_conflict`). A `claim_id` MUST name a cancelled Claim of this Work (`claim_scope_invalid`). | Work `cancelled`, `cancellation_reason`, `cancellation_commit_id`. |
 | `Release` | Dispatch exists and is not `closed` (`dispatch_state_conflict`). | The Dispatch's open Claim is cancelled with the Release reason (as `ClaimCancellation`); Dispatch `closed`. |
 | `Checkpoint` | Only as the sole operation of line 1 (`checkpoint_invalid`). | See [section 14](#14-checkpoint). |
@@ -323,7 +324,7 @@ After safe outputs are processed, the worker publishes one `finish` commit for i
 
 - `completed`: `Completion` with that handle's effects, or `[]` with a warning when they exceed `EFFECTS_BYTES`;
 - `completed` with an accepted continuation request: that `Completion` immediately followed by its successor `Work` ([section 8.2](#82-continuation-successors)); if the successor cannot be admitted the finish fails and never falls back to a bare `Completion`;
-- otherwise: `ClaimCancellation{reason:"worker_failed"}` plus the attempts rule.
+- otherwise: `ClaimCancellation{reason:"worker_failed"}` plus the attempts rule. When the run's Claim-scoped outputs include a `noop`, `report_incomplete`, `report_missing_tool`, or `report_missing_data` item, the operation carries the text of the last one (`noop.message`, otherwise `reason`) as `message`, with whitespace runs collapsed to one space and the text shortened to fit `CANCELLATION_MESSAGE_BYTES`.
 
 The step output `work_queue_outcome` is `completed` when the Dispatch's Claim is completed, else `failed`. Effects are applied before the commit; if the job stops in between, the Claim is later released and the next attempt MAY repeat the effects (at-least-once).
 
@@ -359,7 +360,7 @@ The builder MUST fold the projection as follows:
 
 A dropped Work ID is unknown to later commits. Resubmitting the same graph and node creates new Work, which runs again. Submitting Work that depends on a dropped Work fails with `dependency_invalid`, like any missing predecessor. `WorkCancellation`, `TrackerLink`, `TrackerUpdate`, and `WorkSteer` naming a dropped Work fail with `work_missing`. The one-Work-per-tracker and one-successor-per-approval-Issue rules hold among retained Work. Graph vertex counts and the one-pool-per-graph rule also count only retained Work. Inspect folded records in the checkpoint commit's Git parent.
 
-Restoring a checkpoint MUST validate every record and cross-reference (`checkpoint_invalid`): open Claims and `claimed` Work agree, completed Work carries its completion and effects, cancelled Work carries its reason, every Dispatch carries a closed `reserved_by {run_id, run_attempt}`, only bound or closed Dispatches carry a run, every Dispatch's `claims` holds exactly one Claim whose `dispatch_id` names it back (so no second Claim may point at a Dispatch), its pool and profile match that Claim's Work, a Dispatch is non-closed exactly when its Claim is open, and every Work has a creator. Every Claim must name a present Work. Every `work` predecessor of a non-terminal Work must be present. `requests` must be unique and must hold at most `RETAINED_REQUESTS` IDs. Restore is strict about missing records that are read and permissive about extra terminal records: a checkpoint that keeps an unneeded terminal Work is valid. A grouped Dispatch is rejected, never split or truncated. Work `continuation` and observation `approved_by` are validated with the same rules as their operations. A Work's `steering` holds 1–`STEER_MESSAGES` closed `{comment_id, message}` entries with distinct `comment_id`s (`checkpoint_invalid`), each message validated like its `WorkSteer` operation. Replay continues with the following lines; the checkpoint's own request ID joins `requests` and `commits` increases by one.
+Restoring a checkpoint MUST validate every record and cross-reference (`checkpoint_invalid`): open Claims and `claimed` Work agree, completed Work carries its completion and effects, cancelled Work carries its reason, every Dispatch carries a closed `reserved_by {run_id, run_attempt}`, only bound or closed Dispatches carry a run, every Dispatch's `claims` holds exactly one Claim whose `dispatch_id` names it back (so no second Claim may point at a Dispatch), its pool and profile match that Claim's Work, a Dispatch is non-closed exactly when its Claim is open, and every Work has a creator. Every Claim must name a present Work. Every `work` predecessor of a non-terminal Work must be present. `requests` must be unique and must hold at most `RETAINED_REQUESTS` IDs. Restore is strict about missing records that are read and permissive about extra terminal records: a checkpoint that keeps an unneeded terminal Work is valid. A grouped Dispatch is rejected, never split or truncated. Work `continuation` and observation `approved_by` are validated with the same rules as their operations. A Work's `steering` holds 1–`STEER_MESSAGES` closed `{comment_id, message}` entries with distinct `comment_id`s (`checkpoint_invalid`), each message validated like its `WorkSteer` operation. A Claim's `cancellation_message` is validated like its `ClaimCancellation` operation's `message`. Replay continues with the following lines; the checkpoint's own request ID joins `requests` and `commits` increases by one.
 
 ## 15. Conversion from version 3
 
@@ -396,6 +397,8 @@ The projector's principal is the account of its token (GraphQL `viewer.databaseI
 
 Where an Issue carries a native status, the projector SHOULD keep each task Issue it created in the status category of its Work: `planned` for `available`, `started` for `claimed`, `completed` for `completed`, and `not_planned` for `cancelled`. A status of the right category is left unchanged. Status writes are not recorded in the ledger.
 
+A task Issue the projector created lists each cancelled Claim of its Work with its reason, its worker run, and its `cancellation_message` when recorded.
+
 Comments carry `<!-- gh-aw-work-queue:<work_id>:<state> -->` markers and are not repeated when the marker is among the principal's recent comments. Closing the tracking Issue of `available` Work publishes `cancel_work` with `[WorkCancellation{reason:"tracker_closed"}]`; closing one of `claimed` Work publishes `release` with `[Release{reason:"operator"}, WorkCancellation{reason:"tracker_closed", claim_id}]`; terminal Work is unchanged. A comment on a tracking Issue by a writer publishes `tracker_link` with `[WorkSteer]` ([section 8.3](#83-steering)).
 
 ### 16.2 Project mode
@@ -418,6 +421,7 @@ A project-mode pool's task Issues carry a second label, `<label>:<pool>` (at mos
 | `RETAINED_REQUESTS` | 4096 | Request IDs a checkpoint keeps (the deduplication window) |
 | `STEER_MESSAGE_BYTES` | 1024 | Canonical bytes of one steering message |
 | `STEER_MESSAGES` | 8 | Steering messages per Work |
+| `CANCELLATION_MESSAGE_BYTES` | 1024 | Canonical bytes of one Claim cancellation message |
 
 These are protocol constants, not configuration. Publication makes at most 8 compare-and-swap attempts.
 

@@ -2963,6 +2963,13 @@ async function main(options = {}) {
             await assertClaimAuthorized({ type: "work_queue_effect_pass", claim_handle: handle }, { requireCompletion: !isStagedMode() });
           } catch (error) {
             if (error.suppressed) {
+              if (error.state === "failed") {
+                try {
+                  require("./finish_work_queue_claim.cjs").stageFailureNote(handle, scopedMessages);
+                } catch (noteError) {
+                  core.warning(`Claim ${handle}: failure note was not recorded: ${getErrorMessage(noteError)}`);
+                }
+              }
               core.info(`Claim ${handle}: ${scopedMessages.length} scoped output(s) suppressed (${error.state})`);
               return { success: true, suppressed: true, state: error.state };
             }

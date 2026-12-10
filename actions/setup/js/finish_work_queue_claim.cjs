@@ -2,9 +2,10 @@
 "use strict";
 // @safe-outputs-exempt SEC-005 — authorizeWorkerClaim enforces the compiled profile effect_scope for assertClaimAuthorized callers, rejecting foreign message and resource repositories with E004.
 const fs = require("fs");
+const path = require("path");
 const log = require("./work_queue_logging.cjs").createWorkQueueLogger("claims");
 
-const { canonicalBytes, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
+const { canonical, canonicalBytes, closed, identity, parseStrictJSON, queueError } = require("./work_queue_codec.cjs");
 const { EFFECTS_BYTES } = require("./work_queue_limits.cjs");
 const { normalizeAssignment, normalizeClaimScope } = require("./work_queue_claim_scope.cjs");
 const { policyAllowsWorker, readWorkQueuePolicyEnv } = require("./work_queue_policy.cjs");
@@ -16,7 +17,7 @@ const { effectsPath } = require("./work_queue_effect_client.cjs");
 const { readInboundWorkQueueAssignment } = require("./aw_context.cjs");
 const { isStagedMode } = require("./safe_output_helpers.cjs");
 const { getPromptPath, renderTemplateFromFile } = require("./messages_core.cjs");
-const { nodeId } = require("./work_queue_graph.cjs");
+const { CANCELLATION_MESSAGE_BYTES, nodeId, validateCancellationMessage } = require("./work_queue_graph.cjs");
 const {
   admissionInputs,
   admissionRequirement,
@@ -32,9 +33,94 @@ const {
 
 /** Max effects-file size read by the finish step (raw lines before the EFFECTS_BYTES Completion bound). */
 const MAX_EFFECTS_FILE_BYTES = 1024 * 1024;
+/** Failure notes staged by Process Safe Outputs for this job's finish step: one `{claim_handle, message}` line each. */
+const DEFAULT_FAILURE_NOTES_PATH = "/tmp/gh-aw/work-queue.failure-notes.jsonl";
+/** Claim-scoped output types that state why a worker did not complete its task, and the field holding the text. */
+/** @type {Record<string, string>} */
+const NOTE_FIELDS = { noop: "message", report_incomplete: "reason", report_missing_tool: "reason", report_missing_data: "reason" };
 
 function finishIntentPath() {
   return process.env.GH_AW_WORK_QUEUE_FINISH_INTENT || DEFAULT_FINISH_INTENT_PATH;
+}
+
+function failureNotesPath() {
+  return process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES || DEFAULT_FAILURE_NOTES_PATH;
+}
+
+/**
+ * The text as a valid cancellation message: whitespace runs collapsed, shortened with `…` to fit
+ * CANCELLATION_MESSAGE_BYTES; undefined when nothing valid remains.
+ * @param {string} text
+ * @returns {string | undefined}
+ */
+function cancellationMessage(text) {
+  try {
+    const flat = text.replace(/\s+/gu, " ").trim();
+    const chars = Array.from(flat);
+    let message = flat;
+    for (let end = Math.min(chars.length, CANCELLATION_MESSAGE_BYTES); canonicalBytes(message) > CANCELLATION_MESSAGE_BYTES; end--) message = `${chars.slice(0, end).join("").trimEnd()}…`;
+    return validateCancellationMessage(message);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The worker's stated reason among one Claim's scoped outputs: the text of the last
+ * noop / report_incomplete / report_missing_tool / report_missing_data item.
+ * @param {Array<Record<string, unknown>>} messages
+ * @returns {string | undefined}
+ */
+function failureNote(messages) {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const item = messages[index];
+    if (!Object.hasOwn(NOTE_FIELDS, String(item.type))) continue;
+    const value = item[NOTE_FIELDS[String(item.type)]];
+    if (typeof value !== "string") continue;
+    const message = cancellationMessage(value);
+    if (message !== undefined) return message;
+  }
+  return undefined;
+}
+
+/**
+ * Stage a failed Claim's stated reason for the finish step of this job.
+ * @param {string} handle
+ * @param {Array<Record<string, unknown>>} messages the Claim's scoped outputs
+ * @returns {boolean} whether a note was staged
+ */
+function stageFailureNote(handle, messages, filename = failureNotesPath()) {
+  const message = failureNote(messages);
+  if (message === undefined) return false;
+  fs.mkdirSync(path.dirname(filename), { recursive: true });
+  fs.appendFileSync(filename, canonical({ claim_handle: handle, message }) + "\n");
+  return true;
+}
+
+/**
+ * Staged failure notes by Claim handle; the later line for a handle wins. An invalid file records
+ * no reason and never fails the finish commit.
+ * @param {string} filename
+ * @param {any} coreApi
+ * @returns {Map<string, string>}
+ */
+function readFailureNotes(filename, coreApi) {
+  /** @type {Map<string, string>} */
+  const notes = new Map();
+  if (!fs.existsSync(filename)) return notes;
+  try {
+    for (const line of fs.readFileSync(filename, "utf8").split("\n")) {
+      if (!line.trim()) continue;
+      const entry = parseStrictJSON(line);
+      closed(entry, ["claim_handle", "message"], [], "failure note");
+      identity(entry.claim_handle, "claim_handle");
+      notes.set(entry.claim_handle, validateCancellationMessage(entry.message));
+    }
+    return notes;
+  } catch (error) {
+    coreApi?.warning?.(`Work queue failure notes are invalid; no reason is recorded: ${error instanceof Error ? error.message : String(error)}`);
+    return new Map();
+  }
 }
 
 /**
@@ -141,8 +227,8 @@ function boundedEffects(entries, handle, coreApi) {
 
 /**
  * Operations of one `finish` commit for the Dispatch's open Claim: Completion for a
- * `completed` intent, else ClaimCancellation{worker_failed} plus
- * WorkCancellation{attempts_exhausted} on the last attempt. With a routed
+ * `completed` intent, else ClaimCancellation{worker_failed} (carrying the Claim's staged
+ * failure note as `message`) plus WorkCancellation{attempts_exhausted} on the last attempt. With a routed
  * continuation, the Completion is followed immediately by at most one successor
  * Work; a request without a receipt fails the plan.
  * @param {any} state
@@ -151,13 +237,17 @@ function boundedEffects(entries, handle, coreApi) {
  * @param {Map<string, Array<unknown>>} effects bounded effects per handle
  * @param {import("./work_queue_policy.cjs").PolicyEnv | null} policy
  * @param {FinishContinuations} [continuations]
+ * @param {Map<string, string>} [notes] staged failure notes per handle
  */
-function finishOperations(state, dispatchId, intents, effects, policy, continuations = undefined) {
+function finishOperations(state, dispatchId, intents, effects, policy, continuations = undefined, notes = new Map()) {
   const dispatch = state.dispatches.get(dispatchId);
   if (!dispatch) throw queueError("dispatch_missing", "the assigned Dispatch is not in the ledger");
   const claim = openClaim(state, dispatch);
   if (!claim) return [];
-  if (intents.get(claim.handle) !== "completed") return [{ kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed" }, ...exhaustedCancellation(state, claim, policy)];
+  if (intents.get(claim.handle) !== "completed") {
+    const note = notes.get(claim.handle);
+    return [{ kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed", ...(note === undefined ? {} : { message: note }) }, ...exhaustedCancellation(state, claim, policy)];
+  }
   const completion = { kind: "Completion", work_id: claim.work_id, claim_id: claim.claim_id, dispatch_id: dispatchId, claim_handle: claim.handle, effects: effects.get(claim.handle) ?? [] };
   if (continuations?.entry === undefined) return [completion];
   const { config, entry, verify } = continuations;
@@ -267,6 +357,7 @@ async function main(options = {}) {
   const policy = options.policy ?? readWorkQueuePolicyEnv();
   const intents = finishIntentsOrFailed(options.finishIntentPath ?? finishIntentPath(), coreApi);
   const effects = new Map([...readClaimEffects(options.effectsPath ?? effectsPath())].map(([handle, entries]) => [handle, boundedEffects(entries, handle, coreApi)]));
+  const notes = readFailureNotes(options.failureNotesPath ?? failureNotesPath(), coreApi);
   /** @type {Awaited<ReturnType<typeof prepareContinuations>>} */
   let prepared = null;
   let published;
@@ -281,7 +372,7 @@ async function main(options = {}) {
       ...(branch === undefined ? {} : { branch }),
       kind: "finish",
       parameters: { dispatch_id: dispatchId },
-      operationsFor: state => finishOperations(state, dispatchId, intents, effects, policy, continuations),
+      operationsFor: state => finishOperations(state, dispatchId, intents, effects, policy, continuations, notes),
     });
   } catch (error) {
     recordAdmissionOutcomes(prepared, "skipped", coreApi);
@@ -321,4 +412,4 @@ async function main(options = {}) {
   };
 }
 
-module.exports = { authorizeWorkerClaim, finishOperations, main, readClaimEffects };
+module.exports = { authorizeWorkerClaim, failureNote, finishOperations, main, readClaimEffects, stageFailureNote };

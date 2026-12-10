@@ -222,6 +222,28 @@ describe("real immutable Claim routing", () => {
     expect(global.core.setFailed).not.toHaveBeenCalled();
   });
 
+  it("stages a failed Claim's noop message for the finish step", async () => {
+    const queue = workerQueue();
+    process.env.GH_AW_WORK_QUEUE_ENABLED = "true";
+    process.env.GH_AW_WORK_QUEUE_ROLE = "worker";
+    process.env.GH_AW_WORK_QUEUE_POLICY = JSON.stringify(workerPolicy());
+    process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(root, "noted-snapshot.json");
+    process.env.GH_AW_WORK_QUEUE_FINISH_INTENT = path.join(root, "noted-finish.jsonl");
+    process.env.GH_AW_WORK_QUEUE_EFFECTS = path.join(root, "noted-effects.jsonl");
+    process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES = path.join(root, "failure-notes.jsonl");
+    fs.rmSync(process.env.GH_AW_WORK_QUEUE_FINISH_INTENT, { force: true });
+    fs.rmSync(process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES, { force: true });
+    fs.writeFileSync(process.env.GH_AW_WORK_QUEUE_SNAPSHOT, JSON.stringify({ version: 5, sha: "head", transactionLog: "", origin: { role: "worker", repository: "owner/repo" }, role: "worker", worker: queue.assignment }));
+    process.env.GH_AW_SAFE_OUTPUTS_HANDLER_CONFIG = JSON.stringify({ create_issue: { max: 1, footer: false } });
+    global.context = { ...queue.context, eventName: "workflow_dispatch" };
+    global.github.rest.repos = { get: vi.fn(async () => ({ data: { full_name: "owner/repo", id: 7 } })) };
+    writeOutput([{ type: "noop", claim_handle: "h1", message: "Alert details were unavailable" }]);
+
+    const result = await manager.main({ queueClient: queue.githubClient });
+    expect(result.settlements[0]).toMatchObject({ success: true, suppressed: true, state: "failed" });
+    expect(fs.readFileSync(process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES, "utf8")).toBe('{"claim_handle":"h1","message":"Alert details were unavailable"}\n');
+  });
+
   it.each([
     ["worker", { ...workerPolicy(), workers: ["other"] }],
     ["pool", { ...workerPolicy(), pools: { reports: workerPolicy().pools.default } }],
