@@ -268,9 +268,12 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	if model := data.SafeOutputs.ThreatDetection.Model; model != "" {
 		detectionAuthData.Model = model
 	}
-	brokeredInference := usesTokenBrokerInference(detectionAuthData)
-	steps = append(steps, c.buildTokenBrokerInvalidationStep(detectionAuthData)...)
-	copilotRequestsEnabled := hasCopilotRequestsWritePermission(data) && !brokeredInference
+	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
+	brokeredInference := engineEnabled && usesTokenBrokerInference(detectionAuthData)
+	if engineEnabled {
+		steps = append(steps, c.buildTokenBrokerInvalidationStep(detectionAuthData)...)
+	}
+	copilotRequestsEnabled := engineEnabled && hasCopilotRequestsWritePermission(data) && !brokeredInference
 	perms := NewPermissionsContentsRead()
 	if copilotRequestsEnabled {
 		perms.Set(PermissionCopilotRequests, PermissionWrite)
@@ -278,10 +281,8 @@ func (c *Compiler) buildDetectionJob(data *WorkflowData) (*Job, error) { //nolin
 	if brokeredInference {
 		perms.Set(PermissionIdToken, PermissionWrite)
 	}
-	// A custom-steps-only detector does not execute the selected connector profile,
-	// even though detectionAuthData contains the inherited engine configuration.
-	connectorEngineDisabled := data.SafeOutputs.ThreatDetection.EngineDisabled && usesConnectorInferenceOIDC(data)
-	if !connectorEngineDisabled && detectionAuthData.EngineConfig != nil &&
+	// Custom steps do not need engine-derived token-minting permission.
+	if engineEnabled && detectionAuthData.EngineConfig != nil &&
 		detectionAuthData.EngineConfig.Auth != nil &&
 		detectionAuthData.EngineConfig.Auth.Type == "github-oidc" {
 		if !awfSupportsExcludeEnv(getFirewallConfig(detectionAuthData)) {

@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 
@@ -24,6 +25,9 @@ func (c *Compiler) validateBundledDetectionEngine(data *WorkflowData) error {
 	}
 	config := resolveExternalDetectorEngineConfig(data, id)
 	if id == "agy" {
+		if config.Command != "" {
+			return errors.New("bundled agy detection does not yet support engine.command; use the verified default installation or select an explicit copilot, claude, or codex detector")
+		}
 		if err := validateAgyEngineConfig(config); err != nil {
 			return fmt.Errorf("safe-outputs.threat-detection: %w", err)
 		}

@@ -2,7 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-function prepareGoogleDetector(engine, env, workspace) {
+function prepareGoogleDetector(engine, env, workspace, artifactsDir, sink) {
   const home = fs.mkdtempSync(path.join(workspace, "home-"));
   env.HOME = home;
   env.GEMINI_CLI_HOME = home;
@@ -12,12 +12,16 @@ function prepareGoogleDetector(engine, env, workspace) {
   if (engine === "gemini") {
     const config = JSON.parse(env.GH_AW_GEMINI_BASE_CONFIG || "{}");
     config.mcpServers = {};
-    config.context = { ...config.context, fileName: [] };
+    // The working directory is already a root. Only expose the resolved input
+    // and candidate directories; the reporting shim lives outside these roots.
+    config.context = { ...config.context, fileName: [], includeDirectories: [...new Set([artifactsDir, sink && path.dirname(sink)].filter(Boolean))] };
     const directory = path.join(workspace, ".gemini");
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(directory, "settings.json"), JSON.stringify(config), { mode: 0o600, flag: "wx" });
     // The compiler excludes the real key; authentication belongs to AWF.
     env.GEMINI_API_KEY = "awf-proxy";
+    if (!env.GH_AW_GEMINI_PROXY_URL) throw new Error("Gemini detection requires the compiled AWF proxy URL");
+    env.GEMINI_API_BASE_URL = env.GH_AW_GEMINI_PROXY_URL;
   }
 }
 

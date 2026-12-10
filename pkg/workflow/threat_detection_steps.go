@@ -27,6 +27,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	// Comment separator
 	steps = append(steps, "      # --- Threat Detection ---\n")
 	usingExternalDetector := isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data)
+	engineEnabled := !data.SafeOutputs.ThreatDetection.EngineDisabled
 	if usingExternalDetector {
 		steps = append(steps, buildResetDetectionResultsStep(data)...)
 	}
@@ -47,7 +48,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	// to avoid duplicate step names in the detection job.
 	// For the external detector path (gh-aw-detection: true), MCP setup is not called for
 	// the detection job, so the download step must be emitted here unconditionally.
-	if c.getThreatDetectionEngineID(data) != "codex" || usingExternalDetector {
+	if engineEnabled && (c.getThreatDetectionEngineID(data) != "codex" || usingExternalDetector) {
 		steps = append(steps, c.buildPullAWFContainersStep(data)...)
 	}
 
@@ -55,7 +56,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	steps = append(steps, c.buildDetectionGuardStep()...)
 
 	// Step 3: Clear MCP configuration files so the detection engine runs without MCP servers
-	steps = append(steps, c.buildClearMCPConfigStep()...)
+	if engineEnabled {
+		steps = append(steps, c.buildClearMCPConfigStep()...)
+	}
 
 	// Step 4: Prepare files - copies agent output files to expected paths
 	steps = append(steps, c.buildPrepareDetectionFilesStep(data)...)
@@ -68,7 +71,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		steps = append(steps, c.buildCustomThreatDetectionSteps(data.SafeOutputs.ThreatDetection.Steps)...)
 	}
 
-	if usingExternalDetector {
+	if usingExternalDetector && engineEnabled {
 		// External detector path (features: gh-aw-detection: true)
 
 		// Step 7: Install AWF binary (required for the detection AWF invocation)
@@ -90,7 +93,7 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		} else {
 			steps = append(steps, buildCollectArcDindDetectionResultsStep(data)...)
 		}
-	} else {
+	} else if engineEnabled {
 		// The legacy inline engine consumes a host-generated prompt.
 		steps = append(steps, c.buildThreatDetectionAnalysisStep(data)...)
 

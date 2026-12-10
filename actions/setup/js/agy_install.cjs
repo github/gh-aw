@@ -47,7 +47,9 @@ function installAgy(command, version, root) {
     fail(spawnSync("tar", ["-xzf", archive, "-C", root, "--", "antigravity"], { stdio: ["ignore", "ignore", "inherit"], timeout: 60000 }), "Agy extraction");
     binary = path.join(root, "antigravity");
   }
-  const verification = spawnSync(binary, ["--version"], { encoding: "utf8", timeout: 10000 });
+  // Verification can run on the host before AWF removes engine credentials.
+  // Do not expose the invoking step's secrets or loader options to the binary.
+  const verification = spawnSync(binary, ["--version"], { encoding: "utf8", timeout: 10000, env: { PATH: process.env.PATH || "", HOME: root, TMPDIR: root } });
   fail(verification, "Agy version verification");
   if (verification.stdout.trim() !== version) throw new Error("Agy executable does not match engine.version");
   return binary;

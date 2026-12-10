@@ -19,12 +19,12 @@ This contract applies when `features.gh-aw-detection` is enabled (the default). 
 
 1. Without `safe-outputs.threat-detection.engine`, the compiler MUST select the main agent's engine. It MUST NOT substitute a different engine based on provider or an imported definition's `detection-engine` field.
 2. A workflow-level engine override MUST select that exact supported engine. An engine object without an ID retains the main engine. `engine: false` disables AI detection; custom detection steps can still run.
-3. Copilot, Claude, Codex, Pi, Gemini, and Agy MUST support same-engine bundled detection. Gemini remains deprecated; Agy retains its experimental, Linux x64, verified-version restrictions.
+3. Copilot, Claude, Codex, Pi, Gemini, and Agy MUST support same-engine bundled detection. Gemini remains deprecated; Agy retains its experimental, Linux x64, verified-version restrictions. Bundled Agy detection MUST reject `engine.command` until custom executables can be staged and verified.
 4. Cross-engine replacements are supported for Copilot, Claude, Codex, and compatible imported harnesses. Pi, Gemini, or Agy selected for a different main engine MUST fail compilation. Adding a replacement combination requires explicit capability validation and tests.
 5. Unknown engines and incomplete imported capabilities MUST fail compilation, with the selected engine and a corrective configuration named in the error. A warning followed by fallback is not conforming.
-6. Disabled AI detection MUST NOT require detector capabilities or credentials.
+6. Disabled AI detection MUST NOT require detector capabilities or credentials, install the detector, replay engine prerequisites, or grant engine-derived OIDC permissions. Independent observability requirements still apply.
 
-Same-engine detection inherits provider environment, API target, model aliases, and applicable authentication configuration. Cross-engine execution MUST NOT inherit unrelated provider secrets, environment, or custom aliases. Existing detection-specific settings take precedence. Pi preserves provider-facing model metadata and context-window settings while resetting task/session settings.
+Same-engine detection inherits provider environment, API target, model aliases, and applicable authentication configuration. Cross-engine execution MUST NOT inherit unrelated provider secrets, environment, or custom aliases. Same-engine partial overrides inherit omitted provider/runtime fields; explicitly authored values, including `false`, take precedence. Pi preserves provider-facing model metadata and context-window settings while resetting task/session settings.
 
 ## Imported engine contract
 

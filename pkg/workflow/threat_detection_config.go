@@ -27,6 +27,9 @@ type ThreatDetectionConfig struct {
 	ReportAsIssue       *bool         `yaml:"report-as-issue,omitempty"`   // When true (default), detection warnings/failures create/update the "[aw] Detection Runs" tracking issue
 	EnabledExpr         *string       `yaml:"-"`                           // Expression form of the enabled flag, e.g. "${{ inputs.enable-threat-detection }}"
 	ContinueOnErrorExpr *string       `yaml:"-"`                           // Expression form of continue-on-error, e.g. "${{ inputs.coe }}"
+
+	// Authored override keys distinguish omitted settings from explicit false/empty values.
+	engineFields map[string]any
 }
 
 // IsContinueOnError reports whether detection failures should produce warnings instead of errors.
@@ -267,6 +270,7 @@ func (c *Compiler) parseThreatDetectionEngineField(configMap map[string]any, thr
 		// Handle string format
 		threatConfig.EngineConfig = &EngineConfig{ID: engineStr}
 	} else if engineObj, ok := engine.(map[string]any); ok {
+		threatConfig.engineFields = engineObj
 		threatLog.Print("Parsing threat detection engine configuration")
 		// Handle object format - use extractEngineConfig logic
 		_, engineConfig, model := c.ExtractEngineConfig(map[string]any{"engine": engineObj})

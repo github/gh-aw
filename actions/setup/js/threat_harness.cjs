@@ -53,7 +53,7 @@ function launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns) {
       if (direct) throw new Error("Gemini detection requires the shared shell harness");
       env.GH_AW_PROMPT = promptFile;
       if (model) env.GEMINI_MODEL = model;
-      args.push(`gemini --yolo --skip-trust --output-format stream-json --prompt "$(cat ${quote(promptFile)})"`);
+      args.push(`gemini --yolo --skip-trust --output-format stream-json --prompt 'Perform the threat assessment supplied on stdin.' < ${quote(promptFile)}`);
       return args;
     case "agy":
       if (direct) throw new Error("Agy detection requires its verified harness");
@@ -164,7 +164,6 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
       launch = { ...launch, cwd: workspace };
       env.GITHUB_WORKSPACE = workspace;
       env.GH_AW_ENGINE_CWD = workspace;
-      if (launch.convention !== "imported") prepareGoogleDetector(launch.convention, env, workspace);
     }
     if (launch.convention === "claude" && launch.mode !== "direct") {
       const settings = (env.GH_AW_CLAUDE_SETTINGS || "").trim();
@@ -196,6 +195,7 @@ async function runHarness({ launch, prompt, artifactsDir, sink, eligibility, max
     }
     const promptFile = path.join(dir, "prompt.txt");
     if (launch.mode !== "direct") fs.writeFileSync(promptFile, prompt, { mode: 0o600, flag: "wx" });
+    if (["gemini", "agy"].includes(launch.convention)) prepareGoogleDetector(launch.convention, env, workspace, artifactsDir, sink);
     const args = launchArgs(launch, env, promptFile, artifactsDir, sink, maxTurns);
     return await supervise({ launch, args, env, prompt, sink, timeoutMs, signal });
   } catch (error) {
