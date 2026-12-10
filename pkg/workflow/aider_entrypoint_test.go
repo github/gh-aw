@@ -21,6 +21,7 @@ func TestAiderEntrypointAcceptsOnlyShellConfirmations(t *testing.T) {
 	dir := t.TempDir()
 	packageDir := filepath.Join(dir, "aider")
 	require.NoError(t, os.Mkdir(packageDir, 0o700))
+	writeAiderTestOrjsonShim(t, dir)
 	require.NoError(t, os.WriteFile(filepath.Join(packageDir, "__init__.py"), nil, 0o600))
 	ioSource := `class InputOutput:
     def confirm_ask(self, question, default="y", subject=None, explicit_yes_required=False, group=None, allow_never=False):

@@ -195,11 +195,14 @@ func TestDeepCopyEngineDefinition_NestedFieldsAreIndependent(t *testing.T) {
 			Request: &RequestShape{Query: map[string]string{"q": "value"}, BodyInject: map[string]string{"body": "value"}},
 		},
 		Behaviors: &EngineBehaviorDefinition{
-			Manifest:     &EngineManifestDefinition{Files: []string{"file"}, PathPrefixes: []string{"prefix"}},
-			Network:      &EngineNetworkDefinition{Defaults: []string{"domain"}, ProviderDomains: map[string]string{"provider": "domain"}},
-			Installation: &EngineInstallationDefinition{Requirements: []EnginePythonRequirement{{Name: "package"}}},
-			ConfigFile:   &EngineConfigFileDefinition{Path: "config"},
-			MCP:          &EngineMCPDefinition{ConfigPath: "mcp"},
+			Manifest: &EngineManifestDefinition{Files: []string{"file"}, PathPrefixes: []string{"prefix"}},
+			Network:  &EngineNetworkDefinition{Defaults: []string{"domain"}, ProviderDomains: map[string]string{"provider": "domain"}},
+			Installation: &EngineInstallationDefinition{
+				Requirements:        []EnginePythonRequirement{{Name: "package"}},
+				ExcludeDependencies: []string{"orjson"},
+			},
+			ConfigFile: &EngineConfigFileDefinition{Path: "config"},
+			MCP:        &EngineMCPDefinition{ConfigPath: "mcp"},
 			Durable: &EngineDurableDefinition{
 				Files:        []string{"durable"},
 				Installation: []EngineInstallationDefinition{{Cooldown: &cooldown}},
@@ -219,6 +222,7 @@ func TestDeepCopyEngineDefinition_NestedFieldsAreIndependent(t *testing.T) {
 	dst.Behaviors.Network.Defaults[0] = "changed"
 	dst.Behaviors.Network.ProviderDomains["provider"] = "changed"
 	dst.Behaviors.Installation.Requirements[0].Name = "changed"
+	dst.Behaviors.Installation.ExcludeDependencies[0] = "changed"
 	dst.Behaviors.ConfigFile.Path = "changed"
 	dst.Behaviors.MCP.ConfigPath = "changed"
 	dst.Behaviors.Durable.Files[0] = "changed"
@@ -235,6 +239,7 @@ func TestDeepCopyEngineDefinition_NestedFieldsAreIndependent(t *testing.T) {
 	assert.Equal(t, []string{"domain"}, src.Behaviors.Network.Defaults)
 	assert.Equal(t, "domain", src.Behaviors.Network.ProviderDomains["provider"])
 	assert.Equal(t, "package", src.Behaviors.Installation.Requirements[0].Name)
+	assert.Equal(t, []string{"orjson"}, src.Behaviors.Installation.ExcludeDependencies)
 	assert.Equal(t, "config", src.Behaviors.ConfigFile.Path)
 	assert.Equal(t, "mcp", src.Behaviors.MCP.ConfigPath)
 	assert.Equal(t, []string{"durable"}, src.Behaviors.Durable.Files)

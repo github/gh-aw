@@ -2,6 +2,8 @@
 runtimes:
   python:
     version: "3.12"
+  uv:
+    version: "0.13.14"
 engine:
   id: aider
   detection-engine: copilot
@@ -27,8 +29,9 @@ engine:
       package-name: aider-chat
       step-name: Install Aider Python packages
       docs-url: https://aider.chat/docs/install.html
-      # Complete Linux x86-64 / CPython 3.12 wheel lock. Regenerate with
-      # pip download --only-binary=:all: and sha256sum.
+      # Use the patched fork and compatibility shim instead of Aider's orjson pin.
+      exclude-dependencies: [orjson]
+      # Linux x86-64 / CPython 3.12 wheel lock, excluding orjson.
       requirements:
         - name: aider-chat
           version: "0.86.2"
@@ -168,6 +171,12 @@ engine:
         - name: mdurl
           version: "0.1.2"
           sha256: 84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8
+        - name: meteorjson
+          version: "3.13.0"
+          sha256: 2cebda4463266ab9fa4cb7d6131412c4d3f3e99575a324b26e14648a8c7f196d
+        - name: meteorjson-orjson
+          version: "0.1.0"
+          sha256: a6fb3a285d6a8388b5aaf9de3ff721acedcb3b195a98c9767f4ede9998e6db40
         - name: mixpanel
           version: "5.0.0"
           sha256: 5c5fee75a304bd2940828a08a31f74fae7f02d5fe81914a851ed87e8884096ec
@@ -186,9 +195,6 @@ engine:
         - name: openai
           version: "2.20.0"
           sha256: 38d989c4b1075cd1f76abc68364059d822327cf1a932531d429795f4fc18be99
-        - name: orjson
-          version: "3.11.7"
-          sha256: e7745312efa9e11c17fbd3cb3097262d079da26930ae9ae7ba28fb738367cbad
         - name: oslex
           version: "0.1.3"
           sha256: 71acb8a1d42ed78ddd213a1d3a628bbf837f758bd2999c91df7ce57972466bdf
@@ -381,6 +387,9 @@ engine:
           from uuid import uuid4
 
           sys.path.insert(0, os.environ["GH_AW_PYTHON_PACKAGES"])
+          # Direct sys.path insertion does not process .pth files.
+          import _meteorjson_orjson
+          _meteorjson_orjson.install()
           from aider import main as aider_main
           from aider.coders import base_coder
           from aider.io import InputOutput

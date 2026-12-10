@@ -80,6 +80,17 @@ func (c *Compiler) validateEngineVersion(workflowData *WorkflowData) error {
 	return nil
 }
 
+func (c *Compiler) validateEngineRuntimeRequirements(workflowData *WorkflowData) error {
+	if workflowData == nil {
+		return nil
+	}
+	definition := workflowData.engineDefinition
+	if definition == nil && workflowData.EngineConfig != nil && c.engineCatalog != nil {
+		definition = c.engineCatalog.Get(workflowData.EngineConfig.ID)
+	}
+	return validatePipInstallationRuntime(definition, workflowData)
+}
+
 // validateEngineMCPSessionTimeout validates optional engine.mcp.session-timeout configuration.
 // The value must be a valid Go duration string of at least 5m (no upper bound).
 func (c *Compiler) validateEngineMCPSessionTimeout(workflowData *WorkflowData) error {
