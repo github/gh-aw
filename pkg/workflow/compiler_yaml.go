@@ -165,7 +165,7 @@ func (c *Compiler) buildJobsAndValidate(data *WorkflowData, markdownPath string)
 		return err
 	}
 
-	c.finalizeRoutingLearningMaxRunTime(data)
+	c.finalizeAdaptiveRoutingMaxRunTime(data)
 
 	// Validate no duplicate steps within jobs (compiler bug detection)
 	if err := c.jobManager.ValidateDuplicateSteps(); err != nil {
@@ -260,6 +260,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	var frontmatterHash string
 	var routingFrontmatterHash string
 	var bodyHash string
+	adaptiveActive := !c.dryRun && adaptiveRoutingActive(data)
 	if markdownPath != "" {
 		baseDir := filepath.Dir(markdownPath)
 		cache := c.getSharedImportCache()
@@ -291,7 +292,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 		frontmatterHash = hash
 		compilerYamlLog.Printf("Computed frontmatter hash: %s", hash)
 
-		if data.RoutingLearningMode != "" {
+		if adaptiveActive {
 			frontmatter, body := data.FrontmatterYAML, data.RawMarkdown
 			if body == "" {
 				content, err := parser.DefaultFileReader(markdownPath)
@@ -332,7 +333,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 			},
 		)
 		if bErr != nil {
-			if c.routingLearningActive(data) {
+			if adaptiveActive {
 				return "", nil, nil, fmt.Errorf("computing workflow body hash %q for routing generation: %w", markdownPath, bErr)
 			}
 			compilerYamlLog.Printf("Warning: could not compute body hash for %q: %v", markdownPath, bErr)
@@ -347,8 +348,8 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	data.FrontmatterHash = frontmatterHash
 	data.RoutingFrontmatterHash = routingFrontmatterHash
 	data.BodyHash = bodyHash
-	if c.routingLearningActive(data) && routingGenerationHash(data) == "" {
-		return "", nil, nil, errors.New("model-routing.learning requires the workflow's frontmatter and body hashes, which identify its definition")
+	if adaptiveActive && routingGenerationHash(data) == "" {
+		return "", nil, nil, errors.New("model-routing.adaptive requires the workflow's frontmatter and body hashes, which identify its definition")
 	}
 	data.generatedActionRefs = make(map[string]struct{})
 	sourceData := data

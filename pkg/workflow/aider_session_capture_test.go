@@ -27,6 +27,7 @@ func runAiderSessionCaptureWithMessage(t *testing.T, scenario string, providerMe
 	packageDir := filepath.Join(dir, "aider")
 	codersDir := filepath.Join(packageDir, "coders")
 	require.NoError(t, os.MkdirAll(codersDir, 0o700))
+	writeAiderTestOrjsonShim(t, dir)
 	for _, path := range []string{filepath.Join(packageDir, "__init__.py"), filepath.Join(codersDir, "__init__.py")} {
 		require.NoError(t, os.WriteFile(path, nil, 0o600))
 	}

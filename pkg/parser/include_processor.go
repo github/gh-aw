@@ -240,7 +240,7 @@ func parseAndValidateIncludedFrontmatter(filePath string, content []byte) (*Fron
 	if err != nil {
 		return nil, nil, false, false, fmt.Errorf("failed to extract frontmatter from included file %s: %w", filePath, err)
 	}
-	if err := validateRemovedModelRoutingCostSpeed(result.Frontmatter); err != nil {
+	if err := validateRemovedModelRoutingFields(result.Frontmatter); err != nil {
 		return nil, nil, false, false, fmt.Errorf("invalid frontmatter in included file %s: %w", filePath, err)
 	}
 

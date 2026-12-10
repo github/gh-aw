@@ -29,8 +29,9 @@ func TestImportedDetectorSetupJob(t *testing.T) {
 	const id = "setup-test"
 	c := NewCompiler()
 	def := &EngineDefinition{ID: id, DetectionEngine: id, Version: "3.2.1", Behaviors: &EngineBehaviorDefinition{
-		Execution:     &EngineExecutionDefinition{CommandName: "python3", StepName: "Execute test", ModelEnvVarName: "MODEL"},
-		HarnessScript: "/*\nid: agentic_execution\nenv:\n  GH_AW_ENGINE_VERSION: setup-decoy\n*/",
+		SecretStrategy: behaviorSecretStrategyUniversalLLMConsumer,
+		Execution:      &EngineExecutionDefinition{CommandName: "python3", StepName: "Execute test", ModelEnvVarName: "MODEL"},
+		HarnessScript:  "/*\nid: agentic_execution\nenv:\n  GH_AW_ENGINE_VERSION: setup-decoy\n*/",
 	}}
 	engine, err := NewBehaviorDefinedEngine(def)
 	require.NoError(t, err)

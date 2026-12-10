@@ -359,6 +359,10 @@ func TestEngineReleaseCooldownDetection(t *testing.T) {
 		body, _ := json.Marshal(map[string]any{"name": "@earendil-works/pi-coding-agent", "time": map[string]string{string(constants.DefaultPiVersion): "2020-01-01T00:00:00Z"}})
 		return engineReleaseResponse(string(body), 200), nil
 	})}
+	// Same-engine detection uses the already-old Pi release.
+	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
+	// Explicit replacement must still enforce its own release age.
+	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", Cooldown: &days}
 	require.ErrorContains(t, c.validateEngineReleaseCooldowns(data, "workflow.md"), "safe-outputs.threat-detection")
 	zero := 0
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", Cooldown: &zero}

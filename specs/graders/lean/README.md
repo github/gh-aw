@@ -37,6 +37,8 @@ GH_AW_GRADER_LEAN_BIN="$(command -v lean)" \
 
 Set `GH_AW_GRADER_LEAN_BIN` to the absolute path to the Lean executable. Without
 it, the ordinary Go test still compares JavaScript and Go, but does not invoke
-Lean. CI sets the path explicitly and requires all three implementations to agree
-on the modeled fixtures. CI also compiles the model with warnings treated as
-errors and checks each equivalence theorem for unapproved axioms.
+Lean. The `verify` job in `.github/workflows/clean.yml` sets the path explicitly
+and runs this command, compiles the model with warnings treated as errors, and
+checks each equivalence theorem for unapproved axioms. The `verify` job in
+`.github/workflows/lean-outcomes.yml` checks the separate outcomes model; it does
+not run the grader checks.

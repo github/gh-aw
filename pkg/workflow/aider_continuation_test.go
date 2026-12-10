@@ -18,6 +18,7 @@ func TestAiderEntrypointContinuesAfterShellResults(t *testing.T) {
 	packageDir := filepath.Join(dir, "aider")
 	codersDir := filepath.Join(packageDir, "coders")
 	require.NoError(t, os.MkdirAll(codersDir, 0o700))
+	writeAiderTestOrjsonShim(t, dir)
 	for _, name := range []string{"__init__.py", "coders/__init__.py"} {
 		require.NoError(t, os.WriteFile(filepath.Join(packageDir, name), nil, 0o600))
 	}

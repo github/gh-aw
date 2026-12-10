@@ -20,7 +20,7 @@ permissions:
 tracker-id: claude-code-user-docs-review
 model: router/economy
 model-routing:
-  learning: observe
+  adaptive: true
 engine:
   id: claude
   model-provider: github

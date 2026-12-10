@@ -1,5 +1,5 @@
-# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"2acb2c058b1bc451a4ef2b8c965c56fe27ed9b7d370d8a05fedfbc0b76c961f2","body_hash":"cbb90b787ff1a15b7d03fa1ff7cb0918f10537a4544d7302ca459fdd680e93f2","strict":true,"agent_id":"langgraph","agent_model":"copilot/claude-haiku-5.5","engine_versions":{"langgraph":"1.2.23"}}
-# gh-aw-manifest: {"version":1,"secrets":["GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GH_AW_OTEL_GRAFANA_AUTHORIZATION","GH_AW_OTEL_GRAFANA_ENDPOINT","GH_AW_OTEL_SENTRY_AUTHORIZATION","GH_AW_OTEL_SENTRY_ENDPOINT","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-go","sha":"b7ad1dad31e06c5925ef5d2fc7ad053ef454303e","version":"v7.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/setup-python","sha":"6d4fd22b20465ccc0f7354476588e8df7c9ca0e0","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.24","digest":"sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.24@sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24","digest":"sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24@sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a"},{"image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24","digest":"sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1","pinned_image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24@sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.24","digest":"sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.24@sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.18","digest":"sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.18@sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"}],"mcp_servers":[{"name":"safeoutputs","tools":["create_issue","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
+# gh-aw-metadata: {"schema_version":"v4","frontmatter_hash":"c71584251d3d3c6deee7e330944d618ccc1ade7b19a3caa86583999f961a9361","body_hash":"28312498bed9db8422d4d7ef36da89490f1dc63ffdc401d7801335bd87574f66","strict":true,"agent_id":"langgraph","agent_model":"copilot/claude-haiku-5.5","engine_versions":{"langgraph":"1.2.23"}}
+# gh-aw-manifest: {"version":1,"secrets":["GH_AW_GITHUB_MCP_SERVER_TOKEN","GH_AW_GITHUB_TOKEN","GH_AW_OTEL_GRAFANA_AUTHORIZATION","GH_AW_OTEL_GRAFANA_ENDPOINT","GH_AW_OTEL_SENTRY_AUTHORIZATION","GH_AW_OTEL_SENTRY_ENDPOINT","GITHUB_TOKEN"],"actions":[{"repo":"actions/checkout","sha":"3d3c42e5aac5ba805825da76410c181273ba90b1","version":"v7.0.1"},{"repo":"actions/download-artifact","sha":"9000827ccba6bdab643e8b6fd33ac0654aef8333","version":"v8.0.2"},{"repo":"actions/github-script","sha":"3a2844b7e9c422d3c10d287c895573f7108da1b3","version":"v9.0.0"},{"repo":"actions/setup-go","sha":"b7ad1dad31e06c5925ef5d2fc7ad053ef454303e","version":"v7.0.0"},{"repo":"actions/setup-node","sha":"8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce","version":"v7.2.0"},{"repo":"actions/setup-python","sha":"6d4fd22b20465ccc0f7354476588e8df7c9ca0e0","version":"v7.1.0"},{"repo":"actions/upload-artifact","sha":"cf430e030ddbb5b0abf93d22962f4752f3646cd9","version":"v7.0.2"},{"repo":"astral-sh/setup-uv","sha":"2a39bcff78b189a5800d31cfcf0205c7a3e8381e","version":"v10.4.1"}],"containers":[{"image":"ghcr.io/github/gh-aw-firewall/agent:0.29.24","digest":"sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035","pinned_image":"ghcr.io/github/gh-aw-firewall/agent:0.29.24@sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035"},{"image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24","digest":"sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a","pinned_image":"ghcr.io/github/gh-aw-firewall/api-proxy:0.29.24@sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a"},{"image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24","digest":"sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1","pinned_image":"ghcr.io/github/gh-aw-firewall/cli-proxy:0.29.24@sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1"},{"image":"ghcr.io/github/gh-aw-firewall/squid:0.29.24","digest":"sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac","pinned_image":"ghcr.io/github/gh-aw-firewall/squid:0.29.24@sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac"},{"image":"ghcr.io/github/gh-aw-mcpg:v0.5.18","digest":"sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b","pinned_image":"ghcr.io/github/gh-aw-mcpg:v0.5.18@sha256:1a3fc6f8813c7e4bb08709125b3255affb0b0d38958e1c99507396d01936f00b"},{"image":"ghcr.io/github/gh-aw-node","digest":"sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f","pinned_image":"ghcr.io/github/gh-aw-node@sha256:1ee08ba84b321ff231ca905b73e6e7da8f5fd177bcc6433a56631fce2b5a0f2f"},{"image":"ghcr.io/github/github-mcp-server:v2.3.0","digest":"sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6","pinned_image":"ghcr.io/github/github-mcp-server:v2.3.0@sha256:f8ee4dedc7d5c8cb32854ab91cc92a31c55a8a5510708cf8742e9f9427588ca6"}],"mcp_servers":[{"name":"safeoutputs","tools":["create_issue","noop","report_incomplete","report_missing_data","report_missing_tool"]}],"threat_detection":{"mode":"enabled"},"admission":true,"agent_metadata":{"4943cffeebb6706aa8bc":{"name":"Squad","tools":["*"]},"9ea639558df913e650e4":{"name":"technical-doc-writer"},"a17c6c62ffcd7401f40f":{"name":"adr-writer"},"ad6ff0fe9219fbfa5ccc":{"name":"grumpy-reviewer","tools":["read","search"]},"e0c35a96dedfb29cb9b1":{"name":"w3c-specification-writer"}}}
 # This file was automatically generated by gh-aw. DO NOT EDIT. To debug this workflow, load the skill at https://github.com/github/gh-aw/blob/main/debug.md
 #
 #    ___                   _   _
@@ -48,6 +48,7 @@
 #   - actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
 #   - actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
 #   - actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+#   - astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
 #
 # Container images used:
 #   - ghcr.io/github/gh-aw-firewall/agent:0.29.24@sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035
@@ -157,7 +158,7 @@ jobs:
           GH_AW_DEFAULT_ADMISSION_URL: ${{ vars.GH_AW_DEFAULT_ADMISSION_URL }}
           GH_AW_DEFAULT_ADMISSION_AUDIENCE: ${{ vars.GH_AW_DEFAULT_ADMISSION_AUDIENCE }}
           GH_AW_DEFAULT_ADMISSION_ON_OUTAGE: ${{ vars.GH_AW_DEFAULT_ADMISSION_ON_OUTAGE }}
-          GH_AW_ADMISSION_WORKFLOW_HASH: "2acb2c058b1bc451a4ef2b8c965c56fe27ed9b7d370d8a05fedfbc0b76c961f2:cbb90b787ff1a15b7d03fa1ff7cb0918f10537a4544d7302ca459fdd680e93f2"
+          GH_AW_ADMISSION_WORKFLOW_HASH: "c71584251d3d3c6deee7e330944d618ccc1ade7b19a3caa86583999f961a9361:28312498bed9db8422d4d7ef36da89490f1dc63ffdc401d7801335bd87574f66"
           GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
@@ -607,6 +608,12 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+      - name: Setup uv
+        # zizmor: ignore[github_action_from_unverified_creator_used]
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: '0.13.14'
+          enable-cache: false
       - name: Create gh-aw temp directory
         run: bash "${RUNNER_TEMP}/gh-aw/actions/create_gh_aw_tmp_dir.sh"
       - name: Configure gh CLI for GitHub Enterprise
@@ -717,9 +724,10 @@ jobs:
             langgraph_prebuilt==1.1.3 --hash=sha256:7b55eb1c2004348b73b9af9e2f81e5f3eda47dcf13d885ccb4195538426c55ce
             langgraph_sdk==0.4.14 --hash=sha256:d47a6755890ae537aa80613a3138680ac77f5d256a2d3953af95a96328e6964d
             langsmith==0.15.0 --hash=sha256:d6f7aa67e4c984ce7c7b6a1bdb7fc50ce3caaca032b42805f0f6a2d6458f42be
+            meteorjson==3.13.0 --hash=sha256:2cebda4463266ab9fa4cb7d6131412c4d3f3e99575a324b26e14648a8c7f196d
+            meteorjson-orjson==0.1.0 --hash=sha256:a6fb3a285d6a8388b5aaf9de3ff721acedcb3b195a98c9767f4ede9998e6db40
             openai==3.55.1 --hash=sha256:9136b1a760401aa150d084b0a673a4eca5b434917f3afe0378321cf544d5bdc2
             opentelemetry_api==1.45.2 --hash=sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34
-            orjson==3.13.0 --hash=sha256:bceadfd314bd238f584fc229a4bbaf0e573597e7a026dec5429fbf29fd66c641
             ormsgpack==1.13.1 --hash=sha256:f817950f3c268af028bcd764a7d9c7c9743f358d00f34ea0962a9dbfee3b3889
             packaging==26.3 --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
             pydantic==2.14.4 --hash=sha256:653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc
@@ -739,6 +747,8 @@ jobs:
             websockets==17.4 --hash=sha256:9ae1429ee9e52b139167ed0169757806a27ed7307e942e8c62037a9184e9843b
             xxhash==4.1.0 --hash=sha256:34b86625dc36b54403b525e1d7b74a64343d9b65cee6e94872c6bd70722267ac
             zstandard==0.25.0 --hash=sha256:5a56ba0db2d244117ed744dfa8f6f5b366e14148e00de44723413b2f3938a902
+          GH_AW_PYTHON_EXCLUDES: |
+            orjson
           GH_AW_PYTHON_VERSION_CHECK: |
             import os
             import re
@@ -757,7 +767,10 @@ jobs:
           rm -rf /tmp/gh-aw/agent/langgraph-python
           mkdir -p /tmp/gh-aw/agent/langgraph-python/site-packages
           printf '%s' "$GH_AW_PYTHON_REQUIREMENTS" > /tmp/gh-aw/agent/langgraph-python/requirements.txt
-          python3 -I -m pip install --quiet --isolated --disable-pip-version-check --no-input --no-cache-dir \
+          printf '%s' "$GH_AW_PYTHON_EXCLUDES" > /tmp/gh-aw/agent/langgraph-python/excludes.txt
+          cd "$RUNNER_TEMP"
+          uv --no-config --no-cache --no-progress pip install --no-python-downloads --python "$(command -v python3)" \
+            --excludes /tmp/gh-aw/agent/langgraph-python/excludes.txt \
             --only-binary=:all: --require-hashes \
             --target "$GH_AW_PYTHON_PACKAGES" --requirement /tmp/gh-aw/agent/langgraph-python/requirements.txt
           python3 -I -c "$GH_AW_PYTHON_VERSION_CHECK"
@@ -1313,6 +1326,9 @@ jobs:
           from pathlib import Path
 
           sys.path.insert(0, os.environ["GH_AW_PYTHON_PACKAGES"])
+          # Direct sys.path insertion does not process .pth files.
+          import _meteorjson_orjson
+          _meteorjson_orjson.install()
           assert version("langgraph") == os.environ["GH_AW_ENGINE_VERSION"]
 
           from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage, messages_to_dict
@@ -2195,7 +2211,7 @@ jobs:
           GH_AW_DEFAULT_ADMISSION_URL: ${{ vars.GH_AW_DEFAULT_ADMISSION_URL }}
           GH_AW_DEFAULT_ADMISSION_AUDIENCE: ${{ vars.GH_AW_DEFAULT_ADMISSION_AUDIENCE }}
           GH_AW_DEFAULT_ADMISSION_ON_OUTAGE: ${{ vars.GH_AW_DEFAULT_ADMISSION_ON_OUTAGE }}
-          GH_AW_ADMISSION_WORKFLOW_HASH: "2acb2c058b1bc451a4ef2b8c965c56fe27ed9b7d370d8a05fedfbc0b76c961f2:cbb90b787ff1a15b7d03fa1ff7cb0918f10537a4544d7302ca459fdd680e93f2"
+          GH_AW_ADMISSION_WORKFLOW_HASH: "c71584251d3d3c6deee7e330944d618ccc1ade7b19a3caa86583999f961a9361:28312498bed9db8422d4d7ef36da89490f1dc63ffdc401d7801335bd87574f66"
           GH_AW_INFO_WORKFLOW_ID: ${{ job.workflow_ref }}
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
@@ -2382,16 +2398,187 @@ jobs:
         id: detection_awf_install
         run: bash "${RUNNER_TEMP}/gh-aw/actions/install_awf_binary.sh" v0.29.24 --rootless
       - name: Setup Node.js
+        if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Install GitHub Copilot CLI
-        run: bash "${RUNNER_TEMP}/gh-aw/actions/install_copilot_cli.sh" 1.0.115 --checksums-sha256 ed34c70ab8194027aae48a728f80952fc10889bf4d81f21313b359acc8a8d034 --prefer-toolcache --cooldown-days 0
+      - name: Setup Python
+        if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install LangGraph Python packages
+        if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         env:
-          GH_HOST: github.com
-          GITHUB_TOKEN: ${{ github.token }}
-          GH_AW_COPILOT_MIN_VERSION: 1.0.35
+          GH_AW_PYTHON_PACKAGES: ${{ runner.temp }}/gh-aw/agent/langgraph-python/site-packages
+          GH_AW_PYTHON_PACKAGE: langgraph
+          GH_AW_PYTHON_PACKAGE_VERSION: "1.2.23"
+          GH_AW_PYTHON_REQUIREMENTS: |
+            annotated_types==0.8.0 --hash=sha256:f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0
+            anthropic==2.10.0 --hash=sha256:1b91b2b4aa2bab44db8712e8a9053454bcff6daa3e6f5f11d85dc38b37d0a2a3
+            anyio==4.16.0 --hash=sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026
+            certifi==2026.10.23 --hash=sha256:e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1
+            charset_normalizer==3.5.2 --hash=sha256:3d31298449090ab8d47b7b1b2a555ff73cac7ed438a08b7ac160980c7ebed649
+            distro==1.9.0 --hash=sha256:7bffd925d65168f85027d8da9af6bddab658135b840670a223589bc0c8ef02b2
+            docstring_parser==0.18.0 --hash=sha256:b3fcbed555c47d8479be0796ef7e19c2670d428d72e96da63f3a40122860374b
+            h11==0.16.0 --hash=sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86
+            httpcore==1.0.9 --hash=sha256:2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55
+            httpcore2==2.16.2 --hash=sha256:16051ae2a42f776007543f32de9349a317b23d2cbb4e1456b4bac0e88b87419a
+            httpx==0.28.1 --hash=sha256:d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad
+            httpx2==2.16.2 --hash=sha256:f05c13aade4c45dbf1c9060647a1058f0acad62398fad96e741269edb33d46f5
+            idna==3.20 --hash=sha256:ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c
+            jiter==0.19.0 --hash=sha256:0956b5f58b804221dfb929c120e6d4032138fed20c1cc0ef683a2d1326255e46
+            jsonpatch==1.47 --hash=sha256:c9ba6de59c481bf2be05041514ecb0d97f994aa645c4e00831805dbe2281811a
+            jsonpointer==3.12 --hash=sha256:89f391335ee2719ae72149e1bf30a4d4c7c5d92f15a3f53faa8d20cc7c6c7f19
+            langchain_anthropic==1.7.11 --hash=sha256:1610011c7da9f30f04ef7f3118168acaf034afe9b2b0ceb76c73a9bbb25bc90b
+            langchain_core==1.8.3 --hash=sha256:4d2764d2ab4faf3fec9f17515f15c0d3485a6ef55f75c088f6929944225ff578
+            langchain_openai==1.8.3 --hash=sha256:e383c2c2f53ec2b4985fb90504f56005310df1d56a758387fe6459b7775fafbf
+            langchain_protocol==0.0.21 --hash=sha256:7f42f9eae7c08bb9d74850057da50b5483970a3df91b7a8a5aadec6a3dfa4d12
+            langgraph==1.2.23 --hash=sha256:148eb984aed7641248875634f9b06ec8965aa2582751483c186527eed38c2c06
+            langgraph_checkpoint==4.3.2 --hash=sha256:60e02eb2c2eefc4c22fb1549f1c90b85ce9617377604596c5f34fbd6af0bd6e9
+            langgraph_prebuilt==1.1.3 --hash=sha256:7b55eb1c2004348b73b9af9e2f81e5f3eda47dcf13d885ccb4195538426c55ce
+            langgraph_sdk==0.4.14 --hash=sha256:d47a6755890ae537aa80613a3138680ac77f5d256a2d3953af95a96328e6964d
+            langsmith==0.15.0 --hash=sha256:d6f7aa67e4c984ce7c7b6a1bdb7fc50ce3caaca032b42805f0f6a2d6458f42be
+            openai==3.55.1 --hash=sha256:9136b1a760401aa150d084b0a673a4eca5b434917f3afe0378321cf544d5bdc2
+            opentelemetry_api==1.45.2 --hash=sha256:2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34
+            orjson==3.13.0 --hash=sha256:bceadfd314bd238f584fc229a4bbaf0e573597e7a026dec5429fbf29fd66c641
+            ormsgpack==1.13.1 --hash=sha256:f817950f3c268af028bcd764a7d9c7c9743f358d00f34ea0962a9dbfee3b3889
+            packaging==26.3 --hash=sha256:d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c
+            pydantic==2.14.4 --hash=sha256:653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc
+            pydantic_core==2.50.5 --hash=sha256:470bbc2495367f60d3ca849a8039e4c164701d10637e7743f4427d92651bdb6d
+            pyyaml==6.0.3 --hash=sha256:ba1cc08a7ccde2d2ec775841541641e4548226580ab850948cbfda66a1befcdc
+            regex==2026.11.19 --hash=sha256:8a966a5afe94ed9fb06deeecd9e3e51c3a5ab7d920e13f8128338e3fcdfed2b0
+            requests==2.34.2 --hash=sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0
+            requests_toolbelt==1.0.0 --hash=sha256:cccfdd665f0a24fcf4726e690f65639d272bb0637b9b92dfd91a5568ccf6bd06
+            sniffio==1.3.1 --hash=sha256:2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2
+            tenacity==9.2.1 --hash=sha256:9e56f17539296baab7beabb08b92f6ee3d7be92d8be72d763360677c2ad6580e
+            tiktoken==0.14.0 --hash=sha256:7896eea257fe497a2b7134474d909156c6744ce8da35bce88011a960e008aa0d
+            truststore==0.10.5 --hash=sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c
+            typing_extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+            typing_inspection==0.4.5 --hash=sha256:bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39
+            urllib3==2.8.0 --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3
+            uuid_utils==0.19.0 --hash=sha256:b8060530a8fa27f11947489c79bc36e6ebb465b2d714945364dc397283309417
+            websockets==17.4 --hash=sha256:9ae1429ee9e52b139167ed0169757806a27ed7307e942e8c62037a9184e9843b
+            xxhash==4.1.0 --hash=sha256:34b86625dc36b54403b525e1d7b74a64343d9b65cee6e94872c6bd70722267ac
+            zstandard==0.25.0 --hash=sha256:5a56ba0db2d244117ed744dfa8f6f5b366e14148e00de44723413b2f3938a902
+          GH_AW_PYTHON_VERSION_CHECK: |
+            import os
+            import re
+            import sys
+            from importlib.metadata import distributions
+
+            normalize = lambda name: re.sub(r"[-_.]+", "-", name).lower()
+            name = os.environ["GH_AW_PYTHON_PACKAGE"]
+            expected = os.environ["GH_AW_PYTHON_PACKAGE_VERSION"]
+            found = [d.version for d in distributions(path=[os.environ["GH_AW_PYTHON_PACKAGES"]]) if normalize(d.metadata["Name"]) == normalize(name)]
+            if found != [expected]:
+                sys.exit(f"Installed {name} versions {found} do not match the required version {expected}; update the hash-locked requirements with engine.version")
+            print(f"Verified {name}=={expected}")
+        run: |
+          set -euo pipefail
+          rm -rf "${GH_AW_PYTHON_PACKAGES%/site-packages}"
+          mkdir -p "$GH_AW_PYTHON_PACKAGES"
+          printf '%s' "$GH_AW_PYTHON_REQUIREMENTS" > "${GH_AW_PYTHON_PACKAGES%/site-packages}"/requirements.txt
+          python3 -I -m pip install --quiet --isolated --disable-pip-version-check --no-input --no-cache-dir \
+            --only-binary=:all: --require-hashes \
+            --target "$GH_AW_PYTHON_PACKAGES" --requirement "${GH_AW_PYTHON_PACKAGES%/site-packages}"/requirements.txt
+          python3 -I -c "$GH_AW_PYTHON_VERSION_CHECK"
+      - name: Write LangGraph harness script
+        if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
+        run: |
+          mkdir -p "${RUNNER_TEMP}/gh-aw/actions"
+          cat <<'GHAW_HARNESS_SCRIPT_3c7b9f1a_EOF' > "${RUNNER_TEMP}/gh-aw/actions/langgraph_harness.cjs"
+          const { spawnSync } = require("child_process");
+          const { constants } = require("os");
+          const { resolve } = require("path");
+          const { fetchAWFReflect, deriveBaseUrlFromModelsURL, normalizeReflectProviderName, REFLECT_PROVIDER_ALIASES } = require("./awf_reflect.cjs");
+
+          const log = message => process.stderr.write(`[langgraph] ${message}\n`);
+          const main = async () => {
+            const [command, ...args] = process.argv.slice(2);
+            if (!command) throw new Error("LangGraph command is required");
+            if (process.env.AWF_REFLECT_ENABLED !== "1") {
+              throw new Error("LangGraph requires the AWF sandbox and a configured LLM provider");
+            }
+            const selected = process.env.GH_AW_LANGGRAPH_SELECTED_MODEL;
+            const separator = selected?.indexOf("/") ?? -1;
+            if (separator <= 0 || separator === selected.length - 1) {
+              throw new Error("GH_AW_LANGGRAPH_SELECTED_MODEL must use provider/model format");
+            }
+            const provider = process.env.GH_AW_LLM_PROVIDER;
+            if (!["github", "openai", "anthropic"].includes(provider)) {
+              throw new Error("LangGraph supports copilot, openai/codex, or anthropic models");
+            }
+            const limit = process.env.GH_AW_MAX_TURNS || "20";
+            if (!/^[1-9][0-9]*$/.test(limit) || !Number.isSafeInteger(Number(limit))) {
+              throw new Error("GH_AW_MAX_TURNS must be a positive safe integer");
+            }
+            if (!process.env.GH_AW_PROMPT || !process.env.GITHUB_WORKSPACE) {
+              throw new Error("GH_AW_PROMPT and GITHUB_WORKSPACE are required");
+            }
+            const reflected = await fetchAWFReflect({ logger: log });
+            if (!reflected.ok || !reflected.reflectData) {
+              throw new Error(`Unable to discover the LangGraph LLM endpoint: ${reflected.reason || "empty /reflect response"}`);
+            }
+            const aliases = REFLECT_PROVIDER_ALIASES[provider];
+            const endpoint = reflected.reflectData.endpoints?.find(entry =>
+              entry?.configured === true && aliases.has(normalizeReflectProviderName(entry.provider)) &&
+              typeof entry.models_url === "string"
+            );
+            if (!endpoint) {
+              throw new Error(`No configured LangGraph /reflect models endpoint for provider ${provider}`);
+            }
+            let base = deriveBaseUrlFromModelsURL(endpoint.models_url);
+            // The Anthropic SDK appends /v1 itself; OpenAI-compatible clients expect it in the base URL.
+            if (provider === "anthropic") base = base.replace(/\/+$/, "").replace(/\/v1$/, "");
+            // CLI wrappers embed gateway credentials; only their nonsecret path/metadata bindings are inherited.
+            const env = {};
+            for (const name of [
+              "PATH", "HOME", "LANG", "LC_ALL", "TERM", "TMPDIR", "RUNNER_TEMP",
+              "GITHUB_WORKSPACE", "GITHUB_REPOSITORY", "GH_HOST", "GH_CONFIG_DIR",
+              "NO_PROXY", "no_proxy",
+              "GH_AW_MCP_DEFERRED_SERVERS", "GH_AW_SAFE_OUTPUTS_TOOLS_PATH",
+              "ENGINE_CONFORMANCE_SENTINEL",
+              "GH_AW_PROMPT", "GH_AW_ENGINE_VERSION", "GH_AW_PYTHON_PACKAGES", "GH_AW_SAFE_OUTPUTS",
+              "GH_AW_LANGGRAPH_TRAJECTORY",
+            ]) {
+              if (process.env[name] !== undefined) env[name] = process.env[name];
+            }
+            for (const name of ["HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "AWF_CLI_PROXY_URL"]) {
+              const value = process.env[name];
+              if (!value) continue;
+              let url;
+              try { url = new URL(value); } catch { throw new Error(`${name} must be a credential-free HTTP(S) URL`); }
+              if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+                throw new Error(`${name} must be a credential-free HTTP(S) URL`);
+              }
+              env[name] = value;
+            }
+            Object.assign(env, {
+              LANGSMITH_TRACING: "false",
+              LANGCHAIN_TRACING_V2: "false",
+              GH_AW_ENGINE_CWD: resolve(process.env.GITHUB_WORKSPACE, process.env.GH_AW_ENGINE_CWD || "."),
+              GH_AW_LANGGRAPH_CLIENT: provider === "anthropic" ? "anthropic" : "openai",
+              GH_AW_LANGGRAPH_MODEL: selected.slice(separator + 1),
+              GH_AW_LANGGRAPH_API_BASE: base,
+              GH_AW_LANGGRAPH_STEP_LIMIT: limit,
+            });
+            const result = spawnSync(command, args, { env, cwd: env.GH_AW_ENGINE_CWD, stdio: "inherit" });
+            if (result.error) throw result.error;
+            if (result.status !== 0) {
+              const error = new Error(`LangGraph execution failed: ${result.signal || `exit code ${result.status ?? "unknown"}`}`);
+              error.exitCode = result.status ?? (constants.signals[result.signal] ? 128 + constants.signals[result.signal] : 1);
+              throw error;
+            }
+          };
+          main().catch(error => {
+            log(error instanceof Error ? error.message : String(error));
+            process.exitCode = error.exitCode || 1;
+          });
+
+          GHAW_HARNESS_SCRIPT_3c7b9f1a_EOF
+          chmod 755 "${RUNNER_TEMP}/gh-aw/actions/langgraph_harness.cjs"
       - name: Execute threat detection with AWF
         id: detection_agentic_execution
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success' && steps.detection_prepare.outcome == 'success' && steps.detection_staging_reset.outcome == 'success' && steps.detection_awf_install.outcome == 'success'
@@ -2399,43 +2586,35 @@ jobs:
         timeout-minutes: 10
         env:
           AWF_REFLECT_ENABLED: 1
-          COPILOT_AGENT_RUNNER_TYPE: STANDALONE
           COPILOT_DUMMY_BYOK: dummy-byok-key-for-offline-mode
           COPILOT_GITHUB_TOKEN: ${{ github.token }}
-          COPILOT_MODEL: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}
           GH_AW_ADMISSION_MAX_AI_CREDITS: ${{ needs.activation.outputs.admission-max-ai-credits-threat-detection }}
           GH_AW_ADMISSION_RESULT: ${{ needs.activation.outputs.admission-result }}
+          GH_AW_ENGINE_VERSION: 1.2.23
           GH_AW_HARNESS_MAX_RETRIES: 0
+          GH_AW_LANGGRAPH_SELECTED_MODEL: copilot/claude-haiku-5.5
+          GH_AW_LANGGRAPH_TRAJECTORY: /tmp/gh-aw/agent/langgraph.traj.json
           GH_AW_LLM_PROVIDER: github
           GH_AW_MAX_AI_CREDITS: ${{ vars.GH_AW_DEFAULT_DETECTION_MAX_AI_CREDITS || '400' }}
           GH_AW_MAX_TURNS: ${{ vars.GH_AW_DEFAULT_MAX_TURNS || '' }}
-          GH_AW_MODEL_FALLBACK: ${{ vars.GH_AW_MODEL_DETECTION_COPILOT || vars.GH_AW_DEFAULT_MODEL_COPILOT || 'detection' }}
-          GH_AW_PHASE: detection
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
+          GH_AW_PYTHON_PACKAGES: ${{ runner.temp }}/gh-aw/agent/langgraph-python/site-packages
           GH_AW_TIMEOUT_MINUTES: 10
-          GH_AW_VERSION: dev
-          GITHUB_API_URL: ${{ github.api_url }}
-          GITHUB_AW: true
-          GITHUB_COPILOT_INTEGRATION_ID: agentic-workflows
-          GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS: false
-          GITHUB_HEAD_REF: ${{ github.head_ref }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-          GITHUB_SERVER_URL: ${{ github.server_url }}
-          GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md
+          GITHUB_COPILOT_BASE_URL: http://api-proxy:10002
           GITHUB_WORKSPACE: ${{ github.workspace }}
-          GIT_AUTHOR_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_AUTHOR_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: github-actions[bot]@users.noreply.github.com
-          GIT_COMMITTER_NAME: github-actions[bot]
+          HOME: ${{ runner.temp }}/gh-aw/agent/langgraph-python-home
+          LANGCHAIN_TRACING_V2: false
+          LANGSMITH_TRACING: false
+          NO_PROXY: localhost,127.0.0.1,host.docker.internal,host.docker.internal:10000,host.docker.internal:10001,host.docker.internal:10002,host.docker.internal:10003,172.30.0.30,172.30.0.30:10000,172.30.0.30:10001,172.30.0.30:10002,172.30.0.30:10003
+          OPENAI_BASE_URL: http://api-proxy:10002
+          PYTHONUSERBASE: ${{ runner.temp }}/gh-aw/agent/langgraph-python-home/.local
           RUNNER_TEMP: ${{ runner.temp }}
-          S2STOKENS: true
           TRACEPARENT: ${{ env.GITHUB_AW_OTEL_TRACE_ID != '' && env.GITHUB_AW_OTEL_PARENT_SPAN_ID != '' && format('00-{0}-{1}-01', env.GITHUB_AW_OTEL_TRACE_ID, env.GITHUB_AW_OTEL_PARENT_SPAN_ID) || '' }}
           WORKFLOW_NAME: "Daily Syntax Error Quality Check"
           WORKFLOW_DESCRIPTION: "Tests compiler error message quality by introducing syntax errors in workflows, evaluating error clarity, and suggesting improvements"
           HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
           GH_AW_DETECTION_CONTINUE_ON_ERROR: "true"
           GH_AW_DETECTION_CHECKOUT_PATHS: ${{ steps.detection_checkout_state.outputs.paths || '[]' }}
-          GH_AW_DETECTION_INPUT_DIR: "/tmp/gh-aw/threat-detection-inputs"
         run: |
           mkdir -p "/tmp/gh-aw/threat-detection"
           evidence_tmp="/tmp/gh-aw/threat-detection/execution.json.tmp"
@@ -2445,19 +2624,9 @@ jobs:
           export GH_AW_AWF_EXECUTION_EVIDENCE_FILE="/tmp/gh-aw/threat-detection/execution.json"
           set -o pipefail
           printf '%s' "$(date +%s%3N)" > /tmp/gh-aw/agent_cli_start_ms.txt
-          GH_AW_COPILOT_SRC="$(command -v copilot 2>/dev/null || true)"
-          if [ -z "$GH_AW_COPILOT_SRC" ] || [ ! -x "$GH_AW_COPILOT_SRC" ]; then
-            echo "GitHub Copilot CLI executable not found on PATH after installation" >&2
-            exit 127
-          fi
-          GH_AW_COPILOT_BIN="${RUNNER_TEMP}/gh-aw/bin/copilot"
-          mkdir -p "${RUNNER_TEMP}/gh-aw/bin"
-          if [ "$GH_AW_COPILOT_SRC" != "$GH_AW_COPILOT_BIN" ]; then
-            cp "$GH_AW_COPILOT_SRC" "$GH_AW_COPILOT_BIN"
-          fi
-          chmod 755 "$GH_AW_COPILOT_BIN"
 
-          "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" copilot --stream-transcript || exit 1
+          rm -rf -- "${RUNNER_TEMP}/gh-aw/threat-detection-candidate" && mkdir -m 700 -- "${RUNNER_TEMP}/gh-aw/threat-detection-candidate" || exit 1
+          "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/stage_threat_detection_runtime.cjs" langgraph WyJweXRob24zIiwiLUkiLCItYyIsImltcG9ydCBqc29uXG5pbXBvcnQgb3NcbmltcG9ydCBzdWJwcm9jZXNzXG5pbXBvcnQgc3lzXG5mcm9tIGltcG9ydGxpYi5tZXRhZGF0YSBpbXBvcnQgdmVyc2lvblxuZnJvbSBwYXRobGliIGltcG9ydCBQYXRoXG5cbnN5cy5wYXRoLmluc2VydCgwLCBvcy5lbnZpcm9uW1wiR0hfQVdfUFlUSE9OX1BBQ0tBR0VTXCJdKVxuYXNzZXJ0IHZlcnNpb24oXCJsYW5nZ3JhcGhcIikgPT0gb3MuZW52aXJvbltcIkdIX0FXX0VOR0lORV9WRVJTSU9OXCJdXG5cbmZyb20gbGFuZ2NoYWluX2NvcmUubWVzc2FnZXMgaW1wb3J0IEh1bWFuTWVzc2FnZSwgU3lzdGVtTWVzc2FnZSwgVG9vbE1lc3NhZ2UsIG1lc3NhZ2VzX3RvX2RpY3RcbmZyb20gbGFuZ2NoYWluX2NvcmUudG9vbHMgaW1wb3J0IHRvb2xcbmZyb20gbGFuZ2dyYXBoLmVycm9ycyBpbXBvcnQgR3JhcGhSZWN1cnNpb25FcnJvclxuZnJvbSBsYW5nZ3JhcGguZ3JhcGggaW1wb3J0IEVORCwgU1RBUlQsIE1lc3NhZ2VzU3RhdGUsIFN0YXRlR3JhcGhcblxuY3dkID0gUGF0aChvcy5lbnZpcm9uW1wiR0hfQVdfRU5HSU5FX0NXRFwiXSlcbmxpbWl0ID0gaW50KG9zLmVudmlyb25bXCJHSF9BV19MQU5HR1JBUEhfU1RFUF9MSU1JVFwiXSlcbm91dHB1dF9saW1pdCA9IDIwMDAwXG5cbmRlZiBjbGlwKHRleHQpOlxuICAgIGlmIGxlbih0ZXh0KSBcdTAwM2M9IG91dHB1dF9saW1pdDpcbiAgICAgICAgcmV0dXJuIHRleHRcbiAgICByZXR1cm4gdGV4dFs6b3V0cHV0X2xpbWl0XSArIGZcIlxcblt0cnVuY2F0ZWQge2xlbih0ZXh0KSAtIG91dHB1dF9saW1pdH0gY2hhcmFjdGVyc11cIlxuXG5AdG9vbFxuZGVmIHJ1bl9zaGVsbChjb21tYW5kOiBzdHIpIC1cdTAwM2Ugc3RyOlxuICAgIFwiXCJcIlJ1biBhIGJhc2ggY29tbWFuZCBpbiB0aGUgcmVwb3NpdG9yeSB3b3JraW5nIGRpcmVjdG9yeSBhbmQgcmV0dXJuIGl0cyBleGl0IGNvZGUsIHN0ZG91dCwgYW5kIHN0ZGVyci5cIlwiXCJcbiAgICB0cnk6XG4gICAgICAgIHJlc3VsdCA9IHN1YnByb2Nlc3MucnVuKFtcImJhc2hcIiwgXCItY1wiLCBjb21tYW5kXSwgY3dkPWN3ZCwgY2FwdHVyZV9vdXRwdXQ9VHJ1ZSwgdGV4dD1UcnVlLCB0aW1lb3V0PTYwMClcbiAgICBleGNlcHQgc3VicHJvY2Vzcy5UaW1lb3V0RXhwaXJlZDpcbiAgICAgICAgcmV0dXJuIFwiZXJyb3I6IGNvbW1hbmQgdGltZWQgb3V0IGFmdGVyIDYwMCBzZWNvbmRzXCJcbiAgICByZXR1cm4gY2xpcChmXCJleGl0IGNvZGU6IHtyZXN1bHQucmV0dXJuY29kZX1cXG5zdGRvdXQ6XFxue3Jlc3VsdC5zdGRvdXR9XFxuc3RkZXJyOlxcbntyZXN1bHQuc3RkZXJyfVwiKVxuXG5AdG9vbFxuZGVmIHJlYWRfZmlsZShwYXRoOiBzdHIpIC1cdTAwM2Ugc3RyOlxuICAgIFwiXCJcIlJlYWQgYSBVVEYtOCB0ZXh0IGZpbGUuIFJlbGF0aXZlIHBhdGhzIHJlc29sdmUgZnJvbSB0aGUgcmVwb3NpdG9yeSB3b3JraW5nIGRpcmVjdG9yeS5cIlwiXCJcbiAgICB0cnk6XG4gICAgICAgIHJldHVybiBjbGlwKChjd2QgLyBwYXRoKS5yZWFkX3RleHQoKSlcbiAgICBleGNlcHQgKE9TRXJyb3IsIFVuaWNvZGVEZWNvZGVFcnJvcikgYXMgZXJyb3I6XG4gICAgICAgIHJldHVybiBmXCJlcnJvcjoge2Vycm9yfVwiXG5cbkB0b29sXG5kZWYgd3JpdGVfZmlsZShwYXRoOiBzdHIsIGNvbnRlbnQ6IHN0cikgLVx1MDAzZSBzdHI6XG4gICAgXCJcIlwiQ3JlYXRlIG9yIG92ZXJ3cml0ZSBhIFVURi04IHRleHQgZmlsZS4gUmVsYXRpdmUgcGF0aHMgcmVzb2x2ZSBmcm9tIHRoZSByZXBvc2l0b3J5IHdvcmtpbmcgZGlyZWN0b3J5LlwiXCJcIlxuICAgIHRhcmdldCA9IGN3ZCAvIHBhdGhcbiAgICB0cnk6XG4gICAgICAgIHRhcmdldC5wYXJlbnQubWtkaXIocGFyZW50cz1UcnVlLCBleGlzdF9vaz1UcnVlKVxuICAgICAgICB0YXJnZXQud3JpdGVfdGV4dChjb250ZW50KVxuICAgIGV4Y2VwdCBPU0Vycm9yIGFzIGVycm9yOlxuICAgICAgICByZXR1cm4gZlwiZXJyb3I6IHtlcnJvcn1cIlxuICAgIHJldHVybiBmXCJ3cm90ZSB7bGVuKGNvbnRlbnQpfSBjaGFyYWN0ZXJzIHRvIHt0YXJnZXR9XCJcblxuaWYgb3MuZW52aXJvbltcIkdIX0FXX0xBTkdHUkFQSF9DTElFTlRcIl0gPT0gXCJhbnRocm9waWNcIjpcbiAgICBmcm9tIGxhbmdjaGFpbl9hbnRocm9waWMgaW1wb3J0IENoYXRBbnRocm9waWNcbiAgICBtb2RlbCA9IENoYXRBbnRocm9waWMoXG4gICAgICAgIG1vZGVsPW9zLmVudmlyb25bXCJHSF9BV19MQU5HR1JBUEhfTU9ERUxcIl0sXG4gICAgICAgIGJhc2VfdXJsPW9zLmVudmlyb25bXCJHSF9BV19MQU5HR1JBUEhfQVBJX0JBU0VcIl0sXG4gICAgICAgIGFwaV9rZXk9XCJhd2YtcHJveHlcIixcbiAgICAgICAgbWF4X3Rva2Vucz04MTkyLFxuICAgIClcbmVsc2U6XG4gICAgZnJvbSBsYW5nY2hhaW5fb3BlbmFpIGltcG9ydCBDaGF0T3BlbkFJXG4gICAgbW9kZWwgPSBDaGF0T3BlbkFJKFxuICAgICAgICBtb2RlbD1vcy5lbnZpcm9uW1wiR0hfQVdfTEFOR0dSQVBIX01PREVMXCJdLFxuICAgICAgICBiYXNlX3VybD1vcy5lbnZpcm9uW1wiR0hfQVdfTEFOR0dSQVBIX0FQSV9CQVNFXCJdLFxuICAgICAgICBhcGlfa2V5PVwiYXdmLXByb3h5XCIsXG4gICAgKVxuXG50b29scyA9IFtydW5fc2hlbGwsIHJlYWRfZmlsZSwgd3JpdGVfZmlsZV1cbnRvb2xzX2J5X25hbWUgPSB7ZW50cnkubmFtZTogZW50cnkgZm9yIGVudHJ5IGluIHRvb2xzfVxubW9kZWxfd2l0aF90b29scyA9IG1vZGVsLmJpbmRfdG9vbHModG9vbHMpXG5tb2RlbF9jYWxscyA9IDBcbnN5c3RlbSA9IFN5c3RlbU1lc3NhZ2UoXG4gICAgXCJZb3UgYXJlIGFuIGF1dG9ub21vdXMgc29mdHdhcmUgZW5naW5lZXJpbmcgYWdlbnQgcnVubmluZyBub24taW50ZXJhY3RpdmVseSBpbiBhIEdpdEh1YiBBY3Rpb25zIHNhbmRib3guIFwiXG4gICAgZlwiVGhlIHJlcG9zaXRvcnkgd29ya2luZyBkaXJlY3RvcnkgaXMge2N3ZH0uIFVzZSB0aGUgcnVuX3NoZWxsLCByZWFkX2ZpbGUsIGFuZCB3cml0ZV9maWxlIHRvb2xzIHRvIFwiXG4gICAgXCJjb21wbGV0ZSB0aGUgdGFzay4gZ2gtYXcgdG9vbHMgYW5kIHNhZmUgb3V0cHV0cyBhcmUgYXZhaWxhYmxlIGFzIHNoZWxsIGNvbW1hbmRzLiBcIlxuICAgIFwiQ29udGludWUgY2FsbGluZyB0b29scyB1bnRpbCB0aGUgdGFzayBpcyBjb21wbGV0ZSwgaW5jbHVkaW5nIGFueSB0ZXJtaW5hbCBzYWZlIG91dHB1dCByZXF1aXJlZCBieSBcIlxuICAgIFwidGhlIHdvcmtmbG93LiBJZiBibG9ja2VkLCB1c2UgdGhlIHdvcmtmbG93J3MgcmVxdWVzdGVkIGluY29tcGxldGUgb3V0cHV0IGluc3RlYWQuIE9ubHkgdGhlbiByZXBseSBcIlxuICAgIFwid2l0aCBhIGNvbmNpc2UgZmluYWwgc3VtbWFyeS5cIlxuKVxuXG5kZWYgbGxtX2NhbGwoc3RhdGU6IE1lc3NhZ2VzU3RhdGUpOlxuICAgIGdsb2JhbCBtb2RlbF9jYWxsc1xuICAgIG1vZGVsX2NhbGxzICs9IDFcbiAgICByZXR1cm4ge1wibWVzc2FnZXNcIjogW21vZGVsX3dpdGhfdG9vbHMuaW52b2tlKFtzeXN0ZW1dICsgc3RhdGVbXCJtZXNzYWdlc1wiXSldfVxuXG5kZWYgdG9vbF9ub2RlKHN0YXRlOiBNZXNzYWdlc1N0YXRlKTpcbiAgICByZXN1bHRzID0gW11cbiAgICBmb3IgY2FsbCBpbiBzdGF0ZVtcIm1lc3NhZ2VzXCJdWy0xXS50b29sX2NhbGxzOlxuICAgICAgICBzZWxlY3RlZCA9IHRvb2xzX2J5X25hbWUuZ2V0KGNhbGxbXCJuYW1lXCJdKVxuICAgICAgICB0cnk6XG4gICAgICAgICAgICBjb250ZW50ID0gc2VsZWN0ZWQuaW52b2tlKGNhbGxbXCJhcmdzXCJdKSBpZiBzZWxlY3RlZCBlbHNlIGZcImVycm9yOiB1bmtub3duIHRvb2wge2NhbGxbJ25hbWUnXX1cIlxuICAgICAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGVycm9yOlxuICAgICAgICAgICAgY29udGVudCA9IGZcImVycm9yOiB7ZXJyb3J9XCJcbiAgICAgICAgcmVzdWx0cy5hcHBlbmQoVG9vbE1lc3NhZ2UoY29udGVudD1jb250ZW50LCB0b29sX2NhbGxfaWQ9Y2FsbFtcImlkXCJdKSlcbiAgICByZXR1cm4ge1wibWVzc2FnZXNcIjogcmVzdWx0c31cblxuZGVmIHNob3VsZF9jb250aW51ZShzdGF0ZTogTWVzc2FnZXNTdGF0ZSk6XG4gICAgcmV0dXJuIFwidG9vbF9ub2RlXCIgaWYgc3RhdGVbXCJtZXNzYWdlc1wiXVstMV0udG9vbF9jYWxscyBlbHNlIEVORFxuXG5idWlsZGVyID0gU3RhdGVHcmFwaChNZXNzYWdlc1N0YXRlKVxuYnVpbGRlci5hZGRfbm9kZShcImxsbV9jYWxsXCIsIGxsbV9jYWxsKVxuYnVpbGRlci5hZGRfbm9kZShcInRvb2xfbm9kZVwiLCB0b29sX25vZGUpXG5idWlsZGVyLmFkZF9lZGdlKFNUQVJULCBcImxsbV9jYWxsXCIpXG5idWlsZGVyLmFkZF9jb25kaXRpb25hbF9lZGdlcyhcImxsbV9jYWxsXCIsIHNob3VsZF9jb250aW51ZSwgW1widG9vbF9ub2RlXCIsIEVORF0pXG5idWlsZGVyLmFkZF9lZGdlKFwidG9vbF9ub2RlXCIsIFwibGxtX2NhbGxcIilcbmFnZW50ID0gYnVpbGRlci5jb21waWxlKClcblxudHJhamVjdG9yeSA9IFBhdGgob3MuZW52aXJvbltcIkdIX0FXX0xBTkdHUkFQSF9UUkFKRUNUT1JZXCJdKVxudHJhamVjdG9yeS5wYXJlbnQubWtkaXIocGFyZW50cz1UcnVlLCBleGlzdF9vaz1UcnVlKVxuZmQgPSBvcy5vcGVuKHRyYWplY3RvcnksIG9zLk9fQ1JFQVQgfCBvcy5PX1dST05MWSB8IG9zLk9fVFJVTkMsIDBvNjAwKVxub3MuZmNobW9kKGZkLCAwbzYwMClcbm9zLmNsb3NlKGZkKVxubWVzc2FnZXMgPSBbSHVtYW5NZXNzYWdlKFBhdGgob3MuZW52aXJvbltcIkdIX0FXX1BST01QVFwiXSkucmVhZF90ZXh0KCkpXVxuc3RhdHVzID0gXCJGYWlsZWRcIlxuY29tcGxldGlvbl9jaGVja2VkID0gRmFsc2VcbnRyeTpcbiAgICAjIEVhY2ggbW9kZWwgY2FsbCBhbmQgdG9vbCBleGVjdXRpb24gaXMgb25lIHN1cGVyc3RlcCwgc28gdGhpcyBib3VuZHMgbW9kZWwgY2FsbHMgdG8gYGxpbWl0YC5cbiAgICB3aGlsZSBUcnVlOlxuICAgICAgICBmb3Igc3RhdGUgaW4gYWdlbnQuc3RyZWFtKHtcIm1lc3NhZ2VzXCI6IG1lc3NhZ2VzfSwge1wicmVjdXJzaW9uX2xpbWl0XCI6IDIgKiAobGltaXQgLSBtb2RlbF9jYWxscyl9LCBzdHJlYW1fbW9kZT1cInZhbHVlc1wiKTpcbiAgICAgICAgICAgIG1lc3NhZ2VzID0gc3RhdGVbXCJtZXNzYWdlc1wiXVxuICAgICAgICBmaW5hbCA9IG1lc3NhZ2VzWy0xXVxuICAgICAgICBpZiBmaW5hbC50eXBlICE9IFwiYWlcIiBvciBmaW5hbC50b29sX2NhbGxzOlxuICAgICAgICAgICAgYnJlYWtcbiAgICAgICAgaWYgbm90IGNvbXBsZXRpb25fY2hlY2tlZCBhbmQgbW9kZWxfY2FsbHMgXHUwMDNjIGxpbWl0OlxuICAgICAgICAgICAgY29tcGxldGlvbl9jaGVja2VkID0gVHJ1ZVxuICAgICAgICAgICAgbWVzc2FnZXMuYXBwZW5kKEh1bWFuTWVzc2FnZShcbiAgICAgICAgICAgICAgICBcIkJlZm9yZSBmaW5pc2hpbmcsIGNoZWNrIHdoZXRoZXIgeW91IGNvbXBsZXRlZCB0aGUgcmVxdWVzdGVkIHdvcmsgYW5kIGVtaXR0ZWQgYW55IHJlcXVpcmVkIFwiXG4gICAgICAgICAgICAgICAgXCJ0ZXJtaW5hbCBzYWZlIG91dHB1dC4gSWYgbm90LCBjb250aW51ZSB1c2luZyB0b29scyBvciByZXBvcnQgdGhlIGJsb2NrZXIgYXMgaW5zdHJ1Y3RlZC4gXCJcbiAgICAgICAgICAgICAgICBcIklmIGFscmVhZHkgY29tcGxldGUsIGRvIG5vdCByZXBlYXQgYW55IHNhZmUgb3V0cHV0OyBnaXZlIHlvdXIgZmluYWwgc3VtbWFyeS5cIlxuICAgICAgICAgICAgKSlcbiAgICAgICAgICAgIGNvbnRpbnVlXG4gICAgICAgIHNhZmVfb3V0cHV0cyA9IG9zLmVudmlyb24uZ2V0KFwiR0hfQVdfU0FGRV9PVVRQVVRTXCIpXG4gICAgICAgIGlmIHNhZmVfb3V0cHV0cyBhbmQgKG5vdCBQYXRoKHNhZmVfb3V0cHV0cykuaXNfZmlsZSgpIG9yIFBhdGgoc2FmZV9vdXRwdXRzKS5zdGF0KCkuc3Rfc2l6ZSA9PSAwKTpcbiAgICAgICAgICAgIHN0YXR1cyA9IFwiSW5jb21wbGV0ZVwiXG4gICAgICAgIGVsc2U6XG4gICAgICAgICAgICBzdGF0dXMgPSBcIkNvbXBsZXRlZFwiXG4gICAgICAgIHByaW50KGZpbmFsLnRleHQsIGZsdXNoPVRydWUpXG4gICAgICAgIGJyZWFrXG5leGNlcHQgR3JhcGhSZWN1cnNpb25FcnJvcjpcbiAgICBzdGF0dXMgPSBcIkxpbWl0c0V4Y2VlZGVkXCJcbmZpbmFsbHk6XG4gICAgc25hcHNob3QgPSB7XCJleGl0X3N0YXR1c1wiOiBzdGF0dXMsIFwibWVzc2FnZXNcIjogbWVzc2FnZXNfdG9fZGljdChtZXNzYWdlcyl9XG4gICAgdHJhamVjdG9yeS53cml0ZV90ZXh0KGpzb24uZHVtcHMoc25hcHNob3QsIGluZGVudD0yKSlcbiAgICBwcmludChmXCJMYW5nR3JhcGggZXhpdCBzdGF0dXM6IHtzdGF0dXN9XCIsIGZsdXNoPVRydWUpXG5pZiBzdGF0dXMgIT0gXCJDb21wbGV0ZWRcIjpcbiAgICByYWlzZSBTeXN0ZW1FeGl0KDEpXG4iXQ== '' --stream-transcript || exit 1
           (umask 177 && touch /tmp/gh-aw/threat-detection/detection.log)
           GH_AW_MAX_AI_CREDITS="${GH_AW_MAX_AI_CREDITS:-400}"
           if [[ ! "$GH_AW_MAX_AI_CREDITS" =~ ^(-1|[0-9]+)$ ]]; then
@@ -2475,7 +2644,7 @@ jobs:
             echo "No component admission allowance; retaining existing budget policy (value withheld)."
           fi
           unset GH_AW_ADMISSION_RESULT GH_AW_ADMISSION_MAX_AI_CREDITS
-          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.24/awf-config.schema.json\",\"network\":{\"allowDomains\":[]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":500,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"maxCacheMisses\":5,\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.24,squid=sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac,agent=sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035,agent-act=sha256:5f078f38011392d75b3f131e74b17fae25b2b8e5c0daf72d75f7713f11eb8b6f,api-proxy=sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a,cli-proxy=sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1\",\"agentTimeout\":10},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
+          printf '%s\n' "{\"\$schema\":\"https://github.com/github/gh-aw-firewall/releases/download/v0.29.24/awf-config.schema.json\",\"network\":{\"allowDomains\":[]},\"apiProxy\":{\"enabled\":true,\"enableTokenSteering\":true,\"maxRuns\":50,\"maxAiCredits\":${GH_AW_MAX_AI_CREDITS},\"maxCacheMisses\":5,\"models\":{\"agent\":[\"sonnet-6x\",\"gpt-6\",\"gpt-5.4\",\"gpt-5.5\",\"gpt-5.6\",\"gpt-5.3\",\"gemini-pro\",\"any\"],\"antigravity\":[\"copilot/antigravity*\",\"google/antigravity*\",\"gemini/antigravity*\"],\"any\":[\"copilot/*\",\"anthropic/*\",\"openai/*\",\"google/*\",\"gemini/*\"],\"auto\":[\"copilot/auto\",\"large\"],\"claude\":[\"agent\"],\"codex\":[\"agent\"],\"coding\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\",\"gpt-5-codex\",\"kimi\"],\"computer-use\":[\"copilot/*computer-use*\",\"google/*computer-use*\",\"gemini/*computer-use*\",\"openai/*computer-use*\"],\"copilot\":[\"agent\"],\"deep-research\":[\"copilot/deep-research*\",\"copilot/o3-deep-research*\",\"copilot/o4-mini-deep-research*\",\"google/deep-research*\",\"gemini/deep-research*\",\"openai/o3-deep-research*\",\"openai/o4-mini-deep-research*\"],\"detection\":[\"small\",\"copilot/gpt-*-luna\",\"openai/gpt-*-luna\",\"small-agent\",\"agent\"],\"evals\":[\"copilot/gpt-6-luna-decisions\"],\"fable\":[\"copilot/*fable*\",\"anthropic/*fable*\"],\"gemini\":[\"agent\"],\"gemini-3-flash\":[\"copilot/gemini-3*flash*\",\"google/gemini-3*flash*\",\"gemini/gemini-3*flash*\"],\"gemini-3-pro\":[\"copilot/gemini-3*pro*\",\"google/gemini-3*pro*\",\"google/nano-banana*\",\"gemini/gemini-3*pro*\"],\"gemini-3.1-flash\":[\"copilot/gemini-3.1*flash*\",\"google/gemini-3.1*flash*\",\"gemini/gemini-3.1*flash*\"],\"gemini-3.1-pro\":[\"copilot/gemini-3.1*pro*\",\"google/gemini-3.1*pro*\",\"gemini/gemini-3.1*pro*\"],\"gemini-3.5-flash\":[\"copilot/gemini-3.5*flash*\",\"google/gemini-3.5*flash*\",\"gemini/gemini-3.5*flash*\"],\"gemini-3.6-flash\":[\"copilot/gemini-3.6*flash*\",\"google/gemini-3.6*flash*\",\"gemini/gemini-3.6*flash*\"],\"gemini-3.7-flash\":[\"copilot/gemini-3.7*flash*\",\"google/gemini-3.7*flash*\",\"gemini/gemini-3.7*flash*\"],\"gemini-3.8-flash\":[\"copilot/gemini-3.8*flash*\",\"google/gemini-3.8*flash*\",\"gemini/gemini-3.8*flash*\"],\"gemini-flash\":[\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"],\"gemini-flash-lite\":[\"copilot/gemini-*flash*lite*\",\"google/gemini-*flash*lite*\",\"gemini/gemini-*flash*lite*\"],\"gemini-omni\":[\"copilot/gemini-omni*\",\"google/gemini-omni*\",\"gemini/gemini-omni*\"],\"gemini-pro\":[\"copilot/gemini-*pro*\",\"google/gemini-*pro*\",\"gemini/gemini-*pro*\"],\"gemma\":[\"copilot/gemma*\",\"google/gemma*\",\"gemini/gemma*\"],\"gpt-5\":[\"copilot/gpt-5*\",\"openai/gpt-5*\"],\"gpt-5-codex\":[\"copilot/gpt-5*codex*\",\"openai/gpt-5*codex*\"],\"gpt-5-mini\":[\"copilot/gpt-5*mini*\",\"openai/gpt-5*mini*\"],\"gpt-5-nano\":[\"copilot/gpt-5*nano*\",\"openai/gpt-5*nano*\"],\"gpt-5-pro\":[\"copilot/gpt-5*pro*\",\"openai/gpt-5*pro*\"],\"gpt-5.1\":[\"copilot/gpt-5.1*\",\"openai/gpt-5.1*\"],\"gpt-5.2\":[\"copilot/gpt-5.2*\",\"openai/gpt-5.2*\"],\"gpt-5.3\":[\"copilot/gpt-5.3*\",\"openai/gpt-5.3*\"],\"gpt-5.4\":[\"copilot/gpt-5.4*\",\"openai/gpt-5.4*\"],\"gpt-5.5\":[\"copilot/gpt-5.5*\",\"openai/gpt-5.5*\"],\"gpt-5.6\":[\"copilot/gpt-5.6*\",\"openai/gpt-5.6*\"],\"gpt-6\":[\"copilot/gpt-6*\",\"openai/gpt-6*\"],\"grok\":[\"copilot/*grok*\",\"openai/*grok*\"],\"haiku\":[\"copilot/*haiku*\",\"anthropic/*haiku*\"],\"image-generation\":[\"copilot/gpt-image*\",\"openai/gpt-image*\",\"openai/chatgpt-image*\",\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"google/imagen*\"],\"kimi\":[\"copilot/kimi*\",\"openai/kimi*\"],\"kiwi\":[\"copilot/kiwi*\",\"openai/kiwi*\"],\"large\":[\"sonnet\",\"gpt-6\",\"gpt-5-pro\",\"gpt-5\",\"gemini-pro\"],\"lyria\":[\"google/lyria*\",\"gemini/lyria*\",\"copilot/lyria*\"],\"mai-code\":[\"copilot/MAI-Code*\",\"copilot/mai-code*\",\"openai/MAI-Code*\"],\"mini\":[\"haiku\",\"gpt-5-mini\",\"gpt-5-nano\",\"gemini-flash-lite\"],\"nano-banana\":[\"copilot/nano-banana*\",\"google/nano-banana*\",\"gemini/nano-banana*\"],\"opus\":[\"copilot/*opus*\",\"anthropic/*opus*\"],\"opusplan\":[\"opus?effort=high\"],\"raptor-mini\":[\"copilot/raptor*\",\"openai/raptor*\"],\"reasoning\":[\"copilot/o1*\",\"copilot/o3*\",\"copilot/o4*\",\"openai/o1*\",\"openai/o3*\",\"openai/o4*\"],\"robotics\":[\"copilot/*robotics*\",\"google/*robotics*\",\"gemini/*robotics*\"],\"small\":[\"mini\"],\"small-agent\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash\"],\"sonnet\":[\"copilot/*sonnet*\",\"anthropic/*sonnet*\"],\"sonnet-6x\":[\"copilot/*sonnet-4.5*\",\"copilot/*sonnet-4.6*\",\"copilot/*sonnet-5*\",\"copilot/*sonnet-4-5-*\",\"anthropic/*sonnet-4-5-*\",\"copilot/*sonnet-4-6*\",\"anthropic/*sonnet-4-6*\",\"anthropic/*sonnet-5*\"],\"summarization\":[\"haiku\",\"gpt-5-mini\",\"gemini-flash-lite\",\"mini\"],\"veo\":[\"google/veo*\",\"gemini/veo*\"],\"vision\":[\"copilot/gemini-*image*\",\"google/gemini-*image*\",\"gemini/gemini-*image*\",\"copilot/gemini-*flash*\",\"google/gemini-*flash*\",\"gemini/gemini-*flash*\"]}},\"container\":{\"imageTag\":\"0.29.24,squid=sha256:a42e9782f2909520de940eabf69c3c88a4a7a8a47ba8c4999b46c0cbb7a4e4ac,agent=sha256:cde060965c3f0eee66585a8cb3e756afde83136f96177f7cfd65dff40d419035,agent-act=sha256:5f078f38011392d75b3f131e74b17fae25b2b8e5c0daf72d75f7713f11eb8b6f,api-proxy=sha256:9c52d84282bfed85022228b66e66f37ee595d8acd553673ef0cf74a1de50f55a,cli-proxy=sha256:11069ec84aff1a724cb33f78dc7038d31313d85fdc22b7c6bc83ba0c18a2ffa1\",\"agentTimeout\":10},\"logging\":{\"proxyLogsDir\":\"/tmp/gh-aw/sandbox/firewall/logs\",\"auditDir\":\"/tmp/gh-aw/sandbox/firewall/audit\"}}" > "${RUNNER_TEMP}/gh-aw/awf-config.json"
           cp "${RUNNER_TEMP}/gh-aw/awf-config.json" /tmp/gh-aw/awf-config.json
           export GH_AW_MODELS_JSON_PATH="/tmp/gh-aw/models.json"
           GH_AW_DOCKER_HOST=""
@@ -2494,9 +2663,17 @@ jobs:
             fi
           fi
           # shellcheck disable=SC1003,SC2016,SC2086
-          bash "${RUNNER_TEMP}/gh-aw/actions/run_awf_with_startup_retries.sh" --stream-only copilot /tmp/gh-aw/threat-detection/detection.log \
-            awf --config "${RUNNER_TEMP}/gh-aw/awf-config.json" --container-workdir "${GITHUB_WORKSPACE}" --mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/host${RUNNER_TEMP}/gh-aw:ro" ${GH_AW_TOOL_CACHE_MOUNT:+--mount "$GH_AW_TOOL_CACHE_MOUNT"} ${GH_AW_DOCKER_HOST:+--docker-host "$GH_AW_DOCKER_HOST"} --env-all --exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN --exclude-env ACTIONS_ID_TOKEN_REQUEST_URL --exclude-env COPILOT_GITHUB_TOKEN --exclude-env GH_AW_OTLP_ALL_HEADERS --exclude-env GH_AW_OTLP_ENDPOINTS --exclude-env GH_AW_RUNTIME_TMP_DIR --exclude-env GH_AW_RUNTIME_TMP_ID --exclude-env OTEL_EXPORTER_OTLP_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_HEADERS --exclude-env OTEL_EXPORTER_OTLP_LOGS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_LOGS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_METRICS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_METRICS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_TRACES_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_TRACES_HEADERS --exclude-env TMPDIR --mount /tmp/gh-aw:/tmp/gh-aw:rw --mount /tmp/gh-aw/threat-detection-inputs:/tmp/gh-aw/threat-detection-inputs:ro --mount /tmp/gh-aw/threat-detection:/tmp/gh-aw/threat-detection:rw --log-level info --session-state-dir /tmp/gh-aw/sandbox/agent/session-state --skip-pull \
-            -- /bin/bash -c 'set +o histexpand; export PATH="${RUNNER_TEMP}/gh-aw/bin:$PATH" && : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && "${RUNNER_TEMP}/gh-aw/threat-detection-runtime/node" "${RUNNER_TEMP}/gh-aw/actions/detect_threats.cjs" --launch-config "${RUNNER_TEMP}/gh-aw/threat-detection-runtime/launch.json" --output /tmp/gh-aw/threat-detection/detection_result.json /tmp/gh-aw/threat-detection-inputs'
+          bash "${RUNNER_TEMP}/gh-aw/actions/run_awf_with_startup_retries.sh" --stream-only langgraph /tmp/gh-aw/threat-detection/detection.log \
+            awf --config "${RUNNER_TEMP}/gh-aw/awf-config.json" --container-workdir "${GITHUB_WORKSPACE}" --mount "${RUNNER_TEMP}/gh-aw:${RUNNER_TEMP}/gh-aw:ro" --mount "${RUNNER_TEMP}/gh-aw:/host${RUNNER_TEMP}/gh-aw:ro" --mount "${GITHUB_WORKSPACE}:${GITHUB_WORKSPACE}:ro" --mount "${RUNNER_TEMP}/gh-aw/threat-detection-candidate:${RUNNER_TEMP}/gh-aw/threat-detection-candidate:rw" ${GH_AW_TOOL_CACHE_MOUNT:+--mount "$GH_AW_TOOL_CACHE_MOUNT"} ${GH_AW_DOCKER_HOST:+--docker-host "$GH_AW_DOCKER_HOST"} --env-all --exclude-env ACTIONS_ID_TOKEN_REQUEST_TOKEN --exclude-env ACTIONS_ID_TOKEN_REQUEST_URL --exclude-env GH_AW_OTLP_ALL_HEADERS --exclude-env GH_AW_OTLP_ENDPOINTS --exclude-env GH_AW_RUNTIME_TMP_DIR --exclude-env GH_AW_RUNTIME_TMP_ID --exclude-env OTEL_EXPORTER_OTLP_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_HEADERS --exclude-env OTEL_EXPORTER_OTLP_LOGS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_LOGS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_METRICS_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_METRICS_HEADERS --exclude-env OTEL_EXPORTER_OTLP_TRACES_ENDPOINT --exclude-env OTEL_EXPORTER_OTLP_TRACES_HEADERS --exclude-env TMPDIR --mount /tmp/gh-aw:/tmp/gh-aw:ro --mount /tmp/gh-aw/threat-detection-inputs:/tmp/gh-aw/threat-detection-inputs:ro --log-level info --skip-pull \
+            -- /bin/bash -c 'set +o histexpand; : "${RUNNER_TOOL_CACHE:?RUNNER_TOOL_CACHE must be set}"; GH_AW_TOOL_CACHE="$RUNNER_TOOL_CACHE"; GH_AW_TOOL_BINS="$(find "$GH_AW_TOOL_CACHE" -maxdepth 5 -type d -name bin 2>/dev/null | tr "\n" ":")"; GH_AW_TOOL_BINS="${GH_AW_TOOL_BINS%:}"; export PATH="$PATH${GH_AW_TOOL_BINS:+:}$GH_AW_TOOL_BINS"; [ -n "$GOROOT" ] && export PATH="$GOROOT/bin:$PATH" || true; [ -n "$ERLANG_HOME" ] && export PATH="$ERLANG_HOME/bin:$PATH" || true && test -x "${pythonLocation:?setup-python must export pythonLocation}/bin/python3" && export PATH="$pythonLocation/bin:$PATH" && export OPENAI_API_KEY="$COPILOT_DUMMY_BYOK" && "${RUNNER_TEMP}/gh-aw/threat-detection-runtime/node" "${RUNNER_TEMP}/gh-aw/actions/detect_threats.cjs" --launch-config "${RUNNER_TEMP}/gh-aw/threat-detection-runtime/launch.json" --candidate "${RUNNER_TEMP}/gh-aw/threat-detection-candidate/report.json" /tmp/gh-aw/threat-detection-inputs'
+      - name: Validate and publish detector candidate
+        id: detection_collect
+        if: always() && steps.detection_staging_reset.outcome == 'success' && steps.detection_agentic_execution.outcome == 'success'
+        continue-on-error: true
+        env:
+          HAS_PATCH: ${{ needs.agent.outputs.has_patch }}
+        run: |
+          "${GH_AW_NODE:-node}" "${RUNNER_TEMP}/gh-aw/actions/publish_threat_detection.cjs" "${RUNNER_TEMP}/gh-aw/threat-detection-candidate/report.json" /tmp/gh-aw/threat-detection-inputs /tmp/gh-aw/threat-detection/detection_result.json
       - name: Copy detection firewall logs
         if: always() && steps.detection_guard.outputs.run_detection == 'true' && steps.detection_checkout_credentials.outcome == 'success'
         continue-on-error: true

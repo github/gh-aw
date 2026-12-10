@@ -256,6 +256,17 @@ func TestCompiledRoutedWorkflowsKeepThreatDetectionJob(t *testing.T) {
 				path = "external"
 			}
 			t.Run(tt.name+"/"+path, func(t *testing.T) {
+				tt := tt
+				if external && !tt.override {
+					tt.detectionEngine = tt.engine
+					if tt.engine == "claude" {
+						tt.detectionModelEnv = "ANTHROPIC_MODEL"
+					}
+					if tt.engine == "pi" {
+						tt.detectionModelEnv = "GH_AW_PI_MODEL"
+						tt.detectionModelValue = tt.detectionModel
+					}
+				}
 				routed := compileRoutedDetectionTestWorkflow(t, tt, external, true)
 				unrouted := compileRoutedDetectionTestWorkflow(t, tt, external, false)
 

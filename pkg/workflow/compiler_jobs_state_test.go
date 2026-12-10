@@ -311,7 +311,7 @@ func TestBuildPushEvalsStateJob_WithEvals(t *testing.T) {
 	assert.NotContains(t, stepsYAML, "evals_status.json", "the not-evaluated marker must not be pushed as answer history")
 
 	assert.NotContains(t, job.Needs, string(constants.AgentJobName))
-	data.RoutingLearningMode = routingLearningObserve
+	data.AdaptiveRouting = true
 	job, err = compiler.buildPushEvalsStateJob(data)
 	require.NoError(t, err)
 	assert.Contains(t, job.Needs, string(constants.AgentJobName))

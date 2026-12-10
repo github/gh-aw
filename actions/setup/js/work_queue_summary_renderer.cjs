@@ -27,7 +27,7 @@ const REASONS = {
   tracker_closed: "its tracking issue was closed",
   worker_contract_obsolete: "its worker definition changed, so the task is obsolete",
   operator: "a maintainer or operator requested it",
-  worker_failed: "the worker run failed",
+  worker_failed: "the worker did not report the task completed",
   worker_terminated: "the worker run was stopped",
   launch_failed: "the worker run could not be started",
   run_terminal: "the worker run ended without finishing it",

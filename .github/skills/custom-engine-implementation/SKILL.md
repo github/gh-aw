@@ -8,6 +8,12 @@ description: Add and test declarative behavior-defined agentic engines in gh-aw,
 Use this skill when adding a new agentic engine definition or extending the
 behavior-defined engine infrastructure.
 
+When adding or changing an engine, follow the
+[bundled detection contract](../../../docs/src/content/docs/specs/bundled-detection-engine-specification.md).
+Validate default same-engine selection, supported overrides, and imported
+requirements at compile time; cover main and detection execution. Do not add
+silent fallback or a second bundled selection override.
+
 ## Choose the smallest implementation
 
 Prefer a shared Markdown engine definition. Installation, execution, MCP
@@ -18,12 +24,6 @@ harness scripts, and log parsing can already be declared through
 Only change Go code when the engine needs a reusable behavior that the
 declarative model cannot express. Add a dedicated Go engine only when the
 shared behavior-defined runtime cannot run the engine at all.
-
-| Need | Implementation |
-|---|---|
-| Existing behaviors are sufficient | Add an imported shared engine definition |
-| A reusable declarative behavior is missing | Extend the definition model and behavior-defined runtime |
-| The shared runtime is fundamentally unsuitable | Add a dedicated Go engine and register it |
 
 The relevant implementation is in:
 
@@ -131,16 +131,7 @@ tests.
 
 Use tests that match the changed behavior:
 
-| Area | Tests and examples |
-|---|---|
-| Harness, configuration, MCP, and environment | `behavior_defined_engine_harness_test.go` |
-| Log parsing | `behavior_defined_engine_log_parser_test.go` |
-| Cache behavior | `behavior_defined_engine_cache_test.go` |
-| Definitions, catalog, and known imports | `engine_definition_test.go`, `engine_catalog_test.go` |
-| Embedded definitions | `engine_definition_loader_test.go` |
-| Real shared workflow harness | `aider_workflow_test.go` |
-| Sandboxed CLI visibility | `cloud_hypervisor_test.go` |
-| Generated smoke workflows | `compiled_lock_files_test.go` |
+See the [test reference](#test-reference) below.
 
 Test both definition parsing and the generated installation/execution steps.
 Include negative cases for unsafe paths, invalid configuration, missing
@@ -187,3 +178,26 @@ Do not trigger a smoke workflow from a Copilot cloud agent run.
   documentation, and changeset are updated when applicable.
 - Focused tests cover parsing and rendered runtime behavior.
 - Repository validation passes.
+
+<!-- instruction-prefix-end -->
+
+## Implementation reference
+
+| Need | Implementation |
+|---|---|
+| Existing behaviors are sufficient | Add an imported shared engine definition |
+| A reusable declarative behavior is missing | Extend the definition model and behavior-defined runtime |
+| The shared runtime is fundamentally unsuitable | Add a dedicated Go engine and register it |
+
+## Test reference
+
+| Area | Tests and examples |
+|---|---|
+| Harness, configuration, MCP, and environment | `behavior_defined_engine_harness_test.go` |
+| Log parsing | `behavior_defined_engine_log_parser_test.go` |
+| Cache behavior | `behavior_defined_engine_cache_test.go` |
+| Definitions, catalog, and known imports | `engine_definition_test.go`, `engine_catalog_test.go` |
+| Embedded definitions | `engine_definition_loader_test.go` |
+| Real shared workflow harness | `aider_workflow_test.go` |
+| Sandboxed CLI visibility | `cloud_hypervisor_test.go` |
+| Generated smoke workflows | `compiled_lock_files_test.go` |

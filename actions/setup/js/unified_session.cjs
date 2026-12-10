@@ -8,7 +8,7 @@ const { isSessionEvent, isNestedSessionEvent } = require("./agent_session.cjs");
 const { hasCopilotConversation, deduplicateCopilotFallback, normalizeCopilotSession } = require("./copilot_session.cjs");
 const { collectAddMaskedValues, serializeSessionArtifact, writeSessionArtifact, removeFailedSessionArtifacts } = require("./session_artifact.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { normalizeUnifiedSessionEvent, normalizeModelInventoryData, normalizeMCPInventory, evalResultRunId, azureBrokerEvent } = require("./unified_session_payload.cjs");
+const { normalizeUnifiedSessionEvent, normalizeModelInventoryData, normalizeMCPInventory, evalResultRunId, azureBrokerEvent, isAdaptiveRoutingReceiptType } = require("./unified_session_payload.cjs");
 const { ERR_SYSTEM, ERR_VALIDATION, ERR_PARSE } = require("./error_codes.cjs");
 const { collectAgentExecution, parseAgentExitCode, validateAgentExitCode, isAgentExecutionEvent, hasCopilotModelCatalogRecovery } = require("./agent_execution.cjs");
 const { normalizeEngineLogEntries, normalizeEngineSessionEvents, parseEngineLog } = require("./engine_log_parser.cjs");
@@ -199,7 +199,7 @@ function normalizeRuntimeEvent(component, record, relativePath = "") {
     if (kind === "http_access" || record.decision !== undefined) type = "firewall.http_access";
     else if (kind === "token_usage") type = "firewall.token_usage";
     else if (kind === "model_routing") type = "firewall.model_routing";
-    else if (kind === "adaptive_selection" && PROTECTED_RECEIPT_PATHS.includes(normalizedPath)) type = "firewall.routing_learning";
+    else if (kind === "adaptive_selection" && PROTECTED_RECEIPT_PATHS.includes(normalizedPath)) type = "firewall.adaptive_routing";
     else if (kind === "upstream_error_response") type = "firewall.upstream_error";
     else if (kind === "steering" || kind.endsWith("_steering")) type = "firewall.steering";
   }
@@ -1355,10 +1355,12 @@ function collectUnifiedSession({
   // Do not accept collector-owned evidence from native or agent-supplied event streams.
   for (const source of sources) {
     const isLegacyAgyCheckpoint = event => event.type === "session.checkpoint" && source.component === "agent" && engine === "agy" && isLegacyAgyCheckpointData(event);
+    const isProtectedFirewallSource = paths => source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, paths);
     const isSpoofed = event =>
       (event.type === "session.checkpoint" && !isLegacyAgyCheckpoint(event)) ||
       event.type === "routing.observation" ||
-      (event.type === "firewall.agent_runtime_outcome" && !(source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))) ||
+      (event.type === "firewall.agent_runtime_outcome" && !isProtectedFirewallSource(PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS)) ||
+      (isAdaptiveRoutingReceiptType(event.type) && !isProtectedFirewallSource(PROTECTED_RECEIPT_PATHS)) ||
       isStructuralDiffEventType(event.type) ||
       event.type.startsWith("structural_diff.") ||
       (event.type === "connector.azure_token_broker" && !brokerSources.has(source));

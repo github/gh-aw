@@ -45,6 +45,7 @@ func runPipInstallationStep(t *testing.T, engine *BehaviorDefinedEngine) string 
 	require.Len(t, steps, 1)
 	cmd := exec.Command("bash", "-c", steps[0].Run)
 	cmd.Env = os.Environ()
+	cmd.Env = append(cmd.Env, "RUNNER_TEMP="+t.TempDir())
 	for name, value := range steps[0].Env {
 		cmd.Env = append(cmd.Env, name+"="+value)
 	}

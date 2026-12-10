@@ -15,7 +15,7 @@ permissions:
   copilot-requests: write
 model: router/economy
 model-routing:
-  learning: observe
+  adaptive: true
 engine:
   id: codex
   model-provider: github

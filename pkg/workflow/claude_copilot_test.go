@@ -223,6 +223,8 @@ func TestClaudeCopilotCompilationIncludesDetectionRouting(t *testing.T) {
 			source := "---\non: push\nengine: claude\nmodel: copilot/claude-haiku-4.5\npermissions:\n  copilot-requests: write\nsafe-outputs:\n  create-issue:\n"
 			if external {
 				source += "features:\n  gh-aw-detection: true\n"
+			} else {
+				source += "features:\n  gh-aw-detection: false\n"
 			}
 			source += "---\nSynthetic Claude Copilot fixture."
 			require.NoError(t, os.WriteFile(workflowPath, []byte(source), 0600))
@@ -242,10 +244,17 @@ func TestClaudeCopilotCompilationIncludesDetectionRouting(t *testing.T) {
 			require.NotEmpty(t, detection)
 			assert.Contains(t, detection, "GH_AW_LLM_PROVIDER: github")
 			assert.Contains(t, detection, "COPILOT_GITHUB_TOKEN: ${{ github.token }}")
-			assert.Contains(t, detection, "COPILOT_MODEL: copilot/claude-haiku-4.5")
+			if external {
+				assert.Contains(t, detection, "ANTHROPIC_MODEL: claude-haiku-4.5")
+				assert.Contains(t, detection, `export ANTHROPIC_API_KEY="$`+constants.CopilotBYOKDummyAPIKeyEnvVar+`"`)
+				assert.Contains(t, detection, "stage_threat_detection_runtime.cjs\" claude")
+				assert.NotContains(t, detection, "COPILOT_MODEL:")
+			} else {
+				assert.Contains(t, detection, "COPILOT_MODEL: copilot/claude-haiku-4.5")
+				assert.NotContains(t, detection, "ANTHROPIC_MODEL")
+				assert.NotContains(t, detection, "ANTHROPIC_API_KEY")
+			}
 			assert.Contains(t, detection, "--exclude-env COPILOT_GITHUB_TOKEN")
-			assert.NotContains(t, detection, "ANTHROPIC_MODEL")
-			assert.NotContains(t, detection, "ANTHROPIC_API_KEY")
 			assert.NotContains(t, detection, "secrets.ANTHROPIC_API_KEY")
 			assert.NotContains(t, string(lock), "Validate COPILOT_GITHUB_TOKEN")
 			assert.NotContains(t, string(lock), "secrets.COPILOT_GITHUB_TOKEN")

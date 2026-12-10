@@ -40,7 +40,7 @@ describe("agy_harness.cjs gated attempt outcomes", () => {
   const fs = require("node:fs");
   const scenario = process.env.GH_AW_TEST_SCENARIO;
   if (process.argv.includes("--version")) {
-    if (scenario === "spawn_failure") fs.unlinkSync(__filename);
+    if (${JSON.stringify(scenario)} === "spawn_failure") fs.unlinkSync(__filename);
     console.log("1.3.6");
     process.exit(0);
   }
@@ -95,7 +95,7 @@ describe("agy_harness.cjs gated attempt outcomes", () => {
         ...extraEnv,
       },
     });
-    expect(result.error).toBeUndefined();
+    expect(result.error, result.stdout + result.stderr).toBeUndefined();
     const telemetryPath = path.join(root, "agent/harness_retry.json");
     const count = name => (fs.existsSync(path.join(root, name)) ? fs.readFileSync(path.join(root, name), "utf8").trim().split("\n").length : 0);
     return {

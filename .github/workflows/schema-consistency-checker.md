@@ -23,7 +23,7 @@ engine:
   # Scheduled runs have no inputs and keep economy.
   model: ${{ inputs.level || 'router/economy' }}
 model-routing:
-  learning: observe
+  adaptive: true
 max-ai-credits: 1500
 tools:
   cli-proxy: true

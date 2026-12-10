@@ -92,11 +92,12 @@
       { "if": { "properties": { "type": { "const": "execution.result" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ExecutionResultData" } } } },
       { "if": { "properties": { "type": { "const": "experiment.assignment" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ExperimentAssignmentData" } } } },
       { "if": { "properties": { "type": { "const": "experiment.state" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ExperimentStateData" } } } },
+      { "if": { "properties": { "type": { "const": "firewall.adaptive_routing" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallAdaptiveRoutingData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.agent_runtime_outcome" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallAgentRuntimeOutcomeData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.event" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/RuntimeObservationData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.http_access" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallAccessData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.model_routing" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ModelRoutingData" } } } },
-      { "if": { "properties": { "type": { "const": "firewall.routing_learning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallRoutingLearningData" } } } },
+      { "if": { "properties": { "type": { "const": "firewall.routing_learning" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallAdaptiveRoutingData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.steering" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallSteeringData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.token_usage" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/UsageReportData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.upstream_error" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallUpstreamErrorData" } } } },
@@ -744,35 +745,21 @@
       },
       "additionalProperties": false
     },
-    "FirewallAgentRuntimeOutcomeData": {
-      "type": "object",
-      "properties": {
-        "schemaVersion": { "type": "number", "const": 1 },
-        "invocationId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
-        "outcome": { "type": "string", "enum": ["exited", "timed_out", "cancelled"] },
-        "exitCode": { "type": "integer", "minimum": 0, "maximum": 255 },
-        "agentTimeoutMinutes": { "type": "number", "exclusiveMinimum": 0 },
-        "recordedAt": { "type": "string" }
-      },
-      "required": ["schemaVersion", "invocationId", "outcome", "exitCode", "recordedAt"],
-      "additionalProperties": false,
-      "description": "Host-owned AWF agent runtime termination outcome from protected `api-proxy-logs/agent-runtime/host-outcome.json`."
-    },
-    "FirewallRoutingLearningConcurrency": {
+    "FirewallAdaptiveRoutingConcurrency": {
       "type": "object",
       "properties": { "turn": { "type": "boolean" }, "in_flight": { "type": "integer" }, "capacity": { "type": ["number", "null"] } },
       "required": ["turn", "in_flight", "capacity"],
       "additionalProperties": false,
-      "description": "Concurrency turn, in-flight count, and challenger capacity recorded in a routing-learning receipt."
+      "description": "Concurrency turn, in-flight count, and challenger capacity recorded in an adaptive routing receipt."
     },
-    "FirewallRoutingLearningCost": {
+    "FirewallAdaptiveRoutingCost": {
       "type": "object",
       "properties": { "credits": { "type": "number" }, "basis": { "type": "string", "enum": ["measured", "estimated"] } },
       "required": ["credits", "basis"],
       "additionalProperties": false,
-      "description": "Measured or estimated per-pair credits recorded in a routing-learning selection receipt."
+      "description": "Measured or estimated per-pair credits recorded in an adaptive routing selection receipt."
     },
-    "FirewallRoutingLearningData": {
+    "FirewallAdaptiveRoutingData": {
       "type": "object",
       "properties": {
         "v": { "type": "integer" },
@@ -786,20 +773,34 @@
         "selected": { "type": "string" },
         "ordinary": { "type": "string" },
         "would": { "type": ["string", "null"] },
-        "incumbent": { "anyOf": [{ "$ref": "#/definitions/FirewallRoutingLearningIncumbent" }, { "type": "null" }] },
-        "costs": { "$ref": "#/definitions/Record%3Cstring%2CFirewallRoutingLearningCost%3E" },
-        "concurrency": { "anyOf": [{ "$ref": "#/definitions/FirewallRoutingLearningConcurrency" }, { "type": "null" }] },
+        "incumbent": { "anyOf": [{ "$ref": "#/definitions/FirewallAdaptiveRoutingIncumbent" }, { "type": "null" }] },
+        "costs": { "$ref": "#/definitions/Record%3Cstring%2CFirewallAdaptiveRoutingCost%3E" },
+        "concurrency": { "anyOf": [{ "$ref": "#/definitions/FirewallAdaptiveRoutingConcurrency" }, { "type": "null" }] },
         "reason": { "type": "string" }
       },
       "additionalProperties": false,
-      "description": "Routing-learning selection receipt written by the AWF host before the primary starts."
+      "description": "Adaptive routing selection receipt written by the AWF host before the primary starts."
     },
-    "FirewallRoutingLearningIncumbent": {
+    "FirewallAdaptiveRoutingIncumbent": {
       "type": "object",
       "properties": { "before": { "type": ["string", "null"] }, "after": { "type": ["string", "null"] } },
       "required": ["before", "after"],
       "additionalProperties": false,
-      "description": "Incumbent transition recorded in a routing-learning selection receipt."
+      "description": "Incumbent transition recorded in an adaptive routing selection receipt."
+    },
+    "FirewallAgentRuntimeOutcomeData": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": { "type": "number", "const": 1 },
+        "invocationId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+        "outcome": { "type": "string", "enum": ["exited", "timed_out", "cancelled"] },
+        "exitCode": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "agentTimeoutMinutes": { "type": "number", "exclusiveMinimum": 0 },
+        "recordedAt": { "type": "string" }
+      },
+      "required": ["schemaVersion", "invocationId", "outcome", "exitCode", "recordedAt"],
+      "additionalProperties": false,
+      "description": "Host-owned AWF agent runtime termination outcome from protected `api-proxy-logs/agent-runtime/host-outcome.json`."
     },
     "FirewallSteeringData": {
       "type": "object",
@@ -1610,7 +1611,7 @@
       "required": ["symbols", "semanticTokens", "selectionRanges", "references"],
       "additionalProperties": false
     },
-    "Record<string,FirewallRoutingLearningCost>": { "type": "object", "additionalProperties": { "$ref": "#/definitions/FirewallRoutingLearningCost" } },
+    "Record<string,FirewallAdaptiveRoutingCost>": { "type": "object", "additionalProperties": { "$ref": "#/definitions/FirewallAdaptiveRoutingCost" } },
     "Record<string,JsonValue>": { "type": "object", "additionalProperties": { "$ref": "#/definitions/JsonValue" } },
     "RequestModelFallback": {
       "type": "object",

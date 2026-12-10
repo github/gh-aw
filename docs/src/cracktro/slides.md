@@ -1565,7 +1565,7 @@ illustrative
 
 #### Summary
 
-Cut agent spend by scheduling less often, fetching data in deterministic steps, capping credits, using sub-agents and routing models with experimental model routing.
+Cut agent spend by scheduling less often, fetching data in deterministic steps, capping credits, using sub-agents and choosing a model for each run.
 
 #### Keywords
 
@@ -1576,7 +1576,7 @@ spend, credits, scheduling, sub-agents, model routing, tokens, show evidence
 - Let us talk money. How do teams keep agent spend under control?
 - Schedule less often, fetch data in deterministic steps, cap credits, and use sub-agents for focused work.
 - Any help picking which model to pay for?
-- Yes, experimental model routing picks models for you. Small habits add up to real savings.
+- Yes, model routing picks a model for each run. Small habits add up to real savings.
 
 ### Every turn re-reads the context {#context-window-simulation}
 
@@ -1686,15 +1686,15 @@ illustrative
 
 #### Summary
 
-Experimental: with model: router, each run gets the cheapest model and reasoning effort that is good enough for its task and stakes, and audit shows why.
+With model: router, each run gets the cheapest model and reasoning effort that is good enough for its task and stakes, and audit shows why.
 
 #### Keywords
 
-router, cheapest model, reasoning effort, model selection, experimental, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out, show evidence
+router, cheapest model, reasoning effort, model selection, router/economy, router/balanced, router/robust, default routing, model-routing: false, opt out, show evidence
 
 #### Captions
 
-- Something experimental now: a router that shops for models on your behalf.
+- What if the same workflow gets an easy task one day and a hard one the next?
 - With model set to router, each run gets the cheapest model and reasoning effort good enough for its task and stakes.
 - Cheap is great, but can we see why it chose what it chose?
 - Yes. Audit shows the reasoning behind each choice, so savings never become a mystery.
@@ -1707,20 +1707,20 @@ illustrative
 
 #### Summary
 
-Experimental: with learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate, so the workflow tries cheaper models, and when its model starts failing now and then, it moves to a stronger pick that keeps passing.
+With learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate. The workflow starts on the router's first pick, tries the cheapest pick and switches once it keeps passing, and when that model fails, tries the next cheapest the same way, so it keeps saving without repeating failures.
 
 #### Keywords
 
-routing learning, model-routing learning, learning: observe, router top three, champion, challenger, trial, routing judge, success rate, bandit, intermittent failures, step up, cost per success, gh aw routing status, show evidence
+routing learning, model-routing learning, learning: observe, router top three, incumbent, trial, back-to-back tests, routing judge, success rate, bandit, cheaper model, switch models, total cost, cost per success, gh aw routing status, show evidence
 
 #### Captions
 
-- The router picks a good model on average. But what if one workflow needs something different?
-- That is adaptive routing, and it is experimental. The router's top three picks compete, and every run is judged and updates that model's success rate.
-- So it can try cheaper models without risking every run?
-- Right. A cheaper model gets a trial every other run, and only takes over once it keeps passing.
-- And when the model doing the work starts failing now and then?
-- A stronger pick gets trials, and once it keeps passing it takes over, so the failures stop instead of piling up.
+- The router picks a good model on average. But what if one workflow could get by on something cheaper?
+- That is adaptive routing. The router's top three picks compete, and every run is judged and updates that model's success rate.
+- So it starts on the router's first pick, then tries a cheaper one?
+- Right. The cheapest pick gets trial runs, and once it keeps passing it takes over, so every run costs less.
+- And when that cheap model fails?
+- It tries the next cheapest pick, which takes over once it keeps passing. The workflow keeps saving, and the failure does not pile up.
 
 ### DeterministicOps {#deterministic-ops}
 
