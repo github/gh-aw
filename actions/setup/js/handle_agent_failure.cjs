@@ -51,6 +51,7 @@ const { isAgentExecutionEvent } = require("./agent_execution.cjs");
 const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
 const { collectUnifiedSession, isModelEndpointMismatchData } = require("./unified_session.cjs");
 const { validateSessionFileHeader } = require("./unified_session_render.cjs");
+const { createEventLookups, isRecord } = require("./grader_session.cjs");
 const { isTaskCompleteRegistrationIssue, hasAgentTerminalReasonCompleted, shouldIgnoreTaskCompleteRegistrationReports } = require("./load_agent_output.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { routingJudgeAnswers } = require("./routing_evidence.cjs");
@@ -400,8 +401,10 @@ function getAgentSessionPath(agentOutputFile = process.env.GH_AW_AGENT_OUTPUT) {
 function buildGatewayIntegritySummary(events) {
   const countLimit = 1000;
   let count = 0;
-  for (const event of events) {
-    if (event?.type === "mcp.rpc.response" && event.provenance?.component === "mcp" && event.provenance?.phase === "agent" && event.provenance?.path === "mcp-logs/rpc-messages.jsonl" && event.data?.integrityBelowMinimum === true) {
+  const responses = events.filter(event => event?.type === "mcp.rpc.response" && isRecord(event.data) && isRecord(event.provenance));
+  const lookups = createEventLookups(responses);
+  for (const event of lookups.eventsOfSource("mcp", "agent", new Set(["mcp-logs/rpc-messages.jsonl"]))) {
+    if (event.data.integrityBelowMinimum === true) {
       if (++count === countLimit) break;
     }
   }

@@ -2711,6 +2711,8 @@ describe("handle_agent_failure", () => {
           { ...denial, provenance: { ...denial.provenance, component: "agent" } },
           { ...denial, provenance: { ...denial.provenance, phase: "detection" } },
           { ...denial, provenance: { ...denial.provenance, path: "mcp-logs/gateway.jsonl" } },
+          { ...denial, data: null },
+          { ...denial, provenance: null },
         ]
           .map(event => JSON.stringify(event))
           .join("\n")
