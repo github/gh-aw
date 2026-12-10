@@ -28,6 +28,7 @@ reference page or the provider's documentation.
 | Read or post to Teams channels | `teams` connector | Graph reader keyless via a local `azure-oidc` declaration; bot writer and Teams app consent unchanged | Through safe outputs only | [declaration](../workflows/connectors/teams.md) |
 | Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless | n/a | [OpenTelemetry: Azure Workload Identity Federation](https://github.github.com/gh-aw/reference/open-telemetry/#azure-workload-identity-federation) |
 | Read Azure resource inventory | Azure MCP server, read-only tools | Client secret, or Azure CLI login inside the sandbox; last resort, see [credentials](#where-each-route-keeps-its-credential) | No (`--read-only`) | [shared/mcp/azure.md](../workflows/shared/mcp/azure.md), [shared/azure-auth.md](../workflows/shared/azure-auth.md) |
+| Govern a workflow's Azure calls as an Agent 365 agent (Conditional Access, ID Protection, registry) | `azure-oidc` connector credential with `azure-agent-id` | Keyless, issued to an Entra agent identity | Through safe outputs only | [Entra Agent ID](#entra-agent-id) |
 | Act on a user's Microsoft 365 data (Work IQ: mail, calendar, files, chats) | **No supported keyless path yet** | Work IQ exposes only delegated permissions. An Entra Agent ID agent user account may work but is unverified | — | — |
 
 To attribute connector calls to a governed Microsoft Entra agent identity (Conditional Access, ID Protection
@@ -174,22 +175,32 @@ For `phase: agent` and `phase: safe-output`, add `azure-agent-id` so the broker 
       azure-scope: https://management.azure.com/.default
 ```
 
-- The federated credential from [rule 2](#rules-for-every-azure-route) goes on the blueprint, not on a managed
-  identity or the agent identity.
+One-time setup, done by a tenant administrator (see
+[create a blueprint](https://learn.microsoft.com/en-us/entra/agent-id/create-blueprint)):
+
+1. Create one agent identity blueprint per risk tier, at least one for readers and one for writers.
+2. Add the GitHub federated credential from [rule 2](#rules-for-every-azure-route) to each blueprint, not to a
+   managed identity or the agent identity.
+3. Create an agent identity under each blueprint. Store the blueprint client ID and the agent ID as Actions
+   variables.
+4. Grant Azure roles to the agent identity, not the blueprint.
+5. Register each agent in the Agent 365 registry. Identities created through Microsoft Graph do not appear there
+   until registered. Use a `sourceAgentId` without `/` (for example `ghaw-<repo>-read`). The broker needs no
+   registry permissions.
+6. Optionally, target the agent identity with Conditional Access policies.
+
 - Sign-in logs, Azure RBAC and Conditional Access see the agent identity, so one workflow's identity can be
   blocked without touching others.
 - The agent is fixed at compile time. `azure-agent-id` must be a UUID or a standalone `${{ vars.NAME }}`
   reference, distinct from `azure-client-id`; secrets and other expressions are rejected. An empty value at
   runtime fails closed; there is no fallback to the blueprint.
 - The blueprint's federated subject is the trust boundary: any workflow it admits can request any agent under
-  that blueprint. Use one blueprint per risk tier, bound to an environment. Readers and writers need separate
-  blueprints and agents; the compiler and broker reject shared IDs.
+  that blueprint, which is why step 1 separates tiers. The compiler and broker reject a client or agent ID shared
+  by readers and writers.
 - Never point a plain `azure-oidc` credential (without `azure-agent-id`) at a blueprint client ID. The blueprint
   can obtain tokens for some resources itself, including Microsoft Graph with permission to create agent
   identities.
 - Public cloud only (`azure-cloud: public`); not supported for `phase: inference` or `mcp-servers:` auth.
-- Agent identities created through Microsoft Graph appear in the Agent 365 registry only after a one-time
-  administrator registration; use a `sourceAgentId` without `/` (for example `ghaw-<repo>-read`).
 - Blocking an agent identity stops new tokens only. Issued tokens (about an hour) stay valid unless the resource
   enforces continuous access evaluation; to cut access immediately, also remove role assignments or cancel the
   run.
