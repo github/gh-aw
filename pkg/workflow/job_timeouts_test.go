@@ -386,6 +386,15 @@ func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
 			wantJobTimeout:  "360",
 		},
 		{
+			name:            "GitHub-hosted ARM runner caps implicit job headroom",
+			timeout:         "timeout-minutes: 355",
+			mutate:          func(d *WorkflowData) { d.RunsOn = "runs-on: ubuntu-latest-arm" },
+			wantBudget:      "355",
+			wantAgentTO:     355,
+			wantStepTimeout: "357",
+			wantJobTimeout:  "360",
+		},
+		{
 			name:            "self-hosted runner caps step at 360m while reserving job headroom beyond 360m",
 			timeout:         "timeout-minutes: 360",
 			mutate:          func(d *WorkflowData) { d.RunsOn = "runs-on: self-hosted" },

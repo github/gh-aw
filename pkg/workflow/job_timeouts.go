@@ -142,13 +142,12 @@ func agentRunnerMaxTimeoutMinutes(data *WorkflowData) int {
 }
 
 func isStandardGitHubHostedLabel(label string) bool {
-	switch strings.ToLower(strings.TrimSpace(label)) {
-	case "ubuntu-latest", "ubuntu-24.04", "ubuntu-22.04", "ubuntu-20.04", "ubuntu-24.04-arm", "ubuntu-22.04-arm",
-		"windows-latest", "windows-2025", "windows-2022", "windows-2019", "windows-11-arm",
-		"macos-latest", "macos-15", "macos-15-intel", "macos-15-large", "macos-14", "macos-14-large", "macos-13", "macos-13-large":
+	label = strings.ToLower(strings.TrimSpace(label))
+	switch label {
+	case "macos-latest", "macos-15", "macos-15-intel", "macos-15-large", "macos-14", "macos-14-large", "macos-13", "macos-13-large":
 		return true
 	default:
-		return false
+		return standardGitHubHostedRunners[label]
 	}
 }
 
