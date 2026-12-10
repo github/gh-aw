@@ -3,381 +3,58 @@
   "repository": "github/gh-aw",
   "author_filter": "app/github-copilot",
   "cooldown_hours": 1,
-  "run_id": "48487733133",
-  "generated_at": "2026-12-10T06:32:57Z",
-  "open_pr_total": 24,
-  "eligible_total": 20,
-  "eligible_pr_numbers": [
-    86614,
-    86551,
-    86538,
-    86527,
-    86417,
-    85905,
-    85904,
-    85903,
-    85902,
-    85901,
-    85900,
-    85899,
-    85898,
-    85897,
-    82879,
-    82878,
-    82877,
-    82873,
-    82872,
-    80701
-  ],
-  "selected_candidates": [
-    {
-      "number": 86614,
-      "title": "fix(cli): cap copilot agent catalog response bodies",
-      "category": "bug",
-      "risk": "high",
-      "priority": "high",
-      "action": "fast_track",
-      "score": 84,
-      "breakdown": {
-        "impact": 41,
-        "urgency": 27,
-        "quality": 16
-      }
+  "run_id": "48545458798",
+  "generated_at": "2026-12-10T12:34:04Z",
+  "open_pr_total": 27,
+  "eligible_total": 0,
+  "eligible_pr_numbers": [],
+  "selected_candidates": [],
+  "batches": [],
+  "summary": {
+    "repository": "github/gh-aw",
+    "run_id": "48545458798",
+    "generated_at": "2026-12-10T12:34:04Z",
+    "eligible_prs": 0,
+    "category_distribution": {
+      "bug": 0,
+      "chore": 0,
+      "docs": 0,
+      "feature": 0,
+      "formatting": 0,
+      "refactor": 0,
+      "test": 0
     },
-    {
-      "number": 86551,
-      "title": "Drop status emoji from work queue task bodies",
-      "category": "bug",
-      "risk": "medium",
-      "priority": "medium",
-      "action": "batch_review",
-      "score": 64,
-      "breakdown": {
-        "impact": 28,
-        "urgency": 20,
-        "quality": 16
-      }
+    "risk_distribution": {
+      "high": 0,
+      "medium": 0,
+      "low": 0
     },
-    {
-      "number": 86538,
-      "title": "Default bundled threat detection to the main engine",
-      "category": "bug",
-      "risk": "medium",
-      "priority": "medium",
-      "action": "fast_track",
-      "score": 62,
-      "breakdown": {
-        "impact": 31,
-        "urgency": 18,
-        "quality": 13
-      }
+    "priority_distribution": {
+      "high": 0,
+      "medium": 0,
+      "low": 0
     },
-    {
-      "number": 86527,
-      "title": "Default lazy Pi prompts to native skill discovery",
-      "category": "bug",
-      "risk": "medium",
-      "priority": "medium",
-      "action": "batch_review",
-      "score": 58,
-      "breakdown": {
-        "impact": 26,
-        "urgency": 18,
-        "quality": 14
-      }
-    },
-    {
-      "number": 86417,
-      "title": "Verify detection checkout cleanup and local rollback readiness",
-      "category": "bug",
-      "risk": "medium",
-      "priority": "medium",
-      "action": "batch_review",
-      "score": 52,
-      "breakdown": {
-        "impact": 25,
-        "urgency": 15,
-        "quality": 12
-      }
-    },
-    {
-      "number": 85905,
-      "title": "Bump fonttools from 4.68.0 to 4.69.1 in /.github/workflows",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 29,
-      "breakdown": {
-        "impact": 8,
-        "urgency": 8,
-        "quality": 13
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 85904,
-      "title": "Bump botocore from 1.44.9 to 1.44.19 in /.github/workflows",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 29,
-      "breakdown": {
-        "impact": 8,
-        "urgency": 8,
-        "quality": 13
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 85903,
-      "title": "Bump library/alpine from 3.24 to 3.25",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 29,
-      "breakdown": {
-        "impact": 8,
-        "urgency": 8,
-        "quality": 13
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 85902,
-      "title": "Bump huggingface-hub from 1.33.0 to 2.6.0 in /.github/workflows",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 28,
-      "breakdown": {
-        "impact": 8,
-        "urgency": 7,
-        "quality": 13
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 85901,
-      "title": "Bump golang.org/x/crypto from 0.59.0 to 0.60.0",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 28,
-      "breakdown": {
-        "impact": 8,
-        "urgency": 7,
-        "quality": 13
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 85900,
-      "title": "Bump mvdan.cc/sh/v3 from 3.14.1 to 3.15.0 in /.github/workflows",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 28,
-      "breakdown": {
-        "impact": 8,
-        "urgency": 7,
-        "quality": 13
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 85899,
-      "title": "Bump filelock from 4.3.0 to 4.3.3 in /.github/workflows",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 28,
-      "breakdown": {
-        "impact": 8,
-        "urgency": 7,
-        "quality": 13
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 85898,
-      "title": "Bump geo-optimizer-skill from 4.19.10 to 4.31.2 in /.github/workflows",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 26,
-      "breakdown": {
-        "impact": 7,
-        "urgency": 7,
-        "quality": 12
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 85897,
-      "title": "Bump github.com/cli/go-gh/v2 from 2.17.0 to 2.17.1",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 26,
-      "breakdown": {
-        "impact": 7,
-        "urgency": 7,
-        "quality": 12
-      },
-      "batch": "pr-batch:deps-2026-12-08"
-    },
-    {
-      "number": 82879,
-      "title": "Bump anchore/sbom-action from 0.24.3 to 0.24.4",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 23,
-      "breakdown": {
-        "impact": 7,
-        "urgency": 5,
-        "quality": 11
-      },
-      "batch": "pr-batch:deps-2026-12-01"
-    },
-    {
-      "number": 82878,
-      "title": "Bump actions/create-github-app-token from 3.3.0 to 3.4.0",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 23,
-      "breakdown": {
-        "impact": 7,
-        "urgency": 5,
-        "quality": 11
-      },
-      "batch": "pr-batch:deps-2026-12-01"
-    },
-    {
-      "number": 82877,
-      "title": "Bump actions/setup-go from 7.0.0 to 7.1.0",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 22,
-      "breakdown": {
-        "impact": 7,
-        "urgency": 5,
-        "quality": 10
-      },
-      "batch": "pr-batch:deps-2026-12-01"
-    },
-    {
-      "number": 82873,
-      "title": "Bump github.com/charmbracelet/x/ansi from 0.11.10 to 0.12.0",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 22,
-      "breakdown": {
-        "impact": 7,
-        "urgency": 5,
-        "quality": 10
-      },
-      "batch": "pr-batch:deps-2026-12-01"
-    },
-    {
-      "number": 82872,
-      "title": "Bump charm.land/bubbletea/v2 from 2.1.1 to 2.2.0",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 21,
-      "breakdown": {
-        "impact": 7,
-        "urgency": 5,
-        "quality": 9
-      },
-      "batch": "pr-batch:deps-2026-12-01"
-    },
-    {
-      "number": 80701,
-      "title": "Bump actions/setup-java from 6.2.0 to 6.3.0",
-      "category": "chore",
-      "risk": "low",
-      "priority": "low",
-      "action": "auto_merge",
-      "score": 19,
-      "breakdown": {
-        "impact": 6,
-        "urgency": 4,
-        "quality": 9
-      }
+    "action_distribution": {
+      "auto_merge": 0,
+      "batch_review": 0,
+      "close": 0,
+      "defer": 0,
+      "fast_track": 0
     }
+  },
+  "top_priority_prs": [],
+  "auto_merge_candidates": [],
+  "fast_track_items": [],
+  "batch_opportunities": [],
+  "close_candidates": [],
+  "key_trends": [
+    "No open app/github-copilot PRs remained after the 1-hour cooldown gate.",
+    "Current open PRs are dominated by automation and other bot-authored work.",
+    "Re-run triage after a new app/github-copilot PR is opened or updated."
   ],
-  "batches": [
-    {
-      "id": "pr-batch:deps-2026-12-08",
-      "pr_numbers": [
-        85905,
-        85904,
-        85903,
-        85902,
-        85901,
-        85900,
-        85899,
-        85898,
-        85897
-      ],
-      "reason": "similar dependency bumps in workflow manifests"
-    },
-    {
-      "id": "pr-batch:deps-2026-12-01",
-      "pr_numbers": [
-        82879,
-        82878,
-        82877,
-        82873,
-        82872
-      ],
-      "reason": "similar dependency bumps in workflow manifests"
-    }
-  ],
-  "category_counts": {
-    "bug": 5,
-    "chore": 15,
-    "docs": 0,
-    "feature": 0,
-    "formatting": 0,
-    "refactor": 0,
-    "test": 0
-  },
-  "risk_counts": {
-    "high": 1,
-    "medium": 4,
-    "low": 15
-  },
-  "priority_counts": {
-    "high": 1,
-    "medium": 4,
-    "low": 15
-  },
-  "action_counts": {
-    "auto_merge": 15,
-    "batch_review": 3,
-    "close": 0,
-    "defer": 0,
-    "fast_track": 2
-  },
-  "notes": "Eligible set after 1-hour cooldown includes one security hardening fix, a small set of behavioral bug fixes, and a large dependency-bump batch."
+  "next_actions": [
+    "Monitor for new app/github-copilot PRs in the next cycle.",
+    "Re-run this triage pass after the 1-hour cooldown window for fresh PRs.",
+    "Keep the cooldown gate strict before labeling or commenting on agent-authored PRs."
+  ]
 }
