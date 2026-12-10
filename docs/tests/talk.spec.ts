@@ -1628,6 +1628,20 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["PR Sous Chef", "Real Sous Chef prompt", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L197-L203"],
   ["PR Sous Chef", "Real Copilot hand-off", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L125-L131"],
   ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L49-L56"],
+  ["Chaos PR Bundle Fuzzer", "Chaos weekly schedule", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L3-L7"],
+  ["Chaos PR Bundle Fuzzer", "Chaos persona role", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L61-L67"],
+  ["Chaos PR Bundle Fuzzer", "Chaos strategy pick", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L85-L87"],
+  ["Chaos PR Bundle Fuzzer", "Chaos strategy ledger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L79-L83"],
+  ["Chaos PR Bundle Fuzzer", "Chaos branch rule", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L71-L73"],
+  ["Chaos PR Bundle Fuzzer", "Chaos git operations", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L95-L97"],
+  ["Chaos PR Bundle Fuzzer", "Chaos sandboxed edits", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L91-L94"],
+  ["Chaos PR Bundle Fuzzer", "Bundle transport docs", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/safe-outputs-pull-requests.md?plain=1#L161-L165"],
+  ["Chaos PR Bundle Fuzzer", "Chaos threat detection", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L48-L50"],
+  ["Chaos PR Bundle Fuzzer", "Chaos allowed files", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L36-L39"],
+  ["Chaos PR Bundle Fuzzer", "Chaos excluded files", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L40-L42"],
+  ["Chaos PR Bundle Fuzzer", "Chaos protected files", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L42-L44"],
+  ["Chaos PR Bundle Fuzzer", "Chaos test PR config", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L25-L33"],
+  ["Chaos PR Bundle Fuzzer", "Chaos close older PRs", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/chaos-pr-bundle-fuzzer.md?plain=1#L33-L35"],
 ];
 // The panel's source link reads "View lines <first>–<last> at commit <short SHA>"; a generated item's link reads
 // "Open <issue | pull request | comment on | review comment on | discussion> #<number>".
