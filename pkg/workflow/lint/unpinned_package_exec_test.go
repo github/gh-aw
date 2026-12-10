@@ -83,7 +83,7 @@ func TestUnpinnedPackageExec(t *testing.T) {
 		{"pip constraints", "pip install -c constraints.txt pandas", "", 0},
 		{"pip self upgrade", "python -m pip install --upgrade pip", "", 0},
 		{"npm ci", "npm ci && npm run build", "", 0},
-		{"pinned npm install", "npm install -g @openai/codex@0.172.0", "", 0},
+		{"pinned npm install", "npm install -g @openai/codex@0.173.0", "", 0},
 		{"dynamic version", `npx --yes "@scope/pkg@${VERSION:-0.11.0}"`, "", 0},
 		{"expression version", "npx --yes cowsay@${{ inputs.version }}", "", 0},
 		{"quoted text", `echo "npx -y cowsay"`, "", 0},
