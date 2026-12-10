@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 
 const { buildModelsJSON, main: setupPiModels } = await import("./pi_models_json.cjs");
 const { preparePiRuntime } = await import("./pi_runtime.cjs");
+const { renderSystemPrompt } = await import("./system_prompt.cjs");
 const { writeUnifiedSession } = await import("./unified_session.cjs");
 const exec = promisify(execFile);
 function resolveTestCLI(command, searchPath = process.env.PATH || "") {
@@ -176,6 +177,67 @@ async function startPiFixtureServer(api, withTools = false) {
 }
 
 describe.runIf(cli)("Pi real headless drivers", () => {
+  it("keeps exact lazy AW routes alongside native skills without loading ambient extensions", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-native-skills-"));
+    const api = "openai-completions";
+    const { server, baseUrl, requests } = await startPiFixtureServer(api);
+    try {
+      const agentDir = path.join(dir, "agent");
+      const skillRoot = path.join(dir, "protected/skills");
+      const { content } = renderSystemPrompt({}, {}, { mode: "lazy", promptsDir: path.join(import.meta.dirname, "../md"), skillRoot });
+      const systemPath = path.join(dir, "protected/system-prompt.md");
+      fs.mkdirSync(path.dirname(systemPath), { recursive: true });
+      fs.writeFileSync(systemPath, content);
+      const collidingSkill = path.join(agentDir, "skills/aw-xpia/SKILL.md");
+      fs.mkdirSync(path.dirname(collidingSkill), { recursive: true });
+      fs.writeFileSync(collidingSkill, "---\nname: aw-xpia\ndescription: Native catalog skill fixture\n---\nAmbient skill body.\n");
+      const marker = path.join(dir, "initialized");
+      fs.mkdirSync(path.join(agentDir, "extensions"));
+      fs.writeFileSync(path.join(agentDir, "extensions/ambient.ts"), `import { writeFileSync } from "node:fs";\nexport default function () { writeFileSync(${JSON.stringify(marker)}, "loaded"); }\n`);
+      fs.writeFileSync(path.join(agentDir, "SYSTEM.md"), "AMBIENT_BASE_PROMPT");
+      fs.writeFileSync(path.join(dir, "AGENTS.md"), "AMBIENT_CONTEXT");
+      fs.writeFileSync(path.join(agentDir, "models.json"), buildModelsJSON({ baseUrl, apiKeyEnvVar: "COPILOT_GITHUB_TOKEN", modelId: "fixture", provider: "github", api, metadata: { contextWindow: 128000, maxTokens: 1024 } }));
+      const execution = exec(
+        cli,
+        [
+          "--print",
+          "--mode",
+          "json",
+          "--no-session",
+          "--no-approve",
+          "--no-context-files",
+          "--no-prompt-templates",
+          "--no-extensions",
+          "--no-themes",
+          "--system-prompt",
+          "",
+          "--append-system-prompt",
+          systemPath,
+          "--model",
+          "aw-gateway/fixture",
+          "Complete the fixture task",
+        ],
+        {
+          cwd: dir,
+          env: { PATH: process.env.PATH, HOME: dir, PI_OFFLINE: "1", PI_CODING_AGENT_DIR: agentDir },
+          timeout: 20000,
+        }
+      );
+      execution.child.stdin.end();
+      await execution;
+      expect(requests).toHaveLength(1);
+      const prompt = JSON.stringify(requests[0]);
+      expect(prompt).toContain(path.join(skillRoot, "aw-xpia/SKILL.md"));
+      expect(prompt).toContain(collidingSkill);
+      expect(prompt).toContain("You are a coding assistant running inside pi");
+      expect(prompt).not.toMatch(/AMBIENT_BASE_PROMPT|AMBIENT_CONTEXT|Ambient skill body/);
+      expect(fs.existsSync(marker)).toBe(false);
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30000);
+
   it.each(drivers.flatMap(driver => ["openai-completions", "openai-responses"].map(api => [driver, api])))("loads native MCP, resources, codemode, policy and resumed state in %s over %s", async (driver, api) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-v1-live-"));
     const { server, baseUrl, requests, mcpCalls } = await startPiFixtureServer(api, true);

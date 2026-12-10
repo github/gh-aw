@@ -20,22 +20,36 @@ features:
 ```yaml wrap
 engine:
   id: pi
-  bare: true
 features:
   system-prompt: ${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}
 ```
 
-Set `AW_SYSTEM_PROMPT_MODE` to `lazy` for experimental runs. The mode is fixed at compilation, so changing the variable later does not change the lock file. Invalid literals fail compilation; other resolved values fail setup.
+With this expression, set `AW_SYSTEM_PROMPT_MODE` to `lazy` for experimental runs without recompiling. A literal fixes the mode at compilation. Invalid literals fail compilation; invalid expression results fail setup.
 
 Lazy mode is experimental and requires:
 
 - Standard Docker AWF settings and XPIA enabled.
-- **Pi:** the pinned bare CLI, with no custom setup, engine extensions, or external skills.
+- **Pi:** the pinned managed CLI, with no custom setup, engine extensions, or external skills.
 - **Copilot, Claude, and Codex:** the managed default engine version, with file-reading tools enabled. Existing setup and imports are kept.
 
-Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Setup stops rather than running with unverified isolation. Workflows that omit the feature keep the legacy eager assembly path.
+Custom engine commands, configurations, drivers, arguments, environment overrides, durable sessions, MCP scripts, and custom sandbox or MCP mounts are unsupported. Compilation rejects literal `lazy` for an incompatible Pi workflow. If an expression resolves to `lazy` without verified isolation, setup stops rather than falling back to eager mode. Workflows that omit the feature keep the legacy eager assembly path.
 
 Lazy mode supports inline `## agent:` and `## skill:` blocks, including those from runtime imports. Activation stages them apart from the verified AW guidance bundle. When `features.system-prompt` is set, inline skill names beginning with `aw-` are reserved.
+
+### Pi native skills in lazy mode
+
+Pi discovers native skills in both eager and lazy mode, including when an expression selects the mode. Set `engine.bare: true` to disable native skill discovery. For example:
+
+```yaml wrap
+engine:
+  id: pi
+features:
+  system-prompt: lazy
+```
+
+Pi keeps its normal skill discovery under `--no-approve`, so this does not grant trust to project `.pi` or `.agents` resources. In lazy mode, context files, prompt templates, themes, and ambient executable extensions stay disabled in both the main agent and delegated agents. AW instructions use verified absolute paths rather than Pi skill names. An ordinary skill with the same name cannot replace the AW file at its routing path.
+
+In non-bare lazy mode, a delegated Pi agent with an explicit tool list must be able to read those files. Delegation fails before launch if neither `read` nor `bash` with an allowlist that permits reading the guidance is available. No tools are added automatically.
 
 ### Rendering and isolation
 
@@ -47,7 +61,7 @@ The lazy prompt starts with the XPIA trust boundary, then run identity and a rou
 
 Activation passes the generated files and a separate SHA-256 manifest digest to the agent job. Trusted setup verifies the bundle and moves it outside the checkout and agent-writable staging area. Before execution, setup rejects writable mounts, aliases, and replaceable mount ancestors. Engines read skill files as follows:
 
-- **Pi:** explicit `--skill` paths, with ambient discovery disabled.
+- **Pi:** explicit `--skill` paths in bare mode, or exact routing paths through the read-only `/gh-aw-runtime` alias with native skills.
 - **Copilot, Claude, and Codex:** the exact paths in the routing table, through a read-only `/gh-aw-runtime` alias independent of runner temp paths.
 - **Copilot SDK:** reads of verified skill files only, with no writes or access to neighboring files.
 

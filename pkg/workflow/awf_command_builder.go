@@ -204,9 +204,11 @@ func buildExpandableAWFArgs(config AWFCommandConfig, isCloudHypervisor, isArcDin
 	} else if !isCloudHypervisor {
 		expandableArgs += fmt.Sprintf(` --mount "%s:%s:ro" --mount "%s:/host%s:ro"`, ghAwDir, ghAwDir, ghAwDir, ghAwDir)
 	}
-	if systemPromptMode(config.WorkflowData) != "" && systemPromptIsolation(config.WorkflowData) == "awf-docker-files" {
-		// A stable read-only alias keeps activation routes valid across runner paths.
-		expandableArgs += fmt.Sprintf(` --mount "%s:/gh-aw-runtime:ro"`, ghAwDir)
+	if systemPromptMode(config.WorkflowData) != "" {
+		if isolation := systemPromptIsolation(config.WorkflowData); isolation == "awf-docker-files" || isolation == piLazyNativeSkillsIsolation {
+			// A stable read-only alias keeps activation routes valid across runner paths.
+			expandableArgs += fmt.Sprintf(` --mount "%s:/gh-aw-runtime:ro"`, ghAwDir)
+		}
 	}
 	expandableArgs, arcDindDockerHostProbe = appendArcDindMountSettings(expandableArgs, arcDindDockerHostProbe, isArcDind)
 	piDetector := config.WorkflowData != nil && config.WorkflowData.hostPublishesDetectorCandidate && ResolveEngineID(config.WorkflowData) == "pi"

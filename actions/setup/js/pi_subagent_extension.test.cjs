@@ -9,6 +9,7 @@ const { default: extension, subagentArgs, runPiSubagent } = await import("./pi_s
 const { writeInlineSubAgents } = await import("./extract_inline_sub_agents.cjs");
 const { stagePiArtifacts } = await import("./pi_runtime.cjs");
 const { preparePiSubagents } = await import("./pi_subagent_config.cjs");
+const { PI_NATIVE_SKILLS_ISOLATION } = await import("./system_prompt_skills.cjs");
 const { prepareMarkdownFixtures } = await import("../../../scripts/markdown_metadata_test_adapter.cjs");
 let dir;
 const agent = { name: "reader", description: "Read facts", prompt: "Read only.", declaredModel: "small", modelId: "claude-haiku-4.5", model: "aw-gateway/claude-haiku-4.5", tools: ["read"] };
@@ -107,6 +108,31 @@ describe("Pi managed delegation", () => {
     fs.writeFileSync(path.join(dir, "workflow-skill-args"), `--skill\n${skillPath}\n`);
     const args = subagentArgs(agent, "/trusted/system.txt");
     expect(args.slice(0, 8)).toEqual(["--print", "--mode", "json", "--no-session", "--no-approve", "--no-skills", "--skill", skillPath]);
+  });
+
+  it.each([
+    { tools: ["write"], args: ["--no-session"], policy: "{}" },
+    { tools: ["write", "bash"], args: ["--exclude-tools", "bash"], policy: "{}" },
+    { tools: ["write", "bash"], args: ["--no-session"], policy: '{"bash":false}' },
+    { tools: ["write", "bash"], args: ["--no-session"], policy: '{"bash":[]}' },
+    { tools: ["write", "read"], args: ["--exclude-tools", "re*"], policy: "{}" },
+  ])("rejects lazy native-skill dispatch when its declared tools cannot read AW guidance: %j", async ({ tools, args, policy }) => {
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "lazy");
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_ISOLATION", PI_NATIVE_SKILLS_ISOLATION);
+    vi.stubEnv("GH_AW_PI_SUBAGENT_ARGS", JSON.stringify(args));
+    vi.stubEnv("GH_AW_PI_TOOL_POLICY", policy);
+    const launch = vi.fn();
+    await expect(runPiSubagent({ ...agent, name: "writer", tools }, "Write facts.", { cwd: dir }, undefined, launch)).rejects.toThrow(
+      'Pi sub-agent "writer" cannot load lazy AW guidance: include "read" in its tools or allow "bash" to read the AW skill files.'
+    );
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("keeps an explicit write-only selection in eager mode", () => {
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_MODE", "eager");
+    vi.stubEnv("GH_AW_SYSTEM_PROMPT_ISOLATION", PI_NATIVE_SKILLS_ISOLATION);
+    const args = subagentArgs({ ...agent, tools: ["write"] }, "/trusted/system.txt");
+    expect(args.slice(-4)).toEqual(["--tools", "write", "--append-system-prompt", "/trusted/system.txt"]);
   });
 
   it("returns the child's answer and records alias and concrete model attribution", async () => {
