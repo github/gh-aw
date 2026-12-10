@@ -34368,10 +34368,21 @@
       PX = [40, 810, 1580],
       AY = 300;
     const ico = aw.icon;
-    const agent = (id, c, y, w, label, cls = "") => {
+    // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
+    const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
+      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      el.setAttribute("class", "fm-tooltip fm-evidence");
+      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
+      return el.outerHTML;
+    };
+    const agent = (id, c, y, w, label, cls, ev) => {
       const x = c - (w - 34) / 2;
-      return `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`;
+      return evg(
+        ev,
+        [x - 48, y - 48, w + 62, 96, 48],
+        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
+      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`
+      );
     };
     // an illustrative, simplified example: the updater's own workflow, a docs page it edits and the noob tester's report
     const PANELS = [
@@ -34457,9 +34468,97 @@
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#dh${c === "g" ? "G" : "P"})"/>`;
       if (lab.length) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
     }
-    g += `<g class="fm-task" id="dhMerge">${aw.badge({ x: 88, y: 106, r: 32, icon: "merge", size: 30 })}</g>`;
-    g += agent("dhUpdater", 400, 106, 240, "Doc Updater") + agent("dhUnbloat", 1080, 106, 300, "Unbloat · Glossary") + agent("dhTester", 1850, 106, 240, "Noob Tester");
-    g += agent("dhHealer", 1080, 618, 220, "Doc Healer", "g");
+    g += evg(
+      {
+        evidence: {
+          kind: "markdown",
+          title: "Real merged-PR scan",
+          file: ".github/workflows/daily-doc-updater.md",
+          first: 142,
+          lines: [
+            "### 1. Scan Recent Activity (Last 24 Hours)",
+            "",
+            "First, search for merged pull requests from the last 24 hours.",
+            "",
+            "Use the mounted GitHub CLI tools to:",
+            "- Search for pull requests merged in the last 24 hours using `github search_pull_requests` with a query like: `repo:${{ github.repository }} is:pr is:merged merged:>=YYYY-MM-DD` (replace YYYY-MM-DD with yesterday's date)",
+          ],
+          mark: [144, 147],
+          note: "Each day the updater starts from the pull requests merged in the last 24 hours.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-doc-updater.md?plain=1#L142-L147",
+        },
+      },
+      [50, 68, 76, 76, 38],
+      `<g class="fm-task" id="dhMerge">${aw.badge({ x: 88, y: 106, r: 32, icon: "merge", size: 30 })}</g>`
+    );
+    g +=
+      agent("dhUpdater", 400, 106, 240, "Doc Updater", "", {
+        evidence: {
+          kind: "yaml",
+          title: "Real doc updater",
+          file: ".github/workflows/daily-doc-updater.md",
+          first: 23,
+          lines: ["safe-outputs:", "  create-pull-request:", "    auto-merge: true", "    expires: 1d", "    labels:", "    - documentation", "    - automation"],
+          mark: [24, 25],
+          note: "The Daily Documentation Updater writes its changes as a documentation pull request set to auto-merge.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-doc-updater.md?plain=1#L23-L29",
+        },
+      }) +
+      agent("dhUnbloat", 1080, 106, 300, "Unbloat · Glossary", "", {
+        evidence: {
+          kind: "markdown",
+          title: "Real unbloat editor",
+          file: ".github/workflows/unbloat-docs.md",
+          first: 211,
+          lines: [
+            "# Documentation Unbloat Workflow",
+            "",
+            "You are a technical documentation editor focused on **clarity and conciseness**. Your task is to scan documentation files and remove bloat while preserving all essential information.",
+          ],
+          mark: [213],
+          note: "Documentation Unbloat trims verbose pages; the Glossary Maintainer is a separate workflow that keeps terms in sync.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/unbloat-docs.md?plain=1#L211-L213",
+        },
+      }) +
+      agent("dhTester", 1850, 106, 240, "Noob Tester", "", {
+        evidence: {
+          kind: "markdown",
+          title: "Real noob tester",
+          file: ".github/workflows/docs-noob-tester.md",
+          first: 137,
+          lines: [
+            "# Documentation Noob Testing",
+            "",
+            "You are a brand new user trying to get started with GitHub Agentic Workflows for the first time. Your task is to navigate through the documentation site, follow the getting started guide, and identify any confusing, broken, or unclear steps.",
+          ],
+          mark: [139],
+          note: "The noob tester walks the docs site as a first-time user and reports confusing or broken steps.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/docs-noob-tester.md?plain=1#L137-L139",
+        },
+      });
+    g += agent("dhHealer", 1080, 618, 220, "Doc Healer", "g", {
+      evidence: {
+        kind: "yaml",
+        title: "Real doc healer",
+        file: ".github/workflows/daily-doc-healer.md",
+        first: 24,
+        lines: [
+          "safe-outputs:",
+          "  create-issue:",
+          "    assignees:",
+          "    - copilot",
+          "    expires: 3d",
+          "    labels:",
+          "    - documentation",
+          "    - automation",
+          '    title-prefix: "[doc-healer] "',
+          "  create-pull-request:",
+        ],
+        mark: [25, 28],
+        note: "Each healer rule is an issue assigned to Copilot that expires after 3 days: one nobody fixes in time is closed by the bot as not planned, which is not a maintainer rejection.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-doc-healer.md?plain=1#L24-L33",
+      },
+    });
     g += `<circle class="fm-dot sdd-dot" r="9"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg");
@@ -34590,30 +34689,6 @@
       scanAt = 0;
       script();
     };
-    // Show evidence, placed below the top-right slot, clear of the long kicker
-    const evb = CracktroDeck.evidence({
-      kind: "yaml",
-      title: "Real doc healer",
-      file: ".github/workflows/daily-doc-healer.md",
-      first: 24,
-      lines: [
-        "safe-outputs:",
-        "  create-issue:",
-        "    assignees:",
-        "    - copilot",
-        "    expires: 3d",
-        "    labels:",
-        "    - documentation",
-        "    - automation",
-        '    title-prefix: "[doc-healer] "',
-        "  create-pull-request:",
-        "    expires: 3d",
-      ],
-      mark: [25, 32],
-      note: "Each healer rule is an issue assigned to Copilot that expires after 3 days: one nobody fixes in time is closed by the bot as not planned, which is not a maintainer rejection.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-healer.md?plain=1#L24-L34",
-    });
-    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       key: "docs",
@@ -34645,8 +34720,7 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "A healer taught the doc writer nine rules by June, then its harder calls lapsed at a 3-day expiry"), h("h2", {}, letters("Docs that "), letters("heal", "l-grad"))),
         svg,
         dhm,
-        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 5 Dec 2026 · PRs 10 Oct 2025–5 Dec 2026 (421 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative"),
-        evb
+        h("div", { class: "dhm-cap" }, "MEASURED · snapshot 5 Dec 2026 · PRs 10 Oct 2025–5 Dec 2026 (421 d) · healer issues 26 Feb–30 Oct 2026 (246 d) · loop illustrative")
       ),
     });
   }
