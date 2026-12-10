@@ -964,7 +964,7 @@ Contributors run a debug agent on their own failures and file anonymized issues 
 
 #### Keywords
 
-IssueOps, debug, bug reports, anonymized, contributors, planning
+IssueOps, debug, bug reports, anonymized, contributors, planning, show evidence
 
 #### Captions
 
