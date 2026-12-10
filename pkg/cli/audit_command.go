@@ -97,6 +97,7 @@ func NewAuditCommand() *cobra.Command {
 	}
 	registerAuditCommandFlags(cmd)
 	cmd.AddCommand(NewAuditDiffSubcommand())
+	cmd.AddCommand(newHistoricalDetectorCommand())
 	return cmd
 }
 

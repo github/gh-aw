@@ -1,0 +1,30 @@
+[
+  {
+    "name": "absolute-above-equality-missing-and-recovery",
+    "config": {"mode":"absolute","direction":"above","threshold":2,"minSamples":2},
+    "observations": [2,null,2,5,-1],
+    "statuses": ["insufficient","insufficient","clear","detected","clear"],
+    "final": {"status":"clear","baselineSamples":0,"samples":4,"missing":1,"baselineMean":null,"mean":2}
+  },
+  {
+    "name": "relative-below-negative-reference",
+    "config": {"mode":"relative","direction":"below","threshold":0.5,"baselineSize":2,"minSamples":1},
+    "observations": [-6,null,-2,-6,-8],
+    "statuses": ["insufficient","insufficient","insufficient","clear","detected"],
+    "final": {"status":"detected","baselineSamples":2,"samples":2,"missing":1,"baselineMean":-4,"mean":-7}
+  },
+  {
+    "name": "zero-reference-is-not-infinite-change",
+    "config": {"mode":"relative","direction":"above","threshold":0,"baselineSize":2,"minSamples":1},
+    "observations": [-1,1,2],
+    "statuses": ["insufficient","insufficient","undefined-baseline"],
+    "final": {"status":"undefined-baseline","baselineSamples":2,"samples":1,"missing":0,"baselineMean":0,"mean":2}
+  },
+  {
+    "name": "one-sided-bounded-shift",
+    "config": {"mode":"hoeffding","direction":"above","baselineSize":8,"minSamples":1,"lower":0,"upper":1,"alpha":0.1},
+    "observations": [0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1],
+    "statuses": ["insufficient","insufficient","insufficient","insufficient","insufficient","insufficient","insufficient","insufficient","clear","clear","clear","detected","detected","detected","detected","detected"],
+    "final": {"status":"detected","baselineSamples":8,"samples":8,"missing":0,"baselineMean":0,"mean":1}
+  }
+]

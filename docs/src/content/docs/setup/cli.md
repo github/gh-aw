@@ -920,6 +920,27 @@ Each safe-output entity recorded for a run (the same provider-neutral records su
 
 Pass a trailing wildcard prefix such as `--cached-jsonl 'logs-*'` to load all matching `logs-*.jsonl` files as the starting cache and write newly downloaded data to a unique `logs-<unix-time>-<random>.jsonl` file. With `--start-date` or `--end-date`, wildcard cache files containing exclusively dated run records outside the requested range are deleted.
 
+##### `logs detect` and `audit detect`
+
+Both commands replay a threshold detector over a selected set of local run directories. They read cached run metadata and recorded grades; they do not fetch runs, execute graders, or change past results.
+
+```bash
+gh aw logs weekly-research --ref main --artifacts graders -c 20 -o ./history
+# Use the policy chosen for this workflow before inspecting its results.
+gh aw logs detect ./history/run-* --grader loops \
+  --config "$(cat loops-detector.json)"
+```
+
+`gh aw audit detect` accepts the same arguments, including run directories downloaded by `audit`. Select one attempt per run, all from the same host, repository, workflow file, branch, and event. Numeric samples must share the recorded grader implementation, result schema, observed versus whole-run mode, unit, primary metric ID, and experiment assignments. The command compares configuration digests when manifests retain the grader's `config` object. An implementation digest identifies code, not configuration: independently match omitted grader settings, workload, engine/model, and evidence coverage. Legacy results may omit implementation provenance entirely.
+
+`--grader` selects the exact grader ID. Replay prefers the combined `graders` artifact, then recorded usage or legacy grader files. When no results file exists it reads full `grader.result` events from `aw_session.jsonl` and verifies any checkpoint. Later custom grades exist only in the combined artifact; compact UAS notifications with aggregate counts are not grades. No source is counted twice. The detector supports result schemas 1 and 2 and reports malformed evidence rather than trying a less authoritative copy.
+
+Only a numerical primary `value` with status `observed`, `pass`, or `fail` contributes a sample. A missing result or an unavailable/error status counts as missing, never zero. Runs are ordered by creation timestamp, then numeric run ID, regardless of argument order.
+
+`--config` accepts a JSON object. Set `mode` (`absolute`, `relative`, or `hoeffding`), `direction` (`above` or `below`), and `minSamples`. Absolute mode compares the cumulative mean with `threshold`. Relative mode compares the fractional change against `threshold` (e.g., `0.25` for 25%). Relative and Hoeffding modes reserve the first `baselineSize` eligible samples as a fixed baseline. Hoeffding mode uses `lower`, `upper`, and `alpha` instead of `threshold`. `missing` defaults to `skip`; use `error` to stop on a missing sample.
+
+The JSON report includes the selected cohort, grader, config, ordered run/attempt identities and evidence sources, and final `result` with sample counts, means, and status. It describes the selected local history, not all workflow runs. A `detected` result is data, not a command error.
+
 ##### `logs episode <run-id-or-url>`
 
 Retrieve a canonical episode starting from a recorded run. The command visits
