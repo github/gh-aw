@@ -104,3 +104,5 @@
 {"id":"report_created","question":"Was an observability report created identifying gaps and trends?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-12-02T12:54:33.134Z","runid":"46884467699"}
 {"id":"observability_data_analyzed","question":"Did the agent analyze logging and telemetry coverage for AWF firewall and MCP Gateway?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-12-08T12:28:51.567Z","runid":"48058747588"}
 {"id":"report_created","question":"Was an observability report created identifying gaps and trends?","answer":"UNKNOWN","model":"gpt-6-luna","timestamp":"2026-12-08T12:28:51.567Z","runid":"48058747588"}
+{"id":"observability_data_analyzed","question":"Did the agent analyze logging and telemetry coverage for AWF firewall and MCP Gateway?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-10T11:37:29.036Z","runid":"48535670889"}
+{"id":"report_created","question":"Was an observability report created identifying gaps and trends?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-10T11:37:29.036Z","runid":"48535670889"}
