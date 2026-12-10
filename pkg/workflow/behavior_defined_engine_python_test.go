@@ -80,6 +80,26 @@ func TestPipInstallationWithoutRequirementsKeepsCustomSteps(t *testing.T) {
 	require.ErrorContains(t, err, "'requirements' requires package-manager 'pip'")
 }
 
+func TestPipInstallationExcludeDependencies(t *testing.T) {
+	for _, test := range []struct {
+		name, requirements string
+		excludes           []string
+		wantError          string
+	}{
+		{"no lock", "      []", []string{"legacy"}, "requires hash-locked pip 'requirements'"},
+		{"also pinned", `      - {name: py-agent, version: "1.2.0", sha256: ` + testWheelSHA256 + `}`, []string{"PY_AGENT"}, "cannot exclude pinned package"},
+		{"invalid requirement", `      - {name: py-agent, version: "1.2.0", sha256: ` + testWheelSHA256 + `}`, []string{"legacy==1.0"}, "not a valid distribution name"},
+		{"duplicate", `      - {name: py-agent, version: "1.2.0", sha256: ` + testWheelSHA256 + `}`, []string{"old-pkg", "Old_pkg"}, "duplicates package"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			def := pipEngineDefinition(t, test.requirements)
+			def.Behaviors.Installation.ExcludeDependencies = test.excludes
+			_, err := NewBehaviorDefinedEngine(def)
+			require.ErrorContains(t, err, test.wantError)
+		})
+	}
+}
+
 func TestPipInstallationRendering(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(pipEngineDefinition(t, `      - {name: py-agent, version: "1.2.0", sha256: `+testWheelSHA256+`}`))
 	require.NoError(t, err)
@@ -104,9 +124,9 @@ func TestPipInstallationRendering(t *testing.T) {
 }
 
 func TestSharedPythonEnginesUseHashLockedInstallation(t *testing.T) {
-	for _, test := range []struct{ path, pkg string }{
-		{"../../.github/workflows/shared/aider.md", "aider-chat"},
-		{"../../.github/workflows/shared/langgraph.md", "langgraph"},
+	for _, test := range []struct{ path, pkg, firstImport string }{
+		{"../../.github/workflows/shared/aider.md", "aider-chat", "from aider import main"},
+		{"../../.github/workflows/shared/langgraph.md", "langgraph", "from langchain_core.messages import"},
 	} {
 		t.Run(test.pkg, func(t *testing.T) {
 			var frontmatter struct {
@@ -119,12 +139,25 @@ func TestSharedPythonEnginesUseHashLockedInstallation(t *testing.T) {
 			assert.Equal(t, test.pkg, def.Behaviors.Installation.PackageName)
 			engine, err := NewBehaviorDefinedEngine(def)
 			require.NoError(t, err)
-			assert.Contains(t, strings.Join(def.Behaviors.Execution.Args, "\n"), `sys.path.insert(0, os.environ["GH_AW_PYTHON_PACKAGES"])`)
+			execution := strings.Join(def.Behaviors.Execution.Args, "\n")
+			target := strings.Index(execution, `sys.path.insert(0, os.environ["GH_AW_PYTHON_PACKAGES"])`)
+			shim := strings.Index(execution, "_meteorjson_orjson.install()")
+			engineImport := strings.Index(execution, test.firstImport)
+			require.True(t, target >= 0 && target < shim && shim < engineImport, "activate the shim from the isolated target before importing the engine")
 			var installation strings.Builder
 			for _, step := range engine.GetInstallationSteps(&WorkflowData{}) {
 				installation.WriteString(strings.Join(step, "\n") + "\n")
 			}
-			assert.Contains(t, installation.String(), test.pkg+"=="+def.Version+" --hash=sha256:")
+			rendered := installation.String()
+			assert.Contains(t, rendered, test.pkg+"=="+def.Version+" --hash=sha256:")
+			assert.Contains(t, rendered, "meteorjson==3.13.0 --hash=sha256:")
+			assert.Contains(t, rendered, "meteorjson-orjson==0.1.0 --hash=sha256:")
+			assert.NotContains(t, rendered, "\n            orjson==")
+			assert.Contains(t, rendered, "GH_AW_PYTHON_EXCLUDES: |\n            orjson\n")
+			assert.Contains(t, rendered, "uv --no-config --no-cache --no-progress pip install")
+			assert.Contains(t, rendered, "--excludes /tmp/gh-aw/agent/"+def.ID+"-python/excludes.txt")
+			assert.Contains(t, rendered, "--only-binary=:all: --require-hashes")
+			assert.NotContains(t, rendered, "--no-deps")
 		})
 	}
 }
