@@ -4475,6 +4475,7 @@
   .sir-fade { opacity: 0; transition: opacity .6s; } .sir-in .sir-fade { opacity: 1; }
   .sir-ev { fill: #a5d6ff; font: 600 17px var(--mono); }
   .sir-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .06em; }
+  .sir-evb { position: absolute; z-index: 5; }
   .ij { --lg: #d2a8ff; }
   .ij-svg { position: absolute; left: 110px; top: 258px; width: 1700px; height: 790px; overflow: visible; }
   .ij-card { fill: #0d1117e0; stroke: #3d444d; stroke-width: 2; }
@@ -18341,6 +18342,248 @@
     svg.setAttribute("class", "sir-svg");
     svg.setAttribute("viewBox", "0 0 1700 790");
     svg.innerHTML = g;
+    // Show evidence beside each part of the chart: the trigger, every milestone, the counters and the three lower cards
+    const EV = {
+      head: CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Skills reviewer trigger",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 30,
+        lines: [
+          "  pull_request:",
+          "    paths-ignore:",
+          "    - \"*.md\"",
+          "    - docs/**",
+          "    - .changeset/**",
+          "    - scratchpad/**",
+          "    types:",
+          "    - ready_for_review",
+        ],
+        mark: [36,37],
+        note: "The reviewer runs when a pull request is marked ready for review, so the weekly bars count comments from those runs.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L30-L37",
+      }),
+      ms0: CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Skills reviewer front matter",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 7,
+        lines: [
+          "description: Reviews pull requests using Matt Pocock's engineering skills to provide targeted, high-quality improvement suggestions based on the type of changes",
+          "emoji: 🔍",
+          "model: router/economy",
+          "engine:",
+          "  id: copilot",
+          "  copilot-sdk: true",
+          "  max-continuations: 6",
+        ],
+        mark: [7,11],
+        note: "The workflow added on 4 May describes itself as a reviewer that applies Matt Pocock's engineering skills.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L7-L13",
+      }),
+      ms1: CracktroDeck.evidence({
+        kind: "markdown",
+        title: "pr-triage sub-agent",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 173,
+        lines: [
+          "## agent: `pr-triage`",
+          "---",
+          "model: claude-haiku-4.5",
+          "description: Classifies PR change type, recommends Matt Pocock skills, and ranks high-impact files.",
+          "---",
+          "You are a deterministic PR triage assistant for the Matt Pocock skills reviewer workflow.",
+        ],
+        mark: [173,176],
+        note: "The triage sub-agent classifies each pull request and recommends which skills to apply.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L173-L178",
+      }),
+      ms2: CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Allowed @copilot mention",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 55,
+        lines: [
+          "  create-pull-request-review-comment:",
+          "    max: 10",
+          "  mentions:",
+          "    allowed:",
+          "    - \"@copilot\"",
+        ],
+        mark: [58,59],
+        note: "Inline comments may mention @copilot, the only allowed mention, so Copilot is asked to act on findings.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L55-L59",
+      }),
+      ms3: CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Pinned skills front matter",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 67,
+        lines: [
+          "skills:",
+          "- mattpocock/skills/diagnosing-bugs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+          "- mattpocock/skills/tdd@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+          "- mattpocock/skills/improve-codebase-architecture@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+          "- mattpocock/skills/grill-with-docs@4ae2317ddb22b046e26455e4f9c9b3aaaf62212d",
+        ],
+        mark: [67,68],
+        note: "Since the 29–30 Jun switch, the skills are pinned in skills: front matter at one upstream commit.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L71",
+      }),
+      ms4: CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Triage fallback skill",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 230,
+        lines: [
+          "## skill: `triage-fallback`",
+          "---",
+          "description: Select review skills when the pr-triage agent fails.",
+          "---",
+          "Read `/tmp/gh-aw/agent/pr-meta.json` and `/tmp/gh-aw/agent/pr-diff.patch`. Classify the change using the `change_type` categories and skill mapping in the `pr-triage` agent definition. Rank non-generated changed files by `additions + deletions`, most-changed first, and treat `key_signals` as empty. Log that triage was unavailable and mention in the overall review that skills were selected by this fallback. Continue normally.",
+        ],
+        mark: [230,234],
+        note: "When triage fails, a fallback skill picks the skills itself and the review continues.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L230-L234",
+      }),
+      ms5: CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Skill inventory and invoked events",
+        file: "docs/src/content/docs/specs/acs-agbom-implementation-specification.md",
+        first: 156,
+        lines: [
+          "| Capabilities and knowledge | Manifest MCP configuration can supply a declared capability. Firewall inventory can indicate available or explicitly unavailable inference providers. Successful agent `history.retrieval` records use of the `session-history` knowledge source (`source_type: \"other\"`). | Declared or available capabilities can be native; request-only inference metadata stays partial or supplemental. History retrieval does not inventory arbitrary knowledge providers, data, or schemas. |",
+          "| Memory | Declared cache memory, named historical manifest memories, and memory-origin `memory.push` observations. | Native placement requires a known store type and evidenced session scope in this projection. A cache store type alone or a push does not establish scope, contents, or complete coverage. |",
+          "| Skills | Historical manifest declarations; `skill.inventory` with source, scope, and available SHA-256 of `SKILL.md`; agent `skill.invoked` for use. | Always partial with current evidence. The `SKILL.md` digest is not the ACS digest of the complete loadable artifact. No definition body is exported. |",
+        ],
+        mark: [158],
+        note: "Each run records installed skills as skill.inventory and skill tool use as skill.invoked.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158",
+      }),
+      ms6: CracktroDeck.evidence({
+        kind: "markdown",
+        title: "OTLP session log events",
+        file: "docs/src/content/docs/reference/compiler-enterprise-environment-controls.md",
+        first: 152,
+        lines: [
+          "Each retained event is a structured log body with `type`, `data`, optional",
+          "`timestamp`, and provenance. Filter on the `gh-aw.session.event_type` log",
+          "attribute or the `gh-aw.session` instrumentation scope. Records carry the",
+          "existing trace/span IDs when valid, so vendors can correlate session metadata",
+          "with traces. Resource attributes report the compact format version, included",
+        ],
+        mark: [152,153],
+        note: "Session events are exported as OTLP logs, filterable by the gh-aw.session.event_type attribute.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L156",
+      }),
+      tot: CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Reviewer footer and outputs",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 60,
+        lines: [
+          "  messages:",
+          "    footer: \"> 🧠 *Reviewed using Matt Pocock's skills by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}\"",
+          "    run-failure: 🧠 [{workflow_name}]({run_url}) {status} during the skills-based review.",
+          "    run-started: 🧠 [{workflow_name}]({run_url}) is reviewing this {event_type} using Matt Pocock's engineering skills...",
+          "    run-success: 🧠 [{workflow_name}]({run_url}) has completed the skills-based review. ✅",
+          "  submit-pull-request-review:",
+          "    max: 1",
+        ],
+        mark: [61,65],
+        note: "Every review carries this footer and is one submitted review, which is how reviews were counted.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66",
+      }),
+      tag: CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Skill-tagged inline comment",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 252,
+        lines: [
+          "Use `safeoutputs` from bash, not as a native tool. For each inline comment, include `pull_request_number` and send a JSON payload on stdin. The command shape is:",
+          "",
+          "```bash",
+          "printf '%s' '{\"path\":\"path/to/file.ts\",\"line\":42,\"pull_request_number\":123,\"body\":\"**[/tdd]** Specific issue and fix.\"}' | safeoutputs create_pull_request_review_comment .",
+        ],
+        mark: [255],
+        note: "Each inline comment starts with its skill tag, so comments can be counted by skill.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L252-L255",
+      }),
+      next: CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Comments ask @copilot",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 256,
+        lines: [
+          "```",
+          "",
+          "Encode apostrophes in JSON strings as `\\u0027`; use valid JSON escapes for newlines and other control characters, never shell double quotes. Prefix the brief visible finding with the relevant skill name, use a `<details>` block for longer examples, and end with `@copilot please address this.` Keep at most 10 high-impact comments.",
+        ],
+        mark: [258],
+        note: "Each comment ends by asking @copilot to address it, which is why Copilot replies so often.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258",
+      }),
+      verd: CracktroDeck.evidence({
+        kind: "markdown",
+        title: "One overall review verdict",
+        file: ".github/workflows/mattpocock-skills-reviewer.md",
+        first: 260,
+        lines: [
+          "Submit exactly one overall review using the same JSON/shell rules:",
+          "",
+          "```bash",
+          "printf '%s' '{\"pull_request_number\":123,\"event\":\"COMMENT\",\"body\":\"Review summary\"}' | safeoutputs submit_pull_request_review .",
+          "```",
+          "",
+          "Use `APPROVE` only for solid changes with minor suggestions, `REQUEST_CHANGES` for important issues, and `COMMENT` for observations. Keep the visible review summary brief with details collapsed. Submit approvals before any optional `create_check_run`, and create a check only when its success summary is useful.",
+        ],
+        mark: [263,266],
+        note: "The agent submits exactly one overall review: APPROVE, COMMENT or REQUEST_CHANGES.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L260-L266",
+      }),
+      otel: CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Sentry and Grafana exporters",
+        file: ".github/workflows/shared/otlp.md",
+        first: 6,
+        lines: [
+          "observability:",
+          "  otlp:",
+          "    endpoint:",
+          "      - url: ${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}",
+          "        headers:",
+          "          Authorization: ${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}",
+          "      - url: ${{ secrets.GH_AW_OTEL_GRAFANA_ENDPOINT }}",
+          "        headers:",
+        ],
+        mark: [7,9,12],
+        note: "The reviewer imports shared/otlp.md, which sends every run's telemetry to Sentry and Grafana.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13",
+      }),
+    };
+    // [key, x, y] in SVG units; the SVG sits at 110,258 at 1:1 scale
+    const EVAT = [
+      ["head", 740, 14],
+      ["ms0", 24, 100],
+      ["ms1", 134, 100],
+      ["ms2", 332, 100],
+      ["ms3", 566, 63],
+      ["ms4", 617, 100],
+      ["ms5", 960, 100],
+      ["ms6", 1088, 100],
+      ["tot", 1650, 70],
+      ["tag", 556, 394],
+      ["next", 1136, 394],
+      ["verd", 1136, 628],
+      ["otel", 1656, 394],
+    ];
+    const evbs = EVAT.map(([k, x, y]) => {
+      const b = EV[k];
+      b.classList.add("sir-evb");
+      b.style.left = 110 + x + "px";
+      b.style.top = 258 + y + "px";
+      return b;
+    });
     const $ = id => svg.querySelector("#" + id),
       clip = $("sirClipR"),
       cur = $("sirCur"),
@@ -18350,7 +18593,8 @@
       "section",
       { class: "slide sir" },
       h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Matt Pocock Skills Reviewer · six months on gh-aw's own pull requests"), h("h2", {}, letters("Skills in review", "l-grad"))),
-      svg
+      svg,
+      ...evbs
     );
     // ms: chart sweep starts, sweep length, lower cards appear
     const SWEEP_AT = 500,

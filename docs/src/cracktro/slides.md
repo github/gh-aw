@@ -2176,7 +2176,7 @@ Because every review comment cites its skill, a skills reviewer's history can be
 
 #### Keywords
 
-skills reviewer, metrics, OpenTelemetry, inventory, conflicts
+skills reviewer, metrics, OpenTelemetry, inventory, conflicts, show evidence
 
 #### Captions
 
