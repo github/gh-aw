@@ -32,6 +32,13 @@ func checkpointedSession(t *testing.T, events string, eventCount int) string {
 	return prefix + footer
 }
 
+func TestCanonicalCheckpointJSON(t *testing.T) {
+	encoded := []byte(`{"z":9007199254740993,"nested":{"z":1,"a":2},"a":3}`)
+	canonical, err := canonicalCheckpointJSON(encoded)
+	require.NoError(t, err)
+	require.True(t, bytes.Equal([]byte(`{"a":3,"nested":{"a":2,"z":1},"z":9007199254740993}`), canonical))
+}
+
 func TestConvertCollectorCheckpoint(t *testing.T) {
 	events := `{"type":"assistant.message","data":{"content":"hello"}}` + "\n"
 	input := checkpointedSession(t, events, 2)
@@ -40,6 +47,27 @@ func TestConvertCollectorCheckpoint(t *testing.T) {
 	require.Len(t, trajectory.Steps, 1)
 	require.Equal(t, "hello", trajectory.Steps[0].Message)
 	require.Equal(t, 1, trajectory.FinalMetrics.TotalSteps)
+
+	t.Run("accepts canonical collector checkpoint", func(t *testing.T) {
+		prefix := header + events
+		digest := sha256.Sum256([]byte(prefix))
+		footer := fmt.Sprintf(
+			`{"data":{"algorithm":"sha256","digest":"%s","eventCount":2,"version":1},"provenance":{"component":"collector","index":2,"path":"usage/aw_session.jsonl","phase":"conclusion"},"type":"session.checkpoint"}`+"\n",
+			hex.EncodeToString(digest[:]),
+		)
+		canonical := prefix + footer
+		trajectory, err := Convert(t.Context(), strings.NewReader(canonical))
+		require.NoError(t, err)
+		require.Len(t, trajectory.Steps, 1)
+		require.Equal(t, "hello", trajectory.Steps[0].Message)
+
+		_, err = Convert(t.Context(), strings.NewReader(strings.Replace(canonical, "hello", "tampered", 1)))
+		require.ErrorContains(t, err, "invalid unified session checkpoint")
+		_, err = Convert(t.Context(), strings.NewReader(strings.Replace(canonical, `"index":2`, `"index":2,"index":2`, 1)))
+		require.ErrorContains(t, err, "invalid unified session checkpoint")
+		_, err = Convert(t.Context(), strings.NewReader(strings.Replace(canonical, `"index":2`, `"index":2,"extra":true`, 1)))
+		require.ErrorContains(t, err, "invalid unified session checkpoint")
+	})
 
 	t.Run("rejects a changed prefix", func(t *testing.T) {
 		_, err := Convert(t.Context(), strings.NewReader(strings.Replace(input, "hello", "tampered", 1)))

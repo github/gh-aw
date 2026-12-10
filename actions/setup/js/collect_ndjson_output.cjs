@@ -17,6 +17,7 @@ const { routedRequestError } = require("./request_continuation_routes.cjs");
 const { neutralizeWorkflowCommands, safeInfo, safeWarning, safeError } = require("./sanitized_logging.cjs");
 
 const MENTION_AWARE_OUTPUT_TYPES = new Set(["add_comment", "close_discussion", "create_discussion", "create_issue", "create_pull_request", "create_pull_request_review_comment", "reply_to_pull_request_review_comment"]);
+const PR_REVIEW_OUTPUT_TYPES = new Set(["create_pull_request_review_comment", "submit_pull_request_review"]);
 
 async function main() {
   try {
@@ -251,6 +252,8 @@ async function main() {
 
     const parsedItems = [];
     const errors = collectionErrors;
+    const rejectedReviewOutputs = [];
+    let unclassifiedOutputRejected = Boolean(collectorInfrastructureCause);
     for (const record of records) {
       const i = record.lineNumber - 1;
       const line = record.rawLine.trim();
@@ -259,6 +262,19 @@ async function main() {
       let item;
       const rejectItem = (message, code = "claim_scope_invalid") => {
         errors.push(message);
+        const type = typeof item?.type === "string" ? item.type.replace(/-/g, "_") : "";
+        if (PR_REVIEW_OUTPUT_TYPES.has(type)) {
+          // Keep only target selectors, not rejected content or diagnostic text.
+          const selectors = {};
+          for (const field of ["repo", "pull_request_number", "pr_number", "pr", "pull_number"]) {
+            const value = item[field];
+            if (typeof value === "number" || (typeof value === "string" && value.length <= 256)) selectors[field] = value;
+            else if (value != null) selectors[field] = null;
+          }
+          rejectedReviewOutputs.push({ type, ...selectors });
+        } else if (!type) {
+          unclassifiedOutputRejected = true;
+        }
         if (queueScope)
           parsedItems.push({
             type: typeof item?.type === "string" ? item.type : "invalid",
@@ -400,6 +416,7 @@ async function main() {
         if (actualCount < minRequired) {
           const message = `Too few items of type '${itemType}'. Minimum required: ${minRequired}, found: ${actualCount}.`;
           errors.push(handle ? `Claim '${handle}': ${message}` : message);
+          if (PR_REVIEW_OUTPUT_TYPES.has(itemType)) unclassifiedOutputRejected = true;
           if (handle) {
             parsedItems.push({
               type: itemType,
@@ -445,6 +462,8 @@ async function main() {
     const validatedOutput = {
       items: parsedItems,
       errors: errors,
+      ...(errors.length ? { rejectedReviewOutputs } : {}),
+      ...(unclassifiedOutputRejected ? { unclassifiedOutputRejected } : {}),
       ...(collectorEmptyOutputCause ? { collectorEmptyOutputCause } : {}),
       ...(collectorFailureCause ? { collectorFailureCause } : {}),
       ...(collectorDriverExitCode !== undefined ? { collectorDriverExitCode } : {}),

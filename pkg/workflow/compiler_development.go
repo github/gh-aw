@@ -121,6 +121,7 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	prepareDryRunCreditLimits(&result, data)
 	value := false
 	result.StatusComment = &value
+	result.StatusCommentFailureOnly = false
 	if data.SafeOutputs == nil {
 		return &result
 	}

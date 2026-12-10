@@ -48,6 +48,14 @@ function getRpcMessageType(entry) {
   if (typeof entry?.event === "string") return RPC_EVENT_TO_TYPE[entry.event] || entry.event;
   return "";
 }
+
+const INTEGRITY_BELOW_MINIMUM_RPC_CODE = -32006;
+
+/** @param {any} entry @returns {boolean} */
+function isIntegrityBelowMinimumDenial(entry) {
+  return getRpcMessageType(entry) === "RESPONSE" && entry.direction === "IN" && typeof entry.server_id === "string" && entry.server_id !== "" && entry.payload?.error?.code === INTEGRITY_BELOW_MINIMUM_RPC_CODE;
+}
+
 const AI_CREDITS_RATE_LIMIT_PATTERNS = [
   /ai[\s_-]*credits?.{0,80}(?:rate[\s-]*limit|limit exceeded|budget exceeded|exceeded)/i,
   /(?:rate[\s-]*limit|too many requests).{0,80}(?:ai[\s_-]*credits?)/i,
@@ -1423,6 +1431,7 @@ if (typeof module !== "undefined" && module.exports) {
     generateModelAliasResolutionSummary,
     parseRpcMessagesJsonl,
     getRpcMessageType,
+    isIntegrityBelowMinimumDenial,
     getRpcRequestLabel,
     getMcpRateLimitHint,
     getRpcRateLimitHint,

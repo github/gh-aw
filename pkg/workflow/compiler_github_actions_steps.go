@@ -26,19 +26,25 @@ func generateGitHubScriptWithRequire(scriptPath string) string {
 
 func generateGitHubScriptWithCredentialSource(scriptPath string, withCredentialSource bool) string {
 	compilerGitHubActionsStepsLog.Printf("Generating GitHub script step with require: %s", scriptPath)
-	var script strings.Builder
+	return generateGitHubScriptSetup(withCredentialSource) +
+		"            const { main } = require('" + path.Join(SetupActionDestination, scriptPath) + "');\n" +
+		"            await main();\n"
+}
 
+func generateCommandFailureStatusScript() string {
+	return generateGitHubScriptSetup(false) +
+		"            const { postFailureStatusComment } = require('" + SetupActionDestination + "/add_workflow_run_comment.cjs');\n" +
+		"            await postFailureStatusComment();\n"
+}
+
+func generateGitHubScriptSetup(withCredentialSource bool) string {
 	// Use the setup_globals helper to store GitHub Actions objects in global scope
-	script.WriteString("            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n")
 	setupCall := "            setupGlobals(core, github, context, exec, io, getOctokit"
 	if withCredentialSource {
 		setupCall += ", process.env.GH_AW_GITHUB_TOKEN_SOURCE"
 	}
-	script.WriteString(setupCall + ");\n")
-	script.WriteString("            const { main } = require('" + path.Join(SetupActionDestination, scriptPath) + "');\n")
-	script.WriteString("            await main();\n")
-
-	return script.String()
+	return "            const { setupGlobals } = require('" + SetupActionDestination + "/setup_globals.cjs');\n" +
+		setupCall + ");\n"
 }
 
 // generatePlaceholderSubstitutionStep generates a JavaScript-based step that performs

@@ -182,7 +182,7 @@ func getLatestVersion(ctx context.Context, modulePath, currentVersion string, ve
 		return "", 0, fmt.Errorf("proxy returned status %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := readLimitedBody(resp.Body, maxHTTPAPIResponseBytes)
 	if err != nil {
 		return "", 0, err
 	}
