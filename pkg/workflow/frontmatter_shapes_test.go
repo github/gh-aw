@@ -155,6 +155,68 @@ func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
 	assert.JSONEq(t, string(before), string(after))
 }
 
+func TestParseFrontmatterConfigIgnoresEnvAndCustomSteps(t *testing.T) {
+	// The workflow JSON schema allows string-form env and object-form custom step
+	// sections. None of these fields are read from FrontmatterConfig, so central
+	// decoding must accept all schema-valid forms without warnings.
+	tests := []struct {
+		name        string
+		frontmatter map[string]any
+	}{
+		{
+			name: "string env and object custom steps",
+			frontmatter: map[string]any{
+				"name":            "schema-shapes",
+				"on":              "workflow_dispatch",
+				"env":             "${{ inputs.env }}",
+				"pre-steps":       map[string]any{"run": "echo pre"},
+				"steps":           map[string]any{"run": "echo step"},
+				"pre-agent-steps": map[string]any{"run": "echo pre-agent"},
+				"post-steps":      map[string]any{"run": "echo post"},
+			},
+		},
+		{
+			name: "map env and array custom steps",
+			frontmatter: map[string]any{
+				"name":            "standard-shapes",
+				"on":              "workflow_dispatch",
+				"env":             map[string]any{"NODE_ENV": "production"},
+				"pre-steps":       []any{map[string]any{"run": "echo pre"}},
+				"steps":           []any{map[string]any{"run": "echo step"}},
+				"pre-agent-steps": []any{map[string]any{"run": "echo pre-agent"}},
+				"post-steps":      []any{map[string]any{"run": "echo post"}},
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(tt.frontmatter, "shapes.md"))
+			before, err := json.Marshal(tt.frontmatter)
+			require.NoError(t, err)
+
+			compiler := NewCompiler()
+			var config *FrontmatterConfig
+			stderr := testutil.CaptureStderr(t, func() {
+				config = compiler.tryParseFrontmatterConfig(tt.frontmatter)
+			})
+			require.NotNil(t, config)
+			assert.Zero(t, compiler.GetWarningCount())
+			assert.NotContains(t, stderr, "Failed to parse frontmatter config")
+			assert.Equal(t, tt.frontmatter["name"], config.Name)
+
+			reconstructed := config.ToMap()
+			for _, field := range []string{"env", "pre-steps", "steps", "pre-agent-steps", "post-steps"} {
+				assert.NotContains(t, reconstructed, field)
+			}
+
+			after, err := json.Marshal(tt.frontmatter)
+			require.NoError(t, err)
+			assert.JSONEq(t, string(before), string(after))
+		})
+	}
+}
+
 func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 	for _, tc := range []struct {
 		field string
