@@ -27,15 +27,31 @@ func (v minuteTimeoutValue) Set(value string) error {
 }
 
 func parseTimeoutMinutes(value string) (int64, error) {
-	minutes, err := strconv.ParseInt(value, 10, 0)
-	if err != nil {
-		minutes, err = strconv.ParseInt(value, 0, 0)
-		unsigned := strings.TrimPrefix(strings.TrimPrefix(value, "+"), "-")
-		if err == nil && strings.Contains(value, "_") && !strings.HasPrefix(unsigned, "0x") && !strings.HasPrefix(unsigned, "0X") && !strings.HasPrefix(unsigned, "0o") && !strings.HasPrefix(unsigned, "0O") && !strings.HasPrefix(unsigned, "0b") && !strings.HasPrefix(unsigned, "0B") {
-			return strconv.ParseInt(strings.ReplaceAll(value, "_", ""), 10, 0)
+	unsigned := strings.TrimPrefix(strings.TrimPrefix(value, "+"), "-")
+	if len(unsigned) > 1 && unsigned[0] == '0' && strings.ContainsRune("xXoObB", rune(unsigned[1])) {
+		return strconv.ParseInt(value, 0, 0)
+	}
+	if !validDecimalGrouping(unsigned) {
+		return strconv.ParseInt(value, 10, 0)
+	}
+	sign := value[:len(value)-len(unsigned)]
+	return strconv.ParseInt(sign+strings.ReplaceAll(unsigned, "_", ""), 10, 0)
+}
+
+// validDecimalGrouping reports whether s is digits with single underscores only between digits.
+func validDecimalGrouping(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c >= '0' && c <= '9':
+		case c == '_' && i > 0 && i < len(s)-1 && s[i-1] != '_' && s[i+1] != '_':
+		default:
+			return false
 		}
 	}
-	return minutes, err
+	return true
 }
 
 type durationTimeoutValue struct {
