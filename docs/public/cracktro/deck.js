@@ -34269,10 +34269,9 @@
       PW = 540,
       PX = [40, 810, 1580],
       AY = 300;
-    const ico = aw.icon;
-    const agent = (id, c, y, w, label) => {
+    const agent = (id, c, y, w, label, evidence) => {
       const x = c - (w - 34) / 2;
-      return aw.agent({ id, x, y, w, label });
+      return aw.agent({ id, x, y, w, label, evidence });
     };
     // an illustrative excerpt of gh-aw's own ctxutil package: the change, its README.md spec and the spec-derived tests
     const PANELS = [
@@ -34352,15 +34351,114 @@
       g += `</g>`;
     });
     g += `<rect class="sdd-scan" id="sddScan" x="${PX[1] + 4}" y="${PY + 56}" width="${PW - 8}" height="5" rx="2"/>`;
-    g += `<text class="sdd-stamp" id="sddStamp" x="${PX[1] + PW - 24}" y="${PY + PH - 22}">Spec Librarian ✓ no drift</text>`;
     for (const [id, d, c, lab, lx, ly, an] of EDGES) {
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#sdd${c === "g" ? "G" : "P"})"/>`;
       if (lab.length) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
     }
-    g += agent("sddExtractor", PX[0] + PW / 2, 106, 240, "Spec Extractor") + agent("sddWriter", 1271, 106, 260, "W3C Spec Writer") + agent("sddEnforcer", PX[2] + PW / 2, 106, 240, "Spec Enforcer");
+    g += agent("sddExtractor", PX[0] + PW / 2, 106, 240, "Spec Extractor", {
+      kind: "yaml",
+      title: "Real spec extractor",
+      file: ".github/workflows/spec-extractor.md",
+      first: 157,
+      lines: [
+        "  create-pull-request:",
+        "    expires: 3d",
+        '    title-prefix: "[spec-extractor] "',
+        "    labels: [pkg-specifications, documentation, automation]",
+        "    draft: false",
+        "    protected-files:",
+        "      exclude:",
+        "        - README.md    # this workflow writes pkg/*/README.md specification files",
+      ],
+      mark: [157, 159, 164],
+      note: "Spec Extractor opens pull requests that write each package's README.md specification from its code.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/spec-extractor.md?plain=1#L157-L164",
+    });
+    g += agent("sddWriter", 1271, 106, 260, "W3C Spec Writer", {
+      kind: "markdown",
+      title: "Real W3C spec writer",
+      file: ".github/agents/w3c-specification-writer.agent.md",
+      first: 7,
+      lines: [
+        "# W3C Specification Writer",
+        "",
+        "You are an AI technical specification writer that produces formal, standards-grade",
+        "specifications following W3C conventions.",
+        "",
+        "Read `.github/aw/specification-writer.md` and follow it exactly: it defines the required",
+        "structure, RFC 2119 requirement rules, conformance and compliance testing,",
+        "semantic versioning, update procedure, quality gate and template. Use",
+        "`.github/aw/verification.md` to choose formal companions (TypeSpec, Lean, TLA+,",
+        "Koka) for the specification.",
+      ],
+      mark: [9, 13],
+      note: "The W3C Specification Writer agent turns intent into formal requirements with RFC 2119 keywords.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/agents/w3c-specification-writer.agent.md?plain=1#L7-L16",
+    });
+    g += agent("sddEnforcer", PX[2] + PW / 2, 106, 240, "Spec Enforcer", {
+      kind: "yaml",
+      title: "Real spec enforcer",
+      file: ".github/workflows/spec-enforcer.md",
+      first: 27,
+      lines: [
+        "safe-outputs:",
+        "  create-pull-request:",
+        "    expires: 3d",
+        "    labels:",
+        "    - pkg-specifications",
+        "    - testing",
+        "    - automation",
+        '    title-prefix: "[spec-enforcer] "',
+        "  upload-code-coverage:",
+        "description: Generates and maintains specification-driven test suites for each Go package, relying on README.md specifications rather than source code",
+      ],
+      mark: [28, 34, 36],
+      note: "Spec Enforcer opens pull requests with test suites generated from each Go package's README.md specification rather than its source code.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/spec-enforcer.md?plain=1#L27-L36",
+    });
+    // the spec librarian audits every package spec daily for drift and conflicts
+    g += agent("sddLibrarian", PX[1] + PW / 2, PY + PH, 380, "Spec Librarian ✓ no drift", {
+      kind: "markdown",
+      title: "Real spec librarian",
+      file: ".github/workflows/spec-librarian.md",
+      first: 70,
+      lines: [
+        "# Package Specification Librarian",
+        "",
+        "You are the Package Specification Librarian — a meticulous documentation auditor that reviews all package README.md specifications daily to detect inconsistencies, staleness, missing specifications, and cross-package conflicts.",
+      ],
+      mark: [72],
+      note: "Spec Librarian audits every package specification daily for staleness and cross-package conflicts.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/spec-librarian.md?plain=1#L70-L72",
+    });
     // the human states intent in plain natural language; the W3C Specification Writer agent turns it into RFC 2119 requirements
-    g += `<g class="fm-task sdd-human" id="sddHuman"><circle cx="740" cy="106" r="32" fill="#1f6feb"/>${ico("person", 740, 107, 36)}
-      <rect class="sdd-say" x="780" y="81" width="320" height="50" rx="25"/><text class="sdd-say-t" x="940" y="114">“nil should just work”</text></g>`;
+    g += aw.maintainer({
+      id: "sddHuman",
+      x: 740,
+      y: 106,
+      w: 360,
+      label: "“nil should just work”",
+      cls: "sdd-human",
+      evidence: {
+        kind: "yaml",
+        title: "Real change request",
+        file: "docs/src/content/docs/patterns/spec-ops.md",
+        first: 34,
+        lines: [
+          "name: Update MCP Gateway Spec",
+          "on:",
+          "  workflow_dispatch:",
+          "    inputs:",
+          "      change_description:",
+          "        description: 'What needs to change in the spec?'",
+          "        required: true",
+          "        type: string",
+        ],
+        mark: [38, 39],
+        note: "A person states the change in plain words, and the spec-writer workflow takes it as its change request.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/spec-ops.md?plain=1#L34-L41",
+      },
+    });
     g += `<circle class="fm-dot sdd-dot" r="9"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg sdm-svg");
@@ -34424,7 +34522,7 @@
       at(3600, () => (on("sddWriter"), on("sddE4"), on("sddP1")));
       PANELS[1][2].forEach((_, j) => at(3700 + j * 200, () => (on(`sddL1_${j}`), sfx.key(0.5))));
       at(5500, () => (scanAt = 5500));
-      at(6800, () => ((scanAt = 0), (scan.style.opacity = 0), on("sddStamp"), sfx.pop(3)));
+      at(6800, () => ((scanAt = 0), (scan.style.opacity = 0), on("sddLibrarian"), sfx.pop(3)));
       at(7200, () => on("sddEnforcer"));
       flight(7300, "sddE2", 1000, "#ab7df8", 4);
       at(8300, () => (on("sddLane2"), on("sddP2"), on("sddL2_0"), sfx.key(0.6)));
@@ -34444,29 +34542,6 @@
       scanAt = 0;
       script();
     };
-    // Show evidence, placed below the top-right slot, clear of the long kicker
-    const evb = CracktroDeck.evidence({
-      kind: "yaml",
-      title: "Real spec enforcer",
-      file: ".github/workflows/spec-enforcer.md",
-      first: 27,
-      lines: [
-        "safe-outputs:",
-        "  create-pull-request:",
-        "    expires: 3d",
-        "    labels:",
-        "    - pkg-specifications",
-        "    - testing",
-        "    - automation",
-        '    title-prefix: "[spec-enforcer] "',
-        "  upload-code-coverage:",
-        "description: Generates and maintains specification-driven test suites for each Go package, relying on README.md specifications rather than source code",
-      ],
-      mark: [28, 34, 36],
-      note: "Spec Enforcer opens pull requests with test suites generated from each Go package's README.md specification rather than its source code.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/spec-enforcer.md?plain=1#L27-L36",
-    });
-    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       key: "specs",
@@ -34498,8 +34573,7 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Humans state intent, agents write the RFC spec, test it and extract it from every change"), h("h2", {}, letters("Spec-driven "), letters("testing", "l-grad"))),
         svg,
         sdmStrip,
-        h("div", { class: "sdm-cap" }, h("b", {}, "MEASURED "), "all-time · 30 Mar – 14 Nov 2026 (229 days) · snapshot 14 Nov 2026 · PRs/issues by title prefix · flow illustrative"),
-        evb
+        h("div", { class: "sdm-cap" }, h("b", {}, "MEASURED "), "all-time · 30 Mar – 14 Nov 2026 (229 days) · snapshot 14 Nov 2026 · PRs/issues by title prefix ·         flow illustrative")
       ),
     });
   }
