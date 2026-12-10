@@ -9,8 +9,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 	"github.com/github/gh-aw/pkg/linters/internal/astutil"
-	"github.com/github/gh-aw/pkg/linters/internal/filecheck"
-	"github.com/github/gh-aw/pkg/linters/internal/nolint"
 	"github.com/github/gh-aw/pkg/logger"
 )
 
@@ -37,10 +35,7 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 
 		pos := pass.Fset.PositionFor(call.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-			continue
-		}
-		if nolint.HasDirectiveForLinter(pos, noLintIndex, "sortbasicslices") {
+		if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "sortbasicslices") {
 			continue
 		}
 

@@ -3,6 +3,7 @@ package analyzerutil
 
 import (
 	"go/ast"
+	"go/token"
 
 	"golang.org/x/tools/go/analysis"
 	"golang.org/x/tools/go/analysis/passes/inspect"
@@ -58,4 +59,11 @@ func Preorder(pass *analysis.Pass, nodeFilter []ast.Node, fn func(ast.Node)) (an
 		fn(cur.Node())
 	}
 	return nil, nil
+}
+
+// IsSuppressed reports whether diagnostics at position should be skipped
+// because the file is generated or a nolint directive for linterName applies.
+func IsSuppressed(position token.Position, generatedFiles filecheck.GeneratedIndex, noLintIndex nolint.DirectiveIndex, linterName string) bool {
+	return filecheck.ShouldSkipFilename(position.Filename, generatedFiles) ||
+		nolint.HasDirectiveForLinter(position, noLintIndex, linterName)
 }

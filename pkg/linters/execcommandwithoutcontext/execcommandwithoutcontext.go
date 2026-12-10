@@ -54,10 +54,7 @@ func checkExecCommandCall(pass *analysis.Pass, cur inspector.Cursor, generatedFi
 		return
 	}
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "execcommandwithoutcontext") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "execcommandwithoutcontext") {
 		return
 	}
 	for encl := range cur.Enclosing((*ast.FuncDecl)(nil), (*ast.FuncLit)(nil)) {

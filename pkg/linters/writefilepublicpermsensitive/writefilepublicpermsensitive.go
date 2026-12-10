@@ -14,8 +14,6 @@ import (
 
 	"github.com/github/gh-aw/pkg/linters/internal/analyzerutil"
 	"github.com/github/gh-aw/pkg/linters/internal/astutil"
-	"github.com/github/gh-aw/pkg/linters/internal/filecheck"
-	"github.com/github/gh-aw/pkg/linters/internal/nolint"
 )
 
 const analyzerName = "writefilepublicpermsensitive"
@@ -57,7 +55,7 @@ func run(pass *analysis.Pass) (any, error) {
 			return
 		}
 		position := pass.Fset.PositionFor(call.Pos(), false)
-		if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) || nolint.HasDirectiveForLinter(position, nolintIndex, analyzerName) {
+		if analyzerutil.IsSuppressed(position, generatedFiles, nolintIndex, analyzerName) {
 			return
 		}
 		if fn.Name() == "MkdirAll" {

@@ -44,10 +44,7 @@ func analyzeIndexHasPrefix(pass *analysis.Pass, n ast.Node, generatedFiles filec
 		return
 	}
 	pos := pass.Fset.PositionFor(expr.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "stringsindexhasprefix") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "stringsindexhasprefix") {
 		return
 	}
 	astutil.ReportStringsMethodComparison(pass, expr, "Index", "HasPrefix", indexHasPrefixComparisons)

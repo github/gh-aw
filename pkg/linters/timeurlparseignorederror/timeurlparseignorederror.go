@@ -48,10 +48,7 @@ func analyzeParseStmt(pass *analysis.Pass, n ast.Node, generatedFiles filecheck.
 		return
 	}
 	position := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(position, nolintIndex, "timeurlparseignorederror") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, nolintIndex, "timeurlparseignorederror") {
 		return
 	}
 	pass.ReportRangef(call, "error return from %s.%s is discarded; parse failures can silently produce a zero value or nil result", pkgPath, funcName)

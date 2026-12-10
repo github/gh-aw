@@ -227,10 +227,7 @@ func isErrorType(t types.Type) bool {
 // reportIfNotSkipped reports a diagnostic if the linter is not suppressed.
 func reportIfNotSkipped(pass *analysis.Pass, call *ast.CallExpr, generatedFiles filecheck.GeneratedIndex, noLintIndex nolint.DirectiveIndex) {
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "closeerrorunchecked") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "closeerrorunchecked") {
 		return
 	}
 

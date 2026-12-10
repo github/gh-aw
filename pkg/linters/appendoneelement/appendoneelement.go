@@ -61,10 +61,7 @@ func analyzeAppendOneElement(pass *analysis.Pass, n ast.Node, generatedFiles fil
 	}
 
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "appendoneelement") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "appendoneelement") {
 		return
 	}
 

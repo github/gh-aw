@@ -57,11 +57,7 @@ func analyzeDeferClose(pass *analysis.Pass, n ast.Node, generatedFiles filecheck
 	}
 
 	position := pass.Fset.PositionFor(deferStmt.Pos(), false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-
-	if nolint.HasDirectiveForLinter(position, noLintIndex, "unchecked_deferredclose") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, noLintIndex, "unchecked_deferredclose") {
 		return
 	}
 
