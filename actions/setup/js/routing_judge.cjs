@@ -11,6 +11,7 @@ const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
+const { readProtectedAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
 const { RUNS_FILE, STATE_FILE, hasRoutingStateIdentity, routingHistoryBranch, routingStateReadGuidance } = require("./routing_history_contract.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
@@ -281,7 +282,8 @@ async function buildQuestion() {
   const execution = readAgentExecution();
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
   const harnessClasses = retry?.attemptResults.at(-1)?.failureClasses ?? [];
-  const confirmedTimeout = harnessClasses.includes("agent_time_limit_exceeded");
+  const hostRuntimeOutcome = readProtectedAgentRuntimeOutcome("/tmp/gh-aw")?.outcome;
+  const confirmedTimeout = hostRuntimeOutcome !== "cancelled" && (harnessClasses.includes("agent_time_limit_exceeded") || hostRuntimeOutcome === "timed_out");
   // Empty-output collection labels timeouts as engine_outage for incident reporting; omit that
   // derived label from judge input on confirmed budget expiries with no genuine outage signal.
   const suppressDerivedOutage = summary?.failureCause === "engine_outage" && confirmedTimeout && !hasGenuineOutageSignal(execution, harnessClasses);

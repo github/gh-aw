@@ -15,7 +15,7 @@ const { sessionTimestamp, orderSessionSources } = require("./unified_session_ord
 const { normalizeOtelEvents } = require("./unified_session_otel.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
 const { estimateBaseline, projectModelConfig, resolveDeclaredSubAgentModels } = require("./routing_analytics.cjs");
-const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, isProtectedFirewallPath, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
+const { PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS, PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, isProtectedFirewallPath, normalizeAgentRuntimeOutcome, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict, safeOutputsContractRejected } = require("./routing_observation.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { parseHarnessAttempts, correlateHarnessAttempts } = require("./harness_retry_session.cjs");
@@ -230,6 +230,22 @@ function protectedSubAgentSelections(sources, warnings) {
 }
 
 /**
+ * Extract AWF's protected host-owned agent runtime termination outcome when
+ * present without protected-path integrity warnings.
+ * @param {SessionSource[]} sources
+ * @param {SessionEvent[]} warnings
+ * @returns {import("./types/unified_session").FirewallAgentRuntimeOutcomeData | undefined}
+ */
+function protectedAgentRuntimeOutcome(sources, warnings) {
+  if (warnings.some(event => warningAffectsFirewallPaths(event.data?.path, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))) return undefined;
+  const events = sources
+    .filter(source => source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))
+    .flatMap(source => source.events.filter(event => event.type === "firewall.agent_runtime_outcome"));
+  if (events.length !== 1) return undefined;
+  return normalizeAgentRuntimeOutcome(events[0].data);
+}
+
+/**
  * The routing verdict for a run AWF routed and whose agent made requests
  * (T-UAS-094). A run that was not routed, or whose agent never made a request,
  * has none.
@@ -251,6 +267,8 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
   const execution = eventsOf("execution", "agent", "agent.execution")[0]?.data;
   const attempt = harness?.attemptResults?.at(-1);
   const startup = harness?.startupAttemptResults?.at(-1);
+  const hostRuntimeOutcome = protectedAgentRuntimeOutcome(sources, warnings)?.outcome;
+  const trustedHostTermination = hostRuntimeOutcome === "timed_out" || hostRuntimeOutcome === "cancelled";
   const jobResults = eventsOf("workflow", "conclusion", "workflow.job_result");
   const agentResult = jobResults.find(event => event.data?.jobId === "agent")?.data?.result;
   const safeOutputsResult = jobResults.find(event => event.data?.jobId === "safe_outputs")?.data?.result;
@@ -261,7 +279,8 @@ function observeRoutedRun(sources, { subAgentModels, warnings, output, fallbackR
     safeOutputsResult: typeof safeOutputsResult === "string" ? safeOutputsResult : undefined,
     safeOutputsContractRejected: safeOutputsResult === "failure" && safeOutputsContractRejected(safeOutputEvidence(SAFE_OUTPUT_REPORT_PATH), safeOutputEvidence(SAFE_OUTPUT_EXECUTIONS_PATH)),
     harness: attempt ? { outcome: attempt.outcome, failureClasses: Array.isArray(attempt.failureClasses) ? attempt.failureClasses : [] } : undefined,
-    startupFailed: !attempt && startup?.outcome === "failure",
+    startupFailed: !attempt && startup?.outcome === "failure" && (startup.failureClasses?.includes("startup_error") || !trustedHostTermination),
+    hostRuntimeOutcome,
     execution: { categories: Array.isArray(execution?.categories) ? execution.categories : [], errorCodes: Array.isArray(execution?.errorCodes) ? execution.errorCodes : [] },
     proxyStatuses: run.statuses,
     refused: fallbackRefused || eventsOf("agent", "agent", "assistant.refusal").some(event => !isNestedSessionEvent(event)),
@@ -931,6 +950,32 @@ function collectUnifiedSession({
       const unit = relative === "audit.jsonl" ? "seconds" : "milliseconds";
       add(file, "firewall", phase, undefined, unit, path.basename(file) === "proxy-events.jsonl" ? proxyEventsSkipTypes : undefined);
     }
+    const phaseProtectedOutcomePaths = PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS.map(relativePath => `${prefix}${relativePath}`);
+    if (!warnings.some(event => warningAffectsFirewallPaths(event.data?.path, phaseProtectedOutcomePaths))) {
+      for (const relativePath of PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS) {
+        const file = path.join(rootDir, prefix, relativePath);
+        const warningCount = warnings.length;
+        if (!exists(file)) {
+          if (warnings.length > warningCount) break;
+          continue;
+        }
+        const input = records(file);
+        if (!input.length && malformedJsonSources.has(file)) break;
+        const outcome = input.length === 1 ? normalizeAgentRuntimeOutcome(input[0]) : undefined;
+        if (!outcome) {
+          incompleteSources.add(file);
+          report(file, "invalid_agent_runtime_outcome", undefined);
+          break;
+        }
+        sources.push({
+          component: "firewall",
+          phase,
+          path: path.relative(rootDir, file),
+          events: [{ type: "firewall.agent_runtime_outcome", timestamp: outcome.recordedAt, data: { ...outcome } }],
+        });
+        break;
+      }
+    }
     if (prefix === "" && !protectedSessionCapture && !hasUpstreamErrors) {
       const fallbackErrors = path.join(rootDir, "agent/upstream-errors-fallback.jsonl");
       if (exists(fallbackErrors)) {
@@ -1310,6 +1355,7 @@ function collectUnifiedSession({
     const isSpoofed = event =>
       (event.type === "session.checkpoint" && !isLegacyAgyCheckpoint(event)) ||
       event.type === "routing.observation" ||
+      (event.type === "firewall.agent_runtime_outcome" && !(source.component === "firewall" && isProtectedFirewallPath(source.path.replace(/\\/g, "/").replace(/^threat-detection\//, ""), PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))) ||
       isStructuralDiffEventType(event.type) ||
       event.type.startsWith("structural_diff.") ||
       (event.type === "connector.azure_token_broker" && !brokerSources.has(source));

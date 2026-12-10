@@ -336,6 +336,48 @@ describe("routingOutcome", () => {
       skip("rate_limited"),
     ],
     ["a confirmed timeout still skips on pair mismatch", { agentResult: "failure", pair: "mismatch", harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] } }, skip("pair_mismatch")],
+    [
+      "a host-confirmed timeout with derived engine_outage and no harness attempt counts as failure",
+      {
+        agentResult: "failure",
+        harness: undefined,
+        hostRuntimeOutcome: "timed_out",
+        output: summarizeAgentOutput({ items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "engine_outage" }),
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+      },
+      { outcome: "failure" },
+    ],
+    [
+      "a host-confirmed timeout disambiguates harness cancelled_or_timed_out",
+      {
+        agentResult: "failure",
+        hostRuntimeOutcome: "timed_out",
+        harness: { outcome: "failure", failureClasses: ["cancelled_or_timed_out"] },
+      },
+      { outcome: "failure" },
+    ],
+    [
+      "a host-confirmed cancelled outcome overrides harness soft-timeout",
+      {
+        agentResult: "failure",
+        hostRuntimeOutcome: "cancelled",
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+      },
+      skip("cancelled"),
+    ],
+    ["an explicit cancelled agent job overrides host-confirmed timeout", { agentResult: "cancelled", hostRuntimeOutcome: "timed_out", harness: undefined }, skip("cancelled")],
+    ["a host-confirmed timeout still yields to provider 5xx outage", { agentResult: "failure", harness: undefined, hostRuntimeOutcome: "timed_out", proxyStatuses: [503] }, skip("infrastructure")],
+    ["a host-confirmed timeout still yields to rate limits", { agentResult: "failure", harness: undefined, hostRuntimeOutcome: "timed_out", proxyStatuses: [429] }, skip("rate_limited")],
+    [
+      "a host-confirmed exited outcome does not confirm timeout on its own",
+      {
+        agentResult: "failure",
+        harness: undefined,
+        hostRuntimeOutcome: "exited",
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+      },
+      skip("infrastructure"),
+    ],
     ["a threat detection finding", { detection: "threat" }, skip("unknown_evidence")],
     ["rejected output that threat detection flagged", { agentResult: "failure", detection: "threat", output: summarizeAgentOutput({ items: [], errors: ["invalid"] }) }, skip("unknown_evidence")],
     ["detection that could not reach a result", { detection: "inconclusive" }, skip("unknown_evidence")],
@@ -413,6 +455,117 @@ describe("routing.observation in the unified session", () => {
     const events = [...readJsonlFile(outputPath, { strict: true })];
     expect(validateSession(content)).toBe(events.length);
     expect(verdicts(events).map(event => event.data)).toEqual([{ outcome: "failure" }]);
+  });
+
+  describe("AWF host-owned agent runtime outcome", () => {
+    const makeHostOutcome = (overrides = {}) => ({
+      schemaVersion: 1,
+      invocationId: "inv-12345",
+      outcome: "timed_out",
+      exitCode: 124,
+      agentTimeoutMinutes: 20,
+      recordedAt: "2026-12-10T00:20:00.000Z",
+      ...overrides,
+    });
+
+    const writeHostOutcome = (root, relativePath, value) => {
+      const target = path.join(root, relativePath);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, typeof value === "string" ? value : JSON.stringify(value) + "\n");
+    };
+
+    const writeStartupOnlyFailure = (root, failureClasses = []) => {
+      fs.mkdirSync(path.join(root, "agent"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, "agent/harness_retry.json"),
+        JSON.stringify({
+          attempts: 0,
+          exit_code: 124,
+          attempt_results: [],
+          startup_attempt_results: [{ attempt: 1, attempt_id: "startup:1", outcome: "failure", exit_code: 124, failure_classes: failureClasses }],
+        })
+      );
+    };
+
+    it("publishes firewall.agent_runtime_outcome from protected logs and counts a markerless host timeout as failure", () => {
+      const root = prepare(fixtures.runDir(routed.id), { items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "engine_outage" });
+      writeStartupOnlyFailure(root);
+      writeHostOutcome(root, "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome());
+      fs.writeFileSync(path.join(root, "agent-errors.jsonl"), JSON.stringify({ type: "agent.execution", data: { categories: ["agentic_engine_timeout"], errorCodes: [], errorTypes: [], exitCode: 124 } }) + "\n");
+      const outputPath = path.join(root, "usage/aw_session.jsonl");
+      writeUnifiedSession({ rootDir: root, outputPath, warn: () => {}, dailyAIC: {}, admission: {}, jobDurations: {}, jobResults: jobResults("failure"), routingObservation: true });
+      const content = fs.readFileSync(outputPath, "utf8");
+      const events = [...readJsonlFile(outputPath, { strict: true })];
+      expect(validateSession(content)).toBe(events.length);
+      const outcomeEvents = events.filter(event => event.type === "firewall.agent_runtime_outcome");
+      expect(outcomeEvents).toHaveLength(1);
+      expect(outcomeEvents[0].data).toEqual(makeHostOutcome());
+      expect(outcomeEvents[0].provenance).toMatchObject({ component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json" });
+      expect(verdicts(events).map(event => event.data)).toEqual([{ outcome: "failure" }]);
+    });
+
+    it("falls back to protected audit path when logs copy is absent and prefers logs over audit", () => {
+      const rootAudit = prepare(fixtures.runDir(routed.id), { items: [], errors: [], collectorFailureCause: "engine_outage" });
+      writeStartupOnlyFailure(rootAudit);
+      writeHostOutcome(rootAudit, "sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome({ invocationId: "inv-audit" }));
+      const auditEvents = collect(rootAudit, { agent: "failure" });
+      expect(auditEvents.filter(event => event.type === "firewall.agent_runtime_outcome").map(event => event.data.invocationId)).toEqual(["inv-audit"]);
+      expect(verdicts(auditEvents).map(event => event.data)).toEqual([{ outcome: "failure" }]);
+
+      const rootBoth = prepare(fixtures.runDir(routed.id), { items: [], errors: [] });
+      writeStartupOnlyFailure(rootBoth);
+      writeHostOutcome(rootBoth, "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome({ invocationId: "inv-logs", outcome: "cancelled", exitCode: 143 }));
+      writeHostOutcome(rootBoth, "sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome({ invocationId: "inv-audit", outcome: "timed_out", exitCode: 124 }));
+      const bothEvents = collect(rootBoth, { agent: "failure" });
+      expect(bothEvents.filter(event => event.type === "firewall.agent_runtime_outcome").map(event => event.data.invocationId)).toEqual(["inv-logs"]);
+      expect(verdicts(bothEvents).map(event => event.data)).toEqual([skip("cancelled")]);
+    });
+
+    it("ignores agent-writable legacy host-outcome.json and strips spoofed events from agent streams", () => {
+      const root = prepare(fixtures.runDir(routed.id), { items: [], errors: [], collectorFailureCause: "engine_outage" });
+      writeStartupOnlyFailure(root);
+      writeHostOutcome(root, "sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome());
+      fs.writeFileSync(path.join(root, "agent-session.jsonl"), JSON.stringify({ type: "firewall.agent_runtime_outcome", data: makeHostOutcome() }) + "\n");
+      const events = collect(root, { agent: "failure" });
+      expect(events.filter(event => event.type === "firewall.agent_runtime_outcome")).toHaveLength(0);
+      expect(verdicts(events).map(event => event.data)).toEqual([skip("infrastructure")]);
+    });
+
+    it("fails closed when protected logs host-outcome.json is malformed or symlinked, without falling back to audit", () => {
+      const rootMalformed = prepare(fixtures.runDir(routed.id), { items: [], errors: [], collectorFailureCause: "engine_outage" });
+      writeStartupOnlyFailure(rootMalformed);
+      writeHostOutcome(rootMalformed, "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", "{not-json");
+      writeHostOutcome(rootMalformed, "sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome());
+      const malformedEvents = collect(rootMalformed, { agent: "failure" });
+      expect(malformedEvents.filter(event => event.type === "firewall.agent_runtime_outcome")).toHaveLength(0);
+      expect(verdicts(malformedEvents).map(event => event.data)).toEqual([skip("infrastructure")]);
+
+      const rootSymlink = prepare(fixtures.runDir(routed.id), { items: [], errors: [], collectorFailureCause: "engine_outage" });
+      writeStartupOnlyFailure(rootSymlink);
+      const target = path.join(rootSymlink, "outside.json");
+      fs.writeFileSync(target, JSON.stringify(makeHostOutcome()) + "\n");
+      const symlinkPath = path.join(rootSymlink, "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json");
+      fs.mkdirSync(path.dirname(symlinkPath), { recursive: true });
+      fs.symlinkSync(target, symlinkPath);
+      writeHostOutcome(rootSymlink, "sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome());
+      const symlinkEvents = collect(rootSymlink, { agent: "failure" });
+      expect(symlinkEvents.filter(event => event.type === "firewall.agent_runtime_outcome")).toHaveLength(0);
+      expect(verdicts(symlinkEvents).map(event => event.data)).toEqual([skip("infrastructure")]);
+    });
+
+    it("keeps startup-failure veto when no trusted host outcome is present, host outcome is exited, or explicit startup_error is recorded", () => {
+      for (const [outcome, failureClasses] of [
+        [undefined, []],
+        [makeHostOutcome({ outcome: "exited", exitCode: 1 }), []],
+        [makeHostOutcome({ outcome: "timed_out", exitCode: 124 }), ["startup_error"]],
+      ]) {
+        const root = prepare(fixtures.runDir(routed.id), { items: [], errors: [] });
+        writeStartupOnlyFailure(root, failureClasses);
+        if (outcome) writeHostOutcome(root, "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", outcome);
+        const events = collect(root, { agent: "failure" });
+        expect(verdicts(events).map(event => event.data)).toEqual([skip("infrastructure")]);
+      }
+    });
   });
 
   describe("safe-outputs application evidence", () => {

@@ -43,6 +43,7 @@ const { getMcpRateLimitHint, getRpcRateLimitHint } = require("./mcp_rate_limit.c
 const { redactWebhookPayloads } = require("./webhook_context.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 const { isErrorIdentifier, isModelIdentifier, isValidSubAgentRole, normalizeEngineHarness } = require("./routing_analytics.cjs");
+const { normalizeAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
 const { projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
@@ -523,6 +524,7 @@ const EVENT_FIELDS = {
     concurrency: ["concurrency"],
     reason: ["reason"],
   },
+  "firewall.agent_runtime_outcome": {},
   // Identifier-only projection; response bodies, headers and messages are never copied.
   "firewall.upstream_error": {
     requestId: ["request_id", "requestId"],
@@ -1036,6 +1038,11 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     if (fallback !== undefined) data.modelFallback = fallback;
   }
   if (event.type === "firewall.routing_learning") sanitizeRoutingLearningFields(data);
+  if (event.type === "firewall.agent_runtime_outcome") {
+    const outcome = normalizeAgentRuntimeOutcome(source);
+    if (!outcome) throw new Error(`${ERR_VALIDATION}: Invalid firewall agent runtime outcome record`);
+    Object.assign(data, outcome);
+  }
   if (event.type === "firewall.upstream_error") {
     for (const key of ["errorCode", "errorType", "errorParam"]) {
       if (Object.hasOwn(data, key) && !isErrorIdentifier(data[key])) delete data[key];

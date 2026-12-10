@@ -71,4 +71,28 @@ printf '{"model":"forged"}\n' > "$ISOLATED_ROOT/agent/aw_info.json"
 /bin/bash "$ISOLATED_SCRIPT" >/dev/null
 test ! -e "$ISOLATED_ROOT/usage/aw_info.json"
 
+# Protected AWF host-outcome.json collection: logs > audit, never legacy, fail closed on symlink.
+mkdir -p "$ISOLATED_ROOT/sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime"
+printf '{"schemaVersion":1,"invocationId":"legacy","outcome":"timed_out","exitCode":124,"recordedAt":"2026-12-10T00:00:00.000Z"}\n' \
+  > "$ISOLATED_ROOT/sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime/host-outcome.json"
+/bin/bash "$ISOLATED_SCRIPT" >/dev/null
+test ! -e "$ISOLATED_ROOT/usage/agent/host-outcome.json"
+
+mkdir -p "$ISOLATED_ROOT/sandbox/firewall/audit/api-proxy-logs/agent-runtime"
+printf '{"schemaVersion":1,"invocationId":"audit","outcome":"timed_out","exitCode":124,"recordedAt":"2026-12-10T00:00:00.000Z"}\n' \
+  > "$ISOLATED_ROOT/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json"
+/bin/bash "$ISOLATED_SCRIPT" >/dev/null
+cmp "$ISOLATED_ROOT/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json" "$ISOLATED_ROOT/usage/agent/host-outcome.json"
+
+mkdir -p "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime"
+printf '{"schemaVersion":1,"invocationId":"logs","outcome":"cancelled","exitCode":143,"recordedAt":"2026-12-10T00:00:00.000Z"}\n' \
+  > "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"
+/bin/bash "$ISOLATED_SCRIPT" >/dev/null
+cmp "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json" "$ISOLATED_ROOT/usage/agent/host-outcome.json"
+
+rm "$ISOLATED_ROOT/usage/agent/host-outcome.json" "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"
+ln -s "$TEST_DIR/sentinel" "$ISOLATED_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"
+/bin/bash "$ISOLATED_SCRIPT" >/dev/null
+test ! -e "$ISOLATED_ROOT/usage/agent/host-outcome.json"
+
 echo "Usage collector tests passed"

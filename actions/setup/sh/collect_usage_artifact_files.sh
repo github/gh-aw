@@ -94,8 +94,10 @@ for file in \
   /tmp/gh-aw/sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl \
   /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl \
   /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl \
+  /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json \
   /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl \
   /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl \
+  /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json \
   /tmp/gh-aw/threat-detection/sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl \
   /tmp/gh-aw/threat-detection/sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl \
   /tmp/gh-aw/threat-detection/sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl; do
@@ -152,6 +154,13 @@ if [ -f /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl ]; the
 if [ -f /tmp/gh-aw/sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl ]; then safe_copy /tmp/gh-aw/sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl /tmp/gh-aw/usage/agent/model-routing.jsonl || true; fi
 if [ -f /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl ]; then safe_copy /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl /tmp/gh-aw/usage/agent/model-routing.jsonl || true; fi
 if [ -f /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl ]; then safe_copy /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl /tmp/gh-aw/usage/agent/model-routing.jsonl || true; fi
+
+# Agent host-owned runtime termination outcome (protected AWF directories only; logs > audit).
+if [ -e /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json ] || [ -L /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json ] || path_has_symlink_component /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json; then
+  safe_copy /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json /tmp/gh-aw/usage/agent/host-outcome.json || true
+elif [ -f /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json ]; then
+  safe_copy /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json /tmp/gh-aw/usage/agent/host-outcome.json || true
+fi
 
 # Detection token usage (ascending priority — last non-empty source wins).
 if [ -s /tmp/gh-aw/threat-detection/sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl ]; then safe_copy /tmp/gh-aw/threat-detection/sandbox/firewall-audit-logs/api-proxy-logs/token-usage.jsonl /tmp/gh-aw/usage/detection/token_usage.jsonl || true; fi

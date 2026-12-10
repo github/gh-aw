@@ -296,4 +296,135 @@ assert.equal(telemetry.startup_attempt_results[0].exit_code, 1);
 assert.deepEqual(telemetry.startup_attempt_results[0].failure_classes, ["startup_error"]);
 NODE
 
+# Host-owned AWF runtime outcome freshness and startup-wrapper handling.
+HOST_ROOT="$WORKDIR/host-outcome-root"
+HOST_OUTCOME_FILE="$HOST_ROOT/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"
+LEGACY_OUTCOME_FILE="$HOST_ROOT/sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime/host-outcome.json"
+mkdir -p "$(dirname "$HOST_OUTCOME_FILE")" "$(dirname "$LEGACY_OUTCOME_FILE")"
+HOST_GITHUB_ENV="$WORKDIR/host-github-env"
+: > "$HOST_GITHUB_ENV"
+
+run_with_host_outcome_env() {
+  GH_AW_TMP_DIR="$HOST_ROOT" \
+    GITHUB_ENV="$HOST_GITHUB_ENV" \
+    GH_AW_HARNESS_TELEMETRY_DIR="$WORKDIR/host-outcome-telemetry" \
+    GH_AW_AWF_ENGINE_NAME="pi" \
+    GH_AW_AWF_HARNESS_MARKER="[pi-harness]" \
+    GH_AW_AWF_LOG_FILE="$WORKDIR/host-outcome-agent.log" \
+    GH_AW_AWF_ATTEMPT_LOG_NAME="pi" \
+    GH_AW_HARNESS_STARTUP_RETRIES="1" \
+    GH_AW_HARNESS_INITIAL_DELAY_MS="0" \
+    GH_AW_AWF_EXECUTION_COMPONENT="agent" \
+    GH_AW_AWF_EXECUTION_EVIDENCE_FILE="$EVIDENCE_FILE" \
+    GITHUB_RUN_ID="12345" \
+    GITHUB_RUN_ATTEMPT="1" \
+    bash "$SCRIPT" -- "$@"
+}
+
+# 1) Trusted current-invocation timed_out prevents retry and keeps execution evidence started.
+rm -rf "$WORKDIR/host-outcome-telemetry"
+printf '{"version":1,"component":"agent","run_id":12345,"run_attempt":1,"state":"started"}\n' > "$EVIDENCE_FILE"
+ATTEMPT_FILE="$WORKDIR/host-timeout-attempts"
+rm -f "$ATTEMPT_FILE"
+set +e
+run_with_host_outcome_env bash -c '
+  attempts="$(cat "$1" 2>/dev/null || echo 0)"
+  printf "%s" "$((attempts + 1))" > "$1"
+  printf "AWF_AGENT_RUNTIME_INVOCATION_ID=\n" >> "$GITHUB_ENV"
+  printf "{\"schemaVersion\":1,\"invocationId\":\"inv-timeout-1\",\"outcome\":\"timed_out\",\"exitCode\":124,\"agentTimeoutMinutes\":20,\"recordedAt\":\"2026-12-10T00:20:00.000Z\"}\n" > "$2"
+  printf "AWF_AGENT_RUNTIME_INVOCATION_ID=inv-timeout-1\n" >> "$GITHUB_ENV"
+  echo "Process exiting with code: 124"
+  exit 124
+' bash "$ATTEMPT_FILE" "$HOST_OUTCOME_FILE" > "$WORKDIR/host-timeout.log" 2>&1
+STATUS=$?
+set -e
+[ "$STATUS" -eq 124 ] || fail "expected timeout exit 124, got $STATUS"
+[ "$(cat "$ATTEMPT_FILE")" = "1" ] || fail "trusted host timed_out must not trigger startup retry"
+grep -Fq '"state":"started"' "$EVIDENCE_FILE" || fail "trusted host timed_out must keep execution evidence started"
+
+# 2) Stale host-outcome.json left on disk when next invocation fails early (before writing a fresh ID)
+#    must NOT suppress retry or preserve started evidence.
+rm -rf "$WORKDIR/host-outcome-telemetry"
+printf '{"version":1,"component":"agent","run_id":12345,"run_attempt":1,"state":"started"}\n' > "$EVIDENCE_FILE"
+ATTEMPT_FILE="$WORKDIR/host-stale-attempts"
+rm -f "$ATTEMPT_FILE"
+set +e
+run_with_host_outcome_env bash -c '
+  attempts="$(cat "$1" 2>/dev/null || echo 0)"
+  printf "%s" "$((attempts + 1))" > "$1"
+  printf "AWF_AGENT_RUNTIME_INVOCATION_ID=\n" >> "$GITHUB_ENV"
+  echo "Fatal error: preflight failed before lock"
+  exit 1
+' bash "$ATTEMPT_FILE" > "$WORKDIR/host-stale.log" 2>&1
+STATUS=$?
+set -e
+[ "$STATUS" -eq 1 ] || fail "expected stale failure exit 1, got $STATUS"
+[ "$(cat "$ATTEMPT_FILE")" = "2" ] || fail "stale host-outcome.json must not suppress startup retry"
+grep -Fq '"state":"not_started"' "$EVIDENCE_FILE" || fail "stale host-outcome.json must not block not_started downgrade"
+
+# 3) Trusted current-invocation cancelled prevents retry, keeps evidence started, and records cancelled startup attempt.
+rm -rf "$WORKDIR/host-outcome-telemetry"
+printf '{"version":1,"component":"agent","run_id":12345,"run_attempt":1,"state":"started"}\n' > "$EVIDENCE_FILE"
+ATTEMPT_FILE="$WORKDIR/host-cancel-attempts"
+rm -f "$ATTEMPT_FILE"
+set +e
+run_with_host_outcome_env bash -c '
+  attempts="$(cat "$1" 2>/dev/null || echo 0)"
+  printf "%s" "$((attempts + 1))" > "$1"
+  printf "{\"schemaVersion\":1,\"invocationId\":\"inv-cancel-1\",\"outcome\":\"cancelled\",\"exitCode\":1,\"recordedAt\":\"2026-12-10T00:05:00.000Z\"}\n" > "$2"
+  printf "AWF_AGENT_RUNTIME_INVOCATION_ID=inv-cancel-1\n" >> "$GITHUB_ENV"
+  echo "Process exiting with code: 1"
+  exit 1
+' bash "$ATTEMPT_FILE" "$HOST_OUTCOME_FILE" > "$WORKDIR/host-cancel.log" 2>&1
+STATUS=$?
+set -e
+[ "$STATUS" -eq 1 ] || fail "expected cancelled exit 1, got $STATUS"
+[ "$(cat "$ATTEMPT_FILE")" = "1" ] || fail "trusted host cancelled must not trigger startup retry"
+grep -Fq '"state":"started"' "$EVIDENCE_FILE" || fail "trusted host cancelled must keep execution evidence started"
+node - "$WORKDIR/host-outcome-telemetry/harness_retry.json" <<'NODE'
+const assert = require("node:assert/strict");
+const telemetry = require(process.argv[2]);
+assert.equal(telemetry.startup_attempt_results.length, 1);
+assert.equal(telemetry.startup_attempt_results[0].outcome, "cancelled");
+NODE
+
+# 4) Agent-writable legacy host-outcome.json and heredoc-spoofed GITHUB_ENV lines are ignored.
+rm -f "$HOST_OUTCOME_FILE"
+printf '{"schemaVersion":1,"invocationId":"inv-legacy-1","outcome":"timed_out","exitCode":124,"recordedAt":"2026-12-10T00:20:00.000Z"}\n' > "$LEGACY_OUTCOME_FILE"
+printf '{"version":1,"component":"agent","run_id":12345,"run_attempt":1,"state":"started"}\n' > "$EVIDENCE_FILE"
+ATTEMPT_FILE="$WORKDIR/host-legacy-attempts"
+rm -f "$ATTEMPT_FILE"
+set +e
+run_with_host_outcome_env bash -c '
+  attempts="$(cat "$1" 2>/dev/null || echo 0)"
+  printf "%s" "$((attempts + 1))" > "$1"
+  printf "AWF_AGENT_RUNTIME_INVOCATION_ID=inv-legacy-1\n" >> "$GITHUB_ENV"
+  echo "Fatal error: startup failed"
+  exit 1
+' bash "$ATTEMPT_FILE" > "$WORKDIR/host-legacy.log" 2>&1
+STATUS=$?
+set -e
+[ "$STATUS" -eq 1 ] || fail "expected legacy failure exit 1, got $STATUS"
+[ "$(cat "$ATTEMPT_FILE")" = "2" ] || fail "legacy agent-writable host-outcome.json must be ignored"
+grep -Fq '"state":"not_started"' "$EVIDENCE_FILE" || fail "legacy host-outcome.json must not prevent not_started downgrade"
+
+# 5) Multiline GITHUB_ENV heredoc for another variable cannot spoof AWF_AGENT_RUNTIME_INVOCATION_ID.
+printf '{"schemaVersion":1,"invocationId":"inv-spoof-1","outcome":"timed_out","exitCode":124,"recordedAt":"2026-12-10T00:20:00.000Z"}\n' > "$HOST_OUTCOME_FILE"
+printf '{"version":1,"component":"agent","run_id":12345,"run_attempt":1,"state":"started"}\n' > "$EVIDENCE_FILE"
+ATTEMPT_FILE="$WORKDIR/host-heredoc-attempts"
+rm -f "$ATTEMPT_FILE"
+set +e
+run_with_host_outcome_env bash -c '
+  attempts="$(cat "$1" 2>/dev/null || echo 0)"
+  printf "%s" "$((attempts + 1))" > "$1"
+  printf "OTHER_VAR<<EOF\nAWF_AGENT_RUNTIME_INVOCATION_ID=inv-spoof-1\nEOF\n" >> "$GITHUB_ENV"
+  echo "Fatal error: startup failed"
+  exit 1
+' bash "$ATTEMPT_FILE" > "$WORKDIR/host-heredoc.log" 2>&1
+STATUS=$?
+set -e
+[ "$STATUS" -eq 1 ] || fail "expected heredoc spoof failure exit 1, got $STATUS"
+[ "$(cat "$ATTEMPT_FILE")" = "2" ] || fail "multiline heredoc in another GITHUB_ENV key must not spoof invocation ID"
+grep -Fq '"state":"not_started"' "$EVIDENCE_FILE" || fail "spoofed heredoc must not block not_started downgrade"
+
 echo "run_awf_with_startup_retries.sh tests passed"

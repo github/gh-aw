@@ -6,7 +6,10 @@ const fs = require("fs");
 const path = require("path");
 const { formatDuration, sleep } = require("./process_runner.cjs");
 const { emitSoftTimeoutSignal, resolveRetryAfterDecision } = require("./harness_retry_guard.cjs");
+const { readProtectedAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
 
+const AGENT_RUNTIME_INVOCATION_ENV = "AWF_AGENT_RUNTIME_INVOCATION_ID";
+const MAX_GITHUB_ENV_DELTA_BYTES = 1024 * 1024;
 const executionEvidenceEnvVars = ["GH_AW_AWF_EXECUTION_EVIDENCE_FILE", "GH_AW_AWF_EXECUTION_COMPONENT"];
 
 /** @param {NodeJS.ProcessEnv} [env] */
@@ -128,16 +131,138 @@ if (require.main === module && process.argv[2] === "--preflight-noop") {
 }
 
 /**
+ * Parse a GitHub Actions `GITHUB_ENV` fragment (supporting both `KEY=VALUE` and
+ * `KEY<<DELIMITER ... DELIMITER` entries) and return the last value assigned to
+ * `key`, or `undefined` when `key` was not written in this fragment.
+ * @param {string} content
+ * @param {string} key
+ * @returns {string | undefined}
+ */
+function parseGithubEnvValue(content, key) {
+  let latest;
+  /** @type {string | null} */
+  let delimiter = null;
+  let heredocKey = "";
+  /** @type {string[]} */
+  let heredocLines = [];
+  for (const line of content.split(/\r?\n/)) {
+    if (delimiter !== null) {
+      if (line === delimiter) {
+        if (heredocKey === key) latest = heredocLines.join("\n");
+        delimiter = null;
+        heredocKey = "";
+        heredocLines = [];
+      } else {
+        heredocLines.push(line);
+      }
+      continue;
+    }
+    if (!line) continue;
+    const heredocMatch = /^([^=]+)<<(.+)$/.exec(line);
+    if (heredocMatch) {
+      heredocKey = heredocMatch[1];
+      delimiter = heredocMatch[2];
+      heredocLines = [];
+      continue;
+    }
+    const eq = line.indexOf("=");
+    if (eq > 0 && line.slice(0, eq) === key) {
+      latest = line.slice(eq + 1);
+    }
+  }
+  return latest;
+}
+
+/**
+ * Clear `AWF_AGENT_RUNTIME_INVOCATION_ID` in `GITHUB_ENV` before an AWF attempt
+ * and return the resulting byte offset so only IDs published by that attempt can
+ * authorize its protected `host-outcome.json` record.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {number | null}
+ */
+function prepareHostRuntimeOutcomeEnv(env = process.env) {
+  const envFile = env.GITHUB_ENV;
+  if (typeof envFile !== "string" || !envFile || !path.isAbsolute(envFile) || /[\r\n]/.test(envFile)) return null;
+  let fd;
+  try {
+    const lstat = fs.lstatSync(envFile);
+    if (lstat.isSymbolicLink() || !lstat.isFile()) return null;
+    const noFollow = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
+    fd = fs.openSync(envFile, fs.constants.O_RDWR | fs.constants.O_APPEND | noFollow | (fs.constants.O_NONBLOCK ?? 0));
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return null;
+    let prefix = "";
+    if (stat.size > 0) {
+      const tail = Buffer.alloc(1);
+      if (fs.readSync(fd, tail, 0, 1, stat.size - 1) === 1 && tail[0] !== 0x0a) prefix = "\n";
+    }
+    fs.writeSync(fd, `${prefix}${AGENT_RUNTIME_INVOCATION_ENV}=\n`);
+    return fs.fstatSync(fd).size;
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+/**
+ * Verify and read AWF's protected host-owned termination outcome for the current
+ * attempt using the invocation ID appended to `GITHUB_ENV` since `offsetText`.
+ * @param {string | number | undefined} offsetText
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {"exited" | "timed_out" | "cancelled" | null}
+ */
+function readCurrentHostRuntimeOutcome(offsetText, env = process.env) {
+  const rawOffset = typeof offsetText === "number" ? String(offsetText) : offsetText;
+  if (typeof rawOffset !== "string" || !/^\d+$/.test(rawOffset)) return null;
+  const offset = Number(rawOffset);
+  if (!Number.isSafeInteger(offset) || offset < 0) return null;
+  const envFile = env.GITHUB_ENV;
+  if (typeof envFile !== "string" || !envFile || !path.isAbsolute(envFile) || /[\r\n]/.test(envFile)) return null;
+  let fd;
+  let appended = "";
+  try {
+    const lstat = fs.lstatSync(envFile);
+    if (lstat.isSymbolicLink() || !lstat.isFile()) return null;
+    const noFollow = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
+    fd = fs.openSync(envFile, fs.constants.O_RDONLY | noFollow | (fs.constants.O_NONBLOCK ?? 0));
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size < offset || stat.size - offset > MAX_GITHUB_ENV_DELTA_BYTES) return null;
+    const length = stat.size - offset;
+    if (length === 0) return null;
+    const buffer = Buffer.alloc(length);
+    let readBytes = 0;
+    while (readBytes < length) {
+      const count = fs.readSync(fd, buffer, readBytes, length - readBytes, offset + readBytes);
+      if (!count) break;
+      readBytes += count;
+    }
+    if (readBytes !== length) return null;
+    appended = buffer.toString("utf8");
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+  const invocationId = parseGithubEnvValue(appended, AGENT_RUNTIME_INVOCATION_ENV);
+  if (!invocationId) return null;
+  const rootDir = env.GH_AW_TMP_DIR || (env.GH_AW_MODELS_JSON_PATH ? path.dirname(env.GH_AW_MODELS_JSON_PATH) : "/tmp/gh-aw");
+  return readProtectedAgentRuntimeOutcome(rootDir, { expectedInvocationId: invocationId })?.outcome ?? null;
+}
+
+/**
  * Host-only startup lifecycle updates. Never forward execution-evidence configuration
  * or engine output through this advisory telemetry channel.
  * @param {string} event
  * @param {number} attempt
  * @param {number} value Backoff before a start, or the observed exit code on finish.
- * @param {boolean} startupFailure
+ * @param {boolean | string} [statusHint]
  */
-function recordStartupAttempt(event, attempt, value, startupFailure = false) {
+function recordStartupAttempt(event, attempt, value, statusHint = false) {
   try {
     if (!["start", "finish"].includes(event) || !Number.isSafeInteger(attempt) || attempt < 1 || !Number.isSafeInteger(value) || value < 0) return;
+    const startupFailure = statusHint === true || statusHint === "startup_error";
+    const cancelled = statusHint === "cancelled";
     const telemetryPath = resolveHarnessRetryTelemetryPath();
     /** @type {{ attempts: number, exit_code: number, attempt_results: unknown[], startup_attempt_results: Record<string, any>[] }} */
     let telemetry = { attempts: 0, exit_code: 1, attempt_results: [], startup_attempt_results: [] };
@@ -166,7 +291,7 @@ function recordStartupAttempt(event, attempt, value, startupFailure = false) {
       if (!current) return;
       current.finished_at = Date.now();
       current.exit_code = value;
-      current.outcome = value === 0 ? "success" : [130, 143].includes(value) ? "cancelled" : "failure";
+      current.outcome = value === 0 ? "success" : cancelled || [130, 143].includes(value) ? "cancelled" : "failure";
       current.failure_classes = startupFailure ? ["startup_error"] : [];
     }
     fs.mkdirSync(path.dirname(telemetryPath), { recursive: true });
@@ -178,7 +303,17 @@ function recordStartupAttempt(event, attempt, value, startupFailure = false) {
 }
 
 if (require.main === module && process.argv[2] === "--startup-attempt") {
-  recordStartupAttempt(process.argv[3], Number(process.argv[4]), Number(process.argv[5]), process.argv[6] === "startup_error");
+  recordStartupAttempt(process.argv[3], Number(process.argv[4]), Number(process.argv[5]), process.argv[6] || "");
+}
+
+if (require.main === module && process.argv[2] === "--prepare-host-outcome") {
+  const offset = prepareHostRuntimeOutcomeEnv();
+  if (offset !== null) process.stdout.write(`${offset}\n`);
+}
+
+if (require.main === module && process.argv[2] === "--host-runtime-outcome") {
+  const outcome = readCurrentHostRuntimeOutcome(process.argv[3]);
+  if (outcome !== null) process.stdout.write(`${outcome}\n`);
 }
 
 /**
@@ -435,6 +570,9 @@ async function runHarnessRetryLoop(options) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     captureExecutionEvidenceConfiguration,
+    parseGithubEnvValue,
+    prepareHostRuntimeOutcomeEnv,
+    readCurrentHostRuntimeOutcome,
     resolveHarnessRetryTelemetryPath,
     recordStartupAttempt,
     runHarnessRetryLoop,

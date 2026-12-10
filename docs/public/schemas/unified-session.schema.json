@@ -92,6 +92,7 @@
       { "if": { "properties": { "type": { "const": "execution.result" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ExecutionResultData" } } } },
       { "if": { "properties": { "type": { "const": "experiment.assignment" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ExperimentAssignmentData" } } } },
       { "if": { "properties": { "type": { "const": "experiment.state" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ExperimentStateData" } } } },
+      { "if": { "properties": { "type": { "const": "firewall.agent_runtime_outcome" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallAgentRuntimeOutcomeData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.event" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/RuntimeObservationData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.http_access" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/FirewallAccessData" } } } },
       { "if": { "properties": { "type": { "const": "firewall.model_routing" } }, "required": ["type"] }, "then": { "properties": { "data": { "$ref": "#/definitions/ModelRoutingData" } } } },
@@ -742,6 +743,20 @@
         "durationMs": { "$ref": "#/definitions/JsonValue" }
       },
       "additionalProperties": false
+    },
+    "FirewallAgentRuntimeOutcomeData": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": { "type": "number", "const": 1 },
+        "invocationId": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+        "outcome": { "type": "string", "enum": ["exited", "timed_out", "cancelled"] },
+        "exitCode": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "agentTimeoutMinutes": { "type": "number", "exclusiveMinimum": 0 },
+        "recordedAt": { "type": "string" }
+      },
+      "required": ["schemaVersion", "invocationId", "outcome", "exitCode", "recordedAt"],
+      "additionalProperties": false,
+      "description": "Host-owned AWF agent runtime termination outcome from protected `api-proxy-logs/agent-runtime/host-outcome.json`."
     },
     "FirewallRoutingLearningConcurrency": {
       "type": "object",

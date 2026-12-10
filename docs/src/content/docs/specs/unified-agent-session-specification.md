@@ -4,7 +4,7 @@ spec: true
 description: Draft contract for canonical traces, full unified artifacts, and bounded compact unified sessions.
 sidebar:
   order: 1365
-version: "2.20.0"
+version: "2.20.1"
 status: Draft
 publication_date: "2026-12-09"
 editors:
@@ -14,7 +14,7 @@ editors:
 
 # Unified Agent Session Specification
 
-**Version**: 2.20.0<br>
+**Version**: 2.20.1<br>
 **Status**: Draft<br>
 **Publication Date**: 2026-12-09<br>
 **Editors**: GitHub Agentic Workflows Team (GitHub)<br>
@@ -1088,7 +1088,7 @@ source for opaque fields.
 | `mcp.inventory` | Post-initialization gateway discovery for the matching run and attempt. Retains server names, reported versions and logical gateway references, availability, and listed tool names only. An unavailable or potentially paginated list does not imply tools are absent. Native agent starts may also carry bounded `availableTools`; repeated native lists can expose changes without relying on tool invocations. |
 | `connector.azure_token_broker` | Timestamped, allowlisted broker lifecycle, cache, renewal, assertion, and exchange observations from `azure_token_broker.jsonl`, with `connector` provenance and `agent` or `safe-output` phase. Payloads contain only the fixed event name; tokens, assertions, identities, scopes, endpoints, error details, and other fields are excluded. `broker.audit.truncated` indicates a per-broker event limit or aggregate size limit. Evidence is best-effort; missing evidence does not establish that no exchange occurred. |
 | `firewall.http_access` | AWF network audit observations, including operational entries without a host. |
-| `firewall.token_usage`, `firewall.model_routing`, `firewall.upstream_error`, `firewall.steering`, `firewall.event` | API proxy accounting, essential AWF model-routing selection/request records, identifier-only upstream error responses (T-UAS-082), token/time steering, tracker and other firewall messages. |
+| `firewall.token_usage`, `firewall.model_routing`, `firewall.agent_runtime_outcome`, `firewall.upstream_error`, `firewall.steering`, `firewall.event` | API proxy accounting, essential AWF model-routing selection/request records, protected host-owned agent runtime termination outcomes (`api-proxy-logs/agent-runtime/host-outcome.json`), identifier-only upstream error responses (T-UAS-082), token/time steering, tracker and other firewall messages. |
 | `model.config`, `model.baseline_estimate` | Runner-written configured routing/model policy, budget, and baseline model (T-UAS-080), and the collector's counterfactual baseline repricing for routed runs (T-UAS-081). |
 | `routing.observation` | The collector's verdict on a routed run: whether its result counts as evidence about the pair AWF selected, or why not (T-UAS-094). |
 | `safe_output.request`, `safe_output.result`, `safe_output.error` | Requested operation identities, executed item identities, and structured error codes. Code-publication results may include `repo` (the target PR repository), `headRepo` (the repository containing the published commits and branch head), `commitSha` (the produced code commit), `headSha` (the final remote branch head after all safe-output pushes), and `revisionStatus` (`confirmed` or `unavailable`). The head repository can differ from both the target and workflow repositories; when unavailable, it is not inferred. If `create-pull-request` skips the CI-trigger push, the PR creation response confirms the head only when it matches the published code commit. An unavailable revision is explicit and is never inferred from local state. Requests are not execution results. Bodies, titles, raw errors, messages, and arbitrary metadata are excluded. |
@@ -1483,11 +1483,17 @@ with no validation errors and no incomplete report, and threat detection, if it
 ran, reached a clean result. Rules apply in order:
 
 1. `skip` with `cancelled` when the agent job, its final harness attempt, or the
-   `safe_outputs` job was cancelled, or when the final harness attempt was classed
-   as `cancelled`, or as `cancelled_or_timed_out` without confirmed harness
-   time-budget expiry (`agent_time_limit_exceeded` in the final harness attempt's
-   `failureClasses`). Explicit cancellations remain authoritative even when
-   `agent_time_limit_exceeded` is also present.
+   `safe_outputs` job was cancelled, when AWF's protected host-owned runtime
+   outcome (`firewall.agent_runtime_outcome` from
+   `sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json` or
+   `sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json`, with
+   no protected-path collection warnings) records `outcome: "cancelled"`, or when
+   the final harness attempt was classed as `cancelled`, or as
+   `cancelled_or_timed_out` without confirmed time-budget expiry
+   (`agent_time_limit_exceeded` in the final harness attempt's `failureClasses`
+   or protected `firewall.agent_runtime_outcome` with `outcome: "timed_out"`).
+   Explicit cancellations (including host-confirmed `cancelled`) remain
+   authoritative even when confirmed timeout evidence is also present.
 2. For a run whose agent phase did not succeed, `skip` with `infrastructure` for platform
    failures: startup failures, interrupted harness attempts, crash signals, engine
    outages and timeouts, a safe-output gateway that registered no tools,
@@ -1498,21 +1504,29 @@ ran, reached a clean result. Rules apply in order:
    request records),
    and harness infrastructure failure classes.
    Then `skip` with `rate_limited` for such 429 responses and quota or rate-limit
-   categories and classes. When the final harness attempt records structured
-   `agent_time_limit_exceeded` confirming that the harness soft-timeout budget
-   expired, generic `agentic_engine_timeout` and the collector's derived
-   empty-output `engine_outage` cause do not by themselves force
-   `skip: infrastructure`; all other platform signals (including
-   `capi_server_error`, HTTP 5xx, `sdk_session_idle_timeout`, `watchdog`,
-   `authentication_failed`, `api_proxy_guard_rejected`, `model_policy_violation`,
-   `transient_error`, startup failures, crash signals, and rate limits) still
-   take precedence and skip as `infrastructure` or `rate_limited` (even if
-   another behavioral limit is also present). Runs with only generic
-   `agentic_engine_timeout` and no structured `agent_time_limit_exceeded` remain
-   `skip: infrastructure`. A generic authentication or proxy-guard rejection
+   categories and classes. When a markerless run has no in-container harness
+   attempt record and the final startup attempt has no explicit `startup_error`
+   class, a trusted protected `firewall.agent_runtime_outcome` of `timed_out` or
+   `cancelled` treats the run as post-launch runtime termination rather than a
+   startup failure; genuine startup failures without a trusted host runtime
+   outcome continue to trigger the startup-failure veto and skip as
+   `infrastructure`. When the final harness attempt records structured
+   `agent_time_limit_exceeded` or AWF's protected `firewall.agent_runtime_outcome`
+   records `timed_out` confirming that the agent time budget expired, generic
+   `agentic_engine_timeout` and the collector's derived empty-output
+   `engine_outage` cause do not by themselves force `skip: infrastructure`; all
+   other platform signals (including `capi_server_error`, HTTP 5xx,
+   `sdk_session_idle_timeout`, `watchdog`, `authentication_failed`,
+   `api_proxy_guard_rejected`, `model_policy_violation`, `transient_error`,
+   startup failures, crash signals, and rate limits) still take precedence and
+   skip as `infrastructure` or `rate_limited` (even if another behavioral limit
+   is also present). Runs with only generic `agentic_engine_timeout` and no
+   structured harness or host-confirmed timeout remain `skip: infrastructure`,
+   and copies of `host-outcome.json` in agent-writable legacy paths or spoofed
+   event streams are ignored. A generic authentication or proxy-guard rejection
    (including `model_policy_violation`), or a transient API error such as an HTML
    challenge, beside a confirmed non-timeout limit (and without confirmed
-   `agent_time_limit_exceeded`) belongs to the limit, not the platform.
+   time-budget expiry) belongs to the limit, not the platform.
    Likewise, a generic `rate_limit_error` or HTTP 429 response beside confirmed
    `invocation_cap_exceeded` belongs to the invocation cap (which AWF rejects
    with HTTP 429), whereas explicit provider or quota rate-limit signals
@@ -1537,7 +1551,8 @@ ran, reached a clean result. Rules apply in order:
 6. `failure` when the agent reported that it could not finish or exhausted its
    prompt, the main conversation recorded a refusal or content filter and the run
    left no terminal output, the selected pair reached a step, token, credit,
-   tool-denial, or confirmed agent time-budget limit (`agent_time_limit_exceeded`,
+   tool-denial, or confirmed agent time-budget limit (`agent_time_limit_exceeded`
+   or protected `firewall.agent_runtime_outcome` with `outcome: "timed_out"`,
    with or without output), or the validator rejected its outputs or found no
    terminal output.
 7. Otherwise `skip` with `unknown_evidence`, including an agent job that failed
@@ -3218,6 +3233,12 @@ Malformed logs and very large records can exhaust memory or produce misleading s
 Native IDs can collide, timestamps can be out of order, and a trace can contain ambiguous concurrent calls. Exact-ID pairing avoids attributing a failure or output to the wrong tool. Cross-session concatenation requires an external boundary policy; this specification does not invent a wrapper or fabricated session IDs to resolve such ambiguity.
 
 ## 13. Change Log (Informative)
+
+### Version 2.20.1 - Draft (2026-12-09)
+
+- Added `firewall.agent_runtime_outcome` to project AWF's protected host-owned termination outcome (`api-proxy-logs/agent-runtime/host-outcome.json` from `sandbox/firewall/logs/` or `sandbox/firewall/audit/`, ignoring agent-writable legacy paths, spoofed streams, and paths with integrity warnings) into the unified session.
+- Updated T-UAS-094 so protected host-confirmed `timed_out` outcomes follow the same confirmed-timeout failure rules as harness `agent_time_limit_exceeded` (including markerless host timeouts without a harness attempt record), while host-confirmed `cancelled` outcomes skip as `cancelled` and all existing cancellation, startup-failure, platform, and rate-limit vetoes retain precedence.
+- Retained serialization-format version 1.
 
 ### Version 2.20.0 - Draft (2026-12-09)
 
