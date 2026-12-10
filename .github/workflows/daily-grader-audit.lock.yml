@@ -1226,6 +1226,7 @@ jobs:
           GH_AW_PHASE: agent
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
+          GH_AW_TIMEOUT_MINUTES: 60
           GH_AW_TOOL_TIMEOUT: 300
           GH_AW_VERSION: dev
           GITHUB_AW: true
