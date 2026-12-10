@@ -3559,47 +3559,308 @@ process.exit(1);`,
       expect(result.stderr).toContain("noop message found in safe-outputs — not retrying");
     });
 
-    it("exits 1 and emits soft-timeout signal when guard deadline is exceeded before next retry", () => {
-      const tempDir = makeHarnessTempDir("copilot-soft-timeout-");
-      const safeOutputsPath = path.join(tempDir, "safe-outputs.jsonl");
-      const stubPath = path.join(tempDir, "stub.cjs");
-      const promptPath = path.join(tempDir, "prompt.txt");
-      const callsPath = path.join(tempDir, "calls.jsonl");
-      // Stub records the call, writes a line to stdout so hasOutput=true (enabling retry),
-      // then sleeps past the soft-timeout window before exiting 1.
-      fs.writeFileSync(
-        stubPath,
-        `const fs = require("fs");
-const callsPath = process.env.COPILOT_HARNESS_STUB_CALLS;
-fs.appendFileSync(callsPath, JSON.stringify({args: process.argv.slice(2)}) + "\\n");
-process.stdout.write("running\\n");
-// Sleep 1.5 s so the soft deadline (clamped to start+1 s for 0.001-min timeout) is elapsed
-const end = Date.now() + 1500;
-while (Date.now() < end) {}
-process.exit(1);`,
-        "utf8"
-      );
-      fs.writeFileSync(promptPath, "fix the bug", "utf8");
+    describe("active execution soft-timeout guard", () => {
+      const { routingOutcome } = require("./routing_observation.cjs");
+      const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
+      const { isAgenticEngineTimeout } = require("./agent_error_patterns.cjs");
 
-      const result = spawnSync(process.execPath, ["copilot_harness.cjs", process.execPath, stubPath, "--prompt-file", promptPath], {
-        cwd: path.dirname(require.resolve("./copilot_harness.cjs")),
-        env: {
-          ...harnessChildEnv,
-          COPILOT_HARNESS_STUB_CALLS: callsPath,
-          GH_AW_SAFE_OUTPUTS: safeOutputsPath,
-          GH_AW_SAFEOUTPUTS_CLI: "true",
-          GH_AW_TIMEOUT_MINUTES: "0.001",
-        },
-        encoding: "utf8",
-        timeout: 20000,
+      /**
+       * @param {{
+       *   mode?: "CLI" | "SDK",
+       *   stubScript: string,
+       *   extraEnv?: Record<string, string>,
+       *   extraPreload?: string,
+       * }} options
+       */
+      function runActiveSoftTimeoutFixture({ mode = "CLI", stubScript, extraEnv = {}, extraPreload = "" }) {
+        const directory = makeHarnessTempDir("copilot-active-soft-timeout-");
+        const stubPath = path.join(directory, "stub.cjs");
+        const preloadPath = path.join(directory, "preload.cjs");
+        const callsPath = path.join(directory, "calls.jsonl");
+        const safeOutputsPath = path.join(directory, "safe-outputs.jsonl");
+        fs.writeFileSync(
+          preloadPath,
+          `const sidecar = require(${JSON.stringify(require.resolve("./copilot_sdk_sidecar.cjs"))});
+sidecar.startCopilotSDKServer = async () => ({});
+sidecar.stopCopilotSDKServer = async () => {};
+require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))}).resolveMultiProviderFromReflect = () => ({
+  model: "openai/test-model",
+  models: [{ id: "test-model", provider: "openai" }],
+  providers: [{ name: "openai", type: "openai", baseUrl: "http://127.0.0.1:3002" }],
+});
+require(${JSON.stringify(require.resolve("./awf_reflect.cjs"))}).waitForProviderListenerReady = async () => ({ ok: true });
+${extraPreload}`,
+          "utf8"
+        );
+        fs.writeFileSync(stubPath, stubScript, "utf8");
+        const result = spawnSync(process.execPath, ["--require", preloadPath, "copilot_harness.cjs", process.execPath, stubPath, process.execPath], {
+          cwd: path.dirname(require.resolve("./copilot_harness.cjs")),
+          env: {
+            ...harnessChildEnv,
+            COPILOT_SDK_URI: mode === "SDK" ? "http://127.0.0.1:3002" : "",
+            COPILOT_MODEL: "",
+            GH_AW_MODEL_ROUTING: "",
+            GH_AW_MODEL_FALLBACK: "",
+            GITHUB_WORKSPACE: directory,
+            GH_AW_ENGINE_CWD: directory,
+            GH_AW_TMP_DIR: directory,
+            GH_AW_HARNESS_TELEMETRY_DIR: directory,
+            GH_AW_HARNESS_MAX_RETRIES: "2",
+            GH_AW_SAFE_OUTPUTS: safeOutputsPath,
+            GH_AW_TIMEOUT_MINUTES: "0.001",
+            COPILOT_HARNESS_STUB_CALLS: callsPath,
+            ...extraEnv,
+          },
+          encoding: "utf8",
+          timeout: 15000,
+        });
+        const calls = fs.existsSync(callsPath) ? fs.readFileSync(callsPath, "utf8").trim().split("\n").filter(Boolean) : [];
+        const telemetry = JSON.parse(fs.readFileSync(path.join(directory, "harness_retry.json"), "utf8"));
+        const safeOutputs = fs.existsSync(safeOutputsPath)
+          ? fs
+              .readFileSync(safeOutputsPath, "utf8")
+              .trim()
+              .split("\n")
+              .filter(Boolean)
+              .map(line => JSON.parse(line))
+          : [];
+        return { result, calls, telemetry, safeOutputs };
+      }
+
+      it.each(["CLI", "SDK"])("stops active execution at soft deadline in %s mode and records agent_time_limit_exceeded", mode => {
+        const { result, calls, telemetry } = runActiveSoftTimeoutFixture({
+          mode: /** @type {"CLI" | "SDK"} */ mode,
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.COPILOT_HARNESS_STUB_CALLS, "{}\\n");
+process.stdout.write("working...\\n");
+setInterval(() => {}, 1000);`,
+        });
+        expect(result.status, result.stderr).toBe(1);
+        expect(calls).toHaveLength(1);
+        expect(result.stderr).toContain("soft-timeout guard reached during execution");
+        const attempt = telemetry.attempt_results[0];
+        expect(attempt.failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded", "partial_execution"]);
+        expect(normalizeHarnessRetryRecord(telemetry)?.attemptResults[0].failureClasses).toEqual(attempt.failure_classes);
+        expect(
+          routingOutcome({
+            pair: "match",
+            agentResult: "failure",
+            harness: { outcome: attempt.outcome, failureClasses: attempt.failure_classes },
+            startupFailed: false,
+            execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+            proxyStatuses: [],
+            refused: false,
+            output: undefined,
+            detection: "clean",
+          })
+        ).toEqual({ outcome: "failure" });
       });
-      const callCount = fs.readFileSync(callsPath, "utf8").trim().split("\n").filter(Boolean).length;
-      // Stub was called once; soft deadline fires before attempt 2
-      expect(callCount).toBe(1);
-      // Harness exits 1 (soft-timeout signal)
-      expect(result.status).toBe(1);
-      // Guard log appears in stderr
-      expect(result.stderr).toContain("soft-timeout guard reached");
+
+      it.each(["CLI", "SDK"])("finalizes through the validated watchdog success path in %s mode when terminal safe-output exists and stdout continues", mode => {
+        const { result, calls, telemetry, safeOutputs } = runActiveSoftTimeoutFixture({
+          mode: /** @type {"CLI" | "SDK"} */ mode,
+          extraEnv: { GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS: "60000" },
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.COPILOT_HARNESS_STUB_CALLS, "{}\\n");
+fs.appendFileSync(process.env.GH_AW_SAFE_OUTPUTS, JSON.stringify({ type: "add_comment", body: "Completed" }) + "\\n");
+setInterval(() => process.stdout.write("still streaming...\\n"), 100);`,
+        });
+        expect(result.status, result.stderr).toBe(0);
+        expect(calls).toHaveLength(1);
+        expect(result.stderr).toContain("soft-timeout guard stopped process after terminal safe-output was emitted");
+        expect(result.stderr).toContain("late-activity exit suppressed");
+        expect(result.stderr).not.toContain("soft-timeout guard reached during execution");
+        expect(isAgenticEngineTimeout(result.stderr, result.status === 0)).toBe(false);
+        expect(telemetry.exit_code).toBe(0);
+        expect(telemetry.attempt_results[0].failure_classes).not.toContain("agent_time_limit_exceeded");
+        expect(safeOutputs).toEqual([{ type: "add_comment", body: "Completed" }]);
+      });
+
+      it("does not treat terminal safe-output written only during SIGTERM shutdown as pre-deadline completion", () => {
+        const { result, calls, telemetry } = runActiveSoftTimeoutFixture({
+          extraEnv: { GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS: "60000" },
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.COPILOT_HARNESS_STUB_CALLS, "{}\\n");
+process.stdout.write("working...\\n");
+process.on("SIGTERM", () => {
+  fs.appendFileSync(process.env.GH_AW_SAFE_OUTPUTS, JSON.stringify({ type: "add_comment", body: "Late shutdown write" }) + "\\n");
+  process.exit(1);
+});
+setInterval(() => {}, 1000);`,
+        });
+        expect(result.status, result.stderr).toBe(1);
+        expect(calls).toHaveLength(1);
+        expect(result.stderr).toContain("soft-timeout guard reached during execution");
+        expect(result.stderr).not.toContain("late-activity exit suppressed");
+        expect(telemetry.attempt_results[0].failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded", "partial_execution"]);
+      });
+
+      it("accepts terminal safe-output when CLI stdout and SDK transcript records quote platform errors", () => {
+        const quotedErrors = [
+          "Failed to get response from the AI model; retried 5 times. Last error: 503 Service Unavailable",
+          "Timeout after 30000ms waiting for session.idle",
+          '{"message":"Gateway shutdown initiated","serversTerminated":2,"status":"closed"}',
+        ];
+        const transcript = [
+          { type: "assistant.message", data: { content: quotedErrors.join("\n") } },
+          { type: "tool.execution_complete", data: { result: { content: quotedErrors.join("\n") } } },
+        ];
+        const { result, telemetry } = runActiveSoftTimeoutFixture({
+          mode: "SDK",
+          extraEnv: { GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS: "60000" },
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.GH_AW_SAFE_OUTPUTS, JSON.stringify({ type: "add_comment", body: "Completed" }) + "\\n");
+process.stdout.write(${JSON.stringify(quotedErrors.join("\n") + "\n")});
+process.stderr.write(${JSON.stringify(transcript.map(event => JSON.stringify(event)).join("\n") + "\n")});
+setInterval(() => {}, 1000);`,
+        });
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stderr).toContain("late-activity exit suppressed");
+        expect(telemetry.attempt_results[0].failure_classes).not.toContain("agent_time_limit_exceeded");
+      });
+
+      it.each([
+        [
+          "provider 5xx outage with terminal output",
+          { type: "add_comment", body: "Partial" },
+          "process.stderr.write('Failed to get response from the AI model; retried 5 times. Last error: 503 Service Unavailable\\n');",
+          "capi_server_error",
+          "infrastructure",
+        ],
+        ["rate limit with terminal output", { type: "add_comment", body: "Partial" }, "process.stderr.write('HTTP 429 Too Many Requests\\n');", "rate_limit_error", "rate_limited"],
+        ["connection refused with noop output", { type: "noop", message: "No work" }, "process.stderr.write('Error: connect ECONNREFUSED 127.0.0.1:10002\\n');", "connection_refused", "infrastructure"],
+        ["SDK session idle timeout", null, "process.stderr.write('[sdk-driver] error: Timeout after 30000ms waiting for session.idle\\n');", "sdk_session_idle_timeout", "infrastructure"],
+        [
+          "MCP gateway shutdown with terminal output",
+          { type: "add_comment", body: "Partial" },
+          `process.stderr.write('Response: {"message":"Gateway shutdown initiated","serversTerminated":2,"status":"closed"}\\n');`,
+          "mcp_gateway_shutdown",
+          "infrastructure",
+        ],
+        ["authentication failure", null, "process.stderr.write('Authentication failed (Request ID: req-1)\\n');", "authentication_failed", "infrastructure"],
+      ])("preserves %s alongside agent_time_limit_exceeded and keeps platform veto independent", (_label, safeOutput, outputStmt, expectedClass, expectedSkip) => {
+        const writeSafeOutput = safeOutput ? `fs.appendFileSync(process.env.GH_AW_SAFE_OUTPUTS, ${JSON.stringify(JSON.stringify(safeOutput) + "\n")});` : "";
+        const { result, calls, telemetry } = runActiveSoftTimeoutFixture({
+          extraEnv: { GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS: "60000" },
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.COPILOT_HARNESS_STUB_CALLS, "{}\\n");
+${writeSafeOutput}
+${outputStmt}
+setInterval(() => process.stdout.write("still streaming...\\n"), 100);`,
+        });
+        expect(result.status, result.stderr).toBe(1);
+        expect(calls).toHaveLength(1);
+        expect(result.stderr).toContain("soft-timeout guard reached during execution");
+        expect(result.stderr).not.toContain("late-activity exit suppressed");
+        const attempt = telemetry.attempt_results[0];
+        expect(attempt.failure_classes).toEqual(expect.arrayContaining(["runtime_guard", "agent_time_limit_exceeded", expectedClass]));
+        expect(normalizeHarnessRetryRecord(telemetry)?.attemptResults[0].failureClasses).toEqual(expect.arrayContaining(["runtime_guard", "agent_time_limit_exceeded", expectedClass]));
+        expect(
+          routingOutcome({
+            pair: "match",
+            agentResult: "failure",
+            harness: { outcome: attempt.outcome, failureClasses: attempt.failure_classes },
+            startupFailed: false,
+            execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+            proxyStatuses: [],
+            refused: false,
+            output: undefined,
+            detection: "clean",
+          })
+        ).toEqual({ outcome: "skip", reason: expectedSkip });
+      });
+
+      it.each([
+        [
+          "ignores SDK assistant prose mentioning rate limits or ECONNREFUSED",
+          JSON.stringify({ type: "assistant.message", data: { content: "I will check the rate limit (HTTP 429) and ECONNREFUSED handling next." } }),
+          ["runtime_guard", "agent_time_limit_exceeded", "partial_execution"],
+          { outcome: "failure" },
+        ],
+        [
+          "records rate_limit_error for native SDK session.error events",
+          JSON.stringify({ type: "session.error", data: { errorType: "sdk_driver", message: "HTTP 429 Too Many Requests" } }),
+          ["runtime_guard", "agent_time_limit_exceeded", "rate_limit_error", "partial_execution"],
+          { outcome: "skip", reason: "rate_limited" },
+        ],
+        [
+          "records rate_limit_error for untyped JSON stderr errors",
+          JSON.stringify({ error: { status: 429, message: "Too Many Requests" } }),
+          ["runtime_guard", "agent_time_limit_exceeded", "rate_limit_error", "partial_execution"],
+          { outcome: "skip", reason: "rate_limited" },
+        ],
+      ])("SDK stderr attribution: %s", (_label, stderrLine, expectedClasses, expectedOutcome) => {
+        const { result, telemetry } = runActiveSoftTimeoutFixture({
+          mode: "SDK",
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.COPILOT_HARNESS_STUB_CALLS, "{}\\n");
+process.stderr.write(${JSON.stringify(stderrLine + "\n")});
+setInterval(() => {}, 1000);`,
+        });
+        expect(result.status, result.stderr).toBe(1);
+        const attempt = telemetry.attempt_results[0];
+        expect(attempt.failure_classes).toEqual(expectedClasses);
+        expect(
+          routingOutcome({
+            pair: "match",
+            agentResult: "failure",
+            harness: { outcome: attempt.outcome, failureClasses: attempt.failure_classes },
+            startupFailed: false,
+            execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+            proxyStatuses: [],
+            refused: false,
+            output: undefined,
+            detection: "clean",
+          })
+        ).toEqual(expectedOutcome);
+      });
+
+      it.each([
+        ["content filter", `process.stderr.write(${JSON.stringify(JSON.stringify({ type: "assistant.message", data: { content: "", finishReason: "content_filter" } }) + "\n")});`, "content_filter", { outcome: "failure" }],
+        ["model endpoint mismatch", `process.stderr.write("Error: Model 'gpt-5' is not accessible via the /chat/completions endpoint\\n");`, "model_endpoint_mismatch", { outcome: "skip", reason: "infrastructure" }],
+      ])("routes %s through the soft-timeout contract with exit 1 instead of raw signal status", (_label, outputStmt, expectedClass, expectedOutcome) => {
+        const { result, telemetry } = runActiveSoftTimeoutFixture({
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.COPILOT_HARNESS_STUB_CALLS, "{}\\n");
+${outputStmt}
+setInterval(() => {}, 1000);`,
+        });
+        expect(result.status, result.stderr).toBe(1);
+        expect(result.stderr).toContain("soft-timeout guard reached during execution");
+        const attempt = telemetry.attempt_results[0];
+        expect(attempt.failure_classes).toEqual(expect.arrayContaining(["runtime_guard", "agent_time_limit_exceeded", expectedClass]));
+        expect(
+          routingOutcome({
+            pair: "match",
+            agentResult: "failure",
+            harness: { outcome: attempt.outcome, failureClasses: attempt.failure_classes },
+            startupFailed: false,
+            execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+            proxyStatuses: [],
+            refused: false,
+            output: undefined,
+            detection: "clean",
+          })
+        ).toEqual(expectedOutcome);
+      });
+
+      it.each(["CLI", "SDK"])("keeps model verification isolated from soft timeout in %s mode", mode => {
+        const { result, telemetry } = runActiveSoftTimeoutFixture({
+          mode: /** @type {"CLI" | "SDK"} */ mode,
+          extraPreload:
+            mode === "CLI"
+              ? `const selection = require(${JSON.stringify(require.resolve("./copilot_model_selection.cjs"))});
+selection.createCopilotModelObserver = () => ({ check: () => "Copilot model mismatch detected" });`
+              : "",
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.COPILOT_HARNESS_STUB_CALLS, "{}\\n");
+process.on("SIGTERM", () => process.exit(${mode === "SDK" ? COPILOT_MODEL_VERIFICATION_EXIT_CODE : 1}));
+setInterval(() => {}, 1000);`,
+        });
+        expect(result.status, result.stderr).toBe(1);
+        expect(telemetry.attempt_results[0].failure_classes).toEqual(["copilot_model_verification"]);
+        expect(result.stderr).not.toContain("soft-timeout guard reached during execution");
+      });
     });
   });
 
