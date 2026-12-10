@@ -46,9 +46,13 @@ func TestWorkflowSourceRevision_ResourceOwnershipSeparatesTrackingRef(t *testing
 }
 
 func TestWorkflowSourceRevision_ManifestDefaultRefKeepsCommitSource(t *testing.T) {
+	t.Parallel()
+
 	const commitSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	for _, requestedRef := range []string{"", "main"} {
 		t.Run("requested="+requestedRef, func(t *testing.T) {
+			t.Parallel()
+
 			specs := appendRepositoryPackageWorkflowSpecs(nil, &RepoSpec{RepoSlug: "owner/repo", Version: requestedRef},
 				&resolvedRepositoryPackage{
 					ResolvedRef: "main",
@@ -235,6 +239,8 @@ func TestWorkflowSourceRevision_ReleaseDownloadUsesCommit(t *testing.T) {
 }
 
 func TestWorkflowSourceRevision_PackageOwnershipSeparatesTrackingRef(t *testing.T) {
+	t.Parallel()
+
 	const commitSHA = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	dir := testutil.TempDir(t, "package-source-revision-*")
 	const destination = ".github/workflows/triage.md"
