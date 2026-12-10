@@ -2,6 +2,7 @@ package workqueue
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -68,6 +69,36 @@ func TestLifecycleSubmitDispatchBindFinishRelease(t *testing.T) {
 	require.Equal(t, "cancelled", state.Works[b.WorkID].State)
 	require.Equal(t, "attempts_exhausted", state.Works[b.WorkID].CancellationReason)
 	require.Equal(t, Stats{Work: 2, Completed: 1, Cancelled: 1, Claims: 2, Transactions: len(exhausted), Nodes: 2}, state.Stats)
+}
+
+func TestClaimCancellationMessage(t *testing.T) {
+	a := testWork(t, "a", nil)
+	log, decision := testDispatchNext(t, testSubmit(t, nil, a), testDispatchParameters(nil))
+	dispatchID := decision.Dispatches[0]
+	claimID := decision.Operations[0].ClaimID
+	worker := testWorker("7", 1)
+	bound := testBind(t, testLaunch(t, log, dispatchID, "7"), dispatchID, worker)
+	cancel := func(message string) []Operation {
+		return mustOps(t, ClaimCancellationOperation{Kind: "ClaimCancellation", WorkID: a.WorkID, ClaimID: claimID, Reason: "worker_failed", Message: message})
+	}
+	finish := func(message string) QueueCommit {
+		return buildTestCommit(t, bound, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, cancel(message))
+	}
+
+	state, err := Replay(appendTestCommit(t, bound, worker, "finish", DispatchIDParameters{DispatchID: dispatchID}, cancel("Alert details were unavailable")))
+	require.NoError(t, err)
+	require.Equal(t, "worker_failed", state.Claims[claimID].CancellationReason)
+	require.Equal(t, "Alert details were unavailable", state.Claims[claimID].CancellationMessage)
+	require.Equal(t, 1, state.Claims[claimID].Attempt)
+	checkpoint, err := CheckpointCommit(state, testReconciler, 1)
+	require.NoError(t, err)
+	restored, err := Replay([]QueueCommit{checkpoint})
+	require.NoError(t, err)
+	require.Equal(t, "Alert details were unavailable", restored.Claims[claimID].CancellationMessage)
+	require.Equal(t, 1, restored.Claims[claimID].Attempt)
+
+	rejectAppend(t, bound, finish(" \n"), "request_invalid")
+	rejectAppend(t, bound, finish(strings.Repeat("é", 512)), "resource_limit")
 }
 
 func TestReplayRejectsOtherVersionsAndDuplicateRequests(t *testing.T) {
