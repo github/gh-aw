@@ -1091,7 +1091,7 @@ jobs:
           chmod 755 "${RUNNER_TEMP}/gh-aw/actions/mini-swe-agent_harness.cjs"
       - name: Execute mini-SWE-agent
         id: agentic_execution
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: |
           set -o pipefail
           gh_aw_exit_code=0

@@ -1340,7 +1340,7 @@ jobs:
         run: node "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" install
       - name: Execute Codex CLI
         id: agentic_execution
-        timeout-minutes: 45
+        timeout-minutes: 47
         run: |
           set -o pipefail
           gh_aw_exit_code=0

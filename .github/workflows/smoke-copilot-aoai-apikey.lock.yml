@@ -2662,7 +2662,7 @@ jobs:
         # --allow-tool serena
         # --allow-tool shell
         # --allow-tool write
-        timeout-minutes: 15
+        timeout-minutes: 17
         run: |
           set -o pipefail
           printf '%s' "$(date +%s%3N)" > /tmp/gh-aw/agent_cli_start_ms.txt

@@ -521,7 +521,7 @@ jobs:
     permissions:
       contents: read
       copilot-requests: write # Authenticate requests to the Copilot engine.
-    timeout-minutes: 60
+    timeout-minutes: 72
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       GH_AW_ASSETS_ALLOWED_EXTS: ""
@@ -1086,7 +1086,7 @@ jobs:
           bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
       - name: Execute Pi CLI
         id: agentic_execution
-        timeout-minutes: 60
+        timeout-minutes: 62
         run: |
           set -o pipefail
           gh_aw_exit_code=0

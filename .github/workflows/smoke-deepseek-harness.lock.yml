@@ -1338,7 +1338,7 @@ jobs:
           chmod 755 "${RUNNER_TEMP}/gh-aw/actions/deepseek-harness_harness.cjs"
       - name: Execute DeepSeek Harness
         id: agentic_execution
-        timeout-minutes: 15
+        timeout-minutes: 17
         run: |
           set -o pipefail
           gh_aw_exit_code=0

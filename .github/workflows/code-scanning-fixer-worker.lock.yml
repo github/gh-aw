@@ -545,7 +545,7 @@ jobs:
       pull-requests: read # Read pull requests and review comments for workflow context.
       security-events: read # Read code scanning results for workflow context.
     cache-mode: read
-    timeout-minutes: 60
+    timeout-minutes: 62
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       GH_AW_ASSETS_ALLOWED_EXTS: ""
@@ -1150,7 +1150,7 @@ jobs:
         # --allow-tool shell(work-queue:*)
         # --allow-tool shell(yq)
         # --allow-tool write
-        timeout-minutes: 50
+        timeout-minutes: 52
         run: |
           set -o pipefail
           printf '%s' "$(date +%s%3N)" > /tmp/gh-aw/agent_cli_start_ms.txt

@@ -1196,7 +1196,7 @@ jobs:
             await fetchAndLogRateLimit(github, 'agent_start', true);
       - name: Execute Codex CLI
         id: agentic_execution
-        timeout-minutes: 15
+        timeout-minutes: 17
         run: |
           set -o pipefail
           gh_aw_exit_code=0

@@ -1102,7 +1102,7 @@ jobs:
           bash "${RUNNER_TEMP}/gh-aw/actions/start_cli_proxy.sh"
       - name: Execute Pi CLI
         id: agentic_execution
-        timeout-minutes: 20
+        timeout-minutes: 22
         run: |
           set -o pipefail
           gh_aw_exit_code=0
