@@ -588,7 +588,7 @@ it.each([
   { kind: "runtime-failure-only", records: [runtimeRoutingFailure] },
 ])("asks the environment judge using the protected audit log when the primary log is $kind", async ({ records }) => {
   if (records) stageRoutingLog(primaryRoutingLog, records);
-  stageRoutingLog(auditRoutingLog, [{ stage: "selection", selected_model: "github/gpt-6.1-terra" }]);
+  stageRoutingLog(auditRoutingLog, [{ stage: "selection", wire_model: "gpt-6.1-terra" }]);
   fs.rmSync(path.join(root, "agent/awf-routing-outcome.json"));
   stage("agent-stdio.log", "Stopped gpt-6.1-terra\n");
 
@@ -603,7 +603,7 @@ it.each([
 
 it.each([
   ["a pre-selection failure", { stage: "failure", code: "no_route" }],
-  ["an invalid selection", { stage: "selection", wire_model: "not a model identifier" }],
+  ["a selection without a wire model", { stage: "selection", selected_model: "catalog-model" }],
 ])("does not ask the judge when the primary protected log records %s despite other selections", async (_description, record) => {
   stageRoutingLog(primaryRoutingLog, [record]);
   stageRoutingLog(auditRoutingLog, [{ stage: "selection", wire_model: "ALPHA.MODEL-2" }]);

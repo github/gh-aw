@@ -177,7 +177,7 @@ function readCurrentModelIdentity() {
     let malformed = false;
     for (const record of iterateJsonl(readAgentFile(relativePath), { onError: () => (malformed = true) })) {
       if (!isModelRoutingRecord(record)) continue;
-      if (record.stage === "selection") selectedModel = validateModelIdentifier(record.wire_model || record.selected_model);
+      if (record.stage === "selection") selectedModel = validateModelIdentifier(record.wire_model);
       // AWF marks failures during execution of an already selected route as primary.
       if (record.stage === "failure" && record.phase !== "primary") preSelectionFailure = true;
     }
