@@ -1153,7 +1153,7 @@ A daily agent audits the CLI's console output against the shared formatters and 
 
 #### Keywords
 
-terminal, console output, CLI, styling, formatting, prettify, before and after, warnings, headings, Lip Gloss, NO_COLOR, TTY, consistency, checklist issue
+terminal, console output, CLI, styling, formatting, prettify, before and after, warnings, headings, Lip Gloss, NO_COLOR, TTY, consistency, checklist issue, show evidence
 
 #### Captions
 
