@@ -51,6 +51,7 @@ const { isAgentExecutionEvent } = require("./agent_execution.cjs");
 const { FIREWALL_AUTH_PROVIDER_HOSTS } = require("./provider_auth.cjs");
 const { collectUnifiedSession, isModelEndpointMismatchData } = require("./unified_session.cjs");
 const { validateSessionFileHeader } = require("./unified_session_render.cjs");
+const { createEventLookups, isRecord } = require("./grader_session.cjs");
 const { isTaskCompleteRegistrationIssue, hasAgentTerminalReasonCompleted, shouldIgnoreTaskCompleteRegistrationReports } = require("./load_agent_output.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { routingJudgeAnswers } = require("./routing_evidence.cjs");
@@ -394,6 +395,26 @@ function getAgentStdioLogPath(agentOutputFile = process.env.GH_AW_AGENT_OUTPUT) 
 
 function getAgentSessionPath(agentOutputFile = process.env.GH_AW_AGENT_OUTPUT) {
   return agentOutputFile ? path.join(path.dirname(agentOutputFile), "agent-session.jsonl") : "/tmp/gh-aw/agent-session.jsonl";
+}
+
+/** @param {any[]} events @returns {ReportBlock[]} */
+function buildGatewayIntegritySummary(events) {
+  const countLimit = 1000;
+  let count = 0;
+  const responses = events.filter(event => event?.type === "mcp.rpc.response" && isRecord(event.data) && isRecord(event.provenance));
+  const lookups = createEventLookups(responses);
+  for (const event of lookups.eventsOfSource("mcp", "agent", new Set(["mcp-logs/rpc-messages.jsonl"]))) {
+    if (event.data.integrityBelowMinimum === true) {
+      if (++count === countLimit) break;
+    }
+  }
+  if (!count) return [];
+
+  const quantity = count === countLimit ? `at least ${countLimit}` : String(count);
+  return [
+    { type: "heading", level: 3, children: [nodes.text("Gateway integrity denials")], agentTainted: false },
+    nodes.paragraph([nodes.text(`Recorded ${quantity} gateway ${count === 1 ? "denial" : "denials"} for content below the minimum integrity threshold. This does not establish why the task was incomplete.`)]),
+  ];
 }
 
 /** Read diagnostic evidence only from the collector's unified session, never raw logs. */
@@ -5036,12 +5057,15 @@ async function main() {
     });
     const approvedIncompleteReasons = agentOutputResult.success && !failureDiagnostics.secretRedactionFailed && detectionApproved ? incompleteReasons : [];
     const reportIncompleteContext = [...incompleteSignal, ...approvedIncompleteReasons, ...incompleteEvidence];
-    if (hasReportedIncomplete && reportIncompleteContext.length > 0 && !failureDiagnostics.secretRedactionFailed) {
-      try {
-        const summary = renderSizedReport({ type: "report", title: "Incomplete result", children: reportIncompleteContext, agentTainted: false }).body;
-        await core.summary.addRaw(redactStepSummaryContent(summary)).write();
-      } catch (error) {
-        core.warning(`Failed to write incomplete-result summary: ${getErrorMessage(error)}`);
+    if (hasReportedIncomplete && !failureDiagnostics.secretRedactionFailed) {
+      const summaryContext = [...reportIncompleteContext, ...buildGatewayIntegritySummary(unifiedFailureEvents)];
+      if (summaryContext.length > 0) {
+        try {
+          const summary = renderSizedReport({ type: "report", title: "Incomplete result", children: summaryContext, agentTainted: false }).body;
+          await core.summary.addRaw(redactStepSummaryContent(summary)).write();
+        } catch (error) {
+          core.warning(`Failed to write incomplete-result summary: ${getErrorMessage(error)}`);
+        }
       }
     }
 

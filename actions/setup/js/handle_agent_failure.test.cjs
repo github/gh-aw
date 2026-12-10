@@ -2606,14 +2606,9 @@ describe("handle_agent_failure", () => {
       }
     });
 
-    it("explains clean-exit incompletion and points to diagnostics without logging the agent payload", async () => {
+    function stubCleanExitOutput(item) {
       const outputPath = path.join(tmpDir, "agent_output.json");
-      fs.writeFileSync(
-        outputPath,
-        JSON.stringify({
-          items: [{ type: "report_incomplete", reason: "Required compilation and validation cannot run within the configured build-resource permissions.", details: "private-build-diagnostics" }],
-        })
-      );
+      fs.writeFileSync(outputPath, JSON.stringify({ items: [item] }));
       vi.stubEnv("GH_AW_AGENT_OUTPUT", outputPath);
       vi.stubEnv("GH_AW_AGENT_CONCLUSION", "success");
       vi.stubEnv("GH_AW_FAILURE_REPORT_AS_ISSUE", "false");
@@ -2627,26 +2622,118 @@ describe("handle_agent_failure", () => {
         },
         graphql: vi.fn(),
       };
+    }
 
+    const incompleteReport = { type: "report_incomplete", reason: "Required compilation and validation cannot run within the configured build-resource permissions.", details: "private-build-diagnostics" };
+    const gatewayDenial = { direction: "IN", event: "rpc_response", server_id: "github", payload: { error: { code: -32006, message: "private-gateway-error", data: { details: "private-pr-content" } } } };
+    function gatewayRpcPath() {
+      return path.join(tmpDir, "mcp-logs", "rpc-messages.jsonl");
+    }
+
+    function writeGatewayRpc(content) {
+      const file = gatewayRpcPath();
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, content);
+    }
+
+    function expectIncompleteFailure() {
+      expect(global.core.setFailed).toHaveBeenCalledExactlyOnceWith(
+        "Agent reported that it could not complete the task (report_incomplete). A successful agent job does not confirm task completion. Signal source: explicit agent report (not a collector fallback). The conclusion job summary withholds the agent-declared reason because detection did not approve it. Inspect agent_output.json in the agent artifact or run gh aw audit 123456 for runtime evidence."
+      );
+      expect(global.core.summary.write).toHaveBeenCalled();
+      expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+      const summary = JSON.stringify(global.core.summary.addRaw.mock.calls);
+      expect(summary).toContain("Task Could Not Be Completed");
+      return summary;
+    }
+
+    it.each([
+      [1, "1 gateway denial"],
+      [2, "2 gateway denials"],
+      [1001, "at least 1000 gateway denials"],
+    ])("reports %s recorded integrity denials without exposing payloads", async (count, quantity) => {
+      writeGatewayRpc(`not JSON\n${`${JSON.stringify(gatewayDenial)}\n`.repeat(count)}`);
+      stubCleanExitOutput(incompleteReport);
       try {
         await main();
-        expect(global.core.setFailed).toHaveBeenCalledOnce();
-        const diagnostic = global.core.setFailed.mock.calls[0][0];
-        expect(diagnostic).toContain("report_incomplete");
-        expect(diagnostic).toContain("A successful agent job does not confirm task completion");
-        expect(diagnostic).toContain("Signal source: explicit agent report (not a collector fallback).");
-        expect(diagnostic).toContain("The conclusion job summary withholds the agent-declared reason because detection did not approve it.");
-        expect(diagnostic).toContain("agent_output.json in the agent artifact");
-        expect(diagnostic).toContain("gh aw audit 123456");
+        const summary = expectIncompleteFailure();
+        expect(summary).toContain("Gateway integrity denials");
+        expect(summary).toContain(`Recorded ${quantity} for content below the minimum integrity threshold.`);
+        expect(summary).toContain("This does not establish why the task was incomplete.");
+
         const logs = JSON.stringify([...global.core.info.mock.calls, ...global.core.warning.mock.calls, ...global.core.setFailed.mock.calls]);
-        expect(logs).not.toContain("build-resource permissions");
-        expect(logs).not.toContain("private-build-diagnostics");
-        const summary = JSON.stringify(global.core.summary.addRaw.mock.calls);
-        expect(summary).toContain("Task Could Not Be Completed");
-        expect(summary).not.toContain("build-resource permissions");
-        expect(summary).not.toContain("private-build-diagnostics");
-        expect(global.core.summary.write).toHaveBeenCalled();
-        expect(global.github.rest.issues.create).not.toHaveBeenCalled();
+        for (const privateText of ["build-resource permissions", "private-build-diagnostics", "private-gateway-error", "private-pr-content"]) {
+          expect(logs).not.toContain(privateText);
+          expect(summary).not.toContain(privateText);
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it.each([
+      { name: "is missing", prepare: () => {} },
+      { name: "has no denials", prepare: () => writeGatewayRpc(`${JSON.stringify({ ...gatewayDenial, payload: { result: {} } })}\n`) },
+    ])("omits the gateway section without warning when the RPC log $name", async ({ prepare }) => {
+      prepare();
+      stubCleanExitOutput(incompleteReport);
+      try {
+        await main();
+        expect(expectIncompleteFailure()).not.toContain("Gateway integrity denials");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("does not fall back to raw gateway records when the unified session is unreadable", async () => {
+      writeGatewayRpc(`${JSON.stringify(gatewayDenial)}\n`);
+      stubCleanExitOutput(incompleteReport);
+      vi.stubEnv("GH_AW_UNIFIED_SESSION", tmpDir);
+      try {
+        await main();
+        expect(global.core.debug).toHaveBeenCalledWith("Unified session unavailable for failure classification");
+        expect(expectIncompleteFailure()).not.toContain("Gateway integrity denials");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("uses serialized unified session evidence rather than raw gateway records", async () => {
+      writeGatewayRpc(`${JSON.stringify(gatewayDenial)}\n`.repeat(3));
+      const session = path.join(tmpDir, "session.jsonl");
+      const header = { type: "session.format", data: { version: 1 }, provenance: { component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl", index: 0 } };
+      const denial = { type: "mcp.rpc.response", data: { integrityBelowMinimum: true }, provenance: { component: "mcp", phase: "agent", path: "mcp-logs/rpc-messages.jsonl", index: 0 } };
+      fs.writeFileSync(
+        session,
+        [
+          header,
+          denial,
+          { ...denial, provenance: { ...denial.provenance, component: "agent" } },
+          { ...denial, provenance: { ...denial.provenance, phase: "detection" } },
+          { ...denial, provenance: { ...denial.provenance, path: "mcp-logs/gateway.jsonl" } },
+          { ...denial, data: null },
+          { ...denial, provenance: null },
+        ]
+          .map(event => JSON.stringify(event))
+          .join("\n")
+      );
+      stubCleanExitOutput(incompleteReport);
+      vi.stubEnv("GH_AW_UNIFIED_SESSION", session);
+      try {
+        await main();
+        expect(expectIncompleteFailure()).toContain("Recorded 1 gateway denial");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("does not summarize recorded gateway denials or fail a successful noop", async () => {
+      writeGatewayRpc(`${JSON.stringify(gatewayDenial)}\n`);
+      stubCleanExitOutput({ type: "noop" });
+      try {
+        await main();
+        expect(global.core.setFailed).not.toHaveBeenCalled();
+        expect(global.core.summary.addRaw).not.toHaveBeenCalled();
       } finally {
         vi.unstubAllEnvs();
       }
