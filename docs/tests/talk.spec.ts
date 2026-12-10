@@ -1430,7 +1430,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Terminal Stylist", "Real human merge", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L8-L10"],
   ["Terminal Stylist", "Real pkg/ scan", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L90-L95"],
   ["Terminal Stylist", "Real console audit", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L106-L114"],
-  ["Terminal Stylist", "Real recheck and dedupe", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L137-L141"],
+  ["Terminal Stylist", "Real recheck and dedupe", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/terminal-stylist.md?plain=1#L138-L141"],
   ["Delight", "Real Delight safe output", "https://github.com/github/gh-aw/issues/19942", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32"],
   [
     "Continuous Web Accessibility",
