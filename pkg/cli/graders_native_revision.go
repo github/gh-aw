@@ -146,7 +146,7 @@ func isNativeBranch(value *nativeJSValue) bool {
 func isNativeMemoryID(value *nativeJSValue) bool {
 	s, ok := value.stringValue()
 	return ok && s != "" && !strings.ContainsFunc(s, func(r rune) bool {
-		return !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' || r == '-')
+		return (r < 'A' || r > 'Z') && (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_' && r != '-'
 	})
 }
 

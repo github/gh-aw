@@ -465,16 +465,18 @@ func decodeWHATWGUTF8(input []byte) string {
 			case c >= 0xC2 && c <= 0xDF:
 				needed, codePoint = 1, rune(c&0x1F)
 			case c >= 0xE0 && c <= 0xEF:
-				if c == 0xE0 {
+				switch c {
+				case 0xE0:
 					lower = 0xA0
-				} else if c == 0xED {
+				case 0xED:
 					upper = 0x9F
 				}
 				needed, codePoint = 2, rune(c&0x0F)
 			case c >= 0xF0 && c <= 0xF4:
-				if c == 0xF0 {
+				switch c {
+				case 0xF0:
 					lower = 0x90
-				} else if c == 0xF4 {
+				case 0xF4:
 					upper = 0x8F
 				}
 				needed, codePoint = 3, rune(c&0x07)

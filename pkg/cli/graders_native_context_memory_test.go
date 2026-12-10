@@ -257,7 +257,7 @@ func TestNativeContextMemoryRichFixtureValues(t *testing.T) {
 	}
 	require.Equal(t, "Actual summary token counts are unavailable.", grade("compaction-summary-tokens", nil)["message"])
 	// With a one-action window, t2:B precedes and t3:A follows: no repetition.
-	require.Equal(t, 0.0, grade("post-compaction-repetition-rate", map[string]any{"action-window": 1})["value"])
+	require.InDelta(t, 0.0, grade("post-compaction-repetition-rate", map[string]any{"action-window": 1})["value"], 0)
 
 	observed := grade("compaction-count", map[string]any{"evidence-mode": "observed"})
 	require.Equal(t, map[string]any{
@@ -265,6 +265,6 @@ func TestNativeContextMemoryRichFixtureValues(t *testing.T) {
 		"evidence": map[string]any{"mode": "observed", "interpretation": "lower-bound", "sampleSize": 2},
 	}, observed)
 	observed = grade("compaction-summary-tokens", map[string]any{"evidence-mode": "observed"})
-	require.Equal(t, 50.0, observed["value"])
+	require.InDelta(t, 50.0, observed["value"], 0)
 	require.Equal(t, 1, observed["evidence"].(map[string]any)["sampleSize"])
 }

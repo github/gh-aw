@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -618,9 +619,7 @@ func (memory *nativeContextMemory) completeCompactions() []nativeContextMemoryRe
 		startPre := nativeJSField(start.data, "preContextTokens")
 		endPre := nativeJSField(row.data, "preContextTokens")
 		data := make(map[string]any, len(row.data)+1)
-		for key, value := range row.data {
-			data[key] = value
-		}
+		maps.Copy(data, row.data)
 		if !nativeJSIsUndefined(startPre) && !nativeJSIsUndefined(endPre) && !nativeJSStrictEqual(startPre, endPre) {
 			delete(data, "preContextTokens")
 		} else if nativeJSIsUndefined(endPre) && !nativeJSIsUndefined(startPre) {

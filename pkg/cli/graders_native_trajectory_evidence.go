@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 )
 
 // nativeTrajectoryEvidenceGraderIDs are the trajectory_graders.cjs evidence
@@ -86,14 +87,14 @@ func nativeTrajEvidenceConfig(config map[string]any) (map[string]any, error) {
 	}
 	encoded, err := json.Marshal(config)
 	if err != nil {
-		return nil, fmt.Errorf("%w: config is not JSON: %v", errNativeTrajectoryEvidenceUnsupported, err)
+		return nil, fmt.Errorf("%w: config is not JSON: %w", errNativeTrajectoryEvidenceUnsupported, err)
 	}
 	if err := nativeTrajEvidenceCheckPayloadText(encoded); err != nil {
 		return nil, err
 	}
 	var decoded map[string]any
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
-		return nil, fmt.Errorf("%w: config is not JSON: %v", errNativeTrajectoryEvidenceUnsupported, err)
+		return nil, fmt.Errorf("%w: config is not JSON: %w", errNativeTrajectoryEvidenceUnsupported, err)
 	}
 	return decoded, nil
 }
@@ -713,10 +714,8 @@ func nativeTrajEvidencePrematureTerminationGap(ctx *nativeTrajEvidenceContext) (
 	if len(objectives) != len(values) {
 		return nativeTrajEvidenceNA("count", "unavailable: malformed objective metadata"), nil
 	}
-	for _, objective := range objectives {
-		if nativeTrajEvidenceInvalidIndex(objective) {
-			return nativeTrajEvidenceNA("count", "unavailable: invalid objective satisfaction index"), nil
-		}
+	if slices.ContainsFunc(objectives, nativeTrajEvidenceInvalidIndex) {
+		return nativeTrajEvidenceNA("count", "unavailable: invalid objective satisfaction index"), nil
 	}
 	unmet := 0
 	var labels []any
@@ -822,7 +821,8 @@ func nativeTrajEvidenceDependencyOrderViolationRate(ctx *nativeTrajEvidenceConte
 		objectives = append(objectives, objective)
 	}
 	for _, objective := range objectives {
-		byID[objective["id"].(string)] = objective
+		id, _ := objective["id"].(string)
+		byID[id] = objective
 	}
 	if len(byID) != len(objectives) {
 		return nativeTrajEvidenceNA("ratio", "unavailable: objective ids are not unique"), nil
@@ -844,7 +844,8 @@ func nativeTrajEvidenceDependencyOrderViolationRate(ctx *nativeTrajEvidenceConte
 		return nativeTrajEvidenceNA("ratio", "not applicable: no objective dependencies"), nil
 	}
 	for _, objective := range dependent {
-		for _, dep := range objective["dependsOn"].([]any) {
+		dependencies, _ := objective["dependsOn"].([]any)
+		for _, dep := range dependencies {
 			id, ok := dep.(string)
 			if _, known := byID[id]; !ok || !known {
 				return nativeTrajEvidenceNA("ratio", "unavailable: dependency references an unknown objective"), nil
@@ -859,8 +860,10 @@ func nativeTrajEvidenceDependencyOrderViolationRate(ctx *nativeTrajEvidenceConte
 			continue
 		}
 		completed++
-		for _, dep := range objective["dependsOn"].([]any) {
-			prerequisite := byID[dep.(string)]
+		dependencies, _ := objective["dependsOn"].([]any)
+		for _, dep := range dependencies {
+			id, _ := dep.(string)
+			prerequisite := byID[id]
 			at, ok := nativeTrajEvidenceSafeInteger(prerequisite["satisfiedAtEventIndex"])
 			if !ok || at < 0 || at > completedAt {
 				violations = append(violations, objective["id"])
@@ -884,10 +887,8 @@ func nativeTrajEvidenceObjectiveCoverage(ctx *nativeTrajEvidenceContext) (map[st
 	if len(objectives) != len(values) {
 		return nativeTrajEvidenceNA("", "unavailable: malformed objective metadata"), nil
 	}
-	for _, objective := range objectives {
-		if nativeTrajEvidenceInvalidIndex(objective) {
-			return nativeTrajEvidenceNA("", "unavailable: invalid objective satisfaction index"), nil
-		}
+	if slices.ContainsFunc(objectives, nativeTrajEvidenceInvalidIndex) {
+		return nativeTrajEvidenceNA("", "unavailable: invalid objective satisfaction index"), nil
 	}
 	var unmet []any
 	unmetCount := 0

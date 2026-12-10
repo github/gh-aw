@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -223,7 +224,7 @@ func TestNativeFirewallRepeatedInventories(t *testing.T) {
 	manifests := make([]nativeFirewallEvent, count)
 	for i := range count {
 		rows[i] = nativeFirewallEvent{
-			"provenance": map[string]any{"path": path, "index": json.Number(fmt.Sprint(i))},
+			"provenance": map[string]any{"path": path, "index": json.Number(strconv.Itoa(i))},
 		}
 		manifests[i] = nativeFirewallEvent{
 			"data": map[string]any{"sources": []any{

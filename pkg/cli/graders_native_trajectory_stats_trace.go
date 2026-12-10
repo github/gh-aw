@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"math/big"
 	"reflect"
@@ -65,15 +66,13 @@ func nativeTrajectoryTraceFromSession(payload json.RawMessage) (map[string]any, 
 		}
 	}
 	for _, item := range raw {
-		event := item.(map[string]any)
+		event, _ := item.(map[string]any)
 		if nativeTrajStatsIsCollectorCheckpoint(event) {
 			continue
 		}
 		if nativeTrajStatsIsLegacyAgyCheckpoint(event) {
 			migrated := make(map[string]any, len(event))
-			for key, value := range event {
-				migrated[key] = value
-			}
+			maps.Copy(migrated, event)
 			migrated["type"] = "agy.checkpoint"
 			event = migrated
 		}
@@ -89,12 +88,12 @@ func nativeTrajectoryTraceFromSession(payload json.RawMessage) (map[string]any, 
 	var trajectory map[string]any
 	var agentEvents []any
 	for index, event := range session {
-		provenance := event["provenance"].(map[string]any)
+		provenance, _ := event["provenance"].(map[string]any)
 		if provenance["phase"] != "agent" {
 			continue
 		}
 		if event["type"] == "trajectory.ir" {
-			trajectory = event["data"].(map[string]any)
+			trajectory, _ = event["data"].(map[string]any)
 		}
 		if provenance["component"] == "agent" {
 			agentEvents = append(agentEvents, map[string]any{"index": float64(index), "kind": event["type"]})
@@ -104,9 +103,7 @@ func nativeTrajectoryTraceFromSession(payload json.RawMessage) (map[string]any, 
 		agentEvents = []any{}
 	}
 	ir := map[string]any{"events": agentEvents}
-	for key, value := range trajectory {
-		ir[key] = value
-	}
+	maps.Copy(ir, trajectory)
 	if value, ok := trajectory["toolCalls"]; ok && value != nil {
 		ir["toolCalls"] = value
 	} else {
@@ -241,14 +238,14 @@ func nativeTrajStatsObjectKeys(record map[string]any) []string {
 }
 
 func nativeTrajStatsIsCollectorCheckpoint(event map[string]any) bool {
-	provenance := event["provenance"].(map[string]any)
+	provenance, _ := event["provenance"].(map[string]any)
 	return event["type"] == "session.checkpoint" && provenance["component"] == "collector" &&
 		provenance["phase"] == "conclusion" && provenance["path"] == "usage/aw_session.jsonl"
 }
 
 func nativeTrajStatsIsLegacyAgyCheckpoint(event map[string]any) bool {
-	provenance := event["provenance"].(map[string]any)
-	data := event["data"].(map[string]any)
+	provenance, _ := event["provenance"].(map[string]any)
+	data, _ := event["data"].(map[string]any)
 	return event["type"] == "session.checkpoint" && provenance["component"] == "agent" &&
 		provenance["phase"] == "agent" && provenance["path"] == "agent-stdio.log" &&
 		(len(data) == 0 || data["step_type"] == "checkpoint")
@@ -315,8 +312,9 @@ func nativeTrajStatsStringify(value any) string {
 				builder.WriteString(nativeTrajStatsNumberString(typed))
 			}
 		case string:
-			encoded, _ := json.Marshal(typed)
-			builder.Write(encoded)
+			if encoded, err := json.Marshal(typed); err == nil {
+				builder.Write(encoded)
+			}
 		case []any:
 			builder.WriteByte('[')
 			for index, item := range typed {
@@ -337,14 +335,15 @@ func nativeTrajStatsStringify(value any) string {
 				if index > 0 {
 					builder.WriteByte(',')
 				}
-				encoded, _ := json.Marshal(key)
-				builder.Write(encoded)
+				if encoded, err := json.Marshal(key); err == nil {
+					builder.Write(encoded)
+				}
 				builder.WriteByte(':')
 				write(typed[key], false)
 			}
 			builder.WriteByte('}')
 		default:
-			builder.WriteString(fmt.Sprint(typed))
+			fmt.Fprint(&builder, typed)
 		}
 	}
 	write(value, false)
@@ -573,9 +572,9 @@ func nativeTrajStatsAttemptHistory(session []map[string]any) []nativeTrajStatsAt
 	}
 	canonical := make(map[string]struct{})
 	for _, event := range session {
-		provenance := event["provenance"].(map[string]any)
+		provenance, _ := event["provenance"].(map[string]any)
 		if event["type"] == "harness.attempt" && provenance["component"] == "harness" {
-			data := event["data"].(map[string]any)
+			data, _ := event["data"].(map[string]any)
 			canonical[nativeTrajStatsStringify([]any{invocation(provenance, nativeTrajStatsField(data, "layer"), data), nativeTrajStatsField(data, "attempt")})] = struct{}{}
 		}
 	}
@@ -601,11 +600,11 @@ func nativeTrajStatsAttemptHistory(session []map[string]any) []nativeTrajStatsAt
 		attempts[key] = nativeTrajStatsAttempt{data: data, layer: layer, provenance: provenance, attempt: attempt}
 	}
 	for _, event := range session {
-		provenance := event["provenance"].(map[string]any)
+		provenance, _ := event["provenance"].(map[string]any)
 		if provenance["component"] != "harness" {
 			continue
 		}
-		data := event["data"].(map[string]any)
+		data, _ := event["data"].(map[string]any)
 		if event["type"] == "harness.attempt" {
 			add(provenance, data, nativeTrajStatsField(data, "layer"))
 		}
@@ -651,9 +650,7 @@ func (call *nativeTrajStatsCall) set(key string, value any) {
 }
 
 func (call *nativeTrajStatsCall) assign(data map[string]any) {
-	for key, value := range data {
-		call.fields[key] = value
-	}
+	maps.Copy(call.fields, data)
 }
 
 type nativeTrajStatsQueue struct {
@@ -727,8 +724,8 @@ func nativeTrajStatsToolCalls(session []map[string]any) []*nativeTrajStatsCall {
 		return key
 	}
 	attemptScope := func(event map[string]any) []any {
-		provenance := event["provenance"].(map[string]any)
-		data := event["data"].(map[string]any)
+		provenance, _ := event["provenance"].(map[string]any)
+		data, _ := event["data"].(map[string]any)
 		id := nativeTrajStatsField(provenance, "attemptId")
 		if !nativeTrajStatsTruthy(id) {
 			return nil
@@ -736,12 +733,12 @@ func nativeTrajStatsToolCalls(session []map[string]any) []*nativeTrajStatsCall {
 		return []any{resolvedAttempt(id, nativeTrajStatsField(provenance, "startupAttemptId"), nativeTrajStatsField(data, "sessionId"))}
 	}
 	correlationScope := func(event map[string]any) []any {
-		data := event["data"].(map[string]any)
+		data, _ := event["data"].(map[string]any)
 		return append([]any{nativeTrajStatsCoalesce(nativeTrajStatsField(data, "sessionId"), ""), nativeTrajStatsCoalesce(nativeTrajStatsField(data, "agentId"), "")}, attemptScope(event)...)
 	}
 	sessionScope := func(event map[string]any) []any {
-		data := event["data"].(map[string]any)
-		provenance := event["provenance"].(map[string]any)
+		data, _ := event["data"].(map[string]any)
+		provenance, _ := event["provenance"].(map[string]any)
 		return append([]any{
 			nativeTrajStatsCoalesce(nativeTrajStatsField(data, "sessionId"), ""),
 			nativeTrajStatsCoalesce(nativeTrajStatsField(data, "agentId"), ""),
@@ -753,7 +750,7 @@ func nativeTrajStatsToolCalls(session []map[string]any) []*nativeTrajStatsCall {
 	eventIndices := make(map[uintptr]float64, len(session))
 	for index, event := range session {
 		eventIndices[reflect.ValueOf(event).Pointer()] = float64(index)
-		if event["provenance"].(map[string]any)["phase"] == "agent" {
+		if provenance, _ := event["provenance"].(map[string]any); provenance["phase"] == "agent" {
 			agentEvents = append(agentEvents, event)
 		}
 	}
@@ -769,8 +766,8 @@ func nativeTrajStatsToolCalls(session []map[string]any) []*nativeTrajStatsCall {
 		if eventType != "tool.execution_start" && eventType != "tool.execution_complete" {
 			continue
 		}
-		data := event["data"].(map[string]any)
-		provenance := event["provenance"].(map[string]any)
+		data, _ := event["data"].(map[string]any)
+		provenance, _ := event["provenance"].(map[string]any)
 		key := nativeTrajStatsStringify(append(correlationScope(event), nativeTrajStatsCoalesce(nativeTrajStatsField(data, "toolCallId"), "")))
 		queueKey := nativeTrajStatsStringify(append(correlationScope(event), nativeTrajStatsCoalesce(nativeTrajStatsField(data, "toolName"), "")))
 		toolCallID := nativeTrajStatsField(data, "toolCallId")
@@ -813,7 +810,7 @@ func nativeTrajStatsToolCalls(session []map[string]any) []*nativeTrajStatsCall {
 				candidate := pending.calls[pending.next]
 				candidateID := candidate.get("toolCallId")
 				if !nativeTrajStatsTruthy(candidate.get("completed")) &&
-					!(nativeTrajStatsTruthy(toolCallID) && nativeTrajStatsTruthy(candidateID) && !nativeTrajStatsStrictEqual(candidateID, toolCallID)) {
+					(!nativeTrajStatsTruthy(toolCallID) || !nativeTrajStatsTruthy(candidateID) || nativeTrajStatsStrictEqual(candidateID, toolCallID)) {
 					break
 				}
 				pending.next++
@@ -870,8 +867,8 @@ func nativeTrajStatsToolCalls(session []map[string]any) []*nativeTrajStatsCall {
 		if eventType != "mcp.tool_call" && eventType != "mcp.rpc.request" && eventType != "mcp.rpc.response" {
 			continue
 		}
-		data := event["data"].(map[string]any)
-		provenance := event["provenance"].(map[string]any)
+		data, _ := event["data"].(map[string]any)
+		provenance, _ := event["provenance"].(map[string]any)
 		id := nativeTrajStatsCoalesce(nativeTrajStatsCoalesce(nativeTrajStatsField(data, "toolCallId"), nativeTrajStatsField(data, "rpcId")), nativeTrajStatsField(data, "requestId"))
 		scope := attemptScope(event)
 		pendingKey := nativeTrajStatsStringify(append([]any{nativeTrajStatsField(data, "serverName")}, scope...))

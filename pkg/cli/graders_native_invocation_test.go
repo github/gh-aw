@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"maps"
 	"os/exec"
 	"testing"
 
@@ -70,23 +71,17 @@ func subagentStart(index int, invocation, target string, depth any, parent any, 
 func nativeInvocationFixtures() []nativeInvocationFixture {
 	toolStart := func(index any, id string, extra map[string]any) any {
 		data := map[string]any{"toolCallId": id, "toolName": "bash", "input": map[string]any{"command": "ls"}}
-		for key, value := range extra {
-			data[key] = value
-		}
+		maps.Copy(data, extra)
 		return invocationEvent("tool.execution_start", index, data)
 	}
 	toolDone := func(index any, id string, extra map[string]any) any {
 		data := map[string]any{"toolCallId": id, "toolName": "bash"}
-		for key, value := range extra {
-			data[key] = value
-		}
+		maps.Copy(data, extra)
 		return invocationEvent("tool.execution_complete", index, data)
 	}
 	childDone := func(eventType string, index int, invocation, target string, extra map[string]any) any {
 		data := map[string]any{"invocationId": invocation}
-		for key, value := range extra {
-			data[key] = value
-		}
+		maps.Copy(data, extra)
 		return invocationEvent(eventType, index, data, withEnvelope(target))
 	}
 	return []nativeInvocationFixture{

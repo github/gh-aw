@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"math"
 	"os/exec"
@@ -287,5 +286,5 @@ func TestNativeTrajectoryEvidenceRejectsUnsupportedInput(t *testing.T) {
 	require.ErrorIs(t, err, errNativeTrajectoryEvidenceUnsupported)
 	_, err = gradeNativeTrajectoryEvidence(graderRunDefinition{ID: "objective-coverage"}, json.RawMessage(`{`))
 	require.Error(t, err)
-	require.False(t, errors.Is(err, errNativeTrajectoryEvidenceUnsupported))
+	require.NotErrorIs(t, err, errNativeTrajectoryEvidenceUnsupported)
 }

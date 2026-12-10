@@ -57,9 +57,9 @@ func TestNativeBuiltinGradersAreDeterministicAndDoNotMutatePayload(t *testing.T)
 	}
 	// Interleave in reverse order, repeatedly, so map iteration order and prior calls vary.
 	for range 5 {
-		for i := len(payloads) - 1; i >= 0; i-- {
-			for j := len(definitions) - 1; j >= 0; j-- {
-				require.Equal(t, expected[i][j], grade(definitions[j], payloads[i]), "payload %d grader %s", i, definitions[j].ID)
+		for i, payload := range slices.Backward(payloads) {
+			for j, definition := range slices.Backward(definitions) {
+				require.Equal(t, expected[i][j], grade(definition, payload), "payload %d grader %s", i, definition.ID)
 			}
 		}
 	}

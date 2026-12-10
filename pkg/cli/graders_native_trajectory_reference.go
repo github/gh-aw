@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"math"
 	"math/big"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -115,7 +117,7 @@ func nativeTrajRefGroundingAccuracy(trace map[string]any, _ map[string]any) map[
 	})
 	var actions []any
 	if ir != nil {
-		actions = ir["actions"].([]any)
+		actions, _ = ir["actions"].([]any)
 	}
 	if len(actions) == 0 {
 		return nativeTrajRefUnavailable("not applicable: no issued actions")
@@ -233,7 +235,7 @@ func nativeTrajRefToolWiseScore(trace map[string]any, _ map[string]any) map[stri
 	})
 	var expected []any
 	if ir != nil {
-		expected = nativeTrajRefReference(ir)["toolCalls"].([]any)
+		expected, _ = nativeTrajRefReference(ir)["toolCalls"].([]any)
 	}
 	if len(expected) == 0 {
 		return nativeTrajRefUnavailable("not applicable: no reference tool-call trajectory")
@@ -259,7 +261,7 @@ func nativeTrajRefToolWiseScore(trace map[string]any, _ map[string]any) map[stri
 	observed := make([]entry, len(toolCalls))
 	indexed := 0
 	for position, raw := range toolCalls {
-		call := raw.(map[string]any)
+		call, _ := nativeTrajRefRecord(raw)
 		index, ok := nativeTrajRefSafeIndex(call["eventIndex"])
 		if ok {
 			indexed++
@@ -270,13 +272,13 @@ func nativeTrajRefToolWiseScore(trace map[string]any, _ map[string]any) map[stri
 		return nativeTrajRefUnavailable("unavailable: toolCalls mix indexed and unindexed entries")
 	}
 	if indexed != 0 {
-		sort.SliceStable(observed, func(i, j int) bool { return observed[i].index < observed[j].index })
+		slices.SortStableFunc(observed, func(a, b entry) int { return cmp.Compare(a.index, b.index) })
 	}
 
 	prefix := 0
 	credit := 0.0
 	for prefix < len(expected) && prefix < len(observed) {
-		reference := expected[prefix].(map[string]any)
+		reference, _ := nativeTrajRefRecord(expected[prefix])
 		actual := observed[prefix].call
 		if actual["name"] != reference["name"] {
 			break
@@ -288,9 +290,10 @@ func nativeTrajRefToolWiseScore(trace map[string]any, _ map[string]any) map[stri
 	if prefix < len(expected) {
 		got := "end of trace"
 		if prefix < len(observed) {
-			got = observed[prefix].call["name"].(string)
+			got, _ = observed[prefix].call["name"].(string)
 		}
-		details += fmt.Sprintf("; diverged at step %d: expected %s, got %s", prefix+1, expected[prefix].(map[string]any)["name"].(string), got)
+		reference, _ := nativeTrajRefRecord(expected[prefix])
+		details += fmt.Sprintf("; diverged at step %d: expected %s, got %s", prefix+1, reference["name"], got)
 	}
 	return nativeTrajRefValue(nativeTrajRefRatio(credit, float64(len(expected))), details)
 }
@@ -316,7 +319,7 @@ func nativeTrajRefNdtw(trace map[string]any, _ map[string]any) map[string]any {
 	})
 	var referenceStates []any
 	if ir != nil {
-		referenceStates = nativeTrajRefReference(ir)["states"].([]any)
+		referenceStates, _ = nativeTrajRefReference(ir)["states"].([]any)
 	}
 	if len(referenceStates) == 0 {
 		return nativeTrajRefUnavailable("not applicable: no reference state trajectory")
@@ -340,7 +343,7 @@ func nativeTrajRefNdtw(trace map[string]any, _ map[string]any) map[string]any {
 	}
 	var path []any
 	for _, raw := range events {
-		event := raw.(map[string]any)
+		event, _ := nativeTrajRefRecord(raw)
 		if event["kind"] == "state_change" {
 			path = append(path, event["ref"])
 		}
@@ -572,7 +575,7 @@ func nativeTrajRefCodeSearchRecall(trace map[string]any, _ map[string]any) map[s
 	}
 	located := &nativeTrajRefOrderedSet{}
 	for _, raw := range resources {
-		resource := raw.(map[string]any)
+		resource, _ := nativeTrajRefRecord(raw)
 		uri, ok := resource["uri"].(string)
 		if resource["kind"] == "file" && ok && nativeTrajRefNormalizePath(uri) != "" {
 			located.add(nativeTrajRefNormalizePath(uri))
@@ -616,7 +619,7 @@ func nativeTrajRefCodePrecision(trace map[string]any, edits bool) map[string]any
 	}
 	files := &nativeTrajRefOrderedSet{}
 	for _, raw := range actions {
-		action := raw.(map[string]any)
+		action, _ := nativeTrajRefRecord(raw)
 		actionType, ok := action["type"].(string)
 		if !ok || nativeTrajRefTrim(actionType) == "" {
 			return nativeTrajRefUnavailable("unavailable: action is missing a type")
@@ -688,10 +691,11 @@ func nativeTrajRefJSKeyOrder(record map[string]any) []string {
 			others = append(others, key)
 		}
 	}
-	sort.Slice(indices, func(i, j int) bool {
-		first, _ := strconv.ParseUint(indices[i], 10, 32)
-		second, _ := strconv.ParseUint(indices[j], 10, 32)
-		return first < second
+	slices.SortFunc(indices, func(a, b string) int {
+		if len(a) != len(b) {
+			return cmp.Compare(len(a), len(b))
+		}
+		return strings.Compare(a, b)
 	})
 	sort.Strings(others)
 	return append(indices, others...)
@@ -779,7 +783,7 @@ func nativeTrajRefProcessAlignmentFitness(trace map[string]any, config map[strin
 		}
 		calls[position] = step{name: name, index: index}
 	}
-	sort.SliceStable(calls, func(i, j int) bool { return calls[i].index < calls[j].index })
+	slices.SortStableFunc(calls, func(a, b step) int { return cmp.Compare(a.index, b.index) })
 	for index := 1; index < len(calls); index++ {
 		if calls[index].index == calls[index-1].index {
 			return nativeTrajRefUnavailable("unavailable: duplicate tool-call eventIndex")

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -102,7 +103,7 @@ func nativeTrajEvidenceRegexUnsupported(pattern, reason string) error {
 // pattern outside that subset, including every pattern JavaScript rejects,
 // returns errNativeTrajectoryEvidenceUnsupported.
 func nativeTrajEvidenceCompileJSRegex(pattern string) (*regexp.Regexp, error) {
-	for i := 0; i < len(pattern); i++ {
+	for i := range len(pattern) {
 		if pattern[i] >= 0x80 {
 			return nil, nativeTrajEvidenceRegexUnsupported(pattern, "non-ASCII pattern")
 		}
@@ -318,6 +319,7 @@ func nativeTrajEvidenceCompileJSRegex(pattern string) (*regexp.Regexp, error) {
 	if depth != 0 {
 		return nil, nativeTrajEvidenceRegexUnsupported(pattern, "unbalanced group")
 	}
+	//nolint:regexpdynamicpattern // The bounded ASCII-subset translator validates syntax; Compile errors are handled below.
 	compiled, err := regexp.Compile(out.String())
 	if err != nil {
 		return nil, nativeTrajEvidenceRegexUnsupported(pattern, err.Error())
@@ -343,7 +345,10 @@ func nativeTrajEvidenceNumberString(value float64) string {
 	}
 	mantissa, exponent, _ := strings.Cut(strconv.FormatFloat(value, 'e', -1, 64), "e")
 	digits := strings.Replace(mantissa, ".", "", 1)
-	e, _ := strconv.Atoi(exponent)
+	e, err := strconv.Atoi(exponent)
+	if err != nil {
+		return "NaN"
+	}
 	k, n := len(digits), e+1
 	switch {
 	case k <= n && n <= 21:
@@ -501,10 +506,10 @@ func (ctx *nativeTrajEvidenceContext) keyOrder(object map[string]any) ([]string,
 			named = append(named, key)
 		}
 	}
-	sort.Slice(indexes, func(i, j int) bool {
-		a, _ := nativeTrajEvidenceIndexKey(indexes[i])
-		b, _ := nativeTrajEvidenceIndexKey(indexes[j])
-		return a < b
+	slices.SortFunc(indexes, func(a, b string) int {
+		x, _ := nativeTrajEvidenceIndexKey(a)
+		y, _ := nativeTrajEvidenceIndexKey(b)
+		return cmp.Compare(x, y)
 	})
 	if len(named) > 1 {
 		if ctx.order == nil {
@@ -541,7 +546,7 @@ func newNativeTrajEvidenceKeyOrder(payload []byte) (*nativeTrajEvidenceKeyOrder,
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.UseNumber()
 	if _, err := order.value(decoder); err != nil {
-		return nil, fmt.Errorf("%w: cannot index JSON key order: %v", errNativeTrajectoryEvidenceUnsupported, err)
+		return nil, fmt.Errorf("%w: cannot index JSON key order: %w", errNativeTrajectoryEvidenceUnsupported, err)
 	}
 	if _, err := decoder.Token(); err != io.EOF {
 		return nil, fmt.Errorf("%w: unexpected trailing JSON", errNativeTrajectoryEvidenceUnsupported)
@@ -576,7 +581,10 @@ func (order *nativeTrajEvidenceKeyOrder) value(decoder *json.Decoder) (string, e
 			if err != nil {
 				return "", err
 			}
-			key := keyToken.(string)
+			key, ok := keyToken.(string)
+			if !ok {
+				return "", errors.New("expected JSON object key")
+			}
 			member, err := order.value(decoder)
 			if err != nil {
 				return "", err

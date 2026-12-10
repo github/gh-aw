@@ -91,7 +91,10 @@ func encodeNativeInvocationParts(parts ...jsValue) string {
 			values[index] = false
 		}
 	}
-	encoded, _ := json.Marshal(values)
+	encoded, err := json.Marshal(values)
+	if err != nil {
+		return ""
+	}
 	return string(encoded)
 }
 
@@ -684,7 +687,7 @@ func analyzeNativeInvocationEvidence(session *nativeInvocationSession) map[strin
 		"subagent-trace-coverage": childCoverage,
 	}
 	for id, result := range nativeInvocationTopologyResults(children, childMessage) {
-		results[id] = result.(map[string]any)
+		results[id], _ = result.(map[string]any)
 	}
 	return results
 }
