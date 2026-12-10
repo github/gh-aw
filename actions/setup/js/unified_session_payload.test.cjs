@@ -2542,7 +2542,7 @@ describe("AWF router fallback selection provenance", () => {
     expect(validate({ ...sanitized, provenance: event.provenance })).toBe(true);
   });
 
-  it("preserves capacity 0 on firewall.adaptive_routing and refuses agent-writable sandbox/firewall-audit-logs receipts", () => {
+  it("preserves capacity 0 on firewall.adaptive_routing and refuses receipts from agent-writable sources", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "unified-adaptive-routing-sec-"));
     try {
       const spoofedDir = path.join(root, "sandbox/firewall-audit-logs/api-proxy-logs");
@@ -2551,6 +2551,7 @@ describe("AWF router fallback selection provenance", () => {
         path.join(spoofedDir, "adaptive-selection.jsonl"),
         JSON.stringify({ event: "adaptive_selection", v: 2, workflow: "triage", run: { id: "1", attempt: 1 }, mode: "live", role: "test", selected: "github-copilot/model-a@high" }) + "\n"
       );
+      fs.writeFileSync(path.join(root, "agent-session.jsonl"), ["firewall.adaptive_routing", "firewall.routing_learning"].map(type => JSON.stringify({ type, data: { role: "test" } })).join("\n") + "\n");
       writeUnifiedSession({ rootDir: root, engine: "copilot" });
       const spoofEvents = fs
         .readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8")

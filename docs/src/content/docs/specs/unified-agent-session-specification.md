@@ -3236,7 +3236,7 @@ Native IDs can collide, timestamps can be out of order, and a trace can contain 
 
 ### Version 2.20.2 - Draft (2026-12-10)
 
-- Emit `firewall.adaptive_routing` for protected AWF adaptive selection receipts and continue reading historical `firewall.routing_learning` events with the same bounded payload.
+- Emit `firewall.adaptive_routing` for protected AWF adaptive selection receipts. Collection accepts neither receipt type from agent-writable sources, and readers continue to support historical `firewall.routing_learning` events with the same bounded payload.
 - Retained serialization-format version 1.
 
 ### Version 2.20.1 - Draft (2026-12-09)
