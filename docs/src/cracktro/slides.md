@@ -1565,7 +1565,7 @@ illustrative
 
 #### Summary
 
-Cut agent spend by scheduling less often, fetching data in deterministic steps, capping credits, using sub-agents and routing models with model routing.
+Cut agent spend by scheduling less often, fetching data in deterministic steps, capping credits, using sub-agents and choosing a model for each run.
 
 #### Keywords
 
@@ -1576,7 +1576,7 @@ spend, credits, scheduling, sub-agents, model routing, tokens, show evidence
 - Let us talk money. How do teams keep agent spend under control?
 - Schedule less often, fetch data in deterministic steps, cap credits, and use sub-agents for focused work.
 - Any help picking which model to pay for?
-- Yes, experimental model routing picks models for you. Small habits add up to real savings.
+- Yes, model routing picks a model for each run. Small habits add up to real savings.
 
 ### Every turn re-reads the context {#context-window-simulation}
 
@@ -1694,7 +1694,7 @@ router, cheapest model, reasoning effort, model selection, router/economy, route
 
 #### Captions
 
-- Something experimental now: a router that shops for models on your behalf.
+- What if the same workflow gets an easy task one day and a hard one the next?
 - With model set to router, each run gets the cheapest model and reasoning effort good enough for its task and stakes.
 - Cheap is great, but can we see why it chose what it chose?
 - Yes. Audit shows the reasoning behind each choice, so savings never become a mystery.
@@ -1707,7 +1707,7 @@ illustrative
 
 #### Summary
 
-Experimental: with learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate, so the workflow tries cheaper models, and when its model starts failing now and then, it moves to a stronger pick that keeps passing.
+An illustration of how adaptive routing could learn from a workflow's runs. Each run updates a model's success rate, so the workflow can try cheaper models and move to a stronger one when its current pick starts failing.
 
 #### Keywords
 
@@ -1716,7 +1716,7 @@ routing learning, model-routing learning, learning: observe, router top three, c
 #### Captions
 
 - The router picks a good model on average. But what if one workflow needs something different?
-- That is adaptive routing, and it is experimental. The router's top three picks compete, and every run is judged and updates that model's success rate.
+- That is adaptive routing. The router's top three picks compete, and every run is judged and updates that model's success rate.
 - So it can try cheaper models without risking every run?
 - Right. A cheaper model gets a trial every other run, and only takes over once it keeps passing.
 - And when the model doing the work starts failing now and then?

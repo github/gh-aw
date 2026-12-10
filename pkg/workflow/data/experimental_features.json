@@ -172,11 +172,6 @@
       "cracktro": [{ "slide": "Connectors", "badge": "connectors" }]
     },
     {
-      "id": "adaptive-routing",
-      "name": "Adaptive routing",
-      "cracktro": [{ "slide": "Adaptive routing", "badge": "adaptive routing" }]
-    },
-    {
       "id": "qmd",
       "name": "QMD documentation search",
       "docs": ["/experimental/qmd/"],
