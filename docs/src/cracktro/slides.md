@@ -1707,20 +1707,20 @@ illustrative
 
 #### Summary
 
-Experimental: with learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate, so the workflow tries cheaper models, and when its model starts failing now and then, it moves to a stronger pick that keeps passing.
+Experimental: with learning: true, the router's top three picks for a routed workflow compete on its runs. Every run is judged and updates that model's success rate. The workflow starts on the router's first pick, tries the cheapest pick and switches once it keeps passing, and when that model fails, tries the next cheapest the same way, so it keeps saving without repeating failures.
 
 #### Keywords
 
-routing learning, model-routing learning, learning: observe, router top three, champion, challenger, trial, routing judge, success rate, bandit, intermittent failures, step up, cost per success, gh aw routing status, show evidence
+routing learning, model-routing learning, learning: observe, router top three, incumbent, trial, back-to-back tests, routing judge, success rate, bandit, cheaper model, switch models, total cost, cost per success, gh aw routing status, show evidence
 
 #### Captions
 
-- The router picks a good model on average. But what if one workflow needs something different?
+- The router picks a good model on average. But what if one workflow could get by on something cheaper?
 - That is adaptive routing, and it is experimental. The router's top three picks compete, and every run is judged and updates that model's success rate.
-- So it can try cheaper models without risking every run?
-- Right. A cheaper model gets a trial every other run, and only takes over once it keeps passing.
-- And when the model doing the work starts failing now and then?
-- A stronger pick gets trials, and once it keeps passing it takes over, so the failures stop instead of piling up.
+- So it starts on the router's first pick, then tries a cheaper one?
+- Right. The cheapest pick gets trial runs, and once it keeps passing it takes over, so every run costs less.
+- And when that cheap model fails?
+- It tries the next cheapest pick, which takes over once it keeps passing. The workflow keeps saving, and the failure does not pile up.
 
 ### DeterministicOps {#deterministic-ops}
 
