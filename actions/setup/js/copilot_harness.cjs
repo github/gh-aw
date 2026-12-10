@@ -2760,7 +2760,7 @@ async function main() {
           return "";
         }
         if (!allowPlainText) return "";
-        const diagnostic = trimmed.replace(/^Error:\s*/i, "");
+        const diagnostic = trimmed.replace(/^(?:\[copilot-sdk-driver\]\s*)?(?:\[sdk-driver\]\s*)?Error:\s*/i, "");
         if (isCAPIServerError(diagnostic) && !/^Failed to get response from the AI model;/i.test(diagnostic)) return "";
         if (isSDKSessionIdleTimeoutError(diagnostic) && !/^Timeout after \d+ms waiting for session\.idle/.test(diagnostic)) return "";
         if (isMCPGatewayShutdownError(diagnostic)) return "";
@@ -3144,6 +3144,7 @@ async function main() {
               ai_credits_exhausted: isTrustedAICreditsBudgetExhausted,
               transient_error: isTransientHTMLResponse,
               ...softTimeoutPlatformClasses,
+              [failureClass]: true,
             });
             emitSoftTimeoutSignal(softTimeoutGuard, "during execution", "Copilot harness", log);
             return { action: "stop", exitCode: 1 };

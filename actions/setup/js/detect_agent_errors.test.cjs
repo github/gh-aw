@@ -1061,7 +1061,8 @@ commentary" has no AI credits pricing`;
         "[copilot-harness] attempt 1: process closed exitCode=143 signal=SIGTERM duration=18m 30s stdout=120B stderr=0B hasOutput=true runtimeGuardFired=true",
         "[copilot-harness] attempt 1: soft-timeout guard stopped process after terminal safe-output was emitted — treating as success (late-activity exit suppressed)",
       ].join("\n");
-      expect(isAgenticEngineTimeout(log)).toBe(false);
+      expect(isAgenticEngineTimeout(log, true)).toBe(false);
+      expect(isAgenticEngineTimeout(log, false)).toBe(true);
     });
 
     it("returns true when an attempt has a soft-timeout SIGTERM without late-exit suppression or another attempt times out", () => {
@@ -1069,14 +1070,14 @@ commentary" has no AI credits pricing`;
         "[copilot-harness] attempt 1: runtime guard requested termination (Copilot execution reached its soft deadline) (SIGTERM)",
         "[copilot-harness] attempt 1: process closed exitCode=143 signal=SIGTERM duration=18m 30s stdout=120B stderr=0B hasOutput=true runtimeGuardFired=true",
       ].join("\n");
-      expect(isAgenticEngineTimeout(unsuppressed)).toBe(true);
+      expect(isAgenticEngineTimeout(unsuppressed, true)).toBe(true);
 
       const mixedAttempts = [
         "[copilot-harness] attempt 1: process closed exitCode=143 signal=SIGTERM duration=10m 0s hasOutput=true runtimeGuardFired=true",
         "[copilot-harness] attempt 1: soft-timeout guard stopped process after terminal safe-output was emitted — treating as success (late-activity exit suppressed)",
         "[copilot-harness] attempt 2: process closed exitCode=143 signal=SIGTERM duration=20m 0s hasOutput=true",
       ].join("\n");
-      expect(isAgenticEngineTimeout(mixedAttempts)).toBe(true);
+      expect(isAgenticEngineTimeout(mixedAttempts, true)).toBe(true);
     });
 
     it("returns false for empty log", () => {

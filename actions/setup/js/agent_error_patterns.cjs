@@ -42,12 +42,13 @@ const SOFT_TIMEOUT_LATE_EXIT_SUPPRESSED_PATTERN = /^\[copilot-harness\][^\n]*att
  * Returns false when the only SIGTERM source is the post-result idle watchdog
  * (watchdogFired=true on the "process closed" line) or a Copilot soft-timeout
  * runtime guard stop that was validated and suppressed as a late-exit success
- * for that attempt.
+ * for that attempt, with a successful execution outcome reported by Actions.
  *
  * @param {string} logContent - Contents of the agent stdio log
+ * @param {boolean} [executionSucceeded] - Whether Actions reported a successful execution step
  * @returns {boolean}
  */
-function isAgenticEngineTimeout(logContent) {
+function isAgenticEngineTimeout(logContent, executionSucceeded = false) {
   // Always detect SDK idle-timeout (distinct from the step timeout).
   if (/Timeout after \d+ms waiting for session\.idle/.test(logContent)) return true;
 
@@ -55,8 +56,10 @@ function isAgenticEngineTimeout(logContent) {
   if (!AGENTIC_ENGINE_TIMEOUT_PATTERN.test(logContent)) return false;
 
   const suppressedSoftTimeoutAttempts = new Set();
-  for (const match of logContent.matchAll(SOFT_TIMEOUT_LATE_EXIT_SUPPRESSED_PATTERN)) {
-    suppressedSoftTimeoutAttempts.add(match[1]);
+  if (executionSucceeded) {
+    for (const match of logContent.matchAll(SOFT_TIMEOUT_LATE_EXIT_SUPPRESSED_PATTERN)) {
+      suppressedSoftTimeoutAttempts.add(match[1]);
+    }
   }
 
   for (const line of logContent.split(/\r?\n/)) {
@@ -293,9 +296,10 @@ function extractMissingModelPricingModelName(logContent) {
 /**
  * Detect known error patterns in a log string and return detection results.
  * @param {string} logContent - Contents of the agent stdio log
+ * @param {boolean} [executionSucceeded] - Whether Actions reported a successful execution step
  * @returns {{ inferenceAccessError: boolean, mcpPolicyError: boolean, agenticEngineTimeout: boolean, modelNotSupportedError: boolean, modelEndpointMismatchError: boolean, http400ResponseError: boolean, capiQuotaExceededError: boolean, invocationCapExceeded: boolean, maxCacheMissesExceeded: boolean, missingModelPricingError: boolean, missingModelPricingModelName: string, shellExpansionGuardRejected: boolean }}
  */
-function detectErrors(logContent) {
+function detectErrors(logContent, executionSucceeded = false) {
   const missingModelPricingModelName = extractMissingModelPricingModelName(logContent);
   const modelDiagnostics = logContent
     .split(/\r?\n/)
@@ -304,7 +308,7 @@ function detectErrors(logContent) {
   return {
     inferenceAccessError: INFERENCE_ACCESS_ERROR_PATTERN.test(logContent),
     mcpPolicyError: MCP_POLICY_BLOCKED_PATTERN.test(logContent),
-    agenticEngineTimeout: isAgenticEngineTimeout(logContent),
+    agenticEngineTimeout: isAgenticEngineTimeout(logContent, executionSucceeded),
     modelNotSupportedError: MODEL_NOT_SUPPORTED_PATTERN.test(modelDiagnostics) || isUnsupportedModelToolsError(logContent),
     modelEndpointMismatchError: parseModelEndpointMismatch(logContent) !== null,
     http400ResponseError: HTTP_400_RESPONSE_ERROR_PATTERN.test(logContent),

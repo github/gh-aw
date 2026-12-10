@@ -3639,8 +3639,8 @@ setInterval(() => {}, 1000);`,
         expect(calls).toHaveLength(1);
         expect(result.stderr).toContain("soft-timeout guard reached during execution");
         const attempt = telemetry.attempt_results[0];
-        expect(attempt.failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded"]);
-        expect(normalizeHarnessRetryRecord(telemetry)?.attemptResults[0].failureClasses).toEqual(["runtime_guard", "agent_time_limit_exceeded"]);
+        expect(attempt.failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded", "partial_execution"]);
+        expect(normalizeHarnessRetryRecord(telemetry)?.attemptResults[0].failureClasses).toEqual(attempt.failure_classes);
         expect(
           routingOutcome({
             pair: "match",
@@ -3670,7 +3670,7 @@ setInterval(() => process.stdout.write("still streaming...\\n"), 100);`,
         expect(result.stderr).toContain("soft-timeout guard stopped process after terminal safe-output was emitted");
         expect(result.stderr).toContain("late-activity exit suppressed");
         expect(result.stderr).not.toContain("soft-timeout guard reached during execution");
-        expect(isAgenticEngineTimeout(result.stderr)).toBe(false);
+        expect(isAgenticEngineTimeout(result.stderr, result.status === 0)).toBe(false);
         expect(telemetry.exit_code).toBe(0);
         expect(telemetry.attempt_results[0].failure_classes).not.toContain("agent_time_limit_exceeded");
         expect(safeOutputs).toEqual([{ type: "add_comment", body: "Completed" }]);
@@ -3692,7 +3692,7 @@ setInterval(() => {}, 1000);`,
         expect(calls).toHaveLength(1);
         expect(result.stderr).toContain("soft-timeout guard reached during execution");
         expect(result.stderr).not.toContain("late-activity exit suppressed");
-        expect(telemetry.attempt_results[0].failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded"]);
+        expect(telemetry.attempt_results[0].failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded", "partial_execution"]);
       });
 
       it("accepts terminal safe-output when CLI stdout and SDK transcript records quote platform errors", () => {
@@ -3729,7 +3729,7 @@ setInterval(() => {}, 1000);`,
         ],
         ["rate limit with terminal output", { type: "add_comment", body: "Partial" }, "process.stderr.write('HTTP 429 Too Many Requests\\n');", "rate_limit_error", "rate_limited"],
         ["connection refused with noop output", { type: "noop", message: "No work" }, "process.stderr.write('Error: connect ECONNREFUSED 127.0.0.1:10002\\n');", "connection_refused", "infrastructure"],
-        ["SDK session idle timeout", null, "process.stderr.write('Timeout after 30000ms waiting for session.idle\\n');", "sdk_session_idle_timeout", "infrastructure"],
+        ["SDK session idle timeout", null, "process.stderr.write('[sdk-driver] error: Timeout after 30000ms waiting for session.idle\\n');", "sdk_session_idle_timeout", "infrastructure"],
         [
           "MCP gateway shutdown with terminal output",
           { type: "add_comment", body: "Partial" },
@@ -3774,13 +3774,13 @@ setInterval(() => process.stdout.write("still streaming...\\n"), 100);`,
         [
           "ignores SDK assistant prose mentioning rate limits or ECONNREFUSED",
           JSON.stringify({ type: "assistant.message", data: { content: "I will check the rate limit (HTTP 429) and ECONNREFUSED handling next." } }),
-          ["runtime_guard", "agent_time_limit_exceeded"],
+          ["runtime_guard", "agent_time_limit_exceeded", "partial_execution"],
           { outcome: "failure" },
         ],
         [
           "records rate_limit_error for native SDK session.error events",
           JSON.stringify({ type: "session.error", data: { errorType: "sdk_driver", message: "HTTP 429 Too Many Requests" } }),
-          ["runtime_guard", "agent_time_limit_exceeded", "rate_limit_error"],
+          ["runtime_guard", "agent_time_limit_exceeded", "rate_limit_error", "partial_execution"],
           { outcome: "skip", reason: "rate_limited" },
         ],
       ])("SDK stderr attribution: %s", (_label, stderrLine, expectedClasses, expectedOutcome) => {
