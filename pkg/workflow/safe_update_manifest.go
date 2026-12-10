@@ -57,10 +57,11 @@ type GHAWManifestMemoryValidationScript struct {
 }
 
 // GHAWManifestMCPServer represents an MCP server exposed to the agent and the
-// statically-declared tool names allowed for that server.
+// tool names recorded at compile time for that server.
 type GHAWManifestMCPServer struct {
-	Name  string   `json:"name"`
-	Tools []string `json:"tools,omitempty"`
+	Name        string   `json:"name"`
+	Tools       []string `json:"tools,omitempty"`
+	ToolsSource string   `json:"tools_source,omitempty"`
 }
 
 // GHAWManifestDetectionPolicy records the effective compiler policy independently
