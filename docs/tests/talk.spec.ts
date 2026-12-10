@@ -1304,9 +1304,74 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["SBOM and AgBOM", "The documented SSDF toolchain inventories", "https://github.com/github/gh-aw/blob/7487bb645b50708dd784c99a8919f6c27752f02c/docs/src/content/docs/reference/ssdf.md?plain=1#L91-L99"],
   [
     "Issue Monster",
+    "Real deep-report issues",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/deep-report.md?plain=1#L60-L66",
+  ],
+  [
+    "Issue Monster",
+    "Real aw-failures issues",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/aw-failure-investigator.md?plain=1#L44-L49",
+  ],
+  [
+    "Issue Monster",
+    "Real lint-monster outputs",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/lint-monster.md?plain=1#L73-L81",
+  ],
+  [
+    "Issue Monster",
+    "Real refactor issues",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L32-L36",
+  ],
+  [
+    "Issue Monster",
+    "Real cli-consistency issues",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/cli-consistency-checker.md?plain=1#L85-L89",
+  ],
+  [
+    "Issue Monster",
+    "Real open pull request gate",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L11-L14",
+  ],
+  [
+    "Issue Monster",
+    "Real green build gate",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L15-L21",
+  ],
+  [
+    "Issue Monster",
+    "Real rate limit gate",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L594-L597",
+  ],
+  [
+    "Issue Monster",
+    "Real cookie queue",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L146-L149",
+  ],
+  [
+    "Issue Monster",
+    "Real 15-minute schedule",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L8-L10",
+  ],
+  [
+    "Issue Monster",
+    "Real issue scoring",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L414-L422",
+  ],
+  [
+    "Issue Monster",
+    "Real retry block",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L390-L397",
+  ],
+  [
+    "Issue Monster",
+    "Real Issue Monster prompt",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L570-L576",
+  ],
+  [
+    "Issue Monster",
     "Real assign-to-agent gate",
     "https://github.com/github/gh-aw/issues/73121#issuecomment-6564988519",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L546-L552",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L546-L552",
   ],
   [
     "Hunt · Falsify · Fix",
