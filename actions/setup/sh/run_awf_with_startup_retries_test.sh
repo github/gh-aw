@@ -342,6 +342,14 @@ set -e
 [ "$(cat "$ATTEMPT_FILE")" = "1" ] || fail "trusted host timed_out must not trigger startup retry"
 grep -Fq '"state":"started"' "$EVIDENCE_FILE" || fail "trusted host timed_out must keep execution evidence started"
 
+# Windows uses the real runner temp root, not the /tmp/gh-aw alias.
+WINDOWS_OUTCOME_FILE="$RUNNER_TEMP/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"
+mkdir -p "$(dirname "$WINDOWS_OUTCOME_FILE")"
+cp "$HOST_OUTCOME_FILE" "$WINDOWS_OUTCOME_FILE"
+WINDOWS_OUTCOME="$(RUNNER_OS=Windows GH_AW_TMP_DIR= GH_AW_MODELS_JSON_PATH=/tmp/gh-aw/models.json GITHUB_ENV="$HOST_GITHUB_ENV" \
+  node "$SCRIPT_DIR/../js/harness_retry_runner.cjs" --host-runtime-outcome 0)"
+[ "$WINDOWS_OUTCOME" = timed_out ] || fail "expected Windows host outcome from runner temp"
+
 # 2) Stale host-outcome.json left on disk when next invocation fails early (before writing a fresh ID)
 #    must NOT suppress retry or preserve started evidence.
 rm -rf "$WORKDIR/host-outcome-telemetry"

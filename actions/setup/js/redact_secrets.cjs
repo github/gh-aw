@@ -40,7 +40,9 @@ function isValidatedReadOnlyHostOutcome(filePath, content) {
   });
   if (!matchesProtected) return false;
   try {
-    return normalizeAgentRuntimeOutcome(JSON.parse(content)) !== undefined;
+    const record = JSON.parse(content);
+    const outcome = normalizeAgentRuntimeOutcome(record);
+    return outcome !== undefined && Object.keys(record).length === Object.keys(outcome).length;
   } catch {
     return false;
   }

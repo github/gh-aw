@@ -246,7 +246,9 @@ function readCurrentHostRuntimeOutcome(offsetText, env = process.env) {
   }
   const invocationId = parseGithubEnvValue(appended, AGENT_RUNTIME_INVOCATION_ENV);
   if (!invocationId) return null;
-  const rootDir = env.GH_AW_TMP_DIR || (env.GH_AW_MODELS_JSON_PATH ? path.dirname(env.GH_AW_MODELS_JSON_PATH) : "/tmp/gh-aw");
+  // Windows bootstrap makes /tmp/gh-aw an alias for the trusted runner temp directory.
+  const windowsRoot = env.RUNNER_OS === "Windows" && env.RUNNER_TEMP && path.isAbsolute(env.RUNNER_TEMP) ? path.join(env.RUNNER_TEMP, "gh-aw") : "";
+  const rootDir = env.GH_AW_TMP_DIR || windowsRoot || (env.GH_AW_MODELS_JSON_PATH ? path.dirname(env.GH_AW_MODELS_JSON_PATH) : "/tmp/gh-aw");
   return readProtectedAgentRuntimeOutcome(rootDir, { expectedInvocationId: invocationId })?.outcome ?? null;
 }
 
