@@ -31007,9 +31007,9 @@
       MINX = RX + 120,
       MINY = 140;
     const ico = aw.icon;
-    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label });
-    const dev = (id, x, y) => aw.maintainer({ id, x, y, cls: "mra-dev", clip: "mraClip" });
-    const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
+    const agent = (id, x, y, w, label, evidence) => aw.agent({ id, x, y, w, label, evidence });
+    const dev = (id, x, y, evidence) => aw.maintainer({ id, x, y, cls: "mra-dev", clip: "mraClip", evidence });
+    const box = (id, x, y, icon, evidence) => aw.box({ id, x, y, icon, evidence });
     // [edge id, path, color, label, lx, ly, anchor]
     const EDGES = [
       ["e0", "M200 168 V292", "p", ["mines issues,", "discussions & code"], 222, 222, "start"],
@@ -31039,6 +31039,202 @@
       ["e10", "nMonster"],
     ];
     const LANE = { nComment: 0, nPR1: 0, nDev1: 1, nIssue: 1, nPR2: 1, nRefiner: 1, nMonster: 2, nPR3: 2, nDev2: 2, nMerge: 2 };
+    const evMiner = { evidence: {
+      kind: "yaml",
+      title: "Real Linter Miner trigger",
+      file: ".github/workflows/linter-miner.md",
+      first: 2,
+      lines: [
+        "name: Linter Miner",
+        "description: Daily workflow that mines GitHub Discussions, issues, and the Go codebase to identify new custom linter ideas and generates them as pull requests in pkg/linters",
+        "on:",
+        "  schedule: daily",
+        "  workflow_dispatch:",
+      ],
+      mark: [2, 5],
+      note: "Linter Miner is a daily workflow that mines discussions, issues and Go code for new linter ideas.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/linter-miner.md?plain=1#L2-L6",
+    } }.evidence;
+    const evBrief = { evidence: {
+      kind: "issue",
+      title: "Real mining brief",
+      file: "Issue #49601 · [linter-miner] Add walkfuncerrshadow linter: detect err-shadowing in filepath.Walk…",
+      outcome: "Fixed by Copilot · PR #49633 merged",
+      first: 19,
+      lines: [
+        "Scanning `pkg/` and `cmd/` (excluding `_test.go` files) found this exact pattern in at least 9 places, including:",
+        "",
+        "- `pkg/cli/logs_download.go:192`, `:505`",
+        "- `pkg/cli/compile_watch.go:82`",
+        "- `pkg/cli/trial_support.go:58`",
+        "- `pkg/cli/remove_command.go:222`, `:342`, `:370`",
+        "- `pkg/cli/dependency_graph.go:66`",
+        "- `pkg/cli/logs_metrics.go:187`, `:680`",
+      ],
+      mark: [19],
+      note: "Linter Miner opened this issue; Copilot fixed it in a merged pull request (#49633).",
+      href: "https://github.com/github/gh-aw/issues/49601",
+      source: {
+        kind: "yaml",
+        file: ".github/workflows/linter-miner.md",
+        first: 220,
+        lines: [
+          "Look for:",
+          '- Review comments mentioning specific Go constructs (e.g. "forgot defer", "ignored error", "nil check", "context not passed")',
+          "- Bug reports that could have been caught by a linter",
+          "- Discussions about code quality, linting, or static analysis",
+          "- Repeating patterns mentioned across multiple threads",
+        ],
+        mark: [221, 224],
+        note: "Linter Miner searches recent discussions and issues for recurring review corrections that a Go linter could catch.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/linter-miner.md?plain=1#L220-L224",
+      },
+    } }.evidence;
+    const evPR1 = { evidence: {
+      kind: "yaml",
+      title: "Real analyzer draft PR",
+      file: ".github/workflows/linter-miner.md",
+      first: 73,
+      lines: [
+        "  create-pull-request:",
+        "    title-prefix: \"[linter-miner] \"",
+        "    labels: [automation, go-linters, cookie]",
+        "    fallback-labels: [\"backlog:engineering-quality\", automation, go-linters, cookie]",
+        "    reviewers: [copilot]",
+        "    draft: true",
+        "    expires: 7d",
+      ],
+      mark: [73, 78],
+      note: "Linter Miner opens each analyzer as a draft pull request with Copilot requested as reviewer.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/linter-miner.md?plain=1#L73-L79",
+    } }.evidence;
+    const evDev1 = { evidence: {
+      kind: "markdown",
+      title: "Real analyzer review",
+      file: ".github/workflows/linter-miner.md",
+      first: 94,
+      lines: [
+        "**Every day**, your job is to:",
+        "",
+        "1. **Mine** GitHub Discussions, issues, and the existing Go source for recurring error patterns, anti-patterns, or code smells that a static linter could catch automatically.",
+        "2. **Research** the existing `pkg/linters/` packages (especially `largefunc`) to understand coding conventions.",
+        "3. **Devise** one new linter idea that is not already implemented.",
+        "4. **Implement** the linter by creating a new sub-package under `pkg/linters/<name>/` and registering it in `cmd/linters/main.go`.",
+        "5. **Open a PR** with the implementation so a human can review it.",
+      ],
+      mark: [100],
+      note: "Linter Miner hands each new analyzer to a human through a pull request for review.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/linter-miner.md?plain=1#L94-L100",
+    } }.evidence;
+    const evThreads = { evidence: {
+      kind: "markdown",
+      title: "Real review-thread list",
+      file: ".github/workflows/pr-sous-chef.md",
+      first: 287,
+      lines: [
+        "   This command is read-only: it generates",
+        "   a precise numbered list of unanswered reviews (static action, file/line and",
+        "   comment links), failing checks, and the branch-update instruction (`make merge-main`).",
+        "   Review prose is intentionally omitted from the assignment; do not add it back.",
+      ],
+      mark: [288, 289],
+      note: "PR Sous Chef turns unanswered review threads and failing checks into a numbered work list.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L287-L290",
+    } }.evidence;
+    const evRefiner = { evidence: {
+      kind: "markdown",
+      title: "Real @copilot fix request",
+      file: ".github/workflows/pr-sous-chef.md",
+      first: 274,
+      lines: [
+        "   The comment must start with the literal `@copilot` mention to trigger the",
+        "   Copilot agent; do not turn it into a Markdown link or prepend any text or marker.",
+        "   The safe-output mentions allowlist preserves this trigger instead of escaping it.",
+        "   Only after posting that work summary, call `assign_to_agent` with that number",
+        "   as `pull_number` and `copilot` as `agent`. Do not refresh between these two",
+      ],
+      mark: [274, 278],
+      note: "PR Sous Chef posts an @copilot comment and assigns Copilot to address the remaining review feedback.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L274-L278",
+    } }.evidence;
+    const evPR2 = { evidence: {
+      kind: "markdown",
+      title: "Real CI fix follow-up",
+      file: ".github/workflows/pr-sous-chef.md",
+      first: 301,
+      lines: [
+        "   Post `ci_follow_ups[0].body` and `ci_follow_ups[0].data` exactly via",
+        "   `add_comment` on its `pr_number`, passing data as its separate field.",
+        "   An empty `ci_follow_ups` means do nothing. The follow-up must start with the",
+        "   literal `@copilot` mention, not a Markdown link, with no preceding text or marker.",
+        "   Ask Copilot to address the remaining CI failures on the existing PR branch.",
+      ],
+      mark: [305],
+      note: "Copilot pushes further fixes to the same pull request branch until its checks pass.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L301-L305",
+    } }.evidence;
+    const evMonster = { evidence: {
+      kind: "yaml",
+      title: "Real LintMonster trigger",
+      file: ".github/workflows/lint-monster.md",
+      first: 4,
+      lines: [
+        "name: LintMonster",
+        "description: Daily workflow that runs custom linters, groups findings, and opens up to three validated remediation pull requests",
+        "on:",
+        "  schedule: daily",
+        "  workflow_dispatch:",
+      ],
+      mark: [4, 7],
+      note: "LintMonster runs daily and applies the merged custom linters to the whole repository.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/lint-monster.md?plain=1#L4-L8",
+    } }.evidence;
+    const evFindings = { evidence: {
+      kind: "markdown",
+      title: "Real lint categories",
+      file: ".github/workflows/lint-monster.md",
+      first: 138,
+      lines: [
+        "3. Group current diagnostics into **at most three stable finding categories**, independent of counts, run dates, or subsystem/path prefixes:",
+        "   - `indexing`: direct slice/string indexing and bounds checks; title `Guard direct slice and string indexing`.",
+        "   - `ignored-results`: unchecked/ignored errors and discarded return or type-assertion results; title `Handle ignored errors and discarded results`.",
+        "   - `function-length`: all `largefunc` / long-function / function-length findings in `pkg/workflow` and `pkg/cli`; title `function-length refactoring`.",
+      ],
+      mark: [138],
+      note: "LintMonster groups diagnostics into stable categories and keeps one tracking issue per category.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/lint-monster.md?plain=1#L138-L141",
+    } }.evidence;
+    const evDev2 = { evidence: {
+      kind: "markdown",
+      title: "Real cleanup assignment",
+      file: "docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md",
+      first: 124,
+      lines: [
+        "operates later in the loop. It runs",
+        "`make golint-custom`, groups findings by root cause,",
+        "creates or updates issues, and can assign up to three",
+        "Copilot agent sessions to fix them.",
+      ],
+      mark: [126, 127],
+      note: "LintMonster creates or updates finding issues and assigns Copilot agent sessions to fix them.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md?plain=1#L124-L127",
+    } }.evidence;
+    const evMerge = { evidence: {
+      kind: "markdown",
+      title: "Real cleanup merges",
+      file: "docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md",
+      first: 147,
+      lines: [
+        "This is what makes the custom linter suite operational",
+        "instead of decorative. Rules only matter if they change",
+        "the repository. LintMonster is the workflow that turns",
+        "diagnostics into queues, slices, assignments, and merged",
+        "cleanup work.",
+      ],
+      mark: [150, 151],
+      note: "LintMonster's findings end as merged cleanup pull requests that change the repository.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md?plain=1#L147-L151",
+    } }.evidence;
     let g = `<defs>${aw.avatarClip("mraClip")}
       ${aw.arrows("mra")}</defs>`;
     g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
@@ -31061,9 +31257,9 @@
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#mra${c === "p" ? "P" : "B"})"/>`;
       g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="${an}">${lab.map((l, k) => `<tspan x="${lx}" dy="${k ? 26 : 0}">${l}</tspan>`).join("")}</text>`;
     }
-    g += agent("nMiner", 120, 140, 230, "Linter Miner") + agent("nRefiner", 800, 140, 200, "Copilot") + agent("nMonster", 1300, 140, 236, "LintMonster");
-    g += box("nComment", 200, 332, "discussion") + box("nPR1", 200, 540, "pr") + box("nIssue", 640, 338, "comment") + box("nPR2", 920, 338, "pr") + box("nPR3", 1300, 332, "issue") + box("nMerge", 1624, 540, "merge");
-    g += dev("nDev1", 640, 540) + agent("nDev2", 1300, 540, 200, "Copilot");
+    g += agent("nMiner", 120, 140, 230, "Linter Miner", evMiner) + agent("nRefiner", 800, 140, 200, "Copilot", evRefiner) + agent("nMonster", 1300, 140, 236, "LintMonster", evMonster);
+    g += box("nComment", 200, 332, "discussion", evBrief) + box("nPR1", 200, 540, "pr", evPR1) + box("nIssue", 640, 338, "comment", evThreads) + box("nPR2", 920, 338, "pr", evPR2) + box("nPR3", 1300, 332, "issue", evFindings) + box("nMerge", 1624, 540, "merge", evMerge);
+    g += dev("nDev1", 640, 540, evDev1) + agent("nDev2", 1300, 540, 200, "Copilot", evDev2);
     g += `<circle class="fm-dot mra-dot" r="8"/></g>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg");
@@ -31166,41 +31362,6 @@
     const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, lab, a, b], i) => h("div", { class: "ct-stat", style: `--a:${a};--b:${b}` }, nums[i], h("div", { class: "ct-lab" }, lab))));
     slides.push({
       group: "process",
-      evidence: {
-        kind: "issue",
-        title: "Real mining brief",
-        file: "Issue #49601 · [linter-miner] Add walkfuncerrshadow linter: detect err-shadowing in filepath.Walk…",
-        outcome: "Fixed by Copilot · PR #49633 merged",
-        first: 19,
-        lines: [
-          "Scanning `pkg/` and `cmd/` (excluding `_test.go` files) found this exact pattern in at least 9 places, including:",
-          "",
-          "- `pkg/cli/logs_download.go:192`, `:505`",
-          "- `pkg/cli/compile_watch.go:82`",
-          "- `pkg/cli/trial_support.go:58`",
-          "- `pkg/cli/remove_command.go:222`, `:342`, `:370`",
-          "- `pkg/cli/dependency_graph.go:66`",
-          "- `pkg/cli/logs_metrics.go:187`, `:680`",
-        ],
-        mark: [19],
-        note: "Linter Miner opened this issue; Copilot fixed it in a merged pull request (#49633).",
-        href: "https://github.com/github/gh-aw/issues/49601",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/linter-miner.md",
-          first: 214,
-          lines: [
-            "Look for:",
-            '- Review comments mentioning specific Go constructs (e.g. "forgot defer", "ignored error", "nil check", "context not passed")',
-            "- Bug reports that could have been caught by a linter",
-            "- Discussions about code quality, linting, or static analysis",
-            "- Repeating patterns mentioned across multiple threads",
-          ],
-          mark: [215, 218],
-          note: "Linter Miner searches recent discussions and issues for recurring review corrections that a Go linter could catch.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/linter-miner.md?plain=1#L214-L218",
-        },
-      },
       under: "dreaming",
       notes:
         "What: The loop is illustrative of three gh-aw workflows; the feed and numbers are mined from gh-aw history, 15 May to 11 November 2026. Linter Miner finds one uncaught pattern a day and opens a Go analyzer pull request: 73 opened, 65 merged, most after review fixes. LintMonster runs merged analyzers daily and keeps one tracking issue per category, 235 so far; 92 merged Copilot pull requests closed them, changing 54,128 lines. For example, sortslice merged on 8 June and the next day every sort.Slice call moved to slices.SortFunc.\nWhy: Human review corrections become deterministic checks, so no model is needed to catch them again.\nWhen: Use it when reviewers keep flagging the same code pattern.",
