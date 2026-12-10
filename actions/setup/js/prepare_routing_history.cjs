@@ -17,7 +17,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { ERR_CONFIG, ERR_VALIDATION } = require("./error_codes.cjs");
 const { getErrorMessage } = require("./error_helpers.cjs");
-const { BOUNDS, averages, counts, editScope, emptyState, lastOkOf, memory, normalizeUnexplainedWindow, tokenAverages } = require("./routing_history.cjs");
+const { BOUNDS, averages, counts, editScope, emptyState, lastOkOf, memory, tokenAverages } = require("./routing_history.cjs");
 const {
   STATE_FILE,
   isRecord,
@@ -28,6 +28,7 @@ const {
   hasRoutingStateEnvelope,
   hasValidGenerationFence,
   hasValidScopeRecords,
+  hasRetiredUnexplainedUnverified,
   routingStateReadGuidance,
 } = require("./routing_history_contract.cjs");
 const {
@@ -251,11 +252,14 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
   // Deny live exploration on already-reconciled run numbers not explicitly tracked in unresolved_runs
   // (e.g., an out-of-order earlier run reaching prepare after a higher run bootstrapped reconciled_through).
   const alreadyReconciled = !beforeReset && !olderDef && reconciledThrough !== null && run.run.number <= reconciledThrough && !unresolvedSet.has(run.run.number);
+  if (hasRetiredUnexplainedUnverified(state.unexplained_window)) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} contains retired unexplained_window.unverified`);
+  }
   const nowS = Date.parse(run.at) / 1000;
   if (!beforeReset && gen !== null && run.generation !== gen.hash && run.run.number > gen.since_run) {
     for (const scope of Object.values(state.scopes)) editScope(scope, nowS);
   }
-  const unexplained = state.unexplained_window !== undefined ? normalizeUnexplainedWindow(state, BOUNDS.unexplained_window).charged.length : state.unexplained;
+  const unexplained = Array.isArray(state.unexplained_window?.charged) ? state.unexplained_window.charged.length : state.unexplained;
 
   const scope = state.scopes[run.scope] || { incumbent: null, seq: 0, pairs: {} };
   const scopeSeq = typeof scope.seq === "number" ? scope.seq : 0;
@@ -383,17 +387,10 @@ function isValidPersistedState(parsed, workflow) {
     const maxWindow = BOUNDS.unexplained_window;
     const validAscUnique = (/** @type {unknown} */ list, /** @type {number} */ minExclusive) =>
       Array.isArray(list) && list.length <= maxWindow && list.every((n, i) => Number.isSafeInteger(n) && n > 0 && n > minExclusive && (i === 0 || n > list[i - 1]));
-    if (!isRecord(win) || !validAscUnique(win.runs, reset) || !validAscUnique(win.charged, reset)) return false;
+    if (!isRecord(win) || hasRetiredUnexplainedUnverified(win) || !validAscUnique(win.runs, reset) || !validAscUnique(win.charged, reset)) return false;
     const runSet = new Set(win.runs);
     if (!win.charged.every(n => runSet.has(n))) return false;
-    const cutoff = win.runs.length >= maxWindow ? win.runs[0] : 0;
-    let unverifiedCount = 0;
-    if (win.unverified !== undefined) {
-      if (!validAscUnique(win.unverified, reset)) return false;
-      if (!win.unverified.every(n => !runSet.has(n) && (cutoff === 0 || n >= cutoff))) return false;
-      unverifiedCount = win.unverified.length;
-    }
-    if (win.charged.length + unverifiedCount > parsed.unexplained) return false;
+    if (win.charged.length > parsed.unexplained) return false;
   }
   return hasValidGenerationFence(parsed.generation) && hasValidScopeRecords(parsed.scopes);
 }

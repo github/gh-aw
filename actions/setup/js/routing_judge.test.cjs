@@ -424,8 +424,9 @@ it.each([
 });
 
 it.each([
-  [{ v: 2, workflow: "triage", scopes: {} }, "run gh aw routing reset triage or update gh aw"],
+  [{ v: 2, workflow: "triage", scopes: {} }, "inspect the routing history branch or update gh aw"],
   [{ v: 3, scopes: {} }, "inspect the routing history branch or restore a known-good state"],
+  [{ v: 3, workflow: "triage", unexplained_window: { runs: [10], charged: [], unverified: [11] }, scopes: {} }, "inspect the routing history branch or restore a known-good state"],
 ])("warns and treats comparison history as empty when state.json is invalid (%j)", async (state, guidance) => {
   getContent.mockImplementation(async ({ path: filePath }) => {
     if (filePath === "state.json") {

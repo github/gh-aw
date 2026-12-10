@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,7 +19,7 @@ import (
 
 type fakeRoutingCommit struct {
 	branch, expectedHead, headline string
-	files                          []routingFileChange
+	content                        []byte
 }
 
 type fakeRoutingAPI struct {
@@ -54,8 +53,8 @@ func (f *fakeRoutingAPI) LatestRunNumber(context.Context, string) (int64, error)
 	return f.latest, nil
 }
 
-func (f *fakeRoutingAPI) CommitFiles(_ context.Context, branch, expectedHead string, files []routingFileChange, headline string) (string, error) {
-	f.commits = append(f.commits, fakeRoutingCommit{branch: branch, expectedHead: expectedHead, files: files, headline: headline})
+func (f *fakeRoutingAPI) CommitState(_ context.Context, branch, expectedHead string, content []byte, headline string) (string, error) {
+	f.commits = append(f.commits, fakeRoutingCommit{branch: branch, expectedHead: expectedHead, content: content, headline: headline})
 	return "c0ffee", nil
 }
 
@@ -291,13 +290,12 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 	assert.Equal(t, "choose initial incumbent from eligible router picks", promotedStatus.Scopes[1].NextAction)
 }
 
-func TestRoutingStatusAndResetHandleLegacyV2Branches(t *testing.T) {
+func TestRoutingStatusAndResetRejectLegacyV2Branches(t *testing.T) {
 	t.Parallel()
 
 	legacyV2State := `{"v": 2, "workflow": "legacy-wf", "seq": 10,
 	  "generation": {"hash": "9f2c41d0", "since_run": 1}, "reset_after_run": 0, "last_run": 80, "reconciled_through": 80, "unexplained": 2,
-	  "scopes": {"copilot/cost/economy": {"incumbent": null, "last_role": "serve", "last_reason": "all_suspended", "last_success_seq": 2,
-	    "pairs": {"github-copilot/model-a@low": {"history": [], "credits": 5.0, "model_credits": 5.0, "bills": 3, "streak": 3, "tests": 3, "suspended": {"since_seq": 5, "pending": 3}, "seen": "2026-11-27T10:00:00Z", "summary": {"runs": 3, "rate": 0.5, "hopeful": 0.7}}}}},
+	  "scopes": {},
 	  "updated": {"run": "9080", "at": "2026-11-27T10:00:00Z"}}`
 	api := &fakeRoutingAPI{
 		heads:  map[string]string{"memory/adaptive-routing/legacy-wf": "v2head"},
@@ -305,63 +303,19 @@ func TestRoutingStatusAndResetHandleLegacyV2Branches(t *testing.T) {
 		latest: 85,
 	}
 
-	var out bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), api, "legacy-wf", &out, routingStatusOptions{JSON: true}))
-	var status RoutingStatus
-	require.NoError(t, json.Unmarshal(out.Bytes(), &status))
-	assert.Equal(t, 2, status.StateVersion)
-	assert.Empty(t, status.Mode)
-	assert.False(t, status.UnexplainedPaused)
-	assert.False(t, status.SaveCoveragePending)
-	assert.Nil(t, status.Window)
-	assert.Empty(t, status.Scopes)
-	assert.Nil(t, status.Recommendation)
-	assert.Contains(t, status.Note, "legacy format v2")
-	assert.Contains(t, status.Note, "Live exploration is skipped and post-run saves fail")
-	assert.Contains(t, status.Note, "drain all active and queued v2 runs")
-	assert.Contains(t, status.Note, "gh aw routing reset legacy-wf")
+	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "legacy-wf", &bytes.Buffer{}, routingStatusOptions{JSON: true}), "state.json is not a version 3 routing history for legacy-wf")
+	require.ErrorContains(t, runRoutingList(context.Background(), api, &bytes.Buffer{}, true), "memory/adaptive-routing/legacy-wf: state.json is not a version 3 routing history for legacy-wf")
+	require.ErrorContains(t, runRoutingReset(context.Background(), api, "legacy-wf", time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)), "state.json is not a version 3 routing history for legacy-wf")
+	assert.Empty(t, api.commits)
 
-	var text bytes.Buffer
-	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "Format:      v2 (un-upgraded)\n")
-	assert.Contains(t, text.String(), "gh aw routing reset legacy-wf")
-	assert.NotContains(t, text.String(), "suspended")
-	assert.NotContains(t, text.String(), "probe")
-
-	// List command reports the un-upgraded v2 branch without failing.
-	out.Reset()
-	require.NoError(t, runRoutingList(context.Background(), api, &out, true))
-	var listEntries []RoutingHistoryListEntry
-	require.NoError(t, json.Unmarshal(out.Bytes(), &listEntries))
-	assert.Equal(t, []RoutingHistoryListEntry{{
-		Workflow: "legacy-wf", Branch: "memory/adaptive-routing/legacy-wf", StateVersion: 2, LastRun: 80, UpdatedAt: "2026-11-27T10:00:00Z",
-	}}, listEntries)
-
-	// Reset upgrades v2 to clean v3 and clears runs.jsonl in one atomic commit.
-	at := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
-	require.NoError(t, runRoutingReset(context.Background(), api, "legacy-wf", at))
-	require.Len(t, api.commits, 1)
-	commit := api.commits[0]
-	assert.Equal(t, "memory/adaptive-routing/legacy-wf", commit.branch)
-	assert.Equal(t, "v2head", commit.expectedHead)
-	require.Len(t, commit.files, 2)
-	assert.Equal(t, "state.json", commit.files[0].Path)
-	assert.Equal(t, "runs.jsonl", commit.files[1].Path)
-	assert.Empty(t, commit.files[1].Content)
-
-	var upgraded routingHistoryState
-	require.NoError(t, json.Unmarshal(commit.files[0].Content, &upgraded))
-	assert.Equal(t, 3, upgraded.V)
-	assert.Equal(t, "legacy-wf", upgraded.Workflow)
-	assert.Nil(t, upgraded.Generation)
-	assert.Equal(t, int64(85), upgraded.ResetAfterRun)
-	assert.Equal(t, int64(0), upgraded.LastRun)
-	require.NotNil(t, upgraded.ReconciledThrough)
-	assert.Equal(t, int64(85), *upgraded.ReconciledThrough)
-	require.NotNil(t, upgraded.UnresolvedRuns)
-	assert.Empty(t, *upgraded.UnresolvedRuns)
-	assert.Equal(t, int64(0), upgraded.Unexplained)
-	assert.Empty(t, upgraded.Scopes)
+	// Exact-case key validation: a stray capitalized "V": 3 must not mask "v": 2.
+	mixedCaseAPI := &fakeRoutingAPI{
+		heads:  map[string]string{"memory/adaptive-routing/legacy-wf": "v2head"},
+		files:  map[string]string{"v2head:state.json": `{"v": 2, "V": 3, "workflow": "legacy-wf", "scopes": {}}`},
+		latest: 85,
+	}
+	require.ErrorContains(t, runRoutingReset(context.Background(), mixedCaseAPI, "legacy-wf", time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)), "state.json is not a version 3 routing history for legacy-wf")
+	assert.Empty(t, mixedCaseAPI.commits)
 }
 
 func TestRoutingStatusListsHistories(t *testing.T) {
@@ -455,13 +409,11 @@ func TestRoutingResetCommitsWhatTheWriterWould(t *testing.T) {
 
 		require.Len(t, api.commits, 1)
 		commit := api.commits[0]
-		require.Len(t, commit.files, 1)
 		assert.Equal(t, "memory/adaptive-routing/"+input.Workflow, commit.branch)
 		assert.Equal(t, "abc123", commit.expectedHead)
 		assert.Equal(t, "Reset the routing history after run 9", commit.headline)
-		assert.Equal(t, "state.json", commit.files[0].Path)
 		var written, expected any
-		require.NoError(t, json.Unmarshal(commit.files[0].Content, &written))
+		require.NoError(t, json.Unmarshal(commit.content, &written))
 		require.NoError(t, json.Unmarshal(vector.Expect.State, &expected))
 		assert.Equal(t, expected, written)
 		return
@@ -493,9 +445,8 @@ func TestRoutingResetPreservesReconciliationCoverage(t *testing.T) {
 		at := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
 		require.NoError(t, runRoutingReset(context.Background(), api, "triage", at))
 		require.Len(t, api.commits, 1)
-		require.Len(t, api.commits[0].files, 1)
 
-		raw := decodeRaw(t, api.commits[0].files[0].Content)
+		raw := decodeRaw(t, api.commits[0].content)
 		assert.Equal(t, json.Number("100"), raw["reset_after_run"])
 		assert.Equal(t, json.Number("85"), raw["last_run"])
 		assert.Equal(t, json.Number("100"), raw["reconciled_through"])
@@ -519,9 +470,8 @@ func TestRoutingResetPreservesReconciliationCoverage(t *testing.T) {
 		at := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
 		require.NoError(t, runRoutingReset(context.Background(), api, "triage", at))
 		require.Len(t, api.commits, 1)
-		require.Len(t, api.commits[0].files, 1)
 
-		raw := decodeRaw(t, api.commits[0].files[0].Content)
+		raw := decodeRaw(t, api.commits[0].content)
 		assert.Equal(t, json.Number("100"), raw["reset_after_run"])
 		assert.Equal(t, json.Number("105"), raw["reconciled_through"])
 		assert.Equal(t, []any{json.Number("102"), json.Number("104")}, raw["unresolved_runs"])
@@ -566,9 +516,7 @@ func TestRoutingScopeTableShowsIncumbentWhenLiveModeActive(t *testing.T) {
 func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	t.Parallel()
 
-	// Legacy v3 state with `unverified` entries normalizes consistently: merges into runs and charged,
-	// omits `unverified` from JSON, and prints plain run counts without unverified-definition details.
-	stateJSON := `{"v":3,"workflow":"triage","seq":10,"generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"unverified":[13]},"scopes":{"copilot/cost/shared":{"incumbent":"github-copilot/model-b@high","seq":10,"pairs":{}}},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`
+	stateJSON := `{"v":3,"workflow":"triage","generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12,13],"charged":[11,13]},"scopes":{"copilot/cost/shared":{"incumbent":"github-copilot/model-b@high","seq":10,"pairs":{}}},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`
 	runsJSONL := "{\"run\":\"9011\",\"number\":11,\"attempt\":1,\"at\":\"2026-11-24T10:00:00Z\",\"generation\":\"9f2c41d0\",\"mode\":\"live\",\"counted\":false,\"unexplained\":true,\"note\":\"receipt_missing\"}\n"
 	api := &fakeRoutingAPI{
 		heads: map[string]string{"memory/adaptive-routing/triage": "head4"},
@@ -584,7 +532,6 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	require.NotNil(t, status.UnexplainedWindow)
 	assert.Equal(t, []int64{10, 11, 12, 13}, status.UnexplainedWindow.Runs)
 	assert.Equal(t, []int64{11, 13}, status.UnexplainedWindow.Charged)
-	assert.Nil(t, status.UnexplainedWindow.Unverified)
 	assert.Equal(t, int64(2), status.Unexplained)
 	require.Len(t, status.Recent.Lines, 1)
 	require.NotNil(t, status.Recent.Lines[0].Unexplained)
@@ -598,31 +545,34 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	assert.Contains(t, text.String(), "pause clears automatically once fewer than 2 remain")
 	assert.Contains(t, text.String(), "Exploration also requires verified save coverage")
 
-	// When merging legacy `unverified` into a full 50-run window displaces the oldest charge,
-	// status derives unexplained=1 from surviving charges and drops the displaced charge.
-	fullRuns := make([]string, 50)
-	for i := range 50 {
-		fullRuns[i] = strconv.Itoa(2 + i)
+	// Persisted states carrying the retired unexplained_window.unverified key fail closed.
+	for _, unverifiedValue := range []string{`[13]`, `[]`, `null`} {
+		retiredJSON := fmt.Sprintf(
+			`{"v":3,"workflow":"triage","generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"unverified":%s},"scopes":{},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`,
+			unverifiedValue,
+		)
+		retiredAPI := &fakeRoutingAPI{
+			heads: map[string]string{"memory/adaptive-routing/triage": "head5"},
+			files: map[string]string{"head5:state.json": retiredJSON},
+		}
+		require.ErrorContains(t, runRoutingStatus(context.Background(), retiredAPI, "triage", &bytes.Buffer{}, routingStatusOptions{JSON: true}), "retired unexplained_window.unverified")
+		require.ErrorContains(t, runRoutingList(context.Background(), retiredAPI, &bytes.Buffer{}, true), "retired unexplained_window.unverified")
+		require.ErrorContains(t, runRoutingReset(context.Background(), retiredAPI, "triage", time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC)), "retired unexplained_window.unverified")
+		assert.Empty(t, retiredAPI.commits)
 	}
-	overflowJSON := fmt.Sprintf(
-		`{"v":3,"workflow":"triage","generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[%s],"charged":[2],"unverified":[52]},"scopes":{"copilot/cost/shared":{"incumbent":"github-copilot/model-b@high","seq":10,"pairs":{}}},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`,
-		strings.Join(fullRuns, ","),
-	)
-	overflowAPI := &fakeRoutingAPI{
-		heads: map[string]string{"memory/adaptive-routing/triage": "head5"},
-		files: map[string]string{"head5:state.json": overflowJSON},
+
+	// Exact-case check: a non-matching capitalized key does not trip the retired check,
+	// and unexplained is derived from unexplained_window.charged when present.
+	recoveredAPI := &fakeRoutingAPI{
+		heads: map[string]string{"memory/adaptive-routing/triage": "head6"},
+		files: map[string]string{"head6:state.json": `{"v":3,"workflow":"triage","generation":{"hash":"9f2c41d0","since_run":1},"reset_after_run":0,"last_run":52,"reconciled_through":52,"unresolved_runs":[],"unexplained":2,"unexplained_window":{"runs":[10,11,12],"charged":[11],"Unverified":[]},"scopes":{},"updated":{"run":"9052","at":"2026-11-24T10:00:00Z"}}`},
 	}
-	var overflowOut bytes.Buffer
-	require.NoError(t, runRoutingStatus(context.Background(), overflowAPI, "triage", &overflowOut, routingStatusOptions{JSON: true}))
-	var overflowStatus RoutingStatus
-	require.NoError(t, json.Unmarshal(overflowOut.Bytes(), &overflowStatus))
-	assert.False(t, overflowStatus.UnexplainedPaused)
-	require.NotNil(t, overflowStatus.UnexplainedWindow)
-	assert.Len(t, overflowStatus.UnexplainedWindow.Runs, 50)
-	assert.Equal(t, int64(3), overflowStatus.UnexplainedWindow.Runs[0])
-	assert.Equal(t, int64(52), overflowStatus.UnexplainedWindow.Runs[49])
-	assert.Equal(t, []int64{52}, overflowStatus.UnexplainedWindow.Charged)
-	assert.Equal(t, int64(1), overflowStatus.Unexplained)
+	var recoveredOut bytes.Buffer
+	require.NoError(t, runRoutingStatus(context.Background(), recoveredAPI, "triage", &recoveredOut, routingStatusOptions{JSON: true}))
+	var recoveredStatus RoutingStatus
+	require.NoError(t, json.Unmarshal(recoveredOut.Bytes(), &recoveredStatus))
+	assert.Equal(t, int64(1), recoveredStatus.Unexplained)
+	assert.False(t, recoveredStatus.UnexplainedPaused)
 }
 
 func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
@@ -952,7 +902,7 @@ func TestRoutingStatusResetFencePreservesModeAndMarksEmptyResetCoveragePending(t
 	require.NoError(t, runRoutingReset(context.Background(), api, "empty-wf", time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)))
 	require.Len(t, api.commits, 1)
 	api.heads["memory/adaptive-routing/empty-wf"] = "c0ffee"
-	api.files = map[string]string{"c0ffee:state.json": string(api.commits[0].files[0].Content)}
+	api.files = map[string]string{"c0ffee:state.json": string(api.commits[0].content)}
 
 	var out bytes.Buffer
 	require.NoError(t, runRoutingStatus(context.Background(), api, "empty-wf", &out, routingStatusOptions{JSON: true}))
