@@ -7,7 +7,7 @@ sidebar:
 
 An issue triage workflow might get a one-line question today and a hard-to-reproduce bug tomorrow. With `model: router`, the main agent can use a less expensive model for the question and a more capable one for the bug. Routing chooses a model and reasoning effort for each run, not for each message.
 
-Use routing when the work varies. Pin a model instead if the workflow needs a particular capability or you want the same model every time. Routing is experimental; it does not guarantee success or cap spending.
+Use routing when the work varies. Pin a model instead if the workflow needs a particular capability or you want the same model every time. Routing does not guarantee success or cap spending.
 
 ## Get started
 
