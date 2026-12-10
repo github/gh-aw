@@ -54,7 +54,6 @@ network:
 model: router/economy
 engine:
   id: pi
-  bare: true
   model-provider: github
 ---
 

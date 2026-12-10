@@ -15,7 +15,6 @@ max-ai-credits: 250
 model: router/economy
 engine:
   id: pi
-  bare: true
   model-provider: github
 timeout-minutes: 30
 tools:

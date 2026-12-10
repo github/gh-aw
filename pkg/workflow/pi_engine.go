@@ -406,7 +406,7 @@ func (e *PiEngine) buildPiArgs(workflowData *WorkflowData) []string {
 	}
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Bare {
 		piArgs = append(piArgs, "--no-context-files", "--no-skills", "--no-prompt-templates", "--no-extensions", "--no-themes")
-	} else if piLazyNativeSkillsRequested(workflowData) && lazySystemPromptSupported(workflowData) {
+	} else if systemPromptMode(workflowData) == "lazy" && systemPromptIsolation(workflowData) == piLazyNativeSkillsIsolation {
 		// An explicit empty base prompt selects Pi's default instead of a discovered SYSTEM.md.
 		piArgs = append(piArgs, "--no-context-files", "--no-prompt-templates", "--no-extensions", "--no-themes", "--system-prompt", "")
 	}
@@ -538,7 +538,7 @@ func (e *PiEngine) buildPiModelsJSONSetup(workflowData *WorkflowData, profile un
 func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string, piArgs []string, piModelsJSONSetup string, driverConfigured bool) string {
 	var piCommand string
 	configuredPrompt := systemPromptMode(workflowData) != "" && lazySystemPromptSupported(workflowData)
-	nativeSkills := configuredPrompt && piLazyNativeSkillsRequested(workflowData)
+	nativeSkills := configuredPrompt && systemPromptIsolation(workflowData) == piLazyNativeSkillsIsolation
 	if driverConfigured {
 		piCommand = buildPiDriverCommand(workflowData.EngineConfig.Driver)
 		if piModelsJSONSetup != "" && !isModelRoutingEnabled(workflowData) && piModelRequiresRuntimeResolution(workflowData) {

@@ -4,7 +4,6 @@ timeout-minutes: 5
 model: router/economy
 engine:
   id: pi
-  bare: true
   model-provider: github
 strict: true
 on:

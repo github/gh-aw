@@ -158,7 +158,7 @@ stub_node() {
 
 func TestPiNativeSkillsSystemPromptLaunch(t *testing.T) {
 	data := &WorkflowData{
-		Features:           map[string]any{systemPromptFeature: "lazy", piLazyNativeSkillsFeature: true},
+		Features:           map[string]any{systemPromptFeature: "lazy"},
 		EngineConfig:       &EngineConfig{ID: "pi"},
 		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
