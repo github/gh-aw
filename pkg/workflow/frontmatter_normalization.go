@@ -7,7 +7,6 @@ import "maps"
 func normalizeFrontmatterConfig(frontmatter map[string]any) (map[string]any, error) {
 	normalized := maps.Clone(frontmatter)
 	normalizeTriggerShorthand(normalized)
-	normalizeToolsShorthands(normalized)
 	normalizePermissionsShorthand(normalized)
 	normalizeStringObjectShorthands(normalized)
 	normalizeSandboxShorthands(normalized)
@@ -25,45 +24,6 @@ func normalizeFrontmatterConfig(frontmatter map[string]any) (map[string]any, err
 func normalizeTriggerShorthand(frontmatter map[string]any) {
 	if trigger, ok := frontmatter["on"].(string); ok {
 		frontmatter["on"] = map[string]any{trigger: nil}
-	}
-}
-
-func normalizeToolsShorthands(frontmatter map[string]any) {
-	tools, ok := frontmatter["tools"].(map[string]any)
-	if !ok {
-		return
-	}
-	normalized := maps.Clone(tools)
-	changed := false
-	for name, value := range normalized {
-		switch name {
-		case "github":
-			if enabled, ok := value.(bool); ok {
-				if enabled {
-					normalized[name] = map[string]any{}
-				} else {
-					normalized[name] = nil
-				}
-				changed = true
-				continue
-			}
-			if mode, ok := value.(string); ok {
-				normalized[name] = map[string]any{"mode": mode}
-				changed = true
-			}
-		case "bash", "edit":
-			if enabled, ok := value.(bool); ok {
-				if enabled {
-					normalized[name] = map[string]any{}
-				} else {
-					normalized[name] = nil
-				}
-				changed = true
-			}
-		}
-	}
-	if changed {
-		frontmatter["tools"] = normalized
 	}
 }
 

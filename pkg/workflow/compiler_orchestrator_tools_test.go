@@ -52,8 +52,8 @@ func TestTryParseFrontmatterConfigWarning(t *testing.T) {
 	compiler := NewCompiler()
 	stderr := testutil.CaptureStderr(t, func() {
 		config := compiler.tryParseFrontmatterConfig(map[string]any{
-			"on":    map[string]any{"workflow_dispatch": nil},
-			"tools": map[string]any{"bash": []any{42}},
+			"on":              map[string]any{"workflow_dispatch": nil},
+			"timeout-minutes": "not-an-int",
 		})
 		assert.Nil(t, config)
 	})
