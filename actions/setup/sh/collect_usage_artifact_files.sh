@@ -164,19 +164,12 @@ host_outcome_matches_invocation() {
   if [ -z "$GH_AW_AWF_RUNTIME_INVOCATION_ID" ]; then
     return 1
   fi
-  if command -v node >/dev/null 2>&1; then
-    node -e '
-      const fs = require("fs");
-      try {
-        const record = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-        process.exit(record && typeof record === "object" && record.invocationId === process.argv[2] ? 0 : 1);
-      } catch {
-        process.exit(1);
-      }
-    ' "$candidate" "$GH_AW_AWF_RUNTIME_INVOCATION_ID"
-    return $?
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "::warning::jq is unavailable; skipping AWF host runtime outcome collection." >&2
+    return 1
   fi
-  grep -Fq "\"invocationId\":\"${GH_AW_AWF_RUNTIME_INVOCATION_ID}\"" "$candidate"
+  jq -se --arg id "$GH_AW_AWF_RUNTIME_INVOCATION_ID" \
+    'length == 1 and (.[0] | type == "object" and .invocationId == $id)' "$candidate" >/dev/null
 }
 
 if [ -e /tmp/gh-aw/usage/agent/host-outcome.json ] && [ ! -L /tmp/gh-aw/usage/agent/host-outcome.json ]; then

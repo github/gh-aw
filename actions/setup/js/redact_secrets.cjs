@@ -1002,8 +1002,10 @@ async function main({ prepareForCustomMasking = false, additionalDirectories = [
       core.warning(`AWF resolved configuration collection failed: ${getErrorMessage(error)}`);
       core.warning("Continuing with standard artifact redaction despite AWF resolved configuration collection failure");
     }
-    const runtimeInvocationId = typeof process.env.AWF_AGENT_RUNTIME_INVOCATION_ID === "string" && AGENT_RUNTIME_INVOCATION_ID_PATTERN.test(process.env.AWF_AGENT_RUNTIME_INVOCATION_ID) ? process.env.AWF_AGENT_RUNTIME_INVOCATION_ID : "";
-    core.setOutput("awf_agent_runtime_invocation_id", runtimeInvocationId);
+    const runtimeInvocationId = process.env.AWF_AGENT_RUNTIME_INVOCATION_ID;
+    if (runtimeInvocationId && AGENT_RUNTIME_INVOCATION_ID_PATTERN.test(runtimeInvocationId)) {
+      core.setOutput("awf_agent_runtime_invocation_id", runtimeInvocationId);
+    }
     // Process each file
     for (const file of files) {
       if (processedCheckpointFiles.has(file) || (rejectedCheckpointBundle && file.startsWith(rejectedCheckpointBundle + path.sep))) continue;
