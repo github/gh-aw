@@ -14,6 +14,7 @@ import (
 
 func (c *Compiler) normalizeWorkflowConnectors(result *parser.FrontmatterResult, path, content string, validateEngineOnError bool) error {
 	err := c.normalizeImportedConnectors(result.Frontmatter, path, content)
+	locateConnectorTriggerConfigError(err, path, result, content)
 	// Connector discovery must not let a broken import hide a main workflow's engine typo.
 	if err != nil && validateEngineOnError {
 		if engineErr := c.validateEngineBeforeSchema(path, []byte(content), result, result.Frontmatter); engineErr != nil {
@@ -89,16 +90,22 @@ func importedConnectorRegistrations(frontmatter map[string]any, imports []parser
 			}
 		}
 	}
+	// Trigger configuration failures accumulate so one compile reports every
+	// rejected trigger; structural errors still stop immediately.
+	var configErr *ConnectorTriggerConfigError
 	if len(configs) != 0 {
-		if err := applyImportedConnectorSelections(frontmatter, configs); err != nil {
+		if err := accumulateConnectorTriggerConfigError(&configErr, applyImportedConnectorSelections(frontmatter, configs)); err != nil {
 			return nil, err
 		}
 	}
 	if err := consumeConnectorInferenceSelection(frontmatter, registrations); err != nil {
 		return nil, err
 	}
-	if err := connectorGatewaySelections(frontmatter, registrations); err != nil {
+	if err := accumulateConnectorTriggerConfigError(&configErr, connectorGatewaySelections(frontmatter, registrations)); err != nil {
 		return nil, err
+	}
+	if configErr != nil {
+		return nil, configErr
 	}
 	if err := normalizeConnectorGatewayOn(frontmatter, registrations); err != nil {
 		return nil, err
@@ -114,6 +121,7 @@ func applyImportedConnectorSelections(frontmatter map[string]any, configs map[st
 	if err := validateQualifiedConnectorNames(frontmatter, aliases); err != nil {
 		return err
 	}
+	var configErr *ConnectorTriggerConfigError
 	for _, alias := range aliases {
 		for _, section := range []string{"tools", "context"} {
 			if err := consumeImportedConnectorSection(frontmatter, configs[alias], section, alias); err != nil {
@@ -121,12 +129,12 @@ func applyImportedConnectorSelections(frontmatter map[string]any, configs map[st
 			}
 		}
 		for _, section := range []string{"on", "safe-outputs"} {
-			if err := consumeQualifiedConnectorSection(frontmatter, configs[alias], section, alias); err != nil {
+			if err := accumulateConnectorTriggerConfigError(&configErr, consumeQualifiedConnectorSection(frontmatter, configs[alias], section, alias)); err != nil {
 				return err
 			}
 		}
 	}
-	return nil
+	return connectorTriggerConfigResult(configErr)
 }
 
 func normalizeImportedTriggerNames(frontmatter map[string]any, aliases []string) error {
@@ -209,6 +217,7 @@ func consumeQualifiedConnectorSection(frontmatter, config map[string]any, sectio
 	}
 	remaining := maps.Clone(values)
 	var names []string
+	var configErr *ConnectorTriggerConfigError
 	operationOptions := map[string]any{}
 	for _, key := range sliceutil.SortedKeys(values) {
 		operation, qualified := strings.CutPrefix(key, alias+"-")
@@ -237,17 +246,22 @@ func consumeQualifiedConnectorSection(frontmatter, config map[string]any, sectio
 			if values[key] != nil && !object {
 				return fmt.Errorf("%s.%s accepts null or a mapping of declared trigger filters", section, key)
 			}
+			qualifiedPath := func(string) []string { return []string{section, key} }
+			var err error
 			if len(options) != 0 {
-				if _, err := connectorGatewayTriggerNames(map[string]any{operation: options}, config); err != nil {
-					return fmt.Errorf("%s.%s: %w", section, key, err)
-				}
+				_, err = connectorGatewayTriggerNames(map[string]any{operation: options}, config, alias, qualifiedPath)
+			} else if config["spec"] != nil {
+				err = validateUnconfiguredConnectorTriggers(config, alias, []string{operation}, qualifiedPath)
+			}
+			if err := accumulateConnectorTriggerConfigError(&configErr, err); err != nil {
+				return fmt.Errorf("%s.%s: %w", section, key, err)
 			}
 		}
 		names = append(names, operation)
 		delete(remaining, key)
 	}
 	if len(names) == 0 {
-		return nil
+		return connectorTriggerConfigResult(configErr)
 	}
 	config[section] = names
 	if len(operationOptions) > 0 {
@@ -258,7 +272,7 @@ func consumeQualifiedConnectorSection(frontmatter, config map[string]any, sectio
 	} else {
 		frontmatter[section] = remaining
 	}
-	return nil
+	return connectorTriggerConfigResult(configErr)
 }
 
 func consumeImportedConnectorSection(frontmatter, config map[string]any, section, alias string) error {

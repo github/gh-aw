@@ -531,13 +531,16 @@ function validatePlan(plan) {
     for (const [name, trigger] of entries(spec.triggers)) {
       fields(
         trigger,
-        ["verificationProfile", "nativeEvents", "match", "normalize", "resources", "types", "resourceOrigins", "when", "filters", "variants", "urlIdentity", "urlPathPrefix"],
+        ["verificationProfile", "nativeEvents", "match", "normalize", "resources", "types", "resourceOrigins", "when", "filters", "variants", "urlIdentity", "urlPathPrefix", "configSchema", "remediation", "config"],
         ["verificationProfile", "nativeEvents", "match", "normalize"]
       );
       const { validEventPredicate, validEventFilters, validEventURLBinding } = require("./event_predicate.cjs");
       assert(validEventURLBinding(trigger.urlIdentity, trigger.urlPathPrefix, trigger.normalize), "Invalid connector event URL binding");
       if (trigger.when !== undefined) assert(validEventPredicate(trigger.when), "Invalid connector event predicate");
       if (trigger.filters !== undefined) assert(validEventFilters(trigger.filters), "Invalid connector event filters");
+      if (trigger.configSchema !== undefined) assert(object(trigger.configSchema), "Invalid connector trigger configSchema");
+      if (trigger.remediation !== undefined) assert(boundedString(trigger.remediation, 4096) && trigger.configSchema !== undefined && !trigger.remediation.includes("${{"), "Invalid connector trigger remediation");
+      if (trigger.config !== undefined) assert(object(trigger.config) && trigger.configSchema !== undefined && !JSON.stringify(trigger.config).includes("${{"), "Invalid connector trigger config");
       if (trigger.variants !== undefined) {
         assert(Array.isArray(trigger.variants) && trigger.variants.length <= 4);
         for (const variant of trigger.variants) {

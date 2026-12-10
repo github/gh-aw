@@ -264,6 +264,17 @@ not permission to hydrate or infer a transition. A mapping such as
 narrows a declared filter; it never widens resource grants. The receiver must
 support the frozen `gh-aw/event-predicates/v1` evaluation contract.
 
+A trigger may declare `configSchema` (JSON Schema for the whole YAML subtree
+under the selected trigger name, `null` for list selections) and `remediation`
+(a literal repair prompt for agents: tools, discovery commands, verification).
+Include accepted filter keys in the schema. When a trigger's configuration is
+invalid, the compiler reports located, value-free violations with stable
+`GHAW-CTC-*` IDs, prints the prompt once per trigger, and emits a
+`connector-trigger-remediation` `# gh-aw-metadata:` payload, which also appears
+as `connector_remediation` in `gh aw compile --json`. To repair, read that
+payload, edit only the reported paths, and recompile. See
+[specification section 8.1](../../docs/src/content/docs/specs/connector-specification.md#81-trigger-configuration-schemas-and-remediation).
+
 Use `gh aw connector <id> test --phase trigger --capability <name>
 --native-event <event> --args '<native JSON>'` for offline projection. It uses
 ordinary import inputs/grants, reads no credentials and reports

@@ -33,7 +33,7 @@ its synthetic API is offline-only, never a live target.
 | REST/fixed GraphQL read | `tools.<read>`: exact `tool`, typed inputs, fixed request, minimal checked projection. |
 | Hosted HTTP MCP read | `mcp-servers.<registration>`: fixed URL, `readOnly: true`, exact native schemas/grants. |
 | Provider mutation | `safe-outputs.<operation>`: distinct writer credential, exact resource checks. |
-| Native event | `triggers.<name>`: fixed `resourceOrigins`, verification profile, predicates, normalization and grants; no ingress deployment. |
+| Native event | `triggers.<name>`: fixed `resourceOrigins`, verification profile, predicates, normalization and grants; no ingress deployment. Optional `configSchema` validates the consumer's `on` subtree, filter keys included, and `remediation` gives agents a concise repair prompt. |
 | Content/context | A selected reader; no public `context` or automatic hydration. |
 
 Set `experimental: true` for new contracts. Add consulted official HTTPS `docs`.

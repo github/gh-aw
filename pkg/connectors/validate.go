@@ -67,6 +67,9 @@ func (s *ConnectorSpec) validateTriggers() error {
 		if len(trigger.ResourceOrigins) > 16 {
 			return fmt.Errorf("trigger %q resourceOrigins must contain at most 16 fixed HTTPS origins", name)
 		}
+		if err := validateTriggerConfigDeclaration(trigger); err != nil {
+			return fmt.Errorf("trigger %q: %w", name, err)
+		}
 		for _, origin := range trigger.ResourceOrigins {
 			parsed, err := url.Parse(origin)
 			if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil ||

@@ -289,6 +289,18 @@ func sanitizeValidationResults(results []ValidationResult) []ValidationResult {
 			Labels:               result.Labels,
 			DryRun:               result.DryRun,
 			WebhookSubscriptions: result.WebhookSubscriptions,
+			ConnectorRemediation: sanitizeConnectorRemediation(result.ConnectorRemediation),
 		}
+	})
+}
+
+func sanitizeConnectorRemediation(payloads []workflow.ConnectorRemediationMetadata) []workflow.ConnectorRemediationMetadata {
+	return sliceutil.Map(payloads, func(payload workflow.ConnectorRemediationMetadata) workflow.ConnectorRemediationMetadata {
+		payload.Remediation = stringutil.SanitizeErrorMessage(payload.Remediation)
+		payload.Failures = sliceutil.Map(payload.Failures, func(failure workflow.ConnectorRemediationFailure) workflow.ConnectorRemediationFailure {
+			failure.Message = stringutil.SanitizeErrorMessage(failure.Message)
+			return failure
+		})
+		return payload
 	})
 }

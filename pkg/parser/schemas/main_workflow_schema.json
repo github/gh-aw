@@ -15462,6 +15462,16 @@
           "filters": { "$ref": "#/$defs/connectorEventFilters" },
           "urlIdentity": { "type": "string", "pattern": "^/" },
           "urlPathPrefix": { "type": "string", "pattern": "^/" },
+          "configSchema": {
+            "type": "object",
+            "description": "JSON Schema (draft 2020-12) validating the entire YAML subtree beneath this trigger's name under on. Absent selections validate as null. Remote $ref is rejected. Separate from the event payload contract."
+          },
+          "remediation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Prompt printed by the compiler and recorded in remediation metadata when configSchema rejects a selection. Describe tooling, discovery commands and verification steps. Never executed by the compiler."
+          },
           "variants": {
             "type": "array",
             "maxItems": 4,
