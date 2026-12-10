@@ -1069,7 +1069,7 @@ An expert DevOps agent read live telemetry through observability MCP servers and
 
 #### Keywords
 
-observability, telemetry, OpenTelemetry, OTel, DevOps, instrumentation
+observability, telemetry, OpenTelemetry, OTel, DevOps, instrumentation, show evidence
 
 #### Captions
 
