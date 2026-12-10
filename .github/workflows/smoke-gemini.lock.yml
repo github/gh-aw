@@ -1312,7 +1312,7 @@ jobs:
           GH_AW_GEMINI_BASE_CONFIG: '{"context":{"includeDirectories":["/tmp/"]},"security":{"environmentVariableRedaction":{"allowed":["CURL_CA_BUNDLE","HTTPS_PROXY","HTTP_PROXY","SSL_CERT_DIR","SSL_CERT_FILE"],"enabled":true}},"tools":{"core":["glob","grep_search","list_directory","read_file","read_many_files","replace","run_shell_command","web_fetch","write_file"]}}'
       - name: Execute Gemini CLI
         id: agentic_execution
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: |
           set -o pipefail
           gh_aw_exit_code=0

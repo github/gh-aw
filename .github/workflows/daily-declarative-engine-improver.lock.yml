@@ -1117,7 +1117,7 @@ jobs:
         # --allow-tool safeoutputs
         # --allow-tool shell
         # --allow-tool write
-        timeout-minutes: 40
+        timeout-minutes: 42
         run: |
           set -o pipefail
           printf '%s' "$(date +%s%3N)" > /tmp/gh-aw/agent_cli_start_ms.txt

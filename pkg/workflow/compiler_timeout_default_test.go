@@ -39,7 +39,7 @@ engine: copilot
 			description: "When timeout-minutes is not specified, default should be applied",
 		},
 		{
-			name: "explicit timeout specified - should use explicit value",
+			name: "explicit timeout specified - should use explicit value with AWF teardown headroom",
 			frontmatter: `---
 on: workflow_dispatch
 permissions:
@@ -47,8 +47,8 @@ permissions:
 timeout-minutes: 30
 engine: copilot
 ---`,
-			expectedTimeout: "timeout-minutes: 30",
-			description:     "When timeout-minutes is explicitly specified, that value should be used",
+			expectedTimeout: "timeout-minutes: 32",
+			description:     "When literal timeout-minutes is explicitly specified with AWF, step timeout should include 2-minute teardown headroom",
 		},
 	}
 

@@ -1139,7 +1139,7 @@ jobs:
         # - mcp__github__search_repositories
         # - mcp__github__search_users
         # - mcp__safeoutputs
-        timeout-minutes: 20
+        timeout-minutes: 22
         run: |
           set -o pipefail
           gh_aw_exit_code=0

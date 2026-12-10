@@ -1423,7 +1423,7 @@ jobs:
           chmod 755 "${RUNNER_TEMP}/gh-aw/actions/langgraph_log_parser.cjs"
       - name: Execute LangGraph agent
         id: agentic_execution
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: |
           set -o pipefail
           gh_aw_exit_code=0

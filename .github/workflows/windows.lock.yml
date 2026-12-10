@@ -1639,7 +1639,7 @@ jobs:
           if ($exitCode -ne 0) { exit $exitCode }
       - name: Execute Codex CLI
         id: agentic_execution
-        timeout-minutes: 10
+        timeout-minutes: 12
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'

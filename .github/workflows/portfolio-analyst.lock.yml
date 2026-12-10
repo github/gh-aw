@@ -1222,7 +1222,7 @@ jobs:
         # - mcp__sentry__search_logs
         # - mcp__sentry__search_traces
         # - mcp__sentry__whoami
-        timeout-minutes: 30
+        timeout-minutes: 32
         run: |
           set -o pipefail
           gh_aw_exit_code=0

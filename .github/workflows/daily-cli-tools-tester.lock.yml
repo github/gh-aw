@@ -523,7 +523,7 @@ jobs:
     concurrency:
       group: "gh-aw-codex-${{ github.workflow }}"
       queue: max
-    timeout-minutes: 60
+    timeout-minutes: 72
     env:
       DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       GH_AW_ASSETS_ALLOWED_EXTS: ""
@@ -1151,7 +1151,7 @@ jobs:
           GH_AW_ROUTING_GOAL: "cost"
           GH_AW_ROUTING_LEVEL: "economy"
           GH_AW_ROUTING_CONCURRENCY_MODE: "queued"
-          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: "1160"
+          GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: "1172"
           GH_AW_ROUTING_SUMMARY_FILE: ${{ runner.temp }}/awf-routing-learning-summary.json
         with:
           script: |
@@ -1175,7 +1175,7 @@ jobs:
             await fetchAndLogRateLimit(github, 'agent_start', true);
       - name: Execute Codex CLI
         id: agentic_execution
-        timeout-minutes: 60
+        timeout-minutes: 62
         run: |
           set -o pipefail
           gh_aw_exit_code=0
