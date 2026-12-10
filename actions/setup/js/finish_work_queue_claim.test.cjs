@@ -98,10 +98,13 @@ describe("finish step", () => {
     expect(current.state.claims.get(claim.claim_id).cancellation_message).toBe("Alert details were unavailable");
   });
 
-  it("records no reason when any failure notes line is invalid", async () => {
+  it.each([
+    ["any line is invalid", '{"claim_handle":"h1","message":"First reason"}\nnot json\n{"claim_handle":"h1","message":"Second reason"}\n'],
+    ["the file exceeds its size bound", `{"claim_handle":"h1","message":"First reason"}\n${" ".repeat(64 * 1024)}\n`],
+  ])("records no reason when %s", async (_, content) => {
     const { queue, intents, effects, core: coreApi } = setup();
     const failureNotesPath = tempFile("failure-notes.jsonl");
-    fs.writeFileSync(failureNotesPath, '{"claim_handle":"h1","message":"First reason"}\nnot json\n{"claim_handle":"h1","message":"Second reason"}\n');
+    fs.writeFileSync(failureNotesPath, content);
     await main({ githubClient: queue.githubClient, context: queue.context, core: coreApi, policy: queue.policy, finishIntentPath: intents, effectsPath: effects, failureNotesPath });
     const claim = queue.assignment.claims[0];
     expect(lastCommit(await ledger(queue)).operations).toEqual([{ kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed" }]);

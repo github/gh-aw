@@ -35,6 +35,8 @@ const {
 const MAX_EFFECTS_FILE_BYTES = 1024 * 1024;
 /** Failure notes staged by Process Safe Outputs for this job's finish step: one `{claim_handle, message}` line each. */
 const DEFAULT_FAILURE_NOTES_PATH = "/tmp/gh-aw/work-queue.failure-notes.jsonl";
+/** Max failure-notes file size read by the finish step: far above one bounded note per Claim of a run. */
+const MAX_FAILURE_NOTES_FILE_BYTES = 64 * 1024;
 /** Claim-scoped output types that state why a worker did not complete its task, and the field holding the text. */
 /** @type {Record<string, string>} */
 const NOTE_FIELDS = { noop: "message", report_incomplete: "reason", report_missing_tool: "reason", report_missing_data: "reason" };
@@ -109,6 +111,8 @@ function readFailureNotes(filename, coreApi) {
   const notes = new Map();
   if (!fs.existsSync(filename)) return notes;
   try {
+    const stat = fs.lstatSync(filename);
+    if (!stat.isFile() || stat.size > MAX_FAILURE_NOTES_FILE_BYTES) throw new Error(`the file is not a regular file of at most ${MAX_FAILURE_NOTES_FILE_BYTES} bytes`);
     for (const line of fs.readFileSync(filename, "utf8").split("\n")) {
       if (!line.trim()) continue;
       const entry = parseStrictJSON(line);
