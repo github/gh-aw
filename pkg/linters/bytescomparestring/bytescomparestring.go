@@ -55,10 +55,7 @@ func analyzeBinaryExpr(pass *analysis.Pass, n ast.Node, generatedFiles filecheck
 		return
 	}
 	pos := pass.Fset.PositionFor(bin.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "bytescomparestring") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "bytescomparestring") {
 		return
 	}
 	lhsArg, lhsType, ok := extractByteSliceStringConv(pass, bin.X)

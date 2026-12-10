@@ -10,7 +10,7 @@ const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
 const { sessionEvidence: extractSessionEvidence } = req("./routing_evidence.cjs");
 const { BOUNDS, applyRun, emptyState, trimRuns } = req("./routing_history.cjs");
-const { annotateRecordedLines, collectTransitionAnomalies, formatRunSummary, ineligibility, listRuns, main, readConfig, readHistory } = req("./push_routing_history.cjs");
+const { annotateRecordedLines, collectTransitionAnomalies, formatRunSummary, ineligibility, isReadOnlyTokenWriteError, listRuns, main, readConfig, readHistory, verifyTrustMain } = req("./push_routing_history.cjs");
 const sessionEvidence = (events, subAgentModels) => extractSessionEvidence(events, subAgentModels, global.core.warning);
 
 const BRANCH = "memory/adaptive-routing/triage";
@@ -18,20 +18,25 @@ const GENERATION = `${"a".repeat(64)}:${"b".repeat(64)}`;
 const PAIR = "github-copilot/model-a@high";
 
 let root;
+let summaryDir;
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-history-writer-"));
-  global.core = { info: vi.fn(), warning: vi.fn(), debug: vi.fn(), error: vi.fn(), setFailed: vi.fn(), summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn() } };
+  global.core = { info: vi.fn(), warning: vi.fn(), debug: vi.fn(), error: vi.fn(), setFailed: vi.fn(), setOutput: vi.fn(), summary: { addRaw: vi.fn().mockReturnThis(), write: vi.fn() } };
 });
 afterEach(() => {
   vi.useRealTimers();
   delete global.core;
   fs.rmSync(root, { recursive: true, force: true });
+  if (summaryDir) {
+    fs.rmSync(summaryDir, { recursive: true, force: true });
+    summaryDir = undefined;
+  }
 });
 
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 function bareRemote() {
-  const dir = path.join(root, "remote.git");
+  const dir = fs.mkdtempSync(path.join(root, "remote-"));
   execFileSync("git", ["init", "--quiet", "--bare", dir]);
   git(dir, "config", "user.name", "remote");
   git(dir, "config", "user.email", "remote@example.com");
@@ -171,6 +176,7 @@ function save(remote, number, outcome, options = {}) {
     session,
     generation = GENERATION,
     mode = "observe",
+    engine = "copilot",
     exploreAllowed,
   } = options;
   const workspaceDir = fs.mkdtempSync(path.join(root, `run-${number}-`));
@@ -181,7 +187,7 @@ function save(remote, number, outcome, options = {}) {
       GH_AW_ROUTING_WORKFLOW: "triage",
       GH_AW_ROUTING_GENERATION: generation,
       GH_AW_ROUTING_MODE: mode,
-      GH_AW_ROUTING_ENGINE: "copilot",
+      GH_AW_ROUTING_ENGINE: engine,
       GH_AW_ROUTING_GOAL: "cost",
       GH_AW_ROUTING_LEVEL: "",
       GH_AW_ROUTING_SESSION_FILE: session ?? sessionFile(`session-${number}`, outcome),
@@ -240,6 +246,54 @@ describe("push_routing_history evidence", () => {
     });
     const overlapping = [...fixtures.awInfo("39508154330").sub_agent_models, { model: "luna", patterns: ["*luna*"] }];
     expect(sessionEvidence(events, overlapping).cost).toEqual({ credits: 3.180764, model_credits: 0.652539, tokens: [12, 56302, 19159, 506, null] });
+  });
+
+  it("replaces dynamically bound sub-agent declarations in sessionEvidence only when backed by protected proxy subagent_selection records", () => {
+    const baseEvents = fixtureSession("39508154330");
+    const dynamicDeclaration = [{ name: "haiku-whoami", model: "router/economy" }];
+    // Without protected proxy subagent_selection evidence, the sub-agent's claude-haiku-4.5 call
+    // appears as a deviated primary request.
+    expect(sessionEvidence(baseEvents, dynamicDeclaration).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+
+    // An uncorroborated agent/model-resolution.json record or agent-writable firewall-audit-logs
+    // record must not alter history-push attribution.
+    const untrustedResolution = {
+      type: "model.resolution",
+      data: { engine: "copilot", role: "haiku-whoami", configured_model: "router/economy", resolved_model: "claude-haiku-4.5", provider: "copilot", status: "resolved", cause: null, selection_source: "router" },
+      provenance: { component: "model_resolution", phase: "agent", path: "agent/model-resolution.json", index: 0 },
+    };
+    const untrustedFirewallSelection = {
+      type: "firewall.model_routing",
+      data: { stage: "subagent_selection", role: "haiku-whoami", provider: "copilot", wireModel: "claude-haiku-4.5", effort: "medium", selectionSource: "router" },
+      provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl", index: 99 },
+    };
+    expect(sessionEvidence([...baseEvents, untrustedResolution, untrustedFirewallSelection], dynamicDeclaration).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+
+    // A protected proxy-written subagent_selection replaces the compile-time pattern so the
+    // distinct-model sub-agent traffic attributes cleanly without reporting an actualPair deviation.
+    const protectedFirewallSelection = {
+      type: "firewall.model_routing",
+      data: { stage: "subagent_selection", role: "haiku-whoami", provider: "copilot", wireModel: "claude-haiku-4.5", effort: "medium", selectionSource: "router" },
+      provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl", index: 99 },
+    };
+    expect(sessionEvidence([...baseEvents, protectedFirewallSelection], dynamicDeclaration).actualPair).toBeUndefined();
+    const missingProvider = baseEvents.map(event =>
+      event.type === "firewall.model_routing" && event.data.stage === "request" && event.data.requestedModel === "claude-haiku-4.5" ? { ...event, data: { ...event.data, provider: undefined } } : event
+    );
+    expect(sessionEvidence([...missingProvider, protectedFirewallSelection], dynamicDeclaration).actualPair).toBeUndefined();
+    const incomplete = {
+      type: "session.collection_warning",
+      data: { path: protectedFirewallSelection.provenance.path, code: "invalid_jsonl" },
+      provenance: { component: "collector", phase: "conclusion" },
+    };
+    expect(sessionEvidence([...baseEvents, protectedFirewallSelection, incomplete], dynamicDeclaration).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+
+    // Provider mismatch does not excuse a request made on a different provider.
+    const wrongProviderSelection = {
+      ...protectedFirewallSelection,
+      data: { ...protectedFirewallSelection.data, provider: "anthropic" },
+    };
+    expect(sessionEvidence([...baseEvents, wrongProviderSelection], dynamicDeclaration).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
   });
 
   it("derives run 39147795806's pair and cost, counting only new input where its records' input includes the cache", () => {
@@ -355,16 +409,23 @@ describe("push_routing_history evidence", () => {
     expect(evidenceWithRoute({ outcome: "completed", routed: "deviated", requestedModel: "sub-model" })).toEqual({ credits: null, model_credits: null, tokens: [100, 0, 0, 20, null] });
   });
 
-  it("keeps total spend but not selected-pair costs when a priced request has ambiguous or fallback routing", () => {
+  it("keeps total spend but not selected-pair costs when a priced request has ambiguous or fallback routing, while accepting echoed model-name formatting", () => {
     const firewall = (type, data) => ({ type, data, provenance: { component: "firewall", phase: "agent" } });
-    const selected = { stage: "request", routed: "as_selected", provider: "copilot", requestedModel: "model-a" };
+    const selected = { stage: "request", routed: "as_selected", provider: "anthropic", requestedModel: "claude-haiku-5.5" };
     const route = (requestId, data = {}) => firewall("firewall.model_routing", { ...selected, requestId, ...data });
-    const usage = requestId => firewall("firewall.token_usage", { requestId, provider: "copilot", model: "model-a", aic: 1, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 } });
+    const usage = (requestId, data = {}) =>
+      firewall("firewall.token_usage", { requestId, provider: "anthropic", model: "claude-haiku-5-5", aic: 1, usage: { inputTokens: 100, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, outputTokens: 20 }, ...data });
     const events = [route("clean"), usage("clean"), usage("uncertain")];
     const cost = (...routes) => sessionEvidence([...events, ...routes]).cost;
     const unknownSelected = { credits: 2, model_credits: null, tokens: null };
+    expect(cost(route("uncertain"))).toEqual({ credits: 2, model_credits: 2, tokens: [200, 0, 0, 40, null] });
+    expect(cost()).toEqual(unknownSelected);
+    expect(sessionEvidence([route("clean"), usage("clean"), usage(undefined, { modelFallback: {} })]).cost).toEqual(unknownSelected);
     expect(cost(route("uncertain"), route("uncertain", { requestedEffort: "low" }))).toEqual(unknownSelected);
-    expect(cost(route("uncertain", { model_fallback: { model: "model-b" } }))).toEqual(unknownSelected);
+    expect(cost(route("uncertain", { model_fallback: { model: "claude-haiku-4.5" } }))).toEqual(unknownSelected);
+    expect(cost(route("uncertain", { modelFallback: { model: "claude-haiku-4.5" } }))).toEqual(unknownSelected);
+    expect(sessionEvidence([route("clean"), usage("clean", { modelFallback: { model: "claude-haiku-4.5" } })]).cost).toEqual({ credits: 1, model_credits: null, tokens: null });
+    expect(sessionEvidence([route("clean"), usage("clean", { provider: "openai" })]).cost).toEqual({ credits: 1, model_credits: null, tokens: null });
   });
 });
 
@@ -1799,6 +1860,285 @@ describe("push_routing_history saves", () => {
     expect(finalState).toMatchObject({ last_run: 55, reconciled_through: 55, unresolved_runs: [], unexplained: 2 });
     expect(finalState.unresolved_run_ids).toBeUndefined();
   });
+
+  const PR_EXEC_SHA = "a".repeat(40);
+  const PR_BLOB_SHA = "b".repeat(40);
+  const PR_CHANGED_BLOB_SHA = "c".repeat(40);
+  const PR_PAYLOAD = {
+    repository: { id: 10, default_branch: "main" },
+    sender: { login: "alice", type: "User" },
+    pull_request: { base: { ref: "main" }, head: { repo: { id: 10 } }, user: { login: "alice", type: "User" } },
+  };
+  const prContext = number => ({
+    repo: { owner: "octo", repo: "demo" },
+    runId: 9000 + number,
+    runNumber: number,
+    eventName: "pull_request",
+    sha: PR_EXEC_SHA,
+    actor: "alice",
+    payload: PR_PAYLOAD,
+  });
+  const prEnv = (session, extra = {}) => ({
+    GH_AW_ROUTING_WORKFLOW: "triage",
+    GH_AW_ROUTING_GENERATION: GENERATION,
+    GH_AW_ROUTING_MODE: "observe",
+    GH_AW_ROUTING_ENGINE: "copilot",
+    GH_AW_ROUTING_GOAL: "cost",
+    GH_AW_ROUTING_LEVEL: "",
+    GH_AW_ROUTING_SESSION_FILE: session,
+    GH_AW_ROUTING_EXPLORE_ALLOWED: "false",
+    GH_AW_ROUTING_EXPLORE_REASON: "observe",
+    GH_AW_ROUTING_PR_TRUSTED: "true",
+    GITHUB_EVENT_NAME: "pull_request",
+    GITHUB_RUN_ATTEMPT: "1",
+    GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/pull/7/merge",
+    GITHUB_WORKFLOW_SHA: PR_EXEC_SHA,
+    GITHUB_ACTOR: "alice",
+    GH_TOKEN: "test-token",
+    GITHUB_SERVER_URL: "https://github.com",
+    ...extra,
+  });
+  const makePrLockClient = (remote, execBlob = PR_BLOB_SHA, defaultBlob = PR_BLOB_SHA, overrides = {}) => {
+    const gh = fakeGitHub(remote, overrides);
+    gh.rest.repos.getContent = async ({ path: filePath, ref }) => {
+      gh.calls.contents.push({ path: filePath, ref });
+      if (filePath === ".github/workflows/triage.lock.yml") {
+        if (ref === PR_EXEC_SHA) return { data: { type: "file", sha: execBlob } };
+        if (ref === "refs/heads/main") return { data: { type: "file", sha: typeof defaultBlob === "function" ? defaultBlob() : defaultBlob } };
+      }
+      throw Object.assign(new Error("Not Found"), { status: 404 });
+    };
+    return gh;
+  };
+  const savePR = (remote, number, label, { github = makePrLockClient(remote), env: extraEnv = {}, push = signedPush(remote) } = {}) =>
+    main({
+      github,
+      context: prContext(number),
+      env: prEnv(sessionFile(`pr-${number}-${label}`, "success"), extraEnv),
+      workspaceDir: fs.mkdtempSync(path.join(root, `pr-${number}-${label}-`)),
+      remoteUrl: remote,
+      pushSignedCommitsFn: push,
+      execGetExecOutput: lsRemote,
+      sleepFn: async () => {},
+    });
+
+  it("verifies pull_request trust before download, enforces prepare trust in save, and reconciles pull_request runs without false unsaved strikes", async () => {
+    // 1. Pre-download verifyTrustMain rejects denied/missing prepare trust without API calls, rejects mid-run lockfile changes, and accepts matching lockfiles.
+    const noApiGh = { rest: { repos: { getContent: vi.fn() } } };
+    await verifyTrustMain({ github: noApiGh, context: prContext(1), env: prEnv("", { GH_AW_ROUTING_PR_TRUSTED: "false" }) });
+    expect(global.core.setOutput).toHaveBeenLastCalledWith("verified", "false");
+    await verifyTrustMain({ github: noApiGh, context: prContext(1), env: prEnv("", { GH_AW_ROUTING_PR_TRUSTED: "" }) });
+    expect(global.core.setOutput).toHaveBeenLastCalledWith("verified", "false");
+    expect(noApiGh.rest.repos.getContent).not.toHaveBeenCalled();
+
+    const remote = bareRemote();
+    await verifyTrustMain({ github: makePrLockClient(remote, PR_BLOB_SHA, PR_CHANGED_BLOB_SHA), context: prContext(1), env: prEnv("") });
+    expect(global.core.setOutput).toHaveBeenLastCalledWith("verified", "false");
+    await verifyTrustMain({ github: makePrLockClient(remote), context: prContext(1), env: prEnv("") });
+    expect(global.core.setOutput).toHaveBeenLastCalledWith("verified", "true");
+
+    // 2. Trusted observe-mode PR records its outcome even though explore_allowed is false.
+    await savePR(remote, 50, "ok");
+    expect(remoteRuns(remote).map(({ number, outcome, counted }) => ({ number, outcome, counted }))).toEqual([{ number: 50, outcome: "success", counted: true }]);
+
+    // 3. Mid-run lockfile mismatch, denied/omitted prepare trust, default-branch switch, or mid-backoff
+    //    lockfile update during push retry all exit cleanly without writing or resetting generations.
+    const newGen = `${"e".repeat(64)}:${"f".repeat(64)}`;
+    for (const [label, github, env] of [
+      ["mismatch", makePrLockClient(remote, PR_BLOB_SHA, PR_CHANGED_BLOB_SHA), { GH_AW_ROUTING_GENERATION: newGen }],
+      ["denied", makePrLockClient(remote), { GH_AW_ROUTING_PR_TRUSTED: "false", GH_AW_ROUTING_GENERATION: newGen }],
+      ["omitted", makePrLockClient(remote), { GH_AW_ROUTING_PR_TRUSTED: "", GH_AW_ROUTING_GENERATION: newGen }],
+    ]) {
+      await savePR(remote, 51, label, { github, env });
+    }
+    const switchedGh = makePrLockClient(remote);
+    switchedGh.rest.repos.get = async () => ({ data: { default_branch: "stable" } });
+    await verifyTrustMain({ github: switchedGh, context: prContext(51), env: prEnv("") });
+    expect(global.core.setOutput).toHaveBeenLastCalledWith("verified", "false");
+
+    let liveDefaultBlob = PR_BLOB_SHA;
+    const innerPush = signedPush(remote);
+    let pushCalls = 0;
+    await savePR(remote, 51, "retry", {
+      github: makePrLockClient(remote, PR_BLOB_SHA, () => liveDefaultBlob),
+      env: { GH_AW_ROUTING_GENERATION: newGen },
+      push: async pushOpts => {
+        pushCalls += 1;
+        if (pushCalls === 1) {
+          // Simulate default-branch lockfile update arriving during push retry backoff.
+          liveDefaultBlob = PR_CHANGED_BLOB_SHA;
+          throw new Error("ERR_API: transient push failure");
+        }
+        return innerPush(pushOpts);
+      },
+    });
+    expect(pushCalls).toBe(1);
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+    expect(remoteState(remote).generation).toEqual({ hash: GENERATION, since_run: 50 });
+    expect(remoteRuns(remote).map(line => line.number)).toEqual([50]);
+
+    // 4. Reconciliation excludes fork/bot/non-default-base PRs from job lookups, treats skipped
+    //    push_routing_history on pull_request runs as settled, and still charges real writer failures.
+    const sameRepo = { repository: { id: 10, full_name: "octo/demo" }, head_repository: { id: 10, full_name: "octo/demo" }, actor: { login: "alice", type: "User" } };
+    const forkRepo = { repository: { id: 10, full_name: "octo/demo" }, head_repository: { id: 99, full_name: "forker/demo" }, actor: { login: "bob", type: "User" } };
+    const agent = { name: "agent", conclusion: "failure", started_at: "2026-11-24T09:00:00Z" };
+    const writer = conclusion => ({ name: "push_routing_history", conclusion, started_at: conclusion === "skipped" ? null : "2026-11-24T09:10:00Z" });
+    const recGh = makePrLockClient(remote, PR_BLOB_SHA, PR_BLOB_SHA, {
+      runs: [
+        // #57: same-repo PR with empty pull_requests and failed agent, but skipped writer (e.g. edited lockfile) -> settled.
+        paginationRun(57, { event: "pull_request", head_branch: "edit-lock", conclusion: "failure", ...sameRepo, pull_requests: [] }),
+        // #56: same-repo PR whose writer failed -> charged as unsaved.
+        paginationRun(56, { event: "pull_request", head_branch: "code-change", conclusion: "failure", ...sameRepo, pull_requests: [{ base: { ref: "main" } }] }),
+        // #55: non-default-base PR -> excluded from run-list metadata (0 job lookups).
+        paginationRun(55, { event: "pull_request", head_branch: "backport", conclusion: "failure", ...sameRepo, pull_requests: [{ base: { ref: "release" } }] }),
+        // #54: non-[bot] Bot-type PR (e.g. Copilot) -> excluded from run-list metadata (0 job lookups).
+        paginationRun(54, { event: "pull_request", head_branch: "copilot/fix", conclusion: "failure", ...sameRepo, actor: { login: "Copilot", type: "Bot" } }),
+        // #53: Dependabot PR -> excluded from run-list metadata (0 job lookups).
+        paginationRun(53, { event: "pull_request", head_branch: "dependabot/npm", conclusion: "failure", ...sameRepo, actor: { login: "dependabot[bot]" } }),
+        // #52: fork PR -> excluded from run-list metadata (0 job lookups).
+        paginationRun(52, { event: "pull_request", head_branch: "fork-branch", conclusion: "failure", ...forkRepo }),
+        // #51: uncharged PR with no agent_ran and empty pull_requests -> does not advance window.
+        paginationRun(51, { event: "pull_request", head_branch: "old-pr", conclusion: "success", ...sameRepo, pull_requests: [] }),
+        paginationRun(50, { event: "pull_request", head_branch: "feat", conclusion: "success", ...sameRepo }),
+      ],
+      jobs: {
+        9057: [agent, writer("skipped")],
+        9056: [agent, writer("failure")],
+      },
+    });
+    await savePR(remote, 58, "reconcile", { github: recGh });
+    expect(recGh.calls.jobs).toEqual([9056, 9057]);
+    expect(remoteRuns(remote).map(({ number, note }) => ({ number, note }))).toEqual([
+      { number: 50, note: null },
+      { number: 56, note: "unsaved" },
+      { number: 58, note: null },
+    ]);
+    expect(remoteState(remote)).toMatchObject({ reconciled_through: 58, unresolved_runs: [], unexplained: 1 });
+    expect(remoteState(remote).unexplained_window.runs).not.toContain(51);
+  });
+
+  it("does not initialize pull_request history if the lockfile changes after entering the writer", async () => {
+    const remote = bareRemote();
+    const defaultBlob = vi.fn().mockReturnValueOnce(PR_BLOB_SHA).mockReturnValue(PR_CHANGED_BLOB_SHA);
+    const github = makePrLockClient(remote, PR_BLOB_SHA, defaultBlob);
+    const createCommit = vi.spyOn(github.rest.git, "createCommit");
+    const createRef = vi.spyOn(github.rest.git, "createRef");
+
+    await savePR(remote, 1, "changed-before-init", { github });
+
+    expect(createCommit).not.toHaveBeenCalled();
+    expect(createRef).not.toHaveBeenCalled();
+    expect(remoteHead(remote)).toBe("");
+  });
+
+  it("does not make the first pull_request push if the lockfile changes after entering the writer", async () => {
+    const remote = bareRemote();
+    await savePR(remote, 50, "ok");
+    const head = remoteHead(remote);
+    const defaultBlob = vi.fn().mockReturnValueOnce(PR_BLOB_SHA).mockReturnValue(PR_CHANGED_BLOB_SHA);
+    const push = vi.fn(signedPush(remote));
+
+    await savePR(remote, 51, "changed-before-push", {
+      github: makePrLockClient(remote, PR_BLOB_SHA, defaultBlob),
+      push,
+    });
+
+    expect(push).not.toHaveBeenCalled();
+    expect(remoteHead(remote)).toBe(head);
+    expect(global.core.setFailed).not.toHaveBeenCalled();
+  });
+
+  it("soft-fails pull_request history writes on read-only GITHUB_TOKEN errors without masking other 403s or non-PR failures", async () => {
+    const restReadOnly = Object.assign(new Error("Resource not accessible by integration"), { status: 403 });
+    const graphqlReadOnly = Object.assign(new Error("Request failed"), { errors: [{ type: "FORBIDDEN", message: "Resource not accessible by integration" }] });
+    const wrappedGraphqlReadOnly = new Error("ERR_API: pushSignedCommits: signed commit push failed: Resource not accessible by integration", { cause: graphqlReadOnly });
+    const rateLimit403 = Object.assign(new Error("API rate limit exceeded"), { status: 403 });
+    const branchProtection403 = Object.assign(new Error("Protected branch update failed"), { status: 403 });
+    const rulesetForbidden = Object.assign(new Error("Repository rule violations found"), { errors: [{ type: "FORBIDDEN", message: "Repository rule violations found" }] });
+    const server502 = Object.assign(new Error("Resource not accessible by integration"), { status: 502 });
+
+    expect(isReadOnlyTokenWriteError(restReadOnly)).toBe(true);
+    expect(isReadOnlyTokenWriteError(graphqlReadOnly)).toBe(true);
+    expect(isReadOnlyTokenWriteError(wrappedGraphqlReadOnly)).toBe(true);
+    expect(isReadOnlyTokenWriteError(rateLimit403)).toBe(false);
+    expect(isReadOnlyTokenWriteError(branchProtection403)).toBe(false);
+    expect(isReadOnlyTokenWriteError(rulesetForbidden)).toBe(false);
+    expect(isReadOnlyTokenWriteError(server502)).toBe(false);
+
+    // 1. Read-only 403 while creating the history branch in checkoutHistoryBranch exits cleanly with a warning.
+    {
+      const emptyRemote = bareRemote();
+      const gh = makePrLockClient(emptyRemote);
+      gh.rest.git.createCommit = async () => {
+        throw restReadOnly;
+      };
+      await savePR(emptyRemote, 1, "ro-init", { github: gh });
+      expect(global.core.warning).toHaveBeenCalledWith(expect.stringMatching(/GITHUB_TOKEN lacks write permission/));
+      expect(global.core.setFailed).not.toHaveBeenCalled();
+      expect(remoteHead(emptyRemote)).toBe("");
+    }
+
+    // 2. Read-only GraphQL FORBIDDEN (wrapped in cause) during pushSignedCommits exits cleanly with zero retries and no misleading log.
+    {
+      const remote = bareRemote();
+      await save(remote, 1, "success");
+      global.core.info.mockClear();
+      global.core.warning.mockClear();
+      global.core.setFailed.mockClear();
+      let pushCalls = 0;
+      await savePR(remote, 2, "ro-push", {
+        push: async () => {
+          pushCalls += 1;
+          throw wrappedGraphqlReadOnly;
+        },
+      });
+      expect(pushCalls).toBe(1);
+      expect(global.core.warning).toHaveBeenCalledWith(expect.stringMatching(/GITHUB_TOKEN lacks write permission/));
+      expect(global.core.setFailed).not.toHaveBeenCalled();
+      expect(global.core.info).not.toHaveBeenCalledWith(expect.stringMatching(/already in the routing history/));
+      expect(remoteRuns(remote).map(line => line.number)).toEqual([1]);
+    }
+
+    // 3. Rate-limit 403 and branch-protection 403 on pull_request still fail normally.
+    for (const [label, err] of [
+      ["rate-limit", rateLimit403],
+      ["branch-protection", branchProtection403],
+    ]) {
+      const remote = bareRemote();
+      await save(remote, 1, "success");
+      global.core.setFailed.mockClear();
+      let pushCalls = 0;
+      await savePR(remote, 2, label, {
+        push: async () => {
+          pushCalls += 1;
+          throw err;
+        },
+      });
+      expect(pushCalls).toBeGreaterThan(1);
+      expect(global.core.setFailed).toHaveBeenCalled();
+    }
+
+    // 4. Read-only 403 on a non-pull_request run still fails hard (both on branch creation and on push).
+    {
+      const emptyRemote = bareRemote();
+      const gh = fakeGitHub(emptyRemote);
+      gh.rest.git.createCommit = async () => {
+        throw restReadOnly;
+      };
+      await expect(save(emptyRemote, 1, "success", { github: gh })).rejects.toThrow(/Resource not accessible by integration/);
+    }
+    {
+      const remote = bareRemote();
+      await save(remote, 1, "success");
+      global.core.setFailed.mockClear();
+      await save(remote, 2, "success", {
+        push: async () => {
+          throw restReadOnly;
+        },
+      });
+      expect(global.core.setFailed).toHaveBeenCalled();
+    }
+  });
 });
 
 describe("routing history under concurrent writers", () => {
@@ -1990,6 +2330,8 @@ describe("routing history writer parity between full agent artifact and fallback
       return remoteRuns(remote);
     };
 
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-25T10:00:00Z"));
     const fullRows = await runWriter(fullSessionPath);
     const fallbackRows = await runWriter(fallbackSessionPath);
     expect(fullRows).toHaveLength(1);
@@ -2156,8 +2498,19 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(overlappingSummary(events, [{ ...request, data: { ...request.data, requestedEffort: "low" } }])).toContain("actual: unknown");
     expect(overlappingSummary([selection, { ...request, data: { ...request.data, status: 400, errorSource: "awf" } }, usage, receipt, verdict])).toContain("actual: unknown");
     expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, status: 429 } }])).toContain("actual: unknown");
-    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, model: "model-b", status: 200 } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, model: "model-b", status: 200 } }])).toContain("actual: `github-copilot/model-a@high`");
+    expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, modelFallback: { model: "model-b", reason: "model_not_supported" }, status: 200 } }])).toContain("actual: unknown");
+    expect(overlappingSummary([selection, { ...request, data: { ...request.data, modelFallback: { model: "model-b", reason: "model_not_supported" } } }, usage, receipt, verdict])).toContain("actual: unknown");
     expect(overlappingSummary(events, [{ ...usage, data: { ...usage.data, provider: "anthropic", status: 200 } }])).toContain("actual: unknown");
+
+    const secondRequest = { ...request, data: { ...request.data, requestId: "r2" } };
+    const secondUsage = { ...usage, data: { ...usage.data, requestId: "r2" } };
+    expect(overlappingSummary(events, [secondRequest, secondUsage])).toContain("actual: `github-copilot/model-a@high`");
+    expect(overlappingSummary(events, [{ ...secondRequest, data: { ...secondRequest.data, modelFallback: {} } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [secondRequest, { ...secondRequest, data: { ...secondRequest.data, modelFallback: {} } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [{ ...secondUsage, data: { ...secondUsage.data, requestId: undefined, modelFallback: {} } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [secondRequest, { ...secondUsage, data: { ...secondUsage.data, modelFallback: {} } }])).toContain("actual: unknown");
+    expect(overlappingSummary(events, [secondRequest, { ...secondUsage, data: { ...secondUsage.data, provider: "anthropic" } }])).toContain("actual: unknown");
 
     // Rejects spoofed receipt from agent-writable sandbox/firewall-audit-logs and displays actual pair & bill on pair_mismatch with empty costs.
     const mismatchEvents = [
@@ -2897,5 +3250,182 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
         scope,
       })
     ).toEqual(["unexplained dropped to 1 (unexplained-run pause cleared; exploration still requires verified save coverage)"]);
+  });
+
+  it("prepares and patches host AWF config, then records fixture evidence under pi/cost/shared", async () => {
+    const { main: prepareMain } = req("./prepare_routing_history.cjs");
+    const { patchAWFRoutingSummary } = req("./patch_awf_routing_summary.cjs");
+    const remote = bareRemote();
+    seedHistory(
+      remote,
+      {
+        ...emptyState("triage"),
+        generation: { hash: GENERATION, since_run: 1 },
+        last_run: 1,
+        reconciled_through: 1,
+        unresolved_runs: [],
+        scopes: {
+          "pi/cost/shared": {
+            incumbent: PAIR,
+            seq: 1,
+            pairs: {
+              [PAIR]: {
+                history: [[1, "2026-11-27T09:00:00Z", true, 10, 10, [100, 900, 0, 50, null]]],
+                credits: 10,
+                model_credits: 10,
+                bills: 1,
+                tests: 0,
+                seen: "2026-11-27T09:00:00Z",
+                summary: { runs: 1, rate: 0.75, hopeful: 0.9, last_ok: true },
+              },
+            },
+          },
+        },
+      },
+      [
+        {
+          run: "9001",
+          number: 1,
+          attempt: 1,
+          at: "2026-11-27T09:00:00Z",
+          generation: GENERATION,
+          scope: "pi/cost/shared",
+          mode: "live",
+          role: "ordinary",
+          pair: PAIR,
+          outcome: "success",
+          credits: 10,
+          counted: true,
+          unexplained: false,
+          note: null,
+        },
+      ]
+    );
+
+    summaryDir = fs.mkdtempSync(path.join(os.userInfo().homedir, "routing-history-summary-"));
+    const summaryFile = path.join(summaryDir, "awf-routing-learning-summary.json");
+    const awfConfigPath = path.join(root, "awf-config.json");
+    const outputs = {};
+    global.core.setOutput = vi.fn((k, v) => {
+      outputs[k] = v;
+    });
+    global.core.exportVariable = vi.fn();
+
+    const prepGitHub = {
+      rest: {
+        repos: {
+          getContent: async ({ path: filePath }) => ({
+            data: { sha: "abc123", encoding: "base64", content: Buffer.from(remoteFile(remote, filePath), "utf8").toString("base64") },
+          }),
+        },
+        actions: {
+          listWorkflowRuns: async () => ({
+            data: {
+              total_count: 2,
+              workflow_runs: [paginationRun(2, { status: "in_progress", conclusion: null, created_at: "2026-11-27T09:59:00Z" }), paginationRun(1, { created_at: "2026-11-27T09:00:00Z" })],
+            },
+          }),
+        },
+      },
+    };
+
+    await prepareMain({
+      github: prepGitHub,
+      context: { repo: { owner: "octo", repo: "demo" }, runId: 9002, runNumber: 2, payload: { repository: { default_branch: "main" } } },
+      env: {
+        GH_AW_ROUTING_WORKFLOW: "triage",
+        GH_AW_ROUTING_GENERATION: GENERATION,
+        GH_AW_ROUTING_MODE: "live",
+        GH_AW_ROUTING_ENGINE: "pi",
+        GH_AW_ROUTING_GOAL: "cost",
+        GH_AW_ROUTING_LEVEL: "balanced",
+        GH_AW_ROUTING_CONCURRENCY_MODE: "queued",
+        GH_AW_ROUTING_MAX_RUN_TIME_MINUTES: "120",
+        GH_AW_ROUTING_SUMMARY_FILE: summaryFile,
+        GITHUB_RUN_ATTEMPT: "1",
+        GITHUB_WORKFLOW_REF: "octo/demo/.github/workflows/triage.lock.yml@refs/heads/main",
+      },
+      now: () => new Date("2026-11-27T10:00:00Z"),
+    });
+
+    expect(outputs.routing_learning_explore_allowed).toBe("true");
+    expect(outputs.routing_learning_summary_file).toBe(summaryFile);
+
+    fs.writeFileSync(awfConfigPath, JSON.stringify({ apiProxy: { routing: { adaptiveSummaryFile: "/stale" } } }));
+    expect(patchAWFRoutingSummary(awfConfigPath, outputs.routing_learning_summary_file)).toBe(true);
+    const patchedSummaryPath = JSON.parse(fs.readFileSync(awfConfigPath, "utf8")).apiProxy.routing.adaptiveSummaryFile;
+    expect(patchedSummaryPath).toBe(outputs.routing_learning_summary_file);
+
+    // Read the summary back through the patched host AWF config, then collect raw firewall and
+    // judge artifacts through unified_session.cjs as conclusion does on a live Pi challenger test.
+    const summary = JSON.parse(fs.readFileSync(patchedSummaryPath, "utf8"));
+    expect(summary).toMatchObject({ v: 2, workflow: "triage", generation: GENERATION, mode: "live", scope: "pi/cost/shared", incumbent: PAIR });
+    expect(summary.explore).toMatchObject({ allowed: true, reason: "clear" });
+
+    const CHALLENGER = "github-copilot/model-b@high";
+    const runDir = fs.mkdtempSync(path.join(root, "pi-live-run-"));
+    const proxyDir = path.join(runDir, "sandbox/firewall/logs/api-proxy-logs");
+    fs.mkdirSync(proxyDir, { recursive: true });
+    fs.mkdirSync(path.join(runDir, "evals"), { recursive: true });
+    fs.writeFileSync(path.join(runDir, "aw_info.json"), JSON.stringify({ engine_id: "pi", run_id: "9002", run_attempt: "1" }));
+    fs.writeFileSync(path.join(runDir, "agent_output.json"), JSON.stringify({ items: [{ type: "add_comment" }], errors: [] }));
+    fs.writeFileSync(
+      path.join(proxyDir, "model-routing.jsonl"),
+      [
+        { event: "model_routing", stage: "selection", selected_provider: "copilot", wire_model: "model-b", selected_effort: "high", endpoint: "/responses" },
+        { event: "model_routing", stage: "request", request_id: "r1", provider: "copilot", routed: "as_selected", requested_model: "model-b", requested_effort: "high", outcome: "completed", status: 200 },
+      ]
+        .map(e => `${JSON.stringify(e)}\n`)
+        .join("")
+    );
+    fs.writeFileSync(
+      path.join(proxyDir, "token-usage.jsonl"),
+      `${JSON.stringify({ event: "token_usage", request_id: "r1", provider: "copilot", model: "model-b", status: 200, input_tokens: 120, cache_read_tokens: 800, cache_write_tokens: 0, output_tokens: 60, ai_credits_this_response: 3 })}\n`
+    );
+    fs.writeFileSync(
+      path.join(proxyDir, "adaptive-selection.jsonl"),
+      `${JSON.stringify({
+        event: "adaptive_selection",
+        v: 2,
+        workflow: summary.workflow,
+        run: { id: "9002", attempt: 1 },
+        generation: summary.generation,
+        mode: summary.mode,
+        scope: summary.scope,
+        role: "test",
+        explore_allowed: summary.explore.allowed,
+        selected: CHALLENGER,
+        ordinary: PAIR,
+        would: null,
+        incumbent: { before: summary.incumbent, after: summary.incumbent },
+        concurrency: { turn: summary.explore.turn, in_flight: summary.explore.in_flight, capacity: 1 },
+        reason: "challenger_hopeful_clears_need",
+      })}\n`
+    );
+    fs.writeFileSync(path.join(runDir, "evals/evals.jsonl"), `${JSON.stringify({ id: "routing_quality", answer: "YES", runid: "9002" })}\n`);
+
+    const session = path.join(runDir, "usage/aw_session.jsonl");
+    writeUnifiedSession({
+      rootDir: runDir,
+      outputPath: session,
+      warn: () => {},
+      dailyAIC: {},
+      admission: {},
+      jobDurations: {},
+      jobResults: JSON.stringify({ activation: { result: "success" }, agent: { result: "success" } }),
+      routingObservation: true,
+    });
+
+    await save(remote, 2, "success", { engine: "pi", mode: "live", exploreAllowed: true, session });
+
+    const state = JSON.parse(remoteFile(remote, "state.json"));
+    expect(state.v).toBe(3);
+    expect(Object.keys(state.scopes)).toEqual(["pi/cost/shared"]);
+    expect(state.scopes["pi/cost/shared"].incumbent).toBe(PAIR);
+    expect(state.scopes["pi/cost/shared"].pairs[CHALLENGER]).toMatchObject({ tests: 1, credits: 3, summary: { runs: 1, last_ok: true } });
+    const runLines = remoteFile(remote, "runs.jsonl")
+      .split("\n")
+      .map(line => JSON.parse(line));
+    expect(runLines.at(-1)).toMatchObject({ scope: "pi/cost/shared", mode: "live", role: "test", pair: CHALLENGER, outcome: "success", credits: 3, counted: true, quality: "YES", unexplained: false });
   });
 });

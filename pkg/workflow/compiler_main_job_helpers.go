@@ -297,6 +297,9 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 		// while preserving empty output on a prepare failure so push_routing_history fails closed.
 		outputs["routing_learning_explore_allowed"] = "${{ steps." + prepareRoutingHistoryStepID + ".outcome == 'skipped' && 'false' || steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_allowed }}"
 		outputs["routing_learning_explore_reason"] = "${{ steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_reason }}"
+		if c.shouldVerifyPullRequestRoutingTrust(data) {
+			outputs["routing_learning_trusted"] = "${{ steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_trusted }}"
+		}
 	}
 	return outputs
 }

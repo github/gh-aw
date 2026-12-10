@@ -657,7 +657,7 @@ it.skipIf(!gopls && !requiredLanguages.has("go"))(
       }
     } finally {
       fs.rmSync(workspace, { force: true, recursive: true });
-      fs.rmSync(scratch, { force: true, recursive: true });
+      fs.rmSync(scratch, { force: true, recursive: true, maxRetries: 10, retryDelay: 100 });
     }
   },
   90000

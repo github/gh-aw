@@ -12,7 +12,7 @@ const catalog = require("../.github/ci/suite-catalog.json");
 
 const workflow = fs.readFileSync(path.join(__dirname, "../.github/workflows/cgo.yml"), "utf8");
 const jobs = Object.fromEntries([...workflow.split("\njobs:\n")[1].matchAll(/^  ([\w-]+):\n([\s\S]*?)(?=^  [\w-]+:\n|$(?![\s\S]))/gm)].map(match => [match[1], match[2]]));
-const infrastructure = ["checkout-cache", "front-door-decision", "summarize-timing", "test-pageindex-workflow"];
+const infrastructure = ["checkout-cache", "front-door-decision", "summarize-timing", "test-pageindex-workflow", "langgraph-smoke"];
 const decision = jobs["front-door-decision"];
 const decisionSteps = decision.split(/^    - name: /m).slice(1);
 const validator = decisionSteps.find(step => step.startsWith("Validate suite outputs\n"));
@@ -132,6 +132,22 @@ test("PageIndex lock and source changes trigger an independent hash-locked insta
   assert.equal(condition(job), undefined);
   assert.doesNotMatch(job, /continue-on-error:/);
   assert.match(job, /^      run: make test-pageindex-workflow$/m);
+});
+
+test("LangGraph source and lock changes trigger an independent pinned-wheel smoke", () => {
+  const triggers = workflow.split("\njobs:\n")[0];
+  for (const event of ["push", "pull_request"]) {
+    const trigger = triggers.match(new RegExp(`^  ${event}:\\n((?: {4}.*\\n)+)`, "m"))[1];
+    assert.match(trigger, /^    - '\.github\/workflows\/requirements-langgraph\.txt'$/m);
+    assert.match(trigger, /^    - '\.github\/workflows\/shared\/langgraph\.md'$/m);
+  }
+  const job = jobs["langgraph-smoke"];
+  assert.deepEqual(dependencies(job), []);
+  assert.equal(condition(job), undefined);
+  assert.doesNotMatch(job, /continue-on-error:/);
+  assert.match(job, /^        python-version: "3\.12"$/m);
+  assert.match(job, /^        GH_AW_LANGGRAPH_REAL_SMOKE: "1"$/m);
+  assert.match(job, /^      run: go test \.\/pkg\/workflow -run '\^TestLangGraphPinnedPackageSmoke\$' -count=1 -timeout=10m$/m);
 });
 
 test("CGO unit tests use 12 disjoint shards with complete test-name coverage", () => {

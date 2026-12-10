@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 const req = require;
-const { checkRoutingSaveCoverage, epochSeconds, isDefaultBranchWorkflowRef, oldestCreatedSecond, runCreatedSecond, settledMinRunNumber, workflowRefTarget } = req("./routing_save_guard.cjs");
+const { checkRoutingSaveCoverage, epochSeconds, isBotAccount, isDefaultBranchWorkflowRef, isEligibleRun, oldestCreatedSecond, runCreatedSecond, settledMinRunNumber, verifyPullRequestTrust, workflowPathFromRef, workflowRefTarget } =
+  req("./routing_save_guard.cjs");
 
 const run = (run_number, overrides = {}) => ({ run_number, event: "push", head_branch: "main", status: "completed", conclusion: "success", ...overrides });
 const running = { status: "in_progress", conclusion: null };
@@ -111,5 +112,172 @@ describe("shared save-guard timestamp and workflow-ref helpers", () => {
     expect(isDefaultBranchWorkflowRef("octo/repo/.github/workflows/triage.lock.yml@refs/pull/7/merge", "main")).toBe(false);
     expect(isDefaultBranchWorkflowRef("octo/repo/.github/workflows/triage.lock.yml@refs/heads/main", "")).toBe(false);
     expect(isDefaultBranchWorkflowRef("", "main")).toBe(false);
+  });
+
+  it("ignores fork, bot, and non-default-base pull_request failures while flagging same-repo default-base pull_request failures", () => {
+    const sameRepo = { repository: { id: 1, full_name: "octo/repo" }, head_repository: { id: 1, full_name: "octo/repo" }, actor: { login: "alice", type: "User" } };
+    const fork = { repository: { id: 1, full_name: "octo/repo" }, head_repository: { id: 2, full_name: "forker/repo" }, actor: { login: "bob", type: "User" } };
+    const dependabot = { ...sameRepo, actor: { login: "dependabot[bot]" } };
+    const copilotBot = { ...sameRepo, actor: { login: "Copilot", type: "Bot" } };
+    const releaseBase = { ...sameRepo, pull_requests: [{ base: { ref: "release" } }] };
+    const ignoredRuns = [
+      run(14, { ...failure, event: "pull_request", head_branch: "fork-pr", ...fork }),
+      run(13, { ...failure, event: "pull_request", head_branch: "dependabot/npm", ...dependabot }),
+      run(12, { ...failure, event: "pull_request", head_branch: "copilot/fix", ...copilotBot }),
+      run(11, { ...failure, event: "pull_request", head_branch: "backport", ...releaseBase }),
+      run(10),
+    ];
+    expect(check(through(10), ignoredRuns)).toEqual(clear);
+    expect(check(through(10), [run(15, { ...failure, event: "pull_request", head_branch: "feat", ...sameRepo, pull_requests: [{ base: { ref: "main" } }] }), ...ignoredRuns])).toEqual({
+      ...clear,
+      hasUnsaved: true,
+    });
+    expect(check(through(10), [run(15, { ...failure, event: "pull_request", head_branch: "feat", ...sameRepo, pull_requests: [] }), ...ignoredRuns])).toEqual({
+      ...clear,
+      hasUnsaved: true,
+    });
+  });
+
+  it("classifies pull_request run-list metadata and verifies pull_request lockfile trust", async () => {
+    expect(isBotAccount({ login: "Copilot", type: "Bot" })).toBe(true);
+    expect(isBotAccount({ login: "Copilot", type: "bot" })).toBe(true);
+    expect(isBotAccount({ login: "dependabot[bot]" })).toBe(true);
+    expect(isBotAccount(null, "renovate[bot]")).toBe(true);
+    expect(isBotAccount({ login: "alice", type: "User" }, "alice")).toBe(false);
+
+    const sameRepo = { repository: { id: 10, full_name: "octo/repo" }, head_repository: { id: 10, full_name: "octo/repo" }, actor: { login: "alice", type: "User" } };
+    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo }, "main")).toBe(true);
+    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, pull_requests: [{ base: { ref: "main" } }] }, "main")).toBe(true);
+    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, pull_requests: [{ base: { ref: "release" } }] }, "main")).toBe(false);
+    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, actor: { login: "dependabot[bot]" } }, "main")).toBe(false);
+    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", ...sameRepo, actor: { login: "Copilot", type: "Bot" } }, "main")).toBe(false);
+    const botRerun = run(10, { event: "pull_request", head_branch: "feat", ...sameRepo, run_attempt: 2, first_attempt_conclusion: "failure", triggering_actor: { login: "Copilot", type: "Bot" } });
+    expect(isEligibleRun(botRerun, "main")).toBe(true);
+    const humanRerun = run(10, { ...botRerun, actor: { login: "Copilot", type: "Bot" }, triggering_actor: sameRepo.actor });
+    expect(isEligibleRun(humanRerun, "main")).toBe(false);
+    expect(check(through(9), [botRerun, run(9)])).toEqual({ ...clear, hasUnsaved: true });
+    expect(check(through(9), [humanRerun, run(9)])).toEqual(clear);
+    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", repository: { id: 10 }, head_repository: { id: 11 } }, "main")).toBe(false);
+    expect(isEligibleRun({ event: "pull_request", head_branch: "feat", repository: { id: 10 }, head_repository: null }, "main")).toBe(false);
+    expect(isEligibleRun({ event: "pull_request_review", head_branch: "feat", ...sameRepo }, "main")).toBe(false);
+    expect(isEligibleRun({ event: "pull_request_review_comment", head_branch: "feat", ...sameRepo }, "main")).toBe(false);
+
+    expect(workflowPathFromRef("octo/repo/.github/workflows/triage.lock.yml@refs/pull/7/merge", "octo", "repo")).toBe(".github/workflows/triage.lock.yml");
+    expect(workflowPathFromRef("other/repo/.github/workflows/triage.lock.yml@refs/pull/7/merge", "octo", "repo")).toBeNull();
+    expect(workflowPathFromRef("octo/repo/.github/workflows/../evil.yml@refs/pull/7/merge", "octo", "repo")).toBeNull();
+
+    const execSha = "a".repeat(40);
+    const blobSha = "b".repeat(40);
+    const otherBlobSha = "c".repeat(40);
+    const basePayload = {
+      repository: { id: 10, default_branch: "main" },
+      sender: { login: "alice", type: "User" },
+      pull_request: { base: { ref: "main" }, head: { repo: { id: 10 } }, user: { login: "alice", type: "User" } },
+    };
+    const makeClient = (execBlob, defaultBlob, liveDefaultBranch = "main") => ({
+      rest: {
+        repos: {
+          get: async () => ({ data: { default_branch: liveDefaultBranch } }),
+          getContent: async ({ ref }) => {
+            if (ref === execSha) return { data: { type: "file", sha: execBlob } };
+            if (ref === `refs/heads/${liveDefaultBranch}`) return { data: { type: "file", sha: defaultBlob } };
+            throw Object.assign(new Error("Not Found"), { status: 404 });
+          },
+        },
+      },
+    });
+    const makeReq = ({ payload = basePayload, attempt = "1", actor = "alice", githubClient }) => ({
+      githubClient,
+      ctx: { repo: { owner: "octo", repo: "repo" }, sha: execSha, actor, payload },
+      env: {
+        GITHUB_RUN_ATTEMPT: attempt,
+        GITHUB_WORKFLOW_REF: "octo/repo/.github/workflows/triage.lock.yml@refs/pull/7/merge",
+        GITHUB_WORKFLOW_SHA: execSha,
+        GITHUB_ACTOR: actor,
+      },
+    });
+
+    expect(await verifyPullRequestTrust(makeReq({ githubClient: makeClient(blobSha, blobSha) }))).toEqual({
+      trusted: true,
+      defaultBranch: "main",
+      workflowPath: ".github/workflows/triage.lock.yml",
+      blobSha,
+    });
+    // Live default-branch switch (main -> stable) rejects PR even when stale event payload still says main.
+    expect(await verifyPullRequestTrust(makeReq({ githubClient: makeClient(blobSha, blobSha, "stable") }))).toMatchObject({
+      trusted: false,
+      reason: "untrusted_pull_request",
+    });
+    expect(await verifyPullRequestTrust(makeReq({ githubClient: makeClient(blobSha, otherBlobSha) }))).toMatchObject({
+      trusted: false,
+      reason: "lockfile_mismatch",
+    });
+    expect(
+      await verifyPullRequestTrust(
+        makeReq({
+          githubClient: {
+            rest: {
+              repos: {
+                get: async () => ({ data: { default_branch: "main" } }),
+                getContent: async () => Promise.reject(new Error("502 Bad Gateway")),
+              },
+            },
+          },
+        })
+      )
+    ).toMatchObject({ trusted: false, reason: "lockfile_verification_failed" });
+    expect(
+      await verifyPullRequestTrust(
+        makeReq({
+          githubClient: { rest: { repos: { get: async () => Promise.reject(new Error("503 Unavailable")) } } },
+        })
+      )
+    ).toMatchObject({ trusted: false, reason: "lockfile_verification_failed" });
+    expect(await verifyPullRequestTrust(makeReq({ attempt: "2", githubClient: makeClient(blobSha, blobSha) }))).toMatchObject({
+      trusted: false,
+      reason: "rerun",
+    });
+    expect(
+      await verifyPullRequestTrust(
+        makeReq({
+          payload: { ...basePayload, pull_request: { ...basePayload.pull_request, head: { repo: { id: 99 } } } },
+          githubClient: makeClient(blobSha, blobSha),
+        })
+      )
+    ).toMatchObject({ trusted: false, reason: "untrusted_pull_request" });
+    // Rejects both [bot]-suffix logins without type and non-[bot] logins with type: "Bot" (sender or author).
+    expect(
+      await verifyPullRequestTrust(
+        makeReq({
+          payload: { ...basePayload, pull_request: { ...basePayload.pull_request, user: { login: "dependabot[bot]" } } },
+          githubClient: makeClient(blobSha, blobSha),
+        })
+      )
+    ).toMatchObject({ trusted: false, reason: "untrusted_pull_request" });
+    expect(
+      await verifyPullRequestTrust(
+        makeReq({
+          payload: { ...basePayload, pull_request: { ...basePayload.pull_request, user: { login: "Copilot", type: "Bot" } } },
+          githubClient: makeClient(blobSha, blobSha),
+        })
+      )
+    ).toMatchObject({ trusted: false, reason: "untrusted_pull_request" });
+    expect(
+      await verifyPullRequestTrust(
+        makeReq({
+          actor: "Copilot",
+          payload: { ...basePayload, sender: { login: "Copilot", type: "Bot" } },
+          githubClient: makeClient(blobSha, blobSha),
+        })
+      )
+    ).toMatchObject({ trusted: false, reason: "untrusted_pull_request" });
+    expect(
+      await verifyPullRequestTrust(
+        makeReq({
+          payload: { ...basePayload, pull_request: { ...basePayload.pull_request, base: { ref: "release" } } },
+          githubClient: makeClient(blobSha, blobSha),
+        })
+      )
+    ).toMatchObject({ trusted: false, reason: "untrusted_pull_request" });
   });
 });

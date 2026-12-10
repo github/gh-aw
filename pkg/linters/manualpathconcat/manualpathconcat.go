@@ -63,10 +63,7 @@ func analyzeBinaryExpr(pass *analysis.Pass, n ast.Node, generatedFiles filecheck
 		return
 	}
 	pos := pass.Fset.PositionFor(bin.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, linterName) {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, linterName) {
 		return
 	}
 	markChain(bin, reported)
@@ -118,10 +115,7 @@ func analyzeAssignStmt(pass *analysis.Pass, n ast.Node, generatedFiles filecheck
 		rightOverride = trimmed
 	}
 	pos := pass.Fset.PositionFor(assign.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, linterName) {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, linterName) {
 		return
 	}
 

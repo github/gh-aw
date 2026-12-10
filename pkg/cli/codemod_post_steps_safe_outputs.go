@@ -23,10 +23,13 @@ func getPostStepsSafeOutputsGuidedErrorCodemod() Codemod {
 		IntroducedIn: "1.5.0",
 		Guided:       true,
 		Apply: func(content string, frontmatter map[string]any) (string, bool, error) {
-			return applyPostStepsSafeOutputsCheck(content, frontmatter, "")
+			return applyPostStepsSafeOutputsCheck(content, frontmatter, "", false)
 		},
 		ApplyWithContext: func(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
-			return applyPostStepsSafeOutputsCheck(content, frontmatter, filePath)
+			return applyPostStepsSafeOutputsCheck(content, frontmatter, filePath, false)
+		},
+		ApplyWithContextAndOptions: func(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
+			return applyPostStepsSafeOutputsCheck(content, frontmatter, filePath, readOnly)
 		},
 	}
 }
@@ -34,8 +37,8 @@ func getPostStepsSafeOutputsGuidedErrorCodemod() Codemod {
 // applyPostStepsSafeOutputsCheck is the shared implementation used by both Apply and
 // ApplyWithContext. When filePath is non-empty, effective post-steps are resolved from imports
 // so that violations introduced via shared imports are also caught.
-func applyPostStepsSafeOutputsCheck(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
-	allPostSteps, err := resolveEffectivePostSteps(content, frontmatter, filePath)
+func applyPostStepsSafeOutputsCheck(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
+	allPostSteps, err := resolveEffectivePostSteps(content, frontmatter, filePath, readOnly)
 	if err != nil {
 		postStepsSafeOutputsCodemodLog.Printf("Failed to resolve effective post-steps: %v", err)
 		if rawSteps, ok := frontmatter["post-steps"].([]any); ok {
@@ -57,7 +60,7 @@ func applyPostStepsSafeOutputsCheck(content string, frontmatter map[string]any, 
 
 // resolveEffectivePostSteps returns all post-steps for the workflow, including any imported
 // post-steps when a file path is available.
-func resolveEffectivePostSteps(content string, frontmatter map[string]any, filePath string) ([]any, error) {
+func resolveEffectivePostSteps(content string, frontmatter map[string]any, filePath string, readOnly bool) ([]any, error) {
 	var allPostSteps []any
 	if rawSteps, ok := frontmatter["post-steps"].([]any); ok {
 		allPostSteps = append(allPostSteps, rawSteps...)
@@ -73,6 +76,7 @@ func resolveEffectivePostSteps(content string, frontmatter map[string]any, fileP
 
 	baseDir := filepath.Dir(filePath)
 	importCache := parser.NewImportCache("")
+	importCache.SetReadOnly(readOnly)
 	importsResult, err := parser.ProcessImportsFromFrontmatterWithSource(frontmatter, baseDir, importCache, filePath, content)
 	if err != nil {
 		return nil, fmt.Errorf("resolving imports: %w", err)

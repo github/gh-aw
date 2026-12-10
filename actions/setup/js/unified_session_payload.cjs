@@ -42,7 +42,7 @@ const { ERR_VALIDATION } = require("./error_codes.cjs");
 const { getMcpRateLimitHint, getRpcRateLimitHint } = require("./mcp_rate_limit.cjs");
 const { redactWebhookPayloads } = require("./webhook_context.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
-const { isErrorIdentifier, normalizeEngineHarness } = require("./routing_analytics.cjs");
+const { isErrorIdentifier, isModelIdentifier, isValidSubAgentRole, normalizeEngineHarness } = require("./routing_analytics.cjs");
 const { projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
@@ -51,6 +51,8 @@ const { isStructuralDiffEventType, projectStructuralDiffEvent } = require("./str
 /** AWF failed-request origins: provider response versus AWF-originated rejection. */
 const ERROR_SOURCES = new Set(["upstream", "awf"]);
 const SELECTION_SOURCES = new Set(["router", "fallback"]);
+const SUBAGENT_SELECTION_SOURCES = new Set(["router", "tier_fallback"]);
+const MODEL_ROUTING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const FALLBACK_TIERS = new Set(["standard", "premium", "unclassified", "lightweight", "none"]);
 const ROUTING_LEARNING_ROLES = new Set(["observe", "serve", "test", "probe", "ordinary"]);
 const ROUTING_LEARNING_MODES = new Set(["observe", "live"]);
@@ -66,6 +68,8 @@ const AZURE_BROKER_EVENTS = [
   "token.renew.failed",
   "azure.assertion.start",
   "azure.assertion.success",
+  "azure.agent.exchange.start",
+  "azure.agent.exchange.success",
   "azure.exchange.start",
   "azure.exchange.success",
   "azure.exchange.failed",
@@ -458,6 +462,7 @@ const EVENT_FIELDS = {
     schema: ["_schema", "schema"],
     stage: ["stage"],
     purpose: ["purpose"],
+    role: ["role"],
     attempt: ["attempt"],
     classifierModel: ["classifier_model", "classifierModel"],
     classifierEffort: ["classifier_effort", "classifierEffort"],
@@ -472,6 +477,7 @@ const EVENT_FIELDS = {
     selectedProvider: ["selected_provider", "selectedProvider"],
     selectedModel: ["selected_model", "selectedModel"],
     selectedEffort: ["selected_effort", "selectedEffort"],
+    effort: ["effort"],
     wireModel: ["wire_model", "wireModel"],
     endpoint: ["endpoint"],
     router: ["router"],
@@ -806,11 +812,41 @@ function normalizeRankedChoices(choices) {
 /**
  * Drop malformed AWF selection-provenance fields while keeping valid strings and explicit nulls.
  * @param {Record<string, any>} target
+ * @param {ReadonlySet<string>} [allowedSources]
  */
-function sanitizeModelRoutingFallbackFields(target) {
-  if (Object.hasOwn(target, "selectionSource") && !SELECTION_SOURCES.has(target.selectionSource)) delete target.selectionSource;
+function sanitizeModelRoutingFallbackFields(target, allowedSources = SELECTION_SOURCES) {
+  if (Object.hasOwn(target, "selectionSource") && !allowedSources.has(target.selectionSource)) delete target.selectionSource;
   if (Object.hasOwn(target, "fallbackReason") && target.fallbackReason !== null && !isErrorIdentifier(target.fallbackReason)) delete target.fallbackReason;
   if (Object.hasOwn(target, "fallbackTier") && target.fallbackTier !== null && !FALLBACK_TIERS.has(target.fallbackTier)) delete target.fallbackTier;
+}
+
+const REQUEST_MODEL_FALLBACK_FIELDS = {
+  model: ["model"],
+  fromModel: ["fromModel", "from_model"],
+  requestedModel: ["requestedModel", "requested_model"],
+  provider: ["provider"],
+  reason: ["reason"],
+};
+
+/**
+ * Project AWF's per-request `model_fallback` object to safe identifier-only metadata.
+ * Preserves an empty object when any non-array object is supplied so malformed subfields
+ * never erase the structured fallback signal for downstream conflict checks.
+ * @param {unknown} value
+ * @returns {import("./types/unified_session").RequestModelFallback | undefined}
+ */
+function normalizeRequestModelFallback(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = selectFields(value, REQUEST_MODEL_FALLBACK_FIELDS);
+  /** @type {import("./types/unified_session").RequestModelFallback} */
+  const projected = {};
+  for (const key of /** @type {const} */ ["model", "fromModel", "requestedModel"]) {
+    if (isModelIdentifier(raw[key])) projected[key] = raw[key];
+  }
+  for (const key of /** @type {const} */ ["provider", "reason"]) {
+    if (isErrorIdentifier(raw[key])) projected[key] = raw[key];
+  }
+  return projected;
 }
 
 /**
@@ -989,7 +1025,15 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
       if (Object.hasOwn(data, key) && !isErrorIdentifier(data[key])) delete data[key];
     }
     if (Object.hasOwn(data, "errorSource") && !ERROR_SOURCES.has(data.errorSource)) delete data.errorSource;
-    sanitizeModelRoutingFallbackFields(data);
+    if (Object.hasOwn(data, "role") && !isValidSubAgentRole(data.role)) delete data.role;
+    if (Object.hasOwn(data, "effort") && data.effort !== null && !MODEL_ROUTING_EFFORTS.has(data.effort)) delete data.effort;
+    sanitizeModelRoutingFallbackFields(data, data.stage === "subagent_selection" ? SUBAGENT_SELECTION_SOURCES : SELECTION_SOURCES);
+  }
+  if (event.type === "firewall.model_routing" || event.type === "firewall.token_usage") {
+    // Prefer whichever alias carries an object so a malformed sibling (e.g. model_fallback: null) cannot hide fallback evidence.
+    const rawFallback = source.modelFallback && typeof source.modelFallback === "object" && !Array.isArray(source.modelFallback) ? source.modelFallback : source.model_fallback;
+    const fallback = normalizeRequestModelFallback(rawFallback);
+    if (fallback !== undefined) data.modelFallback = fallback;
   }
   if (event.type === "firewall.routing_learning") sanitizeRoutingLearningFields(data);
   if (event.type === "firewall.upstream_error") {

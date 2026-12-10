@@ -22,6 +22,7 @@ const { getGitAuthEnv } = require("./git_auth_helpers.cjs");
 const { execGitSync } = require("./git_helpers.cjs");
 const { readJsonlFile } = require("./jsonl_helpers.cjs");
 const { pushRepoMemoryChangesWithRetry } = require("./push_repo_memory.cjs");
+const { pushSignedCommits } = require("./push_signed_commits.cjs");
 const { sessionEvidence } = require("./routing_evidence.cjs");
 const { BOUNDS, applyRun, emptyState, receiptBound, trimRuns } = require("./routing_history.cjs");
 const {
@@ -37,7 +38,7 @@ const {
   hasValidScopeRecords,
   routingStateReadGuidance,
 } = require("./routing_history_contract.cjs");
-const { fetchRecentWorkflowRuns, isDefaultBranchWorkflowRef, isEligibleRun, isSavedConclusion, runCreatedSecond, settledMinRunNumber, workflowRefTarget } = require("./routing_save_guard.cjs");
+const { fetchRecentWorkflowRuns, isDefaultBranchWorkflowRef, isEligibleRun, isSavedConclusion, runCreatedSecond, settledMinRunNumber, verifyPullRequestTrust, workflowRefTarget } = require("./routing_save_guard.cjs");
 
 /** @typedef {import("./routing_history.cjs").HistoryState} HistoryState */
 
@@ -51,6 +52,33 @@ const MAX_LIST_CALLS = 2;
 // Actions run-list lag; older gaps bracketed by an atomic unfiltered page are treated as deleted.
 const RECENT_GAP_MS = 5 * 60 * 1000;
 const BOT_IDENTITY = ["-c", "user.name=github-actions[bot]", "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com"];
+const READ_ONLY_INTEGRATION_PATTERN = /resource not accessible by integration/i;
+
+/**
+ * Narrow check for GitHub's read-only `GITHUB_TOKEN` write denial on REST 403 or GraphQL
+ * `FORBIDDEN` errors (unwrapping `error.cause` from `pushSignedCommits`). Excludes rate-limit
+ * 403s, branch protection/ruleset rejections, 5xx errors, and non-fast-forward conflicts.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+function isReadOnlyTokenWriteError(error) {
+  let cur = error;
+  for (let depth = 0; depth < 4 && cur && typeof cur === "object"; depth++) {
+    /** @type {Record<string, any>} */
+    const rec = cur;
+    const msg = [typeof rec.message === "string" ? rec.message : "", typeof rec.response?.data?.message === "string" ? rec.response.data.message : ""].join("\n");
+    const status = typeof rec.status === "number" ? rec.status : typeof rec.response?.status === "number" ? rec.response.status : undefined;
+    if (status === 403 && READ_ONLY_INTEGRATION_PATTERN.test(msg)) return true;
+    if (
+      Array.isArray(rec.errors) &&
+      rec.errors.some((/** @type {any} */ entry) => typeof entry?.type === "string" && entry.type.toUpperCase() === "FORBIDDEN" && READ_ONLY_INTEGRATION_PATTERN.test(typeof entry?.message === "string" ? entry.message : msg))
+    ) {
+      return true;
+    }
+    cur = rec.cause;
+  }
+  return false;
+}
 
 /** Seconds precision, as the history's examples show. */
 const timestamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
@@ -169,10 +197,10 @@ function commitHistory(workspaceDir, state, runs, runId) {
 /**
  * Check out the history branch in a fresh repository, creating it on the first write with a root
  * commit made through the API, which GitHub signs. If another run creates it first, use theirs.
- * @param {{githubClient: any, owner: string, repo: string, branch: string, workspaceDir: string, token: string, serverHost: string, remoteUrl?: string}} options
- * @returns {Promise<string>} the head the save builds on
+ * @param {{githubClient: any, owner: string, repo: string, branch: string, workspaceDir: string, token: string, serverHost: string, remoteUrl?: string, canInitialize?: () => Promise<boolean>}} options
+ * @returns {Promise<string | undefined>} the head the save builds on, or undefined if initialization was denied
  */
-async function checkoutHistoryBranch({ githubClient, owner, repo, branch, workspaceDir, token, serverHost, remoteUrl }) {
+async function checkoutHistoryBranch({ githubClient, owner, repo, branch, workspaceDir, token, serverHost, remoteUrl, canInitialize }) {
   const env = { ...process.env, ...getGitAuthEnv(token) };
   execGitSync(["init", "--quiet"], { cwd: workspaceDir, stdio: "pipe" });
   execGitSync(["remote", "add", "origin", remoteUrl || `https://${serverHost}/${owner}/${repo}.git`], { cwd: workspaceDir, stdio: "pipe" });
@@ -184,6 +212,7 @@ async function checkoutHistoryBranch({ githubClient, owner, repo, branch, worksp
     } catch (error) {
       if (attempt > 0 || !/couldn't find remote ref|remote branch .* not found/i.test(getErrorMessage(error))) throw error;
     }
+    if (canInitialize && !(await canInitialize())) return undefined;
     const { data: root } = await githubClient.rest.git.createCommit({ owner, repo, message: `Initialize ${branch}`, tree: EMPTY_TREE, parents: [] });
     core.info(`Created the history's root commit ${root.sha} (signature verified: ${root.verification?.verified === true})`);
     try {
@@ -381,11 +410,13 @@ async function inspectEarlierRun({ githubClient, owner, repo, defaultBranch, run
     listed.agent_ran = jobs.some((/** @type {any} */ job) => job?.name === "agent" && job.conclusion !== "skipped" && Boolean(job.started_at));
     const writer = jobs.find((/** @type {any} */ job) => job?.name === WRITER_JOB);
     // Nothing is owed by a run compiled while adaptive routing was off or for a dry run
-    // (both omit the history job), or by a run whose history job succeeded. A zero-job
-    // startup failure is recorded as no_agent.
-    if (jobs.length > 0 && (!writer || writer.conclusion === "success")) include = false;
+    // (both omit the history job), by a run whose history job succeeded, or by a pull_request
+    // run whose history job was skipped by workflow eligibility conditions. A zero-job startup
+    // failure is recorded as no_agent.
+    const writerSettled = writer && (writer.conclusion === "success" || (run.event === "pull_request" && writer.conclusion === "skipped"));
+    if (jobs.length > 0 && (!writer || writerSettled)) include = false;
   }
-  if (include && !listed.agent_ran && run.event === "pull_request_target") {
+  if (include && !listed.agent_ran && (run.event === "pull_request_target" || run.event === "pull_request")) {
     // head_branch is the PR source, and GitHub may omit PR metadata altogether.
     // Uncharged entries need a confirmed default base to age out a charge.
     const prs = run.pull_requests;
@@ -611,6 +642,92 @@ function makeWorkspace(parent) {
 }
 
 /**
+ * Log a pull_request trust skip at warning level on verification errors, info otherwise.
+ * @param {string} prefix
+ * @param {{ reason: string, detail: string }} result
+ */
+function logPullRequestTrustSkip(prefix, result) {
+  const log = result.reason === "lockfile_verification_failed" ? core.warning : core.info;
+  log(`${prefix}: ${result.detail}`);
+}
+
+/** @param {unknown} error */
+function warnReadOnlyPullRequestToken(error) {
+  core.warning(`Skipping pull_request routing history write: GITHUB_TOKEN lacks write permission (${getErrorMessage(error)})`);
+}
+
+/**
+ * Wrap `pushSignedCommitsFn` for `pull_request` runs so every attempt rechecks live lockfile trust
+ * before pushing and unexpected read-only token errors exit cleanly without retrying.
+ * @param {{ githubClient: any, ctx: any, env: Record<string, string | undefined>, runId: string, basePushSignedCommits: any, onAbortedPush: () => void }} options
+ */
+function wrapPullRequestPush({ githubClient, ctx, env, runId, basePushSignedCommits, onAbortedPush }) {
+  return async (/** @type {any} */ pushOpts) => {
+    const recheck = await checkPullRequestSaveTrust({ githubClient, ctx, env });
+    if (!recheck.trusted) {
+      onAbortedPush();
+      logPullRequestTrustSkip(`Not recording run ${runId} in the routing history before push`, recheck);
+      return undefined;
+    }
+    try {
+      return await basePushSignedCommits(pushOpts);
+    } catch (error) {
+      if (isReadOnlyTokenWriteError(error)) {
+        onAbortedPush();
+        warnReadOnlyPullRequestToken(error);
+        return undefined;
+      }
+      throw error;
+    }
+  };
+}
+
+/**
+ * Shared pull_request trust check used before artifact download (`verifyTrustMain`), on entry to
+ * `main()`, and before every push attempt. Never reverses a prepare-time denial or missing trust
+ * signal, resolves the live default branch from the repository API, and fails closed on any
+ * lockfile mismatch or API error.
+ * @param {{ githubClient: any, ctx: any, env: Record<string, string | undefined> }} options
+ * @returns {Promise<{ trusted: true, defaultBranch: string, workflowPath: string, blobSha: string } | { trusted: false, reason: string, detail: string }>}
+ */
+async function checkPullRequestSaveTrust({ githubClient, ctx, env }) {
+  if ((env.GH_AW_ROUTING_PR_TRUSTED || "").trim() !== "true") {
+    return { trusted: false, reason: "prepare_not_trusted", detail: "pre-run preparation did not grant trust" };
+  }
+  return verifyPullRequestTrust({ githubClient, ctx, env });
+}
+
+/**
+ * Pre-download trust verification step for `pull_request` runs in `push_routing_history`.
+ * Exits cleanly with output `verified=false` on any trust denial, lockfile mismatch, or
+ * verification error so untrusted artifacts are never downloaded and history is untouched.
+ * @param {{ github?: any, context?: any, env?: Record<string, string | undefined> }} [options]
+ */
+async function verifyTrustMain(options = {}) {
+  const githubClient = options.github || github;
+  const ctx = options.context || context;
+  const env = options.env || process.env;
+  const eventName = env.GITHUB_EVENT_NAME || ctx.eventName || "";
+  if (eventName !== "pull_request") {
+    core.setOutput("verified", "true");
+    return;
+  }
+  if (env.GH_AW_ROUTING_ENABLED === "false") {
+    core.setOutput("verified", "false");
+    core.info("Skipping pull_request routing history: model routing was bypassed for this run");
+    return;
+  }
+  const result = await checkPullRequestSaveTrust({ githubClient, ctx, env });
+  if (!result.trusted) {
+    core.setOutput("verified", "false");
+    logPullRequestTrustSkip("Skipping pull_request routing history before artifact download", result);
+    return;
+  }
+  core.setOutput("verified", "true");
+  core.info(`Verified pull_request routing lockfile ${result.workflowPath} (${result.blobSha.slice(0, 7)}) matches ${result.defaultBranch}`);
+}
+
+/**
  * @param {{github?: any, context?: any, env?: Record<string, string | undefined>, workspaceDir?: string, remoteUrl?: string, pushSignedCommitsFn?: any, execGetExecOutput?: any, sleepFn?: (delay: number) => Promise<void>}} [options]
  *   Tests replace the API client, the remote and the signed push.
  */
@@ -627,19 +744,57 @@ async function main(options = {}) {
   }
   const attempt = Number(env.GITHUB_RUN_ATTEMPT || "1");
   const workflowRef = env.GITHUB_WORKFLOW_REF || "";
-  const defaultBranch = ctx.payload?.repository?.default_branch || (await githubClient.rest.repos.get({ owner, repo })).data.default_branch;
   const eventName = env.GITHUB_EVENT_NAME || ctx.eventName || "";
-  const skipped = ineligibility({ attempt, workflowRef, defaultBranch, eventName });
-  if (skipped) {
-    core.info(`Not recording run ${runId} in the routing history: ${skipped}`);
-    return;
+  let defaultBranch = "";
+  if (eventName === "pull_request") {
+    const trust = await checkPullRequestSaveTrust({ githubClient, ctx, env });
+    if (!trust.trusted) {
+      logPullRequestTrustSkip(`Not recording run ${runId} in the routing history`, trust);
+      return;
+    }
+    defaultBranch = trust.defaultBranch;
+  } else {
+    defaultBranch = ctx.payload?.repository?.default_branch || (await githubClient.rest.repos.get({ owner, repo })).data.default_branch;
+    const skipped = ineligibility({ attempt, workflowRef, defaultBranch, eventName });
+    if (skipped) {
+      core.info(`Not recording run ${runId} in the routing history: ${skipped}`);
+      return;
+    }
   }
 
   const evidence = sessionEvidence(readSession(config.sessionFile), config.subAgentModels, message => core.warning(message));
   const token = env.GH_TOKEN || "";
   const serverHost = hostOf(env.GITHUB_SERVER_URL || "https://github.com");
   const workspaceDir = options.workspaceDir || makeWorkspace(env.RUNNER_TEMP || os.tmpdir());
-  const baseRef = await checkoutHistoryBranch({ githubClient, owner, repo, branch: config.branch, workspaceDir, token, serverHost, remoteUrl: options.remoteUrl });
+  /** @type {string | undefined} */
+  let baseRef;
+  try {
+    baseRef = await checkoutHistoryBranch({
+      githubClient,
+      owner,
+      repo,
+      branch: config.branch,
+      workspaceDir,
+      token,
+      serverHost,
+      remoteUrl: options.remoteUrl,
+      canInitialize:
+        eventName === "pull_request"
+          ? async () => {
+              const trust = await checkPullRequestSaveTrust({ githubClient, ctx, env });
+              if (!trust.trusted) logPullRequestTrustSkip(`Not recording run ${runId} before initializing the routing history`, trust);
+              return trust.trusted;
+            }
+          : undefined,
+    });
+  } catch (error) {
+    if (eventName === "pull_request" && isReadOnlyTokenWriteError(error)) {
+      warnReadOnlyPullRequestToken(error);
+      return;
+    }
+    throw error;
+  }
+  if (baseRef === undefined) return;
   const initial = readHistory(workspaceDir, config.workflow);
   const workflowSpec = workflowRef.slice(0, workflowRef.lastIndexOf("@"));
   const workflowFile = path.posix.basename(workflowSpec);
@@ -712,6 +867,20 @@ async function main(options = {}) {
     core.info(`Run ${runId} is already in the routing history`);
     return;
   }
+  let pushAborted = false;
+  const pushSignedCommitsFn =
+    eventName === "pull_request"
+      ? wrapPullRequestPush({
+          githubClient,
+          ctx,
+          env,
+          runId,
+          basePushSignedCommits: options.pushSignedCommitsFn || pushSignedCommits,
+          onAbortedPush: () => {
+            pushAborted = true;
+          },
+        })
+      : options.pushSignedCommitsFn;
   const pushed = await pushRepoMemoryChangesWithRetry({
     githubClient,
     targetOwner: owner,
@@ -724,13 +893,13 @@ async function main(options = {}) {
     serverHost,
     reapply: () => record(readHistory(workspaceDir, config.workflow)),
     ...(options.remoteUrl ? { originUrlForPush: options.remoteUrl, repoUrlForRetry: options.remoteUrl } : {}),
-    ...(options.pushSignedCommitsFn ? { pushSignedCommitsFn: options.pushSignedCommitsFn } : {}),
+    ...(pushSignedCommitsFn ? { pushSignedCommitsFn } : {}),
     ...(options.execGetExecOutput ? { execGetExecOutput: options.execGetExecOutput } : {}),
     ...(options.sleepFn ? { sleepFn: options.sleepFn } : {}),
   });
   if (pushed === false) return;
   if (pushed === undefined) {
-    core.info(`Run ${runId} was already in the routing history when this save re-read it`);
+    if (!pushAborted) core.info(`Run ${runId} was already in the routing history when this save re-read it`);
     return;
   }
   const own = recorded.find(line => line.run === runId);
@@ -796,12 +965,15 @@ function formatRunSummary({ runId, branch, mode, own, evidence, config, anomalie
 
 module.exports = {
   annotateRecordedLines,
+  checkPullRequestSaveTrust,
   checkoutHistoryBranch,
   collectTransitionAnomalies,
   formatRunSummary,
   ineligibility,
+  isReadOnlyTokenWriteError,
   listRuns,
   main,
   readConfig,
   readHistory,
+  verifyTrustMain,
 };

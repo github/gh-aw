@@ -60,10 +60,7 @@ func analyzeTimeNowSub(pass *analysis.Pass, n ast.Node, generatedFiles filecheck
 	}
 
 	pos := pass.Fset.PositionFor(outer.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "timenowsub") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "timenowsub") {
 		return
 	}
 

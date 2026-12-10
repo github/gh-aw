@@ -34,7 +34,7 @@ func TestOperationalValueEvidenceCommand(t *testing.T) {
 	command := NewValueCommand()
 	command.SetOut(&output)
 	command.SetArgs([]string{"performance", "--repo", "acme/repo", "--value-function", config, "--evidence", path,
-		"--start", "2026-09-01", "--end", "2026-10-06", "--json"})
+		"--start-date", "2026-09-01", "--end-date", "2026-10-06", "--json"})
 	require.NoError(t, command.Execute())
 	var report operationalValueReport
 	require.NoError(t, json.Unmarshal(output.Bytes(), &report))

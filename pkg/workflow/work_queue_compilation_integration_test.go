@@ -911,3 +911,73 @@ safe-outputs:
 	require.NotContains(t, parsed["jobs"].(map[string]any), workQueueScheduleJobName)
 	require.NotContains(t, compiled, "github.event_name != 'schedule'")
 }
+
+func TestWorkQueueBackoffCompilation(t *testing.T) {
+	dir := testutil.TempDir(t, "work-queue-backoff-")
+	workflowsDir := filepath.Join(dir, ".github", "workflows")
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+	compile := func(name, source string) (string, map[string]any) {
+		t.Helper()
+		path := filepath.Join(workflowsDir, name+".md")
+		require.NoError(t, os.WriteFile(path, []byte(source), 0o600))
+		compiler := NewCompiler(WithVersion("integration"))
+		compiler.gitRoot = dir
+		compiler.SetApprove(true)
+		compiler.SetWorkflowIdentifier(name + ".md")
+		require.NoError(t, compiler.CompileWorkflow(path))
+		content, err := os.ReadFile(filepath.Join(workflowsDir, name+".lock.yml"))
+		require.NoError(t, err)
+		var parsed map[string]any
+		require.NoError(t, yaml.Unmarshal(content, &parsed))
+		return string(content), parsed
+	}
+
+	t.Run("scheduled worker gates its schedule job", func(t *testing.T) {
+		compiled, _ := compile("scheduled-worker", `---
+on:
+  schedule: daily
+  workflow_dispatch:
+engine: claude
+tools:
+  work-queue:
+    worker: true
+    backoff-size: 2
+    backoff-step: 1
+---
+Run the scheduled mission.
+`)
+		scheduleSection := extractJobSection(compiled, workQueueScheduleJobName)
+		require.Contains(t, scheduleSection, "GH_AW_WORK_QUEUE_BACKOFF")
+		require.Contains(t, scheduleSection, `\"size\":2,\"step\":1`)
+		require.NotContains(t, compiled, string(constants.CheckWorkQueueBackoffStepID))
+	})
+
+	t.Run("scheduled dispatcher gates pre_activation", func(t *testing.T) {
+		require.NoError(t, os.WriteFile(filepath.Join(workflowsDir, "worker.md"), []byte("---\non: workflow_dispatch\ntools:\n  work-queue:\n    worker: true\n---\nProcess queue work.\n"), 0o600))
+		_, parsed := compile("dispatcher", `---
+on:
+  schedule: daily around 12:00
+engine: claude
+tools:
+  work-queue:
+    backoff-size: 3
+safe-outputs:
+  dispatch-workflow:
+    workflows: [worker]
+---
+Dispatch queued work.
+`)
+		preActivation := parsed["jobs"].(map[string]any)[string(constants.PreActivationJobName)].(map[string]any)
+		var stepIDs []string
+		for _, step := range preActivation["steps"].([]any) {
+			if id, ok := step.(map[string]any)["id"].(string); ok {
+				stepIDs = append(stepIDs, id)
+			}
+		}
+		require.Contains(t, stepIDs, string(constants.CheckWorkQueueBackoffStepID))
+		permissions := preActivation["permissions"].(map[string]any)
+		require.Equal(t, "read", permissions["actions"])
+		require.Equal(t, "read", permissions["contents"])
+		require.Contains(t, preActivation["outputs"].(map[string]any)["activated"], "steps.check_work_queue_backoff.outputs.work_queue_backoff_ok == 'true'")
+	})
+}

@@ -36,6 +36,8 @@ func TestValidateLSPSupport(t *testing.T) {
 		})
 		require.Error(t, err)
 		require.ErrorContains(t, err, "only supported for engine: copilot")
+		require.ErrorContains(t, err, "top-level lsp section is deprecated")
+		require.ErrorContains(t, err, "use tools.lsp instead")
 	})
 
 	t.Run("invalid lsp config fails validation", func(t *testing.T) {

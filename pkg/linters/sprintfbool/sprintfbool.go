@@ -78,10 +78,7 @@ func collectSprintfBoolCandidates(pass *analysis.Pass, insp *inspector.Inspector
 			return
 		}
 		pos := pass.Fset.PositionFor(call.Pos(), false)
-		if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-			return
-		}
-		if nolint.HasDirectiveForLinter(pos, noLintIndex, "sprintfbool") {
+		if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "sprintfbool") {
 			return
 		}
 		sel, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.SelectorExpr)

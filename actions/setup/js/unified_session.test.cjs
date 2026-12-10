@@ -586,6 +586,8 @@ describe("Unified conclusion session", () => {
       "token.renew.failed",
       "azure.assertion.start",
       "azure.assertion.success",
+      "azure.agent.exchange.start",
+      "azure.agent.exchange.success",
       "azure.exchange.start",
       "azure.exchange.success",
       "azure.exchange.failed",
@@ -900,6 +902,24 @@ describe("Unified conclusion session", () => {
     expect(JSON.stringify(results)).not.toContain("c".repeat(40));
     expect(JSON.stringify(results)).not.toContain("PRIVATE_METADATA");
     expect(validateSession(fs.readFileSync(outputPath, "utf8"))).toBe(events.length);
+  });
+
+  it("preserves the recorded fallback output type on retained session replay", () => {
+    const recorded = extractCreatedItemFromResult("create_pull_request", {
+      success: true,
+      repo: "product/app",
+      issue_number: 42,
+      issue_url: "https://github.com/product/app/issues/42",
+      fallback_used: true,
+    });
+    createManifestLogger(path.join(root, "safe-output-items.jsonl"))(recorded);
+    const outputPath = path.join(root, "usage/aw_session.jsonl");
+    writeUnifiedSession({ rootDir: root, outputPath });
+    const retained = fs.readFileSync(outputPath, "utf8").trim().split("\n").map(JSON.parse);
+    const replayed = normalizeUnifiedSessionEvent(retained.find(event => event.type === "safe_output.result"));
+    expect(replayed.data.type).toBe(recorded.type);
+    expect(typeof replayed.data.type).toBe(typeof recorded.type);
+    expect(replayed.data.metadata).toEqual({ fallback_used: true });
   });
 
   it.each(["invalid PRIVATE", "[]", "null"])("warns without leaking malformed projected safe job results %s", safeJobResults => {
@@ -1947,7 +1967,7 @@ describe("Unified conclusion session", () => {
     JSON.stringify([{ engine: "pi", role: "main", configured_model: "opus", resolved_model: null, provider: null, status: "failed", cause: "other" }]),
     JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, effort: "bogus" }]),
     JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, tier: "bogus" }]),
-    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, selection_source: "router" }]),
+    JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: "gpt-5.3-codex", provider: "copilot", status: "resolved", cause: null, selection_source: "bogus" }]),
     JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "no_eligible_candidate", tier: "standard" }]),
     JSON.stringify([{ engine: "copilot", role: "main", configured_model: "", resolved_model: null, provider: "copilot", status: "failed", cause: "no_eligible_candidate", effort: "medium" }]),
   ])("warns rather than collecting an invalid model resolution record: %s", record => {

@@ -5640,6 +5640,18 @@
                   "default": "default",
                   "description": "Pool that receives the Work a scheduled run of this worker submits. Requires worker: true and on.schedule; the pool must be configured in aw.json work_queue.pools."
                 },
+                "backoff-size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096,
+                  "description": "Producer backoff threshold. While this workflow has at least this many pending (available or claimed) Work items it submitted in the queue, its scheduled runs produce on the schedule with twice the interval. Requires exactly one fuzzy on.schedule entry and a scheduled worker or dispatcher."
+                },
+                "backoff-step": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096,
+                  "description": "Pending Work beyond backoff-size per further doubling of the schedule interval. Requires backoff-size; without it the interval doubles once."
+                },
                 "issues": {
                   "description": "Workflow-level Issue projection setting; conflicts with aw.json work_queue.issues, which is preferred. Git remains authoritative; projection is best-effort.",
                   "oneOf": [
@@ -14892,7 +14904,7 @@
               "description": "For a literal router model value, specify at least one exact model name or gh-aw alias. Declare one list across the workflow and its imports. The engine's capabilities and models.allowed/blocked still apply."
             },
             "learning": {
-              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick, or true to enable live routing learning on eligible runs. Requires a routed main agent on Copilot, Claude or Codex. Set false to override an import or repository default without disabling routing.",
+              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick, or true to enable live routing learning on eligible runs. Requires a routed main agent on Copilot, Claude, Codex, or Pi. Set false to override an import or repository default without disabling routing.",
               "enum": ["observe", true, false]
             }
           }
@@ -15357,7 +15369,14 @@
         "azure-client-id": { "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "\\S" },
         "azure-scope": { "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "\\S" },
         "audience": { "type": "string", "minLength": 1, "maxLength": 2048, "format": "uri" },
-        "azure-cloud": { "enum": ["public", "usgovernment", "china"] }
+        "azure-cloud": { "enum": ["public", "usgovernment", "china"] },
+        "azure-agent-id": {
+          "description": "Optional Microsoft Entra agent identity (UUID or standalone vars reference) for agent and safe-output credentials. When set, azure-client-id is the agent identity blueprint and the runner-owned broker exchanges the GitHub OIDC assertion for a token issued to this agent identity. Public cloud only.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "pattern": "^(?:[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}|\\$\\{\\{\\s*vars\\.[A-Za-z_][A-Za-z0-9_]*\\s*\\}\\})$"
+        }
       }
     },
     "connectorDocumentationURLs": {

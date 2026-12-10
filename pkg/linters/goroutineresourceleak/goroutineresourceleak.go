@@ -66,11 +66,7 @@ func checkGoroutineResourceLeak(
 	}
 
 	position := pass.Fset.PositionFor(goStmt.Pos(), false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-
-	if nolint.HasDirectiveForLinter(position, noLintIndex, "goroutineresourceleak") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, noLintIndex, "goroutineresourceleak") {
 		return
 	}
 

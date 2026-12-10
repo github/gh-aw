@@ -28,21 +28,24 @@ func getModelAutoToRouterCodemod() Codemod {
 		Description:  "Rewrites eligible main-agent 'model: auto' and 'model: copilot/auto' values to 'model: router' (adding 'engine.model-provider: github' for Claude/Codex when needed), and leaves ineligible workflows unchanged with guidance.",
 		IntroducedIn: "1.0.0",
 		Apply: func(content string, frontmatter map[string]any) (string, bool, error) {
-			return applyModelAutoToRouter(content, frontmatter, "")
+			return applyModelAutoToRouter(content, frontmatter, "", false)
 		},
 		ApplyWithContext: func(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
-			return applyModelAutoToRouter(content, frontmatter, filePath)
+			return applyModelAutoToRouter(content, frontmatter, filePath, false)
+		},
+		ApplyWithContextAndOptions: func(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
+			return applyModelAutoToRouter(content, frontmatter, filePath, readOnly)
 		},
 	}
 }
 
-func applyModelAutoToRouter(content string, frontmatter map[string]any, filePath string) (string, bool, error) {
+func applyModelAutoToRouter(content string, frontmatter map[string]any, filePath string, readOnly bool) (string, bool, error) {
 	modelPath, authoredModel, ok := workflow.AuthoredAutoModelPath(frontmatter)
 	if !ok {
 		return content, false, nil
 	}
 
-	outcome, err := workflow.InspectAutoModelRouting(content, filePath)
+	outcome, err := workflow.InspectAutoModelRouting(content, filePath, readOnly)
 	if err != nil {
 		modelAutoCodemodLog.Printf("Skipping model: %s rewrite for %s: inspection failed: %v", authoredModel, filePath, err)
 		return content, false, nil
@@ -84,7 +87,7 @@ func applyModelAutoToRouter(content string, frontmatter map[string]any, filePath
 	}
 
 	// Verify the rewritten workflow still parses cleanly before accepting the edit.
-	if _, err := workflow.InspectAutoModelRouting(newContent, filePath); err != nil {
+	if _, err := workflow.InspectAutoModelRouting(newContent, filePath, readOnly); err != nil {
 		modelAutoCodemodLog.Printf("Skipping model: %s rewrite for %s: rewritten workflow failed validation: %v", authoredModel, filePath, err)
 		warnModelAutoUnchanged(filePath, fmt.Sprintf(
 			"left model: %s unchanged because rewriting it automatically produced an invalid workflow (%v). Migrate to model: router manually. See https://github.github.com/gh-aw/reference/model-routing/",

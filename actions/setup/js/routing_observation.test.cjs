@@ -7,6 +7,7 @@ import { validateSession } from "./scripts/validate_session.cjs";
 
 const req = require;
 const { routedRun, routingOutcome, summarizeAgentOutput, detectionVerdict } = req("./routing_observation.cjs");
+const { sessionEvidence } = req("./routing_evidence.cjs");
 const fixtures = req("./fixtures/routing_analytics_runs.cjs");
 const { useModelOverrides } = req("./fixtures/model_overrides.cjs");
 const { readJsonlFile } = req("./jsonl_helpers.cjs");
@@ -42,6 +43,18 @@ describe("routedRun", () => {
       { request_id: "classifier-without-records", status: 503 },
     ];
     expect(routedRun({ tokenUsage, routing, upstreamErrors, subAgentModels }).statuses).toEqual([429]);
+  });
+
+  it("reports attributed non-AWF 429 and 5xx statuses recorded on model-routing.jsonl", () => {
+    const routingWithErrors = [
+      { stage: "selection", provider: "copilot", wire_model: "gpt-5.6-luna" },
+      { stage: "request", request_id: "clf-503", purpose: "routing_classification", routed: "as_selected", status: 503 },
+      { stage: "request", request_id: "awf-429", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", error_source: "awf", status: 429 },
+      { stage: "request", request_id: "awf-503", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", error_source: "awf", status: 503 },
+      { stage: "request", request_id: "agent-429", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", status: 429 },
+      { stage: "request", request_id: "agent-503", routed: "as_selected", provider: "copilot", requested_model: "gpt-5.6-luna", status: 503 },
+    ];
+    expect(routedRun({ tokenUsage: [], routing: routingWithErrors }).statuses).toEqual([429, 503]);
   });
 
   it("treats a model no declared sub-agent uses as a deviation from the selected pair", () => {
@@ -82,7 +95,8 @@ describe("routedRun", () => {
     expect(assess([{ ...selected, request_id: undefined }])).toBe("unknown");
     expect(assess([{ ...selected, requested_effort: "low" }])).toBe("unknown");
     expect(assess([], [{ request_id: "main", model: "anthropic/claude-haiku-5.5", provider: "anthropic", status: 200 }])).toBe("match");
-    expect(assess([], [{ request_id: "main", model: "claude-haiku-4.5", provider: "anthropic", status: 200 }])).toBe("unknown");
+    expect(assess([], [{ request_id: "main", model: "claude-haiku-5-5", provider: "anthropic", status: 200 }])).toBe("match");
+    expect(assess([], [{ request_id: "main", model: "claude-haiku-5-5", provider: "openai", status: 200 }])).toBe("unknown");
     expect(assess([], [{ request_id: "main", model_fallback: { model: "claude-haiku-4.5" }, status: 200 }])).toBe("unknown");
     expect(
       routedRun({
@@ -91,19 +105,28 @@ describe("routedRun", () => {
         subAgentModels: declared,
       }).pair
     ).toBe("unknown");
+    expect(
+      routedRun({
+        routing: [selection, { ...selected, modelFallback: {}, outcome: "completed", status: 200 }],
+        tokenUsage: [],
+        subAgentModels: declared,
+      }).pair
+    ).toBe("unknown");
   });
 
   it.each([
-    ["gpt-5.4-mini", "github-copilot/gpt-5.4-mini-2026-03-17", "match"],
-    ["claude-haiku-4-5", "claude-haiku-4-5-20251001", "match"],
-    ["gpt-5.4-mini-2026-03-17", "gpt-5.4-mini-2026-04-01", "unknown"],
-    ["tenant-a/model-x", "tenant-b/model-x", "unknown"],
-  ])("compares requested %s with served %s without dropping snapshot or namespace identity", (requested, served, pair) => {
+    ["anthropic", "claude-sonnet-5.5", "claude-sonnet-5-5"],
+    ["anthropic", "claude-haiku-5.5", "claude-haiku-5-5"],
+    ["copilot", "gpt-5.4-mini", "github-copilot/gpt-5.4-mini-2026-03-17"],
+    ["anthropic", "claude-haiku-4-5", "claude-haiku-4-5-20251001"],
+  ])("trusts AWF as_selected on %s when requested %s echoes as %s without model_fallback", (provider, requested, served) => {
     const routing = [
-      { stage: "selection", wire_model: requested },
-      { stage: "request", request_id: "r1", routed: "as_selected", provider: "copilot", requested_model: requested },
+      { stage: "selection", provider, wire_model: requested },
+      { stage: "request", request_id: "r1", routed: "as_selected", provider, requested_model: requested },
     ];
-    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider: "copilot", model: served }] }).pair).toBe(pair);
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider, model: served }] }).pair).toBe("match");
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider: provider === "anthropic" ? "openai" : "anthropic", model: served }] }).pair).toBe("unknown");
+    expect(routedRun({ routing, tokenUsage: [{ request_id: "r1", provider, model: served, model_fallback: { model: "fallback-model", reason: "model_not_supported" } }] }).pair).toBe("unknown");
   });
 });
 
@@ -206,6 +229,113 @@ describe("routingOutcome", () => {
     ["outputs the validator rejected", { agentResult: "failure", output: summarizeAgentOutput({ items: [], errors: ["invalid"] }) }, { outcome: "failure" }],
     ["no terminal output", { agentResult: "failure", output: output(["report_incomplete"], { collectorFailureCause: "missing_terminal_safe_output" }) }, { outcome: "failure" }],
     ["a failed agent job after valid terminal output", { agentResult: "failure" }, skip("unknown_evidence")],
+    [
+      "a confirmed harness soft timeout with terminal output",
+      { agentResult: "failure", harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] }, execution: { categories: ["agentic_engine_timeout"], errorCodes: [] } },
+      { outcome: "failure" },
+    ],
+    [
+      "a confirmed harness soft timeout with empty output and derived engine_outage",
+      {
+        agentResult: "failure",
+        output: output(["report_incomplete"], { collectorFailureCause: "engine_outage" }),
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+      },
+      { outcome: "failure" },
+    ],
+    [
+      "a confirmed harness soft timeout disambiguating cancelled_or_timed_out",
+      {
+        agentResult: "failure",
+        output: output(["report_incomplete"], { collectorFailureCause: "engine_outage" }),
+        harness: { outcome: "failure", failureClasses: ["cancelled_or_timed_out", "agent_time_limit_exceeded"] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+      },
+      { outcome: "failure" },
+    ],
+    ["a confirmed harness soft timeout with missing agent output", { agentResult: "failure", output: undefined, harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] } }, { outcome: "failure" }],
+    ["an explicit cancelled agent job overrides confirmed timeout", { agentResult: "cancelled", harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] } }, skip("cancelled")],
+    [
+      "an explicit harness cancelled outcome overrides confirmed timeout",
+      {
+        agentResult: "failure",
+        harness: { outcome: "cancelled", failureClasses: ["cancelled_or_timed_out", "agent_time_limit_exceeded"] },
+      },
+      skip("cancelled"),
+    ],
+    [
+      "an explicit harness cancelled class overrides confirmed timeout",
+      {
+        agentResult: "failure",
+        harness: { outcome: "failure", failureClasses: ["cancelled", "cancelled_or_timed_out", "agent_time_limit_exceeded"] },
+      },
+      skip("cancelled"),
+    ],
+    [
+      "a legacy generic agentic_engine_timeout without confirmed harness expiry still skips as infrastructure",
+      { agentResult: "failure", output: output(["report_incomplete"], { collectorFailureCause: "engine_outage" }), execution: { categories: ["agentic_engine_timeout"], errorCodes: [] } },
+      skip("infrastructure"),
+    ],
+    [
+      "a confirmed timeout does not override SDK idle timeout",
+      {
+        agentResult: "failure",
+        harness: { outcome: "failure", failureClasses: ["sdk_session_idle_timeout", "agent_time_limit_exceeded"] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+      },
+      skip("infrastructure"),
+    ],
+    [
+      "a confirmed timeout does not override watchdog",
+      {
+        agentResult: "failure",
+        harness: { outcome: "failure", failureClasses: ["watchdog", "agent_time_limit_exceeded"] },
+        execution: { categories: ["agentic_engine_timeout"], errorCodes: [] },
+      },
+      skip("infrastructure"),
+    ],
+    [
+      "a confirmed timeout does not override provider 5xx outage",
+      {
+        agentResult: "failure",
+        output: output(["report_incomplete"], { collectorFailureCause: "engine_outage" }),
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+        execution: { categories: ["capi_server_error"], errorCodes: [503] },
+      },
+      skip("infrastructure"),
+    ],
+    [
+      "a confirmed timeout does not override authentication, policy, proxy-guard, or transient platform signals",
+      {
+        agentResult: "failure",
+        output: output([]),
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded", "transient_error"] },
+        execution: { categories: ["authentication_failed", "model_policy_violation"], errorCodes: [] },
+      },
+      skip("infrastructure"),
+    ],
+    [
+      "a confirmed timeout keeps YIELD_TO_LIMIT platform vetoes authoritative even beside another behavioral limit",
+      {
+        agentResult: "failure",
+        output: output([]),
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+        execution: { categories: ["authentication_failed", "effective_tokens_limit_exceeded"], errorCodes: [] },
+      },
+      skip("infrastructure"),
+    ],
+    [
+      "a confirmed timeout does not override rate limits",
+      {
+        agentResult: "failure",
+        output: output([]),
+        harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] },
+        execution: { categories: [], errorCodes: [429] },
+      },
+      skip("rate_limited"),
+    ],
+    ["a confirmed timeout still skips on pair mismatch", { agentResult: "failure", pair: "mismatch", harness: { outcome: "failure", failureClasses: ["runtime_guard", "agent_time_limit_exceeded"] } }, skip("pair_mismatch")],
     ["a threat detection finding", { detection: "threat" }, skip("unknown_evidence")],
     ["rejected output that threat detection flagged", { agentResult: "failure", detection: "threat", output: summarizeAgentOutput({ items: [], errors: ["invalid"] }) }, skip("unknown_evidence")],
     ["detection that could not reach a result", { detection: "inconclusive" }, skip("unknown_evidence")],
@@ -264,6 +394,25 @@ describe("routing.observation in the unified session", () => {
     expect(rest).toEqual([]);
     expect(verdict.data).toEqual({ outcome: "success" });
     expect(verdict.provenance).toMatchObject({ component: "collector", phase: "conclusion", path: "usage/aw_session.jsonl" });
+  });
+
+  it.each([
+    ["with terminal output", { items: [{ type: "create_issue" }], errors: [] }],
+    ["with empty output and derived engine_outage", { items: [{ type: "report_incomplete", reason: "engine_driver_failure" }], errors: [], collectorFailureCause: "engine_outage" }],
+  ])("collects a valid failure verdict for a confirmed harness soft timeout %s", (_label, agentOutput) => {
+    const root = prepare(fixtures.runDir(routed.id), agentOutput);
+    fs.mkdirSync(path.join(root, "agent"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, "agent/harness_retry.json"),
+      JSON.stringify({ attempts: 1, exit_code: 1, attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["runtime_guard", "agent_time_limit_exceeded"] }] })
+    );
+    fs.writeFileSync(path.join(root, "agent-errors.jsonl"), JSON.stringify({ type: "agent.execution", data: { categories: ["agentic_engine_timeout"], errorCodes: [], errorTypes: [], exitCode: 1 } }) + "\n");
+    const outputPath = path.join(root, "usage/aw_session.jsonl");
+    writeUnifiedSession({ rootDir: root, outputPath, warn: () => {}, dailyAIC: {}, admission: {}, jobDurations: {}, jobResults: jobResults("failure"), routingObservation: true });
+    const content = fs.readFileSync(outputPath, "utf8");
+    const events = [...readJsonlFile(outputPath, { strict: true })];
+    expect(validateSession(content)).toBe(events.length);
+    expect(verdicts(events).map(event => event.data)).toEqual([{ outcome: "failure" }]);
   });
 
   describe("safe-outputs application evidence", () => {
@@ -336,6 +485,165 @@ describe("routing.observation in the unified session", () => {
     expect(verdicts(collect(root)).map(event => event.data)).toEqual([skip("unknown_evidence")]);
   });
 
+  it("replaces dynamically bound sub-agent patterns only from protected proxy-written subagent_selection records", () => {
+    const restorePricing = useModelOverrides({
+      "github-copilot": { models: { "claude-sonnet-5.5": { cost: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 } } } },
+    });
+    try {
+      const info = fixtures.awInfo(routed.id);
+      const subagentRecord = extra =>
+        JSON.stringify({
+          _schema: "model-routing/v0.29.25",
+          timestamp: "2026-10-20T22:29:45.000Z",
+          event: "model_routing",
+          stage: "subagent_selection",
+          role: "haiku-whoami",
+          provider: "copilot",
+          wire_model: "claude-haiku-4.5",
+          effort: "medium",
+          selection_source: "router",
+          ...extra,
+        });
+      const setupRun = (subAgentModels, baselineModel = "claude-sonnet-5.5") => {
+        const root = prepare(fixtures.runDir(routed.id));
+        fs.mkdirSync(path.join(root, "runtime"), { recursive: true });
+        fs.writeFileSync(
+          path.join(root, "runtime/aw_info.json"),
+          JSON.stringify({
+            ...info,
+            sub_agent_models: subAgentModels,
+            ...(baselineModel ? { model_config: { routing: { enabled: true }, baseline_model: baselineModel } } : {}),
+          })
+        );
+        return root;
+      };
+
+      // 1. Dynamically bound sub-agent with stale compile-time glob overlapping main (*luna*) and
+      //    protected proxy selection binding it to distinct claude-haiku-4.5: attributes cleanly
+      //    without pair_mismatch and keeps baseline complete without ambiguity.
+      const distinctRoot = setupRun([{ name: "haiku-whoami", model: "router/economy", patterns: ["*luna*"] }]);
+      fs.appendFileSync(path.join(distinctRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord()}\n`);
+      const distinctEvents = collect(distinctRoot);
+      expect(verdicts(distinctEvents).map(event => event.data)).toEqual([{ outcome: "success" }]);
+      expect(distinctEvents.find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({
+        mainRequests: 4,
+        pricedRequests: 4,
+        unattributedRequests: 0,
+        complete: true,
+      });
+      fs.appendFileSync(path.join(distinctRoot, PROXY_LOGS, "model-routing.jsonl"), "{truncated\n");
+      expect(collect(distinctRoot).find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({ complete: false });
+
+      // 2. Same-model dynamically bound sub-agent retains strict overlap semantics: verdict stays
+      //    success on clean as_selected traffic, while baseline repricing stays strictly conservative.
+      const sameModelRoot = setupRun([...info.sub_agent_models, { name: "dynamic-helper", model: "router/balanced" }]);
+      fs.appendFileSync(path.join(sameModelRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord({ role: "dynamic-helper", wire_model: "gpt-5.6-luna" })}\n`);
+      const sameModelEvents = collect(sameModelRoot);
+      expect(verdicts(sameModelEvents).map(event => event.data)).toEqual([{ outcome: "success" }]);
+      expect(sameModelEvents.find(event => event.type === "model.baseline_estimate")?.data).toMatchObject({
+        mainRequests: 0,
+        pricedRequests: 0,
+        unattributedRequests: 4,
+        complete: false,
+      });
+
+      // 3. Uncorroborated agent-writable records alone (agent/model-resolution.json, tampered
+      //    aw_info.sub_agent_models fields, or legacy agent-writable sandbox/firewall-audit-logs)
+      //    MUST NOT rewrite compile-time attribution declarations.
+      const untrustedRoot = setupRun([{ name: "haiku-whoami", model: "router/economy", provider: "copilot", wireModel: "claude-haiku-4.5" }]);
+      fs.mkdirSync(path.join(untrustedRoot, "agent"), { recursive: true });
+      fs.writeFileSync(
+        path.join(untrustedRoot, "agent/model-resolution.json"),
+        JSON.stringify([
+          {
+            engine: "copilot",
+            role: "haiku-whoami",
+            configured_model: "router/economy",
+            resolved_model: "claude-haiku-4.5",
+            provider: "copilot",
+            status: "resolved",
+            cause: null,
+            effort: "medium",
+            tier: "lightweight",
+            selection_source: "router",
+          },
+        ])
+      );
+      expect(verdicts(collect(untrustedRoot)).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+
+      const legacyAuditRoot = setupRun([{ name: "haiku-whoami", model: "router/economy" }]);
+      const legacyDir = path.join(legacyAuditRoot, "sandbox/firewall-audit-logs/api-proxy-logs");
+      fs.mkdirSync(legacyDir, { recursive: true });
+      fs.renameSync(path.join(legacyAuditRoot, PROXY_LOGS, "model-routing.jsonl"), path.join(legacyDir, "model-routing.jsonl"));
+      fs.appendFileSync(path.join(legacyDir, "model-routing.jsonl"), `${subagentRecord()}\n`);
+      expect(verdicts(collect(legacyAuditRoot)).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+
+      // 4. Static concrete pins (including experiment-resolved pins whose patterns retain other
+      //    variants) are never overwritten by a protected subagent_selection record.
+      const staticPinRoot = setupRun([{ name: "haiku-whoami", model: "claude-opus-5", patterns: ["github-copilot/claude-opus-5", "github-copilot/claude-sonnet-5"] }]);
+      fs.appendFileSync(path.join(staticPinRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord()}\n`);
+      expect(verdicts(collect(staticPinRoot)).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+
+      // 5. Invalid selection_source or padded role on a protected subagent_selection row is
+      //    handled identically during collection and when history push reads the published session.
+      const invalidSourceDecls = [{ name: "haiku-whoami", model: "router/economy" }];
+      const invalidSourceRoot = setupRun(invalidSourceDecls);
+      fs.appendFileSync(path.join(invalidSourceRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord({ selection_source: "fallback" })}\n`);
+      const invalidSourceEvents = collect(invalidSourceRoot);
+      expect(verdicts(invalidSourceEvents).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+      expect(sessionEvidence(invalidSourceEvents, invalidSourceDecls).actualPair).toBe("github-copilot/claude-haiku-4.5@none");
+
+      const paddedRoleRoot = setupRun(invalidSourceDecls);
+      fs.appendFileSync(path.join(paddedRoleRoot, PROXY_LOGS, "model-routing.jsonl"), `${subagentRecord()}\n${subagentRecord({ role: " haiku-whoami", wire_model: "claude-opus-5" })}\n`);
+      const paddedRoleEvents = collect(paddedRoleRoot);
+      expect(verdicts(paddedRoleEvents).map(event => event.data)).toEqual([{ outcome: "success" }]);
+      expect(sessionEvidence(paddedRoleEvents, invalidSourceDecls).actualPair).toBeUndefined();
+
+      // Publisher-namespaced wire IDs served on another provider match cleanly.
+      const { resolveDeclaredSubAgentModels, matchesDeclaredSubAgent } = req("./routing_analytics.cjs");
+      const namespaced = resolveDeclaredSubAgentModels(
+        [{ name: "helper", model: "router/economy" }],
+        [{ stage: "subagent_selection", role: "helper", provider: "openai", wire_model: "anthropic/claude-sonnet-4", selection_source: "router" }]
+      );
+      expect(matchesDeclaredSubAgent("anthropic/claude-sonnet-4", "openai", namespaced)).toBe(true);
+      expect(matchesDeclaredSubAgent("anthropic/claude-sonnet-4", "anthropic", namespaced)).toBe(false);
+
+      // 6. Undeclared roles, reserved "main", and conflicting selections for the same role fail
+      //    closed to conservative compile-time declarations.
+      const conflictRoot = setupRun([{ name: "haiku-whoami", model: "router/economy" }], null);
+      fs.appendFileSync(
+        path.join(conflictRoot, PROXY_LOGS, "model-routing.jsonl"),
+        `${subagentRecord({ role: "undeclared-role" })}\n${subagentRecord({ role: "main" })}\n${subagentRecord()}\n${subagentRecord({ wire_model: "claude-opus-5" })}\n`
+      );
+      expect(verdicts(collect(conflictRoot)).map(event => event.data)).toEqual([skip("pair_mismatch")]);
+    } finally {
+      restorePricing();
+    }
+  });
+
+  it("keeps same-model traffic unattributed when the protected selection is the only provider evidence", () => {
+    const { attributeRequest, resolveDeclaredSubAgentModels } = req("./routing_analytics.cjs");
+    const declarations = resolveDeclaredSubAgentModels(
+      [{ name: "helper", model: "router/economy" }],
+      [{ stage: "subagent_selection", role: "helper", provider: "openai", wire_model: "anthropic/claude-sonnet-4", selection_source: "router" }]
+    );
+    const request = { requested_model: "anthropic/claude-sonnet-4" };
+    expect(attributeRequest({ ...request, routed: "deviated" }, undefined, declarations)).toBe("unattributed");
+    expect(attributeRequest({ ...request, routed: "as_selected" }, undefined, declarations)).toBe("unattributed");
+    expect(attributeRequest({ ...request, routed: "deviated" }, "openai", declarations)).toBe("subagent");
+    expect(
+      routedRun({
+        subAgentModels: declarations,
+        tokenUsage: [],
+        routing: [
+          { stage: "selection", wire_model: request.requested_model },
+          { ...request, stage: "request", request_id: "main", routed: "as_selected" },
+          { ...request, stage: "request", request_id: "deviation", routed: "deviated", provider: "openai" },
+        ],
+      }).pair
+    ).toBe("unknown");
+  });
+
   it("judges the same AWF evidence the same way for every engine", () => {
     const root = prepare(fixtures.runDir(routed.id));
     for (const engine of ["copilot", "claude", "codex", "pi"]) {
@@ -390,6 +698,68 @@ describe("routing.observation in the unified session", () => {
     const root = prepare(fixtures.runDir(unrouted.id));
     fs.writeFileSync(path.join(root, "agent-session.jsonl"), JSON.stringify({ type: "routing.observation", data: { outcome: "success" } }) + "\n");
     expect(verdicts(collect(root))).toEqual([]);
+  });
+
+  it("handles Claude dot-vs-hyphen echoed names and preserves model_fallback end-to-end through aw_session.jsonl", () => {
+    const writeRun = ({ routeExtra = {}, usageExtra = {} } = {}) => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-claude-session-"));
+      roots.push(root);
+      const proxyDir = path.join(root, PROXY_LOGS);
+      fs.mkdirSync(proxyDir, { recursive: true });
+      fs.writeFileSync(path.join(root, "agent_output.json"), JSON.stringify({ items: [{ type: "create_issue" }], errors: [] }));
+      fs.writeFileSync(
+        path.join(proxyDir, "adaptive-selection.jsonl"),
+        JSON.stringify({ v: 2, event: "adaptive_selection", workflow: "triage", run: { id: "1", attempt: 1 }, mode: "live", scope: "claude/cost/shared", role: "test", explore_allowed: true, selected: "anthropic/claude-haiku-5.5@xhigh" }) +
+          "\n"
+      );
+      fs.writeFileSync(
+        path.join(proxyDir, "model-routing.jsonl"),
+        [
+          { event: "model_routing", stage: "selection", provider: "anthropic", selected_provider: "anthropic", wire_model: "claude-haiku-5.5", selected_effort: "xhigh" },
+          { event: "model_routing", stage: "request", request_id: "r1", provider: "anthropic", requested_model: "claude-haiku-5.5", requested_effort: "xhigh", routed: "as_selected", outcome: "completed", status: 200, ...routeExtra },
+        ]
+          .map(row => JSON.stringify(row))
+          .join("\n") + "\n"
+      );
+      fs.writeFileSync(
+        path.join(proxyDir, "token-usage.jsonl"),
+        JSON.stringify({
+          event: "token_usage",
+          request_id: "r1",
+          provider: "anthropic",
+          model: "claude-haiku-5-5",
+          status: 200,
+          input_tokens: 1200,
+          cache_read_tokens: 400,
+          cache_write_tokens: 50,
+          output_tokens: 180,
+          ai_credits_this_response: 1.25,
+          ...usageExtra,
+        }) + "\n"
+      );
+      const outputPath = path.join(root, "usage/aw_session.jsonl");
+      writeUnifiedSession({ rootDir: root, outputPath, warn: () => {}, dailyAIC: {}, admission: {}, jobDurations: {}, jobResults: jobResults("success"), routingObservation: true });
+      const content = fs.readFileSync(outputPath, "utf8");
+      const events = [...readJsonlFile(outputPath, { strict: true })];
+      expect(validateSession(content)).toBe(events.length);
+      return { events, evidence: sessionEvidence(events, undefined, () => {}) };
+    };
+
+    const clean = writeRun();
+    expect(clean.evidence).toMatchObject({
+      observation: { outcome: "success" },
+      pair: "anthropic/claude-haiku-5.5@xhigh",
+      servedSelected: true,
+      cost: { credits: 1.25, model_credits: 1.25, tokens: [1200, 400, 50, 180, null] },
+    });
+
+    const fallback = { requested_model: "claude-haiku-5.5", from_model: "claude-haiku-5.5", model: "claude-haiku-4.5", provider: "anthropic", reason: "model_not_supported" };
+    for (const variant of [{ routeExtra: { model_fallback: fallback } }, { usageExtra: { model_fallback: fallback } }]) {
+      const recovered = writeRun(variant);
+      expect(recovered.evidence.observation).toEqual(skip("unknown_evidence"));
+      expect(recovered.evidence.cost).toEqual({ credits: 1.25, model_credits: null, tokens: null });
+      expect(recovered.evidence.servedSelected).toBeUndefined();
+    }
   });
 
   describe("agent-output-fallback parity with the full agent artifact", () => {

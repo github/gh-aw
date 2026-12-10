@@ -2207,6 +2207,39 @@ describe("AWF router fallback selection provenance", () => {
     expect(sanitizedInfo.data.modelRouting).toEqual({ status: "selected" });
   });
 
+  it("projects and sanitizes per-request modelFallback on firewall.model_routing and firewall.token_usage while failing closed on malformed subfields", () => {
+    const rawFallback = {
+      requested_model: "claude-haiku-5.5",
+      from_model: "claude-haiku-5.5",
+      model: "claude-haiku-4.5",
+      provider: "anthropic",
+      reason: "model_not_supported",
+      attempt: 1,
+      failures: [{ reason: "free-form details must not survive" }],
+    };
+    const expected = {
+      requestedModel: "claude-haiku-5.5",
+      fromModel: "claude-haiku-5.5",
+      model: "claude-haiku-4.5",
+      provider: "anthropic",
+      reason: "model_not_supported",
+    };
+
+    for (const type of ["firewall.model_routing", "firewall.token_usage"]) {
+      expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", model_fallback: rawFallback } }).data.modelFallback).toEqual(expected);
+      expect(normalizeUnifiedSessionEvent({ type, data: { requestId: "r1", modelFallback: expected } }).data.modelFallback).toEqual(expected);
+      // A malformed sibling alias cannot hide a valid fallback object on either spelling.
+      expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", model_fallback: null, modelFallback: {} } }).data.modelFallback).toEqual({});
+      expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", modelFallback: null, model_fallback: { model: "claude-haiku-4.5" } } }).data.modelFallback).toEqual({ model: "claude-haiku-4.5" });
+      // Malformed subfields are stripped, but an empty object remains so fallback conflict checks fail closed.
+      expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", model_fallback: { model: "invalid model with spaces", reason: "free form" } } }).data.modelFallback).toEqual({});
+      for (const nonObject of [null, "model-b", ["model-b"], true]) {
+        expect(normalizeUnifiedSessionEvent({ type, data: { request_id: "r1", model_fallback: nonObject } }).data).not.toHaveProperty("modelFallback");
+      }
+    }
+    expect(normalizeUnifiedSessionEvent({ type: "usage.report", data: { request_id: "r1", model_fallback: rawFallback } }).data).not.toHaveProperty("modelFallback");
+  });
+
   it("projects an AWF fallback record end-to-end through parse_token_usage, recordModelRouting, and writeUnifiedSession matching the strict schema", () => {
     const { resolveModelRoutingOutcome } = require("./parse_token_usage.cjs");
     const { recordModelRouting } = require("./model_attribution.cjs");
@@ -2279,6 +2312,122 @@ describe("AWF router fallback selection provenance", () => {
         router: null,
       });
       expect(firewallSelection?.data).not.toHaveProperty("rankedChoices");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("publishes model.resolution with selection_source='router' and protected firewall subagent_selection records matching schema", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "unified-router-subagent-"));
+    try {
+      fs.mkdirSync(path.join(root, "agent"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, "agent/model-resolution.json"),
+        JSON.stringify([
+          {
+            engine: "copilot",
+            role: "failure-classifier",
+            configured_model: "router/economy",
+            resolved_model: "claude-haiku-5.5",
+            provider: "copilot",
+            status: "resolved",
+            cause: null,
+            effort: "medium",
+            tier: "lightweight",
+            selection_source: "router",
+          },
+          {
+            engine: "codex",
+            role: "optional-helper",
+            configured_model: "router/balanced",
+            resolved_model: null,
+            provider: "openai",
+            status: "failed",
+            cause: "no_eligible_candidate",
+            selection_source: "router",
+          },
+        ])
+      );
+      const proxyDir = path.join(root, "sandbox/firewall/logs/api-proxy-logs");
+      fs.mkdirSync(proxyDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(proxyDir, "model-routing.jsonl"),
+        [
+          JSON.stringify({
+            _schema: "model-routing/v0.29.25",
+            timestamp: "2026-12-09T10:00:00.000Z",
+            event: "model_routing",
+            stage: "subagent_selection",
+            role: "failure-classifier",
+            provider: "copilot",
+            wire_model: "claude-haiku-5.5",
+            effort: "medium",
+            selection_source: "router",
+          }),
+          JSON.stringify({
+            _schema: "model-routing/v0.29.25",
+            timestamp: "2026-12-09T10:00:01.000Z",
+            event: "model_routing",
+            stage: "subagent_selection",
+            role: "fallback-helper",
+            provider: "openai",
+            wire_model: "gpt-5.4-mini",
+            effort: null,
+            selection_source: "tier_fallback",
+          }),
+        ].join("\n") + "\n"
+      );
+
+      writeUnifiedSession({ rootDir: root, engine: "copilot" });
+      const raw = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
+      expect(validateSession(raw, "unified", "jsonl")).toBeGreaterThan(0);
+
+      const events = raw
+        .trim()
+        .split("\n")
+        .map(line => JSON.parse(line));
+      const resolutions = events.filter(event => event.type === "model.resolution").map(event => event.data);
+      expect(resolutions).toEqual([
+        {
+          engine: "copilot",
+          role: "failure-classifier",
+          configured_model: "router/economy",
+          resolved_model: "claude-haiku-5.5",
+          provider: "copilot",
+          status: "resolved",
+          cause: null,
+          effort: "medium",
+          tier: "lightweight",
+          selection_source: "router",
+        },
+        {
+          engine: "codex",
+          role: "optional-helper",
+          configured_model: "router/balanced",
+          resolved_model: null,
+          provider: "openai",
+          status: "failed",
+          cause: "no_eligible_candidate",
+          selection_source: "router",
+        },
+      ]);
+      const subagentSelections = events.filter(event => event.type === "firewall.model_routing" && event.data?.stage === "subagent_selection").map(event => event.data);
+      expect(subagentSelections).toEqual([
+        expect.objectContaining({ stage: "subagent_selection", role: "failure-classifier", provider: "copilot", wireModel: "claude-haiku-5.5", effort: "medium", selectionSource: "router" }),
+        expect.objectContaining({ stage: "subagent_selection", role: "fallback-helper", provider: "openai", wireModel: "gpt-5.4-mini", effort: null, selectionSource: "tier_fallback" }),
+      ]);
+
+      // Sanitization drops invalid role (including reserved main), effort, and stage-mismatched selection_source.
+      const sanitizedSubagent = normalizeUnifiedSessionEvent({
+        type: "firewall.model_routing",
+        data: { stage: "subagent_selection", role: "main", effort: "turbo", selection_source: "fallback" },
+      });
+      expect(sanitizedSubagent.data).toEqual({ stage: "subagent_selection" });
+      const sanitizedMain = normalizeUnifiedSessionEvent({
+        type: "firewall.model_routing",
+        data: { stage: "selection", selection_source: "tier_fallback" },
+      });
+      expect(sanitizedMain.data).toEqual({ stage: "selection" });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

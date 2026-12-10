@@ -159,7 +159,7 @@ func TestRoutingLearningObserveAddsWriterAndJudge(t *testing.T) {
 	// The agent execution step adds adaptiveSummaryFile inside awf-config.json (and preserves ${RUNNER_TEMP} expansion).
 	assert.Contains(t, on.lock, "adaptiveSummaryFile")
 	assert.Contains(t, on.lock, "awf-routing-learning-summary.json")
-	assert.Contains(t, on.lock, `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`)
+	assert.Contains(t, on.lock, `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`+"\n          unset GH_AW_ROUTING_SUMMARY_FILE")
 	assert.NotContains(t, on.lock, "node -e 'const fs=require", "routing summary patching must use the checked-in helper, not inline node code")
 	assert.NotContains(t, off.lock, "patch_awf_routing_summary.cjs")
 	assert.NotContains(t, off.lock, "adaptiveSummaryFile")
@@ -271,9 +271,11 @@ func TestRoutingLearningIneligibleWorkflows(t *testing.T) {
 		{name: "routing turned off", frontmatter: "model-routing: false\n", reason: "its primary model is not chosen by model routing"},
 		// Each caller numbers its own runs, so their runs cannot share one history.
 		{name: "reusable workflow", on: " workflow_call", reason: "reusable workflows (on: workflow_call) are not supported"},
-		// Automatic pull_request triggers execute from the PR branch and are excluded at run time.
-		{name: "pull_request only", on: " pull_request", reason: "pull request triggers (pull_request) run from the pull request branch and are excluded from routing history"},
-		{name: "pull_request and review only", on: "\n  pull_request:\n    types: [opened]\n  pull_request_review:\n    types: [submitted]", reason: "pull request triggers (pull_request, pull_request_review) run from the pull request branch and are excluded from routing history"},
+		// Review triggers execute from the PR branch and remain excluded from routing history.
+		{name: "pull_request_review only", on: "\n  pull_request_review:\n    types: [submitted]", reason: "pull request triggers (pull_request_review) run from the pull request branch and are excluded from routing history"},
+		{name: "pull_request_review_comment only", on: "\n  pull_request_review_comment:\n    types: [created]", reason: "pull request triggers (pull_request_review_comment) run from the pull request branch and are excluded from routing history"},
+		// pull_request-only workflows pinning an older AWF without pre-run preparation remain excluded.
+		{name: "pull_request only with older AWF", on: " pull_request", frontmatter: "sandbox:\n  agent:\n    version: v0.29.23\n", reason: "pull request triggers (pull_request) require AWF v0.29.24 or newer"},
 		// Comment-memory without explicit safe-outputs leaves SafeOutputs nil, so no conclusion job is emitted.
 		{name: "no conclusion job", frontmatter: "tools:\n  comment-memory: true\n", reason: "the workflow has no conclusion job to publish the run's unified session"},
 	}
@@ -421,9 +423,21 @@ func TestRoutingLearningOlderAWFPinDegradesToObserveWithoutSummary(t *testing.T)
 	// v0.29.23 supports ordinary routing endpoints and fallback (v0.29.21+), but predates the
 	// v0.29.24 simplified adaptive selector so live learning degrades to observe without summaries
 	// while ordinary routing endpoints stay intact.
-	for _, pinnedVersion := range []string{"v0.29.20", "v0.29.23"} {
-		t.Run(pinnedVersion, func(t *testing.T) {
-			source := routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    version: "+pinnedVersion+"\n")
+	for _, tc := range []struct {
+		engine        string
+		pinnedVersion string
+	}{
+		{engine: "copilot", pinnedVersion: "v0.29.20"},
+		{engine: "copilot", pinnedVersion: "v0.29.23"},
+		{engine: "pi", pinnedVersion: "v0.29.23"},
+	} {
+		t.Run(tc.engine+"/"+tc.pinnedVersion, func(t *testing.T) {
+			source := strings.Replace(
+				routingLearningSource(" workflow_dispatch", "model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    version: "+tc.pinnedVersion+"\n"),
+				"engine: copilot\n",
+				"engine: "+tc.engine+"\n",
+				1,
+			)
 			root := t.TempDir()
 			workflowPath := filepath.Join(root, ".github", "workflows", "triage.md")
 			require.NoError(t, os.MkdirAll(filepath.Dir(workflowPath), 0o755))
@@ -448,8 +462,9 @@ func TestRoutingLearningOlderAWFPinDegradesToObserveWithoutSummary(t *testing.T)
 			assert.Contains(t, stderr, "running triage in observe mode without overriding the pinned firewall version")
 			assert.NotContains(t, lock, prepareRoutingHistoryStepID)
 			assert.NotContains(t, lock, "adaptiveSummaryFile")
-			assert.Contains(t, lock, pinnedVersion, "explicit older AWF pin must never be overridden")
-			if pinnedVersion == "v0.29.23" {
+			assert.Contains(t, lock, tc.pinnedVersion, "explicit older AWF pin must never be overridden")
+			assert.Equal(t, tc.engine, stepEnv(t, lockJobs(t, lock)[pushRoutingHistoryJobName], "push_routing_history")["GH_AW_ROUTING_ENGINE"])
+			if tc.pinnedVersion == "v0.29.23" {
 				assert.True(t, apiProxySupportsRoutingEndpoints(data), "v0.29.23 must retain ordinary routing endpoints and fallback")
 				assert.False(t, apiProxySupportsRoutingLearning(data), "v0.29.23 must fail the v0.29.24 learning gate")
 			}
@@ -485,15 +500,81 @@ func TestRoutingLearningPullRequestTriggerWarning(t *testing.T) {
 		return data, stderr, compiler.GetWarningCount(), err
 	}
 
-	t.Run("mixed pull_request and default-branch trigger warns when explicit", func(t *testing.T) {
+	t.Run("pull_request alone and mixed compile without warning on current AWF", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			onSection   string
+			frontmatter string
+			repoCfg     string
+			wantMode    string
+		}{
+			{
+				name:        "pull_request only observe",
+				onSection:   "\n  pull_request:\n    types: [ready_for_review]",
+				frontmatter: "model: router/economy\nmodel-routing:\n  learning: observe\n",
+				wantMode:    "observe",
+			},
+			{
+				name:        "pull_request only live",
+				onSection:   "\n  pull_request:\n    types: [opened]",
+				frontmatter: "model: router/balanced\nmodel-routing:\n  learning: true\n",
+				wantMode:    "live",
+			},
+			{
+				name:        "pull_request only repo default",
+				onSection:   "\n  pull_request:\n    types: [opened]",
+				frontmatter: "model: router/economy\n",
+				repoCfg:     `{"model_routing":{"learning":"observe"}}`,
+				wantMode:    "observe",
+			},
+			{
+				name:        "mixed pull_request and workflow_dispatch",
+				onSection:   "\n  pull_request:\n    types: [ready_for_review]\n  workflow_dispatch:",
+				frontmatter: "model: router/economy\nmodel-routing:\n  learning: observe\n",
+				wantMode:    "observe",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				data, stderr, warnings, err := compileWithStderr(t, tc.onSection, tc.frontmatter, tc.repoCfg)
+				require.NoError(t, err)
+				assert.Equal(t, tc.wantMode, data.RoutingLearningMode)
+				assert.NotContains(t, stderr, "skips")
+				assert.Zero(t, warnings)
+			})
+		}
+	})
+
+	t.Run("mixed pull_request_review warns when explicit but stays silent under repo default", func(t *testing.T) {
 		data, stderr, warnings, err := compileWithStderr(t,
-			"\n  pull_request:\n    types: [ready_for_review]\n  workflow_dispatch:",
+			"\n  pull_request:\n    types: [ready_for_review]\n  pull_request_review:\n    types: [submitted]",
 			"model: router/economy\nmodel-routing:\n  learning: observe\n",
 			"",
 		)
 		require.NoError(t, err)
 		assert.Equal(t, "observe", data.RoutingLearningMode)
-		assert.Contains(t, stderr, "model-routing.learning on reviewer skips pull_request runs because they execute from the pull request branch")
+		assert.Contains(t, stderr, "model-routing.learning on reviewer skips pull_request_review runs")
+		assert.NotContains(t, stderr, "skips pull_request,")
+		assert.Positive(t, warnings)
+
+		defData, defStderr, _, defErr := compileWithStderr(t,
+			"\n  pull_request:\n    types: [ready_for_review]\n  pull_request_review:\n    types: [submitted]",
+			"model: router/economy\n",
+			`{"model_routing":{"learning":"observe"}}`,
+		)
+		require.NoError(t, defErr)
+		assert.Equal(t, "observe", defData.RoutingLearningMode)
+		assert.NotContains(t, defStderr, "skips")
+	})
+
+	t.Run("mixed pull_request on older AWF warns and gates out pull_request", func(t *testing.T) {
+		data, stderr, warnings, err := compileWithStderr(t,
+			"\n  pull_request:\n    types: [opened]\n  workflow_dispatch:",
+			"model: router/economy\nmodel-routing:\n  learning: observe\nsandbox:\n  agent:\n    version: v0.29.23\n",
+			"",
+		)
+		require.NoError(t, err)
+		assert.Equal(t, "observe", data.RoutingLearningMode)
+		assert.Contains(t, stderr, "skips pull_request runs because pull_request learning requires AWF v0.29.24 or newer")
 		assert.Positive(t, warnings)
 	})
 
@@ -502,17 +583,6 @@ func TestRoutingLearningPullRequestTriggerWarning(t *testing.T) {
 			"\n  pull_request_target:\n    types: [opened]",
 			"checkout: false\nmodel: router/economy\nmodel-routing:\n  learning: observe\n",
 			"",
-		)
-		require.NoError(t, err)
-		assert.Equal(t, "observe", data.RoutingLearningMode)
-		assert.NotContains(t, stderr, "skips")
-	})
-
-	t.Run("mixed triggers do not warn under repository default", func(t *testing.T) {
-		data, stderr, _, err := compileWithStderr(t,
-			"\n  pull_request:\n    types: [ready_for_review]\n  workflow_dispatch:",
-			"model: router/economy\n",
-			`{"model_routing":{"learning":"observe"}}`,
 		)
 		require.NoError(t, err)
 		assert.Equal(t, "observe", data.RoutingLearningMode)
@@ -931,4 +1001,272 @@ func TestRoutingLearningGenerationHashExcludesTierAndLearning(t *testing.T) {
 			assert.NotEqual(t, baseGen, generationFromLock(t, compiled.lock))
 		})
 	}
+}
+
+func TestRoutingLearningRequiresAWFConfig(t *testing.T) {
+	compiled := compileRoutingLearning(t, routingLearningSource(" workflow_dispatch", "model-routing:\n  learning: true\n"), "", nil)
+	require.NoError(t, compiled.err)
+	require.True(t, shouldEmitRoutingLearningSummaryFile(compiled.data))
+
+	compiled.data.EngineConfig.FallbackModels = []string{"gpt-5.4"}
+	_, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
+	require.ErrorContains(t, err, "routing learning requires an AWF config")
+
+	compiled.data.RoutingLearningMode = ""
+	setup, err := buildAWFCommandConfigSetup(AWFCommandConfig{EngineName: "copilot", WorkflowData: compiled.data})
+	require.NoError(t, err)
+	require.Empty(t, setup)
+}
+
+func TestRoutingLearningPiEngine(t *testing.T) {
+	piSource := func(engineBlock, extra string) string {
+		return "---\non: workflow_dispatch\npermissions:\n  contents: read\n" + engineBlock + extra + "---\nTriage the newest issue.\n"
+	}
+
+	t.Run("eligible pi workflows compile for live, observe, and aw.json defaults", func(t *testing.T) {
+		for _, tc := range []struct {
+			name        string
+			engineBlock string
+			extra       string
+			repoConfig  string
+			wantMode    string
+		}{
+			{
+				name:        "explicit live with engine string",
+				engineBlock: "engine: pi\n",
+				extra:       "model: router/balanced\nmodel-routing:\n  learning: true\n",
+				wantMode:    "live",
+			},
+			{
+				name:        "explicit observe with engine object and github provider",
+				engineBlock: "engine:\n  id: pi\n  model-provider: github\n",
+				extra:       "model-routing:\n  learning: observe\n",
+				wantMode:    "observe",
+			},
+			{
+				name:        "repository default includes implicit routed pi",
+				engineBlock: "engine: pi\n",
+				repoConfig:  `{"model_routing": {"learning": "observe"}}`,
+				wantMode:    "observe",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				compiled := compileRoutingLearning(t, piSource(tc.engineBlock, tc.extra), tc.repoConfig, nil)
+				require.NoError(t, compiled.err)
+				require.Equal(t, tc.wantMode, compiled.data.RoutingLearningMode)
+
+				jobs := lockJobs(t, compiled.lock)
+				require.Contains(t, jobs, "evals")
+				require.Contains(t, jobs, pushRoutingHistoryJobName)
+
+				prepEnv := stepEnv(t, jobs["agent"], prepareRoutingHistoryStepID)
+				assert.Equal(t, "pi", prepEnv["GH_AW_ROUTING_ENGINE"])
+				assert.Equal(t, tc.wantMode, prepEnv["GH_AW_ROUTING_MODE"])
+
+				execEnv := stepEnv(t, jobs["agent"], "agentic_execution")
+				assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}", execEnv["GH_AW_ROUTING_SUMMARY_FILE"])
+
+				writerEnv := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")
+				assert.Equal(t, "pi", writerEnv["GH_AW_ROUTING_ENGINE"])
+				assert.Equal(t, tc.wantMode, writerEnv["GH_AW_ROUTING_MODE"])
+			})
+		}
+	})
+
+	t.Run("ineligible pi workflows remain rejected on opt-in and skipped under repository defaults", func(t *testing.T) {
+		for _, tc := range []struct {
+			name   string
+			extra  string
+			reason string
+		}{
+			{
+				name:   "fixed model",
+				extra:  "model: gpt-5.4\n",
+				reason: "its primary model is not chosen by model routing",
+			},
+			{
+				name:   "no conclusion job",
+				extra:  "tools:\n  comment-memory: true\n",
+				reason: "the workflow has no conclusion job to publish the run's unified session",
+			},
+			{
+				name:   "experiments",
+				extra:  "experiments:\n  prompt: [a, b]\n",
+				reason: "workflows that run experiments are not supported",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				explicit := compileRoutingLearning(t, piSource("engine: pi\n", tc.extra+"model-routing:\n  learning: observe\n"), "", nil)
+				require.ErrorContains(t, explicit.err, tc.reason)
+
+				defaulted := compileRoutingLearning(t, piSource("engine: pi\n", tc.extra), `{"model_routing": {"learning": "observe"}}`, nil)
+				require.NoError(t, defaulted.err)
+				assert.Empty(t, defaulted.data.RoutingLearningMode)
+				assert.NotContains(t, defaulted.lock, pushRoutingHistoryJobName)
+			})
+		}
+
+		nonGitHub := compileRoutingLearning(t, piSource("engine:\n  id: pi\n  model-provider: anthropic\n", "model: router/balanced\nmodel-routing:\n  learning: true\n"), "", nil)
+		require.ErrorContains(t, nonGitHub.err, "task-level model routing requires GitHub Copilot inference")
+
+		unsupportedReason := routingLearningIneligibility(&WorkflowData{
+			EngineConfig: &EngineConfig{
+				ID:           "gemini",
+				ModelRouting: &CopilotModelRoutingConfig{Goal: "cost", Mode: "balanced"},
+			},
+			WorkflowID:  "triage",
+			SafeOutputs: &SafeOutputsConfig{},
+		})
+		assert.Contains(t, unsupportedReason, "recording routing history requires Copilot, Claude, Codex, or Pi")
+	})
+
+	t.Run("user engine.env and sandbox.agent.env cannot spoof summary path and host unsets it before awf", func(t *testing.T) {
+		spoofSrc := piSource(
+			"strict: false\nengine:\n  id: pi\n  env:\n    GH_AW_ROUTING_SUMMARY_FILE: /tmp/engine-spoof.json\n    gh_aw_routing_summary_file: /tmp/engine-lower.json\n",
+			"model: router/balanced\nmodel-routing:\n  learning: true\nsandbox:\n  agent:\n    env:\n      GH_AW_ROUTING_SUMMARY_FILE: /tmp/agent-spoof.json\n      Gh_Aw_Routing_Summary_File: /tmp/agent-mixed.json\n",
+		)
+		compiled := compileRoutingLearning(t, spoofSrc, "", nil)
+		require.NoError(t, compiled.err)
+
+		jobs := lockJobs(t, compiled.lock)
+		execEnv := stepEnv(t, jobs["agent"], "agentic_execution")
+		assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}", execEnv["GH_AW_ROUTING_SUMMARY_FILE"])
+		for k := range execEnv {
+			if strings.EqualFold(k, "GH_AW_ROUTING_SUMMARY_FILE") {
+				assert.Equal(t, "GH_AW_ROUTING_SUMMARY_FILE", k, "case-variant summary env key must not duplicate canonical binding")
+			}
+		}
+		assert.NotContains(t, compiled.lock, "/tmp/engine-spoof.json")
+		assert.NotContains(t, compiled.lock, "/tmp/engine-lower.json")
+		assert.NotContains(t, compiled.lock, "/tmp/agent-spoof.json")
+		assert.NotContains(t, compiled.lock, "/tmp/agent-mixed.json")
+
+		var execRun string
+		for _, raw := range jobs["agent"]["steps"].([]any) {
+			step := raw.(map[string]any)
+			if step["id"] == "agentic_execution" {
+				execRun = step["run"].(string)
+				break
+			}
+		}
+		require.NotEmpty(t, execRun)
+		patchLine := `node "${RUNNER_TEMP}/gh-aw/actions/patch_awf_routing_summary.cjs" "${RUNNER_TEMP}/gh-aw/awf-config.json"`
+		unsetLine := "unset GH_AW_ROUTING_SUMMARY_FILE"
+		patchIdx := strings.Index(execRun, patchLine)
+		unsetIdx := strings.Index(execRun, unsetLine)
+		awfIdx := strings.Index(execRun, "awf --config ")
+		require.GreaterOrEqual(t, patchIdx, 0, "pi execution step must patch awf-config.json with the routing summary")
+		require.Greater(t, unsetIdx, patchIdx, "host must unset GH_AW_ROUTING_SUMMARY_FILE right after patching awf-config.json")
+		require.Greater(t, awfIdx, unsetIdx, "GH_AW_ROUTING_SUMMARY_FILE must be unset before invoking awf so the guest never receives it")
+	})
+}
+
+func TestRoutingLearningPullRequestCurrentActivationSkipsPrepare(t *testing.T) {
+	compiled := compileRoutingLearning(t,
+		routingLearningSource("\n  pull_request:\n    types: [opened]\n  workflow_dispatch:\n  activation-context: current", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
+		"", nil)
+	require.NoError(t, compiled.err)
+	jobs := lockJobs(t, compiled.lock)
+	for _, raw := range jobs["agent"]["steps"].([]any) {
+		step := raw.(map[string]any)
+		if step["id"] == prepareRoutingHistoryStepID {
+			assert.Contains(t, step["if"], "github.event_name != 'pull_request'")
+			assert.NotContains(t, step["if"], "github.run_attempt")
+			assert.Contains(t, jobs["evals"]["if"], "needs.agent.outputs.routing_learning_trusted == 'true'")
+			assert.Contains(t, jobs[pushRoutingHistoryJobName]["if"], "needs.agent.outputs.routing_learning_trusted == 'true'")
+			return
+		}
+	}
+	t.Fatal("non-PR runs must still have a routing preparation step")
+}
+
+func TestRoutingLearningPullRequestConditionsAndTrustWiring(t *testing.T) {
+	findStep := func(t *testing.T, job map[string]any, idOrName string) (int, map[string]any) {
+		t.Helper()
+		for i, raw := range job["steps"].([]any) {
+			step := raw.(map[string]any)
+			if step["id"] == idOrName || step["name"] == idOrName {
+				return i, step
+			}
+		}
+		return -1, nil
+	}
+
+	compiled := compileRoutingLearning(t,
+		routingLearningSource("\n  pull_request:\n    types: [opened, synchronize]", "model: router/balanced\nmodel-routing:\n  learning: true\n"),
+		"", nil)
+	require.NoError(t, compiled.err)
+	jobs := lockJobs(t, compiled.lock)
+
+	// 1. Pre-run prepare step is gated on attempt 1, same-repo, non-bot, default-base PRs.
+	prepIdx, prepStep := findStep(t, jobs["agent"], prepareRoutingHistoryStepID)
+	require.GreaterOrEqual(t, prepIdx, 0)
+	prepIf, ok := prepStep["if"].(string)
+	require.True(t, ok, "prepare step must have a workflow condition on pull_request workflows")
+	assert.Contains(t, prepIf, "github.event_name != 'pull_request'")
+	assert.Contains(t, prepIf, "github.run_attempt == '1'")
+	assert.Contains(t, prepIf, "github.event.pull_request.head.repo.id == github.repository_id")
+	assert.Contains(t, prepIf, "github.event.sender.type != 'Bot'")
+	assert.Contains(t, prepIf, "github.event.pull_request.user.type != 'Bot'")
+	assert.NotContains(t, prepIf, "dependabot[bot]")
+	assert.Contains(t, prepIf, "github.event.pull_request.base.ref == github.event.repository.default_branch")
+
+	// 2. Agent job exports routing_learning_trusted separately from routing_learning_explore_allowed.
+	agentOutputs := jobs["agent"]["outputs"].(map[string]any)
+	assert.Equal(t, "${{ steps.prepare_routing_history.outputs.routing_learning_trusted }}", agentOutputs["routing_learning_trusted"])
+	assert.Contains(t, agentOutputs["routing_learning_explore_allowed"], "routing_learning_explore_allowed")
+
+	// 3. Judge-only evals job skips ineligible or untrusted PRs.
+	evalsIf := jobs["evals"]["if"].(string)
+	assert.Contains(t, evalsIf, "github.event.pull_request.head.repo.id == github.repository_id")
+	assert.Contains(t, evalsIf, "github.event.sender.type != 'Bot'")
+	assert.Contains(t, evalsIf, "github.event.pull_request.user.type != 'Bot'")
+	assert.Contains(t, evalsIf, "needs.agent.outputs.routing_learning_trusted == 'true'")
+
+	// 4. push_routing_history skips ineligible or untrusted PRs, and verifies the lockfile before downloading artifacts.
+	writer := jobs[pushRoutingHistoryJobName]
+	writerIf := writer["if"].(string)
+	assert.Contains(t, writerIf, "needs.agent.result != 'skipped'")
+	assert.Contains(t, writerIf, "github.event.pull_request.head.repo.id == github.repository_id")
+	assert.Contains(t, writerIf, "github.event.sender.type != 'Bot'")
+	assert.Contains(t, writerIf, "github.event.pull_request.user.type != 'Bot'")
+	assert.NotContains(t, writerIf, "dependabot[bot]")
+	assert.Contains(t, writerIf, "github.event.pull_request.base.ref == github.event.repository.default_branch")
+	assert.Contains(t, writerIf, "needs.agent.outputs.routing_learning_trusted == 'true'")
+
+	verifyIdx, verifyStep := findStep(t, writer, verifyRoutingTrustStepID)
+	downloadIdx, downloadStep := findStep(t, writer, "Download usage artifact")
+	pushIdx, pushStep := findStep(t, writer, "push_routing_history")
+	require.GreaterOrEqual(t, verifyIdx, 0)
+	require.Greater(t, downloadIdx, verifyIdx, "lockfile verification must run before downloading artifacts")
+	require.Greater(t, pushIdx, downloadIdx)
+	assert.Equal(t, "github.event_name == 'pull_request'", verifyStep["if"])
+	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_trusted }}", verifyStep["env"].(map[string]any)["GH_AW_ROUTING_PR_TRUSTED"])
+	assert.Equal(t, "github.event_name != 'pull_request' || steps.verify_routing_trust.outputs.verified == 'true'", downloadStep["if"])
+	assert.Equal(t, "github.event_name != 'pull_request' || steps.verify_routing_trust.outputs.verified == 'true'", pushStep["if"])
+	assert.Equal(t, "${{ needs.agent.outputs.routing_learning_trusted }}", pushStep["env"].(map[string]any)["GH_AW_ROUTING_PR_TRUSTED"])
+
+	// 5. Mixed workflow evals + routing learning: workflow evals still run on agent success,
+	// while failure-only judge runs and the routing_judge step are gated on PR eligibility.
+	mixedEvals := compileRoutingLearning(t,
+		routingLearningSource("\n  pull_request:\n    types: [opened]", "model: router/balanced\nmodel-routing:\n  learning: observe\nevals:\n  questions:\n    - id: q1\n      question: Did it review?\n"),
+		"", nil)
+	require.NoError(t, mixedEvals.err)
+	mixedJobs := lockJobs(t, mixedEvals.lock)
+	mixedEvalsIf := mixedJobs["evals"]["if"].(string)
+	assert.Contains(t, mixedEvalsIf, "needs.agent.result == 'success'")
+	assert.Contains(t, mixedEvalsIf, "needs.agent.result == 'failure' && (")
+	_, judgeStep := findStep(t, mixedJobs["evals"], "routing_judge")
+	require.NotNil(t, judgeStep)
+	assert.Contains(t, judgeStep["if"], "needs.agent.outputs.routing_learning_trusted == 'true'")
+
+	// 6. Mixed workflow pinning older AWF excludes pull_request completely from evals and writer.
+	olderMixed := compileRoutingLearning(t,
+		routingLearningSource("\n  pull_request:\n    types: [opened]\n  workflow_dispatch:", "model: router/balanced\nmodel-routing:\n  learning: observe\nsandbox:\n  agent:\n    version: v0.29.23\n"),
+		"", nil)
+	require.NoError(t, olderMixed.err)
+	olderJobs := lockJobs(t, olderMixed.lock)
+	assert.Contains(t, olderJobs[pushRoutingHistoryJobName]["if"], "github.event_name != 'pull_request'")
+	assert.NotContains(t, olderJobs[pushRoutingHistoryJobName]["if"], "routing_learning_trusted")
+	assert.Contains(t, olderJobs["evals"]["if"], "github.event_name != 'pull_request'")
 }

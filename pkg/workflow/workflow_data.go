@@ -40,6 +40,8 @@ type WorkflowData struct {
 	SourceDocument                 *aw.Document // Authored source before preprocessing, import merging, or defaults
 	WorkQueuePolicy                *WorkQueuePolicyConfig
 	workQueueRepoIssuesConfigured  bool
+	scheduleSources                []scheduleSource // on.schedule entries before scattering, in order
+	workQueueBackoff               *workQueueBackoff
 	DryRun                         bool // Disable compiler-managed GitHub mutations while retaining local diagnostics
 	Name                           string
 	WorkflowID                     string            // workflow identifier derived from markdown filename (basename without extension)

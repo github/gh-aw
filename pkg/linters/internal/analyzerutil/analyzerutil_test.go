@@ -128,3 +128,30 @@ func TestIndexesError(t *testing.T) {
 		})
 	}
 }
+
+func TestIsSuppressed(t *testing.T) {
+	t.Parallel()
+	generated := filecheck.GeneratedIndex{"gen.go": {}}
+	directives := nolint.DirectiveIndex{"a.go": {10: {"example": {}}}}
+
+	tests := []struct {
+		name     string
+		position token.Position
+		linter   string
+		want     bool
+	}{
+		{"generated file", token.Position{Filename: "gen.go", Line: 1}, "example", true},
+		{"nolint directive for linter", token.Position{Filename: "a.go", Line: 10}, "example", true},
+		{"nolint directive on previous line", token.Position{Filename: "a.go", Line: 11}, "example", true},
+		{"nolint directive for other linter", token.Position{Filename: "a.go", Line: 10}, "other", false},
+		{"no suppression", token.Position{Filename: "b.go", Line: 1}, "example", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := IsSuppressed(tt.position, generated, directives, tt.linter); got != tt.want {
+				t.Errorf("IsSuppressed() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

@@ -5,6 +5,7 @@ package workflow
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -14,12 +15,19 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/stretchr/testify/require"
 	"go.yaml.in/yaml/v3"
 )
 
 func connectorAzureSource(t *testing.T) string {
+	t.Helper()
+	return connectorAzureSourceWith(t, nil)
+}
+
+// connectorAzureSourceWith adds extra azure-oidc fields per credential name.
+func connectorAzureSourceWith(t *testing.T, extra map[string]map[string]string) string {
 	t.Helper()
 	doc, err := parser.ExtractFrontmatterFromContent("---\n" + awConnectorSource(t) + "---\n")
 	require.NoError(t, err)
@@ -28,11 +36,13 @@ func connectorAzureSource(t *testing.T) string {
 	for _, name := range []string{"reader", "writer"} {
 		credential := creds[name].(map[string]any)
 		delete(credential, "secret")
-		credential["azure-oidc"] = map[string]string{
+		azure := map[string]string{
 			"azure-client-id": "${{ vars." + name + "_ID }}",
 			"azure-tenant-id": "12345678-1234-1234-1234-123456789012",
 			"azure-scope":     "https://api.example.com/.default",
 		}
+		maps.Copy(azure, extra[name])
+		credential["azure-oidc"] = azure
 	}
 	tracker["mcp-servers"] = map[string]any{"remote": map[string]any{
 		"url": "https://api.example.com/mcp", "credential": "reader", "readOnly": true,
@@ -473,6 +483,145 @@ func TestConnectorAzureBrokerRejectsUnsafeRoutes(t *testing.T) {
 			require.ErrorContains(t, err, tc.err)
 		})
 	}
+}
+
+func TestConnectorAzureBrokerAgentID(t *testing.T) {
+	const selection = "tools:\n  tracker: [get-issue]\nsafe-outputs:\n  environment: connector-publish\n  tracker-add-comment:\n"
+	compile := func(t *testing.T, extra map[string]map[string]string) (string, error) {
+		t.Helper()
+		c, root := awConnectorCompiler(t)
+		data, err := c.ParseWorkflowString(awConnectorHeader+connectorAzureSourceWith(t, extra)+selection+"---\nReview.\n", root+"/proof.md")
+		if err != nil {
+			return "", err
+		}
+		return c.CompileToYAML(data, root+"/proof.md")
+	}
+
+	t.Run("per-phase agent identities reach only their broker", func(t *testing.T) {
+		output, err := compile(t, map[string]map[string]string{
+			"reader": {"azure-agent-id": "${{ vars.reader_AGENT_ID }}"},
+			"writer": {"azure-agent-id": "aaaaaaaa-1234-1234-1234-123456789012"},
+		})
+		require.NoError(t, err)
+		var workflow struct {
+			Jobs map[string]struct{ Steps []map[string]any }
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(output), &workflow))
+		brokerAgentIDs := map[string]string{}
+		for jobID, job := range workflow.Jobs {
+			for _, step := range job.Steps {
+				if run, _ := step["run"].(string); strings.HasSuffix(strings.TrimSpace(run), "connector_azure_oidc.cjs\" start") {
+					env, _ := step["env"].(map[string]any)
+					id, _ := env["GH_AW_AZURE_AGENT_ID"].(string)
+					require.Equal(t, "true", env["GH_AW_AZURE_AGENT_ID_REQUIRED"], jobID)
+					brokerAgentIDs[jobID] = id
+				}
+			}
+		}
+		require.Equal(t, map[string]string{
+			"agent":        "${{ vars.reader_AGENT_ID }}",
+			"safe_outputs": "aaaaaaaa-1234-1234-1234-123456789012",
+		}, brokerAgentIDs)
+		require.Equal(t, 2, strings.Count(output, "GH_AW_AZURE_AGENT_ID:"))
+	})
+
+	t.Run("each broker receives the opposite tier identities for runtime separation", func(t *testing.T) {
+		output, err := compile(t, map[string]map[string]string{
+			"reader": {"azure-agent-id": "${{ vars.reader_AGENT_ID }}"},
+			"writer": {"azure-agent-id": "${{ vars.writer_AGENT_ID }}"},
+		})
+		require.NoError(t, err)
+		var workflow struct {
+			Jobs map[string]struct{ Steps []map[string]any }
+		}
+		require.NoError(t, yaml.Unmarshal([]byte(output), &workflow))
+		peers := map[string]string{}
+		for jobID, job := range workflow.Jobs {
+			for _, step := range job.Steps {
+				if run, _ := step["run"].(string); strings.HasSuffix(strings.TrimSpace(run), "connector_azure_oidc.cjs\" start") {
+					env, _ := step["env"].(map[string]any)
+					peers[jobID], _ = env["GH_AW_AZURE_PEER_IDS"].(string)
+				}
+			}
+		}
+		require.Equal(t, map[string]string{
+			"agent":        "${{ vars.writer_AGENT_ID }},${{ vars.writer_ID }}",
+			"safe_outputs": "${{ vars.reader_AGENT_ID }},${{ vars.reader_ID }}",
+		}, peers)
+	})
+
+	t.Run("omitted agent identity pins plain mode on every broker", func(t *testing.T) {
+		output, err := compile(t, nil)
+		require.NoError(t, err)
+		require.Equal(t, 2, strings.Count(output, "GH_AW_AZURE_AGENT_ID: \"\"\n"))
+		require.Equal(t, 2, strings.Count(output, "GH_AW_AZURE_AGENT_ID_REQUIRED: \"false\"\n"))
+		require.NotContains(t, output, "GH_AW_AZURE_AGENT_ID_REQUIRED: \"true\"")
+		require.NotContains(t, output, "GH_AW_AZURE_PEER_IDS")
+	})
+
+	for _, tc := range []struct {
+		name   string
+		reader map[string]string
+		err    string
+	}{
+		{"expression", map[string]string{"azure-agent-id": "${{ github.actor }}"}, "azure-agent-id"},
+		{"secret", map[string]string{"azure-agent-id": "${{ secrets.AGENT_ID }}"}, "azure-agent-id"},
+		{"embedded vars", map[string]string{"azure-agent-id": "x${{ vars.reader_AGENT_ID }}"}, "azure-agent-id"},
+		{"newline", map[string]string{"azure-agent-id": "${{ vars.reader_AGENT_ID }}\nGH_AW_AZURE_SCOPE: x"}, "azure-agent-id"},
+		{"quote", map[string]string{"azure-agent-id": "aaaaaaaa-1234-1234-1234-12345678901\""}, "azure-agent-id"},
+		{"same-as-blueprint", map[string]string{"azure-agent-id": "${{ vars.reader_ID }}"}, "distinct from azure-client-id"},
+		{"same-as-blueprint literal case", map[string]string{"azure-client-id": "AAAAAAAA-1234-1234-1234-123456789012", "azure-agent-id": "aaaaaaaa-1234-1234-1234-123456789012"}, "distinct from azure-client-id"},
+		{"usgovernment", map[string]string{"azure-agent-id": "aaaaaaaa-1234-1234-1234-123456789012", "azure-cloud": "usgovernment"}, "azure-cloud: public"},
+		{"china", map[string]string{"azure-agent-id": "aaaaaaaa-1234-1234-1234-123456789012", "azure-cloud": "china"}, "azure-cloud: public"},
+	} {
+		t.Run("rejects "+tc.name, func(t *testing.T) {
+			_, err := compile(t, map[string]map[string]string{"reader": tc.reader})
+			require.ErrorContains(t, err, tc.err)
+		})
+	}
+
+	t.Run("accepts explicit public cloud", func(t *testing.T) {
+		_, err := compile(t, map[string]map[string]string{"reader": {"azure-agent-id": "aaaaaaaa-1234-1234-1234-123456789012", "azure-cloud": "public"}})
+		require.NoError(t, err)
+	})
+
+	for _, tc := range []struct {
+		name           string
+		reader, writer map[string]string
+	}{
+		{"shared blueprint with different agents", map[string]string{"azure-client-id": "${{ vars.shared_ID }}", "azure-agent-id": "${{ vars.reader_AGENT_ID }}"}, map[string]string{"azure-client-id": "${{ vars.shared_ID }}", "azure-agent-id": "${{ vars.writer_AGENT_ID }}"}},
+		{"shared agent across blueprints", map[string]string{"azure-agent-id": "${{ vars.shared_AGENT_ID }}"}, map[string]string{"azure-agent-id": "${{ vars.SHARED_AGENT_ID }}"}},
+		{"writer agent equal to reader blueprint", nil, map[string]string{"azure-agent-id": "${{ vars.reader_ID }}"}},
+	} {
+		t.Run("rejects reader/writer "+tc.name, func(t *testing.T) {
+			c, root := awConnectorCompiler(t)
+			source := connectorAzureSourceWith(t, map[string]map[string]string{"reader": tc.reader, "writer": tc.writer})
+			_, err := c.ParseWorkflowString(awConnectorHeader+source+selection+"---\nReview.\n", root+"/proof.md")
+			require.ErrorContains(t, err, "separate client")
+		})
+	}
+
+	t.Run("statically staged writer mints no agent identity", func(t *testing.T) {
+		c, root := awConnectorCompiler(t)
+		source := connectorAzureSourceWith(t, map[string]map[string]string{"writer": {"azure-agent-id": "bbbbbbbb-1234-1234-1234-123456789012"}})
+		data, err := c.ParseWorkflowString(awConnectorHeader+source+"tools:\n  tracker: [get-issue]\nsafe-outputs:\n  tracker-add-comment:\n    staged: true\n---\nReview.\n", root+"/proof.md")
+		require.NoError(t, err)
+		output, err := c.CompileToYAML(data, root+"/proof.md")
+		require.NoError(t, err)
+		require.NotContains(t, output, "bbbbbbbb-1234-1234-1234-123456789012")
+	})
+
+	t.Run("rejects inference phase", func(t *testing.T) {
+		registration := ConnectorRegistration{
+			Spec:        &connectors.ConnectorSpec{Credentials: map[string]connectors.Credential{"model": {Phase: "inference", Header: "Authorization", Scheme: "bearer"}}},
+			Credentials: map[string]connectors.SecretRef{"model": {Secret: connectorAppSecret("gateway", "model")}},
+			AzureOIDC: map[string]*ConnectorAzureOIDC{"model": {
+				TenantID: "12345678-1234-1234-1234-123456789012", ClientID: "${{ vars.model_ID }}",
+				Scope: "https://cognitiveservices.azure.com/.default", AgentID: "aaaaaaaa-1234-1234-1234-123456789012",
+			}},
+		}
+		require.ErrorContains(t, validateConnectorAzureOIDC("gateway", registration), "only for agent and safe-output")
+	})
 }
 
 func TestConnectorAzureBrokerRequiresAgentSandbox(t *testing.T) {

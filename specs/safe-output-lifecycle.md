@@ -184,11 +184,24 @@ No webhook delivery or agent classification is required for reconciliation.
 
 ## Verification
 
-Core tests cover registry defaults, distinct actions/attempts, verified decisions,
-reopening, replay, and equal-clock conflicts. Focused JavaScript and Go tests MUST
-cover fallback-flag persistence, URL host/repository/number validation, fallback
-classification, absence of PR/issue adoption queries, `not_applicable` adoption,
-and retained-replay type preservation. CLI tests cover evidence acquisition,
+Core tests in `pkg/lifecycle/lifecycle_test.go` cover registry defaults, distinct
+actions/attempts, verified decisions, reopening, replay, and equal-clock conflicts.
+Focused tests MUST cover:
+
+- Fallback-flag persistence: `actions/setup/js/safe_output_manifest.test.cjs` and
+  `actions/setup/js/unified_session.test.cjs`.
+- URL host/repository/number validation: `pkg/cli/logs_lifecycle_test.go`
+  (`TestLifecyclePullRequestFallbackIssueRequiresBoundIdentity`).
+- Fallback classification, `not_applicable` adoption, absence of PR/issue adoption
+  queries, and retained lifecycle replay: `pkg/cli/logs_lifecycle_test.go`
+  (`TestLifecyclePullRequestFallbackIssueIsNotPRAdoption` and
+  `TestLifecyclePullRequestFallbackIssueFromSessionOnly`).
+- Retained session replay type preservation:
+  `actions/setup/js/unified_session.test.cjs`
+  (`preserves the recorded fallback output type on retained session replay`).
+
+CLI tests in `pkg/cli/logs_lifecycle_test.go` and
+`pkg/cli/logs_lifecycle_retained_test.go` cover evidence acquisition,
 host/resource binding, cached observations, provider availability, and budgets.
 Real-run trials MUST use completed workflows unless a separately authorized
 dry-run execution satisfies the repository dispatch gates.

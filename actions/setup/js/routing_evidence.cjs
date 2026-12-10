@@ -3,8 +3,8 @@
 
 const { isAgentExecutionEvent, isKnownAgentErrorCategory } = require("./agent_execution.cjs");
 const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
-const { attributeRequest, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
-const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS } = require("./routing_firewall_paths.cjs");
+const { attributeRequest, hasModelFallback, resolveDeclaredSubAgentModels, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
+const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS, isProtectedFirewallPath, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
 const { isRecord } = require("./routing_history_contract.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
@@ -15,14 +15,6 @@ const PROTECTED_ROUTING_FILES = [...PROTECTED_RECEIPT_PATHS, ...PROTECTED_MODEL_
 // AWF's provider keys, written as contract 1 names them.
 /** @type {Record<string, string>} */
 const PROVIDER_NAMES = { copilot: "github-copilot" };
-
-/**
- * @param {unknown} source
- * @param {readonly string[]} paths
- */
-function isProtectedFirewallPath(source, paths) {
-  return typeof source === "string" && paths.includes(source.replace(/\\/g, "/"));
-}
 
 /** @param {unknown[]} events */
 function selectionReceipt(events) {
@@ -54,24 +46,27 @@ const mapProviderName = provider => (Object.hasOwn(PROVIDER_NAMES, provider) ? P
  * @param {unknown} subAgentModels
  */
 function servedPrimaryEvidence(routes, usage, subAgentModels) {
+  /** @type {Map<string, Record<string, any> | false>} */
   const served = new Map();
   for (const record of usage) {
     const { requestId, status, purpose } = record;
     if (typeof requestId !== "string" || !requestId || purpose === CLASSIFIER_PURPOSE) continue;
     const route = routes.get(requestId);
-    if (!route) continue;
+    if (!route || route.purpose === CLASSIFIER_PURPOSE) continue;
     const successful = typeof status !== "number" || (status >= 200 && status < 300);
-    served.set(requestId, served.get(requestId) !== false && successful && !usageConflictsWithRequest(route, record));
+    const previous = served.get(requestId);
+    served.set(requestId, previous !== false && successful && !usageConflictsWithRequest(route, record) ? (previous ?? record) : false);
   }
   let servedSelected = false;
   /** @type {string | null} */
   let actualPair = null;
   for (const [id, r] of routes) {
-    if (!r || !served.get(id) || r.purpose === CLASSIFIER_PURPOSE) continue;
+    const usageRecord = served.get(id);
+    if (!r || !usageRecord || r.purpose === CLASSIFIER_PURPOSE) continue;
     if (r.error_source === "awf" || r.outcome === "failed" || (typeof r.status === "number" && r.status >= 400)) continue;
     if (r.routed === "as_selected") {
       servedSelected = true;
-    } else if (actualPair === null && attributeRequest(r, r.provider, subAgentModels) === "deviated" && typeof r.requested_model === "string" && r.requested_model) {
+    } else if (actualPair === null && attributeRequest(r, usageRecord.provider, subAgentModels) === "deviated" && typeof r.requested_model === "string" && r.requested_model) {
       const effort = typeof r.requested_effort === "string" && r.requested_effort ? r.requested_effort : "none";
       actualPair = typeof r.provider === "string" && r.provider ? `${mapProviderName(r.provider)}/${r.requested_model}@${effort}` : `${r.requested_model}@${effort}`;
     }
@@ -123,11 +118,7 @@ function isPreSelectionFailure({ events, routingEvents, usageEvents, routing }) 
       if (isProtectedFirewallPath(path, PROTECTED_TOKEN_USAGE_PATHS)) return event.type !== "firewall.token_usage" || !isRecord(event.data);
     }
     if (event.type !== "session.collection_warning" || component !== "collector" || phase !== "conclusion") return false;
-    const source = event.data?.path;
-    if (typeof source !== "string" || !source.trim()) return true;
-    // The collector can report a skipped directory rather than the file within it.
-    const normalized = source.replace(/\\/g, "/").replace(/\/+$/, "");
-    return PROTECTED_ROUTING_FILES.some(file => file === normalized || file.startsWith(`${normalized}/`));
+    return warningAffectsFirewallPaths(event.data?.path, PROTECTED_ROUTING_FILES);
   });
   if (hasReceiptOrIncompleteLogs) return false;
   const classifier = classifierIds(routedRequests(routing));
@@ -172,10 +163,23 @@ function sessionEvidence(events, subAgentModels, warn) {
       }
     : null;
   const selection = routing.filter(record => record.stage === "selection").at(-1);
+  const incompleteRouting = events.some(
+    event =>
+      isRecord(event) &&
+      event.type === "session.collection_warning" &&
+      event.provenance?.component === "collector" &&
+      event.provenance?.phase === "conclusion" &&
+      warningAffectsFirewallPaths(event.data?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS)
+  );
+  const protectedSubAgentSelections = incompleteRouting
+    ? []
+    : routingEvents.filter(event => isProtectedFirewallPath(event.provenance?.path, PROTECTED_MODEL_ROUTING_LOG_PATHS) && event.data?.stage === "subagent_selection").map(event => event.data);
+  const effectiveSubAgentModels = resolveDeclaredSubAgentModels(subAgentModels, protectedSubAgentSelections);
   const preSelectionFailure = isPreSelectionFailure({ events, routingEvents, usageEvents, routing });
   let observation = isRecord(verdict) ? validObservation(verdict.data) : null;
   const pair = selection ? pairName(selection) : null;
-  const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, subAgentModels);
+  const { actualPair, servedSelected } = servedPrimaryEvidence(routes, usage, effectiveSubAgentModels);
+  const { cost, selectedConflict } = runCost(usage, routes, routing);
   const answers = routingJudgeAnswers(events);
   // Keep the failure verdict when the judge has already excused it as environmental.
   if (observation && observation.outcome !== "skip" && !pair && !(observation.outcome === "failure" && answers.get(ENVIRONMENT_ID) === "YES")) {
@@ -194,9 +198,9 @@ function sessionEvidence(events, subAgentModels, warn) {
   return {
     observation,
     pair,
-    cost: runCost(usage, routes, routing),
+    cost,
     ...(actualPair ? { actualPair } : {}),
-    ...(receipt && servedSelected ? { servedSelected: true } : {}),
+    ...(receipt && servedSelected && !selectedConflict ? { servedSelected: true } : {}),
     ...(receipt ? { receipt } : {}),
     ...(preSelectionFailure ? { preSelectionFailure: true } : {}),
     ...(selectionSource ? { selectionSource } : {}),
@@ -275,12 +279,12 @@ function runCost(usage, routes, routing) {
   let reasoning = 0;
   let requests = 0;
   let selected = 0;
-  let incompleteSelectedEvidence = false;
+  let selectedConflict = false;
   for (const record of usage) {
     const id = typeof record.requestId === "string" && record.requestId ? record.requestId : null;
     if (record.purpose === CLASSIFIER_PURPOSE || (id && classifier.has(id))) continue;
     const route = id ? routes.get(id) : null;
-    if (route?.routed === "as_selected" && usageConflictsWithRequest(route, record)) incompleteSelectedEvidence = true;
+    if (!route || (route.routed === "as_selected" && usageConflictsWithRequest(route, record))) selectedConflict = true;
     // Count each proxy request once, even when it appears in replicated logs.
     if (id && seen.has(id)) continue;
     if (id) seen.add(id);
@@ -302,20 +306,26 @@ function runCost(usage, routes, routing) {
     reasoning = reasoning === null || reasoned === null ? null : reasoning + reasoned;
   }
   let missingUsage = false;
+  let missingSelectedUsage = false;
   for (const route of routing) {
     const id = route.request_id;
     if (route.stage !== "request" || route.purpose === CLASSIFIER_PURPOSE || classifier.has(id)) continue;
     const missing = route.outcome === "completed" && !seen.has(id);
     if (missing) missingUsage = true;
-    if (route.routed === "as_selected" && (missing || !routes.get(id) || isRecord(route.model_fallback))) incompleteSelectedEvidence = true;
+    if (route.routed !== "as_selected") continue;
+    if (missing) missingSelectedUsage = true;
+    if (!routes.get(id) || hasModelFallback(route)) selectedConflict = true;
   }
-  const hasSelectedCost = selected > 0 && !incompleteSelectedEvidence;
+  const hasSelectedCost = selected > 0 && !selectedConflict && !missingSelectedUsage;
   const round = (/** @type {number | null} */ value) => (value === null ? null : Number(value.toFixed(6)));
   const totalCredits = requests > 0 && !missingUsage ? round(credits) : null;
   return {
-    credits: totalCredits,
-    model_credits: totalCredits !== null && hasSelectedCost ? round(modelCredits) : null,
-    tokens: hasSelectedCost && tokens !== null ? [...tokens, reasoning] : null,
+    selectedConflict,
+    cost: {
+      credits: totalCredits,
+      model_credits: totalCredits !== null && hasSelectedCost ? round(modelCredits) : null,
+      tokens: hasSelectedCost && tokens !== null ? [...tokens, reasoning] : null,
+    },
   };
 }
 

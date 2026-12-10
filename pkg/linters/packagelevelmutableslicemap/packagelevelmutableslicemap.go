@@ -227,10 +227,7 @@ func targetBaseName(pass *analysis.Pass, expr ast.Expr, targets map[types.Object
 
 func report(pass *analysis.Pass, pos token.Pos, varName, kind string, generatedFiles filecheck.GeneratedIndex, noLintIndex nolint.DirectiveIndex) {
 	position := pass.Fset.PositionFor(pos, false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(position, noLintIndex, "packagelevelmutableslicemap") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, noLintIndex, "packagelevelmutableslicemap") {
 		return
 	}
 	pass.Report(analysis.Diagnostic{

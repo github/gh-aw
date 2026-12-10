@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -145,7 +146,7 @@ func TestRunFormatFormatsSelectedWorkflow(t *testing.T) {
 	input := "---\nengine: copilot\non:\n workflow_dispatch:\n---\n# Body"
 	require.NoError(t, os.WriteFile(workflowPath, []byte(input), 0o644))
 
-	err := runFormatCommand([]string{workflowPath}, tempDir, false)
+	err := runFormatCommand([]string{workflowPath}, tempDir, false, false, os.Stderr)
 	require.NoError(t, err)
 
 	formatted, err := os.ReadFile(workflowPath)
@@ -161,7 +162,7 @@ func TestRunFormatOnlyFormatsAgenticWorkflowsInDirectory(t *testing.T) {
 	require.NoError(t, os.WriteFile(workflowPath, []byte("---\nengine: copilot\non: push\n---\n# Body"), 0o644))
 	require.NoError(t, os.WriteFile(documentationPath, []byte("# Documentation\n"), 0o644))
 
-	err := runFormatCommand(nil, tempDir, false)
+	err := runFormatCommand(nil, tempDir, false, false, os.Stderr)
 	require.NoError(t, err)
 
 	formatted, err := os.ReadFile(workflowPath)
@@ -178,5 +179,68 @@ func TestNewFormatCommand(t *testing.T) {
 
 	assert.Equal(t, "format", cmd.Name())
 	assert.NotNil(t, cmd.Flags().Lookup("dir"))
+	assert.NotNil(t, cmd.Flags().Lookup("dry-run"))
 	assert.NotNil(t, cmd.ValidArgsFunction)
+}
+
+func TestFormatDryRunDoesNotWriteOrScaffold(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "workflow.md")
+	input := "---\ntools:\n  serena: [go]\non: workflow_dispatch\n---\n# Body\n"
+	require.NoError(t, os.WriteFile(path, []byte(input), 0o644))
+
+	var output bytes.Buffer
+	cmd := NewFormatCommand()
+	cmd.SetErr(&output)
+	cmd.SetArgs([]string{"--dir", dir, "--dry-run"})
+	require.NoError(t, cmd.Execute())
+	assert.Contains(t, output.String(), "Would format "+path)
+	assert.Contains(t, output.String(), "Serena")
+	assert.Contains(t, output.String(), "Would scaffold "+filepath.Join(dir, "shared", "mcp", "serena.md"))
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, input, string(content))
+	_, err = os.Stat(filepath.Join(dir, "shared", "mcp", "serena.md"))
+	assert.True(t, os.IsNotExist(err))
+
+	output.Reset()
+	cmd = NewFormatCommand()
+	cmd.SetErr(&output)
+	cmd.SetArgs([]string{"--dir", dir})
+	require.NoError(t, cmd.Execute())
+	content, err = os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(content), "shared/mcp/serena.md")
+	_, err = os.Stat(filepath.Join(dir, "shared", "mcp", "serena.md"))
+	require.NoError(t, err)
+}
+
+func TestFormatDryRunDoesNotWriteRemoteImportCache(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "workflow.md")
+	input := `---
+on: workflow_dispatch
+imports:
+  - uses: github/gh-aw/.github/workflows/shared/mcp/serena.md@abcdef0123456789abcdef0123456789abcdef01
+engine: copilot
+---
+# Body
+`
+	normalized, err := normalizeFrontmatter(input)
+	require.NoError(t, err)
+	require.Equal(t, input, normalized)
+	require.NoError(t, os.WriteFile(path, []byte(input), 0o644))
+
+	var output bytes.Buffer
+	cmd := NewFormatCommand()
+	cmd.SetErr(&output)
+	cmd.SetArgs([]string{"--dir", dir, "--dry-run"})
+	require.NoError(t, cmd.Execute())
+	assert.Empty(t, output.String())
+	_, err = os.Stat(filepath.Join(dir, ".github", "aw", "imports"))
+	assert.True(t, os.IsNotExist(err))
+	_, err = os.Stat(filepath.Join(dir, ".github", "aw", "imports", ".gitattributes"))
+	assert.True(t, os.IsNotExist(err))
 }

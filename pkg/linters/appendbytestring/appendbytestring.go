@@ -64,10 +64,7 @@ func analyzeAppendByteString(pass *analysis.Pass, n ast.Node, generatedFiles fil
 	}
 
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "appendbytestring") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "appendbytestring") {
 		return
 	}
 

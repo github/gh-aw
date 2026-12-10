@@ -218,10 +218,7 @@ func containsReference(pass *analysis.Pass, expr ast.Node, target types.Object) 
 
 func reportDiagnostic(pass *analysis.Pass, call *ast.CallExpr, sliceType *ast.ArrayType, rangeExpr ast.Expr, generatedFiles filecheck.GeneratedIndex, noLintIndex nolint.DirectiveIndex) {
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "slicemakezerolength") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "slicemakezerolength") {
 		return
 	}
 	if !coverage.ShouldApply(pass, call.Pos(), *hotThreshold) {
