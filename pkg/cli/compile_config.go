@@ -92,8 +92,8 @@ type ValidationResult struct {
 	Labels               []string                       `json:"labels,omitempty"` // Labels referenced in safe-outputs configurations
 	DryRun               *DryRunCompileReport           `json:"dry_run,omitempty"`
 	WebhookSubscriptions []workflow.WebhookSubscription `json:"webhook_subscriptions,omitempty"`
-	// ConnectorRemediation carries the same payloads emitted as
-	// "# gh-aw-metadata:" headers when connector trigger configuration fails.
+	// ConnectorRemediation carries the same payloads emitted in the
+	// "# gh-aw-manifest:" connector_remediation field when connector trigger configuration fails.
 	ConnectorRemediation []workflow.ConnectorRemediationMetadata `json:"connector_remediation,omitempty"`
 	workflowData         *workflow.WorkflowData
 }

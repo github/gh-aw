@@ -71,7 +71,7 @@ func TestCompileConnectorTriggerConfigFailurePersistsRemediation(t *testing.T) {
 		require.NotContains(t, issue.Message, "lowercase-key")
 	}
 
-	// The JSON document carries the same payload as the "# gh-aw-metadata:" header.
+	// The JSON document carries the same payload as the "# gh-aw-manifest:" connector_remediation field.
 	encoded, err := json.Marshal(result.validationResult)
 	require.NoError(t, err)
 	var decoded struct {

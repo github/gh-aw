@@ -100,10 +100,13 @@ type GHAWManifest struct {
 	SafeOutputAuthorization     map[string]string                    `json:"safe_output_authorization,omitempty"`
 	WebhookSubscriptions        []WebhookSubscription                `json:"webhook_subscriptions,omitempty"`
 	WorkQueue                   *GHAWManifestWorkQueue               `json:"work_queue,omitempty"`
-	MarkdownMetadata            *GHAWMarkdownMetadata                `json:"-"`
-	AgentMetadata               map[string]json.RawMessage           `json:"agent_metadata"`
-	MetadataRefs                map[string]map[string]string         `json:"metadata_refs,omitempty"`
-	MetadataErrors              map[string]string                    `json:"metadata_errors,omitempty"`
+	// ConnectorRemediation is emitted only by failed compilations whose
+	// connector trigger configuration violates its configSchema.
+	ConnectorRemediation []ConnectorRemediationMetadata `json:"connector_remediation,omitempty"`
+	MarkdownMetadata     *GHAWMarkdownMetadata          `json:"-"`
+	AgentMetadata        map[string]json.RawMessage     `json:"agent_metadata"`
+	MetadataRefs         map[string]map[string]string   `json:"metadata_refs,omitempty"`
+	MetadataErrors       map[string]string              `json:"metadata_errors,omitempty"`
 }
 
 // NewGHAWManifest builds a GHAWManifest from the raw secret names, action reference

@@ -64,7 +64,6 @@ func TestConnectorTriggerConfigSchemaReportsLocatedDiagnostics(t *testing.T) {
 	payloads := ConnectorRemediationPayloads(err)
 	require.Len(t, payloads, 1)
 	payload := payloads[0]
-	require.Equal(t, ConnectorRemediationKind, payload.Kind)
 	require.Equal(t, "tracker", payload.Connector.Alias)
 	require.NotEmpty(t, payload.Connector.ID)
 	require.Contains(t, payload.Connector.Digest, "sha256:")
@@ -92,7 +91,7 @@ func TestConnectorTriggerConfigSchemaReportsLocatedDiagnostics(t *testing.T) {
 	require.Contains(t, message, "Remediation for connector \"tracker\" trigger \"issue-created\"")
 	require.Equal(t, 1, strings.Count(message, "\n  Set project to an uppercase Jira key"), "remediation is printed once per trigger")
 
-	extracted, extractErr := ExtractConnectorRemediationMetadata(message)
+	extracted, extractErr := ExtractConnectorRemediation(message)
 	require.NoError(t, extractErr)
 	require.Equal(t, payloads, extracted)
 }
@@ -122,27 +121,32 @@ func TestConnectorTriggerConfigDiagnosticIDsAreStable(t *testing.T) {
 
 func TestConnectorTriggerConfigErrorDeduplicatesRemediation(t *testing.T) {
 	payload := ConnectorRemediationMetadata{
-		SchemaVersion: ConnectorRemediationSchemaVersion,
-		Kind:          ConnectorRemediationKind,
-		Connector:     ConnectorRemediationConnector{Alias: "jira", ID: "aw.github.com/jira"},
-		Trigger:       "issue-created",
-		Remediation:   "Fix the project key.",
-		Failures:      []ConnectorRemediationFailure{{ID: "GHAW-CTC-000000000001", Path: "/on/jira-issue-created", Keyword: "type", Message: "must be object"}},
+		Connector:   ConnectorRemediationConnector{Alias: "jira", ID: "aw.github.com/jira"},
+		Trigger:     "issue-created",
+		Remediation: "Fix the project key.",
+		Failures:    []ConnectorRemediationFailure{{ID: "GHAW-CTC-000000000001", Path: "/on/jira-issue-created", Keyword: "type", Message: "must be object"}},
 	}
 	other := payload
 	other.Trigger = "issue-updated"
 	message := (&ConnectorTriggerConfigError{Triggers: []ConnectorRemediationMetadata{payload, payload, other}}).Error()
 	require.Equal(t, 2, strings.Count(message, "Remediation for connector"))
-	extracted, err := ExtractConnectorRemediationMetadata(message)
+	extracted, err := ExtractConnectorRemediation(message)
 	require.NoError(t, err)
 	require.Len(t, extracted, 3, "every failure keeps its machine-readable payload")
+	require.Equal(t, 1, strings.Count(message, "# gh-aw-manifest: "), "payloads share one manifest header")
+	require.NotContains(t, message, "gh-aw-metadata")
 }
 
-func TestExtractConnectorRemediationMetadataIgnoresLockMetadata(t *testing.T) {
+func TestExtractConnectorRemediationReadsManifestPayloads(t *testing.T) {
 	content := "# gh-aw-metadata: {\"schema_version\":\"v3\",\"frontmatter_hash\":\"abc\"}\n" +
-		"# gh-aw-metadata: {\"schema_version\":\"v1\",\"kind\":\"connector-trigger-remediation\",\"connector\":{\"alias\":\"jira\",\"id\":\"aw.github.com/jira\"},\"trigger\":\"issue-created\",\"path\":\"/on/jira-issue-created\",\"failures\":[]}\n"
-	payloads, err := ExtractConnectorRemediationMetadata(content)
+		"# gh-aw-manifest: {\"version\":1,\"secrets\":[],\"actions\":[],\"mcp_servers\":[],\"admission\":false,\"agent_metadata\":{}}\n" +
+		"# gh-aw-manifest: {\"version\":1,\"connector_remediation\":[{\"connector\":{\"alias\":\"jira\",\"id\":\"aw.github.com/jira\"},\"trigger\":\"issue-created\",\"path\":\"/on/jira-issue-created\",\"failures\":[]}]}\n"
+	payloads, err := ExtractConnectorRemediation(content)
 	require.NoError(t, err)
 	require.Len(t, payloads, 1)
 	require.Equal(t, "jira", payloads[0].Connector.Alias)
+
+	manifest, err := ExtractGHAWManifestFromLockFile(strings.SplitN(content, "\n", 3)[2])
+	require.NoError(t, err)
+	require.Len(t, manifest.ConnectorRemediation, 1, "the standard manifest parser decodes the payload")
 }

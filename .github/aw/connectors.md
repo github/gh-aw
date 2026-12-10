@@ -270,8 +270,8 @@ under the selected trigger name, `null` for list selections) and `remediation`
 Include accepted filter keys in the schema. When a trigger's configuration is
 invalid, the compiler reports located, value-free violations with stable
 `GHAW-CTC-*` IDs, prints the prompt once per trigger, and emits a
-`connector-trigger-remediation` `# gh-aw-metadata:` payload, which also appears
-as `connector_remediation` in `gh aw compile --json`. To repair, read that
+`# gh-aw-manifest:` line whose `connector_remediation` array also appears in
+`gh aw compile --json`. To repair, read that
 payload, edit only the reported paths, and recompile. See
 [specification section 8.1](../../docs/src/content/docs/specs/connector-specification.md#81-trigger-configuration-schemas-and-remediation).
 
