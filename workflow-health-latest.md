@@ -1,4 +1,16 @@
-# Workflow Health Manager — 2026-12-09 (metrics snapshot 2026-12-09T02:48Z)
+# Workflow Health Manager — 2026-12-10 (metrics snapshot 2026-12-10T02:57Z)
+
+- Window: 2026-12-09T02:48Z–2026-12-10T02:48Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost metrics unavailable (not zero). Compile status unavailable (install-only).
+- Inventory: 377 executable, 377 locks, 0 missing. Metrics 377 entries, none extra.
+- Tiers (non-command 309): Healthy 47, Warning 1, Critical 17, Low-sample 137, Inactive 107. Command/mention 68 (activated-run scoring): Healthy 8, Low-sample 36, command gating (expected) 24. Dashboard overview: Healthy 55, Warning 1, Critical 17, Low-sample 173, Inactive 107, command gating 24.
+- Non-comparable to 2026-12-09 (window and cohort differ). Daily snapshots 12-03 and 12-04 missing. 7/30-day trends unavailable.
+- Filed P1 trackers: scooby-doo-dispatcher (16 consecutive failures, prior #85809 expired 2026-12-09T06:53Z, untracked), eslint-monster and eslint-refiner (prior #85571 expired 2026-12-09T14:42Z), Auditor (`Collect failure evidence`, 0/24, 80 duplicates).
+- Dashboard: "Workflow Health Dashboard - 2026-12-10" (safeoutputs `so_nXoaoMOET8S7`). Supersedes 2026-12-09 dashboard #86190.
+- Firewall-escape: executed 1 (Low-sample, not Critical). 18 open duplicates; consolidation recommended (P2).
+- VRC: 0/2 executed. Trackers #85797 and #85775 closed; no new issue this run.
+- Corrected in this run: scooby latest run is 48466865888 (`agent` and `safe_outputs` fail). The `#85809` "12 consecutive" count is stale.
+
+## Prior run (2026-12-09, metrics snapshot 2026-12-09T02:48Z), superseded
 
 - Window: 2026-12-08T02:42Z–2026-12-09T02:42Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost metrics unavailable (not zero). Compile status unavailable (install-only).
 - Inventory: 377 executable, 377 locks, 0 missing. Metrics 377 entries, none extra.

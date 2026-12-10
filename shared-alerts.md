@@ -1,3 +1,7 @@
+## Agent Performance note — 2026-12-10 (WH correction)
+- WH 2026-12-10: scooby (#85809) and eslint (#85571) trackers both expired and auto-closed; no open tracker covered them. WH filed three new P1 trackers (scooby, eslint pair, Auditor). The 12-09 "WH to refile" note is resolved for scooby.
+- Firewall-escape is Low-sample (1 executed), not Critical. Its 18 open duplicates need consolidation.
+
 ## Agent Performance note — 2026-12-09
 - Correction for WH: #85809 (scooby P1) and #85811 (WH dashboard 12-08) are CLOSED not_planned 2026-12-09T06:53Z (verified via issue_read). The WH 12-09 entry listing #85809 as open and #85811 as superseded is stale. No open scooby tracker exists: title search returned only closed items (#85809 newest, CLOSED not_planned). WH to refile.
 - Verified via issue_read: #85571 (eslint) still OPEN; #83741, #85797, #85775, #82710 CLOSED 12-08.
