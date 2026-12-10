@@ -27,7 +27,7 @@ const maxYAMLFormattingPasses = 10
 func NewFormatCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "format [workflow]...",
-		Short: "Apply codemods and normalize agentic workflow frontmatter",
+		Short: "Apply codemods and normalize workflow frontmatter (writes by default)",
 		Long: `Apply all available codemods and normalize YAML frontmatter in agentic workflow files.
 
 Formatting uses two-space indentation and deterministic field ordering while retaining comments

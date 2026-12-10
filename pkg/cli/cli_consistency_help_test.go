@@ -381,6 +381,8 @@ func TestConsistencyHelpExamples(t *testing.T) {
 	assert.Contains(t, NewLogsCommand().Example, "Cross-run security audit report (styled console)")
 	assert.Contains(t, NewMCPInspectSubcommand().Long, "tool exposed by `gh aw mcp-server`")
 	assert.Contains(t, NewFormatCommand().Long, "written in place")
+	assert.Contains(t, NewFixCommand().Short, "dry-run by default")
+	assert.Contains(t, NewFormatCommand().Short, "writes by default")
 }
 
 func TestCommandExamplesDoNotEndWithTrailingNewline(t *testing.T) {

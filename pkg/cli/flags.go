@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -15,14 +16,42 @@ type minuteTimeoutValue struct {
 }
 
 func (v minuteTimeoutValue) Set(value string) error {
-	if _, err := strconv.ParseInt(value, 0, 0); err == nil {
-		return v.Value.Set(value)
+	if minutes, err := parseTimeoutMinutes(value); err == nil {
+		return v.Value.Set(strconv.FormatInt(minutes, 10))
 	}
 	duration, err := time.ParseDuration(value)
 	if err != nil || duration%time.Minute != 0 {
 		return errors.New("must be an integer number of minutes or a whole-minute duration like \"5m\" or \"1h\"")
 	}
 	return v.Value.Set(strconv.FormatInt(int64(duration/time.Minute), 10))
+}
+
+func parseTimeoutMinutes(value string) (int64, error) {
+	minutes, err := strconv.ParseInt(value, 10, 0)
+	if err != nil {
+		minutes, err = strconv.ParseInt(value, 0, 0)
+		unsigned := strings.TrimPrefix(strings.TrimPrefix(value, "+"), "-")
+		if err == nil && strings.Contains(value, "_") && !strings.HasPrefix(unsigned, "0x") && !strings.HasPrefix(unsigned, "0X") && !strings.HasPrefix(unsigned, "0o") && !strings.HasPrefix(unsigned, "0O") && !strings.HasPrefix(unsigned, "0b") && !strings.HasPrefix(unsigned, "0B") {
+			return strconv.ParseInt(strings.ReplaceAll(value, "_", ""), 10, 0)
+		}
+	}
+	return minutes, err
+}
+
+type durationTimeoutValue struct {
+	pflag.Value
+}
+
+func (v durationTimeoutValue) Set(value string) error {
+	if minutes, err := parseTimeoutMinutes(value); err == nil {
+		value = strconv.FormatInt(minutes, 10) + "m"
+	}
+	return v.Value.Set(value)
+}
+
+func allowMinuteDurationTimeout(cmd *cobra.Command) {
+	flag := cmd.Flags().Lookup("timeout")
+	flag.Value = durationTimeoutValue{Value: flag.Value}
 }
 
 func addMinuteTimeoutFlag(cmd *cobra.Command, defaultValue int, usage string) {
