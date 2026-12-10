@@ -15,7 +15,6 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
-const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -71,27 +70,36 @@ function sanitizeRepoSlugForPatch(repoSlug) {
   return sanitizeForFilename(repoSlug, "");
 }
 
+/** Longest repo label kept in invocation-scoped names. */
+const MAX_ARTIFACT_REPO_LABEL = 64;
+
+/**
+ * Validate a per-invocation transport identifier.
+ * @param {string | undefined} artifactId
+ * @returns {string | undefined}
+ */
+function validateArtifactId(artifactId) {
+  if (artifactId === undefined) return undefined;
+  if (typeof artifactId !== "string" || !/^[a-f0-9]{32}$/.test(artifactId)) throw new Error("Invalid transport artifact identifier");
+  return artifactId;
+}
+
 /**
  * Get the patch file path for a given branch name
+ *
+ * Without an identifier this is the legacy `aw-<branch>.patch` name written by
+ * generate_git_patch.sh. With a validated per-invocation identifier the name is
+ * `aw-<id>.patch`: the identifier is unique per call and independent of any
+ * branch-name normalization applied between collection and publication, and the
+ * name stays within filesystem limits for any branch length.
  * @param {string} branchName - The branch name
  * @param {string} [artifactId] - Per-invocation transport identifier
  * @returns {string} The full patch file path
  */
 function getPatchPathForBranch(branchName, artifactId) {
   const sanitized = sanitizeBranchNameForPatch(branchName);
-  const digest = crypto
-    .createHash("sha256")
-    .update(JSON.stringify([null, branchName]))
-    .digest("hex")
-    .slice(0, 12);
-  return scopedArtifactFilename(`/tmp/gh-aw/aw-${sanitized}-${digest}${artifactSuffix(artifactId)}.patch`);
-}
-
-/** @param {string | undefined} artifactId */
-function artifactSuffix(artifactId) {
-  if (artifactId === undefined) return "";
-  if (typeof artifactId !== "string" || !/^[a-f0-9]{32}$/.test(artifactId)) throw new Error("Invalid transport artifact identifier");
-  return `-${artifactId}`;
+  const id = validateArtifactId(artifactId);
+  return scopedArtifactFilename(`/tmp/gh-aw/aw-${id || sanitized}.patch`);
 }
 
 /**
@@ -105,12 +113,12 @@ function artifactSuffix(artifactId) {
 function getPatchPathForBranchInRepo(branchName, repoSlug, artifactId) {
   const sanitizedBranch = sanitizeBranchNameForPatch(branchName);
   const sanitizedRepo = sanitizeRepoSlugForPatch(repoSlug);
-  const digest = crypto
-    .createHash("sha256")
-    .update(JSON.stringify([repoSlug, branchName]))
-    .digest("hex")
-    .slice(0, 12);
-  return scopedArtifactFilename(`/tmp/gh-aw/aw-${sanitizedRepo}-${sanitizedBranch}-${digest}${artifactSuffix(artifactId)}.patch`);
+  const id = validateArtifactId(artifactId);
+  if (id) {
+    const repoLabel = sanitizedRepo.slice(0, MAX_ARTIFACT_REPO_LABEL).replace(/-$/, "");
+    return scopedArtifactFilename(`/tmp/gh-aw/aw-${repoLabel ? `${repoLabel}-` : ""}${id}.patch`);
+  }
+  return scopedArtifactFilename(`/tmp/gh-aw/aw-${sanitizedRepo}-${sanitizedBranch}.patch`);
 }
 
 /**

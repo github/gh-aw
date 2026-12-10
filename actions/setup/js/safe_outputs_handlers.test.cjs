@@ -1946,6 +1946,7 @@ describe("safe_outputs_handlers", () => {
       const branches = [`Case/${suffix}`, `case-${suffix}`];
       process.env.GITHUB_BASE_REF = "main";
       fs.mkdirSync("/tmp/gh-aw", { recursive: true });
+      const existingFiles = new Set(fs.readdirSync("/tmp/gh-aw"));
       try {
         execSync("git init -b main && git config user.email test@example.com && git config user.name Test", { cwd: testWorkspaceDir, stdio: "pipe" });
         fs.writeFileSync(path.join(testWorkspaceDir, "file.txt"), "base\n");
@@ -1978,11 +1979,13 @@ describe("safe_outputs_handlers", () => {
         const winner = resolveTransportPaths(appendLimited.mock.calls[0][0], "test-owner/test-repo");
         expect(fs.readFileSync(winner.patchPath, "utf8")).toContain("change-0");
         expect(fs.existsSync(winner.bundlePath)).toBe(true);
-        const files = fs.readdirSync("/tmp/gh-aw").filter(file => file.includes(`case-${suffix}-`));
+        const publishedIds = [...mockAppendSafeOutput.mock.calls, ...appendLimited.mock.calls].map(call => call[0].transport_artifact_id);
+        const files = fs.readdirSync("/tmp/gh-aw").filter(file => !existingFiles.has(file) && file.startsWith("aw-test-owner-test-repo-"));
         expect(files).toHaveLength(8);
+        expect(files.every(file => publishedIds.some(id => file.includes(id)))).toBe(true);
       } finally {
         for (const file of fs.readdirSync("/tmp/gh-aw")) {
-          if (file.includes(`case-${suffix}-`)) fs.rmSync(path.join("/tmp/gh-aw", file), { force: true });
+          if (!existingFiles.has(file) && file.startsWith("aw-test-owner-test-repo-")) fs.rmSync(path.join("/tmp/gh-aw", file), { force: true });
         }
         delete process.env.GITHUB_BASE_REF;
       }

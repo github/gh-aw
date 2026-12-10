@@ -14,7 +14,7 @@ const { TransportIntegrityError } = require("./transport_integrity.cjs");
  * Paths are always re-derived from `branch`, the authorized repo and an optional
  * validated invocation identifier so that even a malicious agent
  * cannot point the privileged handler at a file outside the canonical
- * `/tmp/gh-aw/aw-<sanitized-branch>.{patch,bundle}` prefix. Sanitization in
+ * `/tmp/gh-aw/aw-<id-or-sanitized-branch>.{patch,bundle}` prefix. Sanitization in
  * `getPatchPathForBranch` / `getBundlePathForBranch` enforces that prefix.
  *
  * @param {Object} message - The safe-output message
@@ -27,7 +27,7 @@ function resolveTransportPaths(message, qualifiedRepo) {
     return { patchPath: undefined, bundlePath: undefined };
   }
   const artifactId = message.transport_artifact_id;
-  const repoCandidates = qualifiedRepo ? (artifactId === undefined ? [qualifiedRepo, null] : [qualifiedRepo]) : [null];
+  const repoCandidates = qualifiedRepo ? [qualifiedRepo, null] : [null];
   const candidates = repoCandidates
     .map(repo => {
       const patch = repo ? getPatchPathForBranchInRepo(branch, repo, artifactId) : getPatchPathForBranch(branch, artifactId);

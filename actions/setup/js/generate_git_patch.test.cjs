@@ -76,7 +76,7 @@ describe("generateGitPatch", () => {
 
     expect(result).toHaveProperty("patchPath");
     // Patch path includes sanitized branch name
-    expect(result.patchPath).toBe("/tmp/gh-aw/aw-test-branch-1983aa7cf86a.patch");
+    expect(result.patchPath).toBe("/tmp/gh-aw/aw-test-branch.patch");
   });
 
   it("should return patch info structure", async () => {
@@ -465,14 +465,14 @@ describe("getPatchPathForBranch", () => {
   it("should return correct path format", async () => {
     const { getPatchPathForBranch } = await import("./generate_git_patch.cjs");
 
-    expect(getPatchPathForBranch("feature-branch")).toBe("/tmp/gh-aw/aw-feature-branch-053aa6c06db1.patch");
+    expect(getPatchPathForBranch("feature-branch")).toBe("/tmp/gh-aw/aw-feature-branch.patch");
   });
 
   it("should sanitize branch name in path", async () => {
     const { getPatchPathForBranch } = await import("./generate_git_patch.cjs");
 
-    expect(getPatchPathForBranch("feature/branch")).toBe("/tmp/gh-aw/aw-feature-branch-a0f3b28c7795.patch");
-    expect(getPatchPathForBranch("Feature/BRANCH")).toBe("/tmp/gh-aw/aw-feature-branch-6ff68ead2f74.patch");
+    expect(getPatchPathForBranch("feature/branch")).toBe("/tmp/gh-aw/aw-feature-branch.patch");
+    expect(getPatchPathForBranch("Feature/BRANCH")).toBe("/tmp/gh-aw/aw-feature-branch.patch");
   });
 });
 

@@ -525,29 +525,18 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    */
   const isIgnoredProbingEntry = entry => entry?.type === "noop" && isProbingNoopMessage(entry?.message);
 
-  /** @param {Record<string, any>} entry @param {string} [artifactRepo] */
-  const appendSafeOutputCounted = (entry, artifactRepo) => {
+  /** Transport identifiers whose artifacts were published in the safe-output queue. */
+  const retainedTransportIds = new Set();
+
+  const appendSafeOutputCounted = entry => {
     if (isIgnoredProbingEntry(entry)) {
       server.debug(`Ignoring probing noop call (not recorded, does not consume the noop budget): ${JSON.stringify(entry?.message)}`);
       return;
     }
     const type = entry?.type;
-    try {
-      if (type) enforcePerTypeMax(type);
-      submissions.append(entry, appendSafeOutput);
-    } catch (error) {
-      if (type === "create_pull_request" && entry.transport_artifact_id && artifactRepo) {
-        const patchPath = getPatchPathForBranchInRepo(entry.branch, artifactRepo, entry.transport_artifact_id);
-        for (const artifact of [patchPath, patchPath.replace(/\.patch$/, ".bundle")]) {
-          try {
-            fs.rmSync(artifact, { force: true });
-          } catch (cleanupError) {
-            server.debug(`Failed to remove rejected transport artifact: ${getErrorMessage(cleanupError)}`);
-          }
-        }
-      }
-      throw error;
-    }
+    if (type) enforcePerTypeMax(type);
+    submissions.append(entry, appendSafeOutput);
+    if (type === "create_pull_request" && entry.transport_artifact_id) retainedTransportIds.add(entry.transport_artifact_id);
     if (type) operationCounts.set(scopedKey(type), (operationCounts.get(scopedKey(type)) || 0) + 1);
   };
 
@@ -562,7 +551,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       traceObjectPack("queue-failed");
       return null;
     }
-    appendSafeOutputCounted(entry, repo);
+    appendSafeOutputCounted(entry);
     traceObjectPack("queued");
     return {
       content: [
@@ -902,6 +891,32 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    * Supports multi-repo scenarios via the optional 'repo' parameter
    */
   const createPullRequestHandler = async args => {
+    /** @type {{id: string, repo: string, branch: string}[]} */
+    const generatedArtifacts = [];
+    try {
+      return await generatePullRequestTransport(args, generatedArtifacts);
+    } finally {
+      // Artifacts are uploaded and scanned, so any generated for a call that was not
+      // queued (failure, rejection, thrown error) must not be left behind.
+      for (const { id, repo, branch } of generatedArtifacts) {
+        if (retainedTransportIds.has(id)) continue;
+        const patchPath = getPatchPathForBranchInRepo(branch, repo, id);
+        for (const artifact of [patchPath, patchPath.replace(/\.patch$/, ".bundle")]) {
+          try {
+            fs.rmSync(artifact, { force: true, recursive: true });
+          } catch (cleanupError) {
+            server.debug(`Failed to remove unpublished transport artifact: ${getErrorMessage(cleanupError)}`);
+          }
+        }
+      }
+    }
+  };
+
+  /**
+   * @param {any} args
+   * @param {{id: string, repo: string, branch: string}[]} generatedArtifacts
+   */
+  const generatePullRequestTransport = async (args, generatedArtifacts) => {
     /** @type {any} */
     const normalizedArgs = normalizeCombinedTitleBodyArgs(args);
     /** @type {any} */
@@ -1101,7 +1116,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     if (allowEmpty) {
       server.debug(`allow-empty is enabled for create_pull_request - skipping patch generation`);
       // Append the safe output entry without generating a patch
-      appendSafeOutputCounted(entry, repoResult.repo);
+      appendSafeOutputCounted(entry);
       return {
         content: [
           {
@@ -1142,6 +1157,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
 
     // Build common options for both patch and bundle generation
     entry.transport_artifact_id = crypto.randomBytes(16).toString("hex");
+    generatedArtifacts.push({ id: entry.transport_artifact_id, repo: repoResult.repo, branch: entry.branch });
     const transportOptions = { repoSlug: repoResult.repo, artifactId: entry.transport_artifact_id };
     if (repoCwd) {
       transportOptions.cwd = repoCwd;
@@ -1301,7 +1317,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
         entry.base_commit = bundleResult.baseCommit;
       }
 
-      appendSafeOutputCounted(entry, repoResult.repo);
+      appendSafeOutputCounted(entry);
       return {
         content: [
           {
@@ -1323,7 +1339,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       };
     }
 
-    appendSafeOutputCounted(entry, repoResult.repo);
+    appendSafeOutputCounted(entry);
     return {
       content: [
         {

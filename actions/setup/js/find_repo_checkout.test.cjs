@@ -684,27 +684,27 @@ describe("generate_git_patch multi-repo support", () => {
   describe("getPatchPathForBranchInRepo", () => {
     it("should include repo slug in path", () => {
       const filePath = getPatchPathForBranchInRepo("feature-branch", "owner/repo");
-      expect(filePath).toBe("/tmp/gh-aw/aw-owner-repo-feature-branch-b00c74a7a6ff.patch");
+      expect(filePath).toBe("/tmp/gh-aw/aw-owner-repo-feature-branch.patch");
     });
 
     it("should sanitize repo slug", () => {
       const filePath = getPatchPathForBranchInRepo("main", "org/my-project");
-      expect(filePath).toBe("/tmp/gh-aw/aw-org-my-project-main-b12138e2ba70.patch");
+      expect(filePath).toBe("/tmp/gh-aw/aw-org-my-project-main.patch");
     });
 
     it("should sanitize branch name", () => {
       const filePath = getPatchPathForBranchInRepo("feature/add-login", "owner/repo");
-      expect(filePath).toBe("/tmp/gh-aw/aw-owner-repo-feature-add-login-764f5672b340.patch");
+      expect(filePath).toBe("/tmp/gh-aw/aw-owner-repo-feature-add-login.patch");
     });
 
     it("should handle complex repo names", () => {
       const filePath = getPatchPathForBranchInRepo("main", "github/gh-aw");
-      expect(filePath).toBe("/tmp/gh-aw/aw-github-gh-aw-main-386227c2932c.patch");
+      expect(filePath).toBe("/tmp/gh-aw/aw-github-gh-aw-main.patch");
     });
 
     it("should handle uppercase input", () => {
       const filePath = getPatchPathForBranchInRepo("Feature-Branch", "Owner/Repo");
-      expect(filePath).toBe("/tmp/gh-aw/aw-owner-repo-feature-branch-4c1404087306.patch");
+      expect(filePath).toBe("/tmp/gh-aw/aw-owner-repo-feature-branch.patch");
     });
   });
 

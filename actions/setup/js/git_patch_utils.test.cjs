@@ -109,16 +109,20 @@ describe("git_patch_utils - pure helpers", () => {
 
   describe("getPatchPathForBranch / getPatchPathForBranchInRepo", () => {
     it("returns the /tmp/gh-aw path with the sanitized branch name", () => {
-      expect(getPatchPathForBranch("feat/foo")).toBe("/tmp/gh-aw/aw-feat-foo-105b37fc0bb0.patch");
+      expect(getPatchPathForBranch("feat/foo")).toBe("/tmp/gh-aw/aw-feat-foo.patch");
     });
     it("includes a sanitized repo slug for multi-repo scenarios", () => {
-      expect(getPatchPathForBranchInRepo("feat/foo", "github/gh-aw")).toBe("/tmp/gh-aw/aw-github-gh-aw-feat-foo-0602ff31300a.patch");
+      expect(getPatchPathForBranchInRepo("feat/foo", "github/gh-aw")).toBe("/tmp/gh-aw/aw-github-gh-aw-feat-foo.patch");
     });
 
-    it("distinguishes raw branch and repository names that sanitize identically", () => {
-      expect(getPatchPathForBranch("Fix/Foo")).not.toBe(getPatchPathForBranch("fix-foo"));
-      expect(getPatchPathForBranchInRepo("Fix/Foo", "owner/repo")).not.toBe(getPatchPathForBranchInRepo("fix-foo", "owner/repo"));
-      expect(getPatchPathForBranchInRepo("branch", "owner/a-b")).not.toBe(getPatchPathForBranchInRepo("branch", "owner-a/b"));
+    it("uses an identifier-only, length-bounded name for invocation artifacts", () => {
+      const id = "a".repeat(32);
+      expect(getPatchPathForBranch("Fix/Foo", id)).toBe(`/tmp/gh-aw/aw-${id}.patch`);
+      expect(getPatchPathForBranch("fix-foo", id)).toBe(getPatchPathForBranch("Fix/Foo", id));
+      expect(getPatchPathForBranchInRepo("branch", "github/gh-aw", id)).toBe(`/tmp/gh-aw/aw-github-gh-aw-${id}.patch`);
+      const longPath = getPatchPathForBranchInRepo("b".repeat(250), `${"o".repeat(100)}/${"r".repeat(100)}`, id);
+      expect(longPath.split("/").pop().length).toBeLessThan(120);
+      expect(() => getPatchPathForBranch("branch", "../x")).toThrow("Invalid transport artifact identifier");
     });
   });
 

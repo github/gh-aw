@@ -111,10 +111,10 @@ describe("disabled queue git parity at legacy boundaries", () => {
   it.each([undefined, "false"])("retains baseline filenames and does not inspect git, credentials or clients when enabled=%s", async enabled => {
     if (enabled !== undefined) process.env.GH_AW_WORK_QUEUE_ENABLED = enabled;
     process.env.GH_AW_WORK_QUEUE_SNAPSHOT = path.join(directory(), "missing-snapshot");
-    expect(bundle.getBundlePathForBranch("feature/test")).toBe("/tmp/gh-aw/aw-feature-test-8b51fb118d5a.bundle");
-    expect(bundle.getBundlePathForBranchInRepo("feature/test", "other/repository")).toBe("/tmp/gh-aw/aw-other-repository-feature-test-13720220b067.bundle");
-    expect(patch.getPatchPathForBranch("feature/test")).toBe("/tmp/gh-aw/aw-feature-test-8b51fb118d5a.patch");
-    expect(patch.getPatchPathForBranchInRepo("feature/test", "other/repository")).toBe("/tmp/gh-aw/aw-other-repository-feature-test-13720220b067.patch");
+    expect(bundle.getBundlePathForBranch("feature/test")).toBe("/tmp/gh-aw/aw-feature-test.bundle");
+    expect(bundle.getBundlePathForBranchInRepo("feature/test", "other/repository")).toBe("/tmp/gh-aw/aw-other-repository-feature-test.bundle");
+    expect(patch.getPatchPathForBranch("feature/test")).toBe("/tmp/gh-aw/aw-feature-test.patch");
+    expect(patch.getPatchPathForBranchInRepo("feature/test", "other/repository")).toBe("/tmp/gh-aw/aw-other-repository-feature-test.patch");
     const forbidden = new Proxy(
       {},
       {
