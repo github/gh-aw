@@ -100,3 +100,33 @@ safe-outputs:
 		})
 	}
 }
+
+func TestCompiledLegacyDetectionExcludedEnvUnchanged(t *testing.T) {
+	for _, otlp := range []bool{false, true} {
+		t.Run(fmt.Sprintf("otlp=%t", otlp), func(t *testing.T) {
+			source := `---
+on: push
+engine: copilot
+excluded-env: [HOST_ONLY]
+safe-outputs:
+  noop:
+features:
+  gh-aw-detection: false
+`
+			if otlp {
+				source += "observability:\n  otlp:\n    endpoint: https://traces.example.com\n"
+			} else {
+				source += "observability:\n  otlp: false\n"
+			}
+			lock := compileWorkflowAndReadLock(t, source+"---\nInspect the repository.\n")
+			require.Contains(t, extractJobSection(lock, "agent"), "--exclude-env HOST_ONLY ")
+			detection := extractJobSection(lock, "detection")
+			require.NotEmpty(t, detection)
+			require.Contains(t, detection, "--exclude-env COPILOT_GITHUB_TOKEN ")
+			require.NotContains(t, detection, "--exclude-env HOST_ONLY ")
+			for _, name := range otlpSandboxExcludedEnvVarNames {
+				require.Equal(t, otlp, strings.Contains(detection, "--exclude-env "+name+" "), name)
+			}
+		})
+	}
+}
