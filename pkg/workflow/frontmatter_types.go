@@ -392,9 +392,9 @@ type FrontmatterConfig struct {
 	GitHubApp                   *GitHubAppConfig             `json:"github-app,omitempty"`
 
 	// Configuration sections - using strongly-typed structs
-	RuntimesTyped    *RuntimesConfig    `json:"-"`                     // New typed field (not in JSON to avoid conflict)
-	Runtimes         map[string]any     `json:"runtimes,omitempty"`    // Deprecated: use RuntimesTyped
-	Jobs             map[string]any     `json:"jobs,omitempty"`        // Custom workflow jobs (too dynamic to type)
+	RuntimesTyped    *RuntimesConfig    `json:"-"`                  // New typed field (not in JSON to avoid conflict)
+	Runtimes         map[string]any     `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
+	Jobs             map[string]any     `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
 	SafeOutputs      *SafeOutputsConfig `json:"safe-outputs,omitempty"`
 	Enclaves         EnclavesConfig     `json:"enclaves,omitempty"`
 	PermissionsTyped *PermissionsConfig `json:"-"` // New typed field (not in JSON to avoid conflict)
