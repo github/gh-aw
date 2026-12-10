@@ -210,6 +210,42 @@ Say Done.
 	require.NoError(t, compiler.CompileWorkflow(source), "ordinary authenticated workflows remain supported")
 }
 
+func TestDevelopmentCompileReportsUnverifiedEngineReleaseAge(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "cooldown.md")
+	config := applyDevelopmentCompileMode(CompileConfig{
+		DryRun: true, JSONOutput: true, activeModels: &activeModelInventory{},
+	})
+	config.dryRunReport = newDryRunCompileReport(config)
+	compiler := createAndConfigureCompiler(config)
+	data, err := compiler.ParseWorkflowString(`---
+on: workflow_dispatch
+network: defaults
+engine:
+  id: copilot
+  version: 1.2.3
+---
+Inspect the repository.
+`, source)
+	require.NoError(t, err)
+	_, err = compiler.CompileToYAML(data, source)
+	require.NoError(t, err)
+	require.Equal(t, 1, compiler.GetWarningCount(), "offline compilation must visibly warn about release metadata")
+	stats := &CompilationStats{Total: 1, Succeeded: 1, Warnings: compiler.GetWarningCount()}
+	results := []ValidationResult{{Workflow: "cooldown.md", Valid: true}}
+	require.NoError(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results))
+	appendDryRunCompileReport(config, stats, &results)
+	assert.Contains(t, config.dryRunReport.UnverifiedEffects, "engine release age (verify applicable engine.cooldown settings before dispatch)")
+	assert.Equal(t, 1, config.dryRunReport.UnverifiedEngineReleaseWarnings)
+	assert.Equal(t, "passed", config.dryRunReport.Gate)
+	assert.False(t, config.dryRunReport.ExecutionAuthorized)
+
+	compiler.IncrementWarningCount()
+	stats.Warnings++
+	results = results[:1]
+	config.dryRunReport = newDryRunCompileReport(config)
+	require.ErrorContains(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results), "compiler reported warnings")
+}
+
 func TestDevelopmentCompileAllowsRestrictedBashShorthand(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "restricted-bash.md")
 	content := `---

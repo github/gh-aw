@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 )
 
 func ToolScopeRule() Rule {
@@ -90,6 +92,10 @@ func shellToolPolicy(ctx context.Context, input Input, tools map[string]any, sev
 			return diagnostics, err
 		}
 		refused = len(commands) == 0
+		if !refused && github["mode"] == "gh-proxy" && !slices.ContainsFunc(commands, allowsGitHubCLI) {
+			diagnostics = append(diagnostics, Diagnostic{Severity: severity, Path: "tools.bash",
+				Message: "GitHub gh-proxy is not explicit in the bash allowlist; allow the required gh commands or use an MCP-backed mode with an explicit tool allowlist"})
+		}
 	}
 	if refused {
 		if proxy, exists := tools["cli-proxy"]; (exists || !pending) && proxy != false {
@@ -102,4 +108,13 @@ func shellToolPolicy(ctx context.Context, input Input, tools map[string]any, sev
 		}
 	}
 	return diagnostics, ctx.Err()
+}
+
+func allowsGitHubCLI(command string) bool {
+	command = strings.TrimSpace(command)
+	if command == "*" || command == ":*" {
+		return true
+	}
+	fields := strings.Fields(strings.TrimSuffix(command, ":*"))
+	return len(fields) > 0 && fields[0] == "gh"
 }

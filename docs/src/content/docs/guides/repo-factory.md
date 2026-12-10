@@ -157,9 +157,12 @@ coding admission and repair requests with one shared repository-wide Actions
 workflow-level concurrency group. Set `cancel-in-progress: false` and explicitly
 set `queue: max` so newer triggers do not replace the only pending run; custom
 groups do not inherit that queue setting. Hold the group through safe-output
-completion and reread capacity inside the serialized run. Keep a trusted
-issue-linked reservation while remote assignment or PR delivery is pending; use
-verified terminal state to release it. Reconcile a delivered PR with its reservation
+completion and reread capacity inside the serialized run. Derive the
+cooperating workflow set from trusted definitions of that group, not a second
+hand-maintained list. When checking active runs in the group, count
+`in_progress`, not `queued`: the group already serializes queued runs.
+Keep a trusted issue-linked reservation while remote assignment or PR delivery
+is pending; use verified terminal state to release it. Reconcile a delivered PR with its reservation
 without double counting. A cancelled workflow does not prove Cloud Agent stopped.
 Reservations must come from trusted workflow identity/delivery metadata, not an
 arbitrary issue comment. Use existing safe outputs for coordination mutations.
@@ -181,6 +184,11 @@ escalating to a human. Existing-PR repairs reuse its slot; an additional coding
 session consumes capacity. Weekends prohibit new background sessions, including
 Finisher-created ones, while reviews, CI and repairs in existing sessions remain
 active. Never bypass branch protections, approvals, or merge checks.
+
+A publication recheck job exits successfully with `ready=false` for an ordinary
+policy denial and fails only for read or validation errors. Add the recheck as
+a safe-output dependency; require a successful result, `ready=true`, and a
+`run_attempt` matching the current run in `jobs.safe_outputs.if`.
 
 ## Select the coding backend
 
@@ -253,17 +261,14 @@ Correlate the full issue-to-merge lifecycle only through supported identifiers
 (issue number, assignment, run ID, PR number/head SHA, review, checks, and merge
 state). Prefer deterministic groups using structured execution metadata, outcomes,
 failures, and graders. Use semantic clustering only when deterministic categories
-cannot answer the question. Use `gh aw health` for health, `gh aw audit <run>` for
-one run, and `gh aw audit <base> <compare>...` for comparisons. Enable MCP with
-`tools: { agentic-workflows: true }`; see the
-[MCP reference](/gh-aw/reference/gh-aw-as-mcp-server/).
-Use `health` for health, `audit` for a single run, `audit-diff` for comparisons,
-`logs` and `checks` for run evidence, `status` for workflow status, and
-`work-queue` for queue inspection.
-
-Keep routine Dreamer access read-only. By default, MCP `compile` validates with
-`--no-emit --no-check-update --read-only`. Emitting lock files, applying fixes,
-dry-run compilation, and external scanners require explicit write-tool opt-in.
+cannot answer the question. For public repositories, use the recipe's
+[public evidence collector](https://github.com/github/gh-aw/blob/main/.github/aw/repo-factory.md#dreamer-evidence-and-improvement-policy):
+collect bounded anonymous Actions metadata before the agent starts. A valid
+empty sample is a `noop`; an unavailable sample is `report_incomplete`.
+Authenticated Actions or log reads can prevent public issue publication under
+secrecy checks. For private/internal repositories, leave Dreamer disabled unless
+an approved read path and a destination permitted by the same secrecy policy
+have been verified.
 
 Record the hypothesis, baseline/candidate revisions, eligible cohort, metric
 definitions, sample window, results, uncertainty and decision in a linked issue
@@ -316,6 +321,8 @@ reported rather than claiming the factory is operational.
 Bootstrap does not authorize dispatch. Live testing requires a separately
 requested dry-run test and the
 [review and live-execution gates](https://github.com/github/gh-aw/blob/main/.github/aw/debug-agentic-workflow.md).
+Before declaring a role ready, verify the expected terminal output using the
+[post-merge smoke checklist](https://github.com/github/gh-aw/blob/main/.github/aw/repo-factory.md#post-merge-smoke-tests).
 
 ## Decide whether to reuse Squad
 

@@ -105,6 +105,8 @@ type Compiler struct {
 	engineReleaseNow         func() time.Time
 	engineReleaseWarnings    map[string]bool // One metadata warning per engine release per compiler instance.
 	diagnostics              []CompilerDiagnostic
+
+	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.
 }
 
 type allowedDomain struct {

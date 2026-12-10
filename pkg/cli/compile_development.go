@@ -87,7 +87,9 @@ func enforceDevelopmentDiagnostics(config CompileConfig, compiler *workflow.Comp
 			config.dryRunReport.AcceptedExperimentalWarnings = compiler.GetExperimentalWarningCount()
 		}
 	}
-	ignoredLowSeverityWarnings := compiler.GetExperimentalWarningCount()
+	releaseMetadataWarnings := compiler.EngineReleaseMetadataWarningCount()
+	experimentalWarnings := compiler.GetExperimentalWarningCount()
+	ignoredCompilerWarnings := experimentalWarnings + releaseMetadataWarnings
 	ignoredWorkflowWarnings := 0
 	for _, result := range *results {
 		if result.Scope == "batch" {
@@ -100,9 +102,13 @@ func enforceDevelopmentDiagnostics(config CompileConfig, compiler *workflow.Comp
 		}
 	}
 	if config.dryRunReport != nil {
-		config.dryRunReport.IgnoredLowSeverityWarnings = ignoredLowSeverityWarnings + ignoredWorkflowWarnings
+		config.dryRunReport.IgnoredLowSeverityWarnings = experimentalWarnings + ignoredWorkflowWarnings
+		config.dryRunReport.UnverifiedEngineReleaseWarnings = releaseMetadataWarnings
+		if releaseMetadataWarnings > 0 {
+			config.dryRunReport.UnverifiedEffects = append(config.dryRunReport.UnverifiedEffects, "engine release age (verify applicable engine.cooldown settings before dispatch)")
+		}
 	}
-	appendDevelopmentCompilerDiagnostics(compiler, stats, results, ignoredLowSeverityWarnings, ignoredWorkflowWarnings)
+	appendDevelopmentCompilerDiagnostics(compiler, stats, results, ignoredCompilerWarnings, ignoredWorkflowWarnings)
 	if len(config.modelValidationWarnings) > 0 {
 		appendDevelopmentBatchDiagnostics("models", modelInventoryWarnings(config), stats, results)
 	}

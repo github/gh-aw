@@ -27,6 +27,8 @@ type DryRunCompileReport struct {
 	WarningBaseline              string                        `json:"warning_baseline"`
 	MinimumSeverity              string                        `json:"minimum_severity"`
 	IgnoredScannerRules          map[string][]string           `json:"ignored_scanner_rules"`
+
+	UnverifiedEngineReleaseWarnings int `json:"unverified_engine_release_warnings,omitempty"`
 }
 
 // DryRunScannerCheck records an invocation against emitted inputs.
@@ -81,7 +83,8 @@ func appendDryRunCompileReport(config CompileConfig, stats *CompilationStats, re
 		report = newDryRunCompileReport(config)
 	}
 	report.ModelInventoryAvailable = config.activeModels != nil
-	valid := stats.Errors == 0 && stats.Warnings <= report.IgnoredLowSeverityWarnings && stats.Succeeded > 0
+	nonblockingWarnings := report.IgnoredLowSeverityWarnings + report.UnverifiedEngineReleaseWarnings
+	valid := stats.Errors == 0 && stats.Warnings <= nonblockingWarnings && stats.Succeeded > 0
 	for _, result := range *results {
 		valid = valid && result.Valid && len(result.Errors) == 0
 		for _, warning := range result.Warnings {

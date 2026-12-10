@@ -225,7 +225,13 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 		c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))
 		c.IncrementWarningCount()
+		c.engineReleaseMetadataWarnings++
 	}
+}
+
+// EngineReleaseMetadataWarningCount counts unverified release ages, not known cooldown violations.
+func (c *Compiler) EngineReleaseMetadataWarningCount() int {
+	return c.engineReleaseMetadataWarnings
 }
 
 func (c *Compiler) fetchEngineReleaseTime(endpoint, packageName, version string) (time.Time, error) {

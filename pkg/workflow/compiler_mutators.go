@@ -258,6 +258,7 @@ func (c *Compiler) GetDiagnostics() []CompilerDiagnostic {
 func (c *Compiler) ResetWarningCount() {
 	c.warningCount = 0
 	c.experimentalWarnings = 0
+	c.engineReleaseMetadataWarnings = 0
 }
 
 // SetWorkflowIdentifier sets the identifier for the current workflow being compiled
