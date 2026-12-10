@@ -1993,10 +1993,23 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   await expect(page.locator(".cr-tourp")).toContainText("Executive briefing");
   await expect(page.locator(".cr-tourp-n")).toHaveText("1/11");
   const dots = page.locator(".cr-dots");
-  for (const heading of ["CI/CD meets Continuous AI", "Go Fan", "Hyperscale Agentics", "AW factory"]) {
+  for (const heading of [
+    "CI/CD meets Continuous AI",
+    "Build The Factory That Works For You",
+    "Stop manually translating intent into code.",
+    "Go Fan",
+    "Hyperscale Agentics",
+  ]) {
     await expect(dots.getByRole("button", { name: at(slideNo(heading)), exact: true })).toBeVisible();
   }
-  for (const heading of ["Enterprise", "Every job runs on your runners, and the compiler enforces it", "Every gate must agree before an agent's request becomes a write", "GıtHub Agentic Workflows"]) {
+  for (const heading of [
+    "Enterprise",
+    "Agentic jobs answer to the same rules as any other job",
+    "Every job runs on your runners, and the compiler enforces it",
+    "Every gate must agree before an agent's request becomes a write",
+    "AW factory",
+    "GıtHub Agentic Workflows",
+  ]) {
     await expect(dots.getByRole("button", { name: at(slideNo(heading)), exact: true })).toHaveCount(0);
   }
   await page.keyboard.press("g");

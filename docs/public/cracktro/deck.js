@@ -33819,19 +33819,19 @@
     },
     executive: {
       title: "Executive briefing",
-      summary: "platform fit, the Go Fan maintenance story, and governance",
+      summary: "platform fit, the Go Fan maintenance story, and scaling",
       slides: [
         "github-agentic-workflows",
         "ci-cd-meets-continuous-ai",
         "anatomy-of-a-workflow",
         "reuse-your-ci",
+        "workflows-process-factory",
+        "stop-manually-translating-intent-into-code",
         "daily-improvers",
         "go-fan",
         "infrastructure-as-code",
-        "github-native-governance",
         "safe-outputs",
         "hyperscale-agentics",
-        "aw-factory",
       ],
     },
   };
