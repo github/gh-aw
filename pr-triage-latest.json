@@ -3,17 +3,17 @@
   "repository": "github/gh-aw",
   "author_filter": "app/github-copilot",
   "cooldown_hours": 1,
-  "run_id": "48545458798",
-  "generated_at": "2026-12-10T12:34:04Z",
-  "open_pr_total": 27,
+  "run_id": "48615011266",
+  "generated_at": "2026-12-10T18:29:00Z",
+  "open_pr_total": 34,
   "eligible_total": 0,
   "eligible_pr_numbers": [],
   "selected_candidates": [],
   "batches": [],
   "summary": {
     "repository": "github/gh-aw",
-    "run_id": "48545458798",
-    "generated_at": "2026-12-10T12:34:04Z",
+    "run_id": "48615011266",
+    "generated_at": "2026-12-10T18:29:00Z",
     "eligible_prs": 0,
     "category_distribution": {
       "bug": 0,
@@ -49,7 +49,7 @@
   "close_candidates": [],
   "key_trends": [
     "No open app/github-copilot PRs remained after the 1-hour cooldown gate.",
-    "Current open PRs are dominated by automation and other bot-authored work.",
+    "Current open PRs are dominated by human and bot-authored work outside the app/github-copilot author filter.",
     "Re-run triage after a new app/github-copilot PR is opened or updated."
   ],
   "next_actions": [
