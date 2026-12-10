@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-10",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/engines/codex.md",
+      "docs/src/content/docs/blog/2026-09-03-agent-of-the-day.md"
+    ],
+    "cli": ["gh aw run"],
+    "messages": [".github/workflows/smoke-crush.md", ".github/workflows/connectors/slack.md (no messages block; connector spec only)"],
+    "validation": ["pkg/workflow/template_validation.go"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "gh aw run help: 11 examples cover interactive, --ref, --repeat, --dry-run and --json; --push flag states its refusal conditions",
+    "template_validation.go line 113 import-in-template error names the directive and the fix",
+    "smoke-crush.md messages keep a consistent branded voice with limited emoji"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/engines/codex.md",
+      "priority": "high",
+      "issue": "Line 87 dense circuit-breaker paragraph; line 30 awkward lead-in; AWF unexpanded at line 18; line 133 contributor-facing fixture links"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-09-03-agent-of-the-day.md",
+      "priority": "high",
+      "issue": "40-minute cadence conflicts with issue-monster.md line 10 (every 15m) and with ten runs in four hours; confirm before editing"
+    }
+  ],
+  "caveats": "Read-only analysis. Bash was denied for a git log history check, so the blog cadence history is unverified. A candidate --engine help-list finding was dropped: crush is a declarative sample engine, not built in. The 2026-12-06 template_validation.go task appears already fixed."
+}

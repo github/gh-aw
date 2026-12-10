@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-09",
+  "last_updated": "2026-12-10",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/engines/codex.md",
+      "created": "2026-12-10",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-10 report. Line 87 circuit-breaker paragraph is ~170 words; split into bullets. Line 30 awkward lead-in. AWF first used at line 18 unexpanded. Line 133 regression-fixture run links are contributor detail on a user reference page. Docs-only change"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-09-03-agent-of-the-day.md",
+      "created": "2026-12-10",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-10 report. Post says every 40 minutes (lines 3, 8, 9, 11, 33) but issue-monster.md line 10 is 'every 15m' today, and ten runs in four hours (line 17) implies ~24 min spacing. Confirm cadence on 2026-09-03 before editing; git history check was blocked this run"
+    },
+    {
+      "file": "pkg/workflow/template_validation.go",
+      "created": "2026-12-06",
+      "status": "completed",
+      "issue": "Resolved (verified 2026-12-10): line 113 import-in-template error now ends with a remedy and no longer prints a block-relative line number"
+    },
     {
       "file": "pkg/workflow/lsp_validation.go",
       "created": "2026-12-09",
