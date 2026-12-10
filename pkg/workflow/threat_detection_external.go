@@ -300,7 +300,11 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 	if engineID == "" {
 		engineID = "claude"
 	}
-	engineID = normalizeThreatDetectionEngineID(engineID)
+	// Exact imported IDs take precedence over legacy built-in aliases, matching
+	// main-agent engine resolution through this workflow's registry.
+	if engine, err := c.getAgenticEngine(engineID); err == nil {
+		engineID = engine.GetID()
+	}
 	threatLog.Printf("Resolved base threat detection engine: %s", engineID)
 	if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
 		return engineID
@@ -356,7 +360,17 @@ func isThreatDetectionCapableEngineID(engineID string) bool {
 	return slices.Contains(bundledDetectionEngineIDs, engineID)
 }
 
-func normalizeThreatDetectionEngineID(engineID string) string {
+func normalizeThreatDetectionEngineID(data *WorkflowData, engineID string) string {
+	// Helpers outside Compiler retain the workflow's imported identities. Never
+	// reinterpret a declared "codex-private" engine as the built-in Codex engine.
+	if data != nil {
+		if data.engineDefinition != nil && data.engineDefinition.ID == engineID {
+			return engineID
+		}
+		if _, imported := data.enginePrerequisites[engineID]; imported {
+			return engineID
+		}
+	}
 	engine, err := NewEngineRegistry().GetEngineByPrefix(engineID)
 	if err != nil || !isThreatDetectionCapableEngineID(engine.GetID()) {
 		return engineID
@@ -365,7 +379,7 @@ func normalizeThreatDetectionEngineID(engineID string) string {
 }
 
 func sameThreatDetectionEngine(data *WorkflowData, engineID string) bool {
-	return data != nil && normalizeThreatDetectionEngineID(ResolveEngineID(data)) == normalizeThreatDetectionEngineID(engineID)
+	return data != nil && normalizeThreatDetectionEngineID(data, ResolveEngineID(data)) == normalizeThreatDetectionEngineID(data, engineID)
 }
 
 var bundledDetectionEngineIDs = []string{"copilot", "claude", "codex", "pi", "gemini", "agy"}

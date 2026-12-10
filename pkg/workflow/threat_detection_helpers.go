@@ -160,7 +160,7 @@ func resolveWorkflowEngineProvider(data *WorkflowData, engineID string) (LLMProv
 // the install step and the execution step. Callers add step-specific overrides
 // (such as network permissions or mounts) on top of the returned value.
 func buildExternalDetectorWorkflowData(data *WorkflowData, engineID string) *WorkflowData {
-	engineID = normalizeThreatDetectionEngineID(engineID)
+	engineID = normalizeThreatDetectionEngineID(data, engineID)
 	d := buildThreatDetectionWorkflowData(data, engineID)
 	d.Tools = map[string]any{
 		"bash": []any{"*"},
@@ -259,19 +259,19 @@ func applyDetectorProxyLimit(data, d *WorkflowData, engineID string) {
 //     package's "latest" version.
 //  3. Otherwise, a minimal config containing only the resolved engine ID.
 func resolveExternalDetectorEngineConfig(data *WorkflowData, engineID string) *EngineConfig {
-	engineID = normalizeThreatDetectionEngineID(engineID)
+	engineID = normalizeThreatDetectionEngineID(data, engineID)
 	hasThreatDetectionEngineOverride := data.SafeOutputs != nil &&
 		data.SafeOutputs.ThreatDetection != nil &&
 		data.SafeOutputs.ThreatDetection.EngineConfig != nil
 	if hasThreatDetectionEngineOverride {
-		config := cloneThreatDetectionEngineConfig(engineID, data.SafeOutputs.ThreatDetection.EngineConfig)
+		config := cloneThreatDetectionEngineConfig(data, engineID, data.SafeOutputs.ThreatDetection.EngineConfig)
 		if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) && data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
 			inheritDetectionEngineRuntime(config, data.EngineConfig, data.SafeOutputs.ThreatDetection.engineFields)
 		}
 		return config
 	}
 	if data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) {
-		config := cloneThreatDetectionEngineConfig(engineID, data.EngineConfig)
+		config := cloneThreatDetectionEngineConfig(data, engineID, data.EngineConfig)
 		resetDetectionEngineTaskSettings(config)
 		return config
 	}
@@ -306,7 +306,7 @@ func resetDetectionEngineTaskSettings(config *EngineConfig) {
 // normalized to the provided detection engineID. Runtime-specific settings cannot
 // cross engine identities; provider and detection policy settings remain available.
 // If source is nil, it returns a minimal config containing only the ID.
-func cloneThreatDetectionEngineConfig(engineID string, source *EngineConfig) *EngineConfig {
+func cloneThreatDetectionEngineConfig(data *WorkflowData, engineID string, source *EngineConfig) *EngineConfig {
 	if source == nil {
 		return &EngineConfig{ID: engineID}
 	}
@@ -315,7 +315,7 @@ func cloneThreatDetectionEngineConfig(engineID string, source *EngineConfig) *En
 	cloned.ModelRouting = nil
 	cloned.Durable = nil
 	cloned.durableError = nil
-	if source.ID != "" && source.ID != engineID {
+	if source.ID != "" && normalizeThreatDetectionEngineID(data, source.ID) != engineID {
 		threatLog.Printf("Resetting runtime settings when normalizing %q to detection engine %q", source.ID, engineID)
 		cloned.Version = ""
 		cloned.ChecksumsSHA256 = ""
@@ -403,8 +403,8 @@ func inheritedDetectionModel(data *WorkflowData, detectionEngineID string) strin
 	if data == nil {
 		return ""
 	}
-	engineID := normalizeThreatDetectionEngineID(ResolveEngineID(data))
-	detectionEngineID = normalizeThreatDetectionEngineID(detectionEngineID)
+	engineID := normalizeThreatDetectionEngineID(data, ResolveEngineID(data))
+	detectionEngineID = normalizeThreatDetectionEngineID(data, detectionEngineID)
 	// Cross-engine detection uses built-in aliases, not the main engine's alias definitions.
 	if engineID != detectionEngineID && len(data.ModelMappings[data.Model]) > 0 {
 		return ""
