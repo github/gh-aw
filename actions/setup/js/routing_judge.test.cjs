@@ -277,7 +277,7 @@ it("checks attributed proxy upstream 5xx errors across upstream-errors, proxy-ev
     { stage: "request", request_id: "clf-1", purpose: "routing_classification", routed: "as_selected" },
     { stage: "request", request_id: "agent-1", routed: "as_selected", provider: "copilot", requested_model: "ALPHA.MODEL-2" },
   ];
-  stage(`${proxyDir}/model-routing.jsonl`, baseRouting.map(row => JSON.stringify(row)).join("\n") + "\n");
+  stageRoutingLog(primaryRoutingLog, baseRouting);
 
   // Agent-writable fallback file alone must NOT keep derived engine_outage.
   stage("agent/upstream-errors-fallback.jsonl", JSON.stringify({ event: "UPSTREAM_ERROR_RESPONSE", request_id: "agent-1", status: 503 }) + "\n");
@@ -306,10 +306,7 @@ it("checks attributed proxy upstream 5xx errors across upstream-errors, proxy-ev
   fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
   fs.rmSync(path.join(root, `${proxyDir}/upstream-errors.jsonl`), { force: true });
   fs.rmSync(path.join(root, `${proxyDir}/proxy-events.jsonl`), { force: true });
-  stage(
-    `${proxyDir}/model-routing.jsonl`,
-    [...baseRouting.slice(0, 2), { stage: "request", request_id: "agent-1", routed: "as_selected", provider: "copilot", requested_model: "ALPHA.MODEL-2", status: 503 }].map(row => JSON.stringify(row)).join("\n") + "\n"
-  );
+  stageRoutingLog(primaryRoutingLog, [...baseRouting.slice(0, 2), { stage: "request", request_id: "agent-1", routed: "as_selected", provider: "copilot", requested_model: "ALPHA.MODEL-2", status: 503 }]);
   await main();
   expect(input().collector_failure_cause).toBe("engine_outage");
 });
