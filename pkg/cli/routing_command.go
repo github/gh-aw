@@ -407,10 +407,38 @@ func readRoutingState(ctx context.Context, api routingAPI, head, workflowID stri
 	}
 	state.V = rawV
 	state.Workflow = rawWorkflow
-	if state.UnexplainedWindow != nil {
-		state.Unexplained = int64(len(state.UnexplainedWindow.Charged))
+	if window := state.UnexplainedWindow; window != nil {
+		if !validRoutingUnexplainedWindow(window, state.ResetAfterRun) {
+			return nil, fmt.Errorf("state.json contains invalid unexplained_window for %s; inspect the routing history branch or restore a known-good state", workflowID)
+		}
+		state.Unexplained = int64(len(window.Charged))
 	}
 	return &state, nil
+}
+
+func validRoutingUnexplainedWindow(window *routingUnexplainedWindow, resetAfterRun int64) bool {
+	validRunNumbers := func(numbers []int64) bool {
+		if numbers == nil || len(numbers) > routingUnexplainedWindowSize {
+			return false
+		}
+		prev := max(0, resetAfterRun)
+		for _, number := range numbers {
+			if number <= prev || number > 1<<53-1 {
+				return false
+			}
+			prev = number
+		}
+		return true
+	}
+	if !validRunNumbers(window.Runs) || !validRunNumbers(window.Charged) {
+		return false
+	}
+	for _, number := range window.Charged {
+		if _, found := slices.BinarySearch(window.Runs, number); !found {
+			return false
+		}
+	}
+	return true
 }
 
 func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]RoutingRunLine, error) {

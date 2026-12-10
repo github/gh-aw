@@ -575,6 +575,28 @@ func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
 	assert.False(t, recoveredStatus.UnexplainedPaused)
 }
 
+func TestRoutingStatusRejectsMalformedUnexplainedWindow(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name   string
+		window string
+	}{
+		{"duplicate charge", `{"runs":[10,11],"charged":[11,11]}`},
+		{"charge outside window", `{"runs":[10,11],"charged":[11,12]}`},
+		{"run at reset fence", `{"runs":[9,10],"charged":[10]}`},
+		{"missing charges", `{"runs":[10,11]}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			api := &fakeRoutingAPI{
+				heads: map[string]string{"memory/adaptive-routing/triage": "head"},
+				files: map[string]string{"head:state.json": `{"v":3,"workflow":"triage","reset_after_run":9,"last_run":12,"unexplained":2,"unexplained_window":` + tt.window + `,"scopes":{}}`},
+			}
+			require.ErrorContains(t, runRoutingStatus(context.Background(), api, "triage", &bytes.Buffer{}, routingStatusOptions{JSON: true}), "invalid unexplained_window")
+		})
+	}
+}
+
 func TestRoutingStatusKeepsCoverageWarningAfterChargeRecovery(t *testing.T) {
 	t.Parallel()
 	inc := "github-copilot/model-b@high"
