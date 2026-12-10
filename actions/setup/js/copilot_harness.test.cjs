@@ -3783,6 +3783,12 @@ setInterval(() => process.stdout.write("still streaming...\\n"), 100);`,
           ["runtime_guard", "agent_time_limit_exceeded", "rate_limit_error", "partial_execution"],
           { outcome: "skip", reason: "rate_limited" },
         ],
+        [
+          "records rate_limit_error for untyped JSON stderr errors",
+          JSON.stringify({ error: { status: 429, message: "Too Many Requests" } }),
+          ["runtime_guard", "agent_time_limit_exceeded", "rate_limit_error", "partial_execution"],
+          { outcome: "skip", reason: "rate_limited" },
+        ],
       ])("SDK stderr attribution: %s", (_label, stderrLine, expectedClasses, expectedOutcome) => {
         const { result, telemetry } = runActiveSoftTimeoutFixture({
           mode: "SDK",

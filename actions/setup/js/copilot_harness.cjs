@@ -2753,8 +2753,10 @@ async function main() {
         if (json.startsWith("{")) {
           for (const event of iterateJsonl(json)) {
             if (event && typeof event === "object" && !Array.isArray(event)) {
-              if (allowPlainText && event.message === "Gateway shutdown initiated" && event.status === "closed" && typeof event.serversTerminated === "number" && !event.type) return json;
-              return ["error", "session.error", "turn.failed", "model.call_failure"].includes(event.type) ? JSON.stringify(event) : "";
+              if (typeof event.type === "string") {
+                return ["error", "session.error", "turn.failed", "model.call_failure"].includes(event.type) ? JSON.stringify(event) : "";
+              }
+              return allowPlainText ? json : "";
             }
           }
           return "";
