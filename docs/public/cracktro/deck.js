@@ -1233,7 +1233,7 @@
   .ftl-card .s { display: inline-block; margin-top: 16px; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 17px; }
   .ftl-card.g .s { background: #8957e5; color: #fff; } .ftl-card.x .s { background: #30363d; color: #9198a1; }
   .ftl-ill { font: 500 13px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #6e7681; }
-  .ddr-lbl { fill: #9198a1; font: 600 20px var(--mono); text-anchor: middle; transition: fill .4s; } .fm-task.on .ddr-lbl { fill: #3fb950; }
+  .ddr-lbl { fill: #9198a1; font: 600 20px var(--mono); text-anchor: middle; transition: fill .4s; } .fm-out.on + .ddr-lbl { fill: #3fb950; }
   .ddm-tl rect { fill: #ab7df8; } .ddm-tl rect.h { fill: #ab7df877; }
   .ddm-tl .v { fill: #c9d1d9; font: 600 13px var(--mono); text-anchor: middle; }
   .ppx-pc { fill: #1f6feb; } .ppx-sc { fill: #9198a1; font: italic 500 19px var(--sans); text-anchor: middle; }
@@ -30967,10 +30967,6 @@
       VH = 680,
       PY = 168,
       PH = 372;
-    const ico = aw.icon;
-    const node = (id, cx, y, w, label, fill, icon, cls = "") =>
-      `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${cx}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${cx + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${cx}" cy="${y}" r="34" fill="${fill}"/>${ico(icon, cx, y + 1, icon === "copilot" ? 38 : 30)}</g>`;
     // an illustrative pull request, its drafted ADR and the review
     const PANELS = [
       [
@@ -31046,12 +31042,139 @@
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#ddr${c === "g" ? "G" : "P"})"/>`;
       if (lab) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
     }
-    g += node("ddrPR", 88, 106, 250, "PR ready", "#238636", "pr", "g");
-    g += node("ddrAgent", 720, 106, 380, "Design Decision Gate", "#8957e5", "copilot");
-    g += `<g class="fm-task" id="ddrMaint"><g class="fm-pill b"><rect x="1500" y="81" width="300" height="50" rx="25"/><text x="${1500 + 18 + 150}" y="114">Maintainer</text></g>
-      <circle cx="1500" cy="106" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="1469" y="75" width="62" height="62" clip-path="url(#ddrClip)"/></g>`;
-    g += `<g class="fm-task" id="ddrDocs"><circle cx="990" cy="630" r="34" fill="#238636"/>${ico("file", 990, 631, 30)}<text class="ddr-lbl" x="990" y="584">docs/adr</text></g>`;
-    g += node("ddrNext", 120, 630, 330, "Next agent", "#8957e5", "copilot");
+    g += `<g class="fm-task" id="ddrPRl">${aw.pill({ x: 88, y: 106, w: 250, label: "PR ready", cls: "g" })}</g>`;
+    g += aw.box({
+      id: "ddrPR",
+      x: 88,
+      y: 106,
+      icon: "pr",
+      evidence: {
+        kind: "yaml",
+        title: "Real gate trigger",
+        file: ".github/workflows/design-decision-gate.md",
+        first: 5,
+        lines: ["on:", "  pull_request:", "    types: [labeled, ready_for_review]", '    names: ["implementation"]', "    paths:"],
+        mark: [7, 8],
+        note: "The gate starts when a pull request is marked ready for review or labeled implementation.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/design-decision-gate.md?plain=1#L5-L9",
+      },
+    });
+    g += aw.agent({
+      id: "ddrAgent",
+      x: 720,
+      y: 106,
+      w: 380,
+      label: "Design Decision Gate",
+      engine: "pi",
+      evidence: {
+        kind: "comment",
+        title: "Real ADR write scope",
+        file: "Comment on #82616 · Add opt-in linter for repeated regexp matching",
+        outcome: "On a merged pull request",
+        first: 26,
+        lines: [
+          "ADRs create a searchable, permanent record of **why** the codebase looks the way it does. Future contributors will thank you.",
+          "",
+          "An ADR must contain these four sections to be considered complete:",
+          "",
+          "- **Context** — What is the problem? What forces are at play?",
+          "- **Decision** — What did you decide? Why?",
+          "- **Alternatives Considered** — What else could have been done?",
+          "- **Consequences** — What are the trade-offs (positive and negative)?",
+        ],
+        mark: [26],
+        note: "Design Decision Gate 🏗️ posted this comment; the pull request merged afterwards.",
+        href: "https://github.com/github/gh-aw/pull/82616#issuecomment-7294843618",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/design-decision-gate.md",
+          first: 86,
+          lines: [
+            "safe-outputs:",
+            "  add-comment:",
+            "    max: 2",
+            "    hide-older-comments: true",
+            "  push-to-pull-request-branch:",
+            "    allowed-files:",
+            "      - docs/adr/**",
+            "    patch-format: bundle",
+            "    exclude-lock-yml: true",
+            "    ignore-missing-branch-failure: true",
+          ],
+          mark: [90, 91, 92],
+          note: "The gate may comment and push to the pull request branch, but only files under docs/adr.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/design-decision-gate.md?plain=1#L86-L95",
+        },
+      },
+    });
+    g += aw.maintainer({
+      id: "ddrMaint",
+      x: 1500,
+      y: 106,
+      w: 300,
+      clip: "ddrClip",
+      evidence: {
+        kind: "markdown",
+        title: "Real hand-off to people",
+        file: ".github/workflows/design-decision-gate.md",
+        first: 358,
+        lines: [
+          "<summary>📋 What to do next</summary>",
+          "",
+          "1. **Review the draft ADR** committed to your branch — it was generated from the PR diff",
+          "2. **Complete the missing sections** — add context the AI couldn't infer, refine the decision rationale, and list real alternatives you considered",
+          "3. **Commit the finalized ADR** to `docs/adr/` on your branch",
+          "4. **Reference the ADR in this PR body** by adding a line such as:",
+          "   > ADR: [ADR-{NNNN}: {Title}](docs/adr/{NNNN}-{title}.md)",
+          "",
+          "Once an ADR is linked in the PR body, this gate will re-run and verify the implementation matches the decision.",
+        ],
+        mark: [360, 361, 362],
+        note: "The gate's comment hands the draft to people, who review, complete and commit the ADR before the merge.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/design-decision-gate.md?plain=1#L358-L366",
+      },
+    });
+    g += aw.box({
+      id: "ddrDocs",
+      x: 990,
+      y: 630,
+      icon: "file",
+      evidence: {
+        kind: "markdown",
+        title: "Real ADR store",
+        file: ".github/agents/adr-writer.agent.md",
+        first: 17,
+        lines: ["## Storage Convention", "", "`docs/adr/NNNN-kebab-case-title.md` — `NNNN` is zero-padded 4 digits, lowercase kebab-case title, hyphens only.", "", "Example: `docs/adr/0001-use-postgresql-for-primary-storage.md`"],
+        mark: [19],
+        note: "The ADR writer agent the gate builds on keeps every record as a Markdown file in docs/adr.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/agents/adr-writer.agent.md?plain=1#L17-L21",
+      },
+    });
+    g += `<text class="ddr-lbl" x="990" y="584">docs/adr</text>`;
+    g += aw.agent({
+      id: "ddrNext",
+      x: 120,
+      y: 630,
+      w: 330,
+      label: "Next agent",
+      engine: "copilot",
+      evidence: {
+        kind: "markdown",
+        title: "Real ADR reader",
+        file: ".github/workflows/pr-specification-reviewer.md",
+        first: 216,
+        lines: [
+          "**Synchronize:** Propose replacements only when the PR's explicit design/ADR or change rationale,",
+          "implementation, and relevant test expectations agree on an intentional change,",
+          "and it preserves existing mandatory/security guarantees. A PR description alone",
+          "is insufficient. Compatible additions and demonstrably stale informative text",
+          "are eligible; unapproved breaking changes or security-policy changes are not.",
+        ],
+        mark: [216],
+        note: "A later agent, PR Specification Reviewer, reads the ADR's rationale before it changes a specification.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-specification-reviewer.md?plain=1#L216-L220",
+      },
+    });
     g += `<circle class="fm-dot sdd-dot" r="9"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg ddr-svg");
@@ -31068,7 +31191,7 @@
       svg.querySelectorAll(".on, .hot, .ok, .gone").forEach(x => x.classList.remove("on", "hot", "ok", "gone"));
       dot.style.opacity = 0;
       const { at, flight } = cues.clear();
-      at(200, () => (on("ddrLane0"), on("ddrPR"), on("ddrP0"), sfx.key(0.6)));
+      at(200, () => (on("ddrLane0"), on("ddrPR"), on("ddrPRl"), on("ddrP0"), sfx.key(0.6)));
       [0, 1, 2, 3, 4].forEach(j => at(400 + j * 230, () => (on(`ddrL0_${j}`), sfx.key(0.5))));
       at(1600, () => (on("ddrP0", "ok"), sfx.pop(2)));
       flight(1900, "ddrE0", 600, "#ab7df8", 3);
@@ -31118,46 +31241,6 @@
     );
     slides.push({
       group: "process",
-      evidence: {
-        kind: "comment",
-        title: "Real ADR write scope",
-        file: "Comment on #82616 · Add opt-in linter for repeated regexp matching",
-        outcome: "On a merged pull request",
-        first: 26,
-        lines: [
-          "ADRs create a searchable, permanent record of **why** the codebase looks the way it does. Future contributors will thank you.",
-          "",
-          "An ADR must contain these four sections to be considered complete:",
-          "",
-          "- **Context** — What is the problem? What forces are at play?",
-          "- **Decision** — What did you decide? Why?",
-          "- **Alternatives Considered** — What else could have been done?",
-          "- **Consequences** — What are the trade-offs (positive and negative)?",
-        ],
-        mark: [26],
-        note: "Design Decision Gate 🏗️ posted this comment; the pull request merged afterwards.",
-        href: "https://github.com/github/gh-aw/pull/82616#issuecomment-7294843618",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/design-decision-gate.md",
-          first: 86,
-          lines: [
-            "safe-outputs:",
-            "  add-comment:",
-            "    max: 2",
-            "    hide-older-comments: true",
-            "  push-to-pull-request-branch:",
-            "    allowed-files:",
-            "      - docs/adr/**",
-            "    patch-format: bundle",
-            "    exclude-lock-yml: true",
-            "    ignore-missing-branch-failure: true",
-          ],
-          mark: [90, 91, 92],
-          note: "The gate may comment and push to the pull request branch, but only files under docs/adr.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/design-decision-gate.md?plain=1#L86-L95",
-        },
-      },
       under: "prr",
       notes:
         "What: The pull request, decision record, review and next agent in the flow are an illustrative example. When a pull request is ready for review and carries a design decision with no linked architecture decision record (ADR), the Design Decision Gate drafts one: context, decision, alternatives and consequences. The author and a maintainer finish it, and it merges with the code. Measured on gh-aw main, snapshot 16 November 2026: 980 ADR files since 11 April 2026, 163 in the last 30 days, 582 with the drafting agent's footer; 799 still say Draft.\nWhy: Agents and people later read ADRs to learn why code was built that way. Limitation: drafts merge but are rarely finalised.\nWhen: Use it when design reasoning tends to vanish into pull request threads.",
