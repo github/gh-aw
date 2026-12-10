@@ -26,7 +26,7 @@ reference page or the provider's documentation.
 | Query Azure Monitor / Log Analytics | `azure-monitor` connector | Keyless: select `get-activity-count-federated` | No | [declaration](../workflows/connectors/azure-monitor.md) |
 | Read or change Azure DevOps work items | `azure-devops` connector | REST readers and writer keyless via a local `azure-oidc` declaration; the remote ADO MCP server stays on its delegated user token | Through safe outputs only | [declaration](../workflows/connectors/azure-devops.md) |
 | Read or post to Teams channels | `teams` connector | Graph reader keyless via a local `azure-oidc` declaration; bot writer and Teams app consent unchanged | Through safe outputs only | [declaration](../workflows/connectors/teams.md) |
-| Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless; `azure-cloud`: `public`, `usgovernment` or `china` | n/a | [OpenTelemetry: Azure Workload Identity Federation](https://github.github.com/gh-aw/reference/open-telemetry/#azure-workload-identity-federation) |
+| Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless | n/a | [OpenTelemetry: Azure Workload Identity Federation](https://github.github.com/gh-aw/reference/open-telemetry/#azure-workload-identity-federation) |
 | Read Azure resource inventory | Azure MCP server, read-only tools | Client secret, or Azure CLI login inside the sandbox; last resort, see [credentials](#where-each-route-keeps-its-credential) | No (`--read-only`) | [shared/mcp/azure.md](../workflows/shared/mcp/azure.md), [shared/azure-auth.md](../workflows/shared/azure-auth.md) |
 | Act on a user's Microsoft 365 data (Work IQ: mail, calendar, files, chats) | **No supported keyless path yet** | Work IQ exposes only delegated permissions. An Entra Agent ID agent user account may work but is unverified | — | — |
 
@@ -53,14 +53,16 @@ writes. Plain `mcp-servers:` only filters tool names.
    `ChannelMessage.Read.Group` on consented teams, never tenant-wide `ChannelMessage.Read.All`; in Azure DevOps,
    add the identity only to the projects it reads. Never grant Owner, Contributor or subscription-wide roles.
 4. **Explicit scope.** Always set `azure-scope` to the service's `/.default` scope. `auth.audience` changes the GitHub
-   assertion audience, not the Entra scope.
+   assertion audience, not the Entra scope. For sovereign clouds set `azure-cloud` (`usgovernment` or `china`;
+   default `public`); it selects the Entra authority, not the service endpoint.
 5. **Network.** Add only the exact service host to `network.allowed`. Never use broad entries such as
    `*.azure.com` or `services.ai.azure.com` for new workflows. Add `login.microsoftonline.com` only where the token
    exchange runs inside the firewall (engine BYOK Entra auth, `shared/azure-auth.md`); for `mcp-servers:` the MCP
    gateway performs the exchange outside the firewall. This is the same on every runner type; see
    [Runner types](#runner-types).
 6. **Pin what the agent can reach.** Pin versioned endpoints (for example Toolbox `/versions/N/mcp`) so a new
-   default version cannot add tools. Pin remote imports to a commit.
+   default version cannot add tools. Pin remote imports to a commit. Configure final URLs: OIDC-authenticated MCP
+   and OTLP connections do not follow redirects.
 7. **Writes go through safe outputs.** Plain `mcp-servers:` does not convert write tools into safe outputs. A write
    tool on that route runs immediately, inside the agent, without threat detection. Allow only read tools there; use
    a connector's safe-output handlers for writes.
@@ -104,8 +106,6 @@ Apply the identity controls on **both** runner types; network isolation adds to 
 - **Monitor.** Alert on service-principal sign-ins for these apps from unexpected IPs or outside Actions.
   Conditional Access for workload identities needs a Microsoft Entra Workload ID license.
 
-`windows-latest` cannot host federated connector readers on either runner type.
-
 ## Keyless connectors (`azure-oidc`)
 
 A connector credential can use `azure-oidc` instead of a stored `secret`/`token` for `phase: agent` (REST tools
@@ -145,11 +145,10 @@ Actions variables), mirroring `azure-monitor`.
 Constraints enforced at compile time or run time:
 
 - `id-token: write` is added only to jobs that use federation; importing a connector grants nothing.
-- A federated reader needs a built-in sandboxed engine, AWF v0.29.21 or later on privileged local Linux
-  Docker/runc, and the trusted MCP gateway; remote Docker and ARC/DinD are unsupported. Its agent job cannot
-  have job containers or services, `pre-steps`/other authored runner steps, secret-masking steps, MCP scripts,
-  enclaves or `engine.env`, and workflow `env` may contain only `DEBUG`. `windows-latest` is unsupported.
-- Do not add `login.microsoftonline.com` to `network.allowed` for a connector read.
+- A federated reader needs a built-in sandboxed engine, AWF v0.29.21 or later on local Linux Docker (not
+  remote Docker, ARC/DinD or `windows-latest`) and the trusted MCP gateway. Its agent job cannot have job
+  containers or services, authored runner steps (including `pre-steps`), secret-masking steps, MCP scripts,
+  enclaves or `engine.env`; workflow `env` may contain only `DEBUG`.
 - A live federated writer needs `safe-outputs.environment` set to a **literal environment reserved for the
   `safe_outputs` job** (for example `connector-publish`), a separate writer application, and a federated
   credential that trusts only `repo:OWNER/REPO:environment:connector-publish`. Protect that environment and do not
@@ -157,6 +156,9 @@ Constraints enforced at compile time or run time:
   selected reads.
 - If reader and writer applications trust the same subject, any job with OIDC access could request either token.
   Keep their subjects distinct.
+
+`gh aw connector <id> setup` describes provisioning offline. To trace broker exchanges, set
+`DEBUG=connector:credential-broker`.
 
 ### Entra Agent ID
 
@@ -187,12 +189,10 @@ For `phase: agent` and `phase: safe-output`, add `azure-agent-id` so the broker 
   identities.
 - Public cloud only (`azure-cloud: public`); not supported for `phase: inference` or `mcp-servers:` auth.
 - Agent identities created through Microsoft Graph appear in the Agent 365 registry only after a one-time
-  administrator registration. Use a `sourceAgentId` without `/` (for example `ghaw-<repo>-read`), because it
-  becomes the registration ID. The broker needs no registry permissions.
-- Blocking an agent identity stops new token issuance, not access already granted. Issued tokens stay valid
-  until expiry (about an hour) unless the resource enforces continuous access evaluation, and the broker reuses
-  them until shortly before expiry. To cut access immediately, also remove the agent's role assignments, revoke
-  its sessions where supported, or cancel the run.
+  administrator registration; use a `sourceAgentId` without `/` (for example `ghaw-<repo>-read`).
+- Blocking an agent identity stops new tokens only. Issued tokens (about an hour) stay valid unless the resource
+  enforces continuous access evaluation; to cut access immediately, also remove role assignments or cancel the
+  run.
 
 Read [Connectors: Entra Agent ID](https://github.github.com/gh-aw/reference/connectors/#entra-agent-id) before
 using it.
