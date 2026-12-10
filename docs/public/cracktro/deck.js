@@ -472,6 +472,7 @@
   .rf-slots.on .rf-slot { stroke: #3fb950; } .rf-slots.on .rf-slot:not(.busy) { fill: #3fb950; }
   .rf-slots rect.rf-slot { filter: none; }
   .rf-cap { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .08em; text-anchor: middle; }
+.rf-evb { position: absolute; left: 628px; top: 663px; z-index: 5; }
   .rf-zone { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .2em; }
   .rf-pr { fill: #0b1610; stroke: #3fb950; stroke-opacity: .35; stroke-width: 2; stroke-dasharray: 10 8; transition: fill .5s, stroke-opacity .5s; }
   .rf-pr.on { fill: #0e2116; stroke-opacity: .85; }
@@ -9757,9 +9758,10 @@
     const VW = 1700,
       VH = 680;
     const ico = aw.icon;
-    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label, engine: AG });
-    const dev = (id, x, y) => aw.maintainer({ id, x, y, w: 220, cls: "mra-dev", clip: "rfClip" });
-    const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
+    // o: { evidence } for the node's pinned source excerpt
+    const agent = (id, x, y, w, label, o) => aw.agent({ id, x, y, w, label, engine: AG, ...o });
+    const dev = (id, x, y, o) => aw.maintainer({ id, x, y, w: 220, cls: "mra-dev", clip: "rfClip", ...o });
+    const box = (id, x, y, icon, o) => aw.box({ id, x, y, icon, ...o });
     // three shared coding slots: two already busy, the third fills when Dispatcher admits the issue
     const slots = (id, x, y) => {
       let s = `<g class="fm-out rf-slots" id="${id}">`;
@@ -9840,13 +9842,218 @@
     const crowd = x => [2, 1].map(i => `<g class="rf-ghost-a rf-crowd" data-n="${i}"><rect x="${x + i * 6}" y="${125 - i * 13}" width="230" height="50" rx="25"/><circle cx="${x + i * 6}" cy="${150 - i * 13}" r="34"/></g>`).join("");
     // concurrent pull requests: ghost cards stacked behind each per-PR artifact
     const prs = x => [2, 1].map(i => `<rect class="rf-ghost-a" x="${x - 36 + i * 6}" y="${306 - i * 13}" width="72" height="68" rx="14"/>`).join("");
-    g += S(1, prs(750)) + S(0, agent("nCoder", 750, 150, 230, "Coder") + box("nPR", 750, 340, "pr"));
-    g += S(1, crowd(1100) + agent("nReview", 1100, 150, 230, "Reviewers") + agent("nFinish", 1450, 150, 210, "Finisher"));
-    g += S(1, prs(1100) + prs(1450) + box("nFind", 1100, 340, "comment") + box("nFix", 1450, 340, "tasklist"));
-    g += S(3, agent("nDispatch", 400, 150, 230, "Dispatcher") + slots("nSlots", 400, 340));
-    g += S(4, crowd(50) + agent("nResearch", 50, 150, 230, "Researchers") + box("nIssue", 50, 340, "issue"));
-    g += S(2, box("nMerge", 750, 570, "merge") + dev("nMaint", 1100, 570));
-    g += S(5, agent("nDreamer", 50, 570, 230, "Dreamer"));
+    g += S(1, prs(750));
+    g += S(0, agent("nCoder", 750, 150, 230, "Coder", { evidence: {
+      kind: "markdown",
+      title: "Real Coder handoff",
+      file: ".github/workflows/issue-monster.md",
+      first: 739,
+      lines: [
+        "The Copilot coding agent will:",
+        "1. Analyze the issue and related context",
+        "2. Generate the necessary code changes",
+        "3. Create a pull request with the fix",
+        "4. Follow the repository's AGENTS.md guidelines",
+      ],
+      mark: [742],
+      note: "Issue Monster hands each selected issue to the Copilot coding agent, which writes the change and opens the pull request.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L739-L743",
+    } }) + box("nPR", 750, 340, "pr", { evidence: {
+      kind: "markdown",
+      title: "Real pull request outputs",
+      file: "docs/src/content/docs/guides/repo-factory.md",
+      first: 211,
+      lines: [
+        "Without configured Cloud credentials, default to native coding within Dispatcher",
+        "using the established engine. Publish through",
+        "`safe-outputs.create-pull-request`; repair existing branches through",
+        "`safe-outputs.push-to-pull-request-branch`. Restrict `allowed-files` and set",
+        "**`exclude-lock-yml: true`** on both.",
+      ],
+      mark: [213, 214],
+      note: "Native coders publish through the create-pull-request safe output and repair the same branch with push-to-pull-request-branch.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L211-L215",
+    } }));
+    g += S(1, crowd(1100) + agent("nReview", 1100, 150, 230, "Reviewers", { evidence: {
+      kind: "yaml",
+      title: "Real Reviewer trigger",
+      file: ".github/workflows/mattpocock-skills-reviewer.md",
+      first: 29,
+      lines: [
+        '"on":',
+        "  pull_request:",
+        "    paths-ignore:",
+        '    - "*.md"',
+        "    - docs/**",
+        "    - .changeset/**",
+        "    - scratchpad/**",
+        "    types:",
+        "    - ready_for_review",
+      ],
+      mark: [30, 37],
+      note: "The Matt Pocock Skills Reviewer wakes when a pull request is marked ready for review.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L29-L37",
+    } }) + agent("nFinish", 1450, 150, 210, "Finisher", { evidence: {
+      kind: "yaml",
+      title: "Real Finisher workflow",
+      file: ".github/workflows/pr-finisher.md",
+      first: 3,
+      lines: [
+        'emoji: "🏁"',
+        "name: PR Finisher",
+        'run-name: "PR Finisher #${{ inputs.pr_number }}"',
+        "description: Applies trusted review feedback and validates fixes on an existing pull request branch",
+        "intent: Reduce maintainer effort completing actionable review feedback and validation fixes on open pull requests.",
+      ],
+      mark: [6],
+      note: "PR Finisher applies trusted review feedback and validates fixes on the existing pull request branch.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-finisher.md?plain=1#L3-L7",
+    } }));
+    g += S(1, prs(1100) + prs(1450) + box("nFind", 1100, 340, "comment", { evidence: {
+      kind: "markdown",
+      title: "Real findings cap",
+      file: "docs/src/content/docs/guides/repo-factory.md",
+      first: 89,
+      lines: [
+        "| Role family | Default activation | Output and next owner |",
+        "| --- | --- | --- |",
+        "| Researchers (including Dreamer) | Daily; collect bounded evidence before Dreamer activation | Scoped issues; Dispatcher owns implementation assignment |",
+        "| Dispatcher | Weekdays by default; manual runs obey the same admission policy | One eligible issue assigned to the selected backend |",
+        "| Reviewers | Ready-for-review and follow-up review requests, including weekends | At most three actionable findings; Finisher coordinates follow-up |",
+        "| Finisher | Stalled PR/check/review events, including weekends | Deduplicated bounded repair or escalation |",
+      ],
+      mark: [93],
+      note: "Reviewers return at most three actionable findings and hand follow-up to Finisher.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L89-L94",
+    } }) + box("nFix", 1450, 340, "tasklist", { evidence: {
+      kind: "markdown",
+      title: "Real bounded repair",
+      file: "docs/src/content/docs/guides/repo-factory.md",
+      first: 178,
+      lines: [
+        "Finisher keys repairs by PR head SHA and unresolved-feedback fingerprint.",
+        "Request at most one fix per unchanged key and two repair rounds per PR before",
+        "escalating to a human. Existing-PR repairs reuse its slot; an additional coding",
+        "session consumes capacity. Weekends prohibit new background sessions, including",
+        "Finisher-created ones, while reviews, CI and repairs in existing sessions remain",
+        "active. Never bypass branch protections, approvals, or merge checks.",
+      ],
+      mark: [179, 180],
+      note: "Finisher requests at most one fix per unchanged key and two repair rounds per pull request before escalating to a human.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L178-L183",
+    } }));
+    g += S(3, agent("nDispatch", 400, 150, 230, "Dispatcher", { evidence: {
+      kind: "yaml",
+      title: "Real Dispatcher schedule",
+      file: ".github/workflows/issue-monster.md",
+      first: 4,
+      lines: [
+        "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
+        "concurrency:",
+        "  group: ${{ github.workflow }}-dispatch",
+        "  cancel-in-progress: false",
+        "on:",
+        "  workflow_dispatch:",
+        "  schedule: every 15m",
+        "  skip-if-match:",
+        '    query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"',
+        "    max: 5",
+      ],
+      mark: [4, 10],
+      note: "Issue Monster, the Dispatcher, wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L4-L13",
+    } }) + slots("nSlots", 400, 340));
+    // the slots are a custom group, not an aw node: their evidence button sits right of the captions and shows with them
+    const slotEv = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real shared slots",
+      file: "docs/src/content/docs/guides/repo-factory.md",
+      first: 144,
+      lines: [
+        "Default capacity is **three active coding work items**, not three new PRs per run.",
+        "Count the union of pending assignments, reservations, in-flight native runs and",
+        "open coding PRs, including drafts. An assignment and its linked PR occupy one",
+        "slot; an assignment without a PR still occupies a slot. Include known coding",
+      ],
+      mark: [144, 146],
+      note: "Default capacity is three active coding work items, and each assignment and its linked pull request occupy one slot.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L144-L147",
+    });
+    slotEv.classList.add("rf-evb");
+    g += S(4, crowd(50) + agent("nResearch", 50, 150, 230, "Researchers", { evidence: {
+      kind: "markdown",
+      title: "Real Researchers",
+      file: "docs/src/content/docs/guides/repo-factory.md",
+      first: 96,
+      lines: [
+        "Researchers investigate mission-aligned bugs, missing tests, performance,",
+        "maintainability, security, and documentation gaps. They produce evidence-backed,",
+        "deduplicated issues with motivation, acceptance criteria, and code references—not",
+        "implementation PRs. Reviewers prefetch diffs/context, select repository-specific",
+      ],
+      mark: [97, 98],
+      note: "Researchers investigate gaps and file evidence-backed, deduplicated issues, not implementation pull requests.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L96-L99",
+    } }) + box("nIssue", 50, 340, "issue", { evidence: {
+      kind: "markdown",
+      title: "Real issue output",
+      file: ".github/aw/repo-factory.md",
+      first: 71,
+      lines: [
+        "- **Researchers:** daily by default; find mission-aligned defects, missing tests,",
+        "  performance, maintainability, security and documentation gaps. Use `create-issue`",
+        "  for actionable, deduplicated issues with motivation, evidence, criteria and code",
+        "  references—not PRs.",
+      ],
+      mark: [72, 73],
+      note: "The recipe gives Researchers the create-issue safe output for actionable, deduplicated issues, never pull requests.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/repo-factory.md?plain=1#L71-L74",
+    } }));
+    g += S(2, box("nMerge", 750, 570, "merge", { evidence: {
+      kind: "markdown",
+      title: "Real merge gate",
+      file: ".github/workflows/pr-finisher.md",
+      first: 171,
+      lines: [
+        "   Use no cloud-agent `report_progress` or assignment tools; this is an agentic",
+        "   workflow and all remote writes must use its declared safe outputs. Never create",
+        "   a replacement PR, merge, approve, dispatch, retry CI, or assign another agent.",
+        "   If protected files need human review, report the fallback rather than bypass it.",
+      ],
+      mark: [172, 173],
+      note: "Agents never merge or approve: their writes go through declared safe outputs, and merging stays with a human.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-finisher.md?plain=1#L171-L174",
+    } }) + dev("nMaint", 1100, 570, { evidence: {
+      kind: "markdown",
+      title: "Real maintainer gate",
+      file: ".github/aw/repo-factory.md",
+      first: 59,
+      lines: [
+        "`GITHUB_TOKEN` PR `opened`, `synchronize`, and `reopened` events create",
+        "**approval-required** runs; other PR activity types remain suppressed.",
+        "Maintainers must select **Approve workflows to run** for pending runs and verify",
+        "required CI on the **final PR head SHA**, including after draft-to-ready changes.",
+        "An App/PAT is not the only CI path. Missing CI is unknown, not passing.",
+      ],
+      mark: [61, 62],
+      note: "Maintainers approve pending workflow runs and verify required CI on the final pull request head before merging.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/repo-factory.md?plain=1#L59-L63",
+    } }));
+    g += S(5, agent("nDreamer", 50, 570, 230, "Dreamer", { evidence: {
+      kind: "markdown",
+      title: "Real Dreamer proposal",
+      file: "docs/src/content/docs/guides/repo-factory.md",
+      first: 285,
+      lines: [
+        "Keep one focused architecture PR open at a time. Propose one reversible change",
+        "to a skill, budget, trigger, or workflow rather than a broad redesign. Require",
+        "human review; after merge, measure a fresh outcome window and retain the change",
+        "or propose rollback. Preserve earlier experiment and grader results. Separate",
+      ],
+      mark: [286, 287],
+      note: "Dreamer proposes one reversible, human-reviewed change at a time, then measures a fresh outcome window after merge.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L285-L288",
+    } }));
     g += `<circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rf-svg");
@@ -9881,6 +10088,7 @@
       t0 = 0;
       cyc = -1;
       setGrow(0);
+      slotEv.style.visibility = n >= 3 ? "" : "hidden";
     };
     let t0 = 0,
       cyc = -1,
@@ -9899,45 +10107,6 @@
     };
     slides.push({
       group: "platform",
-      evidence: {
-        kind: "comment",
-        title: "A real Dispatcher workflow",
-        file: "Comment on #73121 · [static-analysis] Suppress RGS-018 false positive on checksum-verified Agy install",
-        outcome: "Fixed by Copilot · PR #74712 merged",
-        first: 1,
-        lines: [
-          "🍪 **Issue Monster selected this for Cloclo**",
-          "",
-          "This issue was identified as a good candidate for automated resolution and a Cloclo workflow run was requested to fix it.",
-          "",
-          "If dispatch succeeds, Cloclo will analyze the issue and create a pull request with the fix.",
-          "",
-          "Om nom nom\\! 🍪",
-        ],
-        mark: [1],
-        note: "Issue Monster posted this comment; Copilot later fixed the issue in a merged pull request (#74712).",
-        href: "https://github.com/github/gh-aw/issues/73121#issuecomment-6593839401",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/issue-monster.md",
-          first: 4,
-          lines: [
-            "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
-            "concurrency:",
-            "  group: ${{ github.workflow }}-dispatch",
-            "  cancel-in-progress: false",
-            "on:",
-            "  workflow_dispatch:",
-            "  schedule: every 15m",
-            "  skip-if-match:",
-            '    query: "is:pr is:open author:app/copilot-swe-agent -label:broccoli"',
-            "    max: 5",
-          ],
-          mark: [4, 10],
-          note: "Issue Monster wakes every 15 minutes to assign Copilot up to three independent issues, and skips the run while five of its pull requests are still open.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
-        },
-      },
       id: "workflows-process-factory",
       notes:
         "What: An illustrative factory: processes create factories. The Repo Factory recipe is the process a coding agent follows to give a repository a small set of agentic workflows in five roles. It starts small: a Coder opens a pull request and iterates on CI, then grows step by step. Several Researchers file scoped issues, never pull requests. One Dispatcher admits issues into three shared coding slots on weekdays, so up to three pull request flows run at once. In each flow a Coder opens the pull request, several Reviewers leave at most three findings and Finisher repairs them, looping back for re-review for at most two rounds; then the pull request is ready or escalated, and a maintainer merges. Dreamer observes runs, costs and outcomes, then proposes one reversible change as a new issue; each pass here adds a Researcher and a Reviewer as the factory grows.\nWhy: Handoffs go through issues and pull requests, and capacity is capped, so agents cannot flood the repository and people stay at the gates.\nWhen: Use it to bootstrap continuous improvement in a repository that already has CI and maintainers who review.",
@@ -9998,7 +10167,8 @@
         "section",
         { class: "slide" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad"))),
-        svg
+        svg,
+        slotEv
       ),
     });
   }
