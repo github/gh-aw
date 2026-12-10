@@ -283,7 +283,7 @@ func extractDetectorArtifact(archivePath, runDir, kind string, extractionLimit u
 			return errors.New("detector artifact exceeds its cumulative extracted-byte limit")
 		}
 		fullPath := filepath.Join(runDir, destination)
-		if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+		if err := os.MkdirAll(filepath.Dir(fullPath), constants.DirPermOwnerOnly); err != nil {
 			return err
 		}
 		if _, err := extractDetectorArtifactEntry(file, fullPath, limit); err != nil {
@@ -300,7 +300,7 @@ func extractDetectorArtifactEntry(file *zip.File, destination string, limit uint
 		return 0, fmt.Errorf("open detector artifact entry: %w", err)
 	}
 	defer source.Close()
-	output, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	output, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, constants.FilePermSensitive)
 	if err != nil {
 		return 0, err
 	}
