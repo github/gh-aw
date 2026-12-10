@@ -315,6 +315,19 @@ export interface FirewallRoutingLearningData {
   reason?: string;
 }
 
+/** Host-owned AWF agent runtime termination outcome from protected `api-proxy-logs/agent-runtime/host-outcome.json`. */
+export interface FirewallAgentRuntimeOutcomeData {
+  schemaVersion: 1;
+  /** @pattern ^[A-Za-z0-9._:-]{1,128}$ */
+  invocationId: string;
+  outcome: "exited" | "timed_out" | "cancelled";
+  /** @asType integer @minimum 0 @maximum 255 */
+  exitCode: number;
+  /** @exclusiveMinimum 0 */
+  agentTimeoutMinutes?: number;
+  recordedAt: string;
+}
+
 /** Proxy-written upstream error response, projected without bodies, headers or messages. */
 export interface FirewallUpstreamErrorData {
   requestId?: string;
@@ -1331,6 +1344,7 @@ export interface UnifiedSessionEventDataMap {
   "firewall.token_usage": UsageReportData;
   "firewall.model_routing": ModelRoutingData;
   "firewall.routing_learning": FirewallRoutingLearningData;
+  "firewall.agent_runtime_outcome": FirewallAgentRuntimeOutcomeData;
   "firewall.upstream_error": FirewallUpstreamErrorData;
   "model_routing.outcome": ModelRoutingOutcomeData;
   "model_endpoint.mismatch": ModelEndpointMismatchData;

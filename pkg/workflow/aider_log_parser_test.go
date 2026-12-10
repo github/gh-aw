@@ -338,6 +338,7 @@ for (const type of interpretedTestTypes) {
       ...(type === "harness.attempt" ? {attempt:1, exitCode:0, failureClasses:[], layer:"harness"} : {}),
       ...(type === "harness.decision" ? {proposedAttempt:1, outcome:"deny", questions:[{question:1, outcome:"deny"}], latencyMs:0, timestamp:0, avoidedInvocation:true} : {}),
       ...(type === "engine.retry" ? {attempt:1, maxRetries:3, backoffMs:0} : {}),
+      ...(type === "firewall.agent_runtime_outcome" ? {schemaVersion:1, invocationId:"test-invocation", outcome:"timed_out", exitCode:124, recordedAt:"2026-01-01T00:00:00Z"} : {}),
       ...(type === "mcp.configuration" ? {servers:[]} : type === "model.inventory" ? {endpoints:[]} : {}),
       ...(type === "mcp.inventory" ? {runId:"1", runAttempt:"1", servers:[]} : {}),
       engineId:"aider", content:"INJECTED", toolCallId:"injected", agentMetrics:{injected:{totalNanoAiu:999}},

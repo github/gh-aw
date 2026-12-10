@@ -158,7 +158,7 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 		steps = append(steps, c.buildConclusionDetectionRunsStep(data, mainJobName, hasAddCommentJob)...)
 		_, steeringToken := c.buildConclusionSteeringIssueTokenSteps(data)
 		steps = append(steps, c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken)...)
-		return c.appendConclusionUsageSteps(steps, data)
+		return c.appendConclusionUsageSteps(steps, data, mainJobName)
 	}
 	steps = append(steps, c.buildConclusionRequestContinuationStep(data, mainJobName, hasAddCommentJob)...)
 	steps = append(steps, c.buildConclusionNoOpStep(data, mainJobName, hasAddCommentJob)...)
@@ -205,10 +205,10 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 		})...)
 	}
 	steps = append(steps, c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken)...)
-	return c.appendConclusionUsageSteps(steps, data)
+	return c.appendConclusionUsageSteps(steps, data, mainJobName)
 }
 
-func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData) ([]string, error) {
+func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData, mainJobName string) ([]string, error) {
 	gradersEnv, err := graderEnvironment(data.Graders)
 	if err != nil {
 		return nil, fmt.Errorf("cannot serialize grader configuration: %w", err)
@@ -223,6 +223,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_SAFE_JOB_NAMES: %q\n", namesJSON), buildUsageSafeJobResultsEnv(safeJobNames, data.SafeOutputs.Jobs))
 	}
 	usageEnv = append(usageEnv, buildUsageDetectionEnv(IsDetectionJobEnabled(data.SafeOutputs))...)
+	usageEnv = append(usageEnv, buildUsageRuntimeInvocationEnv(mainJobName))
 	if systemPromptMode(data) != "" {
 		usageEnv = append(usageEnv, "          GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: "+systemPromptAgentMode+"\n")
 	}
@@ -230,7 +231,7 @@ func (c *Compiler) appendConclusionUsageSteps(steps []string, data *WorkflowData
 	if !data.GHES {
 		usageEnv = append(usageEnv, fmt.Sprintf("          GH_AW_UAS_FILE_NAME: %s%s\n", prefix, constants.UnifiedSessionArtifactName))
 	}
-	steps = append(steps, buildUsageArtifactCollectionStep()...)
+	steps = append(steps, buildUsageArtifactCollectionStep(mainJobName)...)
 	// Admission still runs in dry-run mode; record its decision without applying
 	// its budget to agent, detection, or evals execution.
 	steps = append(steps, buildUsageActivityGenerationStepWithCondition("always() && steps.clear_azure_broker_evidence.outcome == 'success'", data.AdmissionEnabled, hasMaxDailyAICGuardrail(data), !isWorkQueueParticipant(data) && conclusionReportFailedJobsEnabled(data), data.LSPStructuralDiffs, c.getActionPin, usageEnv...)...)
@@ -478,8 +479,9 @@ func buildUsageArtifactUploadSteps(prefix string, hasEvals bool, experimentArtif
 }
 
 func buildUsageArtifactPublishSteps(prefix string, hasDetection, hasDailyAICGuardrail, reuseJobDurations bool, pinAction func(string) string) []string {
-	steps := buildUsageArtifactCollectionStep()
-	usageEnv := buildUsageDetectionEnv(hasDetection)
+	mainJobName := string(constants.AgentJobName)
+	steps := buildUsageArtifactCollectionStep(mainJobName)
+	usageEnv := append(buildUsageDetectionEnv(hasDetection), buildUsageRuntimeInvocationEnv(mainJobName))
 	steps = append(steps, buildUsageActivityGenerationStep(false, hasDailyAICGuardrail, reuseJobDurations, pinAction, usageEnv...)...)
 	return append(steps, buildUsageArtifactUploadStep(prefix, false, pinAction)...)
 }
@@ -548,6 +550,7 @@ func buildUsageArtifactUploadPathLines(prefix string, broker bool) []string {
 		"            /tmp/gh-aw/usage/github_rate_limits.jsonl\n",
 		"            /tmp/gh-aw/usage/agent/token_usage.jsonl\n",
 		"            /tmp/gh-aw/usage/agent/model-routing.jsonl\n",
+		"            /tmp/gh-aw/usage/agent/host-outcome.json\n",
 		"            /tmp/gh-aw/usage/agent/execution.json\n",
 		"            /tmp/gh-aw/usage/agent/harness_retry.json\n",
 		"            /tmp/gh-aw/usage/agent/durable-session.jsonl\n",
@@ -569,11 +572,17 @@ func buildUsageArtifactUploadPathLines(prefix string, broker bool) []string {
 	return append(lines, "          if-no-files-found: ignore\n")
 }
 
-func buildUsageArtifactCollectionStep() []string {
+func buildUsageRuntimeInvocationEnv(mainJobName string) string {
+	return fmt.Sprintf("          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.%s.outputs.awf_agent_runtime_invocation_id }}\n", mainJobName)
+}
+
+func buildUsageArtifactCollectionStep(mainJobName string) []string {
 	return []string{
 		"      - name: Collect usage artifact files\n",
 		"        if: always()\n",
 		"        continue-on-error: true\n",
+		"        env:\n",
+		buildUsageRuntimeInvocationEnv(mainJobName),
 		fmt.Sprintf("        run: bash \"%s/collect_usage_artifact_files.sh\"\n", SetupActionDestinationShell),
 	}
 }

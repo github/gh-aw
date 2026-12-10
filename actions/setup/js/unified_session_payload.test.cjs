@@ -780,6 +780,31 @@ describe("essential unified session payloads", () => {
     for (const event of unified) expect(validate(event), JSON.stringify(validate.errors)).toBe(true);
   });
 
+  it("projects and schema-validates firewall.agent_runtime_outcome and rejects invalid payloads", () => {
+    const record = {
+      schemaVersion: 1,
+      invocationId: "550e8400-e29b-41d4-a716-446655440000",
+      outcome: "timed_out",
+      exitCode: 124,
+      agentTimeoutMinutes: 20,
+      recordedAt: "2026-12-10T00:20:00.000Z",
+    };
+    const [unified] = mergeSessionSources([
+      {
+        component: "firewall",
+        phase: "agent",
+        path: "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json",
+        events: [{ type: "firewall.agent_runtime_outcome", timestamp: record.recordedAt, data: { ...record, extra: "dropped" } }],
+      },
+    ]);
+    expect(unified.data).toEqual(record);
+    expect(normalizeUnifiedSessionEvent(unified).data).toEqual(record);
+    const validate = createSessionValidator("unified").event;
+    expect(validate(unified), JSON.stringify(validate.errors)).toBe(true);
+    expect(() => normalizeUnifiedSessionEvent({ type: "firewall.agent_runtime_outcome", data: { ...record, outcome: "unknown" } })).toThrow(/ERR_VALIDATION/);
+    expect(() => normalizeUnifiedSessionEvent({ type: "firewall.agent_runtime_outcome", data: { ...record, exitCode: 256 } })).toThrow(/ERR_VALIDATION/);
+  });
+
   it("retains diagnostic severity and refusal correlation without duplicate native envelopes", () => {
     const events = [
       { type: "session.error", agentId: "child", parentToolCallId: "parent", data: { severity: "warning", status: "warning", code: 0, error: null, message: "", content: "exact\n", sourceType: "error", opaque: "omit" } },

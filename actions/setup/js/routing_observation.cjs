@@ -25,6 +25,7 @@ const { isReportOnlyFailureType, isSafeOutputContractError, isSafeOutputExecutio
  * @property {boolean} [safeOutputsContractRejected]
  * @property {{outcome?: string, failureClasses: string[]} | undefined} harness the final harness attempt
  * @property {boolean} startupFailed
+ * @property {"exited" | "timed_out" | "cancelled" | undefined} [hostRuntimeOutcome] trusted AWF host-owned runtime termination outcome
  * @property {{categories: string[], errorCodes: Array<string | number>}} execution
  * @property {number[]} proxyStatuses HTTP statuses AWF recorded for the agent's failed requests
  * @property {boolean} refused the main conversation recorded a refusal or content filter
@@ -234,7 +235,7 @@ function detectionVerdict(results) {
 const statuses = e => [...e.execution.errorCodes.map(code => (typeof code === "number" ? code : /^\d{3}$/.test(code) ? Number(code) : NaN)).filter(Number.isInteger), ...e.proxyStatuses];
 
 /** @param {RunEvidence} e */
-const confirmedTimeout = e => (e.harness?.failureClasses ?? []).includes(CONFIRMED_TIMEOUT_CATEGORY);
+const confirmedTimeout = e => (e.harness?.failureClasses ?? []).includes(CONFIRMED_TIMEOUT_CATEGORY) || e.hostRuntimeOutcome === "timed_out";
 
 /** @param {RunEvidence} e */
 function limitReached(e) {
@@ -243,7 +244,7 @@ function limitReached(e) {
 
 /** @param {RunEvidence} e */
 function cancelled(e) {
-  if (e.agentResult === "cancelled" || e.safeOutputsResult === "cancelled" || e.harness?.outcome === "cancelled") return true;
+  if (e.agentResult === "cancelled" || e.safeOutputsResult === "cancelled" || e.harness?.outcome === "cancelled" || e.hostRuntimeOutcome === "cancelled") return true;
   const classes = e.harness?.failureClasses ?? [];
   return classes.includes("cancelled") || (!confirmedTimeout(e) && classes.includes("cancelled_or_timed_out"));
 }

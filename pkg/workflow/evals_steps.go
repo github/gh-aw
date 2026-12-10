@@ -136,6 +136,7 @@ func (c *Compiler) buildRoutingJudgeStep(data, decisionsData *WorkflowData) []st
 		fmt.Sprintf("          GH_AW_ROUTING_WORKFLOW: %q\n", data.WorkflowID),
 		fmt.Sprintf("          GH_AW_ROUTING_GENERATION: %q\n", routingGenerationHash(data)),
 		"          GH_AW_AGENT_RESULT: ${{ needs.agent.result }}\n",
+		"          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}\n",
 		"        with:\n",
 		"          script: |\n",
 		generateGitHubScriptWithRequire("routing_judge.cjs"),
