@@ -491,6 +491,8 @@
   .rf-hud b { color: #e3b341; font-weight: 700; letter-spacing: .2em; }
   .rf-key { display: flex; align-items: center; gap: 6px; margin-left: auto; }
   .rf-key svg { width: 15px; height: 15px; margin-left: 12px; }
+  .rf-key .rf-mut { display: contents; }
+  .rf-key .rf-mut[hidden] { display: none; }
   .rpa-code { opacity: .6; transition: opacity .4s; } .rpa-code.on { opacity: 1; }
   .rpa-code .card { fill: #0d1117e8; stroke: #3d444d; stroke-width: 2; transition: stroke .4s; }
   .rpa-code.on .card { stroke: #ab7df8; filter: drop-shadow(0 0 10px #8957e566); }
@@ -9521,8 +9523,8 @@
   // daily improvers on runners. Each single-repository graph is laid out at design time by Cracktro's vendored MSAGL
   // layered (Sugiyama) layout and baked below by docs/src/cracktro/diagrams/workflows-process-factory.mjs; nodes glide
   // between the baked layouts. Then the factory divides like a cell: 2, 4 ... 64 repositories on a 2D canvas, each
-  // child splitting out of its parent's cell (recursive bisection), leaving the slide for a window-sized layer at 16
-  // and switching to WebGL for 128. Every repository, person and agent is illustrative.
+  // child splitting out of its parent's cell (recursive bisection) and mutating its parent's genome, leaving the slide
+  // for a window-sized layer at 16 and switching to WebGL for 128. Every repository, person and agent is illustrative.
   {
     const AG = pickAgent();
     resetIndex();
@@ -9551,13 +9553,13 @@
       "Add reviewers and the PR Sous Chef, who nudges for fixes",
       "Add Copilot: a person states intent, an agent codes it",
       "Add daily improvers on a schedule, run on runners",
-      "Mitosis: the factory divides into 2 repositories",
-      "4 repositories: copy the process, not the agents",
+      "Mitosis: the factory divides, and each copy mutates a little",
+      "4 repositories: copy the process, let the agents evolve",
       "8 repositories: every merge still made by a person",
       "16 repositories: agents multiply, the gate stays",
       "32 repositories: agents work in parallel, people only decide",
       "64 repositories: hundreds of agents, a person at every merge",
-      "128 repositories: one process, copied; a person still merges each",
+      "128 repositories, no two alike; a person still merges each",
     ];
     const LBL = { MA: "author", PR: "pull request", RH: "reviewer", G: "merge", A1: "review agent", V1: "security", V2: "tests", SC: "PR Sous Chef", IS: "issue", CP: "Copilot", CL: "daily", D1: "docs", D2: "refactor", D3: "perf" };
     const PEOPLE = new Set(["MA", "RH"]),
@@ -9795,32 +9797,130 @@
     const G4 = RF_LAY[SOLO];
     const P4 = Object.fromEntries(ALL.map(id => [id, { x: G4.n[id][0], y: G4.n[id][1], r: G4.n[id][2] }]));
     const E4 = RF_E.filter(e => live(e, SOLO)).map(e => ({ a: e[0], b: e[1], c: e[2], d: e[2] === "n" ? nudge(P4[e[0]], P4[e[1]], Object.values(P4)).d : G4.e[`${e[0]}>${e[1]}`] }));
-    // the glyph's box: its nodes and the nudge arc, with a margin
+    // evolution: a split's halves are cells 2i and 2i+1, so each child repository inherits cell i's genome and
+    // mutates it with a seeded draw. A role mutation loses or clones an agent role (up to three copies) or grows a new
+    // daily improver; an engine mutation swaps an agent's engine; a layout mutation remixes the repository's own graph:
+    // the improver fan restacks as a zig-zag, or the Sous Chef's feedback loop flips below the reviewers, changes its
+    // reach, or retargets from Copilot to the author. The people, the work items, Copilot and the merge are the conserved
+    // process and never mutate; every repository keeps a reviewer agent and a daily improver.
+    const DS = ["D1", "D2", "D3", "D4", "D5"],
+      NODES = [...ALL, "D4", "D5"],
+      AGENTS = NODES.filter(isAgent),
+      OPT = ["A1", "V1", "V2", ...DS],
+      SWAP = ["A1", "V1", "V2", "D1", "D2", "D3", "SC"],
+      LIFTS = [0.7, 1, 1.35],
+      ENG = aw.engines;
+    const rng = seed => () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const alive = (g, id) => (g.n[id] ?? 1) > 0;
+    const evolve = (p, r) => {
+      const g = { ...p, n: { ...p.n }, e: { ...p.e }, mut: new Set() };
+      for (let m = r() < 0.3 ? 2 : 1; m--; ) {
+        const op = r();
+        if (op < 0.45) {
+          const id = OPT[Math.floor(r() * OPT.length)],
+            kin = id[0] === "D" ? DS : ["A1", "V1", "V2"],
+            d = !g.n[id] || (g.n[id] < 3 && r() < 0.5) ? 1 : -1;
+          if (d < 0 && g.n[id] === 1 && kin.every(x => x === id || !g.n[x])) continue;
+          g.n[id] += d;
+          g.mut.add(id);
+        } else if (op < 0.75) {
+          const id = SWAP[Math.floor(r() * SWAP.length)],
+            e = ENG[Math.floor(r() * ENG.length)];
+          if (e === g.e[id] || !g.n[id]) continue;
+          g.e[id] = e;
+          g.mut.add(id);
+        } else {
+          const q = Math.floor(r() * 4);
+          if (q === 0) ((g.zig = !g.zig), g.mut.add("CL"));
+          else if (q === 1 && g.to === "CP") ((g.side = -g.side), g.mut.add("SC"));
+          else if (q === 2) ((g.lift = LIFTS[(LIFTS.indexOf(g.lift) + 1 + Math.floor(r() * 2)) % 3]), g.mut.add("SC"));
+          else if (q === 3) ((g.to = g.to === "CP" ? "MA" : "CP"), g.to === "MA" && (g.side = -1), g.mut.add("SC"));
+        }
+      }
+      g.key = AGENTS.map(id => g.n[id] + g.e[id]).join() + [g.zig, g.side, g.lift, g.to].join();
+      return g;
+    };
+    const GEN = [[{ n: Object.fromEntries(AGENTS.map(id => [id, DS.indexOf(id) > 2 ? 0 : 1])), e: Object.fromEntries(AGENTS.map(id => [id, AG])), zig: false, side: -1, lift: 1, to: "CP", mut: new Set(), key: "" }]];
+    for (let lv = 1; lv <= LAST - SOLO; lv++) GEN.push(Array.from({ length: 2 ** lv }, (_, i) => evolve(GEN[lv - 1][i >> 1], rng(Math.imul(lv, 0x9e3779b1) ^ Math.imul(i + 1, 0x85ebca77)))));
+    const agentsAt = lv => GEN[lv].reduce((a, g) => a + AGENTS.reduce((b, id) => b + g.n[id], 0), 0);
+    // a genome's own layout: the baked MSAGL positions, with the improver column restacked for its improvers (evenly,
+    // or zig-zagged), their wires re-routed, and the feedback loop routed around whatever now lies between its ends
+    const FORM = new Map();
+    const wire = (A, B, a, b) => {
+      const dx = B.x - A.x,
+        dy = B.y - A.y,
+        n = Math.hypot(dx, dy) || 1,
+        s = [A.x + (dx / n) * A.r, A.y + (dy / n) * A.r, B.x - (dx / n) * (B.r + 8), B.y - (dy / n) * (B.r + 8)];
+      return { a, b, c: "p", d: `M${s[0].toFixed(1)} ${s[1].toFixed(1)}L${s[2].toFixed(1)} ${s[3].toFixed(1)}`, s };
+    };
+    const loop = (A, B, pts, side, lift) => {
+      const x0 = Math.min(A.x, B.x),
+        x1 = Math.max(A.x, B.x);
+      let edge = side < 0 ? Math.min(A.y - A.r, B.y - B.r) : Math.max(A.y + A.r, B.y + B.r);
+      for (const p of pts) if (p.r > 1 && p.x > x0 && p.x < x1) edge = side < 0 ? Math.min(edge, p.y - p.r) : Math.max(edge, p.y + p.r);
+      const y0 = A.y + side * (A.r + 4),
+        y3 = B.y + side * (B.r + 10),
+        peak = edge + side * 34 * lift,
+        yc = (peak - 0.125 * (y0 + y3)) / 0.75,
+        s = [];
+      for (let k = 0; k <= 12; k++) {
+        const u = k / 12,
+          v = 1 - u;
+        s.push((v * v * v + 3 * v * v * u) * A.x + (3 * v * u * u + u * u * u) * B.x, v * v * v * y0 + 3 * v * u * yc + u * u * u * y3);
+      }
+      return { d: `M${A.x.toFixed(1)} ${y0.toFixed(1)}C${A.x.toFixed(1)} ${yc.toFixed(1)} ${B.x.toFixed(1)} ${yc.toFixed(1)} ${B.x.toFixed(1)} ${y3.toFixed(1)}`, s, peak };
+    };
+    const form = g => {
+      let o = FORM.get(g.key);
+      if (o) return o;
+      const P = { ...P4 },
+        ds = DS.filter(id => g.n[id] > 0),
+        m = ds.length,
+        gap = m > 1 ? Math.min(117.3, 290 / (m - 1)) : 0,
+        c = P4.D2;
+      ds.forEach((id, j) => (P[id] = { x: c.x + (g.zig && m > 1 ? (j % 2 ? 34 : -34) : 0), y: c.y + (j - (m - 1) / 2) * gap, r: c.r }));
+      const E = [];
+      for (const e of E4) {
+        if (e.c === "n" || DS.includes(e.a) || DS.includes(e.b) || !alive(g, e.a) || !alive(g, e.b)) continue;
+        const v = e.d.match(/-?\d+(?:\.\d+)?/g).map(Number);
+        E.push({ ...e, s: [v[0], v[1], v[v.length - 2], v[v.length - 1]] });
+      }
+      for (const id of ds) E.push(wire(P.CL, P[id], "CL", id), wire(P[id], P.IS, id, "IS"));
+      const f = loop(P.SC, P[g.to], Object.values(P).filter(p => p !== P.D1 || g.n.D1), g.side, g.lift);
+      E.push({ a: "SC", b: g.to, c: "n", d: f.d, s: f.s, peak: f.peak });
+      const out = {},
+        walks = [];
+      E.forEach(e => e.c !== "n" && (out[e.a] ||= []).push(e.b));
+      const go = w => (out[w[w.length - 1]] ? out[w[w.length - 1]].forEach(b => go([...w, b])) : walks.push(w));
+      go(["MA"]);
+      go(["CL"]);
+      o = { P, E, walks, ids: NODES.filter(id => P[id] && alive(g, id)) };
+      FORM.set(g.key, o);
+      return o;
+    };
+    // the glyph's box: every generation's nodes and feedback loops, with a margin, so no mutation leaves its cell
     const GB = (() => {
       let x0 = Infinity,
         y0 = Infinity,
         x1 = -Infinity,
         y1 = -Infinity;
-      for (const p of Object.values(P4)) ((x0 = Math.min(x0, p.x - p.r)), (y0 = Math.min(y0, p.y - p.r)), (x1 = Math.max(x1, p.x + p.r)), (y1 = Math.max(y1, p.y + p.r)));
-      for (const e of E4) if (e.c === "n") y0 = Math.min(y0, nudge(P4[e.a], P4[e.b], Object.values(P4)).peak);
+      for (const g of GEN.flat()) {
+        const o = form(g);
+        for (const id of o.ids) {
+          const p = o.P[id];
+          ((x0 = Math.min(x0, p.x - p.r)), (y0 = Math.min(y0, p.y - p.r)), (x1 = Math.max(x1, p.x + p.r)), (y1 = Math.max(y1, p.y + p.r)));
+        }
+        for (const e of o.E) if (e.c === "n") ((y0 = Math.min(y0, e.peak)), (y1 = Math.max(y1, e.peak)));
+      }
       const m = 20;
       return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
     })();
     const GA = GB.w / GB.h;
-    // straight segments for WebGL: each baked route's first and last point
-    const SEG = E4.filter(e => e.c !== "n").map(e => {
-      const v = e.d.match(/-?\d+(?:\.\d+)?/g).map(Number);
-      return [v[0], v[1], v[v.length - 2], v[v.length - 1], e.c];
-    });
-    // every path a work item can take through one repository, as node centres
-    const WALKS = [];
-    {
-      const o = {};
-      E4.forEach(e => e.c !== "n" && (o[e.a] ||= []).push(e.b));
-      const go = p => (o[p[p.length - 1]] ? o[p[p.length - 1]].forEach(b => go([...p, b])) : WALKS.push(p.map(id => P4[id])));
-      go(["MA"]);
-      go(["CL"]);
-    }
     // canvas colours come from the slide's CSS and its SVG nodes, so light mode's automatic mirroring reaches them too
     let PAL = null;
     const palette = () => {
@@ -9829,54 +9929,63 @@
       const P0 = "rgb(63, 185, 80)";
       const css = v => ((probe.style.color = ""), (probe.style.color = v), getComputedStyle(probe).color);
       const fill = id => [...NEL[id].querySelectorAll("circle")].map(c => css(getComputedStyle(c).fill)).find(f => f.startsWith("rgb(")) || P0;
-      const P = { bg: css("var(--rf-bg)"), card: css("var(--rf-card)"), line: css("var(--rf-line)"), ink: css("var(--rf-ink)"), person: css("var(--rf-person)"), work: css("var(--rf-work)"), gate: css("var(--rf-gate)"), b: css("var(--rf-b)"), p: css("var(--rf-p)"), n: css("var(--rf-n)"), tok: css("var(--rf-tok)"), agent: fill("D1"), copilot: fill("CP") };
+      const probes = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      probes.innerHTML = ENG.map(e => `<circle r="1" ${aw.disc(e)}/>`).join("");
+      svg.append(probes);
+      const eng = Object.fromEntries(ENG.map((e, i) => [e, css(getComputedStyle(probes.children[i]).fill)]));
+      probes.remove();
+      GEO.clear();
+      const P = { eng, bg: css("var(--rf-bg)"), card: css("var(--rf-card)"), line: css("var(--rf-line)"), ink: css("var(--rf-ink)"), person: css("var(--rf-person)"), work: css("var(--rf-work)"), gate: css("var(--rf-gate)"), b: css("var(--rf-b)"), p: css("var(--rf-p)"), n: css("var(--rf-n)"), tok: css("var(--rf-tok)"), agent: fill("D1"), copilot: fill("CP") };
       probe.remove();
-      P.key = Object.values(P).join();
+      P.key = Object.values(P).join() + Object.values(eng).join();
       return P;
     };
     const COL = id => (GATE.has(id) ? PAL.gate : PEOPLE.has(id) ? PAL.person : WORK.has(id) ? PAL.work : id === "CP" ? PAL.copilot : PAL.agent);
-    const shape = (c, id, x, y, r) => {
-      c.beginPath();
-      if (WORK.has(id)) c.roundRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7, r * 0.3);
-      else c.arc(x, y, r, 0, 7);
+    // one genome's drawing, cached as a few batched paths: edges by kind, then cloned copies stacked up and to the
+    // right behind their role, then outlined discs by colour, then people; ~10 canvas calls per repository
+    const GEO = new Map();
+    const tint = (g, id) => (isAgent(id) && id !== "CP" ? PAL.eng[g.e[id]] || COL(id) : COL(id));
+    const geo = g => {
+      let o = GEO.get(g.key);
+      if (o) return o;
+      const F = form(g);
+      o = { F, edges: {}, clones: new Map(), fills: new Map(), people: new Map() };
+      for (const e of F.E) (o.edges[e.c] ||= new Path2D()).addPath(new Path2D(e.d));
+      const add = (m, col, id, x, y, r) => {
+        const q = m.get(col) || (m.set(col, new Path2D()), m.get(col));
+        if (WORK.has(id)) q.roundRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7, r * 0.3);
+        else (q.moveTo(x + r, y), q.arc(x, y, r, 0, 7));
+      };
+      for (const id of F.ids) {
+        const p = F.P[id],
+          col = tint(g, id);
+        for (let j = 1; j < (g.n[id] ?? 1); j++) add(o.clones, col, id, p.x + j * p.r * 0.55, p.y - j * p.r * 0.55, p.r);
+        add(PEOPLE.has(id) ? o.people : o.fills, col, id, p.x, p.y, p.r);
+      }
+      GEO.set(g.key, o);
+      return o;
     };
-    const paint = (c, k) => {
-      c.setTransform(k, 0, 0, k, -GB.x * k, -GB.y * k);
+    const drawRepo = (c, f, o, a) => {
+      c.setTransform(px * f.s, 0, 0, px * f.s, px * (f.x - GB.x * f.s), px * (f.y - GB.y * f.s));
       c.lineCap = "round";
-      c.globalAlpha = 0.75;
-      for (const e of E4) {
-        c.strokeStyle = PAL[e.c];
-        c.lineWidth = 3.5;
-        c.setLineDash(e.c === "n" ? [9, 7] : []);
-        c.stroke(new Path2D(e.d));
+      c.globalAlpha = 0.75 * a;
+      c.lineWidth = 3.5;
+      for (const k in o.edges) {
+        c.strokeStyle = PAL[k];
+        c.setLineDash(k === "n" ? [9, 7] : []);
+        c.stroke(o.edges[k]);
       }
-      c.globalAlpha = 1;
       c.setLineDash([]);
-      // people are rings, agents filled discs, work items squares: shape still tells them apart where colours are close
-      for (const id of ALL) {
-        const p = P4[id];
-        shape(c, id, p.x, p.y, p.r);
-        c.fillStyle = PEOPLE.has(id) ? PAL.bg : COL(id);
-        c.fill();
-        if (PEOPLE.has(id)) {
-          c.lineWidth = 8;
-          c.strokeStyle = COL(id);
-          c.stroke();
-        }
-      }
-    };
-    // three sprite sizes, drawn on first use, so a small copy never shrinks a huge bitmap
-    const SPR = [1.5, 0.5, 0.17].map(k => ({ k, c: null, key: "" }));
-    const sprite = w => {
-      const s = SPR.slice().reverse().find(q => GB.w * q.k >= w) || SPR[0];
-      if (!s.c || s.key !== PAL.key) {
-        s.key = PAL.key;
-        s.c = document.createElement("canvas");
-        s.c.width = Math.ceil(GB.w * s.k);
-        s.c.height = Math.ceil(GB.h * s.k);
-        paint(s.c.getContext("2d"), s.k);
-      }
-      return s.c;
+      c.lineWidth = 5;
+      for (const [col, q] of o.clones) ((c.globalAlpha = 0.35 * a), (c.fillStyle = col), c.fill(q), (c.globalAlpha = a), (c.strokeStyle = col), c.stroke(q));
+      c.globalAlpha = a;
+      c.lineWidth = 2.5;
+      c.strokeStyle = PAL.ink;
+      for (const [col, q] of o.fills) ((c.fillStyle = col), c.fill(q), c.stroke(q));
+      c.lineWidth = 8;
+      for (const [col, q] of o.people) ((c.fillStyle = PAL.bg), c.fill(q), (c.strokeStyle = col), c.stroke(q));
+      c.globalAlpha = 1;
+      c.setTransform(px, 0, 0, px, 0, 0);
     };
     // recursive bisection: each cell splits across whichever axis leaves its halves closest to the glyph's shape
     const cells = (lv, F) => {
@@ -9896,9 +10005,9 @@
     };
     // the one repository's own box, as a cell that places the glyph where step 4 drew it
     const HOME = { x: GB.x - GB.w * 0.07, y: GB.y - GB.h * 0.07, w: GB.w * 1.14, h: GB.h * 1.14 };
-    const tokens = (i, t, f, dot) => {
+    const tokens = (i, t, f, dot, F) => {
       for (let j = 0; j < 3; j++) {
-        const w = WALKS[(i * 5 + j * 7) % WALKS.length],
+        const w = F.walks[(i * 5 + j * 7) % F.walks.length].map(id => F.P[id]),
           u = (t / 700 + i * 0.37 + j * 2.9) % (w.length + 0.5);
         if (u >= w.length - 1) continue;
         const k = Math.floor(u),
@@ -9932,6 +10041,7 @@
       else c.append(inner);
       return c;
     };
+    const mutKey = h("span", { class: "rf-mut", hidden: "" }, chip(`<circle r="22" fill="none" stroke="#7ee787" stroke-width="8"/><circle r="34" fill="none" stroke="#7ee787" stroke-width="4" opacity=".5"/>`), "mutated");
     const key = h(
       "span",
       { class: "rf-key" },
@@ -9942,7 +10052,8 @@
       chip(`<rect x="-29" y="-29" width="58" height="58" rx="10" fill="#8b949e"/>`),
       "work items",
       chip(`<circle r="28" fill="none" stroke="#d29922" stroke-width="12"/>`),
-      "a person merges"
+      "a person merges",
+      mutKey
     );
     const hud = h("div", { class: "rf-hud" }, h("b", {}, "ILLUSTRATIVE"), lay, key);
     const wrap = h("div", { class: "rf-wrap" }, svg, cv, cap, hud);
@@ -9970,8 +10081,12 @@
         c.lineWidth = 1.5;
         c.stroke();
       }
+      const G = GEN[level(stage)],
+        fl = flash.t0 && t != null ? (t - flash.t0) / 1600 : 1;
       rects.forEach((r, i) => {
-        const f = place(r);
+        const f = place(r),
+          g = G[i] || G[0],
+          o = geo(g);
         if (rects.length > 1) {
           c.beginPath();
           c.roundRect(r.x + 3, r.y + 3, Math.max(0, r.w - 6), Math.max(0, r.h - 6), Math.min(14, r.h / 8));
@@ -9981,9 +10096,20 @@
           c.lineWidth = 1;
           c.stroke();
         }
-        c.globalAlpha = rects.length >= 8 ? 0.5 : 1;
-        c.drawImage(sprite(GB.w * f.s * px), f.x, f.y, GB.w * f.s, GB.h * f.s);
-        c.globalAlpha = 1;
+        drawRepo(c, f, o, rects.length >= 8 ? 0.5 : 1);
+        // just after a split, the roles that mutated in this generation pulse once
+        if (fl < 1)
+          for (const id of g.mut) {
+            const p = o.F.P[id];
+            if (!p || !alive(g, id)) continue;
+            c.beginPath();
+            c.arc(f.x + (p.x - GB.x) * f.s, f.y + (p.y - GB.y) * f.s, p.r * (1.5 + fl) * f.s + 2, 0, 7);
+            c.globalAlpha = 1 - fl;
+            c.strokeStyle = PAL.tok;
+            c.lineWidth = Math.max(1.5, 6 * f.s);
+            c.stroke();
+            c.globalAlpha = 1;
+          }
         // the people who merge stay bright as the agents fade into context
         if (rects.length > 1)
           for (const id of GATE) {
@@ -10001,11 +10127,17 @@
         if (t == null) return;
         c.fillStyle = PAL.tok;
         const d = Math.max(1.6, 7 * f.s);
-        tokens(i, t, f, (x, y) => {
-          c.beginPath();
-          c.arc(x, y, d, 0, 7);
-          c.fill();
-        });
+        tokens(
+          i,
+          t,
+          f,
+          (x, y) => {
+            c.beginPath();
+            c.arc(x, y, d, 0, 7);
+            c.fill();
+          },
+          o.F
+        );
       });
     };
 
@@ -10043,14 +10175,17 @@
       });
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      const max = 2 ** (LAST - SOLO) * (SEG.length * 2 + 8 + ALL.length + 3);
+      const max = 2 ** (LAST - SOLO) * (E4.length * 4 + 40 + NODES.length * 5 + 3);
       return { gl, v: gl.getUniformLocation(pr, "v"), d: gl.getUniformLocation(pr, "d"), buf: new Float32Array(max * 7) };
     };
     const drawGL = t => {
       const { gl, v, d, buf } = GLR;
       PAL ||= palette();
-      const NRGB = Object.fromEntries(ALL.map(id => [id, rgb(COL(id))])),
-        SRGB = SEG.map(s => rgb(PAL[s[4]])),
+      const NRGB = Object.fromEntries(NODES.map(id => [id, rgb(COL(id))])),
+        ERGB = Object.fromEntries(ENG.map(e => [e, rgb(PAL.eng[e])])),
+        G = GEN[LAST - SOLO],
+        fl = flash.t0 && t != null ? (t - flash.t0) / 1600 : 1,
+        CRGB = { b: rgb(PAL.b), p: rgb(PAL.p), n: rgb(PAL.n) },
         TOK = rgb(PAL.tok),
         CARD = rgb(PAL.ink);
       let o = 0;
@@ -10067,7 +10202,7 @@
         const f = F[i],
           X = x => f.x + (x - GB.x) * f.sx,
           Y = y => f.y + (y - GB.y) * f.s;
-        SEG.forEach((s, k) => (put(X(s[0]), Y(s[1]), SRGB[k], 0.45, 1), put(X(s[2]), Y(s[3]), SRGB[k], 0.45, 1)));
+        for (const e of form(G[i]).E) for (let k = 2; k < e.s.length; k += 2) (put(X(e.s[k - 2]), Y(e.s[k - 1]), CRGB[e.c], 0.45, 1), put(X(e.s[k]), Y(e.s[k + 1]), CRGB[e.c], 0.45, 1));
         const x0 = r.x + 2,
           y0 = r.y + 2,
           x1 = r.x + r.w - 2,
@@ -10077,8 +10212,18 @@
       const lines = o / 7;
       rects.forEach((r, i) => {
         const f = F[i];
-        for (const id of ALL) put(f.x + (P4[id].x - GB.x) * f.sx, f.y + (P4[id].y - GB.y) * f.s, NRGB[id], GATE.has(id) ? 1 : 0.5, Math.max(GATE.has(id) ? 9 : 4, P4[id].r * (GATE.has(id) ? 4 : 2.4) * f.s) * px);
-        if (t != null) tokens(i, t, f, (x, y) => put(x, y, TOK, 1, Math.max(5, 16 * f.s) * px));
+        const g = G[i],
+          F0 = form(g);
+        for (const id of F0.ids) {
+          const p = F0.P[id],
+            x = f.x + (p.x - GB.x) * f.sx,
+            y = f.y + (p.y - GB.y) * f.s,
+            c = isAgent(id) && id !== "CP" ? ERGB[g.e[id]] || NRGB[id] : NRGB[id],
+            z = Math.max(GATE.has(id) ? 9 : 4, p.r * (GATE.has(id) ? 4 : 2.4) * f.s) * px;
+          for (let j = (g.n[id] ?? 1) - 1; j >= 0; j--) put(x + j * p.r * 0.55 * f.sx, y - j * p.r * 0.55 * f.s, c, GATE.has(id) ? 1 : j ? 0.3 : 0.5, z);
+          if (fl < 1 && g.mut.has(id)) put(x, y, TOK, 0.8 * (1 - fl), z * (1.6 + fl));
+        }
+        if (t != null) tokens(i, t, f, (x, y) => put(x, y, TOK, 1, Math.max(5, 16 * f.s) * px), F0);
       });
       gl.viewport(0, 0, gv.width, gv.height);
       gl.clearColor(0, 0, 0, 0);
@@ -10157,9 +10302,11 @@
       rects = abs.map(r => ({ x: (r.x - b.left) / sb, y: (r.y - b.top) / sb, w: r.w / sb, h: r.h / sb }));
     };
 
+    const flash = { t0: 0 };
     const setStage = (k, instant) => {
       const prev = stage;
       stage = k;
+      flash.t0 = !instant && k > SOLO && level(k) > level(prev) ? -1 : 0;
       if (k <= SOLO || solo !== SOLO) setSolo(Math.min(k, SOLO), instant || k > SOLO);
       if (active && k >= SCREEN) {
         if (!layer) remap(toScreen);
@@ -10178,10 +10325,11 @@
       const R = 2 ** level(k),
         ids = Object.keys(RF_LAY[Math.min(k, SOLO)].n),
         people = ids.filter(id => PEOPLE.has(id)).length * R,
-        agents = ids.filter(isAgent).length * R,
+        agents = k > SOLO ? agentsAt(level(k)) : ids.filter(isAgent).length,
         n = v => v.toLocaleString("en-US");
       lay.textContent = `${n(R)} ${R === 1 ? "repository" : "repositories"} · ${n(people)} people · ${n(agents)} ${agents === 1 ? "agent" : "agents"}${k === LAST && GLR ? " · WebGL" : ""}`;
       cap.textContent = CAPS[k];
+      mutKey.hidden = k <= SOLO;
       const aria = `Illustrative agentic factory, step ${k + 1} of ${LAST + 1}: ${CAPS[k]}`;
       svg.setAttribute("aria-label", aria);
       cv.setAttribute("aria-label", aria);
@@ -10193,7 +10341,7 @@
       group: "platform",
       id: "workflows-process-factory",
       notes:
-        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the factory divides like a cell: 2, 4, 8, 16, 32 and 64 repositories, each a copy of the same process; at 16 it outgrows the slide and fills the screen. The last step draws 128 repositories, 256 people and 1,024 agents with WebGL. The reviewer who merges is ringed in amber at every scale: agents multiply, the person at the merge stays. Every repository, person and agent is invented.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many without losing the people at the gates.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
+        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the factory divides like a cell: 2, 4, 8, 16, 32 and 64 repositories. Each copy inherits its parent's factory and mutates a little, by a seeded generator: an agent role is cloned or lost, an agent swaps engine, the daily improver fan restacks, or the Sous Chef's feedback loop is rerouted, so no two repositories are alike; the mutated roles pulse green just after each split. At 16 it outgrows the slide and fills the screen. The last step draws 128 repositories, 256 people and over a thousand agents with WebGL. The reviewer who merges is ringed in amber at every scale: agents multiply, the person at the merge stays. Every repository, person and agent is invented.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many, each free to evolve its agents, without losing the people at the gates.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
       enter(dir) {
         active = true;
         setStage(dir < 0 ? LAST : 0, true);
@@ -10222,6 +10370,7 @@
       tick(t) {
         now = t;
         if (stage <= SOLO) return tickSolo(t);
+        if (flash.t0 < 0) flash.t0 = t;
         if (anim2) {
           anim2.t0 ||= t;
           const u = Math.min(1, (t - anim2.t0) / GLIDE),
