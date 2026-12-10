@@ -219,6 +219,16 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation(t *testing.T) {
 			errContains: "minimum",
 		},
 		{
+			name: "invalid bash allowlist entry",
+			frontmatter: map[string]any{
+				"on":    "push",
+				"tools": map[string]any{"bash": []any{42}},
+			},
+			filePath:    "/test/workflow.md",
+			wantErr:     true,
+			errContains: "tools.bash[0]",
+		},
+		{
 			name: "invalid workflow frontmatter with location",
 			frontmatter: map[string]any{
 				"on":      "push",
