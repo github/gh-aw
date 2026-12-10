@@ -157,6 +157,26 @@ func TestThresholdStateRejectsIncompatibleOrInvalidInputs(t *testing.T) {
 	assert.Equal(t, before, after)
 }
 
+func TestThresholdSnapshotRequiresCohortMeanWithPositiveCount(t *testing.T) {
+	t.Parallel()
+	d, err := NewThreshold(ThresholdConfig{Mode: Confidence, Direction: Above, MinSamples: 1, Alpha: 0.05, Bounds: &Bounds{0, 1}})
+	require.NoError(t, err)
+	baseline, current := 0.25, 0.75
+	require.NoError(t, d.Observe(Observation{Cohort: Baseline, Value: &baseline}))
+	require.NoError(t, d.Observe(Observation{Cohort: Current, Value: &current}))
+	snapshot, err := d.Snapshot()
+	require.NoError(t, err)
+	for _, invalid := range [][]byte{
+		bytes.Replace(snapshot, []byte(`"mean":0.25`), []byte(`"mean":null`), 1),
+		bytes.Replace(snapshot, []byte(`"mean":0.75`), []byte(`"mean":null`), 1),
+		bytes.Replace(snapshot, []byte(`,"mean":0.25`), nil, 1),
+		bytes.Replace(snapshot, []byte(`,"mean":0.75`), nil, 1),
+	} {
+		require.Error(t, d.Restore(invalid))
+		require.Error(t, d.Merge(invalid))
+	}
+}
+
 func TestThresholdExtremeFiniteMeans(t *testing.T) {
 	t.Parallel()
 	d, err := NewThreshold(ThresholdConfig{Mode: Relative, Direction: Above, Threshold: 1, MinSamples: 1})

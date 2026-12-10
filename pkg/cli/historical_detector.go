@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"slices"
 	"strings"
@@ -68,11 +69,20 @@ func loadHistoricalDetectorConfig(path string) (historicalDetectorConfig, error)
 	}
 	var required struct {
 		Threshold struct {
-			Value *float64 `json:"threshold"`
+			Mode   string   `json:"mode"`
+			Value  *float64 `json:"threshold"`
+			Bounds *struct {
+				Lower *float64 `json:"lower"`
+				Upper *float64 `json:"upper"`
+			} `json:"bounds"`
 		} `json:"threshold"`
 	}
 	if err := json.Unmarshal(raw, &required); err != nil || required.Threshold.Value == nil {
 		return cfg, errors.New("detector configuration requires an explicit threshold")
+	}
+	if required.Threshold.Mode == string(detector.Confidence) &&
+		(required.Threshold.Bounds == nil || required.Threshold.Bounds.Lower == nil || required.Threshold.Bounds.Upper == nil) {
+		return cfg, errors.New("confidence detector configuration requires explicit lower and upper bounds")
 	}
 	return cfg, nil
 }
@@ -112,7 +122,7 @@ func validateDetectorFlags(cmd *cobra.Command, allowed ...string) error {
 }
 
 func runLogsHistoricalDetector(cmd *cobra.Command, args []string) error {
-	if err := validateDetectorFlags(cmd, "repo", "verbose", "json", "count", "last", "start-date", "end-date", "ref", "timeout", "timeout-seconds"); err != nil {
+	if err := validateDetectorFlags(cmd, "repo", "verbose", "json", "count", "last", "start-date", "end-date", "ref", "timeout", "timeout-seconds", "max-storage"); err != nil {
 		return err
 	}
 	if len(args) != 1 {
@@ -143,7 +153,7 @@ func runLogsHistoricalDetector(cmd *cobra.Command, args []string) error {
 	runs, _, err := listWorkflowRunsWithPagination(ListWorkflowRunsOptions{
 		Context: ctx, WorkflowName: target.workflowName, RepoOverride: buildRepoFlag(scope.Owner, scope.Repo, scope.Host),
 		Status: "completed", Limit: values.Count, StartDate: values.StartDate, EndDate: values.EndDate,
-		Ref: values.Ref, Verbose: values.Verbose,
+		Ref: values.Ref, Verbose: values.Verbose, IncludeNonDispatchedRuns: true,
 	})
 	if err != nil {
 		return err
@@ -163,8 +173,15 @@ func historicalDetectorScope(ctx context.Context, repo string) (parser.GitHubURL
 	if repo == "" {
 		scope.Host = resolveAuditHostname(scope.Host)
 	} else {
-		scope.Host = normalizedGitHubAPIHost(scope.Host)
+		if scope.Host == "" {
+			configuredHost, err := url.Parse(getGitHubHostForRepo(scope.Owner + "/" + scope.Repo))
+			if err != nil || configuredHost.Host == "" {
+				return scope, errors.New("could not resolve configured GitHub host")
+			}
+			scope.Host = configuredHost.Host
+		}
 	}
+	scope.Host = normalizedGitHubAPIHost(scope.Host)
 	return scope, nil
 }
 
@@ -244,7 +261,17 @@ func writeHistoricalDetector(cmd *cobra.Command, ctx context.Context, cfg histor
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	source := newDetectorRunSource(dir, scope, getBoolFlag(cmd, "verbose"))
+	maxBytes := maxDetectorArtifactBytes
+	if flag := cmd.Flags().Lookup("max-storage"); flag != nil && flag.Changed {
+		maxStorageMB := getIntFlag(cmd, "max-storage")
+		if err := validateMaxStorageMB(maxStorageMB); err != nil {
+			return err
+		}
+		if maxStorageMB > 0 {
+			maxBytes = min(maxBytes, int64(maxStorageMB)*bytesPerMegabyte)
+		}
+	}
+	source := newDetectorRunSource(dir, scope, maxBytes)
 	report, err := replayHistoricalDetector(ctx, cfg, t, cutoff, runs, source)
 	if err != nil {
 		return err
@@ -258,8 +285,14 @@ func historicalDetectorResult(ctx context.Context, run WorkflowRun, grader strin
 	if run.Status != "completed" {
 		return graderArtifactResult{}, exclusionRunIncomplete, nil
 	}
-	if run.Conclusion == "cancelled" || run.Conclusion == "skipped" {
+	if run.Conclusion == "cancelled" {
 		return graderArtifactResult{}, exclusionRunCancelled, nil
+	}
+	if run.Conclusion == "skipped" {
+		return graderArtifactResult{}, exclusionRunSkipped, nil
+	}
+	if run.Conclusion == "action_required" {
+		return graderArtifactResult{}, exclusionRunNotDispatched, nil
 	}
 	return source(ctx, run, grader)
 }

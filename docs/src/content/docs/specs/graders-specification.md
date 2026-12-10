@@ -398,9 +398,11 @@ workflow and repository (`--stdin` is also supported by audit). Both commands
 emit a dedicated JSON report with version, configuration, implementation
 identity, unit, exclusion counts, and evaluation. They do not run graders,
 modify workflow runs, or invoke the normal logs or audit analysis pipeline.
-They fetch only unexpired top-level `usage` and `graders` artifacts, inspecting at most
-one latest attempt per selected run. Reusable-workflow call artifacts are not
-independent observations in v1.
+They fetch only unexpired top-level `usage` and `graders` artifacts, inspecting
+at most one latest attempt per selected run. When artifact names are prefixed for
+`workflow_call`, replay resolves the prefix from the run's activation job and
+does not pool artifacts from child invocations. Downloads and selected-file
+extraction are bounded to 64 MiB per run.
 
 ```json
 {
@@ -435,9 +437,10 @@ invalid values, incomplete runs, skipped/cancelled runs, and attempts that
 cannot be verified are excluded and counted. Attempts lacking timestamps in
 baseline modes cannot be assigned a cohort and do not count toward either
 cohort's missing total. Transport and malformed-artifact errors fail the
-report rather than silently passing. Mixed implementation identities
-(including source digest), units, or operational-value primary metric IDs
-MUST fail. The caller must still control for configuration and semantic
+report rather than silently passing. Custom grader and operational-value
+implementation records must include their script digest. Mixed implementation
+identities (including source digest), units, or operational-value primary metric
+IDs MUST fail. The caller must still control for configuration and semantic
 changes not encoded in that identity. CAO can consume the same observation
 and snapshot contracts independently; this does not change CAO integration.
 

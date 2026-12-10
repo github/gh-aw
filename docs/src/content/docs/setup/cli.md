@@ -1173,6 +1173,10 @@ gh aw audit 12345 12346 12347 --detector detector.json
 one workflow (or `--stdin`). Both commands emit a dedicated JSON report and
 do not rerun graders. See the
 [detector configuration and cohort rules](/gh-aw/specs/graders-specification/#historical-replay).
+Replay downloads and extracts only the grader-results and unified-session
+files it needs, with a 64 MiB per-run limit. `logs --detector` also accepts
+`--max-storage` to lower that limit; setting it to `0` leaves the hard limit
+in place.
 
 #### `logs --delivery` and `logs --adoption`
 

@@ -400,7 +400,10 @@ type ListWorkflowRunsOptions struct {
 	BeforeRunID        int64   // filter by run database ID (< this ID)
 	AfterRunID         int64   // filter by run database ID (> this ID)
 	IgnoreWorkflowRuns []int64 // exclude these workflow run database IDs
-	RepoOverride       string  // fetch from a specific repository instead of current
+	// IncludeNonDispatchedRuns preserves skipped and cancelled completed runs
+	// for callers that account for them explicitly.
+	IncludeNonDispatchedRuns bool
+	RepoOverride             string // fetch from a specific repository instead of current
 	// OldestFetchedCreatedAt, when set, is populated with the oldest run creation
 	// timestamp returned by GitHub in this batch before any workflow/conclusion filtering.
 	OldestFetchedCreatedAt *time.Time
@@ -607,10 +610,9 @@ func listWorkflowRunsWithPagination(opts ListWorkflowRunsOptions) ([]WorkflowRun
 
 	agenticRuns = filterIgnoredWorkflowRuns(agenticRuns, opts.IgnoreWorkflowRuns)
 
-	// Filter out runs that never dispatched an agentic job — skipped and
-	// action_required runs carry no useful agentic data — along with cancelled
-	// runs. None of them should count toward the requested run count.
-	{
+	// Ordinary log collection excludes runs that never dispatched an agentic job.
+	// Historical detector replay opts in so it can count these as exclusions.
+	if !opts.IncludeNonDispatchedRuns {
 		filtered := agenticRuns[:0]
 		for _, run := range agenticRuns {
 			if isNonDispatchedConclusion(run.Conclusion) || run.Conclusion == "cancelled" {

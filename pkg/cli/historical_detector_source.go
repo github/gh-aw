@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"archive/zip"
 	"bufio"
 	"bytes"
 	"context"
@@ -10,42 +11,314 @@ import (
 	"io"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
-	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow"
 )
 
-func newDetectorRunSource(dir string, scope parser.GitHubURLComponents, verbose bool) detectorRunSource {
+const (
+	maxDetectorArtifactBytes      = int64(64 * 1024 * 1024)
+	maxDetectorExtractedBytes     = uint64(64 * 1024 * 1024)
+	maxDetectorSessionBytes       = int64(64 * 1024 * 1024)
+	maxDetectorArtifactEntryCount = 10000
+)
+
+type detectorArtifact struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	SizeInBytes int64  `json:"size_in_bytes"`
+}
+
+func newDetectorRunSource(dir string, scope parser.GitHubURLComponents, maxBytes int64) detectorRunSource {
 	return func(ctx context.Context, run WorkflowRun, grader string) (result graderArtifactResult, reason string, err error) {
 		runDir, err := os.MkdirTemp(dir, "run-")
 		if err != nil {
 			return result, "", err
 		}
 		defer func() { err = errors.Join(err, os.RemoveAll(runDir)) }()
-		names, err := listAvailableRunArtifactNames(ctx, run.DatabaseID, scope.Owner, scope.Repo, scope.Host, verbose)
+		artifacts, err := listDetectorArtifacts(ctx, run.DatabaseID, scope)
 		if err != nil {
 			return result, "", err
 		}
-		selected := make([]string, 0, 2)
-		for _, name := range []string{constants.UsageArtifactName.String(), constants.GradersArtifactName.String()} {
-			if slices.Contains(names, name) {
-				selected = append(selected, name)
+		selected := selectDetectorArtifacts(artifacts)
+		if len(selected) == 0 {
+			prefix, err := detectorArtifactPrefix(ctx, run, scope)
+			if err != nil {
+				return result, "", err
+			}
+			if prefix != "" {
+				selected = selectDetectorArtifactsWithPrefix(artifacts, prefix)
 			}
 		}
 		if len(selected) == 0 {
 			return result, exclusionArtifactUnavailable, nil
 		}
-		if err := downloadArtifactsByName(ctx, downloadArtifactsOptions{
-			runID: run.DatabaseID, outputDir: runDir, owner: scope.Owner, repo: scope.Repo, hostname: scope.Host,
-			verbose: verbose, failOnDownloadError: true,
-		}, selected); err != nil {
-			return result, "", err
+		var downloadedBytes int64
+		var extractedBytes uint64
+		for _, artifact := range selected {
+			if artifact.ID <= 0 || artifact.SizeInBytes < 0 {
+				return result, "", fmt.Errorf("run %d: invalid detector artifact metadata", run.DatabaseID)
+			}
+			if artifact.SizeInBytes > maxBytes-downloadedBytes {
+				return result, "", fmt.Errorf("run %d: detector artifact download exceeds the %d-byte limit", run.DatabaseID, maxBytes)
+			}
+			archivePath, size, err := downloadDetectorArtifact(ctx, runDir, artifact.ID, scope, maxBytes-downloadedBytes)
+			if err != nil {
+				return result, "", fmt.Errorf("run %d: %w", run.DatabaseID, err)
+			}
+			downloadedBytes += size
+			if err := extractDetectorArtifact(archivePath, runDir, detectorArtifactKind(artifact.Name), uint64(maxBytes), &extractedBytes); err != nil {
+				_ = os.Remove(archivePath)
+				return result, "", fmt.Errorf("run %d: %w", run.DatabaseID, err)
+			}
+			if err := os.Remove(archivePath); err != nil {
+				return result, "", fmt.Errorf("remove detector artifact archive: %w", err)
+			}
 		}
 		return readHistoricalDetectorRun(ctx, runDir, run, grader)
 	}
+}
+
+func listDetectorArtifacts(ctx context.Context, runID int64, scope parser.GitHubURLComponents) ([]detectorArtifact, error) {
+	endpoint := fmt.Sprintf("repos/%s/%s/actions/runs/%d/artifacts", scope.Owner, scope.Repo, runID)
+	args := []string{"api", "--paginate", endpoint, "--jq", ".artifacts[] | select(.expired == false) | {id, name, size_in_bytes}"}
+	if scope.Host != "" {
+		args = append(args, "--hostname", scope.Host)
+	}
+	output, err := workflow.ExecGHContext(ctx, args...).Output()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list available artifacts for run %d: %w", runID, err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(output))
+	var artifacts []detectorArtifact
+	for {
+		var artifact detectorArtifact
+		if err := decoder.Decode(&artifact); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return nil, fmt.Errorf("invalid artifact metadata for run %d: %w", runID, err)
+		}
+		if artifact.ID <= 0 || artifact.Name == "" || artifact.SizeInBytes < 0 {
+			return nil, fmt.Errorf("invalid artifact metadata for run %d", runID)
+		}
+		artifacts = append(artifacts, artifact)
+	}
+	return artifacts, nil
+}
+
+func selectDetectorArtifacts(artifacts []detectorArtifact) []detectorArtifact {
+	var selected []detectorArtifact
+	for _, name := range []string{constants.UsageArtifactName.String(), constants.GradersArtifactName.String()} {
+		for _, artifact := range artifacts {
+			if artifact.Name == name {
+				selected = append(selected, artifact)
+				break
+			}
+		}
+	}
+	return selected
+}
+
+func selectDetectorArtifactsWithPrefix(artifacts []detectorArtifact, prefix string) []detectorArtifact {
+	var selected []detectorArtifact
+	for _, suffix := range []string{constants.UsageArtifactName.String(), constants.GradersArtifactName.String()} {
+		for _, artifact := range artifacts {
+			if artifact.Name == prefix+suffix {
+				selected = append(selected, artifact)
+				break
+			}
+		}
+	}
+	return selected
+}
+
+func detectorArtifactPrefix(ctx context.Context, run WorkflowRun, scope parser.GitHubURLComponents) (string, error) {
+	if run.Attempt <= 0 {
+		return "", nil
+	}
+	endpoint := fmt.Sprintf("repos/%s/%s/actions/runs/%d/attempts/%d/jobs", scope.Owner, scope.Repo, run.DatabaseID, run.Attempt)
+	args := []string{"api", "--paginate", endpoint, "--jq", `.jobs[] | select(.name == "activation") | .id`}
+	if scope.Host != "" {
+		args = append(args, "--hostname", scope.Host)
+	}
+	output, err := workflow.ExecGHContext(ctx, args...).Output()
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve the detector artifact prefix for run %d: %w", run.DatabaseID, err)
+	}
+	var activationIDs []int64
+	for _, line := range strings.Split(strings.TrimSpace(string(output)), "\n") {
+		if line == "" {
+			continue
+		}
+		id, err := strconv.ParseInt(line, 10, 64)
+		if err != nil || id <= 0 {
+			return "", fmt.Errorf("invalid activation job ID for detector run %d", run.DatabaseID)
+		}
+		activationIDs = append(activationIDs, id)
+	}
+	if len(activationIDs) != 1 {
+		return "", nil
+	}
+	return fmt.Sprintf("call-%d-", activationIDs[0]), nil
+}
+
+type detectorSizeWriter struct {
+	writer   io.Writer
+	limit    int64
+	written  int64
+	exceeded bool
+}
+
+func (w *detectorSizeWriter) Write(data []byte) (int, error) {
+	remaining := w.limit - w.written
+	if int64(len(data)) > remaining {
+		w.exceeded = true
+		n, err := w.writer.Write(data[:max(int64(0), remaining)])
+		w.written += int64(n)
+		if err != nil {
+			return n, err
+		}
+		return n, errors.New("detector artifact exceeds its compressed-byte limit")
+	}
+	n, err := w.writer.Write(data)
+	w.written += int64(n)
+	return n, err
+}
+
+func downloadDetectorArtifact(ctx context.Context, dir string, artifactID int64, scope parser.GitHubURLComponents, limit int64) (string, int64, error) {
+	file, err := os.CreateTemp(dir, ".detector-artifact-*.zip")
+	if err != nil {
+		return "", 0, err
+	}
+	archivePath := file.Name()
+	endpoint := fmt.Sprintf("repos/%s/%s/actions/artifacts/%d/zip", scope.Owner, scope.Repo, artifactID)
+	args := []string{"api", endpoint}
+	if scope.Host != "" {
+		args = append(args, "--hostname", scope.Host)
+	}
+	cmd := workflow.ExecGHContext(ctx, args...)
+	writer := &detectorSizeWriter{writer: file, limit: limit}
+	cmd.Stdout = writer
+	cmd.Stderr = io.Discard
+	err = cmd.Run()
+	closeErr := file.Close()
+	if writer.exceeded {
+		_ = os.Remove(archivePath)
+		return "", writer.written, errors.New("detector artifact exceeds its compressed-byte limit")
+	}
+	if err != nil {
+		_ = os.Remove(archivePath)
+		return "", writer.written, fmt.Errorf("failed to download detector artifact %d: %w", artifactID, err)
+	}
+	if closeErr != nil {
+		_ = os.Remove(archivePath)
+		return "", writer.written, closeErr
+	}
+	return archivePath, writer.written, nil
+}
+
+func detectorArtifactKind(name string) string {
+	if strings.HasSuffix(name, constants.GradersArtifactName.String()) {
+		return constants.GradersArtifactName.String()
+	}
+	return constants.UsageArtifactName.String()
+}
+
+func extractDetectorArtifact(archivePath, runDir, kind string, extractionLimit uint64, totalExtracted *uint64) error {
+	reader, err := zip.OpenReader(archivePath)
+	if err != nil {
+		return fmt.Errorf("open detector artifact archive: %w", err)
+	}
+	defer reader.Close()
+	if len(reader.File) > maxDetectorArtifactEntryCount {
+		return errors.New("detector artifact contains too many entries")
+	}
+	targets := make(map[string]string)
+	for _, file := range reader.File {
+		name := path.Clean(file.Name)
+		if strings.HasPrefix(name, "usage/") {
+			name = strings.TrimPrefix(name, "usage/")
+		}
+		switch {
+		case kind == constants.UsageArtifactName.String() && name == "aw_session.jsonl":
+			targets[name] = filepath.Join("usage", "aw_session.jsonl")
+		case kind == constants.UsageArtifactName.String() && name == "graders/grader_results.json":
+			targets[name] = filepath.Join("usage", "graders", "grader_results.json")
+		case kind == constants.GradersArtifactName.String() && name == "grader_results.json":
+			targets[name] = filepath.Join("graders", "grader_results.json")
+		case kind == constants.GradersArtifactName.String() && name == "graders/grader_results.json":
+			targets[name] = filepath.Join("graders", "grader_results.json")
+		}
+	}
+	seen := make(map[string]bool, len(targets))
+	for _, file := range reader.File {
+		name := path.Clean(file.Name)
+		if strings.HasPrefix(name, "usage/") {
+			name = strings.TrimPrefix(name, "usage/")
+		}
+		destination, wanted := targets[name]
+		if !wanted {
+			continue
+		}
+		if seen[destination] {
+			return fmt.Errorf("detector artifact contains duplicate result file %q", path.Base(destination))
+		}
+		seen[destination] = true
+		totalLimit := min(maxDetectorExtractedBytes, extractionLimit)
+		if *totalExtracted > totalLimit {
+			return errors.New("detector artifact exceeds its cumulative extracted-byte limit")
+		}
+		limit := totalLimit - *totalExtracted
+		if kind == constants.GradersArtifactName.String() || strings.HasSuffix(destination, "grader_results.json") {
+			limit = min(limit, uint64(maxGraderResultsBytes))
+		} else {
+			limit = min(limit, uint64(maxDetectorSessionBytes))
+		}
+		if file.UncompressedSize64 > limit {
+			return errors.New("detector artifact exceeds its cumulative extracted-byte limit")
+		}
+		fullPath := filepath.Join(runDir, destination)
+		if err := os.MkdirAll(filepath.Dir(fullPath), 0o700); err != nil {
+			return err
+		}
+		if _, err := extractDetectorArtifactEntry(file, fullPath, limit); err != nil {
+			return err
+		}
+		*totalExtracted += file.UncompressedSize64
+	}
+	return nil
+}
+
+func extractDetectorArtifactEntry(file *zip.File, destination string, limit uint64) (uint64, error) {
+	source, err := file.Open()
+	if err != nil {
+		return 0, fmt.Errorf("open detector artifact entry: %w", err)
+	}
+	defer source.Close()
+	output, err := os.OpenFile(destination, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return 0, err
+	}
+	written, copyErr := io.Copy(output, io.LimitReader(source, int64(limit)+1))
+	closeErr := output.Close()
+	if copyErr != nil {
+		_ = os.Remove(destination)
+		return uint64(written), copyErr
+	}
+	if closeErr != nil {
+		_ = os.Remove(destination)
+		return uint64(written), closeErr
+	}
+	if uint64(written) > limit || uint64(written) != file.UncompressedSize64 {
+		_ = os.Remove(destination)
+		return uint64(written), errors.New("detector artifact entry exceeds its declared or allowed size")
+	}
+	return uint64(written), nil
 }
 
 func readHistoricalDetectorRun(ctx context.Context, dir string, run WorkflowRun, grader string) (graderArtifactResult, string, error) {
@@ -134,7 +407,24 @@ func readDetectorSession(ctx context.Context, path string) (doc *graderResultsAr
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	reader := bufio.NewReader(f)
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if info.Size() > maxDetectorSessionBytes {
+		return nil, errors.New("unified session exceeds the 64 MiB detector limit")
+	}
+	content, err := io.ReadAll(io.LimitReader(f, maxDetectorSessionBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(content)) > maxDetectorSessionBytes {
+		return nil, errors.New("unified session exceeds the 64 MiB detector limit")
+	}
+	if _, err := verifyUnifiedSessionCheckpoint(content); err != nil {
+		return nil, fmt.Errorf("invalid unified session checkpoint: %w", err)
+	}
+	reader := bufio.NewReader(bytes.NewReader(content))
 	header := false
 	for {
 		if err := ctx.Err(); err != nil {
@@ -206,6 +496,9 @@ func selectDetectorResult(doc *graderResultsArtifact, grader string) (graderArti
 		}
 		if match.Implementation.ID == "" || match.Implementation.Version < 1 {
 			return graderArtifactResult{}, "", fmt.Errorf("grader %q lacks implementation identity", grader)
+		}
+		if (match.Implementation.ID == "gh-aw/custom-graders" || match.Implementation.ID == "gh-aw/operational-value") && match.Implementation.Digest == "" {
+			return graderArtifactResult{}, "", fmt.Errorf("grader %q lacks the required implementation script digest", grader)
 		}
 		return *match, "", nil
 	default:

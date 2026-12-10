@@ -29,6 +29,8 @@ const (
 	exclusionMalformedArtifact            = "artifact malformed"
 	exclusionRunCancelled                 = "run cancelled"
 	exclusionRunIncomplete                = "run incomplete"
+	exclusionRunNotDispatched             = "run not dispatched"
+	exclusionRunSkipped                   = "run skipped"
 	exclusionRunUnavailable               = "run unavailable"
 )
 
