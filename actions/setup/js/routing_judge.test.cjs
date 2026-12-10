@@ -13,10 +13,18 @@ const model = "gpt-6-luna";
 const systemOneModel = "microsoft-decision-1-1";
 const timestamp = "2026-12-02T18:00:00Z";
 const passingOutput = { items: [{ type: "noop", message: "ALPHA.MODEL-2" }], errors: [] };
+const primaryRoutingLog = "sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl";
+const auditRoutingLog = "sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl";
+const legacyRoutingLog = "sandbox/firewall-audit-logs/api-proxy-logs/model-routing.jsonl";
+const runtimeRoutingFailure = { stage: "failure", phase: "primary", code: "ai_credits_limit_exceeded" };
 const historyHead = "1234567890abcdef1234567890abcdef12345678";
 let root, fetch, getContent, getRef, restoreModels;
 
 const stage = (file, value) => fs.writeFileSync(path.join(root, file), typeof value === "string" ? value : JSON.stringify(value));
+function stageRoutingLog(file, records) {
+  fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+  stage(file, records.map(record => JSON.stringify({ _schema: "model-routing/v0.28.49", ...record })).join("\n"));
+}
 const read = file => JSON.parse(fs.readFileSync(path.join(root, file), "utf8"));
 const usageRows = () => fs.readFileSync(path.join(root, "evals_token_usage.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
 const rows = () => fs.readFileSync(path.join(root, "evals.jsonl"), "utf8").trim().split("\n").map(JSON.parse);
@@ -554,8 +562,67 @@ it("does not ask when the agent never started", async () => {
   expect(cost()).toBe(0);
 });
 
-it("does not send fallback-only evidence when the current model cannot be anonymized", async () => {
+it.each([
+  { outcome: "conflicting", advisory: { wire_model: "ALPHA.MODEL-2" } },
+  { outcome: "truncated", advisory: '{"wire_model":' },
+])("asks the quality judge using the latest protected selection despite a $outcome advisory outcome", async ({ advisory }) => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  stage("agent/awf-routing-outcome.json", advisory);
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "old-model" }, { stage: "selection", wire_model: "gpt-6.1-terra" }, runtimeRoutingFailure]);
+  stageRoutingLog(auditRoutingLog, [{ stage: "selection", wire_model: "audit-model" }]);
+  stage("aw-prompts/prompt.txt", "Summarize gpt-6.1-terra.");
+  stage("agent_output.json", { ...passingOutput, items: [{ type: "noop", message: "gpt-6.1-terra" }] });
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(questionOf().name).toBe("routing_quality");
+  expect(input().instructions).toBe("Summarize the model.");
+  expect(input().proposed_outputs).toContain('"message":"the model"');
+});
+
+it.each([
+  { kind: "missing", records: null },
+  { kind: "empty", records: [] },
+  { kind: "classification-only", records: [{ stage: "classification", classifier_model: "classifier-model" }] },
+  { kind: "runtime-failure-only", records: [runtimeRoutingFailure] },
+])("asks the environment judge using the protected audit log when the primary log is $kind", async ({ records }) => {
+  if (records) stageRoutingLog(primaryRoutingLog, records);
+  stageRoutingLog(auditRoutingLog, [{ stage: "selection", selected_model: "github/gpt-6.1-terra" }]);
   fs.rmSync(path.join(root, "agent/awf-routing-outcome.json"));
+  stage("agent-stdio.log", "Stopped gpt-6.1-terra\n");
+
+  await main();
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(questionOf().name).toBe("routing_environment");
+  const { this_run_model, log_tail } = input();
+  expect(this_run_model).toMatch(/^Model [A-Z]$/);
+  expect(log_tail).toBe(`Stopped ${this_run_model}`);
+});
+
+it.each([
+  ["a pre-selection failure", { stage: "failure", code: "no_route" }],
+  ["an invalid selection", { stage: "selection", wire_model: "not a model identifier" }],
+])("does not ask the judge when the primary protected log records %s despite other selections", async (_description, record) => {
+  stageRoutingLog(primaryRoutingLog, [record]);
+  stageRoutingLog(auditRoutingLog, [{ stage: "selection", wire_model: "ALPHA.MODEL-2" }]);
+
+  await main();
+
+  expect(fetch).not.toHaveBeenCalled();
+  expect(getContent).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("current model identity is unavailable"));
+});
+
+it.each([
+  { kind: "missing", advisory: undefined },
+  { kind: "truncated", advisory: '{"wire_model":' },
+  { kind: "invalid", advisory: { wire_model: "not a model identifier" } },
+])("does not send evidence when the advisory identity is $kind and only a legacy routing log selected a model", async ({ advisory }) => {
+  if (advisory === undefined) fs.rmSync(path.join(root, "agent/awf-routing-outcome.json"));
+  else stage("agent/awf-routing-outcome.json", advisory);
+  stageRoutingLog(legacyRoutingLog, [{ stage: "selection", wire_model: "ALPHA.MODEL-2" }]);
   fs.rmSync(path.join(root, "aw-prompts/prompt.txt"));
   await main();
   expect(fetch).not.toHaveBeenCalled();

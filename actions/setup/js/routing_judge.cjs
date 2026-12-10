@@ -10,8 +10,9 @@ const { EVALS_OUTPUT_PATH, EVALS_STATUS_PATH, EVALS_USAGE_PATH, ROUTING_JUDGE_ID
 const { EVALS_REASON_CODES } = require("./evals_status.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { iterateJsonl } = require("./jsonl_helpers.cjs");
+const { isModelRoutingRecord, validateModelIdentifier } = require("./model_attribution.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
-const { readProtectedAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
+const { PROTECTED_MODEL_ROUTING_LOG_PATHS, readProtectedAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
 const { RUNS_FILE, STATE_FILE, hasRoutingStateIdentity, routingHistoryBranch, routingStateReadGuidance } = require("./routing_history_contract.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
@@ -169,6 +170,25 @@ function parseEvidenceJson(text, description) {
   }
 }
 
+function readCurrentModelIdentity() {
+  for (const relativePath of PROTECTED_MODEL_ROUTING_LOG_PATHS) {
+    let selectedModel;
+    let preSelectionFailure = false;
+    let malformed = false;
+    for (const record of iterateJsonl(readAgentFile(relativePath), { onError: () => (malformed = true) })) {
+      if (!isModelRoutingRecord(record)) continue;
+      if (record.stage === "selection") selectedModel = validateModelIdentifier(record.wire_model || record.selected_model);
+      // AWF marks failures during execution of an already selected route as primary.
+      if (record.stage === "failure" && record.phase !== "primary") preSelectionFailure = true;
+    }
+    if (malformed) core.warning("Skipped malformed protected routing records for the routing judge");
+    if (selectedModel !== undefined) return selectedModel;
+    if (preSelectionFailure) return "";
+  }
+  const outcome = parseEvidenceJson(readAgentFile("agent/awf-routing-outcome.json"), "AWF routing outcome");
+  return validateModelIdentifier(outcome?.wire_model);
+}
+
 const REASONING_TYPES = new Set(["assistant.reasoning", "assistant.reasoning_delta", "reasoning", "thinking", "redacted_thinking", "thinking_delta", "signature_delta"]);
 const MODEL_FIELDS = new Set(["model", "modelId", "model_id", "resolvedModel"]);
 
@@ -250,8 +270,8 @@ function formatIncompleteReports(items, label, { suppressDerivedOutage = false }
 }
 
 async function buildQuestion() {
-  const outcome = JSON.parse(readAgentFile("agent/awf-routing-outcome.json") || "null");
-  if (!baseModel(outcome?.wire_model)) {
+  const currentModel = readCurrentModelIdentity();
+  if (!baseModel(currentModel)) {
     core.warning("Skipping the routing judge because the current model identity is unavailable for evidence anonymization");
     return null;
   }
@@ -273,7 +293,7 @@ async function buildQuestion() {
   const agentResult = process.env.GH_AW_AGENT_RESULT;
   if (agentResult === "success" && hasValidTerminalOutput(summary)) {
     const reflect = parseEvidenceJson(readAgentFile("sandbox/firewall/awf-reflect.json"), "AWF model catalog");
-    const labels = modelLabels(buildCatalogFromReflect(reflect), outcome.wire_model);
+    const labels = modelLabels(buildCatalogFromReflect(reflect), currentModel);
     return {
       id: QUALITY_ID,
       text: QUALITY,
@@ -284,7 +304,7 @@ async function buildQuestion() {
 
   const runs = await readRecentRuns();
   const { excerpts, models } = readSessionTail();
-  const labels = modelLabels([...runs.map(run => run.pair), outcome.wire_model, ...models], outcome.wire_model);
+  const labels = modelLabels([...runs.map(run => run.pair), currentModel, ...models], currentModel);
   const execution = readAgentExecution();
   const retry = normalizeHarnessRetryRecord(parseEvidenceJson(readAgentFile("agent/harness_retry.json"), "harness retry record"));
   const harnessClasses = retry?.attemptResults.at(-1)?.failureClasses ?? [];
