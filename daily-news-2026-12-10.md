@@ -1,0 +1,1 @@
+Daily Status 2026-12-10: 19 partial commits (14 human, 3 people), 19 merges in sample, 23 open PRs (15 Dependabot), latest release v1.4.8. Lead: P1 workflow-health failures and a FreeHand engine request.
