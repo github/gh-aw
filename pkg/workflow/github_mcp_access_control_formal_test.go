@@ -298,10 +298,10 @@ type formalDecision struct {
 }
 
 func formalEvaluateAccess(cfg formalToolConfig, req formalAccessRequest) formalDecision {
-	// Guard evaluation order (spec §4.5.3):
+	// Guard evaluation order (spec §4.5 and §8.5):
 	// 1. Tool selection (allowed-tools)
 	// 2. Repository access control: repo → role → private-repo visibility
-	// 3. Integrity management: blocked-user → min-integrity threshold
+	// 3. Integrity management: P5 blocked-user → P6 min-integrity threshold
 	if len(cfg.AllowedTools) > 0 && !containsExact(cfg.AllowedTools, req.ToolName) {
 		return formalDecision{errorCode: formalErrorToolNotAllowed}
 	}

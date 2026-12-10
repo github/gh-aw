@@ -204,6 +204,10 @@ func TestSpec_PublicAPI_HasObjectiveLabel(t *testing.T) {
 // TestSpec_ConfigPrecedence_EnvironmentJSON validates that the documented
 // environment source takes precedence and accepts raw JSON.
 func TestSpec_ConfigPrecedence_EnvironmentJSON(t *testing.T) {
+	specRepositoryMapping(t, &github.ObjectiveMapping{
+		LabelToValue:    map[string]int{"from-repository": 19},
+		MultiLabelLogic: github.MultiLabelLogicMax,
+	})
 	t.Setenv("OBJECTIVE_MAPPING_JSON", `{"label_to_value":{"from-env":42},"multi_label_logic":"sum","priority_labels":[]}`)
 
 	om := github.LoadObjectiveMapping()
@@ -212,11 +216,17 @@ func TestSpec_ConfigPrecedence_EnvironmentJSON(t *testing.T) {
 		"LoadObjectiveMapping should use the raw environment JSON mapping")
 	assert.Equal(t, github.MultiLabelLogicSum, om.MultiLabelLogic,
 		"LoadObjectiveMapping should preserve environment-provided logic")
+	assert.Equal(t, 0, om.ComputeObjectiveValue([]string{"from-repository"}),
+		"environment JSON must take precedence over repository configuration")
 }
 
 // TestSpec_ConfigPrecedence_EnvironmentFile validates the documented fallback
 // that treats OBJECTIVE_MAPPING_JSON as a file path when it is not raw JSON.
 func TestSpec_ConfigPrecedence_EnvironmentFile(t *testing.T) {
+	specRepositoryMapping(t, &github.ObjectiveMapping{
+		LabelToValue:    map[string]int{"from-repository": 19},
+		MultiLabelLogic: github.MultiLabelLogicMax,
+	})
 	configPath := filepath.Join(t.TempDir(), "objective-mapping.json")
 	require.NoError(t, os.WriteFile(configPath,
 		[]byte(`{"label_to_value":{"from-file":73},"multi_label_logic":"max","priority_labels":[]}`),
@@ -227,6 +237,52 @@ func TestSpec_ConfigPrecedence_EnvironmentFile(t *testing.T) {
 	require.NotNil(t, om, "a valid environment-referenced mapping file should load")
 	assert.Equal(t, 73, om.ComputeObjectiveValue([]string{"from-file"}),
 		"LoadObjectiveMapping should treat non-JSON environment content as a file path")
+	assert.Equal(t, 0, om.ComputeObjectiveValue([]string{"from-repository"}),
+		"environment-referenced JSON must take precedence over repository configuration")
+}
+
+// TestSpec_ConfigPrecedence_RepositoryFile validates Configuration Precedence:
+// the repository override is used before built-in defaults.
+func TestSpec_ConfigPrecedence_RepositoryFile(t *testing.T) {
+	specRepositoryMapping(t, &github.ObjectiveMapping{
+		LabelToValue:    map[string]int{"critical": 7, "from-repository": 19},
+		MultiLabelLogic: github.MultiLabelLogicSum,
+	})
+	t.Setenv("OBJECTIVE_MAPPING_JSON", "")
+
+	om := github.LoadObjectiveMapping()
+	require.NotNil(t, om, "repository configuration should load a mapping")
+	for _, tt := range []struct {
+		name     string
+		labels   []string
+		expected int
+	}{
+		{name: "overrides a built-in value", labels: []string{"critical"}, expected: 7},
+		{name: "loads a repository-only label", labels: []string{"from-repository"}, expected: 19},
+		{name: "uses the configured combination", labels: []string{"critical", "from-repository"}, expected: 26},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.expected, om.ComputeObjectiveValue(tt.labels),
+				"repository configuration should determine the objective value")
+		})
+	}
+}
+
+// specRepositoryMapping isolates configuration precedence from the checkout.
+// Use the documented marshaler rather than assuming serialized field names.
+func specRepositoryMapping(t *testing.T, mapping *github.ObjectiveMapping) {
+	t.Helper()
+	repository := t.TempDir()
+	t.Chdir(repository)
+	if mapping == nil {
+		return
+	}
+	data, err := mapping.MarshalJSON()
+	require.NoError(t, err, "serialize the repository mapping through its public API")
+	require.NoError(t, os.Mkdir(filepath.Join(repository, ".github"), 0o700),
+		"create the isolated repository configuration directory")
+	require.NoError(t, os.WriteFile(filepath.Join(repository, ".github", "objective-mapping.json"), data, 0o600),
+		"write the isolated repository override")
 }
 
 // TestSpec_PublicAPI_GetAllLabels validates that GetAllLabels returns all
@@ -302,13 +358,15 @@ func TestSpec_Functions_DefaultObjectiveMapping(t *testing.T) {
 // environment or config-file override, LoadObjectiveMapping falls
 // back to the built-in defaults (precedence step 3 in the README).
 //
-// This test deliberately does not set OBJECTIVE_MAPPING_JSON; in the absence of
-// a repository .github/objective-mapping.json it must return the defaults.
+// Both configuration sources are absent in an isolated temporary repository.
 func TestSpec_ConfigPrecedence_DefaultFallback(t *testing.T) {
+	specRepositoryMapping(t, nil)
 	t.Setenv("OBJECTIVE_MAPPING_JSON", "")
 
 	om := github.LoadObjectiveMapping()
 	require.NotNil(t, om, "LoadObjectiveMapping should never return nil")
 	assert.Equal(t, github.MultiLabelLogicMax, om.MultiLabelLogic,
 		"the default fallback mapping should use \"max\" logic")
+	assert.Equal(t, github.DefaultObjectiveMapping().LabelToValue, om.LabelToValue,
+		"with no overrides the entire built-in mapping should be returned")
 }
