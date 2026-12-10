@@ -1,0 +1,150 @@
+{
+ "date": "2026-12-10",
+ "window": "2026-11-10..2026-12-10 (dataset as fetched: 830 fetched, 800 created within 30 days)",
+ "total_prs": 800,
+ "merged": 638,
+ "closed": 154,
+ "open": 8,
+ "completed": 792,
+ "merge_rate": 0.806,
+ "last_7_days_rate": 0.863,
+ "last_7_days_completed": 160,
+ "label_categorized": 40,
+ "prompt_patterns": {
+  "bug_fix": {
+   "total": 228,
+   "merged": 192,
+   "closed": 32,
+   "open": 4,
+   "rate": 0.857
+  },
+  "dependency": {
+   "total": 48,
+   "merged": 38,
+   "closed": 8,
+   "open": 2,
+   "rate": 0.826
+  },
+  "refactor": {
+   "total": 52,
+   "merged": 36,
+   "closed": 14,
+   "open": 2,
+   "rate": 0.72
+  },
+  "feature": {
+   "total": 124,
+   "merged": 117,
+   "closed": 7,
+   "open": 0,
+   "rate": 0.944
+  },
+  "docs": {
+   "total": 105,
+   "merged": 91,
+   "closed": 14,
+   "open": 0,
+   "rate": 0.867
+  },
+  "testing": {
+   "total": 50,
+   "merged": 45,
+   "closed": 5,
+   "open": 0,
+   "rate": 0.9
+  },
+  "security": {
+   "total": 88,
+   "merged": 69,
+   "closed": 19,
+   "open": 0,
+   "rate": 0.784
+  },
+  "other": {
+   "total": 52,
+   "merged": 40,
+   "closed": 12,
+   "open": 0,
+   "rate": 0.769
+  },
+  "investigate_only": {
+   "total": 43,
+   "merged": 6,
+   "closed": 37,
+   "open": 0,
+   "rate": 0.14
+  },
+  "triage_verify": {
+   "total": 10,
+   "merged": 4,
+   "closed": 6,
+   "open": 0,
+   "rate": 0.4
+  }
+ },
+ "investigate_title_share": 5.4,
+ "investigate_title_merge_rate": 0.14,
+ "triage_verify_merge_rate": 0.4,
+ "refactor_merge_rate": 0.72,
+ "security_merge_rate": 0.784,
+ "avg_words_merged": 111,
+ "avg_words_closed": 109.2,
+ "code_block_merged_pct": 52,
+ "code_block_closed_pct": 31.2,
+ "bullet_merged_pct": 99.8,
+ "bullet_closed_pct": 98.7,
+ "file_ref_merged_pct": 13.6,
+ "file_ref_closed_pct": 13,
+ "length_buckets_completed": {
+  "150-250": {
+   "total": 39,
+   "merged": 34,
+   "closed": 5,
+   "rate": 0.872
+  },
+  "100-150": {
+   "total": 193,
+   "merged": 174,
+   "closed": 19,
+   "rate": 0.902
+  },
+  "0-100": {
+   "total": 522,
+   "merged": 400,
+   "closed": 122,
+   "rate": 0.766
+  },
+  "250+": {
+   "total": 38,
+   "merged": 30,
+   "closed": 8,
+   "rate": 0.789
+  }
+ },
+ "no_change_phrase": {
+  "n": 43,
+  "merged": 7,
+  "closed": 36,
+  "rate": 0.163
+ },
+ "successful_keywords": [
+  "affected",
+  "allow",
+  "markdown",
+  "correct",
+  "firewall",
+  "assertions",
+  "secret"
+ ],
+ "unsuccessful_keywords": [
+  "investigate",
+  "proposed",
+  "none",
+  "queue",
+  "work-queue",
+  "cause",
+  "health"
+ ],
+ "category_rules": "explicit-v10-2026-12-10 (pr-type labels for bug/feature, then ordered title regex; investigate title prefix; body is prompt proxy)",
+ "caveat": "PR body used as prompt proxy; bodies are agent-written after the work, so outcome-phrasing (e.g. \"Changes: None\") inflates associations. Correlations not causal. Category counts not comparable to pre-2026-12-05 entries."
+}

@@ -1,0 +1,60 @@
+{
+  "version": "explicit-v10-2026-12-10",
+  "label_rules": {
+    "pr-type:bug": "bug_fix",
+    "pr-type:feature": "feature"
+  },
+  "title_rules": [
+    [
+      "investigate_only",
+      "^investigat",
+      "i"
+    ],
+    [
+      "triage_verify",
+      "^(verify|triage|confirm|validate|audit)\\b",
+      "i"
+    ],
+    [
+      "bug_fix",
+      "^fix(es)?\\b",
+      "i"
+    ],
+    [
+      "security",
+      "secur|vulnerab|\\bcve\\b|injection|sanitiz|traversal|threat|egress|firewall|unsafe|fail-closed|leak|credential|oidc|spoof|allow-?list|exfil|escape|privilege|harden|sandbox|enforce|\\bdeny\\b|grant|revalidat|constrain|approval|\\bbind\\b",
+      "i"
+    ],
+    [
+      "dependency",
+      "\\bbump\\b|dependabot|dependenc|\\bupgrade\\b|\\bpin(ned|s)?\\b|\\bv\\d+\\.\\d+|golang\\.org|package spec",
+      "i"
+    ],
+    [
+      "testing",
+      "\\btests?\\b|\\btesting\\b|coverage|fuzz|playwright|shard|smoke|\\bcover\\b",
+      "i"
+    ],
+    [
+      "docs",
+      "^docs?\\b|\\bdocument|readme|clarif|guidance|wording|\\bexplain|\\bdescribe|\\bspecs?\\b",
+      "i"
+    ],
+    [
+      "refactor",
+      "refactor|extract|split|consolidat|dedup|simplif|reorgani|rename|clean ?up|centraliz|separate|isolate|\\bmove\\b|\\btrim\\b|\\bremove\\b",
+      "i"
+    ],
+    [
+      "bug_fix",
+      "\\bfix|\\bbug|correct|prevent|avoid|repair|crash|panic|broken|guard|stabili[sz]|resolve|reject|missing|\\bfails?\\b|failure|preserve|keep\\b|handle|honor|\\bnan\\b|false (positive|negative)|align|retry|resume|\\bstop\\b|catch|suppress|exclude|quote|\\bmatch|distinguish|initiali[sz]|respect|bypass|\\bwarn|incomplete|unavailable|inherit|\\bsync|narrow|\\breturn\\b|\\bdefer\\b|\\bskip",
+      "i"
+    ],
+    [
+      "feature",
+      "\\badd|implement|support|creat|introduc|enabl|allow|expos|publish|extend|provision|\\bnew\\b|\\bmake\\b|improv|detect|recogni[sz]e|choose|\\buse\\b|record|attribut|scope|gate|reduc|lint|analyzer|diagnos",
+      "i"
+    ]
+  ],
+  "precedence": "labels (pr-type only) first; then title rules in order, first match wins; default other"
+}
