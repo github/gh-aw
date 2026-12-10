@@ -26,8 +26,13 @@ reference page or the provider's documentation.
 | Query Azure Monitor / Log Analytics | `azure-monitor` connector | Keyless: select `get-activity-count-federated` | No | [declaration](../workflows/connectors/azure-monitor.md) |
 | Read or change Azure DevOps work items | `azure-devops` connector | REST readers and writer keyless via a local `azure-oidc` declaration; the remote ADO MCP server stays on its delegated user token | Through safe outputs only | [declaration](../workflows/connectors/azure-devops.md) |
 | Read or post to Teams channels | `teams` connector | Graph reader keyless via a local `azure-oidc` declaration; bot writer and Teams app consent unchanged | Through safe outputs only | [declaration](../workflows/connectors/teams.md) |
+| Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless; `azure-cloud`: `public`, `usgovernment` or `china` | n/a | [OpenTelemetry: Azure Workload Identity Federation](../../docs/src/content/docs/reference/open-telemetry.mdx) |
 | Read Azure resource inventory | Azure MCP server, read-only tools | Client secret, or Azure CLI login inside the sandbox; last resort, see [credentials](#where-each-route-keeps-its-credential) | No (`--read-only`) | [shared/mcp/azure.md](../workflows/shared/mcp/azure.md), [shared/azure-auth.md](../workflows/shared/azure-auth.md) |
 | Act on a user's Microsoft 365 data (Work IQ: mail, calendar, files, chats) | **No supported keyless path yet** | Work IQ exposes only delegated permissions. An Entra Agent ID agent user account may work but is unverified | — | — |
+
+To attribute connector calls to a governed Microsoft Entra agent identity (Conditional Access, ID Protection
+risk, Agent 365 registry) instead of a plain application, add `azure-agent-id`; see
+[Entra Agent ID](#entra-agent-id).
 
 Prefer routes in this order: an existing connector for the service, then keyless `mcp-servers:`, then a stored
 token. A connector adds exact argument grants, response size caps, compile-time endpoint checks and safe-output
@@ -108,7 +113,8 @@ and the connector's remote MCP servers), `phase: safe-output` and `phase: infere
 exchanges the GitHub OIDC assertion for an app-only Entra token for `azure-scope`, renews it before expiry and
 serves it outside the agent. There is no fallback to a stored token.
 
-Only `azure-monitor` ships a federated credential (`get-activity-count-federated`). For `azure-foundry-iq`,
+Among tool connectors, only `azure-monitor` ships a federated credential (`get-activity-count-federated`);
+`azure-ai-gateway` ships federated inference profiles. For `azure-foundry-iq`,
 `azure-web-iq`, the `azure-devops` REST credentials and the `teams` Graph reader, copy the declaration to a
 reviewed local path and replace only that credential's `secret`/`token` field:
 
@@ -150,6 +156,34 @@ Constraints the compiler enforces:
   selected reads.
 - If reader and writer applications trust the same subject, any job with OIDC access could request either token.
   Keep their subjects distinct.
+
+### Entra Agent ID
+
+For `phase: agent` and `phase: safe-output`, add `azure-agent-id` so the broker issues tokens to a
+[Microsoft Entra agent identity](https://learn.microsoft.com/en-us/entra/agent-id/identity-platform/what-is-agent-id).
+`azure-client-id` then names the agent identity **blueprint** that holds the GitHub federated credential:
+
+```yaml
+    azure-oidc:
+      azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      azure-client-id: ${{ vars.AGENT_BLUEPRINT_READ_CLIENT_ID }}
+      azure-agent-id: ${{ vars.AGENT_READ_ID }}
+      azure-scope: https://management.azure.com/.default
+```
+
+- Sign-in logs, Azure RBAC, Conditional Access and the Agent 365 registry see the agent identity, so one
+  workflow's identity can be blocked without touching others.
+- The agent is fixed at compile time. An empty or mismatched value fails closed; there is no fallback to the
+  blueprint.
+- The blueprint's federated subject is the trust boundary: any workflow it admits can request any agent under
+  that blueprint. Use one blueprint per risk tier, bound to an environment. Readers and writers need separate
+  blueprints and agents; the compiler and broker reject shared IDs.
+- Never point a plain `azure-oidc` credential (without `azure-agent-id`) at a blueprint client ID.
+- Public cloud only; not supported for `phase: inference`.
+- Registering in the Agent 365 registry is a one-time administrator step.
+
+Read [Connectors: Entra Agent ID](../../docs/src/content/docs/reference/connectors.md#entra-agent-id) before
+using it.
 
 ## Foundry Toolbox or another Entra-protected MCP server
 
@@ -204,12 +238,13 @@ Notes:
 | Route | Token obtained by | Token visible to the agent? | Renewal |
 |---|---|---|---|
 | `engine.auth` (`provider: azure`) | AWF proxy | No | Automatic |
-| `azure-ai-gateway` inference connector | Native engine exchange | No | Automatic |
+| `azure-ai-gateway` inference connector | AWF inference proxy | No | Automatic |
 | `mcp-servers:` with `auth.provider: azure` | MCP gateway | No | Automatic |
 | Connector credential with `azure-oidc` (agent or safe-output phase) | Runner-side broker, outside the agent | No | Automatic |
+| `observability.otlp` with `workload-identity.provider: azure` | Each span-emitting job, before setup | No | **None**; exports after token expiry (about 60–90 min) are dropped |
 | Connector credential with `secret`/`token` | Provisioned outside the run | No (adapter-held) | Manual; expires (often about 1 h) |
 | `shared/azure-auth.md` (Azure CLI) | `pre-agent-steps` in the sandbox | **Yes** — CLI session in `AZURE_CONFIG_DIR` | Per run |
 | `shared/mcp/azure.md` | Client secret in the MCP container env | Container only | Secret rotation |
 
-Prefer the first four rows. Treat `shared/azure-auth.md` as giving the agent the identity's full Azure
+Prefer the first five rows. Treat `shared/azure-auth.md` as giving the agent the identity's full Azure
 permissions; it also cannot be combined with a federated connector reader, because it uses authored runner steps.
