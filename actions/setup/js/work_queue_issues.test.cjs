@@ -246,7 +246,7 @@ describe("projectIssues", () => {
     expect((await project()).warnings).toEqual([]);
     expect(card("a").body).toMatch(/^\*\*Queued\*\* · next in line · priority 3$/m);
     expect(card("c").body).toMatch(/^\*\*Queued\*\* · 2nd in line · priority 3$/m);
-    expect(card("b").body).toMatch(new RegExp(`^\\*\\*Waiting\\*\\* · for #${card("a").number} to finish`, "m"));
+    expect(card("b").body).toMatch(new RegExp(`^\\*\\*Waiting\\*\\* · for #${card("a").number} to finish$`, "m"));
     expect(card("b").title).toBe("[work queue] default: b");
   });
 
@@ -265,6 +265,18 @@ describe("projectIssues", () => {
     card().title = "[work queue] 🕒 default: a";
     expect(await project()).toEqual({ ...NONE, updated: 1 });
     expect(card().title).toBe("[work queue] default: a");
+  });
+
+  it("rewrites an open card whose body still leads its headline with a status emoji", async () => {
+    const { project, card } = setup();
+    await project();
+    // A card rendered before the emoji was dropped carries the emoji and that render's digest.
+    card().body = card()
+      .body.replace("**Queued**", "🕒 **Queued**")
+      .replace(/gh-aw-work-queue-render:[0-9a-f]{16}/, "gh-aw-work-queue-render:0000000000000000");
+    expect(await project()).toEqual({ ...NONE, updated: 1 });
+    expect(card().body).toMatch(/^\*\*Queued\*\* · next in line · priority 3$/m);
+    expect(card().body).not.toContain("🕒");
   });
 
   it("links the ledger on a branch whose name needs URL encoding", () => {
