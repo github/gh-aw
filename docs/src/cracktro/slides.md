@@ -331,47 +331,59 @@ illustrative
 
 #### Summary
 
-Engineer one issue-to-merge loop and then copy it: an agentic factory grows wide where agents work, with many Researchers, coding slots, Reviewers and Finishers, but stays narrow where people decide, one Dispatcher that caps open slots and a maintainer who approves every merge, with each Finisher bounded to two repair rounds, and a Dreamer changes the factory one reversible step at a time through those same gates.
+A factory is a process, not a pile of agents: start from the simplest factory, one person writing and another reviewing, then add one role per step (a review agent, agentic reviewers with the PR Sous Chef, Copilot turning intent into code, daily improvers on runners) until one repository is right, and then it divides like a cell into 2, 4 and on to 128 repositories, every merge still made by a person.
 
 #### Keywords
 
-A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, workflows, process, composition, roles, Researchers, Dispatcher, Coder, coding agents, coding slots, capacity, concurrent pull requests, Reviewers, Finisher, repair rounds, maintainer gate, human in the loop, Dreamer, continuous improvement, feedback loop, throughput, scale, layered graph, Sugiyama layout, MSAGL, graph layout, crossing minimisation, auto-layout, Issue Monster, show evidence
+A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, simplest factory, human review, pull request review, review agent, agentic reviewers, PR Sous Chef, nudge, Copilot, intent to code, coding agent, daily improvers, schedule, runners, mitosis, cell division, scale, 128 repositories, copy the process, human in the loop, maintainer gate, layered graph, Sugiyama layout, MSAGL, graph layout, full screen, WebGL, Issue Monster, show evidence
 
 #### Captions
 
-- So you have one workflow that turns an issue into a merged pull request. How do you get from there to a whole factory?
-- You copy the loop. Give the Dispatcher ten slots and a dozen Researchers, and the same path runs side by side.
-- That picture gets wide fast. Doesn't all that width mean nobody is really in control?
-- Look at where it narrows. One Dispatcher caps the open slots and a person still approves every merge. In between, each Finisher gets at most two repair rounds.
-- And who decides how the factory itself changes?
-- A Dreamer reads the outcomes and proposes one reversible change as a new issue, and the same two gates still hold. The counts here are illustrative.
+- What is the simplest factory you can build?
+- One person writes a pull request and another reviews and merges it. That is already a process.
+- So where does the first agent go?
+- In front of the reviewer. It reads the pull request first. Then agentic reviewers join, and the PR Sous Chef nudges the author to fix what they found.
+- And when does an agent write the code?
+- When Copilot joins, a person states intent as an issue and Copilot turns it into the pull request. Daily improvers add their own issues on a schedule, and every agent run takes a runner.
+- That is one repository. What happens when you have more?
+- It divides like a cell: two repositories, then four, all the way to sixty-four. You copy the process, not the agents.
+- And who merges all of that?
+- Still a person, ringed in amber in every copy. At a hundred and twenty-eight repositories, a thousand agents do the work and a person still makes each merge. The numbers here are illustrative.
 
 #### Steps
 
-- One loop: a Researcher's issue is dispatched to a coding agent, reviewed, finished and merged by a maintainer.
-- The loop is copied into a factory of many Researchers, issues, coding slots, Reviewers and Finishers, and the graph glides into its new layered layout.
-- The gates light up: the Dispatcher and the maintainer stay narrow while the wide agent work dims, and each Finisher is bounded to two repair rounds.
-- With the gates still lit, a Dreamer sends one reversible change back as a new issue through the same path.
+- The simplest factory: an author opens a pull request, a reviewer reviews and merges it.
+- One review agent joins and reads the pull request before the person does.
+- Agentic reviewers join, and the PR Sous Chef nudges the author to fix their findings.
+- Copilot joins: a person states intent as an issue and Copilot codes the pull request.
+- Daily improvers file their own issues on a schedule, and agent runs light up a strip of runners.
+- Mitosis: the repository divides into 2.
+- 4 repositories: copy the process, not the agents.
+- 8 repositories: every merge still made by a person, ringed in amber.
+- 16 repositories: agents multiply, the gate stays; the drawing fills the screen.
+- 32 repositories: agents work in parallel, people only decide; agents fade, the amber merge rings stay bright.
+- 64 repositories: hundreds of agents, a person at every merge.
+- 128 repositories drawn with WebGL: one process, copied; a person still merges each.
 
 #### Visualization
 
 slide-type: diagram
-analytical-intent: flow, part-to-whole
-narrative-pattern: accumulation, transformation, reveal
-techniques: network-graph, custom:layered-graph-layout
-composition: single
-animation: progressive-reveal, morph, custom:work-item-flow
+analytical-intent: flow, temporal
+narrative-pattern: accumulation, transformation, overview-to-detail
+techniques: network-graph, small-multiples, custom:layered-graph-layout, custom:recursive-bisection
+composition: sequential, custom:small-multiples-grid
+animation: progressive-reveal, morph, custom:mitosis, custom:work-item-flow
 devices: highlight, direct-labels, annotation
 
 #### Rank
 
 total: 86.4
 scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 2
-fingerprint: 9ec8ff88c8dd
+fingerprint: a3e21200478a
 rubric: 1
 ranked: 2026-12-10
-why: One work item's journey grows into an auto-laid-out factory; width collapses at two gates, and Dreamer's change re-enters the same path.
-fix: Sharpen the thesis into the title, e.g. 'Wide where agents work, narrow where people decide'.
+why: The fixed heading is an imperative topic rather than a finding, so the thesis (a person still makes every merge while the process is copied) lives only in step subtitles and amber rings, and because people and agents double in lockstep the 128-repo peak shows sheer multiplication more than a surprising leverage moment.
+fix: Keep the accumulation + small-multiples mitosis but make the peak land: at 128 mute everything except the amber merge column and have the final subtitle state the finding, e.g. 128 repositories, 1,024 agents: every merge still a person; also split step 4 so daily improvers and runners arrive in separate beats to stay near four new things per step.
 
 ### Security {#security}
 

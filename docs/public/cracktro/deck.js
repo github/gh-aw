@@ -465,24 +465,32 @@
   .pnt-m .dhm-tl .v { fill: #f0f6fc; font: 600 14px var(--mono); text-anchor: middle; }
   .pnt-m .dhm-tl .lg { fill: #9198a1; font: 500 14px var(--mono); }
   .rpa-svg { left: 150px; top: 300px; width: 1620px; height: 648px; }
-  .rf-svg { left: 150px; top: 300px; width: 1620px; height: 648px; overflow: hidden; }
+  .rf-wrap { position: absolute; left: 150px; top: 300px; width: 1620px; height: 648px; }
+  .rf-wrap > .rf-svg, .rf-wrap > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; transition: opacity .6s; }
+  .rf-wrap > .rf-off { opacity: 0; pointer-events: none; }
+  .rf-screen { position: fixed; inset: 0; pointer-events: none; }
+  .rf-screen > .rf-wrap { position: absolute; }
   .rf-bg { fill: #0d1117; fill-opacity: 1; stroke: #ffffff1f; stroke-width: 1.5; }
-  .rf-col { fill: #c9d1d9; font: 600 16px var(--mono); letter-spacing: .14em; text-anchor: middle; }
   .rf-svg .fm-task { opacity: 1; }
-  .rf-n, .rf-svg .rf-e { transition: opacity .6s; }
-  .rf-svg .rf-e { stroke-width: 1.6; opacity: .5; }
-  .rf-svg .rf-e.p { stroke: #3fb950; } .rf-svg .rf-e.b { stroke: #4493f8; opacity: .8; }
-  .rf-svg .rf-e.rf-dream { stroke: #d2a8ff; stroke-dasharray: 9 7; stroke-width: 2.5; opacity: .9; }
-  .rf-ring { fill: none; stroke: #f0f6fc; stroke-width: 4; opacity: 0; transition: opacity .6s; }
-  .rf-gates .rf-n:not(.rf-gate) { opacity: .25; } .rf-gates .rf-e { opacity: .14; } .rf-gates .rf-ring { opacity: .9; }
-  .rf-dreams .rf-n:not(.rf-dr):not(.rf-gate) { opacity: .4; } .rf-dreams .rf-n.rf-dr { opacity: 1; } .rf-dreams .rf-e { opacity: .22; }
-  .rf-ann { fill: #f0f6fc; font: 600 19px var(--sans); text-anchor: middle; paint-order: stroke; stroke: #0d1117; stroke-width: 8px; stroke-linejoin: round; opacity: 0; transition: opacity .6s; }
-  .rf-anns .rf-ann { opacity: 1; } .rf-ann.side { text-anchor: start; }
-  .rf-ill { fill: #e3b341; font: 700 16px var(--mono); letter-spacing: .2em; }
-  .rf-lay { fill: #9198a1; font: 500 16px var(--mono); }
-  .rf-cap { fill: #f0f6fc; font: 700 26px var(--sans); text-anchor: end; }
-  .rf-gates .rf-cap { fill: #e3b341; }
-  .rf-tok { fill: #7ee787; transition: opacity .3s; } .rf-tok.far { opacity: .3; } .rf-tok.d { fill: #d2a8ff; stroke: #f0f6fc; stroke-width: 2; }
+  .rf-n, .rf-lbl, .rf-svg .rf-e { transition: opacity .6s; }
+  .rf-svg .rf-e { stroke-width: 2.2; opacity: .75; }
+  .rf-svg .rf-e.p { stroke: #3fb950; } .rf-svg .rf-e.b { stroke: #4493f8; }
+  .rf-svg .rf-e.n { stroke: #d2a8ff; stroke-dasharray: 9 7; opacity: .9; }
+  .rf-lbl { fill: #9198a1; font: 500 18px var(--sans); text-anchor: middle; paint-order: stroke; stroke: #0d1117; stroke-width: 6px; stroke-linejoin: round; }
+  .rf-lbl.new { fill: #f0f6fc; font-weight: 700; }
+  .rf-lbl.gate { fill: #d29922; font-weight: 700; }
+  .rf-gate { fill: none; stroke: #d29922; stroke-width: 5; }
+  .rf-nl { fill: #d2a8ff; font: 600 16px var(--sans); text-anchor: middle; }
+  .rf-runs { opacity: 0; transition: opacity .6s; } .rf-svg.rf-run-on .rf-runs { opacity: 1; }
+  .rf-run { fill: #161b22; stroke: #30363d; stroke-width: 1.5; transition: fill .25s, stroke .25s; } .rf-run.on { fill: #238636; stroke: #7ee787; }
+  .rf-rl { fill: #9198a1; font: 600 15px var(--mono); letter-spacing: .14em; text-anchor: end; }
+  .rf-tok { fill: #7ee787; }
+  .rf-wrap { --rf-bg: #0d1117; --rf-card: #161b22; --rf-line: #ffffff26; --rf-ink: #9198a1; --rf-person: #4493f8; --rf-work: #8b949e; --rf-gate: #d29922; --rf-b: #4493f8; --rf-p: #3fb950; --rf-n: #d2a8ff; --rf-tok: #7ee787; }
+  .rf-cap { position: absolute; left: 26px; top: 16px; margin: 0; color: #f0f6fc; font: 700 28px/1.2 var(--sans); pointer-events: none; }
+  .rf-hud { position: absolute; left: 26px; right: 26px; bottom: 12px; display: flex; align-items: center; gap: 18px; pointer-events: none; color: #9198a1; font: 500 16px var(--mono); white-space: nowrap; }
+  .rf-hud b { color: #e3b341; font-weight: 700; letter-spacing: .2em; }
+  .rf-key { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .rf-key svg { width: 15px; height: 15px; margin-left: 12px; }
   .rpa-code { opacity: .6; transition: opacity .4s; } .rpa-code.on { opacity: 1; }
   .rpa-code .card { fill: #0d1117e8; stroke: #3d444d; stroke-width: 2; transition: stroke .4s; }
   .rpa-code.on .card { stroke: #ab7df8; filter: drop-shadow(0 0 10px #8957e566); }
@@ -9508,58 +9516,59 @@
     );
   }
 
-  // Build The Factory That Works For You: one issue-to-merge loop, copied until it is a factory. Each step's graph is laid
-  // out at design time by Cracktro's vendored MSAGL layered (Sugiyama) layout and baked below by
-  // docs/src/cracktro/diagrams/workflows-process-factory.mjs; nodes glide from one baked layout to the next and edges
-  // settle onto the routed paths while work items stream through. The factory gets wide where agents work and stays
-  // narrow at the Dispatcher and the maintainer's merge; then Dreamer proposes one change that takes the same path.
+  // Build The Factory That Works For You: the simplest factory (one person writes, another reviews) gains one role per
+  // step: a review agent, agentic reviewers with the PR Sous Chef, Copilot turning a person's intent into code, then
+  // daily improvers on runners. Each single-repository graph is laid out at design time by Cracktro's vendored MSAGL
+  // layered (Sugiyama) layout and baked below by docs/src/cracktro/diagrams/workflows-process-factory.mjs; nodes glide
+  // between the baked layouts. Then the factory divides like a cell: 2, 4 ... 64 repositories on a 2D canvas, each
+  // child splitting out of its parent's cell (recursive bisection), leaving the slide for a window-sized layer at 16
+  // and switching to WebGL for 128. Every repository, person and agent is illustrative.
   {
     const AG = pickAgent();
     resetIndex();
     const VW = 1700,
-      VH = 680,
-      YB = 628;
-    const COLS = ["RESEARCH", "ISSUES", "DISPATCH", "CODE", "PULL REQUESTS", "REVIEW", "FINISH", "MAINTAINER", "MERGE"];
-    // one node per column whose x the header follows
-    const HEADS = ["R0", "I0", "D", "C0", "P0", "V0", "F0", "M", "G"];
+      VH = 680;
     // <generated by docs/src/cracktro/diagrams/workflows-process-factory.mjs>
-    const RF_E = [["R0","I0","p"],["I0","D","p"],["R1","I1","p"],["I1","D","p"],["R2","I2","p"],["I2","D","p"],["R1","I3","p"],["I3","D","p"],["R5","I4","p"],["I4","D","p"],["R3","I5","p"],["I5","D","p"],["R7","I6","p"],["I6","D","p"],["R4","I7","p"],["I7","D","p"],["R9","I8","p"],["I8","D","p"],["R6","I9","p"],["I9","D","p"],["R11","I10","p"],["I10","D","p"],["R8","I11","p"],["I11","D","p"],["R10","I12","p"],["I12","D","p"],["R3","I13","p"],["I13","D","p"],["R7","I14","p"],["I14","D","p"],["R0","I15","p"],["I15","D","p"],["D","C0","p"],["C0","P0","p"],["F0","M","b"],["P0","V0","p"],["V0","F0","p"],["P0","V3","p"],["V3","F0","p"],["D","C1","p"],["C1","P1","p"],["F1","M","b"],["P1","V1","p"],["V1","F1","p"],["P1","V0","p"],["V0","F1","p"],["D","C2","p"],["C2","P2","p"],["F2","M","b"],["P2","V2","p"],["V2","F2","p"],["P2","V1","p"],["V1","F2","p"],["D","C3","p"],["C3","P3","p"],["F3","M","b"],["P3","V3","p"],["V3","F3","p"],["P3","V5","p"],["V5","F3","p"],["D","C4","p"],["C4","P4","p"],["F4","M","b"],["P4","V4","p"],["V4","F4","p"],["P4","V2","p"],["V2","F4","p"],["D","C5","p"],["C5","P5","p"],["F5","M","b"],["P5","V5","p"],["V5","F5","p"],["P5","V0","p"],["V0","F5","p"],["D","C6","p"],["C6","P6","p"],["F6","M","b"],["P6","V1","p"],["V1","F6","p"],["P6","V4","p"],["V4","F6","p"],["D","C7","p"],["C7","P7","p"],["F7","M","b"],["P7","V2","p"],["V2","F7","p"],["P7","V5","p"],["V5","F7","p"],["D","C8","p"],["C8","P8","p"],["F8","M","b"],["P8","V3","p"],["V3","F8","p"],["P8","V4","p"],["V4","F8","p"],["D","C9","p"],["C9","P9","p"],["F9","M","b"],["P9","V0","p"],["V0","F9","p"],["P9","V1","p"],["V1","F9","p"],["M","G","b"],["DR","IX","p rf-dream"],["IX","D","p rf-dream"]];
-    const RF_AT = [0,1,1,2];
+    const RF_E = [["MA","PR","b",0,2],["PR","RH","b",0,0],["PR","A1","p",1,9],["A1","RH","p",1,1],["PR","V1","p",2,9],["PR","V2","p",2,9],["A1","SC","p",2,9],["V1","SC","p",2,9],["V2","SC","p",2,9],["SC","RH","p",2,9],["SC","MA","n",2,2],["MA","IS","b",3,9],["IS","CP","p",3,9],["CP","PR","p",3,9],["SC","CP","n",3,9],["CL","D1","p",4,9],["CL","D2","p",4,9],["CL","D3","p",4,9],["D1","IS","p",4,9],["D2","IS","p",4,9],["D3","IS","p",4,9],["RH","G","b",0,9]];
     const RF_LAY = [
-      { n: {"R0":[114,342,32],"I0":[298,342,32],"D":[482,342,32],"C0":[666,342,32],"P0":[850,342,32],"V0":[1034,342,32],"F0":[1218,342,32],"M":[1402,342,32],"G":[1586,342,32]}, e: {"R0>I0":"M146 342L257 342","I0>D":"M330 342L441 342","D>C0":"M514 342L625 342","C0>P0":"M698 342L809 342","F0>M":"M1250 342L1361 342","P0>V0":"M882 342L993 342","V0>F0":"M1066 342L1177 342","M>G":"M1434 342L1545 342"} },
-      { n: {"R0":[71,408.5,14],"R1":[71,321.5,14],"R2":[71,443.5,14],"R3":[71,199.5,14],"R4":[71,269.5,14],"R5":[71,524.5,14],"R6":[71,356.5,14],"R7":[71,489.5,14],"R8":[71,124.5,14],"R9":[71,234.5,14],"R10":[71,559.5,14],"R11":[71,159.5,14],"I0":[246,414.5,11],"I1":[246,327.5,11],"I2":[246,443.5,11],"I3":[246,298.5,11],"I4":[246,530.5,11],"I5":[246,211.5,11],"I6":[246,472.5,11],"I7":[246,269.5,11],"I8":[246,240.5,11],"I9":[246,356.5,11],"I10":[246,153.5,11],"I11":[246,124.5,11],"I12":[246,559.5,11],"I13":[246,182.5,11],"I14":[246,501.5,11],"I15":[246,385.5,11],"D":[443,356.5,36],"C0":[646,233.5,17],"C1":[646,438.5,17],"C2":[646,520.5,17],"C3":[646,151.5,17],"C4":[646,356.5,17],"C5":[646,274.5,17],"C6":[646,397.5,17],"C7":[646,315.5,17],"C8":[646,192.5,17],"C9":[646,479.5,17],"P0":[828,237.5,15],"P1":[828,436.5,15],"P2":[828,510.5,15],"P3":[828,163.5,15],"P4":[828,356.5,15],"P5":[828,274.5,15],"P6":[828,397.5,15],"P7":[828,315.5,15],"P8":[828,200.5,15],"P9":[828,473.5,15],"V0":[1015,371.5,22],"V1":[1015,473.5,22],"V2":[1015,422.5,22],"V3":[1015,200.5,22],"V4":[1015,320.5,22],"V5":[1015,269.5,22],"F0":[1203,239.5,16],"F1":[1203,473.5,16],"F2":[1203,512.5,16],"F3":[1203,161.5,16],"F4":[1203,356.5,16],"F5":[1203,278.5,16],"F6":[1203,395.5,16],"F7":[1203,317.5,16],"F8":[1203,200.5,16],"F9":[1203,434.5,16],"M":[1405,356.5,36],"G":[1617,356.5,26]}, e: {"R0>I0":"M85 409L226 413.8","I0>D":"M256.6 411.4L399.8 369.2","R1>I1":"M85 322L226 326.8","I1>D":"M256.9 329.1L398.5 350","R2>I2":"M85 443.5L226 443.5","I2>D":"M256.1 439.1L401.8 374.7","R1>I3":"M84.9 319.7L226.2 301.1","I3>D":"M256.6 301.6L399.8 343.8","R5>I4":"M84.7 527.5L226.4 527.5","I4>D":"M254.2 523.2L409.3 386.3","R3>I5":"M85 200.5L226.1 210.1","I5>D":"M254.9 218L406.8 329.8","R7>I6":"M84.9 488.2L226.1 474.4","I6>D":"M255.5 466.9L404.2 379.3","R4>I7":"M85 269.5L226 269.5","I7>D":"M256.1 273.9L401.8 338.3","R9>I8":"M84.7 237.5L226.4 237.5","I8>D":"M255.5 246.1L404.2 333.7","R6>I9":"M85 356.5L226 356.5","I9>D":"M257 356.5L398 356.5","R11>I10":"M84.7 156.5L226.4 156.5","I10>D":"M253.7 161.4L411.7 324.2","R8>I11":"M85 124.5L226 124.5","I11>D":"M253.1 132.9L413.9 322.2","R10>I12":"M85 559.5L226 559.5","I12>D":"M253.7 551.6L411.7 388.8","R3>I13":"M84.9 198.1L226.1 184.4","I13>D":"M254.2 189.8L409.3 326.7","R7>I14":"M85 490.5L226.1 500.1","I14>D":"M254.9 495L406.8 383.2","R0>I15":"M84.9 406.7L226.2 388.1","I15>D":"M256.9 383.9L398.5 363.1","D>C0":"M473.8 337.8L623.8 247","C0>P0":"M662.9 235.5L804.1 235.5","F0>M":"M1216.9 247.5L1366.1 334","P0>V0":"M840.2 246.2L989.8 353.4","V0>F0":"M1033 358.9L1182.5 253.9","P0>V3":"M842.7 234.6L984.6 206.5","V3>F0":"M1036.5 205L1178.5 234.4","D>C1":"M476.4 370L621.9 428.8","C1>P1":"M663 437.5L804 437.5","F1>M":"M1216.9 465.5L1366.1 379.1","P1>V1":"M842.7 439.4L984.6 467.5","V1>F1":"M1037 473.5L1178 473.5","P1>V0":"M842.2 431.6L985.7 381.7","V0>F1":"M1034.3 382L1181 461.6","D>C2":"M471 379.1L625.8 504.2","C2>P2":"M662.3 515.5L804.9 515.5","F2>M":"M1215.7 502.7L1369.4 384","P2>V2":"M841.6 504.1L987 435.7","V2>F2":"M1034.8 432L1180.5 501.7","P2>V1":"M842.7 507.6L984.6 479.5","V1>F2":"M1036.5 478L1178.5 507.4","D>C3":"M468.3 330.9L627.7 170","C3>P3":"M661.9 157.5L805.3 157.5","F3>M":"M1214.5 172.6L1372.6 325.3","P3>V3":"M842.7 166.4L984.6 194.5","V3>F3":"M1036.5 196L1178.5 166.6","P3>V5":"M841.1 170.9L988 254.2","V5>F3":"M1034.1 258.5L1181.3 173.9","D>C4":"M479 356.5L620 356.5","C4>P4":"M663 356.5L804 356.5","F4>M":"M1219 356.5L1360 356.5","P4>V4":"M842.7 353.7L984.6 326.4","V4>F4":"M1036.6 324.6L1178.5 351.8","P4>V2":"M842.1 361.5L985.8 412.2","V2>F4":"M1035.8 415.2L1179.4 364.8","D>C5":"M476.4 343L621.9 284.2","C5>P5":"M663 274.5L804 274.5","F5>M":"M1217.9 284.3L1363 340.3","P5>V5":"M843 274.1L984 270.3","V5>F5":"M1037 270.6L1178 277.3","P5>V0":"M841.3 281.4L987.5 357.2","V0>F5":"M1034.7 361.8L1180.6 289.6","D>C6":"M478.3 363.6L620.5 392.4","C6>P6":"M663 397.5L804 397.5","F6>M":"M1218.7 392.5L1360.8 365","P6>V1":"M841.9 403.2L986.3 461.8","V1>F6":"M1035.3 465.1L1179.9 405.1","P6>V4":"M841.9 391.8L986.3 332.3","V4>F6":"M1035.4 328.7L1179.8 386.2","D>C7":"M478.3 349.4L620.5 320.7","C7>P7":"M663 315.5L804 315.5","F7>M":"M1218.7 320.5L1360.8 348","P7>V2":"M841 323L988.1 407.1","V2>F7":"M1034.2 411.8L1181.2 329.7","P7>V5":"M842.6 311.9L984.9 276.9","V5>F7":"M1036.3 274.9L1178.8 311.3","D>C8":"M471 333.9L625.8 208.8","C8>P8":"M662.5 196.5L804.5 196.5","F8>M":"M1215.7 210.3L1369.4 329","P8>V3":"M843 200.5L984 200.5","V3>F8":"M1037 200.5L1178 200.5","P8>V4":"M840.6 208.6L988.9 303.8","V4>F8":"M1033.5 308.7L1181.9 214","D>C9":"M473.8 375.2L623.8 466","C9>P9":"M662.7 476.5L804.3 476.5","F9>M":"M1217.9 428.7L1363 372.7","P9>V0":"M841.2 466.3L987.8 386.3","V0>F9":"M1035.9 378.5L1179.3 426.6","P9>V1":"M843 473.5L984 473.5","V1>F9":"M1036.5 469L1178.5 439.6","M>G":"M1441 356.5L1582 356.5"} },
-      { n: {"R0":[94.2,184.1,13.6],"R1":[94.2,268.4,13.6],"R2":[94.2,139.5,13.6],"R3":[94.2,302.3,13.6],"R4":[94.2,105.6,13.6],"R5":[94.2,431.1,13.6],"R6":[94.2,218,13.6],"R7":[94.2,363.3,13.6],"R8":[94.2,499,13.6],"R9":[94.2,465.1,13.6],"R10":[94.2,397.2,13.6],"R11":[94.2,578.4,13.6],"I0":[270.5,161.8,10.7],"I1":[270.5,246.1,10.7],"I2":[270.5,133.7,10.7],"I3":[270.5,274.2,10.7],"I4":[270.5,442.8,10.7],"I5":[270.5,330.4,10.7],"I6":[270.5,358.5,10.7],"I7":[270.5,105.6,10.7],"I8":[270.5,470.9,10.7],"I9":[270.5,218,10.7],"I10":[270.5,557.1,10.7],"I11":[270.5,499,10.7],"I12":[270.5,414.7,10.7],"I13":[270.5,302.3,10.7],"I14":[270.5,386.6,10.7],"I15":[270.5,189.9,10.7],"D":[462.4,330.4,34.9],"C0":[659.1,489.3,16.5],"C1":[659.1,449.6,16.5],"C2":[659.1,211.2,16.5],"C3":[659.1,330.4,16.5],"C4":[659.1,131.7,16.5],"C5":[659.1,370.1,16.5],"C6":[659.1,250.9,16.5],"C7":[659.1,171.5,16.5],"C8":[659.1,290.6,16.5],"C9":[659.1,409.8,16.5],"P0":[835.5,479.6,14.6],"P1":[835.5,443.7,14.6],"P2":[835.5,215.1,14.6],"P3":[835.5,330.4,14.6],"P4":[835.5,143.4,14.6],"P5":[835.5,370.1,14.6],"P6":[835.5,250.9,14.6],"P7":[835.5,179.2,14.6],"P8":[835.5,290.6,14.6],"P9":[835.5,407.9,14.6],"V0":[1016.7,443.7,21.3],"V1":[1016.7,344.9,21.3],"V2":[1016.7,179.2,21.3],"V3":[1016.7,394.3,21.3],"V4":[1016.7,246.1,21.3],"V5":[1016.7,295.5,21.3],"F0":[1198.8,481.5,15.5],"F1":[1198.8,406,15.5],"F2":[1198.8,217,15.5],"F3":[1198.8,330.4,15.5],"F4":[1198.8,141.4,15.5],"F5":[1198.8,368.2,15.5],"F6":[1198.8,254.8,15.5],"F7":[1198.8,179.2,15.5],"F8":[1198.8,292.6,15.5],"F9":[1198.8,443.7,15.5],"M":[1394.6,330.4,34.9],"G":[1600,330.4,25.2],"DR":[94.2,538.7,19.4],"IX":[270.5,528,11.7]}, e: {"R0>I0":"M107.6 182.3L251.3 164.2","I0>D":"M278.5 168.8L429.7 301.6","R1>I1":"M107.6 266.7L251.3 248.5","I1>D":"M280.3 250.4L422.5 312.8","R2>I2":"M107.4 136.6L251.6 136.6","I2>D":"M278 141.3L432 299.2","R1>I3":"M107.7 268.8L251.2 273.5","I3>D":"M280.8 277.2L420.6 318.1","R5>I4":"M106.2 437.4L252.6 437.4","I4>D":"M279.7 437.4L424.8 352.4","R3>I5":"M107.6 304.4L251.4 327.3","I5>D":"M281.2 330.4L418.8 330.4","R7>I6":"M107.7 362.9L251.2 359","I6>D":"M281.1 356.9L419.3 336.7","R4>I7":"M107.8 105.6L251.2 105.6","I7>D":"M277.5 113.7L434.1 297.2","R9>I8":"M107.4 468L251.6 468","I8>D":"M279.1 464.6L427.2 356.1","R6>I9":"M107.8 218L251.2 218","I9>D":"M279.7 223.4L424.8 308.3","R11>I10":"M100.3 566.3L256.4 566.3","I10>D":"M277.4 549L434.2 363.7","R8>I11":"M107.8 499L251.2 499","I11>D":"M278.5 491.9L429.7 359.2","R10>I12":"M103.2 407.4L254 407.4","I12>D":"M280.3 410.4L422.5 347.9","R3>I13":"M107.8 302.3L251.2 302.3","I13>D":"M281.1 303.8L419.3 324.1","R7>I14":"M107.6 365.1L251.3 384","I14>D":"M280.8 383.6L420.6 342.6","R0>I15":"M107.7 184.5L251.2 189.2","I15>D":"M279.1 196.2L427.2 304.6","D>C0":"M489.5 352.3L639.5 473.5","C0>P0":"M674.9 484.4L813 484.4","F0>M":"M1211.1 472.1L1360.1 357","P0>V0":"M849.7 476.8L987.2 449.6","V0>F0":"M1037.5 448.1L1175.1 476.6","P0>V3":"M848.6 473.4L989.5 407.1","V3>F0":"M1035.9 403.5L1177 471.1","D>C1":"M492.2 348.5L637.6 436.5","C1>P1":"M675.3 446.7L812.5 446.7","F1>M":"M1213.3 400.4L1353.9 346.1","P1>V1":"M848.2 436.8L990.3 359.3","V1>F1":"M1036.9 351.7L1175.9 398.3","P1>V0":"M850 443.7L986.6 443.7","V0>F1":"M1037.5 439.4L1175.1 410.9","D>C2":"M492.2 312.3L637.6 224.2","C2>P2":"M675.5 213.1L812.3 213.1","F2>M":"M1212.3 224.8L1356.8 308.5","P2>V2":"M849.7 212.2L987.2 185","V2>F2":"M1037.5 183.5L1175.1 212.1","P2>V1":"M847.3 223.5L992.2 327.4","V1>F2":"M1034.1 332.7L1179 230.9","D>C3":"M497.3 330.4L633.9 330.4","C3>P3":"M675.6 330.4L812.2 330.4","F3>M":"M1214.3 330.4L1351 330.4","P3>V3":"M849.2 335.2L988.3 384.3","V3>F3":"M1036.8 387.3L1176 338.4","P3>V5":"M849.7 327.6L987.2 301.2","V5>F3":"M1037.6 299.5L1175 325.8","D>C4":"M486.9 305.6L641.4 149.6","C4>P4":"M674.5 137.5L813.4 137.5","F4>M":"M1210 152.2L1363.2 300.1","P4>V4":"M848.1 150.5L990.5 231.3","V4>F4":"M1035.2 235.4L1177.8 153.5","P4>V2":"M849.7 146.2L987.2 173.4","V2>F4":"M1037.5 174.9L1175.1 146.3","D>C5":"M496.6 337.3L634.4 365.1","C5>P5":"M675.6 370.1L812.2 370.1","F5>M":"M1214.1 365.2L1351.8 338.6","P5>V5":"M848.9 364.6L988.9 306.9","V5>F5":"M1036.5 303.4L1176.3 359.2","P5>V0":"M848.9 375.6L988.8 432.4","V0>F5":"M1036.4 435.6L1176.5 377.4","D>C6":"M494.7 317.3L635.7 260.4","C6>P6":"M675.6 250.9L812.2 250.9","F6>M":"M1213.3 260.4L1353.9 314.7","P6>V1":"M848.4 257.6L990 331.1","V1>F6":"M1035.8 335.5L1177.1 265.5","P6>V4":"M850 250.5L986.6 246.9","V4>F6":"M1038 247.1L1174.6 253.6","D>C7":"M489.5 308.5L639.5 187.3","C7>P7":"M675.1 175.3L812.7 175.3","F7>M":"M1211.1 188.7L1360.1 303.7","P7>V2":"M850 179.2L986.6 179.2","V2>F7":"M1038 179.2L1174.6 179.2","P7>V5":"M847.7 187.1L991.4 279.3","V5>F7":"M1034.6 284L1178.4 192.2","D>C8":"M496.6 323.5L634.4 295.6","C8>P8":"M675.6 290.6L812.2 290.6","F8>M":"M1214.1 295.5L1351.8 322.1","P8>V3":"M848.1 297.9L990.6 379.4","V3>F8":"M1035.3 383.9L1177.7 304.4","P8>V4":"M849.6 287.2L987.5 253.2","V4>F8":"M1037.3 251.3L1175.4 286.6","D>C9":"M494.7 343.4L635.7 400.4","C9>P9":"M675.6 408.9L812.2 408.9","F9>M":"M1212.3 436L1356.8 352.2","P9>V0":"M849.7 410.7L987.2 437.9","V0>F9":"M1038 443.7L1174.6 443.7","P9>V1":"M849.2 403.1L988.3 354.8","V1>F9":"M1035.4 355.1L1177.5 432.2","M>G":"M1429.5 330.4L1566.1 330.4","DR>IX":"M112.8 533.4L251.5 533.4","IX>D":"M278.6 519.7L432 361.7"} },
+      { n: {"MA":[465,302,38],"PR":[723,302,30],"RH":[981,302,38],"G":[1241,302,32]}, e: {"MA>PR":"M503 302L684 302","PR>RH":"M753 302L934 302","RH>G":"M1019 302L1200 302"} },
+      { n: {"MA":[340,302,38],"PR":[598,302,30],"A1":[848,302,30],"RH":[1106,302,38],"G":[1366,302,32]}, e: {"MA>PR":"M378 302L559 302","PR>A1":"M628 302L809 302","A1>RH":"M878 302L1059 302","RH>G":"M1144 302L1325 302"} },
+      { n: {"MA":[390,302,38],"PR":[578,302,30],"A1":[758,171,30],"V1":[758,302,30],"V2":[758,433,30],"SC":[938,302,30],"RH":[1126,302,38],"G":[1316,302,32]}, e: {"MA>PR":"M428 302L539 302","PR>A1":"M602.3 284.4L726.5 193.9","PR>V1":"M608 302L719 302","PR>V2":"M602.3 319.7L726.5 410.1","A1>SC":"M782.3 188.6L906.5 279.1","V1>SC":"M788 302L899 302","V2>SC":"M782.3 415.4L906.5 325","SC>RH":"M968 302L1079 302","RH>G":"M1164 302L1275 302"} },
+      { n: {"MA":[210,302,38],"IS":[398,302,30],"CP":[578,302,30],"PR":[758,302,30],"A1":[938,171,30],"V1":[938,302,30],"V2":[938,433,30],"SC":[1118,302,30],"RH":[1306,302,38],"G":[1496,302,32]}, e: {"PR>A1":"M782.3 284.4L906.5 193.9","PR>V1":"M788 302L899 302","PR>V2":"M782.3 319.7L906.5 410.1","A1>SC":"M962.3 188.6L1086.5 279.1","V1>SC":"M968 302L1079 302","V2>SC":"M962.3 415.4L1086.5 325","SC>RH":"M1148 302L1259 302","MA>IS":"M248 302L359 302","IS>CP":"M428 302L539 302","CP>PR":"M608 302L719 302","RH>G":"M1344 302L1455 302"} },
+      { n: {"MA":[355.7,126,34.1],"CL":[189.1,367.8,25.1],"D1":[355.7,250.5,26.9],"D2":[355.7,367.8,26.9],"D3":[355.7,485.1,26.9],"IS":[524,367.8,26.9],"CP":[685.2,367.8,26.9],"PR":[846.4,367.8,26.9],"A1":[1007.6,250.5,26.9],"V1":[1007.6,367.8,26.9],"V2":[1007.6,485.1,26.9],"SC":[1168.8,367.8,26.9],"RH":[1337.2,367.8,34.1],"G":[1507.3,367.8,28.7]}, e: {"PR>A1":"M868.1 352L979.4 271.1","PR>V1":"M873.3 367.8L972.7 367.8","PR>V2":"M868.1 383.6L979.4 464.6","A1>SC":"M1029.3 266.3L1140.6 347.3","V1>SC":"M1034.5 367.8L1133.9 367.8","V2>SC":"M1029.3 469.3L1140.6 388.4","SC>RH":"M1195.7 367.8L1295.1 367.8","MA>IS":"M375.1 154L504.1 339.2","IS>CP":"M550.9 367.8L650.3 367.8","CP>PR":"M712.1 367.8L811.5 367.8","CL>D1":"M209.6 353.4L327.1 270.6","CL>D2":"M214.2 367.8L320.7 367.8","CL>D3":"M209.6 382.3L327.1 465","D1>IS":"M377.7 265.9L495.4 347.9","D2>IS":"M382.5 367.8L489.1 367.8","D3>IS":"M377.7 469.8L495.4 387.8","RH>G":"M1371.2 367.8L1470.6 367.8"} },
     ];
     // </generated by docs/src/cracktro/diagrams/workflows-process-factory.mjs>
-    const E = RF_E;
-    const LAY = RF_AT.map(k => RF_LAY[k]);
-    const STAGES = LAY.map(l => Object.keys(l.n));
-    const ALL = STAGES[STAGES.length - 1];
-    const EI = Object.fromEntries(E.map(([a, b], i) => [`${a}>${b}`, i]));
-    const GATES = new Set(["D", "M"]);
+    // steps 0-4: one repository in SVG; 5-10: 2 ... 64 repositories on a 2D canvas; 11: 128 on WebGL
+    const SOLO = RF_LAY.length - 1,
+      SCREEN = 8,
+      LAST = 11;
+    const level = k => Math.max(0, k - SOLO);
+    const ALL = Object.keys(RF_LAY[SOLO].n);
+    const live = (e, k) => k >= e[3] && k <= e[4];
     const CAPS = [
-      "One loop: an issue becomes a merged pull request",
-      "Copy the loop: ten coding slots, fed by twelve Researchers",
-      "Wide where agents work, narrow where people decide",
-      "The gates still hold: Dreamer's change takes the same path",
+      "The simplest factory: one person writes, another reviews",
+      "Add one agent: it reviews before a person does",
+      "Add reviewers and the PR Sous Chef, who nudges for fixes",
+      "Add Copilot: a person states intent, an agent codes it",
+      "Add daily improvers on a schedule, run on runners",
+      "Mitosis: the factory divides into 2 repositories",
+      "4 repositories: copy the process, not the agents",
+      "8 repositories: every merge still made by a person",
+      "16 repositories: agents multiply, the gate stays",
+      "32 repositories: agents work in parallel, people only decide",
+      "64 repositories: hundreds of agents, a person at every merge",
+      "128 repositories: one process, copied; a person still merges each",
     ];
+    const LBL = { MA: "author", PR: "pull request", RH: "reviewer", G: "merge", A1: "review agent", V1: "security", V2: "tests", SC: "PR Sous Chef", IS: "issue", CP: "Copilot", CL: "daily", D1: "docs", D2: "refactor", D3: "perf" };
+    const PEOPLE = new Set(["MA", "RH"]),
+      WORK = new Set(["PR", "IS", "G", "CL"]),
+      GATE = new Set(["RH", "G"]);
+    const isAgent = id => !PEOPLE.has(id) && !WORK.has(id);
+    const born = id => RF_LAY.findIndex(l => l.n[id]);
 
-
-    // nodes drawn once at the origin, 34 units in radius, then placed and scaled by transform
-    const disc = icon => aw.badge({ x: 0, y: 0, engine: AG, icon, fill: aw.fg(AG) });
-    const NODE = {
-      R: () => disc("globe"),
-      I: () => aw.box({ x: 0, y: 0, icon: "issue" }),
-      C: () => aw.badge({ x: 0, y: 0, engine: AG }),
-      P: () => aw.box({ x: 0, y: 0, icon: "pr" }),
-      V: () => disc("comment"),
-      F: () => disc("check"),
-      M: () => aw.maintainer({ x: 0, y: 0, w: 0, clip: "rfClip" }),
-      G: () => aw.box({ x: 0, y: 0, icon: "merge" }),
-    };
     const ISSUE = {
       kind: "comment",
-      title: "A real Dispatcher workflow",
+      title: "A real issue handed to a coding agent",
       file: "Comment on #73121 · [static-analysis] Suppress RGS-018 false positive on checksum-verified Agy install",
       outcome: "Fixed by Copilot · PR #74712 merged",
       first: 1,
@@ -9596,41 +9605,65 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
       },
     };
-    const nodeSvg = id =>
-      id === "D" ? aw.agent({ x: 0, y: 0, engine: AG, evidence: ISSUE }) : id === "DR" ? disc("star") : id === "IX" ? aw.box({ x: 0, y: 0, icon: "issue" }) : NODE[id[0]]();
-    const ANN = { D: "caps the open slots", M: "a person approves every merge" };
+    // nodes drawn once at the origin, 34 units in radius, then placed and scaled by transform
+    const disc = icon => aw.badge({ x: 0, y: 0, engine: AG, icon, fill: aw.fg(AG) });
+    const NODE = {
+      MA: () => aw.developer({ x: 0, y: 0, w: 0, clip: "rfClip" }),
+      RH: () => `<circle class="rf-gate" r="46"/>` + aw.maintainer({ x: 0, y: 0, w: 0, avatar: "ducky", clip: "rfClip" }),
+      PR: () => aw.box({ x: 0, y: 0, icon: "pr" }),
+      IS: () => aw.box({ x: 0, y: 0, icon: "issue" }),
+      G: () => `<circle class="rf-gate" r="46"/>` + aw.box({ x: 0, y: 0, icon: "merge" }),
+      CL: () => aw.box({ x: 0, y: 0, icon: "calendar" }),
+      A1: () => disc("comment"),
+      V1: () => disc("shieldCheck"),
+      V2: () => disc("check"),
+      SC: () => disc("tasklist"),
+      CP: () => aw.agent({ x: 0, y: 0, engine: "copilot", evidence: ISSUE }),
+      D1: () => disc("file"),
+      D2: () => disc("branch"),
+      D3: () => disc("stopwatch"),
+    };
+    // a Sous Chef nudge runs backwards, so it stays out of the layout: an arc over every node between its ends
+    const nudge = (A, B, pts) => {
+      const x0 = Math.min(A.x, B.x),
+        x1 = Math.max(A.x, B.x);
+      let top = Math.min(A.y - A.r, B.y - B.r);
+      for (const p of pts) if (p.r > 1 && p.x > x0 && p.x < x1) top = Math.min(top, p.y - p.r);
+      const y0 = A.y - A.r - 4,
+        y3 = B.y - B.r - 10,
+        peak = top - 34,
+        yc = (peak - 0.125 * (y0 + y3)) / 0.75;
+      return { d: `M${A.x.toFixed(1)} ${y0.toFixed(1)}C${A.x.toFixed(1)} ${yc.toFixed(1)} ${B.x.toFixed(1)} ${yc.toFixed(1)} ${B.x.toFixed(1)} ${y3.toFixed(1)}`, peak, mx: (A.x + B.x) / 2 };
+    };
 
-    let g = `<defs>${aw.avatarClip("rfClip")}${aw.arrow("rfP", "#3fb950")}${aw.arrow("rfB", "#4493f8")}${aw.arrow("rfD", "#d2a8ff")}</defs>
-      <rect class="rf-bg" x="0" y="0" width="${VW}" height="${VH}" rx="20"/><rect class="fm-lane" x="0" y="0" width="${VW}" height="56"/>`;
-    COLS.forEach((t, k) => (g += `<text class="rf-col" id="rfC${k}" y="36">${t}</text>`));
-    g += `<text class="rf-ann rf-fin" id="rfFin" y="82">↻ ≤ 2 repair rounds each</text>`;
-    const marker = c => (c.includes("dream") ? "rfD" : c[0] === "b" ? "rfB" : "rfP");
-    E.forEach(([a, b, c], i) => (g += `<path class="fm-wire rf-e ${c}" id="rfE${i}" marker-end="url(#${marker(c)})"/>`));
-    g += `<path class="fm-wire rf-e p rf-dream" id="rfBack" marker-end="url(#rfD)"/>`;
-    for (const id of ALL)
-      g += `<g class="rf-n${GATES.has(id) ? " rf-gate" : ""}${id === "DR" || id === "IX" ? " rf-dr" : ""}" id="rfN${id}">${GATES.has(id) ? `<circle class="rf-ring" r="48"/>` : ""}${nodeSvg(id)}</g>`;
-    for (const id in ANN) g += `<text class="rf-ann${id === "M" ? " side" : ""}" id="rfA${id}">${ANN[id]}</text>`;
-    g += `<text class="rf-ill" x="24" y="664">ILLUSTRATIVE</text><text class="rf-lay" id="rfLay" x="196" y="664"></text><text class="rf-cap" id="rfCap" x="${VW - 24}" y="664"></text>`;
-    const POOL = 24;
+    // ---- steps 0-4: one repository, SVG ----
+    const RUNS = 16;
+    let g = `<defs>${aw.avatarClip("rfClip")}${aw.arrow("rfP", "#3fb950")}${aw.arrow("rfB", "#4493f8")}${aw.arrow("rfN", "#d2a8ff")}</defs>
+      <rect class="rf-bg" x="0" y="0" width="${VW}" height="${VH}" rx="20"/>`;
+    const marker = c => (c === "n" ? "rfN" : c === "b" ? "rfB" : "rfP");
+    RF_E.forEach(([, , c], i) => (g += `<path class="fm-wire rf-e ${c}" id="rfE${i}" marker-end="url(#${marker(c)})"/>`));
+    g += `<text class="rf-nl" id="rfNl">nudge</text><g class="rf-runs"><text class="rf-rl" x="548" y="604">RUNNERS</text>`;
+    for (let j = 0; j < RUNS; j++) g += `<rect class="rf-run" x="${564 + j * 46}" y="586" width="34" height="22" rx="5"/>`;
+    g += `</g>`;
+    for (const id of ALL) g += `<g class="rf-n" id="rfN${id}">${NODE[id]()}</g><text class="rf-lbl${GATE.has(id) ? " gate" : ""}" id="rfL${id}">${LBL[id]}</text>`;
+    const POOL = 10;
     for (let j = 0; j < POOL; j++) g += `<circle class="rf-tok" r="6" cx="-50" cy="-50"/>`;
-    g += `<circle class="rf-tok d" r="8" cx="-50" cy="-50"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rf-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "An illustrative agentic factory drawn as a layered graph: Researchers, issues, a Dispatcher, coding slots, pull requests, Reviewers, Finishers, a maintainer and the merge");
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id);
     const NEL = Object.fromEntries(ALL.map(id => [id, $("rfN" + id)])),
-      EEL = E.map((_, i) => $("rfE" + i)),
-      back = $("rfBack"),
-      toks = [...svg.querySelectorAll(".rf-tok")],
-      dTok = toks.pop();
+      LEL = Object.fromEntries(ALL.map(id => [id, $("rfL" + id)])),
+      EEL = RF_E.map((_, i) => $("rfE" + i)),
+      nl = $("rfNl"),
+      runs = [...svg.querySelectorAll(".rf-run")],
+      toks = [...svg.querySelectorAll(".rf-tok")];
 
-    // geometry from the current (possibly gliding) positions
     const cur = {};
     ALL.forEach(id => {
-      const p = LAY.find(l => l.n[id]).n[id];
+      const p = RF_LAY[born(id)].n[id];
       cur[id] = { x: p[0], y: p[1], r: 0 };
     });
     // while gliding, edges are straight boundary-to-boundary lines; at rest they take the baked MSAGL routes
@@ -9642,65 +9675,59 @@
         uy = dy / l;
       return `M${(A.x + ux * A.r).toFixed(1)} ${(A.y + uy * A.r).toFixed(1)}L${(B.x - ux * (B.r + 9)).toFixed(1)} ${(B.y - uy * (B.r + 9)).toFixed(1)}`;
     };
+    let solo = 0,
+      anim = null;
     const draw = () => {
       for (const id of ALL) {
         const p = cur[id];
         NEL[id].setAttribute("transform", `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) scale(${(p.r / 34).toFixed(3)})`);
         NEL[id].style.visibility = p.r < 1 ? "hidden" : "";
+        LEL[id].style.visibility = p.r < 1 || anim ? "hidden" : "";
+        LEL[id].setAttribute("x", p.x.toFixed(1));
+        LEL[id].setAttribute("y", (p.y + p.r + 26).toFixed(1));
       }
-      E.forEach(([a, b], i) => {
-        const A = cur[a],
-          B = cur[b];
-        EEL[i].style.visibility = Math.min(A.r, B.r) < 3 ? "hidden" : "";
-        EEL[i].setAttribute("d", (!anim && LAY[stage].e[`${a}>${b}`]) || line(A, B));
+      const pts = ALL.map(id => cur[id]);
+      nl.style.visibility = "hidden";
+      RF_E.forEach((e, i) => {
+        const [a, b, c] = e,
+          A = cur[a],
+          B = cur[b],
+          on = live(e, solo) && Math.min(A.r, B.r) >= 3;
+        EEL[i].style.visibility = on ? "" : "hidden";
+        if (!on) return;
+        if (c === "n") {
+          const q = nudge(A, B, pts);
+          EEL[i].setAttribute("d", q.d);
+          nl.setAttribute("x", q.mx.toFixed(1));
+          nl.setAttribute("y", (q.peak - 10).toFixed(1));
+          nl.style.visibility = "";
+        } else EEL[i].setAttribute("d", (!anim && RF_LAY[solo].e[`${a}>${b}`]) || line(A, B));
       });
-      HEADS.forEach((id, k) => $("rfC" + k).setAttribute("x", cur[id].x.toFixed(1)));
-      $("rfFin").setAttribute("x", cur.F0.x.toFixed(1));
-      const G = cur.G,
-        R = cur.DR;
-      back.style.visibility = R.r < 3 ? "hidden" : "";
-      if (R.r >= 3) {
-        const lx = R.x - R.r - 30;
-        back.setAttribute("d", `M${G.x} ${G.y + G.r + 3}Q${G.x} ${YB} ${G.x - 40} ${YB}H${lx + 24}Q${lx} ${YB} ${lx} ${YB - 24}V${R.y + 16}Q${lx} ${R.y} ${lx + 12} ${R.y}H${R.x - R.r - 9}`);
-      }
-      for (const id in ANN) {
-        const p = cur[id],
-          el = $("rfA" + id);
-        // the maintainer's label hangs right of the fan-in so no incoming edge crosses it
-        el.setAttribute("x", id === "M" ? p.x - 30 : p.x);
-        el.setAttribute("y", p.y + p.r + 40);
-      }
     };
 
-    // work items: each token walks one random path through the stage's graph
+    // work items: each token walks one random path through the step's graph
     const ease = aw.ease;
-    const HOP = [760, 430, 430, 430],
-      WANT = [1, POOL, POOL, POOL],
+    const HOP = 650,
+      WANT = [1, 2, 3, 4, 8],
       GLIDE = 1300;
-    let stage = 0,
-      anim = null,
-      on = new Set(),
-      out = {},
+    let out = {},
       tk = [],
-      dk = null,
       seed = 0xfac7,
       now = 0;
     const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     const walk = from => {
       const path = [from];
       while (out[path[path.length - 1]]?.length) {
-        const n = out[path[path.length - 1]];
-        path.push(n[Math.floor(rnd() * n.length)]);
+        const nx = out[path[path.length - 1]];
+        path.push(nx[Math.floor(rnd() * nx.length)]);
       }
       return path;
     };
-    const setStage = (n, instant) => {
-      stage = n;
-      const lay = LAY[n],
-        ids = STAGES[n];
-      on = new Set(ids);
+    const setSolo = (k, instant) => {
+      solo = k;
+      const lay = RF_LAY[k];
       out = {};
-      E.forEach(([a, b]) => on.has(a) && on.has(b) && (out[a] ||= []).push(b));
+      RF_E.forEach(e => e[2] !== "n" && live(e, k) && lay.n[e[0]] && lay.n[e[1]] && (out[e[0]] ||= []).push(e[1]));
       const from = {},
         to = {};
       for (const id of ALL) {
@@ -9708,38 +9735,474 @@
           t = lay.n[id];
         to[id] = t ? { x: t[0], y: t[1], r: t[2] } : { x: c.x, y: c.y, r: 0 };
         // newcomers grow out of a node that is already on screen
-        const src = c.r < 1 && t && E.find(([a, b]) => b === id && cur[a].r >= 1);
+        const src = c.r < 1 && t && RF_E.find(e => e[1] === id && e[2] !== "n" && live(e, k) && cur[e[0]].r >= 1);
         from[id] = src ? { x: cur[src[0]].x, y: cur[src[0]].y, r: 0 } : { ...c };
       }
       anim = instant ? null : { from, to, t0: 0 };
       if (instant) (ALL.forEach(id => (cur[id] = to[id])), draw());
-      svg.classList.toggle("rf-gates", n >= 2);
-      svg.classList.toggle("rf-anns", n >= 2);
-      svg.classList.toggle("rf-dreams", n === 3);
-      $("rfCap").textContent = CAPS[n];
-      const count = c => ids.filter(id => id[0] === c).length;
-      const plural = (k, one, many) => `${count(k)} ${count(k) === 1 ? one : many}`;
-      $("rfLay").textContent = `· ${plural("R", "Researcher", "Researchers")} · ${plural("C", "slot", "slots")} · 1 maintainer · auto-laid out`;
-      tk = toks.map((el, j) => ({ el, path: null, t0: 0, wait: j < WANT[n] ? j * (n < 1 ? 900 : 160) : Infinity }));
+      for (const id of ALL) LEL[id].classList.toggle("new", born(id) === k && k > 0);
+      LEL.MA.textContent = k >= 3 ? "intent" : "author";
+      svg.querySelector("#rfNCP > g")?.classList.toggle("awi-on", k === 3);
+      svg.classList.toggle("rf-run-on", k === SOLO);
+      tk = toks.map((el, j) => ({ el, path: null, t0: 0, wait: j < WANT[k] ? j * (k < 1 ? 900 : 260) : Infinity }));
       toks.forEach(el => el.setAttribute("cx", -50));
-      dk = n === 3 ? { t0: 0 } : null;
-      dTok.setAttribute("cx", -50);
+      runs.forEach(r => r.classList.remove("on"));
     };
-    const roots = () => STAGES[stage].filter(id => id[0] === "R");
     const tokAt = (path, k, f) => {
-      const el = EEL[EI[`${path[k]}>${path[k + 1]}`]],
+      const el = EEL[RF_E.findIndex(e => e[0] === path[k] && e[1] === path[k + 1] && live(e, solo))],
         q = el.getPointAtLength(el.getTotalLength() * ease(f));
       return [q.x, q.y];
     };
-    const LAST = 3;
+    const tickSolo = t => {
+      if (anim) {
+        anim.t0 ||= t;
+        const u = Math.min(1, (t - anim.t0) / GLIDE),
+          e = ease(u);
+        for (const id of ALL) {
+          const a = anim.from[id],
+            b = anim.to[id];
+          cur[id] = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, r: a.r + (b.r - a.r) * e };
+        }
+        if (u >= 1) anim = null;
+        draw();
+      }
+      if (CracktroDeck.reducedMotion() || anim) return;
+      const lit = new Array(RUNS).fill(false);
+      tk.forEach((s, j) => {
+        if (!s.path) {
+          if (!s.t0) s.t0 = t + s.wait;
+          if (t < s.t0 || !Number.isFinite(s.wait)) return;
+          s.path = walk(solo === SOLO && j % 2 ? "CL" : "MA");
+        }
+        const k = Math.floor((t - s.t0) / HOP);
+        if (k >= s.path.length - 1) {
+          s.path = null;
+          s.t0 = t + rnd() * 700;
+          s.el.setAttribute("cx", -50);
+          if (solo < 1) sfx.pop(8);
+          return;
+        }
+        // an agent's run holds a runner while the work item travels to it
+        if (isAgent(s.path[k + 1])) lit[(j * 5 + k) % RUNS] = true;
+        const [x, y] = tokAt(s.path, k, ((t - s.t0) % HOP) / HOP);
+        s.el.setAttribute("cx", x.toFixed(1));
+        s.el.setAttribute("cy", y.toFixed(1));
+      });
+      if (solo === SOLO) runs.forEach((r, j) => r.classList.toggle("on", lit[j]));
+    };
+
+    // ---- steps 5-11: the step-4 repository copied by mitosis ----
+    const G4 = RF_LAY[SOLO];
+    const P4 = Object.fromEntries(ALL.map(id => [id, { x: G4.n[id][0], y: G4.n[id][1], r: G4.n[id][2] }]));
+    const E4 = RF_E.filter(e => live(e, SOLO)).map(e => ({ a: e[0], b: e[1], c: e[2], d: e[2] === "n" ? nudge(P4[e[0]], P4[e[1]], Object.values(P4)).d : G4.e[`${e[0]}>${e[1]}`] }));
+    // the glyph's box: its nodes and the nudge arc, with a margin
+    const GB = (() => {
+      let x0 = Infinity,
+        y0 = Infinity,
+        x1 = -Infinity,
+        y1 = -Infinity;
+      for (const p of Object.values(P4)) ((x0 = Math.min(x0, p.x - p.r)), (y0 = Math.min(y0, p.y - p.r)), (x1 = Math.max(x1, p.x + p.r)), (y1 = Math.max(y1, p.y + p.r)));
+      for (const e of E4) if (e.c === "n") y0 = Math.min(y0, nudge(P4[e.a], P4[e.b], Object.values(P4)).peak);
+      const m = 20;
+      return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
+    })();
+    const GA = GB.w / GB.h;
+    // straight segments for WebGL: each baked route's first and last point
+    const SEG = E4.filter(e => e.c !== "n").map(e => {
+      const v = e.d.match(/-?\d+(?:\.\d+)?/g).map(Number);
+      return [v[0], v[1], v[v.length - 2], v[v.length - 1], e.c];
+    });
+    // every path a work item can take through one repository, as node centres
+    const WALKS = [];
+    {
+      const o = {};
+      E4.forEach(e => e.c !== "n" && (o[e.a] ||= []).push(e.b));
+      const go = p => (o[p[p.length - 1]] ? o[p[p.length - 1]].forEach(b => go([...p, b])) : WALKS.push(p.map(id => P4[id])));
+      go(["MA"]);
+      go(["CL"]);
+    }
+    // canvas colours come from the slide's CSS and its SVG nodes, so light mode's automatic mirroring reaches them too
+    let PAL = null;
+    const palette = () => {
+      const probe = h("i", { style: "display:none" });
+      wrap.append(probe);
+      const P0 = "rgb(63, 185, 80)";
+      const css = v => ((probe.style.color = ""), (probe.style.color = v), getComputedStyle(probe).color);
+      const fill = id => [...NEL[id].querySelectorAll("circle")].map(c => css(getComputedStyle(c).fill)).find(f => f.startsWith("rgb(")) || P0;
+      const P = { bg: css("var(--rf-bg)"), card: css("var(--rf-card)"), line: css("var(--rf-line)"), ink: css("var(--rf-ink)"), person: css("var(--rf-person)"), work: css("var(--rf-work)"), gate: css("var(--rf-gate)"), b: css("var(--rf-b)"), p: css("var(--rf-p)"), n: css("var(--rf-n)"), tok: css("var(--rf-tok)"), agent: fill("D1"), copilot: fill("CP") };
+      probe.remove();
+      P.key = Object.values(P).join();
+      return P;
+    };
+    const COL = id => (GATE.has(id) ? PAL.gate : PEOPLE.has(id) ? PAL.person : WORK.has(id) ? PAL.work : id === "CP" ? PAL.copilot : PAL.agent);
+    const shape = (c, id, x, y, r) => {
+      c.beginPath();
+      if (WORK.has(id)) c.roundRect(x - r * 0.85, y - r * 0.85, r * 1.7, r * 1.7, r * 0.3);
+      else c.arc(x, y, r, 0, 7);
+    };
+    const paint = (c, k) => {
+      c.setTransform(k, 0, 0, k, -GB.x * k, -GB.y * k);
+      c.lineCap = "round";
+      c.globalAlpha = 0.75;
+      for (const e of E4) {
+        c.strokeStyle = PAL[e.c];
+        c.lineWidth = 3.5;
+        c.setLineDash(e.c === "n" ? [9, 7] : []);
+        c.stroke(new Path2D(e.d));
+      }
+      c.globalAlpha = 1;
+      c.setLineDash([]);
+      // people are rings, agents filled discs, work items squares: shape still tells them apart where colours are close
+      for (const id of ALL) {
+        const p = P4[id];
+        shape(c, id, p.x, p.y, p.r);
+        c.fillStyle = PEOPLE.has(id) ? PAL.bg : COL(id);
+        c.fill();
+        if (PEOPLE.has(id)) {
+          c.lineWidth = 8;
+          c.strokeStyle = COL(id);
+          c.stroke();
+        }
+      }
+    };
+    // three sprite sizes, drawn on first use, so a small copy never shrinks a huge bitmap
+    const SPR = [1.5, 0.5, 0.17].map(k => ({ k, c: null, key: "" }));
+    const sprite = w => {
+      const s = SPR.slice().reverse().find(q => GB.w * q.k >= w) || SPR[0];
+      if (!s.c || s.key !== PAL.key) {
+        s.key = PAL.key;
+        s.c = document.createElement("canvas");
+        s.c.width = Math.ceil(GB.w * s.k);
+        s.c.height = Math.ceil(GB.h * s.k);
+        paint(s.c.getContext("2d"), s.k);
+      }
+      return s.c;
+    };
+    // recursive bisection: each cell splits across whichever axis leaves its halves closest to the glyph's shape
+    const cells = (lv, F) => {
+      let rs = [F];
+      for (let i = 0; i < lv; i++)
+        rs = rs.flatMap(r =>
+          Math.abs(Math.log(r.w / 2 / r.h / GA)) <= Math.abs(Math.log((2 * r.w) / r.h / GA))
+            ? [{ x: r.x, y: r.y, w: r.w / 2, h: r.h }, { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h }]
+            : [{ x: r.x, y: r.y, w: r.w, h: r.h / 2 }, { x: r.x, y: r.y + r.h / 2, w: r.w, h: r.h / 2 }]
+        );
+      return rs;
+    };
+    const place = c => {
+      const m = Math.min(c.w, c.h) * 0.06,
+        s = Math.max(0, Math.min((c.w - 2 * m) / GB.w, (c.h - 2 * m) / GB.h));
+      return { s, x: c.x + (c.w - GB.w * s) / 2, y: c.y + (c.h - GB.h * s) / 2 };
+    };
+    // the one repository's own box, as a cell that places the glyph where step 4 drew it
+    const HOME = { x: GB.x - GB.w * 0.07, y: GB.y - GB.h * 0.07, w: GB.w * 1.14, h: GB.h * 1.14 };
+    const tokens = (i, t, f, dot) => {
+      for (let j = 0; j < 3; j++) {
+        const w = WALKS[(i * 5 + j * 7) % WALKS.length],
+          u = (t / 700 + i * 0.37 + j * 2.9) % (w.length + 0.5);
+        if (u >= w.length - 1) continue;
+        const k = Math.floor(u),
+          a = w[k],
+          b = w[k + 1],
+          q = u - k;
+        dot(f.x + (a.x + (b.x - a.x) * q - GB.x) * (f.sx || f.s), f.y + (a.y + (b.y - a.y) * q - GB.y) * f.s);
+      }
+    };
+
+    const cv = document.createElement("canvas");
+    cv.className = "rf-off";
+    cv.setAttribute("role", "img");
+    let gv = null,
+      GLR = null,
+      ctx2 = null,
+      L = { w: VW, h: VH },
+      px = 1.5,
+      rects = [],
+      anim2 = null,
+      layer = null,
+      active = false,
+      stage = 0;
+    const lay = h("span", {});
+    const cap = h("p", { class: "rf-cap", "aria-live": "polite" });
+    const chip = inner => {
+      const c = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      c.setAttribute("viewBox", "-38 -38 76 76");
+      c.setAttribute("aria-hidden", "true");
+      if (typeof inner === "string") c.innerHTML = inner;
+      else c.append(inner);
+      return c;
+    };
+    const key = h(
+      "span",
+      { class: "rf-key" },
+      chip(`<circle r="28" fill="none" stroke="#4493f8" stroke-width="12"/>`),
+      "people",
+      chip(aw.badge({ x: 0, y: 0, r: 34, engine: AG, icon: "check", fill: aw.fg(AG) })),
+      "agents",
+      chip(`<rect x="-29" y="-29" width="58" height="58" rx="10" fill="#8b949e"/>`),
+      "work items",
+      chip(`<circle r="28" fill="none" stroke="#d29922" stroke-width="12"/>`),
+      "a person merges"
+    );
+    const hud = h("div", { class: "rf-hud" }, h("b", {}, "ILLUSTRATIVE"), lay, key);
+    const wrap = h("div", { class: "rf-wrap" }, svg, cv, cap, hud);
+    const head = h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad")));
+    const el = h("section", { class: "slide" }, head, wrap);
+
+    const frame = () => (layer ? { x: 0, y: 52, w: L.w, h: L.h - 92 } : { x: 14, y: 60, w: VW - 28, h: VH - 104 });
+    const resize = () => {
+      if (layer) ((L = { w: wrap.clientWidth || 1, h: wrap.clientHeight || 1 }), (px = devicePixelRatio || 1));
+      else ((L = { w: VW, h: VH }), (px = 1.5));
+      for (const c of [cv, gv]) if (c) ((c.width = Math.round(L.w * px)), (c.height = Math.round(L.h * px)));
+    };
+    const draw2D = t => {
+      const c = (ctx2 ||= cv.getContext("2d"));
+      PAL ||= palette();
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, cv.width, cv.height);
+      c.setTransform(px, 0, 0, px, 0, 0);
+      if (!layer) {
+        c.beginPath();
+        c.roundRect(0.75, 0.75, VW - 1.5, VH - 1.5, 20);
+        c.fillStyle = PAL.bg;
+        c.fill();
+        c.strokeStyle = PAL.line;
+        c.lineWidth = 1.5;
+        c.stroke();
+      }
+      rects.forEach((r, i) => {
+        const f = place(r);
+        if (rects.length > 1) {
+          c.beginPath();
+          c.roundRect(r.x + 3, r.y + 3, Math.max(0, r.w - 6), Math.max(0, r.h - 6), Math.min(14, r.h / 8));
+          c.fillStyle = PAL.card;
+          c.fill();
+          c.strokeStyle = PAL.line;
+          c.lineWidth = 1;
+          c.stroke();
+        }
+        c.globalAlpha = rects.length >= 8 ? 0.5 : 1;
+        c.drawImage(sprite(GB.w * f.s * px), f.x, f.y, GB.w * f.s, GB.h * f.s);
+        c.globalAlpha = 1;
+        // the people who merge stay bright as the agents fade into context
+        if (rects.length > 1)
+          for (const id of GATE) {
+            c.beginPath();
+            c.arc(f.x + (P4[id].x - GB.x) * f.s, f.y + (P4[id].y - GB.y) * f.s, Math.max(4, P4[id].r * 1.4 * f.s), 0, 7);
+            c.strokeStyle = PAL.gate;
+            c.lineWidth = Math.max(2, 9 * f.s);
+            c.stroke();
+          }
+        if (r.h > 64 && rects.length > 1) {
+          c.font = `500 ${Math.min(16, r.h * 0.1).toFixed(1)}px ui-monospace, monospace`;
+          c.fillStyle = PAL.ink;
+          c.fillText(`repo-${String(i + 1).padStart(3, "0")}`, r.x + 12, r.y + 8 + Math.min(16, r.h * 0.1));
+        }
+        if (t == null) return;
+        c.fillStyle = PAL.tok;
+        const d = Math.max(1.6, 7 * f.s);
+        tokens(i, t, f, (x, y) => {
+          c.beginPath();
+          c.arc(x, y, d, 0, 7);
+          c.fill();
+        });
+      });
+    };
+
+    // WebGL for 128 repositories: one buffer of interleaved x, y, r, g, b, a, point size; lines, then points
+    const rgb = c => (c.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(v => v / 255);
+    const glInit = () => {
+      gv = document.createElement("canvas");
+      gv.className = "rf-off";
+      gv.setAttribute("aria-hidden", "true");
+      cv.after(gv);
+      resize();
+      const gl = gv.getContext("webgl", { antialias: true, alpha: true, preserveDrawingBuffer: true });
+      if (!gl) return null;
+      const sh = (type, src) => {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        return s;
+      };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p;attribute vec4 c;attribute float z;uniform vec2 v;varying vec4 q;void main(){gl_Position=vec4(p.x/v.x*2.-1.,1.-p.y/v.y*2.,0.,1.);gl_PointSize=z;q=c;}"));
+      gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision mediump float;varying vec4 q;uniform float d;void main(){if(d>.5){float r=length(gl_PointCoord-.5);if(r>.5)discard;gl_FragColor=vec4(q.rgb,q.a*(1.-smoothstep(.36,.5,r)));}else gl_FragColor=q;}"));
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null;
+      gl.useProgram(pr);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      [
+        ["p", 2, 0],
+        ["c", 4, 8],
+        ["z", 1, 24],
+      ].forEach(([n, size, off]) => {
+        const at = gl.getAttribLocation(pr, n);
+        gl.enableVertexAttribArray(at);
+        gl.vertexAttribPointer(at, size, gl.FLOAT, false, 28, off);
+      });
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      const max = 2 ** (LAST - SOLO) * (SEG.length * 2 + 8 + ALL.length + 3);
+      return { gl, v: gl.getUniformLocation(pr, "v"), d: gl.getUniformLocation(pr, "d"), buf: new Float32Array(max * 7) };
+    };
+    const drawGL = t => {
+      const { gl, v, d, buf } = GLR;
+      PAL ||= palette();
+      const NRGB = Object.fromEntries(ALL.map(id => [id, rgb(COL(id))])),
+        SRGB = SEG.map(s => rgb(PAL[s[4]])),
+        TOK = rgb(PAL.tok),
+        CARD = rgb(PAL.ink);
+      let o = 0;
+      const put = (x, y, c, a, z) => {
+        buf.set([x, y, c[0], c[1], c[2], a, z], o);
+        o += 7;
+      };
+      const F = rects.map(r => {
+        const f = place(r),
+          sx = Math.min((r.w * 0.92) / GB.w, f.s * 2);
+        return { ...f, sx, x: r.x + (r.w - GB.w * sx) / 2 };
+      });
+      rects.forEach((r, i) => {
+        const f = F[i],
+          X = x => f.x + (x - GB.x) * f.sx,
+          Y = y => f.y + (y - GB.y) * f.s;
+        SEG.forEach((s, k) => (put(X(s[0]), Y(s[1]), SRGB[k], 0.45, 1), put(X(s[2]), Y(s[3]), SRGB[k], 0.45, 1)));
+        const x0 = r.x + 2,
+          y0 = r.y + 2,
+          x1 = r.x + r.w - 2,
+          y1 = r.y + r.h - 2;
+        [x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0].forEach((_, k, q) => k % 2 || put(q[k], q[k + 1], CARD, 0.6, 1));
+      });
+      const lines = o / 7;
+      rects.forEach((r, i) => {
+        const f = F[i];
+        for (const id of ALL) put(f.x + (P4[id].x - GB.x) * f.sx, f.y + (P4[id].y - GB.y) * f.s, NRGB[id], GATE.has(id) ? 1 : 0.5, Math.max(GATE.has(id) ? 9 : 4, P4[id].r * (GATE.has(id) ? 4 : 2.4) * f.s) * px);
+        if (t != null) tokens(i, t, f, (x, y) => put(x, y, TOK, 1, Math.max(5, 16 * f.s) * px));
+      });
+      gl.viewport(0, 0, gv.width, gv.height);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.uniform2f(v, L.w, L.h);
+      gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(0, o), gl.DYNAMIC_DRAW);
+      gl.uniform1f(d, 0);
+      gl.drawArrays(gl.LINES, 0, lines);
+      gl.uniform1f(d, 1);
+      gl.drawArrays(gl.POINTS, lines, o / 7 - lines);
+    };
+    const glFree = () => {
+      GLR?.gl.getExtension("WEBGL_lose_context")?.loseContext();
+      gv?.remove();
+      ((GLR = null), (gv = null));
+    };
+    const render = t => {
+      if (stage <= SOLO) return;
+      if (stage === LAST && GLR) drawGL(t);
+      else draw2D(t);
+    };
+
+    // full screen: from 16 repositories the drawing moves to a fixed window-sized layer just before the stage, under
+    // the slide's header; on leave it returns to the slide, so overviews, print and thumbnails keep the in-slide copy
+    const below = n => {
+      let y = 0;
+      for (let p = n; p && p !== el; p = p.offsetParent) y += p.offsetTop;
+      return y;
+    };
+    const fitLayer = () => {
+      const st = el.closest(".stage");
+      if (!layer || !st) return;
+      const r = st.getBoundingClientRect(),
+        k = r.width / 1920 || 1,
+        top = r.top + (below(head) + head.offsetHeight + 12) * k;
+      Object.assign(wrap.style, { left: `${24 * k}px`, top: `${top}px`, width: `${Math.max(0, innerWidth - 48 * k)}px`, height: `${Math.max(0, innerHeight - top - 64 * k)}px` });
+    };
+    let frameId = 0;
+    const onResize = () => {
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => {
+        fitLayer();
+        resize();
+        rects = cells(level(stage), frame());
+        anim2 = null;
+        render(now);
+      });
+    };
+    const toScreen = () => {
+      const st = el.closest(".stage");
+      if (layer || !st) return;
+      layer = h("div", { class: `rf-screen${st.classList.contains("cracktro-stage-only") ? " cracktro-stage-only" : ""}` }, wrap);
+      layer.style.setProperty("--ac", getComputedStyle(el).getPropertyValue("--ac"));
+      st.before(layer);
+      fitLayer();
+      addEventListener("resize", onResize);
+    };
+    const fromScreen = () => {
+      if (!layer) return;
+      removeEventListener("resize", onResize);
+      cancelAnimationFrame(frameId);
+      wrap.removeAttribute("style");
+      head.after(wrap);
+      layer.remove();
+      layer = null;
+    };
+    // moving between the slide and the layer keeps every cell where it is on screen, so the next split starts there
+    const remap = fn => {
+      const a = wrap.getBoundingClientRect(),
+        sa = a.width / L.w || 1,
+        abs = rects.map(r => ({ x: a.left + r.x * sa, y: a.top + r.y * sa, w: r.w * sa, h: r.h * sa }));
+      fn();
+      resize();
+      const b = wrap.getBoundingClientRect(),
+        sb = b.width / L.w || 1;
+      rects = abs.map(r => ({ x: (r.x - b.left) / sb, y: (r.y - b.top) / sb, w: r.w / sb, h: r.h / sb }));
+    };
+
+    const setStage = (k, instant) => {
+      const prev = stage;
+      stage = k;
+      if (k <= SOLO || solo !== SOLO) setSolo(Math.min(k, SOLO), instant || k > SOLO);
+      if (active && k >= SCREEN) {
+        if (!layer) remap(toScreen);
+      } else if (layer) remap(fromScreen);
+      PAL = null;
+      if (k === LAST && active && !GLR) GLR = glInit();
+      if (k > SOLO) {
+        const to = cells(level(k), frame()),
+          from = prev <= SOLO ? to.map(() => HOME) : level(k) > level(prev) ? to.map((_, i) => rects[i >> 1] || to[i]) : to.map((_, i) => rects[2 * i] || to[i]);
+        anim2 = instant ? null : { from, to, t0: 0 };
+        rects = instant ? to : from;
+      }
+      svg.classList.toggle("rf-off", k > SOLO);
+      cv.classList.toggle("rf-off", k <= SOLO || (k === LAST && !!GLR));
+      gv?.classList.toggle("rf-off", k !== LAST || !GLR);
+      const R = 2 ** level(k),
+        ids = Object.keys(RF_LAY[Math.min(k, SOLO)].n),
+        people = ids.filter(id => PEOPLE.has(id)).length * R,
+        agents = ids.filter(isAgent).length * R,
+        n = v => v.toLocaleString("en-US");
+      lay.textContent = `${n(R)} ${R === 1 ? "repository" : "repositories"} · ${n(people)} people · ${n(agents)} ${agents === 1 ? "agent" : "agents"}${k === LAST && GLR ? " · WebGL" : ""}`;
+      cap.textContent = CAPS[k];
+      const aria = `Illustrative agentic factory, step ${k + 1} of ${LAST + 1}: ${CAPS[k]}`;
+      svg.setAttribute("aria-label", aria);
+      cv.setAttribute("aria-label", aria);
+      if (instant) render(CracktroDeck.reducedMotion() ? null : now);
+    };
+    resize();
     setStage(0, true);
     slides.push({
       group: "platform",
       id: "workflows-process-factory",
       notes:
-        "What: An illustrative factory drawn as a layered graph that lays itself out again at every step. It starts as one loop: a Researcher files an issue, the Dispatcher starts a coding agent in a slot, the agent opens a pull request, a Reviewer leaves findings, the Finisher repairs them and a maintainer merges. Then the same loop is copied into a factory: twelve Researchers, sixteen issues, ten coding slots, six Reviewer workflows and ten Finisher runs. The layout engine places each role in its own column and orders every column to cut edge crossings. Next the gates light up: the one Dispatcher caps open slots and one maintainer approves every merge, while each Finisher is bounded to two repair rounds. Last, with the gates still lit, Dreamer reads merged outcomes and proposes one reversible change as an issue that takes the same path.\nWhy: Agents make the factory wide, but every work item still passes the same narrow gates, so scale adds throughput without adding unreviewed change.\nWhen: Use the Repo Factory recipe to bootstrap continuous improvement in a repository that already has CI and maintainers who review.",
+        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the factory divides like a cell: 2, 4, 8, 16, 32 and 64 repositories, each a copy of the same process; at 16 it outgrows the slide and fills the screen. The last step draws 128 repositories, 256 people and 1,024 agents with WebGL. The reviewer who merges is ringed in amber at every scale: agents multiply, the person at the merge stays. Every repository, person and agent is invented.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many without losing the people at the gates.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
       enter(dir) {
+        active = true;
         setStage(dir < 0 ? LAST : 0, true);
+      },
+      leave() {
+        active = false;
+        if (layer) remap(fromScreen);
+        glFree();
+        setStage(Math.min(stage, LAST), true);
       },
       steps: () => [stage, LAST],
       describe: step => CAPS[step],
@@ -9758,69 +10221,18 @@
       },
       tick(t) {
         now = t;
-        if (anim) {
-          anim.t0 ||= t;
-          const u = Math.min(1, (t - anim.t0) / GLIDE),
-            e = ease(u);
-          for (const id of ALL) {
-            const a = anim.from[id],
-              b = anim.to[id];
-            cur[id] = { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e, r: a.r + (b.r - a.r) * e };
-          }
-          if (u >= 1) anim = null;
-          draw();
-        }
-        if (CracktroDeck.reducedMotion()) return;
-        const hop = HOP[stage],
-          R = roots();
-        for (const s of tk) {
-          if (!s.path) {
-            if (!s.t0) s.t0 = t + s.wait;
-            if (t < s.t0 || !Number.isFinite(s.wait)) continue;
-            s.path = walk(R[Math.floor(rnd() * R.length)]);
-          }
-          const k = Math.floor((t - s.t0) / hop);
-          if (k >= s.path.length - 1) {
-            s.path = null;
-            s.t0 = t + rnd() * 700;
-            s.el.setAttribute("cx", -50);
-            if (stage < 1) sfx.pop(8);
-            continue;
-          }
-          const [x, y] = tokAt(s.path, k, ((t - s.t0) % hop) / hop);
-          s.el.classList.toggle("far", stage >= 2 && !GATES.has(s.path[k]) && !GATES.has(s.path[k + 1]));
-          s.el.setAttribute("cx", x.toFixed(1));
-          s.el.setAttribute("cy", y.toFixed(1));
-        }
-        // Dreamer's change: back along the feedback edge, then through the same gates as any issue
-        if (dk && !anim) {
-          if (!dk.t0) ((dk.t0 = t), (dk.path = ["DR", ...walk("IX")]));
-          const BACK = 1600,
-            e = t - dk.t0;
-          let x, y;
-          if (e < BACK) {
-            const n = back.getTotalLength(),
-              q = back.getPointAtLength(n * ease(e / BACK));
-            ((x = q.x), (y = q.y));
-          } else {
-            const k = Math.floor((e - BACK) / 700);
-            if (k >= dk.path.length - 1) {
-              dk.t0 = 0;
-              sfx.pop(4);
-              return;
-            }
-            [x, y] = tokAt(dk.path, k, ((e - BACK) % 700) / 700);
-          }
-          dTok.setAttribute("cx", x.toFixed(1));
-          dTok.setAttribute("cy", y.toFixed(1));
-        }
+        if (stage <= SOLO) return tickSolo(t);
+        if (anim2) {
+          anim2.t0 ||= t;
+          const u = Math.min(1, (t - anim2.t0) / GLIDE),
+            e = ease(u),
+            { from, to } = anim2;
+          rects = to.map((b, i) => ({ x: from[i].x + (b.x - from[i].x) * e, y: from[i].y + (b.y - from[i].y) * e, w: from[i].w + (b.w - from[i].w) * e, h: from[i].h + (b.h - from[i].h) * e }));
+          if (u >= 1) anim2 = null;
+        } else if (CracktroDeck.reducedMotion()) return;
+        render(CracktroDeck.reducedMotion() ? null : t);
       },
-      el: h(
-        "section",
-        { class: "slide" },
-        h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad"))),
-        svg
-      ),
+      el,
     });
   }
   // Repo widget: repo octicon, name and star count. Shows the snapshot default; on the published https page it
