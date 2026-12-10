@@ -615,6 +615,29 @@ it.each([
   expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("current model identity is unavailable"));
 });
 
+it.each([false, true])("does not ask the judge when a protected selection is truncated (earlier selection: %s)", async earlierSelection => {
+  const truncated = '{"_schema":"model-routing/v1","stage":"selection","wire_model":';
+  const earlier = JSON.stringify({ _schema: "model-routing/v1", stage: "selection", wire_model: "old-model" });
+  stage(primaryRoutingLog, earlierSelection ? `${earlier}\n${truncated}` : truncated);
+
+  await main();
+
+  expect(fetch).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("malformed protected routing log"));
+});
+
+it("does not judge quality when fallback output has a protected selection but no task instructions", async () => {
+  vi.stubEnv("GH_AW_AGENT_RESULT", "success");
+  fs.rmSync(path.join(root, "agent/awf-routing-outcome.json"));
+  fs.rmSync(path.join(root, "aw-prompts/prompt.txt"));
+  stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "ALPHA.MODEL-2" }]);
+
+  await main();
+
+  expect(fetch).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("task instructions are unavailable"));
+});
+
 it.each([
   { kind: "missing", advisory: undefined },
   { kind: "truncated", advisory: '{"wire_model":' },

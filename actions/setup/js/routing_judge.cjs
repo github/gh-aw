@@ -181,7 +181,10 @@ function readCurrentModelIdentity() {
       // AWF marks failures during execution of an already selected route as primary.
       if (record.stage === "failure" && record.phase !== "primary") preSelectionFailure = true;
     }
-    if (malformed) core.warning("Skipped malformed protected routing records for the routing judge");
+    if (malformed) {
+      core.warning("Cannot resolve the model identity from a malformed protected routing log");
+      return "";
+    }
     if (selectedModel !== undefined) return selectedModel;
     if (preSelectionFailure) return "";
   }
@@ -292,6 +295,10 @@ async function buildQuestion() {
   const summary = summarizeAgentOutput(output);
   const agentResult = process.env.GH_AW_AGENT_RESULT;
   if (agentResult === "success" && hasValidTerminalOutput(summary)) {
+    if (!instructions.trim()) {
+      core.warning("Skipping the routing quality judge because the task instructions are unavailable");
+      return null;
+    }
     const reflect = parseEvidenceJson(readAgentFile("sandbox/firewall/awf-reflect.json"), "AWF model catalog");
     const labels = modelLabels(buildCatalogFromReflect(reflect), currentModel);
     return {
