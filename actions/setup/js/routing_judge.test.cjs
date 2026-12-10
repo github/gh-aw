@@ -616,9 +616,8 @@ it.each([
 });
 
 it.each([false, true])("does not ask the judge when a protected selection is truncated (earlier selection: %s)", async earlierSelection => {
-  const truncated = '{"_schema":"model-routing/v1","stage":"selection","wire_model":';
-  const earlier = JSON.stringify({ _schema: "model-routing/v1", stage: "selection", wire_model: "old-model" });
-  stage(primaryRoutingLog, earlierSelection ? `${earlier}\n${truncated}` : truncated);
+  stageRoutingLog(primaryRoutingLog, earlierSelection ? [{ stage: "selection", wire_model: "old-model" }] : []);
+  fs.appendFileSync(path.join(root, primaryRoutingLog), '\n{"_schema":"model-routing/v1","stage":"selection","wire_model":');
 
   await main();
 
