@@ -1469,8 +1469,16 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Mine · Refine · Apply", "Real CI fix follow-up", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L301-L305"],
   ["Mine · Refine · Apply", "Real LintMonster trigger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/lint-monster.md?plain=1#L4-L8"],
   ["Mine · Refine · Apply", "Real lint categories", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/lint-monster.md?plain=1#L138-L141"],
-  ["Mine · Refine · Apply", "Real cleanup assignment", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md?plain=1#L124-L127"],
-  ["Mine · Refine · Apply", "Real cleanup merges", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md?plain=1#L147-L151"],
+  [
+    "Mine · Refine · Apply",
+    "Real cleanup assignment",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md?plain=1#L124-L127",
+  ],
+  [
+    "Mine · Refine · Apply",
+    "Real cleanup merges",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/blog/2026-06-26-custom-linters-sergo-linter-miner-and-lintmonster.md?plain=1#L147-L151",
+  ],
   ["Explore · Reuse · Lint", "Real strategy split", "https://github.com/github/gh-aw/issues/71550", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114"],
   ["Semantic clustering", "Real refactoring agent", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L3-L7"],
   ["Semantic clustering", "Real function packet", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/semantic-function-refactor.md?plain=1#L82-L86"],
