@@ -857,6 +857,7 @@ jobs:
           mkdir -p /tmp/gh-aw/agent/aider-python/site-packages
           printf '%s' "$GH_AW_PYTHON_REQUIREMENTS" > /tmp/gh-aw/agent/aider-python/requirements.txt
           printf '%s' "$GH_AW_PYTHON_EXCLUDES" > /tmp/gh-aw/agent/aider-python/excludes.txt
+          cd "$RUNNER_TEMP"
           uv --no-config --no-cache --no-progress pip install --no-python-downloads --python "$(command -v python3)" \
             --excludes /tmp/gh-aw/agent/aider-python/excludes.txt \
             --only-binary=:all: --require-hashes \
