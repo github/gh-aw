@@ -1,8 +1,8 @@
 {
   "summary": {
     "repository": "github/gh-aw",
-    "run_id": "48058700807",
-    "generated_at": "2026-12-08T12:27:23Z",
+    "run_id": "48441729848",
+    "generated_at": "2026-12-10T00:47:54Z",
     "eligible_prs": 0,
     "category_distribution": {
       "bug": 0,
@@ -44,6 +44,6 @@
   "next_actions": [
     "Monitor for new app/github-copilot PRs in the next cycle.",
     "Re-run triage after the 1-hour cooldown window expires for fresh PRs.",
-    "Keep the cooldown gate consistent before labeling or commenting on agent PRs."
+    "Keep the cooldown gate consistent before labeling or commenting on agent-authored PRs."
   ]
 }
