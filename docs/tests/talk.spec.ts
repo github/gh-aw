@@ -1275,8 +1275,58 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ],
   [
     "Skills install on demand and show up in the session",
-    "Called when a pull request is ready for review",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L28-L42",
+    "Real skills-reviewer trigger",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L29-L38",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real run-started message",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L64",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real skill-prefixed review comment",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L254-L258",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real @copilot mention allowlist",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L57-L59",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real follow-up contract",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L86-L88",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real commit-pinned skills",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L66-L72",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real skill.inventory event",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L1080-L1082",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real Copilot engine",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L9-L13",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real skill.invoked event",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/unified-agent-session-specification.md?plain=1#L1083-L1085",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real review-comment safe output",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L49-L56",
+  ],
+  [
+    "Skills install on demand and show up in the session",
+    "Real OpenTelemetry session logs",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L157",
   ],
   [
     "Fuzzy schedules",
