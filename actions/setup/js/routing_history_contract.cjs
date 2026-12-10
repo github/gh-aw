@@ -23,17 +23,11 @@ const routingScope = (engine, goal, level) => `${engine}/${goal}/${level}`;
 /** @param {string} level */
 const isConcreteLevel = level => CONCRETE_LEVELS.has(level);
 
-/** @param {unknown} mode */
-const isRoutingMode = mode => mode === "observe" || mode === "live";
-
 /** @param {unknown} value */
 const isGenerationHash = value => typeof value === "string" && GENERATION_HASH.test(value);
 
-/**
- * @param {Record<string, string | undefined>} env
- * @param {"live"} [modeOverride]
- */
-function readRoutingIdentity(env, modeOverride) {
+/** @param {Record<string, string | undefined>} env */
+function readRoutingIdentity(env) {
   const workflow = env.GH_AW_ROUTING_WORKFLOW || "";
   if (!WORKFLOW_ID.test(workflow) || workflow.length > 100 || workflow.endsWith(".lock")) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_WORKFLOW is not a workflow ID: ${JSON.stringify(workflow)}`);
@@ -42,17 +36,12 @@ function readRoutingIdentity(env, modeOverride) {
   if (!isGenerationHash(generation)) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_GENERATION is not a workflow definition hash`);
   }
-  // Only pre-cutover lockfiles rely on the environment to select observe mode.
-  const mode = modeOverride ?? env.GH_AW_ROUTING_MODE ?? "live";
-  if (!isRoutingMode(mode)) {
-    throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_MODE must be observe or live, not ${JSON.stringify(mode)}`);
-  }
   const engine = env.GH_AW_ROUTING_ENGINE || "";
   const goal = env.GH_AW_ROUTING_GOAL || "";
   if (!SCOPE_PART.test(engine) || !SCOPE_PART.test(goal)) {
     throw new Error(`${ERR_CONFIG}: GH_AW_ROUTING_ENGINE and GH_AW_ROUTING_GOAL must name the routing scope`);
   }
-  return { workflow, generation, mode, engine, goal };
+  return { workflow, generation, engine, goal };
 }
 
 /**
@@ -100,7 +89,6 @@ module.exports = {
   routingHistoryBranch,
   routingScope,
   isConcreteLevel,
-  isRoutingMode,
   readRoutingIdentity,
   hasRoutingStateIdentity,
   hasRoutingStateEnvelope,

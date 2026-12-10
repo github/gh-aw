@@ -17,9 +17,10 @@ the sections below are detailed reference, not mandatory startup context.
    the final save run `make agent-report-progress` once, then commit/push.
 3. Use these `.github/skills/<name>/SKILL.md` references by task:
    `developer-code-organization` for file boundaries, engine separation, WASM
-   stubs and strings; `developer-internals` for validation, YAML, schemas,
-   messages and MCP logs; `developer-security` for injection, shell and supply
-   chain; `developer-release` for changesets and breaking CLI changes.
+   stubs and strings; `developer-internals` for typed settings, validation,
+   YAML, schemas, messages and MCP logs; `developer-security` for injection,
+   shell and supply chain; `developer-release` for changesets and breaking CLI
+   changes.
 4. Put tests beside implementation. Reuse shared helpers; preserve schema,
    engine and safe-output contracts. Never move agent writes into conclusion.
 5. For console output load `console-rendering`; for error wording load
@@ -42,6 +43,21 @@ the sections below are detailed reference, not mandatory startup context.
 10. For complex requests, specify input path/format, trigger, success threshold,
     output destination and scope. Release changes use the linked release skill;
     never merge changes to the reusable `.github/workflows/dev.md` harness.
+11. **Decode-once typed settings**: Decode each frontmatter settings section
+    once in its owning decoder, normalize shorthands into one typed shape, and
+    return decode errors without hiding them. Never read or patch a raw
+    frontmatter map in compiler logic, and never add new flattened fields to
+    shared workflow data or import-resolver hubs. Typed maps (such as
+    `map[string]string` or `map[string]MyConfig` for open-ended user keys like
+    env vars, metadata, or named experiments) are valid; reading or patching a
+    redundant untyped frontmatter copy alongside typed structs is not. Allow
+    read-only raw maps only at the edges: pre-decode YAML reading, shorthand
+    normalization, schema validation, and import discovery; inside a section's
+    own decoder; verbatim GitHub Actions pass-through (custom steps, jobs,
+    services, authored trigger block); source hashing; and whole-document
+    security scans, lint rules, or codemods. Never read or patch a raw map
+    because a typed value might be missing, a field is not typed yet, a setting
+    accepts string or object shorthand, or to pass data downstream.
 
 <!-- instruction-prefix-end -->
 

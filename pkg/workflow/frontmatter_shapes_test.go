@@ -37,11 +37,13 @@ max-daily-ai-credits:
 	stderr := testutil.CaptureStderr(t, func() {
 		config := compiler.tryParseFrontmatterConfig(frontmatter)
 		require.NotNil(t, config)
-		require.NotNil(t, config.MaxDailyAICredits)
-		assert.Equal(t, "10000", config.MaxDailyAICredits.String())
 	})
 	assert.Zero(t, compiler.GetWarningCount())
 	assert.NotContains(t, stderr, "Failed to parse frontmatter config")
+	daily, found := resolveMaxDailyAICFromRaw(frontmatter[maxDailyAICreditsField])
+	require.True(t, found)
+	require.NotNil(t, daily)
+	assert.Equal(t, "10000", *daily)
 	assert.Equal(t, "repo-memory", resolveMaxDailyAICBackend(frontmatter, ""))
 	after, err := json.Marshal(frontmatter)
 	require.NoError(t, err)
@@ -100,34 +102,28 @@ func TestParseFrontmatterConfigSupportedShapes(t *testing.T) {
 }
 
 func TestParseFrontmatterConfigAICreditShapes(t *testing.T) {
-	for _, field := range []string{"max-ai-credits", maxDailyAICreditsField} {
-		for _, tc := range []struct {
-			value any
-			want  string
-		}{
-			{10000, "10000"},
-			{"20K", "20000"},
-			{"2m", "2000000"},
-			{"10000", "10000"},
-			{int64(3000000000), "3000000000"},
-			{"3000M", "3000000000"},
-			{-1, "-1"},
-			{"-1", "-1"},
-			{"${{ inputs.budget }}", "${{ inputs.budget }}"},
-		} {
-			t.Run(fmt.Sprintf("%s/%v", field, tc.value), func(t *testing.T) {
-				frontmatter := map[string]any{"on": "workflow_dispatch", field: tc.value}
-				require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
-				config, err := ParseFrontmatterConfig(frontmatter)
-				require.NoError(t, err)
-				limit := config.MaxAICredits
-				if field == maxDailyAICreditsField {
-					limit = config.MaxDailyAICredits
-				}
-				require.NotNil(t, limit)
-				assert.Equal(t, tc.want, limit.String())
-			})
-		}
+	for _, tc := range []struct {
+		value any
+		want  string
+	}{
+		{10000, "10000"},
+		{"20K", "20000"},
+		{"2m", "2000000"},
+		{"10000", "10000"},
+		{int64(3000000000), "3000000000"},
+		{"3000M", "3000000000"},
+		{-1, "-1"},
+		{"-1", "-1"},
+		{"${{ inputs.budget }}", "${{ inputs.budget }}"},
+	} {
+		t.Run(fmt.Sprintf("max-ai-credits/%v", tc.value), func(t *testing.T) {
+			frontmatter := map[string]any{"on": "workflow_dispatch", "max-ai-credits": tc.value}
+			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
+			config, err := ParseFrontmatterConfig(frontmatter)
+			require.NoError(t, err)
+			require.NotNil(t, config.MaxAICredits)
+			assert.Equal(t, tc.want, config.MaxAICredits.String())
+		})
 	}
 
 	for _, value := range []any{10000, "20K", "${{ inputs.budget }}"} {
@@ -142,10 +138,13 @@ func TestParseFrontmatterConfigAICreditShapes(t *testing.T) {
 			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter, "shapes.md"))
 			config, err := ParseFrontmatterConfig(frontmatter)
 			require.NoError(t, err)
-			require.NotNil(t, config.MaxDailyAICredits)
+			require.NotNil(t, config)
+			resolved, found := resolveMaxDailyAICFromRaw(frontmatter[maxDailyAICreditsField])
+			require.True(t, found)
+			require.NotNil(t, resolved)
 			want := parseMaxDailyAICValue(value)
 			require.NotNil(t, want)
-			assert.Equal(t, *want, config.MaxDailyAICredits.String())
+			assert.Equal(t, *want, *resolved)
 			assert.Equal(t, "repo-memory", resolveMaxDailyAICBackend(frontmatter, ""))
 			assert.True(t, resolveMaxDailyAICContinueOnError(frontmatter, ""))
 			require.NotNil(t, extractMaxDailyAICGitHubApp(frontmatter))
@@ -154,6 +153,37 @@ func TestParseFrontmatterConfigAICreditShapes(t *testing.T) {
 			assert.JSONEq(t, string(before), string(after))
 		})
 	}
+}
+
+func TestParseFrontmatterConfigIgnoresRemovedSmallerSections(t *testing.T) {
+	// Shapes that would previously have failed central decoding/normalization
+	// must not drop the rest of the central typed view; each feature's own
+	// decoder owns parsing and validating its section.
+	frontmatter := map[string]any{
+		"name":                 "smaller-sections-test",
+		"max-ai-credits":       "20K",
+		"secret-masking":       "non-object-shape",
+		"user-rate-limit":      map[string]any{"max-runs-per-window": "${{ inputs.max }}"},
+		"lsp":                  "non-map-shape",
+		"evals":                []any{"shorthand-question"},
+		"ambient-folders":      []any{"../outside-repo"},
+		maxDailyAICreditsField: map[string]any{"backend": "repo-memory"},
+	}
+	before, err := json.Marshal(frontmatter)
+	require.NoError(t, err)
+
+	config, err := ParseFrontmatterConfig(frontmatter)
+	require.NoError(t, err)
+	require.NotNil(t, config)
+	assert.Equal(t, "smaller-sections-test", config.Name)
+	require.NotNil(t, config.MaxAICredits)
+	assert.Equal(t, "20000", config.MaxAICredits.String())
+	assert.NotContains(t, config.ToMap(), "ambient-folders")
+	assert.NotContains(t, config.ToMap(), "secret-masking")
+
+	after, err := json.Marshal(frontmatter)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(before), string(after))
 }
 
 func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
@@ -172,9 +202,6 @@ func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 		{"max-ai-credits", 1.5},
 		{"max-ai-credits", true},
 		{"max-ai-credits", map[string]any{"value": 100}},
-		{maxDailyAICreditsField, map[string]any{"backend": "repo-memory"}},
-		{maxDailyAICreditsField, map[string]any{"value": -1}},
-		{maxDailyAICreditsField, map[string]any{"value": map[string]any{"value": 100}}},
 		{"timeout-minutes", "20K"},
 	} {
 		t.Run(fmt.Sprintf("%s/%v", tc.field, tc.value), func(t *testing.T) {
