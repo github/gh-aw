@@ -355,9 +355,10 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
 /**
  * Parse compiled environment configuration for the prepare step.
  * @param {Record<string, string | undefined>} env
+ * @param {"live"} [modeOverride]
  */
-function readPrepareConfig(env) {
-  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env);
+function readPrepareConfig(env, modeOverride) {
+  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env, modeOverride);
   const rawLevel = (env.GH_AW_ROUTING_LEVEL || "auto").trim();
   const level = isConcreteLevel(rawLevel) ? rawLevel : "auto";
   const scopeLevel = env.GH_AW_ROUTING_DYNAMIC_LEVEL === "true" && level !== "auto" ? level : "shared";
@@ -639,7 +640,7 @@ async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, de
 }
 
 /**
- * @param {{ github?: any, context?: any, env?: Record<string, string | undefined>, now?: () => Date }} [options]
+ * @param {{ github?: any, context?: any, env?: Record<string, string | undefined>, now?: () => Date, mode?: "live" }} [options]
  */
 async function main(options = {}) {
   const startedAt = Date.now();
@@ -648,7 +649,7 @@ async function main(options = {}) {
   const env = options.env || process.env;
   const nowIso = (options.now ? options.now() : new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-  const config = readPrepareConfig(env);
+  const config = readPrepareConfig(env, options.mode);
   const { owner, repo } = ctx.repo;
   const runId = String(ctx.runId);
   const runNumber = Number(ctx.runNumber);

@@ -176,12 +176,14 @@ function save(remote, number, outcome, options = {}) {
     session,
     generation = GENERATION,
     mode = "observe",
+    modeOverride,
     engine = "copilot",
     exploreAllowed,
   } = options;
   const workspaceDir = fs.mkdtempSync(path.join(root, `run-${number}-`));
   return main({
     github,
+    mode: modeOverride,
     context: { repo: { owner: "octo", repo: "demo" }, runId: 9000 + number, runNumber: number, payload: { repository: { default_branch: "main" } } },
     env: {
       GH_AW_ROUTING_WORKFLOW: "triage",
@@ -3252,9 +3254,10 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     ).toEqual(["unexplained dropped to 1 (unexplained-run pause cleared; exploration still requires verified save coverage)"]);
   });
 
-  it("prepares and patches host AWF config, then records fixture evidence under pi/cost/shared", async () => {
+  it.each([null, "observe"])("prepares and records live evidence under pi/cost/shared with inherited mode %s", async mode => {
     const { main: prepareMain } = req("./prepare_routing_history.cjs");
     const { patchAWFRoutingSummary } = req("./patch_awf_routing_summary.cjs");
+    const modeOverride = mode === null ? undefined : "live";
     const remote = bareRemote();
     seedHistory(
       remote,
@@ -3331,10 +3334,12 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
 
     await prepareMain({
       github: prepGitHub,
+      mode: modeOverride,
       context: { repo: { owner: "octo", repo: "demo" }, runId: 9002, runNumber: 2, payload: { repository: { default_branch: "main" } } },
       env: {
         GH_AW_ROUTING_WORKFLOW: "triage",
         GH_AW_ROUTING_GENERATION: GENERATION,
+        ...(mode === null ? {} : { GH_AW_ROUTING_MODE: mode }),
         GH_AW_ROUTING_ENGINE: "pi",
         GH_AW_ROUTING_GOAL: "cost",
         GH_AW_ROUTING_LEVEL: "balanced",
@@ -3415,7 +3420,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
       routingObservation: true,
     });
 
-    await save(remote, 2, "success", { engine: "pi", mode: null, exploreAllowed: true, session });
+    await save(remote, 2, "success", { engine: "pi", mode, modeOverride, exploreAllowed: true, session });
 
     const state = JSON.parse(remoteFile(remote, "state.json"));
     expect(state.v).toBe(3);

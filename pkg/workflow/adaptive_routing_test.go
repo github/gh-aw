@@ -380,6 +380,7 @@ func TestAdaptiveRoutingCompileAndPrepare(t *testing.T) {
 
 	writerEnv := stepEnv(t, jobs[pushRoutingHistoryJobName], "push_routing_history")
 	assert.NotContains(t, writerEnv, "GH_AW_ROUTING_MODE")
+	assert.Equal(t, 2, strings.Count(compiled.lock, `await main({ mode: "live" });`))
 	assert.Equal(t, "${{ needs.agent.outputs.adaptive_routing_explore_allowed }}", writerEnv["GH_AW_ROUTING_EXPLORE_ALLOWED"])
 	assert.Equal(t, "${{ needs.agent.outputs.adaptive_routing_explore_reason }}", writerEnv["GH_AW_ROUTING_EXPLORE_REASON"])
 
@@ -396,13 +397,18 @@ func TestAdaptiveRoutingRequiresCompatibleAWFAndAPIProxy(t *testing.T) {
 		sandbox     string
 		pin         string
 		routedImage bool
+		implicit    bool
 	}{
 		{name: "older AWF with routing endpoints", sandbox: "    version: v0.29.23\n", pin: "v0.29.23", routedImage: true},
 		{name: "older AWF without routing endpoints", sandbox: "    version: v0.29.20\n", pin: "v0.29.20"},
+		{name: "implicit routing unavailable on old AWF", sandbox: "    version: v0.29.20\n", pin: "v0.29.20", implicit: true},
 		{name: "older proxy on current AWF", sandbox: "    images:\n      api-proxy: ghcr.io/github/gh-aw-firewall/api-proxy:0.29.23@sha256:" + strings.Repeat("0", 64) + "\n", pin: "api-proxy:0.29.23@", routedImage: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			config := "model: router/balanced\nsandbox:\n  agent:\n" + tc.sandbox
+			config := "sandbox:\n  agent:\n" + tc.sandbox
+			if !tc.implicit {
+				config = "model: router/balanced\n" + config
+			}
 			explicit := compileAdaptiveRouting(t, adaptiveRoutingSource(" workflow_dispatch", config+"model-routing:\n  adaptive: true\n"), "", nil)
 			require.ErrorContains(t, explicit.err, "adaptive routing requires AWF v0.29.24 or newer and a compatible apiProxy image")
 

@@ -70,13 +70,6 @@ func resolveAdaptiveRoutingSetting(frontmatter map[string]any, imported *bool, r
 	return adaptiveRoutingSetting{enabled: repoConfig != nil && repoConfig.AdaptiveRouting}, nil
 }
 
-// apiProxySupportsAdaptiveRouting reports whether the workflow's effective AWF release
-// and apiProxy image support the simplified adaptive selector, last_ok incumbent guard,
-// and minimal v2 summaries (AWF v0.29.24+).
-func apiProxySupportsAdaptiveRouting(data *WorkflowData) bool {
-	return apiProxySupportsVersion(data, constants.AWFAdaptiveRoutingMinVersion, apiProxyCheckRoutedImage)
-}
-
 func adaptiveRoutingActive(data *WorkflowData) bool {
 	return data != nil &&
 		data.AdaptiveRouting &&
@@ -92,16 +85,21 @@ func adaptiveRoutingActive(data *WorkflowData) bool {
 // unified session, and it must not be a work-queue worker, a reusable workflow, or
 // run experiments.
 func adaptiveRoutingIneligibility(data *WorkflowData) string {
-	if !isModelRoutingEnabled(data) {
+	routed := isModelRoutingEnabled(data)
+	imageCheck := apiProxyCheckOptionalImage
+	if routed {
+		imageCheck = apiProxyCheckRoutedImage
+	}
+	if !apiProxySupportsVersion(data, constants.AWFAdaptiveRoutingMinVersion, imageCheck) {
+		return fmt.Sprintf("adaptive routing requires AWF %s or newer and a compatible apiProxy image", constants.AWFAdaptiveRoutingMinVersion)
+	}
+	if !routed {
 		return "its primary model is not chosen by model routing"
 	}
 	switch strings.ToLower(data.EngineConfig.ID) {
 	case string(constants.CopilotEngine), string(constants.ClaudeEngine), string(constants.CodexEngine), string(constants.PiEngine):
 	default:
 		return fmt.Sprintf("the %s engine is not supported; recording routing history requires Copilot, Claude, Codex, or Pi", data.EngineConfig.ID)
-	}
-	if !apiProxySupportsAdaptiveRouting(data) {
-		return fmt.Sprintf("adaptive routing requires AWF %s or newer and a compatible apiProxy image", constants.AWFAdaptiveRoutingMinVersion)
 	}
 	if isWorkQueueWorker(data) {
 		return "work-queue workers are not supported"
@@ -430,7 +428,7 @@ func generatePrepareAdaptiveRoutingStep(yaml *strings.Builder, data *WorkflowDat
 	yaml.WriteString("            const { setupGlobals } = require(path.join(actionsDir, 'setup_globals.cjs'));\n")
 	yaml.WriteString("            setupGlobals(core, github, context, exec, io, getOctokit);\n")
 	yaml.WriteString("            const { main } = require(path.join(actionsDir, 'prepare_routing_history.cjs'));\n")
-	yaml.WriteString("            await main();\n")
+	yaml.WriteString("            await main({ mode: \"live\" });\n")
 }
 
 // finalizeAdaptiveRoutingMaxRunTime patches GH_AW_ROUTING_MAX_RUN_TIME_MINUTES in the
@@ -612,7 +610,9 @@ func (c *Compiler) buildPushRoutingHistoryScriptStep(data *WorkflowData, stepCon
 	writeSubagentModelDeclarations(&step, data, engineID, false)
 	step.WriteString("        with:\n")
 	step.WriteString("          script: |\n")
-	step.WriteString(generateGitHubScriptWithRequire("push_routing_history.cjs"))
+	step.WriteString(generateGitHubScriptSetup(false))
+	step.WriteString("            const { main } = require('" + SetupActionDestination + "/push_routing_history.cjs');\n")
+	step.WriteString("            await main({ mode: \"live\" });\n")
 	return step.String()
 }
 
