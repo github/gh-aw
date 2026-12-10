@@ -28896,17 +28896,116 @@
       CW = 150,
       CH = 40;
     const ico = aw.icon;
-    const agent = (id, c, y, w, label, icon, fill, cls = "") => {
-      const x = c - (w - 34) / 2;
-      return `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${fill}"/>${ico(icon, x, y + 1, icon === "copilot" ? 38 : 30)}</g>`;
+    // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
+    const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
+      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      el.setAttribute("class", "fm-tooltip fm-evidence");
+      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
+      return el.outerHTML;
     };
-    // the deterministic scoping job, top to bottom
+    const agent = (id, c, y, w, label, icon, fill, cls, ev) => {
+      const x = c - (w - 34) / 2;
+      return evg(
+        ev,
+        [x - 48, y - 48, w + 62, 96, 48],
+        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
+      <circle cx="${x}" cy="${y}" r="34" fill="${fill}"/>${ico(icon, x, y + 1, icon === "copilot" ? 38 : 30)}</g>`
+      );
+    };
+    // the deterministic scoping job, top to bottom; each bar opens the bundle-job lines that do it
     const FUNNEL = [
-      [640, "repo snapshot · git archive"],
-      [560, "source only · no tests"],
-      [480, "risk-ranked · exec · http · tokens"],
-      [400, "20 core + 20 rotating"],
+      [
+        640,
+        "repo snapshot · git archive",
+        {
+          evidence: {
+            kind: "yaml",
+            title: "Real repo snapshot",
+            file: ".github/workflows/daily-vulnhunter-scan.md",
+            first: 52,
+            lines: [
+              "          # Snapshot the repository, then keep only scannable, non-generated source.",
+              '          git archive --format=tar HEAD | tar -xf - -C "$REPO_ROOT"',
+              '          find "$REPO_ROOT" -type f \\',
+              "            ! \\( -name '*.go' -o -name '*.cjs' -o -name '*.js' -o -name '*.ts' -o -name '*.sh' \\) \\",
+              "            -delete",
+            ],
+            mark: [53],
+            note: "A deterministic bundle job snapshots the repository with git archive and keeps only Go, JavaScript, TypeScript and shell files.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L52-L56",
+          },
+        },
+      ],
+      [
+        560,
+        "source only · no tests",
+        {
+          evidence: {
+            kind: "yaml",
+            title: "Real source-only filter",
+            file: ".github/workflows/daily-vulnhunter-scan.md",
+            first: 57,
+            lines: [
+              '          find "$REPO_ROOT" -type f \\',
+              "            \\( -name '*_test.go' -o -name '*.test.cjs' -o -name '*.test.js' -o -name '*.test.ts' \\) \\",
+              "            -delete",
+              '          find "$REPO_ROOT" -type d -empty -delete',
+            ],
+            mark: [58],
+            note: "Test files and empty directories are deleted, so the agent scans production source only.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L57-L60",
+          },
+        },
+      ],
+      [
+        480,
+        "risk-ranked · exec · http · tokens",
+        {
+          evidence: {
+            kind: "yaml",
+            title: "Real risk ranking",
+            file: ".github/workflows/daily-vulnhunter-scan.md",
+            first: 63,
+            lines: [
+              '          HITS="$RUNNER_TEMP/vulnhunter-hits.tsv"',
+              '          : > "$HITS"',
+              "          add_hits() {",
+              '            (cd "$REPO_ROOT" || return; grep -rlE "$2" . 2>/dev/null || true) \\',
+              "              | sed 's|^\\./||' \\",
+              '              | awk -v w="$1" \'{print w"\\t"$0}\' >> "$HITS"',
+              "          }",
+              "          add_hits 5 'exec\\.Command|exec\\.CommandContext|child_process|execSync|spawnSync'",
+              "          add_hits 4 'http\\.NewRequest|http\\.Get|http\\.Post|url\\.Parse|fetch\\('",
+              "          add_hits 4 'Authorization|GITHUB_TOKEN|[Bb]earer |_API_KEY|\\.Token'",
+            ],
+            mark: [70, 71, 72],
+            note: "Files are ranked by weighted hits for subprocess calls, HTTP requests and tokens, so the riskiest code comes first.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L63-L72",
+          },
+        },
+      ],
+      [
+        400,
+        "20 core + 20 rotating",
+        {
+          evidence: {
+            kind: "yaml",
+            title: "Real bounded scan scope",
+            file: ".github/workflows/daily-vulnhunter-scan.md",
+            first: 80,
+            lines: [
+              "          # Bounded per-run scope: the highest-risk core plus a window that rotates",
+              "          # daily through the remainder, so coverage accumulates across runs.",
+              "          CORE=20",
+              "          ROTATING=20",
+              "          DAY=$((10#$(date -u +%j)))",
+            ],
+            mark: [82, 83],
+            note: "Each run is bounded to the 20 highest-risk files plus a 20-file window.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L80-L84",
+          },
+        },
+      ],
     ];
     // illustrative candidates; GATE[cycle parity][row] = gate that falsifies it (3 = survives)
     const CAND = ["git argv", "fetch URL", "env token", "zip args", "run expr"];
@@ -28968,33 +29067,218 @@
       ],
       { id: "hffLane", width: VW, height: VH - 90 }
     );
-    g += `<g class="rpa-day">${ico("calendar", 40, 106, 26, "#ab7df8")}<text id="hffDay" x="62" y="115">DAY 1</text></g>`;
-    FUNNEL.forEach(([w, t], i) => (g += `<g class="hff-bar" id="hffF${i}"><rect x="${360 - w / 2}" y="${150 + i * 72}" width="${w}" height="56" rx="10"/><text x="360" y="${185 + i * 72}">${t}</text></g>`));
+    g += evg(
+      {
+        evidence: {
+          kind: "yaml",
+          title: "Real daily schedule",
+          file: ".github/workflows/daily-vulnhunter-scan.md",
+          first: 6,
+          lines: ["on:", "  schedule: daily", "  workflow_dispatch:"],
+          mark: [7],
+          note: "The workflow runs once a day on a schedule, and can also be started by hand.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L6-L8",
+        },
+      },
+      [14, 80, 146, 52, 26],
+      `<g class="rpa-day">${ico("calendar", 40, 106, 26, "#ab7df8")}<text id="hffDay" x="62" y="115">DAY 1</text></g>`
+    );
+    FUNNEL.forEach(
+      ([w, t, ev], i) =>
+        (g += evg(
+          ev,
+          [360 - w / 2 - 6, 144 + i * 72, w + 12, 68, 14],
+          `<g class="hff-bar" id="hffF${i}"><rect x="${360 - w / 2}" y="${150 + i * 72}" width="${w}" height="56" rx="10"/><text x="360" y="${185 + i * 72}">${t}</text></g>`
+        ))
+    );
     // 20 core files, then a ranked tail where a 20-file window rotates daily
-    g += `<text class="hff-sl" x="60" y="470">core</text><text class="hff-sl" x="304" y="470">rotating window →</text>`;
-    for (let i = 0; i < 20; i++) g += `<rect class="hff-cell core" x="${60 + i * 11}" y="482" width="8" height="40" rx="2"/>`;
-    for (let i = 0; i < 40; i++) g += `<rect class="hff-cell tail" data-i="${i}" x="${300 + i * 9}" y="482" width="6" height="40" rx="2"/>`;
-    GATES.forEach(([x, t], i) => (g += `<g class="hff-gate" id="hffG${i}"><line x1="${x}" y1="${i % 2 ? 160 : 186}" x2="${x}" y2="${CY(4) + CH + 14}"/><text x="${x}" y="${i % 2 ? 152 : 178}">${t}</text></g>`));
+    let tape = `<text class="hff-sl" x="60" y="470">core</text><text class="hff-sl" x="304" y="470">rotating window →</text>`;
+    for (let i = 0; i < 20; i++) tape += `<rect class="hff-cell core" x="${60 + i * 11}" y="482" width="8" height="40" rx="2"/>`;
+    for (let i = 0; i < 40; i++) tape += `<rect class="hff-cell tail" data-i="${i}" x="${300 + i * 9}" y="482" width="6" height="40" rx="2"/>`;
+    g += evg(
+      {
+        evidence: {
+          kind: "yaml",
+          title: "Real rotating window",
+          file: ".github/workflows/daily-vulnhunter-scan.md",
+          first: 86,
+          lines: [
+            "          TAIL_COUNT=$((TOTAL - CORE))",
+            "          {",
+            '            head -n "$CORE" "$RANKED"',
+            '            if [ "$TAIL_COUNT" -gt "$ROTATING" ]; then',
+            "              OFFSET=$(( (DAY * ROTATING) % TAIL_COUNT ))",
+            '              tail -n +"$((CORE + 1))" "$RANKED" \\',
+            '                | awk -v off="$OFFSET" -v n="$ROTATING" -v total="$TAIL_COUNT" \\',
+            "                    'NR > off && NR <= off + n { print } off + n > total && NR <= off + n - total { print }'",
+          ],
+          mark: [88, 90],
+          note: "The core is always scanned; the offset moves the window through the ranked tail each day, so coverage accumulates across runs.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L86-L93",
+        },
+      },
+      [44, 444, 626, 92, 18],
+      tape
+    );
+    let gates = "";
+    GATES.forEach(([x, t], i) => (gates += `<g class="hff-gate" id="hffG${i}"><line x1="${x}" y1="${i % 2 ? 160 : 186}" x2="${x}" y2="${CY(4) + CH + 14}"/><text x="${x}" y="${i % 2 ? 152 : 178}">${t}</text></g>`));
+    g += evg(
+      {
+        evidence: {
+          kind: "markdown",
+          title: "Real falsification step",
+          file: ".github/workflows/daily-vulnhunter-scan.md",
+          first: 185,
+          lines: [
+            "5. Apply the injection phase to the candidates, falsify every candidate finding with the",
+            "   verification phase, and save confirmed findings to `/tmp/gh-aw/agent/vulnhunter/out/`.",
+            "",
+            "## Reporting Rules",
+            "",
+            "- Only report findings that survive VulnHunter's falsification/disproof process.",
+          ],
+          mark: [185, 190],
+          note: "Every candidate finding goes through VulnHunter's verification phase, and only survivors may be reported.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L185-L190",
+        },
+      },
+      [884, 134, 492, 344, 24],
+      gates
+    );
     CAND.forEach(
       (t, i) => (g += `<g class="hff-cand" id="hffC${i}"><rect x="0" y="${CY(i)}" width="${CW}" height="${CH}" rx="20"/><text x="${CW / 2}" y="${CY(i) + 27}">${t}</text><text class="x" x="${CW + 22}" y="${CY(i) + 28}">✕</text></g>`)
     );
-    g += `<text class="sdd-stamp hff-noop" id="hffNoop" x="1080" y="540" text-anchor="middle">noop · no candidate survived</text>`;
+    g += evg(
+      {
+        evidence: {
+          kind: "markdown",
+          title: "Real noop rule",
+          file: ".github/workflows/daily-vulnhunter-scan.md",
+          first: 191,
+          lines: [
+            "- Do not report speculative, low-confidence, or test-only issues.",
+            "- If there are no verified exploitable findings, call `noop` with a short explanation.",
+            "- If there are verified findings, create exactly one issue summarizing up to the 3 highest-confidence vulnerabilities.",
+          ],
+          mark: [192],
+          note: "With no verified exploitable finding, the run ends with a noop instead of an issue.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L191-L193",
+        },
+      },
+      [892, 512, 376, 40, 20],
+      `<text class="sdd-stamp hff-noop" id="hffNoop" x="1080" y="540" text-anchor="middle">noop · no candidate survived</text>`
+    );
     g += `<text class="hff-sl hff-nobs" x="1080" y="592">illustrative leads · real rejected leads stay in the sandbox, not observable</text>`;
     const sp = s => s.replace(/ /g, "\u00a0");
+    const PEV = [
+      {
+        evidence: {
+          kind: "issue",
+          title: "Real VulnHunter issue",
+          file: "Issue #47940",
+          outcome: "Fixed by Copilot · PR #47957 merged",
+          first: 7,
+          lines: [
+            "**Type:** Argument injection into `git` subprocess (CWE-88) → arbitrary file write / DoS",
+            "**Severity:** Medium (High in token-less CI / unauthenticated contexts, where the fallback path is the norm)",
+            "",
+            "### Affected code",
+            "- `pkg/parser/remote_download_file.go`",
+            '  - `downloadFileViaGit` L321: `exec.CommandContext(ctx, "git", "archive", "--remote="+repoURL, ref, path)`',
+            '  - `downloadFileViaGitClone` L408: `exec.CommandContext(ctx, "git", "-C", tmpDir, "checkout", ref)`',
+            "- `pkg/parser/remote_resolve_sha.go`",
+          ],
+          mark: [7],
+          note: "Daily VulnHunter Scan opened this issue; Copilot fixed it in a merged pull request (#47957).",
+          href: "https://github.com/github/gh-aw/issues/47940",
+          source: {
+            kind: "yaml",
+            file: ".github/workflows/daily-vulnhunter-scan.md",
+            first: 133,
+            lines: ["safe-outputs:", "  create-issue:", '    title-prefix: "[vulnhunter] "', "    labels: [security, vulnhunter, cookie]", "    close-older-issues: true", "    max: 1"],
+            mark: [135, 136, 138],
+            note: "Survivors become at most one issue a run, prefixed [vulnhunter] and labelled cookie.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L133-L138",
+          },
+        },
+      },
+      {
+        evidence: {
+          kind: "pull",
+          title: "Real Copilot fix",
+          file: "PR #47957",
+          outcome: "Merged",
+          first: 3,
+          lines: ["## Changes", "", "- **`pkg/gitutil/gitutil.go`** — two new shared guards:", "  - `ValidateGitRef`: rejects empty, leading-`-`, and `..`-containing refs", "  - `ValidateGitPath`: rejects empty and leading-`-` paths"],
+          mark: [6, 7],
+          note: "The Copilot coding agent fixed #47940 in this merged pull request, adding argument guards for git refs and paths.",
+          href: "https://github.com/github/gh-aw/pull/47957",
+        },
+      },
+    ];
     PANELS.forEach(([x, w, file, tag, lines], i) => {
-      g += `<g class="sdd-panel" id="hffP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
+      let p = `<g class="sdd-panel" id="hffP${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
         <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + w}" y2="${PY + 50}"/>
         <text class="sdd-file" x="${x + 20}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + w - 20}" y="${PY + 32}">${tag}</text>`;
-      lines.forEach(([c, s], j) => (g += `<text class="sdd-ln ${c}" id="hffL${i}_${j}" x="${x + 20}" y="${PY + 88 + j * 42}">${sp(s)}</text>`));
-      g += `</g>`;
+      lines.forEach(([c, s], j) => (p += `<text class="sdd-ln ${c}" id="hffL${i}_${j}" x="${x + 20}" y="${PY + 88 + j * 42}">${sp(s)}</text>`));
+      g += evg(PEV[i], [x - 10, PY - 10, w + 20, PH + 20, 24], p + `</g>`);
     });
     for (const [id, d, c, lab, lx, ly] of EDGES) {
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#hff${c.toUpperCase()})"/>`;
       if (lab) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
     }
-    g += agent("hffHunter", 1080, 106, 290, "VulnHunter", "shieldCheck", "#8957e5") + agent("hffCopilot", 1985, 106, 200, "Copilot", "copilot", "#238636", "g");
-    g += `<g class="fm-task" id="hffDev"><g class="fm-pill b"><rect x="1920" y="613" width="215" height="50" rx="25"/><text x="${1920 + 18 + 107}" y="646">Maintainer</text></g>
-      <circle cx="1920" cy="638" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="${1920 - 31}" y="${638 - 31}" width="62" height="62" clip-path="url(#hffClip)"/></g>`;
+    g += agent("hffHunter", 1080, 106, 290, "VulnHunter", "shieldCheck", "#8957e5", "", {
+      evidence: {
+        kind: "markdown",
+        title: "Real VulnHunter prompt",
+        file: ".github/workflows/daily-vulnhunter-scan.md",
+        first: 164,
+        lines: [
+          "The bundle job already did the reconnaissance deterministically: the snapshot contains",
+          "source files only, and `scope/candidates.txt` holds the pre-ranked, budget-sized scan",
+          "scope for this run. Work inside that scope — you must finish within the run's AI credit",
+          "budget, so spend it on analysis, not on exploring the repository.",
+        ],
+        mark: [164, 165],
+        note: "The bundle job already did the reconnaissance, so the agent spends its budget only on the pre-ranked scope.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-vulnhunter-scan.md?plain=1#L164-L167",
+      },
+    });
+    g += agent("hffCopilot", 1985, 106, 200, "Copilot", "copilot", "#238636", "g", {
+      evidence: {
+        kind: "yaml",
+        title: "Real Copilot assignment",
+        file: ".github/workflows/issue-monster.md",
+        first: 547,
+        lines: ["  assign-to-agent:", "    name: copilot", "    allowed: [copilot]", "    required-labels: [cookie]", "    max: 3"],
+        mark: [548, 550],
+        note: "Issue Monster assigns cookie-labelled issues, such as VulnHunter reports, to the Copilot coding agent.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L547-L551",
+      },
+    });
+    g += evg(
+      {
+        evidence: {
+          kind: "markdown",
+          title: "Real maintainer review",
+          file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+          first: 99,
+          lines: [
+            "For multi-issue plans, assignments can run in parallel—Copilot works independently on each issue and opens separate PRs.",
+            "",
+            "### Phase 4: Merge",
+            "",
+            "Copilot's pull request is reviewed by a human maintainer. The maintainer checks correctness, runs tests, and merges. The tracking issue created in Phase 2 closes automatically when all sub-issues are resolved.",
+          ],
+          mark: [103],
+          note: "A human maintainer reviews, tests and merges each Copilot pull request.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L99-L103",
+        },
+      },
+      [1874, 596, 273, 80, 40],
+      `<g class="fm-task" id="hffDev"><g class="fm-pill b"><rect x="1920" y="613" width="215" height="50" rx="25"/><text x="${1920 + 18 + 107}" y="646">Maintainer</text></g>
+      <circle cx="1920" cy="638" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="${1920 - 31}" y="${638 - 31}" width="62" height="62" clip-path="url(#hffClip)"/></g>`
+    );
     g += `<circle class="fm-dot sdd-dot" r="9"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg hff-svg");
@@ -29127,42 +29411,6 @@
     );
     slides.push({
       group: "process",
-      evidence: {
-        kind: "issue",
-        title: "Real bounded scan scope",
-        file: "Issue #47940",
-        outcome: "Fixed by Copilot · PR #47957 merged",
-        first: 7,
-        lines: [
-          "**Type:** Argument injection into `git` subprocess (CWE-88) → arbitrary file write / DoS",
-          "**Severity:** Medium (High in token-less CI / unauthenticated contexts, where the fallback path is the norm)",
-          "",
-          "### Affected code",
-          "- `pkg/parser/remote_download_file.go`",
-          '  - `downloadFileViaGit` L321: `exec.CommandContext(ctx, "git", "archive", "--remote="+repoURL, ref, path)`',
-          '  - `downloadFileViaGitClone` L408: `exec.CommandContext(ctx, "git", "-C", tmpDir, "checkout", ref)`',
-          "- `pkg/parser/remote_resolve_sha.go`",
-        ],
-        mark: [7],
-        note: "Daily VulnHunter Scan opened this issue; Copilot fixed it in a merged pull request (#47957).",
-        href: "https://github.com/github/gh-aw/issues/47940",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/daily-vulnhunter-scan.md",
-          first: 78,
-          lines: [
-            "          # Bounded per-run scope: the highest-risk core plus a window that rotates",
-            "          # daily through the remainder, so coverage accumulates across runs.",
-            "          CORE=20",
-            "          ROTATING=20",
-            "          DAY=$((10#$(date -u +%j)))",
-            '          TOTAL=$(wc -l < "$RANKED")',
-          ],
-          mark: [80, 81, 82],
-          note: "A deterministic step scopes each run to the 20 highest-risk files plus 20 from a window that rotates daily, so coverage accumulates across runs.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83",
-        },
-      },
       under: "improvers",
       notes:
         "What: A daily vulnerability hunt on gh-aw using the vulnhunt skill from capitalone/VulnHunter. A deterministic job picks the 20 riskiest files plus a rotating 20-file window. The agent hunts injection-class bugs, then tries to falsify each candidate: reachable, attacker-controlled, a real new capability? Survivors become at most one issue a day for Copilot to fix with a test; otherwise the run ends quietly. The files, candidates, verdicts and fix in the loop are illustrative: rejected leads stay in the sandbox, so how many the disproof step threw away is not observable.\nWhy: Quiet is the normal result. Measured, snapshot 5 December 2026: the grid has one square per day from 21 July to 4 December; 12 report issues in 141 runs, none since 15 November. Ten were fixed by merged Copilot pull requests, median 9.6 hours; two in the first week were superseded by the next day's report, not fixed. Six name CWE-88 argument injection first, from the first week to the latest: fixes close cases, and the class keeps returning. 126 of 141 runs succeeded, the last 15 in a row; dashed squares are days when every run failed.\nWhen: Use it to spread a security review across a codebase over time without a daily stream of unverified leads.",
