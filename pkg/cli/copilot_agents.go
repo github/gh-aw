@@ -206,7 +206,7 @@ func fetchAgenticWorkflowsMarkdownFiles(ctx context.Context) ([]string, error) {
 	}
 
 	var entries []gitHubRepositoryContentEntry
-	if err := json.NewDecoder(resp.Body).Decode(&entries); err != nil {
+	if err := decodeLimitedJSON(resp.Body, &entries); err != nil {
 		return nil, fmt.Errorf("failed to decode github API response: %w", err)
 	}
 
@@ -244,7 +244,7 @@ func fetchAgenticWorkflowsRawMarkdownFiles(ctx context.Context, client *http.Cli
 		return nil, fmt.Errorf("public raw file list returned HTTP %d", resp.StatusCode)
 	}
 	var awFiles []string
-	if err := json.NewDecoder(resp.Body).Decode(&awFiles); err != nil {
+	if err := decodeLimitedJSON(resp.Body, &awFiles); err != nil {
 		return nil, fmt.Errorf("failed to decode public raw file list: %w", err)
 	}
 	if len(awFiles) == 0 {

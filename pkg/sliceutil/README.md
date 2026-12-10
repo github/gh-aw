@@ -62,7 +62,7 @@ keys := sliceutil.SortedKeys(m)
 - `github.com/github/gh-aw/pkg/logger` — package-scoped logging used by `Deduplicate` and `MergeUnique`.
 
 **External**:
-- None beyond the Go standard library (`slices`).
+- None beyond the Go standard library (`cmp`, `maps`, `slices`).
 
 ## Thread Safety
 
@@ -77,7 +77,7 @@ All functions in this package are pure and stateless — they create and return 
 
 ## Source Synchronization
 
-Reviewed against source on 2026-07-26; no public-contract deltas identified. Re-verified on 2026-08-14; still no public-contract deltas. Re-verified on 2026-08-29; still no public-contract deltas. Re-verified on 2026-09-03; still no public-contract deltas. Re-verified on 2026-09-08; still no public-contract deltas. Re-verified on 2026-09-13; still no public-contract deltas. Re-verified on 2026-09-23; still no public-contract deltas. Re-verified on 2026-09-28; still no public-contract deltas.
+Reviewed against source on 2026-07-26; no public-contract deltas identified. Re-verified on 2026-08-14; still no public-contract deltas. Re-verified on 2026-08-29; still no public-contract deltas. Re-verified on 2026-09-03; still no public-contract deltas. Re-verified on 2026-09-08; still no public-contract deltas. Re-verified on 2026-09-13; still no public-contract deltas. Re-verified on 2026-09-23; still no public-contract deltas. Re-verified on 2026-09-28; still no public-contract deltas. Re-verified on 2026-12-10; corrected the Dependencies section to list the standard-library packages `cmp`, `maps`, and `slices`.
 
 ---
 
