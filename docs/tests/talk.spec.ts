@@ -1390,7 +1390,11 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/issues/47940",
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-vulnhunter-scan.md?plain=1#L78-L83",
   ],
-  ["Instrument · Debug · Repeat", "Real manifest predicate", "https://github.com/github/gh-aw/pull/30747", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63"],
+  ["Instrument · Debug · Repeat", "Real station scope", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-logger.md?plain=1#L38-L42"],
+  ["Instrument · Debug · Repeat", "Real session limits", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-logger.md?plain=1#L214-L219"],
+  ["Instrument · Debug · Repeat", "Real logbook entry", "https://github.com/github/gh-aw/pull/30747", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-logger.md?plain=1#L23-L28"],
+  ["Instrument · Debug · Repeat", "Real manifest predicate", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-logger.md?plain=1#L59-L63"],
+  ["Instrument · Debug · Repeat", "Real DEBUG rerun", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/troubleshooting/common-issues.md?plain=1#L415-L422"],
   ["Mine · Refine · Apply", "Real mining brief", "https://github.com/github/gh-aw/issues/49601", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/linter-miner.md?plain=1#L214-L218"],
   ["Explore · Reuse · Lint", "Real strategy split", "https://github.com/github/gh-aw/issues/71550", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114"],
   [

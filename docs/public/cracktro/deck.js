@@ -955,6 +955,7 @@
   .idr-wrap { position: absolute; left: 110px; top: 262px; width: 1700px; height: 760px; }
   .idr-left { position: absolute; left: 0; top: 0; }
   .idr-grid { position: relative; }
+  .idr-evb { position: absolute; right: 12px; top: 8px; z-index: 3; } .idr-evg { right: 0; top: -8px; }
   .idr-cv { position: absolute; left: 0; top: 0; }
   .idr-over { opacity: 0; transition: opacity .5s; }
   .idr-wrap.b2 .idr-over { opacity: 1; animation: idr-blink 1.6s steps(2, jump-none) infinite; }
@@ -972,7 +973,7 @@
   .idr-k.c { border-radius: 0; background: #f0f6fc; } .idr-k.t { background: #79c0ff; }
   .idr-k.x { border-radius: 0; width: 14px; height: 2px; background: #ffa657; transform: rotate(-45deg); }
   .idr-panel { position: absolute; left: 1010px; top: 0; width: 690px; display: flex; flex-direction: column; gap: 12px; }
-  .idr-card { border: 1px solid #30363d; border-left: 4px solid #4493f8; border-radius: 12px; padding: 11px 18px; background: #0d1117cc; opacity: 0; transform: translateX(24px); transition: opacity .45s, transform .45s, border-color .45s; }
+  .idr-card { position: relative; border: 1px solid #30363d; border-left: 4px solid #4493f8; border-radius: 12px; padding: 11px 18px; background: #0d1117cc; opacity: 0; transform: translateX(24px); transition: opacity .45s, transform .45s, border-color .45s; }
   .idr-card.on { opacity: .55; transform: none; } .idr-card.cur { opacity: 1; border-color: #4493f8; }
   .idr-card:nth-child(3) { border-left-color: #db6d28; } .idr-card:nth-child(3).cur { border-color: #db6d28; }
   .idr-tag { font: 600 14px var(--mono); color: #9198a1; letter-spacing: .06em; }
@@ -29523,6 +29524,23 @@
     };
     const ping = D.latest.map(j => h("div", { class: "idr-ping", style: `left:${pos[j][0]}px;top:${pos[j][1]}px` }));
     const tip = h("div", { class: "idr-tip" });
+    const gridEv = CracktroDeck.evidence({
+      kind: "yaml",
+      title: "Real station scope",
+      file: ".github/workflows/go-logger.md",
+      first: 38,
+      lines: [
+        '    current_sha="$(git rev-parse HEAD)"',
+        '    current_files="$out_dir/current-files.txt"',
+        '    processed_files="$cache_dir/processed-files.txt"',
+        "    find pkg -name '*.go' -type f ! -name '*_test.go' | sort > \"$current_files\"",
+        '    [ -f "$processed_files" ] || : > "$processed_files"',
+      ],
+      mark: [41],
+      note: "Go Logger's pre-flight step lists every non-test Go file under pkg/, the same population each dot on the map stands for.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-logger.md?plain=1#L38-L42",
+    });
+    gridEv.classList.add("idr-evb", "idr-evg");
     const grid = h(
       "div",
       { class: "idr-grid", style: `width:${GW}px;height:${GH}px` },
@@ -29530,7 +29548,8 @@
       base,
       over,
       ...ping,
-      tip
+      tip,
+      gridEv
     );
     grid.addEventListener("mousemove", e => {
       const r = base.getBoundingClientRect(),
@@ -29563,23 +29582,108 @@
     );
     const maxF = Math.max(...D.files);
     const bars = D.files.map((f, j) => `<div class="idr-bar" style="--h:${(f / maxF) * 40 + 6}px;--d:${j * 60}ms"><b></b><em>✓</em></div>`).join("");
-    const card = (tag, title, body) => {
+    const card = (tag, title, body, evb) => {
       const el = h("div", { class: "idr-card" });
       el.innerHTML = `<div class="idr-tag">${tag}</div><div class="idr-t">${title}</div>${body}`;
+      evb.classList.add("idr-evb");
+      el.append(evb);
       return el;
     };
     const cards = [
-      card("SESSION · 3 DEC", "The station rings: one more PR", `<div class="idr-m">2 Go files · +17 lines · 5 log calls</div><code>var exportLog = logger.New("bom:export")</code><code>var validateLog = logger.New("bom:validate")</code>`),
-      card("LOGBOOK · 20 OCT – 4 DEC", "17 of 17 sessions merged", `<div class="idr-bars">${bars}</div><div class="idr-m">61 file touches · 57 files · +324 lines</div>`),
+      card(
+        "SESSION · 3 DEC",
+        "The station rings: one more PR",
+        `<div class="idr-m">2 Go files · +17 lines · 5 log calls</div><code>var exportLog = logger.New("bom:export")</code><code>var validateLog = logger.New("bom:validate")</code>`,
+        CracktroDeck.evidence({
+          kind: "markdown",
+          title: "Real session limits",
+          file: ".github/workflows/go-logger.md",
+          first: 214,
+          lines: [
+            "## Important Constraints",
+            "",
+            "1. **Maximum 5 files per pull request** - Keep changes focused and reviewable",
+            "2. **Skip test files** - Never modify files ending in `_test.go`",
+            "3. **No side effects** - Logger arguments must NOT compute anything or cause side effects",
+            "4. **Follow logger naming convention** - Use `pkg:filename` pattern (e.g., `workflow:compiler`)",
+          ],
+          mark: [216, 219],
+          note: "Each Go Logger session touches at most five files and names its loggers pkg:filename, which is why the 3 Dec session added bom:export and bom:validate.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-logger.md?plain=1#L214-L219",
+        })
+      ),
+      card(
+        "LOGBOOK · 20 OCT – 4 DEC",
+        "17 of 17 sessions merged",
+        `<div class="idr-bars">${bars}</div><div class="idr-m">61 file touches · 57 files · +324 lines</div>`,
+        CracktroDeck.evidence({
+          kind: "pull",
+          title: "Real logbook entry",
+          file: "PR #30747 · [log] Add debug logging to 5 workflow pkg files",
+          outcome: "Merged",
+          first: 6,
+          lines: [
+            "- Log when a runtime ID is not in existing requirements (entering the else branch)",
+            "- Log when cloning a known runtime with custom action config vs. using it as-is",
+            "- Log when creating a new `RuntimeRequirement` from a known runtime",
+            "- Log when skipping an unknown runtime with no `action-repo` specified",
+            "",
+            "### `pkg/workflow/engine_api_targets.go`",
+            "- `GetCopilotAPITarget`: entry log + log which resolution path is taken (explicit `api-target` vs. derived from `GITHUB_COPILOT_BASE_URL`)",
+            "- `GetGeminiAPITarget`: entry log + log which path is taken (custom `GEMINI_API_BASE_URL`, default endpoint, or empty)",
+          ],
+          mark: [6],
+          note: "Go Logger Enhancement opened this pull request; a maintainer merged it.",
+          href: "https://github.com/github/gh-aw/pull/30747",
+          source: {
+            kind: "yaml",
+            file: ".github/workflows/go-logger.md",
+            first: 23,
+            lines: ["safe-outputs:", "  create-pull-request:", "    labels:", "    - enhancement", "    - automation", '    title-prefix: "[log] "'],
+            mark: [24, 28],
+            note: "Every session ends in one pull request titled [log], so the logbook is the list of [log] pull requests and their merges.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-logger.md?plain=1#L23-L28",
+          },
+        })
+      ),
       card(
         "REGISTER · THE MANIFEST PREDICATE",
         "Still 2,159 of 2,161 unlogged",
-        `<code>grep -q "var log = logger.New"</code><div class="idr-m"><span class="idr-o">861 misread</span>: they log as <i>exportLog</i>, <i>actionPinsLog</i>… Go allows one <i>log</i> per package.</div>`
+        `<code>grep -q "var log = logger.New"</code><div class="idr-m"><span class="idr-o">861 misread</span>: they log as <i>exportLog</i>, <i>actionPinsLog</i>… Go allows one <i>log</i> per package.</div>`,
+        CracktroDeck.evidence({
+          kind: "yaml",
+          title: "Real manifest predicate",
+          file: ".github/workflows/go-logger.md",
+          first: 59,
+          lines: ["    while IFS= read -r rel; do", '      [ -f "$rel" ] || continue', '      if ! grep -q "var log = logger.New" "$rel"; then', '        echo "$rel" >> "$files_needing_logger"', "      fi"],
+          mark: [61],
+          note: "The Go Logger manifest flags a file as needing a logger unless it contains the literal var log = logger.New, so files with named loggers never count as logged.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-logger.md?plain=1#L59-L63",
+        })
       ),
       card(
         "RECOVERY · ILLUSTRATIVE",
         "Has a log line saved a run?",
-        `<code>$ DEBUG=bom:* gh aw … 2&gt; debug.log</code><code class="idr-dim">bom:export write format=spdx +2ms</code><div class="idr-m">saves on record: <span class="idr-o">unknown, not 0</span><br>the logbook shows delivery, not a debugging speedup</div>`
+        `<code>$ DEBUG=bom:* gh aw … 2&gt; debug.log</code><code class="idr-dim">bom:export write format=spdx +2ms</code><div class="idr-m">saves on record: <span class="idr-o">unknown, not 0</span><br>the logbook shows delivery, not a debugging speedup</div>`,
+        CracktroDeck.evidence({
+          kind: "markdown",
+          title: "Real DEBUG rerun",
+          file: "docs/src/content/docs/troubleshooting/common-issues.md",
+          first: 415,
+          lines: [
+            "Use `--verbose`, set `ACTIONS_STEP_DEBUG = true`, or inspect MCP config with `gh aw mcp inspect`. The `DEBUG` environment variable enables internal logging for any `gh aw` command (to `stderr`, showing namespace, message, and elapsed time). Common namespaces: `cli:compile_command`, `workflow:compiler`, `workflow:expression_extraction`, `parser:frontmatter`; wildcards match any suffix.",
+            "",
+            "```bash",
+            "DEBUG=* gh aw compile                              # all logs",
+            "DEBUG=workflow:* gh aw compile my-workflow         # specific package",
+            "DEBUG=workflow:*,cli:* gh aw compile my-workflow   # multiple packages",
+            "DEBUG=*,-workflow:test gh aw compile my-workflow   # exclude a logger",
+            "DEBUG_COLORS=0 DEBUG=* gh aw compile 2>&1 | tee debug.log  # capture to file",
+          ],
+          mark: [415, 422],
+          note: "The documented recovery path: rerun with DEBUG set to a logger namespace and capture stderr; no record says how often this has saved a run.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/troubleshooting/common-issues.md?plain=1#L415-L422",
+        })
       ),
     ];
     const wrap = h(
@@ -29610,35 +29714,6 @@
     slides.push({
       id: "instrument-debug-repeat",
       group: "process",
-      evidence: {
-        kind: "pull",
-        title: "Real manifest predicate",
-        file: "PR #30747 · [log] Add debug logging to 5 workflow pkg files",
-        outcome: "Merged",
-        first: 6,
-        lines: [
-          "- Log when a runtime ID is not in existing requirements (entering the else branch)",
-          "- Log when cloning a known runtime with custom action config vs. using it as-is",
-          "- Log when creating a new `RuntimeRequirement` from a known runtime",
-          "- Log when skipping an unknown runtime with no `action-repo` specified",
-          "",
-          "### `pkg/workflow/engine_api_targets.go`",
-          "- `GetCopilotAPITarget`: entry log + log which resolution path is taken (explicit `api-target` vs. derived from `GITHUB_COPILOT_BASE_URL`)",
-          "- `GetGeminiAPITarget`: entry log + log which path is taken (custom `GEMINI_API_BASE_URL`, default endpoint, or empty)",
-        ],
-        mark: [6],
-        note: "Go Logger Enhancement opened this pull request; a maintainer merged it.",
-        href: "https://github.com/github/gh-aw/pull/30747",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/go-logger.md",
-          first: 59,
-          lines: ["    while IFS= read -r rel; do", '      [ -f "$rel" ] || continue', '      if ! grep -q "var log = logger.New" "$rel"; then', '        echo "$rel" >> "$files_needing_logger"', "      fi"],
-          mark: [61],
-          note: "The Go Logger manifest flags a file as needing a logger unless it contains the literal var log = logger.New, so files with named loggers never count as logged.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/go-logger.md?plain=1#L59-L63",
-        },
-      },
       under: "improvers",
       notes:
         "What: Each dot is one non-test Go file under pkg/. gh-aw's daily Go Logger workflow adds side-effect-free debug log calls, at most five files per pull request, built, formatted and merged by a human. Its latest session added two named loggers, bom:export and bom:validate. Its logbook: 17 [log] pull requests from 20 Oct to 4 Dec 2026, 17 merged, 61 file touches (changed files summed) over 57 files, +324 lines. Its register is the manifest predicate grep -q \"var log = logger.New\": it still flags 2,159 of 2,161 files as unlogged, and 861 of them already declare a logger under another name. Go allows one package-level log per package, so most files need a named logger the predicate cannot see; even the workflow's own newest loggers stay on its list. Measured on a 5 Dec 2026 snapshot by reproducing the predicate, not from a captured run manifest; the 40-file candidate cap and new-file priority bound what the agent actually sees. Coverage (863 files declare a logger) is shared repository state, not all Go Logger's work. The DEBUG rerun card is illustrative: recoveries from these logs are not recorded, so their value is unknown, not zero.\nWhy: An improver that measures its own progress needs a register that can see its work; otherwise it keeps working a list that never shrinks.\nWhen: Use it when a scheduled improver selects work from a scan: check the scan recognises the improvement it asks for.",
