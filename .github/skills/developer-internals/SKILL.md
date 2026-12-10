@@ -181,30 +181,9 @@ func (c *Compiler) validateGitHubActionsSchema(yamlContent string) error {
 
 #### Progressive Validation
 
-Used for applying multiple validation checks in sequence (legacy example; new
-validators take decoded typed settings instead of a raw `frontmatter` map):
-
-```go
-func (c *Compiler) validateStrictMode(frontmatter map[string]any, networkPermissions *NetworkPermissions) error {
-    if !c.strictMode {
-        return nil
-    }
-
-    if err := c.validateStrictPermissions(frontmatter); err != nil {
-        return err
-    }
-
-    if err := c.validateStrictNetwork(networkPermissions); err != nil {
-        return err
-    }
-
-    return nil
-}
-```
-
-For typed frontmatter settings, decode each section once into typed values in
-its owning decoder, return errors on undecodable shapes, and never read or
-patch a raw frontmatter map in compiler logic; see
+Apply checks to decoded settings in sequence, returning the first error.
+Decode each section once in its owning decoder, return errors on undecodable
+shapes, and never read or patch a raw frontmatter map in compiler logic; see
 [Typed Settings Boundary](#typed-settings-boundary).
 
 For session graders, load

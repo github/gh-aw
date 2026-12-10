@@ -542,8 +542,8 @@ Do not read or patch a raw frontmatter map for any of these reasons:
 ### Example: Normalizing a Shorthand Form in a Decoder
 
 When a setting accepts both a shorthand scalar (such as a string) and a full
-object, decode both forms once into a single typed struct and return an error
-for any shape the decoder cannot handle:
+object, decode both forms once into a single typed struct. Return errors for
+unsupported shapes and unknown fields in fixed-shape objects:
 
 ```go
 // ModeConfig is the single typed representation used by compiler logic.
@@ -563,6 +563,11 @@ func DecodeModeConfig(raw any) (*ModeConfig, error) {
         return &ModeConfig{Mode: v}, nil
 
     case map[string]any:
+        for key := range v {
+            if key != "mode" && key != "strict" {
+                return nil, fmt.Errorf("mode contains unknown field %q", key)
+            }
+        }
         cfg := &ModeConfig{}
         modeVal, exists := v["mode"]
         if !exists {
@@ -909,8 +914,8 @@ Need to represent a value?
 │
 ├─ Is structure known at compile time?
 │  ├─ YES → Use typed struct or specific type
-│  └─ NO → Are keys open-ended with a consistent value type?
-│     ├─ YES → Use a typed map (e.g., map[string]string, map[string]MyConfig)
+│  └─ NO → Are keys open-ended?
+│     ├─ YES → Use a typed map; normalize mixed value types into one typed value shape in the decoder
 │     └─ NO → For YAML/JSON, use map[string]any only at read-only edges
 │
 ├─ Is it a primitive with semantic meaning?
