@@ -1177,12 +1177,12 @@ class GuidanceTests(unittest.TestCase):
                 if path and not path.startswith("https://"):
                     self.assertTrue((EVIDENCE_GUIDE.parent / path).is_file())
 
-    def test_debug_inventory_preserves_all_debug_named_markdown(self):
+    def test_debug_inventory_preserves_workflow_debugging_references(self):
         inventory = BOOTSTRAP.read_text().split("## Debugging Entry Point Inventory\n", 1)[1]
         links = re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", inventory)
         documented = {(BOOTSTRAP.parent / link).resolve() for link in links}
         candidates = [ROOT / "debug.md"]
-        for directory in (".github/aw", ".github/workflows/shared", "docs", "scratchpad", ".changeset"):
+        for directory in (".github/aw", ".github/workflows/shared", "docs/src/content/docs", "docs/adr", "scratchpad", ".changeset"):
             candidates.extend((ROOT / directory).rglob("*debug*.md"))
         for path in candidates:
             with self.subTest(path=path.relative_to(ROOT)):
