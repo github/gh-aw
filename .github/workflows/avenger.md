@@ -147,11 +147,6 @@ steps:
     run: |
       sudo apt-get update
       sudo apt-get install -y make
-  - name: Setup Go
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Setup Node.js
     uses: actions/setup-node@v7.1.0
     with:
@@ -175,6 +170,7 @@ safe-outputs:
   missing-tool:
 timeout-minutes: 45
 imports:
+  - shared/setup-go.md
   - shared/reporting.md
   - shared/pr-safe-output-defaults.md
   - shared/otlp.md

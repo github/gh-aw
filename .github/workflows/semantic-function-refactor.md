@@ -22,6 +22,7 @@ engine:
   id: claude
   model-provider: github
 imports:
+  - shared/setup-go.md
   - shared/otlp.md
   - shared/reporting.md
 safe-outputs:
@@ -45,11 +46,6 @@ tools:
   edit: false
 
 steps:
-  - name: Setup Go for analysis inventory
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Pre-compute semantic refactor slice
     run: |
       set -euo pipefail

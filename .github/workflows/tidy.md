@@ -32,6 +32,7 @@ network:
   allowed: ["defaults", "go"]
 
 imports:
+  - shared/setup-go.md
   - shared/pr-safe-output-defaults.md
   - shared/otlp.md
   - shared/reporting.md
@@ -57,11 +58,6 @@ steps:
       node-version: "24"
       cache: npm
       cache-dependency-path: actions/setup/js/package-lock.json
-  - name: Setup Go
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Install development dependencies
     run: make deps-dev
 strict: true

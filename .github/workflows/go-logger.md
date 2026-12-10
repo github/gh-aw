@@ -17,6 +17,7 @@ network:
 
 
 imports:
+- shared/setup-go.md
 - shared/pr-safe-output-defaults.md
 - shared/reporting.md
 - shared/otlp.md
@@ -136,11 +137,6 @@ steps:
     cache: npm
     cache-dependency-path: actions/setup/js/package-lock.json
     node-version: "24"
-- name: Setup Go
-  uses: actions/setup-go@v7.0.0
-  with:
-    cache: true
-    go-version-file: go.mod
 - name: Install npm dependencies
   run: npm ci
   working-directory: ./actions/setup/js

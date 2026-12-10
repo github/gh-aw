@@ -647,16 +647,12 @@ steps:
     with:
       name: auditor-collection
       path: /tmp/gh-aw/auditor
-  - name: Setup Go for focused regression tests
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Setup Node.js for focused regression tests
     uses: actions/setup-node@v7.1.0
     with:
       node-version: "24"
 imports:
+  - shared/setup-go.md
   - shared/reporting.md
 features:
   system-prompt: lazy

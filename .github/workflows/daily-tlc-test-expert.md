@@ -22,6 +22,7 @@ timeout-minutes: 45
 network:
   allowed: [defaults, go, node]
 imports:
+  - shared/setup-go.md
   - shared/reporting.md
   - shared/tla-plus.md
 tools:
@@ -41,11 +42,6 @@ runtimes:
   node:
     version: "24"
 steps:
-  - name: Setup Go for implementation tests
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Install locked JavaScript test dependencies
     working-directory: actions/setup/js
     run: npm ci --ignore-scripts --no-audit --no-fund

@@ -53,16 +53,12 @@ steps:
         cp "$workflow" /tmp/gh-aw/agent/candidates/
       done < /tmp/gh-aw/agent/candidates.txt
       echo "Pre-selected $(wc -l < /tmp/gh-aw/agent/candidates.txt) candidate workflows"
-  - name: Set up Go
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Build gh-aw compiler
     run: |
       go build -o /tmp/gh-aw/agent/gh-aw ./cmd/gh-aw
       /tmp/gh-aw/agent/gh-aw version
 imports:
+  - shared/setup-go.md
   - shared/langgraph.md
   - shared/reporting.md
   - shared/otlp.md

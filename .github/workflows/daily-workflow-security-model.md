@@ -20,16 +20,12 @@ network:
 checkout:
   fetch-depth: 0
 imports:
+  - shared/setup-go.md
   - shared/tla-plus.md
   - shared/reporting.md
 env:
   PYTHONDONTWRITEBYTECODE: "1"
 steps:
-  - name: Setup Go for the compiled-profile verifier
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Build compiled-profile verifier and compiler
     run: |
       set -euo pipefail

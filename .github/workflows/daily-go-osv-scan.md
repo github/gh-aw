@@ -68,12 +68,9 @@ safe-outputs:
     report-as-issue: false
   report-incomplete:
     create-issue: false
+imports:
+  - shared/setup-go.md
 steps:
-  - name: Set up Go
-    uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Check Go OSV scanner
     run: node --test .github/scripts/go-osv-scan.test.cjs
   - name: Scan selected Go modules with OSV

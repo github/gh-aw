@@ -469,11 +469,6 @@ steps:
     with:
       name: ${{ needs.defender_scan.outputs.artifact_name }}
       path: /tmp/gh-aw/agent/defender-report
-  - name: Setup Go
-    uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
 
 network:
   allowed:
@@ -512,6 +507,7 @@ features:
   system-prompt: lazy
   gh-aw-detection: true
 imports:
+  - shared/setup-go.md
   - shared/reporting.md
 ---
 

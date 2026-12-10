@@ -14,6 +14,7 @@ permissions:
   pull-requests: read
   copilot-requests: write
 imports:
+  - shared/setup-go.md
   - shared/reporting.md
 engine:
   id: copilot
@@ -41,11 +42,6 @@ runtimes:
   node:
     version: "24"
 steps:
-  - name: Setup Go for focused regression tests
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Install locked JavaScript test dependencies
     working-directory: actions/setup/js
     run: npm ci --ignore-scripts --no-audit --no-fund

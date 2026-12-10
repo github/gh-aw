@@ -33,6 +33,7 @@ env:
 network:
   allowed: [defaults, go, node]
 imports:
+  - shared/setup-go.md
   - shared/otlp.md
 checkout:
   ref: ${{ needs.preflight.outputs.head_sha }}
@@ -93,11 +94,6 @@ steps:
         "GH_AW_PR_HEAD_BASE_BRANCH=$PR_HEAD_REF" \
         "GH_AW_PR_HEAD_BASE_REPO=$GITHUB_REPOSITORY" \
         "GH_AW_PR_HEAD_BASE_PR_NUMBER=$PR_NUMBER" >> "$GITHUB_ENV"
-  - name: Setup Go
-    uses: actions/setup-go@v7.0.0
-    with:
-      go-version-file: go.mod
-      cache: true
   - name: Setup Node.js
     uses: actions/setup-node@v7.1.0
     with:
