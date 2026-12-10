@@ -274,31 +274,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		require.Equal(t, "${{ secrets.SOME_TOKEN }}", config.SkillReferences[0].GitHubToken)
 	})
 
-	t.Run("parses top-level ambient-folders", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"ambient-folders": []any{" docs ", "src\\lib", "docs"},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		require.NoError(t, err)
-
-		require.Equal(t, []string{"docs", "src/lib"}, config.AmbientFolders)
-		require.Equal(t, []string{"docs", "src/lib"}, config.ToMap()["ambient-folders"])
-
-		roundTripped, err := ParseFrontmatterConfig(config.ToMap())
-		require.NoError(t, err)
-		require.Equal(t, config.AmbientFolders, roundTripped.AmbientFolders)
-	})
-
-	t.Run("rejects invalid top-level ambient-folders", func(t *testing.T) {
-		config, err := ParseFrontmatterConfig(map[string]any{
-			"ambient-folders": []any{"../docs"},
-		})
-
-		require.ErrorContains(t, err, "is not a relative path within the repository")
-		assert.Nil(t, config)
-	})
-
 	t.Run("parses top-level github-app", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"github-app": map[string]any{

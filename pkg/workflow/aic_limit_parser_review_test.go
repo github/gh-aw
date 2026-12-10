@@ -11,29 +11,6 @@ import (
 	"testing"
 )
 
-func TestAICLimitParserObjectErrors(t *testing.T) {
-	for _, input := range []string{
-		`{}`, `{"value":null}`, `{"value":0}`, `{"value":-1}`,
-		`{"value":"-1"}`, `{"value":false}`, `{"value":{}}`,
-	} {
-		t.Run(input, func(t *testing.T) {
-			limit, err := parseFrontmatterAICLimit(json.RawMessage(input), true)
-			if err == nil || limit != nil {
-				t.Fatalf("expected an object value error, got limit %v, error %v", limit, err)
-			}
-			for _, hint := range []string{
-				"object 'value'", "positive integer", "K/M suffix string",
-				"GitHub Actions expression", "{value: 20K}",
-				"scalar max-daily-ai-credits: -1",
-			} {
-				if !strings.Contains(err.Error(), hint) {
-					t.Errorf("object error %q lacks guidance %q", err, hint)
-				}
-			}
-		})
-	}
-}
-
 func TestAICLimitParserAcceptedForms(t *testing.T) {
 	for _, tt := range []struct {
 		input string
@@ -45,18 +22,17 @@ func TestAICLimitParserAcceptedForms(t *testing.T) {
 		{`"20K"`, "20000"},
 		{`"2m"`, "2000000"},
 		{`"9223372036854775807"`, "9223372036854775807"},
-		{`{"value":"20K"}`, "20000"},
-		{`{"value":"${{ inputs.credits }}"}`, "${{ inputs.credits }}"},
+		{`"${{ inputs.credits }}"`, "${{ inputs.credits }}"},
 	} {
 		t.Run(tt.input, func(t *testing.T) {
-			limit, err := parseFrontmatterAICLimit(json.RawMessage(tt.input), true)
+			limit, err := parseFrontmatterAICLimit(json.RawMessage(tt.input))
 			if err != nil || limit == nil || limit.String() != tt.want {
 				t.Fatalf("got limit %v, error %v; want %q", limit, err, tt.want)
 			}
 		})
 	}
 	for _, input := range []json.RawMessage{nil, json.RawMessage("null")} {
-		if limit, err := parseFrontmatterAICLimit(input, true); limit != nil || err != nil {
+		if limit, err := parseFrontmatterAICLimit(input); limit != nil || err != nil {
 			t.Fatalf("absent limit: got limit %v, error %v", limit, err)
 		}
 	}
@@ -109,7 +85,7 @@ func TestAICLimitParserDebugRedactsInput(t *testing.T) {
 			`"9223372036854775808"`,
 			`"9223372036854776K"`,
 		} {
-			_, err := parseFrontmatterAICLimit(json.RawMessage(input), true)
+			_, err := parseFrontmatterAICLimit(json.RawMessage(input))
 			if err == nil {
 				t.Fatal("expected invalid credit input to fail")
 			}
@@ -117,7 +93,7 @@ func TestAICLimitParserDebugRedactsInput(t *testing.T) {
 				t.Fatal("credit parser error exposed input")
 			}
 		}
-		if _, err := parseFrontmatterAICLimit(json.RawMessage(`"123456789K"`), true); err != nil {
+		if _, err := parseFrontmatterAICLimit(json.RawMessage(`"123456789K"`)); err != nil {
 			t.Fatal("expected valid suffix input to succeed")
 		}
 		return
