@@ -108,6 +108,7 @@ Use the task routes above first. This inventory is not required startup context.
 - `.github/aw/agentic-workflows-mcp.md`
 - `.github/aw/analyzing-runs.md`
 - `.github/aw/asciicharts.md`
+- `.github/aw/azure.md`
 - `.github/aw/campaign.md`
 - `.github/aw/charts-trending.md`
 - `.github/aw/charts.md`
