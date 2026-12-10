@@ -556,9 +556,8 @@
   .gf-card { fill: #0d1117d9; stroke: #3d444d; stroke-width: 2; }
   .gf-card-t { fill: #9198a1; font: 600 17px var(--mono); letter-spacing: .1em; }
   .gf-row text { fill: #9198a1; font: 500 21px var(--mono); transition: fill .3s; }
-  .gf-row .gf-n { text-anchor: end; fill: #6e7681; }
   .gf-row rect { fill: transparent; stroke: transparent; stroke-width: 2; transition: all .3s; }
-  .gf-row.pick text { fill: #f0f6fc; } .gf-row.pick .gf-n { fill: #3fb950; }
+  .gf-row.pick text { fill: #f0f6fc; }
   .gf-row.pick rect { fill: #3fb95014; stroke: #3fb950; filter: drop-shadow(0 0 10px #3fb95066); }
   .gf-cap { fill: #9198a1; font: 500 16px var(--mono); letter-spacing: .06em; text-anchor: middle; }
   .gf-chip rect { fill: #0d1117; stroke: #9198a1; stroke-width: 2; }
@@ -1310,8 +1309,8 @@
   .sfm-c { margin-top: 6px; color: #6e7681; font-size: 12.5px; white-space: nowrap; }
   .pm-src { color: #79c0ff; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
   .pm-src:hover { color: #f0f6fc; }
-  .gf-src { color: #79c0ff; text-decoration: underline; text-underline-offset: 4px; }
-  .gf-src:hover { color: #f0f6fc; }
+  .gf-row a text { fill: #79c0ff; text-decoration: underline; }
+  .gf-row a:is(:hover, :focus-visible) text { fill: #f0f6fc; }
   .pm-tabs { position: absolute; left: 110px; top: 262px; display: flex; gap: 20px; opacity: 0; }
   .active .pm-tabs { animation: settle .6s .3s both; }
   .pm-tab { display: flex; align-items: center; gap: 16px; width: 560px; padding: 16px 22px; border: 2px solid #3d444d; border-radius: 14px; background: #0d1117d0; color: #9198a1; text-align: left; cursor: pointer; font: inherit; transition: border-color .3s, background .3s, color .3s, box-shadow .3s; }
@@ -12047,9 +12046,8 @@
         href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15",
       },
       key: "context-economics",
-      experimental: "model: router",
       notes:
-        "What: Five illustrative ways to cut the cost of a daily pull request summary, stepped with Space: run weekly; fetch data in a plain gh step; cap spend with AI-credit limits and optional central admission; fan work out to a sub-agent on a smaller model; and, experimental, model: router. AIC means AI credits; about 2,800 to 110 AIC a week is illustrative, not usage or billing data.\nWhy: Every run costs credits; frequency, input, limits and model each trade against freshness or quality.\nWhen: Walk through these in order before you tune prompts.",
+        "What: Five illustrative ways to cut the cost of a daily pull request summary, stepped with Space: run weekly; fetch data in a plain gh step; cap spend with AI-credit limits and optional central admission; fan work out to a sub-agent on a smaller model; and choose a model per run with model: router. AIC means AI credits; about 2,800 to 110 AIC a week is illustrative, not usage or billing data.\nWhy: Every run costs credits; frequency, input, limits and model each trade against freshness or quality.\nWhen: Walk through these in order before you tune prompts.",
       enter() {
         t0 = last = spawn = 0;
         pk = [];
@@ -13685,9 +13683,8 @@
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-doc-updater.md?plain=1#L40-L43",
         },
       },
-      experimental: "model: router",
       notes:
-        "What: Experimental. With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy, or choose a fixed level with router/economy, router/balanced or router/robust. Eligible workflows on GitHub Copilot inference that set no model already route this way; omit model and set model-routing: false to opt out. gh aw audit shows what it picked and why.",
+        "What: With model: router, a router reads each run's task before the agent starts, labels its kind, scope and difficulty, weighs the stakes (economy, balanced or robust) and picks the cheapest model and reasoning effort it judges good enough, using benchmarks shipped with the AWF firewall. Tasks, labels, picks and the week of runs in the animation are illustrative. The results panel is measured on gh-aw's own workflows: 127 routed workflows and 3,097 runs through 12 November 2026, each against its own two weeks before routing: AI credits per run 65 to 16, run success 87.6% to 88.5%, judged quality 83.9 to 83.6 out of 100.\nWhy: Pinning one strong model overpays for easy runs. That before-and-after comparison is not a controlled experiment, so read it as evidence, not a guaranteed saving.\nWhen: Try it on repeated, unattended workflows within your model policy, or choose a fixed level with router/economy, router/balanced or router/robust. Eligible workflows on GitHub Copilot inference that set no model already route this way; omit model and set model-routing: false to opt out. gh aw audit shows what it picked and why.",
       enter() {
         t0 = last = build = si = 0;
         run = null;
@@ -14203,9 +14200,8 @@
           href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-go-test-parallelizer.md?plain=1#L14-L17",
         },
       },
-      experimental: "model: router",
       notes:
-        "What: Experimental. With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The workflow starts on the router's first pick and tries a cheaper pick on back-to-back runs, which takes over once its record, weighed against its price, earns it. When the model in use fails, another pick (here the next cheapest) gets tried the same way and takes over once it keeps passing, so the workflow keeps saving without repeating the failure. The chart compares total cost with always using the router's first pick. Models, efforts, prices, simplified success rates, trial lengths and runs are illustrative.\nWhy: The router is right on average, but one workflow may succeed on a cheaper model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
+        "What: With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The workflow starts on the router's first pick and tries a cheaper pick on back-to-back runs, which takes over once its record, weighed against its price, earns it. When the model in use fails, another pick (here the next cheapest) gets tried the same way and takes over once it keeps passing, so the workflow keeps saving without repeating the failure. The chart compares total cost with always using the router's first pick. Models, efforts, prices, simplified success rates, trial lengths and runs are illustrative.\nWhy: The router is right on average, but one workflow may succeed on a cheaper model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
       enter(dir) {
         // forward: from the start, once the slide has slid in; back from the next slide: the outcome. Times use the deck's
         // slide clock, which tick also gets, so a tour parked and resumed keeps the story where it was
@@ -29845,23 +29841,19 @@
     resetIndex();
     const VW = 1800,
       VH = 600;
-    const ico = aw.icon;
-    const pill = (x, y, w, label, cls = "") => aw.pill({ x, y, w, label, cls });
     const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label });
     const dev = (id, x, y, w, label) => aw.developer({ id, x, y, w, label, cls: "mra-dev", clip: "gfClip" });
     const box = (id, x, y, icon, cap = []) => aw.box({ id, x, y, icon }) + cap.map((l, k) => `<text class="gf-cap" x="${x}" y="${y + 64 + k * 20}">${l}</text>`).join("");
     const chip = (cx, y, w, icon, label) => aw.chip({ cx, y, w, icon, label });
-    // measured: the eight most-reviewed modules, how often Go Fan reviewed each, and one merged Copilot pull request that closed a review (titles shortened)
+    // Verified review issues and the merged pull requests that closed them (titles shortened).
     const REAL = [
-      ["go-sdk", 22, "Fix silent pagination truncation in inspect", 339, 103],
-      ["x/tools", 15, "Migrate custom linters to the Cursor API", 524, 220],
-      ["go-gh", 11, "Enable the go-gh disk cache for API calls", 198, 12],
-      ["testify", 7, "assert.Contains(err.Error()) → ErrorContains", 703, 631],
-      ["lipgloss", 6, "Honor NO_COLOR across Lip Gloss v2 output", 205, 56],
-      ["gosec", 6, "Move tools.go to Go 1.24 tool directives", 19, 148],
-      ["bubbletea", 5, "Bump bubbletea v2.0.7 → v2.0.8", 10, 10],
-      ["huh", 4, "Treat ErrUserAborted as a graceful exit", 51, 1],
+      ["go-sdk", 51038, 51193, "Fix silent pagination truncation in inspect", 339, 103],
+      ["testify", 47248, 47252, "assert.Contains(err.Error()) → ErrorContains", 703, 631],
+      ["lipgloss", 42929, 42945, "Honor NO_COLOR across Lip Gloss v2 output", 205, 56],
+      ["bubbletea", 43153, 43171, "Bump bubbletea v2.0.7 → v2.0.8", 10, 10],
+      ["huh", 44690, 44698, "Treat ErrUserAborted as a graceful exit", 51, 1],
     ];
+    const repo = "https://github.com/github/gh-aw";
     // [edge id, path, color, label, lx, ly, anchor]; g = schedule, p = agents, b = maintainer
     const EDGES = [
       ["e0", "M100 170 H132", "g", [], 0, 0, "start"],
@@ -29900,10 +29892,10 @@
     );
     g += aw.edges(EDGES, { marker: c => MK[c][0] });
     g += box("nSched", 64, 170, "calendar", ["weekdays"]);
-    g += `<g id="nMod"><rect class="gf-card" x="136" y="82" width="344" height="478" rx="16"/><text class="gf-card-t" x="156" y="118">GO.MOD DEPS</text><text class="gf-card-t" x="458" y="118" text-anchor="end">REVIEWS</text>`;
-    REAL.forEach(([m, n], i) => {
+    g += `<g id="nMod"><rect class="gf-card" x="136" y="82" width="344" height="318" rx="16"/><text class="gf-card-t" x="156" y="118">GO.MOD DEPS</text><text class="gf-card-t" x="458" y="118" text-anchor="end">EVIDENCE</text>`;
+    REAL.forEach(([m, issue, pr], i) => {
       const y = 162 + i * 50;
-      g += `<g class="gf-row" id="gfRow${i}"><rect x="146" y="${y - 22}" width="324" height="44" rx="10"/><text x="166" y="${y + 7}">${m}</text><text class="gf-n" x="456" y="${y + 7}">${n}×</text></g>`;
+      g += `<g class="gf-row" id="gfRow${i}"><rect x="146" y="${y - 22}" width="324" height="44" rx="10"/><text x="166" y="${y + 7}">${m}</text><a href="${repo}/issues/${issue}" target="_blank" rel="noopener" aria-label="${m} review issue ${issue}"><text x="345" y="${y + 7}" text-decoration="underline">issue</text></a><a href="${repo}/pull/${pr}" target="_blank" rel="noopener" aria-label="${m} merged pull request ${pr}"><text x="430" y="${y + 7}" text-decoration="underline">PR</text></a></g>`;
     });
     g += `</g>`;
     g += agent("nFan", 590, 170, 190, "Go Fan");
@@ -29916,7 +29908,7 @@
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg gf-svg");
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
-    svg.setAttribute("role", "img");
+    svg.setAttribute("role", "group");
     svg.setAttribute(
       "aria-label",
       "Go Fan loop: every weekday an agent picks the next Go dependency, reads its README, releases and changelog, compares them with how the repository uses it, and files a review issue that Copilot turns into a merged pull request"
@@ -29924,18 +29916,9 @@
     svg.style.setProperty("--c", "#3fb950");
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id);
-    // measured on gh-aw: [go-fan] review issues and the merged pull requests that closed them, February to November 2026
-    const STATS = [
-      [121, "", "daily module reviews filed", "#79c0ff", "#79c0ff"],
-      [28, "", "Go modules studied", "#79c0ff", "#79c0ff"],
-      [43, "", "review pull requests merged, all by Copilot", "#79c0ff", "#79c0ff"],
-      [16372, "", "lines changed by those pull requests", "#79c0ff", "#79c0ff"],
-    ];
-    const nums = STATS.map(([, sfx]) => h("div", { class: "ct-num" }, "0" + sfx));
-    const stats = h("div", { class: "ct-stats" }, ...STATS.map(([, , lab, a, b], i) => h("div", { class: "ct-stat", style: `--a:${a};--b:${b}` }, nums[i], h("div", { class: "ct-lab" }, lab))));
     const pick = c => {
       const i = c % REAL.length,
-        [m, , title, add, del] = REAL[i];
+        [m, , , title, add, del] = REAL[i];
       svg.querySelectorAll(".gf-row.pick").forEach(r => r.classList.remove("pick"));
       $("gfRow" + i).classList.add("pick");
       $("gfShipM").textContent = m;
@@ -29947,10 +29930,9 @@
     const still = () => {
       svg.querySelectorAll(".fm-wire.hot").forEach(w => w.classList.remove("hot"));
       ["nSched", ...SEQ.map(s => s[1])].forEach(flow.light);
-      pick(4);
+      pick(2);
       $("gfShip").classList.add("on");
       svg.querySelector(".fm-dot").style.opacity = 0;
-      nums.forEach((n, i) => (n.textContent = STATS[i][0].toLocaleString("en-US") + STATS[i][1]));
     };
     const flow = aw.process({
       svg,
@@ -29965,10 +29947,6 @@
       colour: p => MK[p.classList[1]][1],
       pop: n => sfx.pop(n),
       still,
-      onFrame: e => {
-        const f = aw.ease(Math.min(1, Math.max(0, (e - 600) / 2200)));
-        nums.forEach((n, i) => (n.textContent = Math.round(STATS[i][0] * f).toLocaleString("en-US") + STATS[i][1]));
-      },
       onArrive: (k, nid, c) => {
         if (nid === "nMod") pick(c);
         if (nid === "nPR") $("gfShip").classList.add("on");
@@ -29995,10 +29973,9 @@
       },
       under: "improvers",
       notes:
-        "What: The loop is illustrative. Each weekday Go Fan reads go.mod, picks the next direct dependency it has not reviewed, studies the README, release notes and changelog, and compares them with how the code uses it: ignored APIs, deprecated calls, changed defaults. It files one review issue; maintainers assign good ones to Copilot. Measured from gh-aw history, February to November 2026: 121 review issues covering 28 modules; 43 merged Copilot pull requests closed them, changing 16,372 lines. Titles are shortened; earlier reviews were discussions and are not counted. Example: the lipgloss review ranked one recommendation High, honoring NO_COLOR and degrading colour depth through a colour-profile writer; Copilot's merged pull request 42945 shipped it across 17 files (+205 −56), linked in the caption.\nWhy: Dependabot bumps versions; Go Fan explains what changed and how to use it.\nWhen: Use it for dependencies you rely on heavily but rarely reread.",
+        "What: The loop is illustrative. Each weekday Go Fan reads go.mod, picks the next direct dependency it has not reviewed, studies the README, release notes and changelog, and compares them with how the code uses it. It files one review issue; maintainers assign actionable ones to Copilot. Each of the five examples links to the review issue and the merged pull request that closed it. Pull request titles are shortened.\nWhy: Dependabot bumps versions; Go Fan explains what changed and how to use it.\nWhen: Use it for dependencies you rely on heavily but rarely reread.",
       enter() {
         flow.reset();
-        nums.forEach((n, i) => (n.textContent = "0" + STATS[i][1]));
       },
       tick: flow.tick,
       el: h(
@@ -30006,13 +29983,7 @@
         { class: "slide gf" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Learn your libraries · keep up with every release"), h("h2", {}, letters("Go "), letters("Fan", "l-grad"))),
         svg,
-        stats,
-        h(
-          "div",
-          { class: "ct-src" },
-          "mined from gh-aw [go-fan] issues and the merged PRs that closed them · Feb–Nov 2026 · e.g. lipgloss review (High: honor NO_COLOR) → ",
-          h("a", { class: "gf-src", href: "https://github.com/github/gh-aw/pull/42945", target: "_blank", rel: "noopener" }, "PR #42945")
-        )
+        h("div", { class: "ct-src" }, "Five examples from gh-aw: each row links to the Go Fan review and the merged pull request that closed it.")
       ),
     });
   }
@@ -33841,6 +33812,23 @@
       summary: "governance, scale and central ops",
       bands: ["enterprise", "cao"],
       slides: ["github-agentic-workflows", "agentic-workflows", "security", "safe-outputs", "zero-secret-agents", "finale"],
+    },
+    executive: {
+      title: "Executive briefing",
+      summary: "platform fit, the Go Fan maintenance story, and scaling",
+      slides: [
+        "github-agentic-workflows",
+        "ci-cd-meets-continuous-ai",
+        "anatomy-of-a-workflow",
+        "reuse-your-ci",
+        "workflows-process-factory",
+        "stop-manually-translating-intent-into-code",
+        "daily-improvers",
+        "go-fan",
+        "infrastructure-as-code",
+        "safe-outputs",
+        "hyperscale-agentics",
+      ],
     },
   };
 

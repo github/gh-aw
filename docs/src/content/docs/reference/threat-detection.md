@@ -289,7 +289,11 @@ The custom prompt is appended to the default threat detection instructions, prov
 
 ## Custom Engine Configuration
 
-Override the main workflow engine for threat detection:
+Bundled detection uses the same engine as the main agent by default: Copilot, Claude, Codex, Pi, Gemini, Agy, or a compatible imported engine. Provider selection does not substitute a different detector. Use `safe-outputs.threat-detection.engine` to override that choice.
+
+Copilot, Claude, and Codex can replace a different main engine. Pi, Gemini, and Agy can currently detect only for the same main engine; requesting them as a cross-engine replacement is a compile-time error. Imported replacement engines must meet the requirements below. An unsupported selection fails compilation instead of silently falling back.
+
+This default changes on recompilation. To retain the old detector, explicitly select it in `safe-outputs.threat-detection.engine`. The legacy inline path (`features.gh-aw-detection: false`) retains its previous selection rules.
 
 When the resolved detection engine matches the main engine, detection inherits `engine.env`, `api-target`, and model aliases. Detection-specific environment values take precedence, including empty values.
 
@@ -333,7 +337,7 @@ safe-outputs:
 
 ### Pi with a BYOK Provider
 
-The bundled detector supports an explicit `engine: pi` selection. Pi uses the same provider resolution and AWF API proxy as the main agent, including custom endpoints. For example, this configuration uses OpenRouter credentials for both jobs:
+When the main engine is Pi, bundled detection also uses Pi. Pi uses the same provider resolution and AWF API proxy as the main agent, including custom endpoints. For example, this configuration uses OpenRouter credentials for both jobs:
 
 ```yaml wrap
 engine:
@@ -353,34 +357,35 @@ safe-outputs:
       model-catalog: false
 ```
 
-Replace `vendor/model` with the provider's model ID. `model-catalog: false` passes that ID through without catalog lookup. Detection inherits the main Pi model and environment; set `safe-outputs.threat-detection.model` to use a different model. If the main engine is not Pi, configure detection's provider environment explicitly. Copilot credentials are not required for this configuration.
+Replace `vendor/model` with the provider's model ID. `model-catalog: false` passes that ID through without catalog lookup. Detection inherits the main Pi model and environment; set `safe-outputs.threat-detection.model` to use a different model. Pi cannot currently be selected as a detector for a different main engine. Copilot credentials are not required for this configuration.
 
-Pi detection runs a fresh SDK session with the detector's prompt and reporting tool. Main-agent prompts, sessions, skills, and custom drivers are not reused. Automatic detector selection and the legacy inline path (`features.gh-aw-detection: false`) retain their existing behavior; select Pi explicitly on the bundled path.
+Pi detection runs a fresh SDK session with the detector's prompt and reporting tool. Main-agent prompts, sessions, skills, and custom drivers are not reused. Omit the detection engine override to inherit Pi automatically.
 
 ### Workflows Using a Custom Engine
 
-An imported engine can run bundled threat detection itself. Set `detection-engine` to the definition's own `id` and declare `behaviors.harness-script` and `behaviors.execution.command-name`. Without an opt-in or a declared replacement, custom engines fall back to `copilot` and need Copilot credentials.
+Bundled detection selects the imported main engine automatically. Its definition must declare `behaviors.harness-script`, `behaviors.execution.command-name`, and `behaviors.secret-strategy: universal-llm-consumer`, without direct-auth bindings. The definition must be imported so the compiler can capture its runtimes and setup prerequisites. Missing requirements fail compilation with guidance to choose a supported replacement or disable AI detection.
 
-Self-detection requires `behaviors.secret-strategy: universal-llm-consumer`; direct-auth engines must delegate detection. When the primary and detection engines differ, configure `safe-outputs.threat-detection.model` or set `engine.models.default` in the imported definition. Use a provider-qualified model such as `copilot/gpt-5.2` unless the definition supplies the provider prefix.
+Use a provider-qualified model such as `copilot/gpt-5.2` unless the definition supplies the provider prefix. The compiler also validates setup dependencies and rejects incomplete model selection. Existing imported replacement detectors remain supported when these requirements are satisfied.
 
-The harness receives its normal executable and arguments, reads the assessment from the file named by `GH_AW_PROMPT`, and records a verdict with `threat_detection_result` on `PATH`. The detection job installs the selected engine's prerequisites; it doesn't rerun the consuming workflow's `pre-agent-steps`. The legacy inline detector does not use this opt-in.
+The definition-level `detection-engine` field does not select or opt into bundled detection; it is retained only for the legacy inline path. The workflow-level `safe-outputs.threat-detection.engine` is the bundled path's only selection override.
 
-A positive `safe-outputs.threat-detection.max-turns` also caps AWF API proxy requests across retries. A lower detection-engine proxy limit still applies. When `max-turns` is omitted or zero, imported engines use a proxy ceiling of 50; built-in engines retain their normal proxy limit. The proxy does not count local tool calls.
+The harness receives its normal executable and arguments, reads the assessment from the file named by `GH_AW_PROMPT`, and records a verdict with `threat_detection_result` on `PATH`. The detection job installs the selected engine's prerequisites; it doesn't rerun the consuming workflow's `pre-agent-steps`. The legacy inline detector cannot run imported harnesses.
+
+A positive `safe-outputs.threat-detection.max-turns` also caps AWF API proxy requests across retries. A lower detection-engine proxy limit still applies. When `max-turns` is omitted or zero, Pi, Gemini, Agy, and imported engines use a proxy ceiling of 50; Copilot, Claude, and Codex retain their normal proxy limit. The proxy does not count local tool calls.
 
 > [!CAUTION]
 > The sandbox submits a candidate report. Only the host writes the final verdict, after a successful sandbox run and a separate eligibility check against the original staged evidence. This protects verdict publication; it does not restrict which tools the imported harness offers the model or establish that a structurally valid judgment is correct.
 
-Alternatively, a definition can delegate detection to `copilot`, `claude`, or `codex`:
+For an imported engine that cannot perform detection, configure the replacement in the consuming workflow:
 
 ```yaml wrap
-engine:
-  id: my-engine
-  detection-engine: claude
-  behaviors:
-    # ...
+safe-outputs:
+  create-issue:
+  threat-detection:
+    engine: claude
 ```
 
-An explicit `safe-outputs.threat-detection.engine` selects which engine to resolve. If that engine is replaced, the compiler warns with both IDs.
+See the [Bundled Detection Engine Specification](/gh-aw/specs/bundled-detection-engine-specification/) for the support contract and requirements for adding engines.
 
 ## Custom Detection Steps
 

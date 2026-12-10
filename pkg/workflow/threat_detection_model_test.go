@@ -108,11 +108,12 @@ func TestCompiledDetectionModelOverrides(t *testing.T) {
 
 func TestCompiledDetectionAutoAndCatalogDisabledEnv(t *testing.T) {
 	cases := []struct {
-		name           string
-		frontmatter    string
-		compilerModel  string
-		wantContains   []string
-		wantNotContain []string
+		name                string
+		frontmatter         string
+		compilerModel       string
+		wantContains        []string
+		wantBundledContains []string
+		wantNotContain      []string
 	}{
 		{
 			name:           "explicit-auto",
@@ -167,9 +168,10 @@ safe-outputs:
 			wantNotContain: []string{"GH_AW_LLM_PROVIDER: openai", "GH_AW_CODEX_OIDC_AUTH: azure"},
 		},
 		{
-			name:         "implicit-detector-keeps-catalog-opt-out",
-			frontmatter:  "engine:\n  id: claude\n  model-provider: github\n  model-catalog: false\nsafe-outputs:\n  create-issue:\n  threat-detection:\n    model: auto",
-			wantContains: []string{"GH_AW_MODEL_CATALOG: false", "COPILOT_MODEL: auto\n"},
+			name:                "implicit-detector-keeps-catalog-opt-out",
+			frontmatter:         "engine:\n  id: claude\n  model-provider: github\n  model-catalog: false\nsafe-outputs:\n  create-issue:\n  threat-detection:\n    model: auto",
+			wantContains:        []string{"GH_AW_MODEL_CATALOG: false", "COPILOT_MODEL: auto\n"},
+			wantBundledContains: []string{"GH_AW_MODEL_CATALOG: false", "ANTHROPIC_MODEL: auto\n"},
 		},
 		{
 			name:           "empty-detector-expression-uses-lightweight-fallback",
@@ -191,7 +193,11 @@ safe-outputs:
 				source := fmt.Sprintf("---\non: workflow_dispatch\n%s\nfeatures:\n  gh-aw-detection: %t\n---\nReport a finding.\n", tc.frontmatter, external)
 				lock := compileWorkflowAndReadLock(t, source)
 				detection := extractJobSection(lock, "detection")
-				for _, want := range tc.wantContains {
+				wants := tc.wantContains
+				if external && tc.wantBundledContains != nil {
+					wants = tc.wantBundledContains
+				}
+				for _, want := range wants {
 					require.Contains(t, detection, want)
 				}
 				for _, forbidden := range tc.wantNotContain {

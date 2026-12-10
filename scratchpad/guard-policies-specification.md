@@ -589,9 +589,12 @@ the removed `repos` field fails configuration parsing and
 guard-policy validation. `pkg/workflow/tools_validation_test.go` covers both paths.
 The package and published `mcp-gateway-config.schema.json` copies differ:
 the published copy has custom server schemas, while the package copy has
-server `required` and delegation-controller fields. Their stdio and HTTP
-`guard-policies` properties and `writeSinkGuardPolicyConfig` definitions match.
-Reconcile the remaining schema differences separately.
+server `required` and `delegationControllers` fields that the published copy
+does not. Conversely, the published copy includes `customSchemas` and
+`customServerConfig`, which the package copy does not. These differences are
+not evidence of equivalent validation; reconcile them only after checking the
+gateway's supported configuration. Their stdio and HTTP `guard-policies`
+properties and `writeSinkGuardPolicyConfig` definitions match.
 
 ### Safe-Outputs Guard Policy Derivation
 

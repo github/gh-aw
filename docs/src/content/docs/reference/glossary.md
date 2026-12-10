@@ -1030,11 +1030,11 @@ models:
 
 ### Model Routing
 
-An experimental feature that chooses a model and reasoning effort for the main agent on each run. Set `model: router` to let the task determine the level. Choose `router/economy`, `router/balanced`, or `router/robust` for a fixed level, or use `model-routing: false` to disable implicit routing without pinning a model. See [Model Routing](/gh-aw/reference/model-routing/).
+A feature that chooses a model and reasoning effort for the main agent on each run. Set `model: router` to let the task determine the level. Choose `router/economy`, `router/balanced`, or `router/robust` for a fixed level, or use `model-routing: false` to disable implicit routing without pinning a model. See [Model Routing](/gh-aw/reference/model-routing/).
 
-### Adaptive Routing (`model-routing.learning`)
+### Adaptive Routing (`model-routing.adaptive`)
 
-Set `learning: observe` under `model-routing` to record the selected model and reasoning effort, the outcome, and the cost of each eligible run on a dedicated `memory/adaptive-routing/<workflow>` branch (without requiring `tools.repo-memory`). Observation does not change the router's pick. A run that did not route or whose agent made no request is recorded as `no_agent` and does not count as a success or failure. Inspect results with `gh aw routing status`. See [Adaptive Routing](/gh-aw/reference/adaptive-routing/).
+Set `adaptive: true` under `model-routing` to record each eligible run's model, reasoning effort, outcome, and cost on `memory/adaptive-routing/<workflow>`. The router uses that history to keep a reliable model, test alternatives, and switch when supported by the evidence. A run that did not route or whose agent made no request is recorded as `no_agent` and does not count as a success or failure. Inspect results with `gh aw routing status`. See [Adaptive Routing](/gh-aw/reference/adaptive-routing/).
 
 ### Default AI Credits Pricing (`models.default-ai-credits-pricing`)
 

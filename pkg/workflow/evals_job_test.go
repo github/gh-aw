@@ -41,7 +41,7 @@ func TestBuildEvalsJobNeedsWithoutDetection(t *testing.T) {
 
 func TestBuildEvalsJobForRoutingJudgeOnly(t *testing.T) {
 	compiler := NewCompiler()
-	data := &WorkflowData{WorkflowID: "example", RoutingLearningMode: routingLearningObserve}
+	data := &WorkflowData{WorkflowID: "example", AdaptiveRouting: true}
 	job, err := compiler.buildEvalsJob(data)
 	require.NoError(t, err)
 	require.NotNil(t, job)

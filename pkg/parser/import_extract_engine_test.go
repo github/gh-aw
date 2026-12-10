@@ -9,9 +9,8 @@ func TestExtractDetectionPrerequisitesRejectsConflictingDuplicateIDs(t *testing.
 	frontmatter := func(version string) map[string]any {
 		return map[string]any{
 			"engine": map[string]any{
-				"id":               "agent",
-				"detection-engine": "agent",
-				"behaviors":        map[string]any{},
+				"id":        "agent",
+				"behaviors": map[string]any{},
 			},
 			"runtimes": map[string]any{
 				"python": map[string]any{"version": version},

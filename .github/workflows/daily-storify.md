@@ -16,7 +16,7 @@ permissions:
 tracker-id: daily-storify
 model: router/economy
 model-routing:
-  learning: observe
+  adaptive: true
 engine:
   id: codex
   model-provider: github

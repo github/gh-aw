@@ -106,6 +106,8 @@ runner:
   topology: arc-dind
 safe-outputs:
   noop:
+  threat-detection:
+    engine: copilot
 ---
 Assess the changes.
 `, engine)
