@@ -4105,16 +4105,17 @@ describe("sendJobConclusionSpan", () => {
     expect(truncatedAfter).not.toHaveProperty("gh-aw.model_routing.observation.skip_reason");
   });
 
-  it("attaches gh-aw.model_routing.learning.* exclusively to the agent conclusion span and not the dedicated agent span", async () => {
+  it("attaches only the adaptive routing attributes to the agent conclusion span", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
     vi.stubGlobal("fetch", mockFetch);
+    const savedCustomAttrs = process.env.GH_AW_OTLP_ATTRIBUTES;
+    process.env.GH_AW_OTLP_ATTRIBUTES = JSON.stringify({ "gh-aw.model_routing.adaptive.role": "custom", "test.custom_label": "kept" });
     process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([{ url: "https://traces.example.com" }]);
     process.env.INPUT_JOB_NAME = "agent";
     process.env.GITHUB_RUN_ID = "44156334376";
     process.env.GITHUB_RUN_ATTEMPT = "1";
-    process.env.GH_AW_ROUTING_LEARNING_MODE = "live";
-    process.env.GH_AW_ROUTING_LEARNING_EXPLORE_REASON = "clear";
-    const tmpDir = nodeFs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-learning-otel-"));
+    process.env.GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON = "clear";
+    const tmpDir = nodeFs.mkdtempSync(path.join(os.tmpdir(), "gh-aw-adaptive-otel-"));
     process.env.GH_AW_TMP_DIR = tmpDir;
     const proxyDir = path.join(tmpDir, "sandbox/firewall/logs/api-proxy-logs");
     originalMkdirSync(proxyDir, { recursive: true });
@@ -4160,11 +4161,15 @@ describe("sendJobConclusionSpan", () => {
     });
     try {
       await sendJobConclusionSpan("gh-aw.agent.conclusion", { startMs });
+      process.env.INPUT_JOB_NAME = "conclusion";
+      await sendJobConclusionSpan("gh-aw.conclusion.conclusion", { startMs });
     } finally {
       statSpy.mockRestore();
       readSpy.mockRestore();
-      delete process.env.GH_AW_ROUTING_LEARNING_MODE;
-      delete process.env.GH_AW_ROUTING_LEARNING_EXPLORE_REASON;
+      process.env.INPUT_JOB_NAME = "agent";
+      delete process.env.GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON;
+      if (savedCustomAttrs === undefined) delete process.env.GH_AW_OTLP_ATTRIBUTES;
+      else process.env.GH_AW_OTLP_ATTRIBUTES = savedCustomAttrs;
       nodeFs.rmSync(tmpDir, { recursive: true, force: true });
     }
 
@@ -4174,19 +4179,25 @@ describe("sendJobConclusionSpan", () => {
     });
     const agentSpan = spans.find(span => span.name === "gh-aw.agent.agent");
     const conclusionSpan = spans.find(span => span.name === "gh-aw.agent.conclusion");
-    expect(spans.map(span => span.name)).toEqual(["gh-aw.agent.agent", "gh-aw.agent.conclusion"]);
+    const downstreamSpan = spans.find(span => span.name === "gh-aw.conclusion.conclusion");
+    expect(spans.map(span => span.name)).toEqual(["gh-aw.agent.agent", "gh-aw.agent.conclusion", "gh-aw.conclusion.conclusion"]);
     const toMap = span => Object.fromEntries(span.attributes.map(a => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.doubleValue ?? a.value.boolValue]));
     const agentAttrs = toMap(agentSpan);
     const conclusionAttrs = toMap(conclusionSpan);
 
     expect(conclusionAttrs["gh-aw.model_routing.selection_source"]).toBe("fallback");
     expect(conclusionAttrs["gh-aw.model_routing.fallback_reason"]).toBe("no_route");
-    expect(conclusionAttrs["gh-aw.model_routing.learning.mode"]).toBe("live");
-    expect(conclusionAttrs["gh-aw.model_routing.learning.role"]).toBe("test");
-    expect(conclusionAttrs["gh-aw.model_routing.learning.reason"]).toBe("challenger_hopeful_clears_need");
-    expect(conclusionAttrs["gh-aw.model_routing.learning.selection_differs"]).toBe(true);
-    expect(conclusionAttrs["gh-aw.model_routing.learning.explore_reason"]).toBe("clear");
-    expect(Object.keys(agentAttrs).some(k => k.startsWith("gh-aw.model_routing.learning."))).toBe(false);
+    const adaptiveAttrs = attrs => Object.fromEntries(Object.entries(attrs).filter(([key]) => /^gh-aw\.model_routing\.(learning|adaptive)\./.test(key)));
+    expect(adaptiveAttrs(conclusionAttrs)).toEqual({
+      "gh-aw.model_routing.adaptive.role": "test",
+      "gh-aw.model_routing.adaptive.reason": "challenger_hopeful_clears_need",
+      "gh-aw.model_routing.adaptive.selection_differs": true,
+      "gh-aw.model_routing.adaptive.explore_reason": "clear",
+    });
+    expect(adaptiveAttrs(agentAttrs)).toEqual({});
+    expect(adaptiveAttrs(toMap(downstreamSpan))).toEqual({});
+    expect(conclusionSpan.attributes.filter(attr => attr.key === "gh-aw.model_routing.adaptive.role")).toHaveLength(1);
+    expect(conclusionAttrs["test.custom_label"]).toBe("kept");
     expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.selection_source");
     expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.fallback_reason");
 

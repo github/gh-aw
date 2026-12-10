@@ -162,11 +162,10 @@ model AttributeNames {
   ghAwModelRoutingDeviatedRequests: "gh-aw.model_routing.deviated_requests";
   ghAwModelRoutingFailureCode: "gh-aw.model_routing.failure_code";
   ghAwModelRoutingFallbackReason: "gh-aw.model_routing.fallback_reason";
-  ghAwModelRoutingLearningExploreReason: "gh-aw.model_routing.learning.explore_reason";
-  ghAwModelRoutingLearningMode: "gh-aw.model_routing.learning.mode";
-  ghAwModelRoutingLearningReason: "gh-aw.model_routing.learning.reason";
-  ghAwModelRoutingLearningRole: "gh-aw.model_routing.learning.role";
-  ghAwModelRoutingLearningSelectionDiffers: "gh-aw.model_routing.learning.selection_differs";
+  ghAwModelRoutingAdaptiveExploreReason: "gh-aw.model_routing.adaptive.explore_reason";
+  ghAwModelRoutingAdaptiveReason: "gh-aw.model_routing.adaptive.reason";
+  ghAwModelRoutingAdaptiveRole: "gh-aw.model_routing.adaptive.role";
+  ghAwModelRoutingAdaptiveSelectionDiffers: "gh-aw.model_routing.adaptive.selection_differs";
   ghAwModelRoutingMode: "gh-aw.model_routing.mode";
   ghAwModelRoutingObjective: "gh-aw.model_routing.objective";
   ghAwModelRoutingObservationOutcome: "gh-aw.model_routing.observation.outcome";

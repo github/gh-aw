@@ -112,13 +112,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if fc.Jobs != nil {
 		result["jobs"] = fc.Jobs
 	}
-	if fc.SafeOutputs != nil {
-		// Convert SafeOutputsConfig to map - would need a ToMap method
-		result["safe-outputs"] = fc.SafeOutputs
-	}
-	if len(fc.Enclaves) > 0 {
-		result["enclaves"] = fc.Enclaves
-	}
 
 	// Event and trigger configuration
 	if fc.On != nil {
@@ -137,7 +130,7 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 		result["if"] = fc.If
 	}
 
-	// Network and sandbox
+	// Network
 	if fc.Network != nil {
 		// Convert NetworkPermissions to map format
 		// If allowed list is just ["defaults"], convert to string format "defaults"
@@ -168,9 +161,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 				result["network"] = networkMap
 			}
 		}
-	}
-	if fc.Sandbox != nil {
-		result["sandbox"] = fc.Sandbox
 	}
 
 	// Features and environment

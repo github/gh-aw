@@ -395,9 +395,7 @@ type FrontmatterConfig struct {
 	RuntimesTyped    *RuntimesConfig    `json:"-"`                  // New typed field (not in JSON to avoid conflict)
 	Runtimes         map[string]any     `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
 	Jobs             map[string]any     `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
-	SafeOutputs      *SafeOutputsConfig `json:"safe-outputs,omitempty"`
-	Enclaves         EnclavesConfig     `json:"enclaves,omitempty"`
-	PermissionsTyped *PermissionsConfig `json:"-"` // New typed field (not in JSON to avoid conflict)
+	PermissionsTyped *PermissionsConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
 
 	// Event and trigger configuration
 	On          map[string]any `json:"on,omitempty"`          // Complex trigger config with many variants (too dynamic to type)
@@ -407,10 +405,8 @@ type FrontmatterConfig struct {
 	Concurrency map[string]any `json:"concurrency,omitempty"`
 	If          string         `json:"if,omitempty"`
 
-	// Network and sandbox configuration
+	// Network configuration
 	Network *NetworkPermissions `json:"network,omitempty"`
-	Sandbox *SandboxConfig      `json:"sandbox,omitempty"`
-	Runner  *RunnerConfig       `json:"runner,omitempty"`
 
 	// Feature flags and other settings
 	Features map[string]any    `json:"features,omitempty"` // Dynamic feature flags
