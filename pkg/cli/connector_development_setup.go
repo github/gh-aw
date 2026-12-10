@@ -142,8 +142,13 @@ func writeConnectorCredentialGuidance(text *strings.Builder, registration workfl
 			text.WriteString("  Local read tests cannot acquire GitHub Actions identity; a token environment fallback is not accepted.\n")
 		case "Azure OIDC":
 			azure := registration.AzureOIDC[row.Credential]
-			fmt.Fprintf(text, "  Entra tenant: %s; application client: %s; scope: %s.\n", connectorConsoleText(azure.TenantID), row.Reference, connectorConsoleText(azure.Scope)) //nolint:fprintferrorunchecked // strings.Builder cannot fail.
-			text.WriteString("  Configure GitHub Actions federation and grant the Entra application only the access required for this phase.\n")
+			if azure.AgentID != "" {
+				fmt.Fprintf(text, "  Entra tenant: %s; agent identity blueprint: %s; agent identity: %s; scope: %s.\n", connectorConsoleText(azure.TenantID), row.Reference, connectorConsoleText(azure.AgentID), connectorConsoleText(azure.Scope)) //nolint:fprintferrorunchecked // strings.Builder cannot fail.
+				text.WriteString("  Configure GitHub Actions federation on the blueprint only. Grant resource access (Azure RBAC, API permissions) to the agent identity, not the blueprint.\n")
+			} else {
+				fmt.Fprintf(text, "  Entra tenant: %s; application client: %s; scope: %s.\n", connectorConsoleText(azure.TenantID), row.Reference, connectorConsoleText(azure.Scope)) //nolint:fprintferrorunchecked // strings.Builder cannot fail.
+				text.WriteString("  Configure GitHub Actions federation and grant the Entra application only the access required for this phase.\n")
+			}
 			text.WriteString("  Token exchange requires id-token: write on the selected job and runs outside the agent. No static token secret provisions this route.\n")
 		}
 	}
