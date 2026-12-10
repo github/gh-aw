@@ -3743,7 +3743,7 @@
   .ar-card { position: absolute; width: 440px; height: 100px; box-sizing: border-box; padding: 14px 14px 0 34px; border: 2px solid #3d444d; border-radius: 16px; background: #161b22;
     transition: transform 1.2s cubic-bezier(.5,0,.2,1), opacity .6s, border-color .5s, box-shadow .6s; }
   .ar-card.pre { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.25); }
-  .ar-card.champion { border-color: #e3b341; box-shadow: 0 0 44px -14px #e3b341; }
+  .ar-card.current { border-color: #e3b341; box-shadow: 0 0 44px -14px #e3b341; }
   .ar-card.go { border-color: #f0f6fc; }
   /* the pick's rank sits where its wire meets the card */
   .ar-rank { position: absolute; left: -17px; top: 33px; width: 32px; height: 32px; box-sizing: border-box; display: grid; place-items: center; border: 2px solid #ab7df8; border-radius: 50%;
@@ -3758,11 +3758,11 @@
   .ar-pct small { margin-left: 8px; font: 600 16px/32px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: #e6edf3; }
   .ar-card.unknown .ar-pct b { font-size: 18px; letter-spacing: .08em; text-transform: uppercase; }
   .ar-card.unknown .ar-pct small { display: none; }
-  /* role pills slide between the cards when a role changes hands; solid outlines, since dashed ones break up on the rounded ends */
+  /* role pills slide between the cards when the model in use or the one being tried changes; solid outlines, since dashed ones break up on the rounded ends */
   .ar-pill { position: absolute; right: 1164px; top: 0; padding: 9px 12px; border: 2px solid #e3b341; border-radius: 99px; font: 700 16px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase;
     transition: transform 1s cubic-bezier(.6,0,.2,1), opacity .4s; }
-  .ar-pill.champ { background: #e3b341; color: #0d1117; }
-  .ar-pill.chall { background: #0d1117; color: #e3b341; }
+  .ar-pill.use { background: #e3b341; color: #0d1117; }
+  .ar-pill.try { background: #0d1117; color: #e3b341; }
   .ar-pill.off { opacity: 0; }
   /* one column per run, in the lane of the model that served it: running, judged, then passed (blue, check) or failed (orange, cross) */
   .ar-lane { position: absolute; height: 76px; border: 1px solid #ffffff1f; border-radius: 16px; background: #ffffff08; transition: opacity .6s .3s; }
@@ -3785,7 +3785,7 @@
   .ar-fly { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; opacity: 0; }
   .ar-fly.ok { opacity: 1; background: #79c0ff; box-shadow: 0 0 16px 3px #4493f8; }
   .ar-fly.bad { opacity: 1; background: #ffa657; box-shadow: 0 0 16px 3px #db6d28; }
-  /* the running count of failed runs against keeping the router's first pick for every run; it appears once the picks are in */
+  /* the running total cost against keeping the router's first pick for every run; it appears once the picks are in */
   .ar-chart { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: visible; transition: opacity .8s; }
   .ar-chart.pre { opacity: 0; }
   .ar-axis { fill: none; stroke: #c9d1d9; stroke-width: 2; }
@@ -3809,6 +3809,7 @@
   .ar-delta.on { opacity: 1; }
   .ar-delta path { fill: none; stroke: #e3b341; stroke-width: 3; stroke-linejoin: round; }
   .ar-delta text { font: 700 48px var(--mono); fill: #e3b341; dominant-baseline: central; }
+  .ar-delta text.u { font: 700 18px var(--mono); letter-spacing: .14em; }
   /* reduced motion keeps the run-by-run story but drops the movement: picks and tiles fade in place, wires fade instead of drawing, pills jump */
   @media (prefers-reduced-motion: reduce) {
     .ar-tile, .ar-tile svg, .ar-card { transform: none !important; }
@@ -13790,22 +13791,20 @@
   }
 
   // Adaptive routing: the router hands a workflow its top three models, then each run, one column each, goes to one of them.
-  // Every run is judged and updates that model's success rate. The workflow starts on the router's first pick and trials a
-  // cheaper one; when its model starts failing now and then, a stronger pick gets trials and takes over. Below, the running
-  // count of failed runs against always using the router's first pick. All illustrative.
+  // Every run is judged and updates that model's success rate. The workflow starts on the router's first pick, tries the
+  // cheapest back to back and switches once it keeps passing; when that model fails, it tries the next cheapest, which
+  // takes over the same way. Below, the running total cost against always using the router's first pick. All illustrative.
   {
     resetIndex();
-    // the router's top three for this workflow, in its order; static routing always uses the first
+    // the router's top three for this workflow, in its order; static routing always uses the first. cost is per run, in $
     const MODELS = [
-      { key: "T", name: "Terra 6.1", effort: "medium", price: "$$", pitch: 1 },
-      { key: "S", name: "Sol 6.1", effort: "medium", price: "$$$", pitch: 0 },
-      { key: "H", name: "Haiku 5.5", effort: "high", price: "$", pitch: 2 },
+      { key: "S", name: "Sol 6.1", effort: "medium", cost: 3, pitch: 0 },
+      { key: "T", name: "Terra 6.1", effort: "medium", cost: 2, pitch: 1 },
+      { key: "H", name: "Haiku 5.5", effort: "high", cost: 1, pitch: 2 },
     ];
     // one letter per run: the key of the model that served it, lowercase when the run failed
-    const RUNS = "ThTtSTStSSSS";
-    // what static routing would have done: Terra on every run, failing every other run once it starts to
-    const STATIC = "TTTtTtTtTtTt";
-    // the router hands out its picks one at a time; then the first pick takes the champion's role and the chart appears
+    const RUNS = "SHHHHHhTTTTT";
+    // the router hands out its picks one at a time; then the first pick goes into use and the chart appears
     const EMIT = [1200, 2300, 3400],
       SETTLE = 4800;
     // slow on purpose: each run is routed, judged, gets its verdict, sends it to its model's card, then the success rate updates
@@ -13819,7 +13818,7 @@
       SEG = 600,
       HOLD = 7000;
     // extra beats after the runs where something changes
-    const PAUSE = { 0: 1600, 1: 1800, 3: 1800, 7: 2800 };
+    const PAUSE = { 0: 1600, 2: 2000, 6: 3000, 8: 2400 };
     const START = [];
     for (let i = 0, t = INTRO; i < RUNS.length; i++) {
       START.push(t);
@@ -13829,29 +13828,28 @@
       after = i => START[i] + P_LEARN + 700,
       END = START[RUNS.length - 1] + P_LEARN + 900,
       LOOP = END + HOLD;
-    // [from, champion, challenger]
+    // [from, model in use, model being tried]: a cheaper pick is tried on back-to-back runs and takes over once it keeps passing
     const ROLES = [
       [0, "", ""],
-      [SETTLE, "T", ""],
-      [before(1), "T", "H"],
-      [after(1), "T", ""],
-      [before(4), "T", "S"],
-      [after(7), "S", ""],
+      [SETTLE, "S", ""],
+      [before(1), "S", "H"],
+      [after(2), "H", ""],
+      [after(6), "H", "T"],
+      [after(8), "T", ""],
     ];
     const CAPTIONS = [
       [0, "The router picks its top three models for this workflow."],
       [SETTLE, "Each workflow learns its cheapest reliable model from its own runs."],
       [START[0] - 600, "Every run is judged and updates that model's success rate."],
-      [before(1), "The cheapest pick, Haiku, gets a trial."],
-      [after(1), "Haiku fails, so Terra keeps the job."],
-      [START[3] - 600, "Then Terra starts failing now and then."],
-      [before(4), "So Sol gets trials, even though it costs more."],
-      [after(7), "Sol keeps passing, so it takes over."],
+      [before(1), "First, it tries the cheapest pick, Haiku."],
+      [after(2), "Haiku keeps passing, so it takes over."],
+      [after(6), "Then Haiku fails, so it tries the next cheapest, Terra."],
+      [after(8), "Terra keeps passing, so it takes over."],
       [END, "The cheapest model that still works, chosen run by run."],
     ];
-    // Space and Backspace jump between these beats, each landing just before its change plays: the takeover and the final
+    // Space and Backspace jump between these beats, each landing just before its change plays: both takeovers and the final
     // comparison included, so stepping never leaves the slide before the outcome
-    const BEATS = [0, START[0] - 600, before(1), START[3] - 600, before(4), after(7) - 1000, END - 600];
+    const BEATS = [0, START[0] - 600, before(1), after(2) - 1000, START[6] - 600, after(8) - 1000, END - 600];
 
     // stage geometry: the router (y is its centre), the pick cards and below them the rest of the router's ranking on the left,
     // one lane column per run with the time arrow above, the chart below
@@ -13868,7 +13866,7 @@
       CW = 62,
       BASE = 985,
       CH = 170,
-      VMAX = 6,
+      VMAX = 40,
       XB = X0 + CW * COLS + 38;
     const colX = i => X0 + CW * i + CW / 2,
       y = v => BASE - (v / VMAX) * CH,
@@ -13887,10 +13885,10 @@
       if (t < P_VERDICT) return "judge";
       return failed(RUNS[i]) ? "bad" : "ok";
     };
-    // the running count of failed runs after each run, [adaptive, static]
-    let lostA = 0,
-      lostS = 0;
-    const TOTALS = [...RUNS].map((run, i) => [(lostA += failed(run) ? 1 : 0), (lostS += failed(STATIC[i]) ? 1 : 0)]);
+    // the running total cost after each run, [adaptive, static]; a failed run costs as much as a passing one
+    let costA = 0,
+      costS = 0;
+    const TOTALS = [...RUNS].map(run => [(costA += MODELS[laneOf(run)].cost), (costS += MODELS[0].cost)]);
     const [lastA, lastS] = TOTALS[COLS - 1];
     // a model's success rate on this workflow at time e: its passing runs out of its judged runs so far, or null while untried.
     // The real selector smooths this with an optimistic prior; the plain rate keeps a failure visibly lowering the bar.
@@ -13952,15 +13950,15 @@
         h("i", { class: "ar-rank" }, `${m + 1}`),
         h("b", {}, model.name),
         h("small", {}, model.effort),
-        h("em", {}, model.price),
+        h("em", {}, "$".repeat(model.cost)),
         h("div", { class: "ar-meter" }, fill),
         h("span", { class: "ar-pct" }, rate, h("small", {}, "success"))
       );
       return { el, fill, rate };
     });
     const pills = [
-      ["champ", "Champion"],
-      ["chall", "Challenger"],
+      ["use", "In use"],
+      ["try", "Trying"],
     ].map(([cls, text]) => ({ el: h("div", { class: `ar-pill ${cls} off` }, text) }));
     // moves a role pill to a model's card, or hides it; a hidden pill reappears in place instead of sliding from its old card
     const place = (p, letter) => {
@@ -13983,7 +13981,7 @@
     const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     chart.setAttribute("class", "ar-chart pre");
     chart.setAttribute("viewBox", "0 0 1920 1080");
-    const ticks = [0, 2, 4, 6].map(v => `<path class="ar-axis" d="M${X0 - 24} ${y(v)}h10"/><text class="ar-tick" x="${X0 - 32}" y="${y(v)}">${v}</text>`).join("");
+    const ticks = [0, 10, 20, 30, 40].map(v => `<path class="ar-axis" d="M${X0 - 24} ${y(v)}h10"/><text class="ar-tick" x="${X0 - 32}" y="${y(v)}">$${v}</text>`).join("");
     // the time arrow over the lanes, after its label (mono, so the label's width is known)
     const TIME_Y = ROW[0] - 14,
       T0 = X0 - 14,
@@ -13993,12 +13991,13 @@
       KY = y(VMAX) + 10;
     chart.innerHTML =
       `<g class="ar-time"><text x="${T0}" y="${TIME_Y}">RUNS OVER TIME</text><path d="M${T0 + 190} ${TIME_Y}H${T1}M${T1 - 10} ${TIME_Y - 6}L${T1} ${TIME_Y}L${T1 - 10} ${TIME_Y + 6}"/></g>` +
-      `<path class="ar-axis" d="M${X0 - 14} ${y(VMAX)}V${BASE}H${X0 + CW * COLS}"/>${ticks}<text class="ar-ytitle" x="${X0 - 14}" y="${y(VMAX) - 24}">FAILED RUNS</text>` +
+      `<path class="ar-axis" d="M${X0 - 14} ${y(VMAX)}V${BASE}H${X0 + CW * COLS}"/>${ticks}<text class="ar-ytitle" x="${X0 - 14}" y="${y(VMAX) - 24}">TOTAL COST</text>` +
       `<g class="ar-key"><path class="a" d="M${KX} ${KY}h48"/><text x="${KX + 62}" y="${KY}">Adaptive routing</text>` +
       `<path class="s" d="M${KX} ${KY + 32}h48"/><text x="${KX + 62}" y="${KY + 32}">Static routing, always ${MODELS[0].name}</text></g>` +
       `<text class="ar-runs" x="${X0 + CW * COLS}" y="${BASE + 36}">RUNS →</text><path class="ar-ls"/><path class="ar-la"/>` +
       `<g class="ar-ends"><circle class="s" r="6"/><circle class="a" r="8"/><text class="s"/><text class="a"/></g>` +
-      `<g class="ar-delta"><path d="M${XB} ${y(lastS)}h12V${y(lastA)}h-12"/><text x="${XB + 28}" y="${(y(lastA) + y(lastS)) / 2}">−${Math.round((1 - lastA / lastS) * 100)}%</text></g>`;
+      `<g class="ar-delta"><path d="M${XB} ${y(lastS)}h12V${y(lastA)}h-12"/><text x="${XB + 28}" y="${(y(lastA) + y(lastS)) / 2 - 8}">−${Math.round((1 - lastA / lastS) * 100)}%</text>` +
+      `<text class="u" x="${XB + 30}" y="${(y(lastA) + y(lastS)) / 2 + 30}">COST</text></g>`;
     const lineS = chart.querySelector(".ar-ls"),
       lineA = chart.querySelector(".ar-la"),
       ends = chart.querySelector(".ar-ends"),
@@ -14070,7 +14069,7 @@
         dot.setAttribute("cy", vy.toFixed(1));
         val.setAttribute("x", (x + 16).toFixed(1));
         val.setAttribute("y", ((close ? mid + (up ? -14 : 14) : vy) + 8).toFixed(1));
-        val.textContent = total;
+        val.textContent = `$${total}`;
       });
     };
     // the whole slide at e ms into the story; quiet skips the sounds (jumps between beats)
@@ -14097,11 +14096,11 @@
       const roles = latest(ROLES, e);
       if (roles !== shown.roles) {
         const was = shown.roles,
-          [, champion, challenger] = roles;
+          [, inUse, trying] = roles;
         shown.roles = roles;
-        [champion, challenger].forEach((key, k) => place(pills[k], key));
-        cards.forEach((c, m) => c.el.classList.toggle("champion", MODELS[m].key === champion));
-        if (!quiet && was && was[1] && champion !== was[1]) sfx.review();
+        [inUse, trying].forEach((key, k) => place(pills[k], key));
+        cards.forEach((c, m) => c.el.classList.toggle("current", MODELS[m].key === inUse));
+        if (!quiet && was && was[1] && inUse !== was[1]) sfx.review();
       }
       // each run: the router lights the wire to the model it routes to, the run's tile is judged, then the result travels to that card
       let hot = EMIT.findIndex(t => e >= t && e < t + 900),
@@ -14206,7 +14205,7 @@
       },
       experimental: "model: router",
       notes:
-        "What: Experimental. With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The router's first pick serves first; a cheaper rival gets a trial on at most every other run and takes over only if its success rate, weighed against its price, earns it. When the model doing the work starts failing now and then, a stronger pick becomes worth trials and takes over once it keeps passing, while static routing would keep the first pick and its failures. Models, efforts, prices, simplified success rates, trial counts and runs are illustrative.\nWhy: The router is right on average, but one workflow may run cheaper, or only succeed, on another model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
+        "What: Experimental. With learning: true under model-routing, the router's top three picks for a workflow compete on its own runs; the faded box stands for the rest of its ranking, which never gets a run. Time runs left to right, one column per run of the workflow. Every run is judged and updates that model's success rate on this workflow. The workflow starts on the router's first pick and tries a cheaper pick on back-to-back runs, which takes over once its record, weighed against its price, earns it. When the model in use fails, another pick (here the next cheapest) gets tried the same way and takes over once it keeps passing, so the workflow keeps saving without repeating the failure. The chart compares total cost with always using the router's first pick. Models, efforts, prices, simplified success rates, trial lengths and runs are illustrative.\nWhy: The router is right on average, but one workflow may succeed on a cheaper model, and models change.\nWhen: Use it on repeated, routed workflows. Start with learning: observe, which changes no run, and check gh aw routing status.",
       enter(dir) {
         // forward: from the start, once the slide has slid in; back from the next slide: the outcome. Times use the deck's
         // slide clock, which tick also gets, so a tour parked and resumed keeps the story where it was
