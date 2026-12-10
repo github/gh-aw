@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-10-27",
-    "workflow_name": "Smoke OTEL",
-    "workflow_file": "smoke-otel-backends",
-    "total_aic_analyzed": 91.8356,
-    "runs_audited": 1,
-    "recommendations_count": 4,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 75
-  },
-  {
     "date": "2026-10-28",
     "workflow_name": "Claude Code User Documentation Review",
     "workflow_file": "claude-code-user-docs-review",
@@ -303,5 +293,16 @@
     "recommendations_count": 4,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 9
+  },
+  {
+    "date": "2026-12-10",
+    "workflow_name": "Daily Model Inventory Checker",
+    "workflow_file": "daily-model-inventory",
+    "total_aic_analyzed": 398.88999,
+    "total_tokens_analyzed": 968237,
+    "runs_audited": 7,
+    "recommendations_count": 2,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 14
   }
 ]
