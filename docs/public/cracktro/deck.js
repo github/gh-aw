@@ -35877,16 +35877,87 @@
       CUT = 353,
       RULE = 412;
     const ico = aw.icon;
-    const agent = (id, c, y, w, label, cls = "") => {
-      const x = c - (w - 34) / 2;
-      return `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
-      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`;
+    // wraps custom markup in an evidence node: the runtime's button attributes and a dashed halo [x, y, w, h, rx] behind it
+    const evg = ({ evidence }, [hx, hy, hw, hh, hr], inner) => {
+      const el = deckAw.agent({ x: 0, y: 0, evidence });
+      el.setAttribute("class", "fm-tooltip fm-evidence");
+      el.innerHTML = `<rect class="fm-halo" x="${hx}" y="${hy}" width="${hw}" height="${hh}" rx="${hr}"/>${inner}`;
+      return el.outerHTML;
     };
-    // illustrative: three of the nine personas in today's rotation, each with one scenario
+    const agent = (id, c, y, w, label, cls, ev) => {
+      const x = c - (w - 34) / 2;
+      return evg(
+        ev,
+        [x - 48, y - 48, w + 62, 96, 48],
+        `<g class="fm-task" id="${id}"><g class="fm-pill ${cls}"><rect x="${x}" y="${y - 25}" width="${w}" height="50" rx="25"/><text x="${x + 18 + w / 2}" y="${y + 8}">${label}</text></g>
+      <circle cx="${x}" cy="${y}" r="34" fill="${cls ? "#238636" : "#8957e5"}"/>${ico("copilot", x, y + 1, 38)}</g>`
+      );
+    };
+    // illustrative: three of the nine personas in today's rotation, each with one scenario; each opens the workflow's example scenario for that persona
     const PERS = [
-      ["Product Manager", "tasklist", "“weekly release digest”"],
-      ["Designer", "person", "“accessibility check on PRs”"],
-      ["Legal · Compliance", "lock", "“flag new licences”"],
+      [
+        "Product Manager",
+        "tasklist",
+        "“weekly release digest”",
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real PM persona scenario",
+            file: ".github/workflows/agent-persona-explorer.md",
+            first: 166,
+            lines: [
+              '- DevOps Engineer: "Monitor failed deployment logs and create incidents with root cause analysis"',
+              '- QA Tester: "Analyze test coverage changes in PRs and comment with recommendations"',
+              '- Product Manager: "Weekly digest of completed features grouped by customer impact"',
+            ],
+            mark: [168],
+            note: "The explorer's example scenarios give the Product Manager persona a weekly digest request to put to the workflow agent.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L166-L168",
+          },
+        },
+      ],
+      [
+        "Designer",
+        "person",
+        "“accessibility check on PRs”",
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real Designer persona scenario",
+            file: ".github/workflows/agent-persona-explorer.md",
+            first: 169,
+            lines: [
+              '- Program Manager: "Weekly cross-team milestone status digest with blocked items highlighted"',
+              "- Designer (DS-2): \"For PRs changing `design-tokens.json` keys `color.*` or `spacing.*`, check for a linked Figma reference and assess target size against WCAG 2.5.8 AA's 24 × 24 CSS px minimum; use the `design-system` and `accessibility` labels.\"",
+              '- Legal / Compliance: "Scan new dependencies added in PRs for non-permissive SPDX licenses"',
+            ],
+            mark: [170],
+            note: "The Designer persona asks for a pull-request accessibility check against a named WCAG criterion.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L169-L171",
+          },
+        },
+      ],
+      [
+        "Legal · Compliance",
+        "lock",
+        "“flag new licences”",
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real Legal persona scenario",
+            file: ".github/workflows/agent-persona-explorer.md",
+            first: 170,
+            lines: [
+              "- Designer (DS-2): \"For PRs changing `design-tokens.json` keys `color.*` or `spacing.*`, check for a linked Figma reference and assess target size against WCAG 2.5.8 AA's 24 × 24 CSS px minimum; use the `design-system` and `accessibility` labels.\"",
+              '- Legal / Compliance: "Scan new dependencies added in PRs for non-permissive SPDX licenses"',
+              '- Information Worker: "Weekly summary of stale documentation files not updated in the last 90 days"',
+            ],
+            mark: [171],
+            note: "The Legal / Compliance persona asks for new pull-request dependencies to be scanned for non-permissive licences.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L170-L172",
+          },
+        },
+      ],
     ];
     // an illustrative, simplified scorecard and fix; completeness drops when only the 8,000-byte prefix is read
     const FULL = "completeness  ●●●●○",
@@ -35908,6 +35979,26 @@
           ["", FULL],
           ["pass", AVG],
         ],
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real five-dimension scorecard",
+            file: ".github/workflows/agent-persona-explorer.md",
+            first: 201,
+            lines: [
+              "  },",
+              '  "scores": {',
+              '    "trigger_appropriateness": null,',
+              '    "tool_selection_accuracy": null,',
+              '    "security_practices": null,',
+              '    "prompt_clarity": null,',
+              '    "completeness": null',
+            ],
+            mark: [202, 207],
+            note: "Each persona answer is recorded with five scores, from trigger appropriateness to completeness.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L201-L207",
+          },
+        },
       ],
       [
         1700,
@@ -35922,6 +36013,22 @@
           ["add", "+ rule in first 8,000 B"],
           ["pass", "✓ merged"],
         ],
+        {
+          evidence: {
+            kind: "markdown",
+            title: "Real move-rules-up advice",
+            file: ".github/workflows/agent-persona-explorer.md",
+            first: 281,
+            lines: [
+              "Recommend moving lost rules/routes ahead of examples, replacing duplicate",
+              "prose with conditional links, and compressing wording without changing meaning.",
+              "Report which required decisions the prefix can and cannot support.",
+            ],
+            mark: [281],
+            note: "The probe's report recommends moving rules the cut hides ahead of examples, which is the fix the pull request makes.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L281-L283",
+          },
+        },
       ],
     ];
     // [edge id, path, color, label, lx, ly]
@@ -35949,37 +36056,168 @@
       ],
       { id: "ppxLane", width: VW, height: VH - 90 }
     );
-    PERS.forEach(([role, icon, ask], i) => {
+    PERS.forEach(([role, icon, ask, ev], i) => {
       const y = 220 + i * 100;
-      g += `<g class="fm-task" id="ppxP${i}">${aw.pill({ x: 100, y, w: 370, label: role })}
-        <circle class="ppx-pc" cx="100" cy="${y}" r="30"/>${ico(icon, 100, y, 28)}<text class="ppx-sc" x="303" y="${y + 52}">${ask}</text></g>`;
+      g += evg(
+        ev,
+        [52, y - 40, 432, 96, 30],
+        `<g class="fm-task" id="ppxP${i}">${aw.pill({ x: 100, y, w: 370, label: role })}
+        <circle class="ppx-pc" cx="100" cy="${y}" r="30"/>${ico(icon, 100, y, 28)}<text class="ppx-sc" x="303" y="${y + 52}">${ask}</text></g>`
+      );
     });
     // the guidance file, to scale: the 8,000-byte cut and the rule it hides (byte 11,225 of 16,120)
-    g += `<g class="ppx-doc" id="ppxDoc"><text class="ppx-dt" x="${DX}" y="114">triggers.md · 16 KB</text><rect class="ppx-frame" x="${DX}" y="${PY}" width="${DW}" height="${PH}" rx="12"/>`;
-    for (let i = 0; i < 17; i++) g += `<rect class="ppx-ln" x="${DX + 18}" y="${PY + 18 + i * 20}" width="${[150, 190, 120, 175, 160][i % 5]}" height="7" rx="3"/>`;
-    g += `<rect class="ppx-hide" id="ppxHide" x="${DX}" y="${CUT}" width="${DW}" height="${PY + PH - CUT}" rx="12"/>
+    let doc = `<g class="ppx-doc" id="ppxDoc"><text class="ppx-dt" x="${DX}" y="114">triggers.md · 16 KB</text><rect class="ppx-frame" x="${DX}" y="${PY}" width="${DW}" height="${PH}" rx="12"/>`;
+    for (let i = 0; i < 17; i++) doc += `<rect class="ppx-ln" x="${DX + 18}" y="${PY + 18 + i * 20}" width="${[150, 190, 120, 175, 160][i % 5]}" height="7" rx="3"/>`;
+    doc += `<rect class="ppx-hide" id="ppxHide" x="${DX}" y="${CUT}" width="${DW}" height="${PY + PH - CUT}" rx="12"/>
       <g class="ppx-rule" id="ppxRule"><rect x="${DX + 14}" y="${RULE}" width="${DW - 28}" height="32" rx="6"/><text x="${DX + DW / 2}" y="${RULE + 22}">fork-PR rule</text></g>
       <line class="ppx-cut" id="ppxCut" x1="${DX - 20}" x2="${DX + DW + 20}" y1="${CUT}" y2="${CUT}"/><text class="ppx-cl" id="ppxCl" x="${DX + DW + 26}" y="${CUT + 7}">✂ 8,000 B</text>
       <text class="ppx-an" id="ppxSeen" x="${DX + DW + 26}" y="${CUT - 70}">agent reads ↑</text><text class="ppx-an r" id="ppxUnseen" x="${DX + DW + 26}" y="${CUT + 80}">never seen ↓</text>
       <text class="sdd-stamp ppx-st" id="ppxDrop" x="${DX + DW + 26}" y="${PY + PH - 6}">completeness 4 → 3</text>
       <text class="sdd-stamp ppx-st g" id="ppxBack" x="${DX + DW + 26}" y="${PY + PH - 6}">now in the prefix ✓</text></g>`;
-    g += `<g class="fm-task" id="ppxIssue">${aw.badge({ x: 1420, y: 106, r: 30, icon: "issue", size: 28 })}</g>`;
+    g += evg(
+      {
+        evidence: {
+          kind: "markdown",
+          title: "Real 8,000-byte prefix probe",
+          file: ".github/workflows/agent-persona-explorer.md",
+          first: 83,
+          lines: [
+            "- Test information availability as well as response quality. Copilot CLI",
+            "  prompt-file queries may expose only the first **8,000 UTF-8 bytes**.",
+            "  Run the [paired prefix probe](#paired-prefix-probe) on one selected scenario,",
+            "  holding task, persona, model and scoring rubric fixed.",
+          ],
+          mark: [84, 85],
+          note: "The persona explorer reruns one scenario on only the first 8,000 bytes of guidance to find rules the cut hides.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L83-L86",
+        },
+      },
+      [DX - 20, 90, DW + 40, PY + PH - 80, 16],
+      doc
+    );
+    g += evg(
+      {
+        evidence: {
+          kind: "yaml",
+          title: "Real persona report issue",
+          file: ".github/workflows/agent-persona-explorer.md",
+          first: 48,
+          lines: [
+            "  create-issue:",
+            '    title-prefix: "Skill Persona Exploration - "',
+            '    labels: ["agent-research", "scooby-snack", "backlog:reports"]',
+            "    max: 1",
+            "    close-older-issues: true",
+          ],
+          mark: [48, 52],
+          note: "Each run files one findings issue and closes the previous one; the slide's measured reports used the earlier Agent Persona Exploration prefix.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L48-L52",
+        },
+      },
+      [1384, 70, 72, 72, 36],
+      `<g class="fm-task" id="ppxIssue">${aw.badge({ x: 1420, y: 106, r: 30, icon: "issue", size: 28 })}</g>`
+    );
     const sp = s => s.replace(/ /g, "\u00a0");
-    PANELS.forEach(([x, w, file, tag, lines], i) => {
-      g += `<g class="sdd-panel" id="ppxS${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
+    PANELS.forEach(([x, w, file, tag, lines, ev], i) => {
+      let p = `<g class="sdd-panel" id="ppxS${i}"><rect class="sdd-card" x="${x}" y="${PY}" width="${w}" height="${PH}" rx="16"/>
         <line class="sdd-hd" x1="${x}" y1="${PY + 50}" x2="${x + w}" y2="${PY + 50}"/>
         <text class="sdd-file" x="${x + 22}" y="${PY + 33}">${file}</text><text class="sdd-tag" x="${x + w - 22}" y="${PY + 32}">${tag}</text>`;
-      lines.forEach(([c, s], j) => (g += `<text class="sdd-ln ${c}" id="ppxL${i}_${j}" x="${x + 22}" y="${PY + 88 + j * 40}">${sp(s)}</text>`));
-      g += `</g>`;
+      lines.forEach(([c, s], j) => (p += `<text class="sdd-ln ${c}" id="ppxL${i}_${j}" x="${x + 22}" y="${PY + 88 + j * 40}">${sp(s)}</text>`));
+      g += evg(ev, [x - 8, PY - 8, w + 16, PH + 16, 22], p + `</g>`);
     });
     for (const [id, d, c, lab, lx, ly] of EDGES) {
       g += `<path class="fm-wire ${c}" id="${id}" d="${d}" marker-end="url(#ppx${c === "g" ? "G" : "P"})"/>`;
       if (lab) g += `<text class="mra-l ${c}" x="${lx}" y="${ly}" text-anchor="middle">${lab}</text>`;
     }
-    g += `<g class="fm-task" id="ppxSched">${aw.badge({ x: 70, y: 106, r: 32, icon: "calendar", size: 30 })}</g>`;
-    g += agent("ppxExp", 360, 106, 290, "Persona Explorer") + agent("ppxAgent", 880, 106, 300, "agentic-workflows") + agent("ppxCopilot", 1960, 106, 200, "Copilot", "g");
-    g += `<g class="fm-task" id="ppxDev"><g class="fm-pill b"><rect x="1800" y="620" width="230" height="50" rx="25"/><text x="${1800 + 18 + 115}" y="653">Maintainer</text></g>
-      <circle cx="1800" cy="645" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="1769" y="614" width="62" height="62" clip-path="url(#ppxClip)"/></g>`;
+    g += evg(
+      {
+        evidence: {
+          kind: "yaml",
+          title: "Real persona explorer schedule",
+          file: ".github/workflows/agent-persona-explorer.md",
+          first: 5,
+          lines: ["on: daily", "max-daily-ai-credits: 10000", "model: router/economy"],
+          mark: [5],
+          note: "The persona explorer runs once a day on a capped AI-credit budget.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L5-L7",
+        },
+      },
+      [32, 68, 76, 76, 38],
+      `<g class="fm-task" id="ppxSched">${aw.badge({ x: 70, y: 106, r: 32, icon: "calendar", size: 30 })}</g>`
+    );
+    g +=
+      agent("ppxExp", 360, 106, 290, "Persona Explorer", "", {
+        evidence: {
+          kind: "markdown",
+          title: "Real persona explorer mission",
+          file: ".github/workflows/agent-persona-explorer.md",
+          first: 98,
+          lines: [
+            "## Your Mission",
+            "",
+            "Systematically test the `agentic-workflows` skill to understand its capabilities, identify common patterns, and discover potential improvements in how it responds to various workflow creation requests. Each run should explore a **different slice** of the full persona space using `cache-memory` to remember what has already been covered.",
+          ],
+          mark: [100],
+          note: "The explorer's job is to test the workflow-authoring guidance with a different slice of personas each run.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L98-L100",
+        },
+      }) +
+      agent("ppxAgent", 880, 106, 300, "agentic-workflows", "", {
+        evidence: {
+          kind: "markdown",
+          title: "Real isolated evaluator",
+          file: ".github/workflows/agent-persona-explorer.md",
+          first: 223,
+          lines: [
+            "The `persona-evaluator` is dynamically materialized as a Pi inline sub-agent from this workflow. `engine.bare: true` disables ambient context and skill discovery; each `subagent` call starts an isolated, ephemeral child session. The child reads the selected `agentic-workflows` skill explicitly and follows its routed authoring guidance. Do not try to invoke the `agentic-workflows` CLI or MCP server with a freeform scenario because that interface only manages workflows and does not accept prompts.",
+            "",
+            "For every evaluator call, pass only its scenario, guidance mode and required",
+            "response format. Do not pass parent analysis, prior responses, scores, ambient",
+            "`AGENTS.md` content, git status or skill inventories.",
+          ],
+          mark: [223],
+          note: "Each persona request goes to an isolated sub-agent that answers from the agentic-workflows guidance alone.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/agent-persona-explorer.md?plain=1#L223-L227",
+        },
+      }) +
+      agent("ppxCopilot", 1960, 106, 200, "Copilot", "g", {
+        evidence: {
+          kind: "markdown",
+          title: "Real assign-to-Copilot step",
+          file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+          first: 73,
+          lines: [
+            "With well-scoped issues in hand, the developer [assigns them to Copilot](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/create-a-pr#assigning-an-issue-to-copilot) for automated implementation. Copilot opens a pull request and posts progress updates as it works.",
+            "",
+            "Issues can be assigned individually through the GitHub UI, or pre-assigned in bulk via an orchestrator workflow:",
+          ],
+          mark: [73],
+          note: "The workflow only files the report; a developer assigns the finding to Copilot, which opens the pull request.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L73-L75",
+        },
+      });
+    g += evg(
+      {
+        evidence: {
+          kind: "markdown",
+          title: "Real maintainer merge step",
+          file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+          first: 101,
+          lines: [
+            "### Phase 4: Merge",
+            "",
+            "Copilot's pull request is reviewed by a human maintainer. The maintainer checks correctness, runs tests, and merges. The tracking issue created in Phase 2 closes automatically when all sub-issues are resolved.",
+            "",
+          ],
+          mark: [103],
+          note: "A human maintainer reviews and merges Copilot's guidance fix; the next daily run re-scores it.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L101-L104",
+        },
+      },
+      [1762, 610, 274, 70, 35],
+      `<g class="fm-task" id="ppxDev"><g class="fm-pill b"><rect x="1800" y="620" width="230" height="50" rx="25"/><text x="${1800 + 18 + 115}" y="653">Maintainer</text></g>
+      <circle cx="1800" cy="645" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="1769" y="614" width="62" height="62" clip-path="url(#ppxClip)"/></g>`
+    );
     g += `<circle class="fm-dot sdd-dot" r="9"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg mra-svg sdd-svg dh-svg ppx-svg");
@@ -36086,23 +36324,6 @@
       dot.style.opacity = 0;
       script();
     };
-    // Show evidence, placed below the top-right slot, clear of the long kicker
-    const evb = CracktroDeck.evidence({
-      kind: "yaml",
-      title: "Real prefix probe",
-      file: ".github/workflows/agent-persona-explorer.md",
-      first: 82,
-      lines: [
-        "- Test information availability as well as response quality. Copilot CLI",
-        "  prompt-file queries may expose only the first **8,000 UTF-8 bytes**.",
-        "  Run the [paired prefix probe](#paired-prefix-probe) on one selected scenario,",
-        "  holding task, persona, model and scoring rubric fixed.",
-      ],
-      mark: [83, 84],
-      note: "The persona explorer reruns one scenario on only the first 8,000 bytes of guidance to find rules the cut hides.",
-      href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L82-L85",
-    });
-    evb.classList.add("evb-slot", "evb-low");
     slides.push({
       group: "process",
       under: "docs",
@@ -36135,7 +36356,6 @@
         svg,
         ppm,
         h("div", { class: "dhm-cap" }, "MEASURED · snapshot 15 Nov 2026 · reports 8 Jun–15 Nov 2026 (160 d) · loop illustrative"),
-        evb
       ),
     });
   }
