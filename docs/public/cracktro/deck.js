@@ -954,6 +954,7 @@
   .otg-n { fill: #f0f6fc; font: 800 48px var(--display); }
   .otg-ax { fill: #9198a1; font: 500 15px var(--mono); }
   .otg-mark { stroke: #ffffff40; stroke-dasharray: 4 5; }
+.otg-evb-table { left: 552px; top: 386px; } .otg-evb-ask { left: 1228px; top: 424px; }
   .idr-wrap { position: absolute; left: 110px; top: 262px; width: 1700px; height: 760px; }
   .idr-left { position: absolute; left: 0; top: 0; }
   .idr-grid { position: relative; }
@@ -29705,9 +29706,10 @@
     const VW = 1700,
       VH = 680;
     const ico = aw.icon;
-    const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
-    const agent = (id, x, y, name, sub) => `<g class="fm-task" id="${id}">${aw.badge({ x, y })}
-      <text class="rao-h" x="${x}" y="${y + 66}" text-anchor="middle">${name}</text>${sub ? `<text class="rao-sub" x="${x}" y="${y + 90}" text-anchor="middle">${sub}</text>` : ""}</g>`;
+    const box = (id, x, y, icon, o = {}) => aw.box({ id, x, y, icon, evidence: o.evidence });
+    const agent = (id, x, y, name, sub, o = {}) =>
+      aw.agent({ id, x, y, evidence: o.evidence }) +
+      `<text class="rao-h" x="${x}" y="${y + 66}" text-anchor="middle">${name}</text>${sub ? `<text class="rao-sub" x="${x}" y="${y + 90}" text-anchor="middle">${sub}</text>` : ""}`;
     // [attribute, DevOps question it unblocks, already visible in Grafana before the fix]
     const ROWS = [
       ["service.version", "Which release broke it?", 0],
@@ -29766,14 +29768,111 @@
         <text class="otg-a" x="40" y="${y}">${a}</text><text class="otg-c" id="otgS${i}" x="350" y="${y}"></text><text class="otg-c" id="otgG${i}" x="430" y="${y}"></text>`;
     });
     g += `</g>`;
-    g += agent("otgAdv", 640, 235, "OTel Advisor", "DevOps expert");
+    g += agent("otgAdv", 640, 235, "OTel Advisor", "DevOps expert", {
+      evidence: {
+        kind: "markdown",
+        title: "Real OTel advisor",
+        file: ".github/workflows/daily-otel-instrumentation-advisor.md",
+        first: 35,
+        lines: [
+          "  - shared/mcp/sentry.md",
+          "  - shared/mcp/grafana.md",
+          "  - shared/otel-queries.md",
+          "  - shared/otlp.md",
+          "---",
+          "",
+          "# Daily OTel Instrumentation Advisor",
+          "",
+          "You are a senior DevOps engineer specializing in observability and OpenTelemetry (OTel) instrumentation. Your job is to review the JavaScript OpenTelemetry instrumentation in this repository, identify the **single most impactful improvement**, and create a GitHub issue with a concrete implementation plan.",
+        ],
+        mark: [35, 36, 43],
+        note: "The retired advisor imported the Sentry and Grafana MCP servers and was prompted as a senior DevOps engineer hunting the single most impactful gap.",
+        href: "https://github.com/github/gh-aw/blob/60f2c075c10ca57d2a6111b285228b24d516480d/.github/workflows/daily-otel-instrumentation-advisor.md?plain=1#L35-L43",
+      },
+    });
     g += `<g class="fm-task" id="otgAsk"><rect class="rao-card on" id="otgAskCard" x="740" y="120" width="442" height="230" rx="14" style="--rc:#d29922"/>
       <text class="rao-k" x="762" y="160">can these spans answer:</text>
       <text class="otg-q" id="otgQ" x="762" y="206"></text>
       <line class="fm-div" x1="756" y1="230" x2="1166" y2="230"/>
       <text class="otg-v" id="otgV" x="762" y="274"></text>
       <text class="otg-m" id="otgM" x="762" y="310"></text></g>`;
-    g += box("otgIssue", 1304, 235, "issue") + agent("otgCop", 1456, 235, "Copilot") + box("otgMerge", 1620, 235, "merge");
+    g +=
+      box("otgIssue", 1304, 235, "issue", {
+        evidence: {
+          kind: "yaml",
+          title: "Real one-issue output",
+          file: ".github/workflows/daily-otel-instrumentation-advisor.md",
+          first: 20,
+          lines: [
+            "safe-outputs:",
+            "  create-issue:",
+            "    expires: 7d",
+            '    title-prefix: "[otel-advisor] "',
+            "    labels: [observability, developer-experience, automated-analysis]",
+            "    max: 1",
+            "    close-older-issues: true",
+          ],
+          mark: [21, 25, 26],
+          note: "Each daily run could file at most one [otel-advisor] issue and closed the older ones, so the backlog grew one gap at a time.",
+          href: "https://github.com/github/gh-aw/blob/60f2c075c10ca57d2a6111b285228b24d516480d/.github/workflows/daily-otel-instrumentation-advisor.md?plain=1#L20-L26",
+        },
+      }) +
+      agent("otgCop", 1456, 235, "Copilot", "", {
+        evidence: {
+          kind: "pull",
+          title: "Real Copilot pull request",
+          file: "Pull request #32340 · OTel: emit `gen_ai.system` on setup and conclusion spans",
+          outcome: "Merged · closes advisor issue #32327",
+          first: 11,
+          lines: [
+            "- **Why is this valuable?**",
+            "  - Enables provider-scoped lifecycle analytics (e.g., failure rate and p95 setup→conclusion latency) without losing non-agent span visibility.",
+            "  - Aligns span attribution with OTel GenAI semantic conventions across all key job lifecycle spans.",
+            "",
+            "- **Implementation approach:**",
+            "  - Reused existing `ENGINE_TO_SYSTEM_MAP` mapping in `send_otlp_span.cjs`.",
+          ],
+          mark: [12, 16],
+          note: "A maintainer assigned the [otel-advisor] issue to Copilot, which shipped gen_ai.system on setup and conclusion spans in this merged pull request.",
+          href: "https://github.com/github/gh-aw/pull/32340",
+          source: {
+            kind: "markdown",
+            file: ".github/workflows/daily-otel-instrumentation-advisor.md",
+            first: 178,
+            lines: [
+              "- [ ] Identify the file(s) to modify",
+              "- [ ] Add the attribute / fix the behavior (reference the code snippet above)",
+              "- [ ] Update the corresponding test file (`*.test.cjs`) to assert the new attribute",
+              "- [ ] Run `make test-unit` (or `cd actions/setup/js && npx vitest run`) to confirm tests pass",
+              "- [ ] Run `make fmt` to ensure formatting",
+              "- [ ] Open a PR referencing this issue",
+            ],
+            mark: [179, 180, 183],
+            note: "Every advisor issue ended with this checklist, ready for Copilot to add the attribute, test it and open a pull request.",
+            href: "https://github.com/github/gh-aw/blob/60f2c075c10ca57d2a6111b285228b24d516480d/.github/workflows/daily-otel-instrumentation-advisor.md?plain=1#L178-L183",
+          },
+        },
+      }) +
+      box("otgMerge", 1620, 235, "merge", {
+        evidence: {
+          kind: "markdown",
+          title: "Real OTLP span export",
+          file: ".github/aw/otel.md",
+          first: 13,
+          lines: [
+            "gh-aw exports traces over OTLP/HTTP. Built-in spans identify job setup and conclusion; agent execution can have a dedicated agent span. Other spans may describe admission checks, work-queue operations, or tool calls. Span names and attributes are useful for grouping, but are not a promise that every workflow or engine emits every span.",
+            "",
+            "Conclusion spans can include `exception` events. When grader or evaluation data is available, spans can include `grader.result` and `eval.result` events. Session logs are an opt-in signal using the `gh-aw.session` scope; they are not included by default. gh-aw emits OTLP metrics only when `GH_AW_OTEL_METRICS` is `true`; the compiled workflow defaults it to `true` through `vars.GH_AW_OTEL_METRICS`. Metrics are exported to `/v1/metrics` and mirrored to `/tmp/gh-aw/otel-metrics.jsonl`. See [Metrics](#metrics).",
+            "",
+            "## Identity and measurements",
+            "",
+            "Resource attributes identify the service and workflow run, for example `service.name`, `service.version`, `github.repository`, `github.run_id`, `github.run_attempt`, and `github.workflow_ref`. Span attributes describe the job and measurements. Common families include:",
+          ],
+          mark: [13, 15, 19],
+          note: "Merged fixes land in gh-aw's OTLP export, whose setup, agent and conclusion spans carry resource attributes such as service.version and github.run_id.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/otel.md?plain=1#L13-L19",
+        },
+      });
     // measured timeline of the advisors' issues
     const X0 = 300,
       X1 = 1660,
@@ -29804,6 +29903,43 @@
     svg.setAttribute("viewBox", `0 0 ${VW} ${VH}`);
     svg.style.setProperty("--c", "#ab7df8");
     svg.innerHTML = g;
+    // Show evidence for the custom SVG nodes: the live-span table and the ask card
+    const tableEv = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real live-span sampler",
+      file: ".github/workflows/daily-otel-instrumentation-advisor.md",
+      first: 260,
+      lines: [
+        "You receive no arguments. Sample live telemetry from the last 24 hours and report attribute presence — do not recommend changes.",
+        "",
+        "1. **Sentry**: call `find_organizations`, then `find_projects`, then `search_events` with `dataset: spans` (fall back to `dataset: transactions` if empty). Take one `trace_id` and call `get_trace_details`.",
+        "2. **Grafana**: use `list_datasources`, `tempo_traceql-search`, then `tempo_get-trace` on one trace ID.",
+        "",
+        "For each backend, return a markdown table with one row per attribute — `service.version`, `github.repository`, `github.event_name`, `github.run_id`, `deployment.environment` — and a Present/Absent column. Include the sampled `trace_id` and span `name`. If a backend returned no data, state whether it looks like ingestion delay, auth/config, or query limits. Report findings only.",
+      ],
+      mark: [262, 263, 265],
+      note: "A sampler sub-agent queried live gh-aw spans through the Sentry and Grafana MCP servers and returned a per-backend attribute presence table.",
+      href: "https://github.com/github/gh-aw/blob/60f2c075c10ca57d2a6111b285228b24d516480d/.github/workflows/daily-otel-instrumentation-advisor.md?plain=1#L260-L265",
+    });
+    tableEv.classList.add("ct-evb", "otg-evb-table");
+    const askEv = CracktroDeck.evidence({
+      kind: "markdown",
+      title: "Real DevOps questions",
+      file: ".github/workflows/daily-otel-instrumentation-advisor.md",
+      first: 83,
+      lines: [
+        "Using your expertise in OTel and DevOps observability, evaluate the instrumentation across these dimensions — and cross-reference each point against the **live Sentry and Grafana OTel data** collected in Step 2:",
+        "",
+        "1. **Span coverage** — Are all meaningful job phases instrumented (setup, agent execution, safe-outputs, conclusion)?",
+        "2. **Attribute richness** — Do spans carry enough attributes to answer operational questions (engine type, workflow name, run ID, trigger event, conclusion status)?",
+        "3. **Resource attributes** — Are standard OTel resource attributes populated (`service.version`, `deployment.environment`, `github.repository`, `github.run_id`)?",
+        "4. **Error observability** — When a job fails, does the span carry the failure reason, not just the status code?",
+      ],
+      mark: [83, 86, 88],
+      note: "The advisor asked whether the live spans could answer operational questions, such as why a job failed, before naming a gap.",
+      href: "https://github.com/github/gh-aw/blob/60f2c075c10ca57d2a6111b285228b24d516480d/.github/workflows/daily-otel-instrumentation-advisor.md?plain=1#L83-L88",
+    });
+    askEv.classList.add("ct-evb", "otg-evb-ask");
     const $ = id => svg.querySelector("#" + id),
       [dotA, dotB] = svg.querySelectorAll(".otg-dot"),
       ease = u => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
@@ -29920,7 +30056,7 @@
           arrive(r, s);
         }
       },
-      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "How OpenTelemetry was built"), h("h2", {}, letters("Query · Ask · "), letters("Grow", "l-grad"))), svg),
+      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "How OpenTelemetry was built"), h("h2", {}, letters("Query · Ask · "), letters("Grow", "l-grad"))), svg, tableEv, askEv),
     });
   }
 
