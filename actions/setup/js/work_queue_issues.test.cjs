@@ -244,9 +244,9 @@ describe("projectIssues", () => {
   it("places queued cards in dispatch order and names the task a blocked card waits for", async () => {
     const { project, card } = setup([work("a"), work("c"), work("b", { depends_on: [{ kind: "work", work_id: work("a").work_id }] })]);
     expect((await project()).warnings).toEqual([]);
-    expect(card("a").body).toContain("🕒 **Queued** · next in line · priority 3");
-    expect(card("c").body).toContain("🕒 **Queued** · 2nd in line · priority 3");
-    expect(card("b").body).toContain(`⏸️ **Waiting** · for #${card("a").number} to finish`);
+    expect(card("a").body).toMatch(/^\*\*Queued\*\* · next in line · priority 3$/m);
+    expect(card("c").body).toMatch(/^\*\*Queued\*\* · 2nd in line · priority 3$/m);
+    expect(card("b").body).toMatch(new RegExp(`^\\*\\*Waiting\\*\\* · for #${card("a").number} to finish$`, "m"));
     expect(card("b").title).toBe("[work queue] default: b");
   });
 
@@ -265,6 +265,18 @@ describe("projectIssues", () => {
     card().title = "[work queue] 🕒 default: a";
     expect(await project()).toEqual({ ...NONE, updated: 1 });
     expect(card().title).toBe("[work queue] default: a");
+  });
+
+  it("rewrites an open card whose body still leads its headline with a status emoji", async () => {
+    const { project, card } = setup();
+    await project();
+    // A card rendered before the emoji was dropped carries the emoji and that render's digest.
+    card().body = card()
+      .body.replace("**Queued**", "🕒 **Queued**")
+      .replace(/gh-aw-work-queue-render:[0-9a-f]{16}/, "gh-aw-work-queue-render:0000000000000000");
+    expect(await project()).toEqual({ ...NONE, updated: 1 });
+    expect(card().body).toMatch(/^\*\*Queued\*\* · next in line · priority 3$/m);
+    expect(card().body).not.toContain("🕒");
   });
 
   it("links the ledger on a branch whose name needs URL encoding", () => {
@@ -292,7 +304,7 @@ describe("projectIssues", () => {
     const issue = card();
     expect(issue.title).toBe("[work queue] default: a");
     expect(issue.labels).toEqual(["work"]);
-    expect(issue.body).toContain("🕒 **Queued** · next in line · priority 3");
+    expect(issue.body).toMatch(/^\*\*Queued\*\* · next in line · priority 3$/m);
     expect(issue.body).toContain(`[View the default board](https://github.com/owner/repo/issues/${board().number})`);
     expect(issue.body).toContain(`Submitted by: \`.github/workflows/producer.lock.yml\``);
     expect(issue.body).toContain("<summary>Technical details</summary>");
@@ -330,7 +342,7 @@ describe("projectIssues", () => {
     const dispatchId = decision.dispatches[0];
     queue.install(ledgerText(bind(launch(claimed, dispatchId), dispatchId)));
     expect(await project()).toMatchObject({ created: 0, commented: 1, closed: 0, updated: 2 });
-    expect(card().body).toContain("🏃 **Running** · attempt 1 of 3 · [watch the run](https://github.com/owner/repo/actions/runs/200/attempts/1)");
+    expect(card().body).toMatch(/^\*\*Running\*\* · attempt 1 of 3 · \[watch the run\]\(https:\/\/github\.com\/owner\/repo\/actions\/runs\/200\/attempts\/1\)$/m);
     expect(card().title).toBe("[work queue] default: a");
     expect(card().comments.at(-1).body).toContain("**Attempt 1 of 3 started**");
     expect(card().comments.at(-1).body).toContain("[watch the worker run](https://github.com/owner/repo/actions/runs/200/attempts/1)");
@@ -342,7 +354,7 @@ describe("projectIssues", () => {
     expect(await project()).toMatchObject({ commented: 1, closed: 1, warnings: [] });
     const issue = card();
     expect(issue).toMatchObject({ state: "closed", title: "[work queue] default: a" });
-    expect(issue.body).toContain("🎉 **Done** · finished on the first try");
+    expect(issue.body).toMatch(/^\*\*Done\*\* · finished on the first try$/m);
     expect(issue.comments.at(-1).body).toContain("🎉 **Done\\!** Finished on the first try.");
     expect(issue.comments.at(-1).body).toContain(`<!-- gh-aw-work-queue:${work("a").work_id}:completed -->`);
     expectAttribution(issue.comments[0].body);
@@ -364,7 +376,7 @@ describe("projectIssues", () => {
     await project();
     const first = "**Attempt 1** ended: the worker did not report the task completed · [worker run](https://github.com/owner/repo/actions/runs/200/attempts/1)";
     let body = card().body;
-    expect(body).toContain("🕒 **Queued**");
+    expect(body).toContain("**Queued**");
     expect(body).toContain("attempt 2 of 3 next");
     expect(body).toContain("### Earlier attempts");
     expect(body).toContain(first);
@@ -405,7 +417,7 @@ describe("projectIssues", () => {
     await project();
     const issue = card();
     expect(issue.state).toBe("closed");
-    expect(issue.body).toContain("🚫 **Not planned** · it used all of its attempts");
+    expect(issue.body).toContain("**Not planned** · it used all of its attempts");
     const third = "**Attempt 3** ended: the worker did not report the task completed · [worker run](https://github.com/owner/repo/actions/runs/202/attempts/1)";
     expect(issue.body).toContain(third);
     const positions = [first, "**Attempt 2** ended:", third].map(text => issue.body.indexOf(text));
@@ -617,7 +629,7 @@ describe("projectIssues", () => {
     expect((await project()).warnings).toEqual([]);
     expect(card()).toMatchObject({ state: "closed", state_reason: "not_planned", status: { name: "Not planned" } });
     expect(card()).toMatchObject({ title: "[work queue] default: a" });
-    expect(card().body).toContain("🚫 **Not planned** · a maintainer or operator requested it");
+    expect(card().body).toMatch(/^\*\*Not planned\*\* · a maintainer or operator requested it$/m);
   });
 
   it("closes Issues with the outcome as the reason where issue statuses are unavailable", async () => {
