@@ -549,6 +549,7 @@ func buildUsageArtifactUploadPathLines(prefix string, broker bool) []string {
 		"            /tmp/gh-aw/usage/github_rate_limits.jsonl\n",
 		"            /tmp/gh-aw/usage/agent/token_usage.jsonl\n",
 		"            /tmp/gh-aw/usage/agent/model-routing.jsonl\n",
+		"            /tmp/gh-aw/usage/agent/host-outcome.json\n",
 		"            /tmp/gh-aw/usage/agent/execution.json\n",
 		"            /tmp/gh-aw/usage/agent/harness_retry.json\n",
 		"            /tmp/gh-aw/usage/agent/durable-session.jsonl\n",

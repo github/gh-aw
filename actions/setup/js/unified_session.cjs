@@ -937,10 +937,9 @@ function collectUnifiedSession({
       const unit = relative === "audit.jsonl" ? "seconds" : "milliseconds";
       add(file, "firewall", phase, undefined, unit, path.basename(file) === "proxy-events.jsonl" ? proxyEventsSkipTypes : undefined);
     }
-    const phaseProtectedOutcomePaths = PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS.map(relativePath => `${prefix}${relativePath}`);
-    if (!warnings.some(event => warningAffectsFirewallPaths(event.data?.path, phaseProtectedOutcomePaths))) {
+    if (phase === "agent" && !warnings.some(event => warningAffectsFirewallPaths(event.data?.path, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))) {
       for (const relativePath of PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS) {
-        const file = path.join(rootDir, prefix, relativePath);
+        const file = path.join(rootDir, relativePath);
         const warningCount = warnings.length;
         if (!exists(file)) {
           if (warnings.length > warningCount) break;
@@ -954,14 +953,14 @@ function collectUnifiedSession({
           report(file, "invalid_agent_runtime_outcome", undefined);
           break;
         }
-        if (phase === "agent" && expectedAgentRuntimeInvocationId !== undefined && (!expectedAgentRuntimeInvocationId || outcome.invocationId !== expectedAgentRuntimeInvocationId)) {
+        if (expectedAgentRuntimeInvocationId !== undefined && (!expectedAgentRuntimeInvocationId || outcome.invocationId !== expectedAgentRuntimeInvocationId)) {
           break;
         }
-        if (phase === "agent") agentHostRuntimeOutcome = outcome;
+        agentHostRuntimeOutcome = outcome;
         sources.push({
           component: "firewall",
           phase,
-          path: `${prefix}${relativePath}`,
+          path: relativePath,
           events: [{ type: "firewall.agent_runtime_outcome", timestamp: outcome.recordedAt, data: { ...outcome } }],
         });
         break;
@@ -1346,7 +1345,7 @@ function collectUnifiedSession({
     const isSpoofed = event =>
       (event.type === "session.checkpoint" && !isLegacyAgyCheckpoint(event)) ||
       event.type === "routing.observation" ||
-      (event.type === "firewall.agent_runtime_outcome" && !(source.component === "firewall" && isProtectedFirewallPath(source.path.replace(/\\/g, "/").replace(/^threat-detection\//, ""), PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))) ||
+      (event.type === "firewall.agent_runtime_outcome" && !(source.component === "firewall" && source.phase === "agent" && isProtectedFirewallPath(source.path, PROTECTED_AGENT_RUNTIME_OUTCOME_PATHS))) ||
       isStructuralDiffEventType(event.type) ||
       event.type.startsWith("structural_diff.") ||
       (event.type === "connector.azure_token_broker" && !brokerSources.has(source));

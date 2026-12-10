@@ -790,6 +790,7 @@ Body.
 	assert.NotContains(t, uploadSection, "sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime/host-outcome.json", "fallback upload must never include agent-writable legacy host-outcome.json")
 	assert.Contains(t, lockYAML, "awf_agent_runtime_invocation_id: ${{ steps.redact_secrets.outputs.awf_agent_runtime_invocation_id }}")
 	assert.Contains(t, lockYAML, "GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}")
+	assert.Contains(t, lockYAML, "/tmp/gh-aw/usage/agent/host-outcome.json")
 	assert.NotContains(t, uploadSection, "upstream-errors.jsonl", "fallback upload must never include raw upstream-errors.jsonl with headers or bodies")
 	assert.Contains(t, extractWorkflowStepByName(t, lockYAML, "Upload agent artifacts"), "/tmp/gh-aw/agent/harness_retry.json")
 

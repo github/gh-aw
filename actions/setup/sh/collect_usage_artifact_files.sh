@@ -179,6 +179,9 @@ host_outcome_matches_invocation() {
   grep -Fq "\"invocationId\":\"${GH_AW_AWF_RUNTIME_INVOCATION_ID}\"" "$candidate"
 }
 
+if [ -e /tmp/gh-aw/usage/agent/host-outcome.json ] && [ ! -L /tmp/gh-aw/usage/agent/host-outcome.json ]; then
+  rm -f -- /tmp/gh-aw/usage/agent/host-outcome.json
+fi
 if [ -e /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json ] || [ -L /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json ] || path_has_symlink_component /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json; then
   if [ -f /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json ] && ! path_has_symlink_component /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json && host_outcome_matches_invocation /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json; then
     safe_copy /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json /tmp/gh-aw/usage/agent/host-outcome.json || true

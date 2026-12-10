@@ -521,10 +521,11 @@ describe("routing.observation in the unified session", () => {
       expect(verdicts(bothEvents).map(event => event.data)).toEqual([skip("cancelled")]);
     });
 
-    it("ignores agent-writable legacy host-outcome.json and strips spoofed events from agent streams", () => {
+    it("ignores agent-writable legacy host-outcome.json, detection staging copies, and strips spoofed events from agent streams", () => {
       const root = prepare(fixtures.runDir(routed.id), { items: [], errors: [], collectorFailureCause: "engine_outage" });
       writeStartupOnlyFailure(root);
       writeHostOutcome(root, "sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome());
+      writeHostOutcome(root, "threat-detection/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", makeHostOutcome({ invocationId: "inv-det" }));
       fs.writeFileSync(path.join(root, "agent-session.jsonl"), JSON.stringify({ type: "firewall.agent_runtime_outcome", data: makeHostOutcome() }) + "\n");
       const events = collect(root, { agent: "failure" });
       expect(events.filter(event => event.type === "firewall.agent_runtime_outcome")).toHaveLength(0);
