@@ -24,7 +24,7 @@ var opFields = map[string]operationFields{
 	"Dispatch":          {[]string{"kind", "dispatch_id", "state", "run_id", "revision"}, nil},
 	"Bound":             {[]string{"kind", "dispatch_id", "run_id", "run_attempt"}, nil},
 	"Completion":        {[]string{"kind", "work_id", "claim_id", "dispatch_id", "claim_handle", "effects"}, nil},
-	"ClaimCancellation": {[]string{"kind", "work_id", "claim_id", "reason"}, nil},
+	"ClaimCancellation": {[]string{"kind", "work_id", "claim_id", "reason"}, []string{"message"}},
 	"WorkCancellation":  {[]string{"kind", "work_id", "reason"}, []string{"claim_id"}},
 	"Release":           {[]string{"kind", "dispatch_id", "reason"}, nil},
 	"Checkpoint":        {[]string{"kind", "prior_tip", "state"}, nil},
@@ -148,7 +148,9 @@ func validateOperationFields(kind string, operation object) error {
 		}
 		err = boundedBytes(effects, EffectsBytes, "Completion effects")
 	case "ClaimCancellation":
-		_, err = oneOf(operation["reason"], ClaimCancellationReasons, "ClaimCancellation")
+		if _, err = oneOf(operation["reason"], ClaimCancellationReasons, "ClaimCancellation"); err == nil && has(operation, "message") {
+			err = validateCancellationMessage(operation["message"])
+		}
 	case "WorkCancellation":
 		_, err = oneOf(operation["reason"], WorkCancellationReasons, "WorkCancellation")
 	case "Release":
