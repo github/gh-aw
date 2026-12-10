@@ -27,7 +27,7 @@ reference page or the provider's documentation.
 | Read or change Azure DevOps work items | `azure-devops` connector | REST readers and writer keyless via a local `azure-oidc` declaration; the remote ADO MCP server stays on its delegated user token | Through safe outputs only | [declaration](../workflows/connectors/azure-devops.md) |
 | Read or post to Teams channels | `teams` connector | Graph reader keyless via a local `azure-oidc` declaration; bot writer and Teams app consent unchanged | Through safe outputs only | [declaration](../workflows/connectors/teams.md) |
 | Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless | n/a | [OpenTelemetry: Azure Workload Identity Federation](https://github.github.com/gh-aw/reference/open-telemetry/#azure-workload-identity-federation) |
-| Read Azure resource inventory | Azure MCP server, read-only tools | Client secret, or Azure CLI login inside the sandbox; last resort, see [credentials](#where-each-route-keeps-its-credential) | No (`--read-only`) | [shared/mcp/azure.md](../workflows/shared/mcp/azure.md), [shared/azure-auth.md](../workflows/shared/azure-auth.md) |
+| Read Azure resource inventory | Azure MCP server, read-only tools | Keyless: `shared/azure-auth.md` with `azure-mcp: true` mounts a refreshed OIDC token into the Azure MCP container (Linux runner with Docker). Otherwise a client secret, or Azure CLI login inside the sandbox as a last resort; see [credentials](#where-each-route-keeps-its-credential) | No (`--read-only`) | [MCPs: Azure shared imports](https://github.github.com/gh-aw/guides/mcps/#azure-shared-imports-oidc-azure-devops-azure-mcp), [shared/mcp/azure.md](../workflows/shared/mcp/azure.md) |
 | Govern a workflow's Azure calls as an Agent 365 agent (Conditional Access, ID Protection, registry) | `azure-oidc` connector credential with `azure-agent-id` | Keyless, issued to an Entra agent identity | Through safe outputs only | [Entra Agent ID](#entra-agent-id) |
 | Act on a user's Microsoft 365 data (Work IQ: mail, calendar, files, chats) | **No supported keyless path yet** | Work IQ exposes only delegated permissions. An Entra Agent ID agent user account may work but is unverified | — | — |
 
@@ -266,8 +266,10 @@ Notes:
 | Connector credential with `azure-oidc` (agent or safe-output phase) | Runner-side broker, outside the agent | No | Automatic |
 | `observability.otlp` with `workload-identity.provider: azure` | Each span-emitting job, before setup | No | **None**; exports after token expiry (about 60–90 min) are dropped |
 | Connector credential with `secret`/`token` | Provisioned outside the run | No (adapter-held) | Manual; expires (often about 1 h) |
+| `shared/azure-auth.md` with `azure-mcp: true` | Runner step; GitHub OIDC token mounted read-only into the Azure MCP container | Container only | Refreshed on the runner every 60 s |
 | `shared/azure-auth.md` (Azure CLI) | `pre-agent-steps` in the sandbox | **Yes** — CLI session in `AZURE_CONFIG_DIR` | Per run |
 | `shared/mcp/azure.md` | Client secret in the MCP container env | Container only | Secret rotation |
 
-Prefer the first five rows. Treat `shared/azure-auth.md` as giving the agent the identity's full Azure
-permissions; it also cannot be combined with a federated connector reader, because it uses authored runner steps.
+Prefer the first five rows, then keyless Azure MCP. Treat `shared/azure-auth.md` in its default Azure CLI mode
+as giving the agent the identity's full Azure permissions. Neither mode can be combined with a federated connector
+reader, because both use authored runner steps.
