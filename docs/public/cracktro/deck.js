@@ -28921,9 +28921,9 @@
     const VW = 1700,
       VH = 680;
     const ico = aw.icon;
-    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label });
-    const dev = (id, x, y) => aw.developer({ id, x, y, avatar: "ducky", cls: "mra-dev", clip: "raoClip" });
-    const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
+    const agent = (id, x, y, w, label, evidence) => aw.agent({ id, x, y, w, label, evidence });
+    const dev = (id, x, y, evidence) => aw.developer({ id, x, y, avatar: "ducky", cls: "mra-dev", clip: "raoClip", evidence });
+    const box = (id, x, y, icon, evidence) => aw.box({ id, x, y, icon, evidence });
     // [edge id, path, color, label, lx, ly, anchor]
     const EDGES = [
       ["q0", "M856 140 H352", "p", ["queries telemetry"], 600, 122, "middle"],
@@ -29051,8 +29051,120 @@
         <text class="f" x="${RX + RW - 16}" y="${y}" text-anchor="end">✓ ${hrs}</text></g>`;
     });
     g += `</g><text class="rob-cap" x="${VW / 2}" y="634">Measured · issues filed 13 Mar – 25 Oct 2026 · 101 daily benchmarks 5 Apr – 13 Nov · snapshot 14 Nov 2026 · fleet and spans simulated</text>`;
-    g += agent("nResearch", 90, 140, 250, "Deep Research") + agent("nMonster", 510, 560, 220, "Issue Monster") + agent("nCopilot", 880, 560, 170, "Copilot");
-    g += box("nRepo", 170, 350, "repo") + box("nIssues", 170, 560, "issue") + box("nMerge", 1620, 560, "merge") + dev("nDev", 1160, 560);
+    g += agent("nResearch", 90, 140, 250, "Deep Research", {
+      kind: "markdown",
+      title: "Real deep research agent",
+      file: ".github/workflows/copilot-cli-deep-research.md",
+      first: 82,
+      lines: [
+        "# Copilot CLI Deep Research Agent",
+        "",
+        "You are a research agent tasked with performing a comprehensive analysis of GitHub Copilot CLI (the agentic coding agent) usage in this repository. Your goal is to identify missed opportunities, unused features, and potential optimizations.",
+      ],
+      mark: [84],
+      note: "The deep research workflow's prompt casts its agent as a researcher that studies this repository and finds missed opportunities.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/copilot-cli-deep-research.md?plain=1#L82-L84",
+    });
+    g += box("nRepo", 170, 350, "repo", {
+      kind: "yaml",
+      title: "Real repository read tools",
+      file: ".github/workflows/copilot-cli-deep-research.md",
+      first: 38,
+      lines: [
+        "tools:",
+        "  bash:",
+        "  - \"*\"",
+        "  - find .github -name \"*.md\"",
+        "  - find .github -type f -exec cat {} +",
+        "  - find pkg -name \"copilot*.go\"",
+        "  - cat pkg/workflow/copilot*.go",
+        "  - grep -r *",
+        "  - git log --oneline",
+        "  - git diff",
+      ],
+      mark: [41, 44, 46],
+      note: "The researcher reads the repository itself: its workflow files, the Copilot engine sources and the git history.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/copilot-cli-deep-research.md?plain=1#L38-L47",
+    });
+    g += box("nIssues", 170, 560, "issue", {
+      kind: "yaml",
+      title: "Real research issue output",
+      file: ".github/workflows/copilot-cli-deep-research.md",
+      first: 22,
+      lines: [
+        "safe-outputs:",
+        "  create-issue:",
+        "    close-older-issues: true",
+        "    expires: 1d",
+        "    max: 1",
+        "    title-prefix: \"[copilot-cli-research] \"",
+      ],
+      mark: [23, 27],
+      note: "The research ends in at most one issue a day, created through the create-issue safe output.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/copilot-cli-deep-research.md?plain=1#L22-L27",
+    });
+    g += agent("nMonster", 510, 560, 220, "Issue Monster", {
+      kind: "yaml",
+      title: "Real Issue Monster definition",
+      file: ".github/workflows/issue-monster.md",
+      first: 2,
+      lines: [
+        "emoji: \"👾\"",
+        "name: Issue Monster",
+        "description: The Cookie Monster of issues - assigns Copilot to resolve up to three independent issues",
+      ],
+      mark: [3, 4],
+      note: "Issue Monster is a real workflow whose job is to pick open issues and hand them to Copilot.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L2-L4",
+    });
+    g += agent("nCopilot", 880, 560, 170, "Copilot", {
+      kind: "markdown",
+      title: "Real Copilot assignment",
+      file: ".github/workflows/issue-monster.md",
+      first: 727,
+      lines: [
+        "For each selected issue, use the `assign_to_agent` tool from the `safeoutputs` MCP server:",
+        "",
+        "```",
+        "safeoutputs/assign_to_agent(issue_number=<issue_number>, agent=\"copilot\")",
+        "```",
+        "",
+        "Pass the selected issue's number as the `issue_number` input and `copilot` as the `agent`. Request assignment for each issue at most once per run.",
+      ],
+      mark: [730, 733],
+      note: "Issue Monster assigns each picked issue to Copilot with the assign_to_agent safe-output tool.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L727-L733",
+    });
+    g += dev("nDev", 1160, 560, {
+      kind: "markdown",
+      title: "Real human PR review",
+      file: "docs/src/content/docs/reference/compliance-patterns.md",
+      first: 14,
+      lines: [
+        "An agentic workflow can research a problem and publish its findings and proposed",
+        "implementation through [`create-issue`](/gh-aw/reference/safe-outputs/).",
+        "A human reviews the proposal and assigns the issue to a coding agent. The coding",
+        "agent creates a pull request, which a separate human reviews under the",
+        "repository's change-management rules.",
+      ],
+      mark: [16, 17],
+      note: "The coding agent's pull request goes to a human reviewer, as the docs' research-to-implementation pattern requires.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compliance-patterns.md?plain=1#L14-L18",
+    });
+    g += box("nMerge", 1620, 560, "merge", {
+      kind: "markdown",
+      title: "Real review and merge",
+      file: "docs/src/content/docs/patterns/research-plan-assign-ops.md",
+      first: 101,
+      lines: [
+        "### Phase 4: Merge",
+        "",
+        "Copilot's pull request is reviewed by a human maintainer. The maintainer checks correctness, runs tests, and merges. The tracking issue created in Phase 2 closes automatically when all sub-issues are resolved.",
+      ],
+      mark: [103],
+      note: "In ResearchPlanAssignOps a maintainer reviews, tests and merges Copilot's pull request.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/patterns/research-plan-assign-ops.md?plain=1#L101-L103",
+    });
     g += `<g id="raoPkts"></g><circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg rpa-svg");
@@ -29060,6 +29172,8 @@
     svg.style.setProperty("--c", "#ab7df8");
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id);
+    // Evidence buttons for the custom collector and fleet nodes, placed in SVG units (.rpa-svg: left 150, top 300, 1620 px wide)
+    const evAt = (b, x, y) => (Object.assign(b.style, { position: "absolute", left: `${150 + (x * 1620) / VW}px`, top: `${300 + (y * 1620) / VW}px`, zIndex: 5 }), b);
     const pkts = [];
     for (let i = 0; i < 28; i++) {
       const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
@@ -29209,7 +29323,55 @@
         pump(t, dt);
         flow.tick(t);
       },
-      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agentic feedback loop"), h("h2", {}, letters("Research · Assign · "), letters("Observe", "l-grad"))), svg),
+      el: h("section", { class: "slide" }, h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Agentic feedback loop"), h("h2", {}, letters("Research · Assign · "), letters("Observe", "l-grad"))),
+        svg,
+        evAt(
+          CracktroDeck.evidence({
+            kind: "yaml",
+            title: "Real OTLP export",
+            file: ".github/workflows/shared/otlp.md",
+            first: 6,
+            lines: [
+              "observability:",
+              "  otlp:",
+              "    endpoint:",
+              "      - url: ${{ secrets.GH_AW_OTEL_SENTRY_ENDPOINT }}",
+              "        headers:",
+              "          Authorization: ${{ secrets.GH_AW_OTEL_SENTRY_AUTHORIZATION }}",
+              "      - url: ${{ secrets.GH_AW_OTEL_GRAFANA_ENDPOINT }}",
+              "        headers:",
+              "          Authorization: ${{ secrets.GH_AW_OTEL_GRAFANA_AUTHORIZATION }}",
+            ],
+            mark: [7, 8],
+            note: "The shared OTLP import, which the deep research workflow imports, exports each run's telemetry to Sentry and Grafana; the collector card's numbers are simulated.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L14",
+          }),
+          1144,
+          88
+        ),
+        evAt(
+          CracktroDeck.evidence({
+            kind: "yaml",
+            title: "Real benchmark history",
+            file: ".github/workflows/daily-cli-performance.md",
+            first: 45,
+            lines: [
+              "tools:",
+              "  cli-proxy: true",
+              "  repo-memory:",
+              "    branch-name: memory/cli-performance",
+              "    description: \"Historical CLI compilation performance benchmark results\"",
+              "    file-glob: [\"*.json\", \"*.jsonl\", \"*.txt\"]",
+              "    max-file-size: 131072  # 128KB — bounded to limit context size",
+            ],
+            mark: [47, 48, 49],
+            note: "The measured loop observes the CLI itself: daily-cli-performance keeps its benchmark history in repo memory; the server fleet drawn here is simulated.",
+            href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-cli-performance.md?plain=1#L45-L51",
+          }),
+          1648,
+          424
+        )
+      ),
     });
   }
 
