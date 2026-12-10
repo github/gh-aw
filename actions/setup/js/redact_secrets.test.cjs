@@ -1469,7 +1469,7 @@ describe("redact_secrets.cjs", () => {
           else process.env.RUNNER_TEMP = previousRunnerTemp;
         }
       });
-      it("publishes verified AWF_AGENT_RUNTIME_INVOCATION_ID output and clears invalid values", async () => {
+      it("publishes the AWF runtime invocation ID only when valid", async () => {
         const { main: redactMain } = require("./redact_secrets.cjs");
         const previousId = process.env.AWF_AGENT_RUNTIME_INVOCATION_ID;
         try {
@@ -1480,7 +1480,7 @@ describe("redact_secrets.cjs", () => {
           mockCore.setOutput.mockClear();
           process.env.AWF_AGENT_RUNTIME_INVOCATION_ID = "invalid with spaces";
           await redactMain();
-          expect(mockCore.setOutput).toHaveBeenCalledWith("awf_agent_runtime_invocation_id", "");
+          expect(mockCore.setOutput.mock.calls.map(([name]) => name)).not.toContain("awf_agent_runtime_invocation_id");
         } finally {
           if (previousId === undefined) delete process.env.AWF_AGENT_RUNTIME_INVOCATION_ID;
           else process.env.AWF_AGENT_RUNTIME_INVOCATION_ID = previousId;
