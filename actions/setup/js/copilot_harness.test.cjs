@@ -3695,6 +3695,30 @@ setInterval(() => {}, 1000);`,
         expect(telemetry.attempt_results[0].failure_classes).toEqual(["runtime_guard", "agent_time_limit_exceeded"]);
       });
 
+      it("accepts terminal safe-output when CLI stdout and SDK transcript records quote platform errors", () => {
+        const quotedErrors = [
+          "Failed to get response from the AI model; retried 5 times. Last error: 503 Service Unavailable",
+          "Timeout after 30000ms waiting for session.idle",
+          '{"message":"Gateway shutdown initiated","serversTerminated":2,"status":"closed"}',
+        ];
+        const transcript = [
+          { type: "assistant.message", data: { content: quotedErrors.join("\n") } },
+          { type: "tool.execution_complete", data: { result: { content: quotedErrors.join("\n") } } },
+        ];
+        const { result, telemetry } = runActiveSoftTimeoutFixture({
+          mode: "SDK",
+          extraEnv: { GH_AW_HARNESS_WATCHDOG_TIMEOUT_MS: "60000" },
+          stubScript: `const fs = require("fs");
+fs.appendFileSync(process.env.GH_AW_SAFE_OUTPUTS, JSON.stringify({ type: "add_comment", body: "Completed" }) + "\\n");
+process.stdout.write(${JSON.stringify(quotedErrors.join("\n") + "\n")});
+process.stderr.write(${JSON.stringify(transcript.map(event => JSON.stringify(event)).join("\n") + "\n")});
+setInterval(() => {}, 1000);`,
+        });
+        expect(result.status, result.stderr).toBe(0);
+        expect(result.stderr).toContain("late-activity exit suppressed");
+        expect(telemetry.attempt_results[0].failure_classes).not.toContain("agent_time_limit_exceeded");
+      });
+
       it.each([
         [
           "provider 5xx outage with terminal output",
@@ -3706,6 +3730,13 @@ setInterval(() => {}, 1000);`,
         ["rate limit with terminal output", { type: "add_comment", body: "Partial" }, "process.stderr.write('HTTP 429 Too Many Requests\\n');", "rate_limit_error", "rate_limited"],
         ["connection refused with noop output", { type: "noop", message: "No work" }, "process.stderr.write('Error: connect ECONNREFUSED 127.0.0.1:10002\\n');", "connection_refused", "infrastructure"],
         ["SDK session idle timeout", null, "process.stderr.write('Timeout after 30000ms waiting for session.idle\\n');", "sdk_session_idle_timeout", "infrastructure"],
+        [
+          "MCP gateway shutdown with terminal output",
+          { type: "add_comment", body: "Partial" },
+          `process.stderr.write('Response: {"message":"Gateway shutdown initiated","serversTerminated":2,"status":"closed"}\\n');`,
+          "mcp_gateway_shutdown",
+          "infrastructure",
+        ],
         ["authentication failure", null, "process.stderr.write('Authentication failed (Request ID: req-1)\\n');", "authentication_failed", "infrastructure"],
       ])("preserves %s alongside agent_time_limit_exceeded and keeps platform veto independent", (_label, safeOutput, outputStmt, expectedClass, expectedSkip) => {
         const writeSafeOutput = safeOutput ? `fs.appendFileSync(process.env.GH_AW_SAFE_OUTPUTS, ${JSON.stringify(JSON.stringify(safeOutput) + "\n")});` : "";

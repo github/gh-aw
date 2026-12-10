@@ -2747,17 +2747,24 @@ async function main() {
       const extractNativeErrorDiagnosticLine = (line, { allowPlainText }) => {
         const trimmed = line.trim();
         if (!trimmed) return "";
-        if (trimmed.startsWith("{")) {
+        const json = allowPlainText ? trimmed.replace(/^Response:\s*(?=\{)/, "") : trimmed;
+        if (json.startsWith("{")) {
           try {
-            const event = JSON.parse(trimmed);
+            const event = JSON.parse(json);
             if (event && typeof event === "object" && !Array.isArray(event)) {
+              if (allowPlainText && event.message === "Gateway shutdown initiated" && event.status === "closed" && typeof event.serversTerminated === "number" && !event.type) return json;
               return ["error", "session.error", "turn.failed", "model.call_failure"].includes(event.type) ? JSON.stringify(event) : "";
             }
           } catch {
-            // Malformed or truncated JSON falls through to plain-text handling on stderr only.
+            return "";
           }
         }
-        return allowPlainText ? line : "";
+        if (!allowPlainText) return "";
+        const diagnostic = trimmed.replace(/^Error:\s*/i, "");
+        if (isCAPIServerError(diagnostic) && !/^Failed to get response from the AI model;/i.test(diagnostic)) return "";
+        if (isSDKSessionIdleTimeoutError(diagnostic) && !/^Timeout after \d+ms waiting for session\.idle/.test(diagnostic)) return "";
+        if (isMCPGatewayShutdownError(diagnostic)) return "";
+        return line;
       };
       const retryRun = await harness.run({
         getRetryMode: () => (!copilotSDKMode && useContinueOnRetry ? "exact-session continuation" : "fresh run"),
@@ -2926,6 +2933,13 @@ async function main() {
             result.failureClasses = ["copilot_model_verification"];
             return { action: "stop" };
           }
+          const isSoftTimeoutGuard = Boolean(softTimeoutGuard && result.runtimeGuardFired && result.runtimeGuardReason === COPILOT_SOFT_TIMEOUT_REASON);
+          // A soft deadline can stop a healthy attempt. Only native diagnostics can veto its terminal output.
+          const failureOutput = isSoftTimeoutGuard
+            ? [...result.stdout.split(/\r?\n/).map(line => extractNativeErrorDiagnosticLine(line, { allowPlainText: false })), ...result.stderr.split(/\r?\n/).map(line => extractNativeErrorDiagnosticLine(line, { allowPlainText: true }))]
+                .filter(Boolean)
+                .join("\n")
+            : result.output;
           // Determine whether to retry.
           // Retry whenever the session was partially executed (hasOutput).
           //   - CLI mode: resume established native state by exact --session-id.
@@ -2937,36 +2951,36 @@ async function main() {
           //   - Independent credential errors are terminal; HTML challenges are transient.
           //   - Null-type tool_call 400 errors poison conversation history — always restart fresh and
           //     permanently disable --continue so the corrupt state is never reloaded.
-          const isCAPIError = isTransientCAPIError(result.output);
+          const isCAPIError = isTransientCAPIError(failureOutput);
           const isModelRoutingFailure = modelRoutingRequired && result.exitCode === 78;
-          const isQuotaExceeded = isCAPIQuotaExceededError(result.output);
-          const hasCAPIServerError = isCAPIServerError(result.output);
-          const isMCPPolicy = isMCPPolicyError(result.output);
-          const isModelNotSupported = isModelNotSupportedError(result.output);
-          const hasHTTP400ResponseError = isHTTP400ResponseError(result.output);
-          const hasToolCallIdSchemaError = isToolCallIdSchemaError(result.output);
-          const hasIncompleteToolCallStream = isIncompleteToolCallStreamError(result.output);
-          const isAuthErr = isNoAuthInfoError(result.output);
-          const isAuthenticationFailed = isAuthenticationFailedError(result.output);
-          const isTransientHTMLResponse = isHTMLResponseError(result.output);
+          const isQuotaExceeded = isCAPIQuotaExceededError(failureOutput);
+          const hasCAPIServerError = isCAPIServerError(failureOutput);
+          const isMCPPolicy = isMCPPolicyError(failureOutput);
+          const isModelNotSupported = isModelNotSupportedError(failureOutput);
+          const hasHTTP400ResponseError = isHTTP400ResponseError(failureOutput);
+          const hasToolCallIdSchemaError = isToolCallIdSchemaError(failureOutput);
+          const hasIncompleteToolCallStream = isIncompleteToolCallStreamError(failureOutput);
+          const isAuthErr = isNoAuthInfoError(failureOutput);
+          const isAuthenticationFailed = isAuthenticationFailedError(failureOutput);
+          const isTransientHTMLResponse = isHTMLResponseError(failureOutput);
           const proxyAuthDiagnostic = buildCopilotProxyAuthFailureDiagnostic(result.output, process.env);
-          const isNullTypeToolCall = isNullTypeToolCallError(result.output);
-          const isSDKSessionIdleTimeout = isSDKSessionIdleTimeoutError(result.output);
-          const isMCPGatewayShutdown = isMCPGatewayShutdownError(result.output);
+          const isNullTypeToolCall = isNullTypeToolCallError(failureOutput);
+          const isSDKSessionIdleTimeout = isSDKSessionIdleTimeoutError(failureOutput);
+          const isMCPGatewayShutdown = isMCPGatewayShutdownError(failureOutput);
           const isConnectionRefused = isConnectionRefusedError(result.output);
           // Combined output includes untrusted assistant text; counts are diagnostic only.
           const permissionDeniedCount = countPermissionDeniedIssues(result.output);
           const hasNumerousPermissionDenied = hasNumerousPermissionDeniedIssues(result.output);
           const isWorkflowToolPermissionDenied = hasWorkflowToolPermissionDenial(result.exitCode);
-          const nonRetryableGuard = detectNonRetryableHarnessGuard(result.output);
+          const nonRetryableGuard = detectNonRetryableHarnessGuard(failureOutput);
           const isContentFiltered = isCopilotContentFilterError(result.output, copilotSDKMode ? primaryProviderName : process.env.GH_AW_LLM_PROVIDER || "github");
           // No `result`: classifyCopilotFailure derives invocation_cap_exceeded from the guard and sets failureClasses below.
           await observeInvocationBudget({ guard: nonRetryableGuard, nativeTerminalRateLimitError: result.nativeTerminalRateLimitError === true, attempt, log });
           const isInvocationCapExceeded = nonRetryableGuard.maxRunsExceeded;
           const tokenCount = extractTokenCountFromOutput(result.output);
           const attemptDurationMs = result.durationMs ?? 0;
-          const proxyAICreditsRejection = parseAICreditsExceededProxyRejection(result.output);
-          const providerAuthFailure = parseProviderAuthFailure(result.output);
+          const proxyAICreditsRejection = parseAICreditsExceededProxyRejection(failureOutput);
+          const providerAuthFailure = parseProviderAuthFailure(failureOutput);
           const isProxyHTTP403AuthFailure = !!providerAuthFailure && providerAuthFailure.statusCode === "403" && isLikelyAWFAPIProxyURL(providerAuthFailure.providerUrl);
           const shouldCheckAuditForAICreditsExceeded = nonRetryableGuard.aiCreditsExceeded || isAuthenticationFailed || isProxyHTTP403AuthFailure;
           const auditAICreditsExceeded = shouldCheckAuditForAICreditsExceeded ? parseMaxAICreditsExceededFromAuditLog() : false;
@@ -3052,7 +3066,6 @@ async function main() {
             );
           }
 
-          const isSoftTimeoutGuard = Boolean(softTimeoutGuard && result.runtimeGuardFired && result.runtimeGuardReason === COPILOT_SOFT_TIMEOUT_REASON);
           const softTimeoutPlatformClasses = {
             watchdog: result.watchdogFired === true,
             model_endpoint_mismatch: Boolean(nonRetryableGuard.modelEndpointMismatch),
