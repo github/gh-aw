@@ -1027,7 +1027,7 @@ A daily benchmark agent files performance regressions, Copilot fixes them, and t
 
 #### Keywords
 
-performance, benchmarks, regressions, perf, ResearchPlanAssignOps
+performance, benchmarks, regressions, perf, ResearchPlanAssignOps, show evidence
 
 #### Captions
 
