@@ -132,6 +132,7 @@ func buildThreatDetectionWorkflowData(data *WorkflowData, engineID string) *Work
 		TimeoutMinutes:       "timeout-minutes: " + resolveDetectionJobTimeoutValue(data),
 		CompiledVersion:      data.CompiledVersion,
 		ContainerPinMappings: maps.Clone(data.ContainerPinMappings),
+		ExcludedEnv:          slices.Clone(data.ExcludedEnv),
 		SandboxConfig: &SandboxConfig{
 			Agent: &AgentSandboxConfig{
 				Type:            SandboxTypeAWF,
