@@ -568,6 +568,7 @@ func TestActivationStepsAddStatusCommentStep(t *testing.T) {
 			},
 		})
 		ctx.statusCommentIssues = true
+		ctx.hasStatusComment = true
 
 		err := compiler.addActivationStatusCommentStep(ctx)
 
