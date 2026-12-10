@@ -98,10 +98,10 @@ describe("finish step", () => {
     expect(current.state.claims.get(claim.claim_id).cancellation_message).toBe("Alert details were unavailable");
   });
 
-  it("ignores an invalid failure notes file", async () => {
+  it("records no reason when any failure notes line is invalid", async () => {
     const { queue, intents, effects, core: coreApi } = setup();
     const failureNotesPath = tempFile("failure-notes.jsonl");
-    fs.writeFileSync(failureNotesPath, "not json\n");
+    fs.writeFileSync(failureNotesPath, '{"claim_handle":"h1","message":"First reason"}\nnot json\n{"claim_handle":"h1","message":"Second reason"}\n');
     await main({ githubClient: queue.githubClient, context: queue.context, core: coreApi, policy: queue.policy, finishIntentPath: intents, effectsPath: effects, failureNotesPath });
     const claim = queue.assignment.claims[0];
     expect(lastCommit(await ledger(queue)).operations).toEqual([{ kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed" }]);
