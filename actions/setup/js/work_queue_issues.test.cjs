@@ -370,8 +370,8 @@ describe("projectIssues", () => {
     expect(body).toContain(first);
     expect(body).toContain("> Alert details were unavailable");
 
-    // Attempt 2: the worker run never starts.
-    ({ log: claimed, decision } = dispatchNext(log(), {}, { ...dispatcher, run_id: "101" }));
+    // Attempt 2: a rerun of an older dispatcher run reserves it, and the worker run never starts.
+    ({ log: claimed, decision } = dispatchNext(log(), {}, { ...dispatcher, run_id: "99", run_attempt: 2 }));
     dispatchId = decision.dispatches[0];
     queue.install(ledgerText(launch(claimed, dispatchId, false)));
     await project();

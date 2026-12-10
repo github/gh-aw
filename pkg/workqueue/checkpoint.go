@@ -14,7 +14,7 @@ var (
 	workRecordRequired  = append(slices.Clone(workRequired), "state", "position", "attempts")
 	workRecordOptional  = append(slices.Clone(workOptional), "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "tracker_update", "steering")
 	claimRecordRequired = []string{"claim_id", "work_id", "dispatch_id", "handle", "state", "commit_id", "request_id"}
-	claimRecordOptional = []string{"terminal_commit_id", "cancellation_reason", "cancellation_message", "effects", "tracker_update"}
+	claimRecordOptional = []string{"attempt", "terminal_commit_id", "cancellation_reason", "cancellation_message", "effects", "tracker_update"}
 	dispatchFields      = []string{"dispatch_id", "request_id", "commit_id", "pool", "worker_profile", "workflow", "reserved_by", "state", "run", "launch", "claims"}
 )
 
@@ -342,6 +342,12 @@ func restoreClaims(state *Projection, claims, dispatches object) error {
 		if has(record, "cancellation_message") {
 			if err := validateCancellationMessage(record["cancellation_message"]); err != nil {
 				return err
+			}
+		}
+		if has(record, "attempt") {
+			attempt, isNumber := record["attempt"].(json.Number)
+			if count, parseErr := attempt.Int64(); !isNumber || parseErr != nil || count < 1 {
+				return checkpointInvalid("checkpoint Claim record is inconsistent")
 			}
 		}
 		workID, workNamed := record["work_id"].(string)

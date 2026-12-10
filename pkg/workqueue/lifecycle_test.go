@@ -89,11 +89,13 @@ func TestClaimCancellationMessage(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "worker_failed", state.Claims[claimID].CancellationReason)
 	require.Equal(t, "Alert details were unavailable", state.Claims[claimID].CancellationMessage)
+	require.Equal(t, 1, state.Claims[claimID].Attempt)
 	checkpoint, err := CheckpointCommit(state, testReconciler, 1)
 	require.NoError(t, err)
 	restored, err := Replay([]QueueCommit{checkpoint})
 	require.NoError(t, err)
 	require.Equal(t, "Alert details were unavailable", restored.Claims[claimID].CancellationMessage)
+	require.Equal(t, 1, restored.Claims[claimID].Attempt)
 
 	rejectAppend(t, bound, finish(" \n"), "request_invalid")
 	rejectAppend(t, bound, finish(strings.Repeat("é", 512)), "resource_limit")

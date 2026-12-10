@@ -69,18 +69,17 @@ function cancellationMessage(text) {
 
 /**
  * The worker's stated reason among one Claim's scoped outputs: the text of the last
- * noop / report_incomplete / report_missing_tool / report_missing_data item.
+ * noop / report_incomplete / report_missing_tool / report_missing_data item, or none when that
+ * item carries no usable text.
  * @param {Array<Record<string, unknown>>} messages
  * @returns {string | undefined}
  */
 function failureNote(messages) {
   for (let index = messages.length - 1; index >= 0; index--) {
-    const item = messages[index];
-    if (!Object.hasOwn(NOTE_FIELDS, String(item.type))) continue;
-    const value = item[NOTE_FIELDS[String(item.type)]];
-    if (typeof value !== "string") continue;
-    const message = cancellationMessage(value);
-    if (message !== undefined) return message;
+    const type = String(messages[index].type);
+    if (!Object.hasOwn(NOTE_FIELDS, type)) continue;
+    const value = messages[index][NOTE_FIELDS[type]];
+    return typeof value === "string" ? cancellationMessage(value) : undefined;
   }
   return undefined;
 }

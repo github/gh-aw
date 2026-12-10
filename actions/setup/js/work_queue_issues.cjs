@@ -35,10 +35,11 @@ function message(error) {
 }
 
 /**
- * Ended attempts per Work: its cancelled Claims in reservation order. A checkpoint stores Claims by
- * sorted ID, so order comes from Actions run IDs, which only grow: the dispatcher run attempt that
- * reserved the Claim, an unlaunched Claim before a launched one of the same dispatcher attempt, then
- * the launched run. Numbers count back from `work.attempts`, so the newest is always right.
+ * Ended attempts per Work: its cancelled Claims in attempt order. A Claim records the attempt it was
+ * reserved for; one restored from a checkpoint that predates that field is older than every Claim
+ * that has it, and is ordered by Actions run IDs: the dispatcher run attempt that reserved it, an
+ * unlaunched Claim before a launched one of the same dispatcher attempt, then the launched run.
+ * Numbers count back from `work.attempts`, so the newest is always right.
  * @param {any} state
  * @returns {Map<string, import("./work_queue_issue_messages.cjs").EndedAttempt[]>}
  */
@@ -58,6 +59,7 @@ function endedAttempts(state) {
   for (const [workId, group] of groups) {
     group.sort(
       (left, right) =>
+        (left.claim.attempt ?? 0) - (right.claim.attempt ?? 0) ||
         compareRun(left.dispatch.reserved_by.run_id, right.dispatch.reserved_by.run_id) ||
         left.dispatch.reserved_by.run_attempt - right.dispatch.reserved_by.run_attempt ||
         (left.dispatch.launch ? 1 : 0) - (right.dispatch.launch ? 1 : 0) ||

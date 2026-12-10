@@ -209,7 +209,7 @@ describe("v5 lifecycle transitions", () => {
     const claimId = replayTransactions(log).dispatches.get(dispatch).claims[0];
     const cancel = message => h.commit(log, h.workerActor("7"), "finish", { dispatch_id: dispatch }, [{ kind: "ClaimCancellation", work_id: a.work_id, claim_id: claimId, reason: "worker_failed", message }]);
     const state = replayTransactions(cancel("Alert details were unavailable"));
-    const expected = { state: "cancelled", cancellation_reason: "worker_failed", cancellation_message: "Alert details were unavailable" };
+    const expected = { state: "cancelled", attempt: 1, cancellation_reason: "worker_failed", cancellation_message: "Alert details were unavailable" };
     expect(state.claims.get(claimId)).toMatchObject(expected);
     expect(restoreCheckpointState(checkpointCommit(state, h.reconciler, 1)).claims.get(claimId)).toMatchObject(expected);
     fails(() => cancel(" "), "request_invalid");
@@ -328,6 +328,7 @@ describe("v5 checkpoints", () => {
     fails(() => restoreCheckpointState(tamper(state => (Object.values(state.dispatches)[0].launch = null))), "checkpoint_invalid");
     fails(() => restoreCheckpointState(tamper(state => (Object.values(state.dispatches)[0].launch.run_id = "8"))), "checkpoint_invalid");
     fails(() => restoreCheckpointState(tamper(state => (Object.values(state.dispatches)[0].launch.revision = "main"))), "checkpoint_invalid");
+    fails(() => restoreCheckpointState(tamper(state => (Object.values(state.claims)[0].attempt = 0))), "checkpoint_invalid");
     fails(() => restoreCheckpointState(tamper(state => (state.extra = true))), "checkpoint_invalid");
     // One Claim per Dispatch, checked on the raw checkpoint for settled Claims too: a's
     // dependent keeps a, so its completed Claim stays in the checkpoint.

@@ -255,6 +255,7 @@ type ClaimState struct {
 	State               string          `json:"state"`
 	CommitID            string          `json:"commit_id"`
 	RequestID           string          `json:"request_id"`
+	Attempt             int             `json:"attempt,omitempty"`
 	TerminalCommitID    string          `json:"terminal_commit_id,omitempty"`
 	CancellationReason  string          `json:"cancellation_reason,omitempty"`
 	CancellationMessage string          `json:"cancellation_message,omitempty"`

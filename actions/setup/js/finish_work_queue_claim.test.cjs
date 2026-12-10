@@ -124,6 +124,13 @@ describe("finish step", () => {
     expect(canonicalBytes(long)).toBeLessThanOrEqual(1024);
     expect(failureNote([])).toBeUndefined();
     expect(failureNote([{ type: "noop", message: "  " }])).toBeUndefined();
+    // The last diagnostic item speaks for the attempt even without text; an earlier one never does.
+    expect(
+      failureNote([
+        { type: "noop", message: "first" },
+        { type: "report_missing_data", data_type: "alert" },
+      ])
+    ).toBeUndefined();
   });
 
   it("cancels the Work after a failed intent on its last attempt", async () => {

@@ -95,7 +95,7 @@ const DISPATCH_STATES = ["reserved", "started", "bound", "closed"];
 const CHECKPOINT_FIELDS = ["repository", "tip", "commits", "works", "claims", "dispatches", "observations", "requests", "work_creators"];
 const WORK_RECORD_OPTIONAL = [...WORK_OPTIONAL, "claim_id", "completion_id", "effects", "cancellation_reason", "cancellation_commit_id", "tracker_update", "steering"];
 const CLAIM_RECORD_REQUIRED = ["claim_id", "work_id", "dispatch_id", "handle", "state", "commit_id", "request_id"];
-const CLAIM_RECORD_OPTIONAL = ["terminal_commit_id", "cancellation_reason", "cancellation_message", "effects", "tracker_update"];
+const CLAIM_RECORD_OPTIONAL = ["attempt", "terminal_commit_id", "cancellation_reason", "cancellation_message", "effects", "tracker_update"];
 const DISPATCH_RECORD_FIELDS = ["dispatch_id", "request_id", "commit_id", "pool", "worker_profile", "workflow", "reserved_by", "state", "run", "launch", "claims"];
 
 /**
@@ -403,7 +403,16 @@ function applyClaim(state, operation, commit) {
     claims: [operation.claim_id],
   };
   state.dispatches.set(dispatch.dispatch_id, dispatch);
-  state.claims.set(operation.claim_id, { claim_id: operation.claim_id, work_id: work.work_id, dispatch_id: dispatch.dispatch_id, handle: operation.handle, state: "open", commit_id: commit.id, request_id: commit.request.id });
+  state.claims.set(operation.claim_id, {
+    claim_id: operation.claim_id,
+    work_id: work.work_id,
+    dispatch_id: dispatch.dispatch_id,
+    handle: operation.handle,
+    state: "open",
+    commit_id: commit.id,
+    request_id: commit.request.id,
+    attempt: work.attempts + 1,
+  });
   work.claim_id = operation.claim_id;
   setWorkState(state, work, "claimed");
 }
@@ -741,6 +750,7 @@ function restoreCheckpointState(commit) {
     if (Object.hasOwn(record, "cancellation_reason")) reason(record.cancellation_reason, CLAIM_CANCELLATION_REASONS, "Claim");
     if (Object.hasOwn(record, "effects")) recordEffects(record.effects);
     if (Object.hasOwn(record, "cancellation_message")) validateCancellationMessage(record.cancellation_message);
+    if (Object.hasOwn(record, "attempt") && (!Number.isSafeInteger(record.attempt) || record.attempt < 1)) throw invalid("checkpoint Claim record is inconsistent");
     const work = state.works.get(record.work_id);
     if (record.claim_id !== id || !CLAIM_STATES.includes(record.state) || !work || !plainObject(snapshot.dispatches[record.dispatch_id])) throw invalid("checkpoint Claim record is inconsistent");
     if ((record.state === "open") !== (work.state === "claimed" && work.claim_id === id)) throw invalid("open Claims and claimed Work must agree");

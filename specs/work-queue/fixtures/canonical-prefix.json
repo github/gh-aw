@@ -1735,6 +1735,7 @@
         "state": "completed",
         "commit_id": "q_0712048eb30a73e5d994badd3a6fd926b8503af54621917889e1a32f81ad107c",
         "request_id": "request:967df21a6d8b6464d3ea5f22d860b0e1d2eb9e395f31aaa09fc0125437976ddf",
+        "attempt": 1,
         "terminal_commit_id": "q_1fd9698e4e9d439de0cb0eaad7ef049db89bbb702b5ebaffe556da93d59b4e86",
         "effects": [
           {
@@ -1755,6 +1756,7 @@
         "state": "cancelled",
         "commit_id": "q_0712048eb30a73e5d994badd3a6fd926b8503af54621917889e1a32f81ad107c",
         "request_id": "request:967df21a6d8b6464d3ea5f22d860b0e1d2eb9e395f31aaa09fc0125437976ddf",
+        "attempt": 1,
         "terminal_commit_id": "q_410e3d25b8ca8d7f9dfedb13312c115565063f38c3184d4528686d18f4cfba26",
         "cancellation_reason": "launch_failed"
       },
@@ -1766,6 +1768,7 @@
         "state": "cancelled",
         "commit_id": "q_9098a79c5a06313da87627d814f1e376be04b6a5663184a11db4d85106abe7c2",
         "request_id": "request:6295b6e289a51e145fb0a021b6aab337c0da5c91464ac78e1ad48e1744a29965",
+        "attempt": 2,
         "terminal_commit_id": "q_e9b3d7f0ddce458e6dfef4fd7469b50e25fd705d8f055b35811485773b9702ec",
         "cancellation_reason": "worker_failed",
         "cancellation_message": "Required alert details were unavailable"
@@ -1778,6 +1781,7 @@
         "state": "cancelled",
         "commit_id": "q_9098a79c5a06313da87627d814f1e376be04b6a5663184a11db4d85106abe7c2",
         "request_id": "request:6295b6e289a51e145fb0a021b6aab337c0da5c91464ac78e1ad48e1744a29965",
+        "attempt": 1,
         "terminal_commit_id": "q_e985a2e191c6b08d243bb74d844148f7a93284882580c11ea0885e134a618c6b",
         "cancellation_reason": "run_missing"
       },
@@ -1789,6 +1793,7 @@
         "state": "completed",
         "commit_id": "q_b1c3474d8228569dfa74ba8c1db96caa41ed83a64955c916228a9f6a24233708",
         "request_id": "request:28812e9b5f1ece9eb8291da484a05c66a7d6266735e0e47daa5f93e8002593dd",
+        "attempt": 3,
         "terminal_commit_id": "q_10d7f2f31225a87c0a67239aef8853ad85e21e6a5977430fe77caea11cea5cee",
         "effects": [
           {
@@ -1807,7 +1812,8 @@
         "handle": "h1",
         "state": "open",
         "commit_id": "q_9755373ad4510356906c3fda8b3dc77bd2d44cdc1e775384a67088a66855c40f",
-        "request_id": "request:a95b1f233decba4dda149e8aabd07423e044f1ca0656dc0271e4db9b78a721b5"
+        "request_id": "request:a95b1f233decba4dda149e8aabd07423e044f1ca0656dc0271e4db9b78a721b5",
+        "attempt": 1
       }
     },
     "dispatches": {
@@ -2163,6 +2169,7 @@
                 "state": "completed",
                 "commit_id": "q_0712048eb30a73e5d994badd3a6fd926b8503af54621917889e1a32f81ad107c",
                 "request_id": "request:967df21a6d8b6464d3ea5f22d860b0e1d2eb9e395f31aaa09fc0125437976ddf",
+                "attempt": 1,
                 "terminal_commit_id": "q_1fd9698e4e9d439de0cb0eaad7ef049db89bbb702b5ebaffe556da93d59b4e86",
                 "effects": [
                   {
@@ -2183,6 +2190,7 @@
                 "state": "cancelled",
                 "commit_id": "q_0712048eb30a73e5d994badd3a6fd926b8503af54621917889e1a32f81ad107c",
                 "request_id": "request:967df21a6d8b6464d3ea5f22d860b0e1d2eb9e395f31aaa09fc0125437976ddf",
+                "attempt": 1,
                 "terminal_commit_id": "q_410e3d25b8ca8d7f9dfedb13312c115565063f38c3184d4528686d18f4cfba26",
                 "cancellation_reason": "launch_failed"
               },
@@ -2194,6 +2202,7 @@
                 "state": "cancelled",
                 "commit_id": "q_9098a79c5a06313da87627d814f1e376be04b6a5663184a11db4d85106abe7c2",
                 "request_id": "request:6295b6e289a51e145fb0a021b6aab337c0da5c91464ac78e1ad48e1744a29965",
+                "attempt": 2,
                 "terminal_commit_id": "q_e9b3d7f0ddce458e6dfef4fd7469b50e25fd705d8f055b35811485773b9702ec",
                 "cancellation_reason": "worker_failed",
                 "cancellation_message": "Required alert details were unavailable"
@@ -2206,6 +2215,7 @@
                 "state": "completed",
                 "commit_id": "q_b1c3474d8228569dfa74ba8c1db96caa41ed83a64955c916228a9f6a24233708",
                 "request_id": "request:28812e9b5f1ece9eb8291da484a05c66a7d6266735e0e47daa5f93e8002593dd",
+                "attempt": 3,
                 "terminal_commit_id": "q_10d7f2f31225a87c0a67239aef8853ad85e21e6a5977430fe77caea11cea5cee",
                 "effects": [
                   {
@@ -2224,7 +2234,8 @@
                 "handle": "h1",
                 "state": "open",
                 "commit_id": "q_9755373ad4510356906c3fda8b3dc77bd2d44cdc1e775384a67088a66855c40f",
-                "request_id": "request:a95b1f233decba4dda149e8aabd07423e044f1ca0656dc0271e4db9b78a721b5"
+                "request_id": "request:a95b1f233decba4dda149e8aabd07423e044f1ca0656dc0271e4db9b78a721b5",
+                "attempt": 1
               }
             },
             "dispatches": {
@@ -2492,6 +2503,7 @@
           "state": "completed",
           "commit_id": "q_0712048eb30a73e5d994badd3a6fd926b8503af54621917889e1a32f81ad107c",
           "request_id": "request:967df21a6d8b6464d3ea5f22d860b0e1d2eb9e395f31aaa09fc0125437976ddf",
+          "attempt": 1,
           "terminal_commit_id": "q_1fd9698e4e9d439de0cb0eaad7ef049db89bbb702b5ebaffe556da93d59b4e86",
           "effects": [
             {
@@ -2512,6 +2524,7 @@
           "state": "cancelled",
           "commit_id": "q_0712048eb30a73e5d994badd3a6fd926b8503af54621917889e1a32f81ad107c",
           "request_id": "request:967df21a6d8b6464d3ea5f22d860b0e1d2eb9e395f31aaa09fc0125437976ddf",
+          "attempt": 1,
           "terminal_commit_id": "q_410e3d25b8ca8d7f9dfedb13312c115565063f38c3184d4528686d18f4cfba26",
           "cancellation_reason": "launch_failed"
         },
@@ -2523,6 +2536,7 @@
           "state": "cancelled",
           "commit_id": "q_9098a79c5a06313da87627d814f1e376be04b6a5663184a11db4d85106abe7c2",
           "request_id": "request:6295b6e289a51e145fb0a021b6aab337c0da5c91464ac78e1ad48e1744a29965",
+          "attempt": 2,
           "terminal_commit_id": "q_e9b3d7f0ddce458e6dfef4fd7469b50e25fd705d8f055b35811485773b9702ec",
           "cancellation_reason": "worker_failed",
           "cancellation_message": "Required alert details were unavailable"
@@ -2535,6 +2549,7 @@
           "state": "completed",
           "commit_id": "q_b1c3474d8228569dfa74ba8c1db96caa41ed83a64955c916228a9f6a24233708",
           "request_id": "request:28812e9b5f1ece9eb8291da484a05c66a7d6266735e0e47daa5f93e8002593dd",
+          "attempt": 3,
           "terminal_commit_id": "q_10d7f2f31225a87c0a67239aef8853ad85e21e6a5977430fe77caea11cea5cee",
           "effects": [
             {
@@ -2553,7 +2568,8 @@
           "handle": "h1",
           "state": "open",
           "commit_id": "q_9755373ad4510356906c3fda8b3dc77bd2d44cdc1e775384a67088a66855c40f",
-          "request_id": "request:a95b1f233decba4dda149e8aabd07423e044f1ca0656dc0271e4db9b78a721b5"
+          "request_id": "request:a95b1f233decba4dda149e8aabd07423e044f1ca0656dc0271e4db9b78a721b5",
+          "attempt": 1
         }
       },
       "dispatches": {
@@ -5500,6 +5516,7 @@
           "state": "completed",
           "commit_id": "q_5e57073cfaabc8bc8a5e813168ebb7d40f993ed9cc7ece27ea309bfa23bc045c",
           "request_id": "request:c84335f2f370397cbda04c0e4c13414d47e1144bf64e4b01b195ff545b16cda6",
+          "attempt": 1,
           "terminal_commit_id": "q_5db9f148686ff9c0665af7766a180c35966bbaa4c5a96401d33cc769e6427ad8",
           "effects": []
         },
@@ -5511,6 +5528,7 @@
           "state": "completed",
           "commit_id": "q_e9b1c5866b9d619128d189075b81a58e4517c733b125088bdb667c88311f35b3",
           "request_id": "request:6db2b7e80e53b6128b60c200523a180bfe65c0939c610a0784922aa16614b27a",
+          "attempt": 1,
           "terminal_commit_id": "q_ceae1c5f75a970dc9a0e4cbe748ecf641022a66270e73c0404efe1f1c50fe0e3",
           "effects": []
         },
@@ -5521,7 +5539,8 @@
           "handle": "h1",
           "state": "open",
           "commit_id": "q_0429369c2e0d24da96f1a486955794409fee37069db921dba33d269761ef2939",
-          "request_id": "request:bffcb40dd3a3406d9bca46d6c0f73b0f28a0e11258208547a2acd09885829e08"
+          "request_id": "request:bffcb40dd3a3406d9bca46d6c0f73b0f28a0e11258208547a2acd09885829e08",
+          "attempt": 1
         }
       },
       "dispatches": {
@@ -5804,6 +5823,7 @@
                   "state": "completed",
                   "commit_id": "q_e9b1c5866b9d619128d189075b81a58e4517c733b125088bdb667c88311f35b3",
                   "request_id": "request:6db2b7e80e53b6128b60c200523a180bfe65c0939c610a0784922aa16614b27a",
+                  "attempt": 1,
                   "terminal_commit_id": "q_ceae1c5f75a970dc9a0e4cbe748ecf641022a66270e73c0404efe1f1c50fe0e3",
                   "effects": []
                 },
@@ -5814,7 +5834,8 @@
                   "handle": "h1",
                   "state": "open",
                   "commit_id": "q_0429369c2e0d24da96f1a486955794409fee37069db921dba33d269761ef2939",
-                  "request_id": "request:bffcb40dd3a3406d9bca46d6c0f73b0f28a0e11258208547a2acd09885829e08"
+                  "request_id": "request:bffcb40dd3a3406d9bca46d6c0f73b0f28a0e11258208547a2acd09885829e08",
+                  "attempt": 1
                 }
               },
               "dispatches": {
@@ -6019,6 +6040,7 @@
             "state": "completed",
             "commit_id": "q_e9b1c5866b9d619128d189075b81a58e4517c733b125088bdb667c88311f35b3",
             "request_id": "request:6db2b7e80e53b6128b60c200523a180bfe65c0939c610a0784922aa16614b27a",
+            "attempt": 1,
             "terminal_commit_id": "q_ceae1c5f75a970dc9a0e4cbe748ecf641022a66270e73c0404efe1f1c50fe0e3",
             "effects": []
           },
@@ -6029,7 +6051,8 @@
             "handle": "h1",
             "state": "open",
             "commit_id": "q_0429369c2e0d24da96f1a486955794409fee37069db921dba33d269761ef2939",
-            "request_id": "request:bffcb40dd3a3406d9bca46d6c0f73b0f28a0e11258208547a2acd09885829e08"
+            "request_id": "request:bffcb40dd3a3406d9bca46d6c0f73b0f28a0e11258208547a2acd09885829e08",
+            "attempt": 1
           }
         },
         "dispatches": {
@@ -8005,7 +8028,8 @@
           "handle": "h1",
           "state": "open",
           "commit_id": "q_6e402b5b83b6fe3e986c9a76331300932e2f94c3820ea16e5709463569c94c0f",
-          "request_id": "request:162df17749d121d9e6fc0668c532b6871c63c9fd471cadd77bcd5dc661edafb1"
+          "request_id": "request:162df17749d121d9e6fc0668c532b6871c63c9fd471cadd77bcd5dc661edafb1",
+          "attempt": 1
         },
         "c_73b926b6867cc204f3676ae2022d6a0499cf1155a038b471b30525df5dbd324f_1": {
           "claim_id": "c_73b926b6867cc204f3676ae2022d6a0499cf1155a038b471b30525df5dbd324f_1",
@@ -8015,6 +8039,7 @@
           "state": "completed",
           "commit_id": "q_6e402b5b83b6fe3e986c9a76331300932e2f94c3820ea16e5709463569c94c0f",
           "request_id": "request:162df17749d121d9e6fc0668c532b6871c63c9fd471cadd77bcd5dc661edafb1",
+          "attempt": 1,
           "terminal_commit_id": "q_958c5cea029082fc399bec3e22857ca383d8db4bab8b4eb041732dbe081d841b",
           "effects": []
         }
@@ -8195,7 +8220,8 @@
                   "handle": "h1",
                   "state": "open",
                   "commit_id": "q_6e402b5b83b6fe3e986c9a76331300932e2f94c3820ea16e5709463569c94c0f",
-                  "request_id": "request:162df17749d121d9e6fc0668c532b6871c63c9fd471cadd77bcd5dc661edafb1"
+                  "request_id": "request:162df17749d121d9e6fc0668c532b6871c63c9fd471cadd77bcd5dc661edafb1",
+                  "attempt": 1
                 }
               },
               "dispatches": {
@@ -8300,7 +8326,8 @@
             "handle": "h1",
             "state": "open",
             "commit_id": "q_6e402b5b83b6fe3e986c9a76331300932e2f94c3820ea16e5709463569c94c0f",
-            "request_id": "request:162df17749d121d9e6fc0668c532b6871c63c9fd471cadd77bcd5dc661edafb1"
+            "request_id": "request:162df17749d121d9e6fc0668c532b6871c63c9fd471cadd77bcd5dc661edafb1",
+            "attempt": 1
           }
         },
         "dispatches": {

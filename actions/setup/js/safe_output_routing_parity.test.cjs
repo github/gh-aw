@@ -222,8 +222,15 @@ describe("real immutable Claim routing", () => {
     expect(global.core.setFailed).not.toHaveBeenCalled();
   });
 
-  it("stages a failed Claim's noop message for the finish step", async () => {
+  it.each([
+    ["detection did not run", {}, true],
+    ["detection passed", { GH_AW_RUN_DETECTION: "true", GH_AW_DETECTION_CONCLUSION: "success" }, true],
+    ["detection warned", { GH_AW_RUN_DETECTION: "true", GH_AW_DETECTION_CONCLUSION: "warning" }, false],
+    ["detection failed", { GH_AW_RUN_DETECTION: "true", GH_AW_DETECTION_CONCLUSION: "failure" }, false],
+    ["required detection reported nothing", { GH_AW_RUN_DETECTION: "true" }, false],
+  ])("stages a failed Claim's noop message for the finish step only when threat detection cleared it: %s", async (_, detection, staged) => {
     const queue = workerQueue();
+    Object.assign(process.env, detection);
     process.env.GH_AW_WORK_QUEUE_ENABLED = "true";
     process.env.GH_AW_WORK_QUEUE_ROLE = "worker";
     process.env.GH_AW_WORK_QUEUE_POLICY = JSON.stringify(workerPolicy());
@@ -241,7 +248,8 @@ describe("real immutable Claim routing", () => {
 
     const result = await manager.main({ queueClient: queue.githubClient });
     expect(result.settlements[0]).toMatchObject({ success: true, suppressed: true, state: "failed" });
-    expect(fs.readFileSync(process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES, "utf8")).toBe('{"claim_handle":"h1","message":"Alert details were unavailable"}\n');
+    const notes = fs.existsSync(process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES) ? fs.readFileSync(process.env.GH_AW_WORK_QUEUE_FAILURE_NOTES, "utf8") : "";
+    expect(notes).toBe(staged ? '{"claim_handle":"h1","message":"Alert details were unavailable"}\n' : "");
   });
 
   it.each([
