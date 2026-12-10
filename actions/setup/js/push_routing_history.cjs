@@ -174,7 +174,7 @@ function readHistory(workspaceDir, workflow) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
   }
   if (hasRetiredUnexplainedUnverified(parsed.unexplained_window)) {
-    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} contains retired unexplained_window.unverified`);
+    throw new Error(`${ERR_VALIDATION}: retired unexplained_window.unverified; ${routingStateReadGuidance(parsed.v, workflow)}`);
   }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
   return { state: raw, runs };

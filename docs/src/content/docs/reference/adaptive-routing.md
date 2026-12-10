@@ -89,7 +89,7 @@ When earlier runs or tracked `unresolved_runs` do need reconciliation, `push_rou
 
 Clearing the unexplained-run pause does not clear the separate save-coverage guard. If verified coverage is behind the last recorded run, even a complete short Actions listing does not clear the guard. The writer must catch up or an operator must reset the history.
 
-Each save recomputes the unexplained count from the runs charged in the 50-run window. A clean or no-agent `pull_request_target` run without its own save advances the window only when the run listing confirms it targeted the default branch. Persisted `unexplained_window` records that still carry the retired `unverified` key fail closed rather than silently dropping charges.
+Each save recomputes the unexplained count from the runs charged in the 50-run window. A clean or no-agent `pull_request_target` run without its own save advances the window only when the run listing confirms it targeted the default branch. Persisted `unexplained_window` records that still carry the retired `unverified` key fail closed rather than silently dropping charges. The CLI rejects malformed charge windows instead of reporting a pause from invalid run numbers.
 
 ### History format and recovery
 

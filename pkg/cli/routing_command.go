@@ -395,7 +395,7 @@ func readRoutingState(ctx context.Context, api routingAPI, head, workflowID stri
 	if rawWinData, ok := rawTop["unexplained_window"]; ok && !bytes.Equal(bytes.TrimSpace(rawWinData), []byte("null")) {
 		var rawWin map[string]json.RawMessage
 		if err := json.Unmarshal(rawWinData, &rawWin); err != nil {
-			return nil, fmt.Errorf("state.json is not valid JSON: %w", err)
+			return nil, fmt.Errorf("state.json contains invalid unexplained_window for %s: %w", workflowID, err)
 		}
 		if _, retired := rawWin["unverified"]; retired {
 			return nil, fmt.Errorf("state.json contains retired unexplained_window.unverified for %s; inspect the routing history branch or restore a known-good state", workflowID)

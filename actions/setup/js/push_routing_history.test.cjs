@@ -2663,7 +2663,7 @@ describe("routing history writer parity between full agent artifact and fallback
     }
   });
 
-  it("fails closed on an un-upgraded v2 branch on initial read without mutating the branch", async () => {
+  it("rejects v2 history on initial read without mutating the branch", async () => {
     const remote = bareRemote();
     const v2State = { v: 2, workflow: "triage", scopes: {} };
     const oldV2Run = {
@@ -2707,13 +2707,15 @@ describe("routing history writer parity between full agent artifact and fallback
     seedHistory(remote, retiredState, []);
     const headBefore = remoteHead(remote);
     const push = vi.fn();
-    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(/retired unexplained_window\.unverified/);
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(
+      /retired unexplained_window\.unverified; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/
+    );
     expect(push).not.toHaveBeenCalled();
     expect(remoteHead(remote)).toBe(headBefore);
     expect(remoteState(remote)).toEqual(retiredState);
   });
 
-  it("fails closed on an un-upgraded v2 branch during push-conflict retry without overwriting it", async () => {
+  it("rejects v2 history during push-conflict retry without overwriting it", async () => {
     const remote = bareRemote();
     const v2State = { v: 2, workflow: "triage", scopes: {} };
     const oldV2Run = {

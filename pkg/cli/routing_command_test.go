@@ -586,6 +586,7 @@ func TestRoutingStatusRejectsMalformedUnexplainedWindow(t *testing.T) {
 		{"charge outside window", `{"runs":[10,11],"charged":[11,12]}`},
 		{"run at reset fence", `{"runs":[9,10],"charged":[10]}`},
 		{"missing charges", `{"runs":[10,11]}`},
+		{"non-object window", `[]`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			api := &fakeRoutingAPI{
