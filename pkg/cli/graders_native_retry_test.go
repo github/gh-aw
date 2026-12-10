@@ -59,7 +59,7 @@ func TestNativeBuiltinGradersMatchJavaScriptRetry(t *testing.T) {
 						require.Equal(t, "unavailable", expected["status"])
 						require.Nil(t, expected["passed"])
 					} else {
-						require.Equal(t, *want, actual["value"])
+						require.InDelta(t, *want, actual["value"], 0)
 					}
 					if c.message != "" {
 						require.Equal(t, "unavailable: "+c.message, actual["message"])
