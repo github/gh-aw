@@ -109,10 +109,10 @@ func TestGeneratedAgentJobTimeoutMinutes(t *testing.T) {
 			wantStepTimeout: "${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}",
 		},
 		{
-			name:            "top-level timeout bounds the step only",
+			name:            "top-level timeout bounds the step with AWF teardown headroom",
 			frontmatter:     "timeout-minutes: 45\n",
 			wantJobTimeout:  uint64(60),
-			wantStepTimeout: uint64(45),
+			wantStepTimeout: uint64(47),
 		},
 		{
 			name:            "jobs.agent.timeout-minutes bounds the job only",
@@ -269,5 +269,394 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 				assert.Equal(t, 1, strings.Count(stepContent, "GH_AW_TIMEOUT_MINUTES:"))
 			})
 		}
+	}
+}
+
+func TestAWFStepAndJobTimeoutHeadroom(t *testing.T) {
+	awfSupported := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
+	awfLegacy := &FirewallConfig{Enabled: true, Version: "v0.28.50"}
+
+	tests := []struct {
+		name            string
+		timeout         string
+		mutate          func(*WorkflowData)
+		wantBudget      string
+		wantAgentTO     int
+		wantStepTimeout string
+		wantJobTimeout  string
+	}{
+		{
+			name:            "20m literal with AWF adds 2m step headroom inside 60m job default",
+			timeout:         "timeout-minutes: 20",
+			wantBudget:      "20",
+			wantAgentTO:     20,
+			wantStepTimeout: "22",
+			wantJobTimeout:  "60",
+		},
+		{
+			name:            "48m literal with AWF fits within 60m default job timeout",
+			timeout:         "timeout-minutes: 48",
+			wantBudget:      "48",
+			wantAgentTO:     48,
+			wantStepTimeout: "50",
+			wantJobTimeout:  "60",
+		},
+		{
+			name:            "49m literal with AWF raises implicit job timeout for setup and upload headroom",
+			timeout:         "timeout-minutes: 49",
+			wantBudget:      "49",
+			wantAgentTO:     49,
+			wantStepTimeout: "51",
+			wantJobTimeout:  "61",
+		},
+		{
+			name:            "60m literal with AWF pads step to 62 and implicit job to 72",
+			timeout:         "timeout-minutes: 60",
+			wantBudget:      "60",
+			wantAgentTO:     60,
+			wantStepTimeout: "62",
+			wantJobTimeout:  "72",
+		},
+		{
+			name:            "120m literal with AWF pads step to 122 and implicit job to 132",
+			timeout:         "timeout-minutes: 120",
+			wantBudget:      "120",
+			wantAgentTO:     120,
+			wantStepTimeout: "122",
+			wantJobTimeout:  "132",
+		},
+		{
+			name:    "explicit jobs.agent.timeout-minutes equal to budget clamps step headroom without shrinking budget",
+			timeout: "timeout-minutes: 60",
+			mutate: func(d *WorkflowData) {
+				d.Jobs = map[string]any{string(constants.AgentJobName): map[string]any{"timeout-minutes": 60}}
+			},
+			wantBudget:      "60",
+			wantAgentTO:     60,
+			wantStepTimeout: "60",
+			wantJobTimeout:  "60",
+		},
+		{
+			name:    "explicit jobs.agent.timeout-minutes leaving 1m margin clamps step headroom to 1m",
+			timeout: "timeout-minutes: 60",
+			mutate: func(d *WorkflowData) {
+				d.Jobs = map[string]any{string(constants.AgentJobName): map[string]any{"timeout-minutes": 61}}
+			},
+			wantBudget:      "60",
+			wantAgentTO:     60,
+			wantStepTimeout: "61",
+			wantJobTimeout:  "61",
+		},
+		{
+			name:    "explicit jobs.agent.timeout-minutes with room preserves full 2m step headroom",
+			timeout: "timeout-minutes: 60",
+			mutate: func(d *WorkflowData) {
+				d.Jobs = map[string]any{string(constants.AgentJobName): map[string]any{"timeout-minutes": 90}}
+			},
+			wantBudget:      "60",
+			wantAgentTO:     60,
+			wantStepTimeout: "62",
+			wantJobTimeout:  "90",
+		},
+		{
+			name:    "explicit jobs.agent.timeout-minutes below budget is honored without shrinking agentTimeout",
+			timeout: "timeout-minutes: 120",
+			mutate: func(d *WorkflowData) {
+				d.Jobs = map[string]any{string(constants.AgentJobName): map[string]any{"timeout-minutes": 90}}
+			},
+			wantBudget:      "120",
+			wantAgentTO:     120,
+			wantStepTimeout: "120",
+			wantJobTimeout:  "90",
+		},
+		{
+			name:            "GitHub-hosted runner caps implicit job headroom at 360 minutes",
+			timeout:         "timeout-minutes: 355",
+			wantBudget:      "355",
+			wantAgentTO:     355,
+			wantStepTimeout: "357",
+			wantJobTimeout:  "360",
+		},
+		{
+			name:            "GitHub-hosted runner at 360m does not exceed 360 or shrink budget",
+			timeout:         "timeout-minutes: 360",
+			wantBudget:      "360",
+			wantAgentTO:     360,
+			wantStepTimeout: "360",
+			wantJobTimeout:  "360",
+		},
+		{
+			name:            "self-hosted runner caps step at 360m while reserving job headroom beyond 360m",
+			timeout:         "timeout-minutes: 360",
+			mutate:          func(d *WorkflowData) { d.RunsOn = "runs-on: self-hosted" },
+			wantBudget:      "360",
+			wantAgentTO:     360,
+			wantStepTimeout: "360",
+			wantJobTimeout:  "370",
+		},
+		{
+			name:            "custom ubuntu-prefixed runner label keeps full job headroom beyond 360m",
+			timeout:         "timeout-minutes: 355",
+			mutate:          func(d *WorkflowData) { d.RunsOn = "runs-on: ubuntu-build" },
+			wantBudget:      "355",
+			wantAgentTO:     355,
+			wantStepTimeout: "357",
+			wantJobTimeout:  "367",
+		},
+		{
+			name:            "ubuntu-slim caps step headroom at 15 minutes without shrinking budget",
+			timeout:         "timeout-minutes: 14",
+			mutate:          func(d *WorkflowData) { d.RunsOn = "runs-on: ubuntu-slim" },
+			wantBudget:      "14",
+			wantAgentTO:     14,
+			wantStepTimeout: "15",
+			wantJobTimeout:  "60",
+		},
+		{
+			name:    "non-AWF workflow leaves step and job timeouts unpadded",
+			timeout: "timeout-minutes: 60",
+			mutate: func(d *WorkflowData) {
+				d.NetworkPermissions = nil
+				d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{Disabled: true}}
+			},
+			wantBudget:      "60",
+			wantAgentTO:     0,
+			wantStepTimeout: "60",
+			wantJobTimeout:  "60",
+		},
+		{
+			name:            "samples replay leaves job timeout unpadded without running AWF",
+			timeout:         "timeout-minutes: 60",
+			mutate:          func(d *WorkflowData) { d.UseSamples = true },
+			wantBudget:      "60",
+			wantAgentTO:     0,
+			wantStepTimeout: "60",
+			wantJobTimeout:  "60",
+		},
+		{
+			name:            "legacy Docker AWF without agentTimeout leaves step and job timeouts unpadded",
+			timeout:         "timeout-minutes: 60",
+			mutate:          func(d *WorkflowData) { d.NetworkPermissions = &NetworkPermissions{Firewall: awfLegacy} },
+			wantBudget:      "60",
+			wantAgentTO:     0,
+			wantStepTimeout: "60",
+			wantJobTimeout:  "60",
+		},
+		{
+			name:    "cloud-hypervisor on legacy AWF still enforces literal agentTimeout and adds headroom",
+			timeout: "timeout-minutes: 60",
+			mutate: func(d *WorkflowData) {
+				d.NetworkPermissions = &NetworkPermissions{Firewall: awfLegacy}
+				d.SandboxConfig = &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: AgentRuntimeCloudHypervisor}}
+			},
+			wantBudget:      "60",
+			wantAgentTO:     60,
+			wantStepTimeout: "62",
+			wantJobTimeout:  "72",
+		},
+		{
+			name:            "detection run is not padded",
+			mutate:          func(d *WorkflowData) { d.IsDetectionRun = true },
+			wantBudget:      "10",
+			wantAgentTO:     0,
+			wantStepTimeout: "10",
+			wantJobTimeout:  "60",
+		},
+		{
+			name:            "expression timeout passes through unchanged",
+			timeout:         "timeout-minutes: ${{ inputs.timeout }}",
+			wantBudget:      "${{ inputs.timeout }}",
+			wantAgentTO:     0,
+			wantStepTimeout: "${{ inputs.timeout }}",
+			wantJobTimeout:  "60",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data := &WorkflowData{
+				TimeoutMinutes:     tt.timeout,
+				RunsOn:             "runs-on: ubuntu-latest",
+				NetworkPermissions: &NetworkPermissions{Firewall: awfSupported},
+			}
+			if tt.mutate != nil {
+				tt.mutate(data)
+			}
+			assert.Equal(t, tt.wantBudget, resolveStepTimeoutValue(data))
+			assert.Equal(t, tt.wantAgentTO, awfEnforcedAgentTimeoutMinutes(data))
+			assert.Equal(t, tt.wantStepTimeout, resolveExecutionStepTimeoutValue(data))
+			assert.Equal(t, tt.wantJobTimeout, resolveAgentJobTimeoutValue(data))
+		})
+	}
+}
+
+func TestCompileWorkflow_AWFStepTimeoutHeadroomOrdering(t *testing.T) {
+	tests := []struct {
+		name              string
+		frontmatter       string
+		wantJobTimeout    any
+		wantStepTimeout   any
+		wantEnvTimeout    any
+		wantAWFAgentTO    string
+		wantDetectionStep any
+		wantDetectionJob  any
+	}{
+		{
+			name: "copilot 20m literal with AWF and detection",
+			frontmatter: `engine: copilot
+model-routing: false
+timeout-minutes: 20
+safe-outputs:
+  create-issue:
+`,
+			wantJobTimeout:    uint64(60),
+			wantStepTimeout:   uint64(22),
+			wantEnvTimeout:    uint64(20),
+			wantAWFAgentTO:    `\"agentTimeout\":20`,
+			wantDetectionJob:  uint64(10),
+			wantDetectionStep: uint64(10),
+		},
+		{
+			name: "claude 60m literal raises implicit agent job timeout to 72",
+			frontmatter: `engine: claude
+timeout-minutes: 60
+`,
+			wantJobTimeout:  uint64(72),
+			wantStepTimeout: uint64(62),
+			wantEnvTimeout:  uint64(60),
+			wantAWFAgentTO:  `\"agentTimeout\":60`,
+		},
+		{
+			name: "codex 120m literal raises implicit agent job timeout to 132",
+			frontmatter: `engine: codex
+timeout-minutes: 120
+`,
+			wantJobTimeout:  uint64(132),
+			wantStepTimeout: uint64(122),
+			wantEnvTimeout:  uint64(120),
+			wantAWFAgentTO:  `\"agentTimeout\":120`,
+		},
+		{
+			name: "pi 25m literal pads step to 27 while keeping env and agentTimeout at 25",
+			frontmatter: `engine: pi
+timeout-minutes: 25
+`,
+			wantJobTimeout:  uint64(60),
+			wantStepTimeout: uint64(27),
+			wantEnvTimeout:  uint64(25),
+			wantAWFAgentTO:  `\"agentTimeout\":25`,
+		},
+		{
+			name: "gemini 30m literal pads step to 32 while keeping env and agentTimeout at 30",
+			frontmatter: `engine: gemini
+timeout-minutes: 30
+`,
+			wantJobTimeout:  uint64(60),
+			wantStepTimeout: uint64(32),
+			wantEnvTimeout:  uint64(30),
+			wantAWFAgentTO:  `\"agentTimeout\":30`,
+		},
+		{
+			name: "explicit jobs.agent.timeout-minutes cap is honored without shrinking budget",
+			frontmatter: `engine: copilot
+model-routing: false
+timeout-minutes: 60
+jobs:
+  agent:
+    timeout-minutes: 60
+`,
+			wantJobTimeout:  uint64(60),
+			wantStepTimeout: uint64(60),
+			wantEnvTimeout:  uint64(60),
+			wantAWFAgentTO:  `\"agentTimeout\":60`,
+		},
+		{
+			name: "non-AWF workflow leaves step and job timeouts unpadded",
+			frontmatter: `engine: copilot
+model-routing: false
+timeout-minutes: 60
+features:
+  dangerously-disable-sandbox-agent: true
+sandbox:
+  agent: false
+`,
+			wantJobTimeout:  uint64(60),
+			wantStepTimeout: uint64(60),
+			wantEnvTimeout:  uint64(60),
+		},
+		{
+			name: "expression timeout compiles unchanged without headroom",
+			frontmatter: `engine: copilot
+model-routing: false
+timeout-minutes: ${{ fromJSON(vars.AGENT_TIMEOUT || '30') }}
+`,
+			wantJobTimeout:  uint64(60),
+			wantStepTimeout: "${{ fromJSON(vars.AGENT_TIMEOUT || '30') }}",
+			wantEnvTimeout:  "${{ fromJSON(vars.AGENT_TIMEOUT || '30') }}",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tmpDir := testutil.TempDir(t, "awf-timeout-headroom")
+			workflowPath := filepath.Join(tmpDir, "test.md")
+			markdown := "---\non: workflow_dispatch\npermissions:\n  contents: read\nstrict: false\n" + tt.frontmatter + "---\n\n# Test workflow\n"
+			require.NoError(t, os.WriteFile(workflowPath, []byte(markdown), 0o644))
+			require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+
+			lockBytes, err := os.ReadFile(filepath.Join(tmpDir, "test.lock.yml"))
+			require.NoError(t, err)
+
+			var lock map[string]any
+			require.NoError(t, yaml.Unmarshal(lockBytes, &lock))
+			jobs, ok := lock["jobs"].(map[string]any)
+			require.True(t, ok)
+
+			agent, ok := jobs[string(constants.AgentJobName)].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, tt.wantJobTimeout, agent["timeout-minutes"])
+
+			steps, ok := agent["steps"].([]any)
+			require.True(t, ok)
+			var agentStep map[string]any
+			for _, rawStep := range steps {
+				step, ok := rawStep.(map[string]any)
+				if ok && step["id"] == "agentic_execution" {
+					agentStep = step
+					break
+				}
+			}
+			require.NotNil(t, agentStep, "agentic_execution step not found")
+			assert.Equal(t, tt.wantStepTimeout, agentStep["timeout-minutes"])
+
+			env, ok := agentStep["env"].(map[string]any)
+			require.True(t, ok)
+			assert.Equal(t, tt.wantEnvTimeout, env["GH_AW_TIMEOUT_MINUTES"])
+
+			runScript, _ := agentStep["run"].(string)
+			if tt.wantAWFAgentTO != "" {
+				assert.Contains(t, runScript, tt.wantAWFAgentTO)
+			} else {
+				assert.NotContains(t, runScript, `\"agentTimeout\":`)
+			}
+
+			if tt.wantDetectionJob != nil {
+				detection, ok := jobs[string(constants.DetectionJobName)].(map[string]any)
+				require.True(t, ok)
+				assert.Equal(t, tt.wantDetectionJob, detection["timeout-minutes"])
+				detSteps, ok := detection["steps"].([]any)
+				require.True(t, ok)
+				var detExec map[string]any
+				for _, rawStep := range detSteps {
+					step, ok := rawStep.(map[string]any)
+					if ok && step["id"] == "detection_agentic_execution" {
+						detExec = step
+						break
+					}
+				}
+				require.NotNil(t, detExec, "detection_agentic_execution step not found")
+				assert.Equal(t, tt.wantDetectionStep, detExec["timeout-minutes"])
+			}
+		})
 	}
 }
