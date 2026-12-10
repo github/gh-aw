@@ -359,7 +359,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       adaptive_routing_trusted: "true",
     });
     expect(outputs.adaptive_routing_summary_file).toBeTruthy();
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" });
+    expect(exported).toEqual({ GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON: "clear" });
     const written = JSON.parse(fs.readFileSync(outputs.adaptive_routing_summary_file, "utf8"));
     expect(written.v).toBe(2);
     expect(written.mode).toBe("live");
@@ -1186,7 +1186,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(getWorkflowRun).not.toHaveBeenCalled();
     expect(outputs.adaptive_routing_explore_allowed).toBe("false");
     expect(outputs.adaptive_routing_explore_reason).toBe("listing_incomplete");
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "listing_incomplete" });
+    expect(exported).toEqual({ GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON: "listing_incomplete" });
     const written = JSON.parse(fs.readFileSync(outputs.adaptive_routing_summary_file, "utf8"));
     expect(written).toEqual({
       v: 2,
@@ -1223,7 +1223,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(outputs.adaptive_routing_explore_reason).toBe("state_unreadable");
     expect(outputs.adaptive_routing_summary_file).toBeTruthy();
     expect(fs.existsSync(outputs.adaptive_routing_summary_file)).toBe(false);
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "state_unreadable" });
+    expect(exported).toEqual({ GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON: "state_unreadable" });
     expect(fs.existsSync(summaryFile)).toBe(false);
     expect(warnings).toEqual([
       expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw. Before resetting, drain all active and queued runs using the old format"),

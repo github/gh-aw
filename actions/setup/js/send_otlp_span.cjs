@@ -16,7 +16,7 @@ const { resolveAICreditsFailureState } = require("./ai_credits_context.cjs");
 const { collectCodexMixedRecords } = require("./parse_codex_log.cjs");
 const { normalizeCodexSession } = require("./codex_session.cjs");
 const { projectSessionResult, observedSessionModel } = require("./agent_session.cjs");
-const { resolveEffectiveModel, resolveModelRoutingSummary, resolveRoutingLearningTelemetry, resolveRoutingObservation, resolveRoutingSelectionProvenance } = require("./model_attribution.cjs");
+const { resolveEffectiveModel, resolveModelRoutingSummary, resolveAdaptiveRoutingTelemetry, resolveRoutingObservation, resolveRoutingSelectionProvenance } = require("./model_attribution.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
 const { readEvalsNotEvaluatedStatus } = require("./evals_status.cjs");
@@ -3007,7 +3007,7 @@ async function sendJobConclusionSpan(spanName, options = {}) {
   // which may have downloaded the agent artifact.
   attributes.push(...graderTelemetry.attributes);
   attributes.push(...evalTelemetry.attributes);
-  // Emit selection provenance and routing-learning telemetry exclusively on the agent job's
+  // Emit selection provenance and adaptive routing telemetry exclusively on the agent job's
   // conclusion span so neither duplicates onto the dedicated agent span and provenance still
   // lands when optional runner routing status is absent.
   const selectionProvenance = jobName === "agent" ? resolveRoutingSelectionProvenance({ ghAwDir: getGhAwPath("") }) : null;
@@ -3017,13 +3017,12 @@ async function sendJobConclusionSpan(spanName, options = {}) {
       attributes.push(buildAttr("gh-aw.model_routing.fallback_reason", selectionProvenance.fallback_reason));
     }
   }
-  const routingLearningTelemetry = jobName === "agent" ? resolveRoutingLearningTelemetry({ ghAwDir: getGhAwPath("") }) : null;
-  if (routingLearningTelemetry) {
-    if (routingLearningTelemetry.mode) attributes.push(buildAttr("gh-aw.model_routing.learning.mode", routingLearningTelemetry.mode));
-    if (routingLearningTelemetry.role) attributes.push(buildAttr("gh-aw.model_routing.learning.role", routingLearningTelemetry.role));
-    if (routingLearningTelemetry.reason) attributes.push(buildAttr("gh-aw.model_routing.learning.reason", routingLearningTelemetry.reason));
-    if (typeof routingLearningTelemetry.selection_differs === "boolean") attributes.push(buildAttr("gh-aw.model_routing.learning.selection_differs", routingLearningTelemetry.selection_differs));
-    if (routingLearningTelemetry.explore_reason) attributes.push(buildAttr("gh-aw.model_routing.learning.explore_reason", routingLearningTelemetry.explore_reason));
+  const adaptiveRoutingTelemetry = jobName === "agent" ? resolveAdaptiveRoutingTelemetry({ ghAwDir: getGhAwPath("") }) : null;
+  if (adaptiveRoutingTelemetry) {
+    attributes.push(buildAttr("gh-aw.model_routing.adaptive.explore_reason", adaptiveRoutingTelemetry.explore_reason));
+    if (adaptiveRoutingTelemetry.role) attributes.push(buildAttr("gh-aw.model_routing.adaptive.role", adaptiveRoutingTelemetry.role));
+    if (adaptiveRoutingTelemetry.reason) attributes.push(buildAttr("gh-aw.model_routing.adaptive.reason", adaptiveRoutingTelemetry.reason));
+    if (typeof adaptiveRoutingTelemetry.selection_differs === "boolean") attributes.push(buildAttr("gh-aw.model_routing.adaptive.selection_differs", adaptiveRoutingTelemetry.selection_differs));
   }
 
   // Only attach token-usage attributes to jobs that actually executed model usage.
