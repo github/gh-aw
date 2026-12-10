@@ -1176,9 +1176,29 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ],
   [
     "Ponytail Reviewer",
+    "Real ready-for-review trigger",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/ponytail-reviewer.md?plain=1#L6-L15",
+  ],
+  [
+    "Ponytail Reviewer",
+    "Real lean-only prompt",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/ponytail-reviewer.md?plain=1#L123-L126",
+  ],
+  [
+    "Ponytail Reviewer",
     "Real comment-only review",
     "https://github.com/github/gh-aw/pull/85096#discussion_r4818060680",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/ponytail-reviewer.md?plain=1#L95-L100",
+  ],
+  [
+    "Ponytail Reviewer",
+    "Real @copilot handoff",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L274-L279",
+  ],
+  [
+    "Ponytail Reviewer",
+    "Real Lean already noop",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/ponytail-reviewer.md?plain=1#L129-L131",
   ],
   ["Cost management", "Real cost levers in one frontmatter", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/example-workflow-analyzer.md?plain=1#L6-L15"],
   ["Cost guardrails", "Real execution controls and a daily budget", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/ai-moderator.md?plain=1#L23-L29"],
