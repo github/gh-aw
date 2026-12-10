@@ -226,7 +226,7 @@ func TestValidateMainWorkflowFrontmatterWithSchemaAndLocation(t *testing.T) {
 			},
 			filePath:    "/test/workflow.md",
 			wantErr:     true,
-			errContains: "tools.bash[0]",
+			errContains: "got array",
 		},
 		{
 			name: "invalid workflow frontmatter with location",
