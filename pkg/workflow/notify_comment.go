@@ -158,7 +158,7 @@ func (c *Compiler) buildConclusionJobSteps(data *WorkflowData, mainJobName strin
 		steps = append(steps, c.buildConclusionDetectionRunsStep(data, mainJobName, hasAddCommentJob)...)
 		_, steeringToken := c.buildConclusionSteeringIssueTokenSteps(data)
 		steps = append(steps, c.buildConclusionSteeringIssueStep(data, mainJobName, steeringToken)...)
-		return c.appendConclusionUsageSteps(steps, data)
+		return c.appendConclusionUsageSteps(steps, data, mainJobName)
 	}
 	steps = append(steps, c.buildConclusionRequestContinuationStep(data, mainJobName, hasAddCommentJob)...)
 	steps = append(steps, c.buildConclusionNoOpStep(data, mainJobName, hasAddCommentJob)...)
