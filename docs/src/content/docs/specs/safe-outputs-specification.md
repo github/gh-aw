@@ -8,9 +8,9 @@ sidebar:
 
 # Safe Outputs MCP Gateway Specification
 
-**Version**: 1.39.4<br>
+**Version**: 1.40.0<br>
 **Status**: Working Draft<br>
-**Publication Date**: 2026-12-04<br>
+**Publication Date**: 2026-12-09<br>
 **Editor**: GitHub Agentic Workflows Team<br>
 **This Version**: [safe-outputs-specification](/gh-aw/specs/safe-outputs-specification/)<br>
 **Latest Published Version**: This document
@@ -2799,6 +2799,30 @@ Fields used for privileged transport metadata, including patch anchoring and upl
 
 **Requirement DSB5 (Single Explicit Review Submission):** Implementations MUST preserve at most one explicit `submit_pull_request_review` per pull request per run across drained batches.
 
+**Requirement RFS-001 (Opt-In Fresh Snapshot):** The `create_pull_request_review_comment` and `submit_pull_request_review` handlers MAY support a `require-fresh-snapshot` configuration parameter. Its default value MUST be `false`. When `false`, existing review buffering, attribution, publication, retry, and duplicate behavior MUST remain unchanged.
+
+**Requirement RFS-002 (Event-Derived Snapshot Binding):** When `require-fresh-snapshot` is `true`, the implementation MUST bind the expected pull request repository, pull request number, head SHA, and base SHA to the trusted triggering `pull_request` or `pull_request_target` event. It MUST validate that the resolved target pull request and repository match that binding. If the required event-derived state is missing or invalid, the review MUST fail closed.
+
+**Requirement RFS-003 (Commit-ID Consistency):** When `require-fresh-snapshot` is `true`, every `commit-id` explicitly supplied by either review handler MUST match the event-derived expected head SHA. A conflicting `commit-id` MUST cause the review item to fail closed and MUST NOT be published.
+
+**Requirement RFS-004 (Last Read Before Publication):** Immediately before every review publication attempt, including retries and pending-review submission, the implementation MUST reread the target pull request with cache bypass or equivalent no-cache semantics. It MUST verify that both its head SHA and base SHA equal the bound expected values and that a pull request that was open at trigger time remains open.
+
+**Requirement RFS-005 (Stale Snapshot Outcome):** If the last-read pull request is closed and was open at trigger time, or its head or base SHA differs from the bound values, the implementation MUST skip publication with the `stale_review_snapshot` outcome. It MUST NOT publish the buffered comments or review for that snapshot.
+
+**Requirement RFS-006 (Invalid Snapshot State):** If the last-read pull request or its required head/base state is missing, malformed, or otherwise unverifiable, the implementation MUST fail closed and MUST NOT publish the review.
+
+**Requirement RFS-007 (Bounded Duplicate Detection):** When `require-fresh-snapshot` is `true`, before publication the implementation MUST inspect at most ten pages of existing reviews. A review MAY be treated as a duplicate only when all of the following are true: its state is one of `APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`, or `DISMISSED`; `submitted_at` exists; its `commit_id` equals the bound expected head SHA; its workflow/snapshot marker equals the current marker; and its reviewer identity equals the authenticated publishing identity. If a candidate meets the other conditions but the authenticated publishing identity is unavailable, the implementation MUST fail closed instead of publishing or inferring identity from the candidate's account type.
+
+**Requirement RFS-008 (Duplicate Outcome):** A review satisfying Requirement RFS-007 MUST be skipped with the `duplicate_review_snapshot` outcome. Reviews that are failed, incomplete, pending, lack the required marker, have a different commit, or have a reviewer other than the known publishing identity MUST NOT block retry or publication subject to the other requirements of this specification.
+
+**Requirement RFS-009 (Marker Integrity):** The workflow/snapshot marker MUST be derived from the current workflow and bound snapshot and MUST be included in duplicate detection. The implementation MUST sanitize agent-supplied lookalike markers and MUST append the trusted marker only if the review is complete and the marker fits without removing content. A review with a summary or inline comment redacted to fit the body limit MUST NOT receive the marker. This requirement applies equally to reviews containing only buffered inline comments and to reviews with an explicit summary body.
+
+**Requirement RFS-010 (Non-Atomic Publication):** Implementations MUST NOT represent the fresh-snapshot check and GitHub review publication as an atomic check-and-write operation. Because GitHub does not provide such an atomic operation, conforming implementations MUST permit residual races in which concurrent publishers pass duplicate detection and both publish. The implementation MUST NOT claim an exactly-once guarantee from `require-fresh-snapshot`.
+
+**Requirement RFS-011 (Completion Accounting):** The implementation MUST track completion independently per resolved review target, across all dependency-driven publication passes in the run. A review MUST NOT receive the marker unless every requested output for that target is successfully published in full by that pass. Collector-rejected outputs for that target, or rejected outputs that cannot be classified or assigned to a target, MUST withhold the marker without preventing publication of otherwise valid review outputs.
+
+**Requirement RFS-012 (Agent Outcome):** A failed or explicitly incomplete agent run MUST NOT publish a snapshot-protected review. The compiler MUST reject `jobs.agent.continue-on-error: true` when snapshot freshness is required because that setting can mask a failed agent job.
+
 ### 7.1 Core Issue Operations
 
 #### Type: create_issue
@@ -4866,7 +4890,8 @@ or review bodies to returned or persisted decision evidence.
 6. **Buffering**: The handler MUST NOT post the comment directly. It MUST sanitize and size-fit the body, append any configured footer blocks, and add the comment to the per-pull-request review buffer. The buffered comments are published as one review per [§7.0.4](#704-dependency-and-batch-processing-semantics).
 7. **Per-Run Limit**: Items beyond `max` MUST fail with a max-count error and MUST NOT be buffered.
 8. **Commit Pinning**: When `commit-id` is configured, the buffered review MUST be attributed to that commit instead of the current pull request head.
-9. **Staged Mode**: In staged mode the review buffer MUST preview the review and MUST NOT submit it.
+9. **Fresh Snapshot**: When `require-fresh-snapshot` is `true`, the buffered review MUST satisfy the fresh-snapshot requirements in [§7.0.4](#704-dependency-and-batch-processing-semantics).
+10. **Staged Mode**: In staged mode the review buffer MUST preview the review and MUST NOT submit it.
 
 **Configuration Parameters**:
 
@@ -4878,6 +4903,7 @@ or review bodies to returned or persisted decision evidence.
 - `required-labels`: Labels that must ALL be present on the pull request for the comment to be processed
 - `required-title-prefix`: Title prefix that the pull request MUST have for the comment to be processed
 - `commit-id`: Commit SHA to which the review is attributed
+- `require-fresh-snapshot`: Literal boolean, default `false`. When `true`, the buffered review MUST satisfy the fresh-snapshot requirements in [§7.0.4](#704-dependency-and-batch-processing-semantics).
 - `mentions`: Mention-resolution policy applied to the body
 - `staged`: Staged mode override
 
@@ -4910,6 +4936,7 @@ or review bodies to returned or persisted decision evidence.
 
 - Comments buffered via PR review buffer for batch submission
 - Publication and dependent-output release MUST follow [§7.0.4](#704-dependency-and-batch-processing-semantics).
+- When `require-fresh-snapshot` is enabled, publication is subject to the event binding, last-read validation, stale-snapshot, duplicate-detection, retry, and race limitations in [§7.0.4](#704-dependency-and-batch-processing-semantics).
 - Higher default max (10) enables comprehensive code review
 - When `safe-outputs.create-pull-request-review-comment.target` is `"*"`, requests MUST include `pull_request_number`.
 
@@ -4954,9 +4981,10 @@ or review bodies to returned or persisted decision evidence.
 6. **Single Submission**: A second submission for the same repository and pull request within one run MUST fail with an error.
 7. **Per-Run Limit**: Items beyond `max` MUST fail with a max-count error.
 8. **Commit Attribution**: The review MUST be attributed to `commit-id` when configured, otherwise to the trigger-time head SHA, otherwise to the current pull request head SHA.
-9. **Own-Pull-Request Fallback**: When GitHub rejects an `APPROVE` or `REQUEST_CHANGES` review because the reviewer authored the pull request, publication retries the review as `COMMENT`.
-10. **Supersede**: When `supersede-older-reviews` is enabled, publication of a `COMMENT` review with no inline comments MAY dismiss older `REQUEST_CHANGES` reviews from the same workflow. This step is best-effort and failures MUST NOT fail the review.
-11. **Staged Mode**: In staged mode the review MUST be previewed and MUST NOT be submitted.
+9. **Fresh Snapshot**: When `require-fresh-snapshot` is `true`, publication MUST satisfy the fresh-snapshot requirements in [§7.0.4](#704-dependency-and-batch-processing-semantics).
+10. **Own-Pull-Request Fallback**: When GitHub rejects an `APPROVE` or `REQUEST_CHANGES` review because the reviewer authored the pull request, publication retries the review as `COMMENT`.
+11. **Supersede**: When `supersede-older-reviews` is enabled, publication of a `COMMENT` review with no inline comments MAY dismiss older `REQUEST_CHANGES` reviews from the same workflow. This step is best-effort and failures MUST NOT fail the review.
+12. **Staged Mode**: In staged mode the review MUST be previewed and MUST NOT be submitted.
 
 **Configuration Parameters**:
 
@@ -4969,6 +4997,7 @@ or review bodies to returned or persisted decision evidence.
 - `required-labels`: Labels that must ALL be present on the pull request for the review to be processed
 - `required-title-prefix`: Title prefix that the pull request MUST have for the review to be processed
 - `commit-id`: Commit SHA to which the review is attributed
+- `require-fresh-snapshot`: Literal boolean, default `false`. When `true`, publication MUST satisfy the fresh-snapshot requirements in [§7.0.4](#704-dependency-and-batch-processing-semantics).
 - `footer`: `"always"` (default), `"none"`, or `"if-body"`
 - `staged`: Staged mode override
 
@@ -5001,6 +5030,7 @@ or review bodies to returned or persisted decision evidence.
 
 - Submits all buffered review comments from `create_pull_request_review_comment`
 - Publication, dependent-output release, and the per-run explicit-review limit MUST follow [§7.0.4](#704-dependency-and-batch-processing-semantics).
+- When `require-fresh-snapshot` is enabled, publication, retries, pending-review submission, duplicate detection, and stale-snapshot handling MUST follow [§7.0.4](#704-dependency-and-batch-processing-semantics).
 - Review status affects PR merge requirements
 - **Target**: `target` accepts `"triggering"` (default), `"*"` (request MUST include `pull_request_number`), or an explicit PR number (e.g. `${{ github.event.inputs.pr_number }}`). Required when the workflow is not triggered by a pull request (e.g. `workflow_dispatch`).
 - **Cross-Repository**: `target-repo` specifies a repository in `owner/repo` format to submit reviews on PRs in another repo. Use `allowed-repos` to permit additional repositories.
@@ -8853,6 +8883,11 @@ This specification revision aligns with directly relevant `CHANGELOG.md` entries
 - **v0.40.1**: append-only status comment behavior was documented for smoke workflow execution.
 - **Earlier changelog entry**: status comments were decoupled from default AI reaction behavior; explicit `on.status-comment` configuration is required when status comments are desired.
 - **Earlier changelog entry**: `command` trigger was renamed to `slash_command` with deprecation compatibility.
+
+**Version 1.40.0** (2026-12-09):
+
+- **Added**: Opt-in `require-fresh-snapshot` semantics for `create_pull_request_review_comment` and `submit_pull_request_review`, including event-derived head/base binding, commit-id consistency, no-cache last-read validation before publication, stale and duplicate outcomes, bounded review lookup, retry eligibility, marker sanitization, and explicit non-atomic race limitations.
+- **Preserved**: Existing review behavior when `require-fresh-snapshot` is omitted or `false`.
 
 **Version 1.39.4** (2026-12-04):
 

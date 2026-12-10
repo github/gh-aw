@@ -182,6 +182,7 @@ const MCP_FIELDS = {
   status: ["status"],
   httpStatus: ["httpStatus"],
   retryHint: ["retryHint"],
+  integrityBelowMinimum: ["integrityBelowMinimum"],
   reason: ["reason"],
   error: ["error"],
 };
@@ -1155,6 +1156,7 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     if (event.copilotProjection === "assistant.message_delta") data.delta = true;
   }
   if (known && event.type.startsWith("mcp.") && event.type !== "mcp.event") {
+    if (event.type !== "mcp.rpc.response" || data.integrityBelowMinimum !== true) delete data.integrityBelowMinimum;
     const rpc = source.payload;
     for (const [key, value] of Object.entries({ rpcId: rpc?.id, method: rpc?.method, toolName: rpc?.params?.name, error: rpc?.error })) {
       if (!Object.hasOwn(data, key) && value !== undefined) data[key] = structuredClone(value);

@@ -422,6 +422,23 @@ function loadConfig() {
 /** @type {Set<string>} Handler types that participate in the PR review buffer */
 const PR_REVIEW_HANDLER_TYPES = new Set(["create_pull_request_review_comment", "submit_pull_request_review"]);
 
+/** @param {Record<string, any>} config */
+function requiresFreshReviewSnapshot(config) {
+  return [...PR_REVIEW_HANDLER_TYPES].some(type => config[type]?.require_fresh_snapshot === true);
+}
+
+/** @param {Record<string, any>} config @param {Record<string, any>} message */
+function resolveReviewCompletionTarget(config, message) {
+  const descriptor = config[message.type] || {};
+  const targetConfig = descriptor.target || "triggering";
+  // Inline comments only accept pull_request_number for wildcard targets.
+  const item = message.type === "create_pull_request_review_comment" && targetConfig === "*" ? { pull_request_number: message.pull_request_number && String(message.pull_request_number) } : message;
+  const target = resolveTarget({ targetConfig, item, context, itemType: "PR review" });
+  const { defaultTargetRepo, allowedRepos } = resolveTargetRepoConfig(descriptor);
+  const repository = resolveAndValidateRepo(message, defaultTargetRepo, allowedRepos, "PR review");
+  return target.success && target.number && repository.success ? `${repository.repo.toLowerCase()}#${target.number}` : null;
+}
+
 /**
  * @type {WeakMap<Map<string, Function>, Map<string, string>>} Records why configured handlers failed to
  * load, keyed by the handler map returned from loadHandlers(). The reasons are surfaced when a message
@@ -1200,12 +1217,13 @@ function skipReviewResults(results, skipReason) {
 /**
  * Mark buffered review results for a specific PR as skipped.
  *
- * @param {Array<{type: string, success: boolean, skipped?: boolean, skipReason?: string, deferred_manifest?: boolean, repo?: string, pull_request_number?: number, result?: {repo?: string, pull_request_number?: number, deferred_manifest?: boolean}}>} results
+ * @param {Array<{type: string, success: boolean, skipped?: boolean, skipReason?: string, errorCode?: string, deferred_manifest?: boolean, repo?: string, pull_request_number?: number, result?: {repo?: string, pull_request_number?: number, deferred_manifest?: boolean}}>} results
  * @param {string} repo - Repository slug (owner/repo)
  * @param {number} prNumber - Pull request number
  * @param {string} skipReason - Human-readable reason for the skip
+ * @param {string} [skipCode] - Machine-readable reason for the skip
  */
-function skipReviewResultsForPR(results, repo, prNumber, skipReason) {
+function skipReviewResultsForPR(results, repo, prNumber, skipReason, skipCode) {
   for (const r of results) {
     // processMessages wraps each handler result under r.result, so per-PR identifiers
     // are nested there. Fall back to top-level for backward compatibility with callers
@@ -1213,6 +1231,7 @@ function skipReviewResultsForPR(results, repo, prNumber, skipReason) {
     if ((r.type === "submit_pull_request_review" || r.type === "create_pull_request_review_comment") && r.success === true && (r.result?.repo ?? r.repo) === repo && (r.result?.pull_request_number ?? r.pull_request_number) === prNumber) {
       r.skipped = true;
       r.skipReason = skipReason;
+      if (skipCode) r.errorCode = skipCode;
       r.deferred_manifest = false;
       if (r.result) r.result.deferred_manifest = false;
     }
@@ -1373,6 +1392,7 @@ function sortMessagesByTemporaryIdDependencies(messages) {
  */
 async function processMessages(messageHandlers, messages, onItemCreated = null, finalizeBufferedOutputs = null) {
   const trustedConfig = handlerConfigurations.get(messageHandlers) || {};
+  const snapshotLifecycleSkip = type => (PR_REVIEW_HANDLER_TYPES.has(type) && requiresFreshReviewSnapshot(trustedConfig) ? { errorCode: "stale_review_snapshot" } : {});
   const originalMessages = JSON.parse(JSON.stringify(messages));
   const reviewLocalTemporaryIds = new Set(originalMessages.filter(message => message.type === "create_pull_request_review_comment" && isTemporaryId(message.temporary_id)).map(message => normalizeTemporaryId(message.temporary_id)));
   const authorizations = new Map();
@@ -2008,7 +2028,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
       const stalePRReason = localDiagnosticHandlers.has(messageHandler) ? null : await getStalePullRequestReason(global.github, global.context);
       if (stalePRReason) {
         core.info(stalePRReason);
-        results.push(buildSkippedResult(messageType, i, { skipped: true, reason: stalePRReason }));
+        results.push(buildSkippedResult(messageType, i, { skipped: true, reason: stalePRReason, ...snapshotLifecycleSkip(messageType) }));
         return;
       }
       const result = recordMergeDecision(messageType, await executeInvocation(messageType, i, effectiveMessage, resolvedTemporaryIds, temporaryIdMap, messageHandler), i);
@@ -2239,7 +2259,7 @@ async function processMessages(messageHandlers, messages, onItemCreated = null, 
           await assertClaimAuthorized(deferred.message);
           const stalePRReason = localDiagnosticHandlers.has(deferred.handler) ? null : await getStalePullRequestReason(global.github, global.context);
           const result = stalePRReason
-            ? { skipped: true, reason: stalePRReason }
+            ? { skipped: true, reason: stalePRReason, ...snapshotLifecycleSkip(deferred.type) }
             : recordMergeDecision(deferred.type, await executeInvocation(deferred.type, deferred.messageIndex, deferred.message, resolvedTemporaryIds, temporaryIdMap, deferred.handler), deferred.messageIndex);
 
           if (result && result.skipped === true && !result.deferred) {
@@ -2952,7 +2972,8 @@ async function main(options = {}) {
             core.info(`Read-only preview for Claim ${handle}: ${scopedMessages.length} scoped output(s); no handlers or queue writes`);
             return { success: true, messages: scopedMessages };
           }
-          return (await runOutputBatch({ messages: scopedMessages }, activationCommentLinks)) ?? { success: false };
+          const collectorRejections = output.success ? { rejectedReviewOutputs: output.rejectedReviewOutputs, unclassifiedOutputRejected: output.unclassifiedOutputRejected } : {};
+          return (await runOutputBatch({ messages: scopedMessages, ...collectorRejections }, activationCommentLinks)) ?? { success: false };
         })
       );
     }
@@ -2984,7 +3005,7 @@ async function main(options = {}) {
 
 /**
  * Process one batch of safe-output messages: the loaded agent output, or a Claim's scoped messages.
- * @param {{messages?: object[]}} options `messages` replaces the loaded agent output
+ * @param {{messages?: object[], rejectedReviewOutputs?: Array<Record<string, any>>, unclassifiedOutputRejected?: boolean}} options `messages` replaces the loaded agent output
  * @param {string[]} activationCommentLinks
  */
 async function runOutputBatch(options, activationCommentLinks) {
@@ -3008,7 +3029,7 @@ async function runOutputBatch(options, activationCommentLinks) {
 
     // Load agent output
     /** @type {any} */
-    const agentOutput = options.messages ? { success: true, items: options.messages } : loadAgentOutput();
+    const agentOutput = options.messages ? { success: true, items: options.messages, rejectedReviewOutputs: options.rejectedReviewOutputs, unclassifiedOutputRejected: options.unclassifiedOutputRejected } : loadAgentOutput();
     const agentOutputItems = agentOutput.success ? agentOutput.items : [];
     if (!agentOutput.success) {
       core.info("No agent output available from tool calls");
@@ -3039,7 +3060,34 @@ async function runOutputBatch(options, activationCommentLinks) {
     }
 
     // Create the PR review buffer registry (one per-PR buffer created on demand)
-    const prReviewBufferRegistry = createPrReviewBufferRegistry();
+    const requireFreshSnapshot = requiresFreshReviewSnapshot(config);
+    const incompleteReviewBatch = requireFreshSnapshot && (process.env.GH_AW_REVIEW_AGENT_RESULT !== "success" || allMessages.some(message => ["report_incomplete", "request_continuation"].includes(message.type)));
+    const prReviewBufferRegistry = createPrReviewBufferRegistry(requireFreshSnapshot);
+    /** @type {Map<string, Set<number>>} */
+    const requestedReviews = new Map();
+    const rejectedReviewTargets = new Set();
+    let unclassifiedReview = agentOutput.unclassifiedOutputRejected === true;
+    if (requireFreshSnapshot) {
+      for (const type of PR_REVIEW_HANDLER_TYPES) {
+        const commitId = config[type]?.commit_id;
+        if (typeof commitId === "string") prReviewBufferRegistry.setDefaultPinnedCommitId(commitId.trim());
+      }
+      for (const [index, message] of allMessages.entries()) {
+        if (!PR_REVIEW_HANDLER_TYPES.has(normalizeSafeOutputName(message.type))) continue;
+        const key = resolveReviewCompletionTarget(config, message);
+        if (!key) {
+          unclassifiedReview = true;
+          continue;
+        }
+        if (!requestedReviews.has(key)) requestedReviews.set(key, new Set());
+        requestedReviews.get(key)?.add(index);
+      }
+      for (const message of agentOutput.rejectedReviewOutputs ?? []) {
+        const key = PR_REVIEW_HANDLER_TYPES.has(message?.type) ? resolveReviewCompletionTarget(config, message) : null;
+        if (key) rejectedReviewTargets.add(key);
+        else unclassifiedReview = true;
+      }
+    }
 
     // Apply footer config with priority:
     // 1. submit_pull_request_review.footer (highest priority — footer controls review body)
@@ -3090,6 +3138,7 @@ async function runOutputBatch(options, activationCommentLinks) {
 
     // Finalize buffered PR reviews before releasing their dependent outputs.
     const finalizedReviewResults = new Set();
+    const completedReviewIndices = new Set();
     /** @param {Array<any>} results @param {Set<string>} protectedTargets @param {Map<string, any[]>} requiredComments */
     async function finalizeBufferedReviews(results, protectedTargets, requiredComments) {
       const registryEntries = prReviewBufferRegistry.drainEntries(protectedTargets);
@@ -3097,6 +3146,9 @@ async function runOutputBatch(options, activationCommentLinks) {
         const reviewResults = results.filter(record => record.result?.deferred_manifest && !finalizedReviewResults.has(record) && record.result.repo === reviewRepo && record.result.pull_request_number === reviewPrNum);
         for (const record of reviewResults) finalizedReviewResults.add(record);
         if (reviewBuffer.hasBufferedComments() || reviewBuffer.hasReviewMetadata()) {
+          const targetKey = `${reviewRepo.toLowerCase()}#${reviewPrNum}`;
+          const requested = requestedReviews.get(targetKey);
+          const publishing = new Set(reviewResults.filter(record => record.success && !record.skipped).map(record => record.messageIndex));
           core.info(`\n=== Finalizing PR Review for ${reviewRepo}#${reviewPrNum} ===`);
           const bufferedCount = reviewBuffer.getBufferedCount();
           if (bufferedCount > 0) {
@@ -3111,12 +3163,20 @@ async function runOutputBatch(options, activationCommentLinks) {
             const stalePRReason = await getStalePullRequestReason(github, context);
             if (stalePRReason) {
               core.info(stalePRReason);
-              skipReviewResultsForPR(reviewResults, reviewRepo, reviewPrNum, stalePRReason);
+              skipReviewResultsForPR(reviewResults, reviewRepo, reviewPrNum, stalePRReason, requireFreshSnapshot ? "stale_review_snapshot" : undefined);
               continue;
             }
-            const reviewResult = await reviewBuffer.submitReview(requiredComments.get(`${reviewRepo}#${reviewPrNum}`));
+            const reviewResult = await reviewBuffer.submitReview(requiredComments.get(`${reviewRepo}#${reviewPrNum}`), {
+              agentIncomplete: incompleteReviewBatch,
+              outputIncomplete: requireFreshSnapshot && (unclassifiedReview || rejectedReviewTargets.has(targetKey) || !requested || [...requested].some(index => !completedReviewIndices.has(index) && !publishing.has(index))),
+            });
             if (reviewResult.success && !reviewResult.skipped) {
               finalizeBufferedReviewExecutions(reviewResults, reviewRepo, reviewPrNum, reviewResult);
+              if (requireFreshSnapshot && reviewResult.review_output_complete) {
+                for (const record of reviewResults) {
+                  if (requested?.has(record.messageIndex) && record.success && !record.skipped && !record.result.deferred_manifest) completedReviewIndices.add(record.messageIndex);
+                }
+              }
               logCreatedItemFromResult(logCreatedItem, "submit_pull_request_review", reviewResult);
               logCreatedItemFromResult(
                 logCreatedItem,
@@ -3130,7 +3190,7 @@ async function runOutputBatch(options, activationCommentLinks) {
               if (reviewResult.pr_locked) {
                 core.setOutput("pr_locked", "true");
               }
-              skipReviewResultsForPR(reviewResults, reviewRepo, reviewPrNum, skipReason);
+              skipReviewResultsForPR(reviewResults, reviewRepo, reviewPrNum, skipReason, reviewResult.skipCode);
             } else if (!reviewResult.success) {
               reviewFailureError = reviewResult.error || `PR review finalization failed for ${reviewRepo}#${reviewPrNum}`;
               core.error(`✗ Failed to submit PR review for ${reviewRepo}#${reviewPrNum}: ${reviewFailureError}`);

@@ -220,6 +220,8 @@ func TestMainWorkflowSchema_SafeOutputConfigCoverage(t *testing.T) {
 			"push-to-pull-request-branch": map[string]any{
 				"base-branch": "main",
 			},
+			"create-pull-request-review-comment": map[string]any{"require-fresh-snapshot": true},
+			"submit-pull-request-review":         map[string]any{"require-fresh-snapshot": true},
 			"threat-detection": map[string]any{
 				"engine-config": "copilot",
 				"environment":   "production",

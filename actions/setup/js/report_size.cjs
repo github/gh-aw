@@ -94,9 +94,9 @@ function replaceSelected(report, selected) {
  * metadata and footers are reserved in full; structured data is replaced only as a unit.
  * @param {Report} report
  * @param {number} [maxLength]
- * @returns {{title: string, body: string}}
+ * @returns {{title: string, body: string, sizeRedacted: boolean}}
  */
-function renderSizedReport(report, maxLength = MAX_BODY_LENGTH) {
+function renderSizedReportWithStatus(report, maxLength = MAX_BODY_LENGTH) {
   if (!Number.isSafeInteger(maxLength) || maxLength < 1) throw new TypeError("Report body size limit must be a positive integer");
   /** @param {Report} document */
   function render(document, warnOnNestedAlerts = false) {
@@ -104,7 +104,7 @@ function renderSizedReport(report, maxLength = MAX_BODY_LENGTH) {
     return { ...result, body: result.body.trimEnd() };
   }
   const original = render(report, true);
-  if (original.body.length <= maxLength) return original;
+  if (original.body.length <= maxLength) return { ...original, sizeRedacted: false };
   const normalized = reportAST.redactReportForRendering(report);
   reportAST.assertRedactedReport(normalized);
   /** @type {Array<{node: ReportBlock | ReportInline, size: number}>} */
@@ -135,11 +135,17 @@ function renderSizedReport(report, maxLength = MAX_BODY_LENGTH) {
     if (remaining <= 0) break;
   }
   const fitted = render(replaceSelected(normalized, selected));
-  if (fitted.body.length <= maxLength) return fitted;
+  if (fitted.body.length <= maxLength) return { ...fitted, sizeRedacted: true };
   for (const candidate of candidates) selected.add(candidate.node);
   const minimal = render(replaceSelected(normalized, selected));
-  if (minimal.body.length <= maxLength) return minimal;
+  if (minimal.body.length <= maxLength) return { ...minimal, sizeRedacted: true };
   throw new Error(`${ERR_VALIDATION}: Report body exceeds maximum length of ${maxLength} characters; protected markers, footers, and framework content cannot be reduced`);
+}
+
+/** @param {Report} report @param {number} [maxLength] */
+function renderSizedReport(report, maxLength) {
+  const { title, body } = renderSizedReportWithStatus(report, maxLength);
+  return { title, body };
 }
 
 /**
@@ -165,4 +171,4 @@ function fitMarkdownBody(body, { prefix = "", suffix = "", maxLength = MAX_BODY_
   return prefix + renderSizedReport({ type: "report", title: "Comment", children }, budget).body + suffix;
 }
 
-module.exports = { MAX_BODY_LENGTH, SIZE_NOTICE, renderSizedReport, fitMarkdownBody };
+module.exports = { MAX_BODY_LENGTH, SIZE_NOTICE, renderSizedReport, renderSizedReportWithStatus, fitMarkdownBody };

@@ -15,6 +15,7 @@ type CreatePullRequestReviewCommentsConfig struct {
 	TargetRepoSlug         string   `yaml:"target-repo,omitempty"`   // Target repository in format "owner/repo" for cross-repository PR review comments
 	AllowedRepos           []string `yaml:"allowed-repos,omitempty"` // List of additional repositories that PR review comments can be added to (additionally to the target-repo)
 	CommitId               string   `yaml:"commit-id,omitempty"`     // When set, pins the review to this commit SHA instead of the current PR head.
+	RequireFreshSnapshot   bool     `yaml:"require-fresh-snapshot,omitempty"`
 }
 
 func (c *Compiler) parsePullRequestReviewCommentsConfig(outputMap map[string]any) *CreatePullRequestReviewCommentsConfig {
@@ -29,6 +30,7 @@ func (c *Compiler) parsePullRequestReviewCommentsConfig(outputMap map[string]any
 	prReviewCommentsConfig := &CreatePullRequestReviewCommentsConfig{Side: "RIGHT"} // Default side is RIGHT
 
 	if configMap, ok := configData.(map[string]any); ok {
+		prReviewCommentsConfig.RequireFreshSnapshot, _ = configMap["require-fresh-snapshot"].(bool)
 		// Parse side
 		if side, exists := configMap["side"]; exists {
 			if sideStr, ok := side.(string); ok {

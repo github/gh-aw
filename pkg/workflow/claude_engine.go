@@ -571,6 +571,7 @@ func buildClaudeBaseEnvMap(provider LLMProvider, workflowData *WorkflowData) map
 		// in Agent SDK contexts; without this Claude Code 2.1.120+ crashes mid-session.
 		"CLAUDE_CODE_DISABLE_FAST_MODE": "1",
 		"GH_AW_PROMPT":                  constants.AwPromptsFile,
+		"GH_AW_TIMEOUT_MINUTES":         resolveStepTimeoutValue(workflowData),
 		"GITHUB_AW":                     "true",
 		// Override GITHUB_STEP_SUMMARY with a sandbox-visible path; the real runner path is
 		// unreachable inside AWF. The file is created before the agent starts and appended

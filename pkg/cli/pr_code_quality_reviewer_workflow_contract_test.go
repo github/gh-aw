@@ -225,6 +225,6 @@ func TestPRCodeQualityReviewerWorkflowReviewSequencingContract(t *testing.T) {
 	assert.Contains(t, submission, "do not add corrective comments, submit another review")
 	assert.Contains(t, submission, "or emit `report_incomplete` because of late specialist output")
 
-	assert.Contains(t, main, "submit-pull-request-review:\n    max: 1\n    allowed-events: [COMMENT, REQUEST_CHANGES]")
+	assert.Contains(t, main, "submit-pull-request-review:\n    max: 1\n    require-fresh-snapshot: true\n    allowed-events: [COMMENT, REQUEST_CHANGES]")
 	assert.Contains(t, specialist, "do not publish comments, submit reviews, or invoke safe outputs")
 }

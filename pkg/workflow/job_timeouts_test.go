@@ -5,7 +5,10 @@ package workflow
 import (
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/testutil"
@@ -189,4 +192,82 @@ imports:
 	agent, ok := jobs[string(constants.AgentJobName)].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, uint64(75), agent["timeout-minutes"])
+}
+
+func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
+	defaultTimeout := strconv.Itoa(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
+	literalTimeout := TemplatableInt32("35")
+	exprTimeout := TemplatableInt32("${{ inputs.timeout }}")
+
+	engines := []struct {
+		id     string
+		engine WorkflowExecutor
+	}{
+		{id: "claude", engine: NewClaudeEngine()},
+		{id: "codex", engine: NewCodexEngine()},
+	}
+
+	cases := []struct {
+		name     string
+		build    func(engineID string) *WorkflowData
+		expected string
+	}{
+		{
+			name: "default timeout",
+			build: func(engineID string) *WorkflowData {
+				return &WorkflowData{
+					Name:         "default-timeout-" + engineID,
+					EngineConfig: &EngineConfig{ID: engineID},
+				}
+			},
+			expected: defaultTimeout,
+		},
+		{
+			name: "explicit literal timeout",
+			build: func(engineID string) *WorkflowData {
+				return &WorkflowData{
+					Name:              "literal-timeout-" + engineID,
+					EngineConfig:      &EngineConfig{ID: engineID},
+					ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &literalTimeout},
+				}
+			},
+			expected: "35",
+		},
+		{
+			name: "expression timeout",
+			build: func(engineID string) *WorkflowData {
+				return &WorkflowData{
+					Name:              "expr-timeout-" + engineID,
+					EngineConfig:      &EngineConfig{ID: engineID},
+					ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &exprTimeout},
+				}
+			},
+			expected: "${{ inputs.timeout }}",
+		},
+		{
+			name: "dynamic enclave workflow",
+			build: func(engineID string) *WorkflowData {
+				data := dynamicEnclaveWorkflowData()
+				data.AI = engineID
+				data.EngineConfig = &EngineConfig{ID: engineID}
+				data.TimeoutMinutes = "timeout-minutes: 25"
+				return data
+			},
+			expected: "25",
+		},
+	}
+
+	for _, eng := range engines {
+		for _, tc := range cases {
+			t.Run(eng.id+"/"+tc.name, func(t *testing.T) {
+				steps := eng.engine.GetExecutionSteps(tc.build(eng.id), "test-log")
+				require.Len(t, steps, 1)
+				stepContent := strings.Join([]string(steps[0]), "\n")
+				assert.Contains(t, stepContent, "timeout-minutes: "+tc.expected)
+				assert.True(t, containsEnvValue(stepContent, "GH_AW_TIMEOUT_MINUTES", tc.expected),
+					"expected GH_AW_TIMEOUT_MINUTES=%s in step env, got:\n%s", tc.expected, stepContent)
+				assert.Equal(t, 1, strings.Count(stepContent, "GH_AW_TIMEOUT_MINUTES:"))
+			})
+		}
+	}
 }

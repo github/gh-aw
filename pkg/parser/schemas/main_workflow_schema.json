@@ -2564,6 +2564,10 @@
                   "type": "boolean"
                 },
                 {
+                  "type": "string",
+                  "const": "failure-only"
+                },
+                {
                   "type": "object",
                   "additionalProperties": false,
                   "properties": {
@@ -2582,10 +2586,11 @@
                   }
                 }
               ],
-              "description": "Whether to post status comments (started/completed) on the triggering item. Boolean form enables/disables status comments globally. Object form implies enabled status comments and supports optional `issues`, `pull-requests`, and `discussions` fields to control trigger groups independently. Automatically enabled for slash_command and label_command triggers when not explicitly configured.",
+              "description": "Whether to post status comments on the triggering item. Boolean form enables/disables started/completed status comments. The `failure-only` mode posts a run link only when a slash_command or label_command workflow fails. Object form enables started/completed comments and supports optional `issues`, `pull-requests`, and `discussions` fields to control trigger groups independently. Automatically enabled for slash_command and label_command triggers when not explicitly configured.",
               "examples": [
                 true,
                 false,
+                "failure-only",
                 {
                   "issues": false
                 },
@@ -9166,6 +9171,10 @@
                   "type": "string",
                   "description": "Pin the review to this specific commit SHA. When set, the review is attributed to this commit instead of the current PR head. GitHub will mark the review as outdated if the PR head has since moved."
                 },
+                "require-fresh-snapshot": {
+                  "type": "boolean",
+                  "description": "Require the triggering pull request's head and base SHAs to still match at publication, and skip duplicate submitted reviews for the same workflow and snapshot. Applies to the entire buffered review."
+                },
                 "github-app": {
                   "$ref": "#/$defs/github_app",
                   "description": "GitHub App authentication. Mints a short-lived installation access token via actions/create-github-app-token. Mutually exclusive with github-token."
@@ -9283,6 +9292,10 @@
                 "commit-id": {
                   "type": "string",
                   "description": "Pin the review to this specific commit SHA. When set, the review is attributed to this commit instead of the current PR head. GitHub will mark the review as outdated if the PR head has since moved."
+                },
+                "require-fresh-snapshot": {
+                  "type": "boolean",
+                  "description": "Require the triggering pull request's head and base SHAs to still match at publication, and skip duplicate submitted reviews for the same workflow and snapshot. Applies to the entire buffered review."
                 },
                 "github-app": {
                   "$ref": "#/$defs/github_app",
