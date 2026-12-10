@@ -158,19 +158,22 @@ stub_node() {
 
 func TestPiNativeSkillsSystemPromptLaunch(t *testing.T) {
 	data := &WorkflowData{
-		Features:           map[string]any{systemPromptFeature: "${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}"},
 		EngineConfig:       &EngineConfig{ID: "pi"},
 		NetworkPermissions: &NetworkPermissions{Firewall: &FirewallConfig{Enabled: true}},
 	}
 	engine := NewPiEngine()
-	script := engine.buildPiCommand(data, "stub_pi", engine.buildPiArgs(data), "", false)
-	script = strings.ReplaceAll(script, `"$GH_AW_NODE_EXEC"`, "stub_node")
 	const stubs = `
 mkdir() { :; }
-cat() { :; }
+cat() {
+    case "$1" in
+        */workflow-skill-args) printf '%s\n' --skill /workflow/eager/SKILL.md ;;
+    esac
+}
 tee() { command cat; }
 stub_node() {
+    if [ "$MODEL_STATUS" != 0 ]; then printf '%s\n' 'Pi runtime ran after model setup failed' >&2; fi
     if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then printf '%s\n' --skill /trusted/workflow/SKILL.md; fi
+    return "$RUNTIME_STATUS"
 }
 stub_pi() {
     while [ "$#" -gt 1 ]; do
@@ -184,23 +187,43 @@ stub_pi() {
     done
 }
 `
-	for _, mode := range []string{"eager", "lazy", "invalid"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, selection, mode      string
+		modelStatus, runtimeStatus int
+		wantCode                   int
+		wantOutput                 string
+	}{
+		{name: "dynamic eager", mode: "eager", wantOutput: "--skill=</workflow/eager/SKILL.md>\n--append-system-prompt=</tmp/gh-aw/aw-prompts/system.txt>\n"},
+		{name: "dynamic lazy", mode: "lazy", wantOutput: "--no-extensions\n--system-prompt=<>\n--skill=</trusted/workflow/SKILL.md>\n--append-system-prompt=</gh-aw-runtime/trusted-system-prompt/system-prompt.md>\n"},
+		{name: "dynamic invalid", mode: "invalid", wantCode: 1, wantOutput: "Missing validated system prompt mode in sandbox\n"},
+		{name: "dynamic eager model failure", mode: "eager", modelStatus: 23, wantCode: 23},
+		{name: "dynamic lazy model failure", mode: "lazy", modelStatus: 23, wantCode: 23},
+		{name: "dynamic eager runtime failure", mode: "eager", runtimeStatus: 24, wantCode: 24},
+		{name: "dynamic lazy runtime failure", mode: "lazy", runtimeStatus: 24, wantCode: 24},
+		{name: "literal lazy model failure", selection: "lazy", mode: "lazy", modelStatus: 23, wantCode: 23},
+		{name: "literal lazy runtime failure", selection: "lazy", mode: "lazy", runtimeStatus: 24, wantCode: 24},
+		{name: "literal lazy rejects eager", selection: "lazy", mode: "eager", wantCode: 1, wantOutput: "Missing validated lazy system prompt mode in sandbox\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			selection := tc.selection
+			if selection == "" {
+				selection = "${{ vars.AW_SYSTEM_PROMPT_MODE || 'eager' }}"
+			}
+			data.Features = map[string]any{systemPromptFeature: selection}
+			script := engine.buildPiCommand(data, "stub_pi", engine.buildPiArgs(data), `( exit "$MODEL_STATUS" ) && `, false)
+			script = strings.ReplaceAll(script, `"$GH_AW_NODE_EXEC"`, "stub_node")
 			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-o", "pipefail", "-c", stubs+script)
-			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GITHUB_WORKSPACE=.", "RUNNER_TEMP=/runner", "GH_AW_NODE_BIN=/bin/bash", "GH_AW_SYSTEM_PROMPT_MODE=" + mode, "GH_AW_PI_SYSTEM_PROMPT=/tmp/gh-aw/aw-prompts/system.txt"}
+			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "GITHUB_WORKSPACE=.", "RUNNER_TEMP=/runner", "GH_AW_NODE_BIN=/bin/bash",
+				"GH_AW_SYSTEM_PROMPT_MODE=" + tc.mode, fmt.Sprintf("MODEL_STATUS=%d", tc.modelStatus), fmt.Sprintf("RUNTIME_STATUS=%d", tc.runtimeStatus)}
 			output, err := cmd.CombinedOutput()
-			if mode == "eager" {
+			if tc.wantCode == 0 {
 				require.NoError(t, err, "%s", output)
-				assert.Equal(t, "--append-system-prompt=</tmp/gh-aw/aw-prompts/system.txt>\n", string(output))
-				return
+			} else {
+				var exitErr *exec.ExitError
+				require.ErrorAs(t, err, &exitErr)
+				assert.Equal(t, tc.wantCode, exitErr.ExitCode(), "%s", output)
 			}
-			if mode == "invalid" {
-				require.Error(t, err)
-				assert.Equal(t, "Missing validated system prompt mode in sandbox\n", string(output))
-				return
-			}
-			require.NoError(t, err, "%s", output)
-			assert.Equal(t, "--no-extensions\n--system-prompt=<>\n--skill=</trusted/workflow/SKILL.md>\n--append-system-prompt=</gh-aw-runtime/trusted-system-prompt/system-prompt.md>\n", string(output))
+			assert.Equal(t, tc.wantOutput, string(output))
 		})
 	}
 }

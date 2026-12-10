@@ -49,6 +49,8 @@ features:
 
 Pi keeps its normal skill discovery under `--no-approve`, so this does not grant trust to project `.pi` or `.agents` resources. In lazy mode, context files, prompt templates, themes, and ambient executable extensions stay disabled in both the main agent and delegated agents. AW instructions use verified absolute paths rather than Pi skill names. An ordinary skill with the same name cannot replace the AW file at its routing path.
 
+In non-bare lazy mode, a delegated Pi agent with an explicit tool list must be able to read those files. Delegation fails before launch if neither `read` nor `bash` with an allowlist that permits reading the guidance is available. No tools are added automatically.
+
 ### Rendering and isolation
 
 The compiler passes a capability projection in `GH_AW_SYSTEM_PROMPT_FEATURES` and the resolved mode in `GH_AW_SYSTEM_PROMPT_MODE`. The projection holds only selected flags, tool names and bounds, checkout facts, and memory settings. Expressions in it stay literal, earlier base64-encoded projections remain supported, and the renderer does not expand arbitrary environment variables.

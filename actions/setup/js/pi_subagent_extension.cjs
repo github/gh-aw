@@ -10,13 +10,33 @@ const { spawn } = require("node:child_process");
 const { getErrorMessage } = require("./error_helpers.cjs");
 const { sanitizeProviderErrorMessage } = require("./pi_provider_error.cjs");
 const { readWorkflowSkillArgs } = require("./pi_workflow_skills.cjs");
-const { FILE_RUNTIME_DIR, PI_NATIVE_SKILLS_ISOLATION } = require("./system_prompt_skills.cjs");
+const { FILE_RUNTIME_DIR, PI_NATIVE_SKILLS_ISOLATION, nativeSkillPaths } = require("./system_prompt_skills.cjs");
+const { isPiBashAllowed } = require("./pi_tool_policy.cjs");
 const { resolvePiExecutable } = require("./pi_runtime.cjs");
 const { piChildContextBoundary } = require("./pi_context.cjs");
 const maxPendingRecordLength = 16 * 1024 * 1024; // UTF-16 code units, including the record terminator.
 
 function usesLazyNativeSkills() {
   return process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy" && process.env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION;
+}
+
+/** @param {string[]} patterns @param {string} name */
+function matchesTool(patterns, name) {
+  return patterns.some(pattern => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*+/g, ".*")}$`).test(name));
+}
+
+/** @param {{name: string, tools: string[]}} agent @param {string[]} inherited */
+function requireGuidanceReader(agent, inherited) {
+  // The managed child arguments contain compiler-generated Pi exclusions. Pi uses the last list.
+  const excludeIndex = Math.max(inherited.lastIndexOf("--exclude-tools"), inherited.lastIndexOf("-xt"));
+  const excluded = excludeIndex < 0 ? [] : (inherited[excludeIndex + 1] ?? "").split(",").map(name => name.trim());
+  const hasTool = name => matchesTool(agent.tools, name) && !matchesTool(excluded, name);
+  if (hasTool("read")) return;
+  if (hasTool("bash")) {
+    const { bash } = JSON.parse(process.env.GH_AW_PI_TOOL_POLICY || "{}");
+    if (bash !== false && (!Array.isArray(bash) || (bash.length > 0 && nativeSkillPaths(process.env).every(file => isPiBashAllowed(`cat ${file}`, bash))))) return;
+  }
+  throw new Error(`Pi sub-agent "${agent.name}" cannot load lazy AW guidance: include "read" in its tools or allow "bash" to read the AW skill files.`);
 }
 
 function getErrorCode(error) {
@@ -26,22 +46,24 @@ function getErrorCode(error) {
 
 /** @param {any} agent @param {string} promptPath */
 function subagentArgs(agent, promptPath) {
+  const lazyNativeSkills = usesLazyNativeSkills();
   let inherited;
   let lazyArgs;
   try {
     inherited = JSON.parse(process.env.GH_AW_PI_SUBAGENT_ARGS || '["--print","--mode","json","--no-session","--no-approve"]');
-    lazyArgs = usesLazyNativeSkills() ? JSON.parse(process.env.GH_AW_PI_LAZY_SUBAGENT_ARGS || "[]") : [];
+    lazyArgs = lazyNativeSkills ? JSON.parse(process.env.GH_AW_PI_LAZY_SUBAGENT_ARGS || "[]") : [];
   } catch (error) {
     throw new Error("Cannot parse Pi sub-agent arguments", { cause: error });
   }
   if (!Array.isArray(inherited) || !Array.isArray(lazyArgs) || [...inherited, ...lazyArgs].some(arg => typeof arg !== "string")) throw new Error("Invalid Pi sub-agent arguments");
+  if (lazyNativeSkills && agent.tools) requireGuidanceReader(agent, inherited);
   const args = [...inherited, ...lazyArgs, ...readWorkflowSkillArgs(), "--no-extensions", "--model", agent.model];
   const actionsDir = process.env.RUNNER_TEMP ? path.join(process.env.RUNNER_TEMP, "gh-aw/actions") : __dirname;
   for (const file of ["pi_provider.cjs", "pi_steering_extension.cjs", "pi_tool_policy.cjs"]) args.push("--extension", path.join(actionsDir, file));
   for (const builtin of ["mcp", "codemode", "tool-search"]) args.push("--extension", `builtin:${builtin}`);
   if (agent.tools) args.push("--tools", agent.tools.join(","));
   if (agent.thinking) args.push("--thinking", agent.thinking);
-  if (usesLazyNativeSkills()) args.push("--append-system-prompt", path.join(FILE_RUNTIME_DIR, "system-prompt.md"));
+  if (lazyNativeSkills) args.push("--append-system-prompt", path.join(FILE_RUNTIME_DIR, "system-prompt.md"));
   args.push("--append-system-prompt", promptPath);
   return args;
 }

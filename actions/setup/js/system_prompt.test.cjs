@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { renderSystemPrompt, resolveMode } from "./system_prompt.cjs";
 import { estimateTokens } from "./estimate_tokens.cjs";
 import { writeInlineSkills } from "./extract_inline_skills.cjs";
-import { assertReadOnlyMount, installBundle, verifyBundle, writeBundle, verifySystemPrompt, recordSystemPrompt } from "./system_prompt_skills.cjs";
+import { assertReadOnlyMount, installBundle, PI_NATIVE_SKILLS_ISOLATION, verifyBundle, writeBundle, verifySystemPrompt, recordSystemPrompt } from "./system_prompt_skills.cjs";
 import { buildCopilotSDKPermissionHandler } from "./copilot_sdk_permissions.cjs";
 
 const promptsDir = path.join(__dirname, "../md");
@@ -453,6 +453,65 @@ describe("AW skill bundle", () => {
     expect(git("diff", "--cached", "--name-only")).toBe("");
     expect(git("ls-files")).toBe("tracked\n");
     expect(fs.readFileSync(path.join(workspace, "tracked"), "utf8")).toBe("original");
+  });
+
+  it("installs and cleans up both protected bundles when invoked as a standalone script", () => {
+    const workspace = path.join(root, "workspace");
+    const runtime = path.join(root, "runtime");
+    const handoff = path.join(runtime, "system-prompt-handoff");
+    const stagedSkills = path.join(runtime, ".pi/skills");
+    fs.mkdirSync(workspace);
+    fs.mkdirSync(stagedSkills, { recursive: true });
+    fs.writeFileSync(path.join(stagedSkills, ".gh-aw-inline-skills.json"), '["workflow-skill"]\n');
+    fs.mkdirSync(path.join(stagedSkills, "workflow-skill"));
+    fs.writeFileSync(path.join(stagedSkills, "workflow-skill/SKILL.md"), "A workflow skill.\n");
+    const digest = writeBundle(handoff, render({}, "lazy"));
+
+    // Keep the CLI's fixed runtime paths isolated from the host and concurrent tests.
+    const preload = path.join(root, "redirect-runtime.cjs");
+    fs.writeFileSync(
+      preload,
+      `const fs = require("node:fs");
+const prefix = "/tmp/gh-aw/";
+for (const name of ["lstatSync", "realpathSync", "readFileSync", "readdirSync", "cpSync", "rmSync", "copyFileSync"]) {
+  const original = fs[name];
+  fs[name] = (file, ...args) => {
+    if (typeof file !== "string" || !file.startsWith(prefix)) return original(file, ...args);
+    const redirected = ${JSON.stringify(runtime + path.sep)} + file.slice(prefix.length);
+    const result = original(redirected, ...args);
+    return name === "realpathSync" && result === redirected ? file : result;
+  };
+}
+`
+    );
+
+    const runnerTemp = path.join(root, "runner");
+    const bundle = path.join(runnerTemp, "gh-aw/trusted-system-prompt");
+    const workflowSkills = path.join(runnerTemp, "gh-aw/trusted-pi-workflow-skills");
+    fs.mkdirSync(path.dirname(bundle), { recursive: true });
+
+    const run = (operation, args = []) => {
+      const result = spawnSync(process.execPath, [...args, path.join(__dirname, "system_prompt_skills.cjs"), operation], {
+        encoding: "utf8",
+        env: {
+          GITHUB_WORKSPACE: workspace,
+          RUNNER_TEMP: runnerTemp,
+          GH_AW_SYSTEM_PROMPT_MODE: "lazy",
+          GH_AW_SYSTEM_PROMPT_OPT_IN: "true",
+          GH_AW_SYSTEM_PROMPT_ISOLATION: PI_NATIVE_SKILLS_ISOLATION,
+          GH_AW_SYSTEM_PROMPT_MANIFEST_SHA256: digest,
+        },
+      });
+      expect(result.status, result.stderr).toBe(0);
+    };
+    run("install", ["--require", preload]);
+    expect(verifyBundle(bundle, digest).map(skill => skill.name)).toContain("aw-xpia");
+    expect(fs.readFileSync(path.join(workflowSkills, "workflow-skill/SKILL.md"), "utf8")).toBe("A workflow skill.\n");
+    expect(fs.existsSync(handoff)).toBe(false);
+
+    run("verify-clean");
+    expect(fs.existsSync(bundle)).toBe(false);
+    expect(fs.existsSync(workflowSkills)).toBe(false);
   });
 
   it.each(["replaced", "symlink", "hardlink", "shadow"])("rejects %s skill entries", kind => {

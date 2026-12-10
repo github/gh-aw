@@ -583,8 +583,8 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 			if nativeSkills {
 				systemPromptSetup = `export GH_AW_PI_SYSTEM_PROMPT="/gh-aw-runtime/trusted-system-prompt/system-prompt.md" && `
 				if dynamicNativeSkills {
-					systemPromptSetup = `GH_AW_PI_NATIVE_SKILL_ARGS=(); if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then ` + systemPromptSetup +
-						`GH_AW_PI_NATIVE_SKILL_ARGS=(` + shellJoinArgs(piLazyNativeSkillArgs()) + `); fi && `
+					systemPromptSetup = `GH_AW_PI_NATIVE_SKILL_ARGS=() && if [ "$GH_AW_SYSTEM_PROMPT_MODE" = lazy ]; then ` + systemPromptSetup +
+						`GH_AW_PI_NATIVE_SKILL_ARGS=(` + shellJoinArgs(piLazyNativeSkillArgs()) + `); else export GH_AW_PI_SYSTEM_PROMPT="` + systemPromptPath + `"; fi && `
 					nativeSkillArgs = ` "${GH_AW_PI_NATIVE_SKILL_ARGS[@]}"`
 				}
 			}
@@ -599,13 +599,11 @@ func (e *PiEngine) buildPiCommand(workflowData *WorkflowData, commandName string
 	}
 	piRuntimeCommand := fmt.Sprintf(`%s "%s/pi_runtime.cjs"`, nodeRuntimeResolutionCommand, SetupActionDestinationShell)
 	if nativeSkills && !dynamicNativeSkills {
-		piRuntimeCommand = `[ "${GH_AW_SYSTEM_PROMPT_MODE:-}" = lazy ] || { printf '%s\n' 'Missing validated lazy system prompt mode in sandbox' >&2; exit 1; }; ` +
-			`GH_AW_PI_WORKFLOW_SKILL_ARGS=$( ` + piRuntimeCommand + ` ) || exit $?`
+		piRuntimeCommand = `case "${GH_AW_SYSTEM_PROMPT_MODE:-}" in ` +
+			`lazy) GH_AW_PI_WORKFLOW_SKILL_ARGS=$( ` + piRuntimeCommand + ` ) || exit $? ;; ` +
+			`*) printf '%s\n' 'Missing validated lazy system prompt mode in sandbox' >&2; exit 1;; esac`
 	} else if configuredPrompt {
 		eagerSkillArgs := `$(cat ` + path.Join(constants.TmpPiAgentDir, piWorkflowSkillArgsFile) + ` 2>/dev/null) || true`
-		if dynamicNativeSkills {
-			eagerSkillArgs = "''"
-		}
 		piRuntimeCommand = `case "${GH_AW_SYSTEM_PROMPT_MODE:-}" in ` +
 			`lazy) GH_AW_PI_WORKFLOW_SKILL_ARGS=$( ` + piRuntimeCommand + ` ) || exit $? ;; ` +
 			`eager) ( ` + piRuntimeCommand + ` ) || exit $?; GH_AW_PI_WORKFLOW_SKILL_ARGS=` + eagerSkillArgs + ` ;; ` +

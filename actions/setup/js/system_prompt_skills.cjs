@@ -217,15 +217,6 @@ function resolveInstalledMode(env) {
   return mode;
 }
 
-if (require.main === module) {
-  try {
-    main(process.argv[2]);
-  } catch (error) {
-    console.error(getErrorMessage(error));
-    process.exitCode = 1;
-  }
-}
-
 module.exports = {
   HANDOFF_DIR,
   ISOLATION,
@@ -244,3 +235,13 @@ module.exports = {
   protectedDirectory,
   recordSystemPrompt,
 };
+
+// Standalone operations load Pi workflow skills, which import these exports.
+if (require.main === module) {
+  try {
+    main(process.argv[2]);
+  } catch (error) {
+    console.error(getErrorMessage(error));
+    process.exitCode = 1;
+  }
+}
