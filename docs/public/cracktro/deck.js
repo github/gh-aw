@@ -21756,9 +21756,9 @@
     const VW = 1700,
       VH = 680;
     const ico = aw.icon;
-    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG });
-    const dev = (id, x, y) => aw.developer({ id, x, y, avatar: "ducky", cls: "mra-dev", clip: "aoClip" });
-    const box = (id, x, y, icon) => aw.box({ id, x, y, icon });
+    const agent = (id, x, y, w, label, evidence) => aw.agent({ id, x, y, w, label, engine: label === "Copilot" ? "copilot" : AG, evidence });
+    const dev = (id, x, y, evidence) => aw.developer({ id, x, y, avatar: "ducky", cls: "mra-dev", clip: "aoClip", evidence });
+    const box = (id, x, y, icon, evidence) => aw.box({ id, x, y, icon, evidence });
     const esc = aw.esc;
     // synthetic run metrics: [label, before, after, format]
     const MET = [
@@ -21885,7 +21885,100 @@
     const badge = (x, y) => `<g class="ao-badge">${aw.badge({ x, y, r: 17, engine: AG, size: 20 })}</g>`;
     g += badge(1232, 444) + badge(1666, 394);
 
-    g += agent("aoHealth", 90, 580, 170, "health") + agent("aoCop", 450, 580, 290, "agentic-workflows") + box("aoPR", 1330, 580, "pr") + dev("aoDev", 1440, 580);
+    g +=
+      agent("aoHealth", 90, 580, 170, "health", {
+        kind: "yaml",
+        title: "Real workflow health manager",
+        file: ".github/workflows/workflow-health-manager.md",
+        first: 2,
+        lines: [
+          'emoji: "🏥"',
+          "description: Meta-orchestrator for monitoring and managing health of all agentic workflows in the repository",
+          "on: daily",
+          "permissions:",
+          "  contents: read",
+          "  issues: read",
+          "  pull-requests: read",
+          "  actions: read",
+          "engine:",
+          "  id: copilot",
+        ],
+        mark: [3, 4],
+        note: "gh-aw's own health manager runs on a daily schedule, with read-only permissions, to monitor every agentic workflow in the repository.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/workflow-health-manager.md?plain=1#L2-L11",
+      }) +
+      agent("aoCop", 450, 580, 290, "agentic-workflows", {
+        kind: "markdown",
+        title: "Real audit-first optimizer route",
+        file: ".github/aw/optimize-agentic-workflow.md",
+        first: 40,
+        lines: [
+          "## Fast Path: Run URL Provided",
+          "",
+          "If the user gives a GitHub Actions run URL:",
+          "",
+          "1. Extract the run ID",
+          "2. Run `gh aw audit <run-id> --json`",
+          "3. Inspect `agent_usage.aic`, `agent_usage.input_tokens`, `agent_usage.output_tokens`, `agent_usage.cache_read_tokens`",
+          "4. Identify the most expensive phases before asking additional questions",
+        ],
+        mark: [45, 47],
+        note: "The agentic-workflows optimizer route starts from a run: it audits the run first and reads its token usage before suggesting anything.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/optimize-agentic-workflow.md?plain=1#L40-L47",
+      }) +
+      box("aoPR", 1330, 580, "pr", {
+        kind: "issue",
+        title: "A real audit-and-optimize agent",
+        file: "Issue #42631 · [q] feat(uk-ai-resilience): create up to 2 issues for high-priority findings",
+        outcome: "Fixed by Copilot · PR #42636 merged",
+        first: 7,
+        lines: [
+          "- **Added `safe-outputs.create-issue`** config:",
+          "  - `max: 2` — caps issue creation at 2 per run",
+          '  - `labels: ["security", "high-priority", "ai-generated"]` — appropriate labels for surfaced findings',
+          '  - `title-prefix: "[uk-ai-resilience] "` — namespaces issues to this workflow',
+          "- **Added `issues` toolset** — enables the agent to check for duplicate open issues before creating new ones",
+          "- **Added Phase 6 — Create Issues for High-Priority Items** — instructs the agent to:",
+          "  - Select the top 2 Tier B/C/D findings by priority (Tier C/D first, then `critical`/`high` remediation priority)",
+          "  - Deduplicate against existing open issues before creating",
+        ],
+        mark: [7],
+        note: "Q opened this issue; Copilot fixed it in a merged pull request (#42636).",
+        href: "https://github.com/github/gh-aw/issues/42631",
+        source: {
+          kind: "yaml",
+          file: ".github/workflows/q.md",
+          first: 65,
+          lines: [
+            "When invoked with the `/q` command in an issue, pull request, or discussion comment, analyze the current GitHub context and improve the target agentic workflows by:",
+            "",
+            "1. **Investigating workflow performance** using live logs and audits",
+            "2. **Identifying missing tools** and permission issues",
+            "3. **Detecting inefficiencies** through excessive repetitive MCP calls",
+            "4. **Extracting common patterns** and generating reusable workflow steps",
+            "5. **Creating a pull request** with optimized workflow configurations",
+          ],
+          mark: [67, 69, 71],
+          note: "Q audits live logs and runs, flags excessive repetitive MCP calls and opens a pull request with the optimized workflow.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/q.md?plain=1#L65-L71",
+        },
+      }) +
+      dev("aoDev", 1440, 580, {
+        kind: "markdown",
+        title: "Real human review before merge",
+        file: "docs/src/content/docs/introduction/how-they-work.mdx",
+        first: 63,
+        lines: [
+          "Supported agent jobs run with minimal permissions and no write access by default. Configured safe outputs are processed in separate jobs before changes are applied, and critical actions can require human approval. Custom jobs and explicitly relaxed controls form separate trust boundaries. For details and exceptions, see the [GitHub Agentic Workflows security architecture](/gh-aw/introduction/architecture/).",
+          "",
+          "## Best Practices",
+          "",
+          "Start simple and iterate with clear, specific instructions. Test workflows using `gh aw compile --watch` and `gh aw run`, monitor costs with `gh aw logs`, and review AI-generated content before merging. Use [`safe outputs`](/gh-aw/reference/safe-outputs/) (pre-approved GitHub operations) for controlled creation of issues, comments, and PRs.",
+        ],
+        mark: [63, 67],
+        note: "The agent cannot write directly: its pull request is a proposal that a person reviews before merging.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/introduction/how-they-work.mdx?plain=1#L63-L67",
+      });
     g += `<g class="ao-badge"><circle cx="62" cy="548" r="17" fill="#0d1117" stroke="#ab7df8" stroke-width="2"/>${ico("calendar", 62, 548, 18, "#ab7df8")}</g>`;
     g += `<circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -21896,6 +21989,95 @@
     const $ = id => svg.querySelector("#" + id),
       bars = [...svg.querySelectorAll(".ao-bar")],
       finds = [...svg.querySelectorAll(".ao-find")];
+    // Show evidence for the illustrative cards: each button sits at the top right of its card (SVG units scaled to the .ao-svg box)
+    const cardEv = (ev, right, y = 96) => {
+      const b = CracktroDeck.evidence(ev);
+      Object.assign(b.style, { position: "absolute", left: `${150 + ((right - 10) * 1620) / VW}px`, top: `${300 + (y * 648) / VH}px`, transform: "translateX(-100%)", zIndex: 5 });
+      return b;
+    };
+    const cardEvs = [
+      cardEv(
+        {
+          kind: "markdown",
+          title: "Real health tiers",
+          file: ".github/workflows/workflow-health-manager.md",
+          first: 129,
+          lines: [
+            "- For workflows included in execution-rate scoring (using activated runs only for command- and",
+            "  mention-triggered workflows), assign tiers from the same execution metrics for every dashboard:",
+            "  - Inactive: executed = 0",
+            "  - Low-sample: executed = 1",
+            "  - Healthy: executed >= 2 and success rate >= 80%",
+            "  - Warning: executed >= 2 and success rate >= 60% but < 80%",
+            "  - Critical: executed >= 2 and success rate < 60%",
+          ],
+          mark: [133, 135],
+          note: "The health manager scores each workflow by its run success rate, so a workflow below 60% is flagged critical.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/workflow-health-manager.md?plain=1#L129-L135",
+        },
+        356
+      ),
+      cardEv(
+        {
+          kind: "markdown",
+          title: "Real gh aw audit",
+          file: "docs/src/content/docs/reference/audit.md",
+          first: 8,
+          lines: [
+            "The `gh aw audit` commands download workflow run artifacts and logs, analyze MCP tool usage and network behavior, and produce structured reports suited for security reviews, debugging, and feeding to AI agents.",
+            "",
+            "## `gh aw audit <run-id-or-url> [<run-id-or-url>...]`",
+            "",
+            "Audit one or more workflow runs. When a single run is provided, a detailed Markdown report is generated. When two or more runs are provided, the first is used as the base (reference) run and the remaining runs are compared against it, producing a diff report. Add `--group` to aggregate findings instead of diffing runs.",
+          ],
+          mark: [8],
+          note: "gh aw audit downloads a run's artifacts and logs and analyzes its tool usage and network behavior for an agent to read.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/audit.md?plain=1#L8-L12",
+        },
+        802
+      ),
+      cardEv(
+        {
+          kind: "markdown",
+          title: "Real cost-driver checks",
+          file: ".github/aw/optimize-agentic-workflow.md",
+          first: 55,
+          lines: [
+            "Priority checks:",
+            "1. Which tool calls dominated token usage? (`token-usage.jsonl`)",
+            "2. Is the prompt front-loading large payloads that could be fetched on demand?",
+            "3. Are there large file reads (> 20 KB) via `get_file_contents` that could be replaced with `grep`/`glob`/`view_range`? These are the most common cause of late-session token spikes.",
+            "4. Are there repetitive extraction steps that sub-agents could handle cheaply?",
+            "5. Does the frontier model handle tasks that a small model could do?",
+          ],
+          mark: [56, 58],
+          note: "The optimizer looks for the tool calls that dominate token usage and for whole-file reads over 20 KB, the usual cause of late-session spikes.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/optimize-agentic-workflow.md?plain=1#L55-L60",
+        },
+        1258,
+        310
+      ),
+      cardEv(
+        {
+          kind: "markdown",
+          title: "Real edit-and-recompile steps",
+          file: ".github/aw/optimize-agentic-workflow.md",
+          first: 114,
+          lines: [
+            "## Editing Workflow",
+            "",
+            "1. Edit `.github/workflows/<workflow-name>.md`",
+            "2. Recompile: `gh aw compile <workflow-name>`",
+            "3. Commit both the source and the generated `.lock.yml`",
+            "4. Report the estimated savings and link to the PR or commit",
+          ],
+          mark: [116, 117],
+          note: "The fix edits the workflow markdown, recompiles its lock file and reports the savings with the pull request.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/optimize-agentic-workflow.md?plain=1#L114-L119",
+        },
+        1692
+      ),
+    ];
     let typed = 0,
       done = 0;
     const setRun = (f, state) => {
@@ -21970,43 +22152,6 @@
     });
     slides.push({
       group: "cost",
-      evidence: {
-        kind: "issue",
-        title: "A real audit-and-optimize agent",
-        file: "Issue #42631 · [q] feat(uk-ai-resilience): create up to 2 issues for high-priority findings",
-        outcome: "Fixed by Copilot · PR #42636 merged",
-        first: 7,
-        lines: [
-          "- **Added `safe-outputs.create-issue`** config:",
-          "  - `max: 2` — caps issue creation at 2 per run",
-          '  - `labels: ["security", "high-priority", "ai-generated"]` — appropriate labels for surfaced findings',
-          '  - `title-prefix: "[uk-ai-resilience] "` — namespaces issues to this workflow',
-          "- **Added `issues` toolset** — enables the agent to check for duplicate open issues before creating new ones",
-          "- **Added Phase 6 — Create Issues for High-Priority Items** — instructs the agent to:",
-          "  - Select the top 2 Tier B/C/D findings by priority (Tier C/D first, then `critical`/`high` remediation priority)",
-          "  - Deduplicate against existing open issues before creating",
-        ],
-        mark: [7],
-        note: "Q opened this issue; Copilot fixed it in a merged pull request (#42636).",
-        href: "https://github.com/github/gh-aw/issues/42631",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/q.md",
-          first: 65,
-          lines: [
-            "When invoked with the `/q` command in an issue, pull request, or discussion comment, analyze the current GitHub context and improve the target agentic workflows by:",
-            "",
-            "1. **Investigating workflow performance** using live logs and audits",
-            "2. **Identifying missing tools** and permission issues",
-            "3. **Detecting inefficiencies** through excessive repetitive MCP calls",
-            "4. **Extracting common patterns** and generating reusable workflow steps",
-            "5. **Creating a pull request** with optimized workflow configurations",
-          ],
-          mark: [67, 69, 71],
-          note: "Q audits live logs and runs, flags excessive repetitive MCP calls and opens a pull request with the optimized workflow.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/q.md?plain=1#L65-L71",
-        },
-      },
       notes:
         "What: Every run, number, finding and diff here is illustrative and synthetic. A scheduled health agent spots a regressed triage workflow and hands it to Copilot. Copilot runs gh aw audit, which gathers logs, firewall records, token usage and the session timeline, finds repeated calls and oversized reads, edits the workflow and recompiles. A developer approves the pull request.\nWhy: Failures and cost regressions surface without anyone watching dashboards, and a human still approves every fix.\nWhen: Add this once you run more workflows than you can check by hand.",
       enter: flow.reset,
@@ -22015,7 +22160,8 @@
         "section",
         { class: "slide ao" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Health spots it · an agent fixes it · a developer approves"), h("h2", {}, letters("Audit & "), letters("Optimize", "l-grad"))),
-        svg
+        svg,
+        ...cardEvs
       ),
     });
   }
