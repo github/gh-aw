@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
@@ -151,6 +152,41 @@ func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestBundledDetectionCanonicalizesBuiltinEngineAliases(t *testing.T) {
+	compiler := NewCompiler()
+	data := &WorkflowData{
+		AI: "codex-experimental",
+		EngineConfig: &EngineConfig{
+			ID:      "codex-experimental",
+			Version: "0.105.0",
+		},
+		Features: map[string]any{"gh-aw-detection": true},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+			EngineConfig: &EngineConfig{ID: "codex-experimental"},
+		}},
+	}
+
+	engineID := compiler.getThreatDetectionEngineID(data)
+	require.Equal(t, "codex", engineID)
+	require.NoError(t, compiler.validateBundledDetectionEngine(data))
+	config := resolveExternalDetectorEngineConfig(data, engineID)
+	require.Equal(t, "codex", config.ID)
+	require.Equal(t, "0.105.0", config.Version)
+	require.Contains(t, strings.Join(compiler.buildExternalDetectorExecutionStep(data), ""), "codex")
+
+	lock := compileWorkflowAndReadLock(t, `---
+on: workflow_dispatch
+engine: codex-experimental
+safe-outputs:
+  noop:
+  threat-detection:
+    engine: codex-experimental
+---
+Inspect the repository.
+`)
+	require.Contains(t, extractJobSection(lock, "detection"), `stage_threat_detection_runtime.cjs" codex`)
 }
 
 func TestThreatDetectionDoesNotInheritProviderSettingsAcrossEngineIDs(t *testing.T) {

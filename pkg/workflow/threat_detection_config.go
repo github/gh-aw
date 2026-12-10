@@ -271,6 +271,9 @@ func (c *Compiler) parseThreatDetectionEngineField(configMap map[string]any, thr
 		threatConfig.EngineConfig = &EngineConfig{ID: engineStr}
 	} else if engineObj, ok := engine.(map[string]any); ok {
 		threatConfig.engineFields = engineObj
+		if piConfig, ok := engineObj["pi"].(map[string]any); ok {
+			threatConfig.engineFields = piConfig
+		}
 		threatLog.Print("Parsing threat detection engine configuration")
 		// Handle object format - use extractEngineConfig logic
 		_, engineConfig, model := c.ExtractEngineConfig(map[string]any{"engine": engineObj})

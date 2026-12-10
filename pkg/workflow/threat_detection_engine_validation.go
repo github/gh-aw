@@ -14,7 +14,7 @@ func (c *Compiler) validateBundledDetectionEngine(data *WorkflowData) error {
 	if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) || !IsDetectionJobEnabled(data.SafeOutputs) || data.SafeOutputs.ThreatDetection.EngineDisabled {
 		return nil
 	}
-	mainID := ResolveEngineID(data)
+	mainID := normalizeThreatDetectionEngineID(ResolveEngineID(data))
 	id := c.getThreatDetectionEngineID(data)
 	if id != mainID && isThreatDetectionCapableEngineID(id) && !slices.Contains(declarableDetectionEngineIDs, id) {
 		return fmt.Errorf("safe-outputs.threat-detection.engine %q cannot replace main engine %q; built-in cross-engine detection supports copilot, claude, and codex only", id, mainID)
@@ -24,6 +24,9 @@ func (c *Compiler) validateBundledDetectionEngine(data *WorkflowData) error {
 		return fmt.Errorf("safe-outputs.threat-detection.engine %q: %w", id, err)
 	}
 	config := resolveExternalDetectorEngineConfig(data, id)
+	if id == "gemini" && config.Command != "" {
+		return errors.New("bundled gemini detection does not yet support engine.command; use the verified default installation or select an explicit copilot, claude, or codex detector")
+	}
 	if id == "agy" {
 		if config.Command != "" {
 			return errors.New("bundled agy detection does not yet support engine.command; use the verified default installation or select an explicit copilot, claude, or codex detector")

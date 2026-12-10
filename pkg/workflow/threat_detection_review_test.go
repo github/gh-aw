@@ -112,3 +112,128 @@ func TestBundledDetectionPartialOverrideKeepsMainSchemaStrict(t *testing.T) {
 	_, err := NewCompiler().ParseWorkflowString(source, "missing-main-id.md")
 	require.Error(t, err, "only detection overrides may omit the engine ID")
 }
+
+func TestMainEngineSchemaPreservesIdlessVariants(t *testing.T) {
+	for name, engine := range map[string]string{
+		"model-only": "model: small\n",
+		"mcp-only":   "mcp: {}\n",
+		"pi":         "pi:\n    model: auto\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			source := "---\non: push\nengine:\n  " + engine + "safe-outputs:\n  noop:\n---\nInspect.\n"
+			_, err := NewCompiler().ParseWorkflowString(source, "idless-engine.md")
+			require.NoError(t, err)
+		})
+	}
+}
+
+func TestBundledDetectionInheritsIndependentRuntimeSettings(t *testing.T) {
+	main := &EngineConfig{
+		ID:                       "copilot",
+		Version:                  "1.2.3",
+		ChecksumsSHA256:          strings.Repeat("a", 64),
+		HarnessMaxRetries:        "4",
+		HarnessInitialDelayMs:    "125",
+		HarnessWatchdogTimeoutMs: "300",
+		FallbackModels:           []string{"recovery-model"},
+	}
+	tests := []struct {
+		name        string
+		config      *EngineConfig
+		fields      map[string]any
+		wantVersion string
+		wantDigest  string
+		wantRetries string
+		wantDelay   string
+		wantWatch   string
+		wantModels  []string
+	}{
+		{
+			name:        "same release inherits checksum and omitted harness keys",
+			config:      &EngineConfig{ID: "copilot", HarnessWatchdogTimeoutMs: "600"},
+			fields:      map[string]any{"harness": map[string]any{"watchdog-timeout": 600}},
+			wantVersion: "1.2.3",
+			wantDigest:  main.ChecksumsSHA256,
+			wantRetries: "4",
+			wantDelay:   "125",
+			wantWatch:   "600",
+			wantModels:  []string{"recovery-model"},
+		},
+		{
+			name: "new release does not inherit checksum",
+			config: &EngineConfig{
+				ID:                       "copilot",
+				Version:                  "2.0.0",
+				HarnessWatchdogTimeoutMs: "600",
+			},
+			fields: map[string]any{
+				"version": "2.0.0",
+				"harness": map[string]any{"watchdog-timeout": 600},
+			},
+			wantVersion: "2.0.0",
+			wantRetries: "4",
+			wantDelay:   "125",
+			wantWatch:   "600",
+			wantModels:  []string{"recovery-model"},
+		},
+		{
+			name:        "explicit fallback models win",
+			config:      &EngineConfig{ID: "copilot", FallbackModels: []string{"detector-model"}},
+			fields:      map[string]any{"fallback-models": []any{"detector-model"}},
+			wantVersion: "1.2.3",
+			wantDigest:  main.ChecksumsSHA256,
+			wantRetries: "4",
+			wantDelay:   "125",
+			wantWatch:   "300",
+			wantModels:  []string{"detector-model"},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			inheritDetectionEngineRuntime(test.config, main, test.fields)
+			require.Equal(t, test.wantVersion, test.config.Version)
+			require.Equal(t, test.wantDigest, test.config.ChecksumsSHA256)
+			require.Equal(t, test.wantRetries, test.config.HarnessMaxRetries)
+			require.Equal(t, test.wantDelay, test.config.HarnessInitialDelayMs)
+			require.Equal(t, test.wantWatch, test.config.HarnessWatchdogTimeoutMs)
+			require.Equal(t, test.wantModels, test.config.FallbackModels)
+		})
+	}
+}
+
+func TestBundledDetectionPreservesExplicitlyClearedAPITarget(t *testing.T) {
+	data := &WorkflowData{
+		AI: "copilot",
+		EngineConfig: &EngineConfig{
+			ID:        "copilot",
+			APITarget: "api.example.com",
+		},
+		Features: map[string]any{"gh-aw-detection": true},
+		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+			EngineConfig: &EngineConfig{ID: "copilot"},
+			engineFields: map[string]any{"api-target": ""},
+		}},
+	}
+	detector := buildExternalDetectorWorkflowData(data, "copilot")
+	require.Empty(t, detector.EngineConfig.APITarget)
+	require.Equal(t, "api.example.com", data.EngineConfig.APITarget)
+}
+
+func TestBundledGeminiDetectionRejectsCustomCommand(t *testing.T) {
+	for _, location := range []string{"main", "detector"} {
+		t.Run(location, func(t *testing.T) {
+			data := &WorkflowData{
+				AI:           "gemini",
+				EngineConfig: &EngineConfig{ID: "gemini"},
+				Features:     map[string]any{"gh-aw-detection": true},
+				SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+			}
+			if location == "main" {
+				data.EngineConfig.Command = "/opt/gemini"
+			} else {
+				data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "gemini", Command: "/opt/gemini"}
+			}
+			require.ErrorContains(t, NewCompiler().validateBundledDetectionEngine(data), "bundled gemini detection does not yet support engine.command")
+		})
+	}
+}

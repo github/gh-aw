@@ -146,7 +146,7 @@ func buildThreatDetectionWorkflowData(data *WorkflowData, engineID string) *Work
 		detectionData.ExcludedEnv = append(detectionData.ExcludedEnv, otlpSandboxExcludedEnvVarNames...)
 	}
 	delete(detectionData.SandboxConfig.Agent.Images, awfImageRoleRouter)
-	if ResolveEngineID(data) == engineID {
+	if sameThreatDetectionEngine(data, engineID) {
 		detectionData.SandboxConfig.Agent.Targets = cloneAgentAPITargets(data)
 		detectionData.ModelMappings = data.ModelMappings
 		if usesConnectorInference(data) {
@@ -209,7 +209,7 @@ func resolveThreatDetectionCACert(data *WorkflowData, engineID string) string {
 	if data.SafeOutputs != nil && data.SafeOutputs.ThreatDetection != nil && data.SafeOutputs.ThreatDetection.DisableCACert {
 		return ""
 	}
-	if ResolveEngineID(data) != engineID {
+	if !sameThreatDetectionEngine(data, engineID) {
 		return ""
 	}
 	return extractAPIProxyCACert(data)
@@ -300,6 +300,7 @@ func (c *Compiler) getThreatDetectionEngineID(data *WorkflowData) string {
 	if engineID == "" {
 		engineID = "claude"
 	}
+	engineID = normalizeThreatDetectionEngineID(engineID)
 	threatLog.Printf("Resolved base threat detection engine: %s", engineID)
 	if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, data) {
 		return engineID
@@ -353,6 +354,18 @@ const defaultThreatDetectionEngineID = "copilot"
 // with the given engine ID.
 func isThreatDetectionCapableEngineID(engineID string) bool {
 	return slices.Contains(bundledDetectionEngineIDs, engineID)
+}
+
+func normalizeThreatDetectionEngineID(engineID string) string {
+	engine, err := NewEngineRegistry().GetEngineByPrefix(engineID)
+	if err != nil || !isThreatDetectionCapableEngineID(engine.GetID()) {
+		return engineID
+	}
+	return engine.GetID()
+}
+
+func sameThreatDetectionEngine(data *WorkflowData, engineID string) bool {
+	return data != nil && normalizeThreatDetectionEngineID(ResolveEngineID(data)) == normalizeThreatDetectionEngineID(engineID)
 }
 
 var bundledDetectionEngineIDs = []string{"copilot", "claude", "codex", "pi", "gemini", "agy"}
@@ -511,7 +524,7 @@ func (c *Compiler) buildInstallDetectionEngineForExternalDetectorStep(data *Work
 func (c *Compiler) externalDetectorSetupData(data *WorkflowData, engineID string) *WorkflowData {
 	d := buildExternalDetectorWorkflowData(data, engineID)
 	if !isThreatDetectionCapableEngineID(engineID) && d.EngineConfig.Version == "" {
-		if data.EngineConfig != nil && ResolveEngineID(data) == engineID && data.EngineConfig.Version != "" {
+		if data.EngineConfig != nil && sameThreatDetectionEngine(data, engineID) && data.EngineConfig.Version != "" {
 			d.EngineConfig.Version = data.EngineConfig.Version
 		} else if def := c.engineCatalog.Get(engineID); def != nil {
 			d.EngineConfig.Version = def.Version
