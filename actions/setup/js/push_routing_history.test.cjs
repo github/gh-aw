@@ -2425,7 +2425,17 @@ describe("routing history writer parity between full agent artifact and fallback
     expect(missing.state.unexplained).toBe(1);
   });
 
-  it("extracts firewall.routing_learning receipts from unified sessions and formats live run summaries", () => {
+  it.each(["firewall.adaptive_routing", "firewall.routing_learning"])("reads a bounded %s receipt only from protected logs", type => {
+    const receipt = {
+      type,
+      data: { role: "serve", exploreAllowed: false, reason: "not an identifier", detail: "omitted", concurrency: { turn: false, inFlight: 0, capacity: 0, detail: "omitted" } },
+      provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" },
+    };
+    expect(sessionEvidence([receipt]).receipt).toEqual({ role: "serve", exploreAllowed: false, explore_allowed: false, concurrency: { turn: false, in_flight: 0, capacity: 0 } });
+    expect(sessionEvidence([{ ...receipt, provenance: { ...receipt.provenance, path: "sandbox/firewall-audit-logs/api-proxy-logs/adaptive-selection.jsonl" } }]).receipt).toBeUndefined();
+  });
+
+  it("extracts firewall.adaptive_routing receipts from unified sessions and formats live run summaries", () => {
     const events = [
       {
         type: "firewall.model_routing",
@@ -2443,7 +2453,7 @@ describe("routing history writer parity between full agent artifact and fallback
         provenance: { component: "firewall", phase: "agent" },
       },
       {
-        type: "firewall.routing_learning",
+        type: "firewall.adaptive_routing",
         data: {
           v: 2,
           workflow: "triage",
@@ -2526,7 +2536,7 @@ describe("routing history writer parity between full agent artifact and fallback
         provenance: { component: "firewall", phase: "agent" },
       },
       {
-        type: "firewall.routing_learning",
+        type: "firewall.adaptive_routing",
         data: { v: 2, workflow: "triage", run: { id: "9042", attempt: 1 }, mode: "live", role: "test", selected: "github-copilot/model-a@high" },
         provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall-audit-logs/api-proxy-logs/adaptive-selection.jsonl" },
       },
@@ -2736,7 +2746,7 @@ describe("routing history writer parity between full agent artifact and fallback
         file,
         [
           { type: "firewall.model_routing", data: { stage: "selection", selectedProvider: "copilot", wireModel: model, selectedEffort: "high" }, provenance: { component: "firewall", phase: "agent" } },
-          { type: "firewall.routing_learning", data: receipt, provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" } },
+          { type: "firewall.adaptive_routing", data: receipt, provenance: { component: "firewall", phase: "agent", path: "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl" } },
           { type: "routing.observation", data: { outcome }, provenance: { component: "collector", phase: "conclusion" } },
         ]
           .map(e => `${JSON.stringify(e)}\n`)
