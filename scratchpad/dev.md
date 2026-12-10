@@ -2459,9 +2459,9 @@ func Process(data any) error { ... }
 func Process(data interface{}) error { ... }
 ```
 
-**Dynamic YAML/JSON handling**: Use `map[string]any` when structure is unknown at compile time (frontmatter parsing, external tool configs). Always validate and convert to typed structures as early as possible.
+**Decode-once typed settings (YAML/JSON boundary)**: Decode each frontmatter settings section once into typed values in its owning decoder, returning errors on undecodable shapes without hiding failures or falling back. Compiler logic reads typed values only, never reads or patches a raw frontmatter map, and new features never add flattened fields to shared workflow data or import-resolver hubs. Typed maps (such as `map[string]string` or `map[string]MyConfig` for open-ended user keys like environment variables, custom metadata, or named experiments) are valid typed representations; reading from or patching a redundant untyped copy of the whole frontmatter alongside typed structs is forbidden. Raw `map[string]any` access is valid only read-only at the edges: before decoding (YAML reading, shorthand normalization, schema validation, import discovery), inside a decoder for its own section, verbatim pass-through of GitHub Actions blocks (custom steps, jobs, services, authored trigger block), hashing the authored source, and whole-document security scans, lint rules, or codemods walking or rewriting the immutable source. Invalid reasons to read a raw map: "the typed value might be missing", "this field is not typed yet", "it can be a string or an object" (normalize shorthand in the decoder), or "pass data along by patching the raw map".
 
-See `scratchpad/go-type-patterns.md` for the full type reference, typed slice patterns, and dynamic YAML handling examples.
+See `scratchpad/go-type-patterns.md` for the full type reference, typed slice patterns, and a shorthand-normalizing decoder example.
 
 ### Type Safety Guidelines
 
@@ -2929,7 +2929,7 @@ These files are loaded automatically by compatible AI tools (e.g., GitHub Copilo
 - [String Sanitization vs Normalization](./string-sanitization-normalization.md) - Distinction between sanitize and normalize patterns; function reference and decision tree
 - [Serena Tools Quick Reference](./serena-tools-quick-reference.md) - Tool usage statistics and efficiency analysis for Serena MCP integration
 - [CLI Command Patterns](./cli-command-patterns.md) - CLI command structure, logger namespaces, console output conventions, flag patterns, help text standards, and command development checklist
-- [Go Type Patterns](./go-type-patterns.md) - Semantic type aliases (LineLength, Version, WorkflowID, EngineName), typed slices, dynamic YAML/JSON handling, and `any` vs `interface{}` guidance
+- [Go Type Patterns](./go-type-patterns.md) - Semantic type aliases (LineLength, Version, WorkflowID, EngineName), typed slices, decode-once typed settings and edge-only raw YAML/JSON handling, and `any` vs `interface{}` guidance
 - [Safe Output Messages](./safe-output-messages.md) - Safe output message design system: attribution footers, staged mode previews, patch previews, fallback messages, and message module architecture
 - [Testing Guidelines](./testing.md) - Testing framework: assert vs require, fuzz tests, security regression tests, benchmarks, and `make` test commands
 - [Token Budget Guidelines](./token-budget-guidelines.md) - Token budget targets and optimization strategies: `max-turns` engine restrictions (Claude/Custom only), `timeout-minutes` configuration, and prompt optimization patterns for Copilot workflows

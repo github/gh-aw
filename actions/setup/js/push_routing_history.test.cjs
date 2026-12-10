@@ -151,13 +151,30 @@ function fakeGitHub(remote, { runs = [], jobs = {}, attempts = {}, listWorkflowR
   return client;
 }
 
+const ordinaryReceipt = (id, { generation = GENERATION, scope = "copilot/cost/shared", pair = PAIR } = {}) => ({
+  event: "adaptive_selection",
+  v: 2,
+  workflow: "triage",
+  run: { id: String(id), attempt: 1 },
+  generation,
+  mode: "live",
+  scope,
+  role: "ordinary",
+  selected: pair,
+  ordinary: pair,
+  incumbent: { before: null, after: null },
+});
+
 /** A routed run's session: AW-1's verdict and AWF's selection, request and usage records. */
-function sessionFile(name, outcome, { model = "model-a", aic = 2 } = {}) {
+function sessionFile(name, outcome, { number, generation, engine = "copilot" }) {
   const firewall = (type, data) => ({ type, data, provenance: { component: "firewall", phase: "agent" } });
+  const receipt = firewall("firewall.adaptive_routing", ordinaryReceipt(9000 + number, { generation, scope: `${engine}/cost/shared` }));
+  receipt.provenance.path = "sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl";
   const events = [
-    firewall("firewall.model_routing", { stage: "selection", selectedProvider: "copilot", wireModel: model, selectedEffort: "high" }),
-    firewall("firewall.model_routing", { stage: "request", requestId: "r1", routed: "as_selected", requestedModel: model }),
-    firewall("firewall.token_usage", { requestId: "r1", provider: "copilot", aic, usage: { inputTokens: 100, cacheReadInputTokens: 900, cacheCreationInputTokens: 0, outputTokens: 50 } }),
+    firewall("firewall.model_routing", { stage: "selection", selectedProvider: "copilot", wireModel: "model-a", selectedEffort: "high" }),
+    firewall("firewall.model_routing", { stage: "request", requestId: "r1", routed: "as_selected", requestedModel: "model-a" }),
+    firewall("firewall.token_usage", { requestId: "r1", provider: "copilot", aic: 2, usage: { inputTokens: 100, cacheReadInputTokens: 900, cacheCreationInputTokens: 0, outputTokens: 50 } }),
+    receipt,
   ];
   if (outcome) events.unshift({ type: "routing.observation", data: outcome === "skip" ? { outcome, reason: "infrastructure" } : { outcome }, provenance: { component: "collector", phase: "conclusion" } });
   const file = path.join(root, `${name}.jsonl`);
@@ -175,24 +192,20 @@ function save(remote, number, outcome, options = {}) {
     sleepFn = async () => {},
     session,
     generation = GENERATION,
-    mode = "observe",
-    modeOverride,
     engine = "copilot",
     exploreAllowed,
   } = options;
   const workspaceDir = fs.mkdtempSync(path.join(root, `run-${number}-`));
   return main({
     github,
-    mode: modeOverride,
     context: { repo: { owner: "octo", repo: "demo" }, runId: 9000 + number, runNumber: number, payload: { repository: { default_branch: "main" } } },
     env: {
       GH_AW_ROUTING_WORKFLOW: "triage",
       GH_AW_ROUTING_GENERATION: generation,
-      ...(mode === null ? {} : { GH_AW_ROUTING_MODE: mode }),
       GH_AW_ROUTING_ENGINE: engine,
       GH_AW_ROUTING_GOAL: "cost",
       GH_AW_ROUTING_LEVEL: "",
-      GH_AW_ROUTING_SESSION_FILE: session ?? sessionFile(`session-${number}`, outcome),
+      GH_AW_ROUTING_SESSION_FILE: session ?? sessionFile(`session-${number}`, outcome, { number, generation, engine }),
       ...(exploreAllowed === undefined ? {} : { GH_AW_ROUTING_EXPLORE_ALLOWED: String(exploreAllowed), GH_AW_ROUTING_EXPLORE_REASON: "clear" }),
       GITHUB_RUN_ATTEMPT: attempt,
       GITHUB_WORKFLOW_REF: `octo/demo/.github/workflows/triage.lock.yml@${ref}`,
@@ -443,16 +456,14 @@ describe("push_routing_history configuration", () => {
   });
 
   it("builds the scope from the compiled engine, goal and level, sharing records unless the level is chosen at run time", () => {
-    const env = { GH_AW_ROUTING_WORKFLOW: "triage", GH_AW_ROUTING_GENERATION: GENERATION, GH_AW_ROUTING_MODE: "observe", GH_AW_ROUTING_ENGINE: "claude", GH_AW_ROUTING_GOAL: "cost" };
+    const env = { GH_AW_ROUTING_WORKFLOW: "triage", GH_AW_ROUTING_GENERATION: GENERATION, GH_AW_ROUTING_ENGINE: "claude", GH_AW_ROUTING_GOAL: "cost" };
     expect(readConfig(env)).toMatchObject({ scope: "claude/cost/shared", branch: "memory/adaptive-routing/triage" });
     expect(readConfig({ ...env, GH_AW_ROUTING_LEVEL: "robust" }).scope).toBe("claude/cost/robust");
     expect(readConfig({ ...env, GH_AW_ROUTING_LEVEL: "auto" }).scope).toBe("claude/cost/shared");
-    expect(readConfig({ ...env, GH_AW_ROUTING_MODE: "live", GH_AW_ROUTING_EXPLORE_ALLOWED: "true", GH_AW_ROUTING_EXPLORE_REASON: "clear" })).toMatchObject({
-      mode: "live",
+    expect(readConfig({ ...env, GH_AW_ROUTING_EXPLORE_ALLOWED: "true", GH_AW_ROUTING_EXPLORE_REASON: "clear" })).toMatchObject({
       prepare: { explore_allowed: true },
       exploreReason: "clear",
     });
-    expect(() => readConfig({ ...env, GH_AW_ROUTING_MODE: "shadow" })).toThrow(/observe or live/);
     expect(() => readConfig({ ...env, GH_AW_ROUTING_WORKFLOW: "../main" })).toThrow(/workflow ID/);
   });
 });
@@ -464,7 +475,7 @@ describe("push_routing_history saves", () => {
     ["skip", {}, null],
   ])("keeps only the trusted judge evidence matching a %s verdict", async (outcome, expected, summary) => {
     const remote = bareRemote();
-    const session = sessionFile("judged", outcome);
+    const session = sessionFile("judged", outcome, { number: 1 });
     const result = (id, answer, component = "eval", phase = "evals") => ({ type: "eval.result", data: { id, answer }, provenance: { component, phase } });
     const execution = (categories, phase) => ({ type: "agent.execution", data: { categories, errorTypes: [], errorCodes: [] }, provenance: { component: "execution", phase } });
     const events = [
@@ -503,7 +514,7 @@ describe("push_routing_history saves", () => {
     const remote = bareRemote();
     await save(remote, 1, "success");
     expect(global.core.setFailed).not.toHaveBeenCalled();
-    expect(remoteRuns(remote)).toEqual([expect.objectContaining({ run: "9001", number: 1, attempt: 1, mode: "observe", role: "observe", pair: PAIR, outcome: "success", credits: 2, counted: true, note: null })]);
+    expect(remoteRuns(remote)).toEqual([expect.objectContaining({ run: "9001", number: 1, attempt: 1, mode: "live", role: "ordinary", pair: PAIR, outcome: "success", credits: 2, counted: true, note: null })]);
     const state = remoteState(remote);
     expect(state).toMatchObject({ v: 3, workflow: "triage", generation: { hash: GENERATION, since_run: 1 }, last_run: 1 });
     expect(state.scopes["copilot/cost/shared"].seq).toBe(1);
@@ -618,7 +629,7 @@ describe("push_routing_history saves", () => {
     expect(remoteRuns(remote).map(line => line.number)).toEqual([1]);
   });
 
-  it("records a failed run, a skipped verdict and a run whose agent never reached the model, counting only the failure", async () => {
+  it("records a failed run, a skipped verdict and a run without a verdict, counting only the failure", async () => {
     const remote = bareRemote();
     await save(remote, 1, "failure");
     await save(remote, 2, "skip");
@@ -1883,13 +1894,12 @@ describe("push_routing_history saves", () => {
   const prEnv = (session, extra = {}) => ({
     GH_AW_ROUTING_WORKFLOW: "triage",
     GH_AW_ROUTING_GENERATION: GENERATION,
-    GH_AW_ROUTING_MODE: "observe",
     GH_AW_ROUTING_ENGINE: "copilot",
     GH_AW_ROUTING_GOAL: "cost",
     GH_AW_ROUTING_LEVEL: "",
     GH_AW_ROUTING_SESSION_FILE: session,
     GH_AW_ROUTING_EXPLORE_ALLOWED: "false",
-    GH_AW_ROUTING_EXPLORE_REASON: "observe",
+    GH_AW_ROUTING_EXPLORE_REASON: "listing_incomplete",
     GH_AW_ROUTING_PR_TRUSTED: "true",
     GITHUB_EVENT_NAME: "pull_request",
     GITHUB_RUN_ATTEMPT: "1",
@@ -1916,7 +1926,7 @@ describe("push_routing_history saves", () => {
     main({
       github,
       context: prContext(number),
-      env: prEnv(sessionFile(`pr-${number}-${label}`, "success"), extraEnv),
+      env: prEnv(sessionFile(`pr-${number}-${label}`, "success", { number, generation: extraEnv.GH_AW_ROUTING_GENERATION }), extraEnv),
       workspaceDir: fs.mkdtempSync(path.join(root, `pr-${number}-${label}-`)),
       remoteUrl: remote,
       pushSignedCommitsFn: push,
@@ -1939,7 +1949,7 @@ describe("push_routing_history saves", () => {
     await verifyTrustMain({ github: makePrLockClient(remote), context: prContext(1), env: prEnv("") });
     expect(global.core.setOutput).toHaveBeenLastCalledWith("verified", "true");
 
-    // 2. Trusted observe-mode PR records its outcome even though explore_allowed is false.
+    // 2. A trusted PR records an ordinary outcome even when exploration is denied.
     await savePR(remote, 50, "ok");
     expect(remoteRuns(remote).map(({ number, outcome, counted }) => ({ number, outcome, counted }))).toEqual([{ number: 50, outcome: "success", counted: true }]);
 
@@ -2160,11 +2170,11 @@ describe("routing history under concurrent writers", () => {
         run: { id: String(writer.number), number: writer.number, attempt: 1 },
         at: new Date(Date.UTC(2026, 10, 24, 10, 0, writer.number)).toISOString().replace(/\.\d{3}Z$/, "Z"),
         generation: "g1",
-        mode: "observe",
         scope: "copilot/cost/shared",
         observation: { outcome: "success" },
         pair: PAIR,
         cost: { credits: 1, model_credits: 1, tokens: null },
+        receipt: ordinaryReceipt(writer.number, { generation: "g1" }),
       };
       const result = applyRun(writer.read.state, writer.read.runs, run);
       if (writer.read === branch) {
@@ -2294,8 +2304,9 @@ describe("routing history writer parity between full agent artifact and fallback
       expectedObservation: { outcome: "success" },
       expectedLine: { outcome: "success", counted: true, note: null },
     },
-  ])("produces identical observe-mode verdicts and runs.jsonl rows for $name", async scenario => {
-    const { fullSessionPath, fallbackSessionPath, fullEvents, fallbackEvents, subAgentModels } = buildParitySessions(scenario);
+  ])("produces identical verdicts and runs.jsonl rows for $name", async scenario => {
+    const receipt = ordinaryReceipt(9042, { pair: "github-copilot/gpt-5.6-luna@max" });
+    const { fullSessionPath, fallbackSessionPath, fullEvents, fallbackEvents, subAgentModels } = buildParitySessions({ ...scenario, receipt });
     const fullEvidence = sessionEvidence(fullEvents, subAgentModels);
     const fallbackEvidence = sessionEvidence(fallbackEvents, subAgentModels);
     expect(fullEvidence.observation).toEqual(scenario.expectedObservation);
@@ -2310,7 +2321,6 @@ describe("routing history writer parity between full agent artifact and fallback
         env: {
           GH_AW_ROUTING_WORKFLOW: "triage",
           GH_AW_ROUTING_GENERATION: GENERATION,
-          GH_AW_ROUTING_MODE: "observe",
           GH_AW_ROUTING_ENGINE: "copilot",
           GH_AW_ROUTING_GOAL: "cost",
           GH_AW_ROUTING_LEVEL: "",
@@ -2386,7 +2396,6 @@ describe("routing history writer parity between full agent artifact and fallback
           run: { id: "9042", number: 42, attempt: 1 },
           at: "2026-11-27T12:00:00Z",
           generation: GENERATION,
-          mode: "live",
           scope: "copilot/cost/shared",
           observation: ev.observation,
           pair: ev.pair,
@@ -2415,7 +2424,6 @@ describe("routing history writer parity between full agent artifact and fallback
       run: { id: "9042", number: 42, attempt: 1 },
       at: "2026-11-27T12:00:00Z",
       generation: GENERATION,
-      mode: "live",
       scope: "copilot/cost/shared",
       observation: ev.observation,
       pair: ev.pair,
@@ -2489,7 +2497,6 @@ describe("routing history writer parity between full agent artifact and fallback
     const summaryInfo = {
       runId: "9042",
       branch: BRANCH,
-      mode: "live",
       own: { pair: "github-copilot/model-a@high", outcome: "success", counted: true, note: null },
       evidence: ev,
       config: { exploreReason: "clear" },
@@ -2550,7 +2557,6 @@ describe("routing history writer parity between full agent artifact and fallback
     const mismatchSummary = formatRunSummary({
       runId: "9042",
       branch: BRANCH,
-      mode: "live",
       own: { pair: "github-copilot/model-a@high", outcome: "skip", counted: false, note: "pair_mismatch" },
       evidence: { ...mismatchEv, receipt: { ordinary: "github-copilot/model-a@high", selected: "github-copilot/model-a@high", role: "ordinary", reason: "router_fallback", costs: {} } },
       config: { exploreReason: "clear" },
@@ -2562,7 +2568,6 @@ describe("routing history writer parity between full agent artifact and fallback
     const noReceiptSummary = formatRunSummary({
       runId: "9042",
       branch: BRANCH,
-      mode: "live",
       own: { pair: "github-copilot/model-a@high", outcome: "success", counted: false, note: "receipt_missing" },
       evidence: { observation: { outcome: "success" }, pair: "github-copilot/model-a@high", cost: { credits: 4.5, model_credits: 4.5, tokens: null } },
       config: { exploreReason: "state_unreadable" },
@@ -2609,7 +2614,6 @@ describe("routing history writer parity between full agent artifact and fallback
     const unknownActualSummary = formatRunSummary({
       runId: "9042",
       branch: BRANCH,
-      mode: "live",
       own: { pair: "github-copilot/model-a@high", outcome: "skip", counted: false, note: "pair_mismatch" },
       evidence: { ...sessionEvidence(unservedDevEvents), receipt: { ordinary: "github-copilot/model-a@high", selected: "github-copilot/model-a@high", role: "serve", reason: "no_challenger", costs: {} } },
       config: { exploreReason: "clear" },
@@ -2639,7 +2643,6 @@ describe("routing history writer parity between full agent artifact and fallback
       env: {
         GH_AW_ROUTING_WORKFLOW: "triage",
         GH_AW_ROUTING_GENERATION: GENERATION,
-        GH_AW_ROUTING_MODE: "live",
         GH_AW_ROUTING_ENGINE: "copilot",
         GH_AW_ROUTING_GOAL: "cost",
         GH_AW_ROUTING_ENABLED: "false",
@@ -2689,9 +2692,7 @@ describe("routing history writer parity between full agent artifact and fallback
     seedHistory(remote, v2State, [oldV2Run]);
     const headBefore = remoteHead(remote);
     const push = vi.fn();
-    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, push })).rejects.toThrow(
-      /unsupported routing history version 2 \(expected v3\) for triage; run gh aw routing reset triage or update gh aw/
-    );
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(/unsupported routing history version 2 \(expected v3\) for triage; run gh aw routing reset triage or update gh aw/);
     expect(push).not.toHaveBeenCalled();
     expect(remoteHead(remote)).toBe(headBefore);
     expect(remoteState(remote)).toEqual(v2State);
@@ -2731,7 +2732,7 @@ describe("routing history writer parity between full agent artifact and fallback
       throw new Error("422 Reference cannot be updated (push conflict)");
     });
     global.core.setFailed.mockClear();
-    await save(remote, 101, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, push: conflictPush });
+    await save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push: conflictPush });
     expect(conflictPush).toHaveBeenCalledTimes(1);
     expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw"));
     expect(remoteHead(remote)).toBe(v2Head);
@@ -2772,8 +2773,8 @@ describe("routing history writer parity between full agent artifact and fallback
     });
 
     // Seed #1 (model-b incumbent) and #2 (model-a passing test, tests=1).
-    await save(remote, 1, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: mkSession(1, "model-b", "success", mkReceipt(1, MODEL_B, "serve", null, MODEL_B)) });
-    await save(remote, 2, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: mkSession(2, "model-a", "success", mkReceipt(2, PAIR, "test", MODEL_B, MODEL_B)) });
+    await save(remote, 1, "success", { github: fakeGitHub(remote), exploreAllowed: true, session: mkSession(1, "model-b", "success", mkReceipt(1, MODEL_B, "serve", null, MODEL_B)) });
+    await save(remote, 2, "success", { github: fakeGitHub(remote), exploreAllowed: true, session: mkSession(2, "model-a", "success", mkReceipt(2, PAIR, "test", MODEL_B, MODEL_B)) });
 
     // Run #4 proposes promoting model-a (skip outcome), but #3 (failing test on model-a) lands first and forces a retry.
     const session3 = mkSession(3, "model-a", "failure", mkReceipt(3, PAIR, "test", MODEL_B, MODEL_B));
@@ -2783,7 +2784,7 @@ describe("routing history writer parity between full agent artifact and fallback
     const racingPush = async opts => {
       if (!injected3) {
         injected3 = true;
-        await save(remote, 3, "failure", { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: session3 });
+        await save(remote, 3, "failure", { github: fakeGitHub(remote), exploreAllowed: true, session: session3 });
         throw new Error("422 Reference cannot be updated (push conflict)");
       }
       return realPush(opts);
@@ -2799,7 +2800,6 @@ describe("routing history writer parity between full agent artifact and fallback
       env: {
         GH_AW_ROUTING_WORKFLOW: "triage",
         GH_AW_ROUTING_GENERATION: GENERATION,
-        GH_AW_ROUTING_MODE: "live",
         GH_AW_ROUTING_ENGINE: "copilot",
         GH_AW_ROUTING_GOAL: "cost",
         GH_AW_ROUTING_SESSION_FILE: session4,
@@ -2925,10 +2925,9 @@ describe("routing history writer parity between full agent artifact and fallback
     };
 
     // Two startup failures (zero usage, then classifier-only usage) leave unexplained at 0 and create no scope.
-    await save(remote, 1, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: writeSession(1, [preSelectionFailure]) });
+    await save(remote, 1, null, { github: fakeGitHub(remote), exploreAllowed: true, session: writeSession(1, [preSelectionFailure]) });
     await save(remote, 2, null, {
       github: fakeGitHub(remote),
-      mode: "live",
       exploreAllowed: true,
       session: writeSession(2, [{ type: "firewall.token_usage", data: { requestId: "cls-1", purpose: "routing_classification", aic: 0.01 }, provenance: { component: "firewall", phase: "agent", path: usagePath } }, preSelectionFailure]),
     });
@@ -2959,7 +2958,7 @@ describe("routing history writer parity between full agent artifact and fallback
     }
     fs.writeFileSync(file, events.map(event => `${JSON.stringify(event)}\n`).join(""));
 
-    await save(remote, 1, null, { github: fakeGitHub(remote), mode: "live", exploreAllowed: false, session: file });
+    await save(remote, 1, null, { github: fakeGitHub(remote), exploreAllowed: false, session: file });
     expect(remoteState(remote).unexplained).toBe(0);
     expect(remoteRuns(remote)).toMatchObject([{ run: "9001", note, counted: false, unexplained: false }]);
   });
@@ -3041,13 +3040,12 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     expect(clampedRes.reconciliation).toEqual({ verified: true, ceiling: 12, unresolved: [], resolved: [] });
   });
 
-  it("annotates own run lines purely without mutating inputs, preserving observe ordinary-receipt binding and judge fields", () => {
-    const baseEvidence = (mode, overrides = {}) => ({
+  it("annotates own run lines with bound receipt and judge fields without mutating inputs", () => {
+    const baseEvidence = (overrides = {}) => ({
       workflow: "triage",
       run: { id: "9042", number: 42, attempt: 1 },
       at: "2026-11-25T10:00:00Z",
       generation: GENERATION,
-      mode,
       scope: "copilot/cost/shared",
       observation: { outcome: "success" },
       pair: PAIR,
@@ -3093,7 +3091,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     };
     const annotatedLive = annotateRecordedLines({
       lines: inputLines,
-      runEvidence: baseEvidence("live", { receipt: liveReceipt, quality: "YES", environment: "NO" }),
+      runEvidence: baseEvidence({ receipt: liveReceipt, quality: "YES", environment: "NO" }),
       errors: ["timeout"],
     });
     expect(annotatedLive).not.toBe(inputLines);
@@ -3106,40 +3104,28 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     expect(annotatedLive[1]).not.toHaveProperty("errors");
     expect(Object.keys(annotatedLive[1]).slice(-3)).toEqual(["reason", "capacity", "quality"]);
 
-    // Observe mode with role="ordinary" receipt still binds and annotates reason/capacity, and failure attaches environment + errors (not quality).
-    const observeOrdinaryReceipt = {
-      v: 2,
-      workflow: "triage",
-      run: { id: "9042", attempt: 1 },
-      generation: GENERATION,
-      mode: "observe",
-      scope: "copilot/cost/shared",
-      role: "ordinary",
-      selected: PAIR,
-      reason: "router_fallback",
-      concurrency: { capacity: 0 },
-    };
-    const annotatedObserve = annotateRecordedLines({
-      lines: [baseLine({ mode: "observe", role: "observe", outcome: "failure" })],
-      runEvidence: baseEvidence("observe", { receipt: observeOrdinaryReceipt, quality: "NO", environment: "YES" }),
+    const failureReceipt = { ...ordinaryReceipt("9042"), reason: "router_fallback", concurrency: { capacity: 0 } };
+    const annotatedFailure = annotateRecordedLines({
+      lines: [baseLine({ role: "ordinary", outcome: "failure" })],
+      runEvidence: baseEvidence({ receipt: failureReceipt, quality: "NO", environment: "YES" }),
       errors: ["network"],
     });
-    expect(annotatedObserve[0]).toMatchObject({ reason: "router_fallback", capacity: 0, environment: "YES", errors: ["network"] });
-    expect(annotatedObserve[0]).not.toHaveProperty("quality");
-    expect(Object.keys(annotatedObserve[0]).slice(-4)).toEqual(["reason", "capacity", "environment", "errors"]);
+    expect(annotatedFailure[0]).toMatchObject({ reason: "router_fallback", capacity: 0, environment: "YES", errors: ["network"] });
+    expect(annotatedFailure[0]).not.toHaveProperty("quality");
+    expect(Object.keys(annotatedFailure[0]).slice(-4)).toEqual(["reason", "capacity", "environment", "errors"]);
 
     // Fenced lines (before_reset, older_definition) and unbound receipts are not annotated.
     for (const note of ["before_reset", "older_definition"]) {
       const fenced = annotateRecordedLines({
         lines: [baseLine({ note })],
-        runEvidence: baseEvidence("live", { receipt: liveReceipt, quality: "YES" }),
+        runEvidence: baseEvidence({ receipt: liveReceipt, quality: "YES" }),
       });
       expect(fenced[0]).not.toHaveProperty("reason");
       expect(fenced[0]).not.toHaveProperty("quality");
     }
     const unbound = annotateRecordedLines({
       lines: [baseLine()],
-      runEvidence: baseEvidence("live", { receipt: { ...liveReceipt, run: { id: "9999", attempt: 1 } } }),
+      runEvidence: baseEvidence({ receipt: { ...liveReceipt, run: { id: "9999", attempt: 1 } } }),
     });
     expect(unbound[0]).not.toHaveProperty("reason");
     expect(unbound[0]).not.toHaveProperty("capacity");
@@ -3220,7 +3206,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
         .join("")
     );
 
-    await save(remote, 3, "success", { github: fakeGitHub(remote), mode: "live", exploreAllowed: true, session: file });
+    await save(remote, 3, "success", { github: fakeGitHub(remote), exploreAllowed: true, session: file });
     const rawRuns = remoteFile(remote, "runs.jsonl");
     expect(Buffer.byteLength(`${rawRuns}\n`, "utf8")).toBeLessThanOrEqual(BOUNDS.runs_bytes);
     const rawLines = rawRuns.split("\n");
@@ -3264,10 +3250,9 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     ).toEqual(["unexplained dropped to 1 (unexplained-run pause cleared; exploration still requires verified save coverage)"]);
   });
 
-  it.each([null, "observe"])("prepares and records live evidence under pi/cost/shared with inherited mode %s", async mode => {
+  it("preserves an observe history row when preparing and recording an active Pi run", async () => {
     const { main: prepareMain } = req("./prepare_routing_history.cjs");
     const { patchAWFRoutingSummary } = req("./patch_awf_routing_summary.cjs");
-    const modeOverride = mode === null ? undefined : "live";
     const remote = bareRemote();
     seedHistory(
       remote,
@@ -3303,8 +3288,8 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
           at: "2026-11-27T09:00:00Z",
           generation: GENERATION,
           scope: "pi/cost/shared",
-          mode: "live",
-          role: "ordinary",
+          mode: "observe",
+          role: "observe",
           pair: PAIR,
           outcome: "success",
           credits: 10,
@@ -3314,6 +3299,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
         },
       ]
     );
+    const priorRunLine = remoteFile(remote, "runs.jsonl");
 
     summaryDir = fs.mkdtempSync(path.join(os.userInfo().homedir, "routing-history-summary-"));
     const summaryFile = path.join(summaryDir, "awf-adaptive-routing-summary.json");
@@ -3344,12 +3330,10 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
 
     await prepareMain({
       github: prepGitHub,
-      mode: modeOverride,
       context: { repo: { owner: "octo", repo: "demo" }, runId: 9002, runNumber: 2, payload: { repository: { default_branch: "main" } } },
       env: {
         GH_AW_ROUTING_WORKFLOW: "triage",
         GH_AW_ROUTING_GENERATION: GENERATION,
-        ...(mode === null ? {} : { GH_AW_ROUTING_MODE: mode }),
         GH_AW_ROUTING_ENGINE: "pi",
         GH_AW_ROUTING_GOAL: "cost",
         GH_AW_ROUTING_LEVEL: "balanced",
@@ -3430,16 +3414,17 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
       routingObservation: true,
     });
 
-    await save(remote, 2, "success", { engine: "pi", mode, modeOverride, exploreAllowed: true, session });
+    await save(remote, 2, "success", { engine: "pi", exploreAllowed: true, session });
 
     const state = JSON.parse(remoteFile(remote, "state.json"));
     expect(state.v).toBe(3);
+    expect(state.generation).toEqual({ hash: GENERATION, since_run: 1 });
     expect(Object.keys(state.scopes)).toEqual(["pi/cost/shared"]);
     expect(state.scopes["pi/cost/shared"].incumbent).toBe(PAIR);
     expect(state.scopes["pi/cost/shared"].pairs[CHALLENGER]).toMatchObject({ tests: 1, credits: 3, summary: { runs: 1, last_ok: true } });
-    const runLines = remoteFile(remote, "runs.jsonl")
-      .split("\n")
-      .map(line => JSON.parse(line));
-    expect(runLines.at(-1)).toMatchObject({ scope: "pi/cost/shared", mode: "live", role: "test", pair: CHALLENGER, outcome: "success", credits: 3, counted: true, quality: "YES", unexplained: false });
+    const runLines = remoteFile(remote, "runs.jsonl").split("\n");
+    expect(runLines).toHaveLength(2);
+    expect(runLines[0]).toBe(priorRunLine);
+    expect(JSON.parse(runLines[1])).toMatchObject({ scope: "pi/cost/shared", mode: "live", role: "test", pair: CHALLENGER, outcome: "success", credits: 3, counted: true, quality: "YES", unexplained: false });
   });
 });
