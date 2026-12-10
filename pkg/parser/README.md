@@ -28,7 +28,7 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 | `ImportsResult` | struct | Result of `ProcessImportsFromFrontmatterWithSource`, including connector registrations |
 | `ConnectorImport` | struct | Import source and its connector registrations after input substitution |
 | `ImportInputDefinition` | struct | Input definition from an imported workflow fragment |
-| `ImportSpec` | struct | Resolved import specification (path, ref, optional flag) |
+| `ImportSpec` | struct | Import specification with `Path` (required) and `Inputs map[string]any` (optional input values passed to the imported workflow) |
 | `GitHubURLType` | string alias | Classifies a GitHub URL (`tree`, `blob`, `raw`, `run`, `pr`, etc.) |
 | `GitHubURLComponents` | struct | Parsed components of a GitHub URL (owner, repo, ref, path, etc.) |
 | `JSONPathLocation` | struct | Line/column location of a JSON path in YAML content |
@@ -54,7 +54,7 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 
 | Function | Signature | Description |
 |----------|-----------|-------------|
-| `ExtractFrontmatterFromContent` | `func(content string) (*FrontmatterResult, error)` | Extracts YAML frontmatter between `---` delimiters from markdown |
+| `ExtractFrontmatterFromContent` | `func(content string, options ...FrontmatterOption) (*FrontmatterResult, error)` | Extracts YAML frontmatter between `---` delimiters from markdown |
 | `ExtractFrontmatterFromBuiltinFile` | `func(path string, content []byte) (*FrontmatterResult, error)` | Extracts frontmatter from an embedded/built-in workflow file |
 | `ExtractMarkdownContent` | `func(content string) (string, error)` | Returns the markdown body (everything after frontmatter) |
 | `ExtractMarkdownSection` | `func(content, sectionName string) (string, error)` | Extracts a named `##` section from markdown |
@@ -73,10 +73,10 @@ Actions expressions use the native `actionslanguageservice` grammar and quote-aw
 | `(*ImportCache).SetRequireStablePaths` | `func(required bool)` | Requires remote imports to use stable cache paths when enabled |
 | `(*ImportCache).SetReadOnly` | `func(readOnly bool)` | Prevents cache writes and downloads while allowing existing cached content to be read |
 | `(*ImportCache).ReadFile` | `func(path string) ([]byte, error)` | Reads a cache path through confined directory handles; rejects symlinks and non-regular files |
-| `ExpandIncludesWithManifest` | `func(content, baseDir string, extractTools bool) (string, []string, error)` | Expands `@include` directives in markdown body and returns included file paths |
-| `ExpandIncludesForEngines` | `func(content, baseDir string) ([]string, error)` | Returns engine names referenced via `@include` |
-| `ExpandIncludesForSafeOutputs` | `func(content, baseDir string) ([]string, error)` | Returns safe output types referenced via `@include` |
-| `ExtractBodyLevelImportPaths` | `func(content, baseDir string) []BodyLevelImport` | Scans markdown body for `{{#runtime-import}}` directives and returns them as workspace-root-relative `BodyLevelImport` entries |
+| `ExpandIncludesWithManifest` | `func(content, baseDir string, extractTools bool, caches ...*ImportCache) (string, []string, error)` | Expands `@include` directives in markdown body and returns included file paths |
+| `ExpandIncludesForEngines` | `func(content, baseDir string, caches ...*ImportCache) ([]string, error)` | Returns engine names referenced via `@include` |
+| `ExpandIncludesForSafeOutputs` | `func(content, baseDir string, caches ...*ImportCache) ([]string, error)` | Returns safe output types referenced via `@include` |
+| `ExtractBodyLevelImportPaths` | `func(content, baseDir string) ([]BodyLevelImport, error)` | Scans markdown body for `{{#runtime-import}}` directives and returns them as workspace-root-relative `BodyLevelImport` entries |
 
 Native import-cache lookups reject symlink entries and symlink parent directories,
 including dangling links. Writes publish complete files atomically without
@@ -430,7 +430,7 @@ This appendix is generated from the current non-test Go source files in this pac
 
 ## Source Synchronization
 
-Reviewed against recent source updates on 2026-07-24; no additional public-contract deltas were identified beyond the sections above. Re-verified on 2026-08-14; no public-contract changes since the last review (only internal schema-suggestions refactoring landed). Re-verified on 2026-08-29; no public-contract deltas since the last review. Re-verified on 2026-09-03; no public-contract deltas since the last review. Re-verified on 2026-09-08; documented Linear toolset support and secret-expression validation. Re-verified on 2026-09-13; no public-contract changes since the last review. Re-verified on 2026-09-23; added the `ValidationError` type and `NewValidationError` constructor to the Public API section, added the exported `Error() string` methods (`*ImportCycleError`, `*FormattedParserError`, `*ValidationError`) to the export-coverage appendix, and corrected the export-coverage summary counts to match current source (26 types, 107 functions/methods, 22 additional appendix symbols). Re-verified on 2026-09-28; no public-contract deltas since the last review. Re-verified on 2026-11-10; documented `MarkdownMetadataBlock`, metadata extraction/compilation functions, and `ImportCache.SetReadOnly`. Re-verified on 2026-11-12; removed obsolete MCP API entries not defined by the package. Re-verified on 2026-12-03; documented `EngineModelSelection` and `NormalizeScheduleExpression`.
+Reviewed against recent source updates on 2026-07-24; no additional public-contract deltas were identified beyond the sections above. Re-verified on 2026-08-14; no public-contract changes since the last review (only internal schema-suggestions refactoring landed). Re-verified on 2026-08-29; no public-contract deltas since the last review. Re-verified on 2026-09-03; no public-contract deltas since the last review. Re-verified on 2026-09-08; documented Linear toolset support and secret-expression validation. Re-verified on 2026-09-13; no public-contract changes since the last review. Re-verified on 2026-09-23; added the `ValidationError` type and `NewValidationError` constructor to the Public API section, added the exported `Error() string` methods (`*ImportCycleError`, `*FormattedParserError`, `*ValidationError`) to the export-coverage appendix, and corrected the export-coverage summary counts to match current source (26 types, 107 functions/methods, 22 additional appendix symbols). Re-verified on 2026-09-28; no public-contract deltas since the last review. Re-verified on 2026-11-10; documented `MarkdownMetadataBlock`, metadata extraction/compilation functions, and `ImportCache.SetReadOnly`. Re-verified on 2026-11-12; removed obsolete MCP API entries not defined by the package. Re-verified on 2026-12-03; documented `EngineModelSelection` and `NormalizeScheduleExpression`. Re-verified on 2026-12-10; corrected documented signatures for `ExtractFrontmatterFromContent` and the `ExpandIncludes*` functions (variadic `caches`), `ExtractBodyLevelImportPaths` (returns `error`), and `ImportSpec` fields (`Path`, `Inputs`).
 
 ---
 
