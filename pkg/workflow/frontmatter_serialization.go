@@ -98,20 +98,11 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if len(fc.Labels) > 0 {
 		result["labels"] = fc.Labels
 	}
-	if len(fc.AmbientFolders) > 0 {
-		result["ambient-folders"] = fc.AmbientFolders
-	}
 	if fc.GitHubApp != nil {
 		result["github-app"] = githubAppConfigToMap(fc.GitHubApp)
 	}
 
 	// Configuration sections
-	if fc.Tools != nil {
-		result["tools"] = fc.Tools.ToMap()
-	}
-	if fc.MCPServers != nil {
-		result["mcp-servers"] = fc.MCPServers
-	}
 	// Prefer RuntimesTyped over Runtimes for conversion
 	if fc.RuntimesTyped != nil {
 		result["runtimes"] = runtimesConfigToMap(fc.RuntimesTyped)
@@ -124,10 +115,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if fc.SafeOutputs != nil {
 		// Convert SafeOutputsConfig to map - would need a ToMap method
 		result["safe-outputs"] = fc.SafeOutputs
-	}
-	if fc.MCPScripts != nil {
-		// Convert MCPScriptsConfig to map - would need a ToMap method
-		result["mcp-scripts"] = fc.MCPScripts
 	}
 	if len(fc.Enclaves) > 0 {
 		result["enclaves"] = fc.Enclaves
@@ -240,9 +227,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	// Metadata
 	if fc.Metadata != nil {
 		result["metadata"] = fc.Metadata
-	}
-	if fc.SecretMasking != nil {
-		result["secret-masking"] = fc.SecretMasking
 	}
 
 	return result
