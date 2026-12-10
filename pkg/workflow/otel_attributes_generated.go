@@ -155,11 +155,10 @@ const (
 	OTelAttrGhAwModelRoutingDeviatedRequests         = "gh-aw.model_routing.deviated_requests"
 	OTelAttrGhAwModelRoutingFailureCode              = "gh-aw.model_routing.failure_code"
 	OTelAttrGhAwModelRoutingFallbackReason           = "gh-aw.model_routing.fallback_reason"
-	OTelAttrGhAwModelRoutingLearningExploreReason    = "gh-aw.model_routing.learning.explore_reason"
-	OTelAttrGhAwModelRoutingLearningMode             = "gh-aw.model_routing.learning.mode"
-	OTelAttrGhAwModelRoutingLearningReason           = "gh-aw.model_routing.learning.reason"
-	OTelAttrGhAwModelRoutingLearningRole             = "gh-aw.model_routing.learning.role"
-	OTelAttrGhAwModelRoutingLearningSelectionDiffers = "gh-aw.model_routing.learning.selection_differs"
+	OTelAttrGhAwModelRoutingAdaptiveExploreReason    = "gh-aw.model_routing.adaptive.explore_reason"
+	OTelAttrGhAwModelRoutingAdaptiveReason           = "gh-aw.model_routing.adaptive.reason"
+	OTelAttrGhAwModelRoutingAdaptiveRole             = "gh-aw.model_routing.adaptive.role"
+	OTelAttrGhAwModelRoutingAdaptiveSelectionDiffers = "gh-aw.model_routing.adaptive.selection_differs"
 	OTelAttrGhAwModelRoutingMode                     = "gh-aw.model_routing.mode"
 	OTelAttrGhAwModelRoutingObjective                = "gh-aw.model_routing.objective"
 	OTelAttrGhAwModelRoutingObservationOutcome       = "gh-aw.model_routing.observation.outcome"
@@ -371,11 +370,10 @@ var otelAttributeNamesByValue = map[string]string{
 	"gh-aw.model_routing.deviated_requests":          "gh-aw.model_routing.deviated_requests",
 	"gh-aw.model_routing.failure_code":               "gh-aw.model_routing.failure_code",
 	"gh-aw.model_routing.fallback_reason":            "gh-aw.model_routing.fallback_reason",
-	"gh-aw.model_routing.learning.explore_reason":    "gh-aw.model_routing.learning.explore_reason",
-	"gh-aw.model_routing.learning.mode":              "gh-aw.model_routing.learning.mode",
-	"gh-aw.model_routing.learning.reason":            "gh-aw.model_routing.learning.reason",
-	"gh-aw.model_routing.learning.role":              "gh-aw.model_routing.learning.role",
-	"gh-aw.model_routing.learning.selection_differs": "gh-aw.model_routing.learning.selection_differs",
+	"gh-aw.model_routing.adaptive.explore_reason":    "gh-aw.model_routing.adaptive.explore_reason",
+	"gh-aw.model_routing.adaptive.reason":            "gh-aw.model_routing.adaptive.reason",
+	"gh-aw.model_routing.adaptive.role":              "gh-aw.model_routing.adaptive.role",
+	"gh-aw.model_routing.adaptive.selection_differs": "gh-aw.model_routing.adaptive.selection_differs",
 	"gh-aw.model_routing.mode":                       "gh-aw.model_routing.mode",
 	"gh-aw.model_routing.objective":                  "gh-aw.model_routing.objective",
 	"gh-aw.model_routing.observation.outcome":        "gh-aw.model_routing.observation.outcome",

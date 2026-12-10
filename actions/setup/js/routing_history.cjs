@@ -15,7 +15,8 @@
  * another writer moved the branch.
  */
 
-const { STATE_VERSION } = require("./routing_history_contract.cjs");
+const { ERR_VALIDATION } = require("./error_codes.cjs");
+const { STATE_FILE, STATE_VERSION, hasRetiredUnexplainedUnverified } = require("./routing_history_contract.cjs");
 const { isSavedConclusion } = require("./routing_save_guard.cjs");
 
 const DAY_SECONDS = 86400;
@@ -39,7 +40,7 @@ const ATTRIBUTION_LOSS_SKIPS = new Set(["unknown_evidence", "pair_mismatch"]);
  * @typedef {[number, string, boolean, number | null, number | null, (number | null)[] | null]} HistoryEntry
  * @typedef {{ history: HistoryEntry[], credits: number | null, model_credits: number | null, bills: number, tests: number, seen: string, summary: { runs: number, rate: number, hopeful: number, last_ok: boolean | null } | null }} PairRecord
  * @typedef {{ incumbent: string | null, seq: number, pairs: Record<string, PairRecord> }} ScopeRecord
- * @typedef {{ runs: number[], charged: number[], unverified?: number[] }} UnexplainedWindow
+ * @typedef {{ runs: number[], charged: number[] }} UnexplainedWindow
  * @typedef {{ v: number, workflow: string, generation: { hash: string, since_run: number } | null, reset_after_run: number, last_run: number, reconciled_through?: number, unresolved_runs?: number[], unexplained: number, unexplained_window?: UnexplainedWindow, scopes: Record<string, ScopeRecord>, updated: { run: string | null, at: string } | null }} HistoryState
  * @typedef {{ run: string, number: number, attempt: number | null, at: string, generation: string | null, scope: string | null, mode: string | null, role: string | null, pair: string | null, outcome: string | null, credits: number | null, counted: boolean, unexplained?: boolean, note: string | null, reason?: string, capacity?: number, quality?: string, environment?: string, errors?: string[] }} RunLine
  * @typedef {{ credits?: number | null, model_credits?: number | null, tokens?: (number | null)[] | null }} RunCost
@@ -342,22 +343,21 @@ function validRunNumbers(values, minExclusive) {
 }
 
 /**
- * Initialize mutable window sets from persisted state, merging any legacy `unverified` entries
- * into both `runs` and `charged`.
+ * Initialize mutable window sets from persisted state, failing closed if a persisted
+ * `unexplained_window` still carries the retired `unverified` key.
  * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
  */
 function initUnexplainedWindow(state) {
   const reset = state.reset_after_run;
   const raw = state.unexplained_window;
+  if (hasRetiredUnexplainedUnverified(raw)) {
+    throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} contains retired unexplained_window.unverified`);
+  }
   const runs = validRunNumbers(raw?.runs, reset);
   /** @type {Set<number>} */
   const charged = new Set();
   for (const n of validRunNumbers(raw?.charged, reset)) {
     if (runs.has(n)) charged.add(n);
-  }
-  for (const n of validRunNumbers(raw?.unverified, reset)) {
-    runs.add(n);
-    charged.add(n);
   }
   return { runs, charged };
 }
@@ -377,17 +377,6 @@ function finalizeUnexplainedWindow(win, resetAfterRun, maxWindow) {
   const runSet = new Set(runs);
   const charged = [...win.charged].filter(n => runSet.has(n)).sort((a, b) => a - b);
   return { runs, charged };
-}
-
-/**
- * Normalize a persisted `unexplained_window` into `{ runs, charged }` so pre-run preparation and
- * history saving apply the exact same normalization to legacy v3 states without a version bump.
- * @param {Pick<HistoryState, "reset_after_run" | "unexplained_window">} state
- * @param {number} [maxWindow]
- * @returns {{ runs: number[], charged: number[] }}
- */
-function normalizeUnexplainedWindow(state, maxWindow = BOUNDS.unexplained_window) {
-  return finalizeUnexplainedWindow(initUnexplainedWindow(state), state.reset_after_run, maxWindow);
 }
 
 /**
@@ -441,11 +430,6 @@ function applyRun(input, runs, run, options = {}) {
     }
     state.unexplained = window.charged.length;
     state.unexplained_window = window;
-    /** @type {Record<string, unknown>} */
-    const rawState = state;
-    delete rawState.first_write_run;
-    delete rawState.unresolved_run_ids;
-    delete rawState.unresolved_lookup_cursor;
     state.last_run = lines.reduce((latest, entry) => Math.max(latest, entry.number), state.last_run);
     state.updated = { run: id, at };
     refresh(state, at, bounds);
@@ -681,7 +665,6 @@ module.exports = {
   emptyState,
   lastOkOf,
   memory,
-  normalizeUnexplainedWindow,
   rate,
   receiptBound,
   tokenAverages,
