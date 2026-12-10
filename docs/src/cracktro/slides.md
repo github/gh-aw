@@ -331,11 +331,11 @@ illustrative
 
 #### Summary
 
-A factory is a process, not a pile of agents: start from the simplest factory, one person writing and another reviewing, then add one role per step (a review agent, agentic reviewers with the PR Sous Chef, Copilot turning intent into code, daily improvers on runners) until one repository is right, and then it divides like a cell into 2, 4 and on to 128 repositories; each copy mutates a little (agent roles cloned or lost, engines swapped, the daily improver fan and the feedback loop remixed) so no two factories are alike, yet every merge is still made by a person.
+A factory is a process, not a pile of agents: start from the simplest factory, one person writing and another reviewing, then add one role per step (a review agent, agentic reviewers with the PR Sous Chef, Copilot turning intent into code, daily improvers on runners) until one repository is right, and then it buds copies that stay joined in one graph, 2, 4 and on to 128 repositories, each a nested subgraph; each copy mutates a little (agent roles cloned or lost, engines swapped, the daily improver fan and the feedback loop remixed) so no two factories are alike, yet every merge is still made by a person.
 
 #### Keywords
 
-A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, simplest factory, human review, pull request review, review agent, agentic reviewers, PR Sous Chef, nudge, Copilot, intent to code, coding agent, daily improvers, schedule, runners, mitosis, cell division, mutation, evolution, genome, remix, feedback loop, scale, 128 repositories, copy the process, human in the loop, maintainer gate, layered graph, Sugiyama layout, MSAGL, graph layout, full screen, WebGL, Issue Monster, show evidence
+A Factory of Factories, Turn Workflows into Factories, processes create factories, Repo Factory, recipe, bootstrap, simplest factory, human review, pull request review, review agent, agentic reviewers, PR Sous Chef, nudge, Copilot, intent to code, coding agent, daily improvers, schedule, runners, budding, nested subgraphs, clusters, edge bundling, lineage graph, mutation, evolution, genome, remix, feedback loop, scale, 128 repositories, copy the process, human in the loop, maintainer gate, layered graph, Sugiyama layout, MSAGL, graph layout, full screen, WebGL, Issue Monster, show evidence
 
 #### Captions
 
@@ -346,7 +346,7 @@ A Factory of Factories, Turn Workflows into Factories, processes create factorie
 - And when does an agent write the code?
 - When Copilot joins, a person states intent as an issue and Copilot turns it into the pull request. Daily improvers add their own issues on a schedule, and every agent run takes a runner.
 - That is one repository. What happens when you have more?
-- It divides like a cell: two repositories, then four, all the way to sixty-four. Each copy mutates a little. An agent is cloned or dropped, an engine swapped, the daily improvers restacked, the feedback loop rerouted.
+- It buds: each repository copies itself and the copy stays joined in the same graph, two, then four, all the way to sixty-four. Each copy mutates a little. An agent is cloned or dropped, an engine swapped, the daily improvers restacked, the feedback loop rerouted.
 - And who merges all of that?
 - Still a person, ringed in amber in every copy. At a hundred and twenty-eight repositories no two factories are alike, a thousand agents do the work, and a person still makes each merge. The numbers here are illustrative.
 
@@ -357,7 +357,7 @@ A Factory of Factories, Turn Workflows into Factories, processes create factorie
 - Agentic reviewers join, and the PR Sous Chef nudges the author to fix their findings.
 - Copilot joins: a person states intent as an issue and Copilot codes the pull request.
 - Daily improvers file their own issues on a schedule, and agent runs light up a strip of runners.
-- Mitosis: the repository divides into 2, and each copy mutates a little; mutated roles pulse green.
+- The factory buds: a copy joins the graph as its own nested subgraph and mutates a little; mutated roles pulse green.
 - 4 repositories: copy the process, let the agents evolve: roles cloned or lost, engines swapped, improver fans and feedback loops remixed.
 - 8 repositories: every merge still made by a person, ringed in amber.
 - 16 repositories: agents multiply, the gate stays; the drawing fills the screen.
@@ -370,20 +370,20 @@ A Factory of Factories, Turn Workflows into Factories, processes create factorie
 slide-type: diagram
 analytical-intent: flow, temporal
 narrative-pattern: accumulation, transformation, overview-to-detail
-techniques: network-graph, small-multiples, custom:layered-graph-layout, custom:recursive-bisection, custom:evolutionary-mutation
-composition: sequential, custom:small-multiples-grid
-animation: progressive-reveal, morph, custom:mitosis, custom:work-item-flow
+techniques: network-graph, custom:nested-subgraphs, custom:layered-graph-layout, custom:force-directed-growth, custom:edge-bundling, custom:evolutionary-mutation
+composition: sequential, custom:lineage-graph
+animation: progressive-reveal, morph, custom:budding, custom:work-item-flow
 devices: highlight, direct-labels, annotation
 
 #### Rank
 
 total: 89.4
 scores: thesis 2, arc 3, focus 2, encoding 3, evidence 3, voice 3, memorability 3
-fingerprint: c7b2b32b2733
+fingerprint: 357b15b06646
 rubric: 1
 ranked: 2026-12-10
-why: Per-repository evolutionary mutation gives the peak a contrast that sticks (128 factories, no two alike, yet every amber merge ring is conserved), but the fixed heading is still an imperative topic, so the thesis lives in step subtitles, and the dense small multiples at 64 and 128 ask the eye to find the conserved gate among many varying parts.
-fix: At 128 mute the varying agents further so only the amber merge column and the green mutation pulses read, and split step 4 so daily improvers and runners arrive in separate beats.
+why: One graph now grows by budding: each repository is a framed nested subgraph with its own layered layout, and bundled lineage trunks show the process being copied, so growth reads as one factory rather than separate cells; the heading is still an imperative topic, and at 128 the eye must find the conserved amber merge rings among many varying agents.
+fix: At 128 mute the varying agents further so only the amber merge rings, lineage trunks and green mutation pulses read, and split step 4 so daily improvers and runners arrive in separate beats.
 
 ### Security {#security}
 

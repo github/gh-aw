@@ -9522,8 +9522,9 @@
   // step: a review agent, agentic reviewers with the PR Sous Chef, Copilot turning a person's intent into code, then
   // daily improvers on runners. Each single-repository graph is laid out at design time by Cracktro's vendored MSAGL
   // layered (Sugiyama) layout and baked below by docs/src/cracktro/diagrams/workflows-process-factory.mjs; nodes glide
-  // between the baked layouts. Then the factory divides like a cell: 2, 4 ... 64 repositories on a 2D canvas, each
-  // child splitting out of its parent's cell (recursive bisection) and mutating its parent's genome, leaving the slide
+  // between the baked layouts. Then the factory buds copies that stay joined in one growing graph: each repository a
+  // nested subgraph (its own layered layout in a cluster frame), the lineage between them force-laid-out and
+  // edge-bundled; each copy mutates its parent's genome, leaving the slide
   // for a window-sized layer at 16 and switching to WebGL for 128. Every repository, person and agent is illustrative.
   {
     const AG = pickAgent();
@@ -9553,7 +9554,7 @@
       "Add reviewers and the PR Sous Chef, who nudges for fixes",
       "Add Copilot: a person states intent, an agent codes it",
       "Add daily improvers on a schedule, run on runners",
-      "Mitosis: the factory divides, and each copy mutates a little",
+      "The factory buds: a copy joins the graph and mutates a little",
       "4 repositories: copy the process, let the agents evolve",
       "8 repositories: every merge still made by a person",
       "16 repositories: agents multiply, the gate stays",
@@ -9793,7 +9794,7 @@
       if (solo === SOLO) runs.forEach((r, j) => r.classList.toggle("on", lit[j]));
     };
 
-    // ---- steps 5-11: the step-4 repository copied by mitosis ----
+    // ---- steps 5-11: the step-4 repository buds copies that stay joined in one growing graph ----
     const G4 = RF_LAY[SOLO];
     const P4 = Object.fromEntries(ALL.map(id => [id, { x: G4.n[id][0], y: G4.n[id][1], r: G4.n[id][2] }]));
     const E4 = RF_E.filter(e => live(e, SOLO)).map(e => ({ a: e[0], b: e[1], c: e[2], d: e[2] === "n" ? nudge(P4[e[0]], P4[e[1]], Object.values(P4)).d : G4.e[`${e[0]}>${e[1]}`] }));
@@ -9920,7 +9921,6 @@
       const m = 20;
       return { x: x0 - m, y: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
     })();
-    const GA = GB.w / GB.h;
     // canvas colours come from the slide's CSS and its SVG nodes, so light mode's automatic mirroring reaches them too
     let PAL = null;
     const palette = () => {
@@ -9987,24 +9987,219 @@
       c.globalAlpha = 1;
       c.setTransform(px, 0, 0, px, 0, 0);
     };
-    // recursive bisection: each cell splits across whichever axis leaves its halves closest to the glyph's shape
-    const cells = (lv, F) => {
-      let rs = [F];
-      for (let i = 0; i < lv; i++)
-        rs = rs.flatMap(r =>
-          Math.abs(Math.log(r.w / 2 / r.h / GA)) <= Math.abs(Math.log((2 * r.w) / r.h / GA))
-            ? [{ x: r.x, y: r.y, w: r.w / 2, h: r.h }, { x: r.x + r.w / 2, y: r.y, w: r.w / 2, h: r.h }]
-            : [{ x: r.x, y: r.y, w: r.w, h: r.h / 2 }, { x: r.x, y: r.y + r.h / 2, w: r.w, h: r.h / 2 }]
-        );
-      return rs;
+    // one graph that grows: every repository is a node (its own mutated factory), joined to the repository it budded
+    // from by a "process copied" edge, so the repositories form one lineage tree. At each step every repository buds:
+    // index 2i continues repository i where it stands, 2i+1 is its bud, born beside it. A seeded, deterministic force
+    // layout then settles the whole graph: lineage springs, a pull to the centre stretched to the frame's shape, and
+    // box collisions, all in units of one repository's box. Each level relaxes from the last, so nothing jumps.
+    const MW = GB.w * 1.14,
+      MH = GB.h * 1.22,
+      GCX = GB.x + GB.w / 2,
+      GCY = GB.y + GB.h / 2,
+      HOMECAM = { s: 1, x: GCX, y: GCY };
+    const LIN = lv => {
+      const e = [];
+      for (let m = 1; m <= lv; m++) for (let b = 1; b < 2 ** m; b += 2) e.push([(b - 1) << (lv - m), b << (lv - m)]);
+      return e;
     };
-    const place = c => {
-      const m = Math.min(c.w, c.h) * 0.06,
-        s = Math.max(0, Math.min((c.w - 2 * m) / GB.w, (c.h - 2 * m) / GB.h));
-      return { s, x: c.x + (c.w - GB.w * s) / 2, y: c.y + (c.h - GB.h * s) / 2 };
+    const LAYO = [[{ x: 0, y: 0 }]];
+    const collide = p => {
+      for (let i = 0; i < p.length; i++)
+        for (let j = i + 1; j < p.length; j++) {
+          const dx = p[j].x - p[i].x,
+            dy = p[j].y - p[i].y,
+            ox = 1 - Math.abs(dx),
+            oy = 1 - Math.abs(dy);
+          if (ox <= 0 || oy <= 0) continue;
+          if (ox < oy) {
+            const m = ((dx < 0 || (!dx && (i + j) % 2) ? -1 : 1) * ox) / 2;
+            ((p[i].x -= m), (p[j].x += m));
+          } else {
+            const m = ((dy < 0 || (!dy && (i + j) % 2) ? -1 : 1) * oy) / 2;
+            ((p[i].y -= m), (p[j].y += m));
+          }
+        }
     };
-    // the one repository's own box, as a cell that places the glyph where step 4 drew it
-    const HOME = { x: GB.x - GB.w * 0.07, y: GB.y - GB.h * 0.07, w: GB.w * 1.14, h: GB.h * 1.14 };
+    const POS = lv => {
+      while (LAYO.length <= lv) {
+        const L0 = LAYO.length,
+          prev = LAYO[L0 - 1],
+          r = rng(0x5eed + L0 * 7919),
+          n = 2 ** L0,
+          E = LIN(L0),
+          an = ((L0 + SOLO < SCREEN ? 2.9 : 1.8) * MH) / MW,
+          gx = 0.02 / Math.sqrt(an),
+          gy = 0.02 * Math.sqrt(an);
+        let cx = 0,
+          cy = 0;
+        for (const q of prev) ((cx += q.x / prev.length), (cy += q.y / prev.length));
+        const p = [];
+        prev.forEach((q, i) => {
+          const a = (prev.length > 1 ? Math.atan2((q.y - cy) * an, q.x - cx) : 0) + (r() - 0.5) * 2.2;
+          p[2 * i] = { x: q.x, y: q.y };
+          p[2 * i + 1] = { x: q.x + Math.cos(a) * 1.1, y: q.y + Math.sin(a) * 1.1 };
+        });
+        for (let it = 0, N = 360; it < N; it++) {
+          const al = 1 - it / N;
+          for (const [a, b] of E) {
+            const dx = p[b].x - p[a].x,
+              dy = p[b].y - p[a].y,
+              d = Math.hypot(dx, dy) || 1,
+              f = ((d - 1.05) * 0.28 * al) / d;
+            ((p[a].x += dx * f), (p[a].y += dy * f), (p[b].x -= dx * f), (p[b].y -= dy * f));
+          }
+          let mx = 0,
+            my = 0;
+          for (const q of p) ((mx += q.x / n), (my += q.y / n));
+          for (const q of p) ((q.x -= (q.x - mx) * gx * al), (q.y -= (q.y - my) * gy * al));
+          collide(p);
+        }
+        for (let k = 0; k < 6; k++) collide(p);
+        LAYO.push(p);
+      }
+      return LAYO[lv].map(q => ({ x: q.x * MW, y: q.y * MH, k: 1 }));
+    };
+    // where one repository's glyph lands on the canvas: its centre in world units, grown to k, through the camera
+    const fOf = (m, c) => ({ s: c.s * m.k, x: c.x + (m.x - (m.k * GB.w) / 2) * c.s, y: c.y + (m.y - (m.k * GB.h) / 2) * c.s });
+    const fit = M => {
+      let x0 = Infinity,
+        y0 = Infinity,
+        x1 = -Infinity,
+        y1 = -Infinity;
+      for (const m of M) ((x0 = Math.min(x0, m.x - GB.w / 2)), (x1 = Math.max(x1, m.x + GB.w / 2)), (y0 = Math.min(y0, m.y - GB.h / 2)), (y1 = Math.max(y1, m.y + GB.h / 2)));
+      const fr = frame(),
+        s = Math.min(1, (fr.w * 0.97) / (x1 - x0), (fr.h * 0.97) / (y1 - y0));
+      return { s, x: fr.x + fr.w / 2 - ((x0 + x1) / 2) * s, y: fr.y + fr.h / 2 - ((y0 + y1) / 2) * s };
+    };
+    // the lineage edges run Copilot to Copilot (every genome keeps it where step 4 put it) and are bundled by
+    // force-directed edge bundling (Holten and van Wijk 2009): each edge is subdivided, springs keep it smooth, and
+    // compatible edges (similar angle, length and position) attract point by point, so copies flow in shared trunks.
+    // It runs once per level on the settled layout; the result is kept as offsets from each straight edge, so the
+    // bundles blend between levels while the repositories glide
+    const CPAD = GB.h * 0.06,
+      KS = 17,
+      BUN = [];
+    const anchor = m => [m.x + (P4.CP.x - GB.x - GB.w / 2) * m.k, m.y + (P4.CP.y - GB.y - GB.h / 2) * m.k];
+    const bundle = lv => {
+      if (BUN[lv]) return BUN[lv];
+      const M = POS(lv),
+        E = LIN(lv),
+        A = E.map(([a, b]) => [anchor(M[a]), anchor(M[b])]),
+        n = E.length,
+        len = A.map(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]) || 1),
+        comp = A.map(() => []);
+      for (let i = 0; i < n; i++)
+        for (let j = i + 1; j < n; j++) {
+          const [p0, p1] = A[i],
+            [q0, q1] = A[j],
+            lp = len[i],
+            lq = len[j],
+            ca = Math.abs((p1[0] - p0[0]) * (q1[0] - q0[0]) + (p1[1] - p0[1]) * (q1[1] - q0[1])) / (lp * lq),
+            la = (lp + lq) / 2,
+            cs = 2 / (la / Math.min(lp, lq) + Math.max(lp, lq) / la),
+            cp = la / (la + Math.hypot((p0[0] + p1[0] - q0[0] - q1[0]) / 2, (p0[1] + p1[1] - q0[1] - q1[1]) / 2));
+          if (ca * cs * cp > 0.5) (comp[i].push(j), comp[j].push(i));
+        }
+      let pts = A.map(([p, q]) => [p, [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], q]);
+      const resample = (w, m) => {
+        let L = 0;
+        for (let k = 1; k < w.length; k++) L += Math.hypot(w[k][0] - w[k - 1][0], w[k][1] - w[k - 1][1]);
+        const out = [w[0]],
+          step = L / (m + 1);
+        let k = 1,
+          acc = 0,
+          prev = w[0];
+        for (let s = 1; s <= m; s++) {
+          let need = step * s - acc;
+          while (k < w.length) {
+            const d = Math.hypot(w[k][0] - prev[0], w[k][1] - prev[1]);
+            if (d >= need) {
+              const u = d ? need / d : 0;
+              prev = [prev[0] + (w[k][0] - prev[0]) * u, prev[1] + (w[k][1] - prev[1]) * u];
+              acc += need;
+              break;
+            }
+            ((acc += d), (need -= d), (prev = w[k]), k++);
+          }
+          out.push(prev);
+        }
+        out.push(w[w.length - 1]);
+        return out;
+      };
+      let S = MH * 0.012,
+        I = 50;
+      for (let cyc = 0, m = 1; cyc < 5; cyc++, m = m * 2 + 1) {
+        if (cyc) pts = pts.map(w => resample(w, Math.min(m, KS - 2)));
+        for (let it = 0; it < I; it++) {
+          pts = pts.map((w, i) => {
+            const kp = 0.1 / (len[i] / MH) / (w.length - 1);
+            return w.map((p, k) => {
+              if (!k || k === w.length - 1) return p;
+              let fx = kp * (w[k - 1][0] + w[k + 1][0] - 2 * p[0]),
+                fy = kp * (w[k - 1][1] + w[k + 1][1] - 2 * p[1]);
+              for (const j of comp[i]) {
+                const q = pts[j][Math.min(k, pts[j].length - 1)],
+                  dx = q[0] - p[0],
+                  dy = q[1] - p[1],
+                  d = Math.hypot(dx, dy);
+                if (d > 1) ((fx += dx / d), (fy += dy / d));
+              }
+              return [p[0] + S * fx, p[1] + S * fy];
+            });
+          });
+        }
+        ((S /= 2), (I = Math.round((I * 2) / 3)));
+      }
+      const out = new Map();
+      E.forEach(([a, b], i) => {
+        const w = resample(pts[i], KS - 2),
+          [p, q] = A[i],
+          o = new Float32Array(KS * 2);
+        // a light smoothing pass, then each point kept as its offset from the straight edge
+        for (let k = 1; k < KS - 1; k++) {
+          const u = k / (KS - 1),
+            sx = (w[k - 1][0] + 2 * w[k][0] + w[k + 1][0]) / 4,
+            sy = (w[k - 1][1] + 2 * w[k][1] + w[k + 1][1]) / 4;
+          ((o[2 * k] = sx - (p[0] + (q[0] - p[0]) * u)), (o[2 * k + 1] = sy - (p[1] + (q[1] - p[1]) * u)));
+        }
+        out.set(a * 4096 + b, o);
+      });
+      return (BUN[lv] = out);
+    };
+    // an edge's offsets at another level: the same copy edge, shifted by the levels between (absent if not yet born)
+    const offAt = (x, lv, a, b) => {
+      if (x <= 0) return null;
+      const d = Math.abs(lv - x),
+        lo = (1 << d) - 1;
+      if (x < lv && (a & lo || b & lo)) return null;
+      return bundle(x).get(x < lv ? (a >> d) * 4096 + (b >> d) : (a << d) * 4096 + (b << d)) || null;
+    };
+    let bund = { a: 0, b: 0, e: 1 };
+    const lineage = (lv, M, c, seg) => {
+      const w = new Float32Array(KS * 2);
+      for (const [a, b] of LIN(lv)) {
+        if (!M[a] || !M[b]) continue;
+        const [x0, y0] = anchor(M[a]),
+          [x1, y1] = anchor(M[b]),
+          oa = offAt(bund.a, lv, a, b),
+          ob = offAt(bund.b, lv, a, b),
+          e = bund.e;
+        for (let k = 0; k < KS; k++) {
+          const u = k / (KS - 1),
+            ox = (oa ? oa[2 * k] : 0) * (1 - e) + (ob ? ob[2 * k] : 0) * e,
+            oy = (oa ? oa[2 * k + 1] : 0) * (1 - e) + (ob ? ob[2 * k + 1] : 0) * e;
+          w[2 * k] = c.x + (x0 + (x1 - x0) * u + ox) * c.s;
+          w[2 * k + 1] = c.y + (y0 + (y1 - y0) * u + oy) * c.s;
+        }
+        seg(w, b);
+      }
+    };
+    const along = (w, u) => {
+      const f = u * (KS - 1),
+        k = Math.min(KS - 2, Math.floor(f)),
+        q = f - k;
+      return [w[2 * k] + (w[2 * k + 2] - w[2 * k]) * q, w[2 * k + 1] + (w[2 * k + 3] - w[2 * k + 1]) * q];
+    };
     const tokens = (i, t, f, dot, F) => {
       for (let j = 0; j < 3; j++) {
         const w = F.walks[(i * 5 + j * 7) % F.walks.length].map(id => F.P[id]),
@@ -10026,7 +10221,8 @@
       ctx2 = null,
       L = { w: VW, h: VH },
       px = 1.5,
-      rects = [],
+      mods = [{ x: 0, y: 0, k: 1 }],
+      cam = HOMECAM,
       anim2 = null,
       layer = null,
       active = false,
@@ -10041,7 +10237,14 @@
       else c.append(inner);
       return c;
     };
-    const mutKey = h("span", { class: "rf-mut", hidden: "" }, chip(`<circle r="22" fill="none" stroke="#7ee787" stroke-width="8"/><circle r="34" fill="none" stroke="#7ee787" stroke-width="4" opacity=".5"/>`), "mutated");
+    const mutKey = h(
+      "span",
+      { class: "rf-mut", hidden: "" },
+      chip(`<path d="M-34 0H34" stroke="#7ee787" stroke-width="8" stroke-dasharray="14 9"/>`),
+      "process copied",
+      chip(`<circle r="22" fill="none" stroke="#7ee787" stroke-width="8"/><circle r="34" fill="none" stroke="#7ee787" stroke-width="4" opacity=".5"/>`),
+      "mutated"
+    );
     const key = h(
       "span",
       { class: "rf-key" },
@@ -10081,23 +10284,50 @@
         c.lineWidth = 1.5;
         c.stroke();
       }
-      const G = GEN[level(stage)],
-        fl = flash.t0 && t != null ? (t - flash.t0) / 1600 : 1;
-      rects.forEach((r, i) => {
-        const f = place(r),
+      const lv = level(stage),
+        G = GEN[lv],
+        fl = flash.t0 && t != null ? (t - flash.t0) / 1600 : 1,
+        many = mods.length >= 8;
+      // each repository is a nested subgraph: its own MSAGL layered layout inside a cluster frame, while the lineage
+      // between clusters is laid out and bundled at the parent level
+      const fr = new Path2D();
+      for (const m of mods) {
+        const f = fOf(m, cam),
+          q = CPAD * f.s;
+        if (f.s > 0.002) fr.roundRect(f.x - q, f.y - q, GB.w * f.s + 2 * q, GB.h * f.s + 2 * q, 14 * f.s);
+      }
+      c.fillStyle = PAL.bg;
+      c.globalAlpha = many ? 0.35 : 0.55;
+      c.fill(fr);
+      c.strokeStyle = PAL.n;
+      c.globalAlpha = many ? 0.22 : 0.32;
+      c.lineWidth = Math.max(0.75, 2 * cam.s);
+      c.stroke(fr);
+      c.globalAlpha = 1;
+      // then the lineage, under the repositories: dashed, with a token copying the process down each edge
+      const ln = new Path2D(),
+        tk = [];
+      lineage(lv, mods, cam, (w, b) => {
+        ln.moveTo(w[0], w[1]);
+        for (let k = 1; k < KS - 1; k++) ln.quadraticCurveTo(w[2 * k], w[2 * k + 1], (w[2 * k] + w[2 * k + 2]) / 2, (w[2 * k + 1] + w[2 * k + 3]) / 2);
+        ln.lineTo(w[2 * KS - 2], w[2 * KS - 1]);
+        if (t != null) tk.push(...along(w, (t / 2400 + b * 0.618) % 1));
+      });
+      c.lineCap = "round";
+      c.strokeStyle = PAL.tok;
+      c.globalAlpha = 0.7;
+      c.lineWidth = Math.max(1.5, 7 * cam.s);
+      c.setLineDash([14 * cam.s + 3, 10 * cam.s + 3]);
+      c.stroke(ln);
+      c.setLineDash([]);
+      c.globalAlpha = 1;
+      mods.forEach((m, i) => {
+        const f = fOf(m, cam),
           g = G[i] || G[0],
           o = geo(g);
-        if (rects.length > 1) {
-          c.beginPath();
-          c.roundRect(r.x + 3, r.y + 3, Math.max(0, r.w - 6), Math.max(0, r.h - 6), Math.min(14, r.h / 8));
-          c.fillStyle = PAL.card;
-          c.fill();
-          c.strokeStyle = PAL.line;
-          c.lineWidth = 1;
-          c.stroke();
-        }
-        drawRepo(c, f, o, rects.length >= 8 ? 0.5 : 1);
-        // just after a split, the roles that mutated in this generation pulse once
+        if (f.s <= 0.002) return;
+        drawRepo(c, f, o, many ? 0.62 : 1);
+        // just after a bud, the roles that mutated in this generation pulse once
         if (fl < 1)
           for (const id of g.mut) {
             const p = o.F.P[id];
@@ -10111,7 +10341,7 @@
             c.globalAlpha = 1;
           }
         // the people who merge stay bright as the agents fade into context
-        if (rects.length > 1)
+        if (mods.length > 1)
           for (const id of GATE) {
             c.beginPath();
             c.arc(f.x + (P4[id].x - GB.x) * f.s, f.y + (P4[id].y - GB.y) * f.s, Math.max(4, P4[id].r * 1.4 * f.s), 0, 7);
@@ -10119,11 +10349,6 @@
             c.lineWidth = Math.max(2, 9 * f.s);
             c.stroke();
           }
-        if (r.h > 64 && rects.length > 1) {
-          c.font = `500 ${Math.min(16, r.h * 0.1).toFixed(1)}px ui-monospace, monospace`;
-          c.fillStyle = PAL.ink;
-          c.fillText(`repo-${String(i + 1).padStart(3, "0")}`, r.x + 12, r.y + 8 + Math.min(16, r.h * 0.1));
-        }
         if (t == null) return;
         c.fillStyle = PAL.tok;
         const d = Math.max(1.6, 7 * f.s);
@@ -10139,6 +10364,9 @@
           o.F
         );
       });
+      c.fillStyle = PAL.tok;
+      const d = Math.max(2.5, 11 * cam.s);
+      for (let j = 0; j < tk.length; j += 2) (c.beginPath(), c.arc(tk[j], tk[j + 1], d, 0, 7), c.fill());
     };
 
     // WebGL for 128 repositories: one buffer of interleaved x, y, r, g, b, a, point size; lines, then points
@@ -10175,7 +10403,7 @@
       });
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      const max = 2 ** (LAST - SOLO) * (E4.length * 4 + 40 + NODES.length * 5 + 3);
+      const max = 2 ** (LAST - SOLO) * (E4.length * 4 + KS * 2 + 48 + NODES.length * 5 + 6);
       return { gl, v: gl.getUniformLocation(pr, "v"), d: gl.getUniformLocation(pr, "d"), buf: new Float32Array(max * 7) };
     };
     const drawGL = t => {
@@ -10186,45 +10414,50 @@
         G = GEN[LAST - SOLO],
         fl = flash.t0 && t != null ? (t - flash.t0) / 1600 : 1,
         CRGB = { b: rgb(PAL.b), p: rgb(PAL.p), n: rgb(PAL.n) },
-        TOK = rgb(PAL.tok),
-        CARD = rgb(PAL.ink);
+        TOK = rgb(PAL.tok);
       let o = 0;
       const put = (x, y, c, a, z) => {
         buf.set([x, y, c[0], c[1], c[2], a, z], o);
         o += 7;
       };
-      const F = rects.map(r => {
-        const f = place(r),
-          sx = Math.min((r.w * 0.92) / GB.w, f.s * 2);
-        return { ...f, sx, x: r.x + (r.w - GB.w * sx) / 2 };
-      });
-      rects.forEach((r, i) => {
+      const F = mods.map(m => ({ ...fOf(m, cam), sx: 0 }));
+      F.forEach(f => (f.sx = f.s));
+      mods.forEach((m, i) => {
         const f = F[i],
-          X = x => f.x + (x - GB.x) * f.sx,
+          X = x => f.x + (x - GB.x) * f.s,
           Y = y => f.y + (y - GB.y) * f.s;
         for (const e of form(G[i]).E) for (let k = 2; k < e.s.length; k += 2) (put(X(e.s[k - 2]), Y(e.s[k - 1]), CRGB[e.c], 0.45, 1), put(X(e.s[k]), Y(e.s[k + 1]), CRGB[e.c], 0.45, 1));
-        const x0 = r.x + 2,
-          y0 = r.y + 2,
-          x1 = r.x + r.w - 2,
-          y1 = r.y + r.h - 2;
-        [x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0].forEach((_, k, q) => k % 2 || put(q[k], q[k + 1], CARD, 0.6, 1));
+      });
+      F.forEach(f => {
+        const q = CPAD * f.s,
+          x0 = f.x - q,
+          y0 = f.y - q,
+          x1 = f.x + GB.w * f.s + q,
+          y1 = f.y + GB.h * f.s + q;
+        for (const [a, b, c2, d2] of [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]]) (put(a, b, CRGB.n, 0.22, 1), put(c2, d2, CRGB.n, 0.22, 1));
+      });
+      const tk = [];
+      lineage(LAST - SOLO, mods, cam, (w, b) => {
+        for (let k = 1; k < KS; k++) (put(w[2 * k - 2], w[2 * k - 1], TOK, 0.5, 1), put(w[2 * k], w[2 * k + 1], TOK, 0.5, 1));
+        if (t != null) tk.push(...along(w, (t / 2400 + b * 0.618) % 1));
       });
       const lines = o / 7;
-      rects.forEach((r, i) => {
+      mods.forEach((m, i) => {
         const f = F[i];
         const g = G[i],
           F0 = form(g);
         for (const id of F0.ids) {
           const p = F0.P[id],
-            x = f.x + (p.x - GB.x) * f.sx,
+            x = f.x + (p.x - GB.x) * f.s,
             y = f.y + (p.y - GB.y) * f.s,
             c = isAgent(id) && id !== "CP" ? ERGB[g.e[id]] || NRGB[id] : NRGB[id],
             z = Math.max(GATE.has(id) ? 9 : 4, p.r * (GATE.has(id) ? 4 : 2.4) * f.s) * px;
-          for (let j = (g.n[id] ?? 1) - 1; j >= 0; j--) put(x + j * p.r * 0.55 * f.sx, y - j * p.r * 0.55 * f.s, c, GATE.has(id) ? 1 : j ? 0.3 : 0.5, z);
+          for (let j = (g.n[id] ?? 1) - 1; j >= 0; j--) put(x + j * p.r * 0.55 * f.s, y - j * p.r * 0.55 * f.s, c, GATE.has(id) ? 1 : j ? 0.3 : 0.5, z);
           if (fl < 1 && g.mut.has(id)) put(x, y, TOK, 0.8 * (1 - fl), z * (1.6 + fl));
         }
         if (t != null) tokens(i, t, f, (x, y) => put(x, y, TOK, 1, Math.max(5, 16 * f.s) * px), F0);
       });
+      for (let j = 0; j < tk.length; j += 2) put(tk[j], tk[j + 1], TOK, 1, Math.max(6, 22 * cam.s) * px);
       gl.viewport(0, 0, gv.width, gv.height);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -10267,7 +10500,9 @@
       frameId = requestAnimationFrame(() => {
         fitLayer();
         resize();
-        rects = cells(level(stage), frame());
+        mods = POS(level(stage));
+        cam = fit(mods);
+        bund = { a: level(stage), b: level(stage), e: 1 };
         anim2 = null;
         render(now);
       });
@@ -10290,16 +10525,16 @@
       layer.remove();
       layer = null;
     };
-    // moving between the slide and the layer keeps every cell where it is on screen, so the next split starts there
+    // moving between the slide and the layer keeps the graph where it is on screen, so the next bud starts there
     const remap = fn => {
       const a = wrap.getBoundingClientRect(),
         sa = a.width / L.w || 1,
-        abs = rects.map(r => ({ x: a.left + r.x * sa, y: a.top + r.y * sa, w: r.w * sa, h: r.h * sa }));
+        abs = { x: a.left + cam.x * sa, y: a.top + cam.y * sa, s: cam.s * sa };
       fn();
       resize();
       const b = wrap.getBoundingClientRect(),
         sb = b.width / L.w || 1;
-      rects = abs.map(r => ({ x: (r.x - b.left) / sb, y: (r.y - b.top) / sb, w: r.w / sb, h: r.h / sb }));
+      cam = { x: (abs.x - b.left) / sb, y: (abs.y - b.top) / sb, s: abs.s / sb };
     };
 
     const flash = { t0: 0 };
@@ -10314,10 +10549,19 @@
       PAL = null;
       if (k === LAST && active && !GLR) GLR = glInit();
       if (k > SOLO) {
-        const to = cells(level(k), frame()),
-          from = prev <= SOLO ? to.map(() => HOME) : level(k) > level(prev) ? to.map((_, i) => rects[i >> 1] || to[i]) : to.map((_, i) => rects[2 * i] || to[i]);
-        anim2 = instant ? null : { from, to, t0: 0 };
-        rects = instant ? to : from;
+        const lv = level(k),
+          lp = prev > SOLO ? level(prev) : 0,
+          M = prev > SOLO ? mods : [{ x: 0, y: 0, k: 1 }],
+          to = POS(lv),
+          d = Math.abs(lv - lp),
+          from = to.map((m, j) => (lv >= lp ? { ...(M[j >> d] || m), k: j & ((1 << d) - 1) ? 0 : 1 } : M[j << d] || m)),
+          ct = fit(to);
+        if (prev <= SOLO) cam = HOMECAM;
+        bundle(lv);
+        bund = instant ? { a: lv, b: lv, e: 1 } : { a: lp, b: lv, e: 0 };
+        anim2 = instant ? null : { from, to, cf: cam, ct, t0: 0 };
+        mods = instant ? to : from;
+        if (instant) cam = ct;
       }
       svg.classList.toggle("rf-off", k > SOLO);
       cv.classList.toggle("rf-off", k <= SOLO || (k === LAST && !!GLR));
@@ -10341,7 +10585,7 @@
       group: "platform",
       id: "workflows-process-factory",
       notes:
-        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the factory divides like a cell: 2, 4, 8, 16, 32 and 64 repositories. Each copy inherits its parent's factory and mutates a little, by a seeded generator: an agent role is cloned or lost, an agent swaps engine, the daily improver fan restacks, or the Sous Chef's feedback loop is rerouted, so no two repositories are alike; the mutated roles pulse green just after each split. At 16 it outgrows the slide and fills the screen. The last step draws 128 repositories, 256 people and over a thousand agents with WebGL. The reviewer who merges is ringed in amber at every scale: agents multiply, the person at the merge stays. Every repository, person and agent is invented.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many, each free to evolve its agents, without losing the people at the gates.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
+        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the factory buds copies that stay joined in one graph: 2, 4, 8, 16, 32 and 64 repositories, each a nested subgraph framed as a cluster, with its own layered layout inside, joined to its parent by a dashed process-copied edge; a force layout settles the repositories and force-directed edge bundling gathers the lineage edges into trunks. Each copy inherits its parent's factory and mutates a little, by a seeded generator: an agent role is cloned or lost, an agent swaps engine, the daily improver fan restacks, or the Sous Chef's feedback loop is rerouted, so no two repositories are alike; the mutated roles pulse green just after each bud. At 16 it outgrows the slide and fills the screen. The last step draws 128 repositories, 256 people and over a thousand agents with WebGL. The reviewer who merges is ringed in amber at every scale: agents multiply, the person at the merge stays. Every repository, person and agent is invented.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many, each free to evolve its agents, without losing the people at the gates.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
       enter(dir) {
         active = true;
         setStage(dir < 0 ? LAST : 0, true);
@@ -10373,10 +10617,13 @@
         if (flash.t0 < 0) flash.t0 = t;
         if (anim2) {
           anim2.t0 ||= t;
-          const u = Math.min(1, (t - anim2.t0) / GLIDE),
+          const u = Math.min(1, (t - anim2.t0) / (GLIDE * 1.4)),
             e = ease(u),
-            { from, to } = anim2;
-          rects = to.map((b, i) => ({ x: from[i].x + (b.x - from[i].x) * e, y: from[i].y + (b.y - from[i].y) * e, w: from[i].w + (b.w - from[i].w) * e, h: from[i].h + (b.h - from[i].h) * e }));
+            { from, to, cf, ct } = anim2,
+            L1 = (a, b) => a + (b - a) * e;
+          mods = to.map((b, i) => ({ x: L1(from[i].x, b.x), y: L1(from[i].y, b.y), k: L1(from[i].k, b.k) }));
+          cam = { s: L1(cf.s, ct.s), x: L1(cf.x, ct.x), y: L1(cf.y, ct.y) };
+          bund.e = e;
           if (u >= 1) anim2 = null;
         } else if (CracktroDeck.reducedMotion()) return;
         render(CracktroDeck.reducedMotion() ? null : t);
