@@ -17,7 +17,7 @@ const { RUNS_FILE, STATE_FILE, hasRoutingStateIdentity, routingHistoryBranch, ro
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
-const { stripFrameworkSystemBlock } = require("./setup_threat_detection.cjs");
+const { stripFrameworkSystemBlock, SYSTEM_BLOCK_REMOVED_MARKER } = require("./setup_threat_detection.cjs");
 const { getApiProxyEventName } = require("./steering_helpers.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
@@ -176,7 +176,10 @@ function readCurrentModelIdentity() {
     let preSelectionFailure = false;
     let malformed = false;
     for (const record of iterateJsonl(readAgentFile(relativePath), { onError: () => (malformed = true) })) {
-      if (!isModelRoutingRecord(record)) continue;
+      if (!isModelRoutingRecord(record) || !["classification", "request", "selection", "failure"].includes(record.stage)) {
+        malformed = true;
+        break;
+      }
       if (record.stage === "selection") selectedModel = validateModelIdentifier(record.wire_model);
       // AWF marks failures during execution of an already selected route as primary.
       if (record.stage === "failure" && record.phase !== "primary") preSelectionFailure = true;
@@ -295,7 +298,8 @@ async function buildQuestion() {
   const summary = summarizeAgentOutput(output);
   const agentResult = process.env.GH_AW_AGENT_RESULT;
   if (agentResult === "success" && hasValidTerminalOutput(summary)) {
-    if (!instructions.trim()) {
+    const taskInstructions = instructions.trim();
+    if (!taskInstructions || taskInstructions === SYSTEM_BLOCK_REMOVED_MARKER) {
       core.warning("Skipping the routing quality judge because the task instructions are unavailable");
       return null;
     }

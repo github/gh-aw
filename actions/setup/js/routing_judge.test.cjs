@@ -625,10 +625,26 @@ it.each([false, true])("does not ask the judge when a protected selection is tru
   expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("malformed protected routing log"));
 });
 
-it("does not judge quality when fallback output has a protected selection but no task instructions", async () => {
+it.each([
+  { field: "schema", record: { stage: "selection", _schema: "***" } },
+  { field: "stage", record: { stage: "***" } },
+])("does not fall back when a protected record has a redacted $field", async ({ record }) => {
+  stageRoutingLog(primaryRoutingLog, [record]);
+
+  await main();
+
+  expect(fetch).not.toHaveBeenCalled();
+  expect(core.warning).toHaveBeenCalledWith(expect.stringContaining("malformed protected routing log"));
+});
+
+it.each([
+  { case: "missing", prompt: undefined },
+  { case: "framework-only", prompt: "<system>framework instructions</system>\n" },
+])("does not judge quality with a protected selection and $case task instructions", async ({ prompt }) => {
   vi.stubEnv("GH_AW_AGENT_RESULT", "success");
   fs.rmSync(path.join(root, "agent/awf-routing-outcome.json"));
-  fs.rmSync(path.join(root, "aw-prompts/prompt.txt"));
+  if (prompt === undefined) fs.rmSync(path.join(root, "aw-prompts/prompt.txt"));
+  else stage("aw-prompts/prompt.txt", prompt);
   stageRoutingLog(primaryRoutingLog, [{ stage: "selection", wire_model: "ALPHA.MODEL-2" }]);
 
   await main();
