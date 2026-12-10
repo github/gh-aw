@@ -17029,7 +17029,7 @@
                     },
                     "requirements": {
                       "type": "array",
-                      "description": "pip only. Complete hash-locked dependency list, including 'package-name' at the engine version. The runtime installs binary wheels with pip --require-hashes into /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed version, and exposes the directory to execution as GH_AW_PYTHON_PACKAGES.",
+                      "description": "pip only. Complete hash-locked dependency list, including 'package-name' at the engine version. The runtime installs binary wheels with --require-hashes into /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed version, and exposes the directory to execution as GH_AW_PYTHON_PACKAGES.",
                       "items": {
                         "type": "object",
                         "properties": {
@@ -17050,6 +17050,15 @@
                         "required": ["name", "version", "sha256"],
                         "additionalProperties": false
                       }
+                    },
+                    "exclude-dependencies": {
+                      "type": "array",
+                      "description": "With hash-locked pip requirements, omit these transitive distributions from resolution and installation. Requires runtimes.uv with uv 0.13.14 or newer. Excluded distributions must not appear in requirements.",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                      },
+                      "uniqueItems": true
                     },
                     "step-name": {
                       "type": "string"

@@ -205,7 +205,15 @@ cat aw_session.jsonl | gh aw graders run weekly-research loops
 ```
 
 `gh aw graders run` and [collection regrading](/gh-aw/reference/harbor/#offline-regrading)
-run graders individually.
+run graders individually. With no `config` or with `config: {}`, the CLI replays the ten
+execution metrics listed above and six firewall-evidence graders in Go without
+requiring Node.js: `token-accounting-coverage`, `peak-context-input-tokens`,
+`subagent-token-ratio`, `model-routing-call-count`, `model-routing-input-token-ratio`,
+and `network-denial-count`. For example, `graders: {network-denial-count: {}}`
+explicitly declares that built-in. Other built-ins and unsupported configurations
+use JavaScript. Runtime selection does not change default activation, conclusion
+grading, or saved results.
+
 For trajectory graders they retain the 5,000-item collection limit but do not
 apply conclusion's comparison budget. They can therefore measure a grader
 that conclusion marked `unavailable` without changing the recorded result.

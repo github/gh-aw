@@ -8,7 +8,8 @@ sidebar:
 
 # Graders Specification
 
-**Version**: 0.9.0
+**Version**: 0.10.0
+**Publication Date**: 2026-12-10
 **Status**: Draft Specification
 **Feature Status**: Experimental
 
@@ -97,6 +98,13 @@ The [grader evidence catalog](/gh-aw/experimental/grader-catalog/) distinguishes
 reference-free measurements from proposals that require instrumentation.
 Recorded-event coverage MUST name its denominator. It MUST NOT be interpreted
 as coverage of operations the recorder did not observe.
+
+The [Lean grader model](https://github.com/github/gh-aw/tree/main/specs/graders/lean)
+checks formula equivalence for the original ten dual-runtime execution
+graders. It operates on projected evidence; a separate conformance
+test runs both implementations on shared unified-session fixtures and checks
+their results against Lean. The model does not prove the event projection or
+execution of either production runtime for all inputs.
 
 Context research graders MUST distinguish a fully
 observed empty population from unavailable evidence. Complete inference,
@@ -241,13 +249,17 @@ diagnostic/version-aware aggregation are not implemented by this bridge.
 
 ## 6. Local replay
 
-`gh aw graders run` MUST use the same pure built-in implementation as conclusion
-or the same isolated custom runtime as the graders job.
+`gh aw graders run` MUST use the same pure built-in calculation and result
+contract as conclusion, or the same isolated custom runtime as the graders job.
+Native replay MUST preserve the built-in result, including diagnostics and
+implementation identity. Definitions without native support MUST fall back to
+JavaScript. Offline regrading MUST digest the selected runtime, including
+applicable native source, without rewriting the recorded result.
 The CLI owns input parsing and optional download of the run's `usage` artifact.
 It accepts unified-session JSONL or a JSON event array, not legacy trace payloads
 or executable evaluator requests.
 
-For built-ins and JavaScript, including `operational-value.script`, the CLI
+When replay uses JavaScript, including `operational-value.script`, the CLI
 SHOULD run Node with the permission model, an empty environment, a bounded
 execution time, and read access restricted to staged runtime modules. Offline
 collection regrading MUST accept restricted operational-value JavaScript and
@@ -500,6 +512,13 @@ The following policies apply wherever referenced in the table:
 | Custom IDs and reserved `operational-value`: author-defined scalar and ordered primary metric, respectively | Unsuitable by default. With a documented unit, stable script digest/configuration, direction, population, and primary metric identity, select a policy above and predeclare its minimum. | A source digest is not a measurement contract. Do not infer longitudinal attributed value from this grade or pool unlike workflow metrics. |
 
 ## 10. Change log
+
+### Version 0.10.0 — 2026-12-10
+
+- Require native replay to preserve built-in results, diagnostics, and implementation
+  identity, with JavaScript fallback for unsupported definitions.
+- Require offline regrading to digest the selected runtime, including applicable
+  native source, without rewriting recorded results.
 
 ### Version 0.9.0
 

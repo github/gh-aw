@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 const nativeGraderImplementationID = "gh-aw/graders"
 const nativeGraderImplementationVersion = 2
+const nativeMaxSafeCount = 1<<53 - 1
 
 var nativeDefaultGraderIDs = map[string]struct{}{
 	"tool-success-rate":          {},
@@ -69,6 +71,8 @@ type nativeGraderResult struct {
 	Status         string               `json:"status"`
 	Source         string               `json:"source"`
 	Implementation nativeImplementation `json:"implementation"`
+	Message        string               `json:"message,omitempty"`
+	Diagnostics    map[string]any       `json:"diagnostics,omitempty"`
 }
 
 type nativeImplementation struct {
@@ -76,28 +80,42 @@ type nativeImplementation struct {
 	Version int    `json:"version"`
 }
 
+func nativeGraderSupportsDefinition(definition graderRunDefinition) bool {
+	if definition.Source != "builtin" || definition.Script != "" || len(definition.Config) != 0 {
+		return false
+	}
+	_, isNativeDefault := nativeDefaultGraderIDs[definition.ID]
+	return isNativeDefault || isNativeFirewallGrader(definition.ID)
+}
+
 func runNativeBuiltinGrader(grader graderRunDefinition, payload json.RawMessage, output io.Writer) (bool, error) {
-	if grader.Source != "builtin" {
+	if !nativeGraderSupportsDefinition(grader) {
 		return false, nil
 	}
-	if _, ok := nativeDefaultGraderIDs[grader.ID]; !ok {
-		return false, nil
-	}
-	var events []nativeSessionEvent
-	if err := json.Unmarshal(payload, &events); err != nil {
-		return true, fmt.Errorf("cannot decode unified session for native grader: %w", err)
-	}
-	value := nativeGraderValue(grader.ID, events)
 	result := nativeGraderResult{
 		ID:             grader.ID,
 		Name:           grader.Name,
 		Description:    grader.Description,
-		Value:          value,
 		Unit:           grader.Unit,
 		Status:         "unavailable",
 		Source:         "builtin",
 		Implementation: nativeImplementation{ID: nativeGraderImplementationID, Version: nativeGraderImplementationVersion},
 	}
+	if result.Name == "" {
+		result.Name = grader.ID
+	}
+	if isNativeFirewallGrader(grader.ID) {
+		if err := gradeNativeFirewall(payload, &result); err != nil {
+			return true, fmt.Errorf("cannot decode unified session for native grader: %w", err)
+		}
+	} else {
+		var events []nativeSessionEvent
+		if err := json.Unmarshal(payload, &events); err != nil {
+			return true, fmt.Errorf("cannot decode unified session for native grader: %w", err)
+		}
+		result.Value = nativeGraderValue(grader.ID, events)
+	}
+	value := result.Value
 	if value != nil {
 		result.Status = "pass"
 		if grader.Threshold != nil {
@@ -230,6 +248,7 @@ func makeNativeSessionLookups(events []nativeSessionEvent) nativeSessionLookups 
 	allDurationsValid := len(usageEvents) > 0
 	var inputTotal, outputTotal, durationTotal, peakInput float64
 	var firstInputTokens, firstOutputTokens float64
+	var workingSetInputTotal, inputTokens big.Int
 	for index, event := range usageEvents {
 		usage, _ := event.Data["usage"].(map[string]any)
 		if n, ok := safeInteger(usage["inputTokens"]); ok {
@@ -237,6 +256,7 @@ func makeNativeSessionLookups(events []nativeSessionEvent) nativeSessionLookups 
 				firstInputTokens = n
 			}
 			inputTotal += n
+			workingSetInputTotal.Add(&workingSetInputTotal, inputTokens.SetUint64(uint64(n)))
 			peakInput = math.Max(peakInput, n)
 		} else {
 			allInputsValid = false
@@ -279,7 +299,9 @@ func makeNativeSessionLookups(events []nativeSessionEvent) nativeSessionLookups 
 
 	var workingSetFactor *float64
 	if allInputsValid && peakInput > 0 {
-		factor := inputTotal / peakInput
+		// Match the JavaScript BigInt total: round once, not after each addition.
+		total, _ := workingSetInputTotal.Float64()
+		factor := total / peakInput
 		if finiteNative(factor) {
 			workingSetFactor = &factor
 		}
@@ -888,7 +910,7 @@ func filterNativeEvents(events []nativeSessionEvent, eventType string) []nativeS
 
 func safeInteger(value any) (float64, bool) {
 	number, ok := nonnegativeFinite(value)
-	if !ok || math.Trunc(number) != number || number > 9007199254740991 {
+	if !ok || math.Trunc(number) != number || number > nativeMaxSafeCount {
 		return 0, false
 	}
 	return number, true
