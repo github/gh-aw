@@ -35,7 +35,9 @@ const RUNTIME_TYPES = new Set([
   "firewall.http_access",
   "firewall.token_usage",
   "firewall.model_routing",
+  "firewall.adaptive_routing",
   "firewall.routing_learning",
+  "firewall.agent_runtime_outcome",
   "model.inventory",
   "model_routing.outcome",
   "model_endpoint.mismatch",
@@ -230,8 +232,11 @@ function eventDetail(event) {
       );
     case "firewall.model_routing":
       return fields(data, ["stage", "routed", "outcome", "selectedModel", "selectedEffort", "router"]);
+    case "firewall.adaptive_routing":
     case "firewall.routing_learning":
       return fields(data, ["mode", "role", "reason", "selected", "ordinary", "would", "exploreAllowed"]);
+    case "firewall.agent_runtime_outcome":
+      return fields(data, ["outcome", "exitCode", "agentTimeoutMinutes", "invocationId"]);
     case "model_routing.outcome":
       return fields(data, ["status", "wireModel", "effectiveEndpoint", "selectedEndpoint", "effort", "appliedEffort", "failureCode"]);
     case "routing.observation":

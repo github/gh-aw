@@ -1664,19 +1664,23 @@ on:
     # (optional)
     discussions: true
 
-  # Whether to post status comments (started/completed) on the triggering item.
-  # Boolean form enables/disables status comments globally. Object form implies
-  # enabled status comments and supports optional `issues`, `pull-requests`, and
-  # `discussions` fields to control trigger groups independently. Automatically
-  # enabled for slash_command and label_command triggers when not explicitly
-  # configured.
+  # Whether to post status comments on the triggering item. Boolean form
+  # enables/disables started/completed status comments. The `failure-only` mode
+  # posts a run link only when a slash_command or label_command workflow fails.
+  # Object form enables started/completed comments and supports optional `issues`,
+  # `pull-requests`, and `discussions` fields to control trigger groups
+  # independently. Automatically enabled for slash_command and label_command
+  # triggers when not explicitly configured.
   # (optional)
   # Accepted formats:
 
   # Format 1: boolean
   status-comment: true
 
-  # Format 2: object
+  # Format 2: string
+  status-comment: "failure-only"
+
+  # Format 3: object
   status-comment:
     # Whether status comments are allowed for issue triggers (issues, issue_comment).
     # (optional)
@@ -4153,8 +4157,8 @@ engine:
       version: "example-value"
 
       # pip only. Complete hash-locked dependency list, including 'package-name' at the
-      # engine version. The runtime installs binary wheels with pip --require-hashes
-      # into /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
+      # engine version. The runtime installs binary wheels with --require-hashes into
+      # /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
       # version, and exposes the directory to execution as GH_AW_PYTHON_PACKAGES.
       # (optional)
       requirements: []
@@ -4167,6 +4171,13 @@ engine:
 
           # SHA-256 of the wheel to install.
           sha256: "example-value"
+
+      # With hash-locked pip requirements, omit these transitive distributions from
+      # resolution and installation. Requires runtimes.uv with uv 0.13.14 or newer.
+      # Excluded distributions must not appear in requirements.
+      # (optional)
+      exclude-dependencies: []
+        # Array of strings
 
       # (optional)
       step-name: "example-value"
@@ -23686,8 +23697,8 @@ safe-outputs:
           version: "example-value"
 
           # pip only. Complete hash-locked dependency list, including 'package-name' at the
-          # engine version. The runtime installs binary wheels with pip --require-hashes
-          # into /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
+          # engine version. The runtime installs binary wheels with --require-hashes into
+          # /tmp/gh-aw/agent/<engine-id>-python/site-packages, verifies the installed
           # version, and exposes the directory to execution as GH_AW_PYTHON_PACKAGES.
           # (optional)
           requirements: []
@@ -23700,6 +23711,13 @@ safe-outputs:
 
               # SHA-256 of the wheel to install.
               sha256: "example-value"
+
+          # With hash-locked pip requirements, omit these transitive distributions from
+          # resolution and installation. Requires runtimes.uv with uv 0.13.14 or newer.
+          # Excluded distributions must not appear in requirements.
+          # (optional)
+          exclude-dependencies: []
+            # Array of strings
 
           # (optional)
           step-name: "example-value"

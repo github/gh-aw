@@ -5,7 +5,7 @@ import { issueBody, issueTitle } from "./work_queue_issue_messages.cjs";
 import { redactReport } from "./report_redaction.cjs";
 import { renderSizedReport } from "./report_size.cjs";
 import { checkpointCommit, replayTransactions } from "./work_queue_replay.cjs";
-import { bind, commit, dispatchNext, fakeQueueGitHub, finish, launch, ledgerText, producer, reconciler, submit, work } from "./work_queue_test_helpers.cjs";
+import { bind, commit, dispatcher, dispatchNext, fakeQueueGitHub, finish, launch, ledgerText, producer, reconciler, submit, work, workerActor } from "./work_queue_test_helpers.cjs";
 
 const context = { repo: { owner: "owner", repo: "repo" }, serverUrl: "https://github.example", workflow: "Queue projector", runId: 100, runAttempt: 2 };
 const runUrl = "https://github.example/owner/repo/actions/runs/100/attempts/2";
@@ -362,6 +362,70 @@ describe("projectIssues", () => {
     expect(board().body).toContain("| Todo (0) | In progress (0) | Done (1) | Not planned (0) |");
     expect(await project()).toEqual(NONE);
     expect(issue.comments).toHaveLength(2);
+  });
+
+  it("lists each ended attempt with its reason, run and worker note", async () => {
+    const { queue, log, state, project, card, writes } = setup();
+    await project();
+    // Attempt 1: the worker run reports no outcome and states why.
+    let { log: claimed, decision } = dispatchNext(log(), {}, { ...dispatcher, run_id: "100" });
+    let dispatchId = decision.dispatches[0];
+    queue.install(ledgerText(bind(launch(claimed, dispatchId, true, undefined, "200"), dispatchId, workerActor("200"))));
+    await project();
+    queue.install(ledgerText(finish(log(), dispatchId, workerActor("200"), { h1: "failed" }, [], { h1: "Alert details were unavailable" })));
+    await project();
+    const first = "**Attempt 1** ended: the worker did not report the task completed · [worker run](https://github.com/owner/repo/actions/runs/200/attempts/1)";
+    let body = card().body;
+    expect(body).toContain("**Queued**");
+    expect(body).toContain("attempt 2 of 3 next");
+    expect(body).toContain("### Earlier attempts");
+    expect(body).toContain(first);
+    expect(body).toContain("> Alert details were unavailable");
+
+    // Attempt 2: a rerun of an older dispatcher run reserves it, and the worker run never starts.
+    ({ log: claimed, decision } = dispatchNext(log(), {}, { ...dispatcher, run_id: "99", run_attempt: 2 }));
+    dispatchId = decision.dispatches[0];
+    queue.install(ledgerText(launch(claimed, dispatchId, false)));
+    await project();
+    body = card().body;
+    const second = body.split("\n").find(line => line.includes("**Attempt 2** ended: the worker run could not be started"));
+    expect(second).toBeDefined();
+    expect(second).not.toContain("worker run](");
+    expect(body.indexOf(first)).toBeLessThan(body.indexOf("**Attempt 2**"));
+
+    // A checkpoint stores Claims by ID; the attempt order survives it.
+    queue.install(ledgerText([checkpointCommit(state(), reconciler, 1)]));
+    const before = writes.count;
+    await project();
+    expect(writes.count).toBe(before);
+
+    // Attempt 3: the last one, without a stated reason.
+    ({ log: claimed, decision } = dispatchNext(log(), {}, { ...dispatcher, run_id: "102" }));
+    dispatchId = decision.dispatches[0];
+    queue.install(ledgerText(bind(launch(claimed, dispatchId, true, undefined, "202"), dispatchId, workerActor("202"))));
+    await project();
+    const workId = work("a").work_id;
+    const claimId = state().works.get(workId).claim_id;
+    queue.install(
+      ledgerText(
+        commit(log(), workerActor("202"), "finish", { dispatch_id: dispatchId }, [
+          { kind: "ClaimCancellation", work_id: workId, claim_id: claimId, reason: "worker_failed" },
+          { kind: "WorkCancellation", work_id: workId, reason: "attempts_exhausted", claim_id: claimId },
+        ])
+      )
+    );
+    await project();
+    const issue = card();
+    expect(issue.state).toBe("closed");
+    expect(issue.body).toContain("**Not planned** · it used all of its attempts");
+    const third = "**Attempt 3** ended: the worker did not report the task completed · [worker run](https://github.com/owner/repo/actions/runs/202/attempts/1)";
+    expect(issue.body).toContain(third);
+    const positions = [first, "**Attempt 2** ended:", third].map(text => issue.body.indexOf(text));
+    expect(positions.every(position => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(issue.body.match(/> Alert details were unavailable/g)).toHaveLength(1);
+    const lines = issue.body.split("\n");
+    expect(lines[lines.findIndex(line => line.includes(third)) + 1]).not.toMatch(/^\s*>/);
   });
 
   it("still closes a completed Work's Issue as completed when a checkpoint lands first", async () => {

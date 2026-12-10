@@ -33,7 +33,7 @@ permissions:
 Keep this Markdown exactly.
 `
 
-	formatted, _, err := formatWorkflowContentWithInfo(input, "workflow.md", GetAllCodemods())
+	formatted, _, err := formatWorkflowContentWithOptions(input, "workflow.md", GetAllCodemods(), false)
 	require.NoError(t, err)
 
 	assert.NotContains(t, formatted, "timeout_minutes:")
@@ -75,9 +75,9 @@ engine: copilot
 	for name, input := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			once, _, err := formatWorkflowContentWithInfo(input, "workflow.md", nil)
+			once, _, err := formatWorkflowContentWithOptions(input, "workflow.md", nil, false)
 			require.NoError(t, err)
-			twice, _, err := formatWorkflowContentWithInfo(once, "workflow.md", nil)
+			twice, _, err := formatWorkflowContentWithOptions(once, "workflow.md", nil, false)
 			require.NoError(t, err)
 
 			assert.Equal(t, once, twice)

@@ -320,6 +320,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       routing_learning_explore_allowed: "false",
       routing_learning_explore_reason: "observe",
       routing_learning_summary_file: outputs.routing_learning_summary_file,
+      routing_learning_trusted: "true",
     });
     expect(outputs.routing_learning_summary_file).toBeTruthy();
     expect(fs.existsSync(outputs.routing_learning_summary_file)).toBe(false);
@@ -384,7 +385,12 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       env: baseEnv(summaryFile),
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
-    expect(outputs).toEqual({ routing_learning_explore_allowed: "true", routing_learning_explore_reason: "clear", routing_learning_summary_file: outputs.routing_learning_summary_file });
+    expect(outputs).toEqual({
+      routing_learning_explore_allowed: "true",
+      routing_learning_explore_reason: "clear",
+      routing_learning_summary_file: outputs.routing_learning_summary_file,
+      routing_learning_trusted: "true",
+    });
     expect(outputs.routing_learning_summary_file).toBeTruthy();
     expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" });
     const written = JSON.parse(fs.readFileSync(outputs.routing_learning_summary_file, "utf8"));
@@ -428,7 +434,12 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       env: baseEnv(summaryFile),
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
-    expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "earlier_run_unsaved", routing_learning_summary_file: outputs.routing_learning_summary_file });
+    expect(outputs).toEqual({
+      routing_learning_explore_allowed: "false",
+      routing_learning_explore_reason: "earlier_run_unsaved",
+      routing_learning_summary_file: outputs.routing_learning_summary_file,
+      routing_learning_trusted: "true",
+    });
     const written = JSON.parse(fs.readFileSync(outputs.routing_learning_summary_file, "utf8"));
     expect(written.explore.allowed).toBe(false);
     expect(written.explore.reason).toBe("earlier_run_unsaved");
@@ -508,7 +519,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
     expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "ineligible", routing_learning_summary_file: "" });
+    expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "ineligible", routing_learning_summary_file: "", routing_learning_trusted: "false" });
     expect(exported).toEqual({});
     fs.rmSync(tmp, { recursive: true, force: true });
   });
@@ -556,7 +567,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       now: () => new Date("2026-11-27T10:01:00Z"),
     });
     expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "routing_disabled", routing_learning_summary_file: "" });
+    expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "routing_disabled", routing_learning_summary_file: "", routing_learning_trusted: "false" });
     expect(exported).toEqual({});
     fs.rmSync(tmp, { recursive: true, force: true });
   });
@@ -775,19 +786,161 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(blocked).toBeNull();
   });
 
-  it("treats pull_request events as ineligible even when GITHUB_WORKFLOW_REF ends in default branch", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-pr-event-"));
-    const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
-    const { outputs } = stubCore();
-    await main({
+  it("verifies pull_request lockfile trust separately from exploration allowance and fails closed on mismatch or error", async () => {
+    const execSha = "a".repeat(40);
+    const blobSha = "b".repeat(40);
+    const otherBlobSha = "c".repeat(40);
+    const prPayload = {
+      repository: { id: 10, default_branch: "main" },
+      sender: { login: "alice", type: "User" },
+      pull_request: { base: { ref: "main" }, head: { repo: { id: 10 } }, user: { login: "alice", type: "User" } },
+    };
+    const runPreparePR = async ({ github, payload = prPayload, runNumber = 11, envOverrides = {}, useBaseEnv = false }) => {
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-pr-"));
+      const summaryFile = path.join(tmp, "awf-routing-learning-summary.json");
+      const { outputs } = stubCore();
+      try {
+        await main({
+          github,
+          context: { repo: { owner: "octo", repo: "repo" }, runId: 500 + runNumber, runNumber, eventName: "pull_request", sha: execSha, actor: "alice", payload },
+          env: {
+            ...baseEnv(summaryFile),
+            GITHUB_EVENT_NAME: "pull_request",
+            ...(useBaseEnv
+              ? {}
+              : {
+                  GITHUB_WORKFLOW_REF: "octo/repo/.github/workflows/triage.lock.yml@refs/pull/7/merge",
+                  GITHUB_WORKFLOW_SHA: execSha,
+                  GITHUB_ACTOR: "alice",
+                }),
+            ...envOverrides,
+          },
+          now: () => new Date("2026-11-27T10:01:00Z"),
+        });
+        const summaryExists = Boolean(outputs.routing_learning_summary_file) && fs.existsSync(outputs.routing_learning_summary_file);
+        return { outputs, summaryExists, defaultPathExists: fs.existsSync(summaryFile) };
+      } finally {
+        if (outputs.routing_learning_summary_file) fs.rmSync(outputs.routing_learning_summary_file, { force: true });
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    };
+
+    // 1. Missing PR metadata fails closed even when GITHUB_WORKFLOW_REF ends in default branch.
+    const missing = await runPreparePR({
       github: { rest: { repos: {}, actions: {} } },
-      context: { repo: { owner: "octo", repo: "repo" }, runId: 511, runNumber: 11, eventName: "pull_request", payload: { repository: { default_branch: "main" } } },
-      env: { ...baseEnv(summaryFile), GITHUB_EVENT_NAME: "pull_request" },
-      now: () => new Date("2026-11-27T10:01:00Z"),
+      payload: { repository: { default_branch: "main" } },
+      useBaseEnv: true,
     });
-    expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(outputs).toEqual({ routing_learning_explore_allowed: "false", routing_learning_explore_reason: "ineligible", routing_learning_summary_file: "" });
-    fs.rmSync(tmp, { recursive: true, force: true });
+    expect(missing.defaultPathExists).toBe(false);
+    expect(missing.outputs).toEqual({
+      routing_learning_explore_allowed: "false",
+      routing_learning_explore_reason: "untrusted_pull_request",
+      routing_learning_summary_file: "",
+      routing_learning_trusted: "false",
+    });
+
+    // 1b. Bot-triggered or bot-authored PRs (including non-[bot] accounts with type: "Bot") deny trust without API calls.
+    for (const botPayload of [
+      { ...prPayload, sender: { login: "Copilot", type: "Bot" } },
+      { ...prPayload, pull_request: { ...prPayload.pull_request, user: { login: "Copilot", type: "Bot" } } },
+      { ...prPayload, pull_request: { ...prPayload.pull_request, user: { login: "dependabot[bot]" } } },
+    ]) {
+      const getRepo = vi.fn();
+      const res = await runPreparePR({
+        github: { rest: { repos: { get: getRepo, getContent: vi.fn() }, actions: {} } },
+        payload: botPayload,
+      });
+      expect(getRepo).not.toHaveBeenCalled();
+      expect(res.defaultPathExists).toBe(false);
+      expect(res.outputs).toEqual({
+        routing_learning_explore_allowed: "false",
+        routing_learning_explore_reason: "untrusted_pull_request",
+        routing_learning_summary_file: "",
+        routing_learning_trusted: "false",
+      });
+    }
+
+    // 2. Lockfile mismatch denies trust and omits summary so AWF runs ordinary routing.
+    const mismatch = await runPreparePR({
+      runNumber: 12,
+      github: {
+        rest: {
+          repos: {
+            get: vi.fn().mockResolvedValue({ data: { default_branch: "main" } }),
+            getContent: vi.fn().mockImplementation(({ ref }) => Promise.resolve({ data: { type: "file", sha: ref === execSha ? blobSha : otherBlobSha } })),
+          },
+          actions: {},
+        },
+      },
+    });
+    expect(mismatch.defaultPathExists).toBe(false);
+    expect(mismatch.outputs).toEqual({
+      routing_learning_explore_allowed: "false",
+      routing_learning_explore_reason: "lockfile_mismatch",
+      routing_learning_summary_file: "",
+      routing_learning_trusted: "false",
+    });
+
+    // 3. Trusted PR in observe mode on a brand-new history grants trust while keeping explore_allowed=false.
+    const observe = await runPreparePR({
+      runNumber: 13,
+      envOverrides: { GH_AW_ROUTING_MODE: "observe" },
+      github: {
+        rest: {
+          repos: {
+            get: vi.fn().mockResolvedValue({ data: { default_branch: "main" } }),
+            getContent: vi.fn().mockImplementation(({ path: p }) => {
+              if (p === ".github/workflows/triage.lock.yml") return Promise.resolve({ data: { type: "file", sha: blobSha } });
+              return Promise.reject({ status: 404 });
+            }),
+          },
+          actions: {},
+        },
+      },
+    });
+    expect(observe.outputs).toMatchObject({ routing_learning_trusted: "true", routing_learning_explore_allowed: "false", routing_learning_explore_reason: "observe" });
+
+    // 4. Trusted PR in live mode with verified history writes summary and grants both trust and exploration.
+    const state = { ...emptyState("triage"), generation: { hash: GEN_A, since_run: 1 }, last_run: 10, reconciled_through: 10, unresolved_runs: [] };
+    const live = await runPreparePR({
+      github: {
+        rest: {
+          repos: {
+            get: vi.fn().mockResolvedValue({ data: { default_branch: "main" } }),
+            getContent: vi.fn().mockImplementation(({ path: p, headers }) => {
+              if (p === ".github/workflows/triage.lock.yml") return Promise.resolve({ data: { type: "file", sha: blobSha } });
+              if (headers?.["if-none-match"]) return Promise.reject({ status: 304 });
+              return Promise.resolve({ data: { sha: "state-sha", encoding: "utf8", content: JSON.stringify(state) } });
+            }),
+          },
+          actions: {
+            listWorkflowRuns: vi.fn().mockResolvedValue({
+              data: {
+                total_count: 2,
+                workflow_runs: [
+                  {
+                    id: 511,
+                    run_number: 11,
+                    run_attempt: 1,
+                    event: "pull_request",
+                    head_branch: "feat",
+                    status: "in_progress",
+                    conclusion: null,
+                    created_at: "2026-11-27T10:00:00Z",
+                    actor: { login: "alice", type: "User" },
+                    repository: { id: 10, full_name: "octo/repo" },
+                    head_repository: { id: 10, full_name: "octo/repo" },
+                  },
+                  { id: 510, run_number: 10, run_attempt: 1, event: "push", head_branch: "main", status: "completed", conclusion: "success", created_at: "2026-11-27T09:00:00Z" },
+                ],
+              },
+            }),
+          },
+        },
+      },
+    });
+    expect(live.outputs).toMatchObject({ routing_learning_trusted: "true", routing_learning_explore_allowed: "true", routing_learning_explore_reason: "clear" });
+    expect(live.summaryExists).toBe(true);
   });
 
   it("withholds summary on present-to-missing state revalidation 404", async () => {
@@ -824,6 +977,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       routing_learning_explore_allowed: "false",
       routing_learning_explore_reason: "state_unreadable",
       routing_learning_summary_file: outputs.routing_learning_summary_file,
+      routing_learning_trusted: "true",
     });
     expect(fs.existsSync(outputs.routing_learning_summary_file)).toBe(false);
     fs.rmSync(tmp, { recursive: true, force: true });

@@ -102,6 +102,75 @@ describe("add_workflow_run_comment", () => {
     return import("./add_workflow_run_comment.cjs?test=" + importCounter);
   }
 
+  it("posts only a fixed failure message and the run link", async () => {
+    const { createOrReuseStatusComment } = await importAddWorkflowRunComment();
+    await createOrReuseStatusComment({ ...global.context, payload: { issue: { number: 123, body: "Do not copy diagnostics" } } }, true);
+    expect(mockGithub.request).toHaveBeenCalledExactlyOnceWith(
+      "POST /repos/{owner}/{repo}/issues/{issue_number}/comments",
+      expect.objectContaining({ issue_number: 123, body: "Command workflow failed. [View workflow run](https://github.com/testowner/testrepo/actions/runs/12345)." })
+    );
+  });
+
+  it("warns without failing the job when posting a failure comment is rejected", async () => {
+    const { postFailureStatusComment } = await importAddWorkflowRunComment();
+    mockGithub.request.mockRejectedValueOnce(new Error("Comment forbidden"));
+
+    await expect(postFailureStatusComment()).resolves.toBeUndefined();
+    expect(mockGithub.request).toHaveBeenCalledOnce();
+    expect(mockCore.warning).toHaveBeenCalledExactlyOnceWith("Failed to create comment with workflow link: Comment forbidden");
+    expect(mockCore.error).not.toHaveBeenCalled();
+    expect(mockCore.setFailed).not.toHaveBeenCalled();
+    expect(mockCore.setOutput).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { event_type: "issue_comment", item_type: "pull_request", matched: "check", printable: true },
+    { event_type: "pull_request", item_type: "pull_request", trigger_label: "Check", printable: true },
+    { event_type: "pull_request", item_type: "pull_request", trigger_label: "other", printable: false },
+    { event_type: "issue_comment", item_type: "issue", printable: false },
+    { event_type: "issue_comment", item_type: "issue", matched: "check", repo: "other/repo", printable: false },
+  ])("gates router-dispatched failure comments: %j", async ({ matched, printable, ...metadata }) => {
+    const { createOrReuseStatusComment } = await importAddWorkflowRunComment();
+    vi.stubEnv("GH_AW_FAILURE_STATUS_MATCHED_COMMAND", matched ?? "");
+    vi.stubEnv("GH_AW_FAILURE_STATUS_LABELS", '["check"]');
+    vi.stubEnv("GH_AW_FAILURE_STATUS_LABEL_EVENTS", '["pull_request"]');
+    try {
+      await createOrReuseStatusComment(
+        {
+          ...global.context,
+          eventName: "workflow_dispatch",
+          payload: {
+            inputs: {
+              aw_context: JSON.stringify({
+                ...metadata,
+                command_name: matched || "",
+                item_number: 88,
+                status_comment_id: "999",
+                dispatched_run_url: "https://example.com/not-the-run",
+              }),
+            },
+          },
+        },
+        true
+      );
+      if (printable) {
+        expect(mockGithub.request).toHaveBeenCalledExactlyOnceWith(
+          "POST /repos/{owner}/{repo}/issues/{issue_number}/comments",
+          expect.objectContaining({
+            owner: "testowner",
+            repo: "testrepo",
+            issue_number: 88,
+            body: "Command workflow failed. [View workflow run](https://github.com/testowner/testrepo/actions/runs/12345).",
+          })
+        );
+      } else {
+        expect(mockGithub.request).not.toHaveBeenCalled();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it.each([0, 1, 2])("keeps trusted activation reporting on the native triggering issue with %i queue Claims", async count => {
     const assignment = {
       version: 3,

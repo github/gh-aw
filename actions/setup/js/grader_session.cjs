@@ -124,16 +124,8 @@ function attemptHistory(session) {
   return [...attempts.values()];
 }
 
-/**
- * Materialize indexes and accounting once. Only main-agent observations contribute
- * to execution metrics; detection and evals have their own usage in the same log.
- * @param {UnifiedSession} session
- */
-function createSessionLookups(session) {
-  if (!Array.isArray(session) || !session.every(event => isRecord(event) && typeof event.type === "string" && isRecord(event.data) && isRecord(event.provenance))) {
-    throw new Error(`${ERR_GRADER_SESSION_INVALID}: graders require an in-memory unified session event array`);
-  }
-  session = session.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
+/** @param {UnifiedSession} session */
+function createEventLookups(session) {
   /** @type {Map<string, UnifiedSession>} */
   const eventsByType = new Map();
   for (const event of session) {
@@ -164,6 +156,20 @@ function createSessionLookups(session) {
     }
     return records;
   }
+  return { eventsOfType, eventsOfSource };
+}
+
+/**
+ * Materialize indexes and accounting once. Only main-agent observations contribute
+ * to execution metrics; detection and evals have their own usage in the same log.
+ * @param {UnifiedSession} session
+ */
+function createSessionLookups(session) {
+  if (!Array.isArray(session) || !session.every(event => isRecord(event) && typeof event.type === "string" && isRecord(event.data) && isRecord(event.provenance))) {
+    throw new Error(`${ERR_GRADER_SESSION_INVALID}: graders require an in-memory unified session event array`);
+  }
+  session = session.filter(event => !isCollectorSessionCheckpoint(event)).map(migrateLegacyAgyCheckpointEvent);
+  const { eventsOfType, eventsOfSource } = createEventLookups(session);
   const agentEvents = session.filter(event => event.provenance?.phase === "agent");
   const attempts = attemptHistory(session);
   const attemptScopes = new Map();
@@ -429,4 +435,4 @@ function serializeLookupsForWorker(lookups) {
   };
 }
 
-module.exports = { createSessionLookups, serializeLookupsForWorker, stableStringify, isToolFailure, isRecord, sourceInventoryIssue, startupScope };
+module.exports = { createEventLookups, createSessionLookups, serializeLookupsForWorker, stableStringify, isToolFailure, isRecord, sourceInventoryIssue, startupScope };

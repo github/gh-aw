@@ -244,6 +244,9 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 	if data.LSPStructuralDiffs && !data.UseSamples {
 		outputs["structural_snapshots"] = "${{ steps.upload_structural_snapshots.outcome == 'success' }}"
 	}
+	if isFirewallEnabled(data) {
+		outputs["awf_agent_runtime_invocation_id"] = "${{ steps.redact_secrets.outputs.awf_agent_runtime_invocation_id }}"
+	}
 
 	// Note: secret_verification_result is now an output of the activation job (not the agent job).
 	// The validate-secret step runs in the activation job, before context variable validation.
@@ -297,6 +300,9 @@ func (c *Compiler) buildMainJobOutputs(data *WorkflowData) map[string]string {
 		// while preserving empty output on a prepare failure so push_routing_history fails closed.
 		outputs["routing_learning_explore_allowed"] = "${{ steps." + prepareRoutingHistoryStepID + ".outcome == 'skipped' && 'false' || steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_allowed }}"
 		outputs["routing_learning_explore_reason"] = "${{ steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_explore_reason }}"
+		if c.shouldVerifyPullRequestRoutingTrust(data) {
+			outputs["routing_learning_trusted"] = "${{ steps." + prepareRoutingHistoryStepID + ".outputs.routing_learning_trusted }}"
+		}
 	}
 	return outputs
 }

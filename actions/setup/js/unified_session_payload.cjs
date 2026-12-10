@@ -43,6 +43,7 @@ const { getMcpRateLimitHint, getRpcRateLimitHint } = require("./mcp_rate_limit.c
 const { redactWebhookPayloads } = require("./webhook_context.cjs");
 const { sanitizeGithubEventInfo } = require("./github_event_info.cjs");
 const { isErrorIdentifier, isModelIdentifier, isValidSubAgentRole, normalizeEngineHarness } = require("./routing_analytics.cjs");
+const { normalizeAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
 const { projectSafeOutputData } = require("./safe_output_execution.cjs");
 const { normalizeHarnessRetryRecord, normalizeHarnessAttemptEvent, normalizeHarnessDecisionData } = require("./harness_retry_record.cjs");
 const { sessionMessageTimestamp } = require("./unified_session_order.cjs");
@@ -54,8 +55,8 @@ const SELECTION_SOURCES = new Set(["router", "fallback"]);
 const SUBAGENT_SELECTION_SOURCES = new Set(["router", "tier_fallback"]);
 const MODEL_ROUTING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const FALLBACK_TIERS = new Set(["standard", "premium", "unclassified", "lightweight", "none"]);
-const ROUTING_LEARNING_ROLES = new Set(["observe", "serve", "test", "probe", "ordinary"]);
-const ROUTING_LEARNING_MODES = new Set(["observe", "live"]);
+const ADAPTIVE_ROUTING_ROLES = new Set(["observe", "serve", "test", "probe", "ordinary"]);
+const ADAPTIVE_ROUTING_MODES = new Set(["observe", "live"]);
 const AZURE_BROKER_EVENTS = [
   "broker.ready",
   "broker.request",
@@ -68,6 +69,8 @@ const AZURE_BROKER_EVENTS = [
   "token.renew.failed",
   "azure.assertion.start",
   "azure.assertion.success",
+  "azure.agent.exchange.start",
+  "azure.agent.exchange.success",
   "azure.exchange.start",
   "azure.exchange.success",
   "azure.exchange.failed",
@@ -180,6 +183,7 @@ const MCP_FIELDS = {
   status: ["status"],
   httpStatus: ["httpStatus"],
   retryHint: ["retryHint"],
+  integrityBelowMinimum: ["integrityBelowMinimum"],
   reason: ["reason"],
   error: ["error"],
 };
@@ -504,7 +508,7 @@ const EVENT_FIELDS = {
     fallbackTier: ["fallback_tier", "fallbackTier"],
   },
   // Selection receipt written by the AWF host before the primary starts (AWF event "adaptive_selection").
-  "firewall.routing_learning": {
+  "firewall.adaptive_routing": {
     v: ["v"],
     workflow: ["workflow"],
     run: ["run"],
@@ -521,6 +525,7 @@ const EVENT_FIELDS = {
     concurrency: ["concurrency"],
     reason: ["reason"],
   },
+  "firewall.agent_runtime_outcome": {},
   // Identifier-only projection; response bodies, headers and messages are never copied.
   "firewall.upstream_error": {
     requestId: ["request_id", "requestId"],
@@ -642,6 +647,7 @@ const EVENT_FIELDS = {
   },
 };
 EVENT_FIELDS["session.start"] = EVENT_FIELDS["session.init"];
+EVENT_FIELDS["firewall.routing_learning"] = EVENT_FIELDS["firewall.adaptive_routing"];
 EVENT_FIELDS["usage.report"] = { ...EVENT_FIELDS["firewall.token_usage"], stepIndex: ["stepIndex", "step_index"] };
 EVENT_FIELDS["context.coverage"] = exactFields(["inference", "taskInference", "compaction", "history", "actions"]);
 EVENT_FIELDS["context.inference"] = exactFields(["callId", "agentId", "conversationId", "segmentId", "model", "provider", "contextWindowTokens", "purpose", "status", "durationMs"]);
@@ -848,14 +854,22 @@ function normalizeRequestModelFallback(value) {
 }
 
 /**
- * Sanitize firewall.routing_learning receipt fields in place to match unified-session.schema.json.
+ * @param {unknown} type
+ * @returns {type is "firewall.adaptive_routing" | "firewall.routing_learning"}
+ */
+function isAdaptiveRoutingReceiptType(type) {
+  return type === "firewall.adaptive_routing" || type === "firewall.routing_learning";
+}
+
+/**
+ * Sanitize adaptive routing receipt fields in place to match unified-session.schema.json.
  * @param {Record<string, any>} data
  */
-function sanitizeRoutingLearningFields(data) {
+function sanitizeAdaptiveRoutingFields(data) {
   const isObj = (/** @type {unknown} */ v) => v !== null && typeof v === "object" && !Array.isArray(v);
   if (Object.hasOwn(data, "v") && !(Number.isInteger(data.v) && data.v > 0)) delete data.v;
-  if (Object.hasOwn(data, "role") && !ROUTING_LEARNING_ROLES.has(data.role)) delete data.role;
-  if (Object.hasOwn(data, "mode") && data.mode !== null && !ROUTING_LEARNING_MODES.has(data.mode)) delete data.mode;
+  if (Object.hasOwn(data, "role") && !ADAPTIVE_ROUTING_ROLES.has(data.role)) delete data.role;
+  if (Object.hasOwn(data, "mode") && data.mode !== null && !ADAPTIVE_ROUTING_MODES.has(data.mode)) delete data.mode;
   if (Object.hasOwn(data, "exploreAllowed") && typeof data.exploreAllowed !== "boolean") delete data.exploreAllowed;
   if (Object.hasOwn(data, "reason") && !isErrorIdentifier(data.reason)) delete data.reason;
   for (const k of ["workflow", "selected", "ordinary"]) if (Object.hasOwn(data, k) && typeof data[k] !== "string") delete data[k];
@@ -1033,7 +1047,12 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     const fallback = normalizeRequestModelFallback(rawFallback);
     if (fallback !== undefined) data.modelFallback = fallback;
   }
-  if (event.type === "firewall.routing_learning") sanitizeRoutingLearningFields(data);
+  if (isAdaptiveRoutingReceiptType(event.type)) sanitizeAdaptiveRoutingFields(data);
+  if (event.type === "firewall.agent_runtime_outcome") {
+    const outcome = normalizeAgentRuntimeOutcome(source);
+    if (!outcome) throw new Error(`${ERR_VALIDATION}: Invalid firewall agent runtime outcome record`);
+    Object.assign(data, outcome);
+  }
   if (event.type === "firewall.upstream_error") {
     for (const key of ["errorCode", "errorType", "errorParam"]) {
       if (Object.hasOwn(data, key) && !isErrorIdentifier(data[key])) delete data[key];
@@ -1153,6 +1172,7 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
     if (event.copilotProjection === "assistant.message_delta") data.delta = true;
   }
   if (known && event.type.startsWith("mcp.") && event.type !== "mcp.event") {
+    if (event.type !== "mcp.rpc.response" || data.integrityBelowMinimum !== true) delete data.integrityBelowMinimum;
     const rpc = source.payload;
     for (const [key, value] of Object.entries({ rpcId: rpc?.id, method: rpc?.method, toolName: rpc?.params?.name, error: rpc?.error })) {
       if (!Object.hasOwn(data, key) && value !== undefined) data[key] = structuredClone(value);
@@ -1246,4 +1266,4 @@ function normalizeUnifiedSessionEvent(event, phase, copilotSource) {
   };
 }
 
-module.exports = { normalizeUnifiedSessionEvent, normalizeModelInventoryData, normalizeMCPInventory, evalResultRunId, azureBrokerEvent, hasUnifiedSessionPayload };
+module.exports = { normalizeUnifiedSessionEvent, normalizeModelInventoryData, normalizeMCPInventory, evalResultRunId, azureBrokerEvent, hasUnifiedSessionPayload, isAdaptiveRoutingReceiptType };

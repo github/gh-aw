@@ -175,6 +175,7 @@ while true; do
   fi
   gh_aw_awf_attempt_log="$(mktemp "${RUNNER_TEMP:-/tmp}/gh-aw-awf-${gh_aw_awf_attempt_log_name}.XXXXXX")"
   gh_aw_log_files=("$GH_AW_AWF_LOG_FILE" "$gh_aw_awf_attempt_log")
+  gh_aw_env_offset="$(node "$gh_aw_preflight_script" --prepare-host-outcome 2>/dev/null || true)"
   stream_live_log "$@"
   gh_aw_awf_status=${gh_aw_stream_status[0]}
   if [ "$gh_aw_awf_status" -eq 0 ]; then
@@ -182,10 +183,19 @@ while true; do
     rm -f "$gh_aw_awf_attempt_log"
     exit 0
   fi
+  gh_aw_host_outcome=""
+  if [ -n "$gh_aw_env_offset" ]; then
+    gh_aw_host_outcome="$(node "$gh_aw_preflight_script" --host-runtime-outcome "$gh_aw_env_offset" 2>/dev/null || true)"
+  fi
+  gh_aw_has_trusted_termination=0
+  if [ "$gh_aw_host_outcome" = "timed_out" ] || [ "$gh_aw_host_outcome" = "cancelled" ]; then
+    gh_aw_has_trusted_termination=1
+  fi
   if [ "$gh_aw_awf_status" -eq 78 ] && [ "${GH_AW_MODEL_ROUTING:-}" = "1" ]; then
     echo "[ERROR] Fatal error: AWF model routing failed (exit code 78); check router diagnostics for no_route or router errors" | tee -a "$GH_AW_AWF_LOG_FILE"
   fi
-  if { [ "$gh_aw_awf_status" -ne 78 ] || [ "${GH_AW_MODEL_ROUTING:-}" != "1" ]; } &&
+  if [ "$gh_aw_has_trusted_termination" -eq 0 ] &&
+    { [ "$gh_aw_awf_status" -ne 78 ] || [ "${GH_AW_MODEL_ROUTING:-}" != "1" ]; } &&
     ! grep -Fq "$GH_AW_AWF_HARNESS_MARKER" "$gh_aw_awf_attempt_log" &&
     grep -Eqi '(Fatal error:|Process exiting with code:|Refusing to use symlink as bind mountpoint|mcp gateway[^[:cntrl:]]{0,80}(startup failed|failed to start|startup error))' "$gh_aw_awf_attempt_log" &&
     [ "$gh_aw_awf_attempt" -lt "$gh_aw_awf_startup_retries" ]; then
@@ -197,8 +207,12 @@ while true; do
     gh_aw_awf_backoff_ms=$((gh_aw_awf_delay_s * 1000))
     continue
   fi
-  node "$gh_aw_preflight_script" --startup-attempt finish "$((gh_aw_awf_attempt + 1))" "$gh_aw_awf_status" || true
-  if ! grep -Fq "$GH_AW_AWF_HARNESS_MARKER" "$gh_aw_awf_attempt_log"; then
+  gh_aw_startup_finish_arg=""
+  if [ "$gh_aw_host_outcome" = "cancelled" ]; then
+    gh_aw_startup_finish_arg="cancelled"
+  fi
+  node "$gh_aw_preflight_script" --startup-attempt finish "$((gh_aw_awf_attempt + 1))" "$gh_aw_awf_status" "$gh_aw_startup_finish_arg" || true
+  if [ "$gh_aw_has_trusted_termination" -eq 0 ] && ! grep -Fq "$GH_AW_AWF_HARNESS_MARKER" "$gh_aw_awf_attempt_log"; then
     gh_aw_awf_record_execution_not_started
   fi
   rm -f "$gh_aw_awf_attempt_log"

@@ -421,7 +421,7 @@ touch %s
 	}
 
 	// Add timeout at step level (GitHub Actions standard)
-	stepLines = append(stepLines, "        timeout-minutes: "+resolveStepTimeoutValue(workflowData))
+	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
 
 	// Filter environment variables for security
 	allowedSecrets := e.GetRequiredSecretNames(workflowData)

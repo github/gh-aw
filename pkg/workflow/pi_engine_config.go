@@ -183,6 +183,13 @@ func (e *PiEngine) applyPiConfigEnv(env map[string]string, data *WorkflowData) {
 		panic(fmt.Sprintf("BUG: cannot encode Pi sub-agent arguments: %v", err))
 	}
 	env["GH_AW_PI_SUBAGENT_ARGS"] = string(childArgs)
+	if isExpression(systemPromptMode(data)) && systemPromptIsolation(data) == piLazyNativeSkillsIsolation {
+		lazyChildArgs, err := json.Marshal(piLazyNativeSkillArgs())
+		if err != nil {
+			panic(fmt.Sprintf("BUG: cannot encode Pi lazy sub-agent arguments: %v", err))
+		}
+		env["GH_AW_PI_LAZY_SUBAGENT_ARGS"] = string(lazyChildArgs)
+	}
 	env["GH_AW_PI_TOOL_BUDGET_DIR"] = constants.TmpPiAgentDir + "/tool-budget"
 	if data.EngineConfig == nil {
 		return

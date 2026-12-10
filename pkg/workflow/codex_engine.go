@@ -491,6 +491,7 @@ func (e *CodexEngine) buildCodexExecutionEnv(workflowData *WorkflowData, firewal
 		"GH_AW_LLM_PROVIDER":           string(provider),
 		"GH_AW_MCP_CONFIG":             constants.CodexMcpConfigTomlPath,
 		"GH_AW_PROMPT":                 constants.AwPromptsFile,
+		"GH_AW_TIMEOUT_MINUTES":        resolveStepTimeoutValue(workflowData),
 		"GITHUB_AW":                    "true",
 		"GITHUB_PERSONAL_ACCESS_TOKEN": resolvedGitHubToken,
 		"GITHUB_STEP_SUMMARY":          AgentStepSummaryPath,
@@ -566,7 +567,7 @@ func (e *CodexEngine) buildCodexExecutionStep(workflowData *WorkflowData, comman
 	stepLines := []string{
 		"      - name: Execute Codex CLI",
 		"        id: agentic_execution",
-		"        timeout-minutes: " + resolveStepTimeoutValue(workflowData),
+		"        timeout-minutes: " + resolveExecutionStepTimeoutValue(workflowData),
 	}
 	filteredEnv := FilterEnvForSecrets(env, e.GetRequiredSecretNames(workflowData))
 	addCliProxyGHTokenToEnv(filteredEnv, workflowData)

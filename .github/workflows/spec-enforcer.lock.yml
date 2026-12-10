@@ -555,6 +555,7 @@ jobs:
       ai_credits_rate_limit_error: ${{ steps.parse-mcp-gateway.outputs.ai_credits_rate_limit_error || 'false' }}
       aic: ${{ steps.parse-token-usage.outputs.aic }}
       ambient_context: ${{ steps.parse-token-usage.outputs.ambient_context }}
+      awf_agent_runtime_invocation_id: ${{ steps.redact_secrets.outputs.awf_agent_runtime_invocation_id }}
       cache_memory_restore_0_cache_hit: ${{ steps.restore_cache_memory_0.outputs.cache-hit || 'false' }}
       cache_memory_restore_0_matched_key: ${{ steps.restore_cache_memory_0.outputs.cache-matched-key || '' }}
       checkout_pr_invalidated: ${{ steps.checkout-pr.outputs.checkout_pr_invalidated || 'false' }}
@@ -1153,7 +1154,7 @@ jobs:
         run: node "${RUNNER_TEMP}/gh-aw/actions/system_prompt_skills.cjs" install
       - name: Execute Codex CLI
         id: agentic_execution
-        timeout-minutes: 30
+        timeout-minutes: 32
         run: |
           set -o pipefail
           gh_aw_exit_code=0
@@ -1234,6 +1235,7 @@ jobs:
           GH_AW_PROMPT: /tmp/gh-aw/aw-prompts/prompt.txt
           GH_AW_ROUTING_SUMMARY_FILE: ${{ steps.prepare_routing_history.outputs.routing_learning_summary_file }}
           GH_AW_SAFE_OUTPUTS: ${{ steps.set-runtime-paths.outputs.GH_AW_SAFE_OUTPUTS }}
+          GH_AW_TIMEOUT_MINUTES: 30
           GH_AW_VERSION: dev
           GITHUB_AW: true
           GITHUB_STEP_SUMMARY: /tmp/gh-aw/agent-step-summary.md
@@ -1530,9 +1532,11 @@ jobs:
             /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl
             /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl
             /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl
+            /tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json
             /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl
             /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl
             /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl
+            /tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json
             /tmp/gh-aw/awf-resolved-config.json
           if-no-files-found: ignore
           retention-days: ${{ vars.GH_AW_DEFAULT_ARTIFACT_RETENTION_DAYS || '0' }}
@@ -1936,6 +1940,8 @@ jobs:
       - name: Collect usage artifact files
         if: always()
         continue-on-error: true
+        env:
+          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}
         run: bash "${RUNNER_TEMP}/gh-aw/actions/collect_usage_artifact_files.sh"
       - name: Generate usage activity summary and unified session
         id: generate_usage
@@ -1952,6 +1958,7 @@ jobs:
           GH_AW_DETECTION_JOB_RESULT: ${{ needs.detection.result }}
           GH_AW_DETECTION_CONCLUSION: ${{ needs.detection.outputs.detection_conclusion }}
           GH_AW_DETECTION_REASON: ${{ needs.detection.outputs.detection_reason }}
+          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}
           GH_AW_RESOLVED_SYSTEM_PROMPT_MODE: ${{ needs.activation.outputs.system_prompt_mode }}
           GH_AW_UAS_FILE_NAME: uas.jsonl
           GH_AW_JOB_DURATIONS: ${{ steps.report_failed_jobs.outputs.job_durations }}
@@ -1988,6 +1995,7 @@ jobs:
             /tmp/gh-aw/usage/github_rate_limits.jsonl
             /tmp/gh-aw/usage/agent/token_usage.jsonl
             /tmp/gh-aw/usage/agent/model-routing.jsonl
+            /tmp/gh-aw/usage/agent/host-outcome.json
             /tmp/gh-aw/usage/agent/execution.json
             /tmp/gh-aw/usage/agent/harness_retry.json
             /tmp/gh-aw/usage/agent/durable-session.jsonl
@@ -2027,6 +2035,7 @@ jobs:
             /tmp/gh-aw/usage/github_rate_limits.jsonl
             /tmp/gh-aw/usage/agent/token_usage.jsonl
             /tmp/gh-aw/usage/agent/model-routing.jsonl
+            /tmp/gh-aw/usage/agent/host-outcome.json
             /tmp/gh-aw/usage/agent/execution.json
             /tmp/gh-aw/usage/agent/harness_retry.json
             /tmp/gh-aw/usage/agent/durable-session.jsonl
@@ -2597,6 +2606,7 @@ jobs:
           GH_AW_ROUTING_WORKFLOW: "spec-enforcer"
           GH_AW_ROUTING_GENERATION: "f49fa650a26801b2d6b012d73d0b709865a54085c0aa494bb68b1af4a643001a:76f538d1fe15919685e18c8827b509c290f5e104133127e604eaba7486062a2e"
           GH_AW_AGENT_RESULT: ${{ needs.agent.result }}
+          GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}
         with:
           script: |
             const path = require('path');

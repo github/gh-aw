@@ -140,6 +140,7 @@ func deepCopyEngineBehaviorDefinition(src EngineBehaviorDefinition) EngineBehavi
 	if src.Installation != nil {
 		installCopy := *src.Installation
 		installCopy.Requirements = slices.Clone(src.Installation.Requirements)
+		installCopy.ExcludeDependencies = slices.Clone(src.Installation.ExcludeDependencies)
 		dst.Installation = &installCopy
 	}
 

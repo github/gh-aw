@@ -382,17 +382,21 @@ async function main(config = {}) {
     // Buffer the comment instead of posting it individually
     const rawBody = sanitizeContent(commentItem.body.trim(), { allowedAliases: allowedMentionAliases, maxMentions });
     const bodyFooterBlocks = getBodyFooterBlocks(config.body_footer, { workflowName, runUrl });
-    const body = fitMarkdownBody({
+    /** @type {import("./report_ast.cjs").Report} */
+    const reviewReport = {
       type: "report",
       title: "Review comment",
       children: [...parseReportMarkdown(rawBody, { minimumHeadingLevel: 2, allowMetadata: true, allowedMentions: allowedMentionAliases, agentTainted: true }), ...bodyFooterBlocks],
-    });
+    };
+    const fitStatus = { sizeRedacted: false };
+    const body = fitMarkdownBody(reviewReport, { status: fitStatus });
     /** @type {import('./pr_review_buffer.cjs').BufferedComment} */
     const bufferedComment = {
       path: commentItem.path,
       line: line,
       body,
       rawBody,
+      ...(fitStatus.sizeRedacted ? { sizeRedacted: true } : {}),
       ...(isTemporaryId(commentItem.temporary_id) ? { temporaryId: normalizeTemporaryId(commentItem.temporary_id) } : {}),
       ...(bodyFooterBlocks.length ? { bodyFooterBlocks } : {}),
       side: side,

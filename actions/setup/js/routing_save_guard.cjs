@@ -1,7 +1,33 @@
 // Read-only evidence for the pre-run decision. The writer reconciles only lower run numbers;
 // a decision must also respect results that finished before it, regardless of run number.
 
-/** @typedef {{run_number: number, event: string, head_branch: string | null, status: string, run_attempt?: number, conclusion?: string | null, first_attempt_conclusion?: string | null}} WorkflowRun */
+const { getErrorMessage } = require("./error_helpers.cjs");
+
+/** @typedef {{run_number: number, event: string, head_branch: string | null, status: string, run_attempt?: number, conclusion?: string | null, first_attempt_conclusion?: string | null, actor?: { login?: string | null, type?: string | null } | null, triggering_actor?: { login?: string | null, type?: string | null } | null, repository?: { id?: number | null, full_name?: string | null } | null, head_repository?: { id?: number | null, full_name?: string | null } | null, pull_requests?: Array<{ base?: { ref?: string | null } | null }> | null}} WorkflowRun */
+
+const GIT_SHA = /^[0-9a-f]{40}$/i;
+
+/** @param {any} data */
+const isValidFileBlob = data => Boolean(data && data.type === "file" && typeof data.sha === "string" && GIT_SHA.test(data.sha));
+
+/**
+ * Whether an account object or login represents a GitHub Bot account (`type === "Bot"`,
+ * case-insensitive, or a `[bot]` login suffix fallback when `type` is absent).
+ * @param {{ login?: unknown, type?: unknown } | null | undefined} account
+ * @param {unknown} [login]
+ * @returns {boolean}
+ */
+function isBotAccount(account, login) {
+  if (typeof account?.type === "string" && account.type.trim().toLowerCase() === "bot") {
+    return true;
+  }
+  for (const candidate of [login, account?.login]) {
+    if (typeof candidate === "string" && candidate.trim().toLowerCase().endsWith("[bot]")) {
+      return true;
+    }
+  }
+  return false;
+}
 
 /**
  * Extract the git ref suffix after `@` from a `GITHUB_WORKFLOW_REF` value.
@@ -11,6 +37,27 @@
 function workflowRefTarget(workflowRef) {
   const raw = workflowRef || "";
   return raw.slice(raw.lastIndexOf("@") + 1);
+}
+
+/**
+ * Extract `.github/workflows/<file>` from `GITHUB_WORKFLOW_REF`, confirming it belongs to `owner/repo`.
+ * @param {string | undefined} workflowRef
+ * @param {string} owner
+ * @param {string} repo
+ * @returns {string | null}
+ */
+function workflowPathFromRef(workflowRef, owner, repo) {
+  const raw = workflowRef || "";
+  const atIdx = raw.lastIndexOf("@");
+  if (atIdx <= 0) return null;
+  const spec = raw.slice(0, atIdx);
+  const prefix = `${owner}/${repo}/`.toLowerCase();
+  if (!spec.toLowerCase().startsWith(prefix)) return null;
+  const relPath = spec.slice(prefix.length);
+  if (!relPath.startsWith(".github/workflows/")) return null;
+  const fileName = relPath.slice(".github/workflows/".length);
+  if (!fileName || fileName.includes("/") || fileName.includes("\\") || fileName === "." || fileName === "..") return null;
+  return relPath;
 }
 
 /**
@@ -24,13 +71,132 @@ function isDefaultBranchWorkflowRef(workflowRef, defaultBranch) {
 }
 
 /**
+ * Whether a listed `pull_request` run has confirmed same-repository metadata and is neither
+ * originally triggered by a bot account nor known from run-list metadata to target a non-default branch.
+ * @param {Pick<WorkflowRun, "event" | "head_branch"> & Partial<Pick<WorkflowRun, "actor" | "repository" | "head_repository" | "pull_requests">>} run
+ * @param {string} defaultBranch
+ * @returns {boolean}
+ */
+function isEligiblePullRequestRun(run, defaultBranch) {
+  const headRepo = run.head_repository;
+  const baseRepo = run.repository;
+  if (!headRepo || typeof headRepo !== "object" || !baseRepo || typeof baseRepo !== "object") {
+    return false;
+  }
+  const hasId = headRepo.id != null || baseRepo.id != null;
+  const sameById = Number.isSafeInteger(headRepo.id) && Number.isSafeInteger(baseRepo.id) && headRepo.id === baseRepo.id;
+  const sameByName = typeof headRepo.full_name === "string" && headRepo.full_name !== "" && typeof baseRepo.full_name === "string" && baseRepo.full_name !== "" && headRepo.full_name.toLowerCase() === baseRepo.full_name.toLowerCase();
+  if (hasId ? !sameById : !sameByName) {
+    return false;
+  }
+  if (isBotAccount(run.actor)) {
+    return false;
+  }
+  if (defaultBranch && Array.isArray(run.pull_requests) && run.pull_requests.length > 0 && run.pull_requests.every(pr => typeof pr?.base?.ref === "string" && pr.base.ref !== defaultBranch)) {
+    return false;
+  }
+  return true;
+}
+
+/**
  * GitHub lists pull_request_target runs under the PR branch even though their definition
- * comes from the default branch. Other PR events do not qualify.
- * @param {Pick<WorkflowRun, "event" | "head_branch">} run @param {string} defaultBranch
+ * comes from the default branch. Same-repository non-bot pull_request runs are also
+ * eligible; pull_request_review and pull_request_review_comment remain excluded.
+ * @param {Pick<WorkflowRun, "event" | "head_branch"> & Partial<Pick<WorkflowRun, "actor" | "repository" | "head_repository" | "pull_requests">>} run
+ * @param {string} defaultBranch
  */
 function isEligibleRun(run, defaultBranch) {
-  if (/^pull_request(?!_target)/.test(run.event || "")) return false;
-  return run.event === "pull_request_target" || run.head_branch === defaultBranch;
+  const event = run.event || "";
+  if (event === "pull_request") return isEligiblePullRequestRun(run, defaultBranch);
+  if (event === "pull_request_target") return true;
+  if (/^pull_request/.test(event)) return false;
+  return run.head_branch === defaultBranch;
+}
+
+/**
+ * Verify that a `pull_request` run is a first-attempt, same-repository, non-bot run
+ * targeting the repository's live default branch whose executing workflow lockfile blob matches
+ * the current `refs/heads/<defaultBranch>` lockfile blob. Resolves the current default branch
+ * from the repository API rather than the event payload snapshot, and fails closed on any
+ * mismatch or API error.
+ *
+ * @param {{
+ *   githubClient: any,
+ *   ctx: any,
+ *   env: Record<string, string | undefined>,
+ * }} options
+ * @returns {Promise<{ trusted: true, defaultBranch: string, workflowPath: string, blobSha: string } | { trusted: false, reason: string, detail: string }>}
+ */
+async function verifyPullRequestTrust({ githubClient, ctx, env }) {
+  const attempt = Number(env.GITHUB_RUN_ATTEMPT || "1");
+  if (attempt !== 1) {
+    return { trusted: false, reason: "rerun", detail: `attempt ${attempt} is a re-run; only first attempts are trusted` };
+  }
+  const owner = ctx?.repo?.owner || "";
+  const repo = ctx?.repo?.repo || "";
+  if (!owner || !repo) {
+    return { trusted: false, reason: "untrusted_pull_request", detail: "repository owner/name is missing" };
+  }
+  const payload = ctx?.payload;
+  const pr = payload?.pull_request;
+  if (!pr || typeof pr !== "object") {
+    return { trusted: false, reason: "untrusted_pull_request", detail: "pull_request payload metadata is missing" };
+  }
+  const expectedRepoId = env.GITHUB_REPOSITORY_ID ?? payload?.repository?.id;
+  const headRepoId = pr.head?.repo?.id;
+  if (expectedRepoId == null || headRepoId == null || String(headRepoId) !== String(expectedRepoId)) {
+    return { trusted: false, reason: "untrusted_pull_request", detail: "pull request is from a fork or missing head repository metadata" };
+  }
+  const actor = env.GITHUB_ACTOR || ctx?.actor || "";
+  if (isBotAccount(payload.sender, actor) || isBotAccount(pr.user)) {
+    return { trusted: false, reason: "untrusted_pull_request", detail: "bot-triggered or bot-authored pull request runs are excluded" };
+  }
+  const workflowRef = env.GITHUB_WORKFLOW_REF || "";
+  const workflowPath = workflowPathFromRef(workflowRef, owner, repo);
+  if (!workflowPath) {
+    return { trusted: false, reason: "untrusted_pull_request", detail: `workflow ref ${workflowRef || "unknown"} does not name a repository workflow file` };
+  }
+  const sha = String(env.GITHUB_WORKFLOW_SHA || env.GITHUB_SHA || ctx?.sha || "").trim();
+  if (!GIT_SHA.test(sha)) {
+    return { trusted: false, reason: "untrusted_pull_request", detail: "executing workflow commit SHA is missing or invalid" };
+  }
+  let defaultBranch = "";
+  try {
+    const repoRes = await githubClient.rest.repos.get({ owner, repo });
+    defaultBranch = typeof repoRes?.data?.default_branch === "string" ? repoRes.data.default_branch : "";
+  } catch (error) {
+    return { trusted: false, reason: "lockfile_verification_failed", detail: `could not resolve current default branch: ${getErrorMessage(error)}` };
+  }
+  if (!defaultBranch) {
+    return { trusted: false, reason: "lockfile_verification_failed", detail: "current default branch is unknown" };
+  }
+  if (pr.base?.ref !== defaultBranch) {
+    return { trusted: false, reason: "untrusted_pull_request", detail: `pull request targets ${pr.base?.ref || "unknown"}, not default branch ${defaultBranch}` };
+  }
+  try {
+    const [execRes, defaultRes] = await Promise.all([
+      githubClient.rest.repos.getContent({ owner, repo, path: workflowPath, ref: sha }),
+      githubClient.rest.repos.getContent({ owner, repo, path: workflowPath, ref: `refs/heads/${defaultBranch}` }),
+    ]);
+    const execData = execRes?.data;
+    const defaultData = defaultRes?.data;
+    if (!isValidFileBlob(execData)) {
+      return { trusted: false, reason: "lockfile_verification_failed", detail: `executing lockfile ${workflowPath}@${sha} is not a valid file` };
+    }
+    if (!isValidFileBlob(defaultData)) {
+      return { trusted: false, reason: "lockfile_verification_failed", detail: `default-branch lockfile ${workflowPath}@refs/heads/${defaultBranch} is not a valid file` };
+    }
+    if (execData.sha.toLowerCase() !== defaultData.sha.toLowerCase()) {
+      return {
+        trusted: false,
+        reason: "lockfile_mismatch",
+        detail: `executing lockfile ${workflowPath}@${sha.slice(0, 7)} (${execData.sha.slice(0, 7)}) does not match ${defaultBranch} (${defaultData.sha.slice(0, 7)})`,
+      };
+    }
+    return { trusted: true, defaultBranch, workflowPath, blobSha: execData.sha.toLowerCase() };
+  } catch (error) {
+    return { trusted: false, reason: "lockfile_verification_failed", detail: `could not verify ${workflowPath} against ${defaultBranch}: ${getErrorMessage(error)}` };
+  }
 }
 
 /** @param {string | null | undefined} conclusion */
@@ -222,11 +388,15 @@ module.exports = {
   checkRoutingSaveCoverage,
   epochSeconds,
   fetchRecentWorkflowRuns,
+  isBotAccount,
   isDefaultBranchWorkflowRef,
+  isEligiblePullRequestRun,
   isEligibleRun,
   isSavedConclusion,
   oldestCreatedSecond,
   runCreatedSecond,
   settledMinRunNumber,
+  verifyPullRequestTrust,
+  workflowPathFromRef,
   workflowRefTarget,
 };

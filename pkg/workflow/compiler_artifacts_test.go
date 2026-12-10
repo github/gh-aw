@@ -773,9 +773,11 @@ Body.
 		"/tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl",
 		"/tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl",
 		"/tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl",
+		"/tmp/gh-aw/sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json",
 		"/tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl",
 		"/tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl",
 		"/tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl",
+		"/tmp/gh-aw/sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json",
 		constants.AWFResolvedConfigFilePath.String(),
 		"if-no-files-found: ignore",
 		"continue-on-error: true",
@@ -785,6 +787,10 @@ Body.
 		}
 	}
 	assert.NotContains(t, uploadSection, "/graders/")
+	assert.NotContains(t, uploadSection, "sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime/host-outcome.json", "fallback upload must never include agent-writable legacy host-outcome.json")
+	assert.Contains(t, lockYAML, "awf_agent_runtime_invocation_id: ${{ steps.redact_secrets.outputs.awf_agent_runtime_invocation_id }}")
+	assert.Contains(t, lockYAML, "GH_AW_AWF_RUNTIME_INVOCATION_ID: ${{ needs.agent.outputs.awf_agent_runtime_invocation_id }}")
+	assert.Contains(t, lockYAML, "/tmp/gh-aw/usage/agent/host-outcome.json")
 	assert.NotContains(t, uploadSection, "upstream-errors.jsonl", "fallback upload must never include raw upstream-errors.jsonl with headers or bodies")
 	assert.Contains(t, extractWorkflowStepByName(t, lockYAML, "Upload agent artifacts"), "/tmp/gh-aw/agent/harness_retry.json")
 
@@ -1044,12 +1050,15 @@ Body.
 		"sandbox/firewall/logs/api-proxy-logs/token-usage.jsonl",
 		"sandbox/firewall/logs/api-proxy-logs/model-routing.jsonl",
 		"sandbox/firewall/logs/api-proxy-logs/adaptive-selection.jsonl",
+		"sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json",
 		"sandbox/firewall/audit/api-proxy-logs/token-usage.jsonl",
 		"sandbox/firewall/audit/api-proxy-logs/model-routing.jsonl",
 		"sandbox/firewall/audit/api-proxy-logs/adaptive-selection.jsonl",
+		"sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json",
 	} {
 		assert.Contains(t, uploadSection, "/tmp/gh-aw/"+rel)
 	}
+	assert.NotContains(t, uploadSection, "sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime/host-outcome.json")
 	assert.NotContains(t, uploadSection, "upstream-errors.jsonl")
 	assert.Less(t, strings.Index(lockYAML, "- name: Upload agent output fallback artifact"), strings.Index(lockYAML, "- name: Upload agent artifacts"))
 	assert.Contains(t, lockYAML, `pattern: "{agent,agent-output-fallback}"`)

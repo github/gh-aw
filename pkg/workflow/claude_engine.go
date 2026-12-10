@@ -239,7 +239,7 @@ func (e *ClaudeEngine) GetExecutionSteps(workflowData *WorkflowData, logFile str
 	}
 
 	// Add timeout at step level (GitHub Actions standard)
-	stepLines = append(stepLines, "        timeout-minutes: "+resolveStepTimeoutValue(workflowData))
+	stepLines = append(stepLines, "        timeout-minutes: "+resolveExecutionStepTimeoutValue(workflowData))
 
 	// Filter environment variables to only include allowed secrets.
 	// This is a security measure to prevent exposing unnecessary secrets to the AWF container.
@@ -571,6 +571,7 @@ func buildClaudeBaseEnvMap(provider LLMProvider, workflowData *WorkflowData) map
 		// in Agent SDK contexts; without this Claude Code 2.1.120+ crashes mid-session.
 		"CLAUDE_CODE_DISABLE_FAST_MODE": "1",
 		"GH_AW_PROMPT":                  constants.AwPromptsFile,
+		"GH_AW_TIMEOUT_MINUTES":         resolveStepTimeoutValue(workflowData),
 		"GITHUB_AW":                     "true",
 		// Override GITHUB_STEP_SUMMARY with a sandbox-visible path; the real runner path is
 		// unreachable inside AWF. The file is created before the agent starts and appended

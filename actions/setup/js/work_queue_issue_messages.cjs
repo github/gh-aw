@@ -145,6 +145,11 @@ function marker(name, value) {
 }
 
 /**
+ * One ended attempt of a Work: a cancelled Claim.
+ * @typedef {{number: number, reason: string, message?: string, run?: {run_id: string, run_attempt?: number}}} EndedAttempt
+ */
+
+/**
  * The projection inputs of one card besides its Work.
  * @typedef {Object} CardView
  * @property {string} repository "owner/repo"
@@ -157,6 +162,7 @@ function marker(name, value) {
  * @property {string} [parentIssue] local Issue number of a continuation's parent
  * @property {{run_id: string, run_attempt: number}} [run] bound worker run
  * @property {any} [creator] submitting actor
+ * @property {EndedAttempt[]} [attempts] cancelled Claims of the Work, oldest first
  */
 
 /** @param {string} repository @param {{run_id: string, run_attempt?: number}} run @param {string} text @returns {import("./report_ast.cjs").ReportInline} */
@@ -199,12 +205,17 @@ function finishedOn(work) {
   return work.attempts === 0 ? "on the first try" : `on attempt ${work.attempts + 1}`;
 }
 
-/** Why cancelled Work was not planned, in task words when known. @param {any} work @returns {import("./report_ast.cjs").ReportInline} */
-function cancellationReason(work) {
-  const reason = work.cancellation_reason;
+/** A ledger reason in task words when known. @param {unknown} reason @returns {import("./report_ast.cjs").ReportInline} */
+function reasonPhrase(reason) {
   /** @type {Record<string, string>} */
   const phrases = REASONS;
-  return typeof reason === "string" && Object.hasOwn(phrases, reason) ? literal(phrases[reason]) : ledgerValue(reason ?? "unknown");
+  return typeof reason === "string" && Object.hasOwn(phrases, reason) ? literal(phrases[reason]) : ledgerValue(typeof reason === "string" ? reason : "unknown");
+}
+
+/** One ended attempt: its number, why it ended, its worker run, and the worker's stated reason. @param {EndedAttempt} attempt @param {string} repository @returns {import("./report_ast.cjs").ReportBlock[]} */
+function attemptItem(attempt, repository) {
+  const line = paragraph(strong(`Attempt ${attempt.number}`), literal(" ended: "), reasonPhrase(attempt.reason), ...(attempt.run ? [literal(" · "), runLink(repository, attempt.run, "worker run")] : []));
+  return attempt.message === undefined ? [line] : [line, { type: "quote", children: [paragraph(ledgerValue(attempt.message, "text"))], agentTainted: false }];
 }
 
 /** What available Work waits for. @param {NonNullable<CardView["blocker"]>} blocker @param {string} repository @returns {import("./report_ast.cjs").ReportInline[]} */
@@ -238,7 +249,7 @@ function headline(work, view) {
     case "completed":
       return paragraph(strong("Done"), literal(` · finished ${finishedOn(work)}`));
     default:
-      return paragraph(strong("Not planned"), literal(" · "), cancellationReason(work));
+      return paragraph(strong("Not planned"), literal(" · "), reasonPhrase(work.cancellation_reason));
   }
 }
 
@@ -291,6 +302,9 @@ function cardBlocks(work, view) {
       { type: "heading", level: 3, children: [literal("Steering")], agentTainted: false },
       { type: "list", ordered: false, items: work.steering.map((/** @type {any} */ entry) => [paragraph(ledgerValue(entry.message, "text"))]), agentTainted: false }
     );
+  }
+  if (view.attempts?.length) {
+    blocks.push({ type: "heading", level: 3, children: [literal("Earlier attempts")], agentTainted: false }, { type: "list", ordered: false, items: view.attempts.map(attempt => attemptItem(attempt, repository)), agentTainted: false });
   }
   if (work.state === "available" || work.state === "claimed") {
     const running = work.state === "claimed";
@@ -390,7 +404,8 @@ function claimComment(work, claim, dispatch, repository, maxAttempts) {
 
 /** @param {any} work */
 function terminalComment(work) {
-  const outcome = work.state === "completed" ? paragraph(literal("🎉 "), strong("Done!"), literal(` Finished ${finishedOn(work)}.`)) : paragraph(literal("🚫 "), strong("Not planned:"), literal(" "), cancellationReason(work), literal("."));
+  const outcome =
+    work.state === "completed" ? paragraph(literal("🎉 "), strong("Done!"), literal(` Finished ${finishedOn(work)}.`)) : paragraph(literal("🚫 "), strong("Not planned:"), literal(" "), reasonPhrase(work.cancellation_reason), literal("."));
   return [outcome, marker("gh-aw-work-queue", `${work.work_id}:${work.state}`)];
 }
 

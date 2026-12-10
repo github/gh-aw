@@ -135,6 +135,7 @@ func NewLogsCommand() *cobra.Command {
 			return runLogsCommand(cmd, args)
 		},
 	}
+	logsCmd.SetOut(os.Stdout)
 	addLogsCommandFlags(logsCmd, validArtifactSets)
 	registerLogsCommandCompletions(logsCmd)
 	logsCmd.AddCommand(newLogsEpisodeCommand())
@@ -208,6 +209,9 @@ func buildLogsCommandExample() string {
 
 func runLogsCommand(cmd *cobra.Command, args []string) error {
 	logsCommandLog.Printf("Starting logs command: args=%d", len(args))
+	if cmd.Flags().Changed(detectorFlag) {
+		return runLogsHistoricalDetector(cmd, args)
+	}
 	if getBoolFlag(cmd, "retained") {
 		return runRetainedAdoptionCommand(cmd, args)
 	}
@@ -683,6 +687,7 @@ func resolveLogsWorkflowNameLocally(arg string) (string, error) {
 }
 
 func addLogsCommandFlags(logsCmd *cobra.Command, validArtifactSets string) {
+	addHistoricalDetectorFlag(logsCmd)
 	logsCmd.Flags().IntP("count", "c", 10, "Maximum matching workflow runs to return across all targets (after applying filters)")
 	addLogsOutcomeFlags(logsCmd)
 	logsCmd.Flags().Bool("episodes", false, "Include recorded episode membership and hops; combine with --adoption for episode adoption summaries")

@@ -93,6 +93,7 @@ safe-outputs:
     max: 10
   submit-pull-request-review:
     max: 1
+    require-fresh-snapshot: true
     allowed-events: [COMMENT, REQUEST_CHANGES]
   messages:
     footer: "> 🔎 *Code quality review by [{workflow_name}]({run_url})*{ai_credits_suffix}{history_link}"

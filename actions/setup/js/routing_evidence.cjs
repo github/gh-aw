@@ -6,6 +6,7 @@ const { ROUTING_JUDGE_IDS } = require("./evals_constants.cjs");
 const { attributeRequest, hasModelFallback, resolveDeclaredSubAgentModels, routedRequests, usageConflictsWithRequest } = require("./routing_analytics.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, PROTECTED_RECEIPT_PATHS, PROTECTED_TOKEN_USAGE_PATHS, isProtectedFirewallPath, warningAffectsFirewallPaths } = require("./routing_firewall_paths.cjs");
 const { isRecord } = require("./routing_history_contract.cjs");
+const { isAdaptiveRoutingReceiptType, normalizeUnifiedSessionEvent } = require("./unified_session_payload.cjs");
 
 const [QUALITY_ID, ENVIRONMENT_ID] = ROUTING_JUDGE_IDS;
 const CLASSIFIER_PURPOSE = "routing_classification";
@@ -16,19 +17,20 @@ const PROTECTED_ROUTING_FILES = [...PROTECTED_RECEIPT_PATHS, ...PROTECTED_MODEL_
 /** @type {Record<string, string>} */
 const PROVIDER_NAMES = { copilot: "github-copilot" };
 
-/** @param {unknown[]} events */
+/** @param {unknown[]} events @returns {Record<string, unknown> | null} */
 function selectionReceipt(events) {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
     if (
       isRecord(event) &&
-      event.type === "firewall.routing_learning" &&
+      isAdaptiveRoutingReceiptType(event.type) &&
       isRecord(event.data) &&
       event.provenance?.component === "firewall" &&
       event.provenance?.phase === "agent" &&
       isProtectedFirewallPath(event.provenance?.path, PROTECTED_RECEIPT_PATHS)
     ) {
-      return event.data;
+      const { data } = normalizeUnifiedSessionEvent({ type: event.type, data: event.data });
+      return { ...data, explore_allowed: data.exploreAllowed };
     }
   }
   return null;
@@ -153,15 +155,7 @@ function sessionEvidence(events, subAgentModels, warn) {
   const routing = routingEvents.map(({ data }) => ({ ...data, request_id: data.requestId, requested_model: data.requestedModel, requested_effort: data.requestedEffort, error_source: data.errorSource }));
   const routes = routedRequests(routing, { pairEvidence: true });
   const usage = usageEvents.map(event => event.data);
-  const rawReceipt = selectionReceipt(events);
-  /** @type {Record<string, any> | null} */
-  const receipt = rawReceipt
-    ? {
-        ...rawReceipt,
-        explore_allowed: rawReceipt.explore_allowed ?? rawReceipt.exploreAllowed,
-        ...(isRecord(rawReceipt.concurrency) ? { concurrency: { ...rawReceipt.concurrency, in_flight: rawReceipt.concurrency.in_flight ?? rawReceipt.concurrency.inFlight } } : {}),
-      }
-    : null;
+  const receipt = selectionReceipt(events);
   const selection = routing.filter(record => record.stage === "selection").at(-1);
   const incompleteRouting = events.some(
     event =>

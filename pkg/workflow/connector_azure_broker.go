@@ -61,6 +61,16 @@ func connectorAzurePrivateDirEnv(index int) string {
 // assertion, token or OIDC request pair) crosses the runner/adapter boundary.
 func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, teardown bool) []string {
 	var steps []string
+	var peers []string
+	if !teardown {
+		readers, writers, agentIdentity := c.connectorAzureTierIdentities(data)
+		if agentIdentity {
+			peers = writers
+			if phase == "safe-output" {
+				peers = readers
+			}
+		}
+	}
 	for _, alias := range sliceutil.SortedKeys(data.Connectors) {
 		config := data.Connectors[alias]
 		plan := config.Agent
@@ -107,6 +117,21 @@ func (c *Compiler) connectorAzureBrokerSteps(data *WorkflowData, phase string, t
 			}
 			if azure.Audience != "" {
 				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AUDIENCE", azure.Audience))
+			}
+			// Step-level values for both settings on every route, so a plain route
+			// never inherits an Agent ID from workflow, job or runner environment.
+			agentRequired := "false"
+			if azure.AgentID != "" {
+				// Literal marker so an agent ID that resolves empty at runtime fails
+				// closed instead of falling back to the blueprint client.
+				agentRequired = "true"
+			}
+			steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID", azure.AgentID),
+				formatYAMLEnv("          ", "GH_AW_AZURE_AGENT_ID_REQUIRED", agentRequired))
+			if len(peers) > 0 {
+				// The compiler only compares expressions; the broker compares the
+				// resolved values so two vars holding the same ID still fail closed.
+				steps = append(steps, formatYAMLEnv("          ", "GH_AW_AZURE_PEER_IDS", strings.Join(peers, ",")))
 			}
 			if condition != "" {
 				steps = append(steps, formatYAMLEnv("          ", "GH_AW_CONNECTOR_STAGED", staged))
@@ -186,7 +211,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		if config.Agent != nil {
 			for _, secret := range config.Agent.Secrets() {
 				if azure := config.azureRoute(secret); azure != nil {
-					readers[azureClientKey(azure.ClientID)] = struct{}{}
+					addAzureIdentities(readers, azure)
 					if !isFirewallEnabled(data) {
 						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
 					}
@@ -208,7 +233,7 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 					if !isFirewallEnabled(data) {
 						return errors.New("connector Azure OIDC brokers require an enabled sandbox.agent")
 					}
-					writers[azureClientKey(azure.ClientID)] = struct{}{}
+					addAzureIdentities(writers, azure)
 				}
 			}
 		}
@@ -219,6 +244,67 @@ func (c *Compiler) validateConnectorAzureBoundary(data *WorkflowData) error {
 		}
 	}
 	return nil
+}
+
+// connectorAzureTierIdentities returns the raw reader and writer Azure identity
+// values (client and agent IDs) and whether any connector uses Entra Agent ID.
+func (c *Compiler) connectorAzureTierIdentities(data *WorkflowData) (readers, writers []string, agentIdentity bool) {
+	readerSet, writerSet := map[string]string{}, map[string]string{}
+	add := func(set map[string]string, id string) {
+		// Only UUIDs or vars references; never forward other expressions (e.g. secrets) to another job.
+		if id = strings.TrimSpace(id); connectorAzureID.MatchString(id) {
+			set[azureClientKey(id)] = id
+		}
+	}
+	addRoute := func(set map[string]string, azure *ConnectorAzureOIDC) {
+		add(set, azure.ClientID)
+		if azure.AgentID != "" {
+			add(set, azure.AgentID)
+			agentIdentity = true
+		}
+	}
+	if data.EngineConfig != nil && data.EngineConfig.Auth != nil {
+		if auth := data.EngineConfig.Auth; auth.Type == "github-oidc" && auth.Provider == "azure" {
+			add(readerSet, auth.AzureClientID)
+		}
+	}
+	for _, config := range data.Connectors {
+		if config.Inference != nil && config.Inference.Auth != nil {
+			add(readerSet, config.Inference.Auth.AzureClientID)
+		}
+		if config.Agent != nil {
+			for _, secret := range config.Agent.Secrets() {
+				if azure := config.azureRoute(secret); azure != nil {
+					addRoute(readerSet, azure)
+				}
+			}
+		}
+		if config.SafeOutputs != nil {
+			for _, secret := range config.SafeOutputs.Secrets() {
+				if azure := config.azureRoute(secret); azure != nil {
+					if _, _, live := connectorCredentialMintCondition(c, data, config, secret, "safe-output"); live {
+						addRoute(writerSet, azure)
+					}
+				}
+			}
+		}
+	}
+	for _, key := range sliceutil.SortedKeys(readerSet) {
+		readers = append(readers, readerSet[key])
+	}
+	for _, key := range sliceutil.SortedKeys(writerSet) {
+		writers = append(writers, writerSet[key])
+	}
+	return readers, writers, agentIdentity
+}
+
+// addAzureIdentities records both the federated client and, when set, the
+// Entra agent identity so readers and writers never share either.
+func addAzureIdentities(set map[string]struct{}, azure *ConnectorAzureOIDC) {
+	set[azureClientKey(azure.ClientID)] = struct{}{}
+	if azure.AgentID != "" {
+		set[azureClientKey(azure.AgentID)] = struct{}{}
+	}
 }
 
 func azureClientKey(id string) string {

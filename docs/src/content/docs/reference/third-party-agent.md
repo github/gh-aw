@@ -130,6 +130,15 @@ Execution receives the directory as `GH_AW_PYTHON_PACKAGES`; prepend it to
 specific. Aider and LangGraph lock CPython 3.12 Linux x86-64 wheels and keep
 `runtimes.python` to provision that interpreter.
 
+If an upstream engine requires a distribution that must not be installed, pin
+all replacement wheels in `requirements` and list the original distribution
+under `exclude-dependencies`. This uses `uv pip install` with the same binary
+and hash checks for the remaining dependencies. Pin a compatible
+`runtimes.uv.version` (0.13.14 or later). Aider and LangGraph use this to
+exclude `orjson` and install Trail of Bits' patched [`meteorjson`](https://github.com/trailofbits/meteorjson)
+and its `orjson` import compatibility shim. The fork is temporary; Trail of Bits
+plans to maintain it through May 31, 2027.
+
 Start from a sample with a matching transport rather than copying installation or configuration code into every workflow. Publish the definition with versioned changes and document its credentials, models, tool restrictions, supported platforms, and [unified session](/gh-aw/specs/unified-agent-session-specification/) coverage.
 
 See [imports](/gh-aw/reference/imports/) for resolution and pinning rules.

@@ -42,9 +42,13 @@ function response(url, init) {
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "routing-judge-"));
   for (const dir of ["aw-prompts", "agent", "evals"]) fs.mkdirSync(path.join(root, dir));
-  for (const method of ["readFileSync", "writeFileSync", "appendFileSync", "existsSync", "rmSync"]) {
+  for (const method of ["readFileSync", "writeFileSync", "appendFileSync", "existsSync", "rmSync", "lstatSync", "openSync"]) {
     const original = fs[method];
-    vi.spyOn(fs, method).mockImplementation((file, ...args) => original(typeof file === "string" && file.startsWith("/tmp/gh-aw/") ? path.join(root, file.slice("/tmp/gh-aw/".length)) : file, ...args));
+    vi.spyOn(fs, method).mockImplementation((file, ...args) => {
+      const normalized = typeof file === "string" ? file.replace(/\\/g, "/") : "";
+      const mapped = normalized === "/tmp/gh-aw" || normalized.startsWith("/tmp/gh-aw/") ? path.join(root, normalized.slice("/tmp/gh-aw".length)) : file;
+      return original(mapped, ...args);
+    });
   }
   restoreModels = useModelOverrides({
     "github-copilot": {
@@ -300,6 +304,70 @@ it("checks attributed proxy upstream 5xx errors across upstream-errors, proxy-ev
   );
   await main();
   expect(input().collector_failure_cause).toBe("engine_outage");
+});
+
+it("treats protected AWF host-confirmed timed_out runs like harness soft timeouts in judge input and ignores legacy or cancelled outcomes", async () => {
+  const hostOutcome = (overrides = {}) => ({
+    schemaVersion: 1,
+    invocationId: "inv-judge-1",
+    outcome: "timed_out",
+    exitCode: 124,
+    agentTimeoutMinutes: 20,
+    recordedAt: "2026-12-10T00:20:00.000Z",
+    ...overrides,
+  });
+  stage("agent-errors.jsonl", JSON.stringify({ type: "agent.execution", data: { categories: ["agentic_engine_timeout"], errorCodes: [], errorTypes: [], exitCode: 124 } }) + "\n");
+  stage("agent_output.json", {
+    items: [{ type: "report_incomplete", reason: "engine_driver_failure", details: "Failure classification: engine_outage\nDriver exit code: 124" }],
+    errors: [],
+    collectorFailureCause: "engine_outage",
+  });
+
+  // Agent-writable legacy path must NOT confirm a host timeout.
+  fs.mkdirSync(path.join(root, "sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime"), { recursive: true });
+  stage("sandbox/firewall-audit-logs/api-proxy-logs/agent-runtime/host-outcome.json", hostOutcome());
+  await main();
+  expect(input().collector_failure_cause).toBe("engine_outage");
+  expect(input().error_categories).toEqual(["agentic_engine_timeout"]);
+
+  // Protected AWF logs path confirms timeout even without harness_retry.json when invocation ID matches.
+  fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
+  fs.mkdirSync(path.join(root, "sandbox/firewall/logs/api-proxy-logs/agent-runtime"), { recursive: true });
+  stage("sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", hostOutcome());
+  vi.stubEnv("GH_AW_AWF_RUNTIME_INVOCATION_ID", "inv-judge-1");
+  await main();
+  expect(input()).not.toHaveProperty("collector_failure_cause");
+  expect(JSON.parse(input().incomplete_reports)[0].details).toBe("Driver exit code: 124");
+  expect(input().error_categories).toEqual(["agent_time_limit_exceeded", "agentic_engine_timeout"]);
+
+  // Stale or cleared invocation ID ignores leftover host-outcome.json.
+  for (const staleId of ["", "inv-other"]) {
+    fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
+    vi.stubEnv("GH_AW_AWF_RUNTIME_INVOCATION_ID", staleId);
+    await main();
+    expect(input().collector_failure_cause).toBe("engine_outage");
+    expect(input().error_categories).toEqual(["agentic_engine_timeout"]);
+  }
+
+  // Host-confirmed cancelled skips the judge entirely without calling Decisions.
+  fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
+  fetch.mockClear();
+  vi.stubEnv("GH_AW_AWF_RUNTIME_INVOCATION_ID", "inv-judge-1");
+  stage("agent/harness_retry.json", { attempts: 1, exit_code: 1, attempt_results: [{ attempt: 1, exit_code: 1, outcome: "failure", failure_classes: ["runtime_guard", "agent_time_limit_exceeded"] }] });
+  stage("sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json", hostOutcome({ outcome: "cancelled", exitCode: 143 }));
+  await main();
+  expect(fetch).not.toHaveBeenCalled();
+
+  // Symlinked protected host-outcome.json fails closed without falling back to audit.
+  fs.rmSync(path.join(root, "evals.jsonl"), { force: true });
+  fs.rmSync(path.join(root, "agent/harness_retry.json"), { force: true });
+  fs.rmSync(path.join(root, "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"), { force: true });
+  fs.mkdirSync(path.join(root, "sandbox/firewall/audit/api-proxy-logs/agent-runtime"), { recursive: true });
+  stage("sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json", hostOutcome());
+  fs.symlinkSync(path.join(root, "sandbox/firewall/audit/api-proxy-logs/agent-runtime/host-outcome.json"), path.join(root, "sandbox/firewall/logs/api-proxy-logs/agent-runtime/host-outcome.json"));
+  await main();
+  expect(input().collector_failure_cause).toBe("engine_outage");
+  expect(input().error_categories).toEqual(["agentic_engine_timeout"]);
 });
 
 it("asks only the environment question on a failed job and bills one request", async () => {

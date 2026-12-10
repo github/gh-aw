@@ -12,6 +12,7 @@ import (
 )
 
 const systemPromptFeature = "system-prompt"
+const piLazyNativeSkillsIsolation = "pi-native-skills-awf-docker"
 const systemPromptAgentMode = "${{ needs.activation.outputs.system_prompt_mode }}"
 const systemPromptManifestDigest = "${{ needs.activation.outputs.system_prompt_manifest_sha256 }}"
 
@@ -34,12 +35,22 @@ func validateSystemPromptMode(data *WorkflowData) error {
 	return nil
 }
 
+func validatePiLazySystemPrompt(data *WorkflowData) error {
+	if systemPromptMode(data) != "lazy" || data.EngineConfig == nil || data.EngineConfig.ID != "pi" {
+		return nil
+	}
+	if reason := piLazySystemPromptIncompatibility(data); reason != "" {
+		return fmt.Errorf("features.system-prompt: lazy is not supported for Pi: %s; use a supported configuration or explicitly set features.system-prompt: eager", reason)
+	}
+	return nil
+}
+
 func lazySystemPromptSupported(data *WorkflowData) bool {
 	if data == nil || data.EngineConfig == nil {
 		return false
 	}
 	if data.EngineConfig.ID == "pi" {
-		return piLazySystemPromptSupported(data)
+		return piLazySystemPromptIncompatibility(data) == ""
 	}
 	engine := data.EngineConfig
 	if !slices.Contains([]string{"copilot", "claude", "codex"}, engine.ID) ||
@@ -63,28 +74,37 @@ func systemPromptIsolation(data *WorkflowData) string {
 		return ""
 	}
 	if data.EngineConfig.ID == "pi" {
+		if !data.EngineConfig.Bare {
+			return piLazyNativeSkillsIsolation
+		}
 		return "pi-bare-awf-docker"
 	}
 	return "awf-docker-files"
 }
 
-// piLazySystemPromptSupported only admits the managed Pi entry point with explicit,
-// bare-mode skill discovery and AWF's standard Docker bind mounts.
-func piLazySystemPromptSupported(data *WorkflowData) bool {
+// piLazySystemPromptIncompatibility admits only the managed Pi CLI and standard AWF bind mounts.
+func piLazySystemPromptIncompatibility(data *WorkflowData) string {
 	engine := data.EngineConfig
-	if engine == nil || engine.ID != "pi" || !engine.Bare || engine.IsInlineDefinition ||
-		engine.Command != "" || engine.Config != "" || engine.Driver != "" || engine.Durable != nil ||
+	switch {
+	case !engine.Bare && systemPromptMode(data) != "lazy" && !isExpression(systemPromptMode(data)):
+		return "requires a lazy system prompt selection"
+	case engine.IsInlineDefinition || engine.Command != "" || engine.Config != "" || engine.Driver != "" || engine.Durable != nil ||
 		(engine.Version != "" && engine.Version != string(constants.DefaultPiVersion)) ||
-		len(engine.Args) != 0 || len(engine.Env) != 0 || len(engine.Extensions) != 0 ||
-		len(data.Plugins) != 0 || len(data.AmbientFolders) != 0 || enclavesEnabled(data) ||
-		data.PreSteps != "" || data.CustomSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "" ||
-		len(data.Skills) != 0 || len(data.SkillReferences) != 0 ||
-		data.UseSamples || data.IsDetectionRun || !isFirewallEnabled(data) || isArcDindTopology(data) ||
-		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker ||
-		isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data) {
-		return false
+		len(engine.Args)+len(engine.Env)+len(engine.Extensions) != 0:
+		return "requires the default managed Pi CLI without engine overrides"
+	case data.PreSteps != "" || data.CustomSteps != "" || data.PreAgentSteps != "" || data.PostSteps != "":
+		return "custom pre-steps, steps, pre-agent-steps, and post-steps are unsupported"
+	case len(data.Plugins)+len(data.AmbientFolders)+len(data.Skills)+len(data.SkillReferences) != 0:
+		return "plugins, ambient folders, and external skills are unsupported"
+	case data.UseSamples || data.IsDetectionRun:
+		return "sample and detection jobs are unsupported"
+	case isFeatureEnabled(constants.DisableXPIAPromptFeatureFlag, data):
+		return "requires XPIA prompt protection"
+	case enclavesEnabled(data) || !isFirewallEnabled(data) || isArcDindTopology(data) ||
+		getSandboxRuntimeProfile(data).Runtime != AgentRuntimeDocker || !systemPromptSandboxSupported(data):
+		return "requires the standard AWF Docker sandbox without custom mounts, MCP scripts, or sandbox overrides"
 	}
-	return systemPromptSandboxSupported(data)
+	return ""
 }
 
 func systemPromptSandboxSupported(data *WorkflowData) bool {

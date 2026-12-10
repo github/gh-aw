@@ -176,6 +176,7 @@ type WorkflowData struct {
 	ReactionPullRequests           *bool                           // whether reactions are allowed on pull_request/pull_request_review_comment triggers (default: true)
 	ReactionDiscussions            *bool                           // whether reactions are allowed on discussion/discussion_comment triggers (default: true)
 	StatusComment                  *bool                           // whether to post status comments (default: true when ai-reaction is set, false otherwise)
+	StatusCommentFailureOnly       bool                            // post only after a failed command workflow
 	StatusCommentIssues            *bool                           // whether status comments are allowed on issues/issue_comment triggers (default: true)
 	StatusCommentPullRequests      *bool                           // whether status comments are allowed on pull_request/pull_request_review_comment triggers (default: true)
 	StatusCommentDiscussions       *bool                           // whether status comments are allowed on discussion/discussion_comment triggers (default: true)

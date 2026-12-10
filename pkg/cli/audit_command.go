@@ -95,12 +95,14 @@ func NewAuditCommand() *cobra.Command {
 		Args:    cobra.ArbitraryArgs,
 		RunE:    runAuditCommand,
 	}
+	cmd.SetOut(os.Stdout)
 	registerAuditCommandFlags(cmd)
 	cmd.AddCommand(NewAuditDiffSubcommand())
 	return cmd
 }
 
 func registerAuditCommandFlags(cmd *cobra.Command) {
+	addHistoricalDetectorFlag(cmd)
 	addOutputFlag(cmd, defaultLogsOutputDir)
 	addJSONFlag(cmd)
 	addRepoFlag(cmd)
@@ -147,6 +149,9 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, opts.timeout)
 		defer cancel()
+	}
+	if cmd.Flags().Changed(detectorFlag) {
+		return runAuditHistoricalDetector(cmd, ctx, args, opts)
 	}
 	if opts.group {
 		return runAuditGrouped(ctx, args, opts)

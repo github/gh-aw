@@ -82,14 +82,14 @@ function bind(log, dispatchId, actor = workerActor()) {
   return commit(log, actor, "bind", { dispatch_id: dispatchId }, [{ kind: "Bound", dispatch_id: dispatchId, run_id: actor.run_id, run_attempt: actor.run_attempt }]);
 }
 
-/** Finish every open Claim of a Dispatch: "completed" or "failed" per handle (default completed). */
-function finish(log, dispatchId, actor = workerActor(), outcomes = {}, effects = []) {
+/** Finish every open Claim of a Dispatch: "completed" or "failed" per handle (default completed); a failed Claim carries `messages[handle]` as its cancellation message when given. */
+function finish(log, dispatchId, actor = workerActor(), outcomes = {}, effects = [], messages = {}) {
   const state = replayTransactions(log);
   const dispatch = state.dispatches.get(dispatchId);
   const operations = [];
   for (const claim of dispatch.claims.map(id => state.claims.get(id)).filter(member => member.state === "open")) {
     if ((outcomes[claim.handle] ?? "completed") === "completed") operations.push({ kind: "Completion", work_id: claim.work_id, claim_id: claim.claim_id, dispatch_id: dispatchId, claim_handle: claim.handle, effects });
-    else operations.push({ kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed" });
+    else operations.push({ kind: "ClaimCancellation", work_id: claim.work_id, claim_id: claim.claim_id, reason: "worker_failed", ...(messages[claim.handle] === undefined ? {} : { message: messages[claim.handle] }) });
   }
   return commit(log, actor, "finish", { dispatch_id: dispatchId }, operations);
 }

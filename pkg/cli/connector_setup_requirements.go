@@ -61,6 +61,7 @@ func connectorSetupRequirements(registration workflow.ConnectorRegistration, pha
 			addReference(azure.ClientID)
 			addReference(azure.Scope)
 			addReference(azure.Audience)
+			addReference(azure.AgentID)
 		}
 	}
 	result := slices.Collect(maps.Keys(requirements))

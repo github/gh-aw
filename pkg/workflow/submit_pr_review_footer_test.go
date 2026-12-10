@@ -337,6 +337,33 @@ func TestCreatePRReviewCommentNoFooter(t *testing.T) {
 	})
 }
 
+func TestRequireFreshReviewSnapshotInHandlerConfig(t *testing.T) {
+	compiler := NewCompiler()
+	for _, enabled := range []bool{false, true} {
+		for _, useInline := range []bool{false, true} {
+			config := map[string]any{"require-fresh-snapshot": enabled}
+			safeOutputs := &SafeOutputsConfig{}
+			var handler string
+			if useInline {
+				safeOutputs.CreatePullRequestReviewComments = compiler.parsePullRequestReviewCommentsConfig(map[string]any{"create-pull-request-review-comment": config})
+				handler = "create_pull_request_review_comment"
+			} else {
+				safeOutputs.SubmitPullRequestReview = compiler.parseSubmitPullRequestReviewConfig(map[string]any{"submit-pull-request-review": config})
+				handler = "submit_pull_request_review"
+			}
+			runtimeConfig := pullRequestHandlerRegistry[handler](safeOutputs)
+			env := compiler.buildJobLevelSafeOutputEnvVars(&WorkflowData{SafeOutputs: safeOutputs}, "review")
+			if enabled {
+				require.Equal(t, true, runtimeConfig["require_fresh_snapshot"])
+				require.Equal(t, "${{ needs.agent.result }}", env["GH_AW_REVIEW_AGENT_RESULT"])
+			} else {
+				require.NotContains(t, runtimeConfig, "require_fresh_snapshot")
+				require.NotContains(t, env, "GH_AW_REVIEW_AGENT_RESULT")
+			}
+		}
+	}
+}
+
 func TestSubmitPRReviewFooterInHandlerConfig(t *testing.T) {
 	t.Run("footer included in submit_pull_request_review handler config", func(t *testing.T) {
 		compiler := NewCompiler()

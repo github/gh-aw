@@ -271,28 +271,28 @@ export interface RequestModelFallback {
   reason?: string;
 }
 
-/** Measured or estimated per-pair credits recorded in a routing-learning selection receipt. */
-export interface FirewallRoutingLearningCost {
+/** Measured or estimated per-pair credits recorded in an adaptive routing selection receipt. */
+export interface FirewallAdaptiveRoutingCost {
   credits: number;
   basis: "measured" | "estimated";
 }
 
-/** Incumbent transition recorded in a routing-learning selection receipt. */
-export interface FirewallRoutingLearningIncumbent {
+/** Incumbent transition recorded in an adaptive routing selection receipt. */
+export interface FirewallAdaptiveRoutingIncumbent {
   before: string | null;
   after: string | null;
 }
 
-/** Concurrency turn, in-flight count, and challenger capacity recorded in a routing-learning receipt. */
-export interface FirewallRoutingLearningConcurrency {
+/** Concurrency turn, in-flight count, and challenger capacity recorded in an adaptive routing receipt. */
+export interface FirewallAdaptiveRoutingConcurrency {
   turn: boolean;
   /** @asType integer */
   in_flight: number;
   capacity: number | null;
 }
 
-/** Routing-learning selection receipt written by the AWF host before the primary starts. */
-export interface FirewallRoutingLearningData {
+/** Adaptive routing selection receipt written by the AWF host before the primary starts. */
+export interface FirewallAdaptiveRoutingData {
   /** @asType integer */
   v?: number;
   workflow?: string;
@@ -309,10 +309,23 @@ export interface FirewallRoutingLearningData {
   selected?: string;
   ordinary?: string;
   would?: string | null;
-  incumbent?: FirewallRoutingLearningIncumbent | null;
-  costs?: Record<string, FirewallRoutingLearningCost>;
-  concurrency?: FirewallRoutingLearningConcurrency | null;
+  incumbent?: FirewallAdaptiveRoutingIncumbent | null;
+  costs?: Record<string, FirewallAdaptiveRoutingCost>;
+  concurrency?: FirewallAdaptiveRoutingConcurrency | null;
   reason?: string;
+}
+
+/** Host-owned AWF agent runtime termination outcome from protected `api-proxy-logs/agent-runtime/host-outcome.json`. */
+export interface FirewallAgentRuntimeOutcomeData {
+  schemaVersion: 1;
+  /** @pattern ^[A-Za-z0-9._:-]{1,128}$ */
+  invocationId: string;
+  outcome: "exited" | "timed_out" | "cancelled";
+  /** @asType integer @minimum 0 @maximum 255 */
+  exitCode: number;
+  /** @exclusiveMinimum 0 */
+  agentTimeoutMinutes?: number;
+  recordedAt: string;
 }
 
 /** Proxy-written upstream error response, projected without bodies, headers or messages. */
@@ -521,6 +534,7 @@ export interface McpObservationData {
   status?: JsonValue;
   httpStatus?: number;
   retryHint?: string;
+  integrityBelowMinimum?: true;
   reason?: JsonValue;
   error?: JsonValue;
 }
@@ -1329,7 +1343,9 @@ export interface UnifiedSessionEventDataMap {
   "firewall.http_access": FirewallAccessData;
   "firewall.token_usage": UsageReportData;
   "firewall.model_routing": ModelRoutingData;
-  "firewall.routing_learning": FirewallRoutingLearningData;
+  "firewall.adaptive_routing": FirewallAdaptiveRoutingData;
+  "firewall.routing_learning": FirewallAdaptiveRoutingData;
+  "firewall.agent_runtime_outcome": FirewallAgentRuntimeOutcomeData;
   "firewall.upstream_error": FirewallUpstreamErrorData;
   "model_routing.outcome": ModelRoutingOutcomeData;
   "model_endpoint.mismatch": ModelEndpointMismatchData;

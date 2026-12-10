@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -89,7 +88,7 @@ func (c *updateGitHubClient) request(ctx context.Context, client *api.RESTClient
 			err = errors.Join(err, fmt.Errorf("closing GitHub response for %s: %w", endpoint, closeErr))
 		}
 	}()
-	body, err = io.ReadAll(response.Body)
+	body, err = readLimitedBody(response.Body, maxHTTPAPIResponseBytes)
 	if err != nil {
 		return nil, nil, err
 	}

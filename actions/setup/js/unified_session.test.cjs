@@ -586,6 +586,8 @@ describe("Unified conclusion session", () => {
       "token.renew.failed",
       "azure.assertion.start",
       "azure.assertion.success",
+      "azure.agent.exchange.start",
+      "azure.agent.exchange.success",
       "azure.exchange.start",
       "azure.exchange.success",
       "azure.exchange.failed",
@@ -2206,6 +2208,34 @@ describe("Unified conclusion session", () => {
     expect(events.filter(event => event.type === "assistant.message")).toHaveLength(1);
     expect(events.some(event => event.type === "tool.execution_start" || event.type === "tool.execution_complete")).toBe(false);
     expect(events.filter(event => event.type === "mcp.rpc.request")).toHaveLength(1);
+  });
+
+  it("serializes only structured incoming gateway integrity denials without their error content", () => {
+    const denial = { direction: "IN", server_id: "github", payload: { error: { code: -32006, message: "private-error HTTP 429 try again in 7357s", data: "private-content" } } };
+    write("mcp-logs/rpc-messages.jsonl", [
+      { ...denial, type: "RESPONSE" },
+      { ...denial, event: "rpc_response" },
+      { ...denial, type: "RESPONSE", event: "unknown", message: "private-message" },
+      { ...denial, type: "REQUEST", event: "rpc_response", integrityBelowMinimum: true },
+      { ...denial, type: "RESPONSE", direction: "OUT", integrityBelowMinimum: true },
+      { ...denial, type: "RESPONSE", server_id: "", integrityBelowMinimum: true },
+      { ...denial, type: "RESPONSE", payload: { error: { code: "-32006" } }, integrityBelowMinimum: true },
+    ]);
+    writeUnifiedSession({ rootDir: root });
+    const persisted = fs.readFileSync(path.join(root, "usage/aw_session.jsonl"), "utf8");
+    const events = persisted.trim().split("\n").map(JSON.parse);
+    const denials = events.filter(event => event.data?.integrityBelowMinimum === true);
+    expect(denials).toHaveLength(3);
+    for (const event of denials) {
+      expect(event).toMatchObject({ type: "mcp.rpc.response", data: { error: { code: -32006 } }, provenance: { component: "mcp", phase: "agent", path: "mcp-logs/rpc-messages.jsonl" } });
+      expect(JSON.stringify(event)).not.toContain("private-error");
+      expect(JSON.stringify(event)).not.toContain("private-content");
+      expect(JSON.stringify(event)).not.toContain("private-message");
+      expect(event.data).not.toHaveProperty("httpStatus");
+      expect(event.data).not.toHaveProperty("retryHint");
+      expect(normalizeUnifiedSessionEvent(event).data).toEqual(event.data);
+    }
+    expect(validateSession(persisted)).toBeGreaterThan(0);
   });
 
   it("rejects malformed recorded exit codes and does not follow an exit-code symlink", () => {
