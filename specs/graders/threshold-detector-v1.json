@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "absolute equality is not a breach; missing is not zero",
+      "config": { "mode": "absolute", "direction": "above", "threshold": 4, "min_samples": 2 },
+      "observations": [
+        { "cohort": "current", "value": null },
+        { "cohort": "current", "value": 2 },
+        { "cohort": "current", "value": 6 }
+      ],
+      "expected": { "status": "not_detected", "evidence": { "current": { "count": 2, "missing": 1, "mean": 4 }, "baseline": { "count": 0, "missing": 0, "mean": null }, "score": 4 } }
+    },
+    {
+      "name": "relative decrease from a negative baseline",
+      "config": { "mode": "relative", "direction": "below", "threshold": 0.25, "min_samples": 2 },
+      "observations": [
+        { "cohort": "baseline", "value": -5, "repeat": 2 },
+        { "cohort": "current", "value": -7, "repeat": 2 }
+      ],
+      "expected": { "status": "detected", "evidence": { "current": { "count": 2, "missing": 0, "mean": -7 }, "baseline": { "count": 2, "missing": 0, "mean": -5 }, "score": 0.4 } }
+    },
+    {
+      "name": "zero baseline is undefined",
+      "config": { "mode": "relative", "direction": "above", "threshold": 0.1, "min_samples": 1 },
+      "observations": [
+        { "cohort": "baseline", "value": 0 },
+        { "cohort": "current", "value": 1 }
+      ],
+      "expected": { "status": "insufficient_data", "evidence": { "current": { "count": 1, "missing": 0, "mean": 1 }, "baseline": { "count": 1, "missing": 0, "mean": 0 }, "score": null, "reason": "zero_baseline" } }
+    },
+    {
+      "name": "missing observations do not satisfy the minimum",
+      "config": { "mode": "relative", "direction": "above", "threshold": 0, "min_samples": 2 },
+      "observations": [
+        { "cohort": "baseline", "value": 1, "repeat": 2 },
+        { "cohort": "current", "value": 9 },
+        { "cohort": "current", "value": null, "repeat": 8 }
+      ],
+      "expected": { "status": "insufficient_data", "evidence": { "current": { "count": 1, "missing": 8, "mean": 9 }, "baseline": { "count": 2, "missing": 0, "mean": 1 }, "score": null, "reason": "minimum_samples" } }
+    },
+    {
+      "name": "confidence cannot confirm a shift on two observations",
+      "config": { "mode": "confidence", "direction": "above", "threshold": 0.25, "min_samples": 1, "bounds": { "lower": 0, "upper": 1 }, "alpha": 0.05 },
+      "observations": [
+        { "cohort": "baseline", "value": 0 },
+        { "cohort": "current", "value": 1 }
+      ],
+      "expected": { "status": "not_detected", "evidence": { "current": { "count": 1, "missing": 0, "mean": 1 }, "baseline": { "count": 1, "missing": 0, "mean": 0 }, "score": 1, "lower_bound": -1 } }
+    },
+    {
+      "name": "confidence confirms a sustained bounded decrease",
+      "config": { "mode": "confidence", "direction": "below", "threshold": 0.25, "min_samples": 1, "bounds": { "lower": 0, "upper": 1 }, "alpha": 0.05 },
+      "observations": [
+        { "cohort": "baseline", "value": 1, "repeat": 100 },
+        { "cohort": "current", "value": 0, "repeat": 100 }
+      ],
+      "expected": { "status": "detected", "evidence": { "current": { "count": 100, "missing": 0, "mean": 0 }, "baseline": { "count": 100, "missing": 0, "mean": 1 }, "score": 1, "lower_bound": 0.4784193765580774 } },
+      "snapshot": {
+        "version": 1,
+        "kind": "threshold",
+        "config": { "mode": "confidence", "direction": "below", "threshold": 0.25, "min_samples": 1, "bounds": { "lower": 0, "upper": 1 }, "alpha": 0.05 },
+        "baseline": { "count": 100, "missing": 0, "mean": 1 },
+        "current": { "count": 100, "missing": 0, "mean": 0 }
+      }
+    }
+  ]
+}
