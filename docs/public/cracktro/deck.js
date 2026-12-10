@@ -36569,7 +36569,7 @@
     const VW = 1800,
       VH = 620;
     const ico = aw.icon;
-    const agent = (id, x, y, w, label) => aw.agent({ id, x, y, w, label });
+    const agent = (id, x, y, w, label, evidence) => aw.agent({ id, x, y, w, label, evidence });
     // illustrative: misheard speech-to-text, the glossary identifier it maps to, and synthetic grep counts
     const EX = [
       ["cash memory", "cache-memory", 214, 31],
@@ -36611,7 +36611,6 @@
     const MK = { g: ["dgG", "#3fb950"], b: ["dgB", "#4493f8"], p: ["dgP", "#ab7df8"] };
     let g = `<defs>`;
     for (const [id, col] of Object.values(MK)) g += aw.arrow(id, col);
-    g += `<clipPath id="dgClip"><circle cx="200" cy="350" r="31"/></clipPath>`;
     g += `</defs>`;
     g += aw.lanes(
       [
@@ -36631,13 +36630,84 @@
       `<g class="${cls}" id="${id}"><rect x="570" y="${y - 22}" width="530" height="44" rx="10"/><text x="590" y="${y + 7}"${sid}>${spoken}</text><text x="870" y="${y + 7}" text-anchor="middle">→</text><text class="dg-id" x="894" y="${y + 7}"${iid}>${ident}</text></g>`;
     EX.forEach(([s, id], i) => (g += row("dg-row", "dgRow" + i, 168 + i * 50, `"${s}"`, id)));
     g += row("dg-new", "dgNew", 372, "", "", ' id="dgNewS"', ' id="dgNewI"') + `</g>`;
-    g += agent("nAgent", 1236, 190, 160, "Agent");
+    g += agent("nAgent", 1236, 190, 160, "Agent", {
+      kind: "markdown",
+      title: "Real agent dictation",
+      file: "docs/src/content/docs/reference/custom-agent-for-aw.mdx",
+      first: 104,
+      lines: [
+        "## Dictating Agentic Workflows",
+        "",
+        "When creating agentic workflows using speech-to-text (dictation), you may encounter terminology mismatches and formatting issues common to voice recognition systems. To help correct these issues, use the [dictation instructions prompt](https://raw.githubusercontent.com/github/gh-aw/main/DICTATION.md) or <CopyEntireFileButton filePath=\"https://raw.githubusercontent.com/github/gh-aw/main/DICTATION.md\" label=\"Copy dictation instructions\" />.",
+        "",
+        'This prompt corrects terminology (e.g., "ghaw" → "gh-aw"), removes filler words, and transforms dictated sentences into clear, imperative task descriptions. Load it into your AI assistant before or after dictating to improve accuracy.',
+      ],
+      mark: [108],
+      note: "The agent loads the dictation instructions, so dictated words reach it as the project's exact terms.",
+      href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/custom-agent-for-aw.mdx?plain=1#L104-L108",
+    });
     g += `<text class="dg-ident" id="dgIdent" x="1424" y="198"><tspan class="dg-k">uses </tspan><tspan id="dgIdentV"></tspan></text>`;
     g += `<g class="fm-out dg-term" id="nGrep"><rect class="dg-tb" x="1180" y="276" width="600" height="144" rx="14"/>${["#f85149", "#d29922", "#3fb950"].map((c, k) => `<circle cx="${1204 + k * 22}" cy="298" r="6" fill="${c}"/>`).join("")}<text class="dg-hd" x="1272" y="304">bash</text><text class="dg-cmd dg-tl" x="1204" y="352" id="dgCmd"></text><text class="dg-hit dg-tl" x="1204" y="396" id="dgHit"></text></g>`;
-    g += agent("nNamer", 1290, 540, 250, "Function Namer") + `<text class="dg-cap" x="1290" y="604">daily</text>`;
+    g +=
+      agent("nNamer", 1290, 540, 250, "Function Namer", {
+        kind: "yaml",
+        title: "Real function namer",
+        file: ".github/workflows/daily-function-namer.md",
+        first: 4,
+        lines: [
+          "name: Daily Go Function Namer",
+          "description: Analyzes one Go package per day with Serena and implements validated internal function renames in a bounded draft PR, rotating packages via cache-memory",
+          "intent: Improve Go function discoverability for coding agents without changing behavior or duplicating existing work.",
+          "on:",
+          "  schedule: daily",
+          "  workflow_dispatch:",
+        ],
+        mark: [6, 8],
+        note: "A daily workflow renames Go functions so coding agents can find them.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-function-namer.md?plain=1#L4-L9",
+      }) + `<text class="dg-cap" x="1290" y="604">daily</text>`;
     g += `<g class="fm-out dg-chip" id="nRen"><rect x="700" y="512" width="390" height="56" rx="14"/><text x="895" y="548"><tspan class="dg-old" id="dgOld"></tspan> → <tspan class="dg-nn" id="dgNN"></tspan></text></g>`;
-    g += agent("nDP", 200, 540, 280, "Dictation Prompt") + `<text class="dg-cap" x="200" y="604">weekly</text>`;
-    g += `<g class="fm-task mra-dev" id="nMaint"><g class="fm-pill b"><rect x="200" y="325" width="250" height="50" rx="25"/><text x="343" y="358">Maintainer</text></g><circle cx="200" cy="350" r="34" fill="#0d1117" stroke="#4493f8" stroke-width="3"/><image href="assets/avatars/mona.jpg" x="169" y="319" width="62" height="62" clip-path="url(#dgClip)"/></g>`;
+    g +=
+      agent("nDP", 200, 540, 280, "Dictation Prompt", {
+        kind: "yaml",
+        title: "Real dictation prompt",
+        file: ".github/workflows/dictation-prompt.md",
+        first: 4,
+        lines: [
+          "name: Dictation Prompt Generator",
+          "description: Generates optimized prompts for voice dictation and speech-to-text workflows",
+          "on:",
+          "  workflow_dispatch:",
+          "  schedule:",
+          '    - cron: "weekly on sunday around 6:00"  # ~6 AM UTC on Sundays (scattered)',
+        ],
+        mark: [4, 9],
+        note: "A weekly workflow regenerates the dictation prompt.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/dictation-prompt.md?plain=1#L4-L9",
+      }) + `<text class="dg-cap" x="200" y="604">weekly</text>`;
+    g += aw.maintainer({
+      id: "nMaint",
+      x: 200,
+      y: 350,
+      w: 250,
+      cls: "mra-dev",
+      evidence: {
+        kind: "markdown",
+        title: "Real approval gate",
+        file: "docs/src/content/docs/reference/frontmatter-full.md",
+        first: 11127,
+        lines: [
+          "    # Enable auto-merge for the pull request. Accepts true/false, an explicit merge",
+          "    # method (squash, merge, rebase), or a GitHub Actions expression resolving to any",
+          "    # of those values. When enabled, the PR will be automatically merged once all",
+          "    # required checks pass and required approvals are met. Auto-merge is withheld and",
+          "    # independent review is required when protected-file changes trigger the",
+        ],
+        mark: [11129, 11130],
+        note: "The dictation workflow sets auto-merge, so its pull request merges only once a maintainer's required approval is met.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/frontmatter-full.md?plain=1#L11127-L11131",
+      },
+    });
     g += `<circle class="fm-dot mra-dot" r="8"/>`;
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "fm-svg dg-svg");
@@ -36650,6 +36720,152 @@
     svg.style.setProperty("--c", "#4493f8");
     svg.innerHTML = g;
     const $ = id => svg.querySelector("#" + id);
+    // Show evidence for the custom SVG nodes: each button is centred at viewBox (x, y) of the .dg-svg box (left 110px, top 280px, 1700/1800 scale)
+    const place = (b, x, y) => {
+      b.classList.add("ct-evb");
+      b.style.left = `${Math.round(110 + (x * 1700) / 1800 - 16)}px`;
+      b.style.top = `${Math.round(280 + (y * 1700) / 1800 - 16)}px`;
+      return b;
+    };
+    const micEv = place(
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real dictation how-to",
+        file: "docs/src/content/docs/setup/working-with-workflows.mdx",
+        first: 59,
+        lines: [
+          "## Creating Workflows by Dictation",
+          "",
+          'When creating workflows with speech-to-text, use the [dictation instructions](https://raw.githubusercontent.com/github/gh-aw/main/DICTATION.md) to correct terminology and formatting. <CopyEntireFileButton filePath="https://raw.githubusercontent.com/github/gh-aw/main/DICTATION.md" label="Copy dictation instructions" />',
+          "",
+          "The prompt normalizes terms such as “ghaw” to “gh-aw” and “work flow” to “workflow,” removes filler words, and turns conversational input into an imperative task description. Load it into the assistant before or after dictating.",
+        ],
+        mark: [59, 61],
+        note: "The docs tell you to create workflows by voice, with speech-to-text.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/setup/working-with-workflows.mdx?plain=1#L59-L63",
+      }),
+      104,
+      150
+    );
+    const rawEv = place(
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real misheard terms",
+        file: ".github/aw/agentic-chat.md",
+        first: 92,
+        lines: [
+          "## Terminology",
+          "",
+          "Use gh-aw terms (see dictation instructions):",
+          '- "agentic" (not "agent-ick"/"agent-tick")',
+          '- "workflow" (not "work flow")',
+          '- "frontmatter" (not "front matter")',
+          '- "gh-aw" (not "ghaw"/"G H A W")',
+          '- Hyphenated: "safe-outputs", "cache-memory", "max-turns"',
+        ],
+        mark: [95, 98, 99],
+        note: "Speech-to-text writes words such as agent-ick, work flow or G H A W where the code says agentic, workflow and gh-aw.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/agentic-chat.md?plain=1#L92-L99",
+      }),
+      446,
+      148
+    );
+    const dictEv = place(
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real glossary spec",
+        file: ".github/workflows/dictation-prompt.md",
+        first: 133,
+        lines: [
+          "Create `DICTATION.md` with:",
+          "- Frontmatter with name and description fields",
+          "- Title: Dictation Instructions",
+          "- Technical Context: Brief description of gh-aw",
+          "- Project Glossary: 256 terms, alphabetically sorted, one per line",
+          "- Fix Speech-to-Text Errors: Common misrecognitions → correct terms",
+          "- Clean Up and Improve Text: Instructions for removing filler words and improving clarity",
+        ],
+        mark: [137, 138],
+        note: "DICTATION.md holds the project glossary and maps common misrecognitions to the correct terms.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/dictation-prompt.md?plain=1#L133-L139",
+      }),
+      1110,
+      84
+    );
+    const newEv = place(
+      CracktroDeck.evidence({
+        kind: "pull",
+        title: "Real dictation brief",
+        file: "PR #21059 · [docs] Update dictation skill instructions",
+        outcome: "Merged",
+        first: 11,
+        lines: [
+          "- `staged-mode` — Preview execution mode",
+          "- `concurrency-group` — Job concurrency control",
+          "- `link-sub-issue` — Sub-issue linking",
+          "- `NDJSON`, `SARIF` — File formats used in workflows",
+          "- `guard-policy`, `min-integrity` — GitHub MCP guard policies",
+          "- `activation-job`, `agent-job` — Job type terminology",
+          "- `auto-close`, `trial-ops`, `spec-ops`, `task-ops`, `chat-ops` — Workflow patterns",
+          "- `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `api-target` — Custom API endpoints",
+        ],
+        mark: [11],
+        note: "Dictation Prompt Generator opened this pull request adding new terms to the glossary; a maintainer merged it.",
+        href: "https://github.com/github/gh-aw/pull/21059",
+        source: {
+          kind: "markdown",
+          file: ".github/workflows/dictation-prompt.md",
+          first: 71,
+          lines: [
+            "Create a concise dictation instruction file at `DICTATION.md` that:",
+            "1. Contains a glossary of exactly 256 project-specific terms extracted from documentation",
+            "2. Provides instructions for fixing speech-to-text errors (ambiguous terms, spacing, hyphenation)",
+          ],
+          mark: [72, 73],
+          note: "A weekly workflow regenerates DICTATION.md with a 256-term glossary and rules for fixing speech-to-text errors.",
+          href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/dictation-prompt.md?plain=1#L71-L73",
+        },
+      }),
+      1144,
+      372
+    );
+    const grepEv = place(
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real reference search",
+        file: ".github/workflows/daily-function-namer.md",
+        first: 105,
+        lines: [
+          "- Require Serena semantic evidence for the declaration and every reference.",
+          "  Search repository-wide, including tests, for textual references, build tags,",
+          "  reflection, string-based lookup, and generated callers. Skip uncertain",
+          "  references/constraints, collisions, or out-of-scope callers.",
+        ],
+        mark: [106],
+        note: "Agents find code by searching the repository for an identifier's exact textual references.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-function-namer.md?plain=1#L105-L108",
+      }),
+      1752,
+      300
+    );
+    const renEv = place(
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real rename rule",
+        file: ".github/workflows/daily-function-namer.md",
+        first: 142,
+        lines: [
+          "Prefer clear verb+noun names discoverable from a task description. Look for",
+          "generic verbs, obscure abbreviations, implementation details, or mismatched",
+          "behavior. Reject stylistic swaps like `makeConfig` to `createConfig`.",
+        ],
+        mark: [142, 143],
+        note: "The namer replaces obscure abbreviations with verb+noun names you can say and an agent can find.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/daily-function-namer.md?plain=1#L142-L144",
+      }),
+      1074,
+      498
+    );
     const fill = c => {
       const [s, id, n, f] = EX[c % EX.length],
         [old, nn, rs, ri] = REN[c % REN.length];
@@ -36682,39 +36898,6 @@
     });
     slides.push({
       group: "process",
-      evidence: {
-        kind: "pull",
-        title: "Real dictation brief",
-        file: "PR #21059 · [docs] Update dictation skill instructions",
-        outcome: "Merged",
-        first: 11,
-        lines: [
-          "- `staged-mode` — Preview execution mode",
-          "- `concurrency-group` — Job concurrency control",
-          "- `link-sub-issue` — Sub-issue linking",
-          "- `NDJSON`, `SARIF` — File formats used in workflows",
-          "- `guard-policy`, `min-integrity` — GitHub MCP guard policies",
-          "- `activation-job`, `agent-job` — Job type terminology",
-          "- `auto-close`, `trial-ops`, `spec-ops`, `task-ops`, `chat-ops` — Workflow patterns",
-          "- `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `api-target` — Custom API endpoints",
-        ],
-        mark: [11],
-        note: "Dictation Prompt Generator opened this pull request; a maintainer merged it.",
-        href: "https://github.com/github/gh-aw/pull/21059",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/dictation-prompt.md",
-          first: 69,
-          lines: [
-            "Create a concise dictation instruction file at `DICTATION.md` that:",
-            "1. Contains a glossary of exactly 256 project-specific terms extracted from documentation",
-            "2. Provides instructions for fixing speech-to-text errors (ambiguous terms, spacing, hyphenation)",
-          ],
-          mark: [70, 71],
-          note: "A weekly workflow regenerates DICTATION.md with a 256-term glossary and rules for fixing speech-to-text errors.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71",
-        },
-      },
       notes:
         "What: Illustrative: phrases come from gh-aw's real DICTATION.md, but grep counts and renames are synthetic, and the maintainer is the Mona avatar. Speech-to-text writes cash memory for cache-memory, so grep finds nothing. DICTATION.md, pasted into your dictation app, maps spoken forms to exact identifiers. A daily agent proposes speakable function names, and a weekly one adds new terms by pull request for the maintainer to review.\nWhy: Agents search exact tokens; dictation produces words. A shared glossary bridges them.\nWhen: Use it if you prompt agents by voice in a codebase full of compound identifiers.",
       enter() {
@@ -36726,6 +36909,12 @@
         { class: "slide" },
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Dictate to agents · say the word, hit the symbol"), h("h2", {}, letters("Speech To "), letters("Agent", "l-grad"))),
         svg,
+        micEv,
+        rawEv,
+        dictEv,
+        newEv,
+        grepEv,
+        renEv,
         h("div", { class: "sdd-chips" }, h("b", {}, "in gh-aw"), ...["DICTATION.md", "dictation-prompt", "daily-function-namer"].map(n => h("span", {}, n)))
       ),
     });
