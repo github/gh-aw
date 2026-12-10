@@ -834,7 +834,8 @@ validated evidence is available:
 
 These adaptive routing attributes replace the former learning namespace without
 dual emission. Dashboards querying spans across the cutover can read both
-namespaces; new spans have no mode attribute.
+namespaces; new spans have no mode attribute. Custom span attributes MUST NOT
+set these four reserved keys.
 
 These attributes MUST be emitted only on `gh-aw.agent.conclusion`. They MUST
 NOT be emitted on the dedicated agent span, setup span, model span, tool span,

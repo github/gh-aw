@@ -4108,6 +4108,8 @@ describe("sendJobConclusionSpan", () => {
   it("attaches only the adaptive routing attributes to the agent conclusion span", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200, statusText: "OK" });
     vi.stubGlobal("fetch", mockFetch);
+    const savedCustomAttrs = process.env.GH_AW_OTLP_ATTRIBUTES;
+    process.env.GH_AW_OTLP_ATTRIBUTES = JSON.stringify({ "gh-aw.model_routing.adaptive.role": "custom", "test.custom_label": "kept" });
     process.env.GH_AW_OTLP_ENDPOINTS = JSON.stringify([{ url: "https://traces.example.com" }]);
     process.env.INPUT_JOB_NAME = "agent";
     process.env.GITHUB_RUN_ID = "44156334376";
@@ -4166,6 +4168,8 @@ describe("sendJobConclusionSpan", () => {
       readSpy.mockRestore();
       process.env.INPUT_JOB_NAME = "agent";
       delete process.env.GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON;
+      if (savedCustomAttrs === undefined) delete process.env.GH_AW_OTLP_ATTRIBUTES;
+      else process.env.GH_AW_OTLP_ATTRIBUTES = savedCustomAttrs;
       nodeFs.rmSync(tmpDir, { recursive: true, force: true });
     }
 
@@ -4192,6 +4196,8 @@ describe("sendJobConclusionSpan", () => {
     });
     expect(adaptiveAttrs(agentAttrs)).toEqual({});
     expect(adaptiveAttrs(toMap(downstreamSpan))).toEqual({});
+    expect(conclusionSpan.attributes.filter(attr => attr.key === "gh-aw.model_routing.adaptive.role")).toHaveLength(1);
+    expect(conclusionAttrs["test.custom_label"]).toBe("kept");
     expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.selection_source");
     expect(agentAttrs).not.toHaveProperty("gh-aw.model_routing.fallback_reason");
 

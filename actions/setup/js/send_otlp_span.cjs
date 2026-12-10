@@ -32,6 +32,10 @@ const {
   OTEL_ATTR_DEPLOYMENT_ENVIRONMENT_NAME,
   OTEL_ATTR_ENGINE_ID,
   OTEL_ATTR_ERROR_TYPE,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_EXPLORE_REASON,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_REASON,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_ROLE,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_SELECTION_DIFFERS,
   OTEL_ATTR_GITHUB_RUN_ID,
   OTEL_ATTR_GEN_AI_AGENT_NAME,
   OTEL_ATTR_GEN_AI_PROVIDER_NAME,
@@ -932,6 +936,13 @@ function buildEvalTelemetry(evalResults, eventTimeMs, notEvaluated = null) {
 // Custom OTLP attributes (GH_AW_OTLP_ATTRIBUTES)
 // ---------------------------------------------------------------------------
 
+const ADAPTIVE_ROUTING_SPAN_ATTRIBUTES = new Set([
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_EXPLORE_REASON,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_REASON,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_ROLE,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_SELECTION_DIFFERS,
+]);
+
 /**
  * Parse the GH_AW_OTLP_ATTRIBUTES environment variable into a plain object.
  * The variable is a JSON-encoded `Record<string, string>` injected by the
@@ -969,10 +980,12 @@ function buildCustomOTLPAttributes() {
 
   const result = [];
   for (const [key, value] of Object.entries(customDefs)) {
-    if (typeof key !== "string" || !key || typeof value !== "string") continue;
-    if (value !== "") {
-      result.push(buildAttr(key, value));
+    if (!key || typeof value !== "string" || !value) continue;
+    if (ADAPTIVE_ROUTING_SPAN_ATTRIBUTES.has(key)) {
+      console.warn(`[otlp] Ignoring custom span attribute "${key}": reserved for adaptive routing telemetry`);
+      continue;
     }
+    result.push(buildAttr(key, value));
   }
   return result;
 }
@@ -3019,10 +3032,10 @@ async function sendJobConclusionSpan(spanName, options = {}) {
   }
   const adaptiveRoutingTelemetry = jobName === "agent" ? resolveAdaptiveRoutingTelemetry({ ghAwDir: getGhAwPath("") }) : null;
   if (adaptiveRoutingTelemetry) {
-    attributes.push(buildAttr("gh-aw.model_routing.adaptive.explore_reason", adaptiveRoutingTelemetry.explore_reason));
-    if (adaptiveRoutingTelemetry.role) attributes.push(buildAttr("gh-aw.model_routing.adaptive.role", adaptiveRoutingTelemetry.role));
-    if (adaptiveRoutingTelemetry.reason) attributes.push(buildAttr("gh-aw.model_routing.adaptive.reason", adaptiveRoutingTelemetry.reason));
-    if (typeof adaptiveRoutingTelemetry.selection_differs === "boolean") attributes.push(buildAttr("gh-aw.model_routing.adaptive.selection_differs", adaptiveRoutingTelemetry.selection_differs));
+    attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_EXPLORE_REASON, adaptiveRoutingTelemetry.explore_reason));
+    if (adaptiveRoutingTelemetry.role) attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_ROLE, adaptiveRoutingTelemetry.role));
+    if (adaptiveRoutingTelemetry.reason) attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_REASON, adaptiveRoutingTelemetry.reason));
+    if (typeof adaptiveRoutingTelemetry.selection_differs === "boolean") attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_SELECTION_DIFFERS, adaptiveRoutingTelemetry.selection_differs));
   }
 
   // Only attach token-usage attributes to jobs that actually executed model usage.
