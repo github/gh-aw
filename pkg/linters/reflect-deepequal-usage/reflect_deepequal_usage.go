@@ -61,10 +61,7 @@ func analyzeCall(pass *analysis.Pass, n ast.Node, generatedFiles filecheck.Gener
 
 	// Get the file position for skipping generated files
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "reflectdeepequalusage") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "reflectdeepequalusage") {
 		return
 	}
 

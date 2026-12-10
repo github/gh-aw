@@ -73,10 +73,7 @@ func checkAssign(pass *analysis.Pass, assign *ast.AssignStmt, generatedFiles fil
 	}
 
 	assignPos := pass.Fset.PositionFor(assign.Pos(), false)
-	if filecheck.ShouldSkipFilename(assignPos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(assignPos, noLintIndex, analyzerName) {
+	if analyzerutil.IsSuppressed(assignPos, generatedFiles, noLintIndex, analyzerName) {
 		return
 	}
 

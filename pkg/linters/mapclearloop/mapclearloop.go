@@ -48,10 +48,7 @@ func analyzeRangeStmt(pass *analysis.Pass, n ast.Node, generatedFiles filecheck.
 	}
 
 	pos := pass.Fset.PositionFor(rangeStmt.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "mapclearloop") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "mapclearloop") {
 		return
 	}
 

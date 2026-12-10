@@ -48,10 +48,7 @@ func analyzeIndexContains(pass *analysis.Pass, n ast.Node, generatedFiles filech
 		return
 	}
 	pos := pass.Fset.PositionFor(expr.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "stringsindexcontains") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "stringsindexcontains") {
 		return
 	}
 	astutil.ReportStringsMethodComparison(pass, expr, "Index", "Contains", indexContainsComparisons)

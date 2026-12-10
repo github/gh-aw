@@ -55,10 +55,7 @@ func analyzeJoinOne(pass *analysis.Pass, n ast.Node, generatedFiles filecheck.Ge
 	}
 
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "stringsjoinone") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "stringsjoinone") {
 		return
 	}
 

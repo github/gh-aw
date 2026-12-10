@@ -55,10 +55,7 @@ func analyzeGlobWalkStmt(pass *analysis.Pass, n ast.Node, generatedFiles fileche
 		return
 	}
 	position := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(position, nolintIndex, "globwalkignorederror") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, nolintIndex, "globwalkignorederror") {
 		return
 	}
 	pass.ReportRangef(call, "error return from %s.%s is discarded; malformed patterns or unreadable directories silently produce an empty result", path.Base(pkgPath), funcName)

@@ -43,10 +43,7 @@ func analyzeSprintfInt(pass *analysis.Pass, n ast.Node, generatedFiles filecheck
 		return
 	}
 	pos := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(pos.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(pos, noLintIndex, "sprintfint") {
+	if analyzerutil.IsSuppressed(pos, generatedFiles, noLintIndex, "sprintfint") {
 		return
 	}
 	sel, ok := astutil.UnwrapParenExpr(call.Fun).(*ast.SelectorExpr)

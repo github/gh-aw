@@ -91,6 +91,35 @@ test("explains how to recover when the runner simulation cannot load", async ({ 
   await expect(sim.getByRole("status", { name: "Fixed schedule peak waiting" })).toHaveText("8");
 });
 
+test("Cost management teaches context economics on secondary simulation slides", async ({ page }) => {
+  const instance = (slide: string) => page.evaluate(id => Reflect.get(window, "CracktroSim").find(`${id}/context`)?.instanceId ?? null, slide);
+  await page.goto(`/gh-aw/cracktro/#${slideId("Cost management")}`);
+  const active = page.locator(".slide.active");
+
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/#context-window-simulation$/);
+  await expect(active.getByRole("heading", { name: "Every turn re-reads the context" })).toBeVisible();
+  const ctx = active.getByRole("region", { name: "Context window simulation" });
+  const tool = ctx.getByRole("slider", { name: "Tool output per turn" });
+  await expect(ctx.getByText("Billed input is 7.4× the new tokens · the window filled once.")).toBeVisible();
+  await expect(ctx.getByLabel("Billed input billed")).toHaveText("1,272k");
+  expect(await instance("context-window-simulation")).not.toBeNull();
+  await tool.press("Home");
+  await expect(tool).toHaveValue("1");
+  await expect(ctx.getByLabel("Context sent each turn compactions")).toHaveText("0");
+
+  await tool.blur();
+  await page.keyboard.press("ArrowDown");
+  await expect(page).toHaveURL(/#model-switch-simulation$/);
+  await expect.poll(() => instance("context-window-simulation")).toBeNull();
+  const swap = active.getByRole("region", { name: "Model switch simulation" });
+  const at = swap.getByRole("slider", { name: "Switch at turn" });
+  await expect(swap.getByText("Switching late costs more than staying.")).toBeVisible();
+  await expect(swap.getByLabel("Cumulative cost switch vs stay")).toHaveText("+2%");
+  await at.fill("6");
+  await expect(swap.getByText("Switching saves 68% · a fresh handoff saves 71%.")).toBeVisible();
+});
+
 test("presents the slides listed in slides.md in bands without the removed sections", async ({ page }) => {
   test.slow();
   const errors: string[] = [];

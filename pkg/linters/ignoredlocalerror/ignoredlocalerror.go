@@ -169,10 +169,7 @@ func isBlank(expr ast.Expr) bool {
 
 func reportIfNotSkipped(pass *analysis.Pass, call *ast.CallExpr, generatedFiles filecheck.GeneratedIndex, nolintIndex nolint.DirectiveIndex) {
 	position := pass.Fset.PositionFor(call.Pos(), false)
-	if filecheck.ShouldSkipFilename(position.Filename, generatedFiles) {
-		return
-	}
-	if nolint.HasDirectiveForLinter(position, nolintIndex, "ignoredlocalerror") {
+	if analyzerutil.IsSuppressed(position, generatedFiles, nolintIndex, "ignoredlocalerror") {
 		return
 	}
 	pass.ReportRangef(call, "error return from a github.com/github/gh-aw function is discarded")

@@ -22,7 +22,7 @@ on:
       - 'go.sum'
   slash_command:
     strategy: centralized
-    name: review-specs
+    name: [review-specs, review]
     events: [pull_request_comment, pull_request_review_comment]
 if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
 engine:
