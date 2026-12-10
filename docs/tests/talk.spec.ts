@@ -1279,6 +1279,71 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
     "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L28-L42",
   ],
   [
+    "Skills in review",
+    "Skills reviewer trigger",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L30-L37",
+  ],
+  [
+    "Skills in review",
+    "Skills reviewer front matter",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L7-L13",
+  ],
+  [
+    "Skills in review",
+    "pr-triage sub-agent",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L173-L178",
+  ],
+  [
+    "Skills in review",
+    "Allowed @copilot mention",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L55-L59",
+  ],
+  [
+    "Skills in review",
+    "Pinned skills front matter",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L67-L71",
+  ],
+  [
+    "Skills in review",
+    "Triage fallback skill",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L230-L234",
+  ],
+  [
+    "Skills in review",
+    "Skill inventory and invoked events",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/specs/acs-agbom-implementation-specification.md?plain=1#L156-L158",
+  ],
+  [
+    "Skills in review",
+    "OTLP session log events",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/reference/compiler-enterprise-environment-controls.md?plain=1#L152-L156",
+  ],
+  [
+    "Skills in review",
+    "Reviewer footer and outputs",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L60-L66",
+  ],
+  [
+    "Skills in review",
+    "Skill-tagged inline comment",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L252-L255",
+  ],
+  [
+    "Skills in review",
+    "Comments ask @copilot",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L256-L258",
+  ],
+  [
+    "Skills in review",
+    "One overall review verdict",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L260-L266",
+  ],
+  [
+    "Skills in review",
+    "Sentry and Grafana exporters",
+    "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/shared/otlp.md?plain=1#L6-L13",
+  ],
+  [
     "Fuzzy schedules",
     "A real fuzzy daily schedule",
     "https://github.com/github/gh-aw/pull/83891",
