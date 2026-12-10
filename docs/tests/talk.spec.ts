@@ -1397,7 +1397,9 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Multi-device tester", "Real device matrix", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-multi-device-docs-tester.md?plain=1#L6-L13"],
   ["Personas · Probe · Patch", "Real prefix probe", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/agent-persona-explorer.md?plain=1#L82-L85"],
   ["Speech To Agent", "Real dictation brief", "https://github.com/github/gh-aw/pull/21059", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/dictation-prompt.md?plain=1#L69-L71"],
-  ["PR Sous Chef", "Real Copilot hand-off", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/pr-sous-chef.md?plain=1#L125-L131"],
+  ["PR Sous Chef", "Real open-PR scan", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L9-L16"],
+  ["PR Sous Chef", "Real Sous Chef prompt", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L197-L203"],
+  ["PR Sous Chef", "Real Copilot hand-off", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-sous-chef.md?plain=1#L125-L131"],
   ["Patch to PR", "A real create-pull-request config", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/cloclo.md?plain=1#L49-L56"],
 ];
 // The panel's source link reads "View lines <first>–<last> at commit <short SHA>"; a generated item's link reads
