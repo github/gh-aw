@@ -2737,6 +2737,8 @@ async function main() {
       // backoff sleep, and inside the active execution runtime guard.
       let attemptTerminalSafeOutputAtSoftDeadline = false;
       let attemptNativeConnectionRefusedError = false;
+      /** @type {string[]} */
+      let attemptNativeDiagnostics = [];
       /**
        * Extract diagnostic text from a native error JSON event or plain-text stderr line;
        * ignore non-error JSON transcript records (such as SDK `assistant.message` events on stderr).
@@ -2749,15 +2751,13 @@ async function main() {
         if (!trimmed) return "";
         const json = allowPlainText ? trimmed.replace(/^Response:\s*(?=\{)/, "") : trimmed;
         if (json.startsWith("{")) {
-          try {
-            const event = JSON.parse(json);
+          for (const event of iterateJsonl(json)) {
             if (event && typeof event === "object" && !Array.isArray(event)) {
               if (allowPlainText && event.message === "Gateway shutdown initiated" && event.status === "closed" && typeof event.serversTerminated === "number" && !event.type) return json;
               return ["error", "session.error", "turn.failed", "model.call_failure"].includes(event.type) ? JSON.stringify(event) : "";
             }
-          } catch {
-            return "";
           }
+          return "";
         }
         if (!allowPlainText) return "";
         const diagnostic = trimmed.replace(/^Error:\s*/i, "");
@@ -2771,6 +2771,7 @@ async function main() {
         runAttempt: async (attempt, observeStrategy, { safeOutputsByteOffset }) => {
           attemptTerminalSafeOutputAtSoftDeadline = false;
           attemptNativeConnectionRefusedError = false;
+          attemptNativeDiagnostics = [];
           const postResultWatchdog = harness.postResultWatchdog(safeOutputsByteOffset);
           // Every native invocation owns an exact UUID, even without model verification.
           // Startup failures retry fresh; only established sessions can be resumed.
@@ -2821,6 +2822,12 @@ async function main() {
             if (!copilotSDKMode && durableSession && sessionId && nativeSessionEstablished) durableSession.started(sessionId);
           };
           let nativeTerminalRateLimitError = false;
+          /** @param {string} diagnostic */
+          const observeNativeDiagnostic = diagnostic => {
+            if (softTimeoutGuard) attemptNativeDiagnostics.push(diagnostic);
+            if (NATIVE_RATE_LIMIT_ERROR_PATTERN.test(diagnostic)) nativeTerminalRateLimitError = true;
+            if (CONNECTION_REFUSED_ERROR_PATTERN.test(diagnostic)) attemptNativeConnectionRefusedError = true;
+          };
           /** @type {number | null} */
           let retryAfterMs = null;
           let pendingStderrResponse = "";
@@ -2877,18 +2884,14 @@ async function main() {
               const diagnostic = extractNativeErrorDiagnosticLine(line, { allowPlainText: false });
               if (diagnostic) {
                 observeRetryAfter(line);
-                if (NATIVE_RATE_LIMIT_ERROR_PATTERN.test(diagnostic)) nativeTerminalRateLimitError = true;
-                if (CONNECTION_REFUSED_ERROR_PATTERN.test(diagnostic)) attemptNativeConnectionRefusedError = true;
+                observeNativeDiagnostic(diagnostic);
               }
             },
             onStderrLine: line => {
               observeSessionEvent(line);
               observeStderrRetryAfter(line);
               const diagnostic = extractNativeErrorDiagnosticLine(line, { allowPlainText: true });
-              if (diagnostic) {
-                if (NATIVE_RATE_LIMIT_ERROR_PATTERN.test(diagnostic)) nativeTerminalRateLimitError = true;
-                if (CONNECTION_REFUSED_ERROR_PATTERN.test(diagnostic)) attemptNativeConnectionRefusedError = true;
-              }
+              if (diagnostic) observeNativeDiagnostic(diagnostic);
             },
             runtimeGuard: {
               shouldTerminate: () => {
@@ -2935,11 +2938,7 @@ async function main() {
           }
           const isSoftTimeoutGuard = Boolean(softTimeoutGuard && result.runtimeGuardFired && result.runtimeGuardReason === COPILOT_SOFT_TIMEOUT_REASON);
           // A soft deadline can stop a healthy attempt. Only native diagnostics can veto its terminal output.
-          const failureOutput = isSoftTimeoutGuard
-            ? [...result.stdout.split(/\r?\n/).map(line => extractNativeErrorDiagnosticLine(line, { allowPlainText: false })), ...result.stderr.split(/\r?\n/).map(line => extractNativeErrorDiagnosticLine(line, { allowPlainText: true }))]
-                .filter(Boolean)
-                .join("\n")
-            : result.output;
+          const failureOutput = isSoftTimeoutGuard ? attemptNativeDiagnostics.join("\n") : result.output;
           // Determine whether to retry.
           // Retry whenever the session was partially executed (hasOutput).
           //   - CLI mode: resume established native state by exact --session-id.
