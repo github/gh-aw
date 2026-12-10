@@ -32622,6 +32622,159 @@
       st2.textContent = b;
       sm.textContent = hrs ? `task: one file · fix: +${add} −${del} in ${files} files` : "expires after 2 days unless a PR merges";
     };
+    // one Show evidence button per node: Delight's schedule, Issue Monster, the Copilot hand-off, the cookie issue, the three template generations and the two lessons between them
+    const [evDaily, evMonster, evCopilot, evCookie, evGen1, evGen2, evRule, evInside, evGen3] = [
+      CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Real daily schedule",
+        file: ".github/workflows/delight.md",
+        first: 2,
+        lines: [
+          "on:",
+          "  schedule:",
+          "  - cron: daily",
+          "  workflow_dispatch: null",
+        ],
+        mark: [4],
+        note: "Delight runs once a day on a schedule, and can also be started by hand.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L2-L5",
+      }),
+      CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Real Issue Monster query",
+        file: ".github/workflows/issue-monster.md",
+        first: 146,
+        lines: [
+          "            // Search for open issues with \"cookie\" label and without excluded labels",
+          "            // The \"cookie\" label indicates issues that are approved work queue items from automated workflows",
+          "            const query = `is:issue is:open repo:${owner}/${repo} label:cookie -label:\"${excludeLabels.join('\" -label:\"')}\"`;",
+        ],
+        mark: [148],
+        note: "Issue Monster searches for open issues labelled cookie, the approved work queue from automated workflows.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L146-L148",
+      }),
+      CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Real Copilot hand-off",
+        file: ".github/workflows/issue-monster.md",
+        first: 546,
+        lines: [
+          "safe-outputs:",
+          "  assign-to-agent:",
+          "    name: copilot",
+          "    allowed: [copilot]",
+          "    required-labels: [cookie]",
+          "    max: 3",
+        ],
+        mark: [548, 550],
+        note: "Issue Monster may only assign Copilot, and only to cookie-labelled issues.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L546-L551",
+      }),
+      CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Real cookie safe output",
+        file: ".github/workflows/delight.md",
+        first: 25,
+        lines: [
+          "safe-outputs:",
+          "  create-issue:",
+          "    title-prefix: \"[delight] \"",
+          "    expires: 2d",
+          "    labels:",
+          "    - delight",
+          "    - cookie",
+          "    max: 1",
+        ],
+        mark: [28, 31, 32],
+        note: "At most one cookie-labelled issue per run, and it expires after two days.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L25-L32",
+      }),
+      CracktroDeck.evidence({
+        kind: "yaml",
+        title: "Real plan prefix",
+        file: ".github/workflows/plan.md",
+        first: 32,
+        lines: [
+          "safe-outputs:",
+          "  create-issue:",
+          "    expires: 2d",
+          "    title-prefix: \"[plan] \"",
+          "    labels: [plan, ai-generated, cookie]",
+        ],
+        mark: [35],
+        note: "The [plan] title prefix of generation 1 is the one the Plan Command's create-issue output applies to the planning issues it files.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/plan.md?plain=1#L32-L36",
+      }),
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real one-file task template",
+        file: ".github/workflows/delight.md",
+        first: 452,
+        lines: [
+          "#### Task 1: [Title] - Improve [Specific File]",
+          "",
+          "**File to Modify**: `[exact/path/to/single/file.ext]`",
+          "",
+          "**Current Experience**",
+          "",
+          "[Description of current state with specific line references or examples from this ONE file]",
+        ],
+        mark: [454, 456],
+        note: "Generation 2's File to Modify and Current Experience headings live on in today's per-task template.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L452-L458",
+      }),
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real one-file rule",
+        file: ".github/workflows/delight.md",
+        first: 504,
+        lines: [
+          "**CRITICAL CONSTRAINTS**:",
+          "- Each task MUST affect only ONE file",
+          "- Specify the exact file path clearly",
+          "- No tasks that require changes across multiple files",
+          "- Maximum 2 tasks per run to maintain focus",
+        ],
+        mark: [505],
+        note: "Each task must name exactly one file, with at most two tasks per run.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L504-L508",
+      }),
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real tasks inside the report",
+        file: ".github/workflows/delight.md",
+        first: 443,
+        lines: [
+          "For the **top 1-2 highest-impact improvement opportunities**, create actionable tasks that affect **ONLY ONE FILE**.",
+          "",
+          "Add an \"Actionable Tasks\" section to the report with this format:",
+          "",
+          "```markdown",
+          "### 🎯 Actionable Tasks",
+        ],
+        mark: [445, 448],
+        note: "The actionable tasks are a section of the report itself, not separate issues.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L443-L448",
+      }),
+      CracktroDeck.evidence({
+        kind: "markdown",
+        title: "Real one-issue report",
+        file: ".github/workflows/delight.md",
+        first: 510,
+        lines: [
+          "### Step 6: Create Issue",
+          "",
+          "Create one issue with the complete report and actionable tasks using the `create_issue` safe output. The configured safe output applies the `delight` and `cookie` labels.",
+        ],
+        mark: [512],
+        note: "Each run files one issue that carries the complete report and its tasks.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/delight.md?plain=1#L510-L512",
+      }),
+    ];
+    const evGen = [evGen1, evGen2, evGen3],
+      evLesson = [evRule, evInside];
+    for (const b of [evDaily, evMonster, evCopilot, evCookie]) b.style.verticalAlign = "middle";
+    const at = (b, left, top) => (Object.assign(b.style, { position: "absolute", left: `${left}px`, top: `${top}px`, zIndex: 5 }), b);
     const LEG = [
       ["m", "closed by a merged Copilot PR"],
       ["x", "closed unfixed · expired after 2 days"],
@@ -32630,9 +32783,9 @@
     const key = h(
       "div",
       { class: "dlt-key" },
-      h("div", { class: "dlt-kh" }, "1 cookie a day · Issue Monster hands it to Copilot"),
-      ...LEG.map(([st, t]) => {
-        const row = h("div", { class: "dlt-kr" }, h("span", {}, t));
+      h("div", { class: "dlt-kh" }, "1 cookie a day ", evDaily, " · Issue Monster ", evMonster, " hands it to Copilot"),
+      ...LEG.map(([st, t], i) => {
+        const row = h("div", { class: "dlt-kr" }, h("span", {}, t), [evCopilot, evCookie][i]);
         row.insertAdjacentHTML("afterbegin", `<svg viewBox="-32 -24 64 44" width="46" height="32"><g class="done">${cookie(0, 0, st)}</g></svg>`);
         return row;
       })
@@ -32679,35 +32832,6 @@
     slides.push({
       group: "process",
       under: "improvers",
-      evidence: {
-        kind: "issue",
-        title: "Real Delight safe output",
-        file: "Issue #19942 · Improve compile command help text: clarify what gets produced",
-        outcome: "Fixed by Copilot · PR #19988 merged",
-        first: 12,
-        lines: [
-          "**Design Principle**: Clarity and Precision",
-          "",
-          "The help text fails to explain:",
-          "1. What file format gets produced (.lock.yml)",
-          "2. Why the compilation step exists (GitHub Actions requires YAML)",
-          "3. That compiled files are required for workflow execution",
-          "",
-          "New users often ask: \"I edited my workflow but it's not working\" — usually because they're not aware they need to recompile.",
-        ],
-        mark: [12],
-        note: "Delight opened this issue; Copilot fixed it in a merged pull request (#19988).",
-        href: "https://github.com/github/gh-aw/issues/19942",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/delight.md",
-          first: 25,
-          lines: ["safe-outputs:", "  create-issue:", '    title-prefix: "[delight] "', "    expires: 2d", "    labels:", "    - delight", "    - cookie", "    max: 1"],
-          mark: [28, 31, 32],
-          note: "At most one cookie-labelled issue per run, and it expires after two days.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/delight.md?plain=1#L25-L32",
-        },
-      },
       notes:
         "What: Delight is a daily agent that samples a few user-facing touchpoints (docs pages, CLI help, workflow messages, validation errors) and may file at most one issue per run, labelled cookie and expiring after two days; Issue Monster hands cookie issues to Copilot. Each fortune cookie on the slide is one real issue: cracked with its slip showing = closed by a merged Copilot pull request, dashed and whole = closed without one, plain outline = still open. Measured on gh-aw, snapshot 5 December 2026. January: 4 broad plan issues; all closed, none by a pull request. March to October: 13 one-file task issues grouped under a parent while the report lived in a discussion; Copilot merged 6, and 7 expired as not planned. 20 October to 29 November: 21 discussion reports and no task issues. Since 29 November: one cookie issue holds the report and one or two one-file tasks; 4 of the 5 closed through merged Copilot pull requests, 3 to 10 hours after filing (median 7), and the one filed on 4 December is still open. After the last batch, click a gen 3 cookie to crack it.\nWhy: The issue is the agent's interface to Copilot and reviewers: small scope, context and a checklist in one place turned findings into merges. Caveats: 5 issues in 5 days is a small sample; expiry closes unfixed issues as not planned, which is not a rejection; and each task names one file, yet the merged fixes touched 2 to 5 files. Titles are shortened.\nWhen: Use it when an audit agent's findings stall; read how its issues close and reshape the template.",
       enter() {
@@ -32750,6 +32874,8 @@
         h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Sweat the small stuff · one cookie a day"), h("h2", {}, letters("Delight", "l-grad"))),
         key,
         svg,
+        evGen.map((b, i) => at(b, 512 + i * (CW + GAP), 300)),
+        evLesson.map((b, i) => at(b, 617 + i * (CW + GAP), 405)),
         stats,
         h("div", { class: "ct-src" }, "measured · gh-aw delight issues Jan–4 Dec 2026, discussions 20 Oct–29 Nov and Copilot PRs · snapshot 5 Dec 2026")
       ),
