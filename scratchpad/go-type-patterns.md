@@ -522,8 +522,9 @@ authored source at these boundaries:
 4. **Hashing the authored source**: computing deterministic hashes over the
    authored document.
 5. **Whole-document security scans, lint rules, and codemods**: tools that walk
-   or rewrite the immutable authored source generically (such as catching
-   serialized secrets anywhere or scanning authored shell blocks).
+   the authored source generically (such as catching serialized secrets anywhere
+   or scanning authored shell blocks). Codemods emit rewritten content separately
+   without mutating the input map.
 
 ### Invalid Reasons to Read a Raw Map
 
