@@ -1238,7 +1238,7 @@ Dreaming agents mine the activity between people and agents, such as review thre
 
 #### Keywords
 
-mining, optimization, prompts, skills, linters, self-improvement, meta
+mining, optimization, prompts, skills, linters, self-improvement, meta, show evidence
 
 #### Captions
 
