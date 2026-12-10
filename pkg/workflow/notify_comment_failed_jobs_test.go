@@ -20,7 +20,7 @@ func TestConclusionReportsOnlyWorkflowEvalsFailures(t *testing.T) {
 		return strings.Join(steps, "")
 	}
 	require.NotContains(t, render(), "GH_AW_REPORT_EVALS_FAILURE")
-	data.RoutingLearningMode = routingLearningObserve
+	data.AdaptiveRouting = true
 	require.Contains(t, render(), "GH_AW_REPORT_EVALS_FAILURE: ${{ needs.agent.result == 'success' }}")
 	data.Evals = nil
 	require.Contains(t, render(), `GH_AW_REPORT_EVALS_FAILURE: "false"`)

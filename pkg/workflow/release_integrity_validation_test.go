@@ -178,7 +178,7 @@ func TestDetectionReleaseChecksumPinOverrides(t *testing.T) {
 		assert.Contains(t, content, "--checksums-sha256 "+testAWFChecksumsPin)
 		assert.NotContains(t, content, "--checksums-sha256 "+testEngineChecksumsPin)
 	}
-	cloned := cloneThreatDetectionEngineConfig("copilot", &EngineConfig{
+	cloned := cloneThreatDetectionEngineConfig(nil, "copilot", &EngineConfig{
 		ID: "pi", Version: "1.2.3", ChecksumsSHA256: testEngineChecksumsPin,
 	})
 	assert.Empty(t, cloned.Version)

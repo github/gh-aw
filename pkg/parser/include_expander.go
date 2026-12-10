@@ -257,7 +257,7 @@ func ExpandIncludesForEngines(content, baseDir string, caches ...*ImportCache) (
 		if err != nil {
 			return "", nil
 		}
-		if err := validateRemovedModelRoutingCostSpeed(result.Frontmatter); err != nil {
+		if err := validateRemovedModelRoutingFields(result.Frontmatter); err != nil {
 			return "", err
 		}
 		return extractFieldJSONFromMap(result.Frontmatter, "engine", "")

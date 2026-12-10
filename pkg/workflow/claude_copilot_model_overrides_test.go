@@ -88,7 +88,7 @@ func TestClaudeCopilotThreatDetectionModelOverrides(t *testing.T) {
 		lock, _ := compileClaudeOverridesWorkflow(t, mainEngine+"safe-outputs:\n  noop:\n")
 		detection := extractJobSection(lock, "detection")
 		require.NotEmpty(t, detection)
-		assert.Contains(t, detection, "stage_threat_detection_runtime.cjs\" copilot")
+		assert.Contains(t, detection, "stage_threat_detection_runtime.cjs\" claude")
 		assert.NotContains(t, detection, "modelOverrides")
 		assert.NotContains(t, detection, claudeSettingsEnvVar)
 	})

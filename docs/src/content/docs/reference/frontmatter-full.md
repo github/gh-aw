@@ -26591,8 +26591,8 @@ import-schema:
 model: "example-value"
 
 # Set false to disable implicit main-agent routing without pinning a model, or
-# configure the main agent's router shortlist and learning. Learning does not
-# enable model routing.
+# configure the router shortlist and adaptive routing. Adaptive routing does not
+# itself enable model routing.
 # (optional)
 # Accepted formats:
 
@@ -26609,12 +26609,12 @@ model-routing:
   allowed-models: []
     # Array of strings
 
-  # Use observe to record each eligible run's model, effort, outcome and cost
-  # without changing the router's pick, or true to enable live routing learning on
-  # eligible runs. Requires a routed main agent on Copilot, Claude, Codex, or Pi.
-  # Set false to override an import or repository default without disabling routing.
+  # Set true to record outcomes and use the workflow's history to adapt model
+  # selection. Requires a routed main agent on Copilot, Claude, Codex, or Pi and AWF
+  # v0.29.24 or newer with a compatible apiProxy image. Set false to override an
+  # import or repository default without disabling model routing.
   # (optional)
-  learning: "observe"
+  adaptive: true
 
 # Graders over the unified session, including reserved operational-value
 # JavaScript. Fast built-ins run in conclusion; executable custom graders run only

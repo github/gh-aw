@@ -86,9 +86,10 @@ const timestamp = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 /**
  * The job's compiled configuration.
  * @param {Record<string, string | undefined>} env
+ * @param {"live"} [modeOverride]
  */
-function readConfig(env) {
-  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env);
+function readConfig(env, modeOverride) {
+  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env, modeOverride);
   // A level chosen at run time arrives resolved; anything else shares records across levels.
   const requestedLevel = env.GH_AW_ROUTING_LEVEL || "";
   const level = isConcreteLevel(requestedLevel) ? requestedLevel : "shared";
@@ -728,14 +729,14 @@ async function verifyTrustMain(options = {}) {
 }
 
 /**
- * @param {{github?: any, context?: any, env?: Record<string, string | undefined>, workspaceDir?: string, remoteUrl?: string, pushSignedCommitsFn?: any, execGetExecOutput?: any, sleepFn?: (delay: number) => Promise<void>}} [options]
+ * @param {{github?: any, context?: any, env?: Record<string, string | undefined>, workspaceDir?: string, remoteUrl?: string, pushSignedCommitsFn?: any, execGetExecOutput?: any, sleepFn?: (delay: number) => Promise<void>, mode?: "live"}} [options]
  *   Tests replace the API client, the remote and the signed push.
  */
 async function main(options = {}) {
   const githubClient = options.github || github;
   const ctx = options.context || context;
   const env = options.env || process.env;
-  const config = readConfig(env);
+  const config = readConfig(env, options.mode);
   const { owner, repo } = ctx.repo;
   const runId = String(ctx.runId);
   if (env.GH_AW_ROUTING_ENABLED === "false") {

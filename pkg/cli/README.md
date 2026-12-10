@@ -576,6 +576,7 @@ err := cli.AuditWorkflowRun(ctx, runID, cli.AuditOptions{
 ## Dependencies
 
 **Internal**:
+- `github.com/github/gh-aw/pkg/detector` — numerical observation and threshold detection
 - `github.com/github/gh-aw/pkg/lifecycle` — provider-independent safe-output delivery, adoption, and survival records and rules
 - `github.com/github/gh-aw/pkg/workflow` — workflow compilation and data types
 - `github.com/github/gh-aw/pkg/parser` — markdown frontmatter parsing

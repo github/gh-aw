@@ -16,7 +16,7 @@ sandbox:
     id: awf
 model: router/economy
 model-routing:
-  learning: observe
+  adaptive: true
 engine:
   id: claude
   model-provider: github

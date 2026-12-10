@@ -177,17 +177,18 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 	assert.Contains(t, strings.Join(c.buildDetectionEngineExecutionStep(data), ""), "--cooldown-days 0")
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
 	assert.NotContains(t, strings.Join(c.buildEvalsDecisionSteps(data, c.buildEvalsDecisionData(data)), ""), "--cooldown-days")
-	cloned := cloneThreatDetectionEngineConfig("copilot", &EngineConfig{ID: "pi", Cooldown: &days})
+	cloned := cloneThreatDetectionEngineConfig(nil, "copilot", &EngineConfig{ID: "pi", Cooldown: &days})
 	assert.Equal(t, &days, cloned.Cooldown, "age policy is not specific to an engine identity")
 	zero := 0
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", Cooldown: &zero}
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
 }
 
-func TestEngineCooldownInheritedByCrossEngineDetection(t *testing.T) {
+func TestEngineCooldownInheritedByLegacyCrossEngineDetection(t *testing.T) {
 	days := 7
 	data := &WorkflowData{
-		AI: "pi",
+		AI:       "pi",
+		Features: map[string]any{"gh-aw-detection": false},
 		EngineConfig: &EngineConfig{
 			ID:          "pi",
 			LLMProvider: LLMProviderGitHub,

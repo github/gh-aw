@@ -25,7 +25,7 @@ engine:
   id: copilot
   copilot-sdk: true
 model-routing:
-  learning: observe
+  adaptive: true
 timeout-minutes: 20
 
 network:

@@ -13,7 +13,7 @@ permissions:
   issues: read
 model: router/balanced
 model-routing:
-  learning: observe
+  adaptive: true
 engine:
   id: claude
   model-provider: github

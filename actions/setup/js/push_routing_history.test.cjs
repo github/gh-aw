@@ -176,17 +176,19 @@ function save(remote, number, outcome, options = {}) {
     session,
     generation = GENERATION,
     mode = "observe",
+    modeOverride,
     engine = "copilot",
     exploreAllowed,
   } = options;
   const workspaceDir = fs.mkdtempSync(path.join(root, `run-${number}-`));
   return main({
     github,
+    mode: modeOverride,
     context: { repo: { owner: "octo", repo: "demo" }, runId: 9000 + number, runNumber: number, payload: { repository: { default_branch: "main" } } },
     env: {
       GH_AW_ROUTING_WORKFLOW: "triage",
       GH_AW_ROUTING_GENERATION: generation,
-      GH_AW_ROUTING_MODE: mode,
+      ...(mode === null ? {} : { GH_AW_ROUTING_MODE: mode }),
       GH_AW_ROUTING_ENGINE: engine,
       GH_AW_ROUTING_GOAL: "cost",
       GH_AW_ROUTING_LEVEL: "",
@@ -3262,9 +3264,10 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     ).toEqual(["unexplained dropped to 1 (unexplained-run pause cleared; exploration still requires verified save coverage)"]);
   });
 
-  it("prepares and patches host AWF config, then records fixture evidence under pi/cost/shared", async () => {
+  it.each([null, "observe"])("prepares and records live evidence under pi/cost/shared with inherited mode %s", async mode => {
     const { main: prepareMain } = req("./prepare_routing_history.cjs");
     const { patchAWFRoutingSummary } = req("./patch_awf_routing_summary.cjs");
+    const modeOverride = mode === null ? undefined : "live";
     const remote = bareRemote();
     seedHistory(
       remote,
@@ -3313,7 +3316,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
     );
 
     summaryDir = fs.mkdtempSync(path.join(os.userInfo().homedir, "routing-history-summary-"));
-    const summaryFile = path.join(summaryDir, "awf-routing-learning-summary.json");
+    const summaryFile = path.join(summaryDir, "awf-adaptive-routing-summary.json");
     const awfConfigPath = path.join(root, "awf-config.json");
     const outputs = {};
     global.core.setOutput = vi.fn((k, v) => {
@@ -3341,11 +3344,12 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
 
     await prepareMain({
       github: prepGitHub,
+      mode: modeOverride,
       context: { repo: { owner: "octo", repo: "demo" }, runId: 9002, runNumber: 2, payload: { repository: { default_branch: "main" } } },
       env: {
         GH_AW_ROUTING_WORKFLOW: "triage",
         GH_AW_ROUTING_GENERATION: GENERATION,
-        GH_AW_ROUTING_MODE: "live",
+        ...(mode === null ? {} : { GH_AW_ROUTING_MODE: mode }),
         GH_AW_ROUTING_ENGINE: "pi",
         GH_AW_ROUTING_GOAL: "cost",
         GH_AW_ROUTING_LEVEL: "balanced",
@@ -3358,13 +3362,13 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
       now: () => new Date("2026-11-27T10:00:00Z"),
     });
 
-    expect(outputs.routing_learning_explore_allowed).toBe("true");
-    expect(outputs.routing_learning_summary_file).toBe(summaryFile);
+    expect(outputs.adaptive_routing_explore_allowed).toBe("true");
+    expect(outputs.adaptive_routing_summary_file).toBe(summaryFile);
 
     fs.writeFileSync(awfConfigPath, JSON.stringify({ apiProxy: { routing: { adaptiveSummaryFile: "/stale" } } }));
-    expect(patchAWFRoutingSummary(awfConfigPath, outputs.routing_learning_summary_file)).toBe(true);
+    expect(patchAWFRoutingSummary(awfConfigPath, outputs.adaptive_routing_summary_file)).toBe(true);
     const patchedSummaryPath = JSON.parse(fs.readFileSync(awfConfigPath, "utf8")).apiProxy.routing.adaptiveSummaryFile;
-    expect(patchedSummaryPath).toBe(outputs.routing_learning_summary_file);
+    expect(patchedSummaryPath).toBe(outputs.adaptive_routing_summary_file);
 
     // Read the summary back through the patched host AWF config, then collect raw firewall and
     // judge artifacts through unified_session.cjs as conclusion does on a live Pi challenger test.
@@ -3426,7 +3430,7 @@ describe("reconciliation phase boundaries and pure post-reducer annotation", () 
       routingObservation: true,
     });
 
-    await save(remote, 2, "success", { engine: "pi", mode: "live", exploreAllowed: true, session });
+    await save(remote, 2, "success", { engine: "pi", mode, modeOverride, exploreAllowed: true, session });
 
     const state = JSON.parse(remoteFile(remote, "state.json"));
     expect(state.v).toBe(3);
