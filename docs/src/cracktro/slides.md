@@ -964,7 +964,7 @@ Contributors run a debug agent on their own failures and file anonymized issues 
 
 #### Keywords
 
-IssueOps, debug, bug reports, anonymized, contributors, planning
+IssueOps, debug, bug reports, anonymized, contributors, planning, show evidence
 
 #### Captions
 
@@ -985,7 +985,7 @@ Scheduled research agents find problems such as duplicated code; the hand-off ev
 
 #### Keywords
 
-DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off
+DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off, show evidence
 
 #### Captions
 
@@ -1006,7 +1006,7 @@ A scheduled assistant picks maintenance tasks such as triage and stale pull requ
 
 #### Keywords
 
-maintenance, triage, stale, backlog, assistant, maintainer
+maintenance, triage, stale, backlog, assistant, maintainer, show evidence
 
 #### Captions
 
@@ -1027,7 +1027,7 @@ A daily benchmark agent files performance regressions, Copilot fixes them, and t
 
 #### Keywords
 
-performance, benchmarks, regressions, perf, ResearchPlanAssignOps
+performance, benchmarks, regressions, perf, ResearchPlanAssignOps, show evidence
 
 #### Captions
 
@@ -1069,7 +1069,7 @@ An expert DevOps agent read live telemetry through observability MCP servers and
 
 #### Keywords
 
-observability, telemetry, OpenTelemetry, OTel, DevOps, instrumentation
+observability, telemetry, OpenTelemetry, OTel, DevOps, instrumentation, show evidence
 
 #### Captions
 
@@ -1153,7 +1153,7 @@ A daily agent audits the CLI's console output against the shared formatters and 
 
 #### Keywords
 
-terminal, console output, CLI, styling, formatting, prettify, before and after, warnings, headings, Lip Gloss, NO_COLOR, TTY, consistency, checklist issue
+terminal, console output, CLI, styling, formatting, prettify, before and after, warnings, headings, Lip Gloss, NO_COLOR, TTY, consistency, checklist issue, show evidence
 
 #### Captions
 
@@ -1238,7 +1238,7 @@ Dreaming agents mine the activity between people and agents, such as review thre
 
 #### Keywords
 
-mining, optimization, prompts, skills, linters, self-improvement, meta
+mining, optimization, prompts, skills, linters, self-improvement, meta, show evidence
 
 #### Captions
 
@@ -1301,7 +1301,7 @@ The .NET runtime team's CI health loop: a scanner files known build errors, a fi
 
 #### Keywords
 
-.NET, dotnet, runtime, CI health, build errors, flaky
+.NET, dotnet, runtime, CI health, build errors, flaky, show evidence
 
 #### Captions
 
@@ -1427,7 +1427,7 @@ Docs auditor agents file what they find as issues; the findings handed to Copilo
 
 #### Keywords
 
-audits, issues, docs auditor, defects, reports, follow-through
+audits, issues, docs auditor, defects, reports, follow-through, show evidence
 
 #### Captions
 
@@ -2176,7 +2176,7 @@ Because every review comment cites its skill, a skills reviewer's history can be
 
 #### Keywords
 
-skills reviewer, metrics, OpenTelemetry, inventory, conflicts
+skills reviewer, metrics, OpenTelemetry, inventory, conflicts, show evidence
 
 #### Captions
 
@@ -2207,7 +2207,7 @@ A daily agentic workflow keeps instruction files readable by agents that see onl
 
 #### Keywords
 
-instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured
+instructions janitor, instruction prefix, 8,000 bytes, 7,500-byte contract, prompt truncation, instruction-prefix-end, check-instruction-prefixes, deduplication, line limits, .github/aw, Copilot CLI, daily workflow, measured, show evidence
 
 #### Captions
 
@@ -3514,7 +3514,7 @@ A scheduled chaos agent stress-tests the create-pull-request safe output: it pic
 
 #### Keywords
 
-chaos testing, fuzzing, fuzzer, create-pull-request, git bundle, patch, safe output, cache-memory, persona, octopus merge, amend, line endings, CRLF, diverged history, draft pull request, expires, close-older-pull-requests, stress test
+chaos testing, fuzzing, fuzzer, create-pull-request, git bundle, patch, safe output, cache-memory, persona, octopus merge, amend, line endings, CRLF, diverged history, draft pull request, expires, close-older-pull-requests, stress test, show evidence
 
 #### Captions
 

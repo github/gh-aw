@@ -36,6 +36,7 @@ const {
   hasRoutingStateEnvelope,
   hasValidGenerationFence,
   hasValidScopeRecords,
+  hasRetiredUnexplainedUnverified,
   routingStateReadGuidance,
 } = require("./routing_history_contract.cjs");
 const { fetchRecentWorkflowRuns, isDefaultBranchWorkflowRef, isEligibleRun, isSavedConclusion, runCreatedSecond, settledMinRunNumber, verifyPullRequestTrust, workflowRefTarget } = require("./routing_save_guard.cjs");
@@ -171,6 +172,9 @@ function readHistory(workspaceDir, workflow) {
   }
   if (!hasValidScopeRecords(parsed.scopes)) {
     throw new Error(`${ERR_VALIDATION}: ${STATE_FILE} has an invalid scope record`);
+  }
+  if (hasRetiredUnexplainedUnverified(parsed.unexplained_window)) {
+    throw new Error(`${ERR_VALIDATION}: retired unexplained_window.unverified; ${routingStateReadGuidance(parsed.v, workflow)}`);
   }
   const runs = fs.existsSync(runsPath) ? [...readJsonlFile(runsPath, { strict: true })] : [];
   return { state: raw, runs };

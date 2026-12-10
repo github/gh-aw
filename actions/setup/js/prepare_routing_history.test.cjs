@@ -359,7 +359,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       adaptive_routing_trusted: "true",
     });
     expect(outputs.adaptive_routing_summary_file).toBeTruthy();
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "clear" });
+    expect(exported).toEqual({ GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON: "clear" });
     const written = JSON.parse(fs.readFileSync(outputs.adaptive_routing_summary_file, "utf8"));
     expect(written.v).toBe(2);
     expect(written.mode).toBe("live");
@@ -1186,7 +1186,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(getWorkflowRun).not.toHaveBeenCalled();
     expect(outputs.adaptive_routing_explore_allowed).toBe("false");
     expect(outputs.adaptive_routing_explore_reason).toBe("listing_incomplete");
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "listing_incomplete" });
+    expect(exported).toEqual({ GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON: "listing_incomplete" });
     const written = JSON.parse(fs.readFileSync(outputs.adaptive_routing_summary_file, "utf8"));
     expect(written).toEqual({
       v: 2,
@@ -1204,7 +1204,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
-  it("fails closed with state_unreadable and reset guidance in 1 REST call on a non-v3 branch", async () => {
+  it("fails closed with state_unreadable and inspect/update guidance in 1 REST call on a non-v3 branch", async () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "aw3-legacy-v2-"));
     const summaryFile = path.join(tmp, "awf-adaptive-routing-summary.json");
     fs.writeFileSync(summaryFile, "stale-summary");
@@ -1223,11 +1223,10 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     expect(outputs.adaptive_routing_explore_reason).toBe("state_unreadable");
     expect(outputs.adaptive_routing_summary_file).toBeTruthy();
     expect(fs.existsSync(outputs.adaptive_routing_summary_file)).toBe(false);
-    expect(exported).toEqual({ GH_AW_ROUTING_LEARNING_MODE: "live", GH_AW_ROUTING_LEARNING_EXPLORE_REASON: "state_unreadable" });
+    expect(exported).toEqual({ GH_AW_ADAPTIVE_ROUTING_EXPLORE_REASON: "state_unreadable" });
     expect(fs.existsSync(summaryFile)).toBe(false);
-    expect(warnings).toEqual([
-      expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw. Before resetting, drain all active and queued runs using the old format"),
-    ]);
+    expect(warnings).toEqual([expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; inspect the routing history branch or update gh aw")]);
+    expect(warnings[0]).not.toContain("gh aw routing reset");
     fs.rmSync(tmp, { recursive: true, force: true });
   });
 
@@ -1465,7 +1464,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     }
   });
 
-  it("validates unexplained_window invariants and tally agreement on persisted state and resumes exploration once unexplained drops below 2", () => {
+  it("validates unexplained_window invariants and tally agreement, fails closed on retired unverified keys, and resumes exploration once unexplained drops below 2", () => {
     const valid = {
       ...emptyState("triage"),
       generation: { hash: GEN_A, since_run: 1 },
@@ -1478,7 +1477,7 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
         charged: [31],
       },
     };
-    const validWithUnverified = {
+    const retiredUnverified = {
       ...emptyState("triage"),
       generation: { hash: GEN_A, since_run: 1 },
       last_run: 55,
@@ -1492,14 +1491,15 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
       },
     };
     expect(isValidPersistedState(valid, "triage")).toBe(true);
-    expect(isValidPersistedState(validWithUnverified, "triage")).toBe(true);
-    expect(isValidPersistedState({ ...validWithUnverified, unexplained_window: undefined }, "triage")).toBe(true);
+    expect(isValidPersistedState({ ...valid, unexplained_window: undefined }, "triage")).toBe(true);
     expect(isValidPersistedState({ ...valid, unexplained: 2 }, "triage")).toBe(true);
     expect(isValidPersistedState({ ...valid, unexplained_window: { runs: "bad", charged: [] } }, "triage")).toBe(false);
     // Tally mismatch: charged has 2 runs while unexplained claims 0.
     expect(isValidPersistedState({ ...valid, unexplained: 0, unexplained_window: { runs: [10, 11], charged: [10, 11] } }, "triage")).toBe(false);
-    // Overlapping unverified and runs.
-    expect(isValidPersistedState({ ...valid, unexplained: 2, unexplained_window: { runs: [10, 11], charged: [10], unverified: [11] } }, "triage")).toBe(false);
+    // Retired unexplained_window.unverified key fails closed (non-empty, empty, or null).
+    expect(isValidPersistedState(retiredUnverified, "triage")).toBe(false);
+    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: [] } }, "triage")).toBe(false);
+    expect(isValidPersistedState({ ...valid, unexplained_window: { runs: [10, 11], charged: [10], unverified: null } }, "triage")).toBe(false);
     // Charged entry not in runs.
     expect(isValidPersistedState({ ...valid, unexplained: 1, unexplained_window: { runs: [10], charged: [11] } }, "triage")).toBe(false);
     // Exceeds 50-run window bound.
@@ -1512,35 +1512,20 @@ describe("prepare_routing_history runtime (fetchRunsForPrepare & main)", () => {
     });
     expect(resumed.explore).toMatchObject({ allowed: true, reason: "clear" });
 
-    // Legacy v3 state with `unverified` entries normalizes identically to applyRun:
-    // 1. When both charges survive inside the newest 50 runs, exploration stays paused.
-    const pausedLegacy = buildSummary({
-      state: validWithUnverified,
-      run: { workflow: "triage", run: { id: "5600", number: 56, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" },
+    // A stale top-level unexplained tally does not keep exploration paused when the window holds < 2 charges.
+    const resumedFromStaleTally = buildSummary({
+      state: { ...valid, unexplained: 2 },
+      run: { workflow: "triage", run: { id: "5201", number: 52, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" },
       level: "balanced",
     });
-    expect(pausedLegacy.explore).toMatchObject({ allowed: false, reason: "unexplained_runs" });
+    expect(resumedFromStaleTally.explore).toMatchObject({ allowed: true, reason: "clear" });
 
-    // 2. When merging `unverified` into a full 50-run window displaces the oldest charge, only 1 charge survives.
-    const displacedLegacy = {
-      ...emptyState("triage"),
-      generation: { hash: GEN_A, since_run: 1 },
-      last_run: 52,
-      reconciled_through: 52,
-      unresolved_runs: [],
-      unexplained: 2,
-      unexplained_window: {
-        runs: Array.from({ length: 50 }, (_, i) => 2 + i),
-        charged: [2],
-        unverified: [52],
-      },
-    };
-    expect(isValidPersistedState(displacedLegacy, "triage")).toBe(true);
-    const normalizedSummary = buildSummary({
-      state: displacedLegacy,
-      run: { workflow: "triage", run: { id: "5300", number: 53, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" },
-      level: "balanced",
-    });
-    expect(normalizedSummary.explore).toMatchObject({ allowed: true, reason: "clear" });
+    expect(() =>
+      buildSummary({
+        state: retiredUnverified,
+        run: { workflow: "triage", run: { id: "5600", number: 56, attempt: 1 }, at: "2026-11-27T10:10:00Z", generation: GEN_A, scope: "copilot/cost/balanced" },
+        level: "balanced",
+      })
+    ).toThrow(/retired unexplained_window\.unverified/);
   });
 });

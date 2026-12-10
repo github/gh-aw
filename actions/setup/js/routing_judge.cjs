@@ -13,7 +13,7 @@ const { iterateJsonl } = require("./jsonl_helpers.cjs");
 const { isModelRoutingRecord, validateModelIdentifier } = require("./model_attribution.cjs");
 const { resolveModelWithFallback } = require("./model_fallback.cjs");
 const { PROTECTED_MODEL_ROUTING_LOG_PATHS, readProtectedAgentRuntimeOutcome } = require("./routing_firewall_paths.cjs");
-const { RUNS_FILE, STATE_FILE, hasRoutingStateIdentity, routingHistoryBranch, routingStateReadGuidance } = require("./routing_history_contract.cjs");
+const { RUNS_FILE, STATE_FILE, hasRetiredUnexplainedUnverified, hasRoutingStateIdentity, routingHistoryBranch, routingStateReadGuidance } = require("./routing_history_contract.cjs");
 const { buildCatalogFromReflect } = require("./resolve_model_alias.cjs");
 const { hasValidTerminalOutput, routedRun, summarizeAgentOutput } = require("./routing_observation.cjs");
 const { classifyJudgeExecution, evalsChoiceQuestion, requestEvalsDecisions, writeEvalsExecutionEvidence, writeNotEvaluatedStatus } = require("./run_evals.cjs");
@@ -52,7 +52,7 @@ async function readRecentRuns() {
     const { data: stateData } = await github.rest.repos.getContent({ ...context.repo, path: STATE_FILE, ref });
     if (!("content" in stateData) || typeof stateData.content !== "string") throw new Error("Missing routing state content");
     const state = JSON.parse(Buffer.from(stateData.content, stateData.encoding === "base64" ? "base64" : "utf8").toString("utf8"));
-    if (!hasRoutingStateIdentity(state, workflow)) {
+    if (!hasRoutingStateIdentity(state, workflow) || hasRetiredUnexplainedUnverified(state.unexplained_window)) {
       core.warning(`Could not read recent routing history for the judge: ${routingStateReadGuidance(state?.v, workflow ?? "<workflow>")}`);
       return [];
     }

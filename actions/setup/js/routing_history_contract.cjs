@@ -73,10 +73,15 @@ function hasValidScopeRecords(scopes) {
   return Object.values(scopes).every(scope => isRecord(scope) && isRecord(scope.pairs) && Number.isSafeInteger(scope.seq) && scope.seq >= 0);
 }
 
+/** @param {unknown} window */
+function hasRetiredUnexplainedUnverified(window) {
+  return isRecord(window) && Object.hasOwn(window, "unverified");
+}
+
 /** @param {unknown} version @param {string} workflow */
 function routingStateReadGuidance(version, workflow) {
   if (typeof version === "number" && Number.isSafeInteger(version) && version > 0 && version !== STATE_VERSION) {
-    return `unsupported routing history version ${version} (expected v${STATE_VERSION}) for ${workflow}; run gh aw routing reset ${workflow} or update gh aw. Before resetting, drain all active and queued runs using the old format`;
+    return `unsupported routing history version ${version} (expected v${STATE_VERSION}) for ${workflow}; inspect the routing history branch or update gh aw`;
   }
   return `invalid v${STATE_VERSION} ${STATE_FILE} for ${workflow}; inspect the routing history branch or restore a known-good state`;
 }
@@ -94,5 +99,6 @@ module.exports = {
   hasRoutingStateEnvelope,
   hasValidGenerationFence,
   hasValidScopeRecords,
+  hasRetiredUnexplainedUnverified,
   routingStateReadGuidance,
 };

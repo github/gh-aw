@@ -43,7 +43,7 @@ const (
 	RoutingVerdictOtherUncounted     = "other_uncounted"
 )
 
-// routingHistoryState is state.json, version 3 (also read for legacy v2 detection). Fields keep the history's order.
+// routingHistoryState is state.json, version 3. Fields keep the history's order.
 type routingHistoryState struct {
 	V                 int                             `json:"v"`
 	Workflow          string                          `json:"workflow"`
@@ -59,11 +59,9 @@ type routingHistoryState struct {
 }
 
 // Runs tracks the newest 50 eligible first-attempt runs above reset_after_run.
-// Unverified is read only to normalize legacy v3 states and is omitted on output.
 type routingUnexplainedWindow struct {
-	Runs       []int64 `json:"runs"`
-	Charged    []int64 `json:"charged"`
-	Unverified []int64 `json:"unverified,omitempty"`
+	Runs    []int64 `json:"runs"`
+	Charged []int64 `json:"charged"`
 }
 
 type routingGeneration struct {
@@ -250,11 +248,6 @@ type RoutingHistoryListEntry struct {
 	UpdatedAt    string `json:"updated_at"`
 }
 
-type routingFileChange struct {
-	Path    string
-	Content []byte
-}
-
 // routingAPI is the GitHub access the commands need.
 type routingAPI interface {
 	// BranchHead returns the branch's head commit, or "" when the branch does not exist.
@@ -265,8 +258,8 @@ type routingAPI interface {
 	HistoryBranches(ctx context.Context) ([]string, error)
 	// LatestRunNumber returns the workflow's newest run number, or 0 without runs.
 	LatestRunNumber(ctx context.Context, workflowFile string) (int64, error)
-	// CommitFiles commits one or more files on the branch only while its head is still expectedHead.
-	CommitFiles(ctx context.Context, branch, expectedHead string, files []routingFileChange, headline string) (string, error)
+	// CommitState commits state.json on the branch only while its head is still expectedHead.
+	CommitState(ctx context.Context, branch, expectedHead string, content []byte, headline string) (string, error)
 }
 
 // NewRoutingCommand creates the routing command with its subcommands.
@@ -354,10 +347,8 @@ func newRoutingResetSubcommand() *cobra.Command {
 
 Reset reads the workflow's latest run number and, in one commit that lands only
 if no run saved in the meantime, stops every run up to it from counting, empties
-the recorded evidence and lets exploration resume. On a v3 history it keeps
-runs.jsonl; on an un-upgraded v2 history it upgrades state.json to v3 and clears
-the old v2 runs.jsonl in the same commit. It never deletes the branch and needs
-write access to the repository.`,
+the recorded evidence and lets exploration resume. It keeps runs.jsonl, never
+deletes the branch and needs write access to the repository.`,
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` routing reset pr-sous-chef
   ` + string(constants.CLIExtensionPrefix) + ` routing reset pr-sous-chef --repo owner/repo`,
 		Args: cobra.ExactArgs(1),
@@ -391,56 +382,63 @@ func readRoutingState(ctx context.Context, api routingAPI, head, workflowID stri
 	if err != nil {
 		return nil, fmt.Errorf("could not read state.json: %w", err)
 	}
+	var rawTop map[string]json.RawMessage
+	if err := json.Unmarshal(data, &rawTop); err != nil {
+		return nil, fmt.Errorf("state.json is not valid JSON: %w", err)
+	}
+	var rawV int
+	var rawWorkflow string
+	if json.Unmarshal(rawTop["v"], &rawV) != nil || rawV != routingStateVersion ||
+		json.Unmarshal(rawTop["workflow"], &rawWorkflow) != nil || rawWorkflow != workflowID {
+		return nil, fmt.Errorf("state.json is not a version %d routing history for %s; inspect the routing history branch or update gh aw", routingStateVersion, workflowID)
+	}
+	if rawWinData, ok := rawTop["unexplained_window"]; ok && !bytes.Equal(bytes.TrimSpace(rawWinData), []byte("null")) {
+		var rawWin map[string]json.RawMessage
+		if err := json.Unmarshal(rawWinData, &rawWin); err != nil {
+			return nil, fmt.Errorf("state.json contains invalid unexplained_window for %s: %w", workflowID, err)
+		}
+		if _, retired := rawWin["unverified"]; retired {
+			return nil, fmt.Errorf("state.json contains retired unexplained_window.unverified for %s; inspect the routing history branch or restore a known-good state", workflowID)
+		}
+	}
 	var state routingHistoryState
 	if err := json.Unmarshal(data, &state); err != nil {
 		return nil, fmt.Errorf("state.json is not valid JSON: %w", err)
 	}
-	if (state.V != 2 && state.V != routingStateVersion) || state.Workflow != workflowID {
-		return nil, fmt.Errorf("state.json is not a version %d routing history for %s; update gh aw", routingStateVersion, workflowID)
-	}
-	if state.V == routingStateVersion && state.UnexplainedWindow != nil {
-		state.UnexplainedWindow, state.Unexplained = normalizeRoutingUnexplainedWindow(state.UnexplainedWindow, state.ResetAfterRun)
+	state.V = rawV
+	state.Workflow = rawWorkflow
+	if window := state.UnexplainedWindow; window != nil {
+		if !validRoutingUnexplainedWindow(window, state.ResetAfterRun) {
+			return nil, fmt.Errorf("state.json contains invalid unexplained_window for %s; inspect the routing history branch or restore a known-good state", workflowID)
+		}
+		state.Unexplained = int64(len(window.Charged))
 	}
 	return &state, nil
 }
 
-// normalizeRoutingUnexplainedWindow mirrors routing_history.cjs normalizeUnexplainedWindow:
-// merges any legacy unverified entries into runs and charged, keeps the newest 50 distinct
-// positive runs strictly above resetAfterRun, and derives unexplained from surviving charges.
-func normalizeRoutingUnexplainedWindow(win *routingUnexplainedWindow, resetAfterRun int64) (*routingUnexplainedWindow, int64) {
-	runSet := make(map[int64]struct{}, len(win.Runs)+len(win.Unverified))
-	for _, n := range win.Runs {
-		if n > 0 && n > resetAfterRun {
-			runSet[n] = struct{}{}
+func validRoutingUnexplainedWindow(window *routingUnexplainedWindow, resetAfterRun int64) bool {
+	validRunNumbers := func(numbers []int64) bool {
+		if numbers == nil || len(numbers) > routingUnexplainedWindowSize {
+			return false
+		}
+		prev := max(0, resetAfterRun)
+		for _, number := range numbers {
+			if number <= prev || number > 1<<53-1 {
+				return false
+			}
+			prev = number
+		}
+		return true
+	}
+	if !validRunNumbers(window.Runs) || !validRunNumbers(window.Charged) {
+		return false
+	}
+	for _, number := range window.Charged {
+		if _, found := slices.BinarySearch(window.Runs, number); !found {
+			return false
 		}
 	}
-	chargedSet := make(map[int64]struct{}, len(win.Charged)+len(win.Unverified))
-	for _, n := range win.Charged {
-		if _, ok := runSet[n]; ok {
-			chargedSet[n] = struct{}{}
-		}
-	}
-	for _, n := range win.Unverified {
-		if n > 0 && n > resetAfterRun {
-			runSet[n] = struct{}{}
-			chargedSet[n] = struct{}{}
-		}
-	}
-	runs := append(make([]int64, 0, len(runSet)), slices.Sorted(maps.Keys(runSet))...)
-	if len(runs) > routingUnexplainedWindowSize {
-		runs = runs[len(runs)-routingUnexplainedWindowSize:]
-	}
-	kept := make(map[int64]struct{}, len(runs))
-	for _, n := range runs {
-		kept[n] = struct{}{}
-	}
-	charged := make([]int64, 0, len(chargedSet))
-	for _, n := range slices.Sorted(maps.Keys(chargedSet)) {
-		if _, ok := kept[n]; ok {
-			charged = append(charged, n)
-		}
-	}
-	return &routingUnexplainedWindow{Runs: runs, Charged: charged}, int64(len(charged))
+	return true
 }
 
 func readRoutingRuns(ctx context.Context, api routingAPI, head string) ([]RoutingRunLine, error) {
@@ -681,24 +679,6 @@ func buildRoutingWindow(state *routingHistoryState, lines []RoutingRunLine, genS
 
 // buildRoutingStatus turns the history into the status view, pairs by most runs first.
 func buildRoutingStatus(workflowID, branch, head string, state *routingHistoryState, lines []RoutingRunLine, since *time.Time) (RoutingStatus, error) {
-	if state.V == 2 {
-		return RoutingStatus{
-			StateVersion:  2,
-			Workflow:      workflowID,
-			Branch:        branch,
-			Head:          head,
-			Generation:    state.Generation,
-			LastRun:       state.LastRun,
-			ResetAfterRun: state.ResetAfterRun,
-			Updated:       state.Updated,
-			Note: fmt.Sprintf(
-				"This history branch still uses legacy format v2. Live exploration is skipped and post-run saves fail until you drain all active and queued v2 runs and run gh aw routing reset %s to upgrade it to v3.",
-				workflowID,
-			),
-			Scopes: []RoutingScopeStatus{},
-			Recent: RoutingRecentRuns{NotCounted: map[string]int{}},
-		}, nil
-	}
 	noTurnSkips, noTurnCapacities, recent := summarizeRoutingRunLines(lines)
 	genStart := findCurrentGenerationStart(state.Generation, lines)
 	window, err := buildRoutingWindow(state, lines, genStart, since)
@@ -811,12 +791,9 @@ func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, ou
 	if err != nil {
 		return err
 	}
-	var lines []RoutingRunLine
-	if state.V != 2 {
-		lines, err = readRoutingRuns(ctx, api, head)
-		if err != nil {
-			return err
-		}
+	lines, err := readRoutingRuns(ctx, api, head)
+	if err != nil {
+		return err
 	}
 	status, err := buildRoutingStatus(workflowID, branch, head, state, lines, opts.Since)
 	if err != nil {
@@ -859,16 +836,6 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 		text.WriteByte('\n')
 	}
 	line(console.FormatInfoMessage(fmt.Sprintf("Routing history for %s (%s)", status.Workflow, status.Branch)))
-	if status.StateVersion == 2 {
-		line("  Format:      v2 (un-upgraded)")
-		if status.Updated != nil {
-			line("  Updated:     ", status.Updated.At)
-		}
-		line("  Last run:    ", strconv.FormatInt(status.LastRun, 10))
-		line(console.FormatInfoMessage(status.Note))
-		_, err := io.WriteString(w, text.String())
-		return err
-	}
 	if status.Updated != nil {
 		line("  Updated:     ", status.Updated.At)
 	}
@@ -1048,14 +1015,12 @@ func runRoutingList(ctx context.Context, api routingAPI, out io.Writer, jsonOutp
 			Workflow:     workflowID,
 			Branch:       branch,
 			StateVersion: state.V,
+			Scopes:       len(state.Scopes),
 			LastRun:      state.LastRun,
+			Unexplained:  state.Unexplained,
 		}
-		if state.V == routingStateVersion {
-			entry.Scopes = len(state.Scopes)
-			entry.Unexplained = state.Unexplained
-			for _, scope := range state.Scopes {
-				entry.Pairs += len(scope.Pairs)
-			}
+		for _, scope := range state.Scopes {
+			entry.Pairs += len(scope.Pairs)
 		}
 		if state.Updated != nil {
 			entry.UpdatedAt = state.Updated.At
@@ -1076,13 +1041,9 @@ func runRoutingList(ctx context.Context, api routingAPI, out io.Writer, jsonOutp
 	}
 	rows := make([][]string, 0, len(entries))
 	for _, entry := range entries {
-		format := fmt.Sprintf("v%d", entry.StateVersion)
-		if entry.StateVersion == 2 {
-			format = "v2 (un-upgraded)"
-		}
 		rows = append(rows, []string{
 			entry.Workflow,
-			format,
+			fmt.Sprintf("v%d", entry.StateVersion),
 			strconv.Itoa(entry.Scopes),
 			strconv.Itoa(entry.Pairs),
 			strconv.FormatInt(entry.LastRun, 10),
@@ -1126,25 +1087,6 @@ func resetRoutingState(state routingHistoryState, latestRun int64, at string) ro
 	return state
 }
 
-// upgradeAndResetV2RoutingState replaces an un-upgraded v2 history with a clean v3 state
-// fenced at max(state.ResetAfterRun, latestRun) and ready for upgraded runs.
-func upgradeAndResetV2RoutingState(state routingHistoryState, latestRun int64, at string) routingHistoryState {
-	fence := max(state.ResetAfterRun, latestRun)
-	unresolved := []int64{}
-	return routingHistoryState{
-		V:                 routingStateVersion,
-		Workflow:          state.Workflow,
-		Generation:        nil,
-		ResetAfterRun:     fence,
-		LastRun:           0,
-		ReconciledThrough: &fence,
-		UnresolvedRuns:    &unresolved,
-		Unexplained:       0,
-		Scopes:            map[string]*routingHistoryScope{},
-		Updated:           &routingUpdated{Run: nil, At: at},
-	}
-}
-
 func encodeRoutingState(state routingHistoryState) ([]byte, error) {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
@@ -1176,29 +1118,11 @@ func runRoutingReset(ctx context.Context, api routingAPI, workflowID string, now
 		return err
 	}
 	at := now.Format(time.RFC3339)
-	if state.V == 2 {
-		upgraded := upgradeAndResetV2RoutingState(*state, latest, at)
-		content, err := encodeRoutingState(upgraded)
-		if err != nil {
-			return err
-		}
-		files := []routingFileChange{
-			{Path: "state.json", Content: content},
-			{Path: "runs.jsonl", Content: nil},
-		}
-		commit, err := api.CommitFiles(ctx, branch, head, files, fmt.Sprintf("Reset the routing history to v%d after run %d", routingStateVersion, upgraded.ResetAfterRun))
-		if err != nil {
-			return fmt.Errorf("could not reset %s: %w", branch, err)
-		}
-		fmt.Fprintln(os.Stderr, console.FormatSuccessMessage(fmt.Sprintf(
-			"Reset the routing history for %s and upgraded it from v2 to v%d: runs up to %d no longer count, runs.jsonl was cleared, and exploration can resume (commit %s).", workflowID, routingStateVersion, upgraded.ResetAfterRun, commit)))
-		return nil
-	}
 	content, err := encodeRoutingState(resetRoutingState(*state, latest, at))
 	if err != nil {
 		return err
 	}
-	commit, err := api.CommitFiles(ctx, branch, head, []routingFileChange{{Path: "state.json", Content: content}}, fmt.Sprintf("Reset the routing history after run %d", latest))
+	commit, err := api.CommitState(ctx, branch, head, content, fmt.Sprintf("Reset the routing history after run %d", latest))
 	if err != nil {
 		return fmt.Errorf("could not reset %s: %w", branch, err)
 	}
@@ -1277,22 +1201,18 @@ const routingCommitMutation = `mutation($input: CreateCommitOnBranchInput!) {
   createCommitOnBranch(input: $input) { commit { oid } }
 }`
 
-func (g *ghRoutingAPI) CommitFiles(ctx context.Context, branch, expectedHead string, files []routingFileChange, headline string) (string, error) {
+func (g *ghRoutingAPI) CommitState(ctx context.Context, branch, expectedHead string, content []byte, headline string) (string, error) {
 	ownerRepo, host := repoutil.NormalizeRepoForAPI(g.repo)
-	additions := make([]map[string]string, 0, len(files))
-	for _, f := range files {
-		additions = append(additions, map[string]string{
-			"path":     f.Path,
-			"contents": base64.StdEncoding.EncodeToString(f.Content),
-		})
-	}
 	request, err := json.Marshal(map[string]any{
 		"query": routingCommitMutation,
 		"variables": map[string]any{"input": map[string]any{
 			"branch":          map[string]string{"repositoryNameWithOwner": ownerRepo, "branchName": branch},
 			"message":         map[string]string{"headline": headline},
 			"expectedHeadOid": expectedHead,
-			"fileChanges":     map[string]any{"additions": additions},
+			"fileChanges": map[string]any{"additions": []map[string]string{{
+				"path":     "state.json",
+				"contents": base64.StdEncoding.EncodeToString(content),
+			}}},
 		}},
 	})
 	if err != nil {

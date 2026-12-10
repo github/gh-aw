@@ -960,37 +960,6 @@ describe("verified reconciliation coverage", () => {
     expect(olderWriter.state.unexplained).toBe(0);
     expect(olderWriter.state.reconciled_through).toBe(99);
   });
-
-  it("strips legacy first_write_run, unresolved_run_ids, and unresolved_lookup_cursor on write", () => {
-    const state = {
-      ...emptyState("triage"),
-      generation: { hash: GEN1, since_run: 1 },
-      last_run: 100,
-      first_write_run: 12,
-      reconciled_through: 100,
-      unresolved_runs: [50, 51],
-      unresolved_run_ids: { "50": "9050", "51": "9051" },
-      unresolved_lookup_cursor: 50,
-    };
-    const step1 = applyRun(
-      state,
-      [],
-      makeRun(101, {
-        reconciliation: { verified: true, unresolved: [], resolved: [] },
-      })
-    );
-    expect(step1.state.reconciled_through).toBe(101);
-    expect(step1.state.unresolved_runs).toEqual([50, 51]);
-    expect(step1.state).not.toHaveProperty("first_write_run");
-    expect(step1.state).not.toHaveProperty("unresolved_run_ids");
-    expect(step1.state).not.toHaveProperty("unresolved_lookup_cursor");
-
-    // Also stripped on unverified writes and before_reset writes.
-    const unverified = applyRun(state, [], makeRun(102, { reconciliation: { verified: false } }));
-    expect(unverified.state).not.toHaveProperty("first_write_run");
-    expect(unverified.state).not.toHaveProperty("unresolved_run_ids");
-    expect(unverified.state).not.toHaveProperty("unresolved_lookup_cursor");
-  });
 });
 
 describe("routing judge quality answer", () => {
@@ -1202,7 +1171,7 @@ describe("50-run sliding unexplained-run window", () => {
     expect(res.state.scopes[SCOPE].pairs[PAIR].history.length).toBe(49);
   });
 
-  it("tracks all eligible runs uniformly across edits and pull_request_target, normalizes legacy unverified entries, and ignores late reconciliation older than the newest 50", () => {
+  it("tracks all eligible runs uniformly across edits and pull_request_target, fails closed on retired unverified keys, and ignores late reconciliation older than the newest 50", () => {
     let state = emptyState("triage");
     let runs = [];
     // Seed 2 charges (#40, #41) -> paused, then recover across a prompt edit at #50 and clean reconciled runs.
@@ -1271,9 +1240,8 @@ describe("50-run sliding unexplained-run window", () => {
       charged: [140],
     });
 
-    // Existing v3 state with legacy `unverified` entries normalizes by merging into runs and charged,
-    // trimming to newest 50 above reset_after_run, and omitting `unverified` on save.
-    const legacyV3 = {
+    // Persisted unexplained_window carrying the retired `unverified` key fails closed instead of silently dropping charges.
+    const retiredUnverified = {
       ...emptyState("triage"),
       generation: { hash: GEN1, since_run: 1 },
       reset_after_run: 1,
@@ -1287,14 +1255,7 @@ describe("50-run sliding unexplained-run window", () => {
         unverified: [52],
       },
     };
-    const normalized = applyRun(legacyV3, [], makeRun(53));
-    // Merging unverified #52 with [2..51] and adding #53 leaves [4..53]; #2 is displaced, #52 survives.
-    expect(normalized.state.unexplained_window).toEqual({
-      runs: Array.from({ length: 50 }, (_, i) => 4 + i),
-      charged: [52],
-    });
-    expect(normalized.state.unexplained_window).not.toHaveProperty("unverified");
-    expect(normalized.state.unexplained).toBe(1);
+    expect(() => applyRun(retiredUnverified, [], makeRun(53))).toThrow(/retired unexplained_window\.unverified/);
   });
 
   it("starts a fresh window on upgrade without discarding learned history or verified save coverage", () => {
