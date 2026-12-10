@@ -63,8 +63,37 @@ def token (x : Option Float) : Option Nat :=
   (nonnegative x).bind fun n =>
     if decide (n <= maxSafe) && (n.floor == n) then some n.toUInt64.toNat else none
 
+/-- Round a nonnegative rational to binary64, once, with ties to even.
+Lean's general Nat/decimal Float conversion first truncates to 64 mantissa bits,
+which loses sticky bits for large exact input totals. -/
+def rationalFloat (numerator denominator : Nat) (negative : Bool := false) : Float :=
+  let infinity := 2047 * 2 ^ 52
+  let bits := if numerator == 0 then 0 else Id.run do
+    let estimate : Int := (Int.ofNat numerator.log2) - (Int.ofNat denominator.log2)
+    let below := if estimate >= 0 then numerator < denominator * 2 ^ estimate.toNat
+      else numerator * 2 ^ estimate.natAbs < denominator
+    let power := if below then estimate - 1 else estimate
+    if power < -1075 then return 0
+    if power > 1023 then return infinity
+    let quantum := max (power - 52) (-1074)
+    let n := if quantum < 0 then numerator * 2 ^ quantum.natAbs else numerator
+    let d := if quantum < 0 then denominator else denominator * 2 ^ quantum.toNat
+    let quotient := n / d
+    let remainder := n % d
+    let up := 2 * remainder > d || (2 * remainder == d && quotient % 2 == 1)
+    let rounded := quotient + if up then 1 else 0
+    if power < -1022 then return rounded
+    let carry := rounded >= 2 ^ 53
+    let exponent := if carry then power + 1 else power
+    let significand := if carry then rounded / 2 else rounded
+    if exponent > 1023 then return infinity
+    return (exponent + 1023).toNat * 2 ^ 52 + (significand - 2 ^ 52)
+  Float.ofBits (UInt64.ofNat (bits + if negative then 2 ^ 63 else 0))
+
+def natFloat (n : Nat) : Float := rationalFloat n 1
+
 def floatToken (x : Option Float) : Option Float :=
-  (token x).map Nat.toFloat
+  (token x).map natFloat
 
 def addNat (a b : Option Nat) : Option Nat := do
   return (← a) + (← b)
@@ -182,10 +211,10 @@ theorem totals_equivalent (xs : List Usage) :
     simp only [separateTotals, ← h₁, ← h₂, ← h₃, ← h₄, ← h₅]
 
 def rate (numerator denominator : Nat) : Option Float :=
-  finite (if denominator == 0 then 1 else numerator.toFloat / denominator.toFloat)
+  finite (if denominator == 0 then 1 else natFloat numerator / natFloat denominator)
 
 def stepValue (requests : Nat) : Option Float :=
-  if requests == 0 then none else finite requests.toFloat
+  if requests == 0 then none else finite (natFloat requests)
 
 def durationValue (usage : List Usage) (sum : Option Float)
     (fallback : List (Option Float)) : Option Float :=
@@ -195,7 +224,7 @@ def durationValue (usage : List Usage) (sum : Option Float)
 
 def workingSetValue (a : Totals) : Option Float := do
   let sum ← a.inputExact
-  if a.peak > 0 then finite (sum.toFloat / a.peak) else none
+  if a.peak > 0 then finite (natFloat sum / a.peak) else none
 
 def contextValue (usage : List Usage) (a : Totals) : Option Float := do
   let head ← usage.head?
@@ -217,34 +246,34 @@ theorem toolSuccessRate_equivalent (e : Evidence) :
   simp [toolSuccessRateSpec, toolSuccessRateImpl, countFold_eq]
 
 def toolFailureCountSpec (e : Evidence) : Option Float :=
-  finite (e.tools.filter failed).length.toFloat
+  finite (natFloat (e.tools.filter failed).length)
 def toolFailureCountImpl (e : Evidence) : Option Float :=
-  finite (countFold failed e.tools).toFloat
+  finite (natFloat (countFold failed e.tools))
 
 theorem toolFailureCount_equivalent (e : Evidence) :
     toolFailureCountSpec e = toolFailureCountImpl e := by
   simp [toolFailureCountSpec, toolFailureCountImpl, countFold_eq]
 
 def retriesSpec (e : Evidence) : Option Float :=
-  finite (e.retries.filter id).length.toFloat
+  finite (natFloat (e.retries.filter id).length)
 def retriesImpl (e : Evidence) : Option Float :=
-  finite (countFold id e.retries).toFloat
+  finite (natFloat (countFold id e.retries))
 
 theorem retries_equivalent (e : Evidence) : retriesSpec e = retriesImpl e := by
   simp [retriesSpec, retriesImpl, countFold_eq]
 
 def loopsSpec (e : Evidence) : Option Float :=
-  finite (loopPairs (e.tools.map Tool.key)).toFloat
+  finite (natFloat (loopPairs (e.tools.map Tool.key)))
 def loopsImpl (e : Evidence) : Option Float :=
-  finite (loopCursor none (e.tools.map Tool.key)).toFloat
+  finite (natFloat (loopCursor none (e.tools.map Tool.key)))
 
 theorem loops_equivalent (e : Evidence) : loopsSpec e = loopsImpl e := by
   unfold loopsSpec loopsImpl
   cases h : e.tools.map Tool.key with
   | nil => rfl
   | cons key rest =>
-    change finite (loopPairs (key :: rest)).toFloat =
-      finite (0 + loopCursor (some key) rest).toFloat
+    change finite (natFloat (loopPairs (key :: rest))) =
+      finite (natFloat (0 + loopCursor (some key) rest))
     rw [Nat.zero_add, loopCursor_cons]
 
 def trajectoryEfficiencySpec (e : Evidence) : Option Float :=
@@ -293,9 +322,9 @@ theorem contextGrowth_equivalent (e : Evidence) :
   simp only [contextGrowthSpec, contextGrowthImpl, totals_equivalent]
 
 def artifactProductionSpec (e : Evidence) : Option Float :=
-  finite (e.artifacts.filter id).length.toFloat
+  finite (natFloat (e.artifacts.filter id).length)
 def artifactProductionImpl (e : Evidence) : Option Float :=
-  finite (countFold id e.artifacts).toFloat
+  finite (natFloat (countFold id e.artifacts))
 
 theorem artifactProduction_equivalent (e : Evidence) :
     artifactProductionSpec e = artifactProductionImpl e := by
@@ -370,7 +399,8 @@ def optionalField (j : Json) (name : String) (default : Json := Json.null) :
 def number (j : Json) : Except String (Option Float) :=
   match j with
   | .null => pure none
-  | .num n => pure (some n.toFloat)
+  | .num n => pure (some (rationalFloat n.mantissa.natAbs (10 ^ n.exponent)
+      (decide (n.mantissa < 0))))
   | _ => throw "expected a number or null"
 
 def listField (j : Json) (name : String) : Except String (List Json) := do
@@ -396,6 +426,7 @@ def decodeEvidence (j : Json) : Except String Evidence := do
 exact binary64 value as a decimal instead, including subnormal durations. -/
 def exactFloatJson (value : Float) : Json :=
   let bits := value.toBits.toNat
+  if bits % 2 ^ 63 == 0 then Json.num 0 else
   let exponent := bits / 2 ^ 52 % 2048
   let fraction := bits % 2 ^ 52
   let significand := if exponent == 0 then fraction else fraction + 2 ^ 52
