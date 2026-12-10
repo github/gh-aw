@@ -3,7 +3,7 @@ private: true
 emoji: "🔢"
 description: Monitors and updates agentic CLI tools (Claude Code, GitHub Copilot CLI, OpenAI Codex, GitHub MCP Server, Playwright CLI, MCP Gateway, Pi) and Docker images (actionlint, syft, grype, grant, zizmor, poutine, runner-guard, yamllint) for new versions
 on:
-  schedule: daily
+  schedule: weekly
   workflow_dispatch:
 max-daily-ai-credits: 10000
 permissions:
