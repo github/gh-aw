@@ -1,16 +1,17 @@
 ---
 name: developer-internals
-description: "Internal gh-aw architecture: validation, pure session graders, safe output messages, schema validation, YAML compatibility, and MCP logs guardrail."
+description: "Internal gh-aw architecture: typed settings, validation, pure session graders, safe output messages, schema validation, YAML compatibility, and MCP logs guardrail."
 ---
 
 
 # gh-aw Internal Architecture
 
-Use this reference when working on the gh-aw compiler internals, validation system, session graders, safe output processing, or MCP server features.
+Use this reference when working on the gh-aw compiler internals, typed settings decoding, validation system, session graders, safe output processing, or MCP server features.
 
 ## Table of Contents
 
 - [Validation Architecture](#validation-architecture)
+- [Typed Settings Boundary](#typed-settings-boundary)
 - [Session Graders](#session-graders)
 - [Safe Output Messages](#safe-output-messages)
 - [Schema Validation](#schema-validation)
@@ -180,7 +181,8 @@ func (c *Compiler) validateGitHubActionsSchema(yamlContent string) error {
 
 #### Progressive Validation
 
-Used for applying multiple validation checks in sequence:
+Used for applying multiple validation checks in sequence (legacy example; new
+validators take decoded typed settings instead of a raw `frontmatter` map):
 
 ```go
 func (c *Compiler) validateStrictMode(frontmatter map[string]any, networkPermissions *NetworkPermissions) error {
@@ -200,11 +202,54 @@ func (c *Compiler) validateStrictMode(frontmatter map[string]any, networkPermiss
 }
 ```
 
+For typed frontmatter settings, decode each section once into typed values in
+its owning decoder, return errors on undecodable shapes, and never read or
+patch a raw frontmatter map in compiler logic; see
+[Typed Settings Boundary](#typed-settings-boundary).
+
 For session graders, load
 [operational-value-designer](../operational-value-designer/SKILL.md) before
 editing compiler, runtime, replay, schema, artifact, or consumer contracts.
 
 <!-- instruction-prefix-end -->
+
+
+## Typed Settings Boundary
+
+Each frontmatter settings section has one decoder and one typed definition.
+Decoders normalize shorthand forms into that typed shape and return errors for
+undecodable shapes; callers never hide errors or fall back to raw maps.
+Compiler logic reads typed values only, never reads or patches a raw
+frontmatter map, and new features never add flattened fields to shared workflow
+data or import-resolver hubs.
+
+### Typed maps vs. redundant untyped copies
+
+Typed maps (`map[string]string` or `map[string]MyConfig`) are valid for
+open-ended user keys such as environment variables, custom metadata, or named
+experiments. Reading or patching an untyped `map[string]any` copy of the whole
+frontmatter alongside typed structs is forbidden.
+
+### Valid read-only raw-map uses (at the edges only)
+
+- **Before decoding**: reading YAML, normalizing shorthand forms, JSON schema
+  validation, and discovering imports.
+- **Inside a decoder**: parsing the decoder's own section only.
+- **Verbatim pass-through**: copying GitHub Actions blocks without interpreting
+  them (custom steps, jobs, services, and the authored trigger block).
+- **Source hashing**: hashing the immutable authored source.
+- **Whole-document scans and rewrites**: security scans, lint rules, and
+  codemods over the immutable authored source.
+
+### Invalid reasons to read a raw map
+
+- "The typed value might be missing": fix the decoder or propagate its error.
+- "This field is not typed yet": add the typed field in the section's owner.
+- "It can be a string or an object": normalize both forms in the decoder.
+- "Pass data along by patching the raw map": pass typed values downstream.
+
+See `scratchpad/go-type-patterns.md` for a Go decoder example normalizing a
+shorthand form into one typed struct.
 
 
 ## Session Graders
