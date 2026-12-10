@@ -31343,6 +31343,7 @@
     let g = `<defs>
       <linearGradient id="exrGrad"><stop offset="0" stop-color="#1f6feb"/><stop offset="1" stop-color="#79c0ff"/></linearGradient></defs>`;
     g += `<rect class="fm-lane" x="0" y="0" width="${VW}" height="60"/>`;
+    const EXR_BOX = [[50, 108], [680, 112], [1410, 108]];
     [
       [0, 440, "CACHE"],
       [440, 1360, "PATTERN SPACE"],
@@ -31351,11 +31352,81 @@
       g += `<text class="fm-lane-t mra-lane on" x="${(x0 + x1) / 2}" y="40">${t}</text>`;
       if (x0) g += `<line class="fm-div" x1="${x0}" y1="0" x2="${x0}" y2="${VH}"/>`;
     });
-    g += `<rect class="exr-card" x="16" y="78" width="408" height="${VH - 88}" rx="16"/><text class="exr-card-t" x="36" y="116">▣ sergo-strategies.jsonl</text><g class="exr-log" id="exrLog"></g>`;
-    g += `<rect class="exr-card" x="1376" y="78" width="408" height="${VH - 88}" rx="16"/><text class="exr-card-t" x="1396" y="116">▣ pkg/linters</text><text class="exr-n" id="exrN" x="1764" y="117">0</text><g class="exr-lint-l" id="exrLint"></g>`;
+    g += `<rect class="exr-card" x="16" y="78" width="408" height="${VH - 88}" rx="16"/><text class="exr-card-t" x="80" y="116">sergo-strategies.jsonl</text><g class="exr-log" id="exrLog"></g>`;
+    g += `<rect class="exr-card" x="1376" y="78" width="408" height="${VH - 88}" rx="16"/><text class="exr-card-t" x="1440" y="116">pkg/linters</text><text class="exr-n" id="exrN" x="1764" y="117">0</text><g class="exr-lint-l" id="exrLint"></g>`;
     g += `<g id="exrBeams"></g>`;
-    g += `${aw.agent({ id: "nSergo", x: 500, y: 112, w: 150, label: "Sergo", cls: "on" })}`;
-    g += `<text class="exr-leg" x="700" y="120"><tspan fill="#c297ff">◆ reuse 50%</tspan><tspan dx="28" fill="#3fb950">◆ explore 50%</tspan><tspan dx="28" fill="#79c0ff">◆ pattern</tspan></text>`;
+    // each lane's node: a half-size output box beside its heading, with the real workflow lines behind it
+    const laneBox = ([x, y], icon, { evidence }) => `<g transform="translate(${x} ${y}) scale(.5) translate(${-x} ${-y})">${aw.box({ x, y, icon, cls: "on", evidence })}</g>`;
+    g += laneBox(EXR_BOX[0], "file", {
+      evidence: {
+        kind: "markdown",
+        title: "Real Sergo strategy log",
+        file: ".github/workflows/sergo.md",
+        first: 137,
+        lines: [
+          "8) Track success and update cache.",
+          "- Compute success score (0-10) using findings quality, coverage, and task quality.",
+          "- Append run summary to `sergo-strategies.jsonl`.",
+          "- Update aggregate stats in `sergo-stats.json`.",
+        ],
+        mark: [138, 139],
+        note: "Every run scores itself and appends its strategy to sergo-strategies.jsonl, the cache the next run reads.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L137-L140",
+      },
+    });
+    g += laneBox(EXR_BOX[1], "repo", {
+      evidence: {
+        kind: "markdown",
+        title: "Real Sergo analysis step",
+        file: ".github/workflows/sergo.md",
+        first: 121,
+        lines: [
+          "5) Execute analysis and collect evidence.",
+          "- Use Serena tools systematically and cross-validate findings.",
+          "- Gather repository context: Go file count, package structure, dependency snapshot, largest files.",
+          "- For each finding capture: issue type, location, evidence, impact, and recommendation.",
+        ],
+        mark: [122, 124],
+        note: "Sergo searches the repository's Go code with Serena tools and records each finding with its location and evidence.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L121-L124",
+      },
+    });
+    g += laneBox(EXR_BOX[2], "pr", {
+      evidence: {
+        kind: "yaml",
+        title: "Real Sergo fix PRs",
+        file: ".github/workflows/sergo.md",
+        first: 28,
+        lines: ["safe-outputs:", "  create-pull-request:", "    exclude-lock-yml: true", "    expires: 7d", "    labels:", "    - sergo", "    - cookie", "    max: 3"],
+        mark: [29, 33],
+        note: "Findings land as up to three sergo-labelled pull requests a day, through the create-pull-request safe output.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L28-L35",
+      },
+    });
+    g += `${aw.agent({
+      id: "nSergo",
+      x: 500,
+      y: 112,
+      w: 150,
+      label: "Sergo",
+      cls: "on",
+      evidence: {
+        kind: "markdown",
+        title: "Real strategy split",
+        file: ".github/workflows/sergo.md",
+        first: 111,
+        lines: [
+          "3) Select strategy using a strict 50/50 split.",
+          "- 50% cached reuse: prefer proven strategies with high success and stale recency.",
+          "- 50% new exploration: use underused Serena tools, novel combinations, or new target areas.",
+          "- Document strategy name, tools, targets, success criteria, and rationale.",
+        ],
+        mark: [111, 112, 113],
+        note: "Sergo splits each run evenly between reusing proven cached strategies and exploring new ones.",
+        href: "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/sergo.md?plain=1#L111-L114",
+      },
+    })}`;
+    g += `<text class="exr-leg" x="714" y="120"><tspan fill="#c297ff">◆ reuse 50%</tspan><tspan dx="28" fill="#3fb950">◆ explore 50%</tspan><tspan dx="28" fill="#79c0ff">◆ pattern</tspan></text>`;
     g += `<text class="exr-day" id="exrDay" x="${GX + NC * CW - 11}" y="122"></text>`;
     ROWS.forEach(([lab], r) => {
       g += `<text class="exr-rl" id="exrRl${r}" x="${GX - 16}" y="${GY + r * CH + CS / 2 + 7}">${lab}</text>`;
@@ -31540,7 +31611,7 @@
       cyc = -1,
       done = 0;
     const reset = () => {
-      svg.querySelectorAll(".r, .e, .hit, .miss, .on:not(.fm-task):not(.mra-lane)").forEach(x => x.classList.remove("r", "e", "hit", "miss", "on"));
+      svg.querySelectorAll(".r, .e, .hit, .miss, .on:not(.fm-task):not(.fm-out):not(.mra-lane)").forEach(x => x.classList.remove("r", "e", "hit", "miss", "on"));
       $("exrLog").innerHTML = "";
       $("exrLint").innerHTML = "";
       $("exrBeams").innerHTML = "";
@@ -31552,39 +31623,6 @@
     };
     slides.push({
       group: "process",
-      evidence: {
-        kind: "issue",
-        title: "Real strategy split",
-        file: "Issue #71550 · mapdeletecheck: sameExpr requires symmetric ParenExpr wrapping, asymmetric-paren map/key…",
-        outcome: "Fixed by Copilot · PR #71618 merged",
-        first: 27,
-        lines: [
-          "- [ ] sameExpr unwraps ParenExpr independently on each side (not requiring symmetric wrapping)",
-          "- [ ] New testdata: asymmetric paren on key side flags correctly",
-          "- [ ] New testdata: asymmetric paren on map/delete-arg side flags correctly",
-          "- [ ] Existing passing tests unaffected",
-          "- [ ] Autofix SuggestedFix still emits correct delete(...) text post-fix",
-          "",
-          "**Effort**: Low - single helper function change plus 2 testdata cases.",
-        ],
-        mark: [33],
-        note: "Sergo - Serena Go Expert opened this issue; Copilot fixed it in a merged pull request (#71618).",
-        href: "https://github.com/github/gh-aw/issues/71550",
-        source: {
-          kind: "yaml",
-          file: ".github/workflows/sergo.md",
-          first: 111,
-          lines: [
-            "3) Select strategy using a strict 50/50 split.",
-            "- 50% cached reuse: prefer proven strategies with high success and stale recency.",
-            "- 50% new exploration: use underused Serena tools, novel combinations, or new target areas.",
-            "- Document strategy name, tools, targets, success criteria, and rationale.",
-          ],
-          mark: [111, 112, 113],
-          note: "Sergo splits each run evenly between reusing proven cached strategies and exploring new ones.",
-          href: "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/sergo.md?plain=1#L111-L114",
-        },
-      },
       under: "dreaming",
       notes:
         "What: The animation and pattern grid are illustrative and synthetic, showing the idea behind early Sergo, gh-aw's daily Go analysis agent. Each run reads a strategy cache, a JSONL log of past strategies and scores, then spends half its effort reusing what worked and half exploring something untried. Repeated findings become deterministic linters. The bottom strip is measured from Sergo's repo memory and labelled sergo issues and pull requests, 16 April to 14 November 2026: 128 cached runs, 667 findings, falling from 8.3 per run in May to 3.3 in October, with no runs cached in August; 287 issues, 164 merged fix pull requests, and 17 merged pull requests Sergo opened itself, 13 from one cached strategy. Cache lines are real but shortened.\nWhy: Memory turns independent coin tosses into a systematic search that doesn't repeat itself.\nWhen: Use it for open-ended analysis that should cover new ground each run.",
