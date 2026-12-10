@@ -71,7 +71,7 @@ const { resolveRetryConfig: resolveSharedRetryConfig } = require("./harness_retr
 const { hasCopilotResponseStatus, parseCopilotRetryAfterMs } = require("./copilot_retry_after.cjs");
 const { stopForPermissionDenied } = require("./harness_failure_handling.cjs");
 const { selectedHarnessStrategy, shouldStopForNoopSafeOutputs, stripExecutionEvidenceEnv } = require("./harness_retry_runner.cjs");
-const { startEngineHarness, stopAfterUnrecoverableFailure } = require("./harness_engine.cjs");
+const { recordFailureClasses, startEngineHarness, stopAfterUnrecoverableFailure } = require("./harness_engine.cjs");
 const {
   AWF_API_PROXY_REFLECT_URL,
   AWF_REFLECT_OUTPUT_PATH,
@@ -138,6 +138,7 @@ const MODEL_NOT_SUPPORTED_PATTERN = /The requested model is not supported|No mod
 const { parseAICreditsErrorInfoFromAuditLog, parseMaxAICreditsFromAuditLog, parseMaxAICreditsExceededFromAuditLog, parseAPIProxyGuardRejectionFromEventLog, formatAPIProxyGuardRejection } = require("./ai_credits_context.cjs");
 
 const AWF_CONFIG_PATH = process.env.GH_AW_AWF_CONFIG_PATH || "/tmp/gh-aw/awf-config.json";
+const COPILOT_SOFT_TIMEOUT_REASON = "Copilot execution reached its soft deadline";
 
 // Additional startup retry budget for scheduled and push-triggered runs when Copilot exits with
 // code 2 before producing any output (typically transient API interruption at startup).
@@ -2732,11 +2733,38 @@ async function main() {
     if (!copilotSDKMode || copilotSDKServer) {
       // Unified retry loop for CLI and driver modes.
       // CLI retries bind exact session IDs; SDK durable state is reopened by the driver.
-      // The shared soft-timeout guard is polled at the top of the retry loop and after each
-      // backoff sleep; it does not preempt a running attempt.
+      // The shared soft-timeout guard is checked at the top of the retry loop, after each
+      // backoff sleep, and inside the active execution runtime guard.
+      let attemptTerminalSafeOutputAtSoftDeadline = false;
+      let attemptNativeConnectionRefusedError = false;
+      /**
+       * Extract diagnostic text from a native error JSON event or plain-text stderr line;
+       * ignore non-error JSON transcript records (such as SDK `assistant.message` events on stderr).
+       * @param {string} line
+       * @param {{ allowPlainText: boolean }} options
+       * @returns {string}
+       */
+      const extractNativeErrorDiagnosticLine = (line, { allowPlainText }) => {
+        const trimmed = line.trim();
+        if (!trimmed) return "";
+        if (trimmed.startsWith("{")) {
+          try {
+            const event = JSON.parse(trimmed);
+            if (event && typeof event === "object" && !Array.isArray(event)) {
+              return ["error", "session.error", "turn.failed", "model.call_failure"].includes(event.type) ? JSON.stringify(event) : "";
+            }
+          } catch {
+            // Malformed or truncated JSON falls through to plain-text handling on stderr only.
+          }
+        }
+        return allowPlainText ? line : "";
+      };
       const retryRun = await harness.run({
         getRetryMode: () => (!copilotSDKMode && useContinueOnRetry ? "exact-session continuation" : "fresh run"),
         runAttempt: async (attempt, observeStrategy, { safeOutputsByteOffset }) => {
+          attemptTerminalSafeOutputAtSoftDeadline = false;
+          attemptNativeConnectionRefusedError = false;
+          const postResultWatchdog = harness.postResultWatchdog(safeOutputsByteOffset);
           // Every native invocation owns an exact UUID, even without model verification.
           // Startup failures retry fresh; only established sessions can be resumed.
           let currentArgs = resolvedArgs;
@@ -2839,24 +2867,35 @@ async function main() {
             stdin: promptStdin,
             onStdoutLine: line => {
               observeSessionEvent(line);
-              let event;
-              try {
-                event = JSON.parse(line);
-              } catch {
-                return;
-              }
-              if (["error", "session.error", "turn.failed"].includes(event?.type)) {
+              const diagnostic = extractNativeErrorDiagnosticLine(line, { allowPlainText: false });
+              if (diagnostic) {
                 observeRetryAfter(line);
-                if (NATIVE_RATE_LIMIT_ERROR_PATTERN.test(JSON.stringify(event))) nativeTerminalRateLimitError = true;
+                if (NATIVE_RATE_LIMIT_ERROR_PATTERN.test(diagnostic)) nativeTerminalRateLimitError = true;
+                if (CONNECTION_REFUSED_ERROR_PATTERN.test(diagnostic)) attemptNativeConnectionRefusedError = true;
               }
             },
             onStderrLine: line => {
               observeSessionEvent(line);
               observeStderrRetryAfter(line);
-              if (NATIVE_RATE_LIMIT_ERROR_PATTERN.test(line)) nativeTerminalRateLimitError = true;
+              const diagnostic = extractNativeErrorDiagnosticLine(line, { allowPlainText: true });
+              if (diagnostic) {
+                if (NATIVE_RATE_LIMIT_ERROR_PATTERN.test(diagnostic)) nativeTerminalRateLimitError = true;
+                if (CONNECTION_REFUSED_ERROR_PATTERN.test(diagnostic)) attemptNativeConnectionRefusedError = true;
+              }
             },
-            runtimeGuard: { shouldTerminate: () => ({ terminate: Boolean(modelObserver.check()), reason: "copilot_model_verification" }) },
-            postResultWatchdog: harness.postResultWatchdog(safeOutputsByteOffset),
+            runtimeGuard: {
+              shouldTerminate: () => {
+                if (modelObserver.check()) {
+                  return { terminate: true, reason: "copilot_model_verification" };
+                }
+                if (softTimeoutGuard && Date.now() >= softTimeoutGuard.softDeadlineMs) {
+                  attemptTerminalSafeOutputAtSoftDeadline = Boolean(postResultWatchdog?.shouldArm());
+                  return { terminate: true, reason: COPILOT_SOFT_TIMEOUT_REASON };
+                }
+                return false;
+              },
+            },
+            postResultWatchdog,
           });
           // The SDK driver observes its main session, records any substitution it refused and
           // exits with COPILOT_MODEL_VERIFICATION_EXIT_CODE on any verification failure.
@@ -3013,9 +3052,29 @@ async function main() {
             );
           }
 
+          const isSoftTimeoutGuard = Boolean(softTimeoutGuard && result.runtimeGuardFired && result.runtimeGuardReason === COPILOT_SOFT_TIMEOUT_REASON);
+          const softTimeoutPlatformClasses = {
+            watchdog: result.watchdogFired === true,
+            model_endpoint_mismatch: Boolean(nonRetryableGuard.modelEndpointMismatch),
+            model_routing_failed: isModelRoutingFailure,
+            api_proxy_guard_rejected: Boolean(apiProxyGuardRejection),
+            capi_quota_exceeded: isQuotaExceeded,
+            rate_limit_error: result.nativeTerminalRateLimitError === true || result.retryAfterMs != null,
+            capi_server_error: hasCAPIServerError,
+            mcp_policy_blocked: isMCPPolicy,
+            model_not_supported: isModelNotSupported,
+            no_auth_info: isAuthErr,
+            authentication_failed: isAuthenticationFailed && !isTrustedAICreditsBudgetExhausted && !apiProxyGuardRejection,
+            sdk_session_idle_timeout: isSDKSessionIdleTimeout,
+            mcp_gateway_shutdown: isMCPGatewayShutdown,
+            connection_refused: attemptNativeConnectionRefusedError,
+            sandbox_runtime_crash: isCrashSignalExitCode(result.exitCode),
+          };
+          const hasSoftTimeoutPlatformVeto = Object.values(softTimeoutPlatformClasses).some(Boolean);
+
           if (isContentFiltered) {
             log(`attempt ${attempt + 1}: model response blocked by content filtering — not retrying; task completion could not be confirmed`);
-            return { action: "stop" };
+            if (!isSoftTimeoutGuard) return { action: "stop" };
           }
 
           if (nonRetryableGuard.modelEndpointMismatch) {
@@ -3030,9 +3089,9 @@ async function main() {
               supported_endpoints: getSupportedEndpoints(awfReflectData, mismatch.model || childEnv?.COPILOT_MODEL || process.env.COPILOT_MODEL) || [],
             });
             log(`model endpoint mismatch — not retrying: ${mismatch.detail} ${MODEL_ENDPOINT_FIX}`);
-            return { action: "stop" };
+            if (!isSoftTimeoutGuard) return { action: "stop" };
           }
-          if (shouldStopForNoopSafeOutputs({ attempt, safeOutputsPath, hasNoopInSafeOutputs, log })) {
+          if (!isSoftTimeoutGuard && shouldStopForNoopSafeOutputs({ attempt, safeOutputsPath, hasNoopInSafeOutputs, log })) {
             return { action: "stop", exitCode: 0 };
           }
 
@@ -3047,16 +3106,35 @@ async function main() {
           // only armed after hasTerminalSafeOutput is true, so watchdogFired on a no-stdio-output
           // run means the agent completed its task (wrote safe-output) but produced no console
           // output before the watchdog terminated the idle process.
+          const canAcceptSoftTimeoutSuccess = !isSoftTimeoutGuard || (attemptTerminalSafeOutputAtSoftDeadline && !hasSoftTimeoutPlatformVeto && !isContentFiltered);
           const isExpectedLateExit =
             failureClass === "partial_execution" ||
             failureClass === "transient_error" ||
             failureClass === "long_run_exit" ||
-            (failureClass === "no_output" && result.watchdogFired) ||
+            (failureClass === "no_output" && (result.watchdogFired || isSoftTimeoutGuard)) ||
             (failureClass === "authentication_failed" && result.watchdogFired);
-          if (isExpectedLateExit && harness.attemptWroteTerminalSafeOutput(result)) {
-            const lateExitReason = result.watchdogFired ? "post-result watchdog fired after terminal safe-output was emitted" : "partial execution after terminal safe-output was already produced";
+          if (canAcceptSoftTimeoutSuccess && isExpectedLateExit && harness.attemptWroteTerminalSafeOutput(result)) {
+            const lateExitReason = result.watchdogFired
+              ? "post-result watchdog fired after terminal safe-output was emitted"
+              : isSoftTimeoutGuard
+                ? "soft-timeout guard stopped process after terminal safe-output was emitted"
+                : "partial execution after terminal safe-output was already produced";
             log(`attempt ${attempt + 1}: ${lateExitReason} — treating as success (late-activity exit suppressed)`);
             return { action: "stop", exitCode: 0 };
+          }
+
+          if (isSoftTimeoutGuard && softTimeoutGuard) {
+            recordFailureClasses(result, {
+              runtime_guard: true,
+              agent_time_limit_exceeded: true,
+              content_filter: isContentFiltered,
+              invocation_cap_exceeded: isInvocationCapExceeded,
+              ai_credits_exhausted: isTrustedAICreditsBudgetExhausted,
+              transient_error: isTransientHTMLResponse,
+              ...softTimeoutPlatformClasses,
+            });
+            emitSoftTimeoutSignal(softTimeoutGuard, "during execution", "Copilot harness", log);
+            return { action: "stop", exitCode: 1 };
           }
 
           if (proxyAICreditsRejection) {

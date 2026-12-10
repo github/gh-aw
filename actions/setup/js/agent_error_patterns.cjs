@@ -33,12 +33,16 @@ const WATCHDOG_SIGTERM_PATTERN = /process closed[^\n]*signal=SIG(?:TERM|KILL|INT
 const STEP_TIMEOUT_SIGTERM_PATTERN = /process closed[^\n]*signal=SIG(?:TERM|KILL|INT)(?![^\n]*watchdogFired=true)/;
 const PROCESS_CLOSED_SIGTERM_PATTERN = /process closed[^\n]*signal=SIG(?:TERM|KILL|INT)/;
 
+// Pattern: copilot-harness validated late-exit suppression after a soft-timeout SIGTERM.
+const SOFT_TIMEOUT_LATE_EXIT_SUPPRESSED_PATTERN = /^\[copilot-harness\][^\n]*attempt (\d+): soft-timeout guard stopped process after terminal safe-output was emitted — treating as success \(late-activity exit suppressed\)$/gm;
+
 /**
  * Determines if the log content shows a genuine agentic engine timeout.
  *
  * Returns false when the only SIGTERM source is the post-result idle watchdog
- * (watchdogFired=true on the "process closed" line). The watchdog fires when the
- * process is idle after completing its work, which is NOT a step timeout.
+ * (watchdogFired=true on the "process closed" line) or a Copilot soft-timeout
+ * runtime guard stop that was validated and suppressed as a late-exit success
+ * for that attempt.
  *
  * @param {string} logContent - Contents of the agent stdio log
  * @returns {boolean}
@@ -50,15 +54,22 @@ function isAgenticEngineTimeout(logContent) {
   // No signal-based termination at all.
   if (!AGENTIC_ENGINE_TIMEOUT_PATTERN.test(logContent)) return false;
 
-  // If there is a "process closed" line with SIGTERM and watchdogFired=true, the post-result
-  // watchdog fired. Check whether there is also a "process closed" SIGTERM line that did NOT
-  // have watchdogFired=true (which would mean a genuine external kill happened too).
-  if (WATCHDOG_SIGTERM_PATTERN.test(logContent)) {
-    return STEP_TIMEOUT_SIGTERM_PATTERN.test(logContent);
+  const suppressedSoftTimeoutAttempts = new Set();
+  for (const match of logContent.matchAll(SOFT_TIMEOUT_LATE_EXIT_SUPPRESSED_PATTERN)) {
+    suppressedSoftTimeoutAttempts.add(match[1]);
   }
 
-  // Only classify as timeout when the signal is on a "process closed" line.
-  return PROCESS_CLOSED_SIGTERM_PATTERN.test(logContent);
+  for (const line of logContent.split(/\r?\n/)) {
+    if (!PROCESS_CLOSED_SIGTERM_PATTERN.test(line)) continue;
+    if (WATCHDOG_SIGTERM_PATTERN.test(line)) continue;
+    if (suppressedSoftTimeoutAttempts.size > 0 && /runtimeGuardFired=true\b/.test(line)) {
+      const attemptMatch = /^\[copilot-harness\][^\n]*attempt (\d+): process closed\b/.exec(line);
+      if (attemptMatch && suppressedSoftTimeoutAttempts.has(attemptMatch[1])) continue;
+    }
+    return true;
+  }
+
+  return false;
 }
 
 // Pattern: Configured model is invalid or unavailable.
