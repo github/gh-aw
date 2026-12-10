@@ -1,4 +1,5 @@
 ---
+# Compile-only test fixture, not a specification. Never dispatch.
 name: Compiled Security Model Seed
 on: workflow_dispatch
 permissions:
