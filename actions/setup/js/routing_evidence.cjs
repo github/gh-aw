@@ -17,7 +17,7 @@ const PROTECTED_ROUTING_FILES = [...PROTECTED_RECEIPT_PATHS, ...PROTECTED_MODEL_
 /** @type {Record<string, string>} */
 const PROVIDER_NAMES = { copilot: "github-copilot" };
 
-/** @param {unknown[]} events */
+/** @param {unknown[]} events @returns {Record<string, unknown> | null} */
 function selectionReceipt(events) {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
