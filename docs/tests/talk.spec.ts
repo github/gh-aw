@@ -1443,7 +1443,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Go Fan", "Real Go Fan workflow", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L29-L35"],
   ["Go Fan", "Real upstream research", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L195-L199"],
   ["Go Fan", "Real usage analysis", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L221-L229"],
-  ["Go Fan", "Real Go Fan review recommendations", "https://github.com/github/gh-aw/issues/45415"],
+  ["Go Fan", "Real Go Fan review recommendations", "https://github.com/github/gh-aw/issues/45415", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/go-fan.md?plain=1#L19-L26"],
   ["Go Fan", "Real Copilot assignment", "https://github.com/github/gh-aw/issues/45415#issuecomment-4968544314"],
   ["Go Fan", "Real Copilot pull request", "https://github.com/github/gh-aw/pull/45450"],
   ["Go Fan", "Real human review", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/dependency-analysis.md?plain=1#L21-L23"],
