@@ -985,7 +985,7 @@ Scheduled research agents find problems such as duplicated code; the hand-off ev
 
 #### Keywords
 
-DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off
+DailyOps, research, duplicate code, Duplicate Code Detector, scheduled, refactor, refactoring, improvements, create-pull-request, draft pull request, assign to Copilot, hand-off, show evidence
 
 #### Captions
 
