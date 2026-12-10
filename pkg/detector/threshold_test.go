@@ -89,7 +89,7 @@ func TestThresholdAgainstBatch(t *testing.T) {
 	// Alternating success/failure followed by a sustained loss of successes.
 	// The oracle uses batch totals and the direct exp-tail probability.
 	var b, successes int
-	for i := 0; i < 10000; i++ {
+	for i := range 10000 {
 		x := i % 2
 		if i >= 400 {
 			x = 0

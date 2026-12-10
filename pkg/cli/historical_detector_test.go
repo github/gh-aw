@@ -61,8 +61,8 @@ func TestHistoricalDetectorReplay(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal([]byte(logs), &report))
 	require.Equal(t, "detected", report.Result.Status)
-	require.Equal(t, 4.0, report.Result.BaselineMean)
-	require.Equal(t, 9.0, report.Result.Mean)
+	require.InDelta(t, 4.0, report.Result.BaselineMean, 0)
+	require.InDelta(t, 9.0, report.Result.Mean, 0)
 	require.Equal(t, 2, report.Result.Missing)
 }
 

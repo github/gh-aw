@@ -77,7 +77,7 @@ func decodeHistoricalGrades(data []byte, grader string, session bool, s *histori
 		return fmt.Errorf("unsupported grader result schema version %d", artifact.Version)
 	}
 	if artifact.Run.ID != "" && artifact.Run.ID != strconv.FormatInt(s.ID, 10) ||
-		artifact.Run.Attempt != s.Attempt && !(artifact.Run.Attempt == 0 && s.Attempt == 1) {
+		artifact.Run.Attempt != s.Attempt && (artifact.Run.Attempt != 0 || s.Attempt != 1) {
 		return errors.New("grader results do not match the selected run and attempt")
 	}
 	if artifact.Results == nil {
@@ -188,7 +188,7 @@ func readHistoricalSession(dir string, run WorkflowRun, grader string, s *histor
 			configDigest = digest
 		case "grader.result":
 			legacy := event.Provenance.Phase == "agent" && event.Provenance.Path == "agent/graders/grader_results.json"
-			if event.Provenance.Component != "grader" || !(event.Provenance.Phase == "conclusion" || legacy) {
+			if event.Provenance.Component != "grader" || (event.Provenance.Phase != "conclusion" && !legacy) {
 				continue
 			}
 			if err := decodeHistoricalGrades(event.Data, grader, true, s); err != nil {
