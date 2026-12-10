@@ -25,7 +25,7 @@ const { findRepoCheckout } = require("./find_repo_checkout.cjs");
 const { resolveTargetRepoConfig, resolveAndValidateRepo, isSideRepoTarget, patchWorkspaceTargetsRepo } = require("./repo_helpers.cjs");
 const { generateTemporaryId, getOrGenerateTemporaryId } = require("./temporary_id.cjs");
 const { parseAllowedExtensionsEnv } = require("./allowed_extensions_helpers.cjs");
-const { buildExcludePathspecs, getStagedPatchDiffSizeBytes } = require("./git_patch_utils.cjs");
+const { buildExcludePathspecs, getStagedPatchDiffSizeBytes, getPatchPathForBranchInRepo } = require("./git_patch_utils.cjs");
 const { sanitizeTitle, applyTitlePrefix } = require("./sanitize_title.cjs");
 const { parseDeduplicateByTitle, normalizeTitleForDedup, normalizeDeduplicationLabels, hasDeduplicationLabels, findDuplicateIssue } = require("./issue_title_dedup.cjs");
 const { sanitizeLabelContent } = require("./sanitize_label_content.cjs");
@@ -525,14 +525,29 @@ function createHandlers(server, appendSafeOutput, config = {}) {
    */
   const isIgnoredProbingEntry = entry => entry?.type === "noop" && isProbingNoopMessage(entry?.message);
 
-  const appendSafeOutputCounted = entry => {
+  /** @param {Record<string, any>} entry @param {string} [artifactRepo] */
+  const appendSafeOutputCounted = (entry, artifactRepo) => {
     if (isIgnoredProbingEntry(entry)) {
       server.debug(`Ignoring probing noop call (not recorded, does not consume the noop budget): ${JSON.stringify(entry?.message)}`);
       return;
     }
     const type = entry?.type;
-    if (type) enforcePerTypeMax(type);
-    submissions.append(entry, appendSafeOutput);
+    try {
+      if (type) enforcePerTypeMax(type);
+      submissions.append(entry, appendSafeOutput);
+    } catch (error) {
+      if (type === "create_pull_request" && entry.transport_artifact_id && artifactRepo) {
+        const patchPath = getPatchPathForBranchInRepo(entry.branch, artifactRepo, entry.transport_artifact_id);
+        for (const artifact of [patchPath, patchPath.replace(/\.patch$/, ".bundle")]) {
+          try {
+            fs.rmSync(artifact, { force: true });
+          } catch (cleanupError) {
+            server.debug(`Failed to remove rejected transport artifact: ${getErrorMessage(cleanupError)}`);
+          }
+        }
+      }
+      throw error;
+    }
     if (type) operationCounts.set(scopedKey(type), (operationCounts.get(scopedKey(type)) || 0) + 1);
   };
 
@@ -547,7 +562,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       traceObjectPack("queue-failed");
       return null;
     }
-    appendSafeOutputCounted(entry);
+    appendSafeOutputCounted(entry, repo);
     traceObjectPack("queued");
     return {
       content: [
@@ -891,6 +906,8 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     const normalizedArgs = normalizeCombinedTitleBodyArgs(args);
     /** @type {any} */
     const entry = { ...normalizedArgs, type: "create_pull_request" };
+    delete entry.transport_artifact_id;
+    enforcePerTypeMax("create_pull_request");
     if (config.create_pull_request?.require_temporary_id === true && !entry.temporary_id) {
       return buildIntentErrorResponse(buildMissingTemporaryIdError("create_pull_request", "create-pull-request"));
     }
@@ -1084,7 +1101,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     if (allowEmpty) {
       server.debug(`allow-empty is enabled for create_pull_request - skipping patch generation`);
       // Append the safe output entry without generating a patch
-      appendSafeOutputCounted(entry);
+      appendSafeOutputCounted(entry, repoResult.repo);
       return {
         content: [
           {
@@ -1124,7 +1141,8 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     const useBundle = patchFormat === "bundle";
 
     // Build common options for both patch and bundle generation
-    const transportOptions = { repoSlug: repoResult.repo };
+    entry.transport_artifact_id = crypto.randomBytes(16).toString("hex");
+    const transportOptions = { repoSlug: repoResult.repo, artifactId: entry.transport_artifact_id };
     if (repoCwd) {
       transportOptions.cwd = repoCwd;
     }
@@ -1194,9 +1212,8 @@ function createHandlers(server, appendSafeOutput, config = {}) {
     // prettier-ignore
     server.debug(`Patch generated successfully: ${patchResult.patchPath} (${patchResult.patchSize} bytes, ${patchResult.patchLines} lines)`);
 
-    // Patch/bundle paths are not transmitted via the safe-output entry: the
-    // privileged safe_outputs job re-derives them from the (validated) branch name
-    // using resolve_transport_paths.
+    // The privileged job derives paths from the branch, repository and invocation
+    // identifier rather than accepting paths from the safe-output entry.
 
     // Store the base commit SHA so the create_pull_request handler can use it
     // directly in the fallback path (the From <sha> header in format-patch output
@@ -1277,10 +1294,6 @@ function createHandlers(server, appendSafeOutput, config = {}) {
         }
       }
 
-      // Bundle path is not transmitted via the safe-output entry: the privileged
-      // safe_outputs job re-derives it from the (validated) branch name using
-      // resolve_transport_paths.
-
       // Prefer the base_commit captured from format-patch generation (used by
       // patch-based fallback/apply paths). Only fall back to bundle base commit
       // when patch generation did not record one.
@@ -1288,7 +1301,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
         entry.base_commit = bundleResult.baseCommit;
       }
 
-      appendSafeOutputCounted(entry);
+      appendSafeOutputCounted(entry, repoResult.repo);
       return {
         content: [
           {
@@ -1310,7 +1323,7 @@ function createHandlers(server, appendSafeOutput, config = {}) {
       };
     }
 
-    appendSafeOutputCounted(entry);
+    appendSafeOutputCounted(entry, repoResult.repo);
     return {
       content: [
         {

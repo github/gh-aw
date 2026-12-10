@@ -109,10 +109,16 @@ describe("git_patch_utils - pure helpers", () => {
 
   describe("getPatchPathForBranch / getPatchPathForBranchInRepo", () => {
     it("returns the /tmp/gh-aw path with the sanitized branch name", () => {
-      expect(getPatchPathForBranch("feat/foo")).toBe("/tmp/gh-aw/aw-feat-foo.patch");
+      expect(getPatchPathForBranch("feat/foo")).toBe("/tmp/gh-aw/aw-feat-foo-105b37fc0bb0.patch");
     });
     it("includes a sanitized repo slug for multi-repo scenarios", () => {
-      expect(getPatchPathForBranchInRepo("feat/foo", "github/gh-aw")).toBe("/tmp/gh-aw/aw-github-gh-aw-feat-foo.patch");
+      expect(getPatchPathForBranchInRepo("feat/foo", "github/gh-aw")).toBe("/tmp/gh-aw/aw-github-gh-aw-feat-foo-0602ff31300a.patch");
+    });
+
+    it("distinguishes raw branch and repository names that sanitize identically", () => {
+      expect(getPatchPathForBranch("Fix/Foo")).not.toBe(getPatchPathForBranch("fix-foo"));
+      expect(getPatchPathForBranchInRepo("Fix/Foo", "owner/repo")).not.toBe(getPatchPathForBranchInRepo("fix-foo", "owner/repo"));
+      expect(getPatchPathForBranchInRepo("branch", "owner/a-b")).not.toBe(getPatchPathForBranchInRepo("branch", "owner-a/b"));
     });
   });
 

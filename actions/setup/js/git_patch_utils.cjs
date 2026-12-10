@@ -15,6 +15,7 @@
 const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
+const crypto = require("crypto");
 const { spawnSync } = require("child_process");
 
 const { getErrorMessage } = require("./error_helpers.cjs");
@@ -73,11 +74,24 @@ function sanitizeRepoSlugForPatch(repoSlug) {
 /**
  * Get the patch file path for a given branch name
  * @param {string} branchName - The branch name
+ * @param {string} [artifactId] - Per-invocation transport identifier
  * @returns {string} The full patch file path
  */
-function getPatchPathForBranch(branchName) {
+function getPatchPathForBranch(branchName, artifactId) {
   const sanitized = sanitizeBranchNameForPatch(branchName);
-  return scopedArtifactFilename(`/tmp/gh-aw/aw-${sanitized}.patch`);
+  const digest = crypto
+    .createHash("sha256")
+    .update(JSON.stringify([null, branchName]))
+    .digest("hex")
+    .slice(0, 12);
+  return scopedArtifactFilename(`/tmp/gh-aw/aw-${sanitized}-${digest}${artifactSuffix(artifactId)}.patch`);
+}
+
+/** @param {string | undefined} artifactId */
+function artifactSuffix(artifactId) {
+  if (artifactId === undefined) return "";
+  if (typeof artifactId !== "string" || !/^[a-f0-9]{32}$/.test(artifactId)) throw new Error("Invalid transport artifact identifier");
+  return `-${artifactId}`;
 }
 
 /**
@@ -85,12 +99,18 @@ function getPatchPathForBranch(branchName) {
  * Used for multi-repo scenarios to prevent patch file collisions
  * @param {string} branchName - The branch name
  * @param {string} repoSlug - The repository slug (owner/repo)
+ * @param {string} [artifactId] - Per-invocation transport identifier
  * @returns {string} The full patch file path including repo disambiguation
  */
-function getPatchPathForBranchInRepo(branchName, repoSlug) {
+function getPatchPathForBranchInRepo(branchName, repoSlug, artifactId) {
   const sanitizedBranch = sanitizeBranchNameForPatch(branchName);
   const sanitizedRepo = sanitizeRepoSlugForPatch(repoSlug);
-  return scopedArtifactFilename(`/tmp/gh-aw/aw-${sanitizedRepo}-${sanitizedBranch}.patch`);
+  const digest = crypto
+    .createHash("sha256")
+    .update(JSON.stringify([repoSlug, branchName]))
+    .digest("hex")
+    .slice(0, 12);
+  return scopedArtifactFilename(`/tmp/gh-aw/aw-${sanitizedRepo}-${sanitizedBranch}-${digest}${artifactSuffix(artifactId)}.patch`);
 }
 
 /**
