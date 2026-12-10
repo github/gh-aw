@@ -5,8 +5,10 @@ package workflow
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/github/gh-aw/pkg/constants"
 	"github.com/stretchr/testify/assert"
@@ -1220,4 +1222,67 @@ func TestClaudeEngineReflectEnabledOnlyWhenSandboxed(t *testing.T) {
 	}
 	unsandboxedStep := strings.Join([]string(engine.GetExecutionSteps(unsandboxed, "test-log")[0]), "\n")
 	require.NotContains(t, unsandboxedStep, "AWF_REFLECT_ENABLED")
+}
+
+func TestClaudeEngineTimeoutEnv(t *testing.T) {
+	engine := NewClaudeEngine()
+	defaultTimeout := strconv.Itoa(int(constants.DefaultAgenticWorkflowTimeout / time.Minute))
+	literalTimeout := TemplatableInt32("35")
+	exprTimeout := TemplatableInt32("${{ inputs.timeout }}")
+
+	tests := []struct {
+		name     string
+		data     *WorkflowData
+		expected string
+	}{
+		{
+			name: "default timeout",
+			data: &WorkflowData{
+				Name:         "default-timeout-claude",
+				EngineConfig: &EngineConfig{ID: "claude"},
+			},
+			expected: defaultTimeout,
+		},
+		{
+			name: "explicit literal timeout",
+			data: &WorkflowData{
+				Name:              "literal-timeout-claude",
+				EngineConfig:      &EngineConfig{ID: "claude"},
+				ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &literalTimeout},
+			},
+			expected: "35",
+		},
+		{
+			name: "expression timeout",
+			data: &WorkflowData{
+				Name:              "expr-timeout-claude",
+				EngineConfig:      &EngineConfig{ID: "claude"},
+				ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &exprTimeout},
+			},
+			expected: "${{ inputs.timeout }}",
+		},
+		{
+			name: "dynamic enclave workflow",
+			data: func() *WorkflowData {
+				data := dynamicEnclaveWorkflowData()
+				data.AI = "claude"
+				data.EngineConfig = &EngineConfig{ID: "claude"}
+				data.TimeoutMinutes = "timeout-minutes: 25"
+				return data
+			}(),
+			expected: "25",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			steps := engine.GetExecutionSteps(tt.data, "test-log")
+			require.Len(t, steps, 1)
+			stepContent := strings.Join([]string(steps[0]), "\n")
+			assert.Contains(t, stepContent, "timeout-minutes: "+tt.expected)
+			assert.True(t, containsEnvValue(stepContent, "GH_AW_TIMEOUT_MINUTES", tt.expected),
+				"expected GH_AW_TIMEOUT_MINUTES=%s in step env, got:\n%s", tt.expected, stepContent)
+			assert.Equal(t, 1, strings.Count(stepContent, "GH_AW_TIMEOUT_MINUTES:"))
+		})
+	}
 }
