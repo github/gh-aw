@@ -127,6 +127,28 @@ func validatePipInstallation(def *EngineDefinition) error {
 	return nil
 }
 
+func validatePipInstallationRuntime(def *EngineDefinition, workflowData *WorkflowData) error {
+	if def == nil || def.Behaviors == nil || def.Behaviors.Installation == nil ||
+		len(def.Behaviors.Installation.ExcludeDependencies) == 0 {
+		return nil
+	}
+
+	minimumVersion := "0.13.14"
+	if workflowData != nil {
+		if runtimeConfig, ok := workflowData.Runtimes["uv"].(map[string]any); ok {
+			version, supported := parseRuntimeVersion(runtimeConfig["version"])
+			if supported && version != "" && !strings.EqualFold(version, "latest") &&
+				versionAtLeast(version, "", minimumVersion) {
+				return nil
+			}
+			if supported && version != "" && !strings.EqualFold(version, "latest") {
+				return fmt.Errorf("engine definition %q behaviors.installation.exclude-dependencies requires runtimes.uv.version %s or newer; found %q", def.ID, minimumVersion, version)
+			}
+		}
+	}
+	return fmt.Errorf("engine definition %q behaviors.installation.exclude-dependencies requires an explicitly pinned runtimes.uv.version of %s or newer", def.ID, minimumVersion)
+}
+
 // pipRequirementsLines renders the requirements in pip's hash-checking format.
 func pipRequirementsLines(requirements []EnginePythonRequirement) []string {
 	lines := make([]string, 0, len(requirements))
@@ -202,6 +224,7 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 	if len(install.ExcludeDependencies) > 0 {
 		step = append(step,
 			`          printf '%s' "$GH_AW_PYTHON_EXCLUDES" > `+excludesArg,
+			`          cd "$RUNNER_TEMP"`,
 			`          uv --no-config --no-cache --no-progress pip install --no-python-downloads --python "$(command -v python3)" \`,
 			"            --excludes "+excludesArg+" \\",
 		)

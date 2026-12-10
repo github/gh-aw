@@ -100,6 +100,35 @@ func TestPipInstallationExcludeDependencies(t *testing.T) {
 	}
 }
 
+func TestPipInstallationExcludeDependenciesRequireSupportedUV(t *testing.T) {
+	def := pipEngineDefinition(t, `      - {name: py-agent, version: "1.2.0", sha256: `+testWheelSHA256+`}`)
+	def.Behaviors.Installation.ExcludeDependencies = []string{"orjson"}
+	compiler := NewCompiler()
+
+	for _, test := range []struct {
+		name     string
+		runtimes map[string]any
+		wantErr  string
+	}{
+		{name: "missing runtime", wantErr: "explicitly pinned runtimes.uv.version"},
+		{name: "unpinned runtime", runtimes: map[string]any{"uv": map[string]any{}}, wantErr: "explicitly pinned runtimes.uv.version"},
+		{name: "latest runtime", runtimes: map[string]any{"uv": map[string]any{"version": "latest"}}, wantErr: "explicitly pinned runtimes.uv.version"},
+		{name: "old runtime", runtimes: map[string]any{"uv": map[string]any{"version": "0.13.13"}}, wantErr: "found \"0.13.13\""},
+		{name: "minimum runtime", runtimes: map[string]any{"uv": map[string]any{"version": "0.13.14"}}},
+		{name: "newer runtime", runtimes: map[string]any{"uv": map[string]any{"version": "0.14.0"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			data := &WorkflowData{engineDefinition: def, Runtimes: test.runtimes}
+			err := compiler.validateEngineRuntimeRequirements(data)
+			if test.wantErr != "" {
+				require.ErrorContains(t, err, test.wantErr)
+				return
+			}
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestPipInstallationRendering(t *testing.T) {
 	engine, err := NewBehaviorDefinedEngine(pipEngineDefinition(t, `      - {name: py-agent, version: "1.2.0", sha256: `+testWheelSHA256+`}`))
 	require.NoError(t, err)
@@ -156,6 +185,7 @@ func TestSharedPythonEnginesUseHashLockedInstallation(t *testing.T) {
 			assert.Contains(t, rendered, "GH_AW_PYTHON_EXCLUDES: |\n            orjson\n")
 			assert.Contains(t, rendered, "uv --no-config --no-cache --no-progress pip install")
 			assert.Contains(t, rendered, "--excludes /tmp/gh-aw/agent/"+def.ID+"-python/excludes.txt")
+			assert.Contains(t, rendered, `cd "$RUNNER_TEMP"`)
 			assert.Contains(t, rendered, "--only-binary=:all: --require-hashes")
 			assert.NotContains(t, rendered, "--no-deps")
 		})
