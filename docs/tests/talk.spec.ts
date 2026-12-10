@@ -1467,11 +1467,21 @@ test("pulses glows by fading static layers instead of re-blurring shadows every 
 test("each slide's Evidence button opens its bundled excerpt with a code-view permalink", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
+  // A slide may hold several triggers: flow nodes are labelled "Show evidence: <title>", and placed buttons are labelled
+  // "Show evidence" and taken in order, one per table row that no node of that slide carries.
+  const placed = new Map<string, number>();
   for (const [heading, title, href, src] of EVIDENCE_PERMALINKS) {
     await page.goto(`/gh-aw/cracktro/#${slideNo(heading)}`);
     await expect(page.locator(".slide.active h2")).toHaveText(heading);
-    const trigger = page.locator(".slide.active").getByRole("button", { name: "Show evidence" });
-    await expect(trigger).toHaveText("");
+    const slide = page.locator(".slide.active");
+    const node = slide.getByRole("button", { name: `Show evidence: ${title}`, exact: true }).first();
+    let trigger = node;
+    if (!(await node.count())) {
+      const i = placed.get(heading) ?? 0;
+      placed.set(heading, i + 1);
+      trigger = slide.getByRole("button", { name: "Show evidence", exact: true }).nth(i);
+      await expect(trigger).toHaveText("");
+    }
     await trigger.click();
     const panel = page.getByRole("dialog", { name: title });
     await expect(panel).toBeVisible();
