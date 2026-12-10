@@ -9,7 +9,7 @@
  * `routing_save_guard.cjs`, computes quarter-hour test turns and `in_flight`
  * counts on overlapping workflows, writes the bounded JSON evidence summary to a
  * host path outside AWF's agent-visible mounts, and exports trusted outputs
- * (`routing_learning_explore_allowed`, `routing_learning_explore_reason`) for `push_routing_history`.
+ * (`adaptive_routing_explore_allowed`, `adaptive_routing_explore_reason`) for `push_routing_history`.
  */
 
 const fs = require("node:fs");
@@ -355,9 +355,10 @@ function buildSummary({ state: inputState, run, level, explore = null }) {
 /**
  * Parse compiled environment configuration for the prepare step.
  * @param {Record<string, string | undefined>} env
+ * @param {"live"} [modeOverride]
  */
-function readPrepareConfig(env) {
-  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env);
+function readPrepareConfig(env, modeOverride) {
+  const { workflow, generation, mode, engine, goal } = readRoutingIdentity(env, modeOverride);
   const rawLevel = (env.GH_AW_ROUTING_LEVEL || "auto").trim();
   const level = isConcreteLevel(rawLevel) ? rawLevel : "auto";
   const scopeLevel = env.GH_AW_ROUTING_DYNAMIC_LEVEL === "true" && level !== "auto" ? level : "shared";
@@ -466,7 +467,7 @@ function removeRegularFile(filePath) {
 }
 
 /**
- * Prefer `preferredPath` (`${RUNNER_TEMP}/awf-routing-learning-summary.json`), relocating to
+ * Prefer `preferredPath` (`${RUNNER_TEMP}/awf-adaptive-routing-summary.json`), relocating to
  * `$HOME/.gh-aw-routing-learning/<workflow>-<runId>-<attempt>.json` if `preferredPath` lies inside
  * `/tmp` or `GITHUB_WORKSPACE` (e.g. self-hosted runners) or a symlink. AWF's `bootstrap.ts`
  * (`overlapsAgentVisiblePath`) remains the authoritative mount-isolation guard.
@@ -639,7 +640,7 @@ async function fetchRunsForPrepare({ githubClient, owner, repo, workflowFile, de
 }
 
 /**
- * @param {{ github?: any, context?: any, env?: Record<string, string | undefined>, now?: () => Date }} [options]
+ * @param {{ github?: any, context?: any, env?: Record<string, string | undefined>, now?: () => Date, mode?: "live" }} [options]
  */
 async function main(options = {}) {
   const startedAt = Date.now();
@@ -648,7 +649,7 @@ async function main(options = {}) {
   const env = options.env || process.env;
   const nowIso = (options.now ? options.now() : new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
 
-  const config = readPrepareConfig(env);
+  const config = readPrepareConfig(env, options.mode);
   const { owner, repo } = ctx.repo;
   const runId = String(ctx.runId);
   const runNumber = Number(ctx.runNumber);
@@ -657,10 +658,13 @@ async function main(options = {}) {
 
   /** @param {{ allowed: boolean, reason: string, summaryFile: string, trusted: boolean, includeTelemetryEnv?: boolean }} out */
   const emitOutputs = ({ allowed, reason, summaryFile, trusted, includeTelemetryEnv = false }) => {
-    core.setOutput("routing_learning_explore_allowed", allowed ? "true" : "false");
-    core.setOutput("routing_learning_explore_reason", reason);
-    core.setOutput("routing_learning_summary_file", summaryFile);
-    core.setOutput("routing_learning_trusted", trusted ? "true" : "false");
+    // In-flight workflows may still read the old names from setup on main.
+    for (const prefix of ["adaptive_routing", "routing_learning"]) {
+      core.setOutput(`${prefix}_explore_allowed`, allowed ? "true" : "false");
+      core.setOutput(`${prefix}_explore_reason`, reason);
+      core.setOutput(`${prefix}_summary_file`, summaryFile);
+      core.setOutput(`${prefix}_trusted`, trusted ? "true" : "false");
+    }
     if (includeTelemetryEnv) {
       core.exportVariable("GH_AW_ROUTING_LEARNING_MODE", config.mode);
       core.exportVariable("GH_AW_ROUTING_LEARNING_EXPLORE_REASON", reason);

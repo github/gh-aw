@@ -35,7 +35,7 @@ const (
 	routingStateVersion          = 3
 	routingRecentRuns            = 20
 	routingUnexplainedWindowSize = 50
-	routingObserveOnlyNote       = "Observe mode records evidence without changing which model runs; set learning: true under model-routing to enable live routing learning."
+	routingObserveOnlyNote       = "Last recorded run used legacy observe mode and did not change model selection. Set adaptive: true under model-routing to enable adaptive routing."
 
 	RoutingVerdictWin                = "win"
 	RoutingVerdictLoss               = "loss"
@@ -273,14 +273,13 @@ type routingAPI interface {
 func NewRoutingCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "routing",
-		Short: "Show or reset what routing learning has recorded for a workflow",
-		Long: `Show or reset what routing learning has recorded for a workflow.
+		Short: "Show or reset a workflow's adaptive routing history",
+		Long: `Show or reset a workflow's adaptive routing history.
 
-A workflow with learning: observe under model-routing records each run's model,
-effort, verdict and cost on its memory/adaptive-routing/<workflow> branch without
-changing which model runs. Setting learning: true lets the firewall use that
-evidence to keep reliable incumbents, test promising rivals and switch when
-warranted.
+Set adaptive: true under model-routing to record eligible runs' models, efforts,
+verdicts and costs on the workflow's memory/adaptive-routing/<workflow> branch.
+The firewall uses that evidence to keep reliable incumbents, test promising
+rivals and switch when warranted.
 
 Available subcommands:
   - status - Show a workflow's adaptive routing evidence
@@ -300,11 +299,12 @@ func newRoutingStatusSubcommand() *cobra.Command {
 		Short: "Show a workflow's adaptive routing evidence",
 		Long: `Show a workflow's adaptive routing evidence.
 
-For each scope, status shows the incumbent (in observe mode, the ordinary pick
-runs) and, for each model and effort, its runs, expected and hopeful success
-rates as of the last write, last outcome, average credits, and tests. It also
+For each scope, status shows the incumbent. For each model and effort, it shows
+the runs, expected and hopeful success rates as of the last write, last outcome,
+average credits, and tests. It also
 counts recent runs that did not count, by reason. Without a workflow it lists
-every routing history in the repository.
+every routing history in the repository. Historical observe-mode runs are still
+shown; they recorded evidence without changing model selection.
 
 With --since <RFC3339>, status filters the structured window summary to runs in
 the current generation above reset_after_run whose recorded history timestamp is
@@ -474,7 +474,7 @@ func routingScopeNextAction(scope *routingHistoryScope, currentMode string, unex
 	}
 	switch {
 	case currentMode == "observe":
-		return "observe mode (ordinary pick runs)"
+		return "historical observe mode (ordinary pick ran)"
 	case unexplained >= 2:
 		return "unexplained-run pause (2+ unexplained runs in the last 50; clears automatically once fewer than 2 remain; exploration also requires verified save coverage, or run gh aw routing reset)"
 	case incumbent != "":
@@ -729,7 +729,7 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		SaveCoveragePending:   coveragePending,
 		LatestSelectionReason: latestSelectionReason,
 		Updated:               state.Updated,
-		Note:                  routingObserveOnlyNote,
+		Note:                  "No adaptive routing run recorded in this generation. Set adaptive: true under model-routing to enable adaptive routing.",
 		NoTurnSkips:           noTurnSkips,
 		NoTurnCapacities:      noTurnCapacities,
 		Scopes:                []RoutingScopeStatus{},
@@ -757,6 +757,8 @@ func buildRoutingStatus(workflowID, branch, head string, state *routingHistorySt
 		if coveragePending {
 			status.Note += " Warning: save reconciliation is incomplete; clearing the unexplained-run pause does not clear this coverage guard."
 		}
+	} else if currentMode == "observe" {
+		status.Note = routingObserveOnlyNote
 	}
 	return status, nil
 }
@@ -786,7 +788,11 @@ func liveRoutingStatusNote(unexplained int64) string {
 	if unexplained >= 2 {
 		return "The unexplained-run count pauses exploration. With the 50-run sliding window, the pause clears automatically once fewer than 2 remain. Exploration also requires verified save coverage; run gh aw routing reset to clear both guards."
 	}
-	return "Last recorded run used live routing learning; each scope shows its incumbent and next action if live learning remains enabled."
+	return "Last recorded run used adaptive routing; each scope shows its incumbent and next action if adaptive routing remains enabled."
+}
+
+func missingRoutingHistoryError(workflowID, branch string) error {
+	return fmt.Errorf("no routing history for %s: %s does not exist. Set adaptive: true under model-routing in the workflow and let it run", workflowID, branch)
 }
 
 func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, out io.Writer, opts routingStatusOptions) error {
@@ -799,7 +805,7 @@ func runRoutingStatus(ctx context.Context, api routingAPI, workflowID string, ou
 		return err
 	}
 	if head == "" {
-		return fmt.Errorf("no routing history for %s: %s does not exist. Set learning: observe under model-routing in the workflow and let it run", workflowID, branch)
+		return missingRoutingHistoryError(workflowID, branch)
 	}
 	state, err := readRoutingState(ctx, api, head, workflowID)
 	if err != nil {
@@ -888,10 +894,9 @@ func printRoutingStatus(w io.Writer, status RoutingStatus) error {
 	if len(status.Scopes) == 0 {
 		line("\nNo evidence recorded yet.")
 	}
-	liveActive := status.Recommendation != nil
 	for _, scope := range status.Scopes {
 		text.WriteString("\n")
-		text.WriteString(routingScopeTable(scope, liveActive))
+		text.WriteString(routingScopeTable(scope, status.Mode == "observe"))
 		if scope.NextAction != "" {
 			line("  Next action: ", scope.NextAction)
 		}
@@ -987,11 +992,11 @@ func formatRecentRoutingSummary(recent RoutingRecentRuns) string {
 	return summary
 }
 
-func routingScopeTable(scope RoutingScopeStatus, liveActive bool) string {
+func routingScopeTable(scope RoutingScopeStatus, historicalObserve bool) string {
 	title := scope.Scope
 	switch {
-	case !liveActive:
-		title += " (observe: ordinary pick)"
+	case historicalObserve:
+		title += " (historical observe: ordinary pick)"
 	case scope.Incumbent != nil:
 		title += " (incumbent " + *scope.Incumbent + ")"
 	}
@@ -1160,7 +1165,7 @@ func runRoutingReset(ctx context.Context, api routingAPI, workflowID string, now
 		return err
 	}
 	if head == "" {
-		return fmt.Errorf("no routing history for %s: %s does not exist", workflowID, branch)
+		return missingRoutingHistoryError(workflowID, branch)
 	}
 	state, err := readRoutingState(ctx, api, head, workflowID)
 	if err != nil {

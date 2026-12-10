@@ -1019,7 +1019,7 @@ permissions:
 engine: copilot
 model: router
 model-routing:
-  learning: observe
+  adaptive: true
 strict: false
 ---
 
@@ -1033,7 +1033,7 @@ Body.
 	compiler := NewCompiler()
 	data, err := compiler.ParseWorkflowFile(testFile)
 	require.NoError(t, err)
-	require.Equal(t, "observe", data.RoutingLearningMode)
+	require.True(t, data.AdaptiveRouting)
 	require.True(t, data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue)
 
 	lockYAML, err := compiler.CompileToYAML(data, testFile)
@@ -1068,13 +1068,13 @@ Body.
 	// Direct unit checks: adaptive opt-in emits fallback even when SafeOutputs is nil,
 	// including ARC/DinD path rewriting.
 	var nilSafeOutputs strings.Builder
-	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{RoutingLearningMode: "observe"}, "", false)
+	NewCompiler().generateAgentOutputFallbackUpload(&nilSafeOutputs, &WorkflowData{AdaptiveRouting: true}, "", false)
 	assert.Contains(t, nilSafeOutputs.String(), "name: agent-output-fallback\n")
 
 	var arcDindAdaptive strings.Builder
 	NewCompiler().generateAgentOutputFallbackUpload(&arcDindAdaptive, &WorkflowData{
-		RoutingLearningMode: "observe",
-		RunnerConfig:        &RunnerConfig{Topology: RunnerTopologyArcDind},
+		AdaptiveRouting: true,
+		RunnerConfig:    &RunnerConfig{Topology: RunnerTopologyArcDind},
 	}, "", false)
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/routing-refusal.json")
 	assert.Contains(t, arcDindAdaptive.String(), "${{ runner.temp }}/gh-aw/agent/upstream-errors-fallback.jsonl")

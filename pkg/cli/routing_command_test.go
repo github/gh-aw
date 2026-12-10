@@ -125,7 +125,7 @@ func TestRoutingStatusReportsEachPairsEvidence(t *testing.T) {
 
 	var text bytes.Buffer
 	require.NoError(t, printRoutingStatus(&text, status))
-	assert.Contains(t, text.String(), "copilot/cost/shared (observe: ordinary pick)")
+	assert.Contains(t, text.String(), "copilot/cost/shared (historical observe: ordinary pick)")
 	assert.Contains(t, text.String(), "Last OK")
 	assert.NotContains(t, text.String(), "Suspended")
 	assert.NotContains(t, text.String(), "Streak")
@@ -240,7 +240,7 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 	assert.Nil(t, rollbackStatus.Recommendation)
 	assert.Equal(t, routingObserveOnlyNote, rollbackStatus.Note)
 	for _, sc := range rollbackStatus.Scopes {
-		assert.Equal(t, "observe mode (ordinary pick runs)", sc.NextAction)
+		assert.Equal(t, "historical observe mode (ordinary pick ran)", sc.NextAction)
 	}
 
 	// Same-generation repo-default rollback: observe run 21 writes first, then late live run 20
@@ -265,7 +265,7 @@ func TestRoutingStatusLiveShowsIncumbentAndNoTurn(t *testing.T) {
 	assert.Equal(t, "observe", sameGenStatus.Mode)
 	assert.Nil(t, sameGenStatus.Recommendation)
 	assert.Equal(t, routingObserveOnlyNote, sameGenStatus.Note)
-	assert.Equal(t, "observe mode (ordinary pick runs)", sameGenStatus.Scopes[0].NextAction)
+	assert.Equal(t, "historical observe mode (ordinary pick ran)", sameGenStatus.Scopes[0].NextAction)
 
 	// Opposite transition (observe -> live): an untouched scope without an incumbent reports its
 	// live next action once the workflow's latest recorded mode is live.
@@ -379,8 +379,8 @@ func TestRoutingCommandsRefuseMissingHistoriesAndBadIDs(t *testing.T) {
 	t.Parallel()
 
 	api := &fakeRoutingAPI{}
-	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "triage", &bytes.Buffer{}, routingStatusOptions{}), "no routing history for triage")
-	require.ErrorContains(t, runRoutingReset(context.Background(), api, "triage", time.Now()), "no routing history for triage")
+	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "triage", &bytes.Buffer{}, routingStatusOptions{}), "Set adaptive: true under model-routing")
+	require.ErrorContains(t, runRoutingReset(context.Background(), api, "triage", time.Now()), "Set adaptive: true under model-routing")
 	require.ErrorContains(t, runRoutingStatus(context.Background(), api, "../main", &bytes.Buffer{}, routingStatusOptions{}), "is not a workflow ID")
 	assert.Empty(t, api.commits)
 }
@@ -559,9 +559,8 @@ func TestRoutingScopeTableShowsIncumbentWhenLiveModeActive(t *testing.T) {
 
 	inc := "github-copilot/model-b@high"
 	scope := RoutingScopeStatus{Scope: "copilot/cost/economy", Incumbent: &inc}
-	assert.Contains(t, routingScopeTable(scope, false), "(observe: ordinary pick)")
-	assert.Contains(t, routingScopeTable(scope, true), "(incumbent github-copilot/model-b@high)")
-	assert.NotContains(t, routingScopeTable(scope, true), "(observe: ordinary pick)")
+	assert.Contains(t, routingScopeTable(scope, true), "(historical observe: ordinary pick)")
+	assert.Contains(t, routingScopeTable(scope, false), "(incumbent github-copilot/model-b@high)")
 }
 
 func TestRoutingStatusSurfacesSlidingUnexplainedWindow(t *testing.T) {
@@ -938,7 +937,7 @@ func TestRoutingStatusResetFencePreservesModeAndMarksEmptyResetCoveragePending(t
 	status, err := buildRoutingStatus("reset-wf", "memory/adaptive-routing/reset-wf", "head", state, lines, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "live", status.Mode)
-	assert.Contains(t, status.Note, "Last recorded run used live routing learning")
+	assert.Contains(t, status.Note, "Last recorded run used adaptive routing")
 	assert.Empty(t, status.LatestSelectionReason)
 	assert.True(t, status.SaveCoveragePending)
 	require.NotNil(t, status.Window)

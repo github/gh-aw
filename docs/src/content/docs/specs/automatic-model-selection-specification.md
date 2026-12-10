@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.8.0\
+**Version**: 1.9.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-09\
+**Publication Date**: 2026-12-10\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document
@@ -60,6 +60,7 @@ This specification covers:
 - Static engine capabilities declared in frontmatter and workflow/runtime narrowing rules
 - Precedence between concrete pins, authored `models[""]`, shadowed `models.auto`, routed selection, and non-routed `POST /select-model` selection
 - Routed main-agent selection (`router`, `router/*`, implicit routing, `model-routing: false`, `model-routing.allowed-models`, AWF version gates, and compiled `apiProxy.routing` constraints)
+- Top-level `model-routing.adaptive` configuration, precedence, eligibility, compatibility behavior, and isolated routing history
 - Non-routed automatic selection through AWF `POST /select-model`, including request constraints, response validation, failure causes, and `agent/model-resolution.json` provenance
 - Role-specific rules for the main agent, threat detection, and sub-agents
 - Engine-specific runtime notes for Copilot (CLI and SDK), Claude, Codex, Pi, Goose, and OpenCode
@@ -86,6 +87,10 @@ A conforming `gh-aw` implementation MUST satisfy all normative requirements in S
 **Automatic Selection**: Choosing a concrete model, wire endpoint, and reasoning effort without naming a specific model ID or explicit non-`auto` alias. Includes both routed selection and non-routed tier-fallback selection.
 
 **Routed Selection**: Per-run main-agent selection driven by AWF's model router (`model: router`, `router/economy`, `router/balanced`, `router/robust`, deprecated `engine.model-routing`, or implicit default routing), with deterministic tier fallback on AWF v0.29.21+.
+
+**Adaptive Routing**: Routed main-agent selection with `model-routing.adaptive: true`, where eligible routed runs record selection outcomes and costs and subsequent routing MAY use that history. Adaptive routing augments ordinary routing without replacing it.
+
+**Routing History**: Per-workflow, repository-scoped records used by adaptive routing. Routing history is isolated from the agent workspace and stored on the reserved `memory/adaptive-routing/<workflow-id>` branch.
 
 **Non-Routed Tier-Fallback Selection**: Read-only selection via AWF's `POST /select-model` endpoint (AWF v0.29.22+) that applies the same admission, endpoint, and effort constraints as router fallback without invoking the router classifier.
 
@@ -189,6 +194,12 @@ Routed selection applies to the **main agent** only. Router values MUST be rejec
 - **Shortlist**: A literal router value MAY be combined with one top-level `model-routing.allowed-models` shortlist in the workflow or a shared import. It MUST narrow only the main agent's router candidates, matching the nested shortlist behavior. It MUST NOT enable implicit routing, restrict sub-agents, override `models.allowed` or `models.blocked`, or be silently ignored when the effective model is fixed or expression-valued. The top-level `model-routing:` block does not accept `goal` or `mode`.
 - **Deprecated nested syntax and removed `cost-speed`**: Compilers SHOULD warn on authored `engine.model-routing` declarations (including imports). Compilers MUST reject `goal: cost-speed` across all AWF versions (in both main workflows and shared imports) with migration guidance directing authors to choose a cost level explicitly, and MUST NOT substitute `cost` or advertise an equivalent router selector.
 - **Runtime expression resolution**: A main-agent model that is a single expression reading only contexts the activation job resolves identically to later jobs, on a workflow eligible for routing, MAY resolve to a router value at run time. The activation job MUST resolve it once, route the run at that level, and pass the resolved value to later jobs; any other reserved identifier, variable, or ineligible workflow resolving to a router value MUST stop the run before the agent starts.
+- **Adaptive-routing setting and precedence**: `model-routing.adaptive` MUST be a boolean when present. The workflow's own value takes precedence over the first imported value that defines it; otherwise the repository default under `model_routing.adaptive` applies. When no value is supplied, adaptive routing is disabled. A value of `false` MUST disable adaptive recording and history-based adaptation while preserving ordinary model routing and MUST NOT delete existing routing history.
+- **Adaptive-routing behavior**: When enabled, adaptive routing MUST apply only to a workflow whose main agent is selected by AWF model routing on a supported Copilot, Claude, Codex, or Pi engine. Eligible routed runs MUST record the routed model, effort, outcome, and applicable cost evidence, and subsequent eligible routing MAY use the recorded history to retain, test, or change model choices. Adaptive routing MUST NOT itself enable model routing, require a shortlist, or alter the ordinary routing selector vocabulary.
+- **Eligibility and failure behavior**: Adaptive routing requires AWF `v0.29.24` or newer and a compatible `apiProxy` image. An explicit `model-routing.adaptive: true` MUST fail compilation when the workflow is not eligible, including when it is not routed, uses an unsupported engine, is a work-queue worker, reusable workflow, experiment workflow, lacks the conclusion job required to publish the unified session, cannot derive a valid routing-history branch, or lacks required read permissions. A repository default MUST skip an ineligible workflow without changing its ordinary routing or component pins.
+- **Run and trust boundaries**: Adaptive history MUST be recorded only for eligible first-attempt runs whose workflow definition is trusted according to the implementation's default-branch or trusted pull-request conditions. Fork, bot, non-default-base, rerun, review-triggered, and otherwise untrusted runs MUST continue with ordinary routing and MUST NOT write adaptive history.
+- **History isolation and branch reservation**: Routing history MUST be isolated per repository and workflow. The history branch MUST be named `memory/adaptive-routing/<workflow-id>`, subject to workflow-ID validation, and MUST be reserved for adaptive-routing history. Repository-memory facilities and the agent MUST NOT write that branch or otherwise expose it as agent-editable workflow state.
+- **Compatibility rejection**: Implementations MUST reject the obsolete `model-routing.learning` configuration, including the former `learning: observe` vocabulary, rather than silently interpreting it. Migration diagnostics MUST direct authors to `adaptive: true` or `adaptive: false`. The repository default form under `model_routing.learning` MUST likewise be rejected.
 
 ### 6.2 Compiled Constraints, Native Providers, and Fallback
 
@@ -452,7 +463,7 @@ The Crush workflow and model-routing regression suites exercise these runtime ca
 
 This table maps specification sections to their primary implementation files and regression suites.
 
-**Last verified**: 2026-12-01
+**Last verified**: 2026-12-10
 
 | Spec Section | Description | Implementation File(s) |
 |---|---|---|
@@ -469,6 +480,7 @@ This table maps specification sections to their primary implementation files and
 | §8.1, §9.6 Goose | Declarative non-routed selection, shared selector validation, wire-model binding, effort-environment clearing, and provenance | `.github/workflows/shared/goose.md`, `actions/setup/js/awf_model_routing.cjs`, `pkg/workflow/goose_workflow_test.go`, `pkg/workflow/goose_runtime_test.go` |
 | §6.2, §10.1.12 Claude and Codex Routed Main Launch | Runtime AWF configuration loading, fixed `/v1/messages` and `/responses` endpoint binding, configured-endpoint enforcement, legacy missing-config reconciliation warning, and malformed/unreadable-config refusal | `actions/setup/js/awf_model_routing.cjs`, `actions/setup/js/claude_harness.cjs`, `actions/setup/js/claude_harness.test.cjs`, `actions/setup/js/codex_harness.cjs`, `actions/setup/js/codex_harness.test.cjs` |
 | §6.2, §10.1.13 DeepSeek Harness (T-MAF-096) | Explicit Copilot task routing, `/reflect` binding for all supported protocols, effort omission and explicit `none` rejection, and applied-choice provenance without a second selection | `.github/workflows/shared/deepseek-harness.md`, `pkg/workflow/deepseek_workflow_test.go` |
+| §3, §6.1 Adaptive Routing | `model-routing.adaptive` precedence, eligibility, compatibility rejection, trusted-run recording, history-based selection, and isolated history branches | `pkg/workflow/adaptive_routing.go`, `docs/src/content/docs/reference/adaptive-routing.md`, `.github/aw/syntax-engine.md`, `actions/setup/js/prepare_routing_history.cjs`, `actions/setup/js/push_routing_history.cjs`, routing-history contract and focused parser/compiler/runtime tests |
 
 ---
 
@@ -488,6 +500,10 @@ This table maps specification sections to their primary implementation files and
 ---
 
 ## 13. Change Log
+
+### Version 1.9.0 (Draft)
+
+- **Added**: Normative coverage for top-level `model-routing.adaptive`, including precedence, supported routed workflows, trusted-run eligibility, compatibility rejection of obsolete `learning` configuration, ordinary-routing compatibility when disabled, and isolated per-workflow routing history (§3, §6.1).
 
 ### Version 1.8.0 (Draft)
 

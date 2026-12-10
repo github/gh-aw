@@ -819,7 +819,7 @@ func (c *Compiler) generateAgentRunSteps(yaml *strings.Builder, data *WorkflowDa
 	}
 
 	generateModelRoutingConversationStep(yaml, data)
-	c.generatePrepareRoutingLearningStep(yaml, data)
+	generatePrepareAdaptiveRoutingStep(yaml, data)
 
 	// Start CLI proxy on the host before AWF execution. When tools.github.mode is gh-proxy,
 	// the compiler starts a difc-proxy container on the host that AWF's cli-proxy sidecar

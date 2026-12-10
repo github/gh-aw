@@ -14900,7 +14900,7 @@
       "examples": ["gpt-5.4", "claude-3-5-sonnet-20241022", "gpt-4"]
     },
     "model-routing": {
-      "description": "Set false to disable implicit main-agent routing without pinning a model, or configure the main agent's router shortlist and learning. Learning does not enable model routing.",
+      "description": "Set false to disable implicit main-agent routing without pinning a model, or configure the router shortlist and adaptive routing. Adaptive routing does not itself enable model routing.",
       "oneOf": [
         {
           "type": "boolean",
@@ -14916,9 +14916,9 @@
               "$ref": "#/$defs/engine_config/oneOf/1/properties/model-routing/oneOf/0/properties/allowed-models",
               "description": "For a literal router model value, specify at least one exact model name or gh-aw alias. Declare one list across the workflow and its imports. The engine's capabilities and models.allowed/blocked still apply."
             },
-            "learning": {
-              "description": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick, or true to enable live routing learning on eligible runs. Requires a routed main agent on Copilot, Claude, Codex, or Pi. Set false to override an import or repository default without disabling routing.",
-              "enum": ["observe", true, false]
+            "adaptive": {
+              "type": "boolean",
+              "description": "Set true to record outcomes and use the workflow's history to adapt model selection. Requires a routed main agent on Copilot, Claude, Codex, or Pi and AWF v0.29.24 or newer with a compatible apiProxy image. Set false to override an import or repository default without disabling model routing."
             }
           }
         }

@@ -203,7 +203,7 @@ func ValidateMainWorkflowFrontmatterWithSchemaAndLocation(frontmatter map[string
 	if err := validateRemovedGitHubRepos(filtered); err != nil {
 		return err
 	}
-	if err := validateRemovedModelRoutingCostSpeed(filtered); err != nil {
+	if err := validateRemovedModelRoutingFields(filtered); err != nil {
 		return err
 	}
 
@@ -270,7 +270,7 @@ func ValidateIncludedFileFrontmatterWithSchemaAndLocation(frontmatter map[string
 	if err := validateRemovedGitHubRepos(filtered); err != nil {
 		return err
 	}
-	if err := validateRemovedModelRoutingCostSpeed(filtered); err != nil {
+	if err := validateRemovedModelRoutingFields(filtered); err != nil {
 		return err
 	}
 
