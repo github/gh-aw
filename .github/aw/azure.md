@@ -16,9 +16,9 @@ reference page or the provider's documentation.
 
 | Goal | Route | Credential | Agent can write? | Read next |
 |---|---|---|---|---|
-| Run Copilot on an Azure OpenAI model | `engine.env` BYOK + `engine.auth` (`github-oidc`, `provider: azure`) | Keyless | n/a | [Azure OpenAI BYOK](../../docs/src/content/docs/reference/azure-openai-byok.md) |
-| Run Copilot on an Azure AI Gateway model | `azure-ai-gateway` inference connector | Keyless (preferred) or gateway key | n/a | [Azure AI Gateway](../../docs/src/content/docs/reference/azure-ai-gateway.md) |
-| Run Codex on Azure | `engine.auth` Azure Entra OIDC | Keyless | n/a | [Auth: Codex Azure Entra OIDC](../../docs/src/content/docs/reference/auth.mdx) |
+| Run Copilot on an Azure OpenAI model | `engine.env` BYOK + `engine.auth` (`github-oidc`, `provider: azure`) | Keyless | n/a | [Azure OpenAI BYOK](https://github.github.com/gh-aw/reference/azure-openai-byok/) |
+| Run Copilot on an Azure AI Gateway model | `azure-ai-gateway` inference connector | Keyless (preferred) or gateway key | n/a | [Azure AI Gateway](https://github.github.com/gh-aw/reference/azure-ai-gateway/) |
+| Run Codex on Azure | `engine.auth` Azure Entra OIDC | Keyless | n/a | [Auth: Codex Azure Entra OIDC](https://github.github.com/gh-aw/reference/auth/#codex-azure-entra-oidc) |
 | Ground on a Foundry IQ knowledge base | `azure-foundry-iq` connector | Keyless via a local `azure-oidc` declaration; shipped default is a stored token | No | [declaration](../workflows/connectors/azure-foundry-iq.md), [keyless connectors](#keyless-connectors-azure-oidc) |
 | Web search with citations | Foundry Toolbox `web_search` via `mcp-servers:` (below) | Keyless | No | [Foundry Toolbox](#foundry-toolbox-or-another-entra-protected-mcp-server) |
 | Web search via Web IQ directly | `azure-web-iq` connector | Keyless via a local `azure-oidc` declaration, using the client bound to the Web IQ AppID | No | [declaration](../workflows/connectors/azure-web-iq.md), [keyless connectors](#keyless-connectors-azure-oidc) |
@@ -26,7 +26,7 @@ reference page or the provider's documentation.
 | Query Azure Monitor / Log Analytics | `azure-monitor` connector | Keyless: select `get-activity-count-federated` | No | [declaration](../workflows/connectors/azure-monitor.md) |
 | Read or change Azure DevOps work items | `azure-devops` connector | REST readers and writer keyless via a local `azure-oidc` declaration; the remote ADO MCP server stays on its delegated user token | Through safe outputs only | [declaration](../workflows/connectors/azure-devops.md) |
 | Read or post to Teams channels | `teams` connector | Graph reader keyless via a local `azure-oidc` declaration; bot writer and Teams app consent unchanged | Through safe outputs only | [declaration](../workflows/connectors/teams.md) |
-| Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless; `azure-cloud`: `public`, `usgovernment` or `china` | n/a | [OpenTelemetry: Azure Workload Identity Federation](../../docs/src/content/docs/reference/open-telemetry.mdx) |
+| Export run telemetry to Azure Monitor / Application Insights | `observability.otlp` with `workload-identity.provider: azure` | Keyless; `azure-cloud`: `public`, `usgovernment` or `china` | n/a | [OpenTelemetry: Azure Workload Identity Federation](https://github.github.com/gh-aw/reference/open-telemetry/#azure-workload-identity-federation) |
 | Read Azure resource inventory | Azure MCP server, read-only tools | Client secret, or Azure CLI login inside the sandbox; last resort, see [credentials](#where-each-route-keeps-its-credential) | No (`--read-only`) | [shared/mcp/azure.md](../workflows/shared/mcp/azure.md), [shared/azure-auth.md](../workflows/shared/azure-auth.md) |
 | Act on a user's Microsoft 365 data (Work IQ: mail, calendar, files, chats) | **No supported keyless path yet** | Work IQ exposes only delegated permissions. An Entra Agent ID agent user account may work but is unverified | — | — |
 
@@ -142,12 +142,13 @@ credentials:
 Add matching `azure-tenant-id` and `azure-client-id` entries to the local copy's `import-schema` (defaulting to
 Actions variables), mirroring `azure-monitor`.
 
-Constraints the compiler enforces:
+Constraints enforced at compile time or run time:
 
 - `id-token: write` is added only to jobs that use federation; importing a connector grants nothing.
-- A federated reader needs a built-in sandboxed engine, the standard AWF runtime and the trusted MCP gateway.
-  Its agent job cannot have job containers or services, `pre-steps`/other authored runner steps,
-  secret-masking steps or MCP scripts. `windows-latest` is unsupported.
+- A federated reader needs a built-in sandboxed engine, AWF v0.29.21 or later on privileged local Linux
+  Docker/runc, and the trusted MCP gateway; remote Docker and ARC/DinD are unsupported. Its agent job cannot
+  have job containers or services, `pre-steps`/other authored runner steps, secret-masking steps, MCP scripts,
+  enclaves or `engine.env`, and workflow `env` may contain only `DEBUG`. `windows-latest` is unsupported.
 - Do not add `login.microsoftonline.com` to `network.allowed` for a connector read.
 - A live federated writer needs `safe-outputs.environment` set to a **literal environment reserved for the
   `safe_outputs` job** (for example `connector-publish`), a separate writer application, and a federated
@@ -171,18 +172,29 @@ For `phase: agent` and `phase: safe-output`, add `azure-agent-id` so the broker 
       azure-scope: https://management.azure.com/.default
 ```
 
-- Sign-in logs, Azure RBAC, Conditional Access and the Agent 365 registry see the agent identity, so one
-  workflow's identity can be blocked without touching others.
-- The agent is fixed at compile time. An empty or mismatched value fails closed; there is no fallback to the
-  blueprint.
+- The federated credential from [rule 2](#rules-for-every-azure-route) goes on the blueprint, not on a managed
+  identity or the agent identity.
+- Sign-in logs, Azure RBAC and Conditional Access see the agent identity, so one workflow's identity can be
+  blocked without touching others.
+- The agent is fixed at compile time. `azure-agent-id` must be a UUID or a standalone `${{ vars.NAME }}`
+  reference, distinct from `azure-client-id`; secrets and other expressions are rejected. An empty value at
+  runtime fails closed; there is no fallback to the blueprint.
 - The blueprint's federated subject is the trust boundary: any workflow it admits can request any agent under
   that blueprint. Use one blueprint per risk tier, bound to an environment. Readers and writers need separate
   blueprints and agents; the compiler and broker reject shared IDs.
-- Never point a plain `azure-oidc` credential (without `azure-agent-id`) at a blueprint client ID.
-- Public cloud only; not supported for `phase: inference`.
-- Registering in the Agent 365 registry is a one-time administrator step.
+- Never point a plain `azure-oidc` credential (without `azure-agent-id`) at a blueprint client ID. The blueprint
+  can obtain tokens for some resources itself, including Microsoft Graph with permission to create agent
+  identities.
+- Public cloud only (`azure-cloud: public`); not supported for `phase: inference` or `mcp-servers:` auth.
+- Agent identities created through Microsoft Graph appear in the Agent 365 registry only after a one-time
+  administrator registration. Use a `sourceAgentId` without `/` (for example `ghaw-<repo>-read`), because it
+  becomes the registration ID. The broker needs no registry permissions.
+- Blocking an agent identity stops new token issuance, not access already granted. Issued tokens stay valid
+  until expiry (about an hour) unless the resource enforces continuous access evaluation, and the broker reuses
+  them until shortly before expiry. To cut access immediately, also remove the agent's role assignments, revoke
+  its sessions where supported, or cancel the run.
 
-Read [Connectors: Entra Agent ID](../../docs/src/content/docs/reference/connectors.md#entra-agent-id) before
+Read [Connectors: Entra Agent ID](https://github.github.com/gh-aw/reference/connectors/#entra-agent-id) before
 using it.
 
 ## Foundry Toolbox or another Entra-protected MCP server
@@ -231,7 +243,7 @@ Notes:
 - Toolbox `web_search` needs no Web IQ AppID onboarding and no model deployment.
 - Tools inside a Toolbox that need a signed-in user (for example Work IQ) do not work from CI.
 - For Azure AI Gateway tool servers use the same block with the gateway URL and scope
-  `https://ai.gateway.azure.com/.default`; see [Azure AI Gateway](../../docs/src/content/docs/reference/azure-ai-gateway.md).
+  `https://ai.gateway.azure.com/.default`; see [Azure AI Gateway](https://github.github.com/gh-aw/reference/azure-ai-gateway/).
 
 ## Where each route keeps its credential
 
