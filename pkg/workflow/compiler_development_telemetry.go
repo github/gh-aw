@@ -23,10 +23,8 @@ func (c *Compiler) prepareDryRunWorkflowData(data *WorkflowData) (*WorkflowData,
 	result := c.dryRunWorkflowData(data)
 	before := *result
 	before.RawFrontmatter = maps.Clone(result.RawFrontmatter)
-	if result.ParsedFrontmatter != nil {
-		frontmatter := *result.ParsedFrontmatter
-		before.ParsedFrontmatter = &frontmatter
-	}
+	frontmatter := *result.ParsedFrontmatter
+	before.ParsedFrontmatter = &frontmatter
 	defer logDryRunWorkflowChanges(&before, result)
 	// Remove authored code and credentials before job construction and token wiring.
 	result.CustomSteps = ""
@@ -117,9 +115,7 @@ func prepareDryRunWorkflowDispatch(data *WorkflowData) error {
 		data.RawFrontmatter = make(map[string]any)
 	}
 	data.RawFrontmatter["on"] = rawOn
-	if data.ParsedFrontmatter != nil {
-		data.ParsedFrontmatter.On = rawOn
-	}
+	data.ParsedFrontmatter.On = rawOn
 	return nil
 }
 

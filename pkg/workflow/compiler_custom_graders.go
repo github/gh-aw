@@ -23,7 +23,7 @@ func (c *Compiler) buildCustomGradersJob(data *WorkflowData) (*Job, error) {
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	steps := c.generateCheckoutActionsFolder(data)
 	// Deliberately omit workflow authentication and OTLP configuration from setup.
-	steps = append(steps, c.generateSetupStepForJob("graders", &WorkflowData{Name: data.Name}, setupRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateSetupStepForJob("graders", &WorkflowData{Name: data.Name, ParsedFrontmatter: &FrontmatterConfig{}}, setupRef, SetupActionDestination, false, "", "", "")...)
 	prefix := artifactPrefixExprForDownstreamJob(data)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{
 		ArtifactName:    prefix + constants.UsageArtifactName.String(),

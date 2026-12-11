@@ -23,7 +23,7 @@ func (c *Compiler) addGatewayAdmissionJob(data *WorkflowData) error {
 	if setupActionRef == "" {
 		return errors.New("setup action reference is required for gateway workflow admission")
 	}
-	setupData := &WorkflowData{Name: data.Name, WorkflowID: data.WorkflowID}
+	setupData := &WorkflowData{Name: data.Name, WorkflowID: data.WorkflowID, ParsedFrontmatter: &FrontmatterConfig{}}
 	steps := c.generateCheckoutActionsFolder(data)
 	steps = append(steps, c.generateSetupStepForJob(gatewayAdmissionJobName, setupData, setupActionRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps,
