@@ -556,7 +556,7 @@ func (c *Compiler) buildImportedDetectorInstallation(data, detectionData *Workfl
 	// servers, or runtime overrides. Use the original workflow's pin context.
 	runtimes := map[string]any{"node": map[string]any{}} // the harness always needs Node
 	maps.Copy(runtimes, prereqs.Runtimes)
-	requirements := DetectRuntimeRequirements(&WorkflowData{Runtimes: runtimes})
+	requirements := DetectRuntimeRequirements(&WorkflowData{Runtimes: runtimes, ParsedFrontmatter: &FrontmatterConfig{}})
 	steps := GenerateRuntimeSetupSteps(requirements, data)
 	for _, step := range engine.GetInstallationSteps(detectionData) {
 		// Node was provisioned above, and AWF is installed separately.

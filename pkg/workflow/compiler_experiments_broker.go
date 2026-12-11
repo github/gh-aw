@@ -151,7 +151,7 @@ func (c *Compiler) buildReportExperimentsSteps(data *WorkflowData) []string {
 	steps := c.generateCheckoutActionsFolder(data)
 	setupRef := c.resolveActionReference("./actions/setup", data)
 	// Keep authored authentication, setup steps, and OTLP configuration out of this job.
-	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{Name: data.Name}, setupRef, SetupActionDestination, false, "", "", "")...)
+	steps = append(steps, c.generateSetupStepForJob(string(constants.ReportExperimentsJobName), &WorkflowData{Name: data.Name, ParsedFrontmatter: &FrontmatterConfig{}}, setupRef, SetupActionDestination, false, "", "", "")...)
 	steps = append(steps, initializeBrokerExperimentStateStep(),
 		"      - name: Initialize experiment usage files\n",
 		"        run: rm -f /tmp/gh-aw/usage/activity/experiment-results.json /tmp/gh-aw/usage/aw_info.json\n",
