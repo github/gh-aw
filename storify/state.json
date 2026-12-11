@@ -1,19 +1,23 @@
 {
   "last_run_window": {
-    "start": "2026-12-09T07:53:11Z",
-    "end": "2026-12-10T07:53:11Z",
-    "coverage": "Partial: 282 cached runs in requested window; earliest 2026-12-09T22:52:49Z; count-limited continuation before run 48424841901 through 2026-12-09T22:47:34Z. No fleet refetch."
+    "start": "2026-12-10T07:53:19Z",
+    "end": "2026-12-11T07:53:19Z",
+    "coverage": "Partial: 254 in-window records including the Storify trigger; 253 earlier records. Earliest cached run is 2026-12-11T00:58:46Z. The supplied continuation spans 2026-12-10T07:56:36Z through 2026-12-11T00:58:27Z before run 48686265491 and was not fetched. A run at 2026-12-11T07:53:56Z is after the window and excluded."
   },
   "key_themes": [
-    "PR 86527 review, collaborator-triggered Pi smoke and merge",
-    "Scooby Doo dispatcher repeated preparation and trusted control failures; renewed tracker",
-    "Checkout-recording startup failures across simulator and security model",
-    "Step Name Alignment recurring app-token failure"
+    "Human-authored issue #87067 led to PR #87097; review feedback prompted follow-up, and the PR merged, but ADR and final merged-head validation remain uncertain.",
+    "Eight unique cached Scooby Doo Dispatcher runs repeated preparation and trusted-control failures; #87048 replaced expiring issue #86623, with no recovery confirmed.",
+    "Checkout recording failed in the simulator and two Daily Workflow Security Model work-queue dispatches; issue #87042 remains open after earlier issue #86618 expired.",
+    "Step Name Alignment agent succeeded but safe_outputs and conclusion failed again at GitHub App token generation.",
+    "After PR #86527 merged, one scheduled Smoke Pi Routed Claude run executed Pi CLI successfully; no non-routed Smoke Pi run appears in the cached set.",
+    "The three-workflow GitHub Copilot CLI failure cluster has differing cached error signatures, so it remains symptom-level rather than a shared-cause loop."
   ],
   "carry_forward_questions": [
-    "Did PR 86527 changes address review findings, and do post-merge Pi workflows execute?",
-    "What caused Scooby Doo preparation and trusted-control failures, and did issue 86623 produce a repair?",
-    "Are checkout-recording failures related across workflows?",
-    "Did Step Name Alignment token generation recover?"
+    "Did PR #87097 resolve malformed skip-filter feedback and satisfy the ADR gate on the final merged head?",
+    "What caused the Scooby Doo Dispatcher preparation and trusted-control failures, and does a post-fix scheduled run pass?",
+    "What causes the checkout-recording startup failure across the simulator and security-model dispatches, and does the first post-fix agent actually start?",
+    "Did Step Name Alignment recover from GitHub App token generation failure?",
+    "Does PR #86527 pass a non-routed Smoke Pi run after merge, and did the change address the earlier review finding?",
+    "What are the separate causes behind the three Copilot CLI failures; do not infer a shared cause from the common step name."
   ]
 }
