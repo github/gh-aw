@@ -307,6 +307,9 @@ func TestParseOnSection(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			c := &Compiler{}
+			parsedFrontmatter, parseErr := ParseFrontmatterConfig(tt.frontmatter)
+			require.NoError(t, parseErr)
+			tt.workflowData.ParsedFrontmatter = parsedFrontmatter
 			err := c.parseOnSection(tt.frontmatter, tt.workflowData, tt.markdownPath)
 
 			if tt.expectedError {
@@ -1148,15 +1151,18 @@ func TestApplyDefaultToolsComplexScenarios(t *testing.T) {
 // TestParseOnSectionReactionMapFormat tests reaction with map format
 func TestParseOnSectionReactionMapFormat(t *testing.T) {
 	c := &Compiler{}
-	workflowData := &WorkflowData{}
+	onMap := map[string]any{
+		"reaction": map[string]any{
+			"type":          "heart",
+			"pull-requests": false,
+		},
+	}
+	workflowData := &WorkflowData{
+		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
+	}
 
 	frontmatter := map[string]any{
-		"on": map[string]any{
-			"reaction": map[string]any{
-				"type":          "heart",
-				"pull-requests": false,
-			},
-		},
+		"on": onMap,
 	}
 
 	err := c.parseOnSection(frontmatter, workflowData, "/path/to/test.md")

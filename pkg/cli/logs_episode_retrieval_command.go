@@ -5,26 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/repoutil"
 	"github.com/spf13/cobra"
-	"github.com/spf13/pflag"
 )
-
-type episodeTimeoutValue struct {
-	pflag.Value
-}
-
-func (v episodeTimeoutValue) Set(value string) error {
-	if minutes, err := strconv.ParseInt(value, 0, 0); err == nil {
-		value = strconv.FormatInt(minutes, 10) + "m"
-	}
-	return v.Value.Set(value)
-}
 
 func newLogsEpisodeCommand() *cobra.Command {
 	opts := EpisodeRetrievalOptions{
@@ -107,8 +94,7 @@ func addEpisodeRetrievalFlags(cmd *cobra.Command, opts *EpisodeRetrievalOptions,
 	flags.IntVar(&opts.MaxRuns, "max-runs", opts.MaxRuns, "Maximum distinct candidate runs examined, including the seed and nonmembers")
 	flags.IntVar(&opts.MaxAPIRequests, "max-api-requests", opts.MaxAPIRequests, "Maximum GitHub REST requests for the entire retrieval")
 	flags.DurationVar(&opts.Timeout, "timeout", opts.Timeout, "Accepts `minutes|duration`. Wall-clock retrieval deadline (e.g., 5, 30s or 5m; must be greater than zero)")
-	timeoutFlag := flags.Lookup("timeout")
-	timeoutFlag.Value = episodeTimeoutValue{Value: timeoutFlag.Value}
+	allowMinuteDurationTimeout(cmd)
 	flags.StringVarP(&opts.OutputDir, "output", "o", opts.OutputDir, "Directory for compact artifacts")
 	flags.BoolVarP(jsonOutput, "json", "j", false, "Output the standard logs report with retrieval bounds and gaps as JSON")
 }

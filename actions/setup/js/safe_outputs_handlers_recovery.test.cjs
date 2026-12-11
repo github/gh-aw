@@ -99,7 +99,7 @@ describe("safe-output handler recovery errors", () => {
           },
         });
         expect(append).toHaveBeenCalledTimes(1);
-        expect(createPack).toHaveBeenCalledTimes(2);
+        expect(createPack).toHaveBeenCalledTimes(type === "create_pull_request" ? 1 : 2);
         expect(trace).not.toHaveBeenCalledWith("queue-failed");
       });
 

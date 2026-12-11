@@ -191,7 +191,7 @@ function createObjectPack(branch, repo, tip, options = {}) {
   const cwd = workspacePath.trim() ? path.resolve(workspace, workspacePath) : options.cwd || workspace;
   const relative = path.relative(workspace, cwd);
   if (workspacePath.trim() && (relative.startsWith("..") || path.isAbsolute(relative))) throw new Error("Object-pack workspace must stay under GITHUB_WORKSPACE");
-  const patchPath = getPatchPathForBranchInRepo(branch, repo);
+  const patchPath = getPatchPathForBranchInRepo(branch, repo, options.artifactId);
   const bundlePath = patchPath.replace(/\.patch$/, ".bundle");
   let directory = "";
   try {

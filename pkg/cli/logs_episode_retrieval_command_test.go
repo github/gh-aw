@@ -25,8 +25,8 @@ func TestEpisodeRetrievalTimeoutFlag(t *testing.T) {
 		invalid bool
 	}{
 		{input: "5", want: 5 * time.Minute},
-		{input: "08", invalid: true},
-		{input: "010", want: 8 * time.Minute},
+		{input: "08", want: 8 * time.Minute},
+		{input: "010", want: 10 * time.Minute},
 		{input: "0x10", want: 16 * time.Minute},
 		{input: "5m", want: 5 * time.Minute},
 		{input: "30s", want: 30 * time.Second},
@@ -90,7 +90,7 @@ func TestEpisodeRetrievalTimeoutBoundValue(t *testing.T) {
 		want  time.Duration
 	}{
 		{"", 5 * time.Minute},
-		{"010", 8 * time.Minute},
+		{"010", 10 * time.Minute},
 		{"30s", 30 * time.Second},
 	} {
 		if tc.input != "" {

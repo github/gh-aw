@@ -102,7 +102,7 @@ jobs:
     steps:
       - run: echo "${{ inputs.message }}"
 `
-	data := &WorkflowData{}
+	data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 	compiler := NewCompiler(WithLint(true))
 	err := compiler.lintCompiledWorkflow(data, content, "haiku.md")
 	require.ErrorContains(t, err, "[template-injection]")
@@ -210,7 +210,7 @@ func TestCompilerLintDangerousTriggers(t *testing.T) {
 			}
 			document, err := aw.Parse("---\n" + tt.policy + authored + "checkout: false\n---\nReview.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.Frontmatter, Tools: tt.resolved, Roles: tt.roles}
+			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.Frontmatter, ParsedFrontmatter: &FrontmatterConfig{}, Tools: tt.resolved, Roles: tt.roles}
 			if tt.name == "comment disabled GitHub" {
 				data.ExplicitlyDisabledTools = map[string]struct{}{"github": {}}
 			}
@@ -241,7 +241,8 @@ func TestCompilerLintPullRequestTargetValidationDeduplication(t *testing.T) {
 			require.NoError(t, err)
 			data := &WorkflowData{
 				SourceDocument: document, RawFrontmatter: document.Frontmatter,
-				On: tt.validatedOn, CheckoutExplicitlyDisabled: true,
+				ParsedFrontmatter: &FrontmatterConfig{},
+				On:                tt.validatedOn, CheckoutExplicitlyDisabled: true,
 			}
 			compiler := NewCompiler(WithLint(true))
 			compiler.SetSkipValidation(true)
@@ -261,7 +262,8 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	require.NoError(t, err)
 	data := &WorkflowData{
 		SourceDocument: document, RawFrontmatter: document.Frontmatter,
-		On: "on: pull_request_target", CheckoutExplicitlyDisabled: true,
+		ParsedFrontmatter: &FrontmatterConfig{},
+		On:                "on: pull_request_target", CheckoutExplicitlyDisabled: true,
 	}
 	compiler := NewCompiler(WithLint(true))
 	require.NoError(t, compiler.validatePullRequestTargetTrigger(data, "test.md"))
@@ -273,6 +275,7 @@ func TestCompilerLintPullRequestTargetValidationReuse(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{
 		SourceDocument: nextDocument, RawFrontmatter: nextDocument.Frontmatter,
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}, content, "next.md"))
 	require.Equal(t, 2, compiler.GetWarningCount())
 
@@ -435,13 +438,13 @@ jobs:
       - run: echo safe
 `
 	require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(
-		&WorkflowData{SourceDocument: document}, content, "test.md",
+		&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}, content, "test.md",
 	))
 }
 
 func TestCompilerLintRejectsInvalidGeneratedAST(t *testing.T) {
 	t.Parallel()
-	require.ErrorContains(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, "jobs: [", "test.md"), "cannot parse generated Actions AST")
+	require.ErrorContains(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, "jobs: [", "test.md"), "cannot parse generated Actions AST")
 }
 
 func TestCompilerLintAuthenticatedWebhookPipeline(t *testing.T) {
@@ -468,7 +471,7 @@ jobs:
           jq -c '.items[] | select(.type == "report_security_finding") | {text: "\(.summary)\n\n\(.details)"}' \
             ` + tc.payload + ` | curl --fail -sS -H 'Content-Type: application/json' --data @- "$WEBHOOK"
 `
-			data := &WorkflowData{}
+			data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 			if tc.safeOutput {
 				data.SafeOutputs = &SafeOutputsConfig{Jobs: map[string]*SafeJobConfig{"report-security-finding": {}}}
 			}
@@ -638,7 +641,7 @@ func TestCompilerLintWarningsRemainAdvisory(t *testing.T) {
 	t.Parallel()
 	content := "jobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@main\n"
 	compiler := NewCompiler(WithLint(true))
-	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "test.md"))
+	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, content, "test.md"))
 	require.Positive(t, compiler.GetWarningCount())
 }
 
@@ -753,7 +756,7 @@ func TestCompilerLintUsesEffectiveStrictness(t *testing.T) {
 				require.NoError(t, os.MkdirAll(configDir, 0o755))
 				require.NoError(t, os.WriteFile(filepath.Join(configDir, "aw.json"), []byte(`{"strict":true}`), 0o600))
 			}
-			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.FrontmatterResult().Frontmatter}
+			data := &WorkflowData{SourceDocument: document, RawFrontmatter: document.FrontmatterResult().Frontmatter, ParsedFrontmatter: &FrontmatterConfig{}}
 			err = compiler.lintCompiledWorkflow(data, "on:\n  workflow_run:\n    workflows: [Build]\n    branches: ['*']\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md")
 			if policy == "authored" {
 				require.NoError(t, err)
@@ -776,7 +779,7 @@ func TestCompilerLintAllowsOnlyWellFormedMutableActionRefs(t *testing.T) {
 			t.Parallel()
 			document, err := aw.Parse("---\non: workflow_dispatch\n---\nTest.\n")
 			require.NoError(t, err)
-			data := &WorkflowData{SourceDocument: document}
+			data := &WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}
 			compiler := NewCompiler(WithLint(true))
 			compiler.SetAllowActionRefs(allow)
 			err = compiler.lintCompiledWorkflow(data, "on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: example/action@v1\n", "test.md")
@@ -1039,7 +1042,7 @@ func TestCompilerLintUnavailableJavaScriptDoesNotCountAsWarning(t *testing.T) {
 			t.Parallel()
 			compiler := NewCompiler(WithLint(true))
 			compiler.SetDryRun(dryRun)
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document},
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}},
 				"on: workflow_dispatch\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "test.md"))
 			require.Zero(t, compiler.GetWarningCount())
 		})
