@@ -206,7 +206,8 @@ func TestCompileToYAML_ResolvesObservabilityOnCallerProvidedData(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, "v1", data.Slices.Observability.Attributes["build"])
+			assert.False(t, data.Slices.Observability.IsResolved(), "validateWorkflowData should validate without mutating an unwired slice")
+			assert.Equal(t, "v1", resolvedObservability(data).Attributes["build"])
 		})
 	}
 }

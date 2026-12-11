@@ -12,7 +12,7 @@ ADR-87346 made the observability slice (`pkg/workflow/feature/observability`) th
 ## Decision
 
 - Environment, firewall-domain, gateway-telemetry, and default-credentials readers obtain observability state from the resolved slice through a compiler adapter (`observabilityPrimaryEndpoint`, `resolvedObservability`) instead of `WorkflowData` flattened fields.
-- Gateway telemetry and default-credentials checks require completed OTLP environment wiring (`injectOTLPConfig`) and active OTLP environment keys (`OTEL_EXPORTER_OTLP_ENDPOINT` for gateway telemetry). Programmatic callers that skip `injectOTLPConfig` do not emit unwired gateway telemetry or enterprise-default checks, while workflows that override all enterprise-default env keys still retain gateway telemetry and credential checks.
+- Gateway telemetry and default-credentials checks read `WorkflowData.Slices.Observability` once OTLP environment wiring is active (`OTEL_EXPORTER_OTLP_ENDPOINT` for gateway telemetry). Validation (`validateWorkflowData`) validates unresolved caller-provided data without mutating `Slices.Observability`, so programmatic callers that skip parse/injection keep a zero slice and do not emit unwired gateway telemetry or enterprise-default checks, while parsed workflows that override all enterprise-default env keys retain both.
 - Slice accessors `Resolved.PrimaryEndpoint()` and `Resolved.NeedsDefaultCredentialsCheck()` expose the values the readers need.
 - Dry-run and work-queue claim preparation suppress observability with the slice's `DryRun()` state rather than zeroing individual fields.
 - The four flattened `WorkflowData` fields are removed.

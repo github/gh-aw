@@ -106,7 +106,6 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 		result.RunName = ""
 	}
 	result.Slices.Observability = result.Slices.Observability.DryRun()
-	result.Slices.observabilityEnvInjected = false
 	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
 	delete(result.RawFrontmatter, "observability")
 	delete(result.RawFrontmatter, maxDailyAICreditsField)

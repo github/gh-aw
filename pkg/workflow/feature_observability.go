@@ -163,7 +163,7 @@ func fillTypedObservability(data *WorkflowData, cfg observability.Config) observ
 }
 
 func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndpoint {
-	if !isOTLPEnabled(data) || !data.Slices.observabilityEnvInjected || !workflowEnvHasKey(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") {
+	if !isOTLPEnabled(data) || !workflowEnvHasKey(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") {
 		return observability.ResolvedEndpoint{}
 	}
 	return data.Slices.Observability.PrimaryEndpoint()
@@ -175,9 +175,7 @@ func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndp
 // that case a runtime check validates that credentials accompany a configured
 // endpoint.
 func isOTLPDefaultCredentialsCheckNeeded(data *WorkflowData) bool {
-	return isOTLPEnabled(data) &&
-		data.Slices.observabilityEnvInjected &&
-		data.Slices.Observability.NeedsDefaultCredentialsCheck()
+	return isOTLPEnabled(data) && data.Slices.Observability.NeedsDefaultCredentialsCheck()
 }
 
 // generateOTLPDefaultCredentialsCheckStep returns a GitHub Actions step that runs
@@ -372,7 +370,6 @@ func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
 	if firstEndpoint == "" {
 		return
 	}
-	workflowData.Slices.observabilityEnvInjected = true
 
 	otlpLog.Printf("Injecting OTLP configuration: %d endpoint(s)", len(resolved.Endpoints))
 
