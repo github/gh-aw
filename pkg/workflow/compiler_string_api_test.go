@@ -3,9 +3,14 @@
 package workflow
 
 import (
+	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -662,4 +667,246 @@ Handle issue ${{ github.event.issue.number }} in repo ${{ github.repository }}.
 	assert.Contains(t, yamlOutput, "# Mission", "compiled YAML should contain the markdown heading")
 	assert.Contains(t, yamlOutput, "Handle issue", "compiled YAML should contain the prompt text")
 	assert.NotContains(t, yamlOutput, "{{#runtime-import", "compiled YAML from string API should not contain runtime-import macros")
+}
+
+func TestCompilerReuse_StringAndFileModesDoNotLeak(t *testing.T) {
+	tmpDir := t.TempDir()
+	workflowsDir := filepath.Join(tmpDir, constants.GetWorkflowDir())
+	require.NoError(t, os.MkdirAll(workflowsDir, 0o755))
+
+	now := time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC)
+	releaseLookups := 0
+	compiler := NewCompiler(
+		WithSkipValidation(true),
+		WithWorkflowIdentifier("batch-workflow-id"),
+	)
+	compiler.SetQuiet(true)
+	compiler.gitRoot = tmpDir
+	compiler.engineReleaseNow = func() time.Time { return now }
+	compiler.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(*http.Request) (*http.Response, error) {
+		releaseLookups++
+		return engineReleaseResponse(`{"tag_name":"v1.2.3","published_at":"2026-01-01T00:00:00Z"}`, http.StatusOK), nil
+	})}
+
+	// 1. Successful string parse followed by repeated CompileToYAML calls:
+	// inlines the prompt, skips the header, and skips online release lookups
+	// without leaving string-only modes enabled on the shared compiler.
+	stringWorkflow := `---
+on:
+  workflow_dispatch:
+engine:
+  id: copilot
+  version: "1.2.3"
+  cooldown: 3
+---
+
+# String Mission
+
+String-only prompt body.
+`
+	stringData, err := compiler.ParseWorkflowString(stringWorkflow, "editor.md")
+	require.NoError(t, err)
+	assert.False(t, compiler.inlinePrompt, "ParseWorkflowString must not leave inlinePrompt enabled")
+	assert.Equal(t, "String Mission", stringData.Name)
+
+	for attempt := range 2 {
+		yamlOut, compileErr := compiler.CompileToYAML(stringData, "editor.md")
+		require.NoError(t, compileErr, "CompileToYAML attempt %d", attempt+1)
+		assert.Contains(t, yamlOut, "String-only prompt body.", "string compile must inline prompt")
+		assert.NotContains(t, yamlOut, "{{#runtime-import", "string compile must not use runtime-import")
+		assert.NotContains(t, yamlOut, "gh-aw-metadata:", "CompileToYAML must skip header")
+		assert.False(t, compiler.skipHeader, "CompileToYAML must not leave skipHeader enabled")
+		assert.False(t, compiler.inlinePrompt, "CompileToYAML must not leave inlinePrompt enabled")
+		assert.Zero(t, releaseLookups, "string compile must skip online release metadata lookups")
+		assert.Nil(t, compiler.engineReleaseCache, "offline string compile must not initialize release cache")
+	}
+
+	// 2. Failed string parse followed by a file compile on the same compiler:
+	// the file compile keeps its own name, normal runtime-import prompt handling,
+	// lock file header, and online release check.
+	failedString := `---
+on:
+  workflow_dispatch:
+engine: unknown-failing-engine
+---
+
+# Stale String Name
+
+Stale body that must never leak.
+`
+	_, err = compiler.ParseWorkflowString(failedString, "failed.md")
+	require.Error(t, err)
+	assert.False(t, compiler.inlinePrompt, "failed ParseWorkflowString must not leave inlinePrompt enabled")
+
+	filePath := filepath.Join(workflowsDir, "real-file.md")
+	fileWorkflow := `---
+on:
+  workflow_dispatch:
+engine:
+  id: copilot
+  version: "1.2.3"
+  cooldown: 3
+---
+
+# Real File Heading
+
+File prompt body.
+`
+	require.NoError(t, os.WriteFile(filePath, []byte(fileWorkflow), 0o600))
+	require.NoError(t, compiler.CompileWorkflow(filePath))
+
+	lockBytes, err := os.ReadFile(filepath.Join(workflowsDir, "real-file.lock.yml"))
+	require.NoError(t, err)
+	lockYAML := string(lockBytes)
+
+	assert.Contains(t, lockYAML, `name: "Real File Heading"`, "file compile must keep its own heading name")
+	assert.NotContains(t, lockYAML, "Stale String Name", "failed string parse content must not leak into file name")
+	assert.Contains(t, lockYAML, "gh-aw-metadata:", "file compile must keep its lock file header")
+	assert.Contains(t, lockYAML, ".github/workflows/real-file.md", "file compile must keep runtime-import prompt reference")
+	assert.NotContains(t, lockYAML, "File prompt body.", "file compile must not inline prompt after string compile")
+	assert.Equal(t, 1, releaseLookups, "file compile must perform the online release check")
+	assert.Equal(t, "batch-workflow-id", compiler.workflowIdentifier, "caller-supplied workflowIdentifier must persist across resets")
+}
+
+func TestCompilerReuse_PerWorkflowStateResetsWhileSharedCachesPersist(t *testing.T) {
+	tmpDir := t.TempDir()
+	workflowsDir := filepath.Join(tmpDir, constants.GetWorkflowDir())
+	sharedDir := filepath.Join(workflowsDir, "shared")
+	require.NoError(t, os.MkdirAll(sharedDir, 0o755))
+
+	customEngineImport := `---
+engine:
+  id: reuse-custom
+  display-name: Reuse Custom
+  description: Custom engine for reset lifecycle test
+  auth:
+    - role: session
+      secret: REUSE_CUSTOM_TOKEN
+  behaviors:
+    supported-env-var-keys:
+      - REUSE_CUSTOM_TOKEN
+    installation:
+      package-manager: npm
+      package-name: "@example/reuse-custom"
+      version: "1.0.0"
+      step-name: Install Reuse Custom
+      binary-name: reuse-custom
+      include-node-setup: true
+    execution:
+      command-name: reuse-custom
+      args:
+        - run
+      step-name: Execute Reuse Custom
+---
+`
+	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "reuse-custom.md"), []byte(customEngineImport), 0o600))
+
+	compiler := NewCompiler(
+		WithNoEmit(true),
+		WithSkipValidation(true),
+		WithWorkflowIdentifier("shared-batch-id"),
+	)
+	compiler.SetQuiet(true)
+	compiler.gitRoot = tmpDir
+
+	// Initialize shared caches and batch warnings before running mixed parses/compiles.
+	actionCache := compiler.GetSharedActionCache()
+	actionResolver := compiler.GetSharedActionResolver()
+	importCache := compiler.getSharedImportCache()
+	compiler.AddSafeUpdateWarning("existing-batch-warning")
+
+	// 1. Custom engine registered during file parse stays intact for its compile.
+	withImportFile := filepath.Join(workflowsDir, "uses-custom.md")
+	withImportContent := `---
+name: uses-custom
+on:
+  workflow_dispatch:
+imports:
+  - shared/reuse-custom.md
+---
+
+# Custom engine workflow
+`
+	require.NoError(t, os.WriteFile(withImportFile, []byte(withImportContent), 0o600))
+	fileData, err := compiler.ParseWorkflowFile(withImportFile)
+	require.NoError(t, err)
+	require.NoError(t, compiler.CompileWorkflowData(fileData, withImportFile))
+
+	// 2. Next string parse resets custom engine registrations so reuse-custom cannot leak.
+	withoutImportContent := `---
+name: leaks-custom
+on:
+  workflow_dispatch:
+engine: reuse-custom
+---
+
+# Should fail without import
+`
+	_, err = compiler.ParseWorkflowString(withoutImportContent, filepath.Join(workflowsDir, "no-import.md"))
+	require.Error(t, err, "ParseWorkflowString must reset custom engine registrations from earlier parse")
+
+	// 3. String parse with the import registers the custom engine and keeps it intact for CompileToYAML.
+	stringWithImportData, err := compiler.ParseWorkflowString(withImportContent, filepath.Join(workflowsDir, "string-custom.md"))
+	require.NoError(t, err)
+	yamlOut, err := compiler.CompileToYAML(stringWithImportData, filepath.Join(workflowsDir, "string-custom.md"))
+	require.NoError(t, err)
+	assert.Contains(t, yamlOut, "Execute Reuse Custom")
+
+	// 4. Subsequent file parse also resets custom engine registrations.
+	withoutImportFile := filepath.Join(workflowsDir, "no-import-file.md")
+	require.NoError(t, os.WriteFile(withoutImportFile, []byte(withoutImportContent), 0o600))
+	_, err = compiler.ParseWorkflowFile(withoutImportFile)
+	require.Error(t, err, "ParseWorkflowFile must reset custom engine registrations from earlier string parse")
+
+	// 5. CompileToYAML resets wildcardAppTokenSteps just like CompileWorkflowData.
+	plainWorkflow := `---
+name: plain-workflow
+on:
+  workflow_dispatch:
+engine: copilot
+---
+
+# Plain workflow
+`
+	plainData, err := compiler.ParseWorkflowString(plainWorkflow, "plain.md")
+	require.NoError(t, err)
+	compiler.wildcardAppTokenSteps = map[appTokenStepKey]bool{
+		{jobName: "previous", id: "stale", clientID: "id", privateKey: "key"}: true,
+	}
+	_, err = compiler.CompileToYAML(plainData, "plain.md")
+	require.NoError(t, err)
+	assert.Empty(t, compiler.wildcardAppTokenSteps, "CompileToYAML must reset wildcardAppTokenSteps")
+
+	// 6. Back-to-back parses without compiling clear scheduleFriendlyFormats.
+	friendlyScheduleWorkflow := `---
+name: friendly-schedule
+on:
+  schedule: daily around 09:00
+engine: copilot
+---
+
+# Friendly schedule
+`
+	rawCronWorkflow := `---
+name: raw-cron
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+engine: copilot
+---
+
+# Raw cron
+`
+	_, err = compiler.ParseWorkflowString(friendlyScheduleWorkflow, "friendly.md")
+	require.NoError(t, err)
+	rawCronData, err := compiler.ParseWorkflowString(rawCronWorkflow, "raw-cron.md")
+	require.NoError(t, err)
+	assert.NotContains(t, rawCronData.On, "Friendly format:", "second parse must not inherit previous scheduleFriendlyFormats")
+
+	// 7. Long-lived caches, batch warnings, and workflowIdentifier stay intact.
+	assert.Same(t, actionCache, compiler.GetSharedActionCache(), "shared actionCache must persist across resets")
+	assert.Same(t, actionResolver, compiler.GetSharedActionResolver(), "shared actionResolver must persist across resets")
+	assert.Same(t, importCache, compiler.getSharedImportCache(), "shared importCache must persist across resets")
+	assert.Equal(t, "shared-batch-id", compiler.workflowIdentifier, "workflowIdentifier must persist across resets")
+	assert.Contains(t, compiler.GetSafeUpdateWarnings(), "existing-batch-warning", "batch warning lists must persist across resets")
 }
