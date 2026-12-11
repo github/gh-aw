@@ -224,10 +224,9 @@ func TestApplyPullRequestForkFilter(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, event := range []string{"pull_request", "pull_request_target"} {
 				for _, existing := range []string{"", "github.actor != 'dependabot[bot]'"} {
-					data := &WorkflowData{If: existing}
-					NewCompiler().applyPullRequestForkFilter(data, map[string]any{
-						"on": map[string]any{event: tt.pr, "push": nil, "workflow_dispatch": nil},
-					})
+					onMap := map[string]any{event: tt.pr, "push": nil, "workflow_dispatch": nil}
+					data := &WorkflowData{If: existing, ParsedFrontmatter: &FrontmatterConfig{On: onMap}}
+					NewCompiler().applyPullRequestForkFilter(data)
 					filter := strings.ReplaceAll(tt.expected, "'pull_request'", "'"+event+"'")
 					expected := filter
 					if existing != "" {
@@ -286,13 +285,12 @@ engine: copilot
 }
 
 func TestApplyPullRequestForkFilterMultipleEvents(t *testing.T) {
-	data := &WorkflowData{}
-	NewCompiler().applyPullRequestForkFilter(data, map[string]any{
-		"on": map[string]any{
-			"pull_request":        map[string]any{"forks": "pr-org/*"},
-			"pull_request_target": map[string]any{"forks": "target-org/*"},
-		},
-	})
+	onMap := map[string]any{
+		"pull_request":        map[string]any{"forks": "pr-org/*"},
+		"pull_request_target": map[string]any{"forks": "target-org/*"},
+	}
+	data := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{On: onMap}}
+	NewCompiler().applyPullRequestForkFilter(data)
 	assert.Equal(t,
 		"(github.event_name != 'pull_request' || github.event.pull_request.head.repo.id == github.repository_id || startsWith(github.event.pull_request.head.repo.full_name, 'pr-org/')) && "+
 			"(github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.id == github.repository_id || startsWith(github.event.pull_request.head.repo.full_name, 'target-org/'))",

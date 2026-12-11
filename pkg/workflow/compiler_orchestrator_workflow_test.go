@@ -155,7 +155,10 @@ func TestBuildInitialWorkflowData_EmptyFields(t *testing.T) {
 // TestExtractYAMLSections_AllSections tests extraction of all YAML sections
 func TestExtractYAMLSections_AllSections(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
+	timeout30 := TemplatableInt32("30")
+	workflowData := &WorkflowData{
+		ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &timeout30},
+	}
 
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -224,7 +227,7 @@ func TestExtractYAMLSections_AllSections(t *testing.T) {
 // TestExtractYAMLSections_MissingSections tests extraction when sections are missing
 func TestExtractYAMLSections_MissingSections(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
+	workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 
 	// Empty frontmatter
 	frontmatter := map[string]any{}
@@ -274,7 +277,7 @@ func TestExtractYAMLSections_EmptyRunsOnSlimTreatedAsUnset(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{}
+			workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 			frontmatter := map[string]any{
 				"runs-on-slim": tt.value,
 			}
@@ -326,7 +329,7 @@ func TestExtractYAMLSections_NonEmptyRunsOnSlimRenderedSnippet(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			workflowData := &WorkflowData{}
+			workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 			frontmatter := map[string]any{
 				"runs-on-slim": tt.value,
 			}
@@ -1427,16 +1430,16 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "on-filters")
 	compiler := NewCompiler()
 
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"pull_request": map[string]any{
-				"types": []string{"opened", "synchronize"},
-			},
+	onMap := map[string]any{
+		"pull_request": map[string]any{
+			"types": []string{"opened", "synchronize"},
 		},
 	}
+	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		ParsedTools:       NewTools(map[string]any{}),
+		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
@@ -1452,17 +1455,17 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "draft-filter")
 	compiler := NewCompiler()
 
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"pull_request": map[string]any{
-				"types": []string{"opened"},
-				"draft": false,
-			},
+	onMap := map[string]any{
+		"pull_request": map[string]any{
+			"types": []string{"opened"},
+			"draft": false,
 		},
 	}
+	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		ParsedTools:       NewTools(map[string]any{}),
+		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
@@ -1478,17 +1481,17 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "label-filter")
 	compiler := NewCompiler()
 
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"issues": map[string]any{
-				"types":  []string{"labeled"},
-				"labels": []string{"bug", "enhancement"},
-			},
+	onMap := map[string]any{
+		"issues": map[string]any{
+			"types":  []string{"labeled"},
+			"labels": []string{"bug", "enhancement"},
 		},
 	}
+	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		ParsedTools:       NewTools(map[string]any{}),
+		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
@@ -1503,17 +1506,17 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "fork-filter")
 	compiler := NewCompiler()
 
-	frontmatter := map[string]any{
-		"on": map[string]any{
-			"pull_request": map[string]any{
-				"types": []string{"opened"},
-				"forks": "ignore",
-			},
+	onMap := map[string]any{
+		"pull_request": map[string]any{
+			"types": []string{"opened"},
+			"forks": "ignore",
 		},
 	}
+	frontmatter := map[string]any{"on": onMap}
 
 	workflowData := &WorkflowData{
-		ParsedTools: NewTools(map[string]any{}),
+		ParsedTools:       NewTools(map[string]any{}),
+		ParsedFrontmatter: &FrontmatterConfig{On: onMap},
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
@@ -1927,7 +1930,8 @@ steps:
 // TestExtractYAMLSections_PartialSections tests extraction with only some sections present
 func TestExtractYAMLSections_PartialSections(t *testing.T) {
 	compiler := NewCompiler()
-	workflowData := &WorkflowData{}
+	timeout30 := TemplatableInt32("30")
+	workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &timeout30}}
 
 	frontmatter := map[string]any{
 		"on": map[string]any{
@@ -2261,7 +2265,7 @@ func TestExtractYAMLSections_HasDispatchItemNumber(t *testing.T) {
 	compiler := NewCompiler()
 
 	t.Run("label trigger shorthand workflow sets HasDispatchItemNumber", func(t *testing.T) {
-		workflowData := &WorkflowData{}
+		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 		frontmatter := map[string]any{
 			"on": map[string]any{
 				"pull_request": map[string]any{"types": []any{"labeled"}},
@@ -2281,7 +2285,7 @@ func TestExtractYAMLSections_HasDispatchItemNumber(t *testing.T) {
 	})
 
 	t.Run("plain workflow does not set HasDispatchItemNumber", func(t *testing.T) {
-		workflowData := &WorkflowData{}
+		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 		frontmatter := map[string]any{
 			"on": map[string]any{
 				"pull_request": map[string]any{"types": []any{"opened"}},
@@ -2403,7 +2407,7 @@ func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
 	compiler := NewCompiler()
 
 	t.Run("job-discriminator is extracted and stored", func(t *testing.T) {
-		workflowData := &WorkflowData{}
+		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 		frontmatter := map[string]any{
 			"on": map[string]any{"workflow_dispatch": nil},
 			"concurrency": map[string]any{
@@ -2419,7 +2423,7 @@ func TestExtractYAMLSections_ConcurrencyJobDiscriminator(t *testing.T) {
 	})
 
 	t.Run("no job-discriminator leaves field empty", func(t *testing.T) {
-		workflowData := &WorkflowData{}
+		workflowData := &WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}
 		frontmatter := map[string]any{
 			"on": map[string]any{"workflow_dispatch": nil},
 			"concurrency": map[string]any{
