@@ -65,7 +65,7 @@ func TestProcessAndMergePreStepSections(t *testing.T) {
 				}
 				require.NoError(t, process(frontmatter, data, "- id: imported\n  uses: "+action+"\n"))
 				result := output(data)
-				pin, err := getActionPinWithData("actions/checkout", latest.Version, data)
+				pin, err := getActionPinWithData(t.Context(), "actions/checkout", latest.Version, data)
 				require.NoError(t, err)
 				require.Regexp(t, `^actions/checkout@[0-9a-f]{40} # `, pin)
 				assert.Contains(t, result, "uses: "+pin+"\n", "version comment must remain unquoted")

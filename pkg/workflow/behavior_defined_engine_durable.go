@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"regexp"
@@ -9,6 +10,10 @@ import (
 var durableDependencyVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$`)
 
 func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
+	return e.getDurableExecutionPlan(context.Background(), data, logFile)
+}
+
+func (e *BehaviorDefinedEngine) getDurableExecutionPlan(ctx context.Context, data *WorkflowData, logFile string) (*DurableExecutionPlan, error) {
 	behavior := e.behavior()
 	if behavior == nil || behavior.Durable == nil {
 		return e.BaseEngine.GetDurableExecutionPlan(data, logFile)
@@ -62,7 +67,7 @@ func (e *BehaviorDefinedEngine) GetDurableExecutionPlan(data *WorkflowData, logF
 		if err != nil {
 			return nil, err
 		}
-		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.GetInstallationSteps(&depData)...)
+		plan.InstallationSteps = append(plan.InstallationSteps, depEngine.getInstallationSteps(ctx, &depData)...)
 	}
 	return plan, nil
 }

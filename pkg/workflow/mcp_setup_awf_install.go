@@ -10,7 +10,7 @@ func generateAgenticWorkflowsInstallStep(c *Compiler, yaml *strings.Builder, has
 	cliVersion := resolveAgenticWorkflowsCLIVersion(c, workflowData)
 	resolvedToken := resolveGitHubToken("")
 	actionRepo := GitHubActionsOrgRepo + "/setup-cli"
-	installStep, err := generateGhAwSetupStep(ghAwSetupStepConfig{
+	installStep, err := generateGhAwSetupStep(c.requestContext(), ghAwSetupStepConfig{
 		actionMode:           c.actionMode,
 		cliVersion:           cliVersion,
 		actionRepo:           actionRepo,

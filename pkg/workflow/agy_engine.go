@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"slices"
 
 	"github.com/github/gh-aw/pkg/constants"
@@ -79,6 +80,10 @@ func (e *AgyEngine) GetSecretValidationStep(workflowData *WorkflowData) GitHubAc
 }
 
 func (e *AgyEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(context.Background(), workflowData)
+}
+
+func (e *AgyEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
 	agyLog.Print("Generating Agy runtime installation steps")
-	return BuildNpmEngineInstallStepsWithAWF([]GitHubActionStep{generateNodeJsSetupStep(workflowData)}, workflowData)
+	return buildNpmEngineInstallStepsWithAWF(ctx, []GitHubActionStep{generateNodeJsSetupStep(workflowData)}, workflowData, false)
 }

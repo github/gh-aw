@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"strconv"
@@ -131,12 +132,16 @@ func isAnthropicWIF(workflowData *WorkflowData) bool {
 }
 
 func (e *ClaudeEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(context.Background(), workflowData)
+}
+
+func (e *ClaudeEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
 	claudeLog.Printf("Generating installation steps for Claude engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		claudeLog.Printf("Skipping Claude CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(ctx, nil, workflowData, false)
 	}
 
 	// Use version from engine config if provided, otherwise default to pinned version
@@ -170,7 +175,7 @@ func (e *ClaudeEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHub
 			cooldownDays,
 		))
 	}
-	return BuildNpmEngineInstallStepsWithAWF(npmSteps, workflowData)
+	return buildNpmEngineInstallStepsWithAWF(ctx, npmSteps, workflowData, false)
 }
 
 // GetPluginInstallationSteps checks out pinned Agent Plugins for the Claude engine.

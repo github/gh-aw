@@ -374,7 +374,7 @@ func (c *Compiler) generateYAML(data *WorkflowData, markdownPath string) (string
 	if err := c.embedActivationMarkdownMetadata(workflowMetadata); err != nil {
 		return "", nil, nil, err
 	}
-	repoConfig, err = resolvedArtifactRetentionConfig(repoConfig, data)
+	repoConfig, err = resolvedArtifactRetentionConfig(c.requestContext(), repoConfig, data)
 	if err != nil {
 		return "", nil, nil, err
 	}

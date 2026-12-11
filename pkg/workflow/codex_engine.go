@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"path"
@@ -171,20 +172,26 @@ func codexOIDCAuthMode(workflowData *WorkflowData) string {
 }
 
 func (e *CodexEngine) GetInstallationSteps(workflowData *WorkflowData) []GitHubActionStep {
+	return e.getInstallationSteps(context.Background(), workflowData)
+}
+
+func (e *CodexEngine) getInstallationSteps(ctx context.Context, workflowData *WorkflowData) []GitHubActionStep {
 	codexEngineLog.Printf("Generating installation steps for Codex engine: workflow=%s", workflowData.Name)
 
 	// Skip installation if custom command is specified
 	if workflowData.EngineConfig != nil && workflowData.EngineConfig.Command != "" {
 		codexEngineLog.Printf("Skipping Codex CLI installation: custom command specified (%s)", workflowData.EngineConfig.Command)
-		return buildNpmEngineInstallStepsWithAWF(nil, workflowData, false)
+		return buildNpmEngineInstallStepsWithAWF(ctx, nil, workflowData, false)
 	}
 
-	steps := BuildStandardNpmEngineInstallSteps(
+	steps := buildStandardNpmEngineInstallSteps(
+		ctx,
 		codexNpmPackageName,
 		string(constants.DefaultCodexVersion),
 		"Install Codex CLI",
 		"codex",
 		workflowData,
+		true,
 	)
 	if isCloudHypervisorRuntime(workflowData) {
 		steps = append(steps, generateCodexMicroVMCLIInstallStep(workflowData))

@@ -410,7 +410,6 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 
 func (c *Compiler) attachSharedActionResolver(workflowData *WorkflowData) {
 	actionCache, actionResolver := c.ensureSharedActionCacheAndResolver()
-	workflowData.Ctx = c.ctx
 	workflowData.ActionCache = actionCache
 	workflowData.ActionResolver = actionResolver
 	workflowData.ActionPinWarnings = c.actionPinWarnings
@@ -892,7 +891,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 		}
 		typedSteps, convErr := SliceToSteps(anySteps)
 		if convErr == nil {
-			typedSteps, convErr = applyActionPinsToTypedSteps(typedSteps, workflowData)
+			typedSteps, convErr = applyActionPinsToTypedSteps(c.requestContext(), typedSteps, workflowData)
 			if convErr != nil {
 				return fmt.Errorf("on.steps: %w", convErr)
 			}
