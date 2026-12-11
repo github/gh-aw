@@ -15,6 +15,8 @@ type FeatureSlices struct {
 	SkipConditions skipconditions.Config
 
 	Observability observability.Resolved
+
+	observabilityEnvInjected bool
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main

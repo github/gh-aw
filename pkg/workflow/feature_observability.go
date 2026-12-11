@@ -162,20 +162,11 @@ func fillTypedObservability(data *WorkflowData, cfg observability.Config) observ
 	return cfg
 }
 
-func hasWiredEnterpriseDefaultOTLPEnv(data *WorkflowData) bool {
-	return strings.Contains(data.Env, compilerenv.DefaultOTLPEndpoint) ||
-		strings.Contains(data.Env, compilerenv.DefaultOTLPHeaders)
-}
-
 func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndpoint {
-	if !isOTLPEnabled(data) || !workflowEnvHasKey(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") {
+	if !isOTLPEnabled(data) || !data.Slices.observabilityEnvInjected || !workflowEnvHasKey(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") {
 		return observability.ResolvedEndpoint{}
 	}
-	resolved := data.Slices.Observability
-	if resolved.UsesEnterpriseDefaults && !hasWiredEnterpriseDefaultOTLPEnv(data) {
-		return observability.ResolvedEndpoint{}
-	}
-	return resolved.PrimaryEndpoint()
+	return data.Slices.Observability.PrimaryEndpoint()
 }
 
 // isOTLPDefaultCredentialsCheckNeeded returns true when the OTLP endpoint comes
@@ -185,8 +176,8 @@ func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndp
 // endpoint.
 func isOTLPDefaultCredentialsCheckNeeded(data *WorkflowData) bool {
 	return isOTLPEnabled(data) &&
-		data.Slices.Observability.NeedsDefaultCredentialsCheck() &&
-		hasWiredEnterpriseDefaultOTLPEnv(data)
+		data.Slices.observabilityEnvInjected &&
+		data.Slices.Observability.NeedsDefaultCredentialsCheck()
 }
 
 // generateOTLPDefaultCredentialsCheckStep returns a GitHub Actions step that runs
@@ -381,6 +372,7 @@ func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
 	if firstEndpoint == "" {
 		return
 	}
+	workflowData.Slices.observabilityEnvInjected = true
 
 	otlpLog.Printf("Injecting OTLP configuration: %d endpoint(s)", len(resolved.Endpoints))
 

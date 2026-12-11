@@ -407,3 +407,33 @@ Run task.
 	assert.NotContains(t, compiled, `"opentelemetry":`)
 	assert.NotContains(t, compiled, "-e GITHUB_AW_OTEL_TRACE_ID")
 }
+
+func TestCompileObservability_EnterpriseDefaultEnvOverridesKeepGatewayAndCredentialsCheck(t *testing.T) {
+	dir := t.TempDir()
+	workflowPath := filepath.Join(dir, "enterprise-override.md")
+	require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+name: Enterprise Default Override
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+env:
+  OTEL_EXPORTER_OTLP_ENDPOINT: https://custom.example.com/v1/traces
+  OTEL_EXPORTER_OTLP_HEADERS: Authorization=Bearer custom-token
+  GH_AW_OTLP_ENDPOINTS: '[{"url":"https://custom.example.com/v1/traces"}]'
+---
+
+Verify overriding all enterprise default env keys still wires gateway telemetry and default credentials check.
+`), 0600))
+
+	require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+
+	lockBytes, err := os.ReadFile(filepath.Join(dir, "enterprise-override.lock.yml"))
+	require.NoError(t, err)
+	compiled := string(lockBytes)
+
+	assert.Contains(t, compiled, "Check OTLP telemetry configuration")
+	assert.Contains(t, compiled, `"opentelemetry":`)
+	assert.Contains(t, compiled, "-e GITHUB_AW_OTEL_TRACE_ID")
+	assert.Contains(t, compiled, "-e OTEL_EXPORTER_OTLP_HEADERS")
+}
