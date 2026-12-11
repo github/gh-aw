@@ -267,7 +267,12 @@ function prepareSandbox(runnerTemp, image) {
 
 /** @param {Parameters<typeof diffStructuralSnapshots>[0]} changes @param {string} captureStatus @param {number} skippedFiles @param {Buffer} key @param {boolean} [crossRunFingerprints] */
 function report(changes, captureStatus, skippedFiles, key, crossRunFingerprints) {
-  const result = diffStructuralSnapshots(changes, key, crossRunFingerprints);
+  const result = diffStructuralSnapshots(changes, key);
+  if (!crossRunFingerprints) {
+    for (const { edits } of result.observations) {
+      for (const edit of edits) delete edit.crossRunFingerprint;
+    }
+  }
   const incomplete =
     skippedFiles ||
     Object.values(result.coverage).some(feature => feature.missing || feature.partial || feature.unsupported) ||

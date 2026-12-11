@@ -32,6 +32,7 @@ it("pins the v1 structural diff and fingerprint as a public JSON golden vector",
             operation: "modified",
             fingerprint: "s1:20b8b4b3898af558dda1b3d753465844a5c24a50d2c2feb662a1f032c378b4bb",
             evidence: ["symbols"],
+            crossRunFingerprint: { version: 1, sha256: "ac7ced7273ab00945263eb32ac46707bb25f8756ccc8348ea68378b1685892b9" },
           },
         ],
         omittedEdits: 0,
@@ -72,9 +73,8 @@ it("correlates exact structural edits across repositories and runs without chang
   const first = migration();
   const second = migration({ repo: "second", filename: "lib/b.go", line: 5, owner: "other" });
   const key = Buffer.alloc(32, 1);
-  const baseline = diffStructuralSnapshots([first], key);
-  const optedIn = diffStructuralSnapshots([first], key, true);
-  const otherRun = diffStructuralSnapshots([second], Buffer.alloc(32, 2), true);
+  const firstRun = diffStructuralSnapshots([first], key);
+  const otherRun = diffStructuralSnapshots([second], Buffer.alloc(32, 2));
   const [
     {
       pathId,
@@ -86,19 +86,17 @@ it("correlates exact structural edits across repositories and runs without chang
     {
       edits: [firstEdit],
     },
-  ] = optedIn.observations;
-  const { crossRunFingerprint, ...legacyEdit } = firstEdit;
+  ] = firstRun.observations;
+  const { crossRunFingerprint } = firstEdit;
   expect(crossRunFingerprint).toEqual({ version: 1, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) });
   expect(edit.crossRunFingerprint).toEqual(crossRunFingerprint);
-  expect(pathId).not.toBe(optedIn.observations[0].pathId);
-  expect(fingerprint).not.toBe(optedIn.observations[0].fingerprint);
-  expect(edit.fingerprint).not.toBe(legacyEdit.fingerprint);
-  optedIn.observations[0].edits[0] = legacyEdit;
-  expect(optedIn).toEqual(baseline);
+  expect(pathId).not.toBe(firstRun.observations[0].pathId);
+  expect(fingerprint).not.toBe(firstRun.observations[0].fingerprint);
+  expect(edit.fingerprint).not.toBe(firstEdit.fingerprint);
 });
 
 it("distinguishes language, direction, changed text and symbol shape, and excludes textual fallback", () => {
-  const fingerprint = change => diffStructuralSnapshots([change], undefined, true).observations[0].edits[0].crossRunFingerprint?.sha256;
+  const fingerprint = change => diffStructuralSnapshots([change]).observations[0].edits[0].crossRunFingerprint?.sha256;
   const original = fingerprint(migration());
   for (const change of [migration({ replacement: "98" }), migration({ old: "99", replacement: "42" }), migration({ kind: 14 }), migration({ languageId: "typescript" })]) {
     expect(fingerprint(change)).toEqual(expect.any(String));
@@ -112,7 +110,7 @@ it("reproduces the version 1 digest in fresh Node processes", () => {
   const script = `
     const { randomBytes } = require("node:crypto");
     const { diffStructuralSnapshots } = require(process.argv[1]);
-    const edit = diffStructuralSnapshots([JSON.parse(process.argv[2])], randomBytes(32), true).observations[0].edits[0];
+    const edit = diffStructuralSnapshots([JSON.parse(process.argv[2])], randomBytes(32)).observations[0].edits[0];
     process.stdout.write(JSON.stringify(edit.crossRunFingerprint));
   `;
   const run = change => JSON.parse(execFileSync(process.execPath, ["-e", script, require.resolve("./lsp_structural_diff.cjs"), JSON.stringify(change)], { encoding: "utf8" }));

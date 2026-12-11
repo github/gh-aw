@@ -320,7 +320,7 @@ function editShape(before, after, a, b, c, d, evidence) {
   return evidence.includes("symbols") ? [kinds(before, a, b), kinds(after, c, d)] : evidence.length ? "localized" : "textual";
 }
 
-function observe(change, pathId, coverage, maxEdits, key, crossRunFingerprints) {
+function observe(change, pathId, coverage, maxEdits, key) {
   const smartSelection = /^(?:typescript|javascript)(?:react)?$/.test(change.languageId ?? "");
   const before = snapshot(change.before, coverage, smartSelection);
   const after = snapshot(change.after, coverage, smartSelection);
@@ -349,7 +349,7 @@ function observe(change, pathId, coverage, maxEdits, key, crossRunFingerprints) 
     // Keep the legacy file fingerprint independent of optional publication fields.
     fileHash.update(JSON.stringify(edit));
     if (observation.edits.length < maxEdits) {
-      if (crossRunFingerprints && evidence.length && change.languageId) {
+      if (evidence.length && change.languageId) {
         const version = CROSS_RUN_FINGERPRINT_VERSION;
         const sha256 = createHash("sha256")
           .update(JSON.stringify([version, "structural-edit", change.languageId, canonicalEdit]))
@@ -387,9 +387,8 @@ function repeatedEdits(observations) {
  *
  * @param {readonly Change[]} changes
  * @param {Buffer} [key] Secret run-local key for published identifiers.
- * @param {boolean} [crossRunFingerprints] Publish unkeyed fingerprints on retained structural edits.
  */
-function diffStructuralSnapshots(changes, key, crossRunFingerprints = false) {
+function diffStructuralSnapshots(changes, key) {
   if (!Array.isArray(changes)) throw new TypeError("Structural diff snapshots must be an array");
   const coverage = Object.fromEntries(FEATURES.map(feature => [feature, { available: 0, partial: 0, unsupported: 0, missing: 0 }]));
   const summary = {
@@ -426,7 +425,7 @@ function diffStructuralSnapshots(changes, key, crossRunFingerprints = false) {
   // Choose retained detail in stable path order even when the input is reordered.
   for (const [path, change] of [...paths].sort(([a], [b]) => compare(a, b))) {
     if (!change) continue;
-    const result = observe(change, `p${VERSION}:${digest("path", path, key)}`, coverage, Math.min(MAX_EDITS_PER_FILE, remainingEdits), key, crossRunFingerprints);
+    const result = observe(change, `p${VERSION}:${digest("path", path, key)}`, coverage, Math.min(MAX_EDITS_PER_FILE, remainingEdits), key);
     if (result) {
       observations.push(result);
       summary[`${result.mode}Files`]++;
