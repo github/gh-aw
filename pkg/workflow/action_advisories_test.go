@@ -272,7 +272,7 @@ jobs:
 		calls := 0
 		compiler := NewCompiler(WithLint(true))
 		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(mockAdvisoryFetcher(t, &calls)))
-		err := compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
+		err := compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, content, "vulnerable.md")
 		require.ErrorContains(t, err, "[known-vulnerable-actions]")
 		require.ErrorContains(t, err, "GHSA-mrrh-fwg8-r2c3 (high severity")
 		require.ErrorContains(t, err, "uses: tj-actions/changed-files@v46.0.1")
@@ -283,12 +283,12 @@ jobs:
 			return nil, errors.New("offline")
 		}))
 		output := testutil.CaptureStderr(t, func() {
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, content, "vulnerable.md"))
 		})
 		assert.Contains(t, output, "Skipped GitHub Security Advisory checks")
 	})
 	t.Run("disabled without checker", func(t *testing.T) {
-		require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md"))
+		require.NoError(t, NewCompiler(WithLint(true)).lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, content, "vulnerable.md"))
 	})
 }
 
@@ -492,7 +492,7 @@ jobs:
 		compiler.SetActionAdvisoryChecker(NewActionAdvisoryChecker(func(context.Context, string) ([]GitHubActionAdvisory, error) {
 			return advisories, nil
 		}))
-		return compiler.lintCompiledWorkflow(&WorkflowData{}, content, "vulnerable.md")
+		return compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, content, "vulnerable.md")
 	}
 
 	err := lint(advisory("GHSA-aaaa", "< 2.0.0", "2.0.0"), advisory("GHSA-bbbb", ">= 2.0.0, < 3.0.0", "3.0.0"))

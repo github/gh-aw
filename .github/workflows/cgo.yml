@@ -3065,7 +3065,7 @@ jobs:
     - name: Compile LSP fixtures with gh-aw
       id: lsp-plan
       run: node scripts/lsp-integration.cjs plan go
-    - name: Set up compiled Go version
+    - name: Set up compiled Go runtime
       uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5   # v6
       with:
         go-version: ${{ steps.lsp-plan.outputs.go-version }}

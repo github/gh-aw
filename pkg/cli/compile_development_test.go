@@ -210,6 +210,55 @@ Say Done.
 	require.NoError(t, compiler.CompileWorkflow(source), "ordinary authenticated workflows remain supported")
 }
 
+func TestDevelopmentCompileReportsUnverifiedEngineReleaseAge(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "cooldown.md")
+	config := applyDevelopmentCompileMode(CompileConfig{
+		DryRun: true, JSONOutput: true, activeModels: &activeModelInventory{},
+	})
+	config.dryRunReport = newDryRunCompileReport(config)
+	compiler := createAndConfigureCompiler(config)
+	data, err := compiler.ParseWorkflowString(`---
+on: workflow_dispatch
+network: defaults
+engine:
+  id: copilot
+  version: 1.2.3
+---
+Inspect the repository.
+`, source)
+	require.NoError(t, err)
+	_, err = compiler.CompileToYAML(data, source)
+	require.NoError(t, err)
+	require.Equal(t, 1, compiler.GetWarningCount(), "offline compilation must visibly warn about release metadata")
+	stats := &CompilationStats{Total: 1, Succeeded: 1, Warnings: compiler.GetWarningCount()}
+	results := []ValidationResult{{Workflow: "cooldown.md", Valid: true}}
+	require.NoError(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results))
+	appendDryRunCompileReport(config, stats, &results)
+	assert.Contains(t, config.dryRunReport.UnverifiedEffects, "engine release age (verify applicable engine.cooldown settings before dispatch)")
+	assert.Equal(t, 1, config.dryRunReport.UnverifiedEngineReleaseWarnings)
+	require.Len(t, config.dryRunReport.UnverifiedEngineReleases, 1)
+	assert.True(t, strings.HasSuffix(config.dryRunReport.UnverifiedEngineReleases[0].Workflow, "cooldown.md"))
+	assert.Equal(t, "copilot", config.dryRunReport.UnverifiedEngineReleases[0].Engine)
+	assert.Equal(t, "1.2.3", config.dryRunReport.UnverifiedEngineReleases[0].Version)
+	assert.NotEmpty(t, config.dryRunReport.UnverifiedEngineReleases[0].MetadataURL)
+	assert.NotEmpty(t, config.dryRunReport.UnverifiedEngineReleases[0].Reason)
+	assert.Equal(t, "passed", config.dryRunReport.Gate)
+	assert.False(t, config.dryRunReport.ExecutionAuthorized)
+	require.Len(t, results, 2)
+	serialized, err := json.Marshal(results[1])
+	require.NoError(t, err)
+	var reportResult ValidationResult
+	require.NoError(t, json.Unmarshal(serialized, &reportResult))
+	require.NotNil(t, reportResult.DryRun)
+	assert.Equal(t, config.dryRunReport.UnverifiedEngineReleases, reportResult.DryRun.UnverifiedEngineReleases)
+
+	compiler.IncrementWarningCount()
+	stats.Warnings++
+	results = results[:1]
+	config.dryRunReport = newDryRunCompileReport(config)
+	require.ErrorContains(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results), "compiler reported warnings")
+}
+
 func TestDevelopmentCompileAllowsRestrictedBashShorthand(t *testing.T) {
 	source := filepath.Join(t.TempDir(), "restricted-bash.md")
 	content := `---

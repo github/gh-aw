@@ -150,7 +150,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name string, configuration []byte) []string {
 	preparationData := *data
 	preparationData.RawFrontmatter = nil
-	preparationData.ParsedFrontmatter = nil
+	preparationData.ParsedFrontmatter = &FrontmatterConfig{}
 	preparationData.OTLPEndpoint = ""
 	preparationData.OTLPHeaders = ""
 	preparationData.OTLPEndpoints = ""

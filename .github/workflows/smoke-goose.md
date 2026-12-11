@@ -39,7 +39,7 @@ network:
     - go
 runtimes:
   go:
-    version: "1.27.4"
+    version: "1.27.5"
 tools:
   cache-memory: true
   github:

@@ -147,7 +147,7 @@ func TestReactionCleanupTargetPermissions(t *testing.T) {
 }
 
 func TestReactionCleanupDryRun(t *testing.T) {
-	data := &WorkflowData{AIReaction: ReactionTypeEyes, ReactionRemoveOnComplete: true, SafeOutputs: &SafeOutputsConfig{}}
+	data := &WorkflowData{AIReaction: ReactionTypeEyes, ReactionRemoveOnComplete: true, SafeOutputs: &SafeOutputsConfig{}, ParsedFrontmatter: &FrontmatterConfig{}}
 	c := NewCompiler()
 	c.dryRun = true
 	dry := c.dryRunConclusionData(data)

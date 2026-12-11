@@ -78,7 +78,7 @@ lsp:
       ".tsx": typescriptreact
 runtimes:
   go:
-    version: "1.27.4"
+    version: "1.27.5"
   node:
     version: "24"
 models:
