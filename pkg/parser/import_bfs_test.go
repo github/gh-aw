@@ -4,8 +4,11 @@ package parser
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
@@ -178,4 +181,70 @@ func TestParseImportSpecsFromObject(t *testing.T) {
 			require.Equal(t, tt.wantSpecs, specs)
 		})
 	}
+}
+
+func TestImportsResultFrontmattersBFSOrderAndSubstitution(t *testing.T) {
+	tmpDir := t.TempDir()
+	sharedDir := filepath.Join(tmpDir, "shared")
+	require.NoError(t, os.MkdirAll(sharedDir, 0o755))
+
+	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "parent.md"), []byte(`---
+imports:
+  - uses: ./nested.md
+    with:
+      prefix: "[nested]"
+on:
+  skip-roles: [admin]
+---
+Parent instructions.
+`), 0o600))
+
+	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "sibling.md"), []byte(`---
+on:
+  skip-if-match: "is:issue is:open label:sibling"
+---
+Sibling instructions.
+`), 0o600))
+
+	require.NoError(t, os.WriteFile(filepath.Join(sharedDir, "nested.md"), []byte(`---
+import-schema:
+  kind:
+    type: string
+    default: issue
+  prefix:
+    type: string
+on:
+  skip-if-match: 'is:${{ github.aw.import-inputs.kind }} is:open in:title "${{ github.aw.import-inputs.prefix }}"'
+---
+Nested instructions.
+`), 0o600))
+
+	frontmatter := map[string]any{
+		"imports": []any{"shared/parent.md", "shared/sibling.md"},
+	}
+	result, err := ProcessImportsFromFrontmatterWithSource(frontmatter, tmpDir, nil, filepath.Join(tmpDir, "main.md"), "")
+	require.NoError(t, err)
+
+	// Breadth-first extraction order visits direct imports (parent, sibling)
+	// before nested imports (nested), distinct from topological dependency order.
+	require.Len(t, result.Frontmatters, 3)
+	gotPaths := []string{
+		result.Frontmatters[0].Path,
+		result.Frontmatters[1].Path,
+		result.Frontmatters[2].Path,
+	}
+	assert.Equal(t, []string{"shared/parent.md", "shared/sibling.md", "shared/nested.md"}, gotPaths)
+	assert.Equal(t, []string{"shared/nested.md", "shared/parent.md", "shared/sibling.md"}, result.ImportedFiles)
+
+	parentOn, ok := result.Frontmatters[0].Frontmatter["on"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, []any{"admin"}, parentOn["skip-roles"])
+
+	siblingOn, ok := result.Frontmatters[1].Frontmatter["on"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "is:issue is:open label:sibling", siblingOn["skip-if-match"])
+
+	nestedOn, ok := result.Frontmatters[2].Frontmatter["on"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, `is:issue is:open in:title "[nested]"`, nestedOn["skip-if-match"])
 }

@@ -8,6 +8,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
+	"github.com/github/gh-aw/pkg/workflow/githubapp"
 )
 
 var safeOutputsAppLog = logger.New("workflow:safe_outputs_app")
@@ -17,112 +18,16 @@ var githubExpressionWhitespaceReplacer = strings.NewReplacer("\r\n", " ", "\n", 
 // GitHub App Configuration
 // ========================================
 
-// GitHubAppConfig holds configuration for GitHub App-based token minting
-type GitHubAppConfig struct {
-	// AppID holds the canonical "client-id" value. The deprecated "app-id" key is
-	// accepted on input and normalized to "client-id" on output.
-	AppID           string            `json:"client-id,omitempty" yaml:"client-id,omitempty"`                 // GitHub App client ID (or legacy app ID) (e.g., "${{ vars.APP_ID }}")
-	PrivateKey      string            `json:"private-key,omitempty" yaml:"private-key,omitempty"`             // GitHub App private key (e.g., "${{ secrets.APP_PRIVATE_KEY }}")
-	IgnoreIfMissing bool              `json:"ignore-if-missing,omitempty" yaml:"ignore-if-missing,omitempty"` // If true, skip token minting when client-id/private-key resolve empty
-	Owner           string            `json:"owner,omitempty" yaml:"owner,omitempty"`                         // Optional: owner of the GitHub App installation (defaults to checkout.repository owner when derivable, otherwise current repository owner)
-	Repositories    []string          `json:"repositories,omitempty" yaml:"repositories,omitempty"`           // Optional: comma or newline-separated list of repositories to grant access to
-	Permissions     map[string]string `json:"permissions,omitempty" yaml:"permissions,omitempty"`             // Optional: extra permission-* fields to merge into the minted token (nested wins over job-level)
-}
+// GitHubAppConfig holds configuration for GitHub App-based token minting.
+type GitHubAppConfig = githubapp.Config
 
 // ========================================
 // App Configuration Parsing
 // ========================================
 
-// parseAppConfig parses the app configuration from a map
+// parseAppConfig parses the app configuration from a map.
 func parseAppConfig(appMap map[string]any) *GitHubAppConfig {
-	safeOutputsAppLog.Print("Parsing GitHub App configuration")
-	appConfig := &GitHubAppConfig{}
-
-	// Parse client-id/app-id (required)
-	// Prefer client-id when both are provided; app-id is accepted for backward compatibility.
-	if clientID, exists := appMap["client-id"]; exists {
-		if clientIDStr, ok := clientID.(string); ok {
-			appConfig.AppID = clientIDStr
-		}
-	} else if appID, exists := appMap["app-id"]; exists {
-		if appIDStr, ok := appID.(string); ok {
-			appConfig.AppID = appIDStr
-		}
-	}
-
-	// Parse private-key (required)
-	if privateKey, exists := appMap["private-key"]; exists {
-		if privateKeyStr, ok := privateKey.(string); ok {
-			appConfig.PrivateKey = privateKeyStr
-		}
-	}
-
-	// Parse ignore-if-missing behavior (optional): true to skip minting when key inputs are empty
-	if ignoreIfMissing, exists := appMap["ignore-if-missing"]; exists {
-		if ignore, ok := ignoreIfMissing.(bool); ok {
-			appConfig.IgnoreIfMissing = ignore
-		} else {
-			safeOutputsAppLog.Printf("Ignoring github-app.ignore-if-missing: expected boolean, got %T", ignoreIfMissing)
-		}
-	}
-
-	// Parse owner (optional)
-	if owner, exists := appMap["owner"]; exists {
-		if ownerStr, ok := owner.(string); ok {
-			appConfig.Owner = ownerStr
-		}
-	}
-
-	// Parse repositories (optional)
-	if repos, exists := appMap["repositories"]; exists {
-		switch reposArray := repos.(type) {
-		case []any:
-			var repoStrings []string
-			for _, repo := range reposArray {
-				if repoStr, ok := repo.(string); ok {
-					repoStrings = append(repoStrings, repoStr)
-				}
-			}
-			appConfig.Repositories = repoStrings
-		case []string:
-			appConfig.Repositories = append([]string(nil), reposArray...)
-		}
-	}
-
-	// Parse permissions (optional) - extra permission-* fields to merge into the minted token
-	if perms, exists := appMap["permissions"]; exists {
-		switch permsMap := perms.(type) {
-		case map[string]any:
-			appConfig.Permissions = make(map[string]string, len(permsMap))
-			for key, val := range permsMap {
-				if valStr, ok := val.(string); ok {
-					appConfig.Permissions[key] = valStr
-				} else {
-					safeOutputsAppLog.Printf("Ignoring github-app.permissions[%q]: expected string value, got %T", key, val)
-				}
-			}
-		case map[string]string:
-			appConfig.Permissions = maps.Clone(permsMap)
-		default:
-			safeOutputsAppLog.Printf("Ignoring github-app.permissions: expected object, got %T", perms)
-		}
-	}
-
-	return appConfig
-}
-
-func (app *GitHubAppConfig) shouldIgnoreMissingKey() bool {
-	if app == nil {
-		return false
-	}
-	return app.IgnoreIfMissing
-}
-
-func (app *GitHubAppConfig) hasRequiredCredentials() bool {
-	if app == nil {
-		return false
-	}
-	return strings.TrimSpace(app.AppID) != "" && strings.TrimSpace(app.PrivateKey) != ""
+	return githubapp.Parse(appMap)
 }
 
 // extractWrappedGitHubExpression returns the inner text for values wrapped as
@@ -436,7 +341,7 @@ func (c *Compiler) buildGitHubAppTokenMintStepWithMeta(app *GitHubAppConfig, per
 	if len(conditions) > 1 {
 		condition = combineGitHubIfExpressions(conditions...)
 	}
-	if app.shouldIgnoreMissingKey() {
+	if app.ShouldIgnoreMissingKey() {
 		guard := buildIgnoreIfMissingCondition(app)
 		steps = appendStepEnvAssignments(steps, guard.EnvAssignments)
 		if condition == "" {
@@ -661,7 +566,7 @@ func (c *Compiler) buildActivationAppTokenMintStep(app *GitHubAppConfig, permiss
 
 	steps = append(steps, "      - name: Generate GitHub App token for activation\n")
 	steps = append(steps, "        id: activation-app-token\n")
-	if app.shouldIgnoreMissingKey() {
+	if app.ShouldIgnoreMissingKey() {
 		guard := buildIgnoreIfMissingCondition(app)
 		steps = appendStepEnvAssignments(steps, guard.EnvAssignments)
 		if guard.Condition != "" {
@@ -725,7 +630,7 @@ func (c *Compiler) buildActivationAppTokenMintStep(app *GitHubAppConfig, permiss
 // a reference to that step's output (${{ steps.activation-app-token.outputs.token }}).
 func (c *Compiler) resolveActivationToken(data *WorkflowData) string {
 	if data.ActivationGitHubApp != nil {
-		if data.ActivationGitHubApp.shouldIgnoreMissingKey() {
+		if data.ActivationGitHubApp.ShouldIgnoreMissingKey() {
 			return combineTokenExpressions("${{ steps.activation-app-token.outputs.token }}", "${{ secrets.GITHUB_TOKEN }}")
 		}
 		return "${{ steps.activation-app-token.outputs.token }}"

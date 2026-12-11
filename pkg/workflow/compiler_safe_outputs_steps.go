@@ -604,7 +604,7 @@ func safeOutputMentionsGitHubToken(data *WorkflowData) string {
 	}
 
 	token := "${{ steps.safe-outputs-mentions-app-token.outputs.token }}"
-	if !mentions.GitHubApp.shouldIgnoreMissingKey() {
+	if !mentions.GitHubApp.ShouldIgnoreMissingKey() {
 		return token
 	}
 	fallback := mentions.GitHubToken

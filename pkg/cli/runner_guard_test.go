@@ -427,6 +427,43 @@ func TestRunRunnerGuardOnDirectoryRejectsPathsOutsideRepo(t *testing.T) {
 	require.ErrorContains(t, err, "must stay within git root")
 }
 
+func TestDockerScannersPassUntrustedPathsAsArguments(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "repository with spaces")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, ".git"), 0o755))
+	t.Chdir(root)
+
+	scannerDir := t.TempDir()
+	argsFile := filepath.Join(scannerDir, "args")
+	docker := installContainerScanner(t, scannerDir, "docker", "", `{"findings":[]}`, "", 0)
+	t.Setenv("PATH", scannerDir)
+	t.Setenv("SCANNER_ARGS_FILE", argsFile)
+	t.Setenv(localScannerTrustEnv, "")
+
+	scanPath := "--help;echo unexpected"
+	require.NoError(t, runRunnerGuardOnDirectory(filepath.Join(root, scanPath), false, false))
+	require.Equal(t, []string{
+		"run", "--rm", "-v", root + ":/workdir", "-w", "/workdir",
+		RunnerGuardImage, "scan", "./" + scanPath, "--format", "json",
+	}, readScannerArgs(t, argsFile))
+
+	lockPath := scanPath + ".lock.yml"
+	cmd, _, _, err := buildZizmorCommand([]string{filepath.Join(root, lockPath)})
+	require.NoError(t, err)
+	require.Equal(t, docker, cmd.Path)
+	require.NoError(t, cmd.Run())
+	require.Equal(t, []string{
+		"run", "--rm", "-v", root + ":/workdir", "-w", "/workdir",
+		ZizmorImage, "--persona", "auditor", "--format", "json", "./" + lockPath,
+	}, readScannerArgs(t, argsFile))
+
+	require.NoError(t, os.Remove(argsFile))
+	err = runRunnerGuardOnDirectory(filepath.Join(root, "bad\npath"), false, false)
+	require.Error(t, err)
+	_, _, _, err = buildZizmorCommand([]string{filepath.Join(root, "bad\npath.lock.yml")})
+	require.Error(t, err)
+	require.NoFileExists(t, argsFile)
+}
+
 func TestRunnerGuardFindingsKeepUnknownColumn(t *testing.T) {
 	shared := runnerGuardFindingsToShared([]runnerGuardFinding{
 		{RuleID: "rule", Severity: "warning", File: "workflow.yml", Line: 5},

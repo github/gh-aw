@@ -926,6 +926,7 @@ func (c *Compiler) finalizeCommandTriggerState(
 		workflowData.On = ""
 		workflowData.LabelCommandOtherEvents = otherEvents
 	} else if (hasReaction || hasStopAfter || hasStatusComment) && len(otherEvents) > 0 {
+		addDisplayImportedSkipSearchGates(otherEvents, workflowData)
 		onEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": otherEvents}, yaml.IndentSequence(true))
 		if err == nil {
 			yamlStr := strings.TrimSuffix(string(onEventsYAML), "\n")

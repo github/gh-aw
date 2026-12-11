@@ -229,6 +229,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
+	addDisplayImportedSkipSearchGates(commandEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": commandEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
 		return fmt.Errorf("failed to marshal command events: %w", err)
@@ -240,7 +241,8 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 
 	// Add conditional logic for command workflows unless centralized mode is enabled.
 	if !data.CommandCentralized {
-		hasOtherEvents := len(data.CommandOtherEvents) > 0
+		// Inherited search gates used to be present in the other-events map.
+		hasOtherEvents := len(data.CommandOtherEvents) > 0 || hasSkipConditionsSearchGate(data)
 		commandConditionTree, err := buildEventAwareCommandCondition(data.Command, data.CommandEvents, hasOtherEvents)
 		if err != nil {
 			return fmt.Errorf("failed to build command condition: %w", err)
@@ -323,6 +325,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
+	addDisplayImportedSkipSearchGates(labelEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": labelEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
 		return fmt.Errorf("failed to marshal label-command events: %w", err)
@@ -333,7 +336,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	data.On = yamlStr
 
 	// Build the label-command condition
-	hasOtherEvents := len(data.LabelCommandOtherEvents) > 0
+	hasOtherEvents := len(data.LabelCommandOtherEvents) > 0 || hasSkipConditionsSearchGate(data)
 	labelConditionTree, err := buildLabelCommandCondition(data.LabelCommand, data.LabelCommandEvents, hasOtherEvents)
 	if err != nil {
 		return fmt.Errorf("failed to build label-command condition: %w", err)

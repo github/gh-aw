@@ -508,7 +508,7 @@ func (cm *CheckoutManager) ResolveSafeOutputCheckoutTokenExpression(targetRepo s
 	//nolint:gosec // G101: False positive - this is a GitHub Actions expression template placeholder, not a hardcoded credential
 	token := fmt.Sprintf("${{ steps.checkout-safe-output-app-token-%d.outputs.token }}", idx)
 	app := cm.ordered[idx].safeOutputApp
-	if app != nil && app.shouldIgnoreMissingKey() {
+	if app != nil && app.ShouldIgnoreMissingKey() {
 		token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(""))
 	}
 	return token, true

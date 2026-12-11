@@ -126,6 +126,7 @@ if [ "${#CHANGED_FILES[@]}" -eq 0 ]; then
 fi
 
 go_files=()
+go_lint_files=()
 go_packages=()
 setup_js_files=()
 eslint_factory_files=()
@@ -150,6 +151,9 @@ for file in "${CHANGED_FILES[@]}"; do
             fi
             if [ -f "$file" ]; then
                 go_files+=("$file")
+                if [ -n "$package_dir" ]; then
+                    go_lint_files+=("$file")
+                fi
             fi
             ;;
     esac
@@ -306,13 +310,63 @@ run_change_scoped_go_linter() {
     return 0
 }
 
+write_golangci_config_without_formatters() {
+    local src="$1"
+    local dst="$2"
+    local has_rel=0
+
+    if grep -Eq '^[[:space:]]*relative-path-mode:' "$src"; then
+        has_rel=1
+    fi
+
+    # Strip the top-level formatters section so package-wide `golangci-lint run`
+    # does not re-run goimports over every unchanged file in large packages like
+    # pkg/workflow; changed Go files are format-checked directly with
+    # `golangci-lint fmt --diff`. Keep diagnostic and exclusion paths relative
+    # to the repo working directory even though the generated config lives in
+    # $PARALLEL_DIR.
+    awk -v has_rel="$has_rel" '
+        /^formatters:[[:space:]]*(#.*)?$/ { skip = 1; next }
+        skip && /^[^[:space:]#]/ { skip = 0 }
+        skip { next }
+        {
+            print
+            if (has_rel == 0 && /^run:[[:space:]]*(#.*)?$/ && !injected) {
+                print "  relative-path-mode: wd"
+                injected = 1
+            }
+        }
+        END {
+            if (has_rel == 0 && !injected) {
+                print "run:"
+                print "  relative-path-mode: wd"
+            }
+        }
+    ' "$src" > "$dst"
+}
+
 lint_go_packages() {
+    local golangci_bin=""
+    local no_fmt_cfg=""
     GOPATH=$(go env GOPATH)
-    if command -v golangci-lint >/dev/null 2>&1 || [ -x "$GOPATH/bin/golangci-lint" ]; then
-        run_change_scoped_go_linter "Go linter" env PATH="$GOPATH/bin:$PATH" golangci-lint run --timeout=40m "${go_packages[@]}"
+    if command -v golangci-lint >/dev/null 2>&1; then
+        golangci_bin="golangci-lint"
+    elif [ -x "$GOPATH/bin/golangci-lint" ]; then
+        golangci_bin="$GOPATH/bin/golangci-lint"
     else
         echo "golangci-lint is not installed. Run 'make deps-dev' to install dependencies." >&2
         return 1
+    fi
+
+    if [ -f .golangci.yml ] && grep -Eq '^formatters:[[:space:]]*(#.*)?$' .golangci.yml; then
+        if [ "${#go_lint_files[@]}" -gt 0 ]; then
+            env PATH="$GOPATH/bin:$PATH" "$golangci_bin" fmt --diff "${go_lint_files[@]}"
+        fi
+        no_fmt_cfg="$PARALLEL_DIR/golangci-no-formatters.yml"
+        write_golangci_config_without_formatters .golangci.yml "$no_fmt_cfg"
+        run_change_scoped_go_linter "Go linter" env PATH="$GOPATH/bin:$PATH" "$golangci_bin" run -c "$no_fmt_cfg" --timeout=40m "${go_packages[@]}"
+    else
+        run_change_scoped_go_linter "Go linter" env PATH="$GOPATH/bin:$PATH" "$golangci_bin" run --timeout=40m "${go_packages[@]}"
     fi
 }
 

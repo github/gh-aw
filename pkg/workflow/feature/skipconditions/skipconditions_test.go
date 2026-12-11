@@ -215,26 +215,109 @@ func TestDecodeRejectsMalformedSkipFilters(t *testing.T) {
 	}
 }
 
-func TestResolveMergesAndExpandsBotAliases(t *testing.T) {
+func TestResolvePrecedenceAndMerging(t *testing.T) {
 	t.Run("zero value stays zero", func(t *testing.T) {
-		assert.Equal(t, Config{}, Resolve(Config{}, nil, nil))
+		assert.Equal(t, Config{}, Resolve(Config{}, nil, true))
+		assert.Equal(t, Config{}, Resolve(Config{}, nil, false))
 	})
 
-	t.Run("unions roles and bots and expands copilot alias", func(t *testing.T) {
+	t.Run("importSearchGates true applies first import per key when main omits it and unions lists", func(t *testing.T) {
 		main := Config{
-			IfMatch: &MatchConfig{Query: "is:issue", Max: 2},
-			Roles:   []string{"admin", "write"},
-			Bots:    []string{"dependabot[bot]"},
+			Roles: []string{"admin", "write"},
+			Bots:  []string{"dependabot[bot]"},
 		}
-		got := Resolve(main, []string{"write", "maintain"}, []string{"copilot", "dependabot[bot]"})
-		assert.Equal(t, main.IfMatch, got.IfMatch)
-		assert.Equal(t, []string{"admin", "write", "maintain"}, got.Roles)
+		imports := []Config{
+			{
+				IfMatch: &MatchConfig{Query: "is:issue label:first", Max: 2},
+				Roles:   []string{"write", "maintain"},
+				Bots:    []string{"copilot"},
+			},
+			{
+				IfMatch:   &MatchConfig{Query: "is:issue label:second", Max: 5},
+				IfNoMatch: &NoMatchConfig{Query: "is:pr is:open", Min: 3, Scope: "none"},
+				Roles:     []string{"triage", "admin"},
+				Bots:      []string{"dependabot[bot]", "renovate[bot]"},
+			},
+			{
+				IfNoMatch: &NoMatchConfig{Query: "is:pr label:later", Min: 9},
+			},
+		}
+
+		got := Resolve(main, imports, true)
+		assert.Equal(t, &MatchConfig{Query: "is:issue label:first", Max: 2}, got.IfMatch)
+		assert.Equal(t, &NoMatchConfig{Query: "is:pr is:open", Min: 3, Scope: "none"}, got.IfNoMatch)
+		assert.Equal(t, []string{"admin", "write", "maintain", "triage"}, got.Roles)
 		assert.Equal(t, []string{
 			"dependabot[bot]",
 			"copilot-swe-agent",
 			"Copilot",
 			"copilot",
 			"@app/copilot-swe-agent",
+			"renovate[bot]",
 		}, got.Bots)
+	})
+
+	t.Run("main search gates win over imports independently per key", func(t *testing.T) {
+		main := Config{
+			IfMatch: &MatchConfig{Query: "is:issue label:main", Max: 4},
+		}
+		imports := []Config{
+			{
+				IfMatch:   &MatchConfig{Query: "is:issue label:imported", Max: 1},
+				IfNoMatch: &NoMatchConfig{Query: "is:pr label:imported", Min: 2},
+			},
+		}
+
+		got := Resolve(main, imports, true)
+		assert.Equal(t, &MatchConfig{Query: "is:issue label:main", Max: 4}, got.IfMatch)
+		assert.Equal(t, &NoMatchConfig{Query: "is:pr label:imported", Min: 2}, got.IfNoMatch)
+	})
+
+	t.Run("importSearchGates false ignores imported search gates while unioning roles and bots", func(t *testing.T) {
+		imports := []Config{
+			{
+				IfMatch:   &MatchConfig{Query: "is:issue is:open", Max: 1},
+				IfNoMatch: &NoMatchConfig{Query: "is:pr is:open", Min: 1},
+				Roles:     []string{"write"},
+				Bots:      []string{"copilot"},
+			},
+			{
+				Roles: []string{"write", "admin"},
+				Bots:  []string{"renovate[bot]"},
+			},
+		}
+
+		got := Resolve(Config{}, imports, false)
+		assert.Nil(t, got.IfMatch)
+		assert.Nil(t, got.IfNoMatch)
+		assert.Equal(t, []string{"write", "admin"}, got.Roles)
+		assert.Equal(t, []string{
+			"copilot-swe-agent",
+			"Copilot",
+			"copilot",
+			"@app/copilot-swe-agent",
+			"renovate[bot]",
+		}, got.Bots)
+	})
+
+	t.Run("skip-if-check-failing and skip-author-associations are never imported", func(t *testing.T) {
+		imports := []Config{
+			{
+				IfCheckFailing:     &CheckFailingConfig{Include: []string{"build"}, Branch: "main"},
+				AuthorAssociations: map[string][]string{"issues": {"OWNER"}},
+			},
+		}
+
+		got := Resolve(Config{}, imports, true)
+		assert.Nil(t, got.IfCheckFailing)
+		assert.Nil(t, got.AuthorAssociations)
+
+		main := Config{
+			IfCheckFailing:     &CheckFailingConfig{Branch: "release"},
+			AuthorAssociations: map[string][]string{"issue_comment": {"MEMBER"}},
+		}
+		gotWithMain := Resolve(main, imports, true)
+		assert.Equal(t, main.IfCheckFailing, gotWithMain.IfCheckFailing)
+		assert.Equal(t, main.AuthorAssociations, gotWithMain.AuthorAssociations)
 	})
 }

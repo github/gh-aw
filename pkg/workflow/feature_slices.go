@@ -1,6 +1,9 @@
 package workflow
 
 import (
+	"fmt"
+
+	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 )
 
@@ -9,4 +12,36 @@ import (
 // Separate exported fields with blank lines to avoid gofmt rebase conflicts.
 type FeatureSlices struct {
 	SkipConditions skipconditions.Config
+}
+
+// resolveSettingsFeatures resolves settings-only feature slices from the main
+// workflow and ordered imports before environment merging and trigger lowering.
+func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
+	return c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
+}
+
+// decodeImportedSections decodes sectionKey from each ordered imported
+// frontmatter using decode, wrapping errors with the import's source path.
+// Compiler adapters use this helper so slice packages never import pkg/parser.
+func decodeImportedSections[T any](
+	importsResult *parser.ImportsResult,
+	sectionKey string,
+	decode func(any) (T, error),
+) ([]T, error) {
+	if importsResult == nil || len(importsResult.Frontmatters) == 0 {
+		return nil, nil
+	}
+	var decoded []T
+	for _, imp := range importsResult.Frontmatters {
+		section, exists := imp.Frontmatter[sectionKey]
+		if !exists {
+			continue
+		}
+		cfg, err := decode(section)
+		if err != nil {
+			return nil, fmt.Errorf("import %q: %w", imp.Path, err)
+		}
+		decoded = append(decoded, cfg)
+	}
+	return decoded, nil
 }

@@ -29,6 +29,13 @@ type ConnectorImport struct {
 	Registrations map[string]any
 }
 
+// ImportedFrontmatter holds one imported workflow's frontmatter after
+// import-schema defaults and with: substitution, in breadth-first extraction order.
+type ImportedFrontmatter struct {
+	Path        string
+	Frontmatter map[string]any
+}
+
 // EnginePrerequisites are the job prerequisites declared alongside an imported
 // engine definition, before unrelated workflow and import fields are merged.
 type EnginePrerequisites struct {
@@ -65,10 +72,6 @@ type ImportsResult struct {
 	MergedPermissions             string                // Merged permissions configuration from all imports
 	MergedSecretMasking           string                // Merged secret-masking steps from all imports
 	MergedBots                    []string              // Merged bots list from all imports (union of bot names)
-	MergedSkipRoles               []string              // Merged skip-roles list from all imports (union of role names)
-	MergedSkipBots                []string              // Merged skip-bots list from all imports (union of usernames)
-	MergedSkipIfMatch             string                // on.skip-if-match from first imported workflow that defines it (JSON-encoded)
-	MergedSkipIfNoMatch           string                // on.skip-if-no-match from first imported workflow that defines it (JSON-encoded)
 	MergedAmbientFolders          []string              // Merged top-level ambient-folders list from all imports (union, deduplicated)
 	MergedActivationGitHubToken   string                // GitHub token from on.github-token in first imported workflow that defines it
 	MergedActivationGitHubApp     string                // JSON-encoded on.github-app from first imported workflow that defines it
@@ -106,6 +109,7 @@ type ImportsResult struct {
 	MergedJobDiscriminator        string                // First concurrency.job-discriminator found across all imports (first-wins)
 	MergedExcludedEnv             []string              // Union of excluded-env lists from all imports (deduplicated, used to extend the main workflow's excluded-env)
 	ImportedFiles                 []string              // List of imported file paths (for manifest)
+	Frontmatters                  []ImportedFrontmatter // Ordered imported workflow frontmatters after defaults and with: substitution (BFS extraction order)
 	MetadataDocuments             map[string]string     // Raw selected Markdown imports, keyed by compiler-resolved path
 	AgentFile                     string                // Path to custom agent file (if imported)
 	SubAgentModels                []SubAgentModel       // models declared by imported inline agents and agent files
