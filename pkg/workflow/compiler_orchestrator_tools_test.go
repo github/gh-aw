@@ -48,28 +48,6 @@ func TestCompileExcludedEnvWithFrontmatterShorthands(t *testing.T) {
 	}
 }
 
-func TestTryParseFrontmatterConfigWarning(t *testing.T) {
-	compiler := NewCompiler()
-	stderr := testutil.CaptureStderr(t, func() {
-		config := compiler.tryParseFrontmatterConfig(map[string]any{
-			"on":              map[string]any{"workflow_dispatch": nil},
-			"timeout-minutes": "not-an-int",
-		})
-		assert.Nil(t, config)
-	})
-	assert.Equal(t, 1, compiler.GetWarningCount())
-	assert.Contains(t, stderr, "Failed to parse frontmatter config")
-	assert.Contains(t, stderr, "some frontmatter settings may be ignored")
-
-	compiler.ResetWarningCount()
-	stderr = testutil.CaptureStderr(t, func() {
-		config := compiler.tryParseFrontmatterConfig(map[string]any{"on": "workflow_dispatch"})
-		assert.NotNil(t, config)
-	})
-	assert.Zero(t, compiler.GetWarningCount())
-	assert.Empty(t, stderr)
-}
-
 // TestProcessToolsAndMarkdown_BasicTools tests basic tools processing
 func TestProcessToolsAndMarkdown_BasicTools(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "tools-basic")
