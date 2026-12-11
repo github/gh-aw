@@ -15,8 +15,7 @@ var labelsValidationLog = logger.New("workflow:labels_validation")
 // 2. Each label is a non-empty string
 // 3. Labels don't have leading or trailing whitespace
 func validateLabels(workflowData *WorkflowData) error {
-	// If ParsedFrontmatter is nil or Labels is empty, nothing to validate
-	if workflowData == nil || workflowData.ParsedFrontmatter == nil {
+	if workflowData == nil {
 		return nil
 	}
 

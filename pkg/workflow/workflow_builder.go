@@ -71,6 +71,9 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 	dailyCredits, dailyCreditsExplicit := resolveMaxDailyAICWithSource(result.Frontmatter, importsResult.MergedMaxDailyAICredits)
 
+	skillRefs := extractFrontmatterSkillReferences(toolsResult.parsedFrontmatter)
+	pluginRefs := mergeFrontmatterPluginReferences(toolsResult.parsedFrontmatter, importsResult.MergedPlugins, importsResult.MergedPluginObjects)
+
 	workflowData := &WorkflowData{
 		Name:                       toolsResult.workflowName,
 		AdmissionEnabled:           c.isAdmissionEnabled(result.Frontmatter),
@@ -94,10 +97,10 @@ func (c *Compiler) buildInitialWorkflowData(
 		ImportedFiles:              importsResult.ImportedFiles,
 		ImportedMetadataDocuments:  importsResult.MetadataDocuments,
 		routingHashImports:         importsResult.RoutingHashImports,
-		Skills:                     extractFrontmatterSkills(toolsResult.parsedFrontmatter, result.Frontmatter),
-		SkillReferences:            extractFrontmatterSkillReferences(toolsResult.parsedFrontmatter, result.Frontmatter),
-		Plugins:                    mergeFrontmatterPlugins(toolsResult.parsedFrontmatter, result.Frontmatter, importsResult.MergedPlugins, importsResult.MergedPluginObjects),
-		PluginReferences:           mergeFrontmatterPluginReferences(toolsResult.parsedFrontmatter, result.Frontmatter, importsResult.MergedPlugins, importsResult.MergedPluginObjects),
+		Skills:                     skillRefsToStrings(skillRefs),
+		SkillReferences:            skillRefs,
+		Plugins:                    pluginRefsToStrings(pluginRefs),
+		PluginReferences:           pluginRefs,
 		ImportedMarkdown:           toolsResult.importedMarkdown, // Only imports WITH inputs
 		ImportPaths:                toolsResult.importPaths,      // Import paths for runtime-import macros (imports without inputs)
 		PromptImports:              toolsResult.promptImports,    // Ordered prompt contributions from imports
@@ -162,33 +165,10 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 
 	// Populate checkout configs from parsed frontmatter.
-	// Fall back to raw frontmatter parsing when full ParseFrontmatterConfig fails
-	// (e.g. due to unrecognised tool config shapes like bash: ["*"]).
-	if toolsResult.parsedFrontmatter != nil {
-		workflowData.CheckoutConfigs = toolsResult.parsedFrontmatter.CheckoutConfigs
-		workflowData.CheckoutDisabled = toolsResult.parsedFrontmatter.CheckoutDisabled
-		workflowData.CheckoutExplicitlyDisabled = toolsResult.parsedFrontmatter.CheckoutExplicitlyDisabled
-		workflowData.CheckoutSkipDefault = toolsResult.parsedFrontmatter.CheckoutSkipDefault
-	} else {
-		if rawCheckout, ok := result.Frontmatter["checkout"]; ok {
-			if checkoutValue, ok := rawCheckout.(bool); ok && !checkoutValue {
-				workflowData.CheckoutDisabled = true
-				workflowData.CheckoutExplicitlyDisabled = true
-			} else {
-				configs, err := ParseCheckoutConfigs(rawCheckout)
-				if err != nil {
-					return nil, fmt.Errorf("invalid checkout configuration: %w", err)
-				}
-				workflowData.CheckoutConfigs = configs
-			}
-		}
-		// permissions.contents: none signals that the default workflow-repository
-		// checkout should be skipped (see checkoutSkipDefaultFromPermissions, the
-		// single source of truth shared with the primary ParseFrontmatterConfig path).
-		if checkoutSkipDefaultFromPermissions(result.Frontmatter["permissions"]) {
-			workflowData.CheckoutSkipDefault = true
-		}
-	}
+	workflowData.CheckoutConfigs = toolsResult.parsedFrontmatter.CheckoutConfigs
+	workflowData.CheckoutDisabled = toolsResult.parsedFrontmatter.CheckoutDisabled
+	workflowData.CheckoutExplicitlyDisabled = toolsResult.parsedFrontmatter.CheckoutExplicitlyDisabled
+	workflowData.CheckoutSkipDefault = toolsResult.parsedFrontmatter.CheckoutSkipDefault
 
 	// Merge checkout configs from imported shared workflows.
 	// Imported configs are appended after the main workflow's configs so that the main
@@ -248,12 +228,8 @@ func (c *Compiler) buildInitialWorkflowData(
 	}
 
 	// Populate check-for-updates flag: disabled when check-for-updates: false is set in frontmatter.
-	if toolsResult.parsedFrontmatter != nil && toolsResult.parsedFrontmatter.UpdateCheck != nil {
+	if toolsResult.parsedFrontmatter.UpdateCheck != nil {
 		workflowData.UpdateCheckDisabled = !*toolsResult.parsedFrontmatter.UpdateCheck
-	} else if rawVal, ok := result.Frontmatter["check-for-updates"]; ok {
-		if boolVal, ok := rawVal.(bool); ok && !boolVal {
-			workflowData.UpdateCheckDisabled = true
-		}
 	}
 
 	workflowData.StaleCheckDisabled, workflowData.StaleCheckFull = ParseStaleCheckMode(result.Frontmatter)
@@ -274,13 +250,13 @@ func (c *Compiler) buildInitialWorkflowData(
 	// Populate model mappings: builtin, then imported, then main-workflow aliases (main wins).
 	workflowData.ModelMappings = MergeImportedModelAliases(importsResult.MergedModels, extractMainModelAliases(result.Frontmatter))
 
-	mainModelCosts := extractMainModelCostsOverlay(toolsResult, result.Frontmatter)
+	mainModelCosts := extractMainModelCostsOverlay(toolsResult)
 	mergedModelCosts := mergeModelCostOverlays(importsResult.MergedModelCosts, mainModelCosts)
 	if len(mergedModelCosts) > 0 {
 		workflowData.ModelCostOverrides = mergedModelCosts
 		workflowData.ModelCosts = mergedModelCosts
 	}
-	mainModelPolicy := extractMainModelPolicyOverlay(toolsResult, result.Frontmatter)
+	mainModelPolicy := extractMainModelPolicyOverlay(toolsResult)
 	allowedModels, disallowedModels := mergeModelPolicyOverlays(importsResult.MergedModelPolicies, mainModelPolicy)
 	if len(allowedModels) > 0 {
 		workflowData.ModelPolicyAllowed = allowedModels
@@ -295,11 +271,7 @@ func (c *Compiler) buildInitialWorkflowData(
 
 	// Populate explicitly excluded env var names: union of imported workflows' excluded-env
 	// and the main workflow's excluded-env. Deduplicate and sort for stability.
-	var mainExcludedEnv []string
-	if toolsResult.parsedFrontmatter != nil {
-		mainExcludedEnv = toolsResult.parsedFrontmatter.ExcludedEnv
-	}
-	if names := mergeExcludedEnvVarNames(importsResult.MergedExcludedEnv, mainExcludedEnv); len(names) > 0 {
+	if names := mergeExcludedEnvVarNames(importsResult.MergedExcludedEnv, toolsResult.parsedFrontmatter.ExcludedEnv); len(names) > 0 {
 		workflowData.ExcludedEnv = names
 	}
 

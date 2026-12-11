@@ -107,8 +107,13 @@ func TestFormal_ActiveSuppressionRetainsAuditFields(t *testing.T) {
 		},
 	}
 
-	parsed, err := parseThreatDetectionSuppressions(value)
+	frontmatter := map[string]any{
+		"on":                        map[string]any{"schedule": "daily"},
+		"threat-detection-suppress": value,
+	}
+	parsedConfig, err := ParseFrontmatterConfig(frontmatter)
 	require.NoError(t, err)
+	parsed := parsedConfig.ThreatDetectionSuppressions
 	require.Len(t, parsed, 1)
 	require.Equal(t, "CTR-011", parsed[0].Rule)
 	require.Equal(t, "documented exception for internal domain", parsed[0].Reason)
@@ -118,10 +123,8 @@ func TestFormal_ActiveSuppressionRetainsAuditFields(t *testing.T) {
 	// so assert the serialized gh-aw-manifest, not just the parsed struct.
 	var header strings.Builder
 	require.NoError(t, (&Compiler{}).generateWorkflowHeader(&header, &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"on":                        map[string]any{"schedule": "daily"},
-			"threat-detection-suppress": value,
-		},
+		RawFrontmatter:    frontmatter,
+		ParsedFrontmatter: parsedConfig,
 	}, "", "", nil, nil, nil))
 	require.Contains(t, header.String(), `"threat_detection_suppressions":[{"rule":"CTR-011","reason":"documented exception for internal domain","expires":"2026-12-31"}]`)
 }
