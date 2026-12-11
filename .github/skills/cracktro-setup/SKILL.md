@@ -2,7 +2,7 @@
 description: Install and load the Cracktro skill before any Cracktro deck work.
 metadata:
     github-path: skills/cracktro-setup
-    github-ref: refs/tags/v0.2.3
+    github-ref: refs/tags/v0.2.4
     github-repo: https://github.com/githubnext/cracktro
     github-tree-sha: b4afe2b952c7fd835a1426f58673f37182821511
 name: cracktro-setup

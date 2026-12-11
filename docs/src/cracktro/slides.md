@@ -363,7 +363,7 @@ A Factory of Factories, Turn Workflows into Factories, processes create factorie
 - 16 repositories: agents multiply, the gate stays; the drawing fills the screen.
 - 32 repositories: agents work in parallel, people only decide; agents fade, the amber merge rings stay bright.
 - 64 repositories: hundreds of agents, a person at every merge.
-- 128 repositories drawn with WebGL, no two alike; a person still merges each.
+- 128 repositories, no two alike; a person still merges each. WebGL draws every step from the first bud.
 
 #### Visualization
 
