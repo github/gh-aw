@@ -111,7 +111,12 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		publicationSteps = append(publicationSteps, c.buildDetectionStepSummaryEchoStep()...)
 		publicationSteps = append(publicationSteps, c.buildRenderDetectionLogStep(data)...)
 	}
-	if usingExternalDetector {
+	if !engineEnabled {
+		// Custom-only scanners retain their structured-result/log verdict contract.
+		// They do not produce the paired reports required by an AI detector, and
+		// their raw logs must not be uploaded as detection artifacts.
+		publicationSteps = append(publicationSteps, c.buildDetectionConclusionStep(data)...)
+	} else if usingExternalDetector {
 		publicationSteps = append(publicationSteps,
 			"      - name: Validate threat detection verdict files\n",
 			"        id: validate_detection_results\n",

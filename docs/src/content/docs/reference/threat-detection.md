@@ -351,6 +351,8 @@ safe-outputs:
           ./security-scan.sh
 ```
 
+Custom-only scanners can write a verdict to `/tmp/gh-aw/threat-detection/detection_result.json` or a `THREAT_DETECTION_RESULT:` line in `/tmp/gh-aw/threat-detection/detection.log`. The conclusion step reads that verdict and applies `continue-on-error`; no AI detector or paired `detection_result_full.json` is required. Custom-only verdict files and raw logs are not uploaded as detection artifacts.
+
 ### Pi with a BYOK Provider
 
 When the main engine is Pi, bundled detection also uses Pi. Pi uses the same provider resolution and AWF API proxy as the main agent, including custom endpoints. For example, this configuration uses OpenRouter credentials for both jobs:

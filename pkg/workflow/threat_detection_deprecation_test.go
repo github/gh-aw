@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/github/gh-aw/pkg/scanfindings"
 	"github.com/github/gh-aw/pkg/testutil"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +32,13 @@ func TestDeprecatedDetectionFlagWarning(t *testing.T) {
 					require.Empty(t, output)
 					require.Zero(t, compiler.GetWarningCount())
 					require.Empty(t, compiler.GetExperimentalFeatureUsage())
+					require.Zero(t, compiler.GetLowSeverityWarningCount())
 				} else {
+					require.Equal(t, compiler.GetWarningCount(), compiler.GetLowSeverityWarningCount())
+					for _, diagnostic := range compiler.GetDiagnostics() {
+						require.Equal(t, scanfindings.SeverityLow, diagnostic.Severity)
+						require.Equal(t, DetectionFlagDeprecationWarning, diagnostic.Message)
+					}
 					if batch {
 						require.Empty(t, output)
 						require.Equal(t, 2, compiler.GetExperimentalFeatureUsage()[DetectionFlagDeprecationWarning])
@@ -43,6 +50,8 @@ func TestDeprecatedDetectionFlagWarning(t *testing.T) {
 					}
 				}
 				require.Zero(t, compiler.GetExperimentalWarningCount())
+				compiler.ResetWarningCount()
+				require.Zero(t, compiler.GetLowSeverityWarningCount())
 			})
 		}
 	}

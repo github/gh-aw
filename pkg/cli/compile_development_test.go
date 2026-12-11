@@ -335,6 +335,34 @@ func TestDevelopmentExplicitlyDisabledChecks(t *testing.T) {
 	}
 }
 
+func TestDevelopmentDetectionFlagDeprecationIsAdvisory(t *testing.T) {
+	for _, flag := range []string{"true", "false"} {
+		for _, imported := range []bool{false, true} {
+			dir := t.TempDir()
+			feature := "features:\n  gh-aw-detection: " + flag + "\n"
+			if imported {
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "shared.md"), []byte("---\n"+feature+"---\nShared instructions.\n"), 0600))
+				feature = "imports: [shared.md]\n"
+			}
+			source := filepath.Join(dir, "advisory.md")
+			content := "---\non: workflow_dispatch\nengine:\n  id: copilot\n  cooldown: 0\nexcluded-env:\n  - OTEL_EXPORTER_OTLP_HEADERS\n" + feature + "---\nSay hello.\n"
+			require.NoError(t, os.WriteFile(source, []byte(content), 0600))
+			config := applyDevelopmentCompileMode(CompileConfig{DryRun: true, activeModels: &activeModelInventory{}, dryRunReport: &DryRunCompileReport{}})
+			compiler := createAndConfigureCompiler(config)
+			require.NoError(t, compiler.CompileWorkflow(source), "flag=%s imported=%t", flag, imported)
+			require.Equal(t, 1, compiler.GetLowSeverityWarningCount())
+			stats := &CompilationStats{Total: 1, Succeeded: 1, Warnings: compiler.GetWarningCount()}
+			results := []ValidationResult{{Workflow: source, Valid: true}}
+			require.NoError(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results))
+			require.Equal(t, 1, config.dryRunReport.IgnoredLowSeverityWarnings)
+			require.True(t, results[0].Valid)
+			compiler.IncrementWarningCount()
+			stats.Warnings++
+			require.ErrorContains(t, enforceDevelopmentDiagnostics(config, compiler, stats, &results), "compiler reported warnings", "unrelated warnings must still block dry-run")
+		}
+	}
+}
+
 func TestDevelopmentDiagnosticsKeepWorkflowWarningsLocal(t *testing.T) {
 	t.Parallel()
 	compiler := workflow.NewCompiler()

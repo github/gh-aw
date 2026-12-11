@@ -178,7 +178,7 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 			} else {
 				fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
 			}
-			c.IncrementWarningCount()
+			c.recordLowSeverityWarning(markdownPath, DetectionFlagDeprecationWarning)
 			break
 		}
 	}
