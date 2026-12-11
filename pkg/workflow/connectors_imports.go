@@ -35,7 +35,7 @@ func (c *Compiler) normalizeImportedConnectors(frontmatter map[string]any, path,
 		}
 		imported = imports.Connectors
 	}
-	registrations, err := importedConnectorRegistrations(frontmatter, imported)
+	registrations, err := importedConnectorRegistrations(c.gitRoot, frontmatter, imported)
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func (c *Compiler) normalizeImportedConnectors(frontmatter map[string]any, path,
 	return nil
 }
 
-func importedConnectorRegistrations(frontmatter map[string]any, imports []parser.ConnectorImport) (map[string]any, error) {
+func importedConnectorRegistrations(root string, frontmatter map[string]any, imports []parser.ConnectorImport) (map[string]any, error) {
 	registrations := map[string]any{}
 	configs := map[string]map[string]any{}
 	var declarations []string
@@ -83,6 +83,18 @@ func importedConnectorRegistrations(frontmatter map[string]any, imports []parser
 			configs[alias] = config
 		}
 	}
+	declarationDigests := make(map[string]string, len(registrations))
+	for alias, raw := range registrations {
+		registration, ok := raw.(map[string]any)
+		if !ok || (registration["spec"] == nil && registration["definition"] == nil) {
+			continue
+		}
+		spec, err := decodeRegistrationSpec(root, registration)
+		if err != nil {
+			return nil, fmt.Errorf("connectors.%s: %w", alias, err)
+		}
+		declarationDigests[alias] = connectorSpecDigest(spec)
+	}
 	if contextSelections, ok := frontmatter["context"].(map[string]any); ok {
 		for _, alias := range declarations {
 			if _, configured := contextSelections[alias]; configured {
@@ -93,15 +105,18 @@ func importedConnectorRegistrations(frontmatter map[string]any, imports []parser
 	// Trigger configuration failures accumulate so one compile reports every
 	// rejected trigger; structural errors still stop immediately.
 	var configErr *ConnectorTriggerConfigError
+	if err := accumulateConnectorTriggerConfigError(&configErr, validateRegistrationTriggerSelections(root, registrations, declarationDigests)); err != nil {
+		return nil, err
+	}
 	if len(configs) != 0 {
-		if err := accumulateConnectorTriggerConfigError(&configErr, applyImportedConnectorSelections(frontmatter, configs)); err != nil {
+		if err := accumulateConnectorTriggerConfigError(&configErr, applyImportedConnectorSelections(root, frontmatter, configs, declarationDigests)); err != nil {
 			return nil, err
 		}
 	}
 	if err := consumeConnectorInferenceSelection(frontmatter, registrations); err != nil {
 		return nil, err
 	}
-	if err := accumulateConnectorTriggerConfigError(&configErr, connectorGatewaySelections(frontmatter, registrations)); err != nil {
+	if err := accumulateConnectorTriggerConfigError(&configErr, connectorGatewaySelections(root, frontmatter, registrations, declarationDigests)); err != nil {
 		return nil, err
 	}
 	if configErr != nil {
@@ -113,7 +128,29 @@ func importedConnectorRegistrations(frontmatter map[string]any, imports []parser
 	return registrations, nil
 }
 
-func applyImportedConnectorSelections(frontmatter map[string]any, configs map[string]map[string]any) error {
+func validateRegistrationTriggerSelections(root string, registrations map[string]any, declarationDigests map[string]string) error {
+	var configErr *ConnectorTriggerConfigError
+	for _, alias := range sliceutil.SortedKeys(registrations) {
+		registration, ok := registrations[alias].(map[string]any)
+		if !ok || registration["on"] == nil {
+			continue
+		}
+		if registration["spec"] == nil && registration["definition"] == nil {
+			continue
+		}
+		names, err := webhookStringList(registration["on"])
+		if err != nil {
+			return fmt.Errorf("connectors.%s.on: %w", alias, err)
+		}
+		sitePath := func(string) []string { return []string{"connectors", alias, "on"} }
+		if err := accumulateConnectorTriggerConfigError(&configErr, validateUnconfiguredConnectorTriggers(root, registration, alias, names, sitePath, declarationDigests[alias])); err != nil {
+			return fmt.Errorf("connectors.%s.on: %w", alias, err)
+		}
+	}
+	return connectorTriggerConfigResult(configErr)
+}
+
+func applyImportedConnectorSelections(root string, frontmatter map[string]any, configs map[string]map[string]any, declarationDigests map[string]string) error {
 	aliases := sliceutil.SortedKeys(configs)
 	if err := normalizeImportedTriggerNames(frontmatter, aliases); err != nil {
 		return err
@@ -129,7 +166,7 @@ func applyImportedConnectorSelections(frontmatter map[string]any, configs map[st
 			}
 		}
 		for _, section := range []string{"on", "safe-outputs"} {
-			if err := accumulateConnectorTriggerConfigError(&configErr, consumeQualifiedConnectorSection(frontmatter, configs[alias], section, alias)); err != nil {
+			if err := accumulateConnectorTriggerConfigError(&configErr, consumeQualifiedConnectorSection(root, frontmatter, configs[alias], section, alias, declarationDigests[alias])); err != nil {
 				return err
 			}
 		}
@@ -210,7 +247,7 @@ func validateQualifiedConnectorNames(frontmatter map[string]any, aliases []strin
 	return nil
 }
 
-func consumeQualifiedConnectorSection(frontmatter, config map[string]any, section, alias string) error {
+func consumeQualifiedConnectorSection(root string, frontmatter, config map[string]any, section, alias, digest string) error {
 	values, ok := frontmatter[section].(map[string]any)
 	if !ok {
 		return nil
@@ -242,16 +279,10 @@ func consumeQualifiedConnectorSection(frontmatter, config map[string]any, sectio
 			}
 			operationOptions[operation] = normalized
 		} else {
-			options, object := values[key].(map[string]any)
-			if values[key] != nil && !object {
-				return fmt.Errorf("%s.%s accepts null or a mapping of declared trigger filters", section, key)
-			}
 			qualifiedPath := func(string) []string { return []string{section, key} }
 			var err error
-			if object {
-				_, err = connectorGatewayTriggerNames(map[string]any{operation: options}, config, alias, qualifiedPath)
-			} else if config["spec"] != nil {
-				err = validateUnconfiguredConnectorTriggers(config, alias, []string{operation}, qualifiedPath)
+			if section == "on" {
+				_, err = connectorGatewayTriggerNames(root, map[string]any{operation: values[key]}, config, alias, qualifiedPath, digest)
 			}
 			if err := accumulateConnectorTriggerConfigError(&configErr, err); err != nil {
 				return fmt.Errorf("%s.%s: %w", section, key, err)

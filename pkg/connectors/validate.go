@@ -41,6 +41,15 @@ func (s *ConnectorSpec) Validate() error {
 	return s.validateOperations()
 }
 
+func (s *ConnectorSpec) ValidateDeclaration() error {
+	for name, trigger := range s.Triggers {
+		if trigger.Config != nil {
+			return fmt.Errorf("trigger %q: config is compiler-generated and cannot be declared", name)
+		}
+	}
+	return s.Validate()
+}
+
 func (s *ConnectorSpec) validateCredentials() error {
 	for name, credential := range s.Credentials {
 		if !namePattern.MatchString(name) || (credential.Phase != "agent" && credential.Phase != "safe-output" && credential.Phase != "context" && credential.Phase != "inference") {

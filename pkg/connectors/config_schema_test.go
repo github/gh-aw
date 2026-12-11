@@ -1,6 +1,9 @@
 package connectors
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -61,11 +64,57 @@ func TestTriggerValidateConfigCapsViolations(t *testing.T) {
 	require.Len(t, violations, MaxTriggerConfigViolations)
 }
 
+func TestTriggerValidateConfigBoundsValidationWork(t *testing.T) {
+	t.Parallel()
+	branches := make([]any, maxTriggerConfigBranchesPerApplicator+1)
+	for index := range branches {
+		branches[index] = map[string]any{"type": "string"}
+	}
+	_, err := configSchemaTrigger(map[string]any{"anyOf": branches}).ValidateConfig("value")
+	require.ErrorContains(t, err, "applicator branch limit")
+
+	value := any("leaf")
+	for range maxTriggerConfigValueDepth + 1 {
+		value = []any{value}
+	}
+	_, err = configSchemaTrigger(map[string]any{"type": "array"}).ValidateConfig(value)
+	require.ErrorContains(t, err, "complexity limit")
+
+	properties := map[string]any{}
+	for index := range 100 {
+		properties[strings.Repeat("x", index+1)] = map[string]any{"type": "string"}
+	}
+	valueObject := map[string]any{}
+	for index := range 200 {
+		valueObject[strings.Repeat("y", index+1)] = "value"
+	}
+	_, err = configSchemaTrigger(map[string]any{"type": "object", "properties": properties}).ValidateConfig(valueObject)
+	require.ErrorContains(t, err, "work limit")
+}
+
 func TestValidateTriggerConfigDeclaration(t *testing.T) {
 	t.Parallel()
 	valid := configSchemaTrigger(map[string]any{"type": "object"})
 	require.NoError(t, validateTriggerConfigDeclaration(valid))
 	require.NoError(t, validateTriggerConfigDeclaration(Trigger{}))
+
+	for name, schema := range map[string]map[string]any{
+		"root dialect": {"$schema": "http://json-schema.org/draft-07/schema#", "type": "object"},
+		"embedded dialect": {
+			"$defs": map[string]any{
+				"legacy": map[string]any{
+					"$id":     "https://example.com/legacy",
+					"$schema": "http://json-schema.org/draft-07/schema#",
+				},
+			},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, _, err := compileTriggerConfigSchema(schema)
+			require.ErrorContains(t, err, "only JSON Schema draft 2020-12")
+		})
+	}
 
 	for name, tc := range map[string]struct {
 		trigger Trigger
@@ -85,4 +134,28 @@ func TestValidateTriggerConfigDeclaration(t *testing.T) {
 			require.ErrorContains(t, validateTriggerConfigDeclaration(tc.trigger), tc.want)
 		})
 	}
+
+	spec := &ConnectorSpec{Triggers: map[string]Trigger{
+		"issue-created": {
+			ConfigSchema: map[string]any{"type": "object"},
+			Config:       map[string]any{"project": "ENG"},
+		},
+	}}
+	require.ErrorContains(t, spec.ValidateDeclaration(), "config is compiler-generated")
+}
+
+func TestLoadSpecRejectsAuthoredTriggerConfig(t *testing.T) {
+	t.Parallel()
+	spec, err := LoadSpec("testdata/example.yaml")
+	require.NoError(t, err)
+	trigger := spec.Triggers["issue-created"]
+	trigger.ConfigSchema = map[string]any{"type": "object"}
+	trigger.Config = map[string]any{"project": "ENG"}
+	spec.Triggers["issue-created"] = trigger
+	data, err := json.Marshal(spec)
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "spec.json")
+	require.NoError(t, os.WriteFile(path, data, 0600))
+	_, err = LoadSpec(path)
+	require.ErrorContains(t, err, "config is compiler-generated")
 }

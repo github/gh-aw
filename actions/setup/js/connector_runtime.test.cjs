@@ -188,6 +188,10 @@ describe("compiler-frozen connector snapshots", () => {
     expect(() => decodePlan(withTrigger({ config: { project: "ENG" } }))).toThrow(/config/);
     expect(() => decodePlan(withTrigger({ configSchema, remediation: "x".repeat(4097) }))).toThrow(/remediation/);
     expect(() => decodePlan(withTrigger({ configSchema, config: { project: "${{ secrets.TOKEN }}" } }))).toThrow(/config/);
+    expect(() => decodePlan(withTrigger({ configSchema: { description: "x".repeat(17000) } }))).toThrow(/configSchema/);
+    const unicodeSchema = { description: "é".repeat(3000) };
+    expect(decodePlan(withTrigger({ configSchema: unicodeSchema })).spec.triggers["issue-created"].configSchema).toEqual(unicodeSchema);
+    expect(() => decodePlan(withTrigger({ configSchema: { description: "é".repeat(8192) } }))).toThrow(/configSchema/);
   });
 
   it("rejects unknown nested fields even with a recomputed checksum", () => {

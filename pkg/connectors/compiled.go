@@ -275,7 +275,15 @@ func (p *Plan) TriggerConfig(name string) (map[string]any, bool) {
 	if !ok || trigger.ConfigSchema == nil {
 		return nil, false
 	}
-	return maps.Clone(trigger.Config), true
+	data, err := json.Marshal(trigger.Config)
+	if err != nil {
+		return nil, false
+	}
+	var config map[string]any
+	if err := decodeJSON(data, &config); err != nil {
+		return nil, false
+	}
+	return config, true
 }
 
 func (p *Plan) Inputs(capability, name string) (map[string]Input, error) {

@@ -209,9 +209,24 @@ func loadWorkflowConnectorService(root string, registration ConnectorRegistratio
 				APIVersion: connectors.APIVersion, Kind: "ConnectorConnection",
 				Connector: registration.Spec.ID, Credentials: registration.Credentials, Resources: registration.Resources,
 			}
+			if hasCompilerTriggerConfig(*registration.Spec) {
+				return connectors.NewServiceFromCompiled(*registration.Spec, connection)
+			}
 			return connectors.NewService(*registration.Spec, connection)
+		}
+		if hasCompilerTriggerConfig(*registration.Spec) {
+			return connectors.LoadServiceSpecFromCompiled(root, *registration.Spec, registration.Connection)
 		}
 		return connectors.LoadServiceSpec(root, *registration.Spec, registration.Connection)
 	}
 	return connectors.LoadService(root, registration.Definition, registration.Connection)
+}
+
+func hasCompilerTriggerConfig(spec connectors.ConnectorSpec) bool {
+	for _, trigger := range spec.Triggers {
+		if trigger.Config != nil {
+			return true
+		}
+	}
+	return false
 }

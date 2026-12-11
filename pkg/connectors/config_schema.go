@@ -16,12 +16,22 @@ import (
 const (
 	// MaxTriggerConfigSchemaBytes bounds a trigger's serialized configSchema.
 	MaxTriggerConfigSchemaBytes = 16384
+	// MaxTriggerConfigBytes bounds a selected trigger configuration.
+	MaxTriggerConfigBytes = 32768
 	// MaxTriggerRemediationBytes bounds a trigger's remediation prompt.
 	MaxTriggerRemediationBytes = 4096
 	// MaxTriggerConfigViolations bounds diagnostics reported for one trigger.
 	MaxTriggerConfigViolations = 32
 
-	triggerConfigSchemaURL = "https://aw.github.com/connector-trigger-config.schema.json"
+	triggerConfigSchemaURL                = "https://aw.github.com/connector-trigger-config.schema.json"
+	triggerConfigSchemaDialect            = "https://json-schema.org/draft/2020-12/schema"
+	maxTriggerConfigSchemaNodes           = 512
+	maxTriggerConfigSchemaDepth           = 64
+	maxTriggerConfigBranches              = 64
+	maxTriggerConfigBranchesPerApplicator = 16
+	maxTriggerConfigValueNodes            = 1024
+	maxTriggerConfigValueDepth            = 32
+	maxTriggerConfigValidationWork        = 32768
 )
 
 // ConfigViolation describes one trigger configuration schema failure. It never
@@ -45,29 +55,109 @@ func (rejectingLoader) Load(url string) (any, error) {
 	return nil, fmt.Errorf("configSchema references must be local; %q is not allowed", url)
 }
 
-func compileTriggerConfigSchema(schema map[string]any) (*jsonschema.Schema, error) {
+func compileTriggerConfigSchema(schema map[string]any) (*jsonschema.Schema, int, error) {
 	data, err := json.Marshal(schema)
 	if err != nil {
-		return nil, fmt.Errorf("configSchema must be JSON-serializable: %w", err)
+		return nil, 0, fmt.Errorf("configSchema must be JSON-serializable: %w", err)
 	}
 	if len(data) > MaxTriggerConfigSchemaBytes {
-		return nil, fmt.Errorf("configSchema exceeds %d bytes", MaxTriggerConfigSchemaBytes)
+		return nil, 0, fmt.Errorf("configSchema exceeds %d bytes", MaxTriggerConfigSchemaBytes)
 	}
 	document, err := decodeJSONValue(data)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	schemaNodes, err := validateTriggerConfigSchemaComplexity(document)
+	if err != nil {
+		return nil, 0, err
 	}
 	compiler := jsonschema.NewCompiler()
 	compiler.DefaultDraft(jsonschema.Draft2020)
 	compiler.UseLoader(rejectingLoader{})
 	if err := compiler.AddResource(triggerConfigSchemaURL, document); err != nil {
-		return nil, fmt.Errorf("configSchema is invalid: %w", err)
+		return nil, 0, fmt.Errorf("configSchema is invalid: %w", err)
 	}
 	compiled, err := compiler.Compile(triggerConfigSchemaURL)
 	if err != nil {
-		return nil, fmt.Errorf("configSchema is invalid: %w", err)
+		return nil, 0, fmt.Errorf("configSchema is invalid: %w", err)
 	}
-	return compiled, nil
+	return compiled, schemaNodes, nil
+}
+
+func validateTriggerConfigSchemaComplexity(document any) (int, error) {
+	nodes, branches := 0, 0
+	var visit func(any, int) error
+	visit = func(value any, depth int) error {
+		nodes++
+		if nodes > maxTriggerConfigSchemaNodes || depth > maxTriggerConfigSchemaDepth {
+			return errors.New("configSchema exceeds its complexity limit")
+		}
+		switch value := value.(type) {
+		case map[string]any:
+			if dialect, exists := value["$schema"]; exists {
+				if dialect != triggerConfigSchemaDialect {
+					return errors.New("configSchema supports only JSON Schema draft 2020-12")
+				}
+			}
+			for key, child := range value {
+				if key == "allOf" || key == "anyOf" || key == "oneOf" {
+					if alternatives, ok := child.([]any); ok {
+						if len(alternatives) > maxTriggerConfigBranchesPerApplicator {
+							return errors.New("configSchema exceeds its applicator branch limit")
+						}
+						branches += len(alternatives)
+						if branches > maxTriggerConfigBranches {
+							return errors.New("configSchema exceeds its applicator branch limit")
+						}
+					}
+				}
+				if err := visit(child, depth+1); err != nil {
+					return err
+				}
+			}
+		case []any:
+			for _, child := range value {
+				if err := visit(child, depth+1); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := visit(document, 0); err != nil {
+		return 0, err
+	}
+	return nodes, nil
+}
+
+func validateTriggerConfigValueComplexity(value any) (int, error) {
+	nodes := 0
+	var visit func(any, int) error
+	visit = func(value any, depth int) error {
+		nodes++
+		if nodes > maxTriggerConfigValueNodes || depth > maxTriggerConfigValueDepth {
+			return errors.New("trigger configuration exceeds its complexity limit")
+		}
+		switch value := value.(type) {
+		case map[string]any:
+			for _, child := range value {
+				if err := visit(child, depth+1); err != nil {
+					return err
+				}
+			}
+		case []any:
+			for _, child := range value {
+				if err := visit(child, depth+1); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	if err := visit(value, 0); err != nil {
+		return 0, err
+	}
+	return nodes, nil
 }
 
 func decodeJSONValue(data []byte) (any, error) {
@@ -88,7 +178,7 @@ func (t Trigger) ValidateConfig(value any) ([]ConfigViolation, error) {
 	if t.ConfigSchema == nil {
 		return nil, nil
 	}
-	schema, err := compileTriggerConfigSchema(t.ConfigSchema)
+	schema, schemaNodes, err := compileTriggerConfigSchema(t.ConfigSchema)
 	if err != nil {
 		return nil, err
 	}
@@ -96,9 +186,19 @@ func (t Trigger) ValidateConfig(value any) ([]ConfigViolation, error) {
 	if err != nil {
 		return nil, errors.New("trigger configuration must be JSON-compatible")
 	}
+	if len(data) > MaxTriggerConfigBytes {
+		return nil, fmt.Errorf("trigger configuration exceeds %d bytes", MaxTriggerConfigBytes)
+	}
 	instance, err := decodeJSONValue(data)
 	if err != nil {
 		return nil, err
+	}
+	instanceNodes, err := validateTriggerConfigValueComplexity(instance)
+	if err != nil {
+		return nil, err
+	}
+	if schemaNodes*instanceNodes > maxTriggerConfigValidationWork {
+		return nil, errors.New("trigger configuration exceeds its schema validation work limit")
 	}
 	err = schema.Validate(instance)
 	if err == nil {
@@ -166,9 +266,7 @@ func configViolationMessage(errorKind jsonschema.ErrorKind, keyword string) stri
 	case *kind.Required:
 		return "missing required properties: " + strings.Join(k.Missing, ", ")
 	case *kind.AdditionalProperties:
-		properties := append([]string{}, k.Properties...)
-		slices.Sort(properties)
-		return "unknown properties are not allowed: " + strings.Join(properties, ", ")
+		return "unknown properties are not allowed"
 	case *kind.Enum:
 		return "must be one of " + displaySchemaValues(k.Want)
 	case *kind.Const:
@@ -247,7 +345,7 @@ func validateTriggerConfigDeclaration(trigger Trigger) error {
 		}
 		return nil
 	}
-	if _, err := compileTriggerConfigSchema(trigger.ConfigSchema); err != nil {
+	if _, _, err := compileTriggerConfigSchema(trigger.ConfigSchema); err != nil {
 		return err
 	}
 	// Config holds compiler-frozen selection keys, already validated with the

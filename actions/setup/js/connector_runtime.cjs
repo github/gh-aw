@@ -9,6 +9,7 @@ const { matchesConnectorPattern } = require("./connector_regex.cjs");
 
 const VERSION = "github.com/gh-aw/connectors/v1";
 const MAX_DOCUMENT = 256 * 1024;
+const MAX_TRIGGER_CONFIG_SCHEMA_BYTES = 16 * 1024;
 const MAX_RESPONSE = 1024 * 1024;
 const REQUEST_TIMEOUT = 20000;
 const PROTOCOL_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
@@ -16,6 +17,11 @@ const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const entries = value => Object.entries(value || {});
 const names = value => Object.keys(value || {});
 const count = value => names(value).length;
+const triggerConfigSchemaBytes = schema => {
+  const serialized = JSON.stringify(schema);
+  const escaped = serialized.replace(/[<>&\u2028\u2029]/g, character => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  return Buffer.byteLength(escaped, "utf8");
+};
 const namePattern = /^[a-z][a-z0-9-]{0,62}$/;
 const toolPattern = /^[A-Za-z][A-Za-z0-9_.-]{0,127}$/;
 const argumentPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,127}$/;
@@ -538,7 +544,7 @@ function validatePlan(plan) {
       assert(validEventURLBinding(trigger.urlIdentity, trigger.urlPathPrefix, trigger.normalize), "Invalid connector event URL binding");
       if (trigger.when !== undefined) assert(validEventPredicate(trigger.when), "Invalid connector event predicate");
       if (trigger.filters !== undefined) assert(validEventFilters(trigger.filters), "Invalid connector event filters");
-      if (trigger.configSchema !== undefined) assert(object(trigger.configSchema), "Invalid connector trigger configSchema");
+      if (trigger.configSchema !== undefined) assert(object(trigger.configSchema) && triggerConfigSchemaBytes(trigger.configSchema) <= MAX_TRIGGER_CONFIG_SCHEMA_BYTES, "Invalid connector trigger configSchema");
       if (trigger.remediation !== undefined) assert(boundedString(trigger.remediation, 4096) && trigger.configSchema !== undefined && !trigger.remediation.includes("${{"), "Invalid connector trigger remediation");
       if (trigger.config !== undefined) assert(object(trigger.config) && trigger.configSchema !== undefined && !JSON.stringify(trigger.config).includes("${{"), "Invalid connector trigger config");
       if (trigger.variants !== undefined) {

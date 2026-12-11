@@ -80,13 +80,33 @@ func LoadService(root, definition, connectionPath string) (*Service, error) {
 	if err := readLocal(dir, connectionPath, &connection); err != nil {
 		return nil, err
 	}
-	if err := spec.Validate(); err != nil {
+	if err := spec.ValidateDeclaration(); err != nil {
 		return nil, err
 	}
 	if err := validateConnection(spec, connection); err != nil {
 		return nil, err
 	}
 	return &Service{spec: spec, connection: connection, definition: definition, path: connectionPath}, nil
+}
+
+func LoadSpecFromRoot(root, definition string) (*ConnectorSpec, error) {
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, fmt.Errorf("open connector repository root: %w", err)
+	}
+	defer func() {
+		if err := dir.Close(); err != nil {
+			log.Printf("close connector repository root: %v", err)
+		}
+	}()
+	var spec ConnectorSpec
+	if err := readLocal(dir, definition, &spec); err != nil {
+		return nil, err
+	}
+	if err := spec.ValidateDeclaration(); err != nil {
+		return nil, err
+	}
+	return &spec, nil
 }
 
 func (s *Service) Select(selection Selection) (*Plan, error) {

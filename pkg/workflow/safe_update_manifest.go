@@ -408,6 +408,7 @@ func ExtractGHAWManifestFromLockFile(content string) (*GHAWManifest, error) {
 	if _, payload, found := strings.Cut(match, ":"); found {
 		var m GHAWManifest
 		decoder := json.NewDecoder(strings.NewReader(payload))
+		decoder.UseNumber()
 		if err := decoder.Decode(&m); err != nil {
 			return nil, fmt.Errorf("gh-aw-manifest JSON is not recognized, expected the JSON emitted by ToJSON in the lock file header: %w", err)
 		}

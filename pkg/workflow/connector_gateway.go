@@ -35,7 +35,7 @@ type ConnectorWebhookSource struct {
 	URLPathPrefix       string                            `json:"url_path_prefix,omitempty"`
 }
 
-func connectorGatewaySelections(frontmatter map[string]any, registrations map[string]any) error {
+func connectorGatewaySelections(root string, frontmatter map[string]any, registrations map[string]any, declarationDigests map[string]string) error {
 	on, ok := frontmatter["on"].(map[string]any)
 	if !ok {
 		return nil
@@ -59,7 +59,7 @@ func connectorGatewaySelections(frontmatter map[string]any, registrations map[st
 		if !ok {
 			return fmt.Errorf("gateway connector %q requires an imported declaration", alias)
 		}
-		names, err := connectorGatewayTriggerNames(gateway[alias], registration, alias, gatewaySelectionPath(gateway[alias], alias))
+		names, err := connectorGatewayTriggerNames(root, gateway[alias], registration, alias, gatewaySelectionPath(gateway[alias], alias), declarationDigests[alias])
 		if err != nil {
 			if err := accumulateConnectorTriggerConfigError(&configErr, err); err != nil {
 				return fmt.Errorf("on.gateway-dispatch.%s: %w", alias, err)
@@ -84,29 +84,43 @@ func gatewaySelectionPath(raw any, alias string) func(string) []string {
 	return func(name string) []string { return append(slices.Clone(base), name) }
 }
 
-func decodeRegistrationSpec(registration map[string]any) (connectors.ConnectorSpec, error) {
+func decodeRegistrationSpec(root string, registration map[string]any) (connectors.ConnectorSpec, error) {
 	var spec connectors.ConnectorSpec
-	data, err := json.Marshal(registration["spec"])
-	if err != nil {
-		return spec, err
+	if raw, exists := registration["spec"]; exists {
+		data, err := json.Marshal(raw)
+		if err != nil {
+			return spec, err
+		}
+		if err := connectors.Decode(data, &spec); err != nil {
+			return spec, err
+		}
+	} else {
+		definition, ok := registration["definition"].(string)
+		if !ok || definition == "" {
+			return spec, errors.New("connector registration requires a definition or spec")
+		}
+		loaded, err := connectors.LoadSpecFromRoot(root, definition)
+		if err != nil {
+			return spec, err
+		}
+		spec = *loaded
 	}
-	err = connectors.Decode(data, &spec)
-	return spec, err
+	return spec, spec.Validate()
 }
 
 // connectorGatewayTriggerNames binds a trigger selection. sitePath maps a
 // trigger name to the frontmatter path of its subtree for diagnostics. A
 // *ConnectorTriggerConfigError is returned together with the selected names.
-func connectorGatewayTriggerNames(raw any, registration map[string]any, alias string, sitePath func(string) []string) ([]string, error) {
+func connectorGatewayTriggerNames(root string, raw any, registration map[string]any, alias string, sitePath func(string) []string, digest string) ([]string, error) {
 	selections, mapping := raw.(map[string]any)
 	if !mapping {
 		names, err := webhookStringList(raw)
-		if err != nil || registration["spec"] == nil {
+		if err != nil || (registration["spec"] == nil && registration["definition"] == nil) {
 			return names, err
 		}
-		return names, validateUnconfiguredConnectorTriggers(registration, alias, names, sitePath)
+		return names, validateUnconfiguredConnectorTriggers(root, registration, alias, names, sitePath, digest)
 	}
-	spec, err := decodeRegistrationSpec(registration)
+	spec, err := decodeRegistrationSpec(root, registration)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +130,7 @@ func connectorGatewayTriggerNames(raw any, registration map[string]any, alias st
 		if !exists {
 			return nil, fmt.Errorf("unknown connector trigger %q", name)
 		}
-		failure, err := connectorTriggerConfigFailure(alias, spec, name, selections[name], sitePath(name))
+		failure, err := connectorTriggerConfigFailure(alias, spec, name, selections[name], sitePath(name), digest)
 		if err != nil {
 			return nil, err
 		}
@@ -179,14 +193,14 @@ func connectorGatewayTriggerNames(raw any, registration map[string]any, alias st
 // validateUnconfiguredConnectorTriggers checks selections that carry no
 // subtree (list or null form): a configSchema then validates null, so a
 // connector can require configuration.
-func validateUnconfiguredConnectorTriggers(registration map[string]any, alias string, names []string, sitePath func(string) []string) error {
-	spec, err := decodeRegistrationSpec(registration)
+func validateUnconfiguredConnectorTriggers(root string, registration map[string]any, alias string, names []string, sitePath func(string) []string, digest string) error {
+	spec, err := decodeRegistrationSpec(root, registration)
 	if err != nil {
 		return err
 	}
 	var configErr *ConnectorTriggerConfigError
 	for _, name := range names {
-		failure, err := connectorTriggerConfigFailure(alias, spec, name, nil, sitePath(name))
+		failure, err := connectorTriggerConfigFailure(alias, spec, name, nil, sitePath(name), digest)
 		if err != nil {
 			return err
 		}

@@ -31,6 +31,7 @@ func connectorConfigWorkflow(t *testing.T, on string) string {
 		},
 	}
 	trigger["remediation"] = connectorConfigRemediation
+	document["connectors"].(map[string]any)["tracker"].(map[string]any)["triggers"].(map[string]any)["issue-updated"] = trigger
 	source, err := yaml.Marshal(document)
 	require.NoError(t, err)
 	header := strings.Replace(awConnectorHeader, "on: workflow_dispatch\n", on, 1)
@@ -94,6 +95,42 @@ func TestConnectorTriggerConfigSchemaReportsLocatedDiagnostics(t *testing.T) {
 	require.NotContains(t, message, "# gh-aw-manifest:")
 }
 
+func TestConnectorTriggerConfigLocatesShorthandAndRepeatedProperties(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name, on, failingLine string
+		wantPath              string
+	}{
+		{
+			name:        "shorthand",
+			on:          "on: tracker-issue-created\n",
+			wantPath:    "/on/tracker-issue-created",
+			failingLine: "on: tracker-issue-created",
+		},
+		{
+			name: "repeated property",
+			on: "on:\n  gateway-dispatch:\n    tracker:\n      issue-created:\n        project: OPS\n" +
+				"      issue-updated:\n        project: bad\n",
+			wantPath:    "/on/gateway-dispatch/tracker/issue-updated/project",
+			failingLine: "        project: bad",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			compiler, root := awConnectorCompiler(t)
+			compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+			source := connectorConfigWorkflow(t, test.on)
+			_, err := compiler.ParseWorkflowString(source, filepath.Join(root, ".github", "workflows", "connector-config.md"))
+			require.Error(t, err)
+			payloads := ConnectorRemediationPayloads(err)
+			require.Len(t, payloads, 1)
+			require.NotEmpty(t, payloads[0].Failures)
+			require.Equal(t, test.wantPath, payloads[0].Failures[0].Path)
+			expectedLine := strings.Count(source[:strings.Index(source, test.failingLine)], "\n") + 1
+			require.Equal(t, expectedLine, payloads[0].Failures[0].Line)
+		})
+	}
+}
+
 func TestConnectorTriggerConfigSchemaRequiresConfigurationForBareSelections(t *testing.T) {
 	for _, on := range []string{
 		"on:\n  tracker-issue-created:\n",
@@ -148,6 +185,17 @@ func TestConnectorTriggerConfigDiagnosticIDsAreStable(t *testing.T) {
 	require.Equal(t, a[0].Failures[0].ID, b[0].Failures[0].ID, "IDs ignore selection syntax and values")
 }
 
+func TestConnectorTriggerConfigDigestIgnoresEarlierSelectionValues(t *testing.T) {
+	firstOn := "on:\n  gateway-dispatch:\n    tracker:\n      issue-created:\n        project: ENG\n      issue-updated:\n        project: bad\n"
+	secondOn := strings.Replace(firstOn, "project: ENG", "project: OPS", 1)
+	_, firstErr := parseConnectorConfigWorkflow(t, firstOn)
+	_, secondErr := parseConnectorConfigWorkflow(t, secondOn)
+	first, second := ConnectorRemediationPayloads(firstErr), ConnectorRemediationPayloads(secondErr)
+	require.Len(t, first, 1)
+	require.Len(t, second, 1)
+	require.Equal(t, first[0].Connector.Digest, second[0].Connector.Digest)
+}
+
 func TestConnectorTriggerConfigErrorDeduplicatesRemediation(t *testing.T) {
 	payload := ConnectorRemediationMetadata{
 		Connector:   ConnectorRemediationConnector{Alias: "jira", ID: "aw.github.com/jira"},
@@ -161,6 +209,36 @@ func TestConnectorTriggerConfigErrorDeduplicatesRemediation(t *testing.T) {
 	require.Equal(t, 2, strings.Count(message, "Remediation for connector"))
 	require.NotContains(t, message, "# gh-aw-manifest:")
 	require.NotContains(t, message, "gh-aw-metadata")
+}
+
+func TestConnectorTriggerConfigRemediationStripsTerminalControls(t *testing.T) {
+	t.Parallel()
+	payload := ConnectorRemediationMetadata{
+		Connector:   ConnectorRemediationConnector{Alias: "tracker", ID: "example.com/tracker"},
+		Trigger:     "issue-created",
+		Remediation: "Set PROJECT_KEY.\t\r\x1b[2J\x07Then recompile.\n",
+	}
+	message := RenderConnectorRemediation([]ConnectorRemediationMetadata{payload})
+	require.NotContains(t, message, "\r")
+	require.NotContains(t, message, "\x1b")
+	require.NotContains(t, message, "\x07")
+	require.Contains(t, message, "Set PROJECT_KEY.\t[2JThen recompile.")
+}
+
+func TestConnectorTriggerConfigErrorRedactsTokenShapedPaths(t *testing.T) {
+	t.Parallel()
+	payload := ConnectorRemediationMetadata{
+		Connector: ConnectorRemediationConnector{Alias: "tracker", ID: "example.com/tracker"},
+		Trigger:   "issue-created",
+		Failures: []ConnectorRemediationFailure{{
+			Path: "/on/PRIVATE_TOKEN", SchemaPath: "/properties/PRIVATE_TOKEN/type",
+			Keyword: "type", Message: "must be string",
+		}},
+	}
+	message := (&ConnectorTriggerConfigError{Triggers: []ConnectorRemediationMetadata{payload}}).Error()
+	require.NotContains(t, message, "PRIVATE_TOKEN")
+	require.Contains(t, message, "/on/[REDACTED]")
+	require.Contains(t, message, "/properties/[REDACTED]/type")
 }
 
 func TestCollectConnectorConfigsForManifest(t *testing.T) {

@@ -7,12 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/github/gh-aw/pkg/connectors"
 	"github.com/github/gh-aw/pkg/console"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/stringutil"
+	"go.yaml.in/yaml/v3"
 )
 
 var connectorTriggerConfigLog = logger.New("workflow:connector_trigger_config")
@@ -80,11 +84,11 @@ func (e *ConnectorTriggerConfigError) Error() string {
 		var message strings.Builder
 		fmt.Fprintf(&message, "connector %q trigger %q configuration does not match the connector's configSchema:", trigger.Connector.Alias, trigger.Trigger)
 		for _, failure := range trigger.Failures {
-			fmt.Fprintf(&message, "\n  %s", failure.Path)
+			fmt.Fprintf(&message, "\n  %s", stringutil.SanitizeErrorMessage(failure.Path))
 			if failure.Line > 0 {
 				fmt.Fprintf(&message, " (line %d, col %d)", failure.Line, failure.Column)
 			}
-			fmt.Fprintf(&message, ": %s [%s %s; %s]", failure.Message, failure.Keyword, failure.SchemaPath, failure.ID)
+			fmt.Fprintf(&message, ": %s [%s %s; %s]", failure.Message, failure.Keyword, stringutil.SanitizeErrorMessage(failure.SchemaPath), failure.ID)
 		}
 		output.WriteString(strings.TrimRight(console.FormatErrorStderr(console.CompilerError{
 			Position: console.ErrorPosition{File: e.File, Line: line, Column: column},
@@ -109,7 +113,13 @@ func RenderConnectorRemediation(payloads []ConnectorRemediationMetadata) string 
 		}
 		printed[key] = true
 		fmt.Fprintf(&output, "Remediation for connector %q trigger %q:\n", payload.Connector.Alias, payload.Trigger)
-		for promptLine := range strings.SplitSeq(strings.TrimRight(payload.Remediation, "\n"), "\n") {
+		remediation := strings.Map(func(character rune) rune {
+			if character != '\n' && character != '\t' && unicode.IsControl(character) {
+				return -1
+			}
+			return character
+		}, payload.Remediation)
+		for promptLine := range strings.SplitSeq(strings.TrimRight(remediation, "\n"), "\n") {
 			output.WriteString("  " + promptLine + "\n")
 		}
 	}
@@ -118,7 +128,7 @@ func RenderConnectorRemediation(payloads []ConnectorRemediationMetadata) string 
 
 // connectorTriggerConfigFailure validates a selected trigger subtree against
 // the trigger's configSchema. sitePath is the frontmatter path of the subtree.
-func connectorTriggerConfigFailure(alias string, spec connectors.ConnectorSpec, name string, value any, sitePath []string) (*ConnectorRemediationMetadata, error) {
+func connectorTriggerConfigFailure(alias string, spec connectors.ConnectorSpec, name string, value any, sitePath []string, digest string) (*ConnectorRemediationMetadata, error) {
 	trigger, exists := spec.Triggers[name]
 	if !exists || trigger.ConfigSchema == nil {
 		return nil, nil
@@ -130,11 +140,14 @@ func connectorTriggerConfigFailure(alias string, spec connectors.ConnectorSpec, 
 	if len(violations) == 0 {
 		return nil, nil
 	}
+	if digest == "" {
+		digest = connectorSpecDigest(spec)
+	}
 	connectorTriggerConfigLog.Printf("Trigger config rejected: alias=%s trigger=%s violations=%d", alias, name, len(violations))
 	payload := &ConnectorRemediationMetadata{
 		CompilerVersion: GetVersion(),
 		Connector: ConnectorRemediationConnector{
-			Alias: alias, ID: spec.ID, APIVersion: spec.APIVersion, Digest: connectorSpecDigest(spec),
+			Alias: alias, ID: spec.ID, APIVersion: spec.APIVersion, Digest: digest,
 		},
 		Trigger:     name,
 		Path:        jsonPointer(sitePath),
@@ -240,12 +253,51 @@ func locateConnectorFailure(frontmatterYAML, sitePath string, failure ConnectorR
 		candidates = append(candidates, failure.Path+jsonPointer(failure.Properties[:1]))
 	}
 	candidates = append(candidates, failure.Path, sitePath)
+	candidates = append(candidates, "/on")
 	for _, candidate := range candidates {
-		if location := parser.LocateJSONPathInYAML(frontmatterYAML, candidate); location.Found {
+		if location := locateJSONPointerInYAML(frontmatterYAML, candidate); location.Found {
 			return location
 		}
 	}
 	return parser.JSONPathLocation{}
+}
+
+func locateJSONPointerInYAML(content, pointer string) parser.JSONPathLocation {
+	var document yaml.Node
+	if err := yaml.Unmarshal([]byte(content), &document); err != nil || len(document.Content) == 0 {
+		return parser.JSONPathLocation{}
+	}
+	node := document.Content[0]
+	segments := strings.Split(strings.TrimPrefix(pointer, "/"), "/")
+	if pointer == "" {
+		return parser.JSONPathLocation{Line: node.Line, Column: node.Column, Found: true}
+	}
+	for _, segment := range segments {
+		segment = strings.ReplaceAll(strings.ReplaceAll(segment, "~1", "/"), "~0", "~")
+		switch node.Kind {
+		case yaml.MappingNode:
+			found := false
+			for index := 0; index+1 < len(node.Content); index += 2 {
+				if node.Content[index].Value == segment {
+					node = node.Content[index+1]
+					found = true
+					break
+				}
+			}
+			if !found {
+				return parser.JSONPathLocation{}
+			}
+		case yaml.SequenceNode:
+			index, err := strconv.Atoi(segment)
+			if err != nil || index < 0 || index >= len(node.Content) {
+				return parser.JSONPathLocation{}
+			}
+			node = node.Content[index]
+		default:
+			return parser.JSONPathLocation{}
+		}
+	}
+	return parser.JSONPathLocation{Line: node.Line, Column: node.Column, Found: true}
 }
 
 // ConnectorRemediationPayloads returns remediation metadata carried by err.
