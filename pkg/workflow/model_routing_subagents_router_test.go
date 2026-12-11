@@ -196,7 +196,7 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 		},
 		{
 			name:      "custom AWF launcher",
-			source:    routerValueBase + "model: gpt-5.4\nengine: copilot\nsandbox:\n  agent:\n    id: awf\n    command: custom-awf\n---\nMain.\n" + routedHelper,
+			source:    routerValueBase + "strict: false\nmodel: gpt-5.4\nengine: copilot\nsandbox:\n  agent:\n    id: awf\n    command: custom-awf\n---\nMain.\n" + routedHelper,
 			wantError: "requires the managed AWF launcher",
 		},
 		{
