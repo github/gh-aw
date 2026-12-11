@@ -469,7 +469,9 @@
   .rf-wrap { position: absolute; left: 150px; top: 300px; width: 1620px; height: 648px; }
   .rf-wrap > .rf-svg, .rf-wrap > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; transition: opacity .6s; }
   .rf-wrap > .rf-off { opacity: 0; pointer-events: none; }
-  .rf-screen { position: fixed; inset: 0; pointer-events: none; }
+  .rf-screen { position: fixed; inset: 0; pointer-events: none; animation: rf-dark .6s ease-out; }
+  @keyframes rf-dark { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .rf-screen { animation: none; } }
   .rf-screen > .rf-wrap { position: absolute; }
   .rf-bg { fill: #0d1117; fill-opacity: 1; stroke: #ffffff1f; stroke-width: 1.5; }
   .rf-svg .fm-task { opacity: 1; }
@@ -10653,6 +10655,8 @@
       layer = h("div", { class: `rf-screen${st.classList.contains("cracktro-stage-only") ? " cracktro-stage-only" : ""}` }, wrap);
       layer.style.setProperty("--ac", getComputedStyle(el).getPropertyValue("--ac"));
       st.before(layer);
+      // the graph's dark card grows with it to fill the whole screen
+      layer.style.background = getComputedStyle(wrap).getPropertyValue("--rf-bg");
       fitLayer();
       addEventListener("resize", onResize);
     };
