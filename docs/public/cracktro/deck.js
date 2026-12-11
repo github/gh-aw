@@ -492,10 +492,6 @@
   .rf-cap { position: absolute; left: 26px; top: 16px; margin: 0; color: #f0f6fc; font: 700 calc(28px * var(--k, 1))/1.2 var(--sans); pointer-events: none; }
   .rf-hud { position: absolute; left: 26px; right: 26px; bottom: 12px; display: flex; align-items: center; gap: 18px; pointer-events: none; color: #9198a1; font: 500 calc(16px * var(--k, 1)) var(--mono); white-space: nowrap; }
   .rf-hud b { color: #e3b341; font-weight: 700; letter-spacing: .2em; }
-  .rf-key { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-  .rf-key svg { width: 15px; height: 15px; margin-left: 12px; }
-  .rf-key .rf-mut { display: contents; }
-  .rf-key .rf-mut[hidden] { display: none; }
   .rpa-evb { position: absolute; left: 500px; top: 708px; z-index: 5; }
   .rpa-code { opacity: .6; transition: opacity .4s; } .rpa-code.on { opacity: 1; }
   .rpa-code .card { fill: #0d1117e8; stroke: #3d444d; stroke-width: 2; transition: stroke .4s; }
@@ -10366,41 +10362,19 @@
       active = false,
       stage = 0;
     const cap = h("p", { class: "rf-cap", "aria-live": "polite" });
-    const chip = inner => {
-      const c = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      c.setAttribute("viewBox", "-38 -38 76 76");
-      c.setAttribute("aria-hidden", "true");
-      if (typeof inner === "string") c.innerHTML = inner;
-      else c.append(inner);
-      return c;
-    };
-    const mutKey = h(
-      "span",
-      { class: "rf-mut", hidden: "" },
-      chip(`<path d="M-34 0H34" stroke="#7ee787" stroke-width="8" stroke-dasharray="14 9"/>`),
-      "process copied",
-      chip(`<circle r="22" fill="none" stroke="#7ee787" stroke-width="8"/><circle r="34" fill="none" stroke="#7ee787" stroke-width="4" opacity=".5"/>`),
-      "mutated"
-    );
-    const key = h(
-      "span",
-      { class: "rf-key" },
-      chip(`<circle r="28" fill="none" stroke="#4493f8" stroke-width="12"/>`),
-      "people",
-      chip(aw.badge({ x: 0, y: 0, r: 34, engine: AG, icon: "check", fill: aw.fg(AG) })),
-      "agents",
-      chip(`<rect x="-29" y="-29" width="58" height="58" rx="10" fill="#8b949e"/>`),
-      "work items",
-      chip(`<circle r="28" fill="none" stroke="#d29922" stroke-width="12"/>`),
-      "a person merges",
-      mutKey
-    );
-    const hud = h("div", { class: "rf-hud" }, h("b", {}, "ILLUSTRATIVE"), key);
+    const hud = h("div", { class: "rf-hud" }, h("b", {}, "ILLUSTRATIVE"));
     const wrap = h("div", { class: "rf-wrap" }, svg, cv, cap, hud);
     const head = h("div", { class: "slide-head" }, h("div", { class: "kicker" }, "Workflows → Process → Factory"), h("h2", { class: "pf-h" }, letters("Build The Factory That "), letters("Works For You", "l-grad")));
     const el = h("section", { class: "slide" }, head, wrap);
 
     const frame = () => (layer ? { x: 0, y: 52, w: L.w, h: L.h - 92 } : { x: 14, y: 60, w: VW - 28, h: VH - 104 });
+    // the step-4 camera in canvas px: on the full-screen layer, through the SVG's own fit (xMidYMid meet), so the
+    // first bud starts exactly where the SVG drawing left off
+    const home = () => {
+      if (!layer) return HOMECAM;
+      const sc = Math.min(L.w / VW, L.h / VH);
+      return { s: sc, x: (L.w - VW * sc) / 2 + HOMECAM.x * sc, y: (L.h - VH * sc) / 2 + HOMECAM.y * sc };
+    };
     const resize = () => {
       if (layer) ((L = { w: wrap.clientWidth || 1, h: wrap.clientHeight || 1 }), (px = devicePixelRatio || 1));
       else ((L = { w: VW, h: VH }), (px = 1.5));
@@ -10783,7 +10757,7 @@
           d = Math.abs(lv - lp),
           from = to.map((m, j) => (lv >= lp ? { ...(M[j >> d] || m), k: j & ((1 << d) - 1) ? 0 : 1 } : M[j << d] || m)),
           ct = fit(to);
-        if (prev <= SOLO) cam = HOMECAM;
+        if (prev <= SOLO) cam = home();
         bundle(lv);
         bund = instant ? { a: lv, b: lv, e: 1 } : { a: lp, b: lv, e: 0 };
         anim2 = instant ? null : { from, to, cf: cam, ct, t0: 0 };
@@ -10795,7 +10769,6 @@
       gv?.classList.toggle("rf-off", k <= SOLO || !GLR);
       cap.textContent = CAPS[k];
       cap.hidden = !CAPS[k];
-      mutKey.hidden = k <= SOLO;
       const aria = `Illustrative agentic factory, step ${k + 1} of ${LAST + 1}${CAPS[k] ? `: ${CAPS[k]}` : ""}`;
       svg.setAttribute("aria-label", aria);
       cv.setAttribute("aria-label", aria);
