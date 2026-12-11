@@ -1,0 +1,2 @@
+{"id":"security_review_posted","question":"Did the agent post a security review comment or finding on the pull request?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-11T20:09:22.679Z","runid":"48864195191"}
+{"id":"findings_specific","question":"Does the agent output describe specific, concrete security concerns tied to the pull request changes rather than generic advice?","answer":"NO","model":"gpt-6-luna","timestamp":"2026-12-11T20:09:22.679Z","runid":"48864195191"}
