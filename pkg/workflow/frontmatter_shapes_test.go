@@ -33,13 +33,9 @@ max-daily-ai-credits:
 	before, err := json.Marshal(frontmatter)
 	require.NoError(t, err)
 
-	compiler := NewCompiler()
-	stderr := testutil.CaptureStderr(t, func() {
-		config := compiler.tryParseFrontmatterConfig(frontmatter)
-		require.NotNil(t, config)
-	})
-	assert.Zero(t, compiler.GetWarningCount())
-	assert.NotContains(t, stderr, "Failed to parse frontmatter config")
+	config, err := ParseFrontmatterConfig(frontmatter)
+	require.NoError(t, err)
+	require.NotNil(t, config)
 	daily, found := resolveMaxDailyAICFromRaw(frontmatter[maxDailyAICreditsField])
 	require.True(t, found)
 	require.NotNil(t, daily)
@@ -195,14 +191,9 @@ func TestParseFrontmatterConfigIgnoresEnvAndCustomSteps(t *testing.T) {
 			before, err := json.Marshal(tt.frontmatter)
 			require.NoError(t, err)
 
-			compiler := NewCompiler()
-			var config *FrontmatterConfig
-			stderr := testutil.CaptureStderr(t, func() {
-				config = compiler.tryParseFrontmatterConfig(tt.frontmatter)
-			})
+			config, err := ParseFrontmatterConfig(tt.frontmatter)
+			require.NoError(t, err)
 			require.NotNil(t, config)
-			assert.Zero(t, compiler.GetWarningCount())
-			assert.NotContains(t, stderr, "Failed to parse frontmatter config")
 			assert.Equal(t, tt.frontmatter["name"], config.Name)
 
 			reconstructed := config.ToMap()
@@ -219,30 +210,180 @@ func TestParseFrontmatterConfigIgnoresEnvAndCustomSteps(t *testing.T) {
 
 func TestParseFrontmatterConfigInvalidShapes(t *testing.T) {
 	for _, tc := range []struct {
-		field string
-		value any
+		field       string
+		value       any
+		wantContain []string
+		wantAbsent  []string
 	}{
-		{"cache", false},
-		{"cache", "cache"},
-		{"cache", []any{42}},
-		{"max-ai-credits", "20G"},
-		{"max-ai-credits", 0},
-		{"max-ai-credits", -2},
-		{"max-ai-credits", 1.5},
-		{"max-ai-credits", true},
-		{"max-ai-credits", map[string]any{"value": 100}},
-		{"timeout-minutes", "20K"},
+		{"cache", false, []string{"cache", "expected"}, nil},
+		{"cache", "cache", []string{"cache", "expected"}, nil},
+		{"cache", []any{42}, []string{"cache", "expected"}, nil},
+		{"max-ai-credits", "20G", []string{"max-ai-credits", "expected"}, nil},
+		{"max-ai-credits", 0, []string{"max-ai-credits", "expected"}, nil},
+		{"max-ai-credits", -2, []string{"max-ai-credits", "expected"}, nil},
+		{"max-ai-credits", 1.5, []string{"max-ai-credits", "expected"}, nil},
+		{"max-ai-credits", true, []string{"max-ai-credits", "expected"}, nil},
+		{"max-ai-credits", map[string]any{"value": 100}, []string{"max-ai-credits", "expected"}, nil},
+		{"timeout-minutes", "20K", []string{"timeout-minutes", "integer"}, []string{"<field>"}},
+		{"labels", "not-an-array", []string{"'labels'", "expected array of strings", "got string"}, []string{"alias."}},
+		{"strict", "yes", []string{"'strict'", "expected boolean", "got string"}, []string{"alias."}},
+		{"observability", map[string]any{"otlp": map[string]any{"if-missing": 123}}, []string{"'observability.otlp.if-missing'", "expected string", "got number"}, []string{"alias."}},
+		{"network", map[string]any{"hosted-web": true}, []string{"network.hosted-web"}, nil},
+		{"github-app", "invalid", []string{"github-app", "expected an object"}, nil},
 	} {
 		t.Run(fmt.Sprintf("%s/%v", tc.field, tc.value), func(t *testing.T) {
-			compiler := NewCompiler()
-			stderr := testutil.CaptureStderr(t, func() {
-				config := compiler.tryParseFrontmatterConfig(map[string]any{tc.field: tc.value})
-				assert.Nil(t, config)
-			})
-			assert.Equal(t, 1, compiler.GetWarningCount())
-			assert.Contains(t, stderr, "Failed to parse frontmatter config")
+			config, err := ParseFrontmatterConfig(map[string]any{tc.field: tc.value})
+			require.Error(t, err)
+			assert.Nil(t, config)
+			for _, want := range tc.wantContain {
+				assert.Contains(t, err.Error(), want)
+			}
+			for _, absent := range tc.wantAbsent {
+				assert.NotContains(t, err.Error(), absent)
+			}
 		})
 	}
+}
+
+func TestCompileFrontmatterDecodeFailureStopsCompile(t *testing.T) {
+	tests := []struct {
+		name         string
+		source       string
+		wantSetting  string
+		wantLine     string
+		wantContains string
+	}{
+		{
+			name: "safe-outputs threat-detection runs-on empty object with valid sibling",
+			source: `---
+on: workflow_dispatch
+engine: copilot
+safe-outputs:
+  runs-on: ubuntu-latest
+  threat-detection:
+    runs-on: {}
+---
+Run check.
+`,
+			wantSetting:  "safe-outputs.threat-detection.runs-on",
+			wantLine:     ":7:",
+			wantContains: "runs-on object is empty",
+		},
+		{
+			name: "checkout duplicate current target",
+			source: `---
+on: workflow_dispatch
+engine: copilot
+checkout:
+  - repository: owner/one
+    current: true
+  - repository: owner/two
+    current: true
+---
+Run check.
+`,
+			wantSetting:  "checkout",
+			wantLine:     ":4:1: error:",
+			wantContains: "only one checkout target may have current: true",
+		},
+		{
+			name: "runs-on-slim empty object",
+			source: `---
+on: workflow_dispatch
+engine: copilot
+runs-on-slim: {}
+---
+Run check.
+`,
+			wantSetting:  "runs-on-slim",
+			wantLine:     ":4:1: error:",
+			wantContains: "runs-on object is empty",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			extracted, err := parser.ExtractFrontmatterFromContent(tt.source)
+			require.NoError(t, err)
+			require.NoError(t, parser.ValidateMainWorkflowFrontmatterWithSchemaAndLocation(extracted.Frontmatter, "decode-fail.md"),
+				"fixture must pass JSON schema so the compile failure exercises ParseFrontmatterConfig")
+
+			t.Run("file-based compile", func(t *testing.T) {
+				dir := t.TempDir()
+				mdPath := filepath.Join(dir, "decode-fail.md")
+				lockPath := filepath.Join(dir, "decode-fail.lock.yml")
+				require.NoError(t, os.WriteFile(mdPath, []byte(tt.source), 0600))
+
+				compiler := NewCompiler()
+				var compileErr error
+				stderr := testutil.CaptureStderr(t, func() {
+					compileErr = compiler.CompileWorkflow(mdPath)
+				})
+				require.Error(t, compileErr)
+				assert.Contains(t, compileErr.Error(), tt.wantSetting)
+				assert.Contains(t, compileErr.Error(), tt.wantLine)
+				assert.Contains(t, compileErr.Error(), tt.wantContains)
+				assert.Zero(t, compiler.GetWarningCount())
+				assert.NotContains(t, stderr, "Failed to parse frontmatter config")
+				assert.NoFileExists(t, lockPath)
+			})
+
+			t.Run("string-based compile", func(t *testing.T) {
+				compiler := NewCompiler()
+				var parseErr error
+				stderr := testutil.CaptureStderr(t, func() {
+					_, parseErr = compiler.ParseWorkflowString(tt.source, "decode-fail.md")
+				})
+				require.Error(t, parseErr)
+				assert.Contains(t, parseErr.Error(), tt.wantSetting)
+				assert.Contains(t, parseErr.Error(), tt.wantLine)
+				assert.Contains(t, parseErr.Error(), tt.wantContains)
+				assert.Zero(t, compiler.GetWarningCount())
+				assert.NotContains(t, stderr, "Failed to parse frontmatter config")
+			})
+		})
+	}
+}
+
+func TestCompileFrontmatterShorthands(t *testing.T) {
+	source := `---
+on: workflow_dispatch
+engine: copilot
+permissions: read-all
+network: defaults
+environment: production
+concurrency: one-at-a-time
+container: ubuntu:latest
+observability:
+  otlp: false
+---
+Run shorthand check.
+`
+	t.Run("file-based compile", func(t *testing.T) {
+		dir := t.TempDir()
+		mdPath := filepath.Join(dir, "shorthands.md")
+		require.NoError(t, os.WriteFile(mdPath, []byte(source), 0600))
+
+		compiler := NewCompiler()
+		stderr := testutil.CaptureStderr(t, func() {
+			require.NoError(t, compiler.CompileWorkflow(mdPath))
+		})
+		assert.NotContains(t, stderr, "Failed to parse frontmatter config")
+		assert.FileExists(t, filepath.Join(dir, "shorthands.lock.yml"))
+	})
+
+	t.Run("string-based compile", func(t *testing.T) {
+		compiler := NewCompiler()
+		var data *WorkflowData
+		var err error
+		stderr := testutil.CaptureStderr(t, func() {
+			data, err = compiler.ParseWorkflowString(source, "shorthands.md")
+		})
+		require.NoError(t, err)
+		require.NotNil(t, data)
+		require.NotNil(t, data.ParsedFrontmatter)
+		assert.NotContains(t, stderr, "Failed to parse frontmatter config")
+	})
 }
 
 func TestCompileFrontmatterSupportedShapes(t *testing.T) {
