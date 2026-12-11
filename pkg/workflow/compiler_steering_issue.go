@@ -37,7 +37,7 @@ func (c *Compiler) buildSteeringIssueTokenSteps(data *WorkflowData, jobName stri
 		steps = c.buildGitHubAppTokenMintStepForJob(jobName, app, permissions, "", "", stepName, stepID)
 	}
 	appToken := fmt.Sprintf("${{ steps.%s.outputs.token }}", stepID)
-	if app.shouldIgnoreMissingKey() {
+	if app.ShouldIgnoreMissingKey() {
 		return steps, combineTokenExpressions(appToken, token)
 	}
 	return steps, appToken

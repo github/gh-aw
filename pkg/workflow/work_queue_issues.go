@@ -48,7 +48,7 @@ func (c *Compiler) addWorkQueueProjectorToken(steps *[]string, data *WorkflowDat
 		return
 	}
 	token := "${{ steps.work-queue-projector-token.outputs.token }}"
-	if data.SafeOutputs.GitHubApp.shouldIgnoreMissingKey() {
+	if data.SafeOutputs.GitHubApp.ShouldIgnoreMissingKey() {
 		token = combineTokenExpressions(token, resolveSafeOutputGitHubToken(data.SafeOutputs.GitHubToken))
 	}
 	*steps = append(*steps, fmt.Sprintf("          github-token: %s\n", token))

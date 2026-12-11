@@ -28,7 +28,7 @@ func (c *Compiler) buildDailyAICAppTokenMintStep(app *GitHubAppConfig) []string 
 	var steps []string
 	steps = append(steps, "      - name: Generate GitHub App token for daily AIC guardrail\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", dailyAICAppTokenStepID))
-	if app.shouldIgnoreMissingKey() {
+	if app.ShouldIgnoreMissingKey() {
 		guard := buildIgnoreIfMissingCondition(app)
 		steps = appendStepEnvAssignments(steps, guard.EnvAssignments)
 		if condition := combineGitHubIfExpressions(admissionDailyAICFallbackIfExpr, guard.Condition); condition != "" {
@@ -97,7 +97,7 @@ func appendDailyAICAppRepositories(steps []string, repositories []string) []stri
 // minted token from that step. Otherwise it falls back to the activation token.
 func (c *Compiler) resolveDailyAICToken(data *WorkflowData) string {
 	if data.MaxDailyAICreditsGitHubApp != nil {
-		if data.MaxDailyAICreditsGitHubApp.shouldIgnoreMissingKey() {
+		if data.MaxDailyAICreditsGitHubApp.ShouldIgnoreMissingKey() {
 			return combineTokenExpressions(
 				fmt.Sprintf("${{ steps.%s.outputs.token }}", dailyAICAppTokenStepID),
 				c.resolveActivationToken(data),

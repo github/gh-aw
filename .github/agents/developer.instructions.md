@@ -17,10 +17,10 @@ the sections below are detailed reference, not mandatory startup context.
    the final save run `make agent-report-progress` once, then commit/push.
 3. Use these `.github/skills/<name>/SKILL.md` references by task:
    `developer-code-organization` for file boundaries, engine separation, WASM
-   stubs and strings; `developer-internals` for typed settings, validation,
-   YAML, schemas, messages and MCP logs; `developer-security` for injection,
-   shell and supply chain; `developer-release` for changesets and breaking CLI
-   changes.
+   stubs and strings; `developer-internals` for typed settings, feature slices,
+   validation, YAML, schemas, messages and MCP logs; `developer-security` for
+   injection, shell and supply chain; `developer-release` for changesets and
+   breaking CLI changes.
 4. Put tests beside implementation. Reuse shared helpers; preserve schema,
    engine and safe-output contracts. Never move agent writes into conclusion.
 5. For console output load `console-rendering`; for error wording load
@@ -58,6 +58,14 @@ the sections below are detailed reference, not mandatory startup context.
     security scans, lint rules, or codemods. Never read or patch a raw map
     because a typed value might be missing, a field is not typed yet, a setting
     accepts string or object shorthand, or to pass data downstream.
+12. **Feature slices**: Place new compiler features under
+    `pkg/workflow/feature/<name>/` (never importing `pkg/workflow` or
+    `pkg/parser`), use one `Config` type by default (add `Resolved` only when
+    resolution changes shape), decode only the feature's section, add one field
+    to `FeatureSlices`, one resolve call in the matching phase, and one adapter
+    decoding `ImportsResult.Frontmatters`, and never add flattened workflow-data
+    fields, import merge results, or raw map reads (example:
+    `pkg/workflow/feature/skipconditions`; details in `developer-internals`).
 
 <!-- instruction-prefix-end -->
 

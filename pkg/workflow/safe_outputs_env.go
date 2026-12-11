@@ -287,7 +287,7 @@ func resolveSafeOutputGitHubTokenForConfig(data *WorkflowData, configToken strin
 		// The global app-token minting step is not always emitted (ignore-if-missing, or
 		// no enabled handler consuming the global app, e.g. staged safe outputs). Emit a
 		// fallback in that case so github-token never resolves to an empty value.
-		if githubApp.shouldIgnoreMissingKey() || !safeOutputsGlobalAppTokenMinted(data.SafeOutputs) {
+		if githubApp.ShouldIgnoreMissingKey() || !safeOutputsGlobalAppTokenMinted(data.SafeOutputs) {
 			fallbackToken := resolver(resolvedCustomToken)
 			return combineTokenExpressions("${{ steps.safe-outputs-app-token.outputs.token }}", fallbackToken)
 		}
@@ -310,7 +310,7 @@ func (c *Compiler) safeOutputGitHubTokenSource(data *WorkflowData) string {
 		return safeOutputGitHubTokenSourceForToken(safeOutputs.GitHubToken)
 	}
 
-	if !safeOutputs.GitHubApp.shouldIgnoreMissingKey() && safeOutputsGlobalAppTokenMinted(safeOutputs) {
+	if !safeOutputs.GitHubApp.ShouldIgnoreMissingKey() && safeOutputsGlobalAppTokenMinted(safeOutputs) {
 		return `"app"`
 	}
 

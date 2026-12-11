@@ -1063,6 +1063,16 @@ The expression system (`expressions.go`) demonstrates cohesive design:
 - Clean abstractions (ConditionNode interface)
 - Comprehensive tests in `expressions_test.go`
 
+#### 5. Feature Slices
+
+New compiler features live in standalone packages under `pkg/workflow/feature/<name>/` and wire into `pkg/workflow` through one adapter. See `pkg/workflow/feature/skipconditions` and `pkg/workflow/feature_skip_conditions.go` for the reference implementation:
+
+- **Isolated package**: Never import `pkg/workflow` or `pkg/parser`, avoid file or network access, and decode only the feature's own settings section (`Decode(section)`).
+- **Minimal types**: Use one `Config` type by default (zero value means not configured), adding a separate `Resolved` type only when resolution changes the shape. Put import merge rules, defaults, and validation in `Resolve(...)`.
+- **Single storage and phase wiring**: Add one field to `FeatureSlices` (`pkg/workflow/feature_slices.go`, separated by blank lines) and one resolve call in the matching phase (`resolveSettingsFeatures` for settings-only features).
+- **Ordered imports through the adapter**: Decode each import's section from `ImportsResult.Frontmatters` with `decodeImportedSections` so slices stay decoupled from `pkg/parser`.
+- **No hub growth**: Never add flattened fields to `WorkflowData`, per-feature merged results to `parser.ImportsResult`, or raw frontmatter map reads or patches.
+
 ### File Organization Best Practices
 
 #### ✅ Good Patterns
