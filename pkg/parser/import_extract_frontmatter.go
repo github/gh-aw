@@ -36,6 +36,12 @@ func (acc *importAccumulator) extractImportFields(content []byte, item importQue
 		acc.connectors = append(acc.connectors, ConnectorImport{Source: item.importPath, Registrations: registrations})
 	}
 
+	// Record each imported workflow's substituted frontmatter in BFS extraction order.
+	acc.frontmatters = append(acc.frontmatters, ImportedFrontmatter{
+		Path:        item.importPath,
+		Frontmatter: fm,
+	})
+
 	// Phase 3: Extract engine configuration (id, runtime, mcp timeouts, model preference).
 	if warning := LegacyModelRoutingWarning(fm); warning != "" {
 		if disabled, ok := fm["model-routing"].(bool); ok && !disabled {

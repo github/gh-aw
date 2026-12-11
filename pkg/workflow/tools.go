@@ -229,6 +229,7 @@ func (c *Compiler) applyCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
+	addDisplayImportedSkipSearchGates(commandEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": commandEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
 		return fmt.Errorf("failed to marshal command events: %w", err)
@@ -323,6 +324,7 @@ func (c *Compiler) applyLabelCommandTriggerOnSection(data *WorkflowData) error {
 	}
 
 	// Convert merged events to YAML
+	addDisplayImportedSkipSearchGates(labelEventsMap, data)
 	mergedEventsYAML, err := yaml.MarshalWithOptions(map[string]any{"on": labelEventsMap}, yaml.IndentSequence(true))
 	if err != nil {
 		return fmt.Errorf("failed to marshal label-command events: %w", err)
