@@ -415,7 +415,7 @@ func TestInlineSubAgentAutoModel_UnifiedRouterStaging(t *testing.T) {
 			require.Contains(t, compiled.lock, `GH_AW_ENGINE_ID: "`+tc.wantEngineID+`"`)
 			stem := strings.Split(tc.subagentBlock, "`")[1]
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "`+stem+`"`)
-			require.Contains(t, compiled.lock, `stage_routing_subagents.cjs" --drop-unstaged-auto`)
+			require.Contains(t, compiled.lock, nodeRuntimeResolutionCommand+` "${RUNNER_TEMP}/gh-aw/actions/stage_routing_subagents.cjs" --drop-unstaged-auto`)
 			require.NotContains(t, compiled.lock, `GH_AW_MODEL_ROUTING_DISABLED`)
 			if tc.wantRoleName != "" {
 				require.Contains(t, compiled.lock, `\"name\":\"`+tc.wantRoleName+`\"`)
@@ -514,9 +514,13 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 		source := routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n" + blocks.String()
 		compiled := compileDefaultRoutingSource(t, source)
 		require.NoError(t, compiled.err)
-		require.Contains(t, compiled.lock, `\"name\":\"role-00\"`, "lexicographically first stem must be admitted under its runtime role")
-		require.Contains(t, compiled.lock, `\"name\":\"role-15\"`, "16th stem must be admitted under its runtime role")
-		require.NotContains(t, compiled.lock, `\"name\":\"role-16\"`, "17th stem beyond cap must not be admitted")
+		var wantStems []string
+		for i := range 16 {
+			wantStems = append(wantStems, fmt.Sprintf("agent-%02d", i))
+		}
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "`+strings.Join(wantStems, ",")+`"`)
+		require.Contains(t, compiled.lock, `\"name\":\"role-00\"`)
+		require.Contains(t, compiled.lock, `\"name\":\"role-16\"`, "a role beyond the cap can still select through an active router")
 	})
 
 	t.Run("model-routing false with explicit router sub-agent signals opt-out for auto siblings", func(t *testing.T) {

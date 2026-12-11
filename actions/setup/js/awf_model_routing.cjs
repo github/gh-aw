@@ -1107,7 +1107,7 @@ async function selectSubagentModelFromAWF(options) {
   if (!auto) {
     return { status: "skipped" };
   }
-  const requestedSelectionSource = auto.objective ? "router" : "tier_fallback";
+  const requestedSelectionSource = isRouter ? "router" : "tier_fallback";
 
   /** @type {Partial<Parameters<typeof selectModelFromAWF>[0]>} */
   let extraRequest = {};

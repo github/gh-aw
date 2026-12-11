@@ -200,13 +200,18 @@ func hasRoutedInlineSubAgents(data *WorkflowData) bool {
 
 func routedInlineSubAgentRoles(data *WorkflowData) map[string]string {
 	roles := make(map[string]string)
-	for _, agent := range inlineSubAgentRoutingMetadata(data) {
-		if isReservedRouterModelName(agent.model) {
-			roles[agent.name] = agent.role
+	autoProvider := ""
+	if data.EngineConfig != nil && !data.EngineConfig.ModelRoutingDisabled &&
+		isDirectAutoAliasUnshadowed(data.ModelMappings) && hasAWFRouterSidecar(data) {
+		if provider, err := subagentRoutingProvider(data, data.EngineConfig.ID); err == nil {
+			autoProvider = provider
 		}
 	}
-	for _, agent := range autoRoutedInlineSubAgents(data) {
-		roles[agent.name] = agent.role
+	for _, agent := range inlineSubAgentRoutingMetadata(data) {
+		if isReservedRouterModelName(agent.model) ||
+			(autoProvider != "" && isMatchingAutoSubagentModel(agent.model, autoProvider) && isValidRoutedSubAgentRole(agent.role)) {
+			roles[agent.name] = agent.role
+		}
 	}
 	return roles
 }

@@ -387,8 +387,8 @@ func finishAWFConfigFileSetup(config AWFCommandConfig, maxAICreditsExportLine, c
 	}
 	if hasAutoRoutedInlineSubAgents(config.WorkflowData) && !hasExplicitRoutedInlineSubAgents(config.WorkflowData) {
 		configFileSetup += "\n" + fmt.Sprintf(`if [ ! -f "%s" ]; then
-  node "${RUNNER_TEMP}/gh-aw/actions/stage_routing_subagents.cjs" --drop-unstaged-auto "%s" || exit 1
-fi`, awfRoutingSubagentsRuntimePathExpr, awfConfigRuntimePathExpr)
+  ( %s "${RUNNER_TEMP}/gh-aw/actions/stage_routing_subagents.cjs" --drop-unstaged-auto "%s" ) || exit $?
+fi`, awfRoutingSubagentsRuntimePathExpr, nodeRuntimeResolutionCommand, awfConfigRuntimePathExpr)
 	}
 	if shouldUseWorkflowCallNetworkAllowedInput(config.WorkflowData) {
 		updateScript, updateErr := buildWorkflowCallNetworkAllowedUpdateScript()

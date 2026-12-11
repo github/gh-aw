@@ -1211,9 +1211,10 @@ describe("AWF POST /select-model tier selector core", () => {
     }
   });
 
-  it("does not attribute an automatic sub-agent request failure to a router selection", async () => {
+  it.each(["transport", "preflight"])("does not attribute an automatic sub-agent %s failure to a router selection", async failure => {
     const { selectSubagentModelFromAWF } = require("./awf_model_routing.cjs");
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-subagent-auto-transport-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "awf-subagent-auto-failure-"));
+    const fetchImpl = vi.fn(async () => Response.error());
     try {
       await expect(
         selectSubagentModelFromAWF({
@@ -1223,10 +1224,18 @@ describe("AWF POST /select-model tier selector core", () => {
           provider: "openai",
           reflectData: { model_selector: { endpoint: "/select-model", method: "POST", router_backed: true } },
           env: { AWF_REFLECT_ENABLED: "1", GH_AW_TMP_DIR: tmpDir },
-          fetchImpl: async () => Response.error(),
+          fetchImpl,
+          ...(failure === "preflight"
+            ? {
+                buildRequest: () => {
+                  throw new ModelAliasResolutionError("auto", "catalog_unavailable", { provider: "openai" });
+                },
+              }
+            : {}),
         })
       ).rejects.toMatchObject({ name: "ModelAliasResolutionError", reason: "catalog_unavailable" });
       expect(JSON.parse(fs.readFileSync(path.join(tmpDir, "agent", "model-resolution.json"), "utf8"))).toMatchObject([{ role: "checker", status: "failed", cause: "catalog_unavailable", selection_source: "tier_fallback" }]);
+      expect(fetchImpl).toHaveBeenCalledTimes(failure === "transport" ? 1 : 0);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
