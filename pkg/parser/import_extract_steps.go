@@ -63,19 +63,18 @@ func (acc *importAccumulator) extractOrderedStepFields(fm map[string]any) {
 	}
 }
 
-// extractFeatureAndObservabilityFields extracts labels, cache, feature flags, model
-// aliases, the run-install-scripts flag, observability configuration, and excluded-env
+// extractFeatureFields extracts labels, cache, feature flags, model
+// aliases, the run-install-scripts flag, and excluded-env
 // from the frontmatter map.
 //
 // Side effects: acc.labels, acc.labelsSet, acc.caches, acc.features, acc.models,
-// acc.runInstallScripts, acc.observabilityConfigs, acc.excludedEnv, acc.excludedEnvSet.
-func (acc *importAccumulator) extractFeatureAndObservabilityFields(fm map[string]any, fullPath string) {
+// acc.runInstallScripts, acc.excludedEnv, acc.excludedEnvSet.
+func (acc *importAccumulator) extractFeatureFields(fm map[string]any, fullPath string) {
 	acc.mergeLabels(fm)
 	acc.appendCacheField(fm)
 	acc.appendFeaturesField(fm)
 	acc.appendModelsField(fm, fullPath)
 	acc.extractRunInstallScripts(fm, fullPath)
-	acc.appendObservabilityField(fm, fullPath)
 	acc.mergeExcludedEnv(fm)
 }
 func (acc *importAccumulator) mergeExcludedEnv(fm map[string]any) {
@@ -152,14 +151,6 @@ func hasNodeRuntimeRunInstallScripts(fm map[string]any) bool {
 	}
 	rsBool, ok := rsAny.(bool)
 	return ok && rsBool
-}
-func (acc *importAccumulator) appendObservabilityField(fm map[string]any, fullPath string) {
-	obsContent, obsErr := extractFieldJSONFromMap(fm, "observability", "{}")
-	if obsErr != nil || obsContent == "" || obsContent == "{}" {
-		return
-	}
-	acc.observabilityConfigs = append(acc.observabilityConfigs, obsContent)
-	parserLog.Printf("Extracted observability from import: %s", fullPath)
 }
 func computeImportRelPath(fullPath, importPath string) string {
 	normalizedFullPath := filepath.ToSlash(fullPath)
