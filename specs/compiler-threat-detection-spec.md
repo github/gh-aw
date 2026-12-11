@@ -7,7 +7,7 @@ sidebar:
 
 # GitHub Actions Compiler Threat Detection Specification
 
-**Version**: 1.0.135
+**Version**: 1.0.136
 **Status**: Candidate Recommendation  
 **Latest Version**: https://github.com/github/gh-aw/blob/main/specs/compiler-threat-detection-spec.md  
 **Editors**: GitHub Next (GitHub, Inc.)
@@ -32,7 +32,7 @@ Each version maps to the minimum compatible binary. A version change MUST update
 
 | Versions | Minimum gh-aw |
 |---|---:|
-| `1.0.60`–`1.0.135` | Unreleased |
+| `1.0.60`–`1.0.136` | Unreleased |
 | `1.0.44`–`1.0.59` | Unreleased |
 | `1.0.40`–`1.0.43` | `v0.87.9` |
 | `1.0.39` | `v0.87.9` |
@@ -63,7 +63,7 @@ The following implementation snapshot complements the detailed mapping in Sectio
 | Local-only runtime imports | `pkg/workflow/runtime_import_validation.go`, `actions/setup/js/runtime_import.cjs` | `pkg/workflow/runtime_import_target_policy_test.go`, `actions/setup/js/runtime_import_target_policy.test.cjs` | 2026-11-04 |
 | Fork admission and checkout expansion | `pkg/workflow/filters.go`, `pkg/workflow/checkout_manager.go` | `pkg/workflow/filters_forks_test.go`, `pkg/workflow/checkout_multi_test.go` | 2026-11-04 |
 | CTR-032 publisher provenance | `pkg/workflow/compiler_safe_outputs_steps.go`, `actions/setup/js/execution_provenance.cjs` | `pkg/workflow/safe_outputs_job_identity_test.go`, `actions/setup/js/execution_provenance.test.cjs` | 2026-11-04 |
-| Compile-time engine release cooldown | `pkg/workflow/engine_release_cooldown.go`, `pkg/workflow/engine_installation_packages.go` | `pkg/workflow/engine_release_cooldown_test.go` | 2026-11-23 |
+| Compile-time engine release cooldown | `pkg/workflow/engine_release_cooldown.go`, `pkg/workflow/engine_installation_packages.go`, `pkg/cli/compile_development.go`, `pkg/cli/compile_development_report.go` | `pkg/workflow/engine_release_cooldown_test.go`, `pkg/cli/compile_development_test.go` | 2026-12-11 |
 | CTR-040 no-follow host copies and safe-output staging | `actions/setup/sh/safe_copy_lib.sh`, `actions/setup/sh/safe_copy.sh`, `actions/setup/js/durable_session.cjs`, `actions/setup/js/durable_files.cjs`, `actions/setup/js/staging_conflicts.cjs` | `pkg/workflow/safe_copy_script_test.go`, `pkg/workflow/copilot_session_copy_test.go`, `actions/setup/js/durable_session.test.cjs`, `actions/setup/js/durable_files.test.cjs`, `actions/setup/js/upload_artifact.test.cjs` | 2026-12-06 |
 
 ## 3. Threat Model Overview
@@ -670,7 +670,7 @@ Every active rule MUST map to implementation and test coverage. References are p
 |---------|------------------------------|-----------------------|
 | CTR-001 Privilege Escalation | `pkg/workflow/*permissions*validation*.go`, `permissions_compiler_validator.go`, `compiler_builtin_job_augmentation.go` | `*permissions*_test.go`, `compiler_custom_jobs_test.go`, `idtoken_write_info_test.go`, `compiler_threat_detection_formal_test.go`, `pkg/cli/compile_development_test.go` |
 | CTR-002 Unpinned Action Integrity | `pkg/workflow/*action*.go`, `tools_validation*.go`, strict-mode validation; AST subset: `pkg/workflow/lint/integrity.go` | `*action*_test.go`, `*tools*_test.go`, `pkg/workflow/lint/integrity_test.go` |
-| CTR-003 Unsafe Tool Scope Expansion | `pkg/workflow/*action*.go`, `tools_validation*.go`, strict-mode validation | `*action*_test.go`, `*tools*_test.go` |
+| CTR-003 Unsafe Tool Scope Expansion | `pkg/workflow/*action*.go`, `tools_validation*.go`, strict-mode validation, `pkg/workflow/lint/tool_policy.go` | `*action*_test.go`, `*tools*_test.go`, `pkg/workflow/lint/ast_policy_test.go` |
 | CTR-004 Sandbox Bypass Configuration | sandbox validation, `enclaves.go`, `enclave_github_proxy.go` | sandbox, enclave, and proxy tests |
 | CTR-005 Unsafe Output Route | safe-output compiler/validation; setup safe-output and manifest helpers; `pkg/workflow/compiler_custom_job_detection.go`, `compiler_main_job_helpers.go`, `compiler_yaml.go`, `pkg/workflow/aw/job_dependencies.go`, `pkg/workflow/aw/status_only_job.go`; AST subsets: `pkg/workflow/lint/custom_job_detection.go`, `untrusted_roles_detection.go` | safe-output and setup helper tests; `pkg/workflow/compiler_custom_job_detection_test.go`, `compiler_main_job_helpers_test.go`, `pkg/workflow/aw/job_dependencies_test.go`, `pkg/workflow/lint/custom_job_detection_test.go`, `rule_contract_test.go`; bounded model `specs/workflow-security/StatusOnlyJob.tla` checked by `specs/workflow-security/check.py` |
 | CTR-006 Template Injection | `pkg/workflow/template_injection_utils.go`, `run_step_sanitizer.go`, `template_injection_validation.go`, `mcp_expression_transport.go`, `mcp_config_custom.go`, `mcp_renderer_section_helpers.go`, `mcp_environment.go`, `mcp_setup_gateway.go`, `mcp_renderer_guard.go`; runtime data resolution: `actions/setup/js/start_mcp_gateway.cjs`; AST subset: `pkg/workflow/lint/template_injection.go` | `pkg/workflow/template_injection_heredoc_test.go`, `compiler_template_injection_both_paths_test.go`, `mcp_expression_transport_test.go`; `actions/setup/js/mcp_expression_transport.test.cjs`, `start_mcp_gateway.test.cjs`; AST subset: `pkg/workflow/lint/template_injection_test.go`. Concrete boundary-to-test mapping: `specs/compiler-threat-detection-compliance/README.md`. |
@@ -1111,14 +1111,14 @@ For a literal semantic `engine.version` with a nonzero `engine.cooldown`, the co
 - Cache only publication times, in memory for 5 minutes, and never persist them or the policy decision.
 - Skip the lookup during editor, offline, and Wasm compilation, and never block on it outside the context deadline.
 
-A failed or skipped lookup fails open. The compiler emits one warning per release, recorded as a structured diagnostic that Wasm callers also receive, and compilation succeeds. Literal Copilot installs emit `--cooldown-days 0`, so runners need no enterprise-scoped token for public metadata. **Residual risk:** when the lookup does not complete, a young literal Copilot release installs without any age check, and authors must verify the release age manually. Dynamic Copilot versions keep the runtime check, which fails closed. npm engines keep npm's `min-release-age` enforcement at runtime.
+A failed or skipped lookup fails open for release-age validation. The compiler MUST emit one warning per applicable release, record it as a structured diagnostic that Wasm callers also receive, and allow compilation to succeed. In development compilation, including `gh aw compile --dry-run`, a failed or skipped lookup MUST be represented as an unverified engine-release warning: the dry-run validation gate MAY pass when this is the only non-blocking warning, but `execution_authorized` MUST remain false until the release age is manually verified before dispatch. The report MUST expose both the unverified-warning count and the authorization state. Literal Copilot installs emit `--cooldown-days 0`, so runners need no enterprise-scoped token for public metadata. **Residual risk:** when the lookup does not complete, a young literal Copilot release installs without any age check, and authors must verify the release age manually. Dynamic Copilot versions keep the runtime check, which fails closed. npm engines keep npm's `min-release-age` enforcement at runtime.
 
 | Boundary | Implementation | Regression Evidence |
 |---|---|---|
 | Endpoint, package, and redirect restrictions | `pkg/workflow/engine_release_cooldown.go`: `engineReleaseTarget`, `fetchEngineReleaseTime` | `TestEngineReleaseCooldownNetworkSafety`, `TestEngineReleaseCooldownResolvedTargets` |
 | Metadata validation and npm streaming | `parseEngineReleaseTime`, `parseNPMReleaseTime` | `TestEngineReleaseCooldownMetadata`, `TestEngineReleaseCooldownNPMStreamingMetadata` |
 | Cache scope and lock release during lookup | `engineReleaseMetadata` | `TestEngineReleaseCooldownCachePolicyAndExpiry`, `TestEngineReleaseCooldownCacheDoesNotSerializeLookups` |
-| Skipped lookups and fail-open warning | `warnEngineReleaseCooldown`, `cmd/gh-aw-wasm/main.go` | `TestEngineReleaseCooldownSkippedLookups`, `TestEngineReleaseCooldownWarningCoversAllApplicableSettings` |
+| Skipped lookups, fail-open warning, and authorization gating | `warnEngineReleaseCooldown`, `pkg/cli/compile_development.go`, `pkg/cli/compile_development_report.go`, `cmd/gh-aw-wasm/main.go` | `TestEngineReleaseCooldownSkippedLookups`, `TestEngineReleaseCooldownWarningCoversAllApplicableSettings`, `pkg/cli/compile_development_test.go` |
 | Detector parity with the installer | `validateEngineReleaseCooldowns` | `TestEngineReleaseCooldownDetection`, `TestEngineReleaseCooldownInlineDetectorResetsCopilotSDK` |
 | Copilot runtime policy | `pkg/workflow/copilot_installer.go` | `TestCopilotLiteralCooldownRuntimePolicy`, `TestCompileEngineReleaseCooldownLiteral` |
 
@@ -1273,7 +1273,7 @@ Each active rule MUST have at least one deterministic test that covers its prima
 |---------|------|--------------------|---------------------------|----------------------|
 | **T-CTR-001** | CTR-001 Privilege Escalation | Unauthorized generated-job write permissions or an `id-token` declaration | Reject unauthorized repository writes, missing required OIDC permissions, and `id-token: read`; allow `id-token: write` with an informational reminder and no additional warning count. | `CTR-001` |
 | **T-CTR-002** | CTR-002 Unpinned Action Integrity | Reject unpinned action references in strict contexts | Reject unpinned action references in strict contexts. | `CTR-002` |
-| **T-CTR-003** | CTR-003 Unsafe Tool Scope Expansion | Reject or warn on policy-violating wildcard or overbroad tool scope | Reject or warn on policy-violating wildcard or overbroad tool scope. | `CTR-003` |
+| **T-CTR-003** | CTR-003 Unsafe Tool Scope Expansion | A nonempty authored Bash allowlist is used with `tools.github.mode: gh-proxy` and contains no command whose first token is `gh`, or a wildcard/overbroad tool scope is otherwise policy-violating | Reject or warn on policy-violating wildcard or overbroad tool scope. For `gh-proxy`, require an explicitly scoped `gh` command unless the allowlist is unrestricted; preserve acceptance for wildcard/unrestricted allowlists, the default shell, and non-`gh-proxy` modes. | `CTR-003` |
 | **T-CTR-004** | CTR-004 Sandbox Bypass Configuration | Reject generated configuration that disables required sandboxing | Reject generated configuration that disables required sandboxing. | `CTR-004` |
 | **T-CTR-005** | CTR-005 Unsafe Output Route | Direct writes bypass safe outputs, or custom jobs bypass enabled detection through direct/transitive dependencies or status-override conditions | Reject unsafe write routes, unordered custom jobs, jobs between agent and detection, and invalid conditions; inject a direct detection dependency plus successful-job and clean-output guards for ordinary downstream custom jobs; allow only contract-validated leaf jobs with `detection-gate: status-only` to retain authored status conditions; block agent-derived output/artifact/file access and preserve disabled-detection behavior. | `CTR-005` |
 | **T-CTR-006** | CTR-006 Template Injection | Inline expressions in executable shell text, expanding heredocs, malformed or ambiguous heredoc boundaries, or generated MCP configuration | Extract executable expressions into environment data with warnings or reject prohibited remaining expressions; preserve only verified quoted-body exemptions; leave unproven scripts unchanged for conservative validation; keep parser diagnostics value-free; serialize and resolve MCP expressions as single-pass parsed data under Section 5.1.4. | `CTR-006` |

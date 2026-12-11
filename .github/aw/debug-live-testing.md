@@ -53,6 +53,9 @@ A branch is not an isolated test environment: repository secrets, queue
 branches, memory, issues, PRs and other outputs can still be shared with
 production. Keep the approved effect scope and required protections; use a
 reviewed dry-run lock to test startup without compiler-managed mutations.
+If compilation reports an unverified engine release age, verify the pinned
+release's publication time against every applicable `engine.cooldown` before
+dispatch. A passing compile gate does not attest to release age.
 Dry-run suppresses queue writes and worker launches, so it cannot verify live
 dispatch. Under the [work-queue protocol](work-queue.md), the first trusted
 producer submit creates the queue branch with its Work; do not demand
