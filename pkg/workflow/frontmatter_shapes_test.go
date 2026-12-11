@@ -441,3 +441,43 @@ Analyze the repository.
 	assert.Contains(t, string(lock), `GH_AW_MAX_AI_CREDITS: "20000"`)
 	assert.Contains(t, string(lock), `GH_AW_MAX_DAILY_AI_CREDITS: "10000"`)
 }
+
+func TestCoreWorkflowFieldsFromTypedSettings(t *testing.T) {
+	source := `---
+name: "  Custom Name  "
+emoji: "🚀"
+description: "  Summarizes repository activity.  "
+intent: "  Keep maintainers informed.  "
+source: "  owner/repo/workflows/summary.md@main  "
+redirect: "  owner/repo/workflows/summary-v2.md@main  "
+tracker-id: "core-fields-123"
+on: workflow_dispatch
+engine: copilot
+---
+
+# Ignored Heading
+
+Run summary.
+`
+	compiler := NewCompiler()
+	data, err := compiler.ParseWorkflowString(source, "summary.md")
+	require.NoError(t, err)
+	require.NotNil(t, data)
+	require.NotNil(t, data.ParsedFrontmatter)
+
+	assert.Equal(t, "  Custom Name  ", data.Name)
+	assert.Equal(t, "  Custom Name  ", data.FrontmatterName)
+	assert.Equal(t, "  Custom Name  ", data.ParsedFrontmatter.Name)
+	assert.Equal(t, "🚀", data.FrontmatterEmoji)
+	assert.Equal(t, "🚀", data.ParsedFrontmatter.Emoji)
+	assert.Equal(t, "Summarizes repository activity.", data.Description)
+	assert.Equal(t, "Summarizes repository activity.", data.ParsedFrontmatter.Description)
+	assert.Equal(t, "Keep maintainers informed.", data.Intent)
+	assert.Equal(t, "Keep maintainers informed.", data.ParsedFrontmatter.Intent)
+	assert.Equal(t, "owner/repo/workflows/summary.md@main", data.Source)
+	assert.Equal(t, "owner/repo/workflows/summary.md@main", data.ParsedFrontmatter.Source)
+	assert.Equal(t, "owner/repo/workflows/summary-v2.md@main", data.Redirect)
+	assert.Equal(t, "owner/repo/workflows/summary-v2.md@main", data.ParsedFrontmatter.Redirect)
+	assert.Equal(t, "core-fields-123", data.TrackerID)
+	assert.Equal(t, "core-fields-123", data.ParsedFrontmatter.TrackerID)
+}
