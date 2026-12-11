@@ -216,7 +216,7 @@ func TestClaudeCopilotSmokeCompilation(t *testing.T) {
 
 func TestClaudeCopilotCompilationIncludesDetectionRouting(t *testing.T) {
 	for _, external := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inline", true: "external"}[external], func(t *testing.T) {
+		t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external], func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetSkipValidation(true)
 			workflowPath := filepath.Join(t.TempDir(), "claude-copilot.md")

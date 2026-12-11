@@ -20,7 +20,7 @@ import (
 func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		for _, topology := range []RunnerTopology{"", RunnerTopologyArcDind} {
-			t.Run(map[bool]string{false: "inline", true: "external"}[external]+"/"+string(topology), func(t *testing.T) {
+			t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
 					AI:               "copilot",
 					Features:         map[string]any{string(constants.GHAWDetectionFeatureFlag): external},

@@ -63,7 +63,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		for _, engine := range []string{"copilot", "claude", "codex"} {
-			t.Run(engine+map[bool]string{false: "/inline", true: "/external"}[external], func(t *testing.T) {
+			t.Run(engine+map[bool]string{false: "/flag=false", true: "/flag=true"}[external], func(t *testing.T) {
 				data := &WorkflowData{
 					AI: engine,
 					Features: map[string]any{

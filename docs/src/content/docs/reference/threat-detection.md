@@ -309,7 +309,7 @@ Bundled detection uses the same engine as the main agent by default: Copilot, Cl
 
 Copilot, Claude, and Codex can replace a different main engine. Pi, Gemini, and Agy can currently detect only for the same main engine; requesting them as a cross-engine replacement is a compile-time error. Imported replacement engines must meet the requirements below. An unsupported selection fails compilation instead of silently falling back.
 
-This default changes on recompilation. To retain the old detector, explicitly select it in `safe-outputs.threat-detection.engine`.
+This default changes on recompilation. To retain the old detector engine, explicitly select it in `safe-outputs.threat-detection.engine`.
 
 When the resolved detection engine matches the main engine, detection inherits `engine.env`, `api-target`, and model aliases. Detection-specific environment values take precedence, including empty values.
 

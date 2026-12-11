@@ -104,39 +104,32 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 
 func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 	tests := []struct {
-		name     string
-		data     *WorkflowData
-		expected string
+		name string
+		data *WorkflowData
 	}{
 		{
-			name:     "pi openai provider",
-			data:     &WorkflowData{AI: "pi", Model: "openai/gpt-5", EngineConfig: &EngineConfig{ID: "pi"}},
-			expected: "codex",
+			name: "pi openai provider",
+			data: &WorkflowData{AI: "pi", Model: "openai/gpt-5", EngineConfig: &EngineConfig{ID: "pi"}},
 		},
 		{
-			name:     "pi anthropic provider",
-			data:     &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderAnthropic}},
-			expected: "claude",
+			name: "pi anthropic provider",
+			data: &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderAnthropic}},
 		},
 		{
-			name:     "pi github provider",
-			data:     &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "pi github provider",
+			data: &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "claude using github provider",
-			data:     &WorkflowData{AI: "claude", EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "claude using github provider",
+			data: &WorkflowData{AI: "claude", EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "codex using github provider",
-			data:     &WorkflowData{AI: "codex", EngineConfig: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "codex using github provider",
+			data: &WorkflowData{AI: "codex", EngineConfig: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "copilot using openai provider",
-			data:     &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI}},
-			expected: "codex",
+			name: "copilot using openai provider",
+			data: &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI}},
 		},
 	}
 

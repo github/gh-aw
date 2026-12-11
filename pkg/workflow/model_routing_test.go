@@ -251,9 +251,9 @@ func TestCompiledRoutedWorkflowsKeepThreatDetectionJob(t *testing.T) {
 
 	for _, tt := range tests {
 		for _, external := range []bool{false, true} {
-			path := "inline"
+			path := "flag=false"
 			if external {
-				path = "external"
+				path = "flag=true"
 			}
 			t.Run(tt.name+"/"+path, func(t *testing.T) {
 				tt := tt
