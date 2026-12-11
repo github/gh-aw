@@ -168,7 +168,7 @@ func hasWiredEnterpriseDefaultOTLPEnv(data *WorkflowData) bool {
 }
 
 func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndpoint {
-	if !isOTLPEnabled(data) {
+	if !isOTLPEnabled(data) || !workflowEnvHasKey(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") {
 		return observability.ResolvedEndpoint{}
 	}
 	resolved := data.Slices.Observability

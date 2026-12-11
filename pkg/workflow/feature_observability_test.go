@@ -383,3 +383,27 @@ func TestCompileToYAML_UnwiredCallerDataSkipsDefaultCheckAndGatewayTelemetry(t *
 		})
 	}
 }
+
+func TestCompileToYAML_EndpointListWithoutExporterEndpointSkipsGatewayTelemetry(t *testing.T) {
+	compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+	data, err := compiler.ParseWorkflowString(`---
+name: Caller Provided
+on: workflow_dispatch
+engine: copilot
+observability:
+  otlp:
+    endpoint: https://collector.example.com
+---
+
+Run task.
+`, "workflow.md")
+	require.NoError(t, err)
+	compiler.injectOTLPConfig(data)
+	require.NotEmpty(t, data.Slices.Observability.PrimaryEndpoint().URL)
+	data.Env = "env:\n  GH_AW_OTLP_ENDPOINTS: '[]'"
+
+	compiled, err := compiler.CompileToYAML(data, "workflow.md")
+	require.NoError(t, err)
+	assert.NotContains(t, compiled, `"opentelemetry":`)
+	assert.NotContains(t, compiled, "-e GITHUB_AW_OTEL_TRACE_ID")
+}
