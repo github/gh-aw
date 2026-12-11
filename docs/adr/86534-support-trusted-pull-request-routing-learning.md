@@ -5,6 +5,8 @@
 **Deciders**: rabeckett (PR author)
 **Related**: [Issue #86517](https://github.com/github/gh-aw/issues/86517), [PR #86534](https://github.com/github/gh-aw/pull/86534), [ADR-86459](86459-support-routing-learning-for-pi-engine.md)
 
+> **Current terminology:** Routing learning has since been renamed adaptive routing. Its current compatibility gate is `constants.AWFAdaptiveRoutingMinVersion` and a compatible apiProxy image; the decision below describes the original implementation.
+
 ## Context
 
 Routing learning (`model-routing.learning: observe` or `true`) records adaptive-routing outcomes for a workflow in a history branch. Until now, `pull_request` runs were excluded from it:
@@ -30,7 +32,7 @@ Accept `pull_request` triggers for routing learning (`observe`, `true`, and repo
 3. **Writer re-verification.** `push_routing_history.cjs` re-runs the trust check before downloading artifacts, when entering the writer, before initializing a missing history branch, and before each push attempt. It never records a run whose prepare step denied or did not report trust. A read-only token write error on a `pull_request` run logs a warning and skips the write.
 4. **Workflow conditions.** The prepare step, routing judge, and history writer skip re-runs, fork PRs, bot PRs, non-default-base PRs, and `pull_request` runs using `on.activation-context: current`, whose activation inputs come from the PR commit.
 5. **Reconciliation.** Fork, bot, and non-default-base `pull_request` runs are excluded from save coverage. The original actor determines eligibility, even if somebody else requested a re-run. A skipped writer job on a `pull_request` run counts as settled.
-6. **Unchanged exclusions.** `pull_request_review` and `pull_request_review_comment` stay excluded. `pull_request` learning requires AWF `constants.AWFRoutingLearningMinVersion` or newer and a matching apiProxy image; older pins get a compile-time error (pull_request-only) or warning (mixed).
+6. **Unchanged exclusions.** `pull_request_review` and `pull_request_review_comment` stay excluded. The original implementation required a minimum AWF version and a matching apiProxy image; older pins produced a compile-time error (pull_request-only) or warning (mixed).
 
 ## Alternatives Considered
 

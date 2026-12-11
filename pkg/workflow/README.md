@@ -844,7 +844,7 @@ Constants (`MaxLockFileSize`) and action pin data are read-only after initializa
 <!-- BEGIN SOURCE-VERIFIED EXPORT COVERAGE -->
 ## Source-verified export coverage
 
-This appendix is generated from the current non-test Go source files in this package and records any exported top-level symbols that are not already described above.
+This appendix records exported top-level symbols from non-test Go source files in this package that are not already described above.
 
 | Category | Count |
 |----------|------:|
@@ -852,7 +852,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | Constants | 151 |
 | Variables | 43 |
 | Functions and methods | 670 |
-| Additional symbols documented in this appendix | 859 |
+| Additional symbols documented in this appendix | 837 |
 
 ### Additional types
 
@@ -1001,7 +1001,6 @@ This appendix is generated from the current non-test Go source files in this pac
 | `update_entity_helpers.go` | `UpdateEntityJobParams` | `type UpdateEntityJobParams struct { EntityType UpdateEntityType ConfigKey string // e.g., "update-issue", "update-pull-request" JobName string // e.g., "update_issue", "update_pull_request" StepName string // e.g., "Update Issue", "Update Pull Request" ScriptGetter func() string PermissionsFunc func() *Permissions CustomEnvVars []string // Type-specific environment variables Outputs map[string]string // Type-specific outputs Condition ConditionNode // Job condition expression }` | UpdateEntityJobParams holds the parameters needed to build an update entity job |
 | `update_entity_helpers.go` | `UpdateEntityParseOptions` | `type UpdateEntityParseOptions struct { EntityType UpdateEntityType // Type of entity being parsed ConfigKey string // Config key (e.g., "update-issue") Logger *logger.Logger // Logger for this entity type Fields []UpdateEntityFieldSpec // Field specifications to parse CustomParser func(map[string]any) // Optional custom field parser }` | UpdateEntityParseOptions holds options for parsing entity-specific configuration |
 | `update_entity_helpers.go` | `UpdateEntityType` | `type UpdateEntityType string` | UpdateEntityType represents the type of entity being updated |
-| `feature/skipconditions/skipconditions.go` | `skipconditions.CheckFailingConfig`, `skipconditions.MatchConfig`, `skipconditions.NoMatchConfig` | See the [skipconditions specification](feature/skipconditions/README.md). | Types for pre-activation check and search conditions, owned by the `skipconditions` package. |
 | `sandbox.go` | `AiCreditsPricingConfig` | `type AiCreditsPricingConfig struct { Input float64 Output float64 CachedInput *float64 CacheWrite *float64 }` | AiCreditsPricingConfig defines per-token pricing inputs used for AI-credit accounting. |
 | `repo_config.go` | `ContainerPinTarget` | `type ContainerPinTarget struct { Image string Digest string }` | ContainerPinTarget maps a source image to a pinned digest replacement. |
 | `engine_definition.go` | `EngineNetworkDefinition` | `type EngineNetworkDefinition struct { Defaults []string ProviderDomains map[string]string DefaultProvider string }` | EngineNetworkDefinition defines network-domain defaults for declarative engines. |
