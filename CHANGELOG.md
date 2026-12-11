@@ -6,10 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
-Require Go 1.27.4 for repository builds, tooling, and owned workflow runtimes to
+Require Go 1.27.5 for repository builds, tooling, and owned workflow runtimes to
 fix [GO-2026-6859 (CVE-2026-97054)](https://pkg.go.dev/vuln/GO-2026-6859), an
-HTTP/1 server crash caused by a `net/http` header race. Release builds reject
-older toolchains. Rebuild binaries and devcontainers with Go 1.27.4 or newer.
+HTTP/1 server crash caused by a `net/http` header race, and address
+GO-2026-7038, GO-2026-7049, GO-2026-7051, and GO-2026-7052 in the Go standard
+library and `golang.org/x/net`. Release builds reject older toolchains. Rebuild
+binaries and devcontainers with Go 1.27.5 or newer.
 
 Allow explicitly `on.bots`-listed Apps to check out same-repository PRs on
 `edited` events only when the webhook reports a non-null object-valued `body`

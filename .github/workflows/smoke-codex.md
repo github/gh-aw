@@ -62,7 +62,7 @@ tools:
   web-fetch:
 runtimes:
   go:
-    version: "1.27.4"
+    version: "1.27.5"
 safe-outputs:
     allowed-domains: [default-safe-outputs]
     add-comment:

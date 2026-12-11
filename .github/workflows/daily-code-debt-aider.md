@@ -24,7 +24,7 @@ network:
   allowed: []
 runtimes:
   go:
-    version: "1.27.4"
+    version: "1.27.5"
 tools:
   lsp:
     agent: false
