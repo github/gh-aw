@@ -1901,8 +1901,8 @@ describe("safe_outputs_handlers", () => {
       }
       process.env.GITHUB_BASE_REF = "main";
       const branch = `transport-${crypto.randomUUID()}`;
-      const patchPath = getPatchPathForBranchInRepo(branch, "test-owner/test-repo");
-      const bundlePath = getBundlePathForBranchInRepo(branch, "test-owner/test-repo");
+      let patchPath = getPatchPathForBranchInRepo(branch, "test-owner/test-repo");
+      let bundlePath = getBundlePathForBranchInRepo(branch, "test-owner/test-repo");
       try {
         execSync("git init -b main && git config user.email test@example.com && git config user.name Test", { cwd: testWorkspaceDir, stdio: "pipe" });
         fs.writeFileSync(path.join(testWorkspaceDir, "file.txt"), "base\n");
@@ -1920,9 +1920,11 @@ describe("safe_outputs_handlers", () => {
         const result = await producer[handlerName]({ repo, branch, title: "Transport changes", body: "Changes", pull_request_number: 123 });
         expect(result.isError, result.content[0].text).not.toBe(true);
         const response = JSON.parse(result.content[0].text);
+        const entry = mockAppendSafeOutput.mock.calls[0][0];
+        patchPath = getPatchPathForBranchInRepo(branch, "test-owner/test-repo", entry.transport_artifact_id);
+        bundlePath = getBundlePathForBranchInRepo(branch, "test-owner/test-repo", entry.transport_artifact_id);
         expect(response.patch.path).toBe(patchPath);
         expect(response.bundle.path).toBe(bundlePath);
-        const entry = mockAppendSafeOutput.mock.calls[0][0];
         expect(resolveTransportPaths(entry, "test-owner/test-repo")).toEqual({ patchPath, bundlePath });
       } finally {
         fs.rmSync(patchPath, { force: true });
@@ -1937,6 +1939,56 @@ describe("safe_outputs_handlers", () => {
   describe("createPullRequestHandler", () => {
     beforeEach(() => {
       process.env.GITHUB_REPOSITORY = "test-owner/test-repo";
+    });
+
+    it("isolates concurrent colliding branches and repeated calls, including a rejected call", async () => {
+      const suffix = crypto.randomBytes(6).toString("hex");
+      const branches = [`Case/${suffix}`, `case-${suffix}`];
+      process.env.GITHUB_BASE_REF = "main";
+      fs.mkdirSync("/tmp/gh-aw", { recursive: true });
+      const existingFiles = new Set(fs.readdirSync("/tmp/gh-aw"));
+      try {
+        execSync("git init -b main && git config user.email test@example.com && git config user.name Test", { cwd: testWorkspaceDir, stdio: "pipe" });
+        fs.writeFileSync(path.join(testWorkspaceDir, "file.txt"), "base\n");
+        execSync("git add file.txt && git commit -m base && git update-ref refs/remotes/origin/main HEAD", { cwd: testWorkspaceDir, stdio: "pipe" });
+        for (const [index, branch] of branches.entries()) {
+          execSync(`git checkout -b ${branch} main`, { cwd: testWorkspaceDir, stdio: "pipe" });
+          fs.writeFileSync(path.join(testWorkspaceDir, "file.txt"), `change-${index}\n`);
+          execSync(`git add file.txt && git commit -m change-${index}`, { cwd: testWorkspaceDir, stdio: "pipe" });
+        }
+        const producer = createHandlers(mockServer, mockAppendSafeOutput, { create_pull_request: { base_branch: "main", patch_format: "bundle", max: 3 } });
+        const results = await Promise.all([branches[0], branches[1], branches[0]].map(branch => producer.createPullRequestHandler({ branch, title: "Transport changes", body: "Changes" })));
+        const responses = results.map(result => JSON.parse(result.content[0].text));
+        expect(responses.map(response => response.result)).toEqual(["success", "success", "success"]);
+        expect(new Set(responses.map(response => response.patch.path)).size).toBe(3);
+        expect(new Set(responses.map(response => response.bundle.path)).size).toBe(3);
+        for (const entry of mockAppendSafeOutput.mock.calls.map(call => call[0])) {
+          const paths = resolveTransportPaths(entry, "test-owner/test-repo");
+          expect(fs.readFileSync(paths.patchPath, "utf8")).toContain(entry.branch === branches[0] ? "change-0" : "change-1");
+          expect(fs.existsSync(paths.bundlePath)).toBe(true);
+        }
+        const before = responses.map(response => fs.readFileSync(response.patch.path, "utf8"));
+        await expect(producer.createPullRequestHandler({ branch: branches[0], title: "Transport changes", body: "Changes" })).rejects.toMatchObject({ message: expect.stringContaining("E002") });
+        expect(responses.map(response => fs.readFileSync(response.patch.path, "utf8"))).toEqual(before);
+        const appendLimited = vi.fn();
+        const limited = createHandlers(mockServer, appendLimited, { create_pull_request: { base_branch: "main", patch_format: "bundle", max: 1 } });
+        const concurrent = await Promise.allSettled([0, 1].map(() => limited.createPullRequestHandler({ branch: branches[0], title: "Transport changes", body: "Changes" })));
+        expect(concurrent.filter(result => result.status === "fulfilled")).toHaveLength(1);
+        expect(concurrent.filter(result => result.status === "rejected")).toHaveLength(1);
+        expect(appendLimited).toHaveBeenCalledTimes(1);
+        const winner = resolveTransportPaths(appendLimited.mock.calls[0][0], "test-owner/test-repo");
+        expect(fs.readFileSync(winner.patchPath, "utf8")).toContain("change-0");
+        expect(fs.existsSync(winner.bundlePath)).toBe(true);
+        const publishedIds = [...mockAppendSafeOutput.mock.calls, ...appendLimited.mock.calls].map(call => call[0].transport_artifact_id);
+        const files = fs.readdirSync("/tmp/gh-aw").filter(file => !existingFiles.has(file) && file.startsWith("aw-test-owner-test-repo-"));
+        expect(files).toHaveLength(8);
+        expect(files.every(file => publishedIds.some(id => file.includes(id)))).toBe(true);
+      } finally {
+        for (const file of fs.readdirSync("/tmp/gh-aw")) {
+          if (!existingFiles.has(file) && file.startsWith("aw-test-owner-test-repo-")) fs.rmSync(path.join("/tmp/gh-aw", file), { force: true });
+        }
+        delete process.env.GITHUB_BASE_REF;
+      }
     });
 
     /**
@@ -3316,8 +3368,8 @@ describe("safe_outputs_handlers", () => {
         expect(result.isError).toBeFalsy();
         const responseData = JSON.parse(result.content[0].text);
         expect(responseData.result).toBe("success");
-        expect(path.basename(responseData.bundle.path)).toBe("aw-test-owner-test-repo-feature-test-change.bundle");
-        expect(path.basename(responseData.patch.path)).toBe("aw-test-owner-test-repo-feature-test-change.patch");
+        expect(responseData.bundle.path).toBe(getBundlePathForBranchInRepo("feature/test-change", "test-owner/test-repo"));
+        expect(responseData.patch.path).toBe(getPatchPathForBranchInRepo("feature/test-change", "test-owner/test-repo"));
 
         expect(mockAppendSafeOutput).toHaveBeenCalledWith(
           expect.objectContaining({
