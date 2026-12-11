@@ -682,7 +682,7 @@ func TestGetContainerPin_DefaultMCPGatewayReleaseDigest(t *testing.T) {
 func TestGetContainerPin_DefaultFirewallImagesArePinned(t *testing.T) {
 	t.Parallel()
 	version := strings.TrimPrefix(string(constants.DefaultFirewallVersion), "v")
-	for _, role := range []string{"agent", "api-proxy", "cli-proxy", "enclave-agent", "enclave-mcp-server", "enclave-script", "router", "squid"} {
+	for _, role := range []string{"agent", "agent-act", "api-proxy", "build-tools", "cli-proxy", "enclave-agent", "enclave-mcp-server", "enclave-script", "router", "squid"} {
 		t.Run(role, func(t *testing.T) {
 			t.Parallel()
 			image := constants.DefaultFirewallRegistry + "/" + role + ":" + version

@@ -306,7 +306,7 @@ func explicitlySelfHostedRunner(data *WorkflowData) bool {
 	return usesSelfHostedRunner(runsOn)
 }
 
-const microVMRunnerRequirements = "Use a dedicated Ubuntu 24.04 x86_64 host with KVM and TUN, writable cgroup v2 cpu/memory/pids controllers, sudo, local rootful Docker with Compose sharing the runner filesystem, and Landlock or seccomp kill_process."
+const microVMRunnerRequirements = "Use a dedicated Ubuntu 24.04 x86_64 host with KVM and TUN, writable cgroup v2 cpu/memory/pids controllers, non-interactive sudo, and local rootful Docker with Compose sharing the runner filesystem. Cloud Hypervisor requires Landlock; NVX requires seccomp kill_process."
 
 func validateMicroVMRunner(data *WorkflowData, runtime AgentRuntime) error {
 	if isArcDindTopology(data) {

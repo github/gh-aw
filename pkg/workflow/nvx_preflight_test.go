@@ -258,13 +258,26 @@ func TestNVXHostPreflightExecutesAgainstFixtures(t *testing.T) {
 	manifest := nvxPreflightFixtureManifest(artifactBytes)
 
 	t.Run("self-hosted stages verified files without changing KVM permissions", func(t *testing.T) {
-		scriptPath, env := setupNVXPreflightFixture(t, manifest)
-		output, err := runNVXPreflightFixture(t, scriptPath, append(env, "RUNNER_ENVIRONMENT=self-hosted", "NVX_TEST_ACL_FAIL=1"))
+		current := strings.NewReplacer(
+			"v0.28.49", "v0.29.26",
+			"be859aa77ffa7a20f9ef50f68c5386acdfca9955", "8fb0f1d64f2f67e0017a4f94693244297852ed1f",
+			"v0.1.0-dev.be859aa77ffa", "v0.1.0-dev.8fb0f1d64f2f",
+			"762bc1c7a203b16aee752324d6a4ab0bde1a713a", "0ac254109ed32fc5fa2b1a6fc526a10593b1f986",
+		).Replace(manifest)
+		scriptPath, env := setupNVXPreflightFixture(t, current)
+		output, err := runNVXPreflightFixture(t, scriptPath, append(env, "GH_AW_AWF_VERSION=v0.29.26", "RUNNER_ENVIRONMENT=self-hosted", "NVX_TEST_ACL_FAIL=1"))
 		require.NoError(t, err, output)
 		githubEnv, err := os.ReadFile(filepath.Join(filepath.Dir(scriptPath), "github_env"))
 		require.NoError(t, err)
 		assert.Contains(t, string(githubEnv), "GH_AW_NVX_STAGE_DIR=")
 		assert.NotContains(t, string(githubEnv), "GH_AW_NVX_KVM_ACL_")
+	})
+
+	t.Run("new release rejects old upstream even with matching release tag", func(t *testing.T) {
+		scriptPath, env := setupNVXPreflightFixture(t, strings.ReplaceAll(manifest, "v0.28.49", "v0.29.26"))
+		output, err := runNVXPreflightFixture(t, scriptPath, append(env, "GH_AW_AWF_VERSION=v0.29.26"))
+		require.Error(t, err)
+		assert.Contains(t, output, "pinned upstream artifact contract")
 	})
 
 	t.Run("verified files are staged before attestation", func(t *testing.T) {
