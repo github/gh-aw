@@ -1,6 +1,7 @@
 {
-  "last_updated": "2026-12-10T00:00:00Z",
+  "last_updated": "2026-12-11T00:00:00Z",
   "tool_count": 24,
+  "tool_change_R153": "STABLE 24 tools (serena --help list, count 24, names unchanged), activate_project OK (go/typescript/bash), search_for_pattern JSON mode works. make fmt DENIED by Bash permission mode; make test-unit not run.",
   "tool_change_R152": "STABLE 24 tools (serena --help list, count 24, names unchanged), activate_project OK (go/typescript/bash). search_for_pattern JSON mode works. make fmt PASS; make test-unit exit 0 (sampled 5 unrelated); direct go test and make test-unit-all denied.",
   "tool_change_R151": "STABLE 24 tools (names match snapshot), activate_project OK, go/typescript/bash LSP active. make fmt ok; make test-unit ok (sampled 5 tests); direct go test denied.",
   "tool_change_R150": "STABLE 24 tools (serena --help exact match), activate_project OK. make fmt/make test-unit allowed.",
