@@ -15,11 +15,37 @@ elif [ "$#" -ne 0 ]; then
 fi
 
 PARALLEL_DIR=$(mktemp -d)
+job_log_seq=0
 job_pids=()
 job_labels=()
 job_logs=()
+job_done_files=()
+go_lint_pid=""
+go_lint_label=""
+go_lint_log=""
+go_lint_done=""
+
+terminate_tree() {
+    local pid="$1"
+    local child
+    local children=""
+
+    if command -v pgrep >/dev/null 2>&1; then
+        children=$(pgrep -P "$pid" 2>/dev/null || true)
+    else
+        children=$(ps -eo pid=,ppid= 2>/dev/null | awk -v parent="$pid" '$2 == parent { print $1 }' || true)
+    fi
+    for child in $children; do
+        terminate_tree "$child"
+    done
+    kill "$pid" 2>/dev/null || true
+}
 
 cleanup() {
+    if [ -n "$go_lint_pid" ]; then
+        terminate_tree "$go_lint_pid"
+        wait "$go_lint_pid" 2>/dev/null || true
+    fi
     rm -rf "$PARALLEL_DIR"
 }
 trap cleanup EXIT
@@ -27,18 +53,20 @@ trap cleanup EXIT
 start_job() {
     local label="$1"
     shift
-    local index="${#job_pids[@]}"
-    local log_file="$PARALLEL_DIR/job-$index.log"
+    job_log_seq=$((job_log_seq + 1))
+    local log_file="$PARALLEL_DIR/job-$job_log_seq.log"
+    local done_file="$PARALLEL_DIR/job-$job_log_seq.done"
 
     echo "Starting $label..."
     (
         started_seconds=$SECONDS
-        trap 'echo "Elapsed: $((SECONDS - started_seconds))s"' EXIT
+        trap 'echo "Elapsed: $((SECONDS - started_seconds))s"; : > "$done_file"' EXIT
         "$@"
     ) >"$log_file" 2>&1 &
     job_pids+=("$!")
     job_labels+=("$label")
     job_logs+=("$log_file")
+    job_done_files+=("$done_file")
 }
 
 wait_for_jobs() {
@@ -58,7 +86,21 @@ wait_for_jobs() {
     job_pids=()
     job_labels=()
     job_logs=()
+    job_done_files=()
     return "$failed"
+}
+
+reap_go_lint() {
+    if [ -z "$go_lint_pid" ]; then
+        return 0
+    fi
+    job_pids+=("$go_lint_pid")
+    job_labels+=("$go_lint_label")
+    job_logs+=("$go_lint_log")
+    job_done_files+=("$go_lint_done")
+    go_lint_pid=""
+    go_lint_done=""
+    wait_for_jobs
 }
 
 BASE_REF="${BASE_REF:-origin/main}"
@@ -84,6 +126,7 @@ if [ "${#CHANGED_FILES[@]}" -eq 0 ]; then
 fi
 
 go_files=()
+go_lint_files=()
 go_packages=()
 setup_js_files=()
 eslint_factory_files=()
@@ -108,6 +151,9 @@ for file in "${CHANGED_FILES[@]}"; do
             fi
             if [ -f "$file" ]; then
                 go_files+=("$file")
+                if [ -n "$package_dir" ]; then
+                    go_lint_files+=("$file")
+                fi
             fi
             ;;
     esac
@@ -264,13 +310,63 @@ run_change_scoped_go_linter() {
     return 0
 }
 
+write_golangci_config_without_formatters() {
+    local src="$1"
+    local dst="$2"
+    local has_rel=0
+
+    if grep -Eq '^[[:space:]]*relative-path-mode:' "$src"; then
+        has_rel=1
+    fi
+
+    # Strip the top-level formatters section so package-wide `golangci-lint run`
+    # does not re-run goimports over every unchanged file in large packages like
+    # pkg/workflow; changed Go files are format-checked directly with
+    # `golangci-lint fmt --diff`. Keep diagnostic and exclusion paths relative
+    # to the repo working directory even though the generated config lives in
+    # $PARALLEL_DIR.
+    awk -v has_rel="$has_rel" '
+        /^formatters:[[:space:]]*(#.*)?$/ { skip = 1; next }
+        skip && /^[^[:space:]#]/ { skip = 0 }
+        skip { next }
+        {
+            print
+            if (has_rel == 0 && /^run:[[:space:]]*(#.*)?$/ && !injected) {
+                print "  relative-path-mode: wd"
+                injected = 1
+            }
+        }
+        END {
+            if (has_rel == 0 && !injected) {
+                print "run:"
+                print "  relative-path-mode: wd"
+            }
+        }
+    ' "$src" > "$dst"
+}
+
 lint_go_packages() {
+    local golangci_bin=""
+    local no_fmt_cfg=""
     GOPATH=$(go env GOPATH)
-    if command -v golangci-lint >/dev/null 2>&1 || [ -x "$GOPATH/bin/golangci-lint" ]; then
-        run_change_scoped_go_linter "Go linter" env PATH="$GOPATH/bin:$PATH" golangci-lint run --timeout=40m "${go_packages[@]}"
+    if command -v golangci-lint >/dev/null 2>&1; then
+        golangci_bin="golangci-lint"
+    elif [ -x "$GOPATH/bin/golangci-lint" ]; then
+        golangci_bin="$GOPATH/bin/golangci-lint"
     else
         echo "golangci-lint is not installed. Run 'make deps-dev' to install dependencies." >&2
         return 1
+    fi
+
+    if [ -f .golangci.yml ] && grep -Eq '^formatters:[[:space:]]*(#.*)?$' .golangci.yml; then
+        if [ "${#go_lint_files[@]}" -gt 0 ]; then
+            env PATH="$GOPATH/bin:$PATH" "$golangci_bin" fmt --diff "${go_lint_files[@]}"
+        fi
+        no_fmt_cfg="$PARALLEL_DIR/golangci-no-formatters.yml"
+        write_golangci_config_without_formatters .golangci.yml "$no_fmt_cfg"
+        run_change_scoped_go_linter "Go linter" env PATH="$GOPATH/bin:$PATH" "$golangci_bin" run -c "$no_fmt_cfg" --timeout=40m "${go_packages[@]}"
+    else
+        run_change_scoped_go_linter "Go linter" env PATH="$GOPATH/bin:$PATH" "$golangci_bin" run --timeout=40m "${go_packages[@]}"
     fi
 }
 
@@ -332,6 +428,19 @@ compile_go_packages() {
 if [ "${#go_packages[@]}" -gt 0 ]; then
     if [ "$WITH_TESTS" -eq 1 ]; then
         start_job "Go lint (${#go_packages[@]} package(s))" lint_go_packages
+        if [ "$workflow_drift_required" -eq 1 ]; then
+            # Keep Go lint running across the first wait_for_jobs barrier so
+            # foreground check-workflow-drift can overlap with it once tests
+            # stop reading .github/workflows/*.lock.yml.
+            go_lint_pid="${job_pids[0]}"
+            go_lint_label="${job_labels[0]}"
+            go_lint_log="${job_logs[0]}"
+            go_lint_done="${job_done_files[0]}"
+            job_pids=()
+            job_labels=()
+            job_logs=()
+            job_done_files=()
+        fi
         start_job "custom Go linters (${#go_packages[@]} package(s))" lint_custom_go_packages
     else
         start_job "Go compile/vet (${#go_packages[@]} package(s), no test bodies)" compile_go_packages
@@ -367,7 +476,13 @@ fi
 wait_for_jobs
 
 if [ "$workflow_drift_required" -eq 1 ] && [ "$WITH_TESTS" -eq 1 ]; then
+    # If background Go lint already finished during the fast checks, reap it
+    # first so a lint failure aborts before starting workflow drift.
+    if [ -n "$go_lint_pid" ] && [ -f "$go_lint_done" ]; then
+        reap_go_lint
+    fi
     make --no-print-directory check-workflow-drift
+    reap_go_lint
 elif [ "$workflow_drift_required" -eq 1 ]; then
     echo "Deferring full workflow recompilation to make agent-report-progress."
 else

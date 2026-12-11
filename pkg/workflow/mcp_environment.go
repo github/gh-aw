@@ -94,7 +94,7 @@ func collectMCPEnvironmentVariables(tools map[string]any, mcpTools []string, wor
 			mcpEnvironmentLog.Print("Using GitHub App token from agent job step for GitHub MCP server (overrides custom and default tokens)")
 			tokenExpression := "${{ steps.github-mcp-app-token.outputs.token }}"
 			if appMap, ok := toolConfig["github-app"].(map[string]any); ok {
-				if appConfig := parseAppConfig(appMap); appConfig.shouldIgnoreMissingKey() {
+				if appConfig := parseAppConfig(appMap); appConfig.ShouldIgnoreMissingKey() {
 					customGitHubToken := getGitHubToken(toolConfig)
 					tokenExpression = combineTokenExpressions(tokenExpression, resolveGitHubToken(customGitHubToken))
 				}

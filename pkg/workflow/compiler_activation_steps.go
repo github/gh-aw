@@ -321,7 +321,7 @@ func (c *Compiler) resolveFrontmatterSkillToken(ctx *activationJobBuildContext, 
 		stepID,
 	)...)
 	stepTokenExpr := fmt.Sprintf("${{ steps.%s.outputs.token }}", stepID)
-	if skillRef.GitHubApp.shouldIgnoreMissingKey() {
+	if skillRef.GitHubApp.ShouldIgnoreMissingKey() {
 		return combineTokenExpressions(stepTokenExpr, c.resolveActivationToken(ctx.data))
 	}
 	return stepTokenExpr

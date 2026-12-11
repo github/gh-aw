@@ -10,6 +10,7 @@ import (
 // BFS import traversal. It accumulates results from all imported files and provides
 // a method to convert the accumulated state into the final ImportsResult.
 type importAccumulator struct {
+	frontmatters             []ImportedFrontmatter
 	connectors               []ConnectorImport
 	toolsBuilder             strings.Builder
 	mcpServersBuilder        strings.Builder
@@ -43,12 +44,6 @@ type importAccumulator struct {
 	botsSet                  map[string]bool
 	labels                   []string
 	labelsSet                map[string]bool
-	skipRoles                []string
-	skipRolesSet             map[string]bool
-	skipBots                 []string
-	skipBotsSet              map[string]bool
-	skipIfMatch              string
-	skipIfNoMatch            string
 	ambientFolders           []string
 	ambientFoldersSet        map[string]bool
 	sandboxAgentMounts       []string
@@ -114,8 +109,6 @@ func newImportAccumulator() *importAccumulator {
 	return &importAccumulator{
 		botsSet:                 make(map[string]bool),
 		labelsSet:               make(map[string]bool),
-		skipRolesSet:            make(map[string]bool),
-		skipBotsSet:             make(map[string]bool),
 		ambientFoldersSet:       make(map[string]bool),
 		importInputs:            make(map[string]any),
 		envSources:              make(map[string]string),
@@ -139,6 +132,7 @@ func (acc *importAccumulator) toImportsResult(topologicalOrder []string) *Import
 // ImportedFiles which is populated separately from the topological sort order.
 func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 	result := &ImportsResult{
+		Frontmatters:                  acc.frontmatters,
 		Connectors:                    acc.connectors,
 		MergedTools:                   acc.toolsBuilder.String(),
 		MergedMCPServers:              acc.mcpServersBuilder.String(),
@@ -167,10 +161,6 @@ func (acc *importAccumulator) buildImportsResult() *ImportsResult {
 		MergedPermissions:             acc.permissionsBuilder.String(),
 		MergedSecretMasking:           acc.secretMaskingBuilder.String(),
 		MergedBots:                    acc.bots,
-		MergedSkipRoles:               acc.skipRoles,
-		MergedSkipBots:                acc.skipBots,
-		MergedSkipIfMatch:             acc.skipIfMatch,
-		MergedSkipIfNoMatch:           acc.skipIfNoMatch,
 		MergedAmbientFolders:          acc.ambientFolders,
 		MergedPostSteps:               acc.postStepsBuilder.String(),
 		MergedLabels:                  acc.labels,

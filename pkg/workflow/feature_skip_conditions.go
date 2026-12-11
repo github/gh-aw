@@ -22,15 +22,70 @@ func (c *Compiler) resolveSkipConditions(
 	if err != nil {
 		return err
 	}
-	var importedRoles, importedBots []string
-	if importsResult != nil {
-		importedRoles = importsResult.MergedSkipRoles
-		importedBots = importsResult.MergedSkipBots
+	// Non-workflow Markdown imports may declare arbitrary non-mapping `on:` metadata
+	// (such as `on: true`); ignore non-mapping values on imports while still decoding
+	// every imported `on:` mapping through skipconditions.Decode.
+	importedCfgs, err := decodeImportedSections(importsResult, "on", func(section any) (skipconditions.Config, error) {
+		if _, ok := section.(map[string]any); !ok {
+			return skipconditions.Config{}, nil
+		}
+		return skipconditions.Decode(section)
+	})
+	if err != nil {
+		return err
 	}
-	resolved := skipconditions.Resolve(mainCfg, importedRoles, importedBots)
+	resolved := skipconditions.Resolve(mainCfg, importedCfgs, acceptsImportedSkipSearchGates(frontmatter, workflowData))
 	workflowData.Slices.SkipConditions = resolved
 	logResolvedSkipConditions(resolved)
 	return nil
+}
+
+// acceptsImportedSkipSearchGates reports whether the main workflow's on:
+// section inherits imported skip-if-match and skip-if-no-match gates.
+// Absent on: and mapping on: inherit them; scalar, list, and explicit null
+// on: (such as `on: push`) ignore imported search gates while still unioning
+// skip-roles and skip-bots.
+func acceptsImportedSkipSearchGates(frontmatter map[string]any, data *WorkflowData) bool {
+	if frontmatter != nil {
+		onVal, exists := frontmatter["on"]
+		if !exists {
+			return true
+		}
+		_, isMap := onVal.(map[string]any)
+		return isMap
+	}
+	return data != nil && data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil
+}
+
+// addDisplayImportedSkipSearchGates populates a caller-owned trigger render map
+// with resolved skip-if-match and skip-if-no-match entries absent from onMap,
+// so trigger YAML cleanup renders them as comments where they appear today
+// without mutating authored frontmatter or feeding any decoder.
+func addDisplayImportedSkipSearchGates(onMap map[string]any, data *WorkflowData) {
+	if data == nil || onMap == nil {
+		return
+	}
+	s := data.Slices.SkipConditions
+	if _, exists := onMap["skip-if-match"]; !exists && s.IfMatch != nil {
+		onMap["skip-if-match"] = formatDisplaySkipSearchGate(s.IfMatch.Query, "max", s.IfMatch.Max, s.IfMatch.Scope)
+	}
+	if _, exists := onMap["skip-if-no-match"]; !exists && s.IfNoMatch != nil {
+		onMap["skip-if-no-match"] = formatDisplaySkipSearchGate(s.IfNoMatch.Query, "min", s.IfNoMatch.Min, s.IfNoMatch.Scope)
+	}
+}
+
+func formatDisplaySkipSearchGate(query, boundField string, bound int, scope string) any {
+	if bound == 1 && scope == "" {
+		return query
+	}
+	entry := map[string]any{"query": query}
+	if bound != 1 {
+		entry[boundField] = bound
+	}
+	if scope != "" {
+		entry["scope"] = scope
+	}
+	return entry
 }
 
 func lookupSkipConditionsOnSection(data *WorkflowData, frontmatter map[string]any) any {

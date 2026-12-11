@@ -145,6 +145,7 @@ func TestSpec_Constants_AWFVersionGates(t *testing.T) {
 		{name: "model routing fallback", got: constants.AWFModelRoutingFallbackMinVersion, want: "v0.29.21"},
 		{name: "routing supported efforts", got: constants.AWFRoutingSupportedEffortsMinVersion, want: "v0.29.22"},
 		{name: "adaptive routing", got: constants.AWFAdaptiveRoutingMinVersion, want: "v0.29.24"},
+		{name: "sub-agent model routing", got: constants.AWFSubagentModelRoutingMinVersion, want: "v0.29.25"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

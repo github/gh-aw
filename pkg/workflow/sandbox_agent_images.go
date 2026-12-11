@@ -90,14 +90,14 @@ var awfPinnedImagePattern = regexp.MustCompile(`^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]*[
 // getSandboxAgentImages returns the configured sandbox.agent.images manifest, or nil.
 func getSandboxAgentImages(workflowData *WorkflowData) map[string]string {
 	agentConfig := getAgentConfig(workflowData)
-	if (agentConfig == nil || len(agentConfig.Images) == 0) && !isModelRoutingEnabled(workflowData) {
+	if (agentConfig == nil || len(agentConfig.Images) == 0) && !hasAWFRouterSidecar(workflowData) {
 		return nil
 	}
 	images := make(map[string]string)
 	if agentConfig != nil {
 		maps.Copy(images, agentConfig.Images)
 	}
-	if isModelRoutingEnabled(workflowData) {
+	if hasAWFRouterSidecar(workflowData) {
 		defaultImages, _ := modelRoutingDefaultImages(workflowData, images)
 		for role, image := range defaultImages {
 			if _, exists := images[role]; !exists {
@@ -150,7 +150,7 @@ func isKnownAWFImageRole(role string) bool {
 // manifest for the workflow's enabled feature set.
 func requiredAWFImageRoles(workflowData *WorkflowData) []string {
 	required := []string{awfImageRoleSquid, awfImageRoleAgent, awfImageRoleAPIProxy}
-	if isModelRoutingEnabled(workflowData) {
+	if hasAWFRouterSidecar(workflowData) {
 		required = appendUniqueRole(required, awfImageRoleRouter)
 	}
 	args := customAWFArgs(workflowData)
@@ -267,7 +267,7 @@ func validateSandboxAgentImages(workflowData *WorkflowData) error {
 		return nil
 	}
 
-	if isModelRoutingEnabled(workflowData) {
+	if hasAWFRouterSidecar(workflowData) {
 		configuredImages := map[string]string(nil)
 		if agentConfig := getAgentConfig(workflowData); agentConfig != nil {
 			configuredImages = agentConfig.Images

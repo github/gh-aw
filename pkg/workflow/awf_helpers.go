@@ -25,6 +25,7 @@ const (
 	awfRuntimeAgentTimeoutVarName            = "GH_AW_ENGINE_STEP_TIMEOUT_MINUTES"
 	awfConfigRuntimePathExpr                 = "${RUNNER_TEMP}/gh-aw/awf-config.json"
 	awfAdaptiveRoutingSummaryRuntimePathExpr = "${RUNNER_TEMP}/awf-adaptive-routing-summary.json"
+	awfRoutingSubagentsRuntimePathExpr       = "${RUNNER_TEMP}/awf-routing-subagents.json"
 	awfModelsJSONPathExpr                    = "/tmp/gh-aw/models.json"
 	awfArcDindRootPathExpr                   = "${RUNNER_TEMP}/gh-aw"
 	awfArcDindHomePathExpr                   = "${RUNNER_TEMP}/gh-aw/home"

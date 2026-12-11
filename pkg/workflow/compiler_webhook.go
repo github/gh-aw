@@ -49,7 +49,9 @@ func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *Work
 	data.WebhookSubscriptions = subscriptions
 	on["repository_dispatch"] = map[string]any{"types": []string{WebhookDispatchEventType(data.WorkflowID)}}
 	frontmatter["on"] = on
-	data.On = c.extractTopLevelYAMLSection(frontmatter, "on")
+	displayOn := maps.Clone(on)
+	addDisplayImportedSkipSearchGates(displayOn, data)
+	data.On = c.extractTopLevelYAMLSection(map[string]any{"on": displayOn}, "on")
 	data.ParsedFrontmatter.On = on
 	return frontmatter, nil
 }

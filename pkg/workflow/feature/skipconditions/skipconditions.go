@@ -3,6 +3,7 @@
 package skipconditions
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -59,10 +60,22 @@ func Decode(on any) (Config, error) {
 	}
 }
 
-// Resolve merges imported skip-roles and skip-bots into main and expands
-// Copilot bot aliases.
-func Resolve(main Config, importedRoles, importedBots []string) Config {
+// Resolve merges imported skip conditions into main and expands Copilot bot aliases.
+// When importSearchGates is true (main on: is absent or a mapping), imported
+// skip-if-match and skip-if-no-match apply first-wins when main omits them.
+// Imported skip-roles and skip-bots always union. skip-if-check-failing and
+// skip-author-associations are never imported.
+func Resolve(main Config, imports []Config, importSearchGates bool) Config {
 	resolved := main
+	var importedRoles, importedBots []string
+	for _, imp := range imports {
+		if importSearchGates {
+			resolved.IfMatch = cmp.Or(resolved.IfMatch, imp.IfMatch)
+			resolved.IfNoMatch = cmp.Or(resolved.IfNoMatch, imp.IfNoMatch)
+		}
+		importedRoles = append(importedRoles, imp.Roles...)
+		importedBots = append(importedBots, imp.Bots...)
+	}
 	resolved.Roles = mergeUniqueOptional(main.Roles, importedRoles)
 	resolved.Bots = botalias.Expand(mergeUniqueOptional(main.Bots, importedBots))
 	return resolved

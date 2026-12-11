@@ -331,6 +331,9 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := c.extractYAMLSections(ctx.frontmatter.Frontmatter, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
+	if err := c.resolveSettingsFeatures(ctx); err != nil {
+		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
+	}
 	if err := c.mergeImportedWorkflowConfiguration(ctx); err != nil {
 		return err
 	}
@@ -371,15 +374,12 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 	if err := validateSkipIfDecisionEngine(ctx.engineSetup.agenticEngine, ctx.workflowData); err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
-	if err := c.mergeImportedOnFields(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
-		return err
-	}
 	ambientFolders, err := resolveAmbientFolders(ctx.frontmatter.Frontmatter, ctx.engineSetup.importsResult)
 	if err != nil {
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	ctx.workflowData.AmbientFolders = ambientFolders
-	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath, ctx.engineSetup.importsResult); err != nil {
+	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
 		return err
 	}
 	if err := validateRouterModelValuePlacement(ctx.workflowData); err != nil {
@@ -401,6 +401,9 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 		return err
 	}
 	if err := c.validateConnectorInferenceConsumers(ctx.workflowData); err != nil {
+		return c.formatEngineSetupError(ctx, err)
+	}
+	if err := validateSubagentModelRouting(ctx.workflowData, ctx.engineSetup.agenticEngine.GetID()); err != nil {
 		return c.formatEngineSetupError(ctx, err)
 	}
 	return nil
@@ -602,6 +605,9 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 		}
 	}
 	if err := validateDeclarativeModelRoutingTarget(workflowData, mergedEnvMap); err != nil {
+		return err
+	}
+	if err := validateSubagentRoutingEnv(workflowData, mergedEnvMap); err != nil {
 		return err
 	}
 	if len(mergedEnvMap) == 0 {
@@ -913,49 +919,6 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	return nil
 }
 
-// mergeImportedOnFields copies import-safe on.* fields from imports into the main workflow frontmatter.
-// Top-level on.* fields in the main workflow always take precedence.
-func (c *Compiler) mergeImportedOnFields(frontmatter map[string]any, workflowData *WorkflowData, importsResult *parser.ImportsResult) error {
-	if importsResult == nil {
-		return nil
-	}
-
-	onMap := ensureOnMap(frontmatter)
-	if onMap == nil {
-		return nil
-	}
-
-	if _, exists := onMap["skip-if-match"]; !exists && importsResult.MergedSkipIfMatch != "" {
-		var value any
-		if err := jsonutil.UnmarshalString(importsResult.MergedSkipIfMatch, &value); err != nil {
-			return fmt.Errorf("failed to parse imported on.skip-if-match value: %w", err)
-		}
-		onMap["skip-if-match"] = value
-		if workflowData != nil {
-			if workflowData.ParsedFrontmatter.On == nil {
-				workflowData.ParsedFrontmatter.On = make(map[string]any)
-			}
-			workflowData.ParsedFrontmatter.On["skip-if-match"] = value
-		}
-	}
-
-	if _, exists := onMap["skip-if-no-match"]; !exists && importsResult.MergedSkipIfNoMatch != "" {
-		var value any
-		if err := jsonutil.UnmarshalString(importsResult.MergedSkipIfNoMatch, &value); err != nil {
-			return fmt.Errorf("failed to parse imported on.skip-if-no-match value: %w", err)
-		}
-		onMap["skip-if-no-match"] = value
-		if workflowData != nil {
-			if workflowData.ParsedFrontmatter.On == nil {
-				workflowData.ParsedFrontmatter.On = make(map[string]any)
-			}
-			workflowData.ParsedFrontmatter.On["skip-if-no-match"] = value
-		}
-	}
-
-	return nil
-}
-
 func ensureOnMap(frontmatter map[string]any) map[string]any {
 	if frontmatter == nil {
 		return nil
@@ -978,7 +941,6 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	cleanPath string,
-	importsResult *parser.ImportsResult,
 ) error {
 	orchestratorWorkflowLog.Print("Processing on section and filters")
 
@@ -994,11 +956,6 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 
 	// Process stop-after configuration from the on: section
 	if err := c.processStopAfterConfiguration(frontmatter, workflowData, cleanPath); err != nil {
-		return err
-	}
-
-	// Resolve pre-activation skip conditions slice from the on: section and imports
-	if err := c.resolveSkipConditions(frontmatter, workflowData, importsResult); err != nil {
 		return err
 	}
 

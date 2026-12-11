@@ -396,6 +396,13 @@ func (c *Compiler) hasSafeEventsOnly(data *WorkflowData, frontmatter map[string]
 		return true
 	}
 
+	// Preserve existing behavior where skip-if-match and skip-if-no-match
+	// (authored or imported) are treated as non-safe by role checks, even
+	// though imported search gates no longer patch frontmatter["on"].
+	if hasSkipConditionsSearchGate(data) {
+		return false
+	}
+
 	// Parse the "on" section to determine events
 	if onValue, exists := frontmatter["on"]; exists {
 		if onMap, ok := onValue.(map[string]any); ok {
