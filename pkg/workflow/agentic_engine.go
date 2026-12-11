@@ -854,16 +854,11 @@ func resolveStepTimeoutValue(workflowData *WorkflowData) string {
 	if workflowData.IsDetectionRun {
 		return resolveDetectionJobTimeoutValue(workflowData)
 	}
-	if workflowData.ParsedFrontmatter != nil && workflowData.ParsedFrontmatter.TimeoutMinutes != nil {
-		if v := workflowData.ParsedFrontmatter.TimeoutMinutes.String(); v != "" {
-			return v
-		}
-	}
 	if raw := strings.TrimSpace(workflowData.TimeoutMinutes); raw != "" {
 		if after, ok := strings.CutPrefix(raw, "timeout-minutes:"); ok {
 			raw = strings.TrimSpace(after)
 		}
-		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
 			return raw
 		}
 		if isExpression(raw) {

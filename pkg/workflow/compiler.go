@@ -270,11 +270,7 @@ func (c *Compiler) generateAndValidateYAML(workflowData *WorkflowData, markdownP
 		templateErr = c.validateTemplateInjection(yamlContent, lockFile, markdownPath, parsedWorkflow)
 	}
 	if templateErr != nil {
-		var suppressions []ThreatDetectionSuppression
-		if workflowData.ParsedFrontmatter != nil {
-			suppressions = workflowData.ParsedFrontmatter.ThreatDetectionSuppressions
-		}
-		if !isThreatDetectionDiagnosticSuppressed(templateErr, suppressions, time.Now()) {
+		if !isThreatDetectionDiagnosticSuppressed(templateErr, workflowData.ParsedFrontmatter.ThreatDetectionSuppressions, time.Now()) {
 			return "", nil, nil, templateErr
 		}
 		templateInjectionValidationLog.Print("Skipping CTR-006 diagnostic due to active threat-detection-suppress entry")

@@ -15,13 +15,13 @@ func TestCompilerLintCommentSuppression(t *testing.T) {
 		"      # gh-aw: ignore[template-injection] -- Reviewed false positive\n" +
 		"      - run: echo '${{ github.event.comment.body }}'\n"
 	compiler := NewCompiler(WithLint(true))
-	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, source, "test.md"))
-	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{}, strings.ReplaceAll(source, "template-injection]", "typo-rule]"), "test.md"), "invalid lint suppression")
+	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, source, "test.md"))
+	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, strings.ReplaceAll(source, "template-injection]", "typo-rule]"), "test.md"), "invalid lint suppression")
 
 	document, err := aw.Parse("---\nsafe-outputs:\n  create-issue:\n    # gh-aw: ignore[allowed-labels] -- Reviewed false positive\n    allowed-labels: ['*']\n---\nPrompt.\n")
 	require.NoError(t, err)
 	safe := strings.ReplaceAll(source, "${{ github.event.comment.body }}", "public")
-	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, safe, "test.md"))
+	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}, safe, "test.md"))
 }
 
 func TestCompilerLintCommentsDoNotBypassStrictPermissions(t *testing.T) {
@@ -55,8 +55,8 @@ func TestCompilerLintSuppressedMCPImageArgument(t *testing.T) {
 	require.NoError(t, err)
 	const actions = "jobs:\n  check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo public\n"
 	compiler := NewCompiler(WithLint(true))
-	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, actions, "test.md"))
+	require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}, actions, "test.md"))
 	document, err = aw.Parse(strings.ReplaceAll(source, "    # gh-aw: ignore[image-argument] -- Reviewed MCP image\n", ""))
 	require.NoError(t, err)
-	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document}, actions, "test.md"), "[image-argument]")
+	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{SourceDocument: document, ParsedFrontmatter: &FrontmatterConfig{}}, actions, "test.md"), "[image-argument]")
 }

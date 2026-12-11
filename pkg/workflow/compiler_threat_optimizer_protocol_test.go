@@ -66,10 +66,7 @@ func TestThreatSuppression_TCTR024_ReasonRequired(t *testing.T) {
 	require.Error(t, validateThreatDetectionSuppressions([]ThreatDetectionSuppression{{Rule: "CTR-006", Reason: "  "}}))
 	require.Error(t, validateThreatDetectionSuppressions([]ThreatDetectionSuppression{{Rule: "invalid", Reason: "Safe"}}))
 
-	var header strings.Builder
-	err = (&Compiler{}).generateWorkflowHeader(&header, &WorkflowData{
-		RawFrontmatter: missingReasonFrontmatter,
-	}, "", "", nil, nil, nil)
+	_, err = ParseFrontmatterConfig(missingReasonFrontmatter)
 	require.ErrorContains(t, err, "reason must not be empty")
 }
 
