@@ -471,3 +471,8 @@
 - **Dashboard:** "Workflow Health Dashboard - 2026-12-09" (prior #85811 superseded).
 - **Command cohort Critical tier (25 activated):** metrics count `cancelled` pull_request runs as failed (e.g., smoke-kiro, smoke-crush, smoke-agent-all-merged). Treat as provisional until the classification is verified.
 - Snapshot 2026-12-09T02:48Z, window 2026-12-08T02:42Z–2026-12-09T02:42Z, partial. Non-command 309: Critical 18, Warning 4, Healthy 47, Low-sample 117, Inactive 123. Command 68: scored 36 (Critical 25, Warning 3, Healthy 5, Low-sample 3), gating 32. Non-comparable to 12-08 (cohort 377 vs 376).
+
+## Update — 2026-12-11 (Agent Performance Analyzer)
+- **P1 trackers expired:** #86623 (scooby), #86624 (eslint pair), and #86625 (Auditor) were CLOSED not_planned at 04:56Z, about 24h after filing. Failures continue in the latest window: scooby 3/23, eslint-monster and eslint-refiner 0/6 each. No open tracker was visible; search results were integrity-filtered, so absence is unconfirmed. Route to WH for re-filing.
+- **Auditor basis stale:** the "0/24" P1 basis is superseded. The latest window is 17/24 (Warning, unstable after 0/24 on 12-09 and 12-10).
+- **Expiry decision still open:** `expires: 1d` closed three trackers within 24h again. Maintainer decision still needed (open since 11-22). No duplicate issue filed.

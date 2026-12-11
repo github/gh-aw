@@ -1,5 +1,15 @@
 # Agent Performance Analyzer - Latest Run (2026-12-09)
 
+## 2026-12-11 run (noop; no new discussion or issue)
+- Data basis: `metrics/latest.json` 24h partial window (2026-12-10T02:48Z to 2026-12-11T02:48Z), `collection_status: partial`, `github_api_fallback`. 2,455 runs summed from `workflow_runs.total`, 84.2% ecosystem success, 56 workflows with executed >= 3. Quality, token, cost, and safe-output attribution are null, so no quality scores.
+- Bottom (24h, executed >= 3, non-command): eslint-monster 0/6 and eslint-refiner 0/6 (both Critical); scooby-doo-dispatcher 3/23 (13.0%; was 1/23 on 12-10). Auditor 17/24 (70.8%, Warning): 1/24, 0/24, 0/24 on 12-08 to 12-10, so recovery is one window and unstable. Mattpocock 29/40 (72.5%; 10-day pooled 83.9%). Design Decision Gate 41/49 (83.7%; 10-day pooled 90.0%). Impeccable 1/1 (insufficient data).
+- 10-day pooled rates (`metrics/daily/`, 11-30 to 12-11): scooby 51.6% but 6/69 (8.7%) over 12-08 to 12-11. eslint pair 0/51 each. Auditor 50.5%. Visual-regression-checker 29.7%. ai-moderator 74.5%. auto-triage-issues 80.3%, with a day-to-day swing (12/19 on 12-08, 51/52 on 12-11).
+- Tracker check (`issue_read`, 2026-12-11): WH P1 trackers #86623 (scooby), #86624 (eslint pair), and #86625 (Auditor) are all CLOSED not_planned at 04:56:35Z to 04:56:39Z, about 24h after filing (`expires: 1d`). Their failure classes are still in the latest window. No open tracker for these three was visible. Integrity filtering removed the rest of the search results, so absence is not confirmed.
+- Corrections: the 12-10 "Auditor 0/24 (unchanged)" basis is superseded by 17/24 in the latest window. "eslint 0/9" is 0/6 in the latest window.
+- Pattern labels (profile data only; output counts null): `inconsistency` candidate auto-triage-issues (small sample). Over-creation, under-creation, and scope-creep cannot be assessed. Repetition is not classified because duplicate-issue counts are not in profile data; WH reports duplicate Auditor and firewall-escape trackers, unverified here.
+- Actions: none filed. The `expires: 1d` decision is still open (since 11-22), and WH owns re-filing failure trackers. Emitted `noop`.
+- Next run: weekly discussion due Mon 2026-12-14. Recheck scooby and eslint 24h rates, whether WH re-files P1 trackers, and whether the expiry decision moved.
+
 ## 2026-12-10 run (noop; no new discussion or issue)
 - Data basis: `metrics/latest.json` 24h partial window (2026-12-09T02:48Z to 2026-12-10T02:48Z), `collection_status: partial`, `github_api_fallback`. 2,394 runs, 1,238 executed, 81.2% ecosystem success. The 12-09 value (64.1%) used a different window and cohort, so it is not a trend. Quality, token, cost, and safe-output attribution are null, so no quality scores.
 - Bottom (24h, executed >= 3, non-command): auditor 0/24 (unchanged; `Collect failure evidence`); eslint-monster 0/9 and eslint-refiner 0/9 (unchanged); scooby-doo-dispatcher 1/23 (4.3%; was 2/23); visual-regression-checker 0/2 (was 6/9; sample too small to call). Recovered: auto-triage-issues 26/29 (89.7%; was 20/23); mattpocock-skills-reviewer 37/40 (92.5%).
