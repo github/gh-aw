@@ -32,9 +32,9 @@ require (
 	// golang.org/x/crypto/openpgp package path (advisory GO-2026-5932, no fix
 	// available) must never be imported; enforced by the depguard rule in
 	// .golangci.yml.
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.63.0
+	golang.org/x/net v0.64.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/term v0.48.0
 	golang.org/x/tools v0.53.0

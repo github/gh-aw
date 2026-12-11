@@ -669,7 +669,7 @@ func (e *CopilotEngine) addCopilotGitHubToolEnv(env map[string]string, workflowD
 	}
 	if workflowData.ParsedTools != nil && workflowData.ParsedTools.GitHub != nil && workflowData.ParsedTools.GitHub.GitHubApp != nil {
 		tokenExpression := "${{ steps.github-mcp-app-token.outputs.token }}"
-		if workflowData.ParsedTools.GitHub.GitHubApp.shouldIgnoreMissingKey() {
+		if workflowData.ParsedTools.GitHub.GitHubApp.ShouldIgnoreMissingKey() {
 			tokenExpression = combineTokenExpressions(tokenExpression, resolveGitHubToken(customGitHubToken))
 		}
 		env["GITHUB_MCP_SERVER_TOKEN"] = tokenExpression

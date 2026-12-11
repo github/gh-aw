@@ -15,6 +15,8 @@ import (
 )
 
 func TestLinearConnectorNativeMCP(t *testing.T) {
+	t.Parallel()
+
 	plan := linearPlan(t)
 	upstream := mcp.NewServer(&mcp.Implementation{Name: "linear-fixture", Version: "1"}, nil)
 	var calls, credentials atomic.Int32

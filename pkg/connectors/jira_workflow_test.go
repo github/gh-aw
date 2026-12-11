@@ -25,6 +25,8 @@ func jiraWorkflowFrontmatter(t *testing.T, name string) map[string]any {
 }
 
 func TestJiraProviderWorkflowSelections(t *testing.T) {
+	t.Parallel()
+
 	document := jiraWorkflowFrontmatter(t, "legacy/workflow.md")
 	if document["on"] != "workflow_dispatch" {
 		t.Fatal("the runnable example must use the manual workflow trigger")
@@ -51,6 +53,8 @@ func TestJiraProviderWorkflowSelections(t *testing.T) {
 }
 
 func TestJiraProviderWorkflowIngressFixture(t *testing.T) {
+	t.Parallel()
+
 	document := jiraWorkflowFrontmatter(t, "legacy/workflow-trigger-unavailable.md")
 	if document["on"] != "workflow_dispatch" {
 		t.Fatal("root workflow trigger must remain independent from connector events")

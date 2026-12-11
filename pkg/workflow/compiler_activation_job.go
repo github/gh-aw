@@ -642,7 +642,7 @@ func addSameRepoIfConditionToSteps(steps []string) []string {
 // resolve to the repository-scoped GITHUB_TOKEN at runtime.
 func activationTokenMayUseGitHubToken(data *WorkflowData) bool {
 	if data.ActivationGitHubApp != nil {
-		return data.ActivationGitHubApp.shouldIgnoreMissingKey()
+		return data.ActivationGitHubApp.ShouldIgnoreMissingKey()
 	}
 	return data.ActivationGitHubToken == "" || data.ActivationGitHubToken == "${{ secrets.GITHUB_TOKEN }}"
 }

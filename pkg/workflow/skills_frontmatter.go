@@ -225,7 +225,7 @@ func validateFrontmatterSkills(frontmatter map[string]any) error {
 					return fmt.Errorf("skills[%d].github-app must be an object. Example: skills[%d].github-app: {client-id: \"Iv1.abc\", private-key: \"...\"}", i, i)
 				}
 				parsed := parseAppConfig(appMap)
-				if !parsed.hasRequiredCredentials() {
+				if !parsed.HasRequiredCredentials() {
 					return fmt.Errorf("skills[%d].github-app must include non-empty client-id/app-id and private-key. Example: skills[%d].github-app: {client-id: \"Iv1.abc\", private-key: \"...\"}", i, i)
 				}
 			}
