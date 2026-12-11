@@ -185,6 +185,21 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 			wantError: "COPILOT_PROVIDER_WIRE_MODEL",
 		},
 		{
+			name:      "workflow wire model override",
+			source:    routerValueBase + "model: gpt-5.4\nengine: copilot\nenv:\n  COPILOT_PROVIDER_WIRE_MODEL: gpt-5.4\n---\nMain.\n" + routedHelper,
+			wantError: "cannot be combined with COPILOT_PROVIDER_WIRE_MODEL",
+		},
+		{
+			name:      "conflicting Codex provider override",
+			source:    routerValueBase + "model: gpt-5.4\nengine:\n  id: codex\n  env:\n    GH_AW_LLM_PROVIDER: github\n---\nMain.\n" + routedHelper,
+			wantError: "GH_AW_LLM_PROVIDER overrides the provider",
+		},
+		{
+			name:      "custom AWF launcher",
+			source:    routerValueBase + "model: gpt-5.4\nengine: copilot\nsandbox:\n  agent:\n    id: awf\n    command: custom-awf\n---\nMain.\n" + routedHelper,
+			wantError: "requires the managed AWF launcher",
+		},
+		{
 			name:      "pi google provider unsupported",
 			source:    routerValueBase + "model: google/gemini-2.5-pro\nengine: pi\n---\nMain.\n" + routedHelper,
 			wantError: `Pi resolves to "google"`,
@@ -198,6 +213,21 @@ func TestInlineSubAgentRouterValues_EligibilityRejections(t *testing.T) {
 			name:      "reserved role name main",
 			source:    routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n\n## agent: `main`\n---\nmodel: router/economy\n---\nWork.\n",
 			wantError: "role name 'main' is reserved",
+		},
+		{
+			name:      "role cannot be attributed",
+			source:    routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n" + strings.Replace(routedHelper, "description: Helper", "name: _reviewer", 1),
+			wantError: "invalid routed sub-agent role name",
+		},
+		{
+			name:      "routed role collides with pinned role",
+			source:    routerValueBase + "model: gpt-5.4\nengine: copilot\n---\nMain.\n" + routedHelper + "\n## agent: `pinned`\n---\nname: helper\nmodel: gpt-5.4\n---\nWork.\n",
+			wantError: "duplicate routed sub-agent role name",
+		},
+		{
+			name:      "Codex description-only role cannot launch",
+			source:    routerValueBase + "model: gpt-5.4\nengine: codex\n---\nMain.\n" + strings.Replace(routedHelper, "Do work.\n", "", 1),
+			wantError: "require non-empty instructions",
 		},
 		{
 			name:      "empty prompt and description",

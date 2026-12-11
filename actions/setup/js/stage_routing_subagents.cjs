@@ -21,7 +21,7 @@ const { isReservedRouterModelName, parseRouterModelSelector } = require("./awf_m
 const MAX_SUBAGENTS_FILE_BYTES = 1_048_576;
 const MAX_SUBAGENT_ROLES = 16;
 const MAX_SUBAGENT_ROLE_LENGTH = 128;
-const SUBAGENT_ROLE_PATTERN = /^[A-Za-z0-9_.:/-]+$/;
+const SUBAGENT_ROLE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.:/-]*$/;
 const SUBAGENT_PROVIDERS = new Set(["copilot", "openai", "anthropic"]);
 
 /**

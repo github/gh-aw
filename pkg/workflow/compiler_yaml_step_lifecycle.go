@@ -331,8 +331,10 @@ func writeSubagentModelDeclarations(yaml *strings.Builder, data *WorkflowData, e
 		provider = claudeCodexSubagentProvider(data, engineID)
 	}
 	routedRoles := make(map[string]string)
-	for _, agent := range routedInlineSubAgents(data) {
-		routedRoles[agent.name] = agent.role
+	for _, agent := range inlineSubAgentRoutingMetadata(data) {
+		if isReservedRouterModelName(agent.model) {
+			routedRoles[agent.name] = agent.role
+		}
 	}
 	for _, agent := range data.SubAgentModels {
 		model := RewriteExperimentsReferenceForDownstreamJobs(agent.Model, data.Experiments)

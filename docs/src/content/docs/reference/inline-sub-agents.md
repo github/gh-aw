@@ -89,6 +89,8 @@ When [automatic tier selection](/gh-aw/reference/model-routing/#which-engines-ca
 
 On AWF v0.29.25 or newer with the model catalogue enabled, inline sub-agents on Copilot (CLI and SDK), Claude, Codex, and Pi can also declare `model: router`, `router/economy`, `router/balanced`, or `router/robust`, whether the main agent is routed or pinned. The host setup step stages each routed child's prompt and provider before AWF starts so AWF classifies them at startup and resolves them read-only through `POST /select-model`. Query parameters (such as `router/economy?effort=high`), unknown `router/*` names, and unsupported providers or launchers fail compilation cleanly. See [Model Routing](/gh-aw/reference/model-routing/#sub-agents-and-threat-detection) for the eligibility rules.
 
+Use the managed AWF launcher and give each routed sub-agent a distinct role name starting with a letter or digit. On Copilot, Claude, and Codex, put the instructions in the Markdown body; a frontmatter description alone is not enough.
+
 Pi exposes a managed `subagent` tool in the built-in CLI, SDK, and RPC modes, including bare mode. It accepts one declared agent and task: `{"agent":"file-summarizer","task":"Summarize README.md"}`. Model aliases such as `small` resolve against the parent's provider inventory; cross-provider delegation is rejected. See [Pi sub-agents](/gh-aw/reference/engines/pi/#sub-agents) for controls and limitations.
 
 To use a sub-agent, instruct the parent workflow's prompt to invoke it by name:

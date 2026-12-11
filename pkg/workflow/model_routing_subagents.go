@@ -19,9 +19,9 @@ const (
 	maxRoutedSubAgentRoleLength = 128
 )
 
-var routedSubAgentRolePattern = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+var routedSubAgentRolePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:/-]*$`)
 
-type routedInlineSubAgent struct {
+type inlineSubAgentRoutingInfo struct {
 	name        string
 	role        string
 	model       string
@@ -29,26 +29,19 @@ type routedInlineSubAgent struct {
 	body        string
 }
 
-// routedInlineSubAgents returns every inline sub-agent declaring a reserved
-// router model value. Threat-detection and eval runs never stage sub-agents.
-func routedInlineSubAgents(data *WorkflowData) []routedInlineSubAgent {
+// inlineSubAgentRoutingMetadata includes pinned agents so validation can detect
+// role collisions with agents that use the router.
+func inlineSubAgentRoutingMetadata(data *WorkflowData) []inlineSubAgentRoutingInfo {
 	if data == nil || data.IsDetectionRun || data.IsEvalsRun || len(data.SubAgents) == 0 {
 		return nil
 	}
-	var routed []routedInlineSubAgent
+	agents := make([]inlineSubAgentRoutingInfo, 0, len(data.SubAgents))
 	for _, agent := range data.SubAgents {
 		parsed, err := parser.ExtractFrontmatterFromContent(agent.Content)
 		if err != nil {
 			continue
 		}
-		rawModel, ok := parsed.Frontmatter["model"].(string)
-		if !ok {
-			continue
-		}
-		model := strings.TrimSpace(rawModel)
-		if !isReservedRouterModelName(model) {
-			continue
-		}
+		rawModel, _ := parsed.Frontmatter["model"].(string)
 		role := agent.Name
 		if data.EngineConfig == nil || !strings.EqualFold(data.EngineConfig.ID, string(constants.CodexEngine)) {
 			if explicitName, ok := parsed.Frontmatter["name"].(string); ok && strings.TrimSpace(explicitName) != "" {
@@ -56,21 +49,26 @@ func routedInlineSubAgents(data *WorkflowData) []routedInlineSubAgent {
 			}
 		}
 		description, _ := parsed.Frontmatter["description"].(string)
-		routed = append(routed, routedInlineSubAgent{
+		agents = append(agents, inlineSubAgentRoutingInfo{
 			name:        agent.Name,
 			role:        role,
-			model:       model,
+			model:       strings.TrimSpace(rawModel),
 			description: strings.TrimSpace(description),
 			body:        strings.TrimSpace(parsed.Markdown),
 		})
 	}
-	return routed
+	return agents
 }
 
 // hasRoutedInlineSubAgents reports whether any inline sub-agent declares a
 // router model value.
 func hasRoutedInlineSubAgents(data *WorkflowData) bool {
-	return len(routedInlineSubAgents(data)) > 0
+	for _, agent := range inlineSubAgentRoutingMetadata(data) {
+		if isReservedRouterModelName(agent.model) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasAWFRouterSidecar reports whether the workflow needs the AWF router
@@ -112,14 +110,9 @@ func subagentRoutingProvider(data *WorkflowData, engineName string) (string, err
 					fmt.Sprintf("sub-agent model routing for Copilot CLI requires GitHub Copilot inference, but the workflow resolves to %q", p),
 					"Set engine.model-provider: github, use engine.copilot-sdk: true, or pin concrete sub-agent models.")
 			}
-			if override := effectiveSubagentEnv(data, "GH_AW_LLM_PROVIDER"); override != "" && normalizeLLMProvider(override) != LLMProviderGitHub {
-				return "", NewValidationError("engine.env.GH_AW_LLM_PROVIDER", override,
-					fmt.Sprintf("sub-agent model routing for Copilot CLI requires GitHub Copilot inference, but GH_AW_LLM_PROVIDER is set to %q", override),
-					"Remove the GH_AW_LLM_PROVIDER override, or pin concrete sub-agent models.")
-			}
 			provider = "copilot"
 		} else {
-			p := resolveEngineLLMProvider(data, LLMProviderGitHub)
+			p := resolveEngineLLMProviderFromModel(data, LLMProviderGitHub)
 			switch p {
 			case LLMProviderGitHub:
 				provider = "copilot"
@@ -175,6 +168,17 @@ func subagentRoutingProvider(data *WorkflowData, engineName string) (string, err
 			"Use copilot, claude, codex, or pi, or pin concrete sub-agent models.")
 	}
 
+	if override := effectiveSubagentEnv(data, "GH_AW_LLM_PROVIDER"); override != "" {
+		expected := LLMProvider(provider)
+		if provider == "copilot" {
+			expected = LLMProviderGitHub
+		}
+		if normalizeLLMProvider(override) != expected {
+			return "", NewValidationError("GH_AW_LLM_PROVIDER", override,
+				fmt.Sprintf("sub-agent model routing stages roles for %q, but GH_AW_LLM_PROVIDER overrides the provider", provider),
+				"Remove the provider override or configure engine.model-provider to match.")
+		}
+	}
 	if provider == "copilot" {
 		if isCopilotCustomConfig(data) ||
 			effectiveSubagentEnv(data, constants.CopilotProviderBaseURL) != "" ||
@@ -214,7 +218,15 @@ func effectiveSubagentEnv(data *WorkflowData, key string) string {
 // validateSubagentModelRouting enforces the single compiler-side eligibility
 // contract for inline sub-agents that declare `router` or `router/*`.
 func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
-	routed := routedInlineSubAgents(data)
+	agents := inlineSubAgentRoutingMetadata(data)
+	var routed []inlineSubAgentRoutingInfo
+	roleCounts := make(map[string]int, len(agents))
+	for _, agent := range agents {
+		roleCounts[agent.role]++
+		if isReservedRouterModelName(agent.model) {
+			routed = append(routed, agent)
+		}
+	}
 	if len(routed) == 0 {
 		return nil
 	}
@@ -249,8 +261,13 @@ func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
 			fmt.Sprintf("sub-agent model routing requires AWF and an apiProxy image at %s or newer", constants.AWFSubagentModelRoutingMinVersion),
 			fmt.Sprintf("Use AWF %s or newer (and a matching apiProxy image pin in sandbox.agent.images if configured), or pin concrete sub-agent models.", constants.AWFSubagentModelRoutingMinVersion))
 	}
-	if agent := getAgentConfig(data); agent != nil && len(agent.Images) > 0 {
-		if _, ok := agent.Images[awfImageRoleRouter]; !ok {
+	if agent := getAgentConfig(data); agent != nil {
+		if agent.Command != "" {
+			return NewValidationError("sandbox.agent.command", agent.Command,
+				"sub-agent model routing requires the managed AWF launcher",
+				"Remove sandbox.agent.command, or pin concrete sub-agent models.")
+		}
+		if _, ok := agent.Images[awfImageRoleRouter]; len(agent.Images) > 0 && !ok {
 			return NewValidationError("sandbox.agent.images", awfImageRoleRouter,
 				"sub-agent model routing requires a router entry when sandbox.agent.images is configured",
 				"Add a digest-pinned sandbox.agent.images.router entry, or remove sandbox.agent.images to use the default pinned AWF images.")
@@ -292,7 +309,6 @@ func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
 			fmt.Sprintf("sub-agent model routing supports at most %d routed inline sub-agents", maxRoutedSubAgentRoles),
 			fmt.Sprintf("Reduce routed inline sub-agents to %d or fewer, or pin concrete models on some sub-agents.", maxRoutedSubAgentRoles))
 	}
-	seenRoles := make(map[string]struct{}, len(routed))
 	for _, agent := range routed {
 		field := fmt.Sprintf("sub-agent %q model", agent.name)
 		if _, err := routerModelMode(field, agent.model); err != nil {
@@ -306,17 +322,15 @@ func validateSubagentModelRouting(data *WorkflowData, engineName string) error {
 		if len(agent.role) > maxRoutedSubAgentRoleLength || !routedSubAgentRolePattern.MatchString(agent.role) {
 			return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.role,
 				"invalid routed sub-agent role name",
-				fmt.Sprintf("Use a role name of 1 to %d characters matching [A-Za-z0-9_.:/-].", maxRoutedSubAgentRoleLength))
+				fmt.Sprintf("Use a role name of 1 to %d characters starting with a letter or digit and matching [A-Za-z0-9_.:/-].", maxRoutedSubAgentRoleLength))
 		}
-		if _, duplicate := seenRoles[agent.role]; duplicate {
+		if roleCounts[agent.role] > 1 {
 			return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.role,
 				fmt.Sprintf("duplicate routed sub-agent role name %q", agent.role),
 				"Give each routed inline sub-agent a distinct name.")
 		}
-		seenRoles[agent.role] = struct{}{}
-		// Activation derives description from name on Copilot and Claude, so
-		// routed sub-agents on those engines need a non-empty prompt body.
-		needsBody := engineID == string(constants.CopilotEngine) || engineID == string(constants.ClaudeEngine)
+		// Activation replaces the description on Copilot and Claude; Codex requires a body at launch.
+		needsBody := engineID != string(constants.PiEngine)
 		if agent.body == "" && (needsBody || agent.description == "") {
 			return NewValidationError(fmt.Sprintf("sub-agent %q", agent.name), agent.model,
 				"routed inline sub-agents require non-empty instructions for startup classification",

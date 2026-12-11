@@ -607,6 +607,11 @@ func (c *Compiler) mergeWorkflowEnv(frontmatter map[string]any, workflowData *Wo
 	if err := validateDeclarativeModelRoutingTarget(workflowData, mergedEnvMap); err != nil {
 		return err
 	}
+	const wireModel = "COPILOT_PROVIDER_WIRE_MODEL"
+	if value := mergedEnvMap[wireModel]; value != nil && strings.TrimSpace(fmt.Sprint(value)) != "" && hasRoutedInlineSubAgents(workflowData) {
+		return NewValidationError("env."+wireModel, "", "sub-agent model routing cannot be combined with COPILOT_PROVIDER_WIRE_MODEL overrides",
+			"Remove the wire-model override, or pin concrete sub-agent models.")
+	}
 	if len(mergedEnvMap) == 0 {
 		return nil
 	}
