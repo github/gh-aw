@@ -190,7 +190,7 @@ func (c *Compiler) generateGitHubMCPAppTokenMintingSteps(data *WorkflowData) []s
 	}
 
 	app := data.ParsedTools.GitHub.GitHubApp
-	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(data) && app.shouldIgnoreMissingKey() {
+	if isGitHubAppTokenForCLIProxy(data) && isCliProxyNeeded(data) && app.ShouldIgnoreMissingKey() {
 		appCopy := *app
 		appCopy.IgnoreIfMissing = false
 		app = &appCopy

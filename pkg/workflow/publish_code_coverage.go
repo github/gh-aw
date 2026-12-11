@@ -288,7 +288,7 @@ func (c *Compiler) buildUploadCodeCoverageToken(data *WorkflowData, permissions 
 				step = strings.ReplaceAll(step, "safe-outputs-app-token", appTokenStepID)
 				steps = append(steps, step)
 			}
-			if coverageApp.shouldIgnoreMissingKey() {
+			if coverageApp.ShouldIgnoreMissingKey() {
 				coverageToken = combineTokenExpressions(
 					fmt.Sprintf("${{ steps.%s.outputs.token }}", appTokenStepID),
 					resolveSafeOutputGitHubToken(""),

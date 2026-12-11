@@ -250,7 +250,7 @@ func validateFrontmatterPluginObject(i int, typed map[string]any) error {
 			return fmt.Errorf("plugins[%d].github-app must be an object. Example: plugins[%d].github-app: {client-id: \"Iv1.abc\", private-key: \"...\"}", i, i)
 		}
 		parsed := parseAppConfig(appMap)
-		if !parsed.hasRequiredCredentials() {
+		if !parsed.HasRequiredCredentials() {
 			return fmt.Errorf("plugins[%d].github-app must include non-empty client-id/app-id and private-key. Example: plugins[%d].github-app: {client-id: \"Iv1.abc\", private-key: \"...\"}", i, i)
 		}
 	}
