@@ -401,7 +401,7 @@ func TestEngineReleaseCooldownDeprecatedFlagPreservesCopilotSDK(t *testing.T) {
 	c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(request *http.Request) (*http.Response, error) {
 		requestedURL = request.URL.String()
 		body, _ := json.Marshal(map[string]any{
-			"tag_name":     "v" + string(constants.DefaultCopilotVersion),
+			"tag_name":     "v" + string(constants.DefaultCopilotSDKNPMCLIVersion),
 			"published_at": "2020-01-01T00:00:00Z",
 		})
 		return engineReleaseResponse(string(body), http.StatusOK), nil
@@ -415,7 +415,7 @@ func TestEngineReleaseCooldownDeprecatedFlagPreservesCopilotSDK(t *testing.T) {
 		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detectorConfig}},
 	}
 	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
-	assert.Empty(t, requestedURL, "bundled SDK detection does not install the standalone CLI")
+	assert.Contains(t, requestedURL, "/v"+string(constants.DefaultCopilotSDKNPMCLIVersion), "bundled SDK detection validates its paired CLI release")
 	assert.True(t, detectorConfig.CopilotSDK, "validation must not mutate the configured detector")
 }
 

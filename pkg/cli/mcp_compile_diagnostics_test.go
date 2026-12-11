@@ -166,6 +166,10 @@ func TestCompileToolAgentJobHealthStrictDryRunRejectsPreActivationSteps(t *testi
 			require.False(t, validation.Valid, output)
 			if validation.DryRun != nil {
 				report = validation.DryRun
+			} else if validation.Scope == "batch" && validation.Workflow == "compiler" {
+				require.NotEmpty(t, validation.Errors, output)
+				assert.Equal(t, "compiler_warning", validation.Errors[0].Type)
+				assert.Contains(t, validation.Errors[0].Message, "features.gh-aw-detection is deprecated and ignored")
 			} else {
 				require.NotEmpty(t, validation.Errors, output)
 				assert.Contains(t, validation.Errors[0].Message, "--dry-run cannot safely execute pre-steps")
