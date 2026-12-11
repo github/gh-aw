@@ -314,12 +314,21 @@ scalar SessionCount extends safeint;
 alias StructuralDiffOperation = "added" | "deleted" | "modified";
 alias StructuralDiffFeature = "symbols" | "semanticTokens" | "selectionRanges" | "references";
 
+@pattern("^[a-f0-9]{64}(?![\\s\\S])")
+scalar StructuralDiffSha256 extends string;
+
+model StructuralDiffCrossRunFingerprint {
+  version: 1;
+  sha256: StructuralDiffSha256;
+}
+
 model StructuralDiffEdit {
   `op`: StructuralDiffOperation;
   fp: StructuralDiffFingerprint;
   @maxItems(4)
   @doc("Features are unique within an edit.")
   ev: StructuralDiffFeature[];
+  xfp?: StructuralDiffCrossRunFingerprint;
 }
 
 model StructuralDiffObservationData {
