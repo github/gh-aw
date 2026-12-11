@@ -387,6 +387,11 @@ Built-in experimental-feature notices are low-severity and nonblocking; the JSON
 
 Docker-based scanners and `--validate-images` are opt-in; Docker unavailability does not block the gate, but native `shellcheck` is needed for run-step linting. Run `gh aw validate my-workflow` for source checks and `gh aw compile my-workflow --dry-run --zizmor --actionlint --poutine` for scanner checks. `validate` uses `--no-emit` and skips scanners, so its success does not establish scanner coverage. Report unavailable checks as unverified. Explicitly requested checks still fail the gate on added actionable findings or scanner failures.
 
+Unavailable engine release metadata remains a warning in dry-run compilation.
+The report marks release age unverified; verify it against every applicable
+`engine.cooldown` before dispatch. A release known to be too young still fails
+compilation.
+
 Without Docker on `PATH`, CLI scanners print one notice per process and skip Docker checks. MCP compilation continues with native scanners and reports a `docker_unavailable` warning.
 
 MCP callers can require image validation with `validate_images: true`, including with `dry_run: true`; Docker unavailability then fails compilation.

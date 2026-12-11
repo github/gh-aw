@@ -4,6 +4,7 @@ package cli
 
 import (
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -38,7 +39,13 @@ func TestMinuteTimeoutFlags(t *testing.T) {
 				{"0xA", 10},
 				{"0b1010", 10},
 				{"0o12", 10},
-				{"012", 10},
+				{"012", 12},
+				{"08", 8},
+				{"010", 10},
+				{"0_10", 10},
+				{"0_8", 8},
+				{"01_9", 19},
+				{"08_0", 80},
 				{"1_0", 10},
 				{"5m", 5},
 				{"1h", 60},
@@ -67,6 +74,43 @@ func TestMinuteTimeoutFlags(t *testing.T) {
 					assert.Equal(t, command.defaultValue, got, "invalid input must not change the default")
 				})
 			}
+		})
+	}
+}
+
+func TestDurationTimeoutFlags(t *testing.T) {
+	t.Parallel()
+	for _, command := range []struct {
+		name string
+		new  func() *cobra.Command
+	}{
+		{"audit", NewAuditCommand},
+		{"health", NewHealthCommand},
+		{"value", NewValueCommand},
+		{"connector", NewConnectorCommand},
+		{"logs episode", newLogsEpisodeCommand},
+	} {
+		t.Run(command.name, func(t *testing.T) {
+			for _, tc := range []struct {
+				input string
+				want  time.Duration
+			}{
+				{"010", 10 * time.Minute},
+				{"08", 8 * time.Minute},
+				{"5m", 5 * time.Minute},
+				{"30s", 30 * time.Second},
+				{"0", 0},
+				{"-1", -time.Minute},
+			} {
+				cmd := command.new()
+				require.Contains(t, cmd.UsageString(), "--timeout minutes|duration")
+				require.NoError(t, cmd.ParseFlags([]string{"--timeout=" + tc.input}))
+				got, err := cmd.Flags().GetDuration("timeout")
+				require.NoError(t, err)
+				require.Equal(t, tc.want, got, tc.input)
+			}
+			cmd := command.new()
+			require.Error(t, cmd.ParseFlags([]string{"--timeout=999999999999999999999999"}))
 		})
 	}
 }
