@@ -52,6 +52,15 @@ func TestDecode_ThreeStatesAndErrors(t *testing.T) {
 		})
 		require.Error(t, err)
 	})
+
+	t.Run("invalid if-missing policies are rejected", func(t *testing.T) {
+		for _, invalid := range []any{"skip", "", 42, nil} {
+			_, err := observability.Decode(map[string]any{
+				"otlp": map[string]any{"if-missing": invalid},
+			})
+			require.ErrorContains(t, err, "observability.otlp.if-missing")
+		}
+	})
 }
 
 func TestDecode_EndpointFormsAndDropsMetricsURLAlias(t *testing.T) {

@@ -471,13 +471,14 @@ func decodeOTLPMap(otlpMap map[string]any) (Config, error) {
 		cfg.Endpoints = endpoints
 	}
 
-	if rawIfMissing, exists := otlpMap["if-missing"]; exists && rawIfMissing != nil {
-		if v, ok := rawIfMissing.(string); ok {
-			if mode := NormalizeIfMissingMode(v); mode != "" {
-				cfg.IfMissing = mode
-			} else if strings.TrimSpace(v) != "" {
-				log.Printf("Ignoring invalid observability.otlp.if-missing value %q (expected one of: error, warn, ignore)", v)
-			}
+	if rawIfMissing, exists := otlpMap["if-missing"]; exists {
+		mode, ok := rawIfMissing.(string)
+		if !ok {
+			return Config{}, fmt.Errorf("observability.otlp.if-missing must be a string, got %T", rawIfMissing)
+		}
+		cfg.IfMissing = NormalizeIfMissingMode(mode)
+		if cfg.IfMissing == "" {
+			return Config{}, errors.New("observability.otlp.if-missing must be one of: error, warn, ignore")
 		}
 	}
 
