@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 global.core = { info: () => {}, warning: () => {}, error: () => {}, setFailed: () => {} };
 const { prepareMarkdownFixtures } = require("../../../scripts/markdown_metadata_test_adapter.cjs");
 const { writeInlineSubAgents } = require("./extract_inline_sub_agents.cjs");
-const { buildSubagentPromptText, stageRoutingSubagents } = require("./stage_routing_subagents.cjs");
+const { buildSubagentPromptText, dropUnstagedAuto, stageRoutingSubagents } = require("./stage_routing_subagents.cjs");
 
 function writeAgentFile(filePath, content) {
   prepareMarkdownFixtures(content);
@@ -154,7 +154,7 @@ describe("stageRoutingSubagents", () => {
     });
   });
 
-  it("stages eligible unshadowed auto sub-agents when includeAuto is true and skips ineligible ones", () => {
+  it("stages compiler-admitted auto stems only when they remain eligible", () => {
     const root = makeTempDir("stage-routing-auto-");
     const srcDir = path.join(root, "src");
     fs.mkdirSync(srcDir, { recursive: true });
@@ -174,7 +174,7 @@ describe("stageRoutingSubagents", () => {
       outputFile,
       provider: "copilot",
       engineId: "copilot",
-      includeAuto: true,
+      autoStems: ["helper", "scoped", "wrong-provider", "empty-body", "bad-role", "pinned"],
     });
 
     expect(Object.keys(staged).sort()).toEqual(["helper", "scoped", "triage"]);
@@ -197,9 +197,13 @@ describe("stageRoutingSubagents", () => {
     const routerContent = "---\nmodel: router/economy\n---\nRouter task.\n";
     prepareMarkdownFixtures(autoContent);
     prepareMarkdownFixtures(routerContent);
+    const autoStems = [];
     for (let i = 0; i < 14; i++) {
-      fs.writeFileSync(path.join(srcDir, `a-auto-${String(i).padStart(2, "0")}.agent.md`), autoContent, "utf8");
+      const stem = `a-auto-${String(i).padStart(2, "0")}`;
+      autoStems.push(stem);
+      fs.writeFileSync(path.join(srcDir, `${stem}.agent.md`), autoContent, "utf8");
     }
+    fs.writeFileSync(path.join(srcDir, "a-experiment.agent.md"), autoContent, "utf8");
     fs.writeFileSync(path.join(srcDir, "helper-2.agent.md"), autoContent, "utf8");
     fs.writeFileSync(path.join(srcDir, "helper.agent.md"), autoContent, "utf8");
     fs.writeFileSync(path.join(srcDir, "z-explicit.agent.md"), routerContent, "utf8");
@@ -210,12 +214,45 @@ describe("stageRoutingSubagents", () => {
       outputFile,
       provider: "openai",
       engineId: "codex",
-      includeAuto: true,
+      autoStems: [...autoStems, "helper-2", "helper"],
     });
 
     expect(Object.keys(staged)).toHaveLength(16);
     expect(staged["z-explicit"]).toBeDefined();
     expect(staged.helper).toBeDefined();
     expect(staged["helper-2"]).toBeUndefined();
+    expect(staged["a-experiment"]).toBeUndefined();
+  });
+
+  it.each([0, 524_288])("skips an unstaggable automatic prompt without losing explicit roles (length %i)", length => {
+    const root = makeTempDir("stage-routing-fallback-");
+    writeAgentFile(path.join(root, "helper.agent.md"), `---\nmodel: auto\n---\n${"\u00e9".repeat(length)}`);
+    const outputFile = path.join(root, "out.json");
+    const options = { srcDir: root, outputFile, provider: "openai", engineId: "codex", autoStems: ["helper"] };
+
+    expect(Object.keys(stageRoutingSubagents(options))).toEqual([]);
+    expect(fs.existsSync(outputFile)).toBe(false);
+    writeAgentFile(path.join(root, "explicit.agent.md"), "---\nmodel: router\n---\nExplicit prompt.");
+    expect(Object.keys(stageRoutingSubagents(options))).toEqual(["explicit"]);
+  });
+
+  it.each([false, true])("rolls back unstaged auto without disabling a routed main agent (main=%s)", routedMain => {
+    const root = makeTempDir("stage-routing-config-");
+    const configPath = path.join(root, "awf-config.json");
+    const mainTask = routedMain ? { task: { conversationFile: "main.json" } } : {};
+    fs.writeFileSync(
+      configPath,
+      JSON.stringify({
+        apiProxy: { enabled: true, routing: { ...mainTask, subagentsFile: "subagents.json" } },
+        experimental: { modelRouting: true },
+        container: { images: { agent: "agent-image", router: "router-image" } },
+      })
+    );
+    dropUnstagedAuto(configPath);
+    expect(JSON.parse(fs.readFileSync(configPath, "utf8"))).toEqual(
+      routedMain
+        ? { apiProxy: { enabled: true, routing: mainTask }, experimental: { modelRouting: true }, container: { images: { agent: "agent-image", router: "router-image" } } }
+        : { apiProxy: { enabled: true }, container: { images: { agent: "agent-image" } } }
+    );
   });
 });

@@ -4,7 +4,7 @@
 /**
  * Host-side staging for routed inline sub-agents (`model: router`, `router/economy`,
  * `router/balanced`, `router/robust`, and unshadowed `auto` / `<provider>/auto` when
- * `includeAuto` / `GH_AW_ROUTING_SUBAGENTS_AUTO=1` is enabled).
+ * their filename stem was admitted by the compiler).
  *
  * Invoked by `restore_inline_sub_agents.sh` after inline sub-agents are restored and
  * before AWF starts. Reads staged inline sub-agent files from the activation artifact,
@@ -51,7 +51,7 @@ function buildSubagentPromptText(role, rawDescription, rawBody) {
  *   outputFile: string,
  *   provider: string,
  *   engineId?: string,
- *   includeAuto?: boolean,
+ *   autoStems?: readonly string[],
  * }} options
  * @returns {Record<string, { provider: string, conversation: Array<{ role: "user", parts: Array<{ text: string }> }> }>}
  */
@@ -74,7 +74,7 @@ function stageRoutingSubagents(options) {
   const engineId = String(options.engineId || "")
     .trim()
     .toLowerCase();
-  const includeAuto = options.includeAuto === true;
+  const autoStems = new Set(options.autoStems);
 
   let entries;
   try {
@@ -109,7 +109,7 @@ function stageRoutingSubagents(options) {
     const body = extractFrontmatterAndBody(content).markdown;
     if (isReservedRouterModelName(rawModel)) {
       explicitAgents.push({ filePath, role, rawModel, description: frontmatter.description, body, explicit: true });
-    } else if (includeAuto) {
+    } else if (autoStems.has(stem)) {
       const autoMatch = parseAutomaticModelSelector(rawModel, { engineProvider: provider, allowEmpty: false });
       if (autoMatch && (!autoMatch.providerPrefix || autoMatch.providerPrefix === provider)) {
         autoAgents.push({ filePath, role, rawModel, description: frontmatter.description, body, explicit: false });
@@ -120,6 +120,7 @@ function stageRoutingSubagents(options) {
   /** @type {Record<string, { provider: string, conversation: Array<{ role: "user", parts: Array<{ text: string }> }> }>} */
   const payload = Object.create(null);
   let roleCount = 0;
+  let payloadBytes = 2; // JSON object braces.
   const needsBody = engineId !== "pi";
 
   // Stage explicit router sub-agents before auto sub-agents so explicit roles
@@ -147,21 +148,31 @@ function stageRoutingSubagents(options) {
       if (agent.explicit) throw new Error(`Routed inline sub-agent ${JSON.stringify(agent.role)} has no description or instructions for startup classification`);
       continue;
     }
-    roleCount++;
-    payload[agent.role] = {
+    const entry = {
       provider,
       conversation: [{ role: "user", parts: [{ text }] }],
     };
+    const entryBytes = Buffer.byteLength(`${JSON.stringify(agent.role)}:${JSON.stringify(entry)}`, "utf8") + (roleCount > 0 ? 1 : 0);
+    if (payloadBytes + entryBytes > MAX_SUBAGENTS_FILE_BYTES) {
+      if (agent.explicit) throw new Error(`Staged routing sub-agents payload exceeds ${MAX_SUBAGENTS_FILE_BYTES} bytes`);
+      process.stderr.write(`[stage-routing-subagents] skipping automatic role ${agent.role}: prompt exceeds remaining staging capacity\n`);
+      continue;
+    }
+    roleCount++;
+    payloadBytes += entryBytes;
+    payload[agent.role] = entry;
   }
 
   if (roleCount === 0) {
+    if (autoStems.size > 0 && explicitAgents.length === 0) {
+      fs.rmSync(outputFile, { force: true });
+      process.stderr.write("[stage-routing-subagents] no eligible automatic prompts remain after activation\n");
+      return payload;
+    }
     throw new Error(`No routed inline sub-agents found in ${srcDir}`);
   }
 
   const serialized = JSON.stringify(payload);
-  if (Buffer.byteLength(serialized, "utf8") > MAX_SUBAGENTS_FILE_BYTES) {
-    throw new Error(`Staged routing sub-agents payload exceeds ${MAX_SUBAGENTS_FILE_BYTES} bytes`);
-  }
 
   const parentDir = path.dirname(outputFile);
   fs.mkdirSync(parentDir, { recursive: true, mode: 0o700 });
@@ -187,18 +198,38 @@ function stageRoutingSubagents(options) {
   return payload;
 }
 
+// Released AWF versions reject both missing and empty subagentsFile payloads.
+/** @param {string} configPath */
+function dropUnstagedAuto(configPath) {
+  const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  const routing = config.apiProxy?.routing;
+  if (!routing?.subagentsFile) return;
+  delete routing.subagentsFile;
+  if (!routing.task) {
+    delete config.apiProxy.routing;
+    delete config.experimental.modelRouting;
+    if (Object.keys(config.experimental).length === 0) delete config.experimental;
+    if (config.container?.images) delete config.container.images.router;
+  }
+  fs.writeFileSync(configPath, `${JSON.stringify(config)}\n`);
+}
+
 if (require.main === module) {
   try {
-    const staged = stageRoutingSubagents({
-      srcDir: process.env.GH_AW_SUB_AGENT_SRC_DIR || "",
-      ext: process.env.GH_AW_SUB_AGENT_EXT || ".agent.md",
-      outputFile: process.env.GH_AW_ROUTING_SUBAGENTS_FILE || "",
-      provider: process.env.GH_AW_ROUTING_SUBAGENTS_PROVIDER || "",
-      engineId: process.env.GH_AW_ENGINE_ID || "",
-      includeAuto: process.env.GH_AW_ROUTING_SUBAGENTS_AUTO === "1",
-    });
-    const roles = Object.keys(staged);
-    process.stdout.write(`[stage-routing-subagents] staged ${roles.length} routed sub-agent(s): ${roles.join(", ")}\n`);
+    if (process.argv[2] === "--drop-unstaged-auto") {
+      dropUnstagedAuto(process.argv[3]);
+    } else {
+      const staged = stageRoutingSubagents({
+        srcDir: process.env.GH_AW_SUB_AGENT_SRC_DIR || "",
+        ext: process.env.GH_AW_SUB_AGENT_EXT || ".agent.md",
+        outputFile: process.env.GH_AW_ROUTING_SUBAGENTS_FILE || "",
+        provider: process.env.GH_AW_ROUTING_SUBAGENTS_PROVIDER || "",
+        engineId: process.env.GH_AW_ENGINE_ID || "",
+        autoStems: process.env.GH_AW_ROUTING_SUBAGENTS_AUTO?.split(",").filter(Boolean),
+      });
+      const roles = Object.keys(staged);
+      process.stdout.write(`[stage-routing-subagents] staged ${roles.length} routed sub-agent(s): ${roles.join(", ")}\n`);
+    }
   } catch (error) {
     process.stderr.write(`[stage-routing-subagents] ${getErrorMessage(error)}\n`);
     process.exit(1);
@@ -207,5 +238,6 @@ if (require.main === module) {
 
 module.exports = {
   buildSubagentPromptText,
+  dropUnstagedAuto,
   stageRoutingSubagents,
 };

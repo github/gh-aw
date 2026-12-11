@@ -413,7 +413,9 @@ func TestInlineSubAgentAutoModel_UnifiedRouterStaging(t *testing.T) {
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
 			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_PROVIDER: "`+tc.wantProvider+`"`)
 			require.Contains(t, compiled.lock, `GH_AW_ENGINE_ID: "`+tc.wantEngineID+`"`)
-			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "1"`)
+			stem := strings.Split(tc.subagentBlock, "`")[1]
+			require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "`+stem+`"`)
+			require.Contains(t, compiled.lock, `stage_routing_subagents.cjs" --drop-unstaged-auto`)
 			require.NotContains(t, compiled.lock, `GH_AW_MODEL_ROUTING_DISABLED`)
 			if tc.wantRoleName != "" {
 				require.Contains(t, compiled.lock, `\"name\":\"`+tc.wantRoleName+`\"`)
@@ -501,7 +503,7 @@ func TestInlineSubAgentAutoModel_CleanRollbackWithoutErrors(t *testing.T) {
 		compiled := compileDefaultRoutingSource(t, source)
 		require.NoError(t, compiled.err)
 		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_FILE: "${{ runner.temp }}/awf-routing-subagents.json"`)
-		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "1"`)
+		require.Contains(t, compiled.lock, `GH_AW_ROUTING_SUBAGENTS_AUTO: "helper"`)
 	})
 
 	t.Run("17 shuffled auto sub-agents admit first 16 by filename stem matching host stager", func(t *testing.T) {
