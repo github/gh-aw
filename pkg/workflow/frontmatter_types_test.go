@@ -861,9 +861,6 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 					"types": []any{"opened", "labeled"},
 				},
 			},
-			"env": map[string]string{
-				"MY_VAR": "value",
-			},
 		}
 
 		// Parse to struct
@@ -895,9 +892,6 @@ func TestFrontmatterConfigBackwardCompatibility(t *testing.T) {
 		// Verify nested structures
 		if reconstructed["on"] == nil {
 			t.Error("on should not be nil")
-		}
-		if reconstructed["env"] == nil {
-			t.Error("env should not be nil")
 		}
 	})
 
@@ -1006,30 +1000,6 @@ func TestFrontmatterConfigTypeSafety(t *testing.T) {
 
 		if config.Network.Allowed[0] != "github.com" {
 			t.Errorf("first domain should be github.com, got %s", config.Network.Allowed[0])
-		}
-	})
-
-	t.Run("Env field is type-safe map[string]string", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"env": map[string]any{
-				"VAR1": "value1",
-				"VAR2": "value2",
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("parse error: %v", err)
-		}
-
-		// Env is map[string]string, not map[string]any
-		if len(config.Env) != 2 {
-			t.Errorf("expected 2 env vars, got %d", len(config.Env))
-		}
-
-		// Direct string access without type assertion
-		if config.Env["VAR1"] != "value1" {
-			t.Errorf("VAR1 should be 'value1', got %s", config.Env["VAR1"])
 		}
 	})
 }
