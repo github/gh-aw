@@ -11,6 +11,7 @@ import (
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/setutil"
 	"github.com/github/gh-aw/pkg/workflow/aw"
+	"github.com/github/gh-aw/pkg/workflow/botalias"
 	"github.com/goccy/go-yaml"
 )
 
@@ -378,7 +379,7 @@ func (c *Compiler) populateWorkflowBuildContext(ctx *workflowBuildContext) error
 		return formatCompilerError(ctx.cleanPath, "error", err.Error(), err)
 	}
 	ctx.workflowData.AmbientFolders = ambientFolders
-	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath); err != nil {
+	if err := c.processOnSectionAndFilters(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.cleanPath, ctx.engineSetup.importsResult); err != nil {
 		return err
 	}
 	if err := validateRouterModelValuePlacement(ctx.workflowData); err != nil {
@@ -708,12 +709,9 @@ func (c *Compiler) extractAdditionalConfigurations( //nolint:largefunc // Existi
 	}
 
 	workflowData.Roles = c.extractRoles(frontmatter)
-	workflowData.Bots = expandBotNames(mergeBots(c.extractBots(frontmatter), importsResult.MergedBots))
+	workflowData.Bots = botalias.Expand(mergeBots(c.extractBots(frontmatter), importsResult.MergedBots))
 	workflowData.LabelNames = c.extractLabelNames(frontmatter)
 	workflowData.RateLimit = c.extractRateLimitConfig(frontmatter)
-	workflowData.SkipRoles = mergeSkipRoles(c.extractSkipRoles(frontmatter), importsResult.MergedSkipRoles)
-	workflowData.SkipBots = expandBotNames(mergeSkipBots(c.extractSkipBots(frontmatter), importsResult.MergedSkipBots))
-	workflowData.SkipAuthorAssociations = c.extractSkipAuthorAssociations(frontmatter)
 	workflowData.AllowBotAuthoredTriggerComment = c.extractAllowBotAuthoredTriggerComment(frontmatter)
 	workflowData.ActivationGitHubToken = c.resolveActivationGitHubToken(frontmatter, importsResult)
 	workflowData.ActivationGitHubApp = c.resolveActivationGitHubApp(frontmatter, importsResult)
@@ -980,6 +978,7 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	frontmatter map[string]any,
 	workflowData *WorkflowData,
 	cleanPath string,
+	importsResult *parser.ImportsResult,
 ) error {
 	orchestratorWorkflowLog.Print("Processing on section and filters")
 
@@ -998,18 +997,8 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 		return err
 	}
 
-	// Process skip-if-match configuration from the on: section
-	if err := c.processSkipIfMatchConfiguration(frontmatter, workflowData); err != nil {
-		return err
-	}
-
-	// Process skip-if-no-match configuration from the on: section
-	if err := c.processSkipIfNoMatchConfiguration(frontmatter, workflowData); err != nil {
-		return err
-	}
-
-	// Process skip-if-check-failing configuration from the on: section
-	if err := c.processSkipIfCheckFailingConfiguration(frontmatter, workflowData); err != nil {
+	// Resolve pre-activation skip conditions slice from the on: section and imports
+	if err := c.resolveSkipConditions(frontmatter, workflowData, importsResult); err != nil {
 		return err
 	}
 

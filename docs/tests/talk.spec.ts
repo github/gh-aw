@@ -1170,19 +1170,12 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Token efficiency is security", "Real routing on the GitHub provider", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/auto-triage-issues.md?plain=1#L19-L24"],
   ["Need-to-know enclaves", "The documented enclaves contract", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/docs/src/content/docs/experimental/enclaves.md?plain=1#L6-L8"],
   ["Model-checked", "A real daily model check", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-workflow-security-model.md?plain=1#L6-L9"],
-  ["Build The Factory That Works For You", "Real Coder handoff", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L739-L743"],
-  ["Build The Factory That Works For You", "Real pull request outputs", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L211-L215"],
-  ["Build The Factory That Works For You", "Real Reviewer trigger", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/mattpocock-skills-reviewer.md?plain=1#L29-L37"],
-  ["Build The Factory That Works For You", "Real Finisher workflow", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-finisher.md?plain=1#L3-L7"],
-  ["Build The Factory That Works For You", "Real findings cap", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L89-L94"],
-  ["Build The Factory That Works For You", "Real bounded repair", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L178-L183"],
-  ["Build The Factory That Works For You", "Real Dispatcher schedule", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/issue-monster.md?plain=1#L4-L13"],
-  ["Build The Factory That Works For You", "Real shared slots", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L144-L147"],
-  ["Build The Factory That Works For You", "Real Researchers", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L96-L99"],
-  ["Build The Factory That Works For You", "Real issue output", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/repo-factory.md?plain=1#L71-L74"],
-  ["Build The Factory That Works For You", "Real merge gate", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/workflows/pr-finisher.md?plain=1#L171-L174"],
-  ["Build The Factory That Works For You", "Real maintainer gate", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/repo-factory.md?plain=1#L59-L63"],
-  ["Build The Factory That Works For You", "Real Dreamer proposal", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/guides/repo-factory.md?plain=1#L285-L288"],
+  [
+    "Build The Factory That Works For You",
+    "A real issue handed to a coding agent",
+    "https://github.com/github/gh-aw/issues/73121#issuecomment-6593839401",
+    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/issue-monster.md?plain=1#L4-L13",
+  ],
   ["Repo Assist", "Real scheduled task pick", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/docs/src/content/docs/gallery/maintaining-repos.md?plain=1#L16-L18"],
   ["Repo Assist", "Real labelling task", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L93-L95"],
   ["Repo Assist", "Real label allowlist", "https://github.com/github/gh-aw/blob/e1ddc83902f5a7356cef18a20aa08f8d196b25a3/.github/aw/maintainer.md?plain=1#L131-L134"],
@@ -1337,11 +1330,7 @@ const EVIDENCE_PERMALINKS: [string, string, string, string?][] = [
   ["Agent memory", "Real cache and repository memory", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/firewall-escape.md?plain=1#L59-L64"],
   ["Memory with a History", "A real ledger table", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L40-L45"],
   ["Durable execution", "A real request-continuation", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/audit-workflows.md?plain=1#L89-L91"],
-  [
-    "Agents Trigger Agents",
-    "A real dispatch to a worker agent",
-    "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50",
-  ],
+  ["Agents Trigger Agents", "A real dispatch to a worker agent", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/code-scanning-dispatcher.md?plain=1#L45-L50"],
   ["Safe outputs expire so human attention does not", "Real outputs that carry their own end", "https://github.com/github/gh-aw/blob/c7f629ec268770fb3509605a9d6c69e393654b1a/.github/workflows/daily-news.md?plain=1#L65-L69"],
   [
     "Agents that debug agents",
@@ -2342,13 +2331,7 @@ test("opens every hard-coded tour from the hash with all its slides found", asyn
   await expect(page.locator(".cr-tourp")).toContainText("Executive briefing");
   await expect(page.locator(".cr-tourp-n")).toHaveText("1/11");
   const dots = page.locator(".cr-dots");
-  for (const heading of [
-    "CI/CD meets Continuous AI",
-    "Build The Factory That Works For You",
-    "Stop manually translating intent into code.",
-    "Go Fan",
-    "Hyperscale Agentics",
-  ]) {
+  for (const heading of ["CI/CD meets Continuous AI", "Build The Factory That Works For You", "Stop manually translating intent into code.", "Go Fan", "Hyperscale Agentics"]) {
     await expect(dots.getByRole("button", { name: at(slideNo(heading)), exact: true })).toBeVisible();
   }
   for (const heading of [

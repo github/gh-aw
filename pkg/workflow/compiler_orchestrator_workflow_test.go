@@ -1443,7 +1443,7 @@ func TestProcessOnSectionAndFilters_BasicFilters(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "test-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile, nil)
 
 	require.NoError(t, err)
 	// Basic validation that processing succeeded
@@ -1469,7 +1469,7 @@ func TestProcessOnSectionAndFilters_DraftFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "draft-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile, nil)
 
 	require.NoError(t, err)
 	// Verify draft filter was processed
@@ -1495,7 +1495,7 @@ func TestProcessOnSectionAndFilters_LabelFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "label-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile, nil)
 
 	require.NoError(t, err)
 	assert.NotNil(t, workflowData)
@@ -1520,7 +1520,7 @@ func TestProcessOnSectionAndFilters_ForkFilter(t *testing.T) {
 	}
 
 	testFile := filepath.Join(tmpDir, "fork-workflow.md")
-	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile)
+	err := compiler.processOnSectionAndFilters(frontmatter, workflowData, testFile, nil)
 
 	require.NoError(t, err)
 	assert.NotNil(t, workflowData)

@@ -39,16 +39,13 @@ func (c *Compiler) buildPreActivationJob(data *WorkflowData, needsPermissionChec
 
 	// Emit a single unified GitHub App token mint step if on.github-app is configured
 	// and any skip-if check is present. Both checks share the same minted token.
-	hasSkipIfCheck := data.SkipIfMatch != nil || data.SkipIfNoMatch != nil
-	if hasSkipIfCheck && data.ActivationGitHubApp != nil {
+	if hasSkipConditionsSearchGate(data) && data.ActivationGitHubApp != nil {
 		steps = append(steps, c.buildPreActivationAppTokenMintStep(data.ActivationGitHubApp)...)
 	}
 
 	// Resolve the token expression to use for skip-if checks (app token > custom token > default).
 	skipIfToken := c.resolvePreActivationSkipIfToken(data)
-	steps = c.buildPreActivationSkipIfQuerySteps(data, steps, skipIfToken)
-	steps = c.buildPreActivationSkipIfCheckFailingStep(data, steps)
-	steps = c.buildPreActivationRolesBotsCmdSteps(data, steps)
+	steps = appendSkipConditionsPreActivationSteps(data, steps, skipIfToken)
 	steps = c.buildPreActivationMemoryRestoreSteps(data, steps)
 	steps, onStepIDs, err := c.injectPreActivationOnSteps(data, steps, customSteps)
 	if err != nil {
@@ -122,13 +119,7 @@ func (c *Compiler) buildPreActivationPermissions(data *WorkflowData, setupAction
 		perms.Set(PermissionPullRequests, PermissionRead)
 	}
 	// Search gates need read access to issues and pull requests in private/internal repositories.
-	if data.SkipIfMatch != nil || data.SkipIfNoMatch != nil {
-		if perms == nil {
-			perms = NewPermissions()
-		}
-		perms.Set(PermissionIssues, PermissionRead)
-		perms.Set(PermissionPullRequests, PermissionRead)
-	}
+	perms = applySkipConditionsPreActivationPermissions(data, perms)
 	// Merge on.permissions into the pre-activation job permissions.
 	// on.permissions lets users declare extra scopes required by their on.steps steps.
 	if data.OnPermissions != nil {
@@ -177,101 +168,6 @@ func (c *Compiler) buildPreActivationCheckSteps(data *WorkflowData, steps []stri
 	steps = append(steps, "        with:\n")
 	steps = append(steps, "          script: |\n")
 	return append(steps, generateGitHubScriptWithRequire("check_stop_time.cjs"))
-}
-
-func (c *Compiler) buildPreActivationSkipIfQuerySteps(data *WorkflowData, steps []string, skipIfToken string) []string {
-	if data.SkipIfMatch != nil {
-		compilerActivationJobsLog.Printf("Adding skip-if-match check step: query=%s, max=%d", data.SkipIfMatch.Query, data.SkipIfMatch.Max)
-		steps = c.appendPreActivationSkipIfMatchStep(data, steps, skipIfToken)
-	}
-	if data.SkipIfNoMatch != nil {
-		compilerActivationJobsLog.Printf("Adding skip-if-no-match check step: query=%s, min=%d", data.SkipIfNoMatch.Query, data.SkipIfNoMatch.Min)
-		steps = c.appendPreActivationSkipIfNoMatchStep(data, steps, skipIfToken)
-	}
-	return steps
-}
-
-func (c *Compiler) appendPreActivationSkipIfMatchStep(data *WorkflowData, steps []string, skipIfToken string) []string {
-	steps = append(steps, "      - name: Check skip-if-match query\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfMatchStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", data.SkipIfMatch.Query))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_MAX_MATCHES: \"%d\"\n", data.SkipIfMatch.Max))
-	if data.SkipIfMatch.Scope != "" {
-		steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_SCOPE: %q\n", data.SkipIfMatch.Scope))
-	}
-	steps = append(steps, "        with:\n")
-	if skipIfToken != "" {
-		steps = append(steps, fmt.Sprintf("          github-token: %s\n", skipIfToken))
-	}
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_if_match.cjs"))
-}
-
-func (c *Compiler) appendPreActivationSkipIfNoMatchStep(data *WorkflowData, steps []string, skipIfToken string) []string {
-	steps = append(steps, "      - name: Check skip-if-no-match query\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfNoMatchStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_QUERY: %q\n", data.SkipIfNoMatch.Query))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_MIN_MATCHES: \"%d\"\n", data.SkipIfNoMatch.Min))
-	if data.SkipIfNoMatch.Scope != "" {
-		steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_SCOPE: %q\n", data.SkipIfNoMatch.Scope))
-	}
-	steps = append(steps, "        with:\n")
-	if skipIfToken != "" {
-		steps = append(steps, fmt.Sprintf("          github-token: %s\n", skipIfToken))
-	}
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_if_no_match.cjs"))
-}
-
-func (c *Compiler) buildPreActivationSkipIfCheckFailingStep(data *WorkflowData, steps []string) []string {
-	if data.SkipIfCheckFailing == nil {
-		return steps
-	}
-
-	compilerActivationJobsLog.Printf("Adding skip-if-check-failing check step: include=%v, exclude=%v", data.SkipIfCheckFailing.Include, data.SkipIfCheckFailing.Exclude)
-	steps = append(steps, "      - name: Check skip-if-check-failing\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipIfCheckFailingStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
-
-	cfg := data.SkipIfCheckFailing
-	if len(cfg.Include) > 0 || len(cfg.Exclude) > 0 || cfg.Branch != "" || cfg.AllowPending {
-		steps = append(steps, "        env:\n")
-		if len(cfg.Include) > 0 {
-			includeJSON, _ := json.Marshal(cfg.Include) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
-			steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_CHECK_INCLUDE: %q\n", string(includeJSON)))
-		}
-		if len(cfg.Exclude) > 0 {
-			excludeJSON, _ := json.Marshal(cfg.Exclude) //nolint:jsonmarshalignoredeerror // marshaling a string slice cannot fail
-			steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_CHECK_EXCLUDE: %q\n", string(excludeJSON)))
-		}
-		if cfg.Branch != "" {
-			steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_BRANCH: %q\n", cfg.Branch))
-		}
-		if cfg.AllowPending {
-			steps = append(steps, "          GH_AW_SKIP_CHECK_ALLOW_PENDING: \"true\"\n")
-		}
-	}
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_if_check_failing.cjs"))
-}
-
-func (c *Compiler) buildPreActivationRolesBotsCmdSteps(data *WorkflowData, steps []string) []string {
-	if len(data.SkipRoles) > 0 {
-		steps = c.appendPreActivationSkipRolesStep(data, steps)
-	}
-	if len(data.SkipBots) > 0 {
-		steps = c.appendPreActivationSkipBotsStep(data, steps)
-	}
-	// Command position step is added in buildPreActivationCheckSteps (before check_membership)
-	// for command workflows so that check_membership can be made conditional on it.
-	return steps
 }
 
 // buildPreActivationMemoryRestoreSteps restores memory stores before on.steps run in pre-activation.
@@ -361,34 +257,6 @@ func generatePreActivationCacheMemoryRestoreSteps(builder *strings.Builder, data
 	generateCacheMemorySteps(builder, preActivationData)
 }
 
-func (c *Compiler) appendPreActivationSkipRolesStep(data *WorkflowData, steps []string) []string {
-	steps = append(steps, "      - name: Check skip-roles\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipRolesStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_ROLES: %q\n", strings.Join(data.SkipRoles, ",")))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          github-token: ${{ secrets.GITHUB_TOKEN }}\n")
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_roles.cjs"))
-}
-
-func (c *Compiler) appendPreActivationSkipBotsStep(data *WorkflowData, steps []string) []string {
-	steps = append(steps, "      - name: Check skip-bots\n")
-	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckSkipBotsStepID))
-	steps = append(steps, fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)))
-	steps = append(steps, "        env:\n")
-	steps = append(steps, fmt.Sprintf("          GH_AW_SKIP_BOTS: %q\n", strings.Join(data.SkipBots, ",")))
-	steps = append(steps, fmt.Sprintf("          GH_AW_WORKFLOW_NAME: %q\n", data.Name))
-	if data.AllowBotAuthoredTriggerComment {
-		steps = append(steps, "          GH_AW_ALLOW_BOT_AUTHORED_TRIGGER_COMMENT: \"true\"\n")
-	}
-	steps = append(steps, "        with:\n")
-	steps = append(steps, "          script: |\n")
-	return append(steps, generateGitHubScriptWithRequire("check_skip_bots.cjs"))
-}
-
 func (c *Compiler) appendPreActivationCommandPositionStep(data *WorkflowData, steps []string) []string {
 	steps = append(steps, "      - name: Check command position\n")
 	steps = append(steps, fmt.Sprintf("        id: %s\n", constants.CheckCommandPositionStepID))
@@ -453,11 +321,7 @@ func buildPreActivationMembershipAndTimeConditions(data *WorkflowData, needsPerm
 }
 
 func buildPreActivationSkipAndCommandConditions(data *WorkflowData) []ConditionNode {
-	conditions := appendPreActivationCondition(nil, data.SkipIfMatch != nil, constants.CheckSkipIfMatchStepID, constants.SkipCheckOkOutput)
-	conditions = appendPreActivationCondition(conditions, data.SkipIfNoMatch != nil, constants.CheckSkipIfNoMatchStepID, constants.SkipNoMatchCheckOkOutput)
-	conditions = appendPreActivationCondition(conditions, data.SkipIfCheckFailing != nil, constants.CheckSkipIfCheckFailingStepID, constants.SkipIfCheckFailingOkOutput)
-	conditions = appendPreActivationCondition(conditions, len(data.SkipRoles) > 0, constants.CheckSkipRolesStepID, constants.SkipRolesOkOutput)
-	conditions = appendPreActivationCondition(conditions, len(data.SkipBots) > 0, constants.CheckSkipBotsStepID, constants.SkipBotsOkOutput)
+	conditions := appendSkipConditionsActivatedConditions(nil, data)
 	return appendPreActivationCondition(conditions, len(data.Command) > 0, constants.CheckCommandPositionStepID, constants.CommandPositionOkOutput)
 }
 
@@ -490,10 +354,10 @@ func buildPreActivationActivatedNode(data *WorkflowData, conditions []ConditionN
 		// The activated output is unconditionally true; the user controls
 		// agent execution through their own if: condition referencing the
 		// on.steps outputs (e.g., needs.pre_activation.outputs.gate_result).
-		if len(data.OnSteps) > 0 || len(data.OnNeeds) > 0 || len(data.SkipAuthorAssociations) > 0 {
+		if len(data.OnSteps) > 0 || len(data.OnNeeds) > 0 || hasSkipAuthorAssociations(data) {
 			compilerActivationJobsLog.Printf(
-				"Pre-activation created with no output checks (on.steps=%d, on.needs=%d, skip-author-associations=%d); activated output is unconditionally true",
-				len(data.OnSteps), len(data.OnNeeds), len(data.SkipAuthorAssociations),
+				"Pre-activation created with no output checks (on.steps=%d, on.needs=%d, skip-author-associations=%v); activated output is unconditionally true",
+				len(data.OnSteps), len(data.OnNeeds), hasSkipAuthorAssociations(data),
 			)
 			return BuildStringLiteral("true"), nil
 		}
@@ -585,10 +449,7 @@ func (c *Compiler) applyPreActivationIfConditionGuards(data *WorkflowData, needs
 	// Add optional skip-author-associations event guards as a job-level if condition.
 	// This compiles to a static expression so skipped runs exit early without pre-activation
 	// script execution cost for matching event/association combinations.
-	if len(data.SkipAuthorAssociations) > 0 {
-		jobIfCondition = combinePreActivationIfCondition(RenderCondition(buildSkipAuthorAssociationsCondition(data.SkipAuthorAssociations)), jobIfCondition)
-	}
-	return jobIfCondition
+	return applySkipConditionsIfGuard(data, jobIfCondition)
 }
 
 func combinePreActivationIfCondition(guard, jobIfCondition string) string {
