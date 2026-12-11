@@ -56,7 +56,7 @@ func (c *Compiler) generateStructuralSnapshotStep(yaml *strings.Builder, data *W
 	filterArgument := ""
 	var filtersJSON []byte
 	if filters := data.lspStructuralDiffFiles; filters != nil && (len(filters.Includes) > 0 || len(filters.Excludes) > 0) {
-		filtersJSON, err = json.Marshal(filters)
+		filtersJSON, err = json.Marshal(LSPStructuralDiffConfig{Includes: filters.Includes, Excludes: filters.Excludes})
 		if err != nil {
 			return fmt.Errorf("encode structural diff file filters: %w", err)
 		}
@@ -111,6 +111,10 @@ func (c *Compiler) structuralSnapshotUploadStep(data *WorkflowData) string {
 	return yaml.String()
 }
 
+func (data *WorkflowData) structuralDiffCrossRunFingerprints() bool {
+	return data.lspStructuralDiffFiles != nil && data.lspStructuralDiffFiles.CrossRunFingerprints
+}
+
 func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 	if !data.LSPStructuralDiffs {
 		return nil
@@ -143,6 +147,10 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		StepName:     "Download structural diff snapshots",
 		IfCondition:  "needs.agent.outputs.structural_snapshots == 'true'",
 	}, c.getActionPin)...)
+	crossRunFlag := ""
+	if data.structuralDiffCrossRunFingerprints() {
+		crossRunFlag = " --cross-run-fingerprints"
+	}
 	steps = append(steps,
 		"      - name: Analyze structural changes offline\n",
 		"        timeout-minutes: 3\n",
@@ -158,7 +166,7 @@ func (c *Compiler) addStructuralDiffJob(data *WorkflowData) error {
 		"          fi\n",
 		"          env -i PATH=/usr/bin:/bin RUNNER_TEMP=\"$RUNNER_TEMP\" GH_AW_LSP_LANGUAGES=\"$GH_AW_LSP_LANGUAGES\" \\\n",
 		"            GH_AW_LSP_IMAGE=\"$GH_AW_LSP_IMAGE\" GH_AW_LSP_GO_ROOT=\"$go_root\" \\\n",
-		"            \"$(command -v node)\" \""+SetupActionDestinationShell+"/lsp_structural_analysis.cjs\"\n",
+		"            \"$(command -v node)\" \""+SetupActionDestinationShell+"/lsp_structural_analysis.cjs\""+crossRunFlag+"\n",
 		"      - name: Upload structural diff evidence\n",
 		"        id: upload_structural_evidence\n",
 		"        uses: "+c.getActionPin("actions/upload-artifact")+"\n",

@@ -5491,7 +5491,7 @@
             },
             "structural-diff": {
               "type": "object",
-              "description": "Enable structural diffs with optional checkout-relative path filters",
+              "description": "Enable structural diffs with optional checkout-relative path filters and cross-run fingerprints",
               "properties": {
                 "includes": {
                   "type": "array",
@@ -5502,6 +5502,11 @@
                   "type": "array",
                   "description": "Skip matching files even when included.",
                   "items": { "type": "string", "minLength": 1 }
+                },
+                "cross-run-fingerprints": {
+                  "type": "boolean",
+                  "description": "Publish unkeyed structural edit fingerprints that can be correlated across runs and repositories.",
+                  "default": false
                 }
               },
               "additionalProperties": false
