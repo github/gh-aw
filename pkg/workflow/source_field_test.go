@@ -177,14 +177,13 @@ This is a test workflow to verify source field rendering.
 	}
 }
 
-// TestSourceFieldExtraction tests that the extractSource method works correctly
+// TestSourceFieldExtraction tests that ParseFrontmatterConfig decodes and trims the source field
 func TestSourceFieldExtraction(t *testing.T) {
-	compiler := NewCompiler()
-
 	tests := []struct {
 		name        string
 		frontmatter map[string]any
 		expected    string
+		wantErr     bool
 	}{
 		{
 			name: "source_field_present",
@@ -210,15 +209,24 @@ func TestSourceFieldExtraction(t *testing.T) {
 			frontmatter: map[string]any{
 				"source": 123,
 			},
-			expected: "",
+			wantErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.extractSource(tt.frontmatter)
-			if result != tt.expected {
-				t.Errorf("extractSource() = %v, want %v", result, tt.expected)
+			config, err := ParseFrontmatterConfig(tt.frontmatter)
+			if tt.wantErr {
+				if err == nil {
+					t.Errorf("ParseFrontmatterConfig() expected error, got nil")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseFrontmatterConfig() unexpected error: %v", err)
+			}
+			if config.Source != tt.expected {
+				t.Errorf("ParseFrontmatterConfig().Source = %v, want %v", config.Source, tt.expected)
 			}
 		})
 	}

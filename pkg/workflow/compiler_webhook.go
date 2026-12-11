@@ -50,9 +50,7 @@ func (c *Compiler) processWebhookTriggers(frontmatter map[string]any, data *Work
 	on["repository_dispatch"] = map[string]any{"types": []string{WebhookDispatchEventType(data.WorkflowID)}}
 	frontmatter["on"] = on
 	data.On = c.extractTopLevelYAMLSection(frontmatter, "on")
-	if data.ParsedFrontmatter != nil {
-		data.ParsedFrontmatter.On = on
-	}
+	data.ParsedFrontmatter.On = on
 	return frontmatter, nil
 }
 

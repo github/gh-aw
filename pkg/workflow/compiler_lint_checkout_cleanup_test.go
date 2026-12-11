@@ -87,7 +87,7 @@ func TestCompilerLintVerifiedCheckoutCleanup(t *testing.T) {
 			for _, diagnostic := range diagnostics {
 				require.Equal(t, workflowlint.Warning, diagnostic.Severity)
 			}
-			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{}, source, "cleanup.md"))
+			require.NoError(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, source, "cleanup.md"))
 			require.Equal(t, tc.warnings-tc.exemptions, compiler.GetWarningCount())
 		})
 	}
@@ -188,5 +188,5 @@ func TestCompilerLintCheckoutCleanupProvenanceErrors(t *testing.T) {
 	t.Parallel()
 	compiler := NewCompiler(WithLint(true))
 	compiler.agentCheckoutLintBlocks = []string{"["}
-	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{}, "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "cleanup.md"), "parse compiler-owned agent checkout steps")
+	require.ErrorContains(t, compiler.lintCompiledWorkflow(&WorkflowData{ParsedFrontmatter: &FrontmatterConfig{}}, "jobs:\n  agent:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo safe\n", "cleanup.md"), "parse compiler-owned agent checkout steps")
 }

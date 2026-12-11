@@ -152,12 +152,9 @@ func TestCopilotEngineExecutionStepsWithCopilotSDKCloudHypervisorBindHost(t *tes
 
 func TestCopilotEngineExecutionStepsWithCopilotSDKTimeoutExpression(t *testing.T) {
 	engine := NewCopilotEngine()
-	timeoutExpr := TemplatableInt32("${{ inputs.timeout }}")
 	workflowData := &WorkflowData{
-		Name: "test-workflow",
-		ParsedFrontmatter: &FrontmatterConfig{
-			TimeoutMinutes: &timeoutExpr,
-		},
+		Name:           "test-workflow",
+		TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}",
 		EngineConfig: &EngineConfig{
 			CopilotSDK: true,
 		},

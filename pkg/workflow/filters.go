@@ -11,30 +11,22 @@ import (
 
 var filtersLog = logger.New("workflow:filters")
 
-// lookupOnSection returns the "on" section, preferring the cached ParsedFrontmatter.On
-// value when data is non-nil and falling back to the raw frontmatter map otherwise.
+// lookupOnSection returns the parsed "on" section from data.ParsedFrontmatter when data
+// is non-nil, or reads frontmatter["on"] when a variadic caller omits WorkflowData.
 func lookupOnSection(data *WorkflowData, frontmatter map[string]any) (any, bool) {
-	if data != nil && data.ParsedFrontmatter != nil && data.ParsedFrontmatter.On != nil {
-		return data.ParsedFrontmatter.On, true
+	if data != nil {
+		return data.ParsedFrontmatter.On, data.ParsedFrontmatter.On != nil
 	}
 	onValue, exists := frontmatter["on"]
 	return onValue, exists
 }
 
 // applyPullRequestDraftFilter applies draft filter conditions for pull_request triggers
-func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, frontmatter map[string]any) {
+func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData) {
 	filtersLog.Print("Applying pull request draft filter")
 
-	onValue, hasOn := lookupOnSection(data, frontmatter)
-
-	// Check if there's an "on" section in the frontmatter
-	if !hasOn {
-		return
-	}
-
-	// Check if "on" is an object (not a string)
-	onMap, isOnMap := onValue.(map[string]any)
-	if !isOnMap {
+	onMap := data.ParsedFrontmatter.On
+	if onMap == nil {
 		return
 	}
 
@@ -108,22 +100,11 @@ func (c *Compiler) applyPullRequestDraftFilter(data *WorkflowData, frontmatter m
 // applyPullRequestForkFilter applies fork filter conditions for pull_request and pull_request_target triggers.
 // Supports repository patterns or an explicit author-association list.
 // Without an explicit forks field, configured PR events default to same-repo PRs.
-func (c *Compiler) applyPullRequestForkFilter(data *WorkflowData, frontmatter map[string]any) {
+func (c *Compiler) applyPullRequestForkFilter(data *WorkflowData) {
 	filtersLog.Print("Applying pull request fork filter")
 
-	onValue, hasOn := lookupOnSection(data, frontmatter)
-
-	// Check if there's an "on" section in the frontmatter
-	if !hasOn {
-		return
-	}
-
-	// Check if "on" is an object (not a string)
-	onMap, isOnMap := onValue.(map[string]any)
-	if !isOnMap {
-		if frontmatterHasTrigger(onValue, "pull_request_target") {
-			c.applyPullRequestEventForkFilter(data, "pull_request_target", nil)
-		}
+	onMap := data.ParsedFrontmatter.On
+	if onMap == nil {
 		return
 	}
 
@@ -343,19 +324,11 @@ func extractStackMaxStackFromMap(onMap map[string]any) (int, bool) {
 
 // applyLabelFilter applies label name filter conditions for labeled/unlabeled triggers
 // Supports "names: []string" to filter which label changes trigger the workflow
-func (c *Compiler) applyLabelFilter(data *WorkflowData, frontmatter map[string]any) {
+func (c *Compiler) applyLabelFilter(data *WorkflowData) {
 	filtersLog.Print("Applying label filter")
 
-	onValue, hasOn := lookupOnSection(data, frontmatter)
-
-	// Check if there's an "on" section in the frontmatter
-	if !hasOn {
-		return
-	}
-
-	// Check if "on" is an object (not a string)
-	onMap, isOnMap := onValue.(map[string]any)
-	if !isOnMap {
+	onMap := data.ParsedFrontmatter.On
+	if onMap == nil {
 		return
 	}
 

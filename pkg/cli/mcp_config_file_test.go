@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/require"
 )
 
 func TestEnsureMCPConfig(t *testing.T) {
@@ -42,7 +44,7 @@ func TestEnsureMCPConfig(t *testing.T) {
 				if !reflect.DeepEqual(server.Args, expectedArgs) {
 					t.Errorf("Expected args %v, got %v", expectedArgs, server.Args)
 				}
-				expectedTools := []string{"compile", "audit", "logs", "inspect", "status", "audit-diff", "work-queue", "health"}
+				expectedTools := []string{"compile", "audit", "logs", "mcp-inspect", "status", "audit-diff", "work-queue", "health", "checks"}
 				if len(server.Tools) != len(expectedTools) {
 					t.Errorf("Expected %d tools, got %d (%v)", len(expectedTools), len(server.Tools), server.Tools)
 				} else {
@@ -51,6 +53,23 @@ func TestEnsureMCPConfig(t *testing.T) {
 							t.Errorf("Expected tools %v, got %v", expectedTools, server.Tools)
 							break
 						}
+					}
+					session := connectInMemory(t, createMCPServer("", "", false, false, "", nil))
+					result, err := session.ListTools(t.Context(), &mcp.ListToolsParams{})
+					require.NoError(t, err)
+					registered := make(map[string]bool)
+					for _, tool := range result.Tools {
+						registered[tool.Name] = true
+					}
+					for _, tool := range server.Tools {
+						require.True(t, registered[tool], "configured tool %q must be registered", tool)
+					}
+					for _, tool := range []string{"add", "update", "fix"} {
+						require.NotContains(t, server.Tools, tool)
+						delete(registered, tool)
+					}
+					for tool := range registered {
+						require.Contains(t, server.Tools, tool, "review newly registered tool %q for the Copilot allowlist", tool)
 					}
 				}
 			},
@@ -91,7 +110,7 @@ func TestEnsureMCPConfig(t *testing.T) {
 						Type:    "local",
 						Command: "gh",
 						Args:    []string{"aw", "mcp-server", "--allow-write-tools"},
-						Tools:   []string{"compile", "audit", "logs", "inspect", "status", "audit-diff", "work-queue", "health"},
+						Tools:   []string{"compile", "audit", "logs", "mcp-inspect", "status", "audit-diff", "work-queue", "health", "checks"},
 					},
 				},
 			},
@@ -128,7 +147,7 @@ func TestEnsureMCPConfig(t *testing.T) {
 				if !reflect.DeepEqual(server.Args, expectedArgs) {
 					t.Errorf("Expected args %v, got %v", expectedArgs, server.Args)
 				}
-				expectedTools := []string{"compile", "audit", "logs", "inspect", "status", "audit-diff", "work-queue", "health"}
+				expectedTools := []string{"compile", "audit", "logs", "mcp-inspect", "status", "audit-diff", "work-queue", "health", "checks"}
 				if len(server.Tools) != len(expectedTools) {
 					t.Errorf("Expected tools %v, got %v", expectedTools, server.Tools)
 				}
@@ -160,8 +179,8 @@ func TestEnsureMCPConfig(t *testing.T) {
 				if server.Type != "local" {
 					t.Errorf("Expected type 'local', got %q", server.Type)
 				}
-				if len(server.Tools) != 8 {
-					t.Errorf("Expected 8 tools, got %d", len(server.Tools))
+				if len(server.Tools) != 9 {
+					t.Errorf("Expected 9 tools, got %d", len(server.Tools))
 				}
 			},
 		},

@@ -46,7 +46,7 @@ func ensureMCPConfig(verbose bool) error {
 		Type:    "local",
 		Command: "gh",
 		Args:    []string{"aw", "mcp-server", "--allow-write-tools"},
-		Tools:   []string{"compile", "audit", "logs", "inspect", "status", "audit-diff", "work-queue", "health"},
+		Tools:   []string{"compile", "audit", "logs", "mcp-inspect", "status", "audit-diff", "work-queue", "health", "checks"},
 	}
 
 	// Check if file already exists
