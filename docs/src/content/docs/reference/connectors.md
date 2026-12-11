@@ -1352,7 +1352,10 @@ Report staged, not delivered.
 | `azure-databricks-run-job` | `POST /api/2.1/jobs/run-now` with `job_id` and job parameter `reason` | Exact `jobs` grant, `max` budget, never retried; projects `run-id` only. |
 
 SQL text is agent-chosen. Restrict what the reader can see with Unity Catalog grants
-on its service principal rather than in the declaration. The target job must declare a
+on its service principal rather than in the declaration. Databricks returns failed
+statements, including rejected writes and syntax errors, as normal MCP results with
+`isError: false`; the failure is in `status.state: FAILED` and `status.error`. Prompts
+should check `status.state`, and session audits count these calls as successful. The target job must declare a
 `reason` parameter and runs as its owner or run-as identity, not as the writer. The
 `reason` value carries the generated footer and provenance line (about 500 characters)
 inside its 2,000-character limit, so job code should not parse it as agent text only. The

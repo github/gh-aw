@@ -180,7 +180,9 @@ import-schema:
     Select tools.azure-databricks with sql: [execute_sql_read_only] and, for
     long statements, poll_sql_result. execute_sql_read_only accepts one SQL
     string of at most 4000 code points; Databricks rejects writes on this method
-    server side. The query text is agent chosen: restrict what it can read with
+    server side. A failed statement, including a rejected write, is returned
+    as a normal MCP result with isError false; check status.state for FAILED
+    and status.error in the payload. The query text is agent chosen: restrict what it can read with
     Unity Catalog grants on the reader service principal, not with this
     declaration. The write-capable native execute_sql method is not declared.
     Select genie: [query_space_ID] and poll_response_ID for natural-language
