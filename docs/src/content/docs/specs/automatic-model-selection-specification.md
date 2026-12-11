@@ -8,9 +8,9 @@ sidebar:
 
 # Automatic Model Selection Specification
 
-**Version**: 1.9.0\
+**Version**: 1.10.0\
 **Status**: Draft\
-**Publication Date**: 2026-12-10\
+**Publication Date**: 2026-12-11\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [automatic-model-selection-specification](/gh-aw/specs/automatic-model-selection-specification/)\
 **Latest Published Version**: This document

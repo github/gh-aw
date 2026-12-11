@@ -8,9 +8,9 @@ sidebar:
 
 # Model Alias Format Specification
 
-**Version**: 1.17.0\
+**Version**: 1.18.0\
 **Status**: Draft\
-**Publication Date**: 2026-11-30\
+**Publication Date**: 2026-12-11\
 **Editor**: GitHub Agentic Workflows Team\
 **This Version**: [model-alias-specification](/gh-aw/specs/model-alias-specification/)\
 **Latest Published Version**: This document
@@ -1071,6 +1071,10 @@ Model parameters are compile-time configuration values and are not derived from 
 ---
 
 ## Change Log
+
+### Version 1.18.0 (Draft)
+
+- **Added**: §9.4 documents acceptance of explicit `router`, `router/economy`, `router/balanced`, and `router/robust` values in inline sub-agent frontmatter on eligible built-in engines with AWF and `apiProxy` v0.29.25+, including router-backed `POST /select-model` resolution and rejection of unsupported router values or parameters.
 
 ### Version 1.17.0 (Draft)
 
