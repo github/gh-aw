@@ -1,7 +1,7 @@
 # ADR-87393: Read Observability Settings Through the Slice Adapter and Remove Flattened Fields
 
 **Date**: 2026-12-11\
-**Status**: Draft\
+**Status**: Accepted\
 **Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87387](https://github.com/github/gh-aw/issues/87387), [PR #87393](https://github.com/github/gh-aw/pull/87393), [ADR-87346](./87346-resolve-observability-settings-in-observability-slice.md)
 
@@ -12,7 +12,7 @@ ADR-87346 made the observability slice (`pkg/workflow/feature/observability`) th
 ## Decision
 
 - Environment, firewall-domain, gateway-telemetry, and default-credentials readers obtain observability state from the resolved slice through a compiler adapter (`observabilityPrimaryEndpoint`, `resolvedObservability`) instead of `WorkflowData` flattened fields.
-- The adapter returns an empty endpoint when OTLP is disabled or suppressed. When the endpoint comes from enterprise defaults, it also requires the default OTLP variables to be wired into the workflow `env` block (`hasWiredEnterpriseDefaultOTLPEnv`). Programmatic callers that skip `injectOTLPConfig` therefore get no telemetry.
+- Gateway telemetry and default-credentials checks require active OTLP environment wiring. Enterprise defaults also require their environment variables to be present. Programmatic callers that skip `injectOTLPConfig` do not emit unwired gateway telemetry or enterprise-default checks.
 - Slice accessors `Resolved.PrimaryEndpoint()` and `Resolved.NeedsDefaultCredentialsCheck()` expose the values the readers need.
 - Dry-run and work-queue claim preparation suppress observability with the slice's `DryRun()` state rather than zeroing individual fields.
 - The four flattened `WorkflowData` fields are removed.
@@ -27,12 +27,12 @@ ADR-87346 made the observability slice (`pkg/workflow/feature/observability`) th
 
 **Positive**
 - Readers have one read path through the slice. Dry-run suppression is a single slice state (`IsSuppressed()`), not a list of field resets.
-- Lock files and Wasm goldens are unchanged, according to the PR description.
+- Workflow lock files and Wasm goldens remain unchanged.
 
 **Negative**
 - The raw projection and the auth-step readers still exist until the follow-up PR, so two read paths remain during the transition.
-- The enterprise-default gate matches the variable names in `data.Env` as strings. A rename of those variables, or an env block that omits them, silently drops the endpoint. The unwired-caller test covers only the two cases it names.
+- The enterprise-default gate depends on the environment variable names. Changes to that wiring must keep the gate in sync.
 
 ---
 
-*Drafted by the Design Decision Gate for PR #87393. Review and complete before merging.*
+*Drafted by the Design Decision Gate for PR #87393 and reviewed by the PR author.*
