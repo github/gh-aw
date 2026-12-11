@@ -15,11 +15,20 @@ elif [ "$#" -ne 0 ]; then
 fi
 
 PARALLEL_DIR=$(mktemp -d)
+job_log_seq=0
 job_pids=()
 job_labels=()
 job_logs=()
+go_lint_pid=""
+go_lint_label=""
+go_lint_log=""
 
 cleanup() {
+    if [ -n "$go_lint_pid" ]; then
+        pkill -P "$go_lint_pid" 2>/dev/null || true
+        kill "$go_lint_pid" 2>/dev/null || true
+        wait "$go_lint_pid" 2>/dev/null || true
+    fi
     rm -rf "$PARALLEL_DIR"
 }
 trap cleanup EXIT
@@ -27,8 +36,8 @@ trap cleanup EXIT
 start_job() {
     local label="$1"
     shift
-    local index="${#job_pids[@]}"
-    local log_file="$PARALLEL_DIR/job-$index.log"
+    job_log_seq=$((job_log_seq + 1))
+    local log_file="$PARALLEL_DIR/job-$job_log_seq.log"
 
     echo "Starting $label..."
     (
@@ -332,6 +341,17 @@ compile_go_packages() {
 if [ "${#go_packages[@]}" -gt 0 ]; then
     if [ "$WITH_TESTS" -eq 1 ]; then
         start_job "Go lint (${#go_packages[@]} package(s))" lint_go_packages
+        if [ "$workflow_drift_required" -eq 1 ]; then
+            # Keep Go lint running across the first wait_for_jobs barrier so
+            # check-workflow-drift can overlap with it once tests stop reading
+            # .github/workflows/*.lock.yml.
+            go_lint_pid="${job_pids[0]}"
+            go_lint_label="${job_labels[0]}"
+            go_lint_log="${job_logs[0]}"
+            job_pids=()
+            job_labels=()
+            job_logs=()
+        fi
         start_job "custom Go linters (${#go_packages[@]} package(s))" lint_custom_go_packages
     else
         start_job "Go compile/vet (${#go_packages[@]} package(s), no test bodies)" compile_go_packages
@@ -367,7 +387,14 @@ fi
 wait_for_jobs
 
 if [ "$workflow_drift_required" -eq 1 ] && [ "$WITH_TESTS" -eq 1 ]; then
-    make --no-print-directory check-workflow-drift
+    if [ -n "$go_lint_pid" ]; then
+        job_pids+=("$go_lint_pid")
+        job_labels+=("$go_lint_label")
+        job_logs+=("$go_lint_log")
+        go_lint_pid=""
+    fi
+    start_job "workflow drift check" make --no-print-directory check-workflow-drift
+    wait_for_jobs
 elif [ "$workflow_drift_required" -eq 1 ]; then
     echo "Deferring full workflow recompilation to make agent-report-progress."
 else

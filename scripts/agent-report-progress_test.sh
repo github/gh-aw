@@ -70,6 +70,16 @@ if [ -n "${FAIL_TARGET:-}" ] && [[ "$*" = *"$FAIL_TARGET"* ]]; then
     echo "fixture failure: $FAIL_TARGET" >&2
     exit 1
 fi
+if [ -n "${SYNC_TEST_UNIT_DONE:-}" ] && [[ "$*" = *test-unit* ]]; then
+    touch "$SYNC_TEST_UNIT_DONE"
+fi
+if [ -n "${SYNC_DRIFT_STARTED:-}" ] && [[ "$*" = *check-workflow-drift* ]]; then
+    if [ -n "${SYNC_TEST_UNIT_DONE:-}" ] && [ ! -f "$SYNC_TEST_UNIT_DONE" ]; then
+        echo "check-workflow-drift started before test-unit finished" >&2
+        exit 1
+    fi
+    touch "$SYNC_DRIFT_STARTED"
+fi
 SH
 cat > "$TMP_ROOT/bin/go" <<'SH'
 #!/bin/bash
@@ -111,6 +121,18 @@ cat > "$TMP_ROOT/bin/golangci-lint" <<'SH'
 #!/bin/bash
 set -euo pipefail
 printf 'lint:<%s>\n' "$@" >> "$CALL_LOG"
+if [ -n "${SYNC_WAIT_FOR_DRIFT:-}" ]; then
+    for _ in $(seq 1 50); do
+        if [ -f "$SYNC_WAIT_FOR_DRIFT" ]; then
+            break
+        fi
+        sleep 0.1
+    done
+    if [ ! -f "$SYNC_WAIT_FOR_DRIFT" ]; then
+        echo "check-workflow-drift did not overlap with golangci-lint" >&2
+        exit 1
+    fi
+fi
 if [ -n "${LINT_DIAGNOSTICS_FILE:-}" ]; then
     cat "$LINT_DIAGNOSTICS_FILE"
     exit "${LINT_STATUS:-1}"
@@ -415,3 +437,27 @@ if grep -q '^gotest:' "$CALL_LOG"; then
 fi
 unset GO_LIST_STDOUT_FILE
 echo "PASS: successful impacted Go test discovery without tests still succeeds"
+
+printf '%s\n' "pkg/another/example.go" > "$CHANGED_LIST_FILE"
+test_unit_done_marker="$TMP_ROOT/test-unit-done"
+drift_started_marker="$TMP_ROOT/drift-started"
+rm -f "$test_unit_done_marker" "$drift_started_marker"
+SYNC_TEST_UNIT_DONE="$test_unit_done_marker" \
+    SYNC_DRIFT_STARTED="$drift_started_marker" \
+    SYNC_WAIT_FOR_DRIFT="$drift_started_marker" \
+    run_gate --with-tests
+grep -Fq "✓ Go lint (1 package(s))" "$OUTPUT"
+grep -Fq "✓ workflow drift check" "$OUTPUT"
+echo "PASS: check-workflow-drift runs after impacted tests and overlaps with Go lint"
+
+export FAIL_TARGET=test-unit
+if run_gate --with-tests; then
+    echo "Final gate ignored test-unit failure before workflow drift" >&2
+    exit 1
+fi
+unset FAIL_TARGET
+if grep -Fxq "make:<check-workflow-drift>" "$CALL_LOG"; then
+    echo "Final gate started check-workflow-drift after test-unit failed" >&2
+    exit 1
+fi
+echo "PASS: check-workflow-drift is skipped when fast tests fail"
