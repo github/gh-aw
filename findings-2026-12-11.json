@@ -1,0 +1,31 @@
+{
+  "date": "2026-12-11",
+  "files_analyzed": {
+    "documentation": [
+      "docs/src/content/docs/reference/azure-openai-byok.md",
+      "docs/src/content/docs/blog/2026-08-26-agent-of-the-day.md"
+    ],
+    "cli": [],
+    "messages": [".github/workflows/smoke-kiro.md", ".github/workflows/architecture-guardian.md"],
+    "validation": ["pkg/workflow/safe_outputs_secret_validation_test.go (unit test, no user-facing error strings; not rated)"]
+  },
+  "overall_quality": "needs-work",
+  "quality_highlights": [
+    "azure-openai-byok.md: task-oriented headings, complete YAML for both auth modes, IMPORTANT callout on credential placement, symptom-led troubleshooting",
+    "architecture-guardian.md issue template: severity counts, per-finding fix hints, checklist",
+    "smoke-kiro.md messages: consistent single-emoji voice"
+  ],
+  "single_file_improvements": [
+    {
+      "file": "docs/src/content/docs/reference/azure-openai-byok.md",
+      "priority": "high",
+      "issue": "Lines 155-162 claim all edits need a recompile (contradicts faq.md and compilation-process.md) and use --watch"
+    },
+    {
+      "file": ".github/workflows/architecture-guardian.md",
+      "priority": "high",
+      "issue": "run-failure line 45 repeats and contradicts {status}; line 209 cites skip-if-match"
+    }
+  ],
+  "caveats": "The sampled validation file was a unit test, so no validation error messages were evaluated. No CLI command was reviewed in depth. The create_issue call succeeded on the second attempt (first attempt was denied, apparently due to unescaped apostrophes in the payload; this is unconfirmed)."
+}

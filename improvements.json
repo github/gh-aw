@@ -1,6 +1,24 @@
 {
-  "last_updated": "2026-12-10",
+  "last_updated": "2026-12-11",
   "pending_tasks": [
+    {
+      "file": "docs/src/content/docs/reference/azure-openai-byok.md",
+      "created": "2026-12-11",
+      "status": "pending",
+      "issue": "Task 1 in the 2026-12-11 report. Lines 155-162 say all workflow edits require a recompile, contradicting faq.md:167-169 and compilation-process.md:354 (only frontmatter does); example uses --watch, a continuous mode. AWF unexpanded at line 53. Lines 76-79 and 113-116 repeat the responses paragraph. Docs-only change"
+    },
+    {
+      "file": ".github/workflows/architecture-guardian.md",
+      "created": "2026-12-11",
+      "status": "pending",
+      "issue": "Task 2 in the 2026-12-11 report. run-failure (line 45) says 'scan failed' then {status} then 'did not complete'; contradicts on cancelled or timed-out runs. Line 209 cites skip-if-match but frontmatter uses shared/skip-if-issue-open.md and skip-if-decision. Recompile after editing (derived lock)"
+    },
+    {
+      "file": "docs/src/content/docs/blog/2026-08-26-agent-of-the-day.md",
+      "created": "2026-12-11",
+      "status": "pending",
+      "issue": "Not tasked. Two consecutive H2s restate the title (sampled lines 180, 184). Says graders has its own operational-value subcommand, but graders_command.go registers only run <workflow-id> <grader-id> [run-id]. Dated post; confirm wording as of 2026-08-26 before editing"
+    },
     {
       "file": "docs/src/content/docs/reference/engines/codex.md",
       "created": "2026-12-10",
