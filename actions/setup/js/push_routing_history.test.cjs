@@ -1051,7 +1051,7 @@ describe("push_routing_history saves", () => {
   });
 
   it.each([
-    ["an explicit v2 reset", { reconciled_through: 100, unresolved_runs: [] }],
+    ["a reset with explicit coverage", { reconciled_through: 100, unresolved_runs: [] }],
     ["resetting an empty v3 branch", {}],
   ])("charges a missing save after %s before any v3 run has set the generation", async (_reset, coverage) => {
     const remote = bareRemote();
@@ -1145,7 +1145,6 @@ describe("push_routing_history saves", () => {
         last_run: 101,
         reconciled_through: 101,
         unresolved_runs: [100],
-        unresolved_run_ids: { "100": "9100" },
         unexplained: 0,
       },
       []
@@ -1169,7 +1168,6 @@ describe("push_routing_history saves", () => {
     ]);
     const finalState = remoteState(remote);
     expect(finalState).toMatchObject({ unexplained: 1, reconciled_through: 102, unresolved_runs: [] });
-    expect(finalState).not.toHaveProperty("unresolved_run_ids");
   });
 
   it("never skips unverified evicted runs when upgrading a legacy state lacking reconciled_through", async () => {
@@ -1374,7 +1372,7 @@ describe("push_routing_history saves", () => {
     ]);
   });
 
-  it("keeps aged-out unresolved_runs unresolved with 0 getWorkflowRun calls and strips legacy ID/cursor/first_write fields", async () => {
+  it("keeps aged-out unresolved_runs unresolved with 0 getWorkflowRun calls", async () => {
     const remote = bareRemote();
     seedHistory(
       remote,
@@ -1382,11 +1380,8 @@ describe("push_routing_history saves", () => {
         ...emptyState("triage"),
         generation: { hash: GENERATION, since_run: 1 },
         last_run: 900,
-        first_write_run: 12,
         reconciled_through: 900,
         unresolved_runs: [2],
-        unresolved_run_ids: { "2": "9002" },
-        unresolved_lookup_cursor: 2,
         unexplained: 0,
       },
       []
@@ -1401,9 +1396,6 @@ describe("push_routing_history saves", () => {
     expect(github.calls.jobs).toEqual([]);
     const finalState = remoteState(remote);
     expect(finalState).toMatchObject({ reconciled_through: 901, unresolved_runs: [2], unexplained: 0 });
-    expect(finalState).not.toHaveProperty("first_write_run");
-    expect(finalState).not.toHaveProperty("unresolved_run_ids");
-    expect(finalState).not.toHaveProperty("unresolved_lookup_cursor");
   });
 
   it("charges a retained pre-edit failed save uniformly as unsaved with zero definition lookups", async () => {
@@ -2671,7 +2663,7 @@ describe("routing history writer parity between full agent artifact and fallback
     }
   });
 
-  it("fails closed on an un-upgraded v2 branch on initial read without mutating the branch", async () => {
+  it("rejects v2 history on initial read without mutating the branch", async () => {
     const remote = bareRemote();
     const v2State = { v: 2, workflow: "triage", scopes: {} };
     const oldV2Run = {
@@ -2692,14 +2684,38 @@ describe("routing history writer parity between full agent artifact and fallback
     seedHistory(remote, v2State, [oldV2Run]);
     const headBefore = remoteHead(remote);
     const push = vi.fn();
-    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(/unsupported routing history version 2 \(expected v3\) for triage; run gh aw routing reset triage or update gh aw/);
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(
+      /unsupported routing history version 2 \(expected v3\) for triage; inspect the routing history branch or update gh aw/
+    );
     expect(push).not.toHaveBeenCalled();
     expect(remoteHead(remote)).toBe(headBefore);
     expect(remoteState(remote)).toEqual(v2State);
     expect(remoteRuns(remote)).toEqual([oldV2Run]);
   });
 
-  it("fails closed on an un-upgraded v2 branch during push-conflict retry without overwriting it", async () => {
+  it("fails closed on a persisted state carrying retired unexplained_window.unverified without mutating the branch", async () => {
+    const remote = bareRemote();
+    const retiredState = {
+      ...emptyState("triage"),
+      generation: { hash: GENERATION, since_run: 1 },
+      last_run: 100,
+      reconciled_through: 100,
+      unresolved_runs: [],
+      unexplained: 2,
+      unexplained_window: { runs: [98, 99, 100], charged: [99], unverified: [97] },
+    };
+    seedHistory(remote, retiredState, []);
+    const headBefore = remoteHead(remote);
+    const push = vi.fn();
+    await expect(save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push })).rejects.toThrow(
+      /retired unexplained_window\.unverified; invalid v3 state\.json for triage; inspect the routing history branch or restore a known-good state$/
+    );
+    expect(push).not.toHaveBeenCalled();
+    expect(remoteHead(remote)).toBe(headBefore);
+    expect(remoteState(remote)).toEqual(retiredState);
+  });
+
+  it("rejects v2 history during push-conflict retry without overwriting it", async () => {
     const remote = bareRemote();
     const v2State = { v: 2, workflow: "triage", scopes: {} };
     const oldV2Run = {
@@ -2734,7 +2750,8 @@ describe("routing history writer parity between full agent artifact and fallback
     global.core.setFailed.mockClear();
     await save(remote, 101, "success", { github: fakeGitHub(remote), exploreAllowed: false, push: conflictPush });
     expect(conflictPush).toHaveBeenCalledTimes(1);
-    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; run gh aw routing reset triage or update gh aw"));
+    expect(global.core.setFailed).toHaveBeenCalledWith(expect.stringContaining("unsupported routing history version 2 (expected v3) for triage; inspect the routing history branch or update gh aw"));
+    expect(global.core.setFailed.mock.calls[0][0]).not.toContain("gh aw routing reset");
     expect(remoteHead(remote)).toBe(v2Head);
     expect(remoteState(remote)).toEqual(v2State);
     expect(remoteRuns(remote)).toEqual([oldV2Run]);

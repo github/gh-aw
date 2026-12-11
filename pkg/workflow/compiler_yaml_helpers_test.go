@@ -251,6 +251,9 @@ func TestGenerateWorkflowHeader(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
 			var yaml strings.Builder
+			if tt.data.ParsedFrontmatter == nil {
+				tt.data.ParsedFrontmatter = &FrontmatterConfig{}
+			}
 
 			if err := compiler.generateWorkflowHeader(&yaml, tt.data, "", "", nil, nil, nil); err != nil {
 				t.Fatalf("generateWorkflowHeader() error = %v", err)
@@ -277,6 +280,7 @@ func TestGenerateWorkflowHeaderIncludesMCPManifest(t *testing.T) {
 	var yaml strings.Builder
 
 	data := &WorkflowData{
+		ParsedFrontmatter: &FrontmatterConfig{},
 		Tools: map[string]any{
 			"github": map[string]any{
 				"allowed": []any{"list_issues"},
@@ -430,6 +434,9 @@ func TestGenerateYAMLRefactored(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			compiler := NewCompiler()
+			if tt.data.ParsedFrontmatter == nil {
+				tt.data.ParsedFrontmatter = &FrontmatterConfig{}
+			}
 
 			result, _, _, err := compiler.generateYAML(tt.data, "test.md")
 

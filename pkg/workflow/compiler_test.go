@@ -282,10 +282,11 @@ func TestCompileWorkflowData_Success(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "compiler-data-test")
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test\n\nTest content",
-		AI:              "copilot",
+		Name:              "Test Workflow",
+		Command:           []string{"echo", "test"},
+		MarkdownContent:   "# Test\n\nTest content",
+		AI:                "copilot",
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 
 	markdownPath := filepath.Join(tmpDir, "test.md")
@@ -317,6 +318,7 @@ func TestCompileWorkflowData_RejectsDisabledSandboxInStrictMode(t *testing.T) {
 
 	compiler := NewCompiler(WithNoEmit(true))
 	workflowData := &WorkflowData{
+		ParsedFrontmatter: &FrontmatterConfig{},
 		RawFrontmatter: map[string]any{
 			"strict": true,
 		},
@@ -501,10 +503,11 @@ func TestCompileWorkflowData_ArtifactManagerReset(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "compiler-artifact-reset")
 
 	workflowData := &WorkflowData{
-		Name:            "Test Workflow 1",
-		Command:         []string{"echo", "test"},
-		MarkdownContent: "# Test 1",
-		AI:              "copilot",
+		Name:              "Test Workflow 1",
+		Command:           []string{"echo", "test"},
+		MarkdownContent:   "# Test 1",
+		AI:                "copilot",
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 
 	markdownPath := filepath.Join(tmpDir, "test1.md")
@@ -528,10 +531,11 @@ engine: copilot
 
 	// Second compilation with different data
 	workflowData2 := &WorkflowData{
-		Name:            "Test Workflow 2",
-		Command:         []string{"echo", "test2"},
-		MarkdownContent: "# Test 2",
-		AI:              "copilot",
+		Name:              "Test Workflow 2",
+		Command:           []string{"echo", "test2"},
+		MarkdownContent:   "# Test 2",
+		AI:                "copilot",
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 
 	markdownPath2 := filepath.Join(tmpDir, "test2.md")
@@ -655,6 +659,9 @@ func TestValidateWorkflowData(t *testing.T) {
 
 			compiler := NewCompiler()
 			compiler.strictMode = tt.strictMode
+			if tt.workflowData != nil && tt.workflowData.ParsedFrontmatter == nil {
+				tt.workflowData.ParsedFrontmatter = &FrontmatterConfig{}
+			}
 			err := compiler.validateWorkflowData(tt.workflowData, markdownPath)
 
 			if tt.shouldError {
@@ -747,6 +754,9 @@ func TestGenerateAndValidateYAML(t *testing.T) {
 			compiler.markdownPath = markdownPath
 			compiler.stepOrderTracker = NewStepOrderTracker()
 			compiler.artifactManager = NewArtifactManager()
+			if tt.workflowData != nil && tt.workflowData.ParsedFrontmatter == nil {
+				tt.workflowData.ParsedFrontmatter = &FrontmatterConfig{}
+			}
 
 			yamlContent, _, _, err := compiler.generateAndValidateYAML(tt.workflowData, markdownPath, lockFile)
 

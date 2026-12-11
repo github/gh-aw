@@ -10,12 +10,11 @@ import (
 )
 
 func TestMergeFrontmatterPlugins(t *testing.T) {
-	got := mergeFrontmatterPlugins(
+	got := pluginRefsToStrings(mergeFrontmatterPluginReferences(
 		&FrontmatterConfig{PluginReferences: []PluginReference{{Plugin: "main-a"}}},
-		map[string]any{},
 		[]string{"import-a", "import-b"},
 		nil,
-	)
+	))
 	assert.Equal(t, []string{"main-a", "import-a", "import-b"}, got)
 }
 

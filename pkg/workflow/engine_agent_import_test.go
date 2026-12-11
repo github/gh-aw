@@ -733,6 +733,7 @@ func TestResolveMarkdownArtifactsPreservesNilPromptImports(t *testing.T) {
 		tmpDir,
 		workflowPath,
 		&parser.FrontmatterResult{Frontmatter: map[string]any{}},
+		&FrontmatterConfig{},
 		&parser.ImportsResult{},
 		nil,
 	)

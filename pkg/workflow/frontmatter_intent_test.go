@@ -6,15 +6,15 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-func TestExtractIntent(t *testing.T) {
-	compiler := &Compiler{}
-
+func TestParseFrontmatterConfigIntent(t *testing.T) {
 	tests := []struct {
 		name        string
 		frontmatter map[string]any
 		expected    string
+		wantErr     bool
 	}{
 		{
 			name:        "intent not present",
@@ -29,13 +29,19 @@ func TestExtractIntent(t *testing.T) {
 		{
 			name:        "intent is not a string",
 			frontmatter: map[string]any{"intent": 42},
-			expected:    "",
+			wantErr:     true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, compiler.extractIntent(tt.frontmatter))
+			config, err := ParseFrontmatterConfig(tt.frontmatter)
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, config.Intent)
 		})
 	}
 }

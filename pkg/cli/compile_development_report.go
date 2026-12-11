@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/github/gh-aw/pkg/console"
+	"github.com/github/gh-aw/pkg/workflow"
 )
 
 const dryRunScopeMessage = "Dry-run is compile-only: compiler-managed GitHub mutations, authored custom jobs, daily credit accounting, and OTLP telemetry configuration are disabled; OTEL_* and GH_AW_OTLP_* environment variables are removed. Authored steps and post-steps are omitted from emitted locks, including their code and credentials; separate dispatch does not execute them. Pre-steps, pre-agent-steps, on.steps, custom MCP servers, custom safe-output scripts, and authored OIDC permissions are rejected. Per-run credit limits are retained or derived from configured daily limits. Manual dispatch is enabled with maintainer/admin authorization. Agent shell commands and custom credentials remain unverified. Compilation does not authorize execution or approve emitted files."
@@ -27,6 +28,9 @@ type DryRunCompileReport struct {
 	WarningBaseline              string                        `json:"warning_baseline"`
 	MinimumSeverity              string                        `json:"minimum_severity"`
 	IgnoredScannerRules          map[string][]string           `json:"ignored_scanner_rules"`
+
+	UnverifiedEngineReleaseWarnings int                                     `json:"unverified_engine_release_warnings,omitempty"`
+	UnverifiedEngineReleases        []workflow.EngineReleaseMetadataWarning `json:"unverified_engine_releases,omitempty"`
 }
 
 // DryRunScannerCheck records an invocation against emitted inputs.
@@ -81,7 +85,8 @@ func appendDryRunCompileReport(config CompileConfig, stats *CompilationStats, re
 		report = newDryRunCompileReport(config)
 	}
 	report.ModelInventoryAvailable = config.activeModels != nil
-	valid := stats.Errors == 0 && stats.Warnings <= report.IgnoredLowSeverityWarnings && stats.Succeeded > 0
+	nonblockingWarnings := report.IgnoredLowSeverityWarnings + report.UnverifiedEngineReleaseWarnings
+	valid := stats.Errors == 0 && stats.Warnings <= nonblockingWarnings && stats.Succeeded > 0
 	for _, result := range *results {
 		valid = valid && result.Valid && len(result.Errors) == 0
 		for _, warning := range result.Warnings {
