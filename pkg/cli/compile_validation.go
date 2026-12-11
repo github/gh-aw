@@ -295,6 +295,10 @@ func sanitizeValidationResults(results []ValidationResult) []ValidationResult {
 }
 
 func sanitizeConnectorRemediation(payloads []workflow.ConnectorRemediationMetadata) []workflow.ConnectorRemediationMetadata {
+	if len(payloads) == 0 {
+		return nil
+	}
+
 	return sliceutil.Map(payloads, func(payload workflow.ConnectorRemediationMetadata) workflow.ConnectorRemediationMetadata {
 		payload.Remediation = stringutil.SanitizeErrorMessage(payload.Remediation)
 		payload.Failures = sliceutil.Map(payload.Failures, func(failure workflow.ConnectorRemediationFailure) workflow.ConnectorRemediationFailure {

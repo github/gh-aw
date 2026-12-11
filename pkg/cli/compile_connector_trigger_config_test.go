@@ -76,19 +76,18 @@ func TestCompileConnectorTriggerConfigFailurePersistsRemediation(t *testing.T) {
 	}
 
 	// The compile JSON document carries structured remediation diagnostics.
-	encoded, err := json.Marshal(result.validationResult)
+	encoded, err := formatValidationOutput([]ValidationResult{result.validationResult})
 	require.NoError(t, err)
-	var decoded struct {
-		ConnectorRemediation []workflow.ConnectorRemediationMetadata `json:"connector_remediation"`
-	}
-	require.NoError(t, json.Unmarshal(encoded, &decoded))
-	require.Len(t, decoded.ConnectorRemediation, 1)
-	payload := decoded.ConnectorRemediation[0]
+	var decoded []ValidationResult
+	require.NoError(t, json.Unmarshal([]byte(encoded), &decoded))
+	require.Len(t, decoded, 1)
+	require.Len(t, decoded[0].ConnectorRemediation, 1)
+	payload := decoded[0].ConnectorRemediation[0]
 	require.Equal(t, "tracker", payload.Connector.Alias)
 	require.Equal(t, "issue-created", payload.Trigger)
 	require.Equal(t, "triage.md", payload.Workflow)
 	require.Contains(t, payload.Remediation, "uppercase project key")
-	require.NotContains(t, string(encoded), "lowercase-key", "configuration values are never recorded")
+	require.NotContains(t, encoded, "lowercase-key", "configuration values are never recorded")
 }
 
 func TestCompileConnectorTriggerConfigStoresParsedConfigInManifest(t *testing.T) {
