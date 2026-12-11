@@ -13,7 +13,7 @@ sidebar:
 
 ## Scope
 
-This contract applies when `features.gh-aw-detection` is enabled (the default). The legacy inline path retains its previous selection and definition-level fallback behavior. Detection keeps its own prompt, fresh session, tool policy, and result-validation lifecycle. Engine parity does not require sharing main-agent task state.
+This contract applies to all newly compiled detection jobs. The deprecated `features.gh-aw-detection` flag is ignored: omitted, `true`, and `false` MUST select the same bundled path, with a compiler warning whenever the flag is present. Disabling detection through `safe-outputs.threat-detection: false` or `enabled: false`, and skipping through the runtime guard, MUST retain their existing behavior. Existing locks pinned to older actions are not retroactively migrated. Detection keeps its own prompt, fresh session, tool policy, and result-validation lifecycle. Engine parity does not require sharing main-agent task state.
 
 ## Selection and validation
 

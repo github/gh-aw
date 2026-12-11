@@ -147,8 +147,8 @@ func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.data.AI)
 			}
 			test.data.Features = map[string]any{"gh-aw-detection": false}
-			if got := compiler.getThreatDetectionEngineID(test.data); got != test.expected {
-				t.Fatalf("legacy provider selection = %q, want %q", got, test.expected)
+			if got := compiler.getThreatDetectionEngineID(test.data); got != test.data.AI {
+				t.Fatalf("deprecated flag selection = %q, want %q", got, test.data.AI)
 			}
 		})
 	}

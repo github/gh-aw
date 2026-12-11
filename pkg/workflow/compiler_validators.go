@@ -171,6 +171,14 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
+	for feature := range workflowData.Features {
+		if strings.EqualFold(feature, string(constants.GHAWDetectionFeatureFlag)) {
+			fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", "features.gh-aw-detection is deprecated and ignored: omitted, true, and false all select bundled threat detection after recompilation. Remove this flag; a future compiler version may reject it. To disable detection, use safe-outputs.threat-detection: false."))
+			c.IncrementWarningCount()
+			break
+		}
+	}
+
 	// Check for action-mode feature flag override
 	if workflowData.Features != nil {
 		if actionModeVal, exists := workflowData.Features["action-mode"]; exists {

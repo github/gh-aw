@@ -93,12 +93,12 @@ func TestGHAWDetectionFeatureDefaultsToEnabled(t *testing.T) {
 		t.Fatal("gh-aw-detection should be enabled by default")
 	}
 
-	if isFeatureEnabled(constants.GHAWDetectionFeatureFlag, &WorkflowData{
+	if !isFeatureEnabled(constants.GHAWDetectionFeatureFlag, &WorkflowData{
 		Features: map[string]any{
 			string(constants.GHAWDetectionFeatureFlag): false,
 		},
 	}) {
-		t.Fatal("explicit gh-aw-detection: false should disable the external detector")
+		t.Fatal("deprecated gh-aw-detection: false must still use bundled detection")
 	}
 }
 

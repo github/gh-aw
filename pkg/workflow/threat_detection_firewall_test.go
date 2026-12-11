@@ -177,7 +177,7 @@ func TestCopilotDetectionGitHubPackageEffectiveRules(t *testing.T) {
 					t.Fatalf("block rules = %v, want %v", blocked, tt.blocked)
 				}
 			}
-			assertGitHubTransportReachability(t, allowed, blocked)
+			require.Empty(t, allowed, "bundled Copilot inference uses the API proxy without direct egress")
 		})
 	}
 }
@@ -351,8 +351,8 @@ func TestThreatDetectionNetworkIsolation(t *testing.T) {
 						return firewallDomainRules(t, command, "allowDomains")
 					}
 					baseline := rules()
-					if engine == "codex" && name == "inline" {
-						require.Empty(t, baseline, "legacy Codex must not gain transport domains")
+					if engine == "codex" {
+						require.ElementsMatch(t, CodexDefaultDomains, baseline)
 					}
 					grants := []string{"copilot-vendor", "codex-vendor", "cursor-vendor", "node", "api.githubcopilot.com", "https://api.openai.com", "*.anthropic.com", "registry.npmjs.org", "router.example.com", "unrelated.example.com"}
 					data.NetworkPermissions = &NetworkPermissions{Allowed: grants, Blocked: []string{"blocked.example.com"}}

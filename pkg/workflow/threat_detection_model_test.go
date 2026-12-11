@@ -194,7 +194,7 @@ safe-outputs:
 				lock := compileWorkflowAndReadLock(t, source)
 				detection := extractJobSection(lock, "detection")
 				wants := tc.wantContains
-				if external && tc.wantBundledContains != nil {
+				if tc.wantBundledContains != nil {
 					wants = tc.wantBundledContains
 				}
 				for _, want := range wants {

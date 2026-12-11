@@ -123,7 +123,7 @@ func TestDependabotExternalDetectorInstallsCopilotDespiteCustomCommand(t *testin
 	assert.Equal(t, []NpmDependency{{Name: "@github/copilot", Version: "1.2.3"}},
 		c.collectNpmDependencies([]*WorkflowData{data}))
 	data.Features[string(constants.GHAWDetectionFeatureFlag)] = false
-	assert.Empty(t, c.collectNpmDependencies([]*WorkflowData{data}))
+	assert.Equal(t, []NpmDependency{{Name: "@github/copilot", Version: "1.2.3"}}, c.collectNpmDependencies([]*WorkflowData{data}))
 	data.Features[string(constants.GHAWDetectionFeatureFlag)] = true
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "copilot", Version: "2.3.4", CopilotSDK: true}
 	assert.Equal(t, []NpmDependency{
@@ -325,10 +325,9 @@ engine:
 	data.SafeOutputs = &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}
 	// Bundled detection ignores the definition fallback and reuses this package.
 	assert.Equal(t, []NpmDependency{{Name: "@example/agent", Version: "1.9.0"}}, c.collectNpmDependencies([]*WorkflowData{data}))
-	// Legacy inline detection still uses the captured definition's fallback.
+	// The deprecated flag also ignores the definition fallback.
 	data.Features = map[string]any{"gh-aw-detection": false}
 	assert.Equal(t, []NpmDependency{
 		{Name: "@example/agent", Version: "1.9.0"},
-		{Name: "@openai/codex", Version: string(constants.DefaultCodexVersion)},
 	}, c.collectNpmDependencies([]*WorkflowData{data}))
 }

@@ -53,8 +53,8 @@ func TestThreatDetectionSteps_UseFilePathReferences(t *testing.T) {
 		{
 			name:        "requires setup script",
 			shouldExist: true,
-			substring:   "setup_threat_detection.cjs",
-			message:     "threat detection steps should include setup_threat_detection.cjs for script execution",
+			substring:   "stage_threat_detection_runtime.cjs",
+			message:     "threat detection steps should include stage_threat_detection_runtime.cjs for script execution",
 		},
 		{
 			name:        "no inline template",
@@ -93,14 +93,14 @@ func TestThreatDetectionSteps_UseFilePathReferences(t *testing.T) {
 	}
 }
 
-// TestThreatDetectionSteps_IncludeBashReadTools verifies that bash is configured as an
+// TestLegacyDetectionExecution_IncludeBashReadTools verifies that bash is configured as an
 // unrestricted tool in the detection job. The detection job uses bash: ["*"] so the
 // compiled steps reference "Bash" (no per-command restriction).
-func TestThreatDetectionSteps_IncludeBashReadTools(t *testing.T) {
+func TestLegacyDetectionExecution_IncludeBashReadTools(t *testing.T) {
 	compiler := createTestCompiler(t)
 	data := createTestWorkflowData(t, &ThreatDetectionConfig{})
 
-	steps := compiler.buildDetectionJobSteps(data)
+	steps := compiler.buildDetectionEngineExecutionStep(data)
 	stepsString := strings.Join(steps, "")
 	assert.Contains(t, stepsString, "Bash", "threat detection should include unrestricted Bash tool")
 }

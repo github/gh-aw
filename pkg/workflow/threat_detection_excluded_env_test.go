@@ -101,7 +101,7 @@ safe-outputs:
 	}
 }
 
-func TestCompiledLegacyDetectionExcludedEnvUnchanged(t *testing.T) {
+func TestCompiledDeprecatedDetectionFlagPreservesExcludedEnv(t *testing.T) {
 	for _, otlp := range []bool{false, true} {
 		t.Run(fmt.Sprintf("otlp=%t", otlp), func(t *testing.T) {
 			source := `---
@@ -123,7 +123,7 @@ features:
 			detection := extractJobSection(lock, "detection")
 			require.NotEmpty(t, detection)
 			require.Contains(t, detection, "--exclude-env COPILOT_GITHUB_TOKEN ")
-			require.NotContains(t, detection, "--exclude-env HOST_ONLY ")
+			require.Contains(t, detection, "--exclude-env HOST_ONLY ")
 			for _, name := range otlpSandboxExcludedEnvVarNames {
 				require.Equal(t, otlp, strings.Contains(detection, "--exclude-env "+name+" "), name)
 			}

@@ -46,7 +46,6 @@ func TestDetectionEngineVersionOverrides(t *testing.T) {
 	}{
 		{"same engine", nil, "1.0.87"},
 		{"explicit Copilot version", &EngineConfig{ID: "copilot", Version: "1.0.88"}, "1.0.88"},
-		{"normalized Pi override", &EngineConfig{ID: "pi", Version: "0.86.2"}, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			data := &WorkflowData{

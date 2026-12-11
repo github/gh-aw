@@ -23,7 +23,7 @@ func TestNpmLockfileEvidence(t *testing.T) {
 		bundled, step, requests bool
 	}{
 		{"default", nil, &NetworkPermissions{Allowed: []string{"node"}}, true, false, false},
-		{"inline", []any{"semver"}, &NetworkPermissions{Allowed: []string{"node"}}, false, false, false},
+		{"deprecated flag", []any{"semver"}, &NetworkPermissions{Allowed: []string{"node"}}, false, true, true},
 		{"opt-in", []any{"semver"}, &NetworkPermissions{Allowed: []string{"registry.npmjs.org"}}, true, true, true},
 		{"no grant", []any{"semver"}, nil, true, true, false},
 		{"blocked ecosystem", []any{"semver"}, &NetworkPermissions{Allowed: []string{"registry.npmjs.org"}, Blocked: []string{"node"}}, true, true, false},
@@ -72,12 +72,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 				}
 				steps := strings.Join(NewCompiler().buildDetectionJobSteps(data), "")
-				if external {
-					assert.NotContains(t, steps, "setup_threat_detection.cjs")
-				} else {
-					setup := extractWorkflowStepByName(t, steps, "Setup threat detection")
-					assert.Contains(t, setup, "setup_threat_detection.cjs")
-				}
+				assert.NotContains(t, steps, "setup_threat_detection.cjs")
 				// Inspect the execution step itself, not a condition elsewhere in the job.
 				stepID := "id: detection_agentic_execution"
 				executionPos := strings.Index(steps, stepID)
@@ -89,11 +84,7 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 				if next := strings.Index(execution[1:], "\n      - name:"); next >= 0 {
 					execution = execution[:next+1]
 				}
-				if external {
-					assert.Contains(t, execution, "steps.detection_prepare.outcome == 'success'")
-				} else {
-					assert.Contains(t, execution, "if: "+detectionExecutionCondition)
-				}
+				assert.Contains(t, execution, "steps.detection_prepare.outcome == 'success'")
 				assert.Contains(t, execution, detectionCredentialsCondition)
 				assert.Contains(t, steps, "if: always()\n", "conclusion and evidence must remain available after setup fails")
 			})
@@ -101,8 +92,8 @@ func TestThreatDetectionExecutionRequiresPreparedInputs(t *testing.T) {
 	}
 }
 
-func TestThreatDetectionInlineStepsDependencies(t *testing.T) {
-	// Test that inline detection steps are generated when threat detection is enabled
+func TestThreatDetectionDeprecatedFlagStepsDependencies(t *testing.T) {
+	// Test that bundled detection steps are generated when threat detection is enabled
 	// and that safe-output jobs can check detection results via agent job outputs
 	compiler := NewCompiler()
 
@@ -115,30 +106,30 @@ func TestThreatDetectionInlineStepsDependencies(t *testing.T) {
 		},
 	}
 
-	// Build inline detection steps
+	// Build bundled detection steps
 	steps := compiler.buildDetectionJobSteps(data)
 	if steps == nil {
-		t.Fatal("Expected inline detection steps to be created")
+		t.Fatal("Expected bundled detection steps to be created")
 	}
 
 	joined := strings.Join(steps, "")
 
 	// Verify detection guard step exists (determines if detection should run)
 	if !strings.Contains(joined, "detection_guard") {
-		t.Error("Expected inline steps to include detection_guard step")
+		t.Error("Expected bundled steps to include detection_guard step")
 	}
 
 	// Verify detection conclusion step exists (sets final detection outputs)
 	if !strings.Contains(joined, "detection_conclusion") {
-		t.Error("Expected inline steps to include detection_conclusion step")
+		t.Error("Expected bundled steps to include detection_conclusion step")
 	}
 
 	// Verify the conclusion step references the parsing script (combined step)
-	if !strings.Contains(joined, "parse_threat_detection_results.cjs") {
-		t.Error("Expected inline steps to reference parse_threat_detection_results.cjs in combined conclusion step")
+	if !strings.Contains(joined, "conclude_threat_detection.sh") {
+		t.Error("Expected bundled steps to reference conclude_threat_detection.sh in combined conclusion step")
 	}
 	if !strings.Contains(joined, "id: parse_detection_token_usage") || !strings.Contains(joined, "GH_AW_PHASE: detection") {
-		t.Error("Expected inline detection fallback to collect Detection-phase usage evidence")
+		t.Error("Expected bundled detection to collect Detection-phase usage evidence")
 	}
 }
 
@@ -173,43 +164,43 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 
 		// Find the positions of key steps
 		preStepPos := strings.Index(stepsString, "Custom Pre Scan")
-		setupStepPos := strings.Index(stepsString, "Setup threat detection")
+		setupStepPos := strings.Index(stepsString, "stage_threat_detection_runtime.cjs")
 		initializePos := strings.Index(stepsString, "Initialize detection execution evidence")
 		engineStepPos := strings.Index(stepsString, "id: detection_agentic_execution")
 		startedPos := -1
 		if engineStepPos >= 0 {
 			startedPos = strings.Index(stepsString[engineStepPos:], `"state":"started"`)
 		}
-		uploadStepPos := strings.Index(stepsString, "Upload threat detection log")
+		uploadStepPos := strings.Index(stepsString, "Upload threat detection artifact")
 
 		// Verify all steps exist
 		if preStepPos == -1 {
 			t.Error("Expected to find 'Custom Pre Scan' step")
 		}
 		if setupStepPos == -1 {
-			t.Error("Expected to find 'Setup threat detection' step")
+			t.Error("Expected to find 'Stage threat detection runtime' step")
 		}
 		if uploadStepPos == -1 {
-			t.Error("Expected to find 'Upload threat detection log' step")
+			t.Fatal("Expected to find 'Upload threat detection artifact' step")
 		}
-		if initializePos < 0 || initializePos > preStepPos || engineStepPos < setupStepPos || startedPos < 0 {
+		if initializePos < 0 || initializePos > preStepPos || setupStepPos < engineStepPos || startedPos < 0 {
 			t.Error("Expected detection evidence to initialize before setup and start inside engine execution")
 		}
-		if !strings.Contains(stepsString[uploadStepPos:], "if: always()") || !strings.Contains(stepsString[uploadStepPos:], "/tmp/gh-aw/threat-detection/execution.json") {
+		if !strings.Contains(stepsString[uploadStepPos:], "always()") || !strings.Contains(stepsString[uploadStepPos:], "/tmp/gh-aw/threat-detection/execution.json") {
 			t.Error("Expected detection execution evidence to be uploaded after pre-execution failures")
 		}
-		if !strings.Contains(stepsString, "Parse and conclude threat detection") {
-			t.Error("Expected to find 'Parse and conclude threat detection' step")
+		if !strings.Contains(stepsString, "Conclude threat detection") {
+			t.Error("Expected to find 'Conclude threat detection' step")
 		}
 
 		// Verify ordering: pre-steps should come before setup threat detection
 		if preStepPos > setupStepPos {
-			t.Errorf("Custom pre-steps should come before 'Setup threat detection'. Got pre-step at position %d, setup at position %d", preStepPos, setupStepPos)
+			t.Errorf("Custom pre-steps should come before 'Stage threat detection runtime'. Got pre-step at position %d, setup at position %d", preStepPos, setupStepPos)
 		}
 
 		// Verify ordering: pre-steps should come before upload and conclude
 		if preStepPos > uploadStepPos {
-			t.Errorf("Custom pre-steps should come before 'Upload threat detection log'. Got pre-step at position %d, upload at position %d", preStepPos, uploadStepPos)
+			t.Errorf("Custom pre-steps should come before 'Upload threat detection artifact'. Got pre-step at position %d, upload at position %d", preStepPos, uploadStepPos)
 		}
 	})
 
@@ -241,8 +232,8 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 		postStepPos := strings.Index(stepsString, "Custom Post Scan")
 		// Use the engine execution step ID as the stable marker for the engine step boundary
 		engineStepPos := strings.Index(stepsString, "id: detection_agentic_execution")
-		uploadStepPos := strings.Index(stepsString, "Upload threat detection log")
-		concludeStepPos := strings.Index(stepsString, "Parse and conclude threat detection")
+		uploadStepPos := strings.Index(stepsString, "Upload threat detection artifact")
+		concludeStepPos := strings.Index(stepsString, "Conclude threat detection")
 
 		if postStepPos == -1 {
 			t.Error("Expected to find 'Custom Post Scan' step")
@@ -251,10 +242,10 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			t.Error("Expected to find 'id: detection_agentic_execution' engine step")
 		}
 		if uploadStepPos == -1 {
-			t.Error("Expected to find 'Upload threat detection log' step")
+			t.Fatal("Expected to find 'Upload threat detection artifact' step")
 		}
 		if concludeStepPos == -1 {
-			t.Error("Expected to find 'Parse and conclude threat detection' step")
+			t.Error("Expected to find 'Conclude threat detection' step")
 		}
 
 		// Verify ordering: post-steps should come after the engine execution step
@@ -262,10 +253,10 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			t.Errorf("Custom post-steps should come after engine execution step. Got post-step at position %d, engine at position %d", postStepPos, engineStepPos)
 		}
 		if postStepPos > uploadStepPos {
-			t.Errorf("Custom post-steps should come before 'Upload threat detection log'. Got post-step at position %d, upload at position %d", postStepPos, uploadStepPos)
+			t.Errorf("Custom post-steps should come before 'Upload threat detection artifact'. Got post-step at position %d, upload at position %d", postStepPos, uploadStepPos)
 		}
 		if postStepPos > concludeStepPos {
-			t.Errorf("Custom post-steps should come before 'Parse and conclude threat detection'. Got post-step at position %d, conclude at position %d", postStepPos, concludeStepPos)
+			t.Errorf("Custom post-steps should come before 'Conclude threat detection'. Got post-step at position %d, conclude at position %d", postStepPos, concludeStepPos)
 		}
 	})
 
@@ -298,7 +289,7 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 		preStepPos := strings.Index(stepsString, "Custom Pre Step")
 		postStepPos := strings.Index(stepsString, "Custom Post Step")
 		engineStepPos := strings.Index(stepsString, "id: detection_agentic_execution")
-		uploadStepPos := strings.Index(stepsString, "Upload threat detection log")
+		uploadStepPos := strings.Index(stepsString, "Upload threat detection artifact")
 
 		if preStepPos == -1 {
 			t.Error("Expected to find 'Custom Pre Step'")
@@ -318,7 +309,7 @@ func TestThreatDetectionStepsOrdering(t *testing.T) {
 			t.Errorf("Post-steps should come after engine execution step. Got post=%d, engine=%d", postStepPos, engineStepPos)
 		}
 		if postStepPos > uploadStepPos {
-			t.Errorf("Post-steps should come before 'Upload threat detection log'. Got post=%d, upload=%d", postStepPos, uploadStepPos)
+			t.Errorf("Post-steps should come before 'Upload threat detection artifact'. Got post=%d, upload=%d", postStepPos, uploadStepPos)
 		}
 		// pre-steps before post-steps
 		if preStepPos > postStepPos {
@@ -420,12 +411,12 @@ func TestThreatDetectionStepsIncludeUpload(t *testing.T) {
 	stepsString := strings.Join(steps, "")
 
 	// Verify that the upload detection log step is included
-	if !strings.Contains(stepsString, "Upload threat detection log") {
-		t.Error("Expected inline detection steps to include upload detection log step")
+	if !strings.Contains(stepsString, "Upload threat detection artifact") {
+		t.Error("Expected bundled detection steps to include upload detection log step")
 	}
 
 	if !strings.Contains(stepsString, "detection") {
-		t.Error("Expected inline detection steps to include detection artifact name")
+		t.Error("Expected bundled detection steps to include detection artifact name")
 	}
 
 	// Verify it ignores missing files
