@@ -1,15 +1,5 @@
 [
   {
-    "date": "2026-10-28",
-    "workflow_name": "Claude Code User Documentation Review",
-    "workflow_file": "claude-code-user-docs-review",
-    "total_aic_analyzed": 82.37,
-    "runs_audited": 1,
-    "recommendations_count": 3,
-    "subagent_candidates": 0,
-    "estimated_aic_savings_per_run": 20
-  },
-  {
     "date": "2026-10-29",
     "workflow_name": "Matt Pocock Skills Reviewer",
     "workflow_file": "mattpocock-skills-reviewer",
@@ -304,5 +294,16 @@
     "recommendations_count": 2,
     "subagent_candidates": 0,
     "estimated_aic_savings_per_run": 14
+  },
+  {
+    "date": "2026-12-11",
+    "workflow_name": "Code Simplifier",
+    "workflow_file": "code-simplifier",
+    "total_aic_analyzed": 382.76,
+    "total_tokens_analyzed": 965606,
+    "runs_audited": 7,
+    "recommendations_count": 4,
+    "subagent_candidates": 0,
+    "estimated_aic_savings_per_run": 22
   }
 ]
