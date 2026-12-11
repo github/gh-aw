@@ -1,0 +1,1 @@
+Daily Status 2026-12-11: 17 partial commits (9 human, 3 people), 17 merges in sample, 27 open PRs (14 Dependabot), latest release v1.4.8. Lead: typed settings fail closed and Cracktro factory slide at 128 repos.
