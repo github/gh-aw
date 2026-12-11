@@ -359,9 +359,9 @@ A Factory of Factories, Turn Workflows into Factories, processes create factorie
 - Daily improvers file their own issues on a schedule, and agent runs light up a strip of runners.
 - The factory buds: a copy joins the graph as its own nested subgraph and mutates a little; mutated roles pulse green.
 - 4 repositories: copy the process, let the agents evolve: roles cloned or lost, engines swapped, improver fans and feedback loops remixed.
-- 8 repositories: every merge still made by a person, ringed in amber.
+- 8 repositories: every merge still made by a person.
 - 16 repositories: agents multiply, the gate stays; the drawing fills the screen.
-- 32 repositories: agents work in parallel, people only decide; agents fade, the amber merge rings stay bright.
+- 32 repositories: agents work in parallel, people only decide; agents fade, the people who merge stay bright.
 - 64 repositories: hundreds of agents, a person at every merge.
 - 128 repositories, no two alike; a person still merges each. WebGL draws every step from the first bud.
 

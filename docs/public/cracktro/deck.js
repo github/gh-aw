@@ -482,7 +482,6 @@
   .rf-lbl { fill: #9198a1; font: 500 18px var(--sans); text-anchor: middle; paint-order: stroke; stroke: #0d1117; stroke-width: 6px; stroke-linejoin: round; }
   .rf-lbl.new { fill: #f0f6fc; font-weight: 700; }
   .rf-lbl.gate { fill: #d29922; font-weight: 700; }
-  .rf-gate { fill: none; stroke: #d29922; stroke-width: 5; }
   .rf-nl { fill: #d2a8ff; font: 600 16px var(--sans); text-anchor: middle; }
   .rf-runs { opacity: 0; transition: opacity .6s; } .rf-svg.rf-run-on .rf-runs { opacity: 1; }
   .rf-run { fill: #161b22; stroke: #30363d; stroke-width: 1.5; transition: fill .25s, stroke .25s; } .rf-run.on { fill: #238636; stroke: #7ee787; }
@@ -9879,22 +9878,22 @@
       },
     };
     // nodes drawn once at the origin, 34 units in radius, then placed and scaled by transform
-    const disc = icon => aw.badge({ x: 0, y: 0, engine: AG, icon, fill: aw.fg(AG) });
+    const disc = () => aw.badge({ x: 0, y: 0, engine: AG, icon: AG, fill: aw.fg(AG) });
     const NODE = {
       MA: () => aw.developer({ x: 0, y: 0, w: 0, clip: "rfClip" }),
-      RH: () => `<circle class="rf-gate" r="46"/>` + aw.maintainer({ x: 0, y: 0, w: 0, avatar: "ducky", clip: "rfClip" }),
+      RH: () => aw.maintainer({ x: 0, y: 0, w: 0, avatar: "ducky", clip: "rfClip" }),
       PR: () => aw.box({ x: 0, y: 0, icon: "pr" }),
       IS: () => aw.box({ x: 0, y: 0, icon: "issue" }),
-      G: () => `<circle class="rf-gate" r="46"/>` + aw.box({ x: 0, y: 0, icon: "merge" }),
+      G: () => aw.box({ x: 0, y: 0, icon: "merge" }),
       CL: () => aw.box({ x: 0, y: 0, icon: "calendar" }),
-      A1: () => disc("comment"),
-      V1: () => disc("shieldCheck"),
-      V2: () => disc("check"),
-      SC: () => disc("tasklist"),
+      A1: () => disc(),
+      V1: () => disc(),
+      V2: () => disc(),
+      SC: () => disc(),
       CP: () => aw.agent({ x: 0, y: 0, engine: "copilot", evidence: ISSUE }),
-      D1: () => disc("file"),
-      D2: () => disc("branch"),
-      D3: () => disc("stopwatch"),
+      D1: () => disc(),
+      D2: () => disc(),
+      D3: () => disc(),
     };
     // a Sous Chef nudge runs backwards, so it stays out of the layout: an arc over every node between its ends
     const nudge = (A, B, pts) => {
@@ -10217,7 +10216,7 @@
       P.key = Object.values(P).join() + Object.values(eng).join();
       return P;
     };
-    const COL = id => (GATE.has(id) ? PAL.gate : PEOPLE.has(id) ? PAL.person : WORK.has(id) ? PAL.work : id === "CP" ? PAL.copilot : PAL.agent);
+    const COL = id => (PEOPLE.has(id) ? PAL.person : WORK.has(id) ? PAL.work : id === "CP" ? PAL.copilot : PAL.agent);
     // one genome's drawing, cached as a few batched paths: edges by kind, then cloned copies stacked up and to the
     // right behind their role, then outlined discs by colour, then people; ~10 canvas calls per repository
     const GEO = new Map();
@@ -10454,15 +10453,6 @@
             c.stroke();
             c.globalAlpha = 1;
           }
-        // the people who merge stay bright as the agents fade into context
-        if (mods.length > 1)
-          for (const id of GATE) {
-            c.beginPath();
-            c.arc(f.x + (P4[id].x - GB.x) * f.s, f.y + (P4[id].y - GB.y) * f.s, Math.max(4, P4[id].r * 1.4 * f.s), 0, 7);
-            c.strokeStyle = PAL.gate;
-            c.lineWidth = Math.max(2, 9 * f.s);
-            c.stroke();
-          }
         if (t == null) return;
         c.fillStyle = PAL.tok;
         const d = Math.max(1.6, 7 * f.s);
@@ -10490,7 +10480,7 @@
     const AC = 128,
       AN = 8,
       AU = 120,
-      ICON = { PR: "pr", IS: "issue", G: "merge", CL: "calendar", A1: "comment", V1: "shieldCheck", V2: "check", SC: "tasklist", D1: "file", D2: "branch", D3: "stopwatch", D4: "package", D5: "star", CP: "copilot" },
+      ICON = { PR: "pr", IS: "issue", G: "merge", CL: "calendar" },
       AVA = { MA: "mona", RH: "ducky" },
       ATL = { key: "", cv: null, ix: new Map(), img: {} };
     const cellOf = (g, id) => ATL.ix.get(isAgent(id) && id !== "CP" ? id + g.e[id] : id) ?? -1;
@@ -10514,7 +10504,6 @@
         ATL.ix.set(key, i);
         c.setTransform(AC / AU, 0, 0, AC / AU, (i % AN) * AC + AC / 2, Math.floor(i / AN) * AC + AC / 2);
         c.lineWidth = 8;
-        if (GATE.has(id)) (c.beginPath(), c.arc(0, 0, 46, 0, 7), (c.strokeStyle = PAL.gate), c.stroke());
         if (PEOPLE.has(id)) {
           const im = (ATL.img[AVA[id]] ||= Object.assign(new Image(), { src: aw.avatars[AVA[id]], onload: () => (ATL.key = "") }));
           c.beginPath();
@@ -10542,7 +10531,7 @@
           c.fillStyle = PAL.eng[e] || b.bg;
           c.fill();
           if (b.ring) ((c.lineWidth = 2), (c.strokeStyle = b.ring), c.stroke());
-          glyph(ICON[id], 38, aw.fg(e), id === "CP" ? 1 : 0);
+          glyph(e, 38, aw.fg(e), e === "copilot" ? 1 : 0);
         }
       };
       for (const id of NODES) {
@@ -10816,7 +10805,7 @@
       group: "platform",
       id: "workflows-process-factory",
       notes:
-        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the factory buds copies that stay joined in one graph, one repository at a time and faster and faster, until there are 128: each a nested subgraph framed as a cluster, with its own layered layout inside, joined to its parent by a process-copied edge. MSAGL lays out the nested clusters for each doubling when the deck is built; in the browser a small force layout anchors every repository to its place in the level being filled and pushes clusters apart, so the graph flows smoothly as it grows, and once all 128 settle, the lineage edges bend into MSAGL's bundled trunks. Each copy inherits its parent's factory and mutates a little, by a seeded generator: an agent role is cloned or lost, an agent swaps engine, the daily improver fan restacks, or the Sous Chef's feedback loop is rerouted, so no two repositories are alike; the mutated roles pulse green as each copy buds. It fills the screen from the first step. From the first bud, WebGL draws the copies: 128 repositories, 256 people and over a thousand agents. The reviewer who merges is ringed in amber at every scale: agents multiply, the person at the merge stays. Every repository, person and agent is invented.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many, each free to evolve its agents, without losing the people at the gates.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
+        "What: An illustrative factory that grows one role per step, each step's graph laid out again by the MSAGL layered layout. It starts with the simplest factory: an author opens a pull request and another person reviews and merges it. Then one review agent reads the pull request first. Then agentic reviewers for security and tests join, and the PR Sous Chef nudges the author to fix what they found before a person reviews. Then Copilot turns a person's intent, written as an issue, into the pull request, so the Sous Chef now nudges Copilot. Then daily improvers wake on a schedule to file their own issues, and every agent run takes a runner. Then the factory buds copies that stay joined in one graph, one repository at a time and faster and faster, until there are 128: each a nested subgraph framed as a cluster, with its own layered layout inside, joined to its parent by a process-copied edge. MSAGL lays out the nested clusters for each doubling when the deck is built; in the browser a small force layout anchors every repository to its place in the level being filled and pushes clusters apart, so the graph flows smoothly as it grows, and once all 128 settle, the lineage edges bend into MSAGL's bundled trunks. Each copy inherits its parent's factory and mutates a little, by a seeded generator: an agent role is cloned or lost, an agent swaps engine, the daily improver fan restacks, or the Sous Chef's feedback loop is rerouted, so no two repositories are alike; the mutated roles pulse green as each copy buds. It fills the screen from the first step. From the first bud, WebGL draws the copies: 128 repositories, 256 people and over a thousand agents. Every agent shows its engine's mark. Agents multiply, the person at the merge stays. Every repository, person and agent is invented.\nWhy: A factory is a process, not a pile of agents: get one repository right, and it copies to many, each free to evolve its agents, without losing the people at the gates.\nWhen: Use the Repo Factory recipe to bootstrap the first repository, then copy what works.",
       enter(dir) {
         active = true;
         setStage(dir < 0 ? LAST : 0, true);
