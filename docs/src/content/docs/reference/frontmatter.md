@@ -285,12 +285,12 @@ model: router/economy
 
 To narrow the main agent's choices without restricting sub-agents, add a [shortlist](/gh-aw/reference/model-routing/#a-shortlist-of-models) alongside a literal router value. To opt out of [default routing](/gh-aw/reference/model-routing/#default-routing-for-workflows-without-a-model) without pinning a model, omit `model` and set top-level `model-routing: false`.
 
-To record outcomes and cost without changing the router's pick, set `learning: observe` under `model-routing`; set `learning: true` to enable live routing learning, or `learning: false` to override an inherited setting. See [Routing Learning](/gh-aw/reference/adaptive-routing/).
+Set `adaptive: true` under `model-routing` to record outcomes and cost and adapt model selection using the workflow's history. Set `adaptive: false` to override an inherited setting without disabling model routing. See [Adaptive Routing](/gh-aw/reference/adaptive-routing/).
 
 ```aw wrap
 model: router
 model-routing:
-  learning: observe
+  adaptive: true
 ```
 
 ### Engine Driver (`engine.driver:`)

@@ -12,7 +12,7 @@ permissions:
 tracker-id: safe-outputs-conformance
 model: router/balanced
 model-routing:
-  learning: true
+  adaptive: true
 engine:
   id: claude
   model-provider: github

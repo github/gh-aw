@@ -10,7 +10,7 @@
 
 const fs = require("node:fs");
 const path = require("node:path");
-const { assertProtectedMount, nativeSkillPaths, protectedDirectory } = require("./system_prompt_skills.cjs");
+const { assertProtectedMount, nativeSkillPaths, protectedDirectory, PI_NATIVE_SKILLS_ISOLATION } = require("./system_prompt_skills.cjs");
 
 // Written by activation next to the extracted skills; listed in extraction order.
 const INLINE_SKILL_MANIFEST = ".gh-aw-inline-skills.json";
@@ -125,6 +125,15 @@ function skillArgs(paths) {
   return paths.flatMap(skillPath => ["--skill", skillPath]);
 }
 
+/** @param {NodeJS.ProcessEnv} env */
+function resolveLazyPiSkillPaths(env) {
+  const fileRoutes = env.GH_AW_SYSTEM_PROMPT_ISOLATION === PI_NATIVE_SKILLS_ISOLATION;
+  if (!fileRoutes && env.GH_AW_PI_BARE !== "true") throw new Error("Lazy system prompts require Pi bare mode or managed native-skill isolation");
+  const trustedSkills = nativeSkillPaths(env);
+  // File routes do not register AW skills in the name-based Pi catalog.
+  return [...(fileRoutes ? [] : trustedSkills), ...protectedWorkflowSkillPaths(env)];
+}
+
 /**
  * Writes eager --skill arguments, one token per line, for the CLI and sub-agents.
  * @param {string} agentDir
@@ -143,7 +152,7 @@ function writeWorkflowSkillArgs(agentDir, paths) {
  * @returns {string[]}
  */
 function readWorkflowSkillArgs(agentDir = process.env.PI_CODING_AGENT_DIR || "/tmp/gh-aw/pi-agent-dir") {
-  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return skillArgs([...nativeSkillPaths(process.env), ...resolveWorkflowSkillPaths(agentDir)]);
+  if (process.env.GH_AW_SYSTEM_PROMPT_MODE === "lazy") return skillArgs(resolveLazyPiSkillPaths(process.env));
   let raw;
   try {
     raw = fs.readFileSync(path.join(agentDir, WORKFLOW_SKILL_ARGS_FILE), "utf8");
@@ -164,4 +173,4 @@ function readWorkflowSkillArgs(agentDir = process.env.PI_CODING_AGENT_DIR || "/t
   return tokens;
 }
 
-module.exports = { INLINE_SKILL_MANIFEST, WORKFLOW_SKILL_ARGS_FILE, resolveWorkflowSkillPaths, skillArgs, writeWorkflowSkillArgs, readWorkflowSkillArgs, installWorkflowSkills, removeProtectedWorkflowSkills };
+module.exports = { INLINE_SKILL_MANIFEST, WORKFLOW_SKILL_ARGS_FILE, resolveWorkflowSkillPaths, resolveLazyPiSkillPaths, skillArgs, writeWorkflowSkillArgs, readWorkflowSkillArgs, installWorkflowSkills, removeProtectedWorkflowSkills };

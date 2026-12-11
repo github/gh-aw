@@ -85,4 +85,14 @@ describe("resolveTransportPaths", () => {
     write("bundle", "owner/default");
     expect(resolveTransportPaths({ branch, repo: "other" }, "owner/other")).toEqual({ patchPath: undefined, bundlePath: undefined });
   });
+
+  it("uses only the requested invocation and rejects unsafe identifiers", () => {
+    const id = "a".repeat(32);
+    const patchPath = getPatchPathForBranchInRepo(branch, "owner/repo", id);
+    created.add(patchPath);
+    fs.writeFileSync(patchPath, "invocation patch");
+    write("bundle", "owner/repo");
+    expect(resolveTransportPaths({ branch, transport_artifact_id: id }, "owner/repo")).toEqual({ patchPath, bundlePath: undefined });
+    expect(() => resolveTransportPaths({ branch, transport_artifact_id: "../other" }, "owner/repo")).toThrow("Invalid transport artifact identifier");
+  });
 });

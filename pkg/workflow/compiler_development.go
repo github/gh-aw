@@ -47,7 +47,7 @@ func (c *Compiler) dryRunWorkflowData(data *WorkflowData) *WorkflowData {
 	result.LockForAgent = false
 	result.LabelCommandRemoveLabel = false
 	result.ReportBlockedVersionDisabled = true
-	result.RoutingLearningMode = ""
+	result.AdaptiveRouting = false
 	result.Tools = maps.Clone(data.Tools)
 	if _, exists := result.Tools["work-queue"]; exists {
 		result.Tools["work-queue"] = false
@@ -115,7 +115,6 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	if data.ParsedFrontmatter != nil {
 		frontmatter := *data.ParsedFrontmatter
 		frontmatter.Observability = nil
-		frontmatter.MaxDailyAICredits = nil
 		result.ParsedFrontmatter = &frontmatter
 	}
 	prepareDryRunCreditLimits(&result, data)

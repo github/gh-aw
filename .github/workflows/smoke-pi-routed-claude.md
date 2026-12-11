@@ -21,8 +21,9 @@ engine:
   bare: true
 model: router/robust
 model-routing:
-  # Claude-only pool: the main model's family, and so its endpoint
-  # (/v1/messages), is fixed; the model's effort is not.
+  # Claude-only pool: the main model's family is fixed; its effort is not.
+  # Pi launches on the endpoint AWF selects, and AWF picks Chat Completions
+  # for Claude on Copilot, so the main agent must use /chat/completions.
   allowed-models: [claude-sonnet-5]
 imports:
   - shared/reporting.md
@@ -60,7 +61,7 @@ post-steps:
           engine: "pi",
           executionOutcome: process.env.SMOKE_EXECUTION,
           allowedModels: ["claude-sonnet-5"],
-          mainEndpoint: "/v1/messages",
+          mainEndpoint: "/chat/completions",
           routingMode: "robust",
           expectedSelectionSource: "router",
           expectModelInventory: true,

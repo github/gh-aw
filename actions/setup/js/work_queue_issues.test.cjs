@@ -5,7 +5,7 @@ import { issueBody, issueTitle } from "./work_queue_issue_messages.cjs";
 import { redactReport } from "./report_redaction.cjs";
 import { renderSizedReport } from "./report_size.cjs";
 import { checkpointCommit, replayTransactions } from "./work_queue_replay.cjs";
-import { bind, commit, dispatchNext, fakeQueueGitHub, finish, launch, ledgerText, producer, reconciler, submit, work } from "./work_queue_test_helpers.cjs";
+import { bind, commit, dispatcher, dispatchNext, fakeQueueGitHub, finish, launch, ledgerText, producer, reconciler, submit, work, workerActor } from "./work_queue_test_helpers.cjs";
 
 const context = { repo: { owner: "owner", repo: "repo" }, serverUrl: "https://github.example", workflow: "Queue projector", runId: 100, runAttempt: 2 };
 const runUrl = "https://github.example/owner/repo/actions/runs/100/attempts/2";
@@ -244,9 +244,9 @@ describe("projectIssues", () => {
   it("places queued cards in dispatch order and names the task a blocked card waits for", async () => {
     const { project, card } = setup([work("a"), work("c"), work("b", { depends_on: [{ kind: "work", work_id: work("a").work_id }] })]);
     expect((await project()).warnings).toEqual([]);
-    expect(card("a").body).toContain("🕒 **Queued** · next in line · priority 3");
-    expect(card("c").body).toContain("🕒 **Queued** · 2nd in line · priority 3");
-    expect(card("b").body).toContain(`⏸️ **Waiting** · for #${card("a").number} to finish`);
+    expect(card("a").body).toMatch(/^\*\*Queued\*\* · next in line · priority 3$/m);
+    expect(card("c").body).toMatch(/^\*\*Queued\*\* · 2nd in line · priority 3$/m);
+    expect(card("b").body).toMatch(new RegExp(`^\\*\\*Waiting\\*\\* · for #${card("a").number} to finish$`, "m"));
     expect(card("b").title).toBe("[work queue] default: b");
   });
 
@@ -265,6 +265,18 @@ describe("projectIssues", () => {
     card().title = "[work queue] 🕒 default: a";
     expect(await project()).toEqual({ ...NONE, updated: 1 });
     expect(card().title).toBe("[work queue] default: a");
+  });
+
+  it("rewrites an open card whose body still leads its headline with a status emoji", async () => {
+    const { project, card } = setup();
+    await project();
+    // A card rendered before the emoji was dropped carries the emoji and that render's digest.
+    card().body = card()
+      .body.replace("**Queued**", "🕒 **Queued**")
+      .replace(/gh-aw-work-queue-render:[0-9a-f]{16}/, "gh-aw-work-queue-render:0000000000000000");
+    expect(await project()).toEqual({ ...NONE, updated: 1 });
+    expect(card().body).toMatch(/^\*\*Queued\*\* · next in line · priority 3$/m);
+    expect(card().body).not.toContain("🕒");
   });
 
   it("links the ledger on a branch whose name needs URL encoding", () => {
@@ -292,7 +304,7 @@ describe("projectIssues", () => {
     const issue = card();
     expect(issue.title).toBe("[work queue] default: a");
     expect(issue.labels).toEqual(["work"]);
-    expect(issue.body).toContain("🕒 **Queued** · next in line · priority 3");
+    expect(issue.body).toMatch(/^\*\*Queued\*\* · next in line · priority 3$/m);
     expect(issue.body).toContain(`[View the default board](https://github.com/owner/repo/issues/${board().number})`);
     expect(issue.body).toContain(`Submitted by: \`.github/workflows/producer.lock.yml\``);
     expect(issue.body).toContain("<summary>Technical details</summary>");
@@ -330,7 +342,7 @@ describe("projectIssues", () => {
     const dispatchId = decision.dispatches[0];
     queue.install(ledgerText(bind(launch(claimed, dispatchId), dispatchId)));
     expect(await project()).toMatchObject({ created: 0, commented: 1, closed: 0, updated: 2 });
-    expect(card().body).toContain("🏃 **Running** · attempt 1 of 3 · [watch the run](https://github.com/owner/repo/actions/runs/200/attempts/1)");
+    expect(card().body).toMatch(/^\*\*Running\*\* · attempt 1 of 3 · \[watch the run\]\(https:\/\/github\.com\/owner\/repo\/actions\/runs\/200\/attempts\/1\)$/m);
     expect(card().title).toBe("[work queue] default: a");
     expect(card().comments.at(-1).body).toContain("**Attempt 1 of 3 started**");
     expect(card().comments.at(-1).body).toContain("[watch the worker run](https://github.com/owner/repo/actions/runs/200/attempts/1)");
@@ -342,7 +354,7 @@ describe("projectIssues", () => {
     expect(await project()).toMatchObject({ commented: 1, closed: 1, warnings: [] });
     const issue = card();
     expect(issue).toMatchObject({ state: "closed", title: "[work queue] default: a" });
-    expect(issue.body).toContain("🎉 **Done** · finished on the first try");
+    expect(issue.body).toMatch(/^\*\*Done\*\* · finished on the first try$/m);
     expect(issue.comments.at(-1).body).toContain("🎉 **Done\\!** Finished on the first try.");
     expect(issue.comments.at(-1).body).toContain(`<!-- gh-aw-work-queue:${work("a").work_id}:completed -->`);
     expectAttribution(issue.comments[0].body);
@@ -350,6 +362,70 @@ describe("projectIssues", () => {
     expect(board().body).toContain("| Todo (0) | In progress (0) | Done (1) | Not planned (0) |");
     expect(await project()).toEqual(NONE);
     expect(issue.comments).toHaveLength(2);
+  });
+
+  it("lists each ended attempt with its reason, run and worker note", async () => {
+    const { queue, log, state, project, card, writes } = setup();
+    await project();
+    // Attempt 1: the worker run reports no outcome and states why.
+    let { log: claimed, decision } = dispatchNext(log(), {}, { ...dispatcher, run_id: "100" });
+    let dispatchId = decision.dispatches[0];
+    queue.install(ledgerText(bind(launch(claimed, dispatchId, true, undefined, "200"), dispatchId, workerActor("200"))));
+    await project();
+    queue.install(ledgerText(finish(log(), dispatchId, workerActor("200"), { h1: "failed" }, [], { h1: "Alert details were unavailable" })));
+    await project();
+    const first = "**Attempt 1** ended: the worker did not report the task completed · [worker run](https://github.com/owner/repo/actions/runs/200/attempts/1)";
+    let body = card().body;
+    expect(body).toContain("**Queued**");
+    expect(body).toContain("attempt 2 of 3 next");
+    expect(body).toContain("### Earlier attempts");
+    expect(body).toContain(first);
+    expect(body).toContain("> Alert details were unavailable");
+
+    // Attempt 2: a rerun of an older dispatcher run reserves it, and the worker run never starts.
+    ({ log: claimed, decision } = dispatchNext(log(), {}, { ...dispatcher, run_id: "99", run_attempt: 2 }));
+    dispatchId = decision.dispatches[0];
+    queue.install(ledgerText(launch(claimed, dispatchId, false)));
+    await project();
+    body = card().body;
+    const second = body.split("\n").find(line => line.includes("**Attempt 2** ended: the worker run could not be started"));
+    expect(second).toBeDefined();
+    expect(second).not.toContain("worker run](");
+    expect(body.indexOf(first)).toBeLessThan(body.indexOf("**Attempt 2**"));
+
+    // A checkpoint stores Claims by ID; the attempt order survives it.
+    queue.install(ledgerText([checkpointCommit(state(), reconciler, 1)]));
+    const before = writes.count;
+    await project();
+    expect(writes.count).toBe(before);
+
+    // Attempt 3: the last one, without a stated reason.
+    ({ log: claimed, decision } = dispatchNext(log(), {}, { ...dispatcher, run_id: "102" }));
+    dispatchId = decision.dispatches[0];
+    queue.install(ledgerText(bind(launch(claimed, dispatchId, true, undefined, "202"), dispatchId, workerActor("202"))));
+    await project();
+    const workId = work("a").work_id;
+    const claimId = state().works.get(workId).claim_id;
+    queue.install(
+      ledgerText(
+        commit(log(), workerActor("202"), "finish", { dispatch_id: dispatchId }, [
+          { kind: "ClaimCancellation", work_id: workId, claim_id: claimId, reason: "worker_failed" },
+          { kind: "WorkCancellation", work_id: workId, reason: "attempts_exhausted", claim_id: claimId },
+        ])
+      )
+    );
+    await project();
+    const issue = card();
+    expect(issue.state).toBe("closed");
+    expect(issue.body).toContain("**Not planned** · it used all of its attempts");
+    const third = "**Attempt 3** ended: the worker did not report the task completed · [worker run](https://github.com/owner/repo/actions/runs/202/attempts/1)";
+    expect(issue.body).toContain(third);
+    const positions = [first, "**Attempt 2** ended:", third].map(text => issue.body.indexOf(text));
+    expect(positions.every(position => position >= 0)).toBe(true);
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    expect(issue.body.match(/> Alert details were unavailable/g)).toHaveLength(1);
+    const lines = issue.body.split("\n");
+    expect(lines[lines.findIndex(line => line.includes(third)) + 1]).not.toMatch(/^\s*>/);
   });
 
   it("still closes a completed Work's Issue as completed when a checkpoint lands first", async () => {
@@ -553,7 +629,7 @@ describe("projectIssues", () => {
     expect((await project()).warnings).toEqual([]);
     expect(card()).toMatchObject({ state: "closed", state_reason: "not_planned", status: { name: "Not planned" } });
     expect(card()).toMatchObject({ title: "[work queue] default: a" });
-    expect(card().body).toContain("🚫 **Not planned** · a maintainer or operator requested it");
+    expect(card().body).toMatch(/^\*\*Not planned\*\* · a maintainer or operator requested it$/m);
   });
 
   it("closes Issues with the outcome as the reason where issue statuses are unavailable", async () => {

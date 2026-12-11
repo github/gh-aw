@@ -142,6 +142,27 @@ func TestListWorkflowRunsPopulatesCacheIdentity(t *testing.T) {
 	assert.Contains(t, string(argsLog), "--repo github/gh-aw")
 }
 
+func TestListWorkflowRunsPreservesNonDispatchedRunsOnRequest(t *testing.T) {
+	dir := testutil.TempDir(t, "fake-gh-*")
+	fakeGH := filepath.Join(dir, "gh")
+	require.NoError(t, os.WriteFile(fakeGH, []byte(`#!/bin/sh
+cat <<'EOF'
+[{"databaseId":1,"workflowName":"daily","status":"completed","conclusion":"success"},{"databaseId":2,"workflowName":"daily","status":"completed","conclusion":"skipped"},{"databaseId":3,"workflowName":"daily","status":"completed","conclusion":"cancelled"}]
+EOF
+`), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	opts := ListWorkflowRunsOptions{Context: context.Background(), WorkflowName: "daily", Limit: 10}
+	filtered, _, err := listWorkflowRunsWithPagination(opts)
+	require.NoError(t, err)
+	require.Len(t, filtered, 1)
+
+	opts.IncludeNonDispatchedRuns = true
+	all, _, err := listWorkflowRunsWithPagination(opts)
+	require.NoError(t, err)
+	require.Len(t, all, 3)
+	assert.Equal(t, []int64{1, 2, 3}, []int64{all[0].DatabaseID, all[1].DatabaseID, all[2].DatabaseID})
+}
+
 func TestListWorkflowRunsCachesAndReusesCompletePayload(t *testing.T) {
 	fakeBinDir := testutil.TempDir(t, "fake-gh-*")
 	fakeGH := filepath.Join(fakeBinDir, "gh")

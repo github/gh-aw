@@ -19,7 +19,7 @@ func TestDetectionEngineDoesNotInheritCustomEngineVersion(t *testing.T) {
 						ID: configID, Version: "0.86.2",
 						Args: []string{"--custom-engine-only"}, Driver: "custom-driver.cjs",
 					},
-					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
+					SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: &EngineConfig{ID: "copilot"}}},
 				}
 				compiler := NewCompiler()
 				for _, steps := range [][]string{

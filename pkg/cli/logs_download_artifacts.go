@@ -94,6 +94,10 @@ func isDockerBuildArtifact(name string) bool {
 // listRunArtifactNames returns the names of all artifacts for the given workflow run
 // by querying the GitHub Actions API. Returns an error if the API call fails.
 func listRunArtifactNames(ctx context.Context, runID int64, owner, repo, hostname string, verbose bool) ([]string, error) {
+	return queryRunArtifactNames(ctx, runID, owner, repo, hostname, verbose, ".artifacts[].name")
+}
+
+func queryRunArtifactNames(ctx context.Context, runID int64, owner, repo, hostname string, verbose bool, selector string) ([]string, error) {
 	var endpoint string
 	if owner != "" && repo != "" {
 		endpoint = fmt.Sprintf("repos/%s/%s/actions/runs/%d/artifacts", owner, repo, runID)
@@ -101,7 +105,7 @@ func listRunArtifactNames(ctx context.Context, runID int64, owner, repo, hostnam
 		endpoint = fmt.Sprintf("repos/{owner}/{repo}/actions/runs/%d/artifacts", runID)
 	}
 
-	args := []string{"api", "--paginate", endpoint, "--jq", ".artifacts[].name"}
+	args := []string{"api", "--paginate", endpoint, "--jq", selector}
 	if hostname != "" {
 		args = append(args, "--hostname", hostname)
 	}

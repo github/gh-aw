@@ -2,6 +2,8 @@
 runtimes:
   python:
     version: "3.12"
+  uv:
+    version: "0.13.14"
 excluded-env:
   - COPILOT_GITHUB_TOKEN
   - OPENAI_API_KEY
@@ -34,8 +36,9 @@ engine:
       package-name: langgraph
       step-name: Install LangGraph Python packages
       docs-url: https://docs.langchain.com/oss/python/langgraph/quickstart
-      # Complete Linux x86-64 / CPython 3.12 wheel lock. Regenerate with
-      # pip download --only-binary=:all: and sha256sum.
+      # Use the patched fork and compatibility shim instead of the SDK's orjson dependency.
+      exclude-dependencies: [orjson]
+      # Linux x86-64 / CPython 3.12 wheel lock, excluding orjson.
       requirements:
         - name: annotated_types
           version: "0.8.0"
@@ -112,15 +115,18 @@ engine:
         - name: langsmith
           version: "0.15.0"
           sha256: d6f7aa67e4c984ce7c7b6a1bdb7fc50ce3caaca032b42805f0f6a2d6458f42be
+        - name: meteorjson
+          version: "3.13.0"
+          sha256: 2cebda4463266ab9fa4cb7d6131412c4d3f3e99575a324b26e14648a8c7f196d
+        - name: meteorjson-orjson
+          version: "0.1.0"
+          sha256: a6fb3a285d6a8388b5aaf9de3ff721acedcb3b195a98c9767f4ede9998e6db40
         - name: openai
           version: "3.55.1"
           sha256: 9136b1a760401aa150d084b0a673a4eca5b434917f3afe0378321cf544d5bdc2
         - name: opentelemetry_api
           version: "1.45.2"
           sha256: 2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34
-        - name: orjson
-          version: "3.13.0"
-          sha256: bceadfd314bd238f584fc229a4bbaf0e573597e7a026dec5429fbf29fd66c641
         - name: ormsgpack
           version: "1.13.1"
           sha256: f817950f3c268af028bcd764a7d9c7c9743f358d00f34ea0962a9dbfee3b3889
@@ -211,6 +217,9 @@ engine:
           from pathlib import Path
 
           sys.path.insert(0, os.environ["GH_AW_PYTHON_PACKAGES"])
+          # Direct sys.path insertion does not process .pth files.
+          import _meteorjson_orjson
+          _meteorjson_orjson.install()
           assert version("langgraph") == os.environ["GH_AW_ENGINE_VERSION"]
 
           from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage, messages_to_dict
@@ -474,7 +483,7 @@ It pins `langgraph==1.2.23`, `langchain-openai==1.8.3`, and
 `langchain-anthropic==1.7.11` from PyPI on Python 3.12 / Linux x86-64. The
 imported definition declares the complete version-and-SHA256 wheel lock in
 `behaviors.installation.requirements`. Before AWF starts, the compiler-generated
-installation step runs `pip install --require-hashes --only-binary=:all:` into
+installation step runs hash-checked, binary-only `uv pip install` into
 `/tmp/gh-aw/agent/langgraph-python/site-packages`, verifies the installed
 `langgraph` version, and exposes the directory as `GH_AW_PYTHON_PACKAGES`.
 Isolated Python ignores workspace imports and Python environment search paths; only the

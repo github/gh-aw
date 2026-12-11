@@ -61,7 +61,13 @@ func pipInstallationVersion(def *EngineDefinition, install *EngineInstallationDe
 // install themselves in custom steps.
 func validatePipInstallation(def *EngineDefinition) error {
 	install := def.Behaviors.Installation
-	if install == nil || len(install.Requirements) == 0 {
+	if install == nil {
+		return nil
+	}
+	if len(install.Requirements) == 0 {
+		if len(install.ExcludeDependencies) > 0 {
+			return errors.New("'exclude-dependencies' requires hash-locked pip 'requirements'")
+		}
 		return nil
 	}
 	if install.PackageManager != behaviorPackageManagerPip {
@@ -104,7 +110,43 @@ func validatePipInstallation(def *EngineDefinition) error {
 	if !foundPackage {
 		return fmt.Errorf("pip requirements must pin package %q at version %s", install.PackageName, version)
 	}
+	excluded := make(map[string]struct{})
+	for _, dependency := range install.ExcludeDependencies {
+		if !pythonRequirementName.MatchString(dependency) {
+			return fmt.Errorf("pip exclude-dependencies entry %q is not a valid distribution name", dependency)
+		}
+		name := normalizePythonPackageName(dependency)
+		if _, pinned := seen[name]; pinned {
+			return fmt.Errorf("pip exclude-dependencies cannot exclude pinned package %q", dependency)
+		}
+		if _, duplicate := excluded[name]; duplicate {
+			return fmt.Errorf("pip exclude-dependencies duplicates package %q", dependency)
+		}
+		excluded[name] = struct{}{}
+	}
 	return nil
+}
+
+func validatePipInstallationRuntime(def *EngineDefinition, workflowData *WorkflowData) error {
+	if def == nil || def.Behaviors == nil || def.Behaviors.Installation == nil ||
+		len(def.Behaviors.Installation.ExcludeDependencies) == 0 {
+		return nil
+	}
+
+	minimumVersion := "0.13.14"
+	if workflowData != nil {
+		if runtimeConfig, ok := workflowData.Runtimes["uv"].(map[string]any); ok {
+			version, supported := parseRuntimeVersion(runtimeConfig["version"])
+			if supported && version != "" && !strings.EqualFold(version, "latest") &&
+				versionAtLeast(version, "", minimumVersion) {
+				return nil
+			}
+			if supported && version != "" && !strings.EqualFold(version, "latest") {
+				return fmt.Errorf("engine definition %q behaviors.installation.exclude-dependencies requires runtimes.uv.version %s or newer; found %q", def.ID, minimumVersion, version)
+			}
+		}
+	}
+	return fmt.Errorf("engine definition %q behaviors.installation.exclude-dependencies requires an explicitly pinned runtimes.uv.version of %s or newer", def.ID, minimumVersion)
 }
 
 // pipRequirementsLines renders the requirements in pip's hash-checking format.
@@ -129,9 +171,8 @@ if found != [expected]:
     sys.exit(f"Installed {name} versions {found} do not match the required version {expected}; update the hash-locked requirements with engine.version")
 print(f"Verified {name}=={expected}")`
 
-// buildPipInstallationSteps installs the hash-locked requirements before the
-// agent sandbox starts. pip --require-hashes rejects unpinned or unhashed
-// transitive dependencies, and binary-only installation prevents build hooks.
+// buildPipInstallationSteps resolves hash-locked, binary-only requirements
+// before the agent sandbox starts.
 func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstallationDefinition, workflowData *WorkflowData) []GitHubActionStep {
 	version := pipInstallationVersion(e.definition, install)
 	if workflowData != nil && workflowData.EngineConfig != nil && workflowData.EngineConfig.Version != "" {
@@ -162,6 +203,13 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 	for _, line := range pipRequirementsLines(install.Requirements) {
 		step = append(step, "            "+line)
 	}
+	excludesArg := path.Join(rootArg, "excludes.txt")
+	if len(install.ExcludeDependencies) > 0 {
+		step = append(step, "          GH_AW_PYTHON_EXCLUDES: |")
+		for _, dependency := range install.ExcludeDependencies {
+			step = append(step, "            "+dependency)
+		}
+	}
 	step = append(step, "          GH_AW_PYTHON_VERSION_CHECK: |")
 	for line := range strings.SplitSeq(pipInstalledVersionCheck, "\n") {
 		step = append(step, strings.TrimRight("            "+line, " "))
@@ -172,7 +220,18 @@ func (e *BehaviorDefinedEngine) buildPipInstallationSteps(install *EngineInstall
 		"          rm -rf "+rootArg,
 		"          mkdir -p "+siteArg,
 		`          printf '%s' "$GH_AW_PYTHON_REQUIREMENTS" > `+requirementsArg,
-		"          python3 -I -m pip install --quiet --isolated --disable-pip-version-check --no-input --no-cache-dir \\",
+	)
+	if len(install.ExcludeDependencies) > 0 {
+		step = append(step,
+			`          printf '%s' "$GH_AW_PYTHON_EXCLUDES" > `+excludesArg,
+			`          cd "$RUNNER_TEMP"`,
+			`          uv --no-config --no-cache --no-progress pip install --no-python-downloads --python "$(command -v python3)" \`,
+			"            --excludes "+excludesArg+" \\",
+		)
+	} else {
+		step = append(step, "          python3 -I -m pip install --quiet --isolated --disable-pip-version-check --no-input --no-cache-dir \\")
+	}
+	step = append(step,
 		"            --only-binary=:all: --require-hashes \\",
 		`            --target "$GH_AW_PYTHON_PACKAGES" --requirement `+requirementsArg,
 		`          python3 -I -c "$GH_AW_PYTHON_VERSION_CHECK"`,

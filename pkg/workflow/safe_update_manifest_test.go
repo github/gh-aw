@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -242,7 +243,8 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 	data := &WorkflowData{
 		Tools: map[string]any{
 			"github": map[string]any{
-				"allowed": []any{"list_issues", "get_issue"},
+				"toolsets": []any{"issues"},
+				"allowed":  []any{"list_issues", "get_issue"},
 			},
 			"my-api": map[string]any{
 				"type":    "http",
@@ -274,7 +276,7 @@ func TestCollectMCPServersForManifest(t *testing.T) {
 
 	assert.Equal(t, []GHAWManifestMCPServer{
 		{Name: "all-tools", Tools: []string{"*"}},
-		{Name: "github", Tools: []string{"get_issue", "list_issues"}},
+		{Name: "github", Tools: []string{"get_issue", "list_issues"}, ToolsSource: "allowed"},
 		{Name: "mcpscripts", Tools: []string{"lookup"}},
 		{Name: "my-api", Tools: []string{"fetch_data", "list_items"}},
 		{Name: "safeoutputs", Tools: []string{"create_issue", "noop", "triage_script"}},
@@ -306,9 +308,21 @@ func TestCollectMCPServersForManifestGitHubToolsets(t *testing.T) {
 
 	require.Len(t, servers, 1)
 	assert.Equal(t, "github", servers[0].Name)
+	assert.Equal(t, "toolsets-snapshot", servers[0].ToolsSource)
 	assert.Contains(t, servers[0].Tools, "list_issues")
 	assert.NotContains(t, servers[0].Tools, "actions_list")
 	assert.NotContains(t, servers[0].Tools, "get_me")
+}
+
+func TestCollectMCPServersForManifestEmptyGitHubSnapshot(t *testing.T) {
+	servers := collectMCPServersForManifest(&WorkflowData{
+		Tools: map[string]any{
+			"github": map[string]any{"toolsets": []any{"not-in-catalog"}},
+		},
+	})
+	encoded, err := json.Marshal(servers)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"name":"github"}]`, string(encoded))
 }
 
 func TestCollectMCPServersForManifestGitHubGHProxy(t *testing.T) {

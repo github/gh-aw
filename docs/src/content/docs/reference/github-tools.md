@@ -71,7 +71,7 @@ tools:
 
 `max-calls` must be a positive integer, enforced by the MCP gateway at runtime. The shorthand `"issue_read:1"` is **not** a call limit; it is treated as a literal, unknown tool name.
 
-`toolsets` selects which API groups load, while `allowed` narrows which individual tools can be called and how often.
+`toolsets` selects which API groups load. Without `allowed`, the manifest lists a compile-time snapshot (`tools_source: "toolsets-snapshot"`); the upstream GitHub MCP server can add tools to those groups. For a fixed per-tool boundary, set `tools.github.allowed` explicitly. The gateway enforces that list on both `tools/list` and `tools/call`, and the manifest labels it `tools_source: "allowed"`.
 
 ## GitHub Integrity Filtering (`tools.github.min-integrity`)
 

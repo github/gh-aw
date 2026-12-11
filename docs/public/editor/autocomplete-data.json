@@ -4421,15 +4421,16 @@
     },
     "model-routing": {
       "type": "boolean|object",
-      "desc": "Set false to disable implicit main-agent routing without pinning a model, or configure the main agent's router shortl...",
+      "desc": "Set false to disable implicit main-agent routing without pinning a model, or configure the router shortlist and adapt...",
       "children": {
         "allowed-models": {
           "desc": "For a literal router model value, specify at least one exact model name or gh-aw alias."
         },
-        "learning": {
-          "type": "string|boolean",
-          "desc": "Use observe to record each eligible run's model, effort, outcome and cost without changing the router's pick.",
-          "enum": ["observe", false]
+        "adaptive": {
+          "type": "boolean",
+          "desc": "Set true to record outcomes and use the workflow's history to adapt model selection.",
+          "enum": [true, false],
+          "leaf": true
         }
       }
     },

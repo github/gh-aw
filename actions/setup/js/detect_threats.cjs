@@ -1,3 +1,4 @@
+const { isDetectionConvention } = require("./threat_engines.cjs");
 // Sandboxed producer; conclude_threat_detection.cjs is the host-side consumer.
 const fs = require("node:fs");
 const os = require("node:os");
@@ -47,7 +48,7 @@ function envTurns() {
 function readLaunch(file) {
   const launch = JSON.parse(fs.readFileSync(file, "utf8"));
   if (!launch || typeof launch.command !== "string" || !launch.command.trim()) throw new Error("The launch descriptor requires an executable command");
-  if (!["copilot", "claude", "codex", "pi", "imported"].includes(launch.convention)) throw new Error("Expected a supported launch convention");
+  if (!isDetectionConvention(launch.convention)) throw new Error("Expected a supported launch convention");
   if (launch.args !== undefined && (!Array.isArray(launch.args) || !launch.args.every(arg => typeof arg === "string"))) throw new Error("Launch args must be an array of strings");
   if (launch.mode !== undefined && !["direct", "harness"].includes(launch.mode)) throw new Error("Expected direct or harness launch mode");
   return launch;

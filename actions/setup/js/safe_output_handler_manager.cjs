@@ -348,6 +348,16 @@ function getThreatWarningPolicy(messageType, messageHandlers) {
   return { policy: "none" };
 }
 
+/**
+ * Whether threat detection lets agent text leave this run without a threat notice: it passed, or
+ * it was not required. A failed, warned or missing conclusion never does.
+ * @returns {boolean}
+ */
+function detectionCleared() {
+  const conclusion = getEffectiveDetectionConclusion(process.env.GH_AW_DETECTION_CONCLUSION, process.env.GH_AW_DETECTION_REASON);
+  return conclusion === "success" || (conclusion === "" && String(process.env.GH_AW_RUN_DETECTION || "").trim() !== "true");
+}
+
 function buildCommentMemoryMessagesFromFiles(existingMessages, config) {
   if (!config.comment_memory) {
     return [];
@@ -2963,6 +2973,14 @@ async function main(options = {}) {
             await assertClaimAuthorized({ type: "work_queue_effect_pass", claim_handle: handle }, { requireCompletion: !isStagedMode() });
           } catch (error) {
             if (error.suppressed) {
+              // The note becomes ledger text and task-card content, so it leaves only a run that threat detection cleared.
+              if (error.state === "failed" && detectionCleared()) {
+                try {
+                  require("./finish_work_queue_claim.cjs").stageFailureNote(handle, scopedMessages);
+                } catch (noteError) {
+                  core.warning(`Claim ${handle}: failure note was not recorded: ${getErrorMessage(noteError)}`);
+                }
+              }
               core.info(`Claim ${handle}: ${scopedMessages.length} scoped output(s) suppressed (${error.state})`);
               return { success: true, suppressed: true, state: error.state };
             }

@@ -95,12 +95,14 @@ func NewAuditCommand() *cobra.Command {
 		Args:    cobra.ArbitraryArgs,
 		RunE:    runAuditCommand,
 	}
+	cmd.SetOut(os.Stdout)
 	registerAuditCommandFlags(cmd)
 	cmd.AddCommand(NewAuditDiffSubcommand())
 	return cmd
 }
 
 func registerAuditCommandFlags(cmd *cobra.Command) {
+	addHistoricalDetectorFlag(cmd)
 	addOutputFlag(cmd, defaultLogsOutputDir)
 	addJSONFlag(cmd)
 	addRepoFlag(cmd)
@@ -114,7 +116,8 @@ func registerAuditCommandFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("evals", false, "Filter to runs containing evals results (evals.jsonl); automatically downloads the usage artifact (which includes evals) when --artifacts is narrowed")
 	cmd.Flags().Bool("group", false, "Group audit findings by run and finding code, including occurrence counts and a representative entry")
 	cmd.Flags().Bool("no-baseline", false, "Skip baseline lookup and comparison for single-run audits")
-	cmd.Flags().Duration("timeout", 0, "Maximum audit duration (e.g., 50s or 5m; 0 means no additional deadline). JSON single-run audits return explicitly incomplete results on timeout")
+	cmd.Flags().Duration("timeout", 0, "Maximum audit `minutes|duration` (e.g., 5, 50s or 5m; 0 means no additional deadline). JSON single-run audits return explicitly incomplete results on timeout")
+	allowMinuteDurationTimeout(cmd)
 	cmd.Flags().String("search", "", "Retrieve relevant evidence from the unified session using local BM25 search (single-run only)")
 	cmd.Flags().Int("search-limit", defaultAuditSearchLimit, "Maximum evidence groups returned by --search (1-20)")
 	cmd.Flags().Bool("models", false, "Include the run's model catalog, discovery status, and supported endpoints (single-run only)")
@@ -147,6 +150,9 @@ func runAuditCommand(cmd *cobra.Command, args []string) error {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, opts.timeout)
 		defer cancel()
+	}
+	if cmd.Flags().Changed(detectorFlag) {
+		return runAuditHistoricalDetector(cmd, ctx, args, opts)
 	}
 	if opts.group {
 		return runAuditGrouped(ctx, args, opts)

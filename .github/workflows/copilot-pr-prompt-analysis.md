@@ -49,7 +49,7 @@ timeout-minutes: 15
 tools:
   cli-proxy: true
 features:
-  system-prompt: lazy
+  system-prompt: eager # Pi lazy mode does not support the imported PR data setup steps.
   gh-aw-detection: true
 evals:
   - id: prompt_patterns_analyzed

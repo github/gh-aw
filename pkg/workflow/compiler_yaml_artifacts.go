@@ -126,7 +126,7 @@ func recoveryArtifactScanRoots(paths []string) []string {
 // reliable fallback source.
 // prefix is prepended to the artifact name to avoid clashes in workflow_call context.
 func (c *Compiler) generateAgentOutputFallbackUpload(yaml *strings.Builder, data *WorkflowData, prefix string, protectedSessionCapture bool) {
-	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && data.RoutingLearningMode == "" {
+	if (data.SafeOutputs == nil || data.SafeOutputs.AutoInjectedCreateIssue) && !adaptiveRoutingActive(data) {
 		return
 	}
 

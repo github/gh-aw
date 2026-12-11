@@ -126,7 +126,11 @@ func (c *Compiler) processToolsAndMarkdown(result *parser.FrontmatterResult, cle
 	if err != nil {
 		return nil, err
 	}
-	parsedFrontmatter := c.tryParseFrontmatterConfig(result.Frontmatter)
+	parsedFrontmatter, err := ParseFrontmatterConfig(result.Frontmatter)
+	if err != nil {
+		orchestratorToolsLog.Printf("Failed to parse frontmatter config: %v", err)
+		return nil, err
+	}
 	subAgentModels := parser.ExtractSubAgentModels(result.Markdown)
 
 	return &toolsProcessingResult{
@@ -615,17 +619,6 @@ func (c *Compiler) logAndDetectTextOutput(markdownContent string, frontmatter ma
 	needsTextOutput := explicitUsage || hasContext
 	orchestratorToolsLog.Printf("Text output needed: explicit=%v, context=%v, final=%v", explicitUsage, hasContext, needsTextOutput)
 	return needsTextOutput
-}
-
-func (c *Compiler) tryParseFrontmatterConfig(frontmatter map[string]any) *FrontmatterConfig {
-	parsedFrontmatter, err := ParseFrontmatterConfig(frontmatter)
-	if err != nil {
-		orchestratorToolsLog.Printf("Failed to parse frontmatter config: %v", err)
-		fmt.Fprintln(os.Stderr, console.FormatWarningMessage("Failed to parse frontmatter config; some frontmatter settings may be ignored. Enable DEBUG=workflow:compiler_orchestrator_tools for details."))
-		c.IncrementWarningCount()
-		return nil
-	}
-	return parsedFrontmatter
 }
 
 // detectTextOutputUsage checks if the markdown content uses ${{ steps.sanitized.outputs.text }},

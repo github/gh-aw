@@ -190,6 +190,7 @@ func TestIsWorkflowFile(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := isWorkflowFile(tt.filename)
 			assert.Equal(t, tt.expected, result, "isWorkflowFile(%q) should return %v", tt.filename, tt.expected)
 		})
@@ -285,6 +286,7 @@ func TestFilterWorkflowFiles(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := filterWorkflowFiles(tt.input)
 			// Use ElementsMatch to handle nil vs empty slice differences
 			if len(tt.expected) == 0 && len(result) == 0 {

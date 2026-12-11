@@ -172,7 +172,7 @@ func TestValidateEnclavesRequiresAgentModelOnly(t *testing.T) {
 }
 
 func TestParseTopLevelKeyedEnclaves(t *testing.T) {
-	config, err := ParseFrontmatterConfig(map[string]any{
+	enclaves := extractEnclavesConfig(map[string]any{
 		"enclaves": []any{
 			map[string]any{
 				"script": nil,
@@ -183,15 +183,14 @@ func TestParseTopLevelKeyedEnclaves(t *testing.T) {
 			},
 		},
 	})
-	require.NoError(t, err)
-	require.Len(t, config.Enclaves, 1)
-	require.NotNil(t, config.Enclaves[0].Script)
-	assert.Equal(t, 45, config.Enclaves[0].Timeout)
-	require.Len(t, config.Enclaves[0].Repos, 1)
+	require.Len(t, enclaves, 1)
+	require.NotNil(t, enclaves[0].Script)
+	assert.Equal(t, 45, enclaves[0].Timeout)
+	require.Len(t, enclaves[0].Repos, 1)
 }
 
 func TestParseTopLevelKeyedEnclavesAgentGitHubTools(t *testing.T) {
-	config, err := ParseFrontmatterConfig(map[string]any{
+	enclaves := extractEnclavesConfig(map[string]any{
 		"enclaves": []any{
 			map[string]any{
 				"agent": map[string]any{
@@ -210,18 +209,17 @@ func TestParseTopLevelKeyedEnclavesAgentGitHubTools(t *testing.T) {
 			},
 		},
 	})
-	require.NoError(t, err)
-	require.Len(t, config.Enclaves, 1)
-	require.NotNil(t, config.Enclaves[0].Agent)
-	require.NotNil(t, config.Enclaves[0].Agent.Tools)
-	require.NotNil(t, config.Enclaves[0].Agent.Tools.GitHub)
-	assert.Equal(t, []string{"list_issues", "issue_read"}, config.Enclaves[0].Agent.Tools.GitHub.Allowed)
-	assert.Equal(t, GitHubReposScope{"octo-org/private-service"}, config.Enclaves[0].Agent.Tools.GitHub.AllowedRepos)
-	assert.Equal(t, GitHubIntegrityNone, config.Enclaves[0].Agent.Tools.GitHub.MinIntegrity)
+	require.Len(t, enclaves, 1)
+	require.NotNil(t, enclaves[0].Agent)
+	require.NotNil(t, enclaves[0].Agent.Tools)
+	require.NotNil(t, enclaves[0].Agent.Tools.GitHub)
+	assert.Equal(t, []string{"list_issues", "issue_read"}, enclaves[0].Agent.Tools.GitHub.Allowed)
+	assert.Equal(t, GitHubReposScope{"octo-org/private-service"}, enclaves[0].Agent.Tools.GitHub.AllowedRepos)
+	assert.Equal(t, GitHubIntegrityNone, enclaves[0].Agent.Tools.GitHub.MinIntegrity)
 }
 
 func TestParseTopLevelKeyedEnclavesDynamicAgentPolicy(t *testing.T) {
-	config, err := ParseFrontmatterConfig(map[string]any{
+	enclaves := extractEnclavesConfig(map[string]any{
 		"enclaves": []any{
 			map[string]any{
 				"agent": map[string]any{
@@ -254,12 +252,11 @@ func TestParseTopLevelKeyedEnclavesDynamicAgentPolicy(t *testing.T) {
 			},
 		},
 	})
-	require.NoError(t, err)
-	require.Len(t, config.Enclaves, 1)
-	require.NotNil(t, config.Enclaves[0].Dynamic)
-	assert.Equal(t, []string{"octo-org"}, config.Enclaves[0].Dynamic.AllowedOwners)
-	assert.Equal(t, []string{"octo-org/private-service"}, config.Enclaves[0].Dynamic.AllowedRepositories)
-	assert.Equal(t, enclaveDynamicGitHubPolicy, config.Enclaves[0].Dynamic.GitHubPolicy)
+	require.Len(t, enclaves, 1)
+	require.NotNil(t, enclaves[0].Dynamic)
+	assert.Equal(t, []string{"octo-org"}, enclaves[0].Dynamic.AllowedOwners)
+	assert.Equal(t, []string{"octo-org/private-service"}, enclaves[0].Dynamic.AllowedRepositories)
+	assert.Equal(t, enclaveDynamicGitHubPolicy, enclaves[0].Dynamic.GitHubPolicy)
 }
 
 func TestEnclaveConfigRejectsAmbiguousDiscriminator(t *testing.T) {

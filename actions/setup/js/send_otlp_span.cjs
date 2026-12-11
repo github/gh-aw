@@ -16,7 +16,7 @@ const { resolveAICreditsFailureState } = require("./ai_credits_context.cjs");
 const { collectCodexMixedRecords } = require("./parse_codex_log.cjs");
 const { normalizeCodexSession } = require("./codex_session.cjs");
 const { projectSessionResult, observedSessionModel } = require("./agent_session.cjs");
-const { resolveEffectiveModel, resolveModelRoutingSummary, resolveRoutingLearningTelemetry, resolveRoutingObservation, resolveRoutingSelectionProvenance } = require("./model_attribution.cjs");
+const { resolveEffectiveModel, resolveModelRoutingSummary, resolveAdaptiveRoutingTelemetry, resolveRoutingObservation, resolveRoutingSelectionProvenance } = require("./model_attribution.cjs");
 const { normalizeHarnessRetryRecord } = require("./harness_retry_record.cjs");
 const { isDurableSessionRecord } = require("./durable_session_record.cjs");
 const { readEvalsNotEvaluatedStatus } = require("./evals_status.cjs");
@@ -32,6 +32,10 @@ const {
   OTEL_ATTR_DEPLOYMENT_ENVIRONMENT_NAME,
   OTEL_ATTR_ENGINE_ID,
   OTEL_ATTR_ERROR_TYPE,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_EXPLORE_REASON,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_REASON,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_ROLE,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_SELECTION_DIFFERS,
   OTEL_ATTR_GITHUB_RUN_ID,
   OTEL_ATTR_GEN_AI_AGENT_NAME,
   OTEL_ATTR_GEN_AI_PROVIDER_NAME,
@@ -932,6 +936,13 @@ function buildEvalTelemetry(evalResults, eventTimeMs, notEvaluated = null) {
 // Custom OTLP attributes (GH_AW_OTLP_ATTRIBUTES)
 // ---------------------------------------------------------------------------
 
+const ADAPTIVE_ROUTING_SPAN_ATTRIBUTES = new Set([
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_EXPLORE_REASON,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_REASON,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_ROLE,
+  OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_SELECTION_DIFFERS,
+]);
+
 /**
  * Parse the GH_AW_OTLP_ATTRIBUTES environment variable into a plain object.
  * The variable is a JSON-encoded `Record<string, string>` injected by the
@@ -969,10 +980,12 @@ function buildCustomOTLPAttributes() {
 
   const result = [];
   for (const [key, value] of Object.entries(customDefs)) {
-    if (typeof key !== "string" || !key || typeof value !== "string") continue;
-    if (value !== "") {
-      result.push(buildAttr(key, value));
+    if (!key || typeof value !== "string" || !value) continue;
+    if (ADAPTIVE_ROUTING_SPAN_ATTRIBUTES.has(key)) {
+      console.warn(`[otlp] Ignoring custom span attribute "${key}": reserved for adaptive routing telemetry`);
+      continue;
     }
+    result.push(buildAttr(key, value));
   }
   return result;
 }
@@ -3007,7 +3020,7 @@ async function sendJobConclusionSpan(spanName, options = {}) {
   // which may have downloaded the agent artifact.
   attributes.push(...graderTelemetry.attributes);
   attributes.push(...evalTelemetry.attributes);
-  // Emit selection provenance and routing-learning telemetry exclusively on the agent job's
+  // Emit selection provenance and adaptive routing telemetry exclusively on the agent job's
   // conclusion span so neither duplicates onto the dedicated agent span and provenance still
   // lands when optional runner routing status is absent.
   const selectionProvenance = jobName === "agent" ? resolveRoutingSelectionProvenance({ ghAwDir: getGhAwPath("") }) : null;
@@ -3017,13 +3030,12 @@ async function sendJobConclusionSpan(spanName, options = {}) {
       attributes.push(buildAttr("gh-aw.model_routing.fallback_reason", selectionProvenance.fallback_reason));
     }
   }
-  const routingLearningTelemetry = jobName === "agent" ? resolveRoutingLearningTelemetry({ ghAwDir: getGhAwPath("") }) : null;
-  if (routingLearningTelemetry) {
-    if (routingLearningTelemetry.mode) attributes.push(buildAttr("gh-aw.model_routing.learning.mode", routingLearningTelemetry.mode));
-    if (routingLearningTelemetry.role) attributes.push(buildAttr("gh-aw.model_routing.learning.role", routingLearningTelemetry.role));
-    if (routingLearningTelemetry.reason) attributes.push(buildAttr("gh-aw.model_routing.learning.reason", routingLearningTelemetry.reason));
-    if (typeof routingLearningTelemetry.selection_differs === "boolean") attributes.push(buildAttr("gh-aw.model_routing.learning.selection_differs", routingLearningTelemetry.selection_differs));
-    if (routingLearningTelemetry.explore_reason) attributes.push(buildAttr("gh-aw.model_routing.learning.explore_reason", routingLearningTelemetry.explore_reason));
+  const adaptiveRoutingTelemetry = jobName === "agent" ? resolveAdaptiveRoutingTelemetry({ ghAwDir: getGhAwPath("") }) : null;
+  if (adaptiveRoutingTelemetry) {
+    attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_EXPLORE_REASON, adaptiveRoutingTelemetry.explore_reason));
+    if (adaptiveRoutingTelemetry.role) attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_ROLE, adaptiveRoutingTelemetry.role));
+    if (adaptiveRoutingTelemetry.reason) attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_REASON, adaptiveRoutingTelemetry.reason));
+    if (typeof adaptiveRoutingTelemetry.selection_differs === "boolean") attributes.push(buildAttr(OTEL_ATTR_GH_AW_MODEL_ROUTING_ADAPTIVE_SELECTION_DIFFERS, adaptiveRoutingTelemetry.selection_differs));
   }
 
   // Only attach token-usage attributes to jobs that actually executed model usage.

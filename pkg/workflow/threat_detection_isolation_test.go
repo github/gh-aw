@@ -611,7 +611,7 @@ Test workflow`
 	}
 }
 
-func TestExternalDetectorPathUsesCopilotForPiWorkflows(t *testing.T) {
+func TestExternalDetectorPathUsesPiForPiWorkflows(t *testing.T) {
 	compiler := NewCompiler()
 
 	tmpDir := testutil.TempDir(t, "test-external-detector-pi-*")
@@ -652,20 +652,17 @@ Test workflow`
 		t.Fatal("Detection job not found in compiled workflow")
 	}
 
-	if !strings.Contains(detectionSection, "install_copilot_cli.sh") {
-		t.Error("Pi external detector path must install the Copilot engine")
+	if strings.Contains(detectionSection, "install_copilot_cli.sh") {
+		t.Error("Pi detector must not install Copilot")
 	}
-	if strings.Contains(detectionSection, "@earendil-works/pi-coding-agent") {
-		t.Error("Pi external detector path must not install the Pi engine")
+	if !strings.Contains(detectionSection, "@earendil-works/pi-coding-agent") {
+		t.Error("Pi detector must install the shared Pi runtime")
 	}
-	if !strings.Contains(detectionSection, "stage_threat_detection_runtime.cjs\" copilot") {
-		t.Error("Pi external detector path must invoke threat-detect with the copilot engine")
-	}
-	if strings.Contains(detectionSection, "stage_threat_detection_runtime.cjs\" pi") {
-		t.Error("Pi external detector path must not invoke threat-detect with the pi engine")
+	if !strings.Contains(detectionSection, "stage_threat_detection_runtime.cjs\" pi") {
+		t.Error("Pi detector must stage the Pi adapter")
 	}
 	if !strings.Contains(detectionSection, "COPILOT_GITHUB_TOKEN:") {
-		t.Error("Pi external detector path must inherit Copilot auth env")
+		t.Error("Pi using GitHub inference must retain its provider credentials")
 	}
 }
 
@@ -677,6 +674,8 @@ func TestInlineDetectionUsesCopilotForPiWorkflows(t *testing.T) {
 
 	workflowContent := `---
 on: push
+features:
+  gh-aw-detection: false
 engine:
   id: pi
   model: copilot/gpt-5.4

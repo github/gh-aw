@@ -57,6 +57,14 @@ const trace = [
 ];
 
 describe("unified session publication views", () => {
+  it.each(["firewall.adaptive_routing", "firewall.routing_learning"])("renders bounded receipt details for %s", type => {
+    const output = generatePlainTextSummary([{ type, data: { role: "serve", selected: "model-a", reason: "not an identifier", detail: "PRIVATE_RECEIPT_CONTEXT" } }]);
+    expect(output).toContain(type);
+    expect(output).toContain("role=serve selected=model-a");
+    expect(output).not.toContain("not an identifier");
+    expect(output).not.toContain("PRIVATE_RECEIPT_CONTEXT");
+  });
+
   it("renders native Agy checkpoints and omits only the collector footer", () => {
     const native = event("session.checkpoint", { step_type: "checkpoint", step_index: 1 }, "agent", 0, 1, "agent-stdio.log");
     const footer = {
