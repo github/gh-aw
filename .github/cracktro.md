@@ -1,5 +1,5 @@
 ---
-release: v0.2.0
+release: v0.2.4
 deck: docs/public/cracktro
 slides: docs/src/cracktro/slides.md
 stories: docs/src/cracktro/refresh
@@ -38,9 +38,9 @@ The `Doc Build - Deploy` workflow (`.github/workflows/docs.yml`) runs `npm run b
 
 ## Integrations
 
-- Runtime and build tools: the docs build, dev server and tests fetch the source archive for [Cracktro v0.2.0](https://github.com/githubnext/cracktro/releases/tag/v0.2.0) into the ignored `.cracktro/` cache and verify its SHA-256 on first use. The published deck serves its own runtime and reuses the site's Mona Sans.
+- Runtime and build tools: the docs build, dev server and tests fetch the source archive for [Cracktro v0.2.4](https://github.com/githubnext/cracktro/releases/tag/v0.2.4) into the ignored `.cracktro/` cache and verify its SHA-256 on first use. The published deck serves its own runtime and reuses the site's Mona Sans.
 - Simulations: the runtime stages `sim.js` from the same pin. The **Staggering cuts the queue** secondary slide under **Fuzzy schedules** loads `sim/fuzzy-schedules.js` while that slide is active. The two secondary slides under **Cost management** (**Every turn re-reads the context**, **Switching models re-reads the context**) load `sim/context-window.js` and `sim/model-switch.js` the same way; their numbers are illustrative, not usage data.
-- Skill for interactive agents: `.github/skills/cracktro-setup/` (installed from upstream with `gh skill install githubnext/cracktro skills/cracktro-setup@v0.2.0 --dir .github/skills --force`) installs `release` on demand into the ignored `.agents/skills/cracktro/`. Agentic workflows pin the same release's commit in `skills:`.
+- Skill for interactive agents: `.github/skills/cracktro-setup/` (installed from upstream with `gh skill install githubnext/cracktro skills/cracktro-setup@v0.2.4 --dir .github/skills --force`) installs `release` on demand into the ignored `.agents/skills/cracktro/`. Agentic workflows pin the same release's commit in `skills:`.
 - Captions, reading metadata, JSON-LD and the agent-guide slide index: provided by the upstream Astro integration in `docs/astro.config.mjs`.
 - Voice track: `node .github/scripts/prepare_cracktro.mjs --tool voice check`; recordings live in `docs/public/cracktro/voice/`.
 - Tests: available (`docs/tests/talk.spec.ts`, Playwright, run from `docs/`).
