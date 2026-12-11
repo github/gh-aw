@@ -149,10 +149,7 @@ func (c *Compiler) newWorkQueuePreparedAdapterJob(data *WorkflowData, name strin
 
 func (c *Compiler) buildWorkQueuePreparedAdapterSetup(data *WorkflowData, name string, configuration []byte) []string {
 	preparationData := *data
-	preparationData.RawFrontmatter = nil
-	preparationData.ParsedFrontmatter = &FrontmatterConfig{}
 	preparationData.Slices.Observability = preparationData.Slices.Observability.DryRun()
-	preparationData.Env = ""
 	steps := c.buildSafeOutputsSetupSteps(&preparationData)
 	steps = append(steps, buildAgentOutputDownloadSteps(artifactPrefixExprForAgentDownstreamJob(data), c.getActionPin)...)
 	steps = append(steps, buildArtifactDownloadSteps(ArtifactDownloadConfig{

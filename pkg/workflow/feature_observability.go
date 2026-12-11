@@ -7,10 +7,20 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
 	"github.com/github/gh-aw/pkg/sliceutil"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
 	"github.com/github/gh-aw/pkg/workflow/feature/observability"
+)
+
+var otlpLog = logger.New("workflow:observability_otlp")
+
+const (
+	// otlpOIDCMintStepID is the step ID of the GitHub OIDC token mint step used for OTLP export auth.
+	otlpOIDCMintStepID = "mint-otlp-oidc-token"
+	// otlpWIFExchangeStepID is the step ID of the workload identity token exchange step.
+	otlpWIFExchangeStepID = "exchange-otlp-workload-identity-token"
 )
 
 func (c *Compiler) resolveObservability(
@@ -42,29 +52,6 @@ func (c *Compiler) resolveObservability(
 	}
 
 	workflowData.Slices.Observability = resolved
-
-	// Temporary projection for readers that still inspect RawFrontmatter until
-	// follow-up reader migrations complete. Clone RawFrontmatter so parser maps
-	// are never mutated.
-	if projected := resolved.ProjectRaw(); projected != nil {
-		if workflowData.RawFrontmatter == nil {
-			workflowData.RawFrontmatter = map[string]any{"observability": projected}
-		} else {
-			cloned := maps.Clone(workflowData.RawFrontmatter)
-			cloned["observability"] = projected
-			workflowData.RawFrontmatter = cloned
-		}
-		if !resolved.UsesEnterpriseDefaults {
-			otlpLog.Printf("Projected %d merged OTLP endpoint(s) into RawFrontmatter", len(resolved.Endpoints))
-		}
-		if len(resolved.Attributes) > 0 {
-			otlpLog.Printf("Projected %d custom OTLP attribute(s) into RawFrontmatter", len(resolved.Attributes))
-		}
-		if len(resolved.ResourceAttributes) > 0 {
-			otlpLog.Printf("Projected %d OTLP resource attribute(s) into RawFrontmatter", len(resolved.ResourceAttributes))
-		}
-	}
-
 	return nil
 }
 
@@ -112,54 +99,161 @@ func resolveObservabilityFromData(data *WorkflowData) (observability.Resolved, e
 		return observability.Resolved{}, err
 	}
 	metadata, _ := data.RawFrontmatter["metadata"].(map[string]any)
-	return observability.Resolve(fillTypedObservability(data, cfg), nil, metadata)
+	return observability.Resolve(cfg, nil, metadata)
 }
 
-func fillTypedObservability(data *WorkflowData, cfg observability.Config) observability.Config {
-	if cfg.State == observability.StateDisabled {
-		return cfg
+func hasOTLPGitHubOIDCAuth(data *WorkflowData) bool {
+	return resolvedObservability(data).HasGitHubOIDCAuth()
+}
+
+func requiresOTLPUserIDTokenPermission(data *WorkflowData) bool {
+	return resolvedObservability(data).RequiresUserIDTokenPermission()
+}
+
+func observabilitySecretsSerializationExpressions(workflowData *WorkflowData) []string {
+	resolved := resolvedObservability(workflowData)
+	if resolved.IsSuppressed() || resolved.IsDisabled() {
+		return nil
 	}
-	if data.ParsedFrontmatter == nil || data.ParsedFrontmatter.Observability == nil || data.ParsedFrontmatter.Observability.OTLP == nil {
-		return cfg
+	var found []string
+	scan := func(s string) {
+		found = append(found, findSecretsSerializationExpressions(s)...)
 	}
-	otlp := data.ParsedFrontmatter.Observability.OTLP
-	if len(cfg.Endpoints) == 0 {
-		if ep, ok := otlp.Endpoint.(string); ok && ep != "" {
-			cfg.State = observability.StateConfigured
-			cfg.EndpointForm = observability.EndpointFormString
-			cfg.Endpoints = []observability.Endpoint{{
-				URL:     ep,
-				Headers: observability.DecodeHeaders(otlp.Headers),
-			}}
+	for _, ep := range resolved.Endpoints {
+		scan(ep.URL)
+		scan(ep.Headers)
+		scan(ep.MetricsURL)
+		scan(ep.MetricsHeaders)
+	}
+	for _, v := range resolved.Attributes {
+		scan(v)
+	}
+	for _, v := range resolved.ResourceAttributes {
+		scan(v)
+	}
+	if app := resolved.GitHubApp; app != nil {
+		scan(app.Audience)
+		if cred := app.Credentials; cred != nil {
+			scan(cred.AppID)
+			scan(cred.PrivateKey)
+			scan(cred.Owner)
+			for _, repo := range cred.Repositories {
+				scan(repo)
+			}
+			for _, perm := range cred.Permissions {
+				scan(perm)
+			}
 		}
 	}
-	if cfg.IfMissing == "" && otlp.IfMissing != "" {
-		cfg.IfMissing = observability.NormalizeIfMissingMode(otlp.IfMissing)
+	if wi := resolved.WorkloadIdentity; wi != nil {
+		scan(wi.Provider)
+		scan(wi.Audience)
+		scan(wi.ServiceAccount)
+		scan(wi.AzureTenantID)
+		scan(wi.AzureClientID)
+		scan(wi.AzureCloud)
 	}
-	if len(cfg.Attributes) == 0 && len(otlp.Attributes) > 0 {
-		cfg.Attributes = maps.Clone(otlp.Attributes)
+	return found
+}
+
+func (c *Compiler) generateOTLPOIDCMintStep(data *WorkflowData) []string {
+	lines, _ := c.generateOTLPOIDCMintStepForJob("", data)
+	return lines
+}
+
+func (c *Compiler) generateOTLPOIDCMintStepForJob(jobName string, data *WorkflowData) ([]string, string) { //nolint:largefunc // Step assembly for OTLP auth forms is centralized in the slice adapter.
+	resolved := resolvedObservability(data)
+
+	if app := resolved.GitHubAppCredentials(); app != nil {
+		otlpLog.Print("Generating OTLP GitHub App token mint step before setup")
+		return c.buildGitHubAppTokenMintStepForJob(jobName, app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID), otlpOIDCMintStepID
 	}
-	if len(cfg.ResourceAttributes) == 0 && len(otlp.ResourceAttributes) > 0 {
-		cfg.ResourceAttributes = maps.Clone(otlp.ResourceAttributes)
+
+	workloadIdentity := resolved.ActiveWorkloadIdentity()
+	githubApp := resolved.ActiveGitHubAppOIDC()
+	if workloadIdentity == nil && githubApp == nil {
+		return nil, ""
 	}
-	if cfg.GitHubApp == nil && otlp.GitHubApp != nil {
-		cfg.GitHubApp = &observability.GitHubAppAuth{Audience: otlp.GitHubApp.Audience}
-	}
-	if cfg.WorkloadIdentity == nil && otlp.WorkloadIdentity != nil {
-		cfg.WorkloadIdentity = &observability.WorkloadIdentity{
-			Provider:       otlp.WorkloadIdentity.Provider,
-			Audience:       otlp.WorkloadIdentity.Audience,
-			ServiceAccount: otlp.WorkloadIdentity.ServiceAccount,
-			AzureTenantID:  otlp.WorkloadIdentity.AzureTenantID,
-			AzureClientID:  otlp.WorkloadIdentity.AzureClientID,
-			AzureCloud:     otlp.WorkloadIdentity.AzureCloud,
+
+	if workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "azure") {
+		lines := []string{
+			"      - name: Exchange OTLP workload identity token\n",
+			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
+			fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+			"        env:\n",
 		}
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_TENANT_ID", workloadIdentity.AzureTenantID))
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLIENT_ID", workloadIdentity.AzureClientID))
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLOUD", workloadIdentity.AzureCloud))
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", workloadIdentity.Audience))
+		lines = append(lines, "        with:\n", "          script: |\n")
+		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPAzureWorkloadIdentityScript())...), otlpWIFExchangeStepID
 	}
-	if cfg.State == observability.StateUnset &&
-		(cfg.IfMissing != "" || len(cfg.Attributes) > 0 || len(cfg.ResourceAttributes) > 0 || cfg.GitHubApp != nil || cfg.WorkloadIdentity != nil) {
-		cfg.State = observability.StateConfigured
+
+	otlpLog.Print("Generating OTLP OIDC token mint step before setup")
+	var audience string
+	var stsAudience string
+	if workloadIdentity != nil {
+		audience, stsAudience = observability.GoogleWIFAudiences(workloadIdentity.Audience)
+	} else {
+		audience = strings.TrimSpace(githubApp.Audience)
 	}
-	return cfg
+	lines := []string{
+		"      - name: Mint OTLP OIDC token\n",
+		fmt.Sprintf("        id: %s\n", otlpOIDCMintStepID),
+		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+		"        with:\n",
+		"          script: |\n",
+		"            const audience = (process.env.GH_AW_OTLP_OIDC_AUDIENCE || '').trim();\n",
+		"            const token = audience ? await core.getIDToken(audience) : await core.getIDToken();\n",
+		"            core.setSecret(token);\n",
+		"            core.setOutput('token', token);\n",
+	}
+
+	if audience != "" {
+		lines = append(lines, "        env:\n")
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_OIDC_AUDIENCE", audience))
+	}
+
+	if workloadIdentity != nil {
+		otlpLog.Print("Generating Google OTLP workload identity token exchange step before setup")
+		lines = append(lines,
+			"      - name: Exchange OTLP workload identity token\n",
+			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
+			fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
+			"        env:\n",
+			fmt.Sprintf("          GH_AW_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", otlpOIDCMintStepID),
+		)
+		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", stsAudience))
+		if serviceAccount := strings.TrimSpace(workloadIdentity.ServiceAccount); serviceAccount != "" {
+			lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_SERVICE_ACCOUNT", serviceAccount))
+		}
+		lines = append(lines,
+			"        with:\n",
+			"          script: |\n",
+		)
+		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPWorkloadIdentityScript())...), otlpWIFExchangeStepID
+	}
+
+	return lines, otlpOIDCMintStepID
+}
+
+// isOTLPEnabled returns true when OTLP has been configured in the workflow (including
+// imported frontmatter). It checks whether injectOTLPConfig has already written the
+// OTEL_EXPORTER_OTLP_ENDPOINT env var into workflowData.Env, which is the authoritative
+// result of OTLP detection after all frontmatter (main + imports) has been processed.
+func isOTLPEnabled(data *WorkflowData) bool {
+	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+		return false
+	}
+	return strings.Contains(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") || strings.Contains(data.Env, "GH_AW_OTLP_ENDPOINTS")
+}
+
+func isOTLPLocalTelemetryEnabled(data *WorkflowData) bool {
+	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
+		return false
+	}
+	return isOTLPEnabled(data) || resolvedObservability(data).IsDisabled()
 }
 
 func observabilityPrimaryEndpoint(data *WorkflowData) observability.ResolvedEndpoint {
@@ -194,7 +288,7 @@ func generateOTLPDefaultCredentialsCheckStep() string {
 // This indicates that header masking is needed so that authentication tokens in
 // the header value do not leak into GitHub Actions runner logs.
 func isOTLPHeadersPresent(data *WorkflowData) bool {
-	if data == nil || data.DryRun {
+	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
 		return false
 	}
 	return strings.Contains(data.Env, "OTEL_EXPORTER_OTLP_HEADERS") ||
@@ -230,7 +324,7 @@ func generateOTLPHeadersMaskStep() string {
 // value masking is needed so that user-supplied values do not leak into
 // GitHub Actions runner logs.
 func isOTLPAttributesPresent(data *WorkflowData) bool {
-	if data == nil || data.DryRun {
+	if data == nil || data.DryRun || data.Slices.Observability.IsSuppressed() {
 		return false
 	}
 	return strings.Contains(data.Env, "GH_AW_OTLP_ATTRIBUTES")
@@ -258,6 +352,14 @@ func getOTLPResourceAttributes(workflowData *WorkflowData) map[string]string {
 
 func validateOTLPResourceAttributes(workflowData *WorkflowData) error {
 	return resolvedObservability(workflowData).ValidateResourceAttributes()
+}
+
+func validateOTLPWorkloadIdentity(workflowData *WorkflowData) error {
+	return resolvedObservability(workflowData).ValidateWorkloadIdentity()
+}
+
+func validateOTLPMetricsURLs(data *WorkflowData) error {
+	return resolvedObservability(data).ValidateMetricsURLs()
 }
 
 func appendObservabilityAllowedDomains(workflowData *WorkflowData, resolved observability.Resolved) {

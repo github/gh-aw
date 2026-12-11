@@ -9,11 +9,6 @@ func normalizeFrontmatterConfig(frontmatter map[string]any) map[string]any {
 	normalizeTriggerShorthand(normalized)
 	normalizePermissionsShorthand(normalized)
 	normalizeStringObjectShorthands(normalized)
-	if isOTLPDisabled(frontmatter) {
-		obs := maps.Clone(extractRawObservabilityMap(frontmatter))
-		delete(obs, "otlp")
-		normalized["observability"] = obs
-	}
 	return normalized
 }
 

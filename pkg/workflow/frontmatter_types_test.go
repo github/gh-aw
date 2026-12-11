@@ -611,29 +611,6 @@ func TestParseFrontmatterConfig(t *testing.T) {
 		}
 	})
 
-	t.Run("handles observability configuration", func(t *testing.T) {
-		frontmatter := map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"endpoint": "https://traces.example.com",
-				},
-			},
-		}
-
-		config, err := ParseFrontmatterConfig(frontmatter)
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if config.Observability == nil {
-			t.Fatal("Observability should not be nil")
-		}
-
-		if config.Observability.OTLP == nil {
-			t.Fatal("OTLP should not be nil")
-		}
-	})
-
 	t.Run("handles jobs configuration", func(t *testing.T) {
 		frontmatter := map[string]any{
 			"jobs": map[string]any{

@@ -62,7 +62,7 @@ func TestDryRunMutationLogging(t *testing.T) {
 	require.NoError(t, err, string(output))
 	for _, path := range []string{
 		"DryRun", "Roles", "Bots", "AIReaction", "LockForAgent", "LabelCommandRemoveLabel",
-		"AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.observability", "RawFrontmatter.max-daily-ai-credits",
+		"AdaptiveRouting", "Slices.Observability.Endpoints", "Slices.Observability.Suppressed", "RawFrontmatter.max-daily-ai-credits",
 		"MaxDailyAICredits", "EngineConfig.MaxAICredits", "Tools.github", "Tools.work-queue",
 		"SafeOutputs.Staged", "SafeOutputs.NoOp.ReportAsIssue", "EnvSources.OTEL_SERVICE_NAME",
 		"CacheMemoryConfig.Caches[0].RestoreOnly", "DriveMemoryConfig.Drives[0].RestoreOnly",

@@ -476,7 +476,7 @@ func (c *Compiler) ensureDurableArtifactJobPermissions(data *WorkflowData) {
 // OTLP OIDC token mint or workload identity exchange step. core.getIDToken() fails when the job-level permissions
 // block omits id-token: write, even if the workflow-level block grants it.
 func (c *Compiler) ensureOTLPOIDCJobPermissions(data *WorkflowData) {
-	if data == nil || !hasOTLPGitHubOIDCAuth(data.ParsedFrontmatter, data.RawFrontmatter) {
+	if !hasOTLPGitHubOIDCAuth(data) {
 		return
 	}
 	for _, job := range c.jobManager.GetAllJobs() {

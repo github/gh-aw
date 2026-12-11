@@ -229,14 +229,12 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 				"github-app": map[string]any{"audience": "collector"},
 			}},
 		},
-		ParsedFrontmatter: &FrontmatterConfig{Observability: &ObservabilityConfig{OTLP: &OTLPConfig{
-			Endpoint:  "https://traces.example.com",
-			GitHubApp: &OTLPGitHubAppConfig{Audience: "collector"},
-		}}},
+		ParsedFrontmatter: &FrontmatterConfig{},
 		Slices: FeatureSlices{Observability: observability.Resolved{
 			State:                  observability.StateConfigured,
 			Endpoints:              []observability.ResolvedEndpoint{{URL: "https://traces.example.com", Headers: "Authorization=private"}},
 			UsesEnterpriseDefaults: true,
+			GitHubApp:              &observability.GitHubAppAuth{Audience: "collector"},
 		}},
 		Env: "env:\n  OTEL_EXPORTER_OTLP_HEADERS: ${{ secrets.OTLP_HEADERS }}\n  GH_AW_OTLP_ATTRIBUTES: '{}'\n  TRACEPARENT: private-parent\n  KEEP: preserved\n",
 		EnvSources: map[string]string{
@@ -259,8 +257,10 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Empty(t, observabilityPrimaryEndpoint(result).Headers)
 	assert.Empty(t, result.Slices.Observability.EncodeEndpoints())
 	assert.False(t, isOTLPDefaultCredentialsCheckNeeded(result))
-	assert.NotContains(t, result.RawFrontmatter, "observability")
-	assert.Nil(t, result.ParsedFrontmatter.Observability)
+	assert.False(t, hasOTLPGitHubOIDCAuth(result))
+	assert.Nil(t, result.Slices.Observability.GitHubAppCredentials())
+	assert.Empty(t, compiler.generateOTLPOIDCMintStep(result))
+	assert.False(t, isOTLPLocalTelemetryEnabled(result))
 	assert.False(t, isOTLPHeadersPresent(result))
 	assert.False(t, isOTLPAttributesPresent(result))
 	assert.False(t, isOTLPEnabled(result))
@@ -269,9 +269,9 @@ func TestDryRunTelemetryConfiguration(t *testing.T) {
 	assert.Equal(t, map[string]string{"ENGINE_KEEP": "preserved"}, result.EngineConfig.Env)
 	assert.Len(t, data.EngineConfig.Env, 3)
 	assert.Contains(t, data.RawFrontmatter, "observability")
-	assert.NotNil(t, data.ParsedFrontmatter.Observability)
 	assert.False(t, data.Slices.Observability.IsSuppressed())
 	assert.Equal(t, "https://traces.example.com", data.Slices.Observability.PrimaryEndpoint().URL)
+	assert.True(t, hasOTLPGitHubOIDCAuth(data))
 	assert.True(t, isOTLPHeadersPresent(data))
 	assert.True(t, isOTLPAttributesPresent(data))
 	assert.Len(t, data.EnvSources, 4)

@@ -162,6 +162,7 @@ func (c *Compiler) validateSecretsSerializationExpressions(workflowData *Workflo
 
 	allFound := findSecretsSerializationExpressions(workflowData.MarkdownContent)
 	allFound = append(allFound, findFrontmatterSecretsSerializationExpressions(workflowData.RawFrontmatter)...)
+	allFound = append(allFound, observabilitySecretsSerializationExpressions(workflowData)...)
 
 	if len(allFound) == 0 {
 		expressionSecretsSerializationLog.Printf("No secrets serialization expressions found")

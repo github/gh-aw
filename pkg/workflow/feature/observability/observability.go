@@ -232,14 +232,6 @@ type Resolved struct {
 	ResourceAttributes     map[string]string
 	GitHubApp              *GitHubAppAuth
 	WorkloadIdentity       *WorkloadIdentity
-
-	// ImportsContributed is true when at least one import contributed endpoints,
-	// attributes, resource-attributes, or github-app while main is not disabled.
-	ImportsContributed bool
-
-	// rawEndpoints preserves authored endpoint headers solely for temporary
-	// ProjectRaw compatibility until follow-up reader migrations complete.
-	rawEndpoints []Endpoint
 }
 
 // DryRun returns the telemetry-suppressed observability state used for dry runs
@@ -276,6 +268,49 @@ func (r Resolved) PrimaryEndpoint() ResolvedEndpoint {
 // enterprise default OTLP credentials should be emitted.
 func (r Resolved) NeedsDefaultCredentialsCheck() bool {
 	return !r.Suppressed && r.State != StateDisabled && r.UsesEnterpriseDefaults
+}
+
+// GitHubAppCredentials returns the parsed GitHub App credential config when
+// observability is active and configured with client-id/app-id and private-key.
+func (r Resolved) GitHubAppCredentials() *githubapp.Config {
+	if r.Suppressed || r.State == StateDisabled || r.GitHubApp == nil {
+		return nil
+	}
+	return r.GitHubApp.CredentialConfig()
+}
+
+// ActiveWorkloadIdentity returns the workload identity config when
+// observability is active (neither disabled nor suppressed).
+func (r Resolved) ActiveWorkloadIdentity() *WorkloadIdentity {
+	if r.Suppressed || r.State == StateDisabled {
+		return nil
+	}
+	return r.WorkloadIdentity
+}
+
+// ActiveGitHubAppOIDC returns the credential-less GitHub App OIDC config when
+// observability is active and uses OIDC rather than GitHub App credentials.
+func (r Resolved) ActiveGitHubAppOIDC() *GitHubAppAuth {
+	if r.Suppressed || r.State == StateDisabled || r.GitHubApp == nil || !r.GitHubApp.IsOIDC() {
+		return nil
+	}
+	return r.GitHubApp
+}
+
+// HasGitHubOIDCAuth reports whether OTLP export requires job-level
+// id-token: write (either workload identity or credential-less github-app OIDC).
+func (r Resolved) HasGitHubOIDCAuth() bool {
+	if r.Suppressed || r.State == StateDisabled {
+		return false
+	}
+	return r.WorkloadIdentity != nil || r.GitHubApp.IsOIDC()
+}
+
+// RequiresUserIDTokenPermission reports whether OTLP auth requires the user to
+// declare permissions.id-token: write in workflow frontmatter (credential-less
+// github-app OIDC without workload-identity).
+func (r Resolved) RequiresUserIDTokenPermission() bool {
+	return r.ActiveWorkloadIdentity() == nil && r.ActiveGitHubAppOIDC() != nil
 }
 
 // EncodeEndpoints serializes Endpoints as compact JSON for GH_AW_OTLP_ENDPOINTS.
@@ -360,91 +395,6 @@ func (r Resolved) AllowedDomains() []string {
 		}
 	}
 	return domains
-}
-
-// ProjectRaw builds the temporary raw observability map for readers that still
-// inspect RawFrontmatter until follow-up reader migrations complete. It returns
-// nil unless imports contributed and main is neither disabled nor suppressed,
-// and intentionally excludes local-only fields (if-missing, workload-identity).
-func (r Resolved) ProjectRaw() map[string]any {
-	if !r.ImportsContributed || r.State == StateDisabled || r.Suppressed {
-		return nil
-	}
-	newOTLP := map[string]any{}
-	if !r.UsesEnterpriseDefaults && len(r.rawEndpoints) > 0 {
-		endpoints := make([]any, 0, len(r.rawEndpoints))
-		for _, e := range r.rawEndpoints {
-			entry := map[string]any{"url": e.URL}
-			if len(e.Headers.Map) > 0 {
-				headersMap := make(map[string]any, len(e.Headers.Map))
-				for k, v := range e.Headers.Map {
-					headersMap[k] = v
-				}
-				entry["headers"] = headersMap
-			} else if e.Headers.Raw != "" {
-				entry["headers"] = e.Headers.Raw
-			}
-			if e.MetricsURLConfigured || e.MetricsURL != "" {
-				entry["metrics-url"] = e.MetricsURL
-			}
-			endpoints = append(endpoints, entry)
-		}
-		newOTLP["endpoint"] = endpoints
-	}
-	if len(r.Attributes) > 0 {
-		attrs := make(map[string]any, len(r.Attributes))
-		for k, v := range r.Attributes {
-			attrs[k] = v
-		}
-		newOTLP["attributes"] = attrs
-	}
-	if len(r.ResourceAttributes) > 0 {
-		resAttrs := make(map[string]any, len(r.ResourceAttributes))
-		for k, v := range r.ResourceAttributes {
-			resAttrs[k] = v
-		}
-		newOTLP["resource-attributes"] = resAttrs
-	}
-	if r.GitHubApp != nil {
-		appMap := map[string]any{}
-		if r.GitHubApp.Credentials != nil {
-			cred := r.GitHubApp.Credentials
-			if cred.AppID != "" {
-				appMap["client-id"] = cred.AppID
-			}
-			if cred.PrivateKey != "" {
-				appMap["private-key"] = cred.PrivateKey
-			}
-			if cred.IgnoreIfMissing {
-				appMap["ignore-if-missing"] = true
-			}
-			if cred.Owner != "" {
-				appMap["owner"] = cred.Owner
-			}
-			if len(cred.Repositories) > 0 {
-				repos := make([]any, len(cred.Repositories))
-				for i, repo := range cred.Repositories {
-					repos[i] = repo
-				}
-				appMap["repositories"] = repos
-			}
-			if len(cred.Permissions) > 0 {
-				perms := make(map[string]any, len(cred.Permissions))
-				for k, v := range cred.Permissions {
-					perms[k] = v
-				}
-				appMap["permissions"] = perms
-			}
-		}
-		if r.GitHubApp.Audience != "" {
-			appMap["audience"] = r.GitHubApp.Audience
-		}
-		newOTLP["github-app"] = appMap
-	}
-	if len(newOTLP) == 0 {
-		return nil
-	}
-	return map[string]any{"otlp": newOTLP}
 }
 
 // Decode decodes a workflow's observability section into Config without
@@ -802,8 +752,6 @@ func Resolve(main Config, imports []Config, rootMetadata map[string]any) (Resolv
 		ResourceAttributes:     mergedResourceAttrs,
 		GitHubApp:              mergedGitHubApp,
 		WorkloadIdentity:       main.WorkloadIdentity.Clone(),
-		ImportsContributed:     importsContributed,
-		rawEndpoints:           mergedEndpoints,
 	}, nil
 }
 

@@ -70,12 +70,16 @@ Check authored env precedence over compiler-injected OTLP keys.
 }
 
 func TestCompileObservability_ImportedGitHubAppAuth(t *testing.T) {
-	t.Run("credential-based github-app imported from shared workflow", func(t *testing.T) {
+	t.Run("credential-based github-app imported from shared workflow and suppressed in dry run", func(t *testing.T) {
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared-app.md"), []byte(`---
 observability:
   otlp:
     endpoint: https://imported-app.example.com/v1/traces
+    headers:
+      Authorization: Bearer ${{ secrets.OTLP_TOKEN }}
+    attributes:
+      team: platform
     github-app:
       client-id: ${{ vars.OTLP_APP_ID }}
       private-key: ${{ secrets.OTLP_APP_KEY }}
@@ -85,17 +89,27 @@ observability:
 		workflowPath := filepath.Join(dir, "imported-app.md")
 		require.NoError(t, os.WriteFile(workflowPath, []byte(`---
 on: workflow_dispatch
-engine: copilot
+strict: false
+engine:
+  id: copilot
+  env:
+    TRACEPARENT: authored-engine-trace
+    ENGINE_KEEP: preserved
 permissions:
   contents: read
+env:
+  OTEL_CUSTOM: authored-workflow-telemetry
+  KEEP: preserved
 imports:
   - ./shared-app.md
 ---
 
-Verify imported OTLP GitHub App credential minting.
+Verify imported OTLP GitHub App credential minting and dry-run suppression.
 `), 0600))
 
-		require.NoError(t, NewCompiler().CompileWorkflow(workflowPath))
+		compiler := NewCompiler()
+		compiler.SetApprove(true)
+		require.NoError(t, compiler.CompileWorkflow(workflowPath))
 
 		lockBytes, err := os.ReadFile(filepath.Join(dir, "imported-app.lock.yml"))
 		require.NoError(t, err)
@@ -105,9 +119,27 @@ Verify imported OTLP GitHub App credential minting.
 		assert.Contains(t, compiled, "id: mint-otlp-oidc-token")
 		assert.Contains(t, compiled, "client-id: ${{ vars.OTLP_APP_ID }}")
 		assert.Contains(t, compiled, "private-key: ${{ secrets.OTLP_APP_KEY }}")
+		assert.Contains(t, compiled, "Generate observability summary")
+		assert.Contains(t, compiled, "OTEL_CUSTOM: authored-workflow-telemetry")
+
+		compiler.SetDryRun(true)
+		require.NoError(t, compiler.CompileWorkflow(workflowPath))
+		dryBytes, err := os.ReadFile(filepath.Join(dir, "imported-app.lock.yml"))
+		require.NoError(t, err)
+		dry := string(dryBytes)
+
+		assert.NotContains(t, dry, "Mint OTLP")
+		assert.NotContains(t, dry, "OTLP_APP_ID")
+		assert.NotContains(t, dry, "Mask OTLP")
+		assert.NotContains(t, dry, "Generate observability summary")
+		assert.NotContains(t, dry, "OTEL_CUSTOM")
+		assert.NotContains(t, dry, "TRACEPARENT")
+		assert.Contains(t, dry, "KEEP: preserved")
+		assert.Contains(t, dry, "ENGINE_KEEP: preserved")
+		assert.Contains(t, dry, "OTEL_SDK_DISABLED:")
 	})
 
-	t.Run("OIDC github-app imported from shared workflow", func(t *testing.T) {
+	t.Run("OIDC github-app imported from shared workflow enforces id-token permission", func(t *testing.T) {
 		dir := t.TempDir()
 		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared-oidc.md"), []byte(`---
 observability:
@@ -117,6 +149,20 @@ observability:
       audience: api://ImportedCollector
 ---
 `), 0600))
+
+		missingPermPath := filepath.Join(dir, "missing-perm.md")
+		require.NoError(t, os.WriteFile(missingPermPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+imports:
+  - ./shared-oidc.md
+---
+
+Verify missing id-token permission fails compile.
+`), 0600))
+		require.ErrorContains(t, NewCompiler().CompileWorkflow(missingPermPath), "observability.otlp.github-app requires permissions.id-token: write")
 
 		workflowPath := filepath.Join(dir, "imported-oidc.md")
 		require.NoError(t, os.WriteFile(workflowPath, []byte(`---
@@ -158,7 +204,7 @@ func TestResolveObservability_MainDisabledSkipsMalformedImport(t *testing.T) {
 
 	require.NoError(t, NewCompiler().resolveObservability(frontmatter, workflowData, imports))
 	assert.True(t, workflowData.Slices.Observability.IsDisabled())
-	assert.False(t, workflowData.Slices.Observability.ImportsContributed)
+	assert.Empty(t, workflowData.Slices.Observability.Endpoints)
 }
 
 func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *testing.T) {
@@ -437,4 +483,184 @@ Verify overriding all enterprise default env keys still wires gateway telemetry 
 	assert.Contains(t, compiled, `"opentelemetry":`)
 	assert.Contains(t, compiled, "-e GITHUB_AW_OTEL_TRACE_ID")
 	assert.Contains(t, compiled, "-e OTEL_EXPORTER_OTLP_HEADERS")
+}
+
+func TestCompileObservability_AuthDryRunAndWorkQueueIsolation(t *testing.T) {
+	t.Run("strict mode rejects imported OTLP expression that serializes secrets", func(t *testing.T) {
+		dir := t.TempDir()
+		require.NoError(t, os.WriteFile(filepath.Join(dir, "shared-leak.md"), []byte(`---
+observability:
+  otlp:
+    endpoint: https://imported.example.com/v1/traces
+    headers:
+      Authorization: Bearer ${{ toJSON(secrets) }}
+---
+`), 0600))
+
+		workflowPath := filepath.Join(dir, "strict-import-leak.md")
+		require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read
+imports:
+  - ./shared-leak.md
+---
+
+Verify strict mode rejects imported OTLP whole-secrets serialization.
+`), 0600))
+
+		err := NewCompiler().CompileWorkflow(workflowPath)
+		require.ErrorContains(t, err, "secrets serialization expression(s) detected")
+		require.ErrorContains(t, err, "toJSON(secrets)")
+	})
+
+	t.Run("dry run suppresses workload identity steps and auth permissions", func(t *testing.T) {
+		dir := t.TempDir()
+		workflowPath := filepath.Join(dir, "wif-dry-run.md")
+		require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+strict: false
+engine: copilot
+permissions:
+  contents: read
+observability:
+  otlp:
+    endpoint: https://traces.example.com/v1/traces
+    workload-identity:
+      provider: google
+      audience: projects/123/locations/global/workloadIdentityPools/pool/providers/github
+---
+
+Verify workload identity is suppressed in dry run.
+`), 0600))
+
+		compiler := NewCompiler()
+		compiler.SetApprove(true)
+		compiler.SetDryRun(true)
+		require.NoError(t, compiler.CompileWorkflow(workflowPath))
+		dryBytes, err := os.ReadFile(filepath.Join(dir, "wif-dry-run.lock.yml"))
+		require.NoError(t, err)
+		assert.NotContains(t, string(dryBytes), "exchange-otlp-workload-identity-token")
+		assert.NotContains(t, string(dryBytes), "Mint OTLP")
+		assert.NotContains(t, string(dryBytes), "Generate observability summary")
+	})
+
+	t.Run("work queue claim preparation job omits imported OTLP GitHub App mint and masking steps", func(t *testing.T) {
+		for _, tc := range []struct {
+			name         string
+			appYAML      string
+			extraPerms   string
+			wantMintName string
+		}{
+			{
+				name: "credential-based github-app",
+				appYAML: `      client-id: ${{ vars.OTLP_APP_ID }}
+      private-key: ${{ secrets.OTLP_APP_KEY }}`,
+				wantMintName: "name: Mint OTLP GitHub App token",
+			},
+			{
+				name:         "OIDC github-app",
+				appYAML:      `      audience: api://ImportedCollector`,
+				extraPerms:   "\n  id-token: write",
+				wantMintName: "name: Mint OTLP OIDC token",
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				dir := t.TempDir()
+				require.NoError(t, os.WriteFile(filepath.Join(dir, "shared-app.md"), []byte(`---
+observability:
+  otlp:
+    endpoint: https://imported-app.example.com/v1/traces
+    headers:
+      Authorization: Bearer ${{ secrets.OTLP_TOKEN }}
+    attributes:
+      team: platform
+    github-app:
+`+tc.appYAML+`
+---
+`), 0600))
+
+				workflowPath := filepath.Join(dir, "wq-worker.md")
+				require.NoError(t, os.WriteFile(workflowPath, []byte(`---
+on: workflow_dispatch
+engine: copilot
+permissions:
+  contents: read`+tc.extraPerms+`
+imports:
+  - ./shared-app.md
+tools:
+  work-queue:
+    worker: true
+safe-outputs:
+  jobs:
+    custom:
+      steps:
+        - run: echo prepare
+  claim-adapters:
+    custom:
+      mode: prepared
+      effect-type: update_issue
+      target-repo: owner/repo
+      field-map:
+        body: content
+      expected:
+        item_number: 42
+---
+
+Verify imported OTLP auth is emitted in normal jobs and omitted in claim preparation.
+`), 0600))
+
+				compiler := NewCompiler()
+				compiler.SetNoEmit(true)
+				data, err := compiler.ParseWorkflowFile(workflowPath)
+				require.NoError(t, err)
+				assert.NotContains(t, data.RawFrontmatter, "observability", "imported observability must not project into RawFrontmatter")
+
+				compiled, err := compiler.CompileToYAML(data, workflowPath)
+				require.NoError(t, err)
+
+				var doc struct {
+					Jobs map[string]struct {
+						Permissions map[string]string `yaml:"permissions"`
+						Steps       []struct {
+							Name string `yaml:"name"`
+							ID   string `yaml:"id"`
+						} `yaml:"steps"`
+					} `yaml:"jobs"`
+				}
+				require.NoError(t, yaml.Unmarshal([]byte(compiled), &doc))
+
+				assert.Contains(t, compiled, tc.wantMintName)
+				safeOutputsJob, ok := doc.Jobs["safe_outputs"]
+				require.True(t, ok, "safe_outputs job should exist")
+				var safeOutputsHasMint, safeOutputsHasHeaderMask, safeOutputsHasAttrMask bool
+				for _, step := range safeOutputsJob.Steps {
+					switch step.ID {
+					case otlpOIDCMintStepID:
+						safeOutputsHasMint = true
+					}
+					if step.Name == "Mask OTLP telemetry headers" {
+						safeOutputsHasHeaderMask = true
+					}
+					if step.Name == "Mask OTLP custom attribute values" {
+						safeOutputsHasAttrMask = true
+					}
+				}
+				assert.True(t, safeOutputsHasMint, "safe_outputs should emit OTLP token mint step")
+				assert.True(t, safeOutputsHasHeaderMask, "safe_outputs should emit OTLP header mask step")
+				assert.True(t, safeOutputsHasAttrMask, "safe_outputs should emit OTLP attribute mask step")
+
+				prepJob, ok := doc.Jobs["work_queue_prepare_custom_0"]
+				require.True(t, ok, "work_queue_prepare_custom_0 job should exist")
+				for _, step := range prepJob.Steps {
+					assert.NotEqual(t, otlpOIDCMintStepID, step.ID, "claim prep must omit OTLP token mint step")
+					assert.NotEqual(t, otlpWIFExchangeStepID, step.ID, "claim prep must omit OTLP WIF step")
+					assert.NotEqual(t, "Mask OTLP telemetry headers", step.Name, "claim prep must omit OTLP header mask step")
+					assert.NotEqual(t, "Mask OTLP custom attribute values", step.Name, "claim prep must omit OTLP attribute mask step")
+				}
+				assert.Empty(t, prepJob.Permissions["id-token"], "claim prep must not receive OTLP id-token permission")
+			})
+		}
+	})
 }
