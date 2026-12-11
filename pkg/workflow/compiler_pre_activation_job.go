@@ -689,7 +689,7 @@ func (c *Compiler) buildPreActivationAppTokenMintStep(app *GitHubAppConfig) []st
 // When non-empty, callers should emit `with.github-token: <value>` in the step.
 func (c *Compiler) resolvePreActivationSkipIfToken(data *WorkflowData) string {
 	if data.ActivationGitHubApp != nil {
-		if data.ActivationGitHubApp.shouldIgnoreMissingKey() {
+		if data.ActivationGitHubApp.ShouldIgnoreMissingKey() {
 			return combineTokenExpressions(
 				fmt.Sprintf("${{ steps.%s.outputs.token }}", constants.PreActivationAppTokenStepID),
 				"${{ secrets.GITHUB_TOKEN }}",

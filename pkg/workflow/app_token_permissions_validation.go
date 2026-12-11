@@ -25,7 +25,7 @@ func validateRepoMemoryAppConfig(memory RepoMemoryEntry) error {
 		if config.app == nil {
 			continue
 		}
-		if !config.app.IgnoreIfMissing && !config.app.hasRequiredCredentials() {
+		if !config.app.IgnoreIfMissing && !config.app.HasRequiredCredentials() {
 			return fmt.Errorf("tools.repo-memory.%s requires client-id (or app-id) and private-key; configure both credentials or set ignore-if-missing: true", config.field)
 		}
 		if len(config.app.Permissions) > 0 {

@@ -285,7 +285,7 @@ func getOTLPGitHubAppTokenConfig(frontmatter map[string]any) *GitHubAppConfig {
 	}
 
 	app := parseAppConfig(githubAppMap)
-	if !app.hasRequiredCredentials() {
+	if !app.HasRequiredCredentials() {
 		return nil
 	}
 

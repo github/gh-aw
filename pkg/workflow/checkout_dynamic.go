@@ -92,7 +92,7 @@ func dynamicCheckoutToken(entry *resolvedCheckout, index int, keepCredentials bo
 	token := resolveCheckoutTokenExpression(entry, index, false)
 	if keepCredentials && entry.safeOutputApp != nil {
 		token = fmt.Sprintf("${{ steps.checkout-safe-output-app-token-%d.outputs.token }}", index)
-		if entry.safeOutputApp.shouldIgnoreMissingKey() {
+		if entry.safeOutputApp.ShouldIgnoreMissingKey() {
 			fallback := resolveCheckoutTokenExpression(entry, index, true)
 			if entry.githubApp == nil && entry.token == "" && pushToken != "" {
 				fallback = pushToken

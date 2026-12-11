@@ -42,7 +42,7 @@ safe-outputs:
     footer-workflow-recompile: "> 🛠️ *Workflow maintenance by [{workflow_name}]({run_url}) for {repository}*"
     run-started: "🏛️ Architecture Guardian scanning code structure on `{event_type}`. [{workflow_name}]({run_url})"
     run-success: "✅ Architecture scan complete. [{workflow_name}]({run_url}) reviewed code structure and delivered a report."
-    run-failure: "❌ Architecture scan failed. [{workflow_name}]({run_url}) {status}. Scan did not complete."
+    run-failure: "❌ [{workflow_name}]({run_url}) {status}. The architecture scan did not complete; no report was produced."
 timeout-minutes: 20
 steps:
   - name: Collect architecture metrics
@@ -206,7 +206,7 @@ Call the `noop` safe-output tool:
 
 ### If violations are found
 
-Create an issue with a structured report. Only create ONE issue (the `max: 1` limit applies and an existing open issue skips the run via `skip-if-match`).
+Create an issue with a structured report. Only create ONE issue (the `max: 1` limit applies and an existing open issue skips the run via the `shared/skip-if-issue-open.md` import).
 
 Use the `blockers`, `warnings`, and `infos` arrays built in Step 2 to populate the violation rows in each section. Replace all `[PLACEHOLDER]` values with actual data, and replace `N` with actual counts.
 

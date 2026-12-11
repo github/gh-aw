@@ -470,6 +470,14 @@ Self-hosted runners need outbound HTTPS access to:
 - `ghcr.io` (to pull the MCP gateway container image)
 - Any domains listed in your workflow's `network.allowed` configuration
 
+For GitHub Enterprise Cloud with data residency, a tenant such as `yourorg.ghe.com` also needs runner-side access to:
+
+- `yourorg.ghe.com` for Git and GitHub services
+- `api.yourorg.ghe.com` for the CLI proxy upstream
+- `copilot-api.yourorg.ghe.com` for the Copilot API and AWF api-proxy
+
+These runner egress requirements are separate from the agent-firewall allow-list. See [Debugging GHE Cloud with Data Residency](/gh-aw/troubleshooting/debug-ghe/#required-domains-reference) for the sandbox domains and configuration.
+
 ## GHES (GitHub Enterprise Server)
 
 gh-aw implements GHES compatibility paths; these are not an owner-confirmed end-to-end GHES support commitment. See the [applicability summary](/gh-aw/reference/enterprise-configuration/#deployment-and-runner-applicability) and [AWF enterprise routing scope](https://github.com/github/gh-aw-firewall/blob/main/docs/enterprise-configuration.md).
