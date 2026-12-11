@@ -355,6 +355,10 @@ Every invocation (scheduled, manual, or ad hoc) **MUST** attempt to refresh the 
 
 ## Change Log
 
+### 2026-12-11
+
+- Replaced the safeguard test-ID lookup with portable AWK and confirmed the Section 5 test references exist. Related documentation updates: `specs/awf-config-sources-compliance/README.md`, `specs/awf-config-sources-spec.md`, `specs/advisory-handoff/README.md`, `specs/outcomes/README.md`, and `specs/outcomes/lean/README.md`.
+
 ### 2026-12-06
 
 - Reconciled the Last Updated date with this specification review.
