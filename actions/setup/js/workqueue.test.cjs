@@ -247,8 +247,13 @@ describe("workqueue dispatcher telemetry", () => {
   });
 
   it("completes the tick when span emission fails", async () => {
-    vi.spyOn(otlp, "logSpan").mockRejectedValue(new Error("https://secret.example.com?token=x"));
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "https://collector.example.com" }]));
+    sender.sendOTLPToAllEndpoints.mockImplementation(async (_endpoints, payload) => {
+      if (payload.resourceSpans[0].scopeSpans[0].spans[0].name === "work_queue.dispatch.run") throw new Error("https://secret.example.com?token=x");
+      return [];
+    });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const fake = queueOf(["a", "b", "c"]);
 
     const receipt = await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, dispatcher);
@@ -256,6 +261,36 @@ describe("workqueue dispatcher telemetry", () => {
     expect(receipt.dispatches).toBe(2);
     expect([...stateOf(fake).dispatches.values()].map(dispatch => dispatch.state)).toEqual(["started", "started"]);
     expect(warn.mock.calls.flat().join(" ")).not.toContain("secret");
+    expect(stderr.mock.calls.flat().join(" ")).not.toContain("secret");
+  });
+
+  it("uses a short export deadline without retries for the tick", async () => {
+    vi.stubEnv("GH_AW_OTLP_ENDPOINTS", JSON.stringify([{ url: "https://collector.example.com" }]));
+    const fake = queueOf(["a"]);
+    await dispatchTasks({ githubClient: fake.githubClient, context, policy: policy() }, dispatcher);
+    expect(sender.sendOTLPToAllEndpoints).toHaveBeenCalledWith(expect.any(Array), expect.objectContaining({ resourceSpans: expect.any(Array) }), expect.objectContaining({ timeoutMs: 2000, maxRetries: 0, onError: expect.any(Function) }));
+  });
+
+  it("bounds and sanitizes a real exporter failure", async () => {
+    sender.sendOTLPToAllEndpoints.mockRestore();
+    for (const key of ["HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"]) vi.stubEnv(key, "");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const fetch = vi.fn(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(new Error("https://secret.example.com?token=x")));
+        })
+    );
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await otlp.logSpan("work_queue.dispatch", {}, { endpoint: "https://collector.example.com", timeoutMs: 20, maxRetries: 0, onError: () => {} });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls.flat().join(" ")).not.toContain("secret");
+      expect(stderr.mock.calls.flat().join(" ")).not.toContain("secret");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

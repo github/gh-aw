@@ -168,7 +168,7 @@ async function dispatchTasks(target, dispatcher) {
     const budget = Math.min(dispatcher.parallel, MAX_TICK_CLAIMS);
     attributes["gh-aw.work_queue.dispatch.budget"] = budget;
     // Every compiled worker is launchable from the generated dispatcher workflow.
-    const config = { workflows: policy.workers, work_queue_workflows: policy.workers, workflow_files: Object.fromEntries(policy.workers.map(worker => [worker, ".lock.yml"])) };
+    const config = { workflows: policy.workers, work_queue_workflows: policy.workers, aw_context_workflows: policy.workers, workflow_files: Object.fromEntries(policy.workers.map(worker => [worker, ".lock.yml"])) };
     const receipt = await dispatchQueueIntent({
       githubClient: target.githubClient,
       context: target.context,
@@ -197,7 +197,7 @@ async function dispatchTasks(target, dispatcher) {
   } finally {
     try {
       // Required here so callers of the task API do not load the OTLP sender.
-      await require("./otlp.cjs").logSpan("work_queue.dispatch", attributes, { startMs, endMs: Date.now(), isError });
+      await require("./otlp.cjs").logSpan("work_queue.dispatch", attributes, { startMs, endMs: Date.now(), isError, timeoutMs: 2000, maxRetries: 0, onError: () => log.debug("dispatcher.tick.telemetry_failed") });
     } catch {
       // Telemetry never fails a tick; exporter errors are not logged, they can carry credentials.
       log.debug("dispatcher.tick.telemetry_failed");
