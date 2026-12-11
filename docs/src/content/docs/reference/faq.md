@@ -342,14 +342,14 @@ Cache module downloads (`GOMODCACHE`) separately from compiled packages (`GOCACH
 ```aw wrap
 runtimes:
   go:
-    version: "1.27.4"
+    version: "1.27.5"
 env:
   GOMODCACHE: /tmp/gh-aw/agent/go-mod
   GOCACHE: /tmp/gh-aw/agent/go-build
 cache:
-  - key: go-mod-trusted-${{ runner.os }}-1.27.4-${{ hashFiles('go.sum') }}
+  - key: go-mod-trusted-${{ runner.os }}-1.27.5-${{ hashFiles('go.sum') }}
     path: /tmp/gh-aw/agent/go-mod
-  - key: go-build-trusted-${{ runner.os }}-${{ runner.arch }}-1.27.4-${{ hashFiles('go.sum') }}
+  - key: go-build-trusted-${{ runner.os }}-${{ runner.arch }}-1.27.5-${{ hashFiles('go.sum') }}
     path: /tmp/gh-aw/agent/go-build
 ```
 
@@ -371,7 +371,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
       - run: |
           go mod download
