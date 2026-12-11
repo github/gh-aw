@@ -22,6 +22,9 @@ func TestRepositoryGoToolingBaseline(t *testing.T) {
 		data, err := os.ReadFile(filepath.Join(root, path))
 		require.NoError(t, err)
 		require.Contains(t, "\n"+string(data), "\ngo 1.27.4\n", path)
+		if path == "go.mod" {
+			require.Contains(t, "\n"+string(data), "\ntoolchain go1.27.5\n")
+		}
 	}
 	data, err := os.ReadFile(filepath.Join(root, ".golangci.yml"))
 	require.NoError(t, err)

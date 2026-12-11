@@ -72,7 +72,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/actions/setup/sh/release_integrity.sh" "$trusted/actions/setup/sh/"
           printf '%s  %s\n' \
             15317bc27032f3c8160cb47fb77084683e21e3c37680db90b9bb2e57adea16e2 "$trusted/.github/scripts/install_tla_runtime.sh" \
-            a6210ff3e67760979f1e5b97a47e54966c2c45a5d8ddd332d339928061e29e45 "$trusted/actions/setup/sh/release_integrity.sh" | sha256sum --check --strict
+            fcbc3d3a159fd0701cae62d610712dc9245d06f9df7f70ecb33dde99d2254da5 "$trusted/actions/setup/sh/release_integrity.sh" | sha256sum --check --strict
           bash "$trusted/.github/scripts/install_tla_runtime.sh" "$RUNNER_TEMP/tla-tools" --jar-only
       - name: Collect formal verification evidence
         id: verification
