@@ -83,6 +83,30 @@ func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 			expectNotContains: []string{"registry.npmjs.org", "api.openai.com"},
 		},
 		{
+			name:              "aider required uv pin opts into python registries",
+			engine:            "aider",
+			removeRuntime:     true,
+			networkBlock:      "network:\n  allowed: []",
+			expectContains:    []string{"pypi.org", "files.pythonhosted.org"},
+			expectNotContains: []string{"registry.npmjs.org", "api.openai.com"},
+		},
+		{
+			name:              "aider explicit python opt-in",
+			engine:            "aider",
+			removeRuntime:     true,
+			networkBlock:      "network:\n  allowed:\n    - python",
+			expectContains:    []string{"pypi.org", "files.pythonhosted.org"},
+			expectNotContains: []string{"registry.npmjs.org"},
+		},
+		{
+			name:              "aider python runtime opt-in",
+			engine:            "aider",
+			removeRuntime:     true,
+			networkBlock:      "network:\n  allowed: []\nruntimes:\n  python:\n    version: \"3.12\"",
+			expectContains:    []string{"pypi.org", "files.pythonhosted.org"},
+			expectNotContains: []string{"registry.npmjs.org"},
+		},
+		{
 			name:              "mini-SWE full shared import opts into python runtime",
 			engine:            "mini-swe-agent",
 			networkBlock:      "network:\n  allowed: []",
@@ -125,6 +149,25 @@ func TestCompiledWorkflowGatesPackageRegistries(t *testing.T) {
 				source, err := os.ReadFile("../../.github/workflows/shared/aider.md")
 				if err != nil {
 					t.Fatal(err)
+				}
+				if tt.removeRuntime {
+					parts := strings.SplitN(string(source), "---", 3)
+					if len(parts) != 3 {
+						t.Fatal("shared Aider workflow has invalid frontmatter")
+					}
+					var frontmatter struct {
+						Runtimes map[string]yaml.Node `yaml:"runtimes,omitempty"`
+						Engine   yaml.Node            `yaml:"engine"`
+					}
+					if err := yaml.Unmarshal([]byte(parts[1]), &frontmatter); err != nil {
+						t.Fatal(err)
+					}
+					delete(frontmatter.Runtimes, "python")
+					engineYAML, err := yaml.Marshal(frontmatter)
+					if err != nil {
+						t.Fatal(err)
+					}
+					source = []byte("---\n" + string(engineYAML) + "---\n")
 				}
 				if err := os.WriteFile(filepath.Join(tempDir, "engine.md"), source, 0600); err != nil {
 					t.Fatal(err)
