@@ -215,7 +215,7 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 		},
 		{
 			name:            "explicitly disabled",
-			expectedEnabled: false,
+			expectedEnabled: true,
 			features: map[string]any{
 				"gh-aw-detection": false,
 			},
@@ -231,7 +231,7 @@ func TestEmitExperimentalFeatureWarningsGHAWDetection(t *testing.T) {
 		},
 		{
 			name:            "frontmatter overrides environment",
-			expectedEnabled: false,
+			expectedEnabled: true,
 			features: map[string]any{
 				"gh-aw-detection": false,
 			},
@@ -767,14 +767,13 @@ func TestValidatePermissions_QuietSuppressesCopilotRequestsTip(t *testing.T) {
 	assert.NotContains(t, stderr, "Tip: set permissions.copilot-requests: write")
 }
 
-func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
+func TestEmitGeneralToolWarnings_PiDoesNotFallbackToCopilot(t *testing.T) {
 	tests := []struct {
-		name        string
-		data        *WorkflowData
-		wantWarning bool
+		name string
+		data *WorkflowData
 	}{
 		{
-			name: "warns without Copilot authentication",
+			name: "Pi without Copilot authentication",
 			data: &WorkflowData{
 				AI:           "pi",
 				EngineConfig: &EngineConfig{ID: "pi"},
@@ -783,7 +782,6 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
 			},
-			wantWarning: true,
 		},
 		{
 			name: "does not warn with copilot requests permission",
@@ -797,7 +795,7 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 			},
 		},
 		{
-			name: "warns when token is configured only on the main Pi engine",
+			name: "Pi with token configured only on main engine",
 			data: &WorkflowData{
 				AI: "pi",
 				EngineConfig: &EngineConfig{
@@ -811,7 +809,6 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 					ThreatDetection: &ThreatDetectionConfig{},
 				},
 			},
-			wantWarning: true,
 		},
 		{
 			name: "does not warn with explicit detection Copilot token",
@@ -884,13 +881,8 @@ func TestEmitGeneralToolWarnings_PiThreatDetectionAuthWarning(t *testing.T) {
 			})
 
 			const warning = "Threat detection for engine: pi runs on the GitHub Copilot CLI."
-			if tt.wantWarning {
-				assert.Contains(t, stderr, warning)
-				assert.Equal(t, 1, compiler.GetWarningCount())
-			} else {
-				assert.NotContains(t, stderr, warning)
-				assert.Zero(t, compiler.GetWarningCount())
-			}
+			assert.NotContains(t, stderr, warning)
+			assert.Zero(t, compiler.GetWarningCount())
 		})
 	}
 }

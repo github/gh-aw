@@ -184,7 +184,7 @@ func TestEngineCooldownSecondaryJobInheritance(t *testing.T) {
 	assert.Contains(t, strings.Join(c.buildInstallDetectionEngineForExternalDetectorStep(data), ""), "--cooldown-days 0")
 }
 
-func TestEngineCooldownInheritedByLegacyCrossEngineDetection(t *testing.T) {
+func TestEngineCooldownInheritedWithDeprecatedDetectionFlag(t *testing.T) {
 	days := 7
 	data := &WorkflowData{
 		AI:       "pi",
@@ -197,18 +197,13 @@ func TestEngineCooldownInheritedByLegacyCrossEngineDetection(t *testing.T) {
 		SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 	}
 	compiler := NewCompiler()
-	detectionConfig := resolveExternalDetectorEngineConfig(data, "copilot")
+	detectionConfig := resolveExternalDetectorEngineConfig(data, "pi")
 	require.NotNil(t, detectionConfig.Cooldown)
 	assert.Equal(t, days, *detectionConfig.Cooldown)
 
-	for name, build := range map[string]func(*WorkflowData) []string{
-		"inline":   compiler.buildDetectionEngineExecutionStep,
-		"external": compiler.buildInstallDetectionEngineForExternalDetectorStep,
-	} {
-		t.Run(name, func(t *testing.T) {
-			assert.Contains(t, strings.Join(build(data), ""), "--cooldown-days 0")
-		})
-	}
+	steps := strings.Join(compiler.buildInstallDetectionEngineForExternalDetectorStep(data), "")
+	assert.Contains(t, steps, "@earendil-works/pi-coding-agent")
+	assert.NotContains(t, steps, "install_copilot_cli.sh")
 }
 
 func TestWarnLegacyBehaviorInstallationCooldown(t *testing.T) {

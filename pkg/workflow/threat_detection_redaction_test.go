@@ -20,7 +20,7 @@ import (
 func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 	for _, external := range []bool{false, true} {
 		for _, topology := range []RunnerTopology{"", RunnerTopologyArcDind} {
-			t.Run(map[bool]string{false: "inline", true: "external"}[external]+"/"+string(topology), func(t *testing.T) {
+			t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external]+"/"+string(topology), func(t *testing.T) {
 				data := &WorkflowData{
 					AI:               "copilot",
 					Features:         map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
@@ -56,11 +56,9 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 					"steps.detection_prepare.outcome":              "success",
 					"steps.detection_checkout_credentials.outcome": "success",
 				}
-				if external {
-					outcomes["steps.detection_staging_reset.outcome"] = "success"
-					outcomes["steps.validate_detection_results.outcome"] = "success"
-					outcomes["steps.validate_detection_results.outputs.valid"] = "true"
-				}
+				outcomes["steps.detection_staging_reset.outcome"] = "success"
+				outcomes["steps.validate_detection_results.outcome"] = "success"
+				outcomes["steps.validate_detection_results.outputs.valid"] = "true"
 				consumers := 0
 				for i, step := range parsed.Steps {
 					positions[step.Name] = i
@@ -125,14 +123,10 @@ func TestDetectionRedactionOrderingAndGates(t *testing.T) {
 				}
 				assert.GreaterOrEqual(t, consumers, 4)
 				order := []string{"Copy detection firewall logs", "Late detection output", "Redact secrets in detection logs", "Parse threat detection token usage for step summary", "Redact secrets in detection artifacts"}
-				if external {
-					assert.NotContains(t, positions, "Render detection log")
-					assert.Contains(t, content, "--stream-only")
-					assert.Contains(t, content, "--stream-transcript")
-				} else {
-					order = append(order, "Render detection log")
-				}
-				if external && topology == "arc-dind" {
+				assert.NotContains(t, positions, "Render detection log")
+				assert.Contains(t, content, "--stream-only")
+				assert.Contains(t, content, "--stream-transcript")
+				if topology == "arc-dind" {
 					order = append([]string{"Collect ARC/DinD threat detection results"}, order...)
 				}
 				for i, name := range order {

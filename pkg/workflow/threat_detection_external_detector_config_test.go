@@ -104,39 +104,32 @@ func TestDetectionProviderSettingsIsolatedAcrossEngines(t *testing.T) {
 
 func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 	tests := []struct {
-		name     string
-		data     *WorkflowData
-		expected string
+		name string
+		data *WorkflowData
 	}{
 		{
-			name:     "pi openai provider",
-			data:     &WorkflowData{AI: "pi", Model: "openai/gpt-5", EngineConfig: &EngineConfig{ID: "pi"}},
-			expected: "codex",
+			name: "pi openai provider",
+			data: &WorkflowData{AI: "pi", Model: "openai/gpt-5", EngineConfig: &EngineConfig{ID: "pi"}},
 		},
 		{
-			name:     "pi anthropic provider",
-			data:     &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderAnthropic}},
-			expected: "claude",
+			name: "pi anthropic provider",
+			data: &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderAnthropic}},
 		},
 		{
-			name:     "pi github provider",
-			data:     &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "pi github provider",
+			data: &WorkflowData{AI: "pi", EngineConfig: &EngineConfig{ID: "pi", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "claude using github provider",
-			data:     &WorkflowData{AI: "claude", EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "claude using github provider",
+			data: &WorkflowData{AI: "claude", EngineConfig: &EngineConfig{ID: "claude", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "codex using github provider",
-			data:     &WorkflowData{AI: "codex", EngineConfig: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub}},
-			expected: "copilot",
+			name: "codex using github provider",
+			data: &WorkflowData{AI: "codex", EngineConfig: &EngineConfig{ID: "codex", LLMProvider: LLMProviderGitHub}},
 		},
 		{
-			name:     "copilot using openai provider",
-			data:     &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI}},
-			expected: "codex",
+			name: "copilot using openai provider",
+			data: &WorkflowData{AI: "copilot", EngineConfig: &EngineConfig{ID: "copilot", LLMProvider: LLMProviderOpenAI}},
 		},
 	}
 
@@ -147,8 +140,8 @@ func TestDefaultThreatDetectionEngineMatchesMainEngine(t *testing.T) {
 				t.Fatalf("getThreatDetectionEngineID() = %q, want %q", got, test.data.AI)
 			}
 			test.data.Features = map[string]any{"gh-aw-detection": false}
-			if got := compiler.getThreatDetectionEngineID(test.data); got != test.expected {
-				t.Fatalf("legacy provider selection = %q, want %q", got, test.expected)
+			if got := compiler.getThreatDetectionEngineID(test.data); got != test.data.AI {
+				t.Fatalf("deprecated flag selection = %q, want %q", got, test.data.AI)
 			}
 		})
 	}
@@ -421,36 +414,15 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 	})
 
-	t.Run("Pi detection engine override on Copilot main workflow strips pi/ prefix", func(t *testing.T) {
-		// Main engine is Copilot, but the detection engine is explicitly pi.
-		// After Pi->Copilot normalization, the model must be extracted from the
-		// "pi/model-name" form so the Copilot CLI receives a bare model ID.
+	t.Run("deprecated flag does not normalize an unsupported Pi override to Copilot", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:       "copilot",
-			Model:    "copilot/gpt-5.4",
+			AI: "copilot", Model: "copilot/gpt-5.4",
 			Features: map[string]any{"gh-aw-detection": false},
-			SafeOutputs: &SafeOutputsConfig{
-				ThreatDetection: &ThreatDetectionConfig{
-					EngineConfig: &EngineConfig{
-						ID: "pi",
-					},
-				},
-			},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{
+				EngineConfig: &EngineConfig{ID: "pi"},
+			}},
 		}
-
-		steps := compiler.buildExternalDetectorExecutionStep(data)
-		if len(steps) == 0 {
-			t.Fatal("expected non-empty steps")
-		}
-		allSteps := strings.Join(steps, "")
-
-		// The pi/ prefix must be stripped; Copilot CLI expects a bare model ID.
-		if !strings.Contains(allSteps, "COPILOT_MODEL: gpt-5.4") {
-			t.Errorf("expected COPILOT_MODEL to be bare 'gpt-5.4' after Pi prefix stripping; got:\n%s", allSteps)
-		}
-		if strings.Contains(allSteps, "COPILOT_MODEL: copilot/gpt-5.4") {
-			t.Errorf("COPILOT_MODEL must not retain the 'copilot/' prefix; got:\n%s", allSteps)
-		}
+		require.ErrorContains(t, compiler.validateBundledDetectionEngine(data), `"pi" cannot replace main engine "copilot"`)
 	})
 
 	t.Run("Pi main workflow with explicit Copilot detection engine does not strip model", func(t *testing.T) {
@@ -482,32 +454,16 @@ func TestExternalDetectorPropagatesModel(t *testing.T) {
 		}
 	})
 
-	t.Run("strips pi/ provider prefix for Pi-engine main workflow with no detection override", func(t *testing.T) {
-		// Main engine is Pi with a provider-scoped model; no detection engine override.
-		// getThreatDetectionEngineID normalizes Pi → Copilot, so extractPiModelID must
-		// fire and strip the "pi/" prefix so the Copilot CLI receives a bare model ID.
+	t.Run("Pi main workflow preserves its provider-scoped model with the deprecated flag", func(t *testing.T) {
 		data := &WorkflowData{
-			AI:       "pi",
-			Features: map[string]any{"gh-aw-detection": false},
-			Model:    "pi/claude-haiku-4.5",
-			SafeOutputs: &SafeOutputsConfig{
-				ThreatDetection: &ThreatDetectionConfig{},
-			},
+			AI: "pi", Model: "copilot/claude-haiku-4.5",
+			Features:    map[string]any{"gh-aw-detection": false},
+			SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}},
 		}
-
-		steps := compiler.buildExternalDetectorExecutionStep(data)
-		if len(steps) == 0 {
-			t.Fatal("expected non-empty steps")
-		}
-		allSteps := strings.Join(steps, "")
-
-		// The "pi/" prefix must be stripped; the bare model ID is expected.
-		if strings.Contains(allSteps, "COPILOT_MODEL: pi/") {
-			t.Errorf("expected provider prefix to be stripped from COPILOT_MODEL; got:\n%s", allSteps)
-		}
-		if !strings.Contains(allSteps, "COPILOT_MODEL: claude-haiku-4.5") {
-			t.Errorf("expected COPILOT_MODEL to be bare 'claude-haiku-4.5' after Pi prefix stripping; got:\n%s", allSteps)
-		}
+		steps := strings.Join(compiler.buildExternalDetectorExecutionStep(data), "")
+		require.Contains(t, steps, "GH_AW_PI_MODEL: copilot/claude-haiku-4.5")
+		require.Contains(t, steps, "stage_threat_detection_runtime.cjs\" pi")
+		require.NotContains(t, steps, "COPILOT_MODEL:")
 	})
 }
 

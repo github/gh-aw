@@ -395,13 +395,13 @@ func TestEngineReleaseCooldownWarningCoversAllApplicableSettings(t *testing.T) {
 	assert.NotContains(t, output, "minimum 3 days")
 }
 
-func TestEngineReleaseCooldownInlineDetectorResetsCopilotSDK(t *testing.T) {
+func TestEngineReleaseCooldownDeprecatedFlagPreservesCopilotSDK(t *testing.T) {
 	c := NewCompiler()
 	var requestedURL string
 	c.engineReleaseClient = &http.Client{Transport: engineReleaseRoundTripper(func(request *http.Request) (*http.Response, error) {
 		requestedURL = request.URL.String()
 		body, _ := json.Marshal(map[string]any{
-			"tag_name":     "v" + string(constants.DefaultCopilotVersion),
+			"tag_name":     "v" + string(constants.DefaultCopilotSDKNPMCLIVersion),
 			"published_at": "2020-01-01T00:00:00Z",
 		})
 		return engineReleaseResponse(string(body), http.StatusOK), nil
@@ -415,7 +415,7 @@ func TestEngineReleaseCooldownInlineDetectorResetsCopilotSDK(t *testing.T) {
 		SafeOutputs:  &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{EngineConfig: detectorConfig}},
 	}
 	require.NoError(t, c.validateEngineReleaseCooldowns(data, "workflow.md"))
-	assert.Contains(t, requestedURL, "/v"+string(constants.DefaultCopilotVersion))
+	assert.Contains(t, requestedURL, "/v"+string(constants.DefaultCopilotSDKNPMCLIVersion), "bundled SDK detection validates its paired CLI release")
 	assert.True(t, detectorConfig.CopilotSDK, "validation must not mutate the configured detector")
 }
 
@@ -520,13 +520,8 @@ func TestEngineReleaseCooldownExternalCommand(t *testing.T) {
 				Features:    map[string]any{string(constants.GHAWDetectionFeatureFlag): external},
 				SafeOutputs: &SafeOutputsConfig{ThreatDetection: &ThreatDetectionConfig{}}}
 			err := c.validateEngineReleaseCooldowns(data, "workflow.md")
-			if external {
-				require.ErrorContains(t, err, "safe-outputs.threat-detection")
-				assert.Equal(t, 1, calls, "external detection installs the standard CLI despite main command")
-			} else {
-				require.NoError(t, err)
-				assert.Zero(t, calls, "inline detection retains the custom command")
-			}
+			require.ErrorContains(t, err, "safe-outputs.threat-detection")
+			assert.Equal(t, 1, calls, "bundled detection installs the standard CLI despite main command")
 			assert.Equal(t, "custom", data.EngineConfig.Command, "validation must not mutate the main config")
 		})
 	}

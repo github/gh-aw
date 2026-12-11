@@ -36,6 +36,39 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 			},
 		},
 		{
+			name: "deprecated detection flag aggregates separately from experimental features",
+			featureUsage: map[string]int{
+				workflow.DetectionFlagDeprecationWarning: 230,
+				"Using experimental feature: canvas":     2,
+			},
+			expectedInOutput: []string{
+				workflow.DetectionFlagDeprecationWarning + " (230 workflows)",
+				"Experimental features in use:",
+				"canvas: 2 workflows",
+			},
+		},
+		{
+			name: "deprecation remains visible on stderr in JSON mode",
+			featureUsage: map[string]int{
+				workflow.DetectionFlagDeprecationWarning: 2,
+			},
+			config: CompileConfig{JSONOutput: true},
+			expectedInOutput: []string{
+				workflow.DetectionFlagDeprecationWarning + " (2 workflows)",
+			},
+			notExpectedInOutput: []string{"Experimental features"},
+		},
+		{
+			name: "deprecation alone does not produce an experimental heading",
+			featureUsage: map[string]int{
+				workflow.DetectionFlagDeprecationWarning: 1,
+			},
+			expectedInOutput: []string{
+				workflow.DetectionFlagDeprecationWarning + " (1 workflow)",
+			},
+			notExpectedInOutput: []string{"Experimental features"},
+		},
+		{
 			name: "single experimental feature shows aggregate notice",
 			featureUsage: map[string]int{
 				"Using experimental feature: canvas": 3,
@@ -124,6 +157,14 @@ func TestDisplayBatchCompilationNotices(t *testing.T) {
 			var buf bytes.Buffer
 			buf.ReadFrom(r)
 			output := buf.String()
+			if tt.featureUsage[workflow.DetectionFlagDeprecationWarning] > 0 {
+				if count := strings.Count(output, workflow.DetectionFlagDeprecationWarning); count != 1 {
+					t.Errorf("expected one aggregated deprecation warning, got %d: %s", count, output)
+				}
+				if compiler.GetExperimentalFeatureUsage()[workflow.DetectionFlagDeprecationWarning] != tt.featureUsage[workflow.DetectionFlagDeprecationWarning] {
+					t.Error("displaying the warning must preserve compiler usage counts")
+				}
+			}
 
 			for _, expected := range tt.expectedInOutput {
 				if !strings.Contains(output, expected) {

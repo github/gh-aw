@@ -111,11 +111,17 @@ func appendDuplicateWorkflowNameWarnings(workflowDataList []*workflow.WorkflowDa
 }
 
 func displayBatchCompilationNotices(compiler *workflow.Compiler, config CompileConfig) {
+	featureUsage := compiler.GetExperimentalFeatureUsage()
+	if count := featureUsage[workflow.DetectionFlagDeprecationWarning]; count > 0 {
+		// Keep deprecation diagnostics on stderr even with JSON output, matching
+		// individual compilation and preserving MCP compiler diagnostics.
+		fmt.Fprintln(os.Stderr, console.FormatWarningMessageStderr(fmt.Sprintf("%s (%s)", workflow.DetectionFlagDeprecationWarning, formatWorkflowCount(count))))
+		delete(featureUsage, workflow.DetectionFlagDeprecationWarning)
+	}
 	if config.JSONOutput || config.Verbose {
 		return
 	}
 
-	featureUsage := compiler.GetExperimentalFeatureUsage()
 	if len(featureUsage) > 0 {
 		type featureCount struct {
 			name  string

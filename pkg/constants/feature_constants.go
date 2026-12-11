@@ -91,8 +91,8 @@ const (
 	//	features:
 	//	  dangerously-allow-pull-request-target-forks-all: true
 	DangerouslyAllowPullRequestTargetForksAllFeatureFlag FeatureFlag = "dangerously-allow-pull-request-target-forks-all"
-	// GHAWDetectionFeatureFlag selects the bundled JavaScript detector by default.
-	// Set it to false to use the legacy inline engine.
+	// GHAWDetectionFeatureFlag is deprecated and ignored. Newly compiled workflows
+	// always use bundled detection, regardless of this flag.
 	//
 	// Workflow frontmatter usage:
 	//

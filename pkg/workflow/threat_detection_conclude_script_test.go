@@ -283,6 +283,9 @@ func TestConcludeThreatDetectionScript_HostOutcomes(t *testing.T) {
 }
 
 func TestConcludeThreatDetectionScript_MissingNode(t *testing.T) {
+	// Resolve the supported Bash before the child PATH is cleared to hide Node.
+	bash, err := exec.LookPath("bash")
+	require.NoError(t, err)
 	script := stageConclusionScript(t)
 	result := filepath.Join(t.TempDir(), "detection_result.json")
 	for _, tc := range []struct {
@@ -303,7 +306,7 @@ func TestConcludeThreatDetectionScript_MissingNode(t *testing.T) {
 				writeConclusionInput(t, result, tc.verdict)
 			}
 			env := append([]string{"PATH="}, tc.env...)
-			got := runConclusion(t, "/bin/bash", []string{script, result}, env...)
+			got := runConclusion(t, bash, []string{script, result}, env...)
 			require.Equal(t, tc.exit, got.exit, got.log)
 			require.Equal(t, tc.conclusion, got.outputs["conclusion"])
 			require.Equal(t, tc.reason, got.outputs["reason"])

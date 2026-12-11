@@ -43,11 +43,9 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 	// Step 2: Pull AWF container images - the detection engine runs inside AWF (firewall),
 	// so pre-pulling the containers speeds up execution and avoids on-demand pulls.
 	//
-	// For the inline Codex detection path (gh-aw-detection feature disabled), MCP setup
-	// generation already emits this step via generateDownloadDockerImagesStep, so skip here
-	// to avoid duplicate step names in the detection job.
-	// For the external detector path (gh-aw-detection: true), MCP setup is not called for
-	// the detection job, so the download step must be emitted here unconditionally.
+	// Bundled detection does not call MCP setup, so emit the download step here.
+	// The legacy inline Codex condition remains until the inline implementation is
+	// removed; newly compiled workflows always use the bundled detector.
 	if engineEnabled && (c.getThreatDetectionEngineID(data) != "codex" || usingExternalDetector) {
 		steps = append(steps, c.buildPullAWFContainersStep(data)...)
 	}
@@ -113,7 +111,12 @@ func (c *Compiler) buildDetectionJobSteps(data *WorkflowData, precedingSteps ...
 		publicationSteps = append(publicationSteps, c.buildDetectionStepSummaryEchoStep()...)
 		publicationSteps = append(publicationSteps, c.buildRenderDetectionLogStep(data)...)
 	}
-	if usingExternalDetector {
+	if !engineEnabled {
+		// Custom-only scanners retain their structured-result/log verdict contract.
+		// They do not produce the paired reports required by an AI detector, and
+		// their raw logs must not be uploaded as detection artifacts.
+		publicationSteps = append(publicationSteps, c.buildDetectionConclusionStep(data)...)
+	} else if usingExternalDetector {
 		publicationSteps = append(publicationSteps,
 			"      - name: Validate threat detection verdict files\n",
 			"        id: validate_detection_results\n",

@@ -99,9 +99,17 @@ func TestBundledDetectionOverrideMatrix(t *testing.T) {
 }
 
 func TestBundledDetectionRejectsCrossEnginePiAtCompileTime(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "invalid.md")
-	require.NoError(t, os.WriteFile(file, []byte("---\non: push\nengine: claude\nsafe-outputs:\n  noop:\n  threat-detection:\n    engine: pi\n---\nInspect.\n"), 0600))
-	require.ErrorContains(t, NewCompiler().CompileWorkflow(file), `"pi" cannot replace main engine "claude"`)
+	for _, flag := range []string{"", "true", "false"} {
+		t.Run("flag="+flag, func(t *testing.T) {
+			feature := ""
+			if flag != "" {
+				feature = "features:\n  gh-aw-detection: " + flag + "\n"
+			}
+			file := filepath.Join(t.TempDir(), "invalid.md")
+			require.NoError(t, os.WriteFile(file, []byte("---\non: push\nengine: claude\n"+feature+"safe-outputs:\n  noop:\n  threat-detection:\n    engine: pi\n---\nInspect.\n"), 0600))
+			require.ErrorContains(t, NewCompiler().CompileWorkflow(file), `"pi" cannot replace main engine "claude"`)
+		})
+	}
 }
 
 func TestBundledDetectionImportedRequirements(t *testing.T) {

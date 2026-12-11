@@ -3,8 +3,10 @@
 package workflow
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/github/gh-aw/pkg/stringutil"
 
 	"github.com/github/gh-aw/pkg/testutil"
+	"github.com/stretchr/testify/require"
 )
 
 // TestDetectionJobHasSuccessOutput verifies that the detection job has detection success/conclusion outputs
@@ -91,9 +94,9 @@ Create an issue.
 		t.Error("Combined parse-and-conclude step missing id: detection_conclusion")
 	}
 
-	// Check that the script uses require to load the parse_threat_detection_results.cjs file
-	if !strings.Contains(detectionSection, "require(path.join(actionsDir, 'parse_threat_detection_results.cjs'))") {
-		t.Error("Detection conclusion step doesn't use require to load parse_threat_detection_results.cjs")
+	// Bundled detection reads the validated verdict on the host.
+	if !strings.Contains(detectionSection, "conclude_threat_detection.sh") {
+		t.Error("Detection conclusion step does not use the bundled verdict reader")
 	}
 	if !strings.Contains(detectionSection, "id: parse_detection_token_usage") {
 		t.Error("Detection job missing parse_detection_token_usage step")
@@ -479,7 +482,7 @@ func TestDetectionConclusionStepContinueOnError(t *testing.T) {
 		wantContinueOnErr bool
 	}{
 		{
-			name: "warn mode (default) — parse step has continue-on-error: true",
+			name: "warn mode (default) — reader uses warn mode",
 			frontmatter: `---
 on: workflow_dispatch
 permissions:
@@ -498,7 +501,7 @@ Create an issue.
 			wantContinueOnErr: true,
 		},
 		{
-			name: "warn mode explicit — parse step has continue-on-error: true",
+			name: "warn mode explicit — reader uses warn mode",
 			frontmatter: `---
 on: workflow_dispatch
 permissions:
@@ -519,7 +522,7 @@ Create an issue.
 			wantContinueOnErr: true,
 		},
 		{
-			name: "strict mode — parse step does NOT have continue-on-error",
+			name: "strict mode — reader uses strict mode",
 			frontmatter: `---
 on: workflow_dispatch
 permissions:
@@ -577,13 +580,8 @@ Create an issue.
 				stepContext = stepContext[:end]
 			}
 
-			hasContinueOnErr := strings.Contains(stepContext, "continue-on-error: true")
-			if tt.wantContinueOnErr && !hasContinueOnErr {
-				t.Error("Expected parse step to have continue-on-error: true in warn mode")
-			}
-			if !tt.wantContinueOnErr && hasContinueOnErr {
-				t.Error("Expected parse step to NOT have continue-on-error: true in strict mode")
-			}
+			require.NotContains(t, stepContext, "continue-on-error: true", "the reader must not swallow publication failures")
+			require.Contains(t, stepContext, fmt.Sprintf("GH_AW_DETECTION_CONTINUE_ON_ERROR: %q", strconv.FormatBool(tt.wantContinueOnErr)))
 		})
 	}
 }

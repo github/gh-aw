@@ -18,7 +18,7 @@ func TestPiDetectionEngineSelection(t *testing.T) {
 	data.SafeOutputs.ThreatDetection.EngineConfig = &EngineConfig{ID: "pi", LLMProvider: LLMProviderOpenAI}
 	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data))
 	data.Features = map[string]any{"gh-aw-detection": false}
-	require.Equal(t, "copilot", compiler.getThreatDetectionEngineID(data), "legacy inline detection is unchanged")
+	require.Equal(t, "pi", compiler.getThreatDetectionEngineID(data), "deprecated flag also selects bundled detection")
 }
 
 func TestPiDetectionNestedOverrideNormalization(t *testing.T) {

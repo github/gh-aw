@@ -134,22 +134,24 @@ func TestCollectEngineVersionsForMetadata(t *testing.T) {
 		}
 	})
 
-	t.Run("inline detection does not record an SDK version", func(t *testing.T) {
-		data := &WorkflowData{
-			AI:       "claude",
-			Features: map[string]any{string(constants.GHAWDetectionFeatureFlag): false},
-			SafeOutputs: &SafeOutputsConfig{
-				ThreatDetection: &ThreatDetectionConfig{
-					EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
+	t.Run("deprecated flag records bundled SDK versions", func(t *testing.T) {
+		for _, features := range []map[string]any{nil, {string(constants.GHAWDetectionFeatureFlag): true}, {string(constants.GHAWDetectionFeatureFlag): false}} {
+			data := &WorkflowData{
+				AI:       "claude",
+				Features: features,
+				SafeOutputs: &SafeOutputsConfig{
+					ThreatDetection: &ThreatDetectionConfig{
+						EngineConfig: &EngineConfig{ID: "copilot", CopilotSDK: true},
+					},
 				},
-			},
-		}
-		versions := compiler.collectEngineVersionsForMetadata(data)
-		if got := versions["copilot"]; got != string(constants.DefaultCopilotVersion) {
-			t.Fatalf("Expected CLI-only version for inline detection, got %q", got)
-		}
-		if got, exists := versions["copilot-sdk"]; exists {
-			t.Fatalf("Did not expect an SDK version for inline detection, got %q", got)
+			}
+			versions := compiler.collectEngineVersionsForMetadata(data)
+			if got := versions["copilot"]; got != string(constants.DefaultCopilotSDKNPMCLIVersion) {
+				t.Fatalf("Expected the CLI version paired with the bundled detector SDK, got %q", got)
+			}
+			if got := versions["copilot-sdk"]; got != string(constants.DefaultCopilotSDKNPMVersion) {
+				t.Fatalf("Expected bundled detector SDK version despite deprecated flag, got %q", got)
+			}
 		}
 	})
 }

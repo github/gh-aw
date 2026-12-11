@@ -216,7 +216,7 @@ func TestClaudeCopilotSmokeCompilation(t *testing.T) {
 
 func TestClaudeCopilotCompilationIncludesDetectionRouting(t *testing.T) {
 	for _, external := range []bool{false, true} {
-		t.Run(map[bool]string{false: "inline", true: "external"}[external], func(t *testing.T) {
+		t.Run(map[bool]string{false: "flag=false", true: "flag=true"}[external], func(t *testing.T) {
 			compiler := NewCompiler()
 			compiler.SetSkipValidation(true)
 			workflowPath := filepath.Join(t.TempDir(), "claude-copilot.md")
@@ -244,16 +244,10 @@ func TestClaudeCopilotCompilationIncludesDetectionRouting(t *testing.T) {
 			require.NotEmpty(t, detection)
 			assert.Contains(t, detection, "GH_AW_LLM_PROVIDER: github")
 			assert.Contains(t, detection, "COPILOT_GITHUB_TOKEN: ${{ github.token }}")
-			if external {
-				assert.Contains(t, detection, "ANTHROPIC_MODEL: claude-haiku-4.5")
-				assert.Contains(t, detection, `export ANTHROPIC_API_KEY="$`+constants.CopilotBYOKDummyAPIKeyEnvVar+`"`)
-				assert.Contains(t, detection, "stage_threat_detection_runtime.cjs\" claude")
-				assert.NotContains(t, detection, "COPILOT_MODEL:")
-			} else {
-				assert.Contains(t, detection, "COPILOT_MODEL: copilot/claude-haiku-4.5")
-				assert.NotContains(t, detection, "ANTHROPIC_MODEL")
-				assert.NotContains(t, detection, "ANTHROPIC_API_KEY")
-			}
+			assert.Contains(t, detection, "ANTHROPIC_MODEL: claude-haiku-4.5")
+			assert.Contains(t, detection, `export ANTHROPIC_API_KEY="$`+constants.CopilotBYOKDummyAPIKeyEnvVar+`"`)
+			assert.Contains(t, detection, "stage_threat_detection_runtime.cjs\" claude")
+			assert.NotContains(t, detection, "COPILOT_MODEL:")
 			assert.Contains(t, detection, "--exclude-env COPILOT_GITHUB_TOKEN")
 			assert.NotContains(t, detection, "secrets.ANTHROPIC_API_KEY")
 			assert.NotContains(t, string(lock), "Validate COPILOT_GITHUB_TOKEN")

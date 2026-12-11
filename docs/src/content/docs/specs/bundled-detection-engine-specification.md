@@ -8,12 +8,12 @@ sidebar:
 
 # Bundled Detection Engine Specification
 
-**Version**: 1.0.0\
+**Version**: 2.0.0\
 **Status**: Working Draft
 
 ## Scope
 
-This contract applies when `features.gh-aw-detection` is enabled (the default). The legacy inline path retains its previous selection and definition-level fallback behavior. Detection keeps its own prompt, fresh session, tool policy, and result-validation lifecycle. Engine parity does not require sharing main-agent task state.
+This contract applies to all newly compiled detection jobs. The deprecated `features.gh-aw-detection` flag is ignored: omitted, `true`, and `false` MUST select the same bundled path, with a compiler warning whenever the flag is present. Disabling detection through `safe-outputs.threat-detection: false` or `enabled: false`, and skipping through the runtime guard, MUST retain their existing behavior. Existing locks pinned to older actions are not retroactively migrated. Detection keeps its own prompt, fresh session, tool policy, and result-validation lifecycle. Engine parity does not require sharing main-agent task state.
 
 ## Selection and validation
 
@@ -58,3 +58,9 @@ The compiler tests are in `threat_detection_parity_test.go`, `threat_detection_c
 ## Migration
 
 Recompile workflows to adopt same-engine detection. To keep a previous replacement, set `safe-outputs.threat-detection.engine` explicitly and supply that engine's credentials/provider settings. Move bundled selection out of imported definitions' `detection-engine` fields. Direct-auth imported engines must select a compatible detector explicitly or disable AI detection. A compile failure must not be bypassed by silently choosing Copilot.
+
+## Change Log
+
+### Version 2.0.0 — 2026-12-11
+
+Deprecated `features.gh-aw-detection` and made bundled detection mandatory for newly compiled detection jobs, including workflows that previously selected inline detection with `false`. The compiler warns whenever the flag is present. Recompile to migrate, then remove the flag; removing it does not change the generated detection job. Existing locks pinned to older actions retain their previous behavior until recompiled. Explicit detection disablement, custom-only detection, and the runtime skip guard retain their existing behavior. Workflows formerly using inline detection must now satisfy the bundled engine requirements above.

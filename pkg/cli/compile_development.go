@@ -89,7 +89,8 @@ func enforceDevelopmentDiagnostics(config CompileConfig, compiler *workflow.Comp
 	}
 	releaseMetadataWarnings := compiler.EngineReleaseMetadataWarningCount()
 	experimentalWarnings := compiler.GetExperimentalWarningCount()
-	ignoredCompilerWarnings := experimentalWarnings + releaseMetadataWarnings
+	lowSeverityWarnings := compiler.GetLowSeverityWarningCount()
+	ignoredCompilerWarnings := experimentalWarnings + releaseMetadataWarnings + lowSeverityWarnings
 	ignoredWorkflowWarnings := 0
 	for _, result := range *results {
 		if result.Scope == "batch" {
@@ -102,7 +103,7 @@ func enforceDevelopmentDiagnostics(config CompileConfig, compiler *workflow.Comp
 		}
 	}
 	if config.dryRunReport != nil {
-		config.dryRunReport.IgnoredLowSeverityWarnings = experimentalWarnings + ignoredWorkflowWarnings
+		config.dryRunReport.IgnoredLowSeverityWarnings = experimentalWarnings + ignoredWorkflowWarnings + lowSeverityWarnings
 		config.dryRunReport.UnverifiedEngineReleaseWarnings = releaseMetadataWarnings
 		config.dryRunReport.UnverifiedEngineReleases = compiler.GetEngineReleaseMetadataWarnings()
 		if releaseMetadataWarnings > 0 {

@@ -171,6 +171,18 @@ func (c *Compiler) validateFeatureConfig(workflowData *WorkflowData, markdownPat
 		return formatCompilerError(markdownPath, "error", err.Error(), err)
 	}
 
+	for feature := range workflowData.Features {
+		if strings.EqualFold(feature, string(constants.GHAWDetectionFeatureFlag)) {
+			if c.batchMode {
+				c.featureUsage[DetectionFlagDeprecationWarning]++
+			} else {
+				fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", DetectionFlagDeprecationWarning))
+			}
+			c.recordLowSeverityWarning(markdownPath, DetectionFlagDeprecationWarning)
+			break
+		}
+	}
+
 	// Check for action-mode feature flag override
 	if workflowData.Features != nil {
 		if actionModeVal, exists := workflowData.Features["action-mode"]; exists {

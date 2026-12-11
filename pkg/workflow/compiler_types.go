@@ -7,6 +7,7 @@ import (
 
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/scanfindings"
 )
 
 var logTypes = logger.New("workflow:compiler_types")
@@ -18,9 +19,10 @@ type FileCreationTracker interface {
 
 // CompilerDiagnostic is a warning or error produced during compilation.
 type CompilerDiagnostic struct {
-	Path    string `json:"path,omitempty"`
-	Level   string `json:"level"`
-	Message string `json:"message"`
+	Path     string                     `json:"path,omitempty"`
+	Level    string                     `json:"level"`
+	Message  string                     `json:"message"`
+	Severity scanfindings.SeverityLevel `json:"severity,omitempty"`
 }
 
 // EngineReleaseMetadataWarning describes an engine release whose cooldown
@@ -74,6 +76,7 @@ type Compiler struct {
 	fileTracker              FileCreationTracker      // Optional file tracker for tracking created files
 	warningCount             int                      // Number of warnings encountered during compilation
 	experimentalWarnings     int                      // Experimental-feature notices, also included in warningCount
+	lowSeverityWarnings      int                      // Advisory compiler diagnostics, also included in warningCount
 	stepOrderTracker         *StepOrderTracker        // Tracks step ordering for validation
 	actionCache              *ActionCache             // Shared cache for action pin resolutions across all workflows
 	actionResolver           *ActionResolver          // Shared resolver for action pins across all workflows

@@ -251,13 +251,13 @@ func TestCompiledRoutedWorkflowsKeepThreatDetectionJob(t *testing.T) {
 
 	for _, tt := range tests {
 		for _, external := range []bool{false, true} {
-			path := "inline"
+			path := "flag=false"
 			if external {
-				path = "external"
+				path = "flag=true"
 			}
 			t.Run(tt.name+"/"+path, func(t *testing.T) {
 				tt := tt
-				if external && !tt.override {
+				if !tt.override {
 					tt.detectionEngine = tt.engine
 					if tt.engine == "claude" {
 						tt.detectionModelEnv = "ANTHROPIC_MODEL"
@@ -297,11 +297,7 @@ func TestCompiledRoutedWorkflowsKeepThreatDetectionJob(t *testing.T) {
 				}
 				require.NotNil(t, executionStep, "expected %s execution step using fixed model %q", tt.detectionEngine, tt.detectionModel)
 				require.Equal(t, tt.detectionModelValue, findCompiledEnvValue(t, executionStep, tt.detectionModelEnv), "engine execution step: %v", executionStep)
-				if external {
-					require.Contains(t, fmt.Sprint(executionStep["run"]), `stage_threat_detection_runtime.cjs" `+tt.detectionEngine)
-				} else {
-					require.Contains(t, fmt.Sprint(executionStep["name"]), "Copilot CLI")
-				}
+				require.Contains(t, fmt.Sprint(executionStep["run"]), `stage_threat_detection_runtime.cjs" `+tt.detectionEngine)
 				if stepCondition, ok := executionStep["if"]; ok {
 					for _, forbidden := range []string{"model_routing", "GH_AW_MODEL_ROUTING", "modelRouting", "needs.agent.outputs"} {
 						require.NotContains(t, fmt.Sprint(stepCondition), forbidden)

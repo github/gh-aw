@@ -57,8 +57,16 @@ safe-outputs:
 // Bundled detection must not silently replace an incomplete imported engine.
 func TestCustomEngineThreatDetectionRequiresHarness(t *testing.T) {
 	for _, declaration := range []string{"", "  detection-engine: claude\n"} {
-		workflow := writeCustomEngineWorkflow(t, declaration)
-		require.ErrorContains(t, NewCompiler().CompileWorkflow(workflow), "behaviors.harness-script")
+		for _, flag := range []string{"", "true", "false"} {
+			workflow := writeCustomEngineWorkflow(t, declaration)
+			if flag != "" {
+				source, err := os.ReadFile(workflow)
+				require.NoError(t, err)
+				source = []byte(strings.Replace(string(source), "safe-outputs:", "features:\n  gh-aw-detection: "+flag+"\nsafe-outputs:", 1))
+				require.NoError(t, os.WriteFile(workflow, source, 0644))
+			}
+			require.ErrorContains(t, NewCompiler().CompileWorkflow(workflow), "behaviors.harness-script")
+		}
 	}
 }
 
@@ -80,7 +88,7 @@ func TestGetThreatDetectionEngineIDNormalization(t *testing.T) {
 		{name: "gemini retained", data: &WorkflowData{AI: "gemini"}, expected: "gemini"},
 		{name: "custom engine validated separately", data: &WorkflowData{AI: "harness-engine"}, expected: "harness-engine"},
 		{name: "self opt-in with bundled detector", data: &WorkflowData{AI: "python-agent"}, expected: "python-agent"},
-		{name: "self opt-in leaves legacy inline unchanged", data: &WorkflowData{AI: "python-agent", Features: map[string]any{"gh-aw-detection": false}}, expected: defaultThreatDetectionEngineID},
+		{name: "deprecated flag retains imported detector", data: &WorkflowData{AI: "python-agent", Features: map[string]any{"gh-aw-detection": false}}, expected: "python-agent"},
 		{name: "definition fallback ignored", data: &WorkflowData{AI: "custom-declared"}, expected: "custom-declared"},
 		{name: "definition fallback ignored even if invalid", data: &WorkflowData{AI: "custom-invalid"}, expected: "custom-invalid"},
 		{

@@ -211,7 +211,7 @@ Test workflow`
 		detectionExecution == -1 || clearSessionState > detectionExecution {
 		t.Error("Detection job should clear inherited agent checkpoints before detection")
 	}
-	uploadStepStart := strings.Index(detectionSection, "      - name: Upload threat detection log\n")
+	uploadStepStart := strings.Index(detectionSection, "      - name: Upload threat detection artifact\n")
 	if uploadStepStart == -1 {
 		t.Error("Inline detection path must upload the threat detection artifact")
 	} else {
@@ -227,8 +227,8 @@ Test workflow`
 
 	// Test 2: Detection engine step should use limited tools (no --allow-all-tools)
 	// The detection copilot invocation uses only shell tools for analysis
-	if !strings.Contains(detectionSection, "parse_threat_detection_results.cjs") {
-		t.Error("Detection job should contain parse_threat_detection_results.cjs for detection")
+	if !strings.Contains(detectionSection, "conclude_threat_detection.sh") {
+		t.Error("Detection job should contain conclude_threat_detection.sh for detection")
 	}
 
 	// Test 3: Main agent job should still have --allow-tool or --allow-all-tools for the main agent execution
@@ -247,11 +247,8 @@ Test workflow`
 	}
 }
 
-// TestDetectionStepSummaryOverride verifies that the inline detection execution step
-// overrides GITHUB_STEP_SUMMARY to ThreatDetectionStepSummaryPath at the step level,
-// and that a dedicated echo step is emitted afterwards to allow the runner to mask secrets.
-// This prevents the AWF chroot entrypoint from failing when it tries to write to the
-// real runner file-commands path (which is not accessible inside the chroot).
+// TestDetectionStepSummaryOverride verifies that the deprecated flag uses bundled
+// staging and host conclusion without publishing raw engine summaries.
 func TestDetectionStepSummaryOverride(t *testing.T) {
 	compiler := NewCompiler()
 
@@ -292,21 +289,12 @@ Test workflow`
 		t.Fatal("Detection job not found in compiled workflow")
 	}
 
-	// Test 1: The detection execution step must override GITHUB_STEP_SUMMARY to the
-	// detection-specific path (not the agent step summary path).
-	if !strings.Contains(detectionSection, "GITHUB_STEP_SUMMARY: "+constants.ThreatDetectionStepSummaryPath) {
-		t.Errorf("Detection execution step should set GITHUB_STEP_SUMMARY to %q", constants.ThreatDetectionStepSummaryPath)
+	// Bundled staging owns the sandbox output; the host reads only the validated verdict.
+	if !strings.Contains(detectionSection, "stage_threat_detection_runtime.cjs") || !strings.Contains(detectionSection, "conclude_threat_detection.sh") {
+		t.Error("Detection should stage the bundled runtime and conclude on the host")
 	}
-	if strings.Contains(detectionSection, "touch "+AgentStepSummaryPath) {
-		t.Errorf("Detection execution step must not create unused agent step summary %q", AgentStepSummaryPath)
-	}
-	if strings.Contains(detectionSection, AgentStepSummaryPath) {
-		t.Errorf("Detection execution step must not reference unused agent step summary %q", AgentStepSummaryPath)
-	}
-
-	// Test 2: A dedicated echo step for the detection step summary must be present.
-	if !strings.Contains(detectionSection, "Echo detection step summary") {
-		t.Error("Detection job should contain an echo step for the detection step summary")
+	if strings.Contains(detectionSection, constants.ThreatDetectionStepSummaryPath) || strings.Contains(detectionSection, "Echo detection step summary") {
+		t.Error("Bundled detection must not publish raw engine summaries")
 	}
 
 	// Test 4: The agent job must still use the original agent step summary path.
@@ -327,7 +315,7 @@ func TestCopilotStepSummaryPath(t *testing.T) {
 	}{
 		{name: "agent", want: AgentStepSummaryPath},
 		{name: "external detection", workflowData: &WorkflowData{IsDetectionRun: true}, want: AgentStepSummaryPath},
-		{name: "inline detection", workflowData: &WorkflowData{IsDetectionRun: true, Features: map[string]any{"gh-aw-detection": false}}, want: constants.ThreatDetectionStepSummaryPath},
+		{name: "deprecated flag", workflowData: &WorkflowData{IsDetectionRun: true, Features: map[string]any{"gh-aw-detection": false}}, want: AgentStepSummaryPath},
 	}
 
 	for _, tt := range tests {
@@ -666,7 +654,7 @@ Test workflow`
 	}
 }
 
-func TestInlineDetectionUsesCopilotForPiWorkflows(t *testing.T) {
+func TestDeprecatedDetectionFlagUsesPiForPiWorkflows(t *testing.T) {
 	compiler := NewCompiler()
 
 	tmpDir := testutil.TempDir(t, "test-inline-detector-pi-*")
@@ -707,14 +695,14 @@ Test workflow`
 		t.Fatal("Detection job not found in compiled workflow")
 	}
 
-	if !strings.Contains(detectionSection, "install_copilot_cli.sh") {
-		t.Error("Pi inline detection path must install the Copilot engine")
+	if strings.Contains(detectionSection, "install_copilot_cli.sh") {
+		t.Error("Bundled Pi detection must not install Copilot")
 	}
-	if strings.Contains(detectionSection, "@earendil-works/pi-coding-agent") {
-		t.Error("Pi inline detection path must not install the Pi engine")
+	if !strings.Contains(detectionSection, "@earendil-works/pi-coding-agent") {
+		t.Error("Bundled Pi detection must install Pi")
 	}
 	if !strings.Contains(detectionSection, "COPILOT_GITHUB_TOKEN:") {
-		t.Error("Pi inline detection path must inherit Copilot auth env")
+		t.Error("Bundled Pi detection must inherit Copilot provider auth")
 	}
 }
 
