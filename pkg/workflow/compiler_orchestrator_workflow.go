@@ -158,10 +158,10 @@ func (c *Compiler) setupWorkflowBuildContext(ctx *workflowBuildContext) error { 
 	ctx.workflowData.Connectors = connectorConfigs
 	ctx.workflowData.engineDefinition = c.engineCatalog.Get(engineSetup.engineSetting)
 	ctx.workflowData.SourceDocument = ctx.document
-	if config := ctx.workflowData.ParsedFrontmatter; config != nil && config.TokenBroker != nil {
-		ctx.workflowData.TokenBrokerCopilotRequest = config.TokenBroker.CopilotRequest
-		ctx.workflowData.TokenBrokerCopilotTask = config.TokenBroker.CopilotTask
-		ctx.workflowData.TokenBrokerEnabled = config.TokenBroker.CopilotRequest || config.TokenBroker.CopilotTask
+	if tokenBroker := ctx.workflowData.ParsedFrontmatter.TokenBroker; tokenBroker != nil {
+		ctx.workflowData.TokenBrokerCopilotRequest = tokenBroker.CopilotRequest
+		ctx.workflowData.TokenBrokerCopilotTask = tokenBroker.CopilotTask
+		ctx.workflowData.TokenBrokerEnabled = tokenBroker.CopilotRequest || tokenBroker.CopilotTask
 	}
 	ctx.workflowData.TokenBrokerEnabled = ctx.workflowData.TokenBrokerEnabled ||
 		usesTokenBrokerGitHubTool(ctx.workflowData) || usesTokenBrokerSafeOutputs(ctx.workflowData)
@@ -933,7 +933,7 @@ func (c *Compiler) mergeImportedOnFields(frontmatter map[string]any, workflowDat
 			return fmt.Errorf("failed to parse imported on.skip-if-match value: %w", err)
 		}
 		onMap["skip-if-match"] = value
-		if workflowData != nil && workflowData.ParsedFrontmatter != nil {
+		if workflowData != nil {
 			if workflowData.ParsedFrontmatter.On == nil {
 				workflowData.ParsedFrontmatter.On = make(map[string]any)
 			}
@@ -947,7 +947,7 @@ func (c *Compiler) mergeImportedOnFields(frontmatter map[string]any, workflowDat
 			return fmt.Errorf("failed to parse imported on.skip-if-no-match value: %w", err)
 		}
 		onMap["skip-if-no-match"] = value
-		if workflowData != nil && workflowData.ParsedFrontmatter != nil {
+		if workflowData != nil {
 			if workflowData.ParsedFrontmatter.On == nil {
 				workflowData.ParsedFrontmatter.On = make(map[string]any)
 			}
@@ -1029,16 +1029,16 @@ func (c *Compiler) processOnSectionAndFilters( //nolint:largefunc // Existing or
 	}
 
 	// Apply pull request draft filter if specified
-	c.applyPullRequestDraftFilter(workflowData, frontmatter)
+	c.applyPullRequestDraftFilter(workflowData)
 
 	// Apply pull request fork filter if specified
-	c.applyPullRequestForkFilter(workflowData, frontmatter)
+	c.applyPullRequestForkFilter(workflowData)
 
 	// Apply pull request stack filter (default: latest stacked PR only)
 	c.applyPullRequestStackFilter(workflowData, frontmatter)
 
 	// Apply label filter if specified
-	c.applyLabelFilter(workflowData, frontmatter)
+	c.applyLabelFilter(workflowData)
 
 	// Extract on.steps for pre-activation step injection
 	onSteps, err := extractOnSteps(frontmatter)

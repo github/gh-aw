@@ -89,20 +89,49 @@ func TestValidateLabels(t *testing.T) {
 	}
 }
 
-func TestValidateLabels_NilFrontmatter(t *testing.T) {
-	// Test with nil ParsedFrontmatter
+func TestValidateLabels_EmptyFrontmatter(t *testing.T) {
 	workflowData := &WorkflowData{
-		ParsedFrontmatter: nil,
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 
 	err := validateLabels(workflowData)
-	assert.NoError(t, err, "Should handle nil frontmatter gracefully")
+	assert.NoError(t, err, "Should handle empty frontmatter gracefully")
 }
 
 func TestValidateLabels_NilWorkflowData(t *testing.T) {
 	// Test with nil workflowData
 	err := validateLabels(nil)
 	assert.NoError(t, err, "Should handle nil workflowData gracefully")
+}
+
+func TestCompileRunsLabelAndResourceValidation(t *testing.T) {
+	t.Run("rejects untrimmed workflow label on compile", func(t *testing.T) {
+		workflowPath := filepath.Join(t.TempDir(), "untrimmed-label.md")
+		content := "---\non: workflow_dispatch\nengine:\n  id: copilot\nlabels:\n  - \" automation \"\n---\nTest label validation.\n"
+		require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0600))
+
+		err := NewCompiler().CompileWorkflow(workflowPath)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "leading or trailing whitespace")
+	})
+
+	t.Run("validates parsed resources on every workflow", func(t *testing.T) {
+		workflowPath := filepath.Join(t.TempDir(), "resources.md")
+		content := "---\non: workflow_dispatch\nengine:\n  id: copilot\nresources:\n  - shared/helper.md\n---\nTest resource validation.\n"
+		require.NoError(t, os.WriteFile(workflowPath, []byte(content), 0600))
+
+		compiler := NewCompiler()
+		data, err := compiler.ParseWorkflowFile(workflowPath)
+		require.NoError(t, err)
+		require.NotNil(t, data.ParsedFrontmatter)
+		assert.Equal(t, []string{"shared/helper.md"}, data.ParsedFrontmatter.Resources)
+		require.NoError(t, compiler.validateResourcesAndDispatches(data, workflowPath))
+
+		data.ParsedFrontmatter.Resources = []string{"shared/${{ inputs.path }}"}
+		err = compiler.validateResourcesAndDispatches(data, workflowPath)
+		require.Error(t, err)
+		assert.ErrorContains(t, err, "contains GitHub Actions expression syntax")
+	})
 }
 
 func TestCompileRejectsLongLabelNames(t *testing.T) {

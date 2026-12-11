@@ -226,9 +226,9 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "explicit literal timeout",
 			build: func(engineID string) *WorkflowData {
 				return &WorkflowData{
-					Name:              "literal-timeout-" + engineID,
-					EngineConfig:      &EngineConfig{ID: engineID},
-					ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &literalTimeout},
+					Name:           "literal-timeout-" + engineID,
+					EngineConfig:   &EngineConfig{ID: engineID},
+					TimeoutMinutes: "timeout-minutes: " + literalTimeout.String(),
 				}
 			},
 			expected: "35",
@@ -237,9 +237,9 @@ func TestClaudeAndCodexEnginesTimeoutEnv(t *testing.T) {
 			name: "expression timeout",
 			build: func(engineID string) *WorkflowData {
 				return &WorkflowData{
-					Name:              "expr-timeout-" + engineID,
-					EngineConfig:      &EngineConfig{ID: engineID},
-					ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &exprTimeout},
+					Name:           "expr-timeout-" + engineID,
+					EngineConfig:   &EngineConfig{ID: engineID},
+					TimeoutMinutes: "timeout-minutes: " + exprTimeout.String(),
 				}
 			},
 			expected: "${{ inputs.timeout }}",
