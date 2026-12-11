@@ -53,22 +53,22 @@ Actionlint runs only on YAML files. This command does not run zizmor or poutine.
 By default, shellcheck and pyflakes integrations are disabled for generated run scripts.
 All registered AST rules run by default. Use --rules to select AST rules and skip external actionlint.
 Use --advisories to check action versions against GitHub Security Advisories (requires network access and gh authentication).`,
-		Example: `  ` + string(constants.CLIExtensionPrefix) + ` lint                                  # Lint workflows in the default directory
-  ` + string(constants.CLIExtensionPrefix) + ` lint .github/workflows/foo.lock.yml    # Lint a specific lock file
-  ` + string(constants.CLIExtensionPrefix) + ` lint .github/workflows/foo.md           # Lint the authored AW AST without compiling
-  ` + string(constants.CLIExtensionPrefix) + ` lint .github/workflows/ci.yml           # Lint a native Actions AST
-  ` + string(constants.CLIExtensionPrefix) + ` lint --dir custom-workflows/            # Lint workflows in a custom directory
-  ` + string(constants.CLIExtensionPrefix) + ` lint --shellcheck --pyflakes            # Enable actionlint script integrations
-  ` + string(constants.CLIExtensionPrefix) + ` lint --rules secret-leak --json         # Run the built-in taint checker
-  ` + string(constants.CLIExtensionPrefix) + ` lint --advisories                       # Also check actions against security advisories
-  ` + string(constants.CLIExtensionPrefix) + ` lint --list-rules                       # List built-in AST rules`,
+		Example: `  ` + string(constants.CLIExtensionPrefix) + ` lint                                     # Lint workflows in the default directory
+  ` + string(constants.CLIExtensionPrefix) + ` lint .github/workflows/foo.lock.yml       # Lint a specific lock file
+  ` + string(constants.CLIExtensionPrefix) + ` lint .github/workflows/foo.md             # Lint the authored AW AST without compiling
+  ` + string(constants.CLIExtensionPrefix) + ` lint .github/workflows/ci.yml             # Lint a native Actions AST
+  ` + string(constants.CLIExtensionPrefix) + ` lint --dir custom-workflows/              # Lint workflows in a custom directory
+  ` + string(constants.CLIExtensionPrefix) + ` lint --shellcheck --pyflakes              # Enable actionlint script integrations
+  ` + string(constants.CLIExtensionPrefix) + ` lint --rules secret-leak --json           # Run the built-in taint checker
+  ` + string(constants.CLIExtensionPrefix) + ` lint --advisories                         # Also check actions against security advisories
+  ` + string(constants.CLIExtensionPrefix) + ` lint --list-rules                         # List built-in AST rules`,
 		RunE: runLintCommand,
 	}
 
-	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
+	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default \"$GH_AW_WORKFLOWS_DIR\" or \".github/workflows\")")
 	cmd.Flags().Bool("shellcheck", false, "Enable shellcheck integration in actionlint")
 	cmd.Flags().Bool("pyflakes", false, "Enable pyflakes integration in actionlint")
-	cmd.Flags().StringSlice("rules", nil, "Select built-in AST rules and skip actionlint (default: all AST rules plus actionlint; empty selects all)")
+	cmd.Flags().StringSlice("rules", nil, "Select built-in AST rules and skip actionlint (default \"all AST rules plus actionlint\"; empty selects all)")
 	cmd.Flags().Bool("list-rules", false, "List available built-in AST lint rules")
 	cmd.Flags().BoolP("json", "j", false, "Emit structured diagnostics (requires --rules)")
 	cmd.Flags().Bool("debug", false, "Include secret-leak analysis coverage warnings for investigation")

@@ -57,7 +57,7 @@ Flag behavior:
 - Copilot setup steps are created only when workflows use Copilot (including the default engine), or updated when they already exist
 - --no-mcp and --no-skill skip updating Copilot setup steps and the dispatcher skill, respectively
 
-DEPENDENCY HEALTH AUDIT:
+Dependency Health Audit:
 Use --audit to check dependency health without performing upgrades. This includes:
 - Outdated Go dependencies with available updates
 - Security advisories from GitHub Security Advisory API
@@ -225,7 +225,7 @@ This command upgrades all Markdown files in the workflow directory (default .git
 
 	addEngineFlag(cmd)
 	addRepoFlag(cmd)
-	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
+	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default \"$GH_AW_WORKFLOWS_DIR\" or \".github/workflows\")")
 	cmd.Flags().Bool("no-fix", false, "Skip codemods, action version updates, and workflow compilation (refresh repository setup only)")
 	cmd.Flags().Bool("no-actions", false, "Skip updating GitHub Actions versions (ignored when --no-fix is set)")
 	cmd.Flags().Bool("no-compile", false, "Skip recompiling workflows (do not modify lock files; ignored when --no-fix is set)")

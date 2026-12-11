@@ -196,8 +196,7 @@ The command will:
 		Example: `  gh aw mcp list-tools --server github                    # Search for workflows containing the 'github' MCP server
   gh aw mcp list-tools weekly-research --server github    # List tools for 'github' server in weekly-research.md
   gh aw mcp list-tools issue-triage --server safe-outputs # List tools for 'safe-outputs' server in issue-triage.md
-  gh aw mcp list-tools test-workflow --server playwright -v  # Verbose output with tool descriptions
-`,
+  gh aw mcp list-tools test-workflow --server playwright -v  # Verbose output with tool descriptions`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if serverFilter == "" {

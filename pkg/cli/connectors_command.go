@@ -28,6 +28,8 @@ func NewConnectorsCommand() *cobra.Command {
 		Long: "Validate and inspect external connector definitions offline. " +
 			"The serve and invoke subcommands execute compiler-frozen capabilities in trusted hosts. " +
 			"Use 'gh aw connector <id> setup' or 'gh aw connector <id> test' to develop AW Markdown connectors.",
+		Example: `  gh aw connectors validate .github/aw/connectors/example.yaml
+  gh aw connectors plan .github/aw/bindings/example.yaml --root .`,
 	}
 	cmd.SetOut(os.Stdout)
 	validate := &cobra.Command{

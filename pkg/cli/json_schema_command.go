@@ -16,7 +16,7 @@ func NewJSONSchemaCommand() *cobra.Command {
 
 func newJSONSchemaCommand(output io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "json-schema <schema>",
+		Use:   "json-schema <audit|logs|logs-jsonl>",
 		Short: "Generate JSON Schemas for structured command output",
 		Long:  "Generate the JSON Schema for audit, logs, or cached logs JSONL items.",
 		Example: `  ` + string(constants.CLIExtensionPrefix) + ` json-schema audit

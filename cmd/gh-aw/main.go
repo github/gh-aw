@@ -196,9 +196,9 @@ When called with a workflow name, creates a template file with comprehensive exa
 }
 
 var removeCmd = &cobra.Command{
-	Use:   "remove [filter]",
-	Short: "Remove agentic workflow files matching the given filter",
-	Long: `Remove agentic workflow files matching the given filter.
+	Use:   "remove [pattern]",
+	Short: "Remove agentic workflow files matching the given pattern",
+	Long: `Remove agentic workflow files matching the given pattern.
 
 The workflow-id is the basename of the Markdown file without the .md extension.
 You can provide a substring to match multiple workflows, or a specific workflow-id.
@@ -901,11 +901,11 @@ func configureCompileBuildFlags() {
 	compileCmd.Flags().StringP("engine", "e", "", cli.EngineFlagOverrideUsage)
 	compileCmd.Flags().String("action-mode", "", "How gh-aw action scripts are referenced in compiled workflows: 'dev' uses local paths (for developing gh-aw itself), 'release' emits SHA-pinned remote refs from github/gh-aw, 'action' uses the github/gh-aw-actions repository. Auto-detected from the binary build type if not specified")
 	compileCmd.Flags().String("action-tag", "", "Pin compiled workflows to a specific version of gh-aw actions. Accepts a full commit SHA or a version tag (e.g. v1, v1.2.3). Sets --action-mode to 'release' unless --action-mode action is also specified. Cannot be combined with --gh-aw-ref; use --gh-aw-ref when you want to resolve a branch or tag name to its current SHA")
-	compileCmd.Flags().String("actions-repo", "", "Override the external actions repository used in action mode (default: github/gh-aw-actions)")
+	compileCmd.Flags().String("actions-repo", "", "Override the external actions repository used in action mode (default \"github/gh-aw-actions\")")
 	compileCmd.Flags().String("gh-aw-ref", "", "Pin compiled workflows to a specific branch, tag, or commit SHA of github/gh-aw (e.g. main, my-feature, abc123). Branch and tag names are resolved to their full commit SHA at compile time so the baked-in ref is immutable. Equivalent to --action-mode release --action-tag <resolved-sha>. Cannot be combined with --action-tag or --action-mode. Use this to E2E-test workflows against a specific gh-aw revision")
 	compileCmd.Flags().Bool("validate", false, "Enable GitHub Actions workflow schema validation, container image validation, action SHA validation, and GitHub Security Advisory checks for actions")
 	compileCmd.Flags().BoolP("watch", "w", false, "Watch for changes to workflow files and recompile automatically")
-	compileCmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
+	compileCmd.Flags().StringP("dir", "d", "", "Workflow directory (default \"$GH_AW_WORKFLOWS_DIR\" or \".github/workflows\")")
 	compileCmd.Flags().String("workflows-dir", "", "Deprecated: use --dir instead")
 	_ = compileCmd.Flags().MarkDeprecated("workflows-dir", "use --dir instead")
 	compileCmd.Flags().Bool("no-emit", false, "Validate workflow without generating lock files")
@@ -914,7 +914,7 @@ func configureCompileBuildFlags() {
 	compileCmd.Flags().Bool("no-logo", false, "Omit the ASCII logo from generated workflow headers")
 	compileCmd.Flags().Bool("purge", false, "Delete .lock.yml files that were not regenerated during compilation (only when no specific files are provided)")
 	compileCmd.Flags().Bool("strict", false, "Override frontmatter to enforce strict mode validation for all workflows (enforces action pinning, network config, safe-outputs, disallows write permissions and deprecated fields). Note: Workflows default to strict mode unless frontmatter sets strict: false")
-	compileCmd.Flags().Bool("dry-run", false, "Compile with strict validation, shellcheck, and model checks; reject existing and added medium-or-higher scanner findings; ignore low severity and zizmor secrets-outside-env; Docker-based scanners are opt-in; report gate/scanner coverage; disable custom jobs and compiler-managed GitHub mutations, stage safe outputs, and record dry_run in aw_info.json; omit authored steps and post-steps from emitted locks so separate dispatch cannot execute them; reject pre-steps, pre-agent-steps, on.steps, mcp-scripts, custom MCP servers, and authored OIDC permissions; agent shell commands and custom credentials remain unverified; does not authorize execution, upload, or dispatch workflows")
+	compileCmd.Flags().Bool("dry-run", false, "Compile with strict validation, shellcheck, and model checks; fail on existing or added medium-or-higher scanner findings, except low severity and zizmor secrets-outside-env. Docker scanners are opt-in; report gate/scanner coverage. Disable custom jobs and compiler-managed GitHub mutations, stage safe outputs, record dry_run in aw_info.json, and omit authored steps and post-steps from emitted locks. Reject pre-steps, pre-agent-steps, on.steps, mcp-scripts, custom MCP servers, and authored OIDC permissions. Agent shell commands and custom credentials remain unverified; dry-run does not authorize execution, upload, or dispatch.")
 	compileCmd.Flags().Bool("allow-experimental", false, "Record explicit acceptance of nonblocking experimental-feature notices during dry-run compilation; validation errors, added actionable findings, and scanner failures remain fatal")
 	compileCmd.Flags().String("environment", "", "Override the environment on every generated job; fails for reusable-workflow caller jobs, which cannot declare an environment")
 	compileCmd.Flags().Bool("require-self-hosted-runners", false, "Fail compilation unless every generated workflow job selects a self-hosted runner")
@@ -947,7 +947,7 @@ func configureCompileToolFlags() {
 	_ = compileCmd.Flags().MarkDeprecated("no-shellcheck", "shellcheck is now opt-in; use --shellcheck to enable it. This flag has no effect and will be removed in a future release")
 	compileCmd.Flags().Bool("fix", false, "Apply automatic codemod fixes to workflows before compiling")
 	compileCmd.Flags().BoolP("json", "j", false, "Output results in JSON format")
-	compileCmd.Flags().Bool("show-all", false, "Display all compilation errors instead of only the highest-priority subset (default: top 5)")
+	compileCmd.Flags().Bool("show-all", false, "Display all compilation errors instead of only the highest-priority subset (default \"top 5\")")
 	compileCmd.Flags().Bool("stats", false, "Display statistics table sorted by workflow file size (shows jobs, steps, scripts, and shells)")
 	compileCmd.Flags().Bool("models", false, "Warn when models configured in models or engine.models are absent from the active model inventory")
 	compileCmd.Flags().Bool("fail-fast", false, "Stop at the first validation error instead of collecting all errors")
@@ -980,7 +980,7 @@ func configureOtherCommandFlags() {
 	removeCmd.Flags().Bool("no-remove-orphans", false, "Skip removal of orphaned include files that are no longer referenced by any workflow")
 	removeCmd.Flags().Bool("keep-orphans", false, "Skip removal of orphaned include files that are no longer referenced by any workflow")
 	_ = removeCmd.Flags().MarkDeprecated("keep-orphans", "use --no-remove-orphans instead")
-	removeCmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
+	removeCmd.Flags().StringP("dir", "d", "", "Workflow directory (default \"$GH_AW_WORKFLOWS_DIR\" or \".github/workflows\")")
 	removeCmd.ValidArgsFunction = cli.CompleteWorkflowNames
 	cli.RegisterDirFlagCompletion(removeCmd, "dir")
 
@@ -993,7 +993,7 @@ func configureOtherCommandFlags() {
 	runCmd.Flags().Bool("enable-if-needed", false, "Enable the workflow before running if needed, and restore state afterward")
 	runCmd.Flags().StringP("engine", "e", "", cli.EngineFlagOverrideUsage)
 	runCmd.Flags().StringP("repo", "r", "", "Target repository ([HOST/]owner/repo format). Defaults to current repository")
-	runCmd.Flags().String("ref", "", "Branch or tag whose workflow content to run (requires default-branch registration; default: current branch, or repository default with --repo)")
+	runCmd.Flags().String("ref", "", "Branch or tag whose workflow content to run (requires default-branch registration; default \"current branch\" or repository default with --repo)")
 	runCmd.Flags().Bool("auto-merge-prs", false, "Enable auto-merge on pull requests created by the workflow; use --auto-merge with --create-pull-request for command-created pull requests")
 	runCmd.Flags().StringArrayP("raw-field", "F", []string{}, "Pass a workflow dispatch input in key=value format (can be specified multiple times)")
 	_ = runCmd.Flags().MarkShorthandDeprecated("raw-field", "use the long form --raw-field instead")

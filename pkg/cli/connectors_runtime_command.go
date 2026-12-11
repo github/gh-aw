@@ -17,9 +17,10 @@ import (
 
 func newConnectorServeCommand() *cobra.Command {
 	return &cobra.Command{
-		Use:   "serve",
-		Short: "Serve a compiler-frozen read-only connector over stdio MCP",
-		Args:  cobra.NoArgs,
+		Use:     "serve",
+		Short:   "Serve a compiler-frozen read-only connector over stdio MCP",
+		Example: `  gh aw connectors serve`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			plan, runtime, err := connectorHost("agent", os.Getenv)
 			if err != nil {
@@ -38,7 +39,9 @@ func newConnectorInvokeCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "invoke <context|safe-output> <operation>",
 		Short: "Execute a compiler-frozen connector operation with JSON arguments on stdin",
-		Args:  cobra.ExactArgs(2),
+		Example: `  printf '%s\n' '{"item":"approved-id"}' | gh aw connectors invoke context read-item
+  printf '%s\n' '{"issue":"ISSUE-1"}' | gh aw connectors invoke safe-output create-issue --stage`,
+		Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) < 2 {
 				return errors.New("connector invoke requires a phase and operation")
@@ -55,7 +58,7 @@ func newConnectorInvokeCommand() *cobra.Command {
 		},
 	}
 	cmd.Flags().Bool("allow-writes", false, "Authorize a safe-output effect in the trusted safe-output host")
-	cmd.Flags().Bool("stage", false, "Validate and return a safe-output intent without resolving credentials or making requests")
+	cmd.Flags().Bool("stage", false, "Validate and return a safe-output intent without resolving credentials or making requests; distinct from compile --staged")
 	return cmd
 }
 

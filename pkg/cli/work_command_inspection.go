@@ -226,7 +226,12 @@ func workQueueDependencyText(state workqueue.Projection, edges []workqueue.Depen
 }
 
 func workInspectCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "inspect", Short: "Inspect metadata, dependencies, dispatch, run and effects for exact Work or Claim", Args: cobra.NoArgs}
+	cmd := &cobra.Command{
+		Use: "inspect", Short: "Inspect metadata, dependencies, dispatch, run and effects for exact Work or Claim",
+		Example: `  gh aw work-queue inspect --work-id WORK-123
+  gh aw work-queue inspect --claim-id CLAIM-456`,
+		Args: cobra.NoArgs,
+	}
 	cmd.Flags().String("work-id", "", "Exact Work ID")
 	cmd.Flags().String("claim-id", "", "Exact Claim ID")
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {

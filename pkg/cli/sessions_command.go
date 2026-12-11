@@ -17,6 +17,8 @@ func NewSessionsCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "sessions",
 		Short: "Experimental: download unified agent sessions from workflow runs",
+		Example: `  gh aw sessions download 1234567890
+  gh aw sessions download 1234567890 --format markdown`,
 	}
 	cmd.SetOut(os.Stdout)
 	downloadCmd := &cobra.Command{

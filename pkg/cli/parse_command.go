@@ -65,7 +65,7 @@ Missing or empty frontmatter produces {}. Malformed frontmatter is an error.`,
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&baseDir, "base-dir", "", "Base directory for resolving imports (default: file directory or current directory for stdin)")
+	cmd.Flags().StringVar(&baseDir, "base-dir", "", "Base directory for resolving imports (default \"file directory\" or \"current directory for stdin\")")
 	cmd.Flags().BoolVar(&resolveRepositories, "resolve-repositories", false, "Include repository imports pinned to commit SHAs in resolved-imports")
 	cmd.SetOut(os.Stdout)
 	return cmd

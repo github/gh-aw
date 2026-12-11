@@ -69,15 +69,15 @@ Backtesting (--eval):
   forward projections.
 
 ` + WorkflowIDExplanation,
-		Example: `  ` + string(constants.CLIExtensionPrefix) + ` forecast                        # Forecast all workflows (monthly)
-  ` + string(constants.CLIExtensionPrefix) + ` forecast ci-doctor              # Forecast a specific workflow
-  ` + string(constants.CLIExtensionPrefix) + ` forecast ci-doctor daily-news    # Compare two workflows
-  ` + string(constants.CLIExtensionPrefix) + ` forecast --period week           # Weekly projections
-  ` + string(constants.CLIExtensionPrefix) + ` forecast --days 7               # Use 7-day history window
-  ` + string(constants.CLIExtensionPrefix) + ` forecast --sample 50            # Sample up to 50 runs per workflow
-  ` + string(constants.CLIExtensionPrefix) + ` forecast --timeout 10           # Stop gracefully after 10 minutes
-  ` + string(constants.CLIExtensionPrefix) + ` forecast --json                 # Machine-readable JSON output
-  ` + string(constants.CLIExtensionPrefix) + ` forecast --repo owner/repo      # Forecast in another repository
+		Example: `  ` + string(constants.CLIExtensionPrefix) + ` forecast                              # Forecast all workflows (monthly)
+  ` + string(constants.CLIExtensionPrefix) + ` forecast ci-doctor                    # Forecast a specific workflow
+  ` + string(constants.CLIExtensionPrefix) + ` forecast ci-doctor daily-news          # Compare two workflows
+  ` + string(constants.CLIExtensionPrefix) + ` forecast --period week                 # Weekly projections
+  ` + string(constants.CLIExtensionPrefix) + ` forecast --days 7                      # Use 7-day history window
+  ` + string(constants.CLIExtensionPrefix) + ` forecast --sample 50                   # Sample up to 50 runs per workflow
+  ` + string(constants.CLIExtensionPrefix) + ` forecast --timeout 10                  # Stop gracefully after 10 minutes
+  ` + string(constants.CLIExtensionPrefix) + ` forecast --json                       # Machine-readable JSON output
+  ` + string(constants.CLIExtensionPrefix) + ` forecast --repo owner/repo             # Forecast in another repository
   ` + string(constants.CLIExtensionPrefix) + ` forecast --eval                 # Backtest: evaluate forecast quality against past data`,
 		Args: cobra.ArbitraryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

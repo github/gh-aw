@@ -294,8 +294,8 @@ func newRoutingStatusSubcommand() *cobra.Command {
 
 For each scope, status shows the incumbent. For each model and effort, it shows
 the runs, expected and hopeful success rates as of the last write, last outcome,
-average credits, and tests. It also
-counts recent runs that did not count, by reason. Without a workflow it lists
+average credits, and tests. It also counts recent runs that did not count, by
+reason. Without a workflow it lists
 every routing history in the repository. Historical observe-mode runs are still
 shown; they recorded evidence without changing model selection.
 
@@ -335,7 +335,7 @@ separately.`,
 	}
 	addJSONFlag(cmd)
 	addRepoFlag(cmd)
-	cmd.Flags().StringVar(&since, "since", "", "Filter the status window to current-generation runs recorded at or after this RFC 3339 timestamp (coarse history-branch filter)")
+	cmd.Flags().StringVar(&since, "since", "", "Filter the status window to current-generation runs recorded at or after this RFC3339 timestamp (coarse history-branch filter)")
 	return cmd
 }
 

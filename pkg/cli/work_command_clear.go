@@ -29,8 +29,9 @@ func workClearCommand() *cobra.Command {
 			"Work admitted after the preview is not cancelled.\n\n" +
 			"Mutations show a preview and require interactive confirmation; non-TTY input\n" +
 			"refuses to clear. --dry-run previews without publishing. Refuses to run in CI.",
-		Args: cobra.NoArgs,
-		RunE: workRunClear,
+		Example: `  gh aw work-queue clear --dry-run`,
+		Args:    cobra.NoArgs,
+		RunE:    workRunClear,
 	}
 	cmd.Flags().Bool("dry-run", false, "Preview clearing without writing")
 	return cmd

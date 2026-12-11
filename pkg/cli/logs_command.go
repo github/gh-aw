@@ -79,7 +79,7 @@ const logsCommandExampleTemplate = `  # Basic usage
   %[1]s logs --before-run-id 2000      # Filter runs before run ID 2000
   %[1]s logs --after-run-id 1000 --before-run-id 2000  # Filter runs in range
 
-  # Artifact selection (default: usage only - the compact conclusion artifact)
+  # Artifact selection (default "usage" — the compact conclusion artifact)
   %[1]s logs --artifacts all           # Download all artifacts (agent logs, firewall, etc.)
   %[1]s logs --artifacts agent         # Download only agent logs
   %[1]s logs --artifacts agent,firewall # Download agent and firewall artifacts
@@ -712,7 +712,7 @@ func addLogsCommandFlags(logsCmd *cobra.Command, validArtifactSets string) {
 	logsCmd.MarkFlagsMutuallyExclusive("only-dry-run", "no-dry-run")
 	logsCmd.MarkFlagsMutuallyExclusive("dry-run", "no-dry-run")
 	logsCmd.Flags().Bool("firewall", false, "Filter to only runs with firewall enabled")
-	logsCmd.Flags().Bool("no-firewall", false, "Filter to only runs without firewall enabled")
+	logsCmd.Flags().Bool("no-firewall", false, "Exclude runs with firewall enabled")
 	logsCmd.Flags().String("safe-output", "", "Filter to runs containing a specific safe output type (e.g., create-issue, missing-tool, missing-data, noop, report-incomplete)")
 	logsCmd.Flags().Bool("filtered-integrity", false, "Filter to runs containing items that were filtered by gateway integrity checks")
 	logsCmd.Flags().Bool("evals", false, "Filter to runs containing evals results (evals.jsonl); automatically includes the usage artifact (which contains evals)")

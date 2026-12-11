@@ -49,7 +49,7 @@ Use --dry-run to list files and codemods that would change without writing files
 		},
 	}
 
-	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
+	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default \"$GH_AW_WORKFLOWS_DIR\" or \".github/workflows\")")
 	cmd.Flags().Bool("dry-run", false, "Report files and codemods that would change without writing files")
 	cmd.ValidArgsFunction = CompleteWorkflowNames
 	RegisterDirFlagCompletion(cmd, "dir")

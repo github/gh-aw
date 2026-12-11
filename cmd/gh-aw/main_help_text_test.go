@@ -80,7 +80,7 @@ func TestCompileShowAllFlagHelpText(t *testing.T) {
 	t.Parallel()
 	showAllFlag := compileCmd.Flags().Lookup("show-all")
 	require.NotNil(t, showAllFlag, "compile command should define --show-all")
-	assert.Equal(t, "Display all compilation errors instead of only the highest-priority subset (default: top 5)", showAllFlag.Usage)
+	assert.Equal(t, "Display all compilation errors instead of only the highest-priority subset (default \"top 5\")", showAllFlag.Usage)
 }
 
 func TestCompileStrictFlagHelpText(t *testing.T) {

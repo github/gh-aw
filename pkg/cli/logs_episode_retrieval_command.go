@@ -35,6 +35,8 @@ but not the subsequent transfer from GitHub's artifact storage redirect.
 Reports are cached automatically. Use --view hops to inspect recorded invocations
 from the same snapshot without another retrieval. Use --refresh to collect again;
 immutable artifacts are reused. --json always returns the standard logs report.`,
+		Example: `  gh aw logs episode 1234567890 --repo owner/repo --timeout 5m
+  gh aw logs episode https://github.com/owner/repo/actions/runs/1234567890 --view hops`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateEpisodeView(view); err != nil {

@@ -293,7 +293,11 @@ func workQueueService(ctx context.Context, branch workqueue.Branch, actor workqu
 	}
 }
 func workTUICommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "tui", Aliases: []string{"interactive"}, Short: "Keyboard-driven Work/Claim browser with live details and checked operator actions", Args: cobra.NoArgs}
+	cmd := &cobra.Command{
+		Use: "tui", Aliases: []string{"interactive"}, Short: "Keyboard-driven Work/Claim browser with live details and checked operator actions",
+		Example: `  gh aw work-queue tui`,
+		Args:    cobra.NoArgs,
+	}
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
 		if jsonOutput, _ := cmd.Flags().GetBool("json"); jsonOutput {
 			return errors.New("tui does not accept --json; use state --json or inspect for automation")

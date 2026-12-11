@@ -78,7 +78,7 @@ func TestArgumentSyntaxConsistency(t *testing.T) {
 		{
 			name:           "remove command has optional pattern",
 			command:        removeCmd,
-			expectedUse:    "remove [filter]",
+			expectedUse:    "remove [pattern]",
 			argsValidator:  "no validator (all optional)",
 			shouldValidate: func(cmd *cobra.Command) error { return nil },
 		},

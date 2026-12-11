@@ -100,7 +100,7 @@ and timestamp of the most recent run.`,
 // NewExperimentsAnalyzeSubcommand creates the experiments analyze subcommand.
 func NewExperimentsAnalyzeSubcommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "analyze <experiment>",
+		Use:   "analyze <workflow-id>",
 		Short: "Analyze a specific experiment workflow in detail",
 		Long: `Analyze a specific experiment workflow in detail.
 
@@ -112,9 +112,9 @@ runs, and the most recent run assignments.
 
 Adoption-backed metrics require --adoption to opt into additional GitHub API requests
 for live safe-output evidence.`,
-		Example: `  ` + string(constants.CLIExtensionPrefix) + ` experiments analyze my-workflow              # Analyze experiments/my-workflow
-  ` + string(constants.CLIExtensionPrefix) + ` experiments analyze my-workflow --json       # Output in JSON format
-  ` + string(constants.CLIExtensionPrefix) + ` experiments analyze my-workflow --adoption    # Evaluate live adoption metrics
+		Example: `  ` + string(constants.CLIExtensionPrefix) + ` experiments analyze my-workflow                   # Analyze experiments/my-workflow
+  ` + string(constants.CLIExtensionPrefix) + ` experiments analyze my-workflow --json            # Output in JSON format
+  ` + string(constants.CLIExtensionPrefix) + ` experiments analyze my-workflow --adoption         # Evaluate live adoption metrics
   ` + string(constants.CLIExtensionPrefix) + ` experiments analyze my-workflow --repo owner/repo  # Analyze in a specific repository`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -21,6 +21,8 @@ func workDispatchCommandWithRunner(run func(context.Context, string, RunOptions)
 			"repository's default branch. The dispatcher claims eligible Work in priority,\n" +
 			"then submission order, within its pool's compiled concurrency, and launches\n" +
 			"one worker per dispatch. This command cannot choose a Work or reassign a Claim.",
+		Example: `  gh aw work-queue dispatch work-queue-dispatcher --dry-run
+  gh aw work-queue dispatch work-queue-dispatcher --wait`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			dispatcher := args[0] //nolint:uncheckedsliceindex // cobra.ExactArgs(1) guarantees one argument.

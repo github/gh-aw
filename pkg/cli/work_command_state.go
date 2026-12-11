@@ -268,7 +268,12 @@ func workQueuePageText(page workQueuePage) string {
 }
 
 func workStateCommand() *cobra.Command {
-	cmd := &cobra.Command{Use: "state", Short: "Show a bounded metadata-only ASCII Work/Claim forest", Args: cobra.NoArgs}
+	cmd := &cobra.Command{
+		Use: "state", Short: "Show a bounded metadata-only ASCII Work/Claim forest",
+		Example: `  gh aw work-queue state --state available
+  gh aw work-queue state --pool default --search deployment --json`,
+		Args: cobra.NoArgs,
+	}
 	cmd.Flags().String("graph", "", "Exact graph namespace")
 	cmd.Flags().String("pool", "", "Exact scheduling pool")
 	cmd.Flags().String("state", "", "Work state: available, claimed, completed, cancelled")

@@ -140,8 +140,8 @@ func TestNewInitCommand(t *testing.T) {
 		t.Fatal("NewInitCommand() returned nil")
 	}
 
-	if cmd.Use != "init" {
-		t.Errorf("Expected Use to be 'init', got %q", cmd.Use)
+	if cmd.Use != "init [--codespaces[=REPOS]]" {
+		t.Errorf("Expected Use to include optional Codespaces repositories, got %q", cmd.Use)
 	}
 
 	if cmd.Short == "" {
@@ -213,6 +213,9 @@ func TestNewInitCommand(t *testing.T) {
 	}
 	if !strings.Contains(codespaceFlag.Usage, "or use without a value for the current repo only") {
 		t.Errorf("Expected codespaces flag help text to mention value-optional usage, got %q", codespaceFlag.Usage)
+	}
+	if !strings.Contains(cmd.Use, "[=REPOS]") {
+		t.Errorf("Expected init usage to show the optional repository placeholder, got %q", cmd.Use)
 	}
 
 	// String flags without NoOptDefVal require an explicit value

@@ -72,7 +72,7 @@ checkout matches the target, with GitHub API fallback.
 
 Use --start-date and --end-date to bound run creation times. Accepts UTC dates,
 RFC3339 timestamps, or relative times such as -24h and -1w. An explicit start
-replaces --days; otherwise --days counts backward from --end-date (default: now).
+replaces --days; otherwise --days counts backward from --end-date (default "now").
 The report remains a bounded current-revision sample, not an exhaustive history.
 Health compares each workflow's Markdown source with its pushed branch version,
 stops at source changes, and excludes superseded failures from investigation.
@@ -103,16 +103,16 @@ func NewHealthCommand() *cobra.Command {
 		Use:   "health [workflow]",
 		Short: "Display workflow health metrics and success rates",
 		Long:  healthCommandDescription + WorkflowIDExplanation,
-		Example: `  ` + string(constants.CLIExtensionPrefix) + ` health                       # Default-branch fleet report
-  ` + string(constants.CLIExtensionPrefix) + ` health issue-monster         # Detailed metrics for specific workflow
-  ` + string(constants.CLIExtensionPrefix) + ` health --days 30             # Look back at most 30 days
-  ` + string(constants.CLIExtensionPrefix) + ` health --threshold 90        # Warn if below 90% success rate
-  ` + string(constants.CLIExtensionPrefix) + ` health --json                # Output in JSON format
+		Example: `  ` + string(constants.CLIExtensionPrefix) + ` health                                 # Default-branch fleet report
+  ` + string(constants.CLIExtensionPrefix) + ` health issue-monster                   # Detailed metrics for specific workflow
+  ` + string(constants.CLIExtensionPrefix) + ` health --days 30                       # Look back at most 30 days
+  ` + string(constants.CLIExtensionPrefix) + ` health --threshold 90                  # Warn if below 90% success rate
+  ` + string(constants.CLIExtensionPrefix) + ` health --json                          # Output in JSON format
   ` + string(constants.CLIExtensionPrefix) + ` health --feature system-prompt=lazy  # Fleet report for workflows using a feature
-  ` + string(constants.CLIExtensionPrefix) + ` health --start-date -24h      # Evidence from the last 24 hours
+  ` + string(constants.CLIExtensionPrefix) + ` health --start-date -24h                # Evidence from the last 24 hours
   ` + string(constants.CLIExtensionPrefix) + ` health --start-date 2026-10-14T04:49:11Z  # Evidence since a release
   ` + string(constants.CLIExtensionPrefix) + ` health --start-date 2026-10-14 --end-date 2026-10-15  # Bounded window
-  ` + string(constants.CLIExtensionPrefix) + ` health issue-monster --days 90  # Current status; at most 90 days`,
+  ` + string(constants.CLIExtensionPrefix) + ` health issue-monster --days 90         # Current status; at most 90 days`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			threshold, _ := cmd.Flags().GetFloat64("threshold")
@@ -155,7 +155,7 @@ func NewHealthCommand() *cobra.Command {
 func addHealthFlags(cmd *cobra.Command) {
 	cmd.Flags().Int("days", 7, "Maximum evidence horizon in days (allowed values: 7, 30, or 90)")
 	cmd.Flags().String("start-date", "", "Include runs created at or after this UTC date, RFC3339 timestamp, or relative time (e.g. -24h)")
-	cmd.Flags().String("end-date", "", "Include runs created at or before this UTC date, RFC3339 timestamp, or relative time (default: now)")
+	cmd.Flags().String("end-date", "", "Include runs created at or before this UTC date, RFC3339 timestamp, or relative time (default \"now\")")
 	cmd.MarkFlagsMutuallyExclusive("days", "start-date")
 	cmd.Flags().Float64("threshold", 80.0, "Success rate threshold for warnings (percentage)")
 	cmd.Flags().String("logs-dir", defaultLogsOutputDir, "Existing logs cache for failure clustering and sub-agent failures (reports cache compatibility; no artifact downloads)")

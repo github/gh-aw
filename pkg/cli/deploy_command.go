@@ -111,7 +111,7 @@ func registerDeployFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("auto-merge", false, "Enable auto-merge on the deployment pull request (requires --create-pull-request; use --auto-merge-prs for workflow-created pull requests)")
 	cmd.Flags().String("append", "", "Append extra content to the end of the agentic workflow on installation")
 	cmd.Flags().Bool("no-gitattributes", false, "Skip updating .gitattributes file")
-	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default: $GH_AW_WORKFLOWS_DIR or .github/workflows)")
+	cmd.Flags().StringP("dir", "d", "", "Workflow directory (default \"$GH_AW_WORKFLOWS_DIR\" or \".github/workflows\")")
 	cmd.Flags().Bool("no-stop-after", false, "Remove any stop-after field from the workflow")
 	cmd.Flags().String("stop-after", "", "Override stop-after value in the workflow (e.g., '+48h', '2025-12-31 23:59:59')")
 	addSecurityScannerFlag(cmd)

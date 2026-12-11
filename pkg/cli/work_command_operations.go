@@ -83,7 +83,8 @@ func workPublicationSummary(published workqueue.Publication) map[string]any {
 func workCancelCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "cancel-work", Short: "Cancel exact available Work (claimed Work must be released first)",
-		Args: cobra.NoArgs,
+		Example: `  gh aw work-queue cancel-work --work-id WORK-123 --reason operator`,
+		Args:    cobra.NoArgs,
 	}
 	cmd.Flags().StringSlice("work-id", nil, "Exact Work IDs, comma-separated or repeated (maximum 256)")
 	cmd.Flags().String("reason", "operator", "Cancellation reason: "+workQueueReasonList(workqueue.WorkCancellationReasons))
@@ -120,7 +121,8 @@ func workReleaseCommand() *cobra.Command {
 			"reaches its pool's max_attempts (from .github/workflows/aw.json, default 3) is\n" +
 			"cancelled with attempts_exhausted. Running workflow runs are not stopped: a\n" +
 			"late worker finds its Claims closed and cannot complete them.",
-		Args: cobra.NoArgs,
+		Example: `  gh aw work-queue release --dispatch-id DISPATCH-123 --reason operator`,
+		Args:    cobra.NoArgs,
 	}
 	cmd.Flags().String("dispatch-id", "", "Exact dispatch ID")
 	cmd.Flags().String("reason", "operator", "Release reason: "+workQueueReasonList(workqueue.ReleaseReasons))
@@ -156,8 +158,9 @@ func workQueueReasonList(reasons []string) string {
 func workSubmitCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "submit-work", Short: "Submit one Work item as the repository administrator",
-		Args: cobra.NoArgs,
-		RunE: workRunSubmitCommand,
+		Example: `  gh aw work-queue submit-work --file payload.json --worker-profile my-worker`,
+		Args:    cobra.NoArgs,
+		RunE:    workRunSubmitCommand,
 	}
 	cmd.Flags().String("file", "", "JSON payload object path (- for stdin)")
 	cmd.Flags().String("graph-id", "", "Nonempty graph namespace (when omitted: canonical payload SHA256)")
@@ -230,7 +233,8 @@ func workPublishWork(cmd *cobra.Command, works []workqueue.WorkDefinition) (work
 func workSubmitGraphCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "submit-graph", Short: "Atomically submit 1..256 complete v5 Work operations",
-		Args: cobra.NoArgs,
+		Example: `  gh aw work-queue submit-graph --file graph.json`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			data, err := workReadJSON(cmd)
 			if err != nil {

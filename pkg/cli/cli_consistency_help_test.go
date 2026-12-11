@@ -386,7 +386,7 @@ func TestHelpTextUsesStandardEgPunctuation(t *testing.T) {
 func TestHelpTextUsesConsistentFlagDescriptions(t *testing.T) {
 	t.Parallel()
 	add := NewAddCommand(func(string) error { return nil })
-	assert.Contains(t, add.Long, "default: $GH_AW_WORKFLOWS_DIR or .github/workflows")
+	assert.Contains(t, add.Long, "default \"$GH_AW_WORKFLOWS_DIR\" or \".github/workflows\"")
 
 	assert.NotContains(t, NewValueCommand().Long, "slides")
 
@@ -438,10 +438,36 @@ func TestConsistencyHelpExamples(t *testing.T) {
 
 func TestCommandExamplesDoNotEndWithTrailingNewline(t *testing.T) {
 	t.Parallel()
+	logs := NewLogsCommand()
+	episode, _, err := logs.Find([]string{"episode"})
+	require.NoError(t, err)
 	tests := []struct {
 		name string
 		cmd  *cobra.Command
 	}{
+		{name: "env", cmd: NewEnvCommand()},
+		{name: "env get", cmd: newDefaultsGetCommand()},
+		{name: "env update", cmd: newDefaultsUpdateCommand()},
+		{name: "graders", cmd: NewGradersCommand()},
+		{name: "connectors", cmd: NewConnectorsCommand()},
+		{name: "connectors invoke", cmd: newConnectorInvokeCommand()},
+		{name: "connectors serve", cmd: newConnectorServeCommand()},
+		{name: "logs episode", cmd: episode},
+		{name: "sessions", cmd: NewSessionsCommand()},
+		{name: "work-queue", cmd: NewWorkCommand()},
+		{name: "work-queue replay", cmd: workReplayCommand()},
+		{name: "work-queue stats", cmd: workStatsCommand()},
+		{name: "work-queue compact", cmd: workCompactCommand()},
+		{name: "work-queue state", cmd: workStateCommand()},
+		{name: "work-queue inspect", cmd: workInspectCommand()},
+		{name: "work-queue tui", cmd: workTUICommand()},
+		{name: "work-queue submit-work", cmd: workSubmitCommand()},
+		{name: "work-queue submit-graph", cmd: workSubmitGraphCommand()},
+		{name: "work-queue cancel-work", cmd: workCancelCommand()},
+		{name: "work-queue release", cmd: workReleaseCommand()},
+		{name: "work-queue clear", cmd: workClearCommand()},
+		{name: "work-queue dispatch", cmd: workDispatchCommandWithRunner(nil)},
+		{name: "work-queue graph", cmd: workGraphCommand()},
 		{name: "add", cmd: NewAddCommand(func(string) error { return nil })},
 		{name: "add-wizard", cmd: NewAddWizardCommand(func(string) error { return nil })},
 		{name: "logs", cmd: NewLogsCommand()},
@@ -449,6 +475,7 @@ func TestCommandExamplesDoNotEndWithTrailingNewline(t *testing.T) {
 		{name: "mcp add", cmd: NewMCPAddSubcommand()},
 		{name: "mcp list", cmd: NewMCPListSubcommand()},
 		{name: "mcp inspect", cmd: NewMCPInspectSubcommand()},
+		{name: "mcp list-tools", cmd: NewMCPListToolsSubcommand()},
 	}
 
 	for _, tt := range tests {

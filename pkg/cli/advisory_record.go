@@ -46,7 +46,7 @@ func newAdvisoryRecordCommand() *cobra.Command {
 	cmd.Flags().StringVar(&record.Upstream, "repo", "", "Upstream GitHub repository (OWNER/REPO)")
 	cmd.Flags().StringVar(&record.Base, "base", "", "Exact tested base commit SHA")
 	cmd.Flags().StringVar(&record.BaseBranch, "base-branch", "", "Branch in the advisory fork to check against the tested base")
-	cmd.Flags().StringVar(&record.Branch, "branch", "", "New branch in the advisory fork (default: advisory/<lowercase-ghsa-id>)")
+	cmd.Flags().StringVar(&record.Branch, "branch", "", "New branch in the advisory fork (default \"advisory/<lowercase-ghsa-id>\")")
 	cmd.Flags().Int64Var(&record.RunID, "run", 0, "Source workflow run ID")
 	cmd.Flags().Int64Var(&record.ArtifactID, "artifact", 0, "Exact source artifact ID")
 	cmd.Flags().BoolVar(&createFork, "create-fork", false, "Create the temporary private advisory fork if none exists")

@@ -19,6 +19,8 @@ func workGraphCommand() *cobra.Command {
 		Use: "graph", Short: "Render one pool's kanban board as Markdown",
 		Long: "Render one pool as a GitHub Markdown table with Todo | In progress | Done | Not planned\n" +
 			"columns. This is the view the work-queue board Issue shows.",
+		Example: `  gh aw work-queue graph --pool default
+  gh aw work-queue graph --pool default --file work-queue.jsonl`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			pool, _ := cmd.Flags().GetString("pool")

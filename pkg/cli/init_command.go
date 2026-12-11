@@ -16,7 +16,7 @@ var initCommandLog = logger.New("cli:init_command")
 // NewInitCommand creates the init command
 func NewInitCommand() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "init",
+		Use:   "init [--codespaces[=REPOS]]",
 		Short: "Initialize the repository for agentic workflows",
 		Long: `Initialize the repository for agentic workflows by configuring repository settings.
 

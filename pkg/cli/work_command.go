@@ -26,6 +26,8 @@ func NewWorkCommand() *cobra.Command {
 			"agentics-maintenance releases dispatches whose runs ended. Operator commands\n" +
 			"publish as the administrator of the target repository: cancel-work, release,\n" +
 			"clear, and compact (checkpoint).",
+		Example: `  gh aw work-queue state --state available
+  gh aw work-queue stats --json`,
 		Args: cobra.NoArgs,
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			repo, _ := cmd.Flags().GetString("repo")
@@ -142,6 +144,8 @@ func workReplayCommand() *cobra.Command {
 		Long: "Replay the live ledger, or use --run-id to download an exact Actions activation\n" +
 			"snapshot (--file accepts an already downloaded snapshot). Artifact replay is\n" +
 			"read-only; --pool predicts the next dispatch from the captured ledger.",
+		Example: `  gh aw work-queue replay
+  gh aw work-queue replay --run-id 38645334879 --pool default --max-claims 3`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			runID, _ := cmd.Flags().GetInt64("run-id")
@@ -195,6 +199,8 @@ func workQueueProjectionJSON(state workqueue.Projection) any {
 func workStatsCommand() *cobra.Command {
 	return &cobra.Command{
 		Use: "stats", Short: "Count Work, Claims and dispatches per pool",
+		Example: `  gh aw work-queue stats
+  gh aw work-queue stats --json`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			projection, err := workRead(cmd)
@@ -211,7 +217,8 @@ func workStatsCommand() *cobra.Command {
 func workCompactCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "compact", Short: "Replace the ledger with one checkpoint commit (Git history keeps the prior log)",
-		Args: cobra.NoArgs,
+		Example: `  gh aw work-queue compact --min-lines 100`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			minimum, _ := cmd.Flags().GetInt("min-lines")
 			if minimum < 1 {

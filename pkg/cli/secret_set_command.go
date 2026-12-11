@@ -116,7 +116,7 @@ Avoid --value for secrets: command-line arguments can be exposed in shell histor
 	addRepoFlag(cmd)
 	cmd.Flags().StringVar(&flagValue, "value", "", "Secret value (avoid: visible in shell history and process listings; omit to prompt or read stdin)")
 	cmd.Flags().StringVar(&flagValueEnv, "value-from-env", "", "Environment variable to read secret value from")
-	cmd.Flags().StringVar(&flagAPIBase, "api-url", "", "GitHub API base URL (default: https://api.github.com or $GITHUB_API_URL)")
+	cmd.Flags().StringVar(&flagAPIBase, "api-url", "", "GitHub API base URL (default \"https://api.github.com\" or \"$GITHUB_API_URL\")")
 
 	return cmd
 }

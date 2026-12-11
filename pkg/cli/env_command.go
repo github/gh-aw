@@ -149,6 +149,8 @@ The default_otlp_protocol field manages the standard OTEL_EXPORTER_OTLP_PROTOCOL
 The default_otel_metrics field manages GH_AW_OTEL_METRICS; when unset, workflows enable metrics by default.
 Set a field to null (or omit it) in update mode to delete the variable from the selected scope.
 Any field with a non-null string value will be set or updated.`,
+		Example: `  gh aw env get defaults.yml
+  gh aw env update defaults.yml --scope repo --dry-run`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
 		},
@@ -176,6 +178,8 @@ Scope resolution:
 - repo scope uses --repo owner/repo, or the current repository when --repo is omitted.
 - org scope uses --org when provided; otherwise it infers the organization from --repo (or the current repository).
 - ent scope requires --enterprise <slug>.`,
+		Example: `  gh aw env get
+  gh aw env get org-defaults.yml --scope org --org my-org`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			outputFile := "file.yml"
@@ -216,6 +220,8 @@ Scope and flag behavior:
 - --visibility controls access when creating org or ent variables (all|private|selected). Existing variables keep their visibility.
 - --dry-run previews planned changes and exits without applying updates.
 - --yes skips the confirmation prompt for real updates; it has no effect with --dry-run.`,
+		Example: `  gh aw env update defaults.yml --scope repo --dry-run
+  gh aw env update org-defaults.yml --scope org --org my-org --yes`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			inputFile := "file.yml"
