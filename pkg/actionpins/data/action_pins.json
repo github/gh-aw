@@ -195,6 +195,11 @@
     }
   },
   "containers": {
+    "busybox:latest": {
+      "image": "busybox:latest",
+      "digest": "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
+      "pinned_image": "busybox:latest@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+    },
     "ghcr.io/github/gh-aw-firewall/agent-act:0.29.10": {
       "image": "ghcr.io/github/gh-aw-firewall/agent-act:0.29.10",
       "digest": "sha256:6cf021fb54a0d16e274a518bfbcfcd6637f3db1f05a62b44f5a2f5615c24692d",
