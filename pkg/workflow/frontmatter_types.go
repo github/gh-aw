@@ -243,110 +243,6 @@ type RateLimitConfig struct {
 	IgnoredRoles []string `json:"ignored-roles,omitempty"`       // Roles that are exempt from rate limiting (e.g., ["admin", "maintainer"])
 }
 
-// OTLPEndpointConfig holds configuration for a single OTLP endpoint entry
-// used when the `endpoint` field is an object or an element of an array.
-type OTLPEndpointConfig struct {
-	// URL is the OTLP collector endpoint URL (e.g. "https://traces.example.com:4317").
-	// Supports GitHub Actions expressions such as ${{ secrets.OTLP_ENDPOINT }}.
-	// When a static URL is provided, its hostname is automatically added to the
-	// network firewall allowlist.
-	URL string `json:"url,omitempty"`
-
-	// Headers holds HTTP headers to include with every OTLP export request for this endpoint.
-	// Same format as OTLPConfig.Headers: preferred map form or deprecated comma-separated string.
-	Headers any `json:"headers,omitempty"`
-}
-
-// OTLPGitHubAppConfig holds optional runtime GitHub app auth configuration for OTLP export.
-// GitHub Actions OIDC token minting is implied when this block is present.
-type OTLPGitHubAppConfig struct {
-	// Audience is an optional OIDC audience passed to core.getIDToken(audience).
-	Audience string `json:"audience,omitempty"`
-}
-
-// OTLPWorkloadIdentityConfig configures cloud workload identity federation for OTLP export.
-type OTLPWorkloadIdentityConfig struct {
-	Provider       string `json:"provider,omitempty"`
-	Audience       string `json:"audience,omitempty"`
-	ServiceAccount string `json:"service-account,omitempty"`
-	AzureTenantID  string `json:"azure-tenant-id,omitempty"`
-	AzureClientID  string `json:"azure-client-id,omitempty"`
-	AzureCloud     string `json:"azure-cloud,omitempty"`
-}
-
-// OTLPConfig holds configuration for OTLP (OpenTelemetry Protocol) trace export.
-type OTLPConfig struct {
-	// Endpoint accepts one of three forms:
-	//   - string:        backward-compat URL  (e.g. "https://traces.example.com:4317")
-	//   - object:        single endpoint with URL and optional headers
-	//                    (e.g. {url: "https://...", headers: {Authorization: "Bearer ${{ secrets.TOKEN }}"}})
-	//   - array:         multiple endpoints for concurrent fan-out
-	//                    (e.g. [{url: "https://primary:4317", headers: {...}}, {url: "https://backup:4317"}])
-	// Supports GitHub Actions expressions such as ${{ secrets.OTLP_ENDPOINT }}.
-	// When a static URL is provided, its hostname is automatically added to the
-	// network firewall allowlist.
-	Endpoint any `json:"endpoint,omitempty"`
-
-	// Headers holds HTTP headers for the backward-compat string endpoint form.
-	// Only used when Endpoint is a plain string; object/array endpoint entries
-	// carry their own per-endpoint headers.
-	// Supported forms:
-	//   - a map of header name to value (e.g. {"Authorization": "Bearer ${{ secrets.TOKEN }}"})
-	//   - a comma-separated list of key=value pairs (e.g. "Authorization=Bearer <token>")
-	// Both forms are injected as the standard OTEL_EXPORTER_OTLP_HEADERS environment variable.
-	Headers any `json:"headers,omitempty"`
-
-	// IfMissing controls runtime behavior when OTLP endpoint/header values are
-	// missing (for example because a referenced secret is unset). Supported values:
-	//   - "error" (default): fail workflow startup
-	//   - "warn": log a warning and skip MCP gateway OTLP config
-	//   - "ignore": skip MCP gateway OTLP config without warning
-	// This setting affects MCP gateway setup only. Other OTLP-aware steps still
-	// receive workflow-level OTEL_* environment variables.
-	IfMissing string `json:"if-missing,omitempty"`
-
-	// Attributes defines additional custom key-value string attributes to attach
-	// to every OTLP span emitted by this workflow (setup, agent, and conclusion).
-	// Values support template variables using {{ variable }} syntax, where the
-	// variable name is any OTLP attribute key already computed for the span
-	// (e.g. {{ gh-aw.episode.id }}, {{ github.actor }}).
-	//
-	// Example – emit Langfuse session/user attributes alongside the standard ones:
-	//   attributes:
-	//     langfuse.session.id: "{{ gh-aw.episode.id }}"
-	//     session.id:          "{{ gh-aw.episode.id }}"
-	//     langfuse.user.id:    "{{ github.actor }}"
-	//     user.id:             "{{ github.actor }}"
-	Attributes map[string]string `json:"attributes,omitempty"`
-
-	// ResourceAttributes defines additional OTEL_RESOURCE_ATTRIBUTES entries to
-	// append to the standard gh-aw/GitHub resource attributes.
-	//
-	// Values may be static strings or GitHub Actions expressions such as
-	// ${{ github.repository }}. Do not use secrets.* or vars.* expressions here:
-	// resource attributes are exported to external tracing backends and are not
-	// treated as secret values.
-	ResourceAttributes map[string]string `json:"resource-attributes,omitempty"`
-
-	// GitHubApp configures runtime OTLP authentication via the `github-app` key.
-	// Supported values:
-	//   github-app:
-	//     audience: "api://AzureADTokenExchange" # optional
-	//
-	// When configured, gh-aw mints an OIDC token before actions/setup and passes
-	// it to setup so OTLP requests can include an Authorization bearer token.
-	GitHubApp *OTLPGitHubAppConfig `json:"github-app,omitempty"`
-
-	// WorkloadIdentity exchanges a GitHub Actions OIDC token for a cloud access
-	// token before OTLP export.
-	WorkloadIdentity *OTLPWorkloadIdentityConfig `json:"workload-identity,omitempty"`
-}
-
-// ObservabilityConfig represents workflow observability options.
-type ObservabilityConfig struct {
-	OTLP *OTLPConfig `json:"otlp,omitempty"`
-}
-
 // TokenBrokerConfig selects the independent Copilot capabilities to authenticate
 // through the OIDC token broker.
 type TokenBrokerConfig struct {
@@ -428,8 +324,7 @@ type FrontmatterConfig struct {
 	Resources      []string       `json:"resources,omitempty"`       // Additional workflow .md or action .yml files to fetch alongside this workflow
 
 	// Metadata
-	Metadata      map[string]string    `json:"metadata,omitempty"` // Custom metadata key-value pairs
-	Observability *ObservabilityConfig `json:"observability,omitempty"`
+	Metadata map[string]string `json:"metadata,omitempty"` // Custom metadata key-value pairs
 
 	// A/B testing experiments: maps experiment name to either a bare variant array or an
 	// object-form ExperimentConfig.  Typed as map[string]any so JSON unmarshaling succeeds

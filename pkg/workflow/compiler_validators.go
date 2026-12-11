@@ -1151,10 +1151,6 @@ func validateAzureWIFEngineAuth(workflowData *WorkflowData) error {
 	return nil
 }
 
-func validateOTLPWorkloadIdentity(workflowData *WorkflowData) error {
-	return resolvedObservability(workflowData).ValidateWorkloadIdentity()
-}
-
 // emitSamplesCoverageWarnings warns when samples replay is active but one or
 // more enabled safe outputs declare no `samples:` entries. Without samples the
 // deterministic replay driver never calls those handlers, so the run silently

@@ -12,6 +12,21 @@ import (
 const determinismTestIterations = 10
 const authPlaceholder = "******"
 
+func resolveTestOTLPEndpoints(frontmatter map[string]any) []observability.ResolvedEndpoint {
+	if frontmatter == nil {
+		return nil
+	}
+	cfg, err := observability.Decode(frontmatter["observability"])
+	if err != nil || len(cfg.Endpoints) == 0 {
+		return nil
+	}
+	resolved, err := observability.Resolve(cfg, nil, nil)
+	if err != nil || resolved.UsesEnterpriseDefaults {
+		return nil
+	}
+	return resolved.Endpoints
+}
+
 func TestFormal_EndpointFormNormalization(t *testing.T) {
 	t.Run("string object and array normalize to ordered entries", func(t *testing.T) {
 		stringForm := map[string]any{
@@ -22,8 +37,8 @@ func TestFormal_EndpointFormNormalization(t *testing.T) {
 			},
 		}
 		assert.Equal(t,
-			[]otlpEndpointEntry{{URL: "https://string.example.com:4317"}},
-			collectAllOTLPEndpoints(stringForm),
+			[]observability.ResolvedEndpoint{{URL: "https://string.example.com:4317"}},
+			resolveTestOTLPEndpoints(stringForm),
 		)
 
 		objectForm := map[string]any{
@@ -34,8 +49,8 @@ func TestFormal_EndpointFormNormalization(t *testing.T) {
 			},
 		}
 		assert.Equal(t,
-			[]otlpEndpointEntry{{URL: "https://object.example.com:4317"}},
-			collectAllOTLPEndpoints(objectForm),
+			[]observability.ResolvedEndpoint{{URL: "https://object.example.com:4317"}},
+			resolveTestOTLPEndpoints(objectForm),
 		)
 
 		arrayForm := map[string]any{
@@ -49,18 +64,18 @@ func TestFormal_EndpointFormNormalization(t *testing.T) {
 			},
 		}
 		assert.Equal(t,
-			[]otlpEndpointEntry{
+			[]observability.ResolvedEndpoint{
 				{URL: "https://first.example.com:4317"},
 				{URL: "https://second.example.com:4317"},
 			},
-			collectAllOTLPEndpoints(arrayForm),
+			resolveTestOTLPEndpoints(arrayForm),
 		)
 	})
 
 	t.Run("empty and absent normalize to empty", func(t *testing.T) {
-		assert.Empty(t, collectAllOTLPEndpoints(nil))
-		assert.Empty(t, collectAllOTLPEndpoints(map[string]any{}))
-		assert.Empty(t, collectAllOTLPEndpoints(map[string]any{"observability": map[string]any{}}))
+		assert.Empty(t, resolveTestOTLPEndpoints(nil))
+		assert.Empty(t, resolveTestOTLPEndpoints(map[string]any{}))
+		assert.Empty(t, resolveTestOTLPEndpoints(map[string]any{"observability": map[string]any{}}))
 	})
 }
 
@@ -69,14 +84,14 @@ func TestFormal_HeaderMapDeterminism(t *testing.T) {
 	want := "a=1,m=2,z=3"
 
 	for range determinismTestIterations {
-		assert.Equal(t, want, normalizeOTLPHeadersForEndpoint(headers, "https://example.com:4317"))
+		assert.Equal(t, want, observability.NormalizeHeadersForEndpoint(headers, "https://example.com:4317"))
 	}
 }
 
 func TestFormal_SentryAuthHeaderRewrite(t *testing.T) {
-	normalizedSentryHeaders := normalizeOTLPHeadersForEndpoint("Authorization="+authPlaceholder, "https://o0.ingest.sentry.io/api/0/envelope/")
-	normalizedNonSentryHeaders := normalizeOTLPHeadersForEndpoint("Authorization="+authPlaceholder, "https://otlp.example.com:4317")
-	normalizedSentryMixedHeaders := normalizeOTLPHeadersForEndpoint(
+	normalizedSentryHeaders := observability.NormalizeHeadersForEndpoint("Authorization="+authPlaceholder, "https://o0.ingest.sentry.io/api/0/envelope/")
+	normalizedNonSentryHeaders := observability.NormalizeHeadersForEndpoint("Authorization="+authPlaceholder, "https://otlp.example.com:4317")
+	normalizedSentryMixedHeaders := observability.NormalizeHeadersForEndpoint(
 		map[string]any{"Authorization": authPlaceholder, "X-Tenant": "acme"},
 		"https://o0.ingest.sentry.io/api/0/envelope/",
 	)
@@ -87,9 +102,9 @@ func TestFormal_SentryAuthHeaderRewrite(t *testing.T) {
 }
 
 func TestFormal_IfMissingPolicyValidation(t *testing.T) {
-	assert.Equal(t, "error", normalizeOTLPIfMissingMode("error"))
-	assert.Equal(t, "warn", normalizeOTLPIfMissingMode("WARN"))
-	assert.Equal(t, "ignore", normalizeOTLPIfMissingMode(" Ignore "))
+	assert.Equal(t, "error", observability.NormalizeIfMissingMode("error"))
+	assert.Equal(t, "warn", observability.NormalizeIfMissingMode("WARN"))
+	assert.Equal(t, "ignore", observability.NormalizeIfMissingMode(" Ignore "))
 }
 
 func TestFormal_ServiceNameFormation(t *testing.T) {
@@ -100,13 +115,13 @@ func TestFormal_ServiceNameFormation(t *testing.T) {
 }
 
 func TestFormal_StaticDomainExtraction(t *testing.T) {
-	assert.Equal(t, "traces.example.com", extractOTLPEndpointDomain("https://traces.example.com:4317"))
-	assert.Empty(t, extractOTLPEndpointDomain(""))
-	assert.Empty(t, extractOTLPEndpointDomain("${{ secrets.OTLP_ENDPOINT }}"))
+	assert.Equal(t, "traces.example.com", observability.ExtractEndpointDomain("https://traces.example.com:4317"))
+	assert.Empty(t, observability.ExtractEndpointDomain(""))
+	assert.Empty(t, observability.ExtractEndpointDomain("${{ secrets.OTLP_ENDPOINT }}"))
 }
 
 func TestFormal_ExpressionProducesNoAllowlistEntry(t *testing.T) {
-	assert.Empty(t, extractOTLPEndpointDomain("${{ secrets.OTLP_ENDPOINT }}"))
+	assert.Empty(t, observability.ExtractEndpointDomain("${{ secrets.OTLP_ENDPOINT }}"))
 }
 
 func TestFormal_TopLevelHeadersApplyToStringFormOnly(t *testing.T) {
@@ -118,7 +133,7 @@ func TestFormal_TopLevelHeadersApplyToStringFormOnly(t *testing.T) {
 			},
 		},
 	}
-	entries := collectAllOTLPEndpoints(stringForm)
+	entries := resolveTestOTLPEndpoints(stringForm)
 	require.Len(t, entries, 1)
 	assert.Equal(t, "Authorization="+authPlaceholder, entries[0].Headers)
 
@@ -133,7 +148,7 @@ func TestFormal_TopLevelHeadersApplyToStringFormOnly(t *testing.T) {
 			},
 		},
 	}
-	objectEntries := collectAllOTLPEndpoints(objectForm)
+	objectEntries := resolveTestOTLPEndpoints(objectForm)
 	require.Len(t, objectEntries, 1)
 	assert.Equal(t, "X-Per-Entry=v", objectEntries[0].Headers)
 }
@@ -151,7 +166,7 @@ func TestFormal_FanOutPreservesDeclarationOrder(t *testing.T) {
 		},
 	}
 
-	entries := collectAllOTLPEndpoints(frontmatter)
+	entries := resolveTestOTLPEndpoints(frontmatter)
 	require.Len(t, entries, 3)
 	assert.Equal(t, "https://one.example.com:4317", entries[0].URL)
 	assert.Equal(t, "https://two.example.com:4317", entries[1].URL)
@@ -175,25 +190,25 @@ func TestFormal_EmptyURLEntriesDiscarded(t *testing.T) {
 		},
 	}
 
-	assert.Equal(t, []otlpEndpointEntry{{URL: "https://valid.example.com:4317"}}, collectAllOTLPEndpoints(frontmatter))
+	assert.Equal(t, []observability.ResolvedEndpoint{{URL: "https://valid.example.com:4317"}}, resolveTestOTLPEndpoints(frontmatter))
 }
 
 func TestFormal_StringHeaderFormPreservedForNonSentry(t *testing.T) {
 	assert.Equal(t,
 		"Authorization="+authPlaceholder,
-		normalizeOTLPHeadersForEndpoint("Authorization="+authPlaceholder, "https://otlp.example.com:4317"),
+		observability.NormalizeHeadersForEndpoint("Authorization="+authPlaceholder, "https://otlp.example.com:4317"),
 	)
 }
 
 func TestFormal_NilAndEmptyHeadersYieldEmptyString(t *testing.T) {
-	assert.Empty(t, normalizeOTLPHeadersForEndpoint(nil, "https://example.com:4317"))
-	assert.Empty(t, normalizeOTLPHeadersForEndpoint("", "https://example.com:4317"))
-	assert.Empty(t, normalizeOTLPHeadersForEndpoint(map[string]any{}, "https://example.com:4317"))
+	assert.Empty(t, observability.NormalizeHeadersForEndpoint(nil, "https://example.com:4317"))
+	assert.Empty(t, observability.NormalizeHeadersForEndpoint("", "https://example.com:4317"))
+	assert.Empty(t, observability.NormalizeHeadersForEndpoint(map[string]any{}, "https://example.com:4317"))
 }
 
 func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 	for _, mode := range []string{"fail", "silent", "skip", "abort"} {
-		assert.Empty(t, normalizeOTLPIfMissingMode(mode))
+		assert.Empty(t, observability.NormalizeIfMissingMode(mode))
 	}
 
 	workflowData := &WorkflowData{
@@ -202,14 +217,6 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 				"otlp": map[string]any{
 					"endpoint":   "https://traces.example.com:4317",
 					"if-missing": "fail",
-				},
-			},
-		},
-		ParsedFrontmatter: &FrontmatterConfig{
-			Observability: &ObservabilityConfig{
-				OTLP: &OTLPConfig{
-					Endpoint:  "https://traces.example.com:4317",
-					IfMissing: "fail",
 				},
 			},
 		},
@@ -226,14 +233,6 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 				},
 			},
 		},
-		ParsedFrontmatter: &FrontmatterConfig{
-			Observability: &ObservabilityConfig{
-				OTLP: &OTLPConfig{
-					Endpoint:  "https://traces.example.com:4317",
-					IfMissing: "warn",
-				},
-			},
-		},
 	}
 	(&Compiler{}).injectOTLPConfig(validWorkflowData)
 	assert.Contains(t, validWorkflowData.Env, "GH_AW_OTLP_IF_MISSING")
@@ -241,9 +240,9 @@ func TestFormal_InvalidIfMissingFallsBackToDefault(t *testing.T) {
 }
 
 func TestFormal_AbsentObservabilityProducesNoEndpoints(t *testing.T) {
-	assert.Empty(t, collectAllOTLPEndpoints(nil))
-	assert.Empty(t, collectAllOTLPEndpoints(map[string]any{}))
-	assert.Empty(t, collectAllOTLPEndpoints(map[string]any{"observability": nil}))
+	assert.Empty(t, resolveTestOTLPEndpoints(nil))
+	assert.Empty(t, resolveTestOTLPEndpoints(map[string]any{}))
+	assert.Empty(t, resolveTestOTLPEndpoints(map[string]any{"observability": nil}))
 }
 
 // P16 — SecretRefResourceAttributeRejected
@@ -316,8 +315,10 @@ func TestFormal_CustomAttributesResourceAttributesIndependent(t *testing.T) {
 		},
 	}
 
-	customAttrs := collectOTLPCustomAttributes(frontmatter)
-	resourceAttrs := collectOTLPResourceAttributes(frontmatter)
+	cfg, err := observability.Decode(frontmatter["observability"])
+	require.NoError(t, err)
+	customAttrs := cfg.Attributes
+	resourceAttrs := cfg.ResourceAttributes
 
 	// Each collector returns only its own entries.
 	require.Len(t, customAttrs, 1)
@@ -329,23 +330,21 @@ func TestFormal_CustomAttributesResourceAttributesIndependent(t *testing.T) {
 	assert.NotContains(t, resourceAttrs, "span.key")
 
 	// Absent sibling does not bleed into the other field.
-	onlyCustom := map[string]any{
-		"observability": map[string]any{
-			"otlp": map[string]any{
-				"attributes": map[string]any{"k": "v"},
-			},
+	onlyCustom, err := observability.Decode(map[string]any{
+		"otlp": map[string]any{
+			"attributes": map[string]any{"k": "v"},
 		},
-	}
-	assert.Nil(t, collectOTLPResourceAttributes(onlyCustom))
+	})
+	require.NoError(t, err)
+	assert.Nil(t, onlyCustom.ResourceAttributes)
 
-	onlyResource := map[string]any{
-		"observability": map[string]any{
-			"otlp": map[string]any{
-				"resource-attributes": map[string]any{"k": "v"},
-			},
+	onlyResource, err := observability.Decode(map[string]any{
+		"otlp": map[string]any{
+			"resource-attributes": map[string]any{"k": "v"},
 		},
-	}
-	assert.Nil(t, collectOTLPCustomAttributes(onlyResource))
+	})
+	require.NoError(t, err)
+	assert.Nil(t, onlyResource.Attributes)
 }
 
 // P18 — MergePrecedenceBaseWinsOverOverride

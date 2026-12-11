@@ -201,7 +201,6 @@ func TestResolve_OptOutAndEnterpriseDefaults(t *testing.T) {
 		require.Len(t, resolved.Endpoints, 1)
 		assert.Equal(t, compilerenv.BuildDefaultOTLPEndpointExpression(), resolved.Endpoints[0].URL)
 		assert.Equal(t, compilerenv.BuildDefaultOTLPHeadersExpression(), resolved.Endpoints[0].Headers)
-		assert.Nil(t, resolved.ProjectRaw())
 	})
 
 	t.Run("main otlp false blocks imports and enterprise defaults", func(t *testing.T) {
@@ -217,8 +216,6 @@ func TestResolve_OptOutAndEnterpriseDefaults(t *testing.T) {
 		assert.Empty(t, resolved.Endpoints)
 		assert.Nil(t, resolved.Attributes)
 		assert.Nil(t, resolved.GitHubApp)
-		assert.False(t, resolved.ImportsContributed)
-		assert.Nil(t, resolved.ProjectRaw())
 		assert.Empty(t, resolved.AllowedDomains())
 	})
 
@@ -231,8 +228,6 @@ func TestResolve_OptOutAndEnterpriseDefaults(t *testing.T) {
 		assert.Equal(t, observability.StateUnset, resolved.State)
 		assert.False(t, resolved.IsDisabled())
 		assert.True(t, resolved.UsesEnterpriseDefaults)
-		assert.False(t, resolved.ImportsContributed)
-		assert.Nil(t, resolved.ProjectRaw())
 	})
 }
 
@@ -306,7 +301,6 @@ func TestResolve_ImportPrecedenceAndLocalOnlyFields(t *testing.T) {
 
 	assert.Equal(t, observability.StateConfigured, resolved.State)
 	assert.False(t, resolved.UsesEnterpriseDefaults)
-	assert.True(t, resolved.ImportsContributed)
 	assert.Equal(t, "warn", resolved.IfMissing)
 	assert.Equal(t, "warn", resolved.EffectiveIfMissing)
 
@@ -336,17 +330,6 @@ func TestResolve_ImportPrecedenceAndLocalOnlyFields(t *testing.T) {
 	// Workload identity stays strictly local to main.
 	require.NotNil(t, resolved.WorkloadIdentity)
 	assert.Equal(t, "google", resolved.WorkloadIdentity.Provider)
-
-	// Temporary raw projection includes merged fields and omits local-only fields.
-	projected := resolved.ProjectRaw()
-	require.NotNil(t, projected)
-	otlpProj := projected["otlp"].(map[string]any)
-	assert.NotContains(t, otlpProj, "if-missing")
-	assert.NotContains(t, otlpProj, "workload-identity")
-	assert.Contains(t, otlpProj, "endpoint")
-	assert.Contains(t, otlpProj, "attributes")
-	assert.Contains(t, otlpProj, "resource-attributes")
-	assert.Contains(t, otlpProj, "github-app")
 }
 
 func TestResolve_LocalOnlyFieldsNotInheritedWhenMainOmitsThem(t *testing.T) {
@@ -366,8 +349,6 @@ func TestResolve_LocalOnlyFieldsNotInheritedWhenMainOmitsThem(t *testing.T) {
 	assert.Empty(t, resolved.IfMissing)
 	assert.Equal(t, "ignore", resolved.EffectiveIfMissing)
 	assert.Nil(t, resolved.WorkloadIdentity)
-	assert.False(t, resolved.ImportsContributed)
-	assert.Nil(t, resolved.ProjectRaw())
 }
 
 func TestResolve_MetadataReferencesAndNoInputMutation(t *testing.T) {
@@ -568,7 +549,6 @@ func TestDryRun_SuppressesAllTelemetryAndIsIdempotent(t *testing.T) {
 	assert.Nil(t, suppressed.ResourceAttributes)
 	assert.Nil(t, suppressed.GitHubApp)
 	assert.Nil(t, suppressed.WorkloadIdentity)
-	assert.Nil(t, suppressed.ProjectRaw())
 	assert.Empty(t, suppressed.AllowedDomains())
 	assert.NoError(t, suppressed.ValidateMetricsURLs())
 	assert.NoError(t, suppressed.ValidateWorkloadIdentity())
@@ -692,29 +672,6 @@ func TestResolve_EndpointDedupAndEmptyMetricsURLParity(t *testing.T) {
 			resolved.EncodeEndpoints(),
 		)
 	})
-
-	t.Run("ProjectRaw projects github-app repositories and permissions as JSON-compatible collections", func(t *testing.T) {
-		impCfg, err := observability.Decode(map[string]any{
-			"otlp": map[string]any{
-				"github-app": map[string]any{
-					"client-id":    "${{ vars.APP_ID }}",
-					"private-key":  "${{ secrets.APP_KEY }}",
-					"repositories": []any{"repo-a", "repo-b"},
-					"permissions":  map[string]any{"contents": "read"},
-				},
-			},
-		})
-		require.NoError(t, err)
-
-		resolved, err := observability.Resolve(observability.Config{}, []observability.Config{impCfg}, nil)
-		require.NoError(t, err)
-
-		projected := resolved.ProjectRaw()
-		require.NotNil(t, projected)
-		appMap := projected["otlp"].(map[string]any)["github-app"].(map[string]any)
-		assert.Equal(t, []any{"repo-a", "repo-b"}, appMap["repositories"])
-		assert.Equal(t, map[string]any{"contents": "read"}, appMap["permissions"])
-	})
 }
 
 func TestResolved_Accessors(t *testing.T) {
@@ -770,5 +727,74 @@ func TestResolved_Accessors(t *testing.T) {
 		}).DryRun()
 		assert.Equal(t, observability.ResolvedEndpoint{}, suppressed.PrimaryEndpoint())
 		assert.False(t, suppressed.NeedsDefaultCredentialsCheck())
+	})
+
+	t.Run("auth accessors distinguish credentials, OIDC, workload identity, disabled, and suppressed", func(t *testing.T) {
+		credCfg, err := observability.Decode(map[string]any{
+			"otlp": map[string]any{
+				"github-app": map[string]any{
+					"client-id":   "${{ vars.APP_ID }}",
+					"private-key": "${{ secrets.APP_KEY }}",
+				},
+			},
+		})
+		require.NoError(t, err)
+		credResolved, err := observability.Resolve(observability.Config{}, []observability.Config{credCfg}, nil)
+		require.NoError(t, err)
+		require.NotNil(t, credResolved.GitHubAppCredentials())
+		assert.Equal(t, "${{ vars.APP_ID }}", credResolved.GitHubAppCredentials().AppID)
+		assert.Nil(t, credResolved.ActiveGitHubAppOIDC())
+		assert.Nil(t, credResolved.ActiveWorkloadIdentity())
+		assert.False(t, credResolved.HasGitHubOIDCAuth())
+		assert.False(t, credResolved.RequiresUserIDTokenPermission())
+
+		oidcCfg, err := observability.Decode(map[string]any{
+			"otlp": map[string]any{
+				"github-app": map[string]any{"audience": "api://Collector"},
+			},
+		})
+		require.NoError(t, err)
+		oidcResolved, err := observability.Resolve(observability.Config{}, []observability.Config{oidcCfg}, nil)
+		require.NoError(t, err)
+		assert.Nil(t, oidcResolved.GitHubAppCredentials())
+		require.NotNil(t, oidcResolved.ActiveGitHubAppOIDC())
+		assert.Equal(t, "api://Collector", oidcResolved.ActiveGitHubAppOIDC().Audience)
+		assert.True(t, oidcResolved.HasGitHubOIDCAuth())
+		assert.True(t, oidcResolved.RequiresUserIDTokenPermission())
+
+		wifCfg, err := observability.Decode(map[string]any{
+			"otlp": map[string]any{
+				"workload-identity": map[string]any{
+					"provider": "google",
+					"audience": "projects/1/locations/global/workloadIdentityPools/pool/providers/github",
+				},
+			},
+		})
+		require.NoError(t, err)
+		wifResolved, err := observability.Resolve(wifCfg, nil, nil)
+		require.NoError(t, err)
+		assert.Nil(t, wifResolved.GitHubAppCredentials())
+		assert.Nil(t, wifResolved.ActiveGitHubAppOIDC())
+		require.NotNil(t, wifResolved.ActiveWorkloadIdentity())
+		assert.True(t, wifResolved.HasGitHubOIDCAuth())
+		assert.False(t, wifResolved.RequiresUserIDTokenPermission())
+
+		suppressed := wifResolved.DryRun()
+		assert.Nil(t, suppressed.GitHubAppCredentials())
+		assert.Nil(t, suppressed.ActiveGitHubAppOIDC())
+		assert.Nil(t, suppressed.ActiveWorkloadIdentity())
+		assert.False(t, suppressed.HasGitHubOIDCAuth())
+		assert.False(t, suppressed.RequiresUserIDTokenPermission())
+
+		disabled := observability.Resolved{
+			State:            observability.StateDisabled,
+			GitHubApp:        oidcResolved.GitHubApp,
+			WorkloadIdentity: wifResolved.WorkloadIdentity,
+		}
+		assert.Nil(t, disabled.GitHubAppCredentials())
+		assert.Nil(t, disabled.ActiveGitHubAppOIDC())
+		assert.Nil(t, disabled.ActiveWorkloadIdentity())
+		assert.False(t, disabled.HasGitHubOIDCAuth())
+		assert.False(t, disabled.RequiresUserIDTokenPermission())
 	})
 }

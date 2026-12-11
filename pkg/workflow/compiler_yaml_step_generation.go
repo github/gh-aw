@@ -142,118 +142,13 @@ func setupParentSpanNeedsExpr(upstreamJob constants.JobName) string {
 	return fmt.Sprintf("${{ needs.%s.outputs.setup-parent-span-id || needs.%s.outputs.setup-span-id }}", upstreamJob, upstreamJob)
 }
 
-const (
-	// otlpOIDCMintStepID is the step ID of the GitHub OIDC token mint step used for OTLP export auth.
-	otlpOIDCMintStepID = "mint-otlp-oidc-token"
-	// otlpWIFExchangeStepID is the step ID of the Google workload identity token exchange step.
-	otlpWIFExchangeStepID = "exchange-otlp-workload-identity-token"
-)
-
-func (c *Compiler) generateOTLPOIDCMintStep(data *WorkflowData) []string { //nolint:largefunc // Existing step assembly is intentionally centralized.
-	if data == nil {
-		return nil
-	}
-
-	if app := getOTLPGitHubAppTokenConfig(data.RawFrontmatter); app != nil {
-		compilerYamlStepGenerationLog.Print("Generating OTLP GitHub App token mint step before setup")
-		return c.buildGitHubAppTokenMintStepWithMeta(app, nil, "", "", "Mint OTLP GitHub App token", otlpOIDCMintStepID)
-	}
-
-	workloadIdentity := getOTLPWorkloadIdentity(data.ParsedFrontmatter, data.RawFrontmatter)
-	githubApp := getOTLPGitHubApp(data.ParsedFrontmatter, data.RawFrontmatter)
-	if workloadIdentity == nil && githubApp == nil {
-		return nil
-	}
-
-	if workloadIdentity != nil && strings.EqualFold(strings.TrimSpace(workloadIdentity.Provider), "azure") {
-		lines := []string{
-			"      - name: Exchange OTLP workload identity token\n",
-			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
-			"        env:\n",
-		}
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_TENANT_ID", workloadIdentity.AzureTenantID))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLIENT_ID", workloadIdentity.AzureClientID))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_AZURE_CLOUD", workloadIdentity.AzureCloud))
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", workloadIdentity.Audience))
-		lines = append(lines, "        with:\n", "          script: |\n")
-		return append(lines, FormatJavaScriptForYAML(getExchangeOTLPAzureWorkloadIdentityScript())...)
-	}
-
-	compilerYamlStepGenerationLog.Print("Generating OTLP OIDC token mint step before setup")
-	var audience string
-	var stsAudience string
-	if workloadIdentity != nil {
-		audience, stsAudience = googleWIFAudiences(workloadIdentity.Audience)
-	} else {
-		audience = strings.TrimSpace(githubApp.Audience)
-	}
-	lines := []string{
-		"      - name: Mint OTLP OIDC token\n",
-		fmt.Sprintf("        id: %s\n", otlpOIDCMintStepID),
-		fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
-		"        with:\n",
-		"          script: |\n",
-		"            const audience = (process.env.GH_AW_OTLP_OIDC_AUDIENCE || '').trim();\n",
-		"            const token = audience ? await core.getIDToken(audience) : await core.getIDToken();\n",
-		"            core.setSecret(token);\n",
-		"            core.setOutput('token', token);\n",
-	}
-
-	if audience != "" {
-		lines = append(lines, "        env:\n")
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_OIDC_AUDIENCE", audience))
-	}
-
-	if workloadIdentity != nil {
-		compilerYamlStepGenerationLog.Print("Generating Google OTLP workload identity token exchange step before setup")
-		lines = append(lines,
-			"      - name: Exchange OTLP workload identity token\n",
-			fmt.Sprintf("        id: %s\n", otlpWIFExchangeStepID),
-			fmt.Sprintf("        uses: %s\n", getCachedActionPin("actions/github-script", data)),
-			"        env:\n",
-			fmt.Sprintf("          GH_AW_OTLP_OIDC_TOKEN: ${{ steps.%s.outputs.token }}\n", otlpOIDCMintStepID),
-		)
-		lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_AUDIENCE", stsAudience))
-		if serviceAccount := strings.TrimSpace(workloadIdentity.ServiceAccount); serviceAccount != "" {
-			lines = append(lines, formatYAMLEnv("          ", "GH_AW_OTLP_WIF_SERVICE_ACCOUNT", serviceAccount))
-		}
-		lines = append(lines,
-			"        with:\n",
-			"          script: |\n",
-		)
-		lines = append(lines, FormatJavaScriptForYAML(getExchangeOTLPWorkloadIdentityScript())...)
-	}
-
-	return lines
-}
-
-func getOTLPAuthTokenStepID(data *WorkflowData) string {
-	if data == nil {
-		return otlpOIDCMintStepID
-	}
-	if getOTLPWorkloadIdentity(data.ParsedFrontmatter, data.RawFrontmatter) != nil {
-		return otlpWIFExchangeStepID
-	}
-	return otlpOIDCMintStepID
-}
-
 func (c *Compiler) generateSetupStep(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string) []string {
-	return c.generateSetupStepWithArtifactClientCondition(data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
+	return c.generateSetupStepForJob("", data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, "")
 }
 
-func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string {
-	steps := c.generateSetupStepWithArtifactClientCondition(data, setupActionRef, destination, enableArtifactClient, traceID, parentSpanID, artifactClientCondition)
-	if data != nil && strings.Contains(strings.Join(steps, ""), "id: "+otlpOIDCMintStepID+"\n") {
-		c.recordGeneratedWildcardAppTokenStep(jobName, getOTLPGitHubAppTokenConfig(data.RawFrontmatter), otlpOIDCMintStepID)
-	}
-	return steps
-}
-
-func (c *Compiler) generateSetupStepWithArtifactClientCondition(data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string { //nolint:largefunc // Existing setup-step emission is intentionally centralized.
-	lines := c.generateOTLPOIDCMintStep(data)
+func (c *Compiler) generateSetupStepForJob(jobName string, data *WorkflowData, setupActionRef string, destination string, enableArtifactClient bool, traceID string, parentSpanID string, artifactClientCondition string) []string { //nolint:largefunc // Existing setup-step emission is intentionally centralized.
+	lines, otlpAuthTokenStepID := c.generateOTLPOIDCMintStepForJob(jobName, data)
 	hasOTLPOIDC := len(lines) > 0
-	otlpAuthTokenStepID := getOTLPAuthTokenStepID(data)
 	artifactClientCondition = strings.TrimSpace(artifactClientCondition)
 
 	setupEngineID := ResolveEngineID(data)

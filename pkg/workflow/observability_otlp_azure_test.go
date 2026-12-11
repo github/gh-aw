@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -80,10 +81,10 @@ func TestOTLPAzureWiring(t *testing.T) {
 		"workload-identity": map[string]any{"provider": "azure", "azure-tenant-id": "${{ vars.TENANT }}", "azure-client-id": testOTLPAzureClientID},
 		"endpoint":          "https://dce.ingest.monitor.azure.com", "metrics-endpoint": "https://dce.metrics.ingest.monitor.azure.com",
 	}}}}
-	entries := collectAllOTLPEndpoints(data.RawFrontmatter)
-	require.Len(t, entries, 1)
-	assert.Equal(t, "https://dce.metrics.ingest.monitor.azure.com", entries[0].MetricsURL)
-	assert.Contains(t, encodeOTLPEndpoints(entries), `"metrics_url"`)
+	resolved := resolvedObservability(data)
+	require.Len(t, resolved.Endpoints, 1)
+	assert.Equal(t, "https://dce.metrics.ingest.monitor.azure.com", resolved.Endpoints[0].MetricsURL)
+	assert.Contains(t, resolved.EncodeEndpoints(), `"metrics_url"`)
 	NewCompiler().injectOTLPConfig(data)
 	assert.Contains(t, data.NetworkPermissions.Allowed, "login.microsoftonline.com")
 	assert.Contains(t, data.NetworkPermissions.Allowed, "dce.metrics.ingest.monitor.azure.com")
@@ -121,7 +122,7 @@ func TestOTLPAzureEndpointAuthority(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.url, func(t *testing.T) {
-			assert.Equal(t, tt.valid, otlpSecureURL(tt.url, "monitor.azure.com"))
+			assert.Equal(t, tt.valid, observability.IsSecureURL(tt.url, "monitor.azure.com"))
 		})
 	}
 }

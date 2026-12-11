@@ -389,21 +389,6 @@ func (c *Compiler) generateObservabilitySummary(yaml *strings.Builder, data *Wor
 	yaml.WriteString("            await main(core);\n")
 }
 
-// isOTLPEnabled returns true when OTLP has been configured in the workflow (including
-// imported frontmatter). It checks whether injectOTLPConfig has already written the
-// OTEL_EXPORTER_OTLP_ENDPOINT env var into workflowData.Env, which is the authoritative
-// result of OTLP detection after all frontmatter (main + imports) has been processed.
-func isOTLPEnabled(data *WorkflowData) bool {
-	if data == nil || data.DryRun {
-		return false
-	}
-	return strings.Contains(data.Env, "OTEL_EXPORTER_OTLP_ENDPOINT") || strings.Contains(data.Env, "GH_AW_OTLP_ENDPOINTS")
-}
-
-func isOTLPLocalTelemetryEnabled(data *WorkflowData) bool {
-	return isOTLPEnabled(data) || (data != nil && !data.DryRun && isOTLPDisabled(data.RawFrontmatter))
-}
-
 // generateStopMCPGateway generates a step that stops the MCP gateway process using its PID from step output
 // It passes the gateway port and agent ID to enable graceful shutdown via /close endpoint
 func (c *Compiler) generateStopMCPGateway(yaml *strings.Builder, data *WorkflowData) {
