@@ -1,8 +1,8 @@
 # ADR-87314: Extract GitHub App Config and Parser into pkg/workflow/githubapp
 
 **Date**: 2026-12-11\
-**Status**: Draft\
-**Deciders**: rabeckett (PR author, to confirm)\
+**Status**: Accepted\
+**Deciders**: rabeckett (PR author)\
 **Related**: [Issue #87305](https://github.com/github/gh-aw/issues/87305), [PR #87314](https://github.com/github/gh-aw/pull/87314), [ADR-87097](87097-introduce-feature-slices-with-pre-activation-skip-conditions.md)
 
 ## Context
@@ -13,7 +13,7 @@ The change must preserve behavior. Parsing, validation, error messages, and comp
 
 ## Decision
 
-1. Create the leaf package `pkg/workflow/githubapp`. It owns the `Config` type, `Parse(map[string]any) *Config`, `ShouldIgnoreMissingKey()`, and `HasRequiredCredentials()`. It imports only `pkg/logger` and must not import `pkg/workflow` or `pkg/parser`.
+1. Create the leaf package `pkg/workflow/githubapp`. It owns the `Config` type, `Parse(map[string]any) *Config`, `ShouldIgnoreMissingKey()`, and `HasRequiredCredentials()`. Its only repository dependency is `pkg/logger`; it must not import `pkg/workflow` or `pkg/parser` and must build for native and Wasm targets.
 2. Keep `type GitHubAppConfig = githubapp.Config` in `pkg/workflow`, and make `parseAppConfig` delegate to `githubapp.Parse`. Existing compiler and safe-output code keeps the old name and its behavior.
 3. Export the two helper methods (`ShouldIgnoreMissingKey`, `HasRequiredCredentials`) so code outside `pkg/workflow` can use them. Update the `pkg/workflow` call sites to match.
 4. Move the parser and type tests into `pkg/workflow/githubapp/githubapp_test.go` so they run without constructing a compiler.
@@ -35,8 +35,7 @@ The change must preserve behavior. Parsing, validation, error messages, and comp
 
 - The new package exports `ShouldIgnoreMissingKey` and `HasRequiredCredentials`, which widens its public API.
 - `GitHubAppConfig` and `githubapp.Config` are two names for one type, which may confuse readers.
-- This gate did not verify compiled output, lock-file stability, or Wasm golden tests. The PR acceptance criteria require them to pass.
 
 ---
 
-*Drafted by the Design Decision Gate from PR #87314 and issue #87305; pending author review.*
+*Drafted by the Design Decision Gate from PR #87314 and issue #87305; reviewed by the PR author.*
