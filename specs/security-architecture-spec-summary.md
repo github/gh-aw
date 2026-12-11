@@ -15,9 +15,10 @@ The GitHub Agentic Workflows Security Architecture Specification is a formal W3C
 
 ### Go Toolchain Security Baseline (v1.1.10 / 2026-11-11)
 
-The full specification raises the TT-03 repository Go toolchain baseline to
-1.27.4 and retains release-build checks for embedded toolchain evidence. The
-versioned validation report tracks the release-artifact inspection separately.
+Version 1.1.10 raised the TT-03 repository Go toolchain baseline to 1.27.4.
+The current baseline is 1.27.5, with release-build checks for embedded
+toolchain evidence. The versioned validation report tracks the release-artifact
+inspection separately.
 
 ### Appendix G Test Mapping (v1.1.9 / 2026-11-05)
 
