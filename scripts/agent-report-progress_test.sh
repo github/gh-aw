@@ -547,7 +547,7 @@ cmp "$TMP_ROOT/expected-lintfmt.txt" "$TMP_ROOT/actual-lintfmt.txt"
 grep -Fxq "lint:<-c>" "$CALL_LOG"
 grep -Fxq "lint:<./pkg/space name>" "$CALL_LOG"
 test -f "$captured_cfg"
-if grep -Eq '^(formatters:|  - goimports|  - gofmt)' "$captured_cfg"; then
+if grep -Eq '^(formatters:|[[:space:]]+- (goimports|gofmt)$)' "$captured_cfg"; then
     echo "Generated golangci-lint config did not strip formatters section" >&2
     exit 1
 fi
