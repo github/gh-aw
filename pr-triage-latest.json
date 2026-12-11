@@ -3,17 +3,17 @@
   "repository": "github/gh-aw",
   "author_filter": "app/github-copilot",
   "cooldown_hours": 1,
-  "run_id": "48615011266",
-  "generated_at": "2026-12-10T18:29:00Z",
-  "open_pr_total": 34,
+  "run_id": "48683474661",
+  "generated_at": "2026-12-11T00:43:56Z",
+  "open_pr_total": 30,
   "eligible_total": 0,
   "eligible_pr_numbers": [],
   "selected_candidates": [],
   "batches": [],
   "summary": {
     "repository": "github/gh-aw",
-    "run_id": "48615011266",
-    "generated_at": "2026-12-10T18:29:00Z",
+    "run_id": "48683474661",
+    "generated_at": "2026-12-11T00:43:56Z",
     "eligible_prs": 0,
     "category_distribution": {
       "bug": 0,
@@ -48,13 +48,13 @@
   "batch_opportunities": [],
   "close_candidates": [],
   "key_trends": [
-    "No open app/github-copilot PRs remained after the 1-hour cooldown gate.",
-    "Current open PRs are dominated by human and bot-authored work outside the app/github-copilot author filter.",
-    "Re-run triage after a new app/github-copilot PR is opened or updated."
+    "No open PRs are currently authored by app/github-copilot.",
+    "The 1-hour cooldown gate excluded any newly opened or updated agent-authored PRs.",
+    "No eligible app/github-copilot PRs required comments, labels, or triage actions this cycle."
   ],
   "next_actions": [
-    "Monitor for new app/github-copilot PRs in the next cycle.",
-    "Re-run this triage pass after the 1-hour cooldown window for fresh PRs.",
-    "Keep the cooldown gate strict before labeling or commenting on agent-authored PRs."
+    "Re-run this triage pass after a new app/github-copilot PR appears or an existing one ages past the cooldown.",
+    "Keep the author filter restricted to app/github-copilot and ignore human-authored or bot-authored work outside scope.",
+    "Monitor for newly opened or recently updated agent PRs so the next run can classify them promptly."
   ]
 }
