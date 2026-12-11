@@ -1,3 +1,5 @@
+//go:build !integration
+
 package observability_test
 
 import (

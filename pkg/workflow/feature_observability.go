@@ -25,7 +25,7 @@ func (c *Compiler) resolveObservability(
 	}
 	var importedCfgs []observability.Config
 	if mainCfg.State != observability.StateDisabled {
-		importedCfgs, err = decodeImportedSections(importsResult, "observability", observability.Decode)
+		importedCfgs, err = decodeImportedSections(importsResult, "observability", decodeImportedObservability)
 		if err != nil {
 			return err
 		}
@@ -62,10 +62,26 @@ func (c *Compiler) resolveObservability(
 	return nil
 }
 
-// resolvedObservability returns the resolved observability slice on data.
-// When data was constructed directly in unit tests without running
-// resolveSettingsFeatures, it decodes and resolves through observability.Resolve
-// so there is only one observability resolver in the compiler.
+func decodeImportedObservability(section any) (observability.Config, error) {
+	// Shared markdown can use a non-object observability key unrelated to OTLP.
+	obs, ok := section.(map[string]any)
+	if !ok {
+		return observability.Config{}, nil
+	}
+	if otlp, ok := obs["otlp"].(map[string]any); ok {
+		if _, exists := otlp["workload-identity"]; exists {
+			// Workload identity belongs to the main workflow and is never inherited.
+			otlp = maps.Clone(otlp)
+			delete(otlp, "workload-identity")
+			obs = maps.Clone(obs)
+			obs["otlp"] = otlp
+		}
+	}
+	return observability.Decode(obs)
+}
+
+// resolvedObservability returns the slice, with a fallback for readers invoked
+// directly without first running the compiler's settings and validation phases.
 func resolvedObservability(data *WorkflowData) observability.Resolved {
 	if data == nil {
 		return observability.Resolved{}
@@ -73,24 +89,27 @@ func resolvedObservability(data *WorkflowData) observability.Resolved {
 	if data.Slices.Observability.IsResolved() {
 		return data.Slices.Observability
 	}
-	if data.DryRun {
-		return (observability.Resolved{}).DryRun()
-	}
-	cfg := fallbackObservabilityConfig(data)
-	resolved, err := observability.Resolve(cfg, nil, nil)
+	resolved, err := resolveObservabilityFromData(data)
 	if err != nil {
+		otlpLog.Printf("Cannot resolve observability from workflow data: %v", err)
 		return observability.Resolved{}
 	}
 	return resolved
 }
 
-func fallbackObservabilityConfig(data *WorkflowData) observability.Config {
-	var cfg observability.Config
-	if data.RawFrontmatter != nil {
-		if decoded, err := observability.Decode(data.RawFrontmatter["observability"]); err == nil {
-			cfg = decoded
-		}
+func resolveObservabilityFromData(data *WorkflowData) (observability.Resolved, error) {
+	if data.DryRun {
+		return (observability.Resolved{}).DryRun(), nil
 	}
+	cfg, err := observability.Decode(data.RawFrontmatter["observability"])
+	if err != nil {
+		return observability.Resolved{}, err
+	}
+	metadata, _ := data.RawFrontmatter["metadata"].(map[string]any)
+	return observability.Resolve(fillTypedObservability(data, cfg), nil, metadata)
+}
+
+func fillTypedObservability(data *WorkflowData, cfg observability.Config) observability.Config {
 	if cfg.State == observability.StateDisabled {
 		return cfg
 	}

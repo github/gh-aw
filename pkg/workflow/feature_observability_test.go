@@ -160,3 +160,53 @@ func TestResolveObservability_MainDisabledSkipsMalformedImport(t *testing.T) {
 	assert.True(t, workflowData.Slices.Observability.IsDisabled())
 	assert.False(t, workflowData.Slices.Observability.ImportsContributed)
 }
+
+func TestResolveObservability_IgnoresUnrelatedAndLocalOnlyImportSettings(t *testing.T) {
+	otlp := map[string]any{
+		"endpoint":          "https://collector.example.com/v1/traces",
+		"workload-identity": "not-an-object",
+	}
+	imports := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared/notes.md", Frontmatter: map[string]any{"observability": true}},
+			{Path: "shared/telemetry.md", Frontmatter: map[string]any{"observability": map[string]any{"otlp": otlp}}},
+		},
+	}
+	data := &WorkflowData{}
+	require.NoError(t, NewCompiler().resolveObservability(nil, data, imports))
+	require.Len(t, data.Slices.Observability.Endpoints, 1)
+	assert.Equal(t, otlp["endpoint"], data.Slices.Observability.Endpoints[0].URL)
+	assert.Nil(t, data.Slices.Observability.WorkloadIdentity)
+	assert.Equal(t, "not-an-object", otlp["workload-identity"])
+}
+
+func TestCompileToYAML_ResolvesObservabilityOnCallerProvidedData(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		metadataKey string
+		wantErr     string
+	}{
+		{name: "known metadata", metadataKey: "version"},
+		{name: "missing metadata", metadataKey: "missing", wantErr: `references missing metadata key "missing"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			compiler := NewCompiler(WithNoEmit(true), WithSkipValidation(true))
+			data, err := compiler.ParseWorkflowString("---\nname: Telemetry\non: workflow_dispatch\nengine: copilot\n---\n\nRecord telemetry.\n", "workflow.md")
+			require.NoError(t, err)
+			data.Slices = FeatureSlices{}
+			data.RawFrontmatter["metadata"] = map[string]any{"version": "v1"}
+			data.RawFrontmatter["observability"] = map[string]any{"otlp": map[string]any{
+				"endpoint":   "https://collector.example.com/v1/traces",
+				"attributes": map[string]any{"build": "${{ github.aw.metadata." + tt.metadataKey + " }}"},
+			}}
+
+			_, err = compiler.CompileToYAML(data, "workflow.md")
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "v1", data.Slices.Observability.Attributes["build"])
+		})
+	}
+}
