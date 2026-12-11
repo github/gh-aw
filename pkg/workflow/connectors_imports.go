@@ -248,7 +248,7 @@ func consumeQualifiedConnectorSection(frontmatter, config map[string]any, sectio
 			}
 			qualifiedPath := func(string) []string { return []string{section, key} }
 			var err error
-			if len(options) != 0 {
+			if object {
 				_, err = connectorGatewayTriggerNames(map[string]any{operation: options}, config, alias, qualifiedPath)
 			} else if config["spec"] != nil {
 				err = validateUnconfiguredConnectorTriggers(config, alias, []string{operation}, qualifiedPath)

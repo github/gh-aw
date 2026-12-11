@@ -213,7 +213,7 @@ type Trigger struct {
 	URLPathPrefix       string                 `json:"urlPathPrefix,omitempty"`
 	// ConfigSchema validates the consumer's YAML subtree beneath the trigger
 	// name under on. It is separate from the event payload contract.
-	ConfigSchema map[string]any `json:"configSchema,omitempty"`
+	ConfigSchema map[string]any `json:"configSchema,omitzero"`
 	// Remediation is data shown to authors when ConfigSchema rejects a
 	// selection. The compiler prints it and never executes it.
 	Remediation string `json:"remediation,omitempty"`

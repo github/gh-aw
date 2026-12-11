@@ -3,6 +3,7 @@
 package workflow
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -103,6 +104,37 @@ func TestConnectorTriggerConfigSchemaRequiresConfigurationForBareSelections(t *t
 		require.Len(t, payloads, 1, on)
 		require.Equal(t, "type", payloads[0].Failures[0].Keyword, on)
 	}
+}
+
+func TestConnectorTriggerConfigSchemaValidatesEmptyMappings(t *testing.T) {
+	for _, on := range []string{
+		"on:\n  tracker-issue-created: {}\n",
+		"on:\n  gateway-dispatch:\n    tracker:\n      issue-created: {}\n",
+	} {
+		_, err := parseConnectorConfigWorkflow(t, on)
+		payloads := ConnectorRemediationPayloads(err)
+		require.Len(t, payloads, 1, on)
+		require.Len(t, payloads[0].Failures, 1, on)
+		require.Equal(t, "required", payloads[0].Failures[0].Keyword, on)
+	}
+}
+
+func TestConnectorTriggerConfigSchemaPreservesExplicitEmptySchema(t *testing.T) {
+	compiler, root := awConnectorCompiler(t)
+	compiler.repoConfig, compiler.repoConfigLoaded = &RepoConfig{GatewayDispatch: true}, true
+	source := connectorConfigWorkflow(t, "on:\n  tracker-issue-created:\n    project: 9007199254740993\n")
+	var document map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(strings.Split(source, "---\n")[1]), &document))
+	trigger := document["connectors"].(map[string]any)["tracker"].(map[string]any)["triggers"].(map[string]any)["issue-created"].(map[string]any)
+	trigger["configSchema"] = map[string]any{}
+	frontmatter, err := yaml.Marshal(document)
+	require.NoError(t, err)
+
+	data, err := compiler.ParseWorkflowString("---\n"+string(frontmatter)+"---\nRead approved event references only.\n", filepath.Join(root, ".github", "workflows", "connector-config.md"))
+	require.NoError(t, err)
+	config, ok := data.Connectors["tracker"].Plan.TriggerConfig("issue-created")
+	require.True(t, ok)
+	require.Equal(t, map[string]any{"project": json.Number("9007199254740993")}, config)
 }
 
 func TestConnectorTriggerConfigDiagnosticIDsAreStable(t *testing.T) {

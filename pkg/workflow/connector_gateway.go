@@ -169,7 +169,7 @@ func connectorGatewayTriggerNames(raw any, registration map[string]any, alias st
 		return nil, err
 	}
 	var normalized map[string]any
-	if err := json.Unmarshal(data, &normalized); err != nil {
+	if err := connectors.Decode(data, &normalized); err != nil {
 		return nil, err
 	}
 	registration["spec"] = normalized
