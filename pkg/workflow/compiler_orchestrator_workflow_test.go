@@ -3,7 +3,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -378,112 +377,101 @@ func TestValidateWorkflowEngineSettings_LSPRequiresCopilot(t *testing.T) {
 	require.ErrorContains(t, err, "workflow.md: lsp is currently only supported for engine: copilot")
 }
 
-func TestMergeRawOTLPEndpoints_DedupesAndCountsSources(t *testing.T) {
-	mainObs := map[string]any{
-		"otlp": map[string]any{
-			"endpoint": []any{
-				map[string]any{"url": "https://main.example/otlp"},
-				map[string]any{"url": "https://main.example/otlp"},
-				map[string]any{"url": "https://shared.example/otlp"},
+func TestResolveObservability_MergesResourceAttributesWithMainPrecedence(t *testing.T) {
+	frontmatter := map[string]any{
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"resource-attributes": map[string]any{
+					"shared.key":    "from-main",
+					"main.only.key": "main-value",
+				},
 			},
 		},
 	}
-	importedObs := map[string]any{
-		"otlp": map[string]any{
-			"endpoint": []any{
-				map[string]any{"url": "https://shared.example/otlp"},
-				map[string]any{"url": "https://import.example/otlp"},
-				map[string]any{"url": "https://import.example/otlp"},
-			},
-		},
-	}
-
-	mergedEndpoints, mainCount, importAdded := mergeRawOTLPEndpoints(mainObs, importedObs)
-
-	require.Len(t, mergedEndpoints, 3)
-	assert.Equal(t, 2, mainCount)
-	assert.Equal(t, 1, importAdded)
-	assert.Equal(t, "https://main.example/otlp", mergedEndpoints[0].(map[string]any)["url"])
-	assert.Equal(t, "https://shared.example/otlp", mergedEndpoints[1].(map[string]any)["url"])
-	assert.Equal(t, "https://import.example/otlp", mergedEndpoints[2].(map[string]any)["url"])
-}
-
-func TestMergeImportedObservability_MergesResourceAttributesWithMainPrecedence(t *testing.T) {
-	importedObsJSON, err := json.Marshal(map[string]any{
-		"otlp": map[string]any{
-			"resource-attributes": map[string]any{
-				"shared.key":      "from-import",
-				"import.only.key": "import-value",
-			},
-		},
-	})
-	require.NoError(t, err)
-
-	workflowData := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"observability": map[string]any{
-				"otlp": map[string]any{
-					"resource-attributes": map[string]any{
-						"shared.key":    "from-main",
-						"main.only.key": "main-value",
-					},
+	importedFM := map[string]any{
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"resource-attributes": map[string]any{
+					"shared.key":      "from-import",
+					"import.only.key": "import-value",
 				},
 			},
 		},
 	}
 
-	NewCompiler().mergeImportedObservability(workflowData, string(importedObsJSON))
+	workflowData := &WorkflowData{RawFrontmatter: frontmatter}
+	importsResult := &parser.ImportsResult{
+		Frontmatters: []parser.ImportedFrontmatter{
+			{Path: "shared/otlp.md", Frontmatter: importedFM},
+		},
+	}
 
-	obs := workflowData.RawFrontmatter["observability"].(map[string]any)
-	otlp := obs["otlp"].(map[string]any)
+	require.NoError(t, NewCompiler().resolveObservability(frontmatter, workflowData, importsResult))
+
 	assert.Equal(t, map[string]string{
 		"shared.key":      "from-main",
 		"main.only.key":   "main-value",
 		"import.only.key": "import-value",
-	}, otlp["resource-attributes"])
+	}, workflowData.Slices.Observability.ResourceAttributes)
+	assert.Equal(t, map[string]any{
+		"shared.key":      "from-main",
+		"main.only.key":   "main-value",
+		"import.only.key": "import-value",
+	}, workflowData.RawFrontmatter["observability"].(map[string]any)["otlp"].(map[string]any)["resource-attributes"])
+	// Parser frontmatter maps must not be mutated.
+	assert.Equal(t, map[string]any{
+		"shared.key":    "from-main",
+		"main.only.key": "main-value",
+	}, frontmatter["observability"].(map[string]any)["otlp"].(map[string]any)["resource-attributes"])
 }
 
-func TestMergeImportedObservabilityResolvesRootMetadataReferences(t *testing.T) {
-	importedObsJSON, err := json.Marshal(map[string]any{
-		"metadata": map[string]any{"version": "import-version"},
-		"otlp": map[string]any{
-			"attributes": map[string]any{
-				"catalogue.version": "${{ github.aw.metadata.version }}",
-			},
-			"resource-attributes": map[string]any{
-				"catalogue.category": "${{ github.aw.metadata.category }}",
-			},
+func TestResolveObservabilityResolvesRootMetadataReferences(t *testing.T) {
+	mainFM := map[string]any{
+		"metadata": map[string]any{
+			"version":  "root-version",
+			"category": "automation",
 		},
-	})
-	require.NoError(t, err)
-
-	workflowData := &WorkflowData{
-		RawFrontmatter: map[string]any{
-			"metadata": map[string]any{
-				"version":  "root-version",
-				"category": "automation",
+	}
+	importedFM := map[string]any{
+		"metadata": map[string]any{"version": "import-version"},
+		"observability": map[string]any{
+			"otlp": map[string]any{
+				"attributes": map[string]any{
+					"catalogue.version": "${{ github.aw.metadata.version }}",
+				},
+				"resource-attributes": map[string]any{
+					"catalogue.category": "${{ github.aw.metadata.category }}",
+				},
 			},
 		},
 	}
 
+	workflowData := &WorkflowData{RawFrontmatter: mainFM}
 	ctx := &workflowBuildContext{
 		cleanPath:   "workflow.md",
-		frontmatter: &parser.FrontmatterResult{Frontmatter: workflowData.RawFrontmatter},
+		frontmatter: &parser.FrontmatterResult{Frontmatter: mainFM},
 		engineSetup: &engineSetupResult{
-			importsResult: &parser.ImportsResult{MergedObservability: string(importedObsJSON)},
+			importsResult: &parser.ImportsResult{
+				Frontmatters: []parser.ImportedFrontmatter{
+					{Path: "shared/otlp.md", Frontmatter: importedFM},
+				},
+			},
 		},
 		workflowData: workflowData,
 	}
-	require.NoError(t, NewCompiler().mergeImportedWorkflowConfiguration(ctx))
+	compiler := NewCompiler()
+	require.NoError(t, compiler.resolveSettingsFeatures(ctx))
+	require.NoError(t, compiler.mergeImportedWorkflowConfiguration(ctx))
 
-	obs := workflowData.RawFrontmatter["observability"].(map[string]any)
-	otlp := obs["otlp"].(map[string]any)
-	assert.Equal(t, map[string]any{"catalogue.version": "root-version"}, otlp["attributes"])
-	assert.Equal(t, map[string]any{"catalogue.category": "automation"}, otlp["resource-attributes"])
+	assert.Equal(t, map[string]string{"catalogue.version": "root-version"}, workflowData.Slices.Observability.Attributes)
+	assert.Equal(t, map[string]string{"catalogue.category": "automation"}, workflowData.Slices.Observability.ResourceAttributes)
 	assert.Equal(t, map[string]string{"catalogue.version": "root-version"}, collectOTLPCustomAttributes(workflowData.RawFrontmatter))
 	assert.Equal(t, map[string]string{"catalogue.category": "automation"}, collectOTLPResourceAttributes(workflowData.RawFrontmatter))
 	assert.Contains(t, workflowData.Env, `"catalogue.version":"root-version"`)
 	assert.Contains(t, workflowData.Env, "catalogue.category=automation")
+	// Neither main nor imported parser frontmatter maps were mutated.
+	assert.NotContains(t, mainFM, "observability")
+	assert.Equal(t, "${{ github.aw.metadata.version }}", importedFM["observability"].(map[string]any)["otlp"].(map[string]any)["attributes"].(map[string]any)["catalogue.version"])
 }
 
 func TestBuildMergedEnvSources_MainWorkflowWins(t *testing.T) {

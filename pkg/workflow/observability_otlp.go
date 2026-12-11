@@ -1,32 +1,30 @@
 package workflow
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"net/url"
 	"regexp"
 	"strings"
 
-	"github.com/github/gh-aw/pkg/constants"
 	"github.com/github/gh-aw/pkg/logger"
 	"github.com/github/gh-aw/pkg/sliceutil"
-	"github.com/github/gh-aw/pkg/typeutil"
-	"github.com/github/gh-aw/pkg/workflow/actionslanguageservice"
 	"github.com/github/gh-aw/pkg/workflow/compilerenv"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 )
 
 var otlpLog = logger.New("workflow:observability_otlp")
 
-var sentryEndpointExpressionPattern = expressionReferencePattern(true, []string{"secrets", constants.OTELSentryEndpointSecretName}, 2, -1)
-var otlpResourceAttributeSecretRefPattern = actionslanguageservice.Pattern{Filter: func(_ string, expression *actionslanguageservice.Expression) []string {
-	for _, path := range actionslanguageservice.References(expression) {
-		if strings.EqualFold(path[0], "secrets") || strings.EqualFold(path[0], "vars") {
-			return []string{}
-		}
+func extractRawObservabilityMap(rawFrontmatter map[string]any) map[string]any {
+	if rawFrontmatter == nil {
+		return nil
 	}
-	return nil
-}}
+	obs, ok := rawFrontmatter["observability"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	return obs
+}
 
 // workflowEnvHasKey reports whether the given top-level key is already defined in a
 // workflow's raw `env:` block text. Used to avoid emitting a duplicate YAML mapping key
@@ -42,83 +40,7 @@ func workflowEnvHasKey(env, key string) bool {
 }
 
 func normalizeOTLPHeadersForEndpoint(raw any, endpoint string) string {
-	if raw == nil {
-		return ""
-	}
-	switch v := raw.(type) {
-	case string:
-		if v == "" {
-			return ""
-		}
-		return rewriteOTLPHeaderPairsForEndpoint(v, endpoint)
-	case map[string]any:
-		if len(v) == 0 {
-			return ""
-		}
-		// Sort keys for deterministic output
-		keys := sliceutil.SortedKeys(v)
-		var parts []string
-		for _, k := range keys {
-			val, ok := v[k].(string)
-			if !ok {
-				otlpLog.Printf("OTLP headers map: value for key %q is not a string (got %T), skipping", k, v[k])
-				continue
-			}
-			parts = append(parts, normalizeOTLPHeaderNameForEndpoint(k, endpoint)+"="+val)
-		}
-		return strings.Join(parts, ",")
-	default:
-		otlpLog.Printf("Unexpected type for OTLP headers: %T", raw)
-		return ""
-	}
-}
-
-func rewriteOTLPHeaderPairsForEndpoint(raw string, endpoint string) string {
-	if !shouldRewriteAuthorizationForSentry(endpoint) || !strings.Contains(raw, "=") {
-		return raw
-	}
-	if strings.Contains(raw, "Authorization=Sentry sentry_version=") && strings.Contains(raw, ", sentry_key=") {
-		otlpLog.Printf("Detected Sentry auth value with commas in string form - this may cause parsing errors. Use map form for headers instead: map[string]any{\"Authorization\": \"...\"}")
-	}
-
-	pairs := strings.Split(raw, ",")
-	for i, pair := range pairs {
-		key, value, found := strings.Cut(pair, "=")
-		if !found {
-			continue
-		}
-		pairs[i] = normalizeOTLPHeaderNameForEndpoint(strings.TrimSpace(key), endpoint) + "=" + value
-	}
-
-	return strings.Join(pairs, ",")
-}
-
-func normalizeOTLPHeaderNameForEndpoint(name string, endpoint string) string {
-	if shouldRewriteAuthorizationForSentry(endpoint) && strings.EqualFold(strings.TrimSpace(name), "Authorization") {
-		return "x-sentry-auth"
-	}
-
-	return name
-}
-
-func shouldRewriteAuthorizationForSentry(endpoint string) bool {
-	trimmed := strings.TrimSpace(endpoint)
-	if trimmed == "" {
-		return false
-	}
-	lowerTrimmed := strings.ToLower(trimmed)
-
-	if parsed, err := url.Parse(trimmed); err == nil {
-		if host := strings.ToLower(parsed.Hostname()); host != "" { //nolint:tolowerequalfold
-			return strings.Contains(host, "sentry")
-		}
-	}
-
-	if isGitHubActionsExpression(trimmed) {
-		return sentryEndpointExpressionPattern.MatchString(trimmed)
-	}
-
-	return strings.Contains(lowerTrimmed, "sentry")
+	return observability.NormalizeHeadersForEndpoint(raw, endpoint)
 }
 
 // isGitHubActionsExpression returns true when the value is wrapped in GitHub
@@ -133,28 +55,7 @@ func isGitHubActionsExpression(value string) bool {
 // Returns an empty string when the endpoint is a GitHub Actions expression (which
 // cannot be resolved at compile time) or when the URL is otherwise invalid.
 func extractOTLPEndpointDomain(endpoint string) string {
-	if endpoint == "" {
-		return ""
-	}
-
-	// GitHub Actions expressions (e.g. ${{ secrets.OTLP_ENDPOINT }}) cannot be
-	// resolved at compile time, so skip domain extraction for them.
-	if strings.Contains(endpoint, "${{") {
-		otlpLog.Printf("OTLP endpoint is a GitHub Actions expression, skipping domain extraction: %s", endpoint)
-		return ""
-	}
-
-	parsed, err := url.Parse(endpoint)
-	if err != nil || parsed.Host == "" {
-		otlpLog.Printf("Failed to extract domain from OTLP endpoint %q: %v", endpoint, err)
-		return ""
-	}
-
-	// Strip the port from the host so the AWF domain allowlist entry matches all ports
-	// (e.g. "traces.example.com:4317" → "traces.example.com").
-	host := parsed.Hostname()
-	otlpLog.Printf("Extracted OTLP domain: %s", host)
-	return host
+	return observability.ExtractEndpointDomain(endpoint)
 }
 
 // getOTLPEndpointEnvValue returns the raw string endpoint value suitable for
@@ -248,20 +149,7 @@ func getOTLPWorkloadIdentity(config *FrontmatterConfig, frontmatter map[string]a
 //
 // Users may configure any of these forms; all three are normalized to the same pair.
 func googleWIFAudiences(provider string) (githubAudience string, stsAudience string) {
-	trimmed := strings.TrimSpace(provider)
-	if trimmed == "" {
-		return "", ""
-	}
-	resource := trimmed
-	switch {
-	case strings.HasPrefix(resource, "https://iam.googleapis.com/"):
-		resource = strings.TrimPrefix(resource, "https://iam.googleapis.com/")
-	case strings.HasPrefix(resource, "//iam.googleapis.com/"):
-		resource = strings.TrimPrefix(resource, "//iam.googleapis.com/")
-	}
-	// Expressions (e.g. ${{ vars.GCP_WIF_PROVIDER }}) are resolved at runtime, so the
-	// canonical prefixes are applied to the raw value as-is.
-	return "https://iam.googleapis.com/" + resource, "//iam.googleapis.com/" + resource
+	return observability.GoogleWIFAudiences(provider)
 }
 
 func getOTLPGitHubAppTokenConfig(frontmatter map[string]any) *GitHubAppConfig {
@@ -306,14 +194,7 @@ func hasOTLPGitHubOIDCAuth(config *FrontmatterConfig, frontmatter map[string]any
 // normalizeOTLPIfMissingMode returns a validated if-missing mode.
 // Empty string means "unset/default (error)".
 func normalizeOTLPIfMissingMode(mode string) string {
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case "":
-		return ""
-	case "error", "warn", "ignore":
-		return strings.ToLower(strings.TrimSpace(mode))
-	default:
-		return ""
-	}
+	return observability.NormalizeIfMissingMode(mode)
 }
 
 // getOTLPIfMissingMode returns observability.otlp.if-missing mode.
@@ -422,29 +303,15 @@ func isOTLPAttributesPresent(data *WorkflowData) bool {
 }
 
 func getOTLPResourceAttributes(workflowData *WorkflowData) map[string]string {
-	if workflowData == nil {
+	resolved := resolvedObservability(workflowData)
+	if resolved.IsSuppressed() || resolved.IsDisabled() {
 		return nil
 	}
-	resourceAttrs := collectOTLPResourceAttributes(workflowData.RawFrontmatter)
-	if len(resourceAttrs) == 0 &&
-		workflowData.ParsedFrontmatter != nil &&
-		workflowData.ParsedFrontmatter.Observability != nil &&
-		workflowData.ParsedFrontmatter.Observability.OTLP != nil {
-		resourceAttrs = workflowData.ParsedFrontmatter.Observability.OTLP.ResourceAttributes
-	}
-	return resourceAttrs
+	return resolved.ResourceAttributes
 }
 
 func validateOTLPResourceAttributes(workflowData *WorkflowData) error {
-	for key, value := range getOTLPResourceAttributes(workflowData) {
-		if otlpResourceAttributeSecretRefPattern.MatchString(value) {
-			return fmt.Errorf(
-				"observability.otlp.resource-attributes.%s must not reference secrets.* or vars.*; OTEL resource attributes are exported to tracing backends and are not treated as secret values",
-				key,
-			)
-		}
-	}
-	return nil
+	return resolvedObservability(workflowData).ValidateResourceAttributes()
 }
 
 // generateOTLPAttributesMaskStep returns a GitHub Actions step that runs
@@ -460,305 +327,64 @@ func generateOTLPAttributesMaskStep() string {
 }
 
 // otlpEndpointEntry is the wire format used when encoding the GH_AW_OTLP_ENDPOINTS
-// environment variable as a JSON array.  Each entry carries the endpoint URL and
-// its optional normalized (comma-separated key=value) headers string.
-type otlpEndpointEntry struct {
-	URL                  string `json:"url"`
-	Headers              string `json:"headers,omitempty"`
-	MetricsURL           string `json:"metrics_url,omitempty"`
-	MetricsURLConfigured bool   `json:"-"`
-	MetricsHeaders       string `json:"metrics_headers,omitempty"`
-}
-
-func (entry otlpEndpointEntry) MarshalJSON() ([]byte, error) {
-	var metricsURL *string
-	if entry.MetricsURLConfigured || entry.MetricsURL != "" {
-		metricsURL = &entry.MetricsURL
-	}
-	return json.Marshal(struct {
-		URL            string  `json:"url"`
-		Headers        string  `json:"headers,omitempty"`
-		MetricsURL     *string `json:"metrics_url,omitempty"`
-		MetricsHeaders string  `json:"metrics_headers,omitempty"`
-	}{URL: entry.URL, Headers: entry.Headers, MetricsURL: metricsURL, MetricsHeaders: entry.MetricsHeaders})
-}
+// environment variable as a JSON array.
+type otlpEndpointEntry = observability.ResolvedEndpoint
 
 // collectOTLPCustomAttributes reads the `observability.otlp.attributes` map from
-// a raw frontmatter map and returns it as a map[string]string. Only string values
-// are accepted; non-string values are silently ignored. Returns nil when the
-// field is absent or empty.
+// a raw frontmatter map and returns it as a map[string]string.
 func collectOTLPCustomAttributes(frontmatter map[string]any) map[string]string {
 	if frontmatter == nil {
 		return nil
 	}
-	obsAny, ok := frontmatter["observability"]
-	if !ok {
+	cfg, err := observability.Decode(frontmatter["observability"])
+	if err != nil {
 		return nil
 	}
-	obsMap, ok := obsAny.(map[string]any)
-	if !ok {
-		return nil
-	}
-	return extractOTLPStringMapFromObsMap(obsMap, "attributes")
+	return cfg.Attributes
 }
 
 // collectOTLPResourceAttributes reads the
 // `observability.otlp.resource-attributes` map from a raw frontmatter map and
-// returns it as a map[string]string. Only string values are accepted; non-string
-// values are silently ignored. Returns nil when the field is absent or empty.
+// returns it as a map[string]string.
 func collectOTLPResourceAttributes(frontmatter map[string]any) map[string]string {
 	if frontmatter == nil {
 		return nil
 	}
-	obsAny, ok := frontmatter["observability"]
-	if !ok {
+	cfg, err := observability.Decode(frontmatter["observability"])
+	if err != nil {
 		return nil
 	}
-	obsMap, ok := obsAny.(map[string]any)
-	if !ok {
-		return nil
-	}
-	return extractOTLPStringMapFromObsMap(obsMap, "resource-attributes")
-}
-
-// extractOTLPStringMapFromObsMap reads an `otlp.<fieldName>` string map from a
-// raw observability section map (i.e. the value of the "observability" key in
-// the frontmatter) and returns it as a map[string]string. Only string values are
-// accepted; non-string values are silently ignored. Returns nil when the field is
-// absent or empty.
-func extractOTLPStringMapFromObsMap(obsMap map[string]any, fieldName string) map[string]string {
-	if obsMap == nil {
-		return nil
-	}
-	otlpAny, ok := obsMap["otlp"]
-	if !ok {
-		return nil
-	}
-	otlpMap, ok := otlpAny.(map[string]any)
-	if !ok {
-		return nil
-	}
-	attrsAny, ok := otlpMap[fieldName]
-	if !ok {
-		return nil
-	}
-	attrsMap, ok := attrsAny.(map[string]any)
-	if !ok {
-		return nil
-	}
-	result := make(map[string]string, len(attrsMap))
-	for k, v := range attrsMap {
-		if s, ok := v.(string); ok && k != "" {
-			result[k] = s
-		}
-	}
-	if len(result) == 0 {
-		return nil
-	}
-	return result
-}
-
-// extractOTLPCustomAttributesFromObsMap reads the `otlp.attributes` map from a
-// raw observability section map and returns it as a map[string]string.
-func extractOTLPCustomAttributesFromObsMap(obsMap map[string]any) map[string]string {
-	return extractOTLPStringMapFromObsMap(obsMap, "attributes")
-}
-
-// extractOTLPResourceAttributesFromObsMap reads the
-// `otlp.resource-attributes` map from a raw observability section map and
-// returns it as a map[string]string.
-func extractOTLPResourceAttributesFromObsMap(obsMap map[string]any) map[string]string {
-	return extractOTLPStringMapFromObsMap(obsMap, "resource-attributes")
+	return cfg.ResourceAttributes
 }
 
 // encodeOTLPCustomAttributes serialises a map[string]string of custom OTLP span
 // attributes to a compact JSON string suitable for use as the GH_AW_OTLP_ATTRIBUTES
-// environment variable.  Returns an empty string when the map is nil/empty or
-// serialisation fails.
+// environment variable.
 func encodeOTLPCustomAttributes(attrs map[string]string) string {
-	if len(attrs) == 0 {
-		return ""
-	}
-	b, err := json.Marshal(attrs)
-	if err != nil {
-		otlpLog.Printf("Failed to encode OTLP custom attributes: %v", err)
-		return ""
-	}
-	return string(b)
-}
-
-// mergeOTLPStringMaps merges two string maps; values in base take precedence over
-// values in override when the same key is present in both. Returns nil when both
-// inputs are empty.
-func mergeOTLPStringMaps(base, override map[string]string) map[string]string {
-	if len(base) == 0 && len(override) == 0 {
-		return nil
-	}
-	merged := make(map[string]string, typeutil.SafeAllocationCapacity(len(base), len(override)))
-	maps.Copy(merged, override)
-	// base takes precedence
-	maps.Copy(merged, base)
-	return merged
+	return observability.EncodeAttributes(attrs)
 }
 
 // collectAllOTLPEndpoints reads the `observability.otlp.endpoint` field from the raw
-// frontmatter and returns all configured endpoint entries. The `endpoint` field may be:
-//
-//   - a string:  backward-compat URL; optional top-level `headers` field applies
-//   - an object: {url: "...", headers: {...}} — single endpoint with per-endpoint headers
-//   - an array:  [{url: ..., headers: ...}, ...] — multiple endpoints for concurrent fan-out
-//
-// Returns a non-nil slice when at least one valid endpoint is found.
+// frontmatter and returns all configured endpoint entries via the observability slice.
 func collectAllOTLPEndpoints(frontmatter map[string]any) []otlpEndpointEntry {
-	var entries []otlpEndpointEntry
-
-	obs, ok := frontmatter["observability"]
-	if !ok {
-		return entries
+	if frontmatter == nil {
+		return nil
 	}
-	obsMap, ok := obs.(map[string]any)
-	if !ok {
-		return entries
+	cfg, err := observability.Decode(frontmatter["observability"])
+	if err != nil || len(cfg.Endpoints) == 0 {
+		return nil
 	}
-	otlpRaw, ok := obsMap["otlp"]
-	if !ok {
-		return entries
+	resolved, err := observability.Resolve(cfg, nil, nil)
+	if err != nil || resolved.UsesEnterpriseDefaults {
+		return nil
 	}
-	otlpMap, ok := otlpRaw.(map[string]any)
-	if !ok {
-		return entries
-	}
-
-	endpointRaw := otlpMap["endpoint"]
-	topHeadersRaw := otlpMap["headers"] // only used with backward-compat string form
-
-	switch ep := endpointRaw.(type) {
-	case string:
-		// Backward-compat string form: endpoint: "https://..."
-		if ep != "" {
-			headers := normalizeOTLPHeadersForEndpoint(topHeadersRaw, ep)
-			metricsURL, metricsURLConfigured := otlpMap["metrics-endpoint"].(string)
-			metricsHeaders := ""
-			if metricsURL != "" {
-				metricsHeaders = normalizeOTLPHeadersForEndpoint(topHeadersRaw, metricsURL)
-			}
-			entries = append(entries, otlpEndpointEntry{URL: ep, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
-		}
-	case map[string]any:
-		// Object form: endpoint: {url: "...", headers: {...}}
-		if url, _ := ep["url"].(string); url != "" {
-			headers := ""
-			if h, hasH := ep["headers"]; hasH {
-				headers = normalizeOTLPHeadersForEndpoint(h, url)
-			}
-			metricsURL, metricsURLConfigured := ep["metrics-url"].(string)
-			metricsHeaders := ""
-			if h, hasH := ep["headers"]; hasH && metricsURL != "" {
-				metricsHeaders = normalizeOTLPHeadersForEndpoint(h, metricsURL)
-			}
-			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
-		}
-	case []any:
-		// Array form: endpoint: [{url: ..., headers: {...}}, ...]
-		for _, item := range ep {
-			itemMap, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			url, _ := itemMap["url"].(string)
-			if url == "" {
-				continue
-			}
-			headers := ""
-			if h, hasH := itemMap["headers"]; hasH {
-				headers = normalizeOTLPHeadersForEndpoint(h, url)
-			}
-			metricsURL, metricsURLConfigured := itemMap["metrics-url"].(string)
-			metricsHeaders := ""
-			if h, hasH := itemMap["headers"]; hasH && metricsURL != "" {
-				metricsHeaders = normalizeOTLPHeadersForEndpoint(h, metricsURL)
-			}
-			entries = append(entries, otlpEndpointEntry{URL: url, Headers: headers, MetricsURL: metricsURL, MetricsURLConfigured: metricsURLConfigured, MetricsHeaders: metricsHeaders})
-		}
-	}
-
-	return entries
+	return resolved.Endpoints
 }
 
 // encodeOTLPEndpoints serialises a slice of otlpEndpointEntry values to a compact
 // JSON string suitable for use as the GH_AW_OTLP_ENDPOINTS environment variable.
-// Returns an empty string when the slice is empty or serialisation fails.
 func encodeOTLPEndpoints(entries []otlpEndpointEntry) string {
-	if len(entries) == 0 {
-		return ""
-	}
-	b, err := json.Marshal(entries)
-	if err != nil {
-		otlpLog.Printf("Failed to encode OTLP endpoints: %v", err)
-		return ""
-	}
-	return string(b)
-}
-
-// extractRawOTLPEndpointMaps returns OTLP endpoint entries as []map[string]any from
-// an observability section map. Unlike collectAllOTLPEndpoints, headers are kept in
-// their original format (string or map) so that no false deprecation warnings are
-// emitted when the merged result is later processed by collectAllOTLPEndpoints.
-// Supports string, object, and array forms of the endpoint field.
-// Top-level `headers` is only applied to the backward-compat string endpoint form.
-func extractRawOTLPEndpointMaps(obs map[string]any) []map[string]any {
-	if obs == nil {
-		return nil
-	}
-	otlpAny, ok := obs["otlp"]
-	if !ok {
-		return nil
-	}
-	otlpMap, ok := otlpAny.(map[string]any)
-	if !ok {
-		return nil
-	}
-
-	endpointRaw := otlpMap["endpoint"]
-	headersRaw := otlpMap["headers"] // only applies to the backward-compat string form
-
-	var result []map[string]any
-	switch ep := endpointRaw.(type) {
-	case string:
-		if ep != "" {
-			entry := map[string]any{"url": ep}
-			if headersRaw != nil {
-				entry["headers"] = headersRaw
-			}
-			if metricsURL, ok := otlpMap["metrics-endpoint"].(string); ok {
-				entry["metrics-url"] = metricsURL
-			}
-			result = append(result, entry)
-		}
-	case map[string]any:
-		if url, _ := ep["url"].(string); url != "" {
-			// Shallow copy: top-level keys (url, headers) are copied. The headers
-			// value (a map[string]any) is shared by reference, but it is never mutated
-			// downstream — it is only read by normalizeOTLPHeaders and collectAllOTLPEndpoints.
-			entry := make(map[string]any, len(ep))
-			maps.Copy(entry, ep)
-			result = append(result, entry)
-		}
-	case []any:
-		for _, item := range ep {
-			itemMap, ok := item.(map[string]any)
-			if !ok {
-				continue
-			}
-			if url, _ := itemMap["url"].(string); url != "" {
-				// Shallow copy: see note above — headers value is never mutated.
-				entry := make(map[string]any, len(itemMap))
-				maps.Copy(entry, itemMap)
-				result = append(result, entry)
-			}
-		}
-	}
-	return result
+	return observability.EncodeEndpoints(entries)
 }
 
 // extractRawOTLPGitHubAppMap returns observability.otlp.github-app as a
@@ -788,115 +414,29 @@ func extractRawOTLPGitHubAppMap(obs map[string]any) map[string]any {
 	return copied
 }
 
-// endpoint entry.  Duplicate pairs are included as-is; the result is used only
-// for secret-masking and contains no sensitive data itself after runtime
-// expression substitution by GitHub Actions.
-// Returns an empty string when no endpoint has headers configured.
 func allOTLPHeaders(entries []otlpEndpointEntry) string {
-	var parts []string
-	for _, e := range entries {
-		if e.Headers != "" {
-			parts = append(parts, e.Headers)
-		}
-	}
-	return strings.Join(parts, ",")
+	return observability.AllHeaders(entries)
 }
 
-//  1. When endpoints contain static URLs, their hostnames are appended to
-//     NetworkPermissions.Allowed so the AWF firewall allows outbound traffic to them.
-//
-//  2. OTEL_EXPORTER_OTLP_ENDPOINT and OTEL_SERVICE_NAME are appended to the
-//     workflow-level env: YAML block (workflowData.Env) so they are available to
-//     every step in the generated GitHub Actions workflow.
-//
-//  3. GH_AW_OTLP_ENDPOINTS is injected as a JSON-encoded array of all endpoint
-//     entries so that JavaScript can fan out spans to multiple collectors concurrently.
-//
-//  4. When any endpoint has headers configured, OTEL_EXPORTER_OTLP_HEADERS is
-//     injected for the first endpoint (backward compat) and GH_AW_OTLP_ALL_HEADERS
-//     is injected with all headers across every endpoint (for secret masking).
-//
-//  5. OTEL_RESOURCE_ATTRIBUTES is injected with gh-aw/GitHub run context so child
-//     OTel SDKs (Copilot CLI, MCP gateway) inherit correlation attributes.
-//
-//  6. When observability.otlp.attributes is configured, GH_AW_OTLP_ATTRIBUTES is
-//     injected as a JSON-encoded map so that span-emitting scripts can append custom
-//     attributes (including Langfuse session/user IDs) to every span.
-//
-// When no OTLP endpoint is configured the function is a no-op.
-// resolveOTLPEndpointEntries returns the OTLP endpoint entries configured for the
-// workflow together with a flag indicating whether they came from the enterprise
-// default environment rather than from frontmatter.
-//
-// When no endpoint is configured anywhere in the frontmatter (main workflow or
-// imports), the endpoint is read from the GH_AW_DEFAULT_OTLP_ENDPOINT Actions
-// variable and its headers from the GH_AW_DEFAULT_OTLP_HEADERS secret. Both
-// expressions resolve at run time, so an organization or enterprise can enable
-// telemetry for every agentic workflow without editing individual workflows.
-// When neither is set, the expressions resolve to empty strings and OTLP export
-// is a no-op.
-func resolveOTLPEndpointEntries(workflowData *WorkflowData) (entries []otlpEndpointEntry, usesEnterpriseDefaults bool) {
-	// Collect all endpoint entries from the endpoint field (string, object, or array).
-	entries = collectAllOTLPEndpoints(workflowData.RawFrontmatter)
-
-	// Fall back to ParsedFrontmatter when raw map extraction found nothing.
-	if len(entries) == 0 {
-		if ep := getOTLPEndpointEnvValue(workflowData.ParsedFrontmatter); ep != "" {
-			var h string
-			if workflowData.ParsedFrontmatter.Observability != nil &&
-				workflowData.ParsedFrontmatter.Observability.OTLP != nil {
-				h = normalizeOTLPHeadersForEndpoint(workflowData.ParsedFrontmatter.Observability.OTLP.Headers, ep)
-			}
-			entries = []otlpEndpointEntry{{URL: ep, Headers: h}}
-		}
+func appendObservabilityAllowedDomains(workflowData *WorkflowData, resolved observability.Resolved) {
+	domains := resolved.AllowedDomains()
+	if len(domains) == 0 {
+		return
 	}
-
-	if len(entries) == 0 {
-		otlpLog.Print("No OTLP endpoint configured in frontmatter; using enterprise default env vars")
-		return []otlpEndpointEntry{{
-			URL:     compilerenv.BuildDefaultOTLPEndpointExpression(),
-			Headers: compilerenv.BuildDefaultOTLPHeadersExpression(),
-		}}, true
+	if workflowData.NetworkPermissions == nil {
+		workflowData.NetworkPermissions = &NetworkPermissions{}
 	}
-
-	return entries, false
+	workflowData.NetworkPermissions.Allowed = append(workflowData.NetworkPermissions.Allowed, domains...)
+	for _, domain := range domains {
+		otlpLog.Printf("Added OTLP domain to network allowlist: %s", domain)
+	}
 }
 
 // allowOTLPEndpointDomains appends the statically resolvable OTLP endpoint
-// hostnames (and the fixed Google workload identity hosts when applicable) to the
-// workflow firewall allowlist. Expression endpoints cannot be resolved at compile
-// time and are skipped.
-func allowOTLPEndpointDomains(workflowData *WorkflowData, entries []otlpEndpointEntry) {
-	allow := func(domains ...string) {
-		if workflowData.NetworkPermissions == nil {
-			workflowData.NetworkPermissions = &NetworkPermissions{}
-		}
-		workflowData.NetworkPermissions.Allowed = append(workflowData.NetworkPermissions.Allowed, domains...)
-	}
-
-	if workloadIdentity := getOTLPWorkloadIdentity(workflowData.ParsedFrontmatter, workflowData.RawFrontmatter); workloadIdentity != nil {
-		switch strings.ToLower(strings.TrimSpace(workloadIdentity.Provider)) {
-		case "google":
-			allow("sts.googleapis.com", "iamcredentials.googleapis.com")
-		case "azure":
-			if cloud, ok := otlpAzureClouds[otlpAzureCloud(workloadIdentity)]; ok {
-				allow(cloud.authority)
-			} else if otlpDeferred(workloadIdentity.AzureCloud) {
-				for _, cloud := range []string{"public", "usgovernment", "china"} {
-					allow(otlpAzureClouds[cloud].authority)
-				}
-			}
-		}
-	}
-	for _, e := range entries {
-		if domain := extractOTLPEndpointDomain(e.URL); domain != "" {
-			allow(domain)
-			otlpLog.Printf("Added OTLP domain to network allowlist: %s", domain)
-		}
-		if domain := extractOTLPEndpointDomain(e.MetricsURL); domain != "" {
-			allow(domain)
-		}
-	}
+// hostnames (and workload identity hosts when applicable) to the workflow
+// firewall allowlist.
+func allowOTLPEndpointDomains(workflowData *WorkflowData, _ []otlpEndpointEntry) {
+	appendObservabilityAllowedDomains(workflowData, resolvedObservability(workflowData))
 }
 
 // buildOTLPHeaderEnvLines returns the workflow env: lines carrying OTLP header values.
@@ -904,9 +444,9 @@ func allowOTLPEndpointDomains(workflowData *WorkflowData, entries []otlpEndpoint
 // GH_AW_OTLP_ALL_HEADERS holds all endpoint headers comma-joined (used for masking).
 // existingEnv is the workflow's user-defined env: block (before OTLP injection); keys
 // already present there are skipped to avoid emitting a duplicate YAML mapping key.
-func buildOTLPHeaderEnvLines(entries []otlpEndpointEntry, existingEnv string) string {
+func buildOTLPHeaderEnvLines(resolved observability.Resolved, existingEnv string) string {
 	var lines string
-	if firstHeaders := entries[0].Headers; firstHeaders != "" {
+	if firstHeaders := resolved.Endpoints[0].Headers; firstHeaders != "" {
 		if workflowEnvHasKey(existingEnv, "OTEL_EXPORTER_OTLP_HEADERS") {
 			otlpLog.Printf("Skipping OTEL_EXPORTER_OTLP_HEADERS injection: already defined by user")
 		} else {
@@ -914,12 +454,12 @@ func buildOTLPHeaderEnvLines(entries []otlpEndpointEntry, existingEnv string) st
 			otlpLog.Printf("Injected OTEL_EXPORTER_OTLP_HEADERS env var")
 		}
 	}
-	if allHeaders := allOTLPHeaders(entries); allHeaders != "" && len(entries) > 1 {
+	if allHeaders := resolved.AllHeaders(); allHeaders != "" && len(resolved.Endpoints) > 1 {
 		if workflowEnvHasKey(existingEnv, "GH_AW_OTLP_ALL_HEADERS") {
 			otlpLog.Printf("Skipping GH_AW_OTLP_ALL_HEADERS injection: already defined by user")
 		} else {
 			lines += "\n  GH_AW_OTLP_ALL_HEADERS: " + allHeaders
-			otlpLog.Printf("Injected GH_AW_OTLP_ALL_HEADERS env var for %d endpoints", len(entries))
+			otlpLog.Printf("Injected GH_AW_OTLP_ALL_HEADERS env var for %d endpoints", len(resolved.Endpoints))
 		}
 	}
 	return lines
@@ -931,7 +471,7 @@ func buildOTLPHeaderEnvLines(entries []otlpEndpointEntry, existingEnv string) st
 // as a collection node rather than a plain string.
 // existingEnv is the workflow's user-defined env: block (before OTLP injection); keys
 // already present there are skipped to avoid emitting a duplicate YAML mapping key.
-func buildOTLPPayloadEnvLines(workflowData *WorkflowData, entries []otlpEndpointEntry, ifMissingMode string, existingEnv string) string {
+func buildOTLPPayloadEnvLines(resolved observability.Resolved, existingEnv string) string {
 	var lines string
 	if !workflowEnvHasKey(existingEnv, "GH_AW_OTLP_LOGS_ENABLED") {
 		lines += "\n  GH_AW_OTLP_LOGS_ENABLED: ${{ vars.GH_AW_OTLP_LOGS_ENABLED }}"
@@ -939,7 +479,7 @@ func buildOTLPPayloadEnvLines(workflowData *WorkflowData, entries []otlpEndpoint
 	if !workflowEnvHasKey(existingEnv, "GH_AW_OTLP_LOGS_MAX_BYTES") {
 		lines += "\n  GH_AW_OTLP_LOGS_MAX_BYTES: ${{ vars.GH_AW_OTLP_LOGS_MAX_BYTES }}"
 	}
-	if encoded := encodeOTLPEndpoints(entries); encoded != "" {
+	if encoded := resolved.EncodeEndpoints(); encoded != "" {
 		if workflowEnvHasKey(existingEnv, "GH_AW_OTLP_ENDPOINTS") {
 			otlpLog.Printf("Skipping GH_AW_OTLP_ENDPOINTS injection: already defined by user")
 		} else {
@@ -947,7 +487,7 @@ func buildOTLPPayloadEnvLines(workflowData *WorkflowData, entries []otlpEndpoint
 			otlpLog.Printf("Injected GH_AW_OTLP_ENDPOINTS env var")
 		}
 	}
-	if ifMissingMode == "warn" || ifMissingMode == "ignore" {
+	if ifMissingMode := resolved.EffectiveIfMissing; ifMissingMode == "warn" || ifMissingMode == "ignore" {
 		if workflowEnvHasKey(existingEnv, "GH_AW_OTLP_IF_MISSING") {
 			otlpLog.Printf("Skipping GH_AW_OTLP_IF_MISSING injection: already defined by user")
 		} else {
@@ -955,22 +495,12 @@ func buildOTLPPayloadEnvLines(workflowData *WorkflowData, entries []otlpEndpoint
 			otlpLog.Printf("Injected GH_AW_OTLP_IF_MISSING env var (%s)", ifMissingMode)
 		}
 	}
-
-	// Attributes from RawFrontmatter take precedence; ParsedFrontmatter is the
-	// fallback for workflows that were parsed but whose RawFrontmatter was later
-	// modified (e.g. during observability merge in the orchestrator).
-	customAttrs := collectOTLPCustomAttributes(workflowData.RawFrontmatter)
-	if len(customAttrs) == 0 && workflowData.ParsedFrontmatter != nil &&
-		workflowData.ParsedFrontmatter.Observability != nil &&
-		workflowData.ParsedFrontmatter.Observability.OTLP != nil {
-		customAttrs = workflowData.ParsedFrontmatter.Observability.OTLP.Attributes
-	}
-	if encoded := encodeOTLPCustomAttributes(customAttrs); encoded != "" {
+	if encoded := resolved.EncodeAttributes(); encoded != "" {
 		if workflowEnvHasKey(existingEnv, "GH_AW_OTLP_ATTRIBUTES") {
 			otlpLog.Printf("Skipping GH_AW_OTLP_ATTRIBUTES injection: already defined by user")
 		} else {
 			lines += "\n  GH_AW_OTLP_ATTRIBUTES: '" + escapeYAMLSingleQuoted(encoded) + "'"
-			otlpLog.Printf("Injected GH_AW_OTLP_ATTRIBUTES env var (%d custom attributes)", len(customAttrs))
+			otlpLog.Printf("Injected GH_AW_OTLP_ATTRIBUTES env var (%d custom attributes)", len(resolved.Attributes))
 		}
 	}
 	return lines
@@ -982,29 +512,29 @@ func isOTLPDisabled(frontmatter map[string]any) bool {
 }
 
 func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
-	if isOTLPDisabled(workflowData.RawFrontmatter) {
+	resolved := resolvedObservability(workflowData)
+	if resolved.IsSuppressed() {
+		return
+	}
+	if resolved.IsDisabled() {
 		injectLocalOTLPMetricsDefault(workflowData)
 		return
 	}
-	entries, usesEnterpriseDefaults := resolveOTLPEndpointEntries(workflowData)
-	workflowData.OTLPUsesEnterpriseDefaults = usesEnterpriseDefaults
+	if len(resolved.Endpoints) == 0 {
+		return
+	}
+	workflowData.OTLPUsesEnterpriseDefaults = resolved.UsesEnterpriseDefaults
 
-	otlpLog.Printf("Injecting OTLP configuration: %d endpoint(s)", len(entries))
+	otlpLog.Printf("Injecting OTLP configuration: %d endpoint(s)", len(resolved.Endpoints))
 
 	// 1. Add all static OTLP endpoint domains to the firewall allowlist.
-	allowOTLPEndpointDomains(workflowData, entries)
+	appendObservabilityAllowedDomains(workflowData, resolved)
 
-	firstEndpoint := entries[0].URL
-	firstHeaders := entries[0].Headers
+	firstEndpoint := resolved.Endpoints[0].URL
+	firstHeaders := resolved.Endpoints[0].Headers
 	serviceName := otelServiceName(workflowData)
-	ifMissingMode := getOTLPIfMissingMode(workflowData.ParsedFrontmatter, workflowData.RawFrontmatter)
-	if usesEnterpriseDefaults && ifMissingMode == "" {
-		// The enterprise default endpoint is opt-in through Actions variables, so an
-		// unset variable must not fail the workflow: unresolved values are ignored.
-		ifMissingMode = "ignore"
-	}
 
-	otlpEnvLines := buildOTLPConfigEnvLines(workflowData, entries, firstEndpoint, serviceName, ifMissingMode)
+	otlpEnvLines := buildOTLPConfigEnvLines(workflowData, resolved, firstEndpoint, serviceName)
 
 	if otlpEnvLines == "" {
 		otlpLog.Printf("No OTLP env vars injected: all keys already defined by user")
@@ -1019,7 +549,7 @@ func (c *Compiler) injectOTLPConfig(workflowData *WorkflowData) {
 	// mcp_setup_generator) can use workflowData fields as the single source of truth.
 	workflowData.OTLPEndpoint = firstEndpoint
 	workflowData.OTLPHeaders = firstHeaders
-	workflowData.OTLPEndpoints = encodeOTLPEndpoints(entries)
+	workflowData.OTLPEndpoints = resolved.EncodeEndpoints()
 }
 
 func injectLocalOTLPMetricsDefault(workflowData *WorkflowData) {
@@ -1035,7 +565,7 @@ func injectLocalOTLPMetricsDefault(workflowData *WorkflowData) {
 	}
 }
 
-func buildOTLPConfigEnvLines(workflowData *WorkflowData, entries []otlpEndpointEntry, endpoint, serviceName, ifMissingMode string) string {
+func buildOTLPConfigEnvLines(workflowData *WorkflowData, resolved observability.Resolved, endpoint, serviceName string) string {
 	existingEnv := workflowData.Env
 	var envKeyLines []string
 	addEnvLine := func(key, line string) {
@@ -1051,8 +581,8 @@ func buildOTLPConfigEnvLines(workflowData *WorkflowData, entries []otlpEndpointE
 	addEnvLine("OTEL_SERVICE_NAME", "  OTEL_SERVICE_NAME: "+serviceName)
 	addEnvLine("OTEL_RESOURCE_ATTRIBUTES", "  OTEL_RESOURCE_ATTRIBUTES: '"+escapeYAMLSingleQuoted(otelResourceAttributes(workflowData))+"'")
 	otlpEnvLines := strings.Join(envKeyLines, "\n")
-	otlpEnvLines += buildOTLPHeaderEnvLines(entries, existingEnv)
-	otlpEnvLines += buildOTLPPayloadEnvLines(workflowData, entries, ifMissingMode, existingEnv)
+	otlpEnvLines += buildOTLPHeaderEnvLines(resolved, existingEnv)
+	otlpEnvLines += buildOTLPPayloadEnvLines(resolved, existingEnv)
 	return strings.TrimPrefix(otlpEnvLines, "\n")
 }
 

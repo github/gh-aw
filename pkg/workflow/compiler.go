@@ -140,7 +140,13 @@ func (c *Compiler) validateWorkflowData(workflowData *WorkflowData, markdownPath
 		return err
 	}
 	c.validatePromptTools(workflowData, markdownPath)
-
+	if !workflowData.Slices.Observability.IsResolved() {
+		resolved, err := resolveObservabilityFromData(workflowData)
+		if err != nil {
+			return formatCompilerError(markdownPath, "error", err.Error(), err)
+		}
+		workflowData.Slices.Observability = resolved
+	}
 	if err := c.validateFeatureConfig(workflowData, markdownPath); err != nil {
 		return err
 	}

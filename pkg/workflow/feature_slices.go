@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/github/gh-aw/pkg/parser"
+	"github.com/github/gh-aw/pkg/workflow/feature/observability"
 	"github.com/github/gh-aw/pkg/workflow/feature/skipconditions"
 )
 
@@ -12,12 +13,17 @@ import (
 // Separate exported fields with blank lines to avoid gofmt rebase conflicts.
 type FeatureSlices struct {
 	SkipConditions skipconditions.Config
+
+	Observability observability.Resolved
 }
 
 // resolveSettingsFeatures resolves settings-only feature slices from the main
 // workflow and ordered imports before environment merging and trigger lowering.
 func (c *Compiler) resolveSettingsFeatures(ctx *workflowBuildContext) error {
-	return c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
+	if err := c.resolveSkipConditions(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult); err != nil {
+		return err
+	}
+	return c.resolveObservability(ctx.frontmatter.Frontmatter, ctx.workflowData, ctx.engineSetup.importsResult)
 }
 
 // decodeImportedSections decodes sectionKey from each ordered imported
