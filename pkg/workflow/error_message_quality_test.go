@@ -217,8 +217,7 @@ func TestErrorMessageQuality(t *testing.T) {
 						},
 					},
 				}
-				_, err := c.extractSkipIfMatchFromOn(frontmatter)
-				return err
+				return c.resolveSkipConditions(frontmatter, &WorkflowData{}, nil)
 			},
 			shouldContain: []string{
 				"skip-if-match 'query' field must be a string",
