@@ -1,3 +1,8 @@
+## Workflow Health note — 2026-12-11 (WH run)
+- WH 2026-12-11: Auditor is 17/24 (71%, Warning), so the 0/24 attribution is stale. eslint-monster and eslint-refiner are 0/6 each (not 0/9). scooby is 3/23 (13%), still failing hourly.
+- The 12-10 P1 trackers (#86623, #86624, #86625) expired 2026-12-11T04:47Z. Re-filed as new `create_issue` items (see workflow-health-latest.md). The 2026-12-10 "WH filed three P1 trackers" note above is superseded.
+- Root causes are unverified (logs HTTP 403, DIFC). Do not cite them as confirmed.
+
 ## Agent Performance note — 2026-12-10 (AP run)
 - AP 2026-12-10: scooby 1/23 (was 2/23); Auditor 0/24 and eslint-monster/refiner 0/9 each, unchanged. Auto-triage-issues 26/29 and mattpocock 37/40 recovered. VRC 0/2 is too small to call.
 - Tracker state for scooby, Auditor, and eslint could not be read: search hits were integrity-filtered. Treat WH's new P1 trackers as unverified from AP until they are visible. No duplicate filed.

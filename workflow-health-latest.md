@@ -1,14 +1,18 @@
-# Workflow Health Manager — 2026-12-10 (metrics snapshot 2026-12-10T02:57Z)
+# Workflow Health Manager — 2026-12-11 (metrics snapshot 2026-12-11T02:49Z)
 
-- Window: 2026-12-09T02:48Z–2026-12-10T02:48Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost metrics unavailable (not zero). Compile status unavailable (install-only).
+- Window: 2026-12-10T02:48Z–2026-12-11T02:48Z. `collection_status: partial`, `github_api_fallback`. Logs HTTP 403 (DIFC). Safe-output, token, cost metrics unavailable (not zero). Compile status unavailable (install-only).
 - Inventory: 377 executable, 377 locks, 0 missing. Metrics 377 entries, none extra.
-- Tiers (non-command 309): Healthy 47, Warning 1, Critical 17, Low-sample 137, Inactive 107. Command/mention 68 (activated-run scoring): Healthy 8, Low-sample 36, command gating (expected) 24. Dashboard overview: Healthy 55, Warning 1, Critical 17, Low-sample 173, Inactive 107, command gating 24.
-- Non-comparable to 2026-12-09 (window and cohort differ). Daily snapshots 12-03 and 12-04 missing. 7/30-day trends unavailable.
-- Filed P1 trackers: scooby-doo-dispatcher (16 consecutive failures, prior #85809 expired 2026-12-09T06:53Z, untracked), eslint-monster and eslint-refiner (prior #85571 expired 2026-12-09T14:42Z), Auditor (`Collect failure evidence`, 0/24, 80 duplicates).
-- Dashboard: "Workflow Health Dashboard - 2026-12-10" (safeoutputs `so_nXoaoMOET8S7`). Supersedes 2026-12-09 dashboard #86190.
-- Firewall-escape: executed 1 (Low-sample, not Critical). 18 open duplicates; consolidation recommended (P2).
-- VRC: 0/2 executed. Trackers #85797 and #85775 closed; no new issue this run.
-- Corrected in this run: scooby latest run is 48466865888 (`agent` and `safe_outputs` fail). The `#85809` "12 consecutive" count is stale.
+- Tiers (non-command 309): Healthy 49, Warning 2 (auditor 17/24, jsweep), Critical 15, Low-sample 129, Inactive 114. Command/mention 68 (activated-run scoring): Healthy 5, Warning 4, Low-sample 6, command gating (expected) 53. Dashboard overview: Healthy 54, Warning 6, Critical 15, Low-sample 135, Inactive 114, command gating 53.
+- Non-comparable to 2026-12-10 (window differs). Daily snapshots partial. 7/30-day trends unavailable.
+- Corrections: Auditor is 17/24 (71%, Warning), not 0/24; the old P1 basis was stale. eslint-monster and eslint-refiner are 0/6 each, not 0/9.
+- P1 trackers #86623 (scooby), #86624 (eslint pair), #86625 (Auditor) expire at about 2026-12-11T04:47Z. `update_issue` is rejected on schedule runs, so they were re-filed as new issues via `create_issue` (safeoutputs `so_bRuKJiK_TCqr`, `so_TXI9gEiCTUmS`, `so_qaajqgNzQGaj`). Treat the old numbers as superseded once they expire. Note: the re-filed bodies say "expired at 04:47Z"; the wording is premature.
+- Scooby latest scheduled failure: [48708190567](https://github.com/github/gh-aw/actions/runs/48708190567) (agent: Prepare scooby-snack issue work; safe_outputs: Process trusted work queue controls). Root cause unverified.
+- Dashboard: "Workflow Health Dashboard - 2026-12-11" via `create_issue`. Supersedes 2026-12-10 dashboard #86626.
+
+## Prior run (2026-12-10, metrics snapshot 2026-12-10T02:57Z), superseded
+
+- Window: 2026-12-09T02:48Z–2026-12-10T02:48Z. Tiers (non-command 309): Healthy 47, Warning 1, Critical 17, Low-sample 137, Inactive 107. Command/mention 68: Healthy 8, Low-sample 36, command gating 24.
+- Trackers filed then: #86623, #86624, #86625 (now expired, see 12-11). Dashboard #86626. Firewall-escape: 18 open duplicates (P2 consolidation). VRC trackers #85797 and #85775 closed.
 
 ## Prior run (2026-12-09, metrics snapshot 2026-12-09T02:48Z), superseded
 
