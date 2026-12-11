@@ -114,6 +114,19 @@ test("allows Go cold starts more time without changing sandbox resource limits",
   expect(budget).toEqual({ ...sandboxBudget("yaml"), documentTimeoutMs: 15000 });
 });
 
+test("adds cross-run fingerprints without collecting more LSP evidence", async () => {
+  const text = "const value = 42;";
+  const range = { start: { line: 0, character: 0 }, end: { line: 0, character: text.length } };
+  const collect = vi.fn(async () => ({ symbols: [{ name: "value", kind: 14, range }] }));
+  const startSession = vi.fn(() => ({ alive: () => true, stopReason: () => undefined, collect, close: async () => {} }));
+  const changes = [{ path: "a".repeat(64), extension: ".ts", before: null, after: { text } }];
+  const report = await analyzeTransfer({ status: "ready", skippedFiles: 0, changes }, { runnerTemp: "", goRoot: "", image, languages: [language], crossRunFingerprints: true }, { startSession, preflight: vi.fn(), warn: vi.fn() });
+  expect(startSession).toHaveBeenCalledTimes(1);
+  expect(collect).toHaveBeenCalledTimes(1);
+  expect(report.observations[0].edits).toMatchObject([{ evidence: ["symbols"], crossRunFingerprint: { version: 1, sha256: expect.stringMatching(/^[a-f0-9]{64}$/) } }]);
+  expect(JSON.stringify(report)).not.toContain(text);
+});
+
 test("retries a timed-out Markdown document in a fresh session", async () => {
   const markdown = { extension: ".md", languageId: "markdown", command: "/tools/bin/marksman", args: ["server"] };
   const closed = vi.fn();

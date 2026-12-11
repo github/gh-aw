@@ -20,6 +20,8 @@ model StructuralDiffOptions {
   includes?: NonemptyString[];
   @doc("Checkout-relative Git globs applied after includes and before either capture opens source.")
   excludes?: NonemptyString[];
+  @doc("Publish unkeyed edit fingerprints that are linkable across runs and repositories.")
+  "cross-run-fingerprints"?: boolean = false;
 }
 
 @pattern("^[0-9a-f]{64}$")
@@ -53,7 +55,7 @@ model LspOptions {
   @doc("Opts in to MCP source mutations. Independent of tools.edit. A configured filesystem policy or Cloud Hypervisor keeps MCP read-only.")
   refactor?: boolean = false;
   "structural-diffs"?: boolean = false;
-  @doc("Enables structural diffs with optional filters. Cannot be combined with structural-diffs: false.")
+  @doc("Enables structural diffs with optional filters and cross-run fingerprints. Cannot be combined with structural-diffs: false.")
   "structural-diff"?: StructuralDiffOptions;
   servers?: Servers;
   pins?: LspInstallPins;

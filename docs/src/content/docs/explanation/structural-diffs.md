@@ -30,7 +30,13 @@ For `.md` and `.markdown`, Marksman supplies heading symbols from the document s
 
 The pure differencer compares the frozen before and after inputs plus the collected evidence. It emits edit occurrences, coverage counters, and groups of matching structural edit fingerprints. A matching fingerprint is a review lead, not proof of semantic equivalence. When LSP evidence is missing, textual fallback is explicitly labeled and is not treated as structural evidence. The Unified Agent Session records the report provenance and coverage so consumers can distinguish no changes from incomplete analysis.
 
-Capture accepts up to 256 KiB of UTF-8 per file side and transfers up to 4 MiB of snapshots for at most 64 files. The report is capped at 128 KiB, 16 published edits per file, 384 published edits per run, and 64 groups. Reaching an edit budget preserves file observations and fingerprints; omission counts show where detail was dropped. Groups count only retained edits. A report that exceeds the intake limits is marked unavailable without affecting the rest of the session.
+Capture accepts up to 256 KiB of UTF-8 per file side and transfers up to 4 MiB of snapshots for at most 64 files. The report is capped at 128 KiB (176 KiB with cross-run fingerprints enabled), 16 published edits per file, 384 published edits per run, and 64 groups. Reaching an edit budget preserves file observations and fingerprints; omission counts show where detail was dropped. Groups count only retained edits. A report that exceeds the intake limits is marked unavailable without affecting the rest of the session.
+
+## Cross-run correlation
+
+`tools.lsp.structural-diff.cross-run-fingerprints: true` adds an unkeyed, versioned SHA-256 digest to each retained structural edit. It does not publish additional source or change the existing per-analysis identifiers. Anyone who can read the structural report or Unified Agent Session can link matching digests across runs and repositories and test guesses about the underlying edit. Leave the option off (the default) when that disclosure is not acceptable. Turning it off does not remove previously stored digests.
+
+The digest is useful for exact matches on repeated concrete edits, not for semantic grouping. It distinguishes languages, edit directions, changed fragments, and the structural shapes that LSP reports. It can conflate unrelated edits such as identical literal replacements in different functions with the same symbol kinds. Conversely, different identifiers or formatting inside changed fragments, different hunk boundaries, or differences in available LSP evidence can split equivalent migrations. Missing structural evidence yields no cross-run digest. AW emits fingerprints only; aggregation and review happen outside AW.
 
 ## References
 
