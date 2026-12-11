@@ -114,6 +114,16 @@ describe("git_patch_utils - pure helpers", () => {
     it("includes a sanitized repo slug for multi-repo scenarios", () => {
       expect(getPatchPathForBranchInRepo("feat/foo", "github/gh-aw")).toBe("/tmp/gh-aw/aw-github-gh-aw-feat-foo.patch");
     });
+
+    it("uses an identifier-only, length-bounded name for invocation artifacts", () => {
+      const id = "a".repeat(32);
+      expect(getPatchPathForBranch("Fix/Foo", id)).toBe(`/tmp/gh-aw/aw-${id}.patch`);
+      expect(getPatchPathForBranch("fix-foo", id)).toBe(getPatchPathForBranch("Fix/Foo", id));
+      expect(getPatchPathForBranchInRepo("branch", "github/gh-aw", id)).toBe(`/tmp/gh-aw/aw-github-gh-aw-${id}.patch`);
+      const longPath = getPatchPathForBranchInRepo("b".repeat(250), `${"o".repeat(100)}/${"r".repeat(100)}`, id);
+      expect(longPath.split("/").pop().length).toBeLessThan(120);
+      expect(() => getPatchPathForBranch("branch", "../x")).toThrow("Invalid transport artifact identifier");
+    });
   });
 
   describe("buildExcludePathspecs", () => {

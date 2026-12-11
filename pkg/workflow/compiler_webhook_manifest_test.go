@@ -122,9 +122,12 @@ func TestWebhookManifestCompilation(t *testing.T) {
 
 func TestWebhookManifestSerializationFailure(t *testing.T) {
 	var header strings.Builder
-	data := &WorkflowData{WebhookSubscriptions: []WebhookSubscription{{
-		Conditions: []WebhookCondition{{Values: []any{make(chan string)}}},
-	}}}
+	data := &WorkflowData{
+		ParsedFrontmatter: &FrontmatterConfig{},
+		WebhookSubscriptions: []WebhookSubscription{{
+			Conditions: []WebhookCondition{{Values: []any{make(chan string)}}},
+		}},
+	}
 	err := NewCompiler().generateManifestHeader(&header, data, nil, nil)
 	require.ErrorContains(t, err, "cannot generate gh-aw-manifest header")
 	assert.Empty(t, header.String(), "compilation must not silently omit an unserializable declaration")
@@ -132,8 +135,9 @@ func TestWebhookManifestSerializationFailure(t *testing.T) {
 
 func TestWorkQueueMetadataManifestCompilation(t *testing.T) {
 	data := &WorkflowData{
-		Tools:           map[string]any{"work-queue": map[string]any{"worker": true}},
-		WorkQueuePolicy: &WorkQueuePolicyConfig{},
+		ParsedFrontmatter: &FrontmatterConfig{},
+		Tools:             map[string]any{"work-queue": map[string]any{"worker": true}},
+		WorkQueuePolicy:   &WorkQueuePolicyConfig{},
 	}
 
 	var header strings.Builder

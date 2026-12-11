@@ -76,19 +76,15 @@ func TestResolveAWFAgentTimeoutMinutesNeverBelowStepTimeout(t *testing.T) {
 	firewall := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
 
 	t.Run("raised to the literal step timeout", func(t *testing.T) {
-		timeout := TemplatableInt32("60")
 		data := &WorkflowData{
-			TimeoutMinutes:    "timeout-minutes: 30",
-			ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &timeout},
+			TimeoutMinutes: "timeout-minutes: 60",
 		}
 		assert.Equal(t, 60, resolveAWFAgentTimeoutMinutes(data, firewall))
 	})
 
 	t.Run("omitted when the step timeout is an expression", func(t *testing.T) {
-		timeout := TemplatableInt32("${{ inputs.timeout }}")
 		data := &WorkflowData{
-			TimeoutMinutes:    "timeout-minutes: 30",
-			ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: &timeout},
+			TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}",
 		}
 		assert.Zero(t, resolveAWFAgentTimeoutMinutes(data, firewall))
 	})
@@ -103,21 +99,19 @@ func TestResolveAWFAgentTimeoutMinutesUsesEffectiveStepTimeout(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			firewall := &FirewallConfig{Enabled: true, Version: string(constants.AWFAgentTimeoutSteeringMinVersion)}
 			data := &WorkflowData{
-				TimeoutMinutes: "timeout-minutes: 60",
+				TimeoutMinutes: "timeout-minutes: 30",
 				NetworkPermissions: &NetworkPermissions{
 					Firewall: firewall,
 				},
 				SandboxConfig: &SandboxConfig{Agent: &AgentSandboxConfig{ID: "awf", Runtime: runtime}},
 			}
 
-			literal := TemplatableInt32("30")
-			data.ParsedFrontmatter = &FrontmatterConfig{TimeoutMinutes: &literal}
 			assert.Equal(t, 30, resolveAWFAgentTimeoutMinutes(data, firewall))
 
-			expression := TemplatableInt32("${{ fromJSON(vars.AGENT_TIMEOUT || '30') }}")
-			data.ParsedFrontmatter.TimeoutMinutes = &expression
+			expression := "${{ fromJSON(vars.AGENT_TIMEOUT || '30') }}"
+			data.TimeoutMinutes = "timeout-minutes: " + expression
 			assert.Zero(t, resolveAWFAgentTimeoutMinutes(data, firewall))
-			assert.Equal(t, expression.String(), awfRuntimeAgentTimeoutExpression(data))
+			assert.Equal(t, expression, awfRuntimeAgentTimeoutExpression(data))
 		})
 	}
 

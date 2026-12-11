@@ -48,28 +48,6 @@ func TestCompileExcludedEnvWithFrontmatterShorthands(t *testing.T) {
 	}
 }
 
-func TestTryParseFrontmatterConfigWarning(t *testing.T) {
-	compiler := NewCompiler()
-	stderr := testutil.CaptureStderr(t, func() {
-		config := compiler.tryParseFrontmatterConfig(map[string]any{
-			"on":    map[string]any{"workflow_dispatch": nil},
-			"tools": map[string]any{"bash": []any{42}},
-		})
-		assert.Nil(t, config)
-	})
-	assert.Equal(t, 1, compiler.GetWarningCount())
-	assert.Contains(t, stderr, "Failed to parse frontmatter config")
-	assert.Contains(t, stderr, "some frontmatter settings may be ignored")
-
-	compiler.ResetWarningCount()
-	stderr = testutil.CaptureStderr(t, func() {
-		config := compiler.tryParseFrontmatterConfig(map[string]any{"on": "workflow_dispatch"})
-		assert.NotNil(t, config)
-	})
-	assert.Zero(t, compiler.GetWarningCount())
-	assert.Empty(t, stderr)
-}
-
 // TestProcessToolsAndMarkdown_BasicTools tests basic tools processing
 func TestProcessToolsAndMarkdown_BasicTools(t *testing.T) {
 	tmpDir := testutil.TempDir(t, "tools-basic")
@@ -498,7 +476,7 @@ engine: copilot
 			require.NotNil(t, result)
 
 			if tt.expectedName != "" {
-				assert.Equal(t, tt.expectedName, result.frontmatterName)
+				assert.Equal(t, tt.expectedName, result.parsedFrontmatter.Name)
 			}
 		})
 	}
@@ -684,7 +662,7 @@ tracker-id: TEST-123
 	require.NoError(t, err)
 	require.NotNil(t, result)
 
-	assert.Equal(t, "TEST-123", result.trackerID, "Tracker ID should be extracted")
+	assert.Equal(t, "TEST-123", result.parsedFrontmatter.TrackerID, "Tracker ID should be extracted")
 }
 
 // TestProcessToolsAndMarkdown_CustomEngineNoTools tests that codex engine rejects restricted bash allowlists

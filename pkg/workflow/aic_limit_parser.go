@@ -13,25 +13,10 @@ import (
 var aicLimitLog = logger.New("workflow:aic_limit_parser")
 
 // parseFrontmatterAICLimit preserves the existing typed threshold API while
-// accepting credit-specific suffixes and the daily guardrail's object form.
-func parseFrontmatterAICLimit(data json.RawMessage, allowObject bool) (*TemplatableInt32, error) {
+// accepting credit-specific K/M suffixes, expressions, and the -1 sentinel.
+func parseFrontmatterAICLimit(data json.RawMessage) (*TemplatableInt32, error) {
 	if len(data) == 0 || string(data) == "null" {
 		return nil, nil
-	}
-	if allowObject {
-		var object map[string]json.RawMessage
-		if err := json.Unmarshal(data, &object); err == nil {
-			const objectValueError = "object 'value' must be a positive integer, a K/M suffix string, or a GitHub Actions expression. Example: max-daily-ai-credits: {value: 20K}; use scalar max-daily-ai-credits: -1 to disable the guardrail"
-			value, ok := object["value"]
-			if !ok || string(value) == "null" {
-				return nil, errors.New(objectValueError)
-			}
-			limit, err := parseFrontmatterAICLimit(value, false)
-			if err != nil || limit == nil || limit.String() == "-1" {
-				return nil, errors.New(objectValueError)
-			}
-			return limit, nil
-		}
 	}
 	var number int64
 	if err := json.Unmarshal(data, &number); err == nil && (number > 0 || number == -1) {

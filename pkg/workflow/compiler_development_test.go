@@ -45,6 +45,7 @@ func TestDryRunWorkflowMutationControls(t *testing.T) {
 		SafeOutputs:       &SafeOutputsConfig{CreateIssues: &CreateIssuesConfig{}},
 		Cache:             "cache:\n  key: example\n  path: example\n",
 		RunName:           workQueueWorkerRunName,
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 	compiler := NewCompiler()
 	compiler.SetDryRun(true)
@@ -156,6 +157,7 @@ func TestDevelopmentConclusion(t *testing.T) {
 			report := TemplatableBool(policy)
 			data := &WorkflowData{
 				Name: "Development test", WorkflowID: "development-test", StatusComment: &enabled,
+				ParsedFrontmatter: &FrontmatterConfig{},
 				SafeOutputs: &SafeOutputsConfig{
 					Steer: true, ReportFailureAsIssue: &report, ReportFailedJobs: &report,
 					NoOp:             &NoOpConfig{ReportAsIssue: &policy},

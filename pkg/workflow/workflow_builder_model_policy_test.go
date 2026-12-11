@@ -68,7 +68,7 @@ func TestMergeModelPolicyOverlays_AllowedWildcardConflictsWithBlockedExact(t *te
 	assert.Equal(t, []string{"claude-opus"}, disallowed)
 }
 
-func TestExtractMainModelPolicyOverlay_UsesParsedFrontmatterWhenPresent(t *testing.T) {
+func TestExtractMainModelPolicyOverlay_UsesParsedFrontmatter(t *testing.T) {
 	toolsResult := &toolsProcessingResult{
 		parsedFrontmatter: &FrontmatterConfig{
 			ModelPolicyAllowed: []string{"gpt-5"},
@@ -76,80 +76,18 @@ func TestExtractMainModelPolicyOverlay_UsesParsedFrontmatterWhenPresent(t *testi
 		},
 	}
 
-	policy := extractMainModelPolicyOverlay(toolsResult, map[string]any{})
+	policy := extractMainModelPolicyOverlay(toolsResult)
 	require.NotNil(t, policy)
 	assert.Equal(t, []string{"gpt-5"}, policy["allowed"])
 	assert.Equal(t, []string{"gpt-5-pro"}, policy["blocked"])
 }
 
-func TestExtractMainModelPolicyOverlay_FallsBackToRawFrontmatter(t *testing.T) {
-	frontmatter := map[string]any{
-		"models": map[string]any{
-			"allowed": []any{"gpt-5-mini"},
-			"blocked": []any{"claude-opus"},
-		},
+func TestExtractMainModelPolicyOverlay_EmptyReturnsNil(t *testing.T) {
+	toolsResult := &toolsProcessingResult{
+		parsedFrontmatter: &FrontmatterConfig{},
 	}
 
-	for _, tt := range []struct {
-		name              string
-		parsedFrontmatter *FrontmatterConfig
-	}{
-		{name: "nil parsed frontmatter"},
-		{name: "empty parsed frontmatter", parsedFrontmatter: &FrontmatterConfig{}},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			toolsResult := &toolsProcessingResult{parsedFrontmatter: tt.parsedFrontmatter}
-			policy := extractMainModelPolicyOverlay(toolsResult, frontmatter)
-			require.NotNil(t, policy)
-			assert.Equal(t, []string{"gpt-5-mini"}, policy["allowed"])
-			assert.Equal(t, []string{"claude-opus"}, policy["blocked"])
-		})
-	}
-}
-
-func TestExtractMainModelCostsOverlay_FallsBackToRawFrontmatterWhenParsedCostsAreUnavailable(t *testing.T) {
-	rawProviders := map[string]any{
-		"openai": map[string]any{
-			"models": map[string]any{
-				"gpt-5": map[string]any{
-					"cost": map[string]any{"input": "1e-6"},
-				},
-			},
-		},
-	}
-	frontmatter := map[string]any{
-		"models": map[string]any{
-			"providers": rawProviders,
-		},
-	}
-
-	tests := []struct {
-		name              string
-		parsedFrontmatter *FrontmatterConfig
-	}{
-		{
-			name: "parsed costs without providers",
-			parsedFrontmatter: &FrontmatterConfig{
-				ModelCosts: map[string]any{"allowed": []any{"gpt-5"}},
-			},
-		},
-		{
-			name:              "empty parsed costs",
-			parsedFrontmatter: &FrontmatterConfig{},
-		},
-		{
-			name: "nil parsed frontmatter",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			toolsResult := &toolsProcessingResult{parsedFrontmatter: tt.parsedFrontmatter}
-
-			costs := extractMainModelCostsOverlay(toolsResult, frontmatter)
-			require.Equal(t, map[string]any{"providers": rawProviders}, costs)
-		})
-	}
+	assert.Nil(t, extractMainModelPolicyOverlay(toolsResult))
 }
 
 func TestExtractMainModelCostsOverlay_ExtractsNilWhenModelCostsHasOnlyPolicyKeys(t *testing.T) {
@@ -161,20 +99,21 @@ func TestExtractMainModelCostsOverlay_ExtractsNilWhenModelCostsHasOnlyPolicyKeys
 		},
 	}
 
-	costs := extractMainModelCostsOverlay(toolsResult, map[string]any{})
+	costs := extractMainModelCostsOverlay(toolsResult)
 	assert.Nil(t, costs)
 }
 
 func TestExtractMainModelCostsOverlay_ExtractsOnlyProvidersAndExcludesPolicyKeys(t *testing.T) {
-	toolsResult := &toolsProcessingResult{}
-	frontmatter := map[string]any{
-		"models": map[string]any{
-			"allowed": []any{"gpt-5"},
-			"providers": map[string]any{
-				"openai": map[string]any{
-					"models": map[string]any{
-						"gpt-5": map[string]any{
-							"cost": map[string]any{"input": "1e-6"},
+	toolsResult := &toolsProcessingResult{
+		parsedFrontmatter: &FrontmatterConfig{
+			ModelCosts: map[string]any{
+				"allowed": []any{"gpt-5"},
+				"providers": map[string]any{
+					"openai": map[string]any{
+						"models": map[string]any{
+							"gpt-5": map[string]any{
+								"cost": map[string]any{"input": "1e-6"},
+							},
 						},
 					},
 				},
@@ -182,7 +121,7 @@ func TestExtractMainModelCostsOverlay_ExtractsOnlyProvidersAndExcludesPolicyKeys
 		},
 	}
 
-	costs := extractMainModelCostsOverlay(toolsResult, frontmatter)
+	costs := extractMainModelCostsOverlay(toolsResult)
 	require.NotNil(t, costs)
 	assert.Contains(t, costs, "providers")
 	assert.NotContains(t, costs, "allowed")

@@ -98,20 +98,11 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	if len(fc.Labels) > 0 {
 		result["labels"] = fc.Labels
 	}
-	if len(fc.AmbientFolders) > 0 {
-		result["ambient-folders"] = fc.AmbientFolders
-	}
 	if fc.GitHubApp != nil {
 		result["github-app"] = githubAppConfigToMap(fc.GitHubApp)
 	}
 
 	// Configuration sections
-	if fc.Tools != nil {
-		result["tools"] = fc.Tools.ToMap()
-	}
-	if fc.MCPServers != nil {
-		result["mcp-servers"] = fc.MCPServers
-	}
 	// Prefer RuntimesTyped over Runtimes for conversion
 	if fc.RuntimesTyped != nil {
 		result["runtimes"] = runtimesConfigToMap(fc.RuntimesTyped)
@@ -120,17 +111,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	}
 	if fc.Jobs != nil {
 		result["jobs"] = fc.Jobs
-	}
-	if fc.SafeOutputs != nil {
-		// Convert SafeOutputsConfig to map - would need a ToMap method
-		result["safe-outputs"] = fc.SafeOutputs
-	}
-	if fc.MCPScripts != nil {
-		// Convert MCPScriptsConfig to map - would need a ToMap method
-		result["mcp-scripts"] = fc.MCPScripts
-	}
-	if len(fc.Enclaves) > 0 {
-		result["enclaves"] = fc.Enclaves
 	}
 
 	// Event and trigger configuration
@@ -150,7 +130,7 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 		result["if"] = fc.If
 	}
 
-	// Network and sandbox
+	// Network
 	if fc.Network != nil {
 		// Convert NetworkPermissions to map format
 		// If allowed list is just ["defaults"], convert to string format "defaults"
@@ -182,16 +162,10 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 			}
 		}
 	}
-	if fc.Sandbox != nil {
-		result["sandbox"] = fc.Sandbox
-	}
 
-	// Features and environment
+	// Features and secrets
 	if fc.Features != nil {
 		result["features"] = fc.Features
-	}
-	if fc.Env != nil {
-		result["env"] = fc.Env
 	}
 	if fc.Secrets != nil {
 		result["secrets"] = fc.Secrets
@@ -206,18 +180,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	}
 	if fc.RunName != "" {
 		result["run-name"] = fc.RunName
-	}
-	if fc.PreSteps != nil {
-		result["pre-steps"] = fc.PreSteps
-	}
-	if fc.Steps != nil {
-		result["steps"] = fc.Steps
-	}
-	if fc.PreAgentSteps != nil {
-		result["pre-agent-steps"] = fc.PreAgentSteps
-	}
-	if fc.PostSteps != nil {
-		result["post-steps"] = fc.PostSteps
 	}
 	if fc.Environment != nil {
 		result["environment"] = fc.Environment
@@ -240,9 +202,6 @@ func (fc *FrontmatterConfig) ToMap() map[string]any { //nolint:largefunc // Seri
 	// Metadata
 	if fc.Metadata != nil {
 		result["metadata"] = fc.Metadata
-	}
-	if fc.SecretMasking != nil {
-		result["secret-masking"] = fc.SecretMasking
 	}
 
 	return result

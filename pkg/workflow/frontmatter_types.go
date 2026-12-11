@@ -379,7 +379,6 @@ type FrontmatterConfig struct {
 	MaxRuns                     *TemplatableInt32            `json:"max-runs,omitempty"` // Deprecated: top-level legacy alias for max-turns; migrate with 'gh aw fix'
 	MaxAICredits                *TemplatableInt32            `json:"max-ai-credits,omitempty"`
 	MaxTurnCacheMisses          *int32                       `json:"max-turn-cache-misses,omitempty"`
-	MaxDailyAICredits           *TemplatableInt32            `json:"max-daily-ai-credits,omitempty"` // Normalized threshold; object-form guardrail settings are read from raw frontmatter
 	MaxToolDenials              *TemplatableInt32            `json:"max-tool-denials,omitempty"`
 	MaxToolCalls                *TemplatableInt32            `json:"max-tool-calls,omitempty"`
 	Strict                      *bool                        `json:"strict,omitempty"` // Pointer to distinguish unset from false
@@ -390,20 +389,13 @@ type FrontmatterConfig struct {
 	SkillReferences             []SkillReference             `json:"-"`
 	Plugins                     []any                        `json:"plugins,omitempty"`
 	PluginReferences            []PluginReference            `json:"-"`
-	AmbientFolders              []string                     `json:"ambient-folders,omitempty"`
 	GitHubApp                   *GitHubAppConfig             `json:"github-app,omitempty"`
 
 	// Configuration sections - using strongly-typed structs
-	Tools            *ToolsConfig               `json:"tools,omitempty"`
-	LSP              map[string]LSPServerConfig `json:"lsp,omitempty"`
-	MCPServers       map[string]any             `json:"mcp-servers,omitempty"` // Legacy field, use Tools instead
-	RuntimesTyped    *RuntimesConfig            `json:"-"`                     // New typed field (not in JSON to avoid conflict)
-	Runtimes         map[string]any             `json:"runtimes,omitempty"`    // Deprecated: use RuntimesTyped
-	Jobs             map[string]any             `json:"jobs,omitempty"`        // Custom workflow jobs (too dynamic to type)
-	SafeOutputs      *SafeOutputsConfig         `json:"safe-outputs,omitempty"`
-	MCPScripts       *MCPScriptsConfig          `json:"mcp-scripts,omitempty"`
-	Enclaves         EnclavesConfig             `json:"enclaves,omitempty"`
-	PermissionsTyped *PermissionsConfig         `json:"-"` // New typed field (not in JSON to avoid conflict)
+	RuntimesTyped    *RuntimesConfig    `json:"-"`                  // New typed field (not in JSON to avoid conflict)
+	Runtimes         map[string]any     `json:"runtimes,omitempty"` // Deprecated: use RuntimesTyped
+	Jobs             map[string]any     `json:"jobs,omitempty"`     // Custom workflow jobs (too dynamic to type)
+	PermissionsTyped *PermissionsConfig `json:"-"`                  // New typed field (not in JSON to avoid conflict)
 
 	// Event and trigger configuration
 	On          map[string]any `json:"on,omitempty"`          // Complex trigger config with many variants (too dynamic to type)
@@ -413,28 +405,21 @@ type FrontmatterConfig struct {
 	Concurrency map[string]any `json:"concurrency,omitempty"`
 	If          string         `json:"if,omitempty"`
 
-	// Network and sandbox configuration
+	// Network configuration
 	Network *NetworkPermissions `json:"network,omitempty"`
-	Sandbox *SandboxConfig      `json:"sandbox,omitempty"`
-	Runner  *RunnerConfig       `json:"runner,omitempty"`
 
 	// Feature flags and other settings
-	Features map[string]any    `json:"features,omitempty"` // Dynamic feature flags
-	Env      map[string]string `json:"env,omitempty"`
-	Secrets  map[string]any    `json:"secrets,omitempty"`
+	Features map[string]any `json:"features,omitempty"` // Dynamic feature flags
+	Secrets  map[string]any `json:"secrets,omitempty"`
 
 	// Workflow execution settings
-	RunsOn        any            `json:"runs-on,omitempty"`      // Supports string, array, or object GitHub Actions runner forms
-	RunsOnSlim    any            `json:"runs-on-slim,omitempty"` // Runner for all framework/generated jobs; supports the same forms as runs-on
-	RunName       string         `json:"run-name,omitempty"`
-	PreSteps      []any          `json:"pre-steps,omitempty"`       // Pre-workflow steps (run before checkout)
-	Steps         []any          `json:"steps,omitempty"`           // Custom workflow steps
-	PreAgentSteps []any          `json:"pre-agent-steps,omitempty"` // Steps run immediately before agent execution
-	PostSteps     []any          `json:"post-steps,omitempty"`      // Post-workflow steps
-	Environment   map[string]any `json:"environment,omitempty"`     // GitHub environment
-	Container     map[string]any `json:"container,omitempty"`
-	Services      map[string]any `json:"services,omitempty"`
-	Cache         any            `json:"cache,omitempty"` // Single cache object or array of cache objects
+	RunsOn      any            `json:"runs-on,omitempty"`      // Supports string, array, or object GitHub Actions runner forms
+	RunsOnSlim  any            `json:"runs-on-slim,omitempty"` // Runner for all framework/generated jobs; supports the same forms as runs-on
+	RunName     string         `json:"run-name,omitempty"`
+	Environment map[string]any `json:"environment,omitempty"` // GitHub environment
+	Container   map[string]any `json:"container,omitempty"`
+	Services    map[string]any `json:"services,omitempty"`
+	Cache       any            `json:"cache,omitempty"` // Single cache object or array of cache objects
 
 	// Import and inclusion
 	Imports        any            `json:"imports,omitempty"`         // Can be string or array
@@ -444,7 +429,6 @@ type FrontmatterConfig struct {
 
 	// Metadata
 	Metadata      map[string]string    `json:"metadata,omitempty"` // Custom metadata key-value pairs
-	SecretMasking *SecretMaskingConfig `json:"secret-masking,omitempty"`
 	Observability *ObservabilityConfig `json:"observability,omitempty"`
 
 	// A/B testing experiments: maps experiment name to either a bare variant array or an
@@ -466,9 +450,6 @@ type FrontmatterConfig struct {
 	// ModelPolicyBlocked is the experimental frontmatter models.blocked (denylist), merged as a union across imports.
 	ModelPolicyBlocked []string `json:"-"`
 
-	// Rate limiting configuration
-	RateLimit *RateLimitConfig `json:"user-rate-limit,omitempty"`
-
 	// Update check configuration.
 	// When set to false, the version update check step is skipped in the activation job.
 	// This flag is not allowed in strict mode.
@@ -488,11 +469,6 @@ type FrontmatterConfig struct {
 	// for that engine instance.
 	// Example: model: gpt-5.4
 	Model string `json:"model,omitempty"`
-
-	// BinEval evaluations: list of binary questions evaluated after safe-outputs.
-	// Can be a plain list (shorthand) or an object with a questions list and optional
-	// engine-config / runs-on overrides.
-	Evals any `json:"evals,omitempty"`
 
 	// Graders configures deterministic graders that compute metrics from
 	// post-agent trace files. Can be {} for zero-config (all built-ins) or a map
