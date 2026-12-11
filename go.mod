@@ -2,6 +2,8 @@ module github.com/github/gh-aw
 
 go 1.27.4
 
+toolchain go1.27.5
+
 require (
 	charm.land/bubbles/v2 v2.2.1
 	charm.land/bubbletea/v2 v2.2.0
