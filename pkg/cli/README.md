@@ -119,8 +119,13 @@ The `cli` package is intentionally large and command-oriented. The tables below 
 | `RoutingObservation` | struct | Unified-session verdict and optional reason indicating whether a routed run counts as evidence. |
 | `RoutingPairStatus` | struct | Evidence and evaluation metrics for one model/effort pair within a routing scope. |
 | `RoutingRecentRuns` | struct | Summary of recent routing-history entries, including counted and excluded runs. |
+| `RoutingRunLine` | struct | One routing history `runs.jsonl` record. |
 | `RoutingScopeStatus` | struct | Incumbent, last role, and pair evidence for one routing scope. |
 | `RoutingStatus` | struct | JSON response for `gh aw routing status`, containing workflow, history, scope, and recent-run state. |
+| `RoutingVerdictCounts` | struct | Effective verdict totals and success rate for a window or pair. |
+| `RoutingWindowPairStatus` | struct | Effective verdict totals for one pair in the status window. |
+| `RoutingWindowRun` | struct | A run record and its effective verdict in the status window. |
+| `RoutingWindowStatus` | struct | Current-generation verdict totals, pair summaries, and run records, optionally filtered by time. |
 | `SetupAuthOptions` | struct | Options for checking `gh` authentication status during repository setup. |
 | `SetupRepositoryCheckOptions` | struct | Options for validating repository access and ownership during setup. |
 | `TrialOptions` | struct | Configuration for running workflow trials, including repo context, timeout, and repeat count. |
@@ -975,7 +980,7 @@ Method-form symbols on exported types (e.g. `(*FileTracker).TrackCreated`, `(*Do
 | `logs_work_queue.go` | `WorkQueueReport`, `WorkQueueSnapshot`, `WorkQueueOperation` | structs | Activation-time queue facts and operations observed in a run's job logs. |
 | `logs_usage_activity.go` | `LedgerActivity`, `LedgerCompactionActivity` | structs | Ledger mutations and repo-memory compaction statistics. |
 
-Methods on unexported types are not part of the public API. This excludes `cachedLogsJSONLWriter.AppendLifecycle`, the private `routingAPI` methods `BranchHead`, `ReadFile`, `HistoryBranches`, `LatestRunNumber`, and `CommitFiles`, `auditBOMHTTPError.HTTPStatusCode`, and `episodeTimeoutValue.Set` / `minuteTimeoutValue.Set`.
+Methods on unexported types are not part of the public API. This excludes `cachedLogsJSONLWriter.AppendLifecycle`, the private `routingAPI` methods `BranchHead`, `ReadFile`, `HistoryBranches`, `LatestRunNumber`, and `CommitState`, `auditBOMHTTPError.HTTPStatusCode`, and `episodeTimeoutValue.Set` / `minuteTimeoutValue.Set`.
 
 ### Additional exported report and analysis symbols
 

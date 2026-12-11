@@ -799,9 +799,11 @@ pkg/workflow ── FrontmatterConfig (typed structs)
 - `github.com/github/gh-aw/pkg/workflow/actions` — native GitHub Actions workflow AST
 - `github.com/github/gh-aw/pkg/workflow/actionslanguageservice` — Actions expression parsing
 - `github.com/github/gh-aw/pkg/workflow/aw` — agentic workflow source AST
+- `github.com/github/gh-aw/pkg/workflow/botalias` — Copilot bot alias expansion
 - `github.com/github/gh-aw/pkg/workflow/cachepolicy` — cache writer event policy
 - `github.com/github/gh-aw/pkg/workflow/checkoutpolicy` — checkout input policy
 - `github.com/github/gh-aw/pkg/workflow/compilerenv` — enterprise compiler-default and model-override helpers
+- `github.com/github/gh-aw/pkg/workflow/feature/skipconditions` — pre-activation skip condition decoding and resolution
 - `github.com/github/gh-aw/pkg/workflow/gradershell` — Bash AST helpers for grader steps
 - `github.com/github/gh-aw/pkg/workflow/lint` — workflow AST linting
 - `github.com/github/gh-aw/pkg/workflow/shellpattern` — shell expansion detection
@@ -856,6 +858,8 @@ This appendix is generated from the current non-test Go source files in this pac
 
 | File | Symbol | Declaration | Description |
 |------|--------|-------------|-------------|
+| `compiler_types.go` | `EngineReleaseMetadataWarning` | `type EngineReleaseMetadataWarning struct { Workflow, Engine, Version, MetadataURL, Reason string }` | Describes an engine release whose cooldown could not be verified from public release metadata. |
+| `feature_slices.go` | `FeatureSlices` | `type FeatureSlices struct { SkipConditions skipconditions.Config }` | Holds resolved per-feature state on `WorkflowData`; the zero value is unconfigured. |
 | `action_cache.go` | `ActionCacheEntry` | `type ActionCacheEntry struct { Repo string `json:"repo"` Version string `json:"version"` SHA string `json:"sha"` ReleasedAt *time.Time `json:"released_at,omitempty"` // publication date of this release, used for cooldown checks Inputs map[string]*ActionYAMLInput `json:"inputs,omitempty"` // cached inputs from action.yml ActionDescription string `json:"action_description,omitempty"` // cached description from action.yml }` | ActionCacheEntry represents a cached action pin resolution. |
 | `action_pins.go` | `ActionYAMLInput` | `type ActionYAMLInput actionpins.ActionYAMLInput` | ActionYAMLInput is defined in pkg/actionpins; aliased here so all files in pkg/workflow (action_cache. |
 | `action_pins.go` | `ContainerPin` | `type ContainerPin actionpins.ContainerPin` | ContainerPin is the pinned container image type from pkg/actionpins. |
@@ -997,9 +1001,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `update_entity_helpers.go` | `UpdateEntityJobParams` | `type UpdateEntityJobParams struct { EntityType UpdateEntityType ConfigKey string // e.g., "update-issue", "update-pull-request" JobName string // e.g., "update_issue", "update_pull_request" StepName string // e.g., "Update Issue", "Update Pull Request" ScriptGetter func() string PermissionsFunc func() *Permissions CustomEnvVars []string // Type-specific environment variables Outputs map[string]string // Type-specific outputs Condition ConditionNode // Job condition expression }` | UpdateEntityJobParams holds the parameters needed to build an update entity job |
 | `update_entity_helpers.go` | `UpdateEntityParseOptions` | `type UpdateEntityParseOptions struct { EntityType UpdateEntityType // Type of entity being parsed ConfigKey string // Config key (e.g., "update-issue") Logger *logger.Logger // Logger for this entity type Fields []UpdateEntityFieldSpec // Field specifications to parse CustomParser func(map[string]any) // Optional custom field parser }` | UpdateEntityParseOptions holds options for parsing entity-specific configuration |
 | `update_entity_helpers.go` | `UpdateEntityType` | `type UpdateEntityType string` | UpdateEntityType represents the type of entity being updated |
-| `workflow_data.go` | `SkipIfCheckFailingConfig` | `type SkipIfCheckFailingConfig struct { Include []string // check names to include (empty = all checks) Exclude []string // check names to exclude Branch string // optional branch name to check (defaults to triggering ref or PR base branch) AllowPending bool // if true, pending/in-progress checks are not treated as failing (default: treat pending as failing) }` | SkipIfCheckFailingConfig holds the configuration for skip-if-check-failing conditions |
-| `workflow_data.go` | `SkipIfMatchConfig` | `type SkipIfMatchConfig struct { Query string // GitHub search query to check before running workflow Max int // Maximum number of matches before skipping (defaults to 1) Scope string // Scope for the query: "none" disables auto repo:owner/repo scoping }` | SkipIfMatchConfig holds the configuration for skip-if-match conditions |
-| `workflow_data.go` | `SkipIfNoMatchConfig` | `type SkipIfNoMatchConfig struct { Query string // GitHub search query to check before running workflow Min int // Minimum number of matches required to proceed (defaults to 1) Scope string // Scope for the query: "none" disables auto repo:owner/repo scoping }` | SkipIfNoMatchConfig holds the configuration for skip-if-no-match conditions |
+| `feature/skipconditions/skipconditions.go` | `skipconditions.CheckFailingConfig`, `skipconditions.MatchConfig`, `skipconditions.NoMatchConfig` | See the [skipconditions specification](feature/skipconditions/README.md). | Types for pre-activation check and search conditions, owned by the `skipconditions` package. |
 | `sandbox.go` | `AiCreditsPricingConfig` | `type AiCreditsPricingConfig struct { Input float64 Output float64 CachedInput *float64 CacheWrite *float64 }` | AiCreditsPricingConfig defines per-token pricing inputs used for AI-credit accounting. |
 | `repo_config.go` | `ContainerPinTarget` | `type ContainerPinTarget struct { Image string Digest string }` | ContainerPinTarget maps a source image to a pinned digest replacement. |
 | `engine_definition.go` | `EngineNetworkDefinition` | `type EngineNetworkDefinition struct { Defaults []string ProviderDomains map[string]string DefaultProvider string }` | EngineNetworkDefinition defines network-domain defaults for declarative engines. |
@@ -1340,6 +1342,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `compiler_mutators.go` | `(*Compiler).EffectiveActionsRepo` | `func (*Compiler).EffectiveActionsRepo() string` | EffectiveActionsRepo returns the actions repository used for action mode references. |
 | `compiler_mutators.go` | `(*Compiler).GetActionMode` | `func (*Compiler).GetActionMode() ActionMode` | GetActionMode returns the current action mode |
 | `compiler_mutators.go` | `(*Compiler).GetActionTag` | `func (*Compiler).GetActionTag() string` | GetActionTag returns the action tag override (empty if not set) |
+| `compiler_mutators.go` | `(*Compiler).GetEngineReleaseMetadataWarnings` | `func (*Compiler).GetEngineReleaseMetadataWarnings() []EngineReleaseMetadataWarning` | Returns a copy of the unverified engine release age warnings. |
 | `compiler_mutators.go` | `(*Compiler).GetRepositorySlug` | `func (*Compiler).GetRepositorySlug() string` | GetRepositorySlug returns the repository slug (owner/repo) set on this compiler instance. |
 | `compiler_mutators.go` | `(*Compiler).GetSafeUpdateWarnings` | `func (*Compiler).GetSafeUpdateWarnings() []string` | GetSafeUpdateWarnings returns all accumulated safe update warnings for this compiler instance. |
 | `compiler_mutators.go` | `(*Compiler).GetScheduleWarnings` | `func (*Compiler).GetScheduleWarnings() []string` | GetScheduleWarnings returns all accumulated schedule warnings for this compiler instance |
@@ -1403,6 +1406,7 @@ This appendix is generated from the current non-test Go source files in this pac
 | `dependabot.go` | `DependabotConfigPath` | `func DependabotConfigPath(gitRoot string) string` | DependabotConfigPath resolves the repository-local Dependabot config path. |
 | `domains.go` | `GetAPITargetDomains` | `func GetAPITargetDomains(apiTarget string) []string` | GetAPITargetDomains returns the set of domains to add to the allow-list when engine. |
 | `domains.go` | `GetBlockedDomains` | `func GetBlockedDomains(network *NetworkPermissions) []string` | GetBlockedDomains returns the blocked domains from network permissions Returns empty slice if no network permissions configured or no domains blocked The returned list is sorted and deduplicated Supports ecosystem ident… |
+| `engine_release_cooldown.go` | `(*Compiler).EngineReleaseMetadataWarningCount` | `func (*Compiler).EngineReleaseMetadataWarningCount() int` | Counts unverified release ages, not known cooldown violations. |
 | `engine.go` | `(*EngineConfig).GetMaxAICredits` | `func (*EngineConfig).GetMaxAICredits() int64` | GetMaxAICredits returns the configured engine AI credits budget, falling back to the default. |
 | `engine.go` | `(*EngineConfig).GetMaxRuns` | `func (*EngineConfig).GetMaxRuns() int` | GetMaxRuns returns the configured AWF max-runs value, falling back to the default. |
 | `engine.go` | `(*EngineConfig).GetMaxTurnCacheMisses` | `func (*EngineConfig).GetMaxTurnCacheMisses() int` | GetMaxTurnCacheMisses returns the configured AWF max-turn-cache-misses value, falling back to the enterprise override or built-in default. |
