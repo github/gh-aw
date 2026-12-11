@@ -55,7 +55,8 @@ func TestDryRunRejectsUnsupportedEffects(t *testing.T) {
 func TestDryRunWorkflowStepPreparation(t *testing.T) {
 	data := &WorkflowData{
 		On: "on: workflow_dispatch", CustomSteps: "steps:\n  - run: echo setup\n",
-		PostSteps: "post-steps:\n  - run: echo cleanup\n",
+		PostSteps:         "post-steps:\n  - run: echo cleanup\n",
+		ParsedFrontmatter: &FrontmatterConfig{},
 	}
 	c := NewCompiler()
 	c.SetDryRun(true)

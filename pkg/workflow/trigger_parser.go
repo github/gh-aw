@@ -776,26 +776,21 @@ func (c *Compiler) parseOnSection(frontmatter map[string]any, workflowData *Work
 	var hasStatusComment bool
 	var otherEvents map[string]any
 
-	// Use cached On field from ParsedFrontmatter if available, otherwise fall back to map access
-	onValue, exists := lookupOnSection(workflowData, frontmatter)
-
-	if exists {
-		if onMap, ok := onValue.(map[string]any); ok {
-			var err error
-			hasReaction, hasStopAfter, hasStatusComment, err = parseOnMapPreamble(onMap, workflowData)
-			if err != nil {
-				return err
-			}
-			hasCommand, err = parseCommandTriggerFromOnMap(onMap, workflowData, markdownPath)
-			if err != nil {
-				return err
-			}
-			hasLabelCommand, err = parseLabelCommandFromOnMap(onMap, workflowData, markdownPath)
-			if err != nil {
-				return err
-			}
-			otherEvents = excludeMapKeys(onMap, "slash_command", "command", "label_command", "reaction", "status-comment", "stop-after", "github-token", "github-app", "needs", "activation-context")
+	if onMap := workflowData.ParsedFrontmatter.On; onMap != nil {
+		var err error
+		hasReaction, hasStopAfter, hasStatusComment, err = parseOnMapPreamble(onMap, workflowData)
+		if err != nil {
+			return err
 		}
+		hasCommand, err = parseCommandTriggerFromOnMap(onMap, workflowData, markdownPath)
+		if err != nil {
+			return err
+		}
+		hasLabelCommand, err = parseLabelCommandFromOnMap(onMap, workflowData, markdownPath)
+		if err != nil {
+			return err
+		}
+		otherEvents = excludeMapKeys(onMap, "slash_command", "command", "label_command", "reaction", "status-comment", "stop-after", "github-token", "github-app", "needs", "activation-context")
 	}
 
 	return c.finalizeCommandTriggerState(workflowData, hasCommand, hasLabelCommand, hasReaction, hasStopAfter, hasStatusComment, otherEvents, frontmatter)

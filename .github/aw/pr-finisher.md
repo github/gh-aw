@@ -84,6 +84,11 @@ For validated changes, use the declared PR-branch safe output once, identifying
 the validated PR and branch. Enforce the validated head SHA with an atomic
 conditional update at publication; if the head changed or this cannot be
 enforced, do not push and hand off.
+For a separate deterministic recheck job, use the
+[Repo Factory gate pattern](repo-factory.md#factory-gates): a normal policy
+denial exits successfully with `ready=false`, not a failed job. Publication
+requires success, `ready=true`, and the current `run_attempt`. The gate does not
+replace the atomic head check.
 Do not treat a queued safe output as confirmed publication. Never create another
 PR, merge, approve, dispatch a workflow, retry CI, or call assignment tools.
 Published changes make CI stale; report that a maintainer may need to retrigger it.

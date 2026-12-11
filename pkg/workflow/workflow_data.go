@@ -12,29 +12,6 @@ import (
 
 var workflowDataLog = logger.New("workflow:workflow_data")
 
-// SkipIfMatchConfig holds the configuration for skip-if-match conditions
-type SkipIfMatchConfig struct {
-	Query string // GitHub search query to check before running workflow
-	Max   int    // Maximum number of matches before skipping (defaults to 1)
-	Scope string // Scope for the query: "none" disables auto repo:owner/repo scoping
-	// Auth (github-token / github-app) is taken from on.github-token / on.github-app at the top level.
-}
-
-// SkipIfNoMatchConfig holds the configuration for skip-if-no-match conditions
-type SkipIfNoMatchConfig struct {
-	Query string // GitHub search query to check before running workflow
-	Min   int    // Minimum number of matches required to proceed (defaults to 1)
-	Scope string // Scope for the query: "none" disables auto repo:owner/repo scoping
-	// Auth (github-token / github-app) is taken from on.github-token / on.github-app at the top level.
-}
-
-// SkipIfCheckFailingConfig holds the configuration for skip-if-check-failing conditions
-type SkipIfCheckFailingConfig struct {
-	Include      []string // check names to include (empty = all checks)
-	Exclude      []string // check names to exclude
-	Branch       string   // optional branch name to check (defaults to triggering ref or PR base branch)
-	AllowPending bool     // if true, pending/in-progress checks are not treated as failing (default: treat pending as failing)
-}
 type WorkflowData struct {
 	RepoProtectedFilesExclude      []string     // Repository-root path globs from aw.json, additive to handler exclusions
 	SourceDocument                 *aw.Document // Authored source before preprocessing, import merging, or defaults
@@ -146,64 +123,59 @@ type WorkflowData struct {
 	AgentImportSpec                string            // Original import specification for agent file (e.g., "owner/repo/path@ref")
 	RepositoryImports              []string          // Repository-only imports (format: "owner/repo@ref") for .github folder merging
 	StopTime                       string
-	Cooldown                       time.Duration             // minimum time between completed runs that executed the agent job
-	SkipIfMatch                    *SkipIfMatchConfig        // skip-if-match configuration with query and max threshold
-	SkipIfNoMatch                  *SkipIfNoMatchConfig      // skip-if-no-match configuration with query and min threshold
-	SkipIfCheckFailing             *SkipIfCheckFailingConfig // skip-if-check-failing configuration
-	SkipRoles                      []string                  // roles to skip workflow for (e.g., [admin, maintainer, write])
-	SkipBots                       []string                  // users to skip workflow for (e.g., [user1, user2])
-	SkipAuthorAssociations         map[string][]string       // author associations to skip by event name (on.skip-author-associations)
-	AllowBotAuthoredTriggerComment bool                      // allow bot-posted-menu / user-checks-box pattern (on.allow-bot-authored-trigger-comment)
-	OnSteps                        []map[string]any          // steps to inject into the pre-activation job from on.steps
-	OnRestoreMemory                bool                      // enable memory restore in pre-activation for on.steps via on.restore-memory (default false)
-	OnPermissions                  *Permissions              // additional permissions for the pre-activation job from on.permissions
-	OnNeeds                        []string                  // custom workflow jobs that pre_activation/activation should depend on from on.needs
-	AmbientFolders                 []string                  // workspace-relative folders to bundle in the activation artifact and restore before the agent runs
-	ManualApproval                 string                    // environment name for manual approval from on: section
-	Command                        []string                  // for /command trigger support - multiple command names
-	CommandEvents                  []string                  // events where command should be active (nil = all events)
-	CommandCentralized             bool                      // when true, slash_command uses centralized dispatch routing via workflow_dispatch
-	CommandPlaceholder             string                    // optional footer hint text from slash_command.placeholder
-	CommandOtherEvents             map[string]any            // for merging command with other events
-	LabelCommand                   []string                  // for label-command trigger support - label names that act as commands
-	LabelCommandEvents             []string                  // events where label-command should be active (nil = all: issues, pull_request, discussion)
-	LabelCommandDecentralized      bool                      // when true, label_command uses decentralized dispatch routing via agentic_commands.yml
-	LabelCommandOtherEvents        map[string]any            // for merging label-command with other events
-	LabelCommandRemoveLabel        bool                      // whether to automatically remove the triggering label (default: true)
-	AIReaction                     ReactionType              // AI reaction type like "eyes", "heart", etc.
-	ReactionRemoveOnComplete       bool                      // remove the trigger reaction in conclusion
-	ReactionIssues                 *bool                     // whether reactions are allowed on issues/issue_comment triggers (default: true)
-	ReactionPullRequests           *bool                     // whether reactions are allowed on pull_request/pull_request_review_comment triggers (default: true)
-	ReactionDiscussions            *bool                     // whether reactions are allowed on discussion/discussion_comment triggers (default: true)
-	StatusComment                  *bool                     // whether to post status comments (default: true when ai-reaction is set, false otherwise)
-	StatusCommentFailureOnly       bool                      // post only after a failed command workflow
-	StatusCommentIssues            *bool                     // whether status comments are allowed on issues/issue_comment triggers (default: true)
-	StatusCommentPullRequests      *bool                     // whether status comments are allowed on pull_request/pull_request_review_comment triggers (default: true)
-	StatusCommentDiscussions       *bool                     // whether status comments are allowed on discussion/discussion_comment triggers (default: true)
-	ActivationGitHubToken          string                    // custom github token from on.github-token for reactions/comments
-	ActivationGitHubApp            *GitHubAppConfig          // github app config from on.github-app for minting activation tokens
-	TopLevelGitHubApp              *GitHubAppConfig          // top-level github-app fallback for all nested github-app token minting operations
-	LockForAgent                   bool                      // whether to lock the issue during agent workflow execution
-	Jobs                           map[string]any            // custom job configurations with dependencies
-	AgentJobNeeds                  []string                  // resolved direct dependencies of the agent job
-	Cache                          string                    // cache configuration
-	NeedsTextOutput                bool                      // whether the workflow uses ${{ needs.task.outputs.text }}
-	NetworkPermissions             *NetworkPermissions       // parsed network permissions
-	SandboxConfig                  *SandboxConfig            // parsed sandbox configuration (AWF or SRT)
-	RunnerConfig                   *RunnerConfig             // parsed runner topology configuration (e.g., arc-dind)
-	SafeOutputs                    *SafeOutputsConfig        // output configuration for automatic output routes
-	SafeOutputsInputEnvVars        map[string]string         // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
-	MCPScripts                     *MCPScriptsConfig         // mcp-scripts configuration for custom MCP tools
-	Enclaves                       EnclavesConfig            // AWF-owned private repository enclave executors
-	LabelNames                     []string                  // label names that must match for pull_request_target labeled events (on.labels)
-	IssueStatusFilter              *IssueStatusFilterConfig  // captured issues.status_changed transition filters
-	Roles                          []string                  // permission levels required to trigger workflow
-	Bots                           []string                  // allow list of bot identifiers that can trigger workflow
-	RateLimit                      *RateLimitConfig          // rate limiting configuration for workflow triggers
-	CacheMemoryConfig              *CacheMemoryConfig        // parsed cache-memory configuration
-	DriveMemoryConfig              *DriveMemoryConfig        // parsed drive-memory configuration
-	CommentMemoryConfig            *CommentMemoryConfig      // parsed tools.comment-memory configuration
-	RepoMemoryConfig               *RepoMemoryConfig         // parsed repo-memory configuration
+	Cooldown                       time.Duration            // minimum time between completed runs that executed the agent job
+	Slices                         FeatureSlices            // resolved per-feature slice configurations
+	AllowBotAuthoredTriggerComment bool                     // allow bot-posted-menu / user-checks-box pattern (on.allow-bot-authored-trigger-comment)
+	OnSteps                        []map[string]any         // steps to inject into the pre-activation job from on.steps
+	OnRestoreMemory                bool                     // enable memory restore in pre-activation for on.steps via on.restore-memory (default false)
+	OnPermissions                  *Permissions             // additional permissions for the pre-activation job from on.permissions
+	OnNeeds                        []string                 // custom workflow jobs that pre_activation/activation should depend on from on.needs
+	AmbientFolders                 []string                 // workspace-relative folders to bundle in the activation artifact and restore before the agent runs
+	ManualApproval                 string                   // environment name for manual approval from on: section
+	Command                        []string                 // for /command trigger support - multiple command names
+	CommandEvents                  []string                 // events where command should be active (nil = all events)
+	CommandCentralized             bool                     // when true, slash_command uses centralized dispatch routing via workflow_dispatch
+	CommandPlaceholder             string                   // optional footer hint text from slash_command.placeholder
+	CommandOtherEvents             map[string]any           // for merging command with other events
+	LabelCommand                   []string                 // for label-command trigger support - label names that act as commands
+	LabelCommandEvents             []string                 // events where label-command should be active (nil = all: issues, pull_request, discussion)
+	LabelCommandDecentralized      bool                     // when true, label_command uses decentralized dispatch routing via agentic_commands.yml
+	LabelCommandOtherEvents        map[string]any           // for merging label-command with other events
+	LabelCommandRemoveLabel        bool                     // whether to automatically remove the triggering label (default: true)
+	AIReaction                     ReactionType             // AI reaction type like "eyes", "heart", etc.
+	ReactionRemoveOnComplete       bool                     // remove the trigger reaction in conclusion
+	ReactionIssues                 *bool                    // whether reactions are allowed on issues/issue_comment triggers (default: true)
+	ReactionPullRequests           *bool                    // whether reactions are allowed on pull_request/pull_request_review_comment triggers (default: true)
+	ReactionDiscussions            *bool                    // whether reactions are allowed on discussion/discussion_comment triggers (default: true)
+	StatusComment                  *bool                    // whether to post status comments (default: true when ai-reaction is set, false otherwise)
+	StatusCommentFailureOnly       bool                     // post only after a failed command workflow
+	StatusCommentIssues            *bool                    // whether status comments are allowed on issues/issue_comment triggers (default: true)
+	StatusCommentPullRequests      *bool                    // whether status comments are allowed on pull_request/pull_request_review_comment triggers (default: true)
+	StatusCommentDiscussions       *bool                    // whether status comments are allowed on discussion/discussion_comment triggers (default: true)
+	ActivationGitHubToken          string                   // custom github token from on.github-token for reactions/comments
+	ActivationGitHubApp            *GitHubAppConfig         // github app config from on.github-app for minting activation tokens
+	TopLevelGitHubApp              *GitHubAppConfig         // top-level github-app fallback for all nested github-app token minting operations
+	LockForAgent                   bool                     // whether to lock the issue during agent workflow execution
+	Jobs                           map[string]any           // custom job configurations with dependencies
+	AgentJobNeeds                  []string                 // resolved direct dependencies of the agent job
+	Cache                          string                   // cache configuration
+	NeedsTextOutput                bool                     // whether the workflow uses ${{ needs.task.outputs.text }}
+	NetworkPermissions             *NetworkPermissions      // parsed network permissions
+	SandboxConfig                  *SandboxConfig           // parsed sandbox configuration (AWF or SRT)
+	RunnerConfig                   *RunnerConfig            // parsed runner topology configuration (e.g., arc-dind)
+	SafeOutputs                    *SafeOutputsConfig       // output configuration for automatic output routes
+	SafeOutputsInputEnvVars        map[string]string        // GH_AW_INPUT_* env vars referenced by safe-outputs config; populated during MCP setup generation so renderers can forward them to the nested container
+	MCPScripts                     *MCPScriptsConfig        // mcp-scripts configuration for custom MCP tools
+	Enclaves                       EnclavesConfig           // AWF-owned private repository enclave executors
+	LabelNames                     []string                 // label names that must match for pull_request_target labeled events (on.labels)
+	IssueStatusFilter              *IssueStatusFilterConfig // captured issues.status_changed transition filters
+	Roles                          []string                 // permission levels required to trigger workflow
+	Bots                           []string                 // allow list of bot identifiers that can trigger workflow
+	RateLimit                      *RateLimitConfig         // rate limiting configuration for workflow triggers
+	CacheMemoryConfig              *CacheMemoryConfig       // parsed cache-memory configuration
+	DriveMemoryConfig              *DriveMemoryConfig       // parsed drive-memory configuration
+	CommentMemoryConfig            *CommentMemoryConfig     // parsed tools.comment-memory configuration
+	RepoMemoryConfig               *RepoMemoryConfig        // parsed repo-memory configuration
 	AdaptiveRouting                bool
 	AutoModelRouting               *AutoModelRoutingOutcome        // outcome of normalizing an authored main-agent model: auto / copilot/auto value
 	Runtimes                       map[string]any                  // runtime version overrides from frontmatter
@@ -220,7 +192,7 @@ type WorkflowData struct {
 	AllowActionRefs                bool                            // if true, unresolved action refs are warnings instead of errors
 	ValidateAWFConfig              bool                            // if true, validate generated AWF config JSON against schema (set by --validate)
 	SecretMasking                  *SecretMaskingConfig            // secret masking configuration
-	ParsedFrontmatter              *FrontmatterConfig              // cached parsed frontmatter configuration (for performance optimization)
+	ParsedFrontmatter              *FrontmatterConfig              // parsed typed frontmatter configuration (always populated after parsing)
 	RawFrontmatter                 map[string]any                  // raw parsed frontmatter map (for passing to hash functions without re-parsing)
 	OTLPEndpoint                   string                          // resolved OTLP endpoint (from observability.otlp.endpoint, including imports; set by injectOTLPConfig)
 	OTLPHeaders                    string                          // normalized OTLP headers in key=value,key=value format (from observability.otlp.headers, including imports; set by injectOTLPConfig)

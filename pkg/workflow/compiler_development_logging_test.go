@@ -20,10 +20,11 @@ func TestDryRunMutationLogging(t *testing.T) {
 		data := &WorkflowData{
 			On: "on: push\n", Roles: []string{"all"}, Bots: []string{"trusted-bot"},
 			AIReaction: "eyes", LockForAgent: true, LabelCommandRemoveLabel: true,
-			AdaptiveRouting: true,
-			OTLPEndpoint:    "private-endpoint-canary",
-			Env:             "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
-			EnvSources:      map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
+			AdaptiveRouting:   true,
+			OTLPEndpoint:      "private-endpoint-canary",
+			Env:               "env:\n  OTEL_SERVICE_NAME: private-env-canary\n  KEEP: unchanged\n",
+			EnvSources:        map[string]string{"OTEL_SERVICE_NAME": "private-source-canary"},
+			ParsedFrontmatter: &FrontmatterConfig{},
 			RawFrontmatter: map[string]any{
 				"observability":        map[string]any{"endpoint": "private-config-canary"},
 				"max-daily-ai-credits": 25,

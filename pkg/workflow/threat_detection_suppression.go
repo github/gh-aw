@@ -1,7 +1,6 @@
 package workflow
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -46,24 +45,6 @@ func validateThreatDetectionSuppressions(suppressions []ThreatDetectionSuppressi
 		}
 	}
 	return nil
-}
-
-func parseThreatDetectionSuppressions(value any) ([]ThreatDetectionSuppression, error) {
-	if value == nil {
-		return nil, nil
-	}
-	data, err := json.Marshal(value)
-	if err != nil {
-		return nil, fmt.Errorf("marshal threat-detection-suppress: %w", err)
-	}
-	var suppressions []ThreatDetectionSuppression
-	if err := json.Unmarshal(data, &suppressions); err != nil {
-		return nil, fmt.Errorf("parse threat-detection-suppress: %w", err)
-	}
-	if err := validateThreatDetectionSuppressions(suppressions); err != nil {
-		return nil, err
-	}
-	return suppressions, nil
 }
 
 // activeThreatDetectionSuppressions treats expires as the last active UTC

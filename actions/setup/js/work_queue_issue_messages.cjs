@@ -238,18 +238,18 @@ function headline(work, view) {
   const { repository } = view;
   switch (work.state) {
     case "available": {
-      if (view.blocker) return paragraph(literal("⏸️ "), strong("Waiting"), literal(" · "), ...waitingOn(view.blocker, repository));
+      if (view.blocker) return paragraph(strong("Waiting"), literal(" · "), ...waitingOn(view.blocker, repository));
       const position = view.position ?? 0;
       const place = position === 1 ? " · next in line" : position > 1 ? ` · ${ordinal(position)} in line` : "";
       const retry = work.attempts > 0 ? ` · attempt ${work.attempts + 1} of ${view.maxAttempts} next` : "";
-      return paragraph(literal("🕒 "), strong("Queued"), literal(`${place} · priority ${work.priority}${retry}`));
+      return paragraph(strong("Queued"), literal(`${place} · priority ${work.priority}${retry}`));
     }
     case "claimed":
-      return paragraph(literal("🏃 "), strong("Running"), literal(` · attempt ${work.attempts + 1} of ${view.maxAttempts}`), ...(view.run ? [literal(" · "), runLink(repository, view.run, "watch the run")] : []));
+      return paragraph(strong("Running"), literal(` · attempt ${work.attempts + 1} of ${view.maxAttempts}`), ...(view.run ? [literal(" · "), runLink(repository, view.run, "watch the run")] : []));
     case "completed":
-      return paragraph(literal("🎉 "), strong("Done"), literal(` · finished ${finishedOn(work)}`));
+      return paragraph(strong("Done"), literal(` · finished ${finishedOn(work)}`));
     default:
-      return paragraph(literal("🚫 "), strong("Not planned"), literal(" · "), reasonPhrase(work.cancellation_reason));
+      return paragraph(strong("Not planned"), literal(" · "), reasonPhrase(work.cancellation_reason));
   }
 }
 

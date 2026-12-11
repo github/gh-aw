@@ -306,8 +306,10 @@ func TestExtractSkipBots(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := compiler.extractSkipBots(tt.frontmatter)
-			assert.Equal(t, tt.expected, result, "extractSkipBots result mismatch")
+			data := &WorkflowData{}
+			err := compiler.resolveSkipConditions(tt.frontmatter, data, nil)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, data.Slices.SkipConditions.Bots, "resolved skip-bots mismatch")
 		})
 	}
 }

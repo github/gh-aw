@@ -131,16 +131,7 @@ func (c *Compiler) generateManifestHeader(yaml *strings.Builder, data *WorkflowD
 	if isWorkQueueWorker(data) {
 		manifest.WorkQueue = &GHAWManifestWorkQueue{Worker: true}
 	}
-	if data.ParsedFrontmatter != nil {
-		manifest.ThreatDetectionSuppressions = data.ParsedFrontmatter.ThreatDetectionSuppressions
-	} else {
-		compilerYAMLHeaderLog.Print("Parsed frontmatter unavailable, parsing threat-detection-suppress from raw frontmatter")
-		suppressions, err := parseThreatDetectionSuppressions(data.RawFrontmatter["threat-detection-suppress"])
-		if err != nil {
-			return fmt.Errorf("threat-detection-suppress value is not recognized, expected a list of suppression identifiers: %w", err)
-		}
-		manifest.ThreatDetectionSuppressions = suppressions
-	}
+	manifest.ThreatDetectionSuppressions = data.ParsedFrontmatter.ThreatDetectionSuppressions
 	manifest.MemoryValidationScripts = collectMemoryValidationScripts(data)
 	manifest.MCPServers = collectMCPServersForManifest(data)
 	manifest.ThreatDetection = collectDetectionPolicyForManifest(data)

@@ -9,24 +9,9 @@ import (
 
 // Model costs and policy overlay helpers for workflow builder.
 
-func extractMainModelCostsOverlay(toolsResult *toolsProcessingResult, frontmatter map[string]any) map[string]any {
-	if toolsResult.parsedFrontmatter != nil {
-		providersMap := modelOverlayMap(toolsResult.parsedFrontmatter.ModelCosts["providers"])
-		if len(providersMap) > 0 {
-			return map[string]any{"providers": providersMap}
-		}
-	}
-
-	modelsMap := modelOverlayMap(frontmatter["models"])
-	if modelsMap == nil {
-		return nil
-	}
-	providers, hasProviders := modelsMap["providers"]
-	if !hasProviders {
-		return nil
-	}
-	providersMap, ok := providers.(map[string]any)
-	if !ok || len(providersMap) == 0 {
+func extractMainModelCostsOverlay(toolsResult *toolsProcessingResult) map[string]any {
+	providersMap := modelOverlayMap(toolsResult.parsedFrontmatter.ModelCosts["providers"])
+	if len(providersMap) == 0 {
 		return nil
 	}
 	return map[string]any{"providers": providersMap}
@@ -117,28 +102,14 @@ func mergeModelCostOverlayPair(base, overlay map[string]any) map[string]any {
 
 // extractMainModelPolicyOverlay returns only models.allowed/blocked policy
 // entries and never treats providers data as policy.
-func extractMainModelPolicyOverlay(toolsResult *toolsProcessingResult, frontmatter map[string]any) map[string][]string {
-	if toolsResult.parsedFrontmatter != nil {
-		mainPolicy := map[string][]string{
-			"allowed": toolsResult.parsedFrontmatter.ModelPolicyAllowed,
-			"blocked": toolsResult.parsedFrontmatter.ModelPolicyBlocked,
-		}
-		if len(mainPolicy["allowed"]) > 0 || len(mainPolicy["blocked"]) > 0 {
-			return mainPolicy
-		}
-	}
-	modelsMap := modelOverlayMap(frontmatter["models"])
-	if modelsMap == nil {
+func extractMainModelPolicyOverlay(toolsResult *toolsProcessingResult) map[string][]string {
+	if len(toolsResult.parsedFrontmatter.ModelPolicyAllowed) == 0 && len(toolsResult.parsedFrontmatter.ModelPolicyBlocked) == 0 {
 		return nil
 	}
-	mainPolicy := map[string][]string{
-		"allowed": parseModelPolicyList(modelsMap["allowed"]),
-		"blocked": parseModelPolicyList(modelsMap["blocked"]),
+	return map[string][]string{
+		"allowed": toolsResult.parsedFrontmatter.ModelPolicyAllowed,
+		"blocked": toolsResult.parsedFrontmatter.ModelPolicyBlocked,
 	}
-	if len(mainPolicy["allowed"]) == 0 && len(mainPolicy["blocked"]) == 0 {
-		return nil
-	}
-	return mainPolicy
 }
 
 // toFloat64 converts any numeric value from a parsed YAML/JSON frontmatter map to float64.

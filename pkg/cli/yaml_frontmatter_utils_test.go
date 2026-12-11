@@ -49,6 +49,7 @@ Content here.`,
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			lines, md, err := parseFrontmatterLines(tt.content)
 
 			if tt.shouldErr {
@@ -99,6 +100,7 @@ func TestGetIndentation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := getIndentation(tt.line)
 			assert.Equal(t, tt.expected, result, "Indentation should match")
 		})
@@ -141,6 +143,7 @@ func TestIsTopLevelKey(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result := isTopLevelKey(tt.line)
 			assert.Equal(t, tt.expected, result, "Top-level key detection should match")
 		})
@@ -224,6 +227,7 @@ Some description here.`,
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			result, applied, err := applyFrontmatterLineTransform(tt.content, tt.transform)
 
 			if tt.wantErr {

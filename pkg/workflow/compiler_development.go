@@ -112,12 +112,9 @@ func (c *Compiler) dryRunConclusionData(data *WorkflowData) *WorkflowData {
 	result.RawFrontmatter = maps.Clone(data.RawFrontmatter)
 	delete(result.RawFrontmatter, "observability")
 	delete(result.RawFrontmatter, maxDailyAICreditsField)
-	if data.ParsedFrontmatter != nil {
-		frontmatter := *data.ParsedFrontmatter
-		frontmatter.Observability = nil
-		frontmatter.MaxDailyAICredits = nil
-		result.ParsedFrontmatter = &frontmatter
-	}
+	frontmatter := *data.ParsedFrontmatter
+	frontmatter.Observability = nil
+	result.ParsedFrontmatter = &frontmatter
 	prepareDryRunCreditLimits(&result, data)
 	value := false
 	result.StatusComment = &value
@@ -170,10 +167,8 @@ func prepareDryRunCreditLimits(result, original *WorkflowData) {
 		result.RawFrontmatter = make(map[string]any)
 	}
 	result.RawFrontmatter["max-ai-credits"] = budget
-	if result.ParsedFrontmatter != nil {
-		value := TemplatableInt32(budget)
-		result.ParsedFrontmatter.MaxAICredits = &value
-	}
+	value := TemplatableInt32(budget)
+	result.ParsedFrontmatter.MaxAICredits = &value
 }
 
 func disableConclusionIssueCreation(config *IssueReportingConfig) *IssueReportingConfig {

@@ -29,7 +29,7 @@ Threat IDs refer to the [Compiler Threat Detection Specification](https://github
 | `allowed-labels` | `CTR-015` | AW | Label allowlists for issue, discussion, discussion-update, and PR creation contain no bare `*`. |
 | `network-scope` | `CTR-011` | AW | Network allowances contain no bare `*`, including alongside `defaults`. Domain wildcards such as `*.example.com` are allowed. |
 | `push-target` | `CTR-012` | AW | A literal wildcard PR-branch push target has an authored title or label constraint. Defers when imports may supply one. |
-| `tool-scope` | `CTR-003` | AW | Shell refusal does not conflict with CLI/`gh` proxies; `min-integrity: none` declares shell intent; cache memory avoids repository-wide scope. Defers when imports may supply prerequisites. |
+| `tool-scope` | `CTR-003` | AW | Shell refusal does not conflict with CLI/`gh` proxies; restricted shell allowlists explicitly declare `gh` access in `gh-proxy` mode; `min-integrity: none` declares shell intent; cache memory avoids repository-wide scope. |
 | `sandbox-config` | `CTR-004` | AW | The agent sandbox is not disabled, and internal agent or MCP command, environment, argument, image, or version overrides are not enabled. Empty overrides are ignored. |
 | `image-argument` | `CTR-013` | AW, Actions | Job, service, and authored MCP image operands do not start with `-`. Registries and computed images are not inspected. |
 | `unpinned-images` | — | AW, Actions | Job and service images use valid immutable digests. Literal matrix alternatives, including `include` values, are checked; other computed images produce an incomplete-analysis warning. |

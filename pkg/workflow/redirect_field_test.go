@@ -14,11 +14,11 @@ import (
 )
 
 func TestRedirectFieldExtraction(t *testing.T) {
-	compiler := NewCompiler()
 	tests := []struct {
 		name        string
 		frontmatter map[string]any
 		expected    string
+		wantErr     bool
 	}{
 		{
 			name:        "valid redirect string",
@@ -43,24 +43,29 @@ func TestRedirectFieldExtraction(t *testing.T) {
 		{
 			name:        "non-string redirect integer",
 			frontmatter: map[string]any{"redirect": 123},
-			expected:    "",
+			wantErr:     true,
 		},
 		{
 			name:        "non-string redirect boolean",
 			frontmatter: map[string]any{"redirect": true},
-			expected:    "",
+			wantErr:     true,
 		},
 		{
 			name:        "non-string redirect object",
 			frontmatter: map[string]any{"redirect": map[string]any{"target": "owner/repo/workflows/new.md@main"}},
-			expected:    "",
+			wantErr:     true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			redirect := compiler.extractRedirect(tt.frontmatter)
-			assert.Equal(t, tt.expected, redirect, "redirect extraction should match expected value")
+			config, err := ParseFrontmatterConfig(tt.frontmatter)
+			if tt.wantErr {
+				require.Error(t, err, "non-string redirect should fail decoding")
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, config.Redirect, "redirect extraction should match expected value")
 		})
 	}
 }

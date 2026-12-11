@@ -275,14 +275,20 @@ func TestAllEnginesEmitTimeoutMinutes(t *testing.T) {
 			description:  "engine should emit the default timeout when none is specified",
 		},
 		{
+			name:         "explicit timeout-minutes: 0",
+			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: 0"},
+			wantTimeout:  "0",
+			description:  "engine should preserve explicit zero timeout-minutes",
+		},
+		{
 			name:         "explicit timeout-minutes: 15",
-			workflowData: &WorkflowData{Name: "test-workflow", ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: func() *TemplatableInt32 { v := TemplatableInt32("15"); return &v }()}},
+			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: 15"},
 			wantTimeout:  "15",
 			description:  "engine should forward the explicit timeout value",
 		},
 		{
 			name:         "timeout as expression",
-			workflowData: &WorkflowData{Name: "test-workflow", ParsedFrontmatter: &FrontmatterConfig{TimeoutMinutes: func() *TemplatableInt32 { v := TemplatableInt32("${{ inputs.timeout }}"); return &v }()}},
+			workflowData: &WorkflowData{Name: "test-workflow", TimeoutMinutes: "timeout-minutes: ${{ inputs.timeout }}"},
 			wantTimeout:  "${{ inputs.timeout }}",
 			description:  "engine should forward GitHub Actions expressions verbatim",
 		},
@@ -339,4 +345,25 @@ func TestAllEnginesEmitTimeoutMinutes(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCompilePreservesZeroTimeoutMinutes(t *testing.T) {
+	compile := func(t *testing.T, timeoutLine string) string {
+		t.Helper()
+		compiler := NewCompiler(WithNoEmit(true))
+		source := "---\non: workflow_dispatch\nengine: copilot\n" + timeoutLine + "---\nTest timeout handling.\n"
+		data, err := compiler.ParseWorkflowString(source, "timeout-test.md")
+		require.NoError(t, err)
+		yamlContent, err := compiler.CompileToYAML(data, "timeout-test.md")
+		require.NoError(t, err)
+		return yamlContent
+	}
+
+	zeroYAML := compile(t, "timeout-minutes: 0\n")
+	assert.Contains(t, zeroYAML, "timeout-minutes: 0\n")
+	assert.Contains(t, zeroYAML, "GH_AW_TIMEOUT_MINUTES: 0\n")
+
+	omittedYAML := compile(t, "")
+	assert.Contains(t, omittedYAML, "timeout-minutes: ${{ fromJSON(vars.GH_AW_DEFAULT_TIMEOUT_MINUTES || '20') }}")
+	assert.NotContains(t, omittedYAML, "timeout-minutes: 0\n")
 }

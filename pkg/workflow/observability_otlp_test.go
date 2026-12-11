@@ -120,8 +120,7 @@ func TestNormalizeFrontmatterConfigOTLPDisabled(t *testing.T) {
 		},
 	}
 
-	normalized, err := normalizeFrontmatterConfig(frontmatter)
-	require.NoError(t, err)
+	normalized := normalizeFrontmatterConfig(frontmatter)
 	normalizedObservability := normalized["observability"].(map[string]any)
 	assert.NotContains(t, normalizedObservability, "otlp")
 	assert.Equal(t, "preserved", normalizedObservability["other"])

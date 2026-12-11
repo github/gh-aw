@@ -30,7 +30,8 @@ func TestDryRunWorkflowDispatch(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			data := &WorkflowData{
 				On: tc.on, Roles: tc.roles, Bots: []string{"trusted[bot]"},
-				RawFrontmatter: map[string]any{"on": map[string]any{"roles": "all", "bots": []string{"trusted[bot]"}}},
+				ParsedFrontmatter: &FrontmatterConfig{},
+				RawFrontmatter:    map[string]any{"on": map[string]any{"roles": "all", "bots": []string{"trusted[bot]"}}},
 			}
 			compiler := NewCompiler()
 			compiler.SetDryRun(true)
@@ -96,7 +97,7 @@ func TestDryRunWorkflowDispatchPreservesTriggers(t *testing.T) {
 `,
 	} {
 		t.Run(source, func(t *testing.T) {
-			data := &WorkflowData{On: source}
+			data := &WorkflowData{On: source, ParsedFrontmatter: &FrontmatterConfig{}}
 			var before struct{ On map[string]any }
 			require.NoError(t, yaml.Unmarshal([]byte(source), &before))
 			require.NoError(t, prepareDryRunWorkflowDispatch(data))

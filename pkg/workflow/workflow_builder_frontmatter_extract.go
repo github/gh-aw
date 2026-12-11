@@ -23,8 +23,7 @@ func extractEnclavesConfig(frontmatter map[string]any) EnclavesConfig {
 	return enclaves
 }
 
-func extractFrontmatterSkills(parsedFrontmatter *FrontmatterConfig, frontmatter map[string]any) []string {
-	refs := extractFrontmatterSkillReferences(parsedFrontmatter, frontmatter)
+func skillRefsToStrings(refs []SkillReference) []string {
 	if len(refs) == 0 {
 		return nil
 	}
@@ -42,30 +41,17 @@ func extractFrontmatterSkills(parsedFrontmatter *FrontmatterConfig, frontmatter 
 	return skills
 }
 
-func mergeFrontmatterPlugins(parsedFrontmatter *FrontmatterConfig, frontmatter map[string]any, importedPlugins []string, importedPluginObjects []map[string]any) []string {
-	return pluginRefsToStrings(mergeFrontmatterPluginReferences(parsedFrontmatter, frontmatter, importedPlugins, importedPluginObjects))
-}
-
-func extractFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig, frontmatter map[string]any) []PluginReference {
-	if parsedFrontmatter != nil && len(parsedFrontmatter.PluginReferences) > 0 {
-		return append([]PluginReference(nil), parsedFrontmatter.PluginReferences...)
-	}
-
-	// Fall back to raw frontmatter when ParseFrontmatterConfig failed for non-plugins reasons
-	// (e.g. unrecognized tool shapes). Safe because validateFrontmatterPlugins already ran
-	// and succeeded on this frontmatter before we reach this point.
-	rawPlugins, ok := frontmatter["plugins"].([]any)
-	if !ok || len(rawPlugins) == 0 {
+func extractFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig) []PluginReference {
+	if len(parsedFrontmatter.PluginReferences) == 0 {
 		return nil
 	}
-
-	return parseRawPluginReferences(rawPlugins)
+	return append([]PluginReference(nil), parsedFrontmatter.PluginReferences...)
 }
 
 // mergeFrontmatterPluginReferences merges the main workflow's structured plugin references
 // with plugin specs imported from shared workflows.
-func mergeFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig, frontmatter map[string]any, importedPlugins []string, importedPluginObjects []map[string]any) []PluginReference {
-	refs := extractFrontmatterPluginReferences(parsedFrontmatter, frontmatter)
+func mergeFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig, importedPlugins []string, importedPluginObjects []map[string]any) []PluginReference {
+	refs := extractFrontmatterPluginReferences(parsedFrontmatter)
 	for _, imported := range importedPlugins {
 		refs = append(refs, PluginReference{Plugin: imported})
 	}
@@ -75,20 +61,11 @@ func mergeFrontmatterPluginReferences(parsedFrontmatter *FrontmatterConfig, fron
 	return refs
 }
 
-func extractFrontmatterSkillReferences(parsedFrontmatter *FrontmatterConfig, frontmatter map[string]any) []SkillReference {
-	if parsedFrontmatter != nil && len(parsedFrontmatter.SkillReferences) > 0 {
-		return append([]SkillReference(nil), parsedFrontmatter.SkillReferences...)
-	}
-
-	// Fall back to raw frontmatter when ParseFrontmatterConfig failed for non-skills reasons
-	// (e.g. unrecognized tool shapes). Safe because validateFrontmatterSkills already ran
-	// and succeeded on this frontmatter before we reach this point.
-	rawSkills, ok := frontmatter["skills"].([]any)
-	if !ok || len(rawSkills) == 0 {
+func extractFrontmatterSkillReferences(parsedFrontmatter *FrontmatterConfig) []SkillReference {
+	if len(parsedFrontmatter.SkillReferences) == 0 {
 		return nil
 	}
-
-	return parseRawSkillReferences(rawSkills)
+	return append([]SkillReference(nil), parsedFrontmatter.SkillReferences...)
 }
 
 func resolveInlinedImports(rawFrontmatter map[string]any) bool {
@@ -144,8 +121,12 @@ func (c *Compiler) extractYAMLSections(frontmatter map[string]any, workflowData 
 	}
 	workflowData.If = ifCondition
 
-	// Extract timeout-minutes (canonical form)
-	workflowData.TimeoutMinutes = c.extractTopLevelYAMLSection(frontmatter, "timeout-minutes")
+	// Populate timeout-minutes from typed frontmatter.
+	if workflowData.ParsedFrontmatter.TimeoutMinutes != nil {
+		if v := workflowData.ParsedFrontmatter.TimeoutMinutes.String(); v != "" {
+			workflowData.TimeoutMinutes = "timeout-minutes: " + v
+		}
+	}
 
 	workflowData.RunsOn = c.extractTopLevelYAMLSection(frontmatter, "runs-on")
 	if v, ok := frontmatter["runs-on-slim"]; ok && !isEmptyRunsOnValue(v) {
