@@ -120,7 +120,7 @@ func TestAzureDatabricksRunJob(t *testing.T) {
 	for _, args := range []map[string]any{
 		{}, {"job-id": databricksJobID}, {"job-id": "999", "reason": databricksReason},
 		{"job-id": "abc", "reason": databricksReason}, {"job-id": 123456789012345, "reason": databricksReason},
-		{"job-id": databricksJobID, "reason": strings.Repeat("x", 501)},
+		{"job-id": databricksJobID, "reason": strings.Repeat("x", 2001)},
 		{"job-id": databricksJobID, "reason": databricksReason, "notebook_params": "x"},
 	} {
 		_, err := write.PrepareSafeOutput("run-job", args)

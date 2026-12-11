@@ -1354,6 +1354,8 @@ Report staged, not delivered.
 SQL text is agent-chosen. Restrict what the reader can see with Unity Catalog grants
 on its service principal rather than in the declaration. The target job must declare a
 `reason` parameter and runs as its owner or run-as identity, not as the writer. The
+`reason` value carries the generated footer and provenance line (about 500 characters)
+inside its 2,000-character limit, so job code should not parse it as agent text only. The
 effect does not wait for completion, read run output or pass other parameters. Unity
 Catalog function and Vector Search MCP servers are not declared because their native
 tool names and inputs are per-resource; extend a reviewed local copy for those.
