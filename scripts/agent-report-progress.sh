@@ -19,14 +19,31 @@ job_log_seq=0
 job_pids=()
 job_labels=()
 job_logs=()
+job_done_files=()
 go_lint_pid=""
 go_lint_label=""
 go_lint_log=""
+go_lint_done=""
+
+terminate_tree() {
+    local pid="$1"
+    local child
+    local children=""
+
+    if command -v pgrep >/dev/null 2>&1; then
+        children=$(pgrep -P "$pid" 2>/dev/null || true)
+    else
+        children=$(ps -eo pid=,ppid= 2>/dev/null | awk -v parent="$pid" '$2 == parent { print $1 }' || true)
+    fi
+    for child in $children; do
+        terminate_tree "$child"
+    done
+    kill "$pid" 2>/dev/null || true
+}
 
 cleanup() {
     if [ -n "$go_lint_pid" ]; then
-        pkill -P "$go_lint_pid" 2>/dev/null || true
-        kill "$go_lint_pid" 2>/dev/null || true
+        terminate_tree "$go_lint_pid"
         wait "$go_lint_pid" 2>/dev/null || true
     fi
     rm -rf "$PARALLEL_DIR"
@@ -38,16 +55,18 @@ start_job() {
     shift
     job_log_seq=$((job_log_seq + 1))
     local log_file="$PARALLEL_DIR/job-$job_log_seq.log"
+    local done_file="$PARALLEL_DIR/job-$job_log_seq.done"
 
     echo "Starting $label..."
     (
         started_seconds=$SECONDS
-        trap 'echo "Elapsed: $((SECONDS - started_seconds))s"' EXIT
+        trap 'echo "Elapsed: $((SECONDS - started_seconds))s"; : > "$done_file"' EXIT
         "$@"
     ) >"$log_file" 2>&1 &
     job_pids+=("$!")
     job_labels+=("$label")
     job_logs+=("$log_file")
+    job_done_files+=("$done_file")
 }
 
 wait_for_jobs() {
@@ -67,7 +86,21 @@ wait_for_jobs() {
     job_pids=()
     job_labels=()
     job_logs=()
+    job_done_files=()
     return "$failed"
+}
+
+reap_go_lint() {
+    if [ -z "$go_lint_pid" ]; then
+        return 0
+    fi
+    job_pids+=("$go_lint_pid")
+    job_labels+=("$go_lint_label")
+    job_logs+=("$go_lint_log")
+    job_done_files+=("$go_lint_done")
+    go_lint_pid=""
+    go_lint_done=""
+    wait_for_jobs
 }
 
 BASE_REF="${BASE_REF:-origin/main}"
@@ -343,14 +376,16 @@ if [ "${#go_packages[@]}" -gt 0 ]; then
         start_job "Go lint (${#go_packages[@]} package(s))" lint_go_packages
         if [ "$workflow_drift_required" -eq 1 ]; then
             # Keep Go lint running across the first wait_for_jobs barrier so
-            # check-workflow-drift can overlap with it once tests stop reading
-            # .github/workflows/*.lock.yml.
+            # foreground check-workflow-drift can overlap with it once tests
+            # stop reading .github/workflows/*.lock.yml.
             go_lint_pid="${job_pids[0]}"
             go_lint_label="${job_labels[0]}"
             go_lint_log="${job_logs[0]}"
+            go_lint_done="${job_done_files[0]}"
             job_pids=()
             job_labels=()
             job_logs=()
+            job_done_files=()
         fi
         start_job "custom Go linters (${#go_packages[@]} package(s))" lint_custom_go_packages
     else
@@ -387,14 +422,13 @@ fi
 wait_for_jobs
 
 if [ "$workflow_drift_required" -eq 1 ] && [ "$WITH_TESTS" -eq 1 ]; then
-    if [ -n "$go_lint_pid" ]; then
-        job_pids+=("$go_lint_pid")
-        job_labels+=("$go_lint_label")
-        job_logs+=("$go_lint_log")
-        go_lint_pid=""
+    # If background Go lint already finished during the fast checks, reap it
+    # first so a lint failure aborts before starting workflow drift.
+    if [ -n "$go_lint_pid" ] && [ -f "$go_lint_done" ]; then
+        reap_go_lint
     fi
-    start_job "workflow drift check" make --no-print-directory check-workflow-drift
-    wait_for_jobs
+    make --no-print-directory check-workflow-drift
+    reap_go_lint
 elif [ "$workflow_drift_required" -eq 1 ]; then
     echo "Deferring full workflow recompilation to make agent-report-progress."
 else
