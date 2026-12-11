@@ -214,6 +214,30 @@ func TestResolveSkipConditions(t *testing.T) {
 	})
 }
 
+func TestImportedSkipSearchGateCommandParity(t *testing.T) {
+	for _, trigger := range []string{"slash_command", "label_command"} {
+		t.Run(trigger, func(t *testing.T) {
+			dir := testutil.TempDir(t, "skip-import-command")
+			const gate = "  skip-if-match: 'is:issue is:open label:blocked'\n"
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "shared-skip.md"), []byte("---\non:\n"+gate+"---\n"), 0o600))
+
+			workflow := filepath.Join(dir, "workflow.md")
+			const suffix = "---\nTest command trigger parity.\n"
+			prefix := "---\nengine: copilot\non:\n  " + trigger + ": triage\n"
+			require.NoError(t, os.WriteFile(workflow, []byte(prefix+gate+suffix), 0o600))
+			authored, err := NewCompiler().ParseWorkflowFile(workflow)
+			require.NoError(t, err)
+			require.NotEmpty(t, authored.If)
+
+			require.NoError(t, os.WriteFile(workflow, []byte(prefix+"imports: [./shared-skip.md]\n"+suffix), 0o600))
+			imported, err := NewCompiler().ParseWorkflowFile(workflow)
+			require.NoError(t, err)
+			assert.Equal(t, authored.If, imported.If)
+			assert.Contains(t, imported.On, "# skip-if-match: is:issue is:open label:blocked")
+		})
+	}
+}
+
 func TestImportedSkipIfMatchCommentGolden(t *testing.T) {
 	t.Run("combined with reaction renders commented skip-if-match without mutating frontmatter", func(t *testing.T) {
 		tmpDir := testutil.TempDir(t, "skip-import-reaction-golden")
