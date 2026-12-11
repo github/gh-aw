@@ -254,11 +254,17 @@ func (c *Compiler) GetDiagnostics() []CompilerDiagnostic {
 	return append([]CompilerDiagnostic(nil), c.diagnostics...)
 }
 
+// GetEngineReleaseMetadataWarnings returns the unverified engine release ages.
+func (c *Compiler) GetEngineReleaseMetadataWarnings() []EngineReleaseMetadataWarning {
+	return append([]EngineReleaseMetadataWarning(nil), c.engineReleaseDetails...)
+}
+
 // ResetWarningCount resets the warning counter to zero
 func (c *Compiler) ResetWarningCount() {
 	c.warningCount = 0
 	c.experimentalWarnings = 0
 	c.engineReleaseMetadataWarnings = 0
+	c.engineReleaseDetails = nil
 }
 
 // SetWorkflowIdentifier sets the identifier for the current workflow being compiled

@@ -221,6 +221,10 @@ func (c *Compiler) warnEngineReleaseCooldown(target engineReleaseTarget, markdow
 	}
 	if !c.engineReleaseWarnings[key] {
 		c.engineReleaseWarnings[key] = true
+		c.engineReleaseDetails = append(c.engineReleaseDetails, EngineReleaseMetadataWarning{
+			Workflow: markdownPath, Engine: target.id, Version: target.version,
+			MetadataURL: target.endpoint, Reason: cause.Error(),
+		})
 		message := fmt.Sprintf("Could not validate engine.cooldown for %s@%s from public release metadata at %s: %v; validate the release age manually against every applicable engine.cooldown setting before running this workflow. Restore access to this endpoint or pin engine.version to a release with a verifiable publication timestamp, then recompile.", target.id, target.version, target.endpoint, cause)
 		c.diagnostics = append(c.diagnostics, CompilerDiagnostic{Path: markdownPath, Level: "warning", Message: message})
 		fmt.Fprintln(os.Stderr, formatCompilerMessage(markdownPath, "warning", message))

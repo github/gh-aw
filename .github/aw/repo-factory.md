@@ -98,11 +98,13 @@ Use `gh-proxy` only with explicit `gh` access. Use verified runner commands
 such as `grep`; don't assume `rg`. Verify essential reads at the chosen
 integrity level; see [trigger and integrity checks](#trigger-and-integrity-checks).
 
-Require exactly one terminal safe output per agent run: the declared action,
-`noop` for completed work with no action (including stale triggers and candidates
-tested but not reproduced), or `report_incomplete` when a required read/check
-fails. Prose is not terminal. Recheck event eligibility before other evidence;
-on explicit Reviewer integrity denial, `noop` with “manual review needed.”
+Require exactly one final disposition: the declared action, `noop` for completed
+no-action work (including stale triggers and candidates tested but not
+reproduced), or `report_incomplete` when a required check fails. Reviewers may
+also submit bounded `create-pull-request-review-comment` outputs up to their
+configured maximum, then submit one final `submit-pull-request-review`
+disposition. Prose is not terminal. Recheck event eligibility first; explicit
+Reviewer integrity denial means `noop` with “manual review needed.”
 
 Load the [Dreamer evidence policy](#dreamer-evidence-and-improvement-policy).
 Never use authenticated Actions/log reads to feed a public issue.
@@ -160,10 +162,12 @@ Derive cooperating workflows from trusted definitions of the same workflow-level
 concurrency group; count `in_progress`, not `queued`, when checking active runs
 in that group. Continue to count independent reservations, assignments and PRs.
 
-Recheck eligibility in a trusted job before publishing. A policy denial exits 0
-with `ready=false`; genuine read or validation errors fail the job. Emit
-`ready=true` and the current `run_attempt` on a pass. Declare the gate in
-`safe-outputs.needs` and set `jobs.safe_outputs.if` to
+Recheck eligibility in a trusted job before publishing. Make the gate depend on
+`agent` and, when enabled, `detection`, so it evaluates after the agent and its
+evidence checks finish. A policy denial exits 0 with `ready=false`; genuine read
+or validation errors fail the job. Emit `ready=true` and the current `run_attempt`
+on a pass. Declare the gate in `safe-outputs.needs` and set
+`jobs.safe_outputs.if` to
 `needs.publication_gate.result == 'success' && needs.publication_gate.outputs.ready == 'true' && needs.publication_gate.outputs.run_attempt == github.run_attempt`
 (replace `publication_gate` with the job ID). See [PR Finisher guidance](pr-finisher.md#publish-and-report-accurately).
 
@@ -181,12 +185,13 @@ Follow [analysis and audits](analyzing-runs.md),
 [experiments](experiments.md), [evals](evals.md), [graders](../skills/operational-value-designer/SKILL.md),
 and [trace queries](../skills/otel-queries/SKILL.md).
 For public repositories, adapt the
-[production public-run collector](https://github.com/githubnext/cracktro/pull/148).
-Gate on the public repository and default branch. A deterministic `steps:` entry
-before agent execution uses `curl --disable` without credentials to fetch
-anonymous public Actions run metadata. Set a request timeout, bound the page and
-sample sizes, filter to maintained workflow IDs, and project only run IDs,
-timestamps and outcomes. Write a workspace JSON file: `null` on HTTP/parse/schema
+[production public-run collector](https://github.com/githubnext/cracktro/pull/148)
+as an informational example only. Gate on the public repository and default
+branch. A deterministic `steps:` entry before agent execution uses
+`curl --disable` without credentials to fetch anonymous public Actions run
+metadata. Set a request timeout, bound the page and sample sizes, filter to
+maintained workflow IDs, and project only each run's ID, `workflow_id`,
+timestamp and outcome. Write a workspace JSON file: `null` on HTTP/parse/schema
 failure, `[]` for a valid empty sample. Do not collect logs or inject secrets.
 Give the agent `bash: false`, `edit: false` and the built-in `read` tool for the
 file; allow only necessary MCP methods such as `search_issues` for deduplication.
@@ -194,6 +199,10 @@ An unavailable sample is `report_incomplete`; an empty sample is `noop`.
 
 Authenticated Actions/log reads can taint the session and deny public
 `create-issue` publication. Never retry with other credentials or weaken secrecy.
+Keep Dreamer's agent jobs read-only. `gh aw compile` validates by default; emitting
+lock files, applying fixes, dry-run compilation and external scanners require
+explicit write-tool opt-in under trusted configuration and maintainer
+authorization. Do not opt Dreamer into those operations.
 For private/internal repositories, leave Dreamer disabled unless you can verify
 an approved read path and a destination permitted by the same secrecy policy.
 Do not use the anonymous collector or publish private evidence to a public issue.

@@ -117,6 +117,11 @@ Dreamer must not let logs, prompts, or workflow output redefine factory policy.
 Keep agent jobs read-only and use safe outputs for writes. Do not execute PR-head
 code in reviewer, Dispatcher, or Finisher contexts.
 
+Dreamer's agent jobs remain read-only. `gh aw compile` validates by default;
+emitting lock files, applying fixes, dry-run compilation and external scanners
+require explicit write-tool opt-in under trusted configuration and maintainer
+authorization. Do not opt Dreamer into those operations.
+
 ## Provider, engine, model, and CI choices
 
 During installation, determine the inference provider and available credentials,
@@ -185,10 +190,12 @@ session consumes capacity. Weekends prohibit new background sessions, including
 Finisher-created ones, while reviews, CI and repairs in existing sessions remain
 active. Never bypass branch protections, approvals, or merge checks.
 
-A publication recheck job exits successfully with `ready=false` for an ordinary
-policy denial and fails only for read or validation errors. Add the recheck as
-a safe-output dependency; require a successful result, `ready=true`, and a
-`run_attempt` matching the current run in `jobs.safe_outputs.if`.
+A publication recheck job depends on `agent` and, when enabled, `detection`, so
+eligibility is checked after the agent and its evidence checks finish. It exits
+successfully with `ready=false` for an ordinary policy denial and fails only for
+read or validation errors. Add the recheck as a safe-output dependency; require
+a successful result, `ready=true`, and a `run_attempt` matching the current run
+in `jobs.safe_outputs.if`.
 
 ## Select the coding backend
 
@@ -262,9 +269,12 @@ Correlate the full issue-to-merge lifecycle only through supported identifiers
 state). Prefer deterministic groups using structured execution metadata, outcomes,
 failures, and graders. Use semantic clustering only when deterministic categories
 cannot answer the question. For public repositories, use the recipe's
-[public evidence collector](https://github.com/github/gh-aw/blob/main/.github/aw/repo-factory.md#dreamer-evidence-and-improvement-policy):
-collect bounded anonymous Actions metadata before the agent starts. A valid
-empty sample is a `noop`; an unavailable sample is `report_incomplete`.
+[public evidence collector](https://github.com/github/gh-aw/blob/main/.github/aw/repo-factory.md#dreamer-evidence-and-improvement-policy)
+as an informational example only. Collect bounded anonymous Actions metadata
+before the agent starts, retaining each run's ID, `workflow_id`, timestamp and
+outcome. Store `null` on HTTP/parse/schema failure and `[]` for a valid empty
+sample; do not collect logs or inject secrets. A valid empty sample is a `noop`;
+an unavailable sample is `report_incomplete`.
 Authenticated Actions or log reads can prevent public issue publication under
 secrecy checks. For private/internal repositories, leave Dreamer disabled unless
 an approved read path and a destination permitted by the same secrecy policy

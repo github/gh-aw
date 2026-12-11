@@ -23,6 +23,16 @@ type CompilerDiagnostic struct {
 	Message string `json:"message"`
 }
 
+// EngineReleaseMetadataWarning describes an engine release whose cooldown
+// could not be verified from public release metadata.
+type EngineReleaseMetadataWarning struct {
+	Workflow    string `json:"workflow"`
+	Engine      string `json:"engine"`
+	Version     string `json:"version"`
+	MetadataURL string `json:"metadata_url"`
+	Reason      string `json:"reason"`
+}
+
 // Compiler handles converting markdown workflows to GitHub Actions YAML
 type Compiler struct {
 	ctx                      context.Context // Context for network operations (e.g. SHA resolution); defaults to context.Background()
@@ -104,6 +114,7 @@ type Compiler struct {
 	engineReleaseClient      *http.Client
 	engineReleaseNow         func() time.Time
 	engineReleaseWarnings    map[string]bool // One metadata warning per engine release per compiler instance.
+	engineReleaseDetails     []EngineReleaseMetadataWarning
 	diagnostics              []CompilerDiagnostic
 
 	engineReleaseMetadataWarnings int // Missing release metadata warnings, also included in warningCount.

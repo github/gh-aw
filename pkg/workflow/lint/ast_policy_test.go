@@ -26,10 +26,12 @@ func TestAdditionalASTPolicyRules(t *testing.T) {
 		{"explicit proxy conflict", "tool-scope", "imports: [shared.md]\ntools: {bash: false, cli-proxy: true}", []string{"tools.cli-proxy"}},
 		{"github proxy conflict", "tool-scope", "tools: {bash: [], cli-proxy: false, github: {mode: gh-proxy}}", []string{"tools.github.mode"}},
 		{"github proxy missing gh", "tool-scope", "tools: {bash: [rg, gh-other], github: {mode: gh-proxy}}", []string{"tools.bash"}},
-		{"github proxy scoped gh", "tool-scope", "tools: {bash: ['gh pr view:*'], github: {mode: gh-proxy}}", nil},
+		{"github proxy scoped gh", "tool-scope", "tools: {bash: ['gh pr view:*'], github: {mode: gh-proxy}}", []string{"tools.bash"}},
 		{"github proxy gh wildcard", "tool-scope", "tools: {bash: ['gh:*'], github: {mode: gh-proxy}}", nil},
+		{"github proxy gh alias", "tool-scope", "tools: {bash: ['gh*'], github: {mode: gh-proxy}}", nil},
 		{"github proxy unrestricted", "tool-scope", "tools: {bash: [':*'], github: {mode: gh-proxy}}", nil},
 		{"github proxy default shell", "tool-scope", "tools: {github: {mode: gh-proxy}}", nil},
+		{"github proxy import deferral", "tool-scope", "imports: [shared.md]\ntools: {bash: [rg], github: {mode: gh-proxy}}", nil},
 		{"mcp restricted shell", "tool-scope", "tools: {bash: [rg], github: {mode: local}}", nil},
 		{"mcp shell refusal", "tool-scope", "tools: {bash: false, cli-proxy: false, github: {mode: local}}", nil},
 		{"cache isolation", "tool-scope", "tools: {cache-memory: {scope: repo}}", []string{"tools.cache-memory.scope"}},
@@ -85,6 +87,18 @@ func TestAdditionalASTPolicyRules(t *testing.T) {
 			assert.Equal(t, before, after)
 		})
 	}
+}
+
+func TestGitHubProxyAllowlistWarningIgnoresStrictMode(t *testing.T) {
+	document, err := aw.Parse("---\nstrict: true\ntools: {bash: [rg], github: {mode: gh-proxy}}\n---\n")
+	require.NoError(t, err)
+	runner, err := Default().Select("tool-scope")
+	require.NoError(t, err)
+	diagnostics, err := runner.Run(context.Background(), Input{Document: document})
+	require.NoError(t, err)
+	require.Len(t, diagnostics, 1)
+	assert.Equal(t, Warning, diagnostics[0].Severity)
+	assert.Contains(t, diagnostics[0].Message, "unrestricted gh CLI access")
 }
 
 func TestAdditionalASTPolicyFailures(t *testing.T) {

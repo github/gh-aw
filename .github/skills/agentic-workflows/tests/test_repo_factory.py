@@ -34,7 +34,9 @@ class RepoFactoryTests(unittest.TestCase):
             "explicit dry-run authorization",
             "exact MCP operation",
             "`allowed:` and `cli-proxy: false`",
-            "exactly one terminal safe output",
+            "exactly one final disposition",
+            "bounded `create-pull-request-review-comment`",
+            "final `submit-pull-request-review` disposition",
             "candidates tested but not reproduced",
             "Recheck event eligibility",
             "manual review needed",
@@ -57,6 +59,7 @@ class RepoFactoryTests(unittest.TestCase):
     def test_runtime_examples_preserve_outcome_distinctions(self):
         body = " ".join(self.guide.split())
         self.assertIn("count `in_progress`, not `queued`", body)
+        self.assertIn("gate depend on `agent` and, when enabled, `detection`", body)
         self.assertIn("policy denial exits 0 with `ready=false`", body)
         self.assertIn(
             "needs.publication_gate.result == 'success' && "
@@ -66,6 +69,13 @@ class RepoFactoryTests(unittest.TestCase):
         )
         self.assertIn("An unavailable sample is `report_incomplete`; an empty sample is `noop`", body)
         self.assertIn("leave Dreamer disabled unless", body)
+        self.assertIn("`workflow_id`", body)
+        self.assertIn("informational example only", body)
+        self.assertIn("Keep Dreamer's agent jobs read-only", body)
+
+    def test_removed_python_and_broad_factory_helpers_stay_out(self):
+        self.assertNotIn("```python", self.guide.lower())
+        self.assertNotIn("factory_allows", self.guide)
 
     def test_factory_local_links_resolve(self):
         for link in re.findall(r"\]\(([^)]+)\)", self.guide):

@@ -104,6 +104,7 @@ func enforceDevelopmentDiagnostics(config CompileConfig, compiler *workflow.Comp
 	if config.dryRunReport != nil {
 		config.dryRunReport.IgnoredLowSeverityWarnings = experimentalWarnings + ignoredWorkflowWarnings
 		config.dryRunReport.UnverifiedEngineReleaseWarnings = releaseMetadataWarnings
+		config.dryRunReport.UnverifiedEngineReleases = compiler.GetEngineReleaseMetadataWarnings()
 		if releaseMetadataWarnings > 0 {
 			config.dryRunReport.UnverifiedEffects = append(config.dryRunReport.UnverifiedEffects, "engine release age (verify applicable engine.cooldown settings before dispatch)")
 		}
